@@ -11,10 +11,13 @@ export type ModuleExports = {
   functions: () => ModuleExportDetails[];
   // whether `symbol` is exported as a variable, e.g. a global, not as a function
   isVariable: (symbol: string) => boolean;
+  // the address of `symbol` if the module imports it from another library, e.g. libc's `malloc` for libcutils.so
+  findImport: (symbol: string) => NativePointer | undefined;
 };
 
-// Reads the export table at most once. `findByName`: look up single symbols with findExportByName(), only for a
-// module that has loaded: while the linker loads it, findExportByName() makes the linker abort the process.
+// Reads the export table at most once. `findByName`: look up single symbols with findExportByName() and imports with
+// enumerateImports(), only for a module that has loaded: while the linker loads it, both make the linker abort the
+// process.
 export function moduleExports(module: Module, findByName: boolean): ModuleExports {
   let exports: ModuleExportDetails[] | undefined;
   let addresses: Map<string, NativePointer> | undefined;
@@ -25,6 +28,7 @@ export function moduleExports(module: Module, findByName: boolean): ModuleExport
       : (symbol) => (addresses ??= new Map(all().map((e) => [e.name, e.address]))).get(symbol),
     functions: () => all().filter((e) => e.type === "function"),
     isVariable: (symbol) => all().some((e) => e.name === symbol && e.type === "variable"),
+    findImport: findByName ? (symbol) => module.enumerateImports().find((i) => i.name === symbol)?.address : () => undefined,
   };
 }
 
@@ -95,19 +99,21 @@ function resolveSymbolPattern(inputHook: NativeSymbolHookDeclaration, module: Mo
   return hooks;
 }
 
-// The address of `symbol` in `module`. findExportByName() searches like dlsym(), so it also finds the functions of the
-// libraries `module` links, e.g. libc's `malloc` from libcutils.so. These aren't `module`'s: a hook on them records
-// the calls from the whole process.
+// The address of `symbol` in `module`. Rejects the functions of the libraries `module` links, e.g. libc's `malloc`
+// from libcutils.so: a hook on them records the calls from the whole process. Older Frida versions find these with
+// findExportByName(), which then searches like dlsym(); newer ones (e.g. 17.30.1) only through the module's imports.
 function resolveSymbol(symbol: string, module: Module, exports: ModuleExports): NativePointer {
-  const address = exports.find(symbol);
-  if (!address) throw Error(`Skipping hook for '${symbol}'. This symbol does not exist in module '${module.name}'.`);
-  if (exports.isVariable(symbol)) {
+  const exported = exports.find(symbol);
+  const address = exported !== undefined && isInModule(exported, module) ? exported : undefined;
+  if (address && exports.isVariable(symbol)) {
     throw Error(
       `Skipping hook for '${symbol}'. Module '${module.name}' exports it as a variable, not as a function: a hook would overwrite its value.`,
     );
   }
-  if (address.compare(module.base) < 0 || address.compare(module.base.add(module.size)) >= 0) {
-    const owner = Process.findModuleByAddress(address)?.name;
+  if (!address) {
+    const linked = exported ?? exports.findImport(symbol);
+    if (!linked) throw Error(`Skipping hook for '${symbol}'. This symbol does not exist in module '${module.name}'.`);
+    const owner = Process.findModuleByAddress(linked)?.name;
     const escapedName = module.name.replace(/[.+?^${}()|[\]\\]/g, "\\$&");
     const callerFilter = `'^${escapedName}$'`;
     throw Error(
@@ -115,6 +121,10 @@ function resolveSymbol(symbol: string, module: Module, exports: ModuleExports): 
     );
   }
   return address;
+}
+
+function isInModule(address: NativePointer, module: Module): boolean {
+  return address.compare(module.base) >= 0 && address.compare(module.base.add(module.size)) < 0;
 }
 
 // Elf64_Ehdr and Elf32_Ehdr

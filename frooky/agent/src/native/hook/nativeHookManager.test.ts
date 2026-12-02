@@ -325,8 +325,8 @@ describe("NativeHookManager", () => {
     it("skips a symbol that the module only links from another library, and names that library", async () => {
       const manager = new NativeHookManager(stackTrace, frookyAgent);
       const libcMalloc = Process.getModuleByName("libc.so").getExportByName("malloc");
-      // findExportByName() searches libcutils.so's dependencies too
-      expect(Process.getModuleByName("libcutils.so").findExportByName("malloc")?.toString()).toBe(libcMalloc.toString());
+      const imports = Process.getModuleByName("libcutils.so").enumerateImports();
+      expect(imports.find((i) => i.name === "malloc")?.address?.toString()).toBe(libcMalloc.toString());
       const warnSpy = spyOn(logger, "warn");
       try {
         const [hooks] = await resultsOf(await manager.resolveHooks([nativeHook("libcutils.so", "malloc")]));
