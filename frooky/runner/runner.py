@@ -289,6 +289,9 @@ class FrookyRunner:
     def run(self) -> int:
         """Run the Frooky hooks."""
         try:
+            watcher = HookFileWatcher(self.options.hook_paths, self._on_reload_error) if self.options.watch else None
+            hook_configs = watcher.configs if watcher else load_hook_configs(self.options.hook_paths)
+
             self.output.truncate()
             self.output.open()
 
@@ -325,8 +328,6 @@ class FrookyRunner:
 
             self.script.exports_sync.init_frooky_agent(self.options.agent_log_level, "console")
 
-            watcher = HookFileWatcher(self.options.hook_paths, self._on_reload_error) if self.options.watch else None
-            hook_configs = watcher.configs if watcher else load_hook_configs(self.options.hook_paths)
             # the file paths identify the configs, so the agent can replace them when a file changes
             config_ids = [str(path) for path in self.options.hook_paths]
             self.script.exports_sync.load_frooky_configs(hook_configs, config_ids)

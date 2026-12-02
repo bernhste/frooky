@@ -8,7 +8,7 @@ export interface HookSettings {
    * Maximum number of stack frames captured per event, a whole number. Default: `5`.
    *
    * @minimum 0
-   * @schema .int()
+   * @asType integer
    */
   maxStackFrames: number;
 
@@ -50,7 +50,7 @@ export interface BaseDecoderSettings {
    * Maximum number of nested levels decoded, a whole number. Default: `10`.
    *
    * @minimum 1
-   * @schema .int()
+   * @asType integer
    */
   maxDepth: number;
 
@@ -59,7 +59,7 @@ export interface BaseDecoderSettings {
    * each string in a list or map). A whole number. Default: `100`.
    *
    * @minimum 1
-   * @schema .int()
+   * @asType integer
    */
   maxItems: number;
 
@@ -205,7 +205,7 @@ export type DecoderArgName = string;
  * A fixed number of elements as the value of `length` or `offset`: a whole number, not negative.
  *
  * @minimum 0
- * @schema .int()
+ * @asType integer
  * @public
  */
 export type DecoderArgCount = number;

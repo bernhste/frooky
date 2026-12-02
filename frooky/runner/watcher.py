@@ -72,7 +72,7 @@ class HookFileWatcher:
             watched.stat = stat
             try:
                 config = load_hook_config(watched.path)
-            except (OSError, UnicodeDecodeError, yaml.YAMLError, json.JSONDecodeError) as e:
+            except (OSError, UnicodeDecodeError, yaml.YAMLError, json.JSONDecodeError, ValueError) as e:
                 self._on_error(watched.path, e)
                 continue
             if config == watched.config:

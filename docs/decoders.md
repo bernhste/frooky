@@ -256,7 +256,7 @@ If the decoder can't decode a value:
 - **Java hooks**: frooky logs a warning, once per parameter, and decodes the value with the decoder it would pick without `decoder`. For example, `decoder: hex` on a `String` gives the string, and `decoder: base64` on a `String` that isn't base64 gives the string.
 - **Native hooks**: there is no fallback. A NULL pointer, or a `length` or `offset` that isn't a non-negative integer, is decoded as `null`. Only `base64` falls back: text that isn't base64 is decoded like with `string`.
 
-A hook only accepts the decoders of its platform; frooky skips a hook with a decoder of the other platform, e.g. `decoder: fd` in a Java hook, with a warning that lists the valid names. The [JSON schema](./schema/frooky-config.schema.json) offers the names for autocompletion: the Java decoders below `javaClass`, the native decoders below `module`, and both in the top-level `settings`.
+A hook only accepts the decoders of its platform; frooky rejects a hook file with a decoder of the other platform, e.g. `decoder: fd` in a Java hook, listing the valid names. The [JSON schema](./schema/frooky-config.schema.json) offers the names for autocompletion: the Java decoders below `javaClass`, the native decoders below `module`, and both in the top-level `decoderSettings`.
 
 ### `maxItems` and `maxDepth`: Limit Large and Nested Values
 

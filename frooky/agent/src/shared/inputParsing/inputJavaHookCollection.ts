@@ -1,7 +1,6 @@
-import { validateDecoderSettings, validateHookSettings } from "../configValidator";
 import { BaseDecoderSettings, FrookySettings, HookSettings } from "../frookySettings";
 import { JavaHookDeclaration, JavaOverloadDeclaration } from "../hook/hookDeclaration";
-import { InputParam, normalizeInputParams, normalizeInputReturnSettings } from "./inputDecodableTypes";
+import { InputParam, JavaValueType, normalizeInputParams, normalizeInputReturnSettings } from "./inputDecodableTypes";
 import { InputDecoderSettings, InputHookSettings, InputReturnSettings } from "./inputSettings";
 
 /**
@@ -13,7 +12,7 @@ export interface InputOverload {
   /**
    * Parameters of the overload, in order. Their types select the overload.
    */
-  params: InputParam[];
+  params: InputParam<JavaValueType>[];
 
   /**
    * Decoder settings for the return value. The return type is resolved via reflection; no type is declared.
@@ -106,8 +105,7 @@ function normalizeOverload(overload: InputOverload, decoderSettings: BaseDecoder
   };
 }
 
-// Normalizes one hook, validated against the input schema, with the merged collection settings. Throws on an invalid
-// param or setting, so validators can skip a single hook.
+// Normalizes one hook with the merged collection settings.
 export function normalizeJavaHook(
   javaClass: string,
   inputHook: InputJavaHook,
@@ -126,14 +124,12 @@ export function normalizeJavaHook(
       ...inherited,
       method,
       hookSettings,
-      decoderSettings: validateDecoderSettings({ ...decoderSettings, ...methodDecoderSettings }),
+      decoderSettings: { ...decoderSettings, ...methodDecoderSettings },
     };
   }
 
-  const mergedHookSettings = inputHook.hookSettings ? validateHookSettings({ ...hookSettings, ...inputHook.hookSettings }) : hookSettings;
-  const mergedDecoderSettings = inputHook.decoderSettings
-    ? validateDecoderSettings({ ...decoderSettings, ...inputHook.decoderSettings })
-    : decoderSettings;
+  const mergedHookSettings = inputHook.hookSettings ? { ...hookSettings, ...inputHook.hookSettings } : hookSettings;
+  const mergedDecoderSettings = inputHook.decoderSettings ? { ...decoderSettings, ...inputHook.decoderSettings } : decoderSettings;
 
   return {
     ...inherited,
@@ -144,20 +140,15 @@ export function normalizeJavaHook(
   };
 }
 
-// Merges the file's settings and the collection's. Throws for an invalid setting.
+// Merges the file's settings and the collection's.
 export function mergeJavaHookCollectionSettings(
   hookCollection: InputJavaHookCollection,
   settings: FrookySettings,
 ): { hookSettings: HookSettings; decoderSettings: BaseDecoderSettings } {
-  const hookSettings: HookSettings = validateHookSettings({
-    ...settings.hookSettings,
-    ...hookCollection.hookSettings,
-  });
-  const decoderSettings: BaseDecoderSettings = validateDecoderSettings({
-    ...settings.decoderSettings,
-    ...hookCollection.decoderSettings,
-  });
-  return { hookSettings, decoderSettings };
+  return {
+    hookSettings: { ...settings.hookSettings, ...hookCollection.hookSettings },
+    decoderSettings: { ...settings.decoderSettings, ...hookCollection.decoderSettings },
+  };
 }
 
 // The collection with its merged settings and its hooks normalized

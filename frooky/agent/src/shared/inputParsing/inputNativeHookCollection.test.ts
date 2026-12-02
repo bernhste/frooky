@@ -1,6 +1,6 @@
 import { DEFAULT_DECODER_SETTINGS, DEFAULT_HOOK_SETTINGS, DEFAULT_BASE_DECODER_SETTINGS } from "../defaultValues";
 import { DecoderSettings, FrookySettings } from "../frookySettings";
-import { InputParam, normalizeInputParams, normalizeInputReturn } from "./inputDecodableTypes";
+import { normalizeInputParams, normalizeInputReturn } from "./inputDecodableTypes";
 import {
   InputNativeHookCollection,
   InputNativeHookDetails,
@@ -8,9 +8,7 @@ import {
   normalizeModuleOffset,
   normalizeNativeHookCollection,
 } from "./inputNativeHookCollection";
-
 import { logger } from "../logger";
-import { inputNativeHookCollectionSchema, inputNativeHookSchema } from "./zodSchemas/inputNativeHookCollection.zod";
 
 describe("inputNativeHookCollection", () => {
   describe("isNativeHookCollection()", () => {
@@ -188,21 +186,6 @@ describe("inputNativeHookCollection", () => {
         ]);
       });
 
-      it("throws when a length is the return value of a hook without returns", () => {
-        const params: InputParam[] = ["int", ["void *", "buf", { direction: "out", length: "$ret" }], "size_t"];
-        const withoutRetType: InputNativeHookCollection = {
-          module: "libc.so",
-          hooks: [{ symbol: "read", params }],
-        };
-        const withRetType: InputNativeHookCollection = {
-          module: "libc.so",
-          hooks: [{ symbol: "read", params, returns: "ssize_t" }],
-        };
-
-        expect(() => normalizeNativeHookCollection(withoutRetType, defaultSettings)).toThrow("'$ret' needs the hook to declare 'returns'");
-        expect(normalizeNativeHookCollection(withRetType, defaultSettings).hooks.length).toBe(1);
-      });
-
       it("normalizes params using the merged decoder settings", () => {
         const hookCollection: InputNativeHookCollection = {
           module: "libc.so",
@@ -328,21 +311,6 @@ describe("inputNativeHookCollection", () => {
         expect(warnSpy).not.toHaveBeenCalled();
       });
 
-      it("throws for the settings of a single parameter on a collection, a hook and a [symbol, decoderSettings] tuple", () => {
-        const collection = (decoderSettings: object, hooks: unknown[]) =>
-          ({ module: "libfoo.so", decoderSettings, hooks }) as InputNativeHookCollection;
-
-        expect(() => normalizeNativeHookCollection(collection({ argFilter: ["^a"] }, ["foo"]), defaultSettings)).toThrow(
-          "decoderSettings contains unknown properties: argFilter",
-        );
-        expect(() => normalizeNativeHookCollection(collection({}, [{ symbol: "foo", decoderSettings: { length: 1 } }]), defaultSettings)).toThrow(
-          "decoderSettings contains unknown properties: length",
-        );
-        expect(() => normalizeNativeHookCollection(collection({}, [["bar", { maxItems: 4, argFilter: ["^b"] }]]), defaultSettings)).toThrow(
-          "decoderSettings contains unknown properties: argFilter",
-        );
-      });
-
       it("keeps argFilter, length and decoderOptions of a param and decoderOptions of returns", () => {
         const hookCollection: InputNativeHookCollection = {
           module: "libfoo.so",
@@ -380,21 +348,6 @@ describe("inputNativeHookCollection", () => {
       it("keeps an odd offset", () => {
         expect(normalizeModuleOffset("0x1a2b5")).toBe("0x1a2b5");
       });
-
-      it("rejects a string without the 0x prefix, which could be hex or decimal", () => {
-        expect(() => normalizeModuleOffset("1234")).toThrow("starting with 0x");
-      });
-
-      it("rejects a string with whitespace around it or an uppercase prefix", () => {
-        for (const offset of [" 0x1a2b4", "0x1a2b4 ", "0X1A2B4", "0x", "-0x10", "1a2b4h"]) {
-          expect(() => normalizeModuleOffset(offset)).toThrow("starting with 0x");
-        }
-      });
-
-      it("rejects negative and non-integer numbers", () => {
-        expect(() => normalizeModuleOffset(-1)).toThrow("non-negative integer");
-        expect(() => normalizeModuleOffset(1.5)).toThrow("non-negative integer");
-      });
     });
 
     it("preserves the module on the returned hook collection", () => {
@@ -403,34 +356,6 @@ describe("inputNativeHookCollection", () => {
       const result = normalizeNativeHookCollection(hookCollection, defaultSettings);
 
       expect(result.module).toBe("libc.so");
-    });
-  });
-
-  describe("schema of modules, symbols and offsets", () => {
-    const collection = (module: unknown) => inputNativeHookCollectionSchema.safeParse({ module, hooks: ["open"] }).success;
-    const hook = (value: unknown) => inputNativeHookSchema.safeParse(value).success;
-
-    it("accepts a module by its file name or a pattern, and rejects an empty name, a path and whitespace", () => {
-      for (const module of ["libc.so", "libssl*.so", "*", "base.odex"]) expect(collection(module)).toBe(true);
-      for (const module of ["", " ", "lib c.so", "/system/lib64/libc.so", "lib/libc.so", 5, null]) expect(collection(module)).toBe(false);
-    });
-
-    it("accepts a symbol without whitespace in every form of a hook", () => {
-      for (const symbol of ["open", "SSL_*", "_ZN7android6Parcel13writeString16EPKDsm", "*"]) {
-        expect(hook(symbol)).toBe(true);
-        expect(hook([symbol, { maxItems: 5 }])).toBe(true);
-        expect(hook({ symbol })).toBe(true);
-      }
-      for (const symbol of ["", " ", "open ", "int open(const char *)"]) {
-        expect(hook(symbol)).toBe(false);
-        expect(hook([symbol, { maxItems: 5 }])).toBe(false);
-        expect(hook({ symbol })).toBe(false);
-      }
-    });
-
-    it("accepts an offset as a whole number that isn't negative, or as `0x` and hex digits", () => {
-      for (const offset of [0x1a2b4, 0, "0x1a2b4", "0x000000000001A2B4"]) expect(hook({ offset })).toBe(true);
-      for (const offset of [-1, 1.5, "1a2b4", "0X1A2B4", " 0x1a2b4", "0x", "", true, null]) expect(hook({ offset })).toBe(false);
     });
   });
 });

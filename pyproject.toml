@@ -30,6 +30,7 @@ classifiers = [
 dependencies = [
   "frida>=17.23.3",
   "frida-tools>=14.11.0",
+  "jsonschema>=4.26.0",
   "pyyaml>=6.0.3",
   "rich>=15.0.0",
 ]
@@ -61,6 +62,7 @@ include = ["frooky*"]
 
 [tool.setuptools.package-data]
 frooky = [
+    "frooky-config.schema.json",
     "agent/dist/*.js",
     "agent/dist/version.json"
 ]

@@ -1,7 +1,7 @@
 import { DEFAULT_DECODER_SETTINGS } from "../../shared/defaultValues";
 import { DecoderName } from "../../shared/frookySettings";
 import { DecoderSettings } from "../../shared/frookySettings";
-import { acceptedNativeDecoderArgs, NativeDecoderResolver } from "./nativeDecoderResolver";
+import { NativeDecoderResolver } from "./nativeDecoderResolver";
 import { isUtf16PointerType, NativeUtf16Decoder } from "./nativeUtf16Decoder";
 
 // UTF-16LE code units of `text`, without a terminator unless it contains one
@@ -51,11 +51,6 @@ describe("NativeUtf16Decoder", () => {
     // `uchar *` is `unsigned char *`
     expect(resolve("uchar *")).toBe(false);
     expect(resolve("wchar_t *")).toBe(false);
-  });
-
-  it("accepts the roles length and offset", () => {
-    expect(acceptedNativeDecoderArgs({ type: "const jchar *", settings: DEFAULT_DECODER_SETTINGS })).toEqual(["length", "offset"]);
-    expect(acceptedNativeDecoderArgs({ type: "void *", settings: { ...DEFAULT_DECODER_SETTINGS, decoder: "utf16" } })).toEqual(["length", "offset"]);
   });
 
   it("recognizes the UTF-16 pointer types", () => {

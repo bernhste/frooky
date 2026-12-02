@@ -108,7 +108,7 @@ Each level only needs to set the fields it wants to override; anything it leaves
 
 Of the decoder settings, only `maxDepth`, `maxItems` and `decoder` are passed down through these levels. `direction`, `length`, `offset` and `argFilter` describe one parameter and `decoderOptions` one parameter or return value, so they are only set there (see [Decoder Settings](./decoders.md#decoder-settings)).
 
-A setting frooky doesn't know, e.g. a misspelled `callerFilters`, or one with an invalid value is an error, not a default: frooky skips the file, hook collection or hook it is set on, with a warning that names it. Only `metadata` is exempt: it may contain fields of your own, and an invalid value in it only causes a warning.
+A setting frooky doesn't know, e.g. a misspelled `callerFilters`, or one with an invalid value is an error, not a default: frooky rejects the hook file before connecting to the device (or keeps the previous version on a reload), naming the invalid field. Only `metadata` may contain custom fields of your own.
 
 **Example:**
 

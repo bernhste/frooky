@@ -3,11 +3,14 @@ from __future__ import annotations
 import json
 import logging
 import re
+from functools import cache
+from importlib.resources import files
 from pathlib import Path
-from typing import Optional
+from typing import Any, Optional
 
 import frida
 import yaml
+from jsonschema import Draft7Validator
 
 from .feed import Feed
 from .messages import create_log_handler, create_user_script_message_handler
@@ -81,13 +84,68 @@ def _hook_file_loader() -> type:
 _HOOK_FILE_LOADER = _hook_file_loader()
 
 
-def load_hook_config(hook_path: Path) -> dict:
-    """Load a single hook YAML (or deprecated JSON) file."""
+@cache
+def _hook_config_validator() -> Draft7Validator:
+    schema_path = files("frooky") / "frooky-config.schema.json"
+    return Draft7Validator(json.loads(schema_path.read_text(encoding="utf-8")))
+
+
+def _leaf_errors(error) -> list:
+    if not error.context:
+        return [error]
+    return [leaf for sub in error.context for leaf in _leaf_errors(sub)]
+
+
+def _format_schema_path(path: list[Any]) -> str:
+    if not path:
+        return "/"
+    parts: list[str] = []
+    for item in path:
+        parts.append(f"[{item}]" if isinstance(item, int) else (str(item) if not parts else f".{item}"))
+    return "".join(parts)
+
+
+def validate_hook_config(config: Any) -> dict[str, Any]:
+    """Validate a parsed hook configuration against frooky-config.schema.json."""
+    errors = list(_hook_config_validator().iter_errors(config))
+    if not errors:
+        return config
+    # `anyOf` unions fail with noisy outer errors; surface the deepest leaf errors first
+    priority = {"additionalProperties": 0, "required": 1, "not": 1, "enum": 2, "const": 2, "minimum": 2, "minLength": 2, "pattern": 3}
+    ranked = sorted(
+        (leaf for err in errors for leaf in _leaf_errors(err)),
+        key=lambda e: (-len(e.absolute_path), priority.get(e.validator, 5)),
+    )
+    max_depth = len(ranked[0].absolute_path)
+    seen: set[tuple[str, str]] = set()
+    lines: list[str] = []
+    for err in ranked:
+        if len(err.absolute_path) < max_depth - 1 and lines:
+            break
+        loc = _format_schema_path(list(err.absolute_path))
+        if (loc, err.message) not in seen:
+            seen.add((loc, err.message))
+            lines.append(f"{loc}: {err.message}")
+            if len(lines) >= 5:
+                break
+    raise ValueError("; ".join(lines))
+
+
+def parse_hook_config(hook_path: Path) -> Any:
+    """Parse a single hook YAML (or deprecated JSON) file without validating its schema."""
     with open(hook_path, "r", encoding="utf-8") as f:
         if Path(hook_path).suffix in (".yaml", ".yml"):
             return yaml.load(f, Loader=_HOOK_FILE_LOADER)
         logger.warning("%s is in JSON format, which is deprecated. Please migrate to YAML.", Path(hook_path).name)
         return json.load(f)
+
+
+def load_hook_config(hook_path: Path) -> dict:
+    """Load and validate a single hook YAML (or deprecated JSON) file."""
+    try:
+        return validate_hook_config(parse_hook_config(hook_path))
+    except ValueError as err:
+        raise ValueError(f"Invalid hook file {Path(hook_path).name}: {err}") from err
 
 
 def load_hook_configs(hook_paths: list[Path]) -> list[dict]:

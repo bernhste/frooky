@@ -45,12 +45,12 @@ Same implementation rules as above. The names are part of the hook-file format:
 
 1. Add the name to `JavaDecoderName` or `NativeDecoderName` (a native preset: `NativeBitmaskPresetName` / `NativeConstantsPresetName`) in `frooky/agent/src/shared/frookySettings.ts`.
 2. Add the entry to the registry, `getCustomDecoderRegistry()` in `javaDecoderResolver.ts` or `CUSTOM_DECODER_REGISTRY` in `nativeDecoderResolver.ts`. Both are typed `Record<...DecoderName, ...>`, so the build fails until name and entry match.
-3. Regenerate both schemas (`npm run build:zodSchema && npm run build:jsonSchema`); the JSON schema then offers the name for autocompletion in hooks of that platform.
+3. Regenerate the JSON schema (`npm run build:jsonSchema`); it offers the name for autocompletion and host validation in hooks of that platform.
 4. **Update the list of registered decoders**: the "Built-in Decoders" table in `docs/decoders.md`, and give the decoder a chapter: under "Shared Decoders" in `docs/decoders.md` if both platforms have it, else under "Java-Only Decoders" in `docs/decoders-java.md` or in `docs/decoders-native.md`.
 
-If the decoder needs other values, it receives the parameter's `length` and `offset` in the `args` parameter of `decode` (`{ length, offset }`, read with `countArg()` or `sliceBounds()` from `shared/decoders/decoderArgs.ts`). List which of them it accepts in `acceptedJavaDecoderArgs()` or `acceptedNativeDecoderArgs()`, which reject the other when the hook file is validated, and in the "`length` and `offset` of ... Decoders" tables of `docs/decoders.md`.
+If the decoder needs other values, it receives the parameter's `length` and `offset` in the `args` parameter of `decode` (`{ length, offset }`, read with `countArg()` or `sliceBounds()` from `shared/decoders/decoderArgs.ts`). Document which of them it accepts in the "`length` and `offset` of ... Decoders" tables of `docs/decoders.md`.
 
-If the decoder has options of its own, it reads them from `settings.decoderOptions`. Add them to `DecoderOptions` in `frooky/agent/src/shared/frookySettings.ts` (a hook-file change, see the `change-hook-schema` skill) and list the decoders that accept each option in `acceptedJavaDecoderOptions()` or `acceptedNativeDecoderOptions()`; frooky skips a hook that sets an option its decoder doesn't accept.
+If the decoder has options of its own, it reads them from `settings.decoderOptions`. Add them to `DecoderOptions` in `frooky/agent/src/shared/frookySettings.ts` (a hook-file change, see the `change-hook-schema` skill).
 
 ## Native decoders
 

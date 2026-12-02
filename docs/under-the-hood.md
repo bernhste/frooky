@@ -6,7 +6,7 @@ This page explains how frooky works internally: what happens to a hook from the 
 
 - [Overview](#overview)
 - [Life of a Hook](#life-of-a-hook)
-  - [Validation](#validation)
+  - [Host Validation and Normalization](#host-validation-and-normalization)
   - [Hook Initialization](#hook-initialization)
   - [Resolve the Module or Class](#resolve-the-module-or-class)
   - [Resolve the Symbol, Offset or Method](#resolve-the-symbol-offset-or-method)
@@ -38,10 +38,10 @@ This page explains how frooky works internally: what happens to a hook from the 
 
 frooky has two parts:
 
-- The **host** (Python) runs on your machine. It parses the command line, connects to the device, reads your hook files, writes `output.json` and shows the status bar.
-- The **agent** (TypeScript) is injected into the app by Frida. It validates the hook files, finds the classes, methods and functions they declare, installs the hooks and decodes the values.
+- The **host** (Python) runs on your machine. It parses the command line, reads and validates your hook files, connects to the device, writes `output.json` and shows the status bar.
+- The **agent** (TypeScript) is injected into the app by Frida. It normalizes the hook declarations, finds the classes, methods and functions they declare, installs the hooks and decodes the values.
 
-The diagram shows the simplified flow for a spawn. The **resolver** stands for everything that finds what a hook declaration names: the class or module, the method, symbol or offset in it, and the decoders for its values (steps 5 to 7), see [Life of a Hook](#life-of-a-hook). When attaching, the resume (step 11) is skipped and `targetReady` resolves right away.
+The diagram shows the simplified flow for a spawn. The **resolver** stands for everything that finds what a hook declaration names: the class or module, the method, symbol or offset in it, and the decoders for its values (steps 6 to 8), see [Life of a Hook](#life-of-a-hook). When attaching, the resume (step 12) is skipped and `targetReady` resolves right away.
 
 ```mermaid
 sequenceDiagram
@@ -54,10 +54,11 @@ sequenceDiagram
     end
     participant App
 
+    Host->>Host: parse and validate the hook files
     Host->>App: spawn suspended (-f) or attach (-p, -n, -N)
     Host->>FA: inject and initialize the agent
     Host->>FA: send the hook files
-    FA->>FA: validate, normalize and diff<br/>the hook declarations
+    FA->>FA: normalize and diff<br/>the hook declarations
     FA->>R: resolve the declarations
     R->>R: find the module or class, the method,<br/>symbol or offset, and the decoders
     R-->>FA: resolved hooks
@@ -78,7 +79,7 @@ sequenceDiagram
     FA-->>Host: progress reports
 ```
 
-The host starts the agent and hands it the hook files over Frida's RPC. Everything after that, from validating the hook files to installing the hooks, happens inside the app's process. The agent sends three kinds of messages back: batches of events, progress reports for the status bar, and crash reports (see [Sending Event Batches to the Host](#sending-event-batches-to-the-host)).
+The host validates the hook files locally, then starts the agent and hands it the validated hook files over Frida's RPC. Everything after that, from normalizing the declarations to installing the hooks, happens inside the app's process. The agent sends three kinds of messages back: batches of events, progress reports for the status bar, and crash reports (see [Sending Event Batches to the Host](#sending-event-batches-to-the-host)).
 
 **`targetReady`** is the point in the app's startup at which the app's own code is loaded and about to run: Android has created the app's class loader and is about to load the app's `Application` class. Three things wait for it:
 
@@ -100,51 +101,44 @@ One piece of the app's code runs before `targetReady`: its component factory, if
 
 ## Life of a Hook
 
-The host passes all hook files at once to `loadFrookyConfigs` (step 3 of the [overview](#overview)). The RPC call returns once the hook files are parsed and every hook that needs no event, i.e. neither `targetReady` nor a class or module that loads later, is resolved and installed. In spawn mode, the host resumes the app right after (step 11), so these hooks are in place before any of the app's code runs. The other hooks keep resolving after the call has returned.
+The host validates all hook files before connecting to the device, then passes them at once to `loadFrookyConfigs` (step 4 of the [overview](#overview)). The RPC call returns once the hook files are normalized and every hook that needs no event, i.e. neither `targetReady` nor a class or module that loads later, is resolved and installed. In spawn mode, the host resumes the app right after (step 12), so these hooks are in place before any of the app's code runs. The other hooks keep resolving after the call has returned.
 
 A **hook file** is one YAML file, which the host sends to the agent as a config, identified by its path. After normalization, each method (Java) or symbol or offset (native) in it is one **hook declaration**: diffs and [states](#hook-initialization) count declarations, and the hook statistics list each hooked method or function of a declaration. A declaration installs one **hook** per Java overload or native function. The **hook managers** resolve and install them: `AndroidHookManager` for Java hooks and `NativeHookManager` for native hooks.
 
-Each hook file is processed on its own, all of them concurrently. Its hook declarations are validated and normalized, compared with the previously loaded version of the file (see [Keeping Hooks Current](#keeping-hooks-current)), and the new, changed and retried ones are resolved and installed.
+Each hook file is processed on its own, all of them concurrently. Its hook declarations are normalized, compared with the previously loaded version of the file (see [Keeping Hooks Current](#keeping-hooks-current)), and the new, changed and retried ones are resolved and installed.
 
 **Source:**
 
 - [`FrookyAgent.ts`](../frooky/agent/src/FrookyAgent.ts)
 
-### Validation
+### Host Validation and Normalization
 
 ```mermaid
 flowchart LR
     yaml["Input YAML (hook file):<br/>InputFrookyConfig"]
 
-    subgraph file["File validation"]
+    subgraph host["Python host validation"]
         direction TB
-        vcfg["validateFrookyConfig()"] --> hasColl{"schemaVersion supported,<br/>hookCollections a list?"}
-        hasColl -->|no| skip(["skip file with a warning"])
-        hasColl -->|yes| vsettings{"validate settings<br/>(inputFrookyConfigSchema):<br/>invalid value, unknown property<br/>or invalid callerFilter pattern?"}
-        vsettings -->|yes| skip
-        vsettings -->|no| vmeta["validate metadata<br/>(frookyMetadataSchema):<br/>warnings only"]
+        vschema{"JSON Schema check<br/>(frooky-config.schema.json):<br/>types, patterns, platform decoders,<br/>unknown properties"}
+        vschema -->|invalid| reject(["reject hook file"])
     end
 
-    coll["for each hook collection:<br/>• check that hooks is a list<br/>• reject unknown properties and invalid settings<br/>&nbsp;&nbsp;(skips the collection with a warning)<br/>• merge collection and file settings"]
-
-    subgraph decl["Declaration validation and normalization"]
+    subgraph agent["Agent normalization"]
         direction TB
-        vhook{"validate input hook<br/>(inputJavaHookSchema /<br/>inputNativeHookSchema),<br/>reject unknown properties"}
-        vhook -->|invalid| drop(["drop declaration with warning"])
-        vhook -->|valid| norm["normalize hook declaration:<br/>• unpack shorthands (names, param tuples)<br/>• cascade merged settings to hook, params and returns<br/>• attach class or module scope"]
-        norm --> sem{"semantic checks:<br/>• length, offset, decoder options and names<br/>• drop blocked methods or functions<br/>• adjust early hooking on Java"}
-        sem -->|rejected| drop
+        norm["normalize hook declarations:<br/>• unpack shorthands (names, param tuples)<br/>• cascade merged settings to hook, params and returns<br/>• attach class or module scope"]
+        norm --> safety["target safety checks:<br/>• drop blocked methods or functions<br/>• adjust early hooking on Java"]
     end
 
     normHook(["Normalized internal types:<br/>JavaHookDeclaration / NativeHookDeclaration"])
 
-    yaml --> file --> coll --> decl --> normHook
+    yaml --> host
+    vschema -->|valid| agent --> normHook
 ```
 
 The hook-file format is described twice in TypeScript, once for the user and once for the code that processes it:
 
-- **Input types** (the public interface, `Input*` in `frooky/agent/src/shared/inputParsing/`) describe what a hook file may contain. They are loose on purpose: most things can be written in several forms, e.g. a hook as just a method or symbol name or as an object, and settings can be left out. `npm run build:zodSchema` generates the Zod schemas in `zodSchemas/` from them, and `npm run build:jsonSchema` turns those into [`docs/schema/frooky-config.schema.json`](./schema/frooky-config.schema.json), which editors use to check and autocomplete hook files.
-- **Normalized types** (`JavaHookDeclaration` and `NativeHookDeclaration` in `frooky/agent/src/shared/hook/hookDeclaration.ts`, with `Param` and `RetType`) are what the rest of the agent works with. They are not part of the schemas. Each normalized hook declaration is self-contained and always has the same shape: it carries its class or module, its fully merged `hookSettings` and `decoderSettings`, and each parameter and return value carries its own merged decoder settings. The hook managers, decoders and the diff in [Keeping Hooks Current](#keeping-hooks-current) never need to look at the collection or the file's settings, and never handle shorthands.
+- **Input types** (the public interface, `Input*` in `frooky/agent/src/shared/inputParsing/`) describe what a hook file may contain. They are loose on purpose: most things can be written in several forms, e.g. a hook as just a method or symbol name or as an object, and settings can be left out. `npm run build:jsonSchema` generates [`docs/schema/frooky-config.schema.json`](./schema/frooky-config.schema.json) (which editors use to check and autocomplete hook files) and `frooky/frooky-config.schema.json` (which the Python host validates hook files against) directly from them.
+- **Normalized types** (`JavaHookDeclaration` and `NativeHookDeclaration` in `frooky/agent/src/shared/hook/hookDeclaration.ts`, with `Param` and `RetType`) are what the rest of the agent works with. They are not part of the schema. Each normalized hook declaration is self-contained and always has the same shape: it carries its class or module, its fully merged `hookSettings` and `decoderSettings`, and each parameter and return value carries its own merged decoder settings. The hook managers, decoders and the diff in [Keeping Hooks Current](#keeping-hooks-current) never need to look at the collection or the file's settings, and never handle shorthands.
 
 Normalization turns one into the other, e.g. this hook collection:
 
@@ -171,20 +165,18 @@ hookSettings: { maxStackFrames: 5, nativeStackTrace: false, javaStackTrace: fals
 decoderSettings: { maxDepth: 10, maxItems: 32 }
 ```
 
-Only the input is validated, against the Zod schemas generated from the input types. The normalized form is produced by frooky itself, and TypeScript guarantees its shape:
+Validation runs on the Python host before connecting to the device (and before sending an edited file in `--watch` mode):
 
-- `validateFrookyConfig()` checks the file's `schemaVersion`, `hookSettings` and `decoderSettings`. An invalid value, a property the schema doesn't know or an invalid regular expression in `callerFilter` skips the file with a warning, and so does a file without a `hookCollections` list; the other files still load.
-- `metadata` is informational and never skips a file: fields the schema doesn't know are accepted, and an invalid value or a `platform` other than the device's only causes a warning.
-- The properties and settings of a hook collection are checked the same way. An invalid one skips that collection with a warning; the other collections of the file still load.
-- Each hook declaration is checked against its input schema (`inputJavaHookSchema` or `inputNativeHookSchema`) before it is normalized. An invalid declaration, including an invalid setting on the hook or one of its values, is dropped with a warning that names the invalid field; the other declarations of the file still load. A property the schema doesn't know, e.g. a misspelled `returs`, drops the declaration too.
+- `validate_hook_config()` checks the parsed YAML directly against the generated JSON Schema (`frooky-config.schema.json`), rejecting unknown properties (such as a misspelled `returs`), unsupported `schemaVersion` values, invalid Java type descriptors or C types, wrong platform decoders, and malformed declarations. `metadata` is informational and may include custom fields.
+- In the agent, the normalizers unpack shorthands, merge settings, warn when `metadata.platform` differs from the target device, and apply target-dependent safety rules (such as blocked Java methods, blocked native functions under V8 vs. QuickJS, and `early: true` warnings).
 
 **Sources:**
 
-- [`configValidator.ts`](../frooky/agent/src/shared/configValidator.ts)
+- [`config.py`](../frooky/runner/config.py) (`validate_hook_config()`)
 - [`inputParsing/`](../frooky/agent/src/shared/inputParsing/)
 - [`hookDeclaration.ts`](../frooky/agent/src/shared/hook/hookDeclaration.ts)
-- [`androidHookValidator.ts`](../frooky/agent/src/android/hook/androidHookValidator.ts)
-- [`nativeHookValidator.ts`](../frooky/agent/src/native/hook/nativeHookValidator.ts)
+- [`androidHookNormalizer.ts`](../frooky/agent/src/android/hook/androidHookNormalizer.ts)
+- [`nativeHookNormalizer.ts`](../frooky/agent/src/native/hook/nativeHookNormalizer.ts)
 
 ### Hook Initialization
 
@@ -358,14 +350,14 @@ Every normalized declaration gets a fingerprint. On a [reload](./additional-feat
 
 ```mermaid
 flowchart TD
-    reload["hook file changed (-w) or r key:<br/>updateFrookyConfig()"] --> valid{"valid?"}
+    reload["hook file changed (-w) or r key"] --> valid{"valid on host?"}
     valid -->|no| keep["warn, keep the previous version"]
-    valid -->|yes| fp["fingerprint per normalized declaration"]
-    fp --> known{"fingerprint in the<br/>previous version?"}
+    valid -->|yes| rpc["updateFrookyConfig():<br/>fingerprint per normalized declaration"]
+    rpc --> known{"fingerprint in the<br/>previous version?"}
     known -->|yes| unchanged["unchanged:<br/>keeps its state and hooks"]
     known -->|"yes, not found, and r key"| retried["retried: resolving"]
     known -->|no| added["new: resolving"]
-    fp --> gone["fingerprints only in the previous version:<br/>removed, unregisterHooks()"]
+    rpc --> gone["fingerprints only in the previous version:<br/>removed, unregisterHooks()"]
     added --> resolve["resolveHooks()"]
     retried --> resolve
     resolve --> summary["log what changed, e.g.<br/>Updated hooks.yaml: 1 new, 3 unchanged"]
@@ -528,13 +520,13 @@ Stage 2 relies on Frida's module observer (`Process.attachModuleObserver()`), wh
 
 `NativeCallerFilter` attaches a second observer of its own, which keeps the address ranges of the caller filters current, see [Keeping the Module Ranges Current](#keeping-the-module-ranges-current).
 
-The validator warns about an `early: true` hook on a high-frequency libc function (e.g. `read`, `close`, `malloc`) without a `callerFilter`, which can deadlock the app or make it stop responding (ANR) during startup.
+The normalizer warns about an `early: true` hook on a high-frequency libc function (e.g. `read`, `close`, `malloc`) without a `callerFilter`, which can deadlock the app or make it stop responding (ANR) during startup.
 
 **Sources:**
 
 - [`nativeHookManager.ts`](../frooky/agent/src/native/hook/nativeHookManager.ts) (`early`, `installWhileLoading()`)
 - [`nativeModuleWatcher.ts`](../frooky/agent/src/native/nativeModuleWatcher.ts) (`observeModules()`, `whenLoaded()`, `waitUntilCommitted()`)
-- [`nativeHookValidator.ts`](../frooky/agent/src/native/hook/nativeHookValidator.ts) (`warnOnHighFrequencyLibcHook()`)
+- [`nativeHookNormalizer.ts`](../frooky/agent/src/native/hook/nativeHookNormalizer.ts) (`warnOnHighFrequencyLibcHook()`)
 - [`Process.attachModuleObserver()`](https://frida.re/docs/javascript-api/#process) (Frida's module observer)
 
 ### Stack Traces During Early Hooking
@@ -569,9 +561,9 @@ How the stack traces are captured, and how the checks stay cheap:
 - **Linker watch:** when the agent starts, before any hook is installed, `watchLinker()` hooks the linker's entry points `__loader_dlopen`, `__loader_android_dlopen_ext` and `__loader_dlclose` and counts the threads inside them. These entry points run before the linker takes its lock, so their callbacks never wait for the agent while holding it.
 - **Stack bounds:** `pthread_getattr_np()` is called once per thread, and its result is cached by thread ID. It counts the guard pages below a thread's stack as stack, e.g. 20KB on Android 15 x86_64, so frooky moves the lower bound above them. A stack pointer outside the cached bounds, e.g. of a new thread with a reused ID, looks the bounds up again.
 
-The event's `stackTrace` gets a `skipped` field with the reason when requested frames are missing, see [Skipped Stack Traces](./additional-features.md#skipped-stack-traces). A Java hook's `callerFilter` walks the Java stack, so it drops the call when that walk is left out, e.g. at `linker-busy` while `Java.backtrace()` isn't initialized yet. A native hook's `callerFilter` reads only the return address and is checked in every call. The validator notes (with `-v`) that a native hook with `early: true` and `javaStackTrace: true` gets no Java frames before `targetReady`. See [`03_stack_traces_while_loading.yaml`](./examples/native/08_early_hooking/03_stack_traces_while_loading.yaml) for the stack traces of a library's constructor and `JNI_OnLoad`.
+The event's `stackTrace` gets a `skipped` field with the reason when requested frames are missing, see [Skipped Stack Traces](./additional-features.md#skipped-stack-traces). A Java hook's `callerFilter` walks the Java stack, so it drops the call when that walk is left out, e.g. at `linker-busy` while `Java.backtrace()` isn't initialized yet. A native hook's `callerFilter` reads only the return address and is checked in every call. The normalizer notes (with `-v`) that a native hook with `early: true` and `javaStackTrace: true` gets no Java frames before `targetReady`. See [`03_stack_traces_while_loading.yaml`](./examples/native/08_early_hooking/03_stack_traces_while_loading.yaml) for the stack traces of a library's constructor and `JNI_OnLoad`.
 
-These checks cover the known ways a stack walk crashes or hangs the app, not every one. That's why the validator still warns about stack traces on high-frequency libc functions, and why stack traces of `sigprocmask` are [blocked](#danger-zone-blocked-native-functions). A Java hook gets no stack check, as frooky can't prevent the crash: near the end of a thread's stack, e.g. deep in a recursion, ART throws a `StackOverflowError` while frida-java-bridge enters or leaves the hook, before or after frooky's code runs. On an Android 15 x86_64 emulator, a hooked method crashed the app with up to 35KB of stack left, also when the hook only called the original method, and the same call without a hook didn't crash with 11KB left.
+These checks cover the known ways a stack walk crashes or hangs the app, not every one. That's why the normalizer still warns about stack traces on high-frequency libc functions, and why stack traces of `sigprocmask` are [blocked](#danger-zone-blocked-native-functions). A Java hook gets no stack check, as frooky can't prevent the crash: near the end of a thread's stack, e.g. deep in a recursion, ART throws a `StackOverflowError` while frida-java-bridge enters or leaves the hook, before or after frooky's code runs. On an Android 15 x86_64 emulator, a hooked method crashed the app with up to 35KB of stack left, also when the hook only called the original method, and the same call without a hook didn't crash with 11KB left.
 
 **Sources:**
 
@@ -682,7 +674,7 @@ The walk needs the Java VM, so the filter can't be checked before `targetReady`,
 
 ## Danger Zone: Blocked Native Functions
 
-Most risky hooks only need care, e.g. a `callerFilter` or no stack traces, and the validator warns about them. A few functions break the app however they are hooked, because Frida, the JavaScript engine or the stack walker depend on them themselves, or because hooking changes what they do. A warning wouldn't help there, so frooky drops hooks on these functions (or, for `sigprocmask`, their stack traces) while it [validates the hook file](#validation) and logs a warning instead:
+Most risky hooks only need care, e.g. a `callerFilter` or no stack traces, and the normalizer warns about them. A few functions break the app however they are hooked, because Frida, the JavaScript engine or the stack walker depend on them themselves, or because hooking changes what they do. A warning wouldn't help there, so frooky drops hooks on these functions (or, for `sigprocmask`, their stack traces) while it [normalizes the hook declarations](#host-validation-and-normalization) and logs a warning instead:
 
 | Function                                          | Why                                                                                                                                                                                                                         |
 | ------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -692,15 +684,15 @@ Most risky hooks only need care, e.g. a `callerFilter` or no stack traces, and t
 | `sigprocmask` (stack traces)                      | Its calls come from ART's signal chain wrapper in `libsigchain.so`, and Frida's accurate stack walker crashes the app (`SIGSEGV`) when it walks from there, also after `targetReady`. A `callerFilter` needs no stack walk. |
 | `mmap` with `early: true` under V8 (stack traces) | Before `targetReady`, a stack trace in it stops the app's start-up: `targetReady` never resolves.                                                                                                                           |
 
-`findBlockedFunction()` matches the symbol and the module, ignoring case: its name, its name without `.so`, or a path that ends in it. The V8 entries only match under V8 (`Script.runtime`), the `mmap` entry only with `early: true`. See [Blocked Functions](./additional-features.md#blocked-functions) for the list with alternatives.
+`findBlockedFunction()` matches the symbol and the module, ignoring case: its name or its name without `.so`. The V8 entries only match under V8 (`Script.runtime`), the `mmap` entry only with `early: true`. See [Blocked Functions](./additional-features.md#blocked-functions) for the list with alternatives.
 
 **Source:**
 
-- [`nativeHookValidator.ts`](../frooky/agent/src/native/hook/nativeHookValidator.ts) (`BLOCKED_FUNCTIONS`, `findBlockedFunction()`)
+- [`nativeHookNormalizer.ts`](../frooky/agent/src/native/hook/nativeHookNormalizer.ts) (`BLOCKED_FUNCTIONS`, `findBlockedFunction()`)
 
 ## Danger Zone: Blocked Java Methods
 
-A few Java methods break the app however they are hooked, also with a plain Frida script that only calls the original method. Most of them look up their caller on the stack: frida-java-bridge calls the original method from its replacement of it, whose class is the hooked method's own class. These methods then see a boot class as their caller instead of the app's class. frooky drops hooks on them while it [validates the hook file](#validation), and logs a warning instead:
+A few Java methods break the app however they are hooked, also with a plain Frida script that only calls the original method. Most of them look up their caller on the stack: frida-java-bridge calls the original method from its replacement of it, whose class is the hooked method's own class. These methods then see a boot class as their caller instead of the app's class. frooky drops hooks on them while it [normalizes the hook declarations](#host-validation-and-normalization), and logs a warning instead:
 
 | Method                                                | Why                                                                                                                                                                                                                                 |
 | ----------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -712,11 +704,11 @@ A few Java methods break the app however they are hooked, also with a plain Frid
 | `newUpdater` of the `Atomic*FieldUpdater` classes     | It checks its caller's access to the field, and the caller becomes the updater class: it throws `IllegalAccessException` on private fields, e.g. those of Kotlin coroutines.                                                        |
 | `VMStack.getStackClass2`, `Reflection.getCallerClass` | The hook adds a frame, so they return the wrong caller and e.g. `Class.forName()` doesn't find the app's classes. On Android 15, `getCallerClass` didn't break the app.                                                             |
 
-The method is matched by the exact class name and, for `forName`, by the parameter types. Declared `overloads` are filtered while the hook file is validated; a hook on every overload skips the blocked ones when the class is resolved (`resolveOverloads()`). Measured on Android 12 and 15 (x86_64). See [Blocked Functions](./additional-features.md#blocked-functions) for the list with alternatives.
+The method is matched by the exact class name and, for `forName`, by the parameter types. Declared `overloads` are filtered while the hook declarations are normalized; a hook on every overload skips the blocked ones when the class is resolved (`resolveOverloads()`). Measured on Android 12 and 15 (x86_64). See [Blocked Functions](./additional-features.md#blocked-functions) for the list with alternatives.
 
 **Source:**
 
-- [`androidHookValidator.ts`](../frooky/agent/src/android/hook/androidHookValidator.ts) (`BLOCKED_METHODS`, `findBlockedMethod()`)
+- [`androidHookNormalizer.ts`](../frooky/agent/src/android/hook/androidHookNormalizer.ts) (`BLOCKED_METHODS`, `findBlockedMethod()`)
 - [`javaMethodResolver.ts`](../frooky/agent/src/android/hook/javaMethodResolver.ts) (blocked overloads of a hook on every overload)
 
 ## Collecting Events

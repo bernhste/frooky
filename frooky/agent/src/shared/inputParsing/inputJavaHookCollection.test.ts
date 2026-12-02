@@ -3,7 +3,6 @@ import { DecoderSettings, FrookySettings } from "../frookySettings";
 import { normalizeInputParams } from "./inputDecodableTypes";
 import { InputJavaHookCollection, InputJavaHookDetails, isJavaHookScope, normalizeJavaHookCollection } from "./inputJavaHookCollection";
 import { logger } from "../logger";
-import { inputJavaHookCollectionSchema, inputJavaHookSchema } from "./zodSchemas/inputJavaHookCollection.zod";
 
 describe("inputJavaHookCollection", () => {
   describe("isJavaHookScope()", () => {
@@ -231,12 +230,6 @@ describe("inputJavaHookCollection", () => {
         expect(hook.overloads?.[0].returns).toBeUndefined();
       });
 
-      it("is rejected by the schema for a type declaration in an overload's returns", () => {
-        for (const returns of ["int", ["int", { decoder: "hashCode" }]]) {
-          expect(inputJavaHookSchema.safeParse({ method: "bar", overloads: [{ params: ["int"], returns }] }).success).toBe(false);
-        }
-      });
-
       it("normalizes multiple hooks, preserving order", () => {
         const hookCollection: InputJavaHookCollection = {
           javaClass: "com.example.Foo",
@@ -311,21 +304,6 @@ describe("inputJavaHookCollection", () => {
         expect(param.settings.decoder).toBe("base64");
       });
 
-      it("throws for the settings of a single parameter on a collection, a hook and a [method, decoderSettings] tuple", () => {
-        const collection = (decoderSettings: object, hooks: unknown[]) =>
-          ({ javaClass: "com.example.Foo", decoderSettings, hooks }) as InputJavaHookCollection;
-
-        expect(() => normalizeJavaHookCollection(collection({ maxItems: 7, argFilter: ["^a"] }, ["bar"]), defaultSettings)).toThrow(
-          "decoderSettings contains unknown properties: argFilter",
-        );
-        expect(() => normalizeJavaHookCollection(collection({}, [{ method: "bar", decoderSettings: { length: 1 } }]), defaultSettings)).toThrow(
-          "decoderSettings contains unknown properties: length",
-        );
-        expect(() => normalizeJavaHookCollection(collection({}, [["bar", { maxItems: 4, argFilter: ["^a"] }]]), defaultSettings)).toThrow(
-          "decoderSettings contains unknown properties: argFilter",
-        );
-      });
-
       it("keeps argFilter, length and decoderOptions of a param and decoderOptions of returns", () => {
         const hookCollection: InputJavaHookCollection = {
           javaClass: "com.example.Foo",
@@ -360,62 +338,6 @@ describe("inputJavaHookCollection", () => {
       const result = normalizeJavaHookCollection(hookCollection, defaultSettings);
 
       expect(result.javaClass).toBe("com.example.Foo");
-    });
-  });
-
-  describe("schema of the class names", () => {
-    const collection = (javaClass: string, classLoader?: string) =>
-      inputJavaHookCollectionSchema.safeParse({ javaClass, classLoader, hooks: ["bar"] });
-    const constantsClass = (name: string) =>
-      inputJavaHookSchema.safeParse({
-        method: "bar",
-        overloads: [{ params: [["int", "mode", { decoder: "constants", decoderOptions: { class: name } }]] }],
-      });
-
-    it("accepts class names with dots, nested classes and patterns", () => {
-      for (const name of ["Foo", "a.b", "android.content.Intent", "com.example.Outer$Inner", "org.owasp.*.HttpClient", "android.**"]) {
-        expect(collection(name).success).toBe(true);
-        expect(collection("com.example.Foo", name).success).toBe(true);
-        expect(constantsClass(name).success).toBe(true);
-      }
-    });
-
-    it("rejects an empty name, misplaced dots, whitespace and JVM descriptors", () => {
-      for (const name of [
-        "",
-        " ",
-        "com.example.Foo.",
-        ".com.example.Foo",
-        "com..Foo",
-        "com/example/Foo",
-        "Lcom/example/Foo;",
-        "[B",
-        "com.example.Foo ",
-      ]) {
-        expect(collection(name).success).toBe(false);
-        expect(collection("com.example.Foo", name).success).toBe(false);
-        expect(constantsClass(name).success).toBe(false);
-      }
-    });
-  });
-
-  describe("schema of method names", () => {
-    const hook = (value: unknown) => inputJavaHookSchema.safeParse(value).success;
-
-    it("accepts a method name, `$init` and patterns in every form of a hook", () => {
-      for (const method of ["doFinal", "$init", "get*", "*", "access$000", "a"]) {
-        expect(hook(method)).toBe(true);
-        expect(hook([method, { maxItems: 5 }])).toBe(true);
-        expect(hook({ method })).toBe(true);
-      }
-    });
-
-    it("rejects an empty name, whitespace, a class prefix and parameter types", () => {
-      for (const method of ["", " ", "doFinal ", "Cipher.doFinal", "doFinal(byte[])", "<init>", "a,b"]) {
-        expect(hook(method)).toBe(false);
-        expect(hook([method, { maxItems: 5 }])).toBe(false);
-        expect(hook({ method })).toBe(false);
-      }
     });
   });
 });

@@ -484,6 +484,21 @@ class TestRunWatch:
         script.exports_sync.update_frooky_config.assert_not_called()
         assert "Not reloaded hooks.yaml, keeping the previous version" in capsys.readouterr().out
 
+    def test_fails_before_connecting_to_device_when_hook_file_is_invalid(self, monkeypatch, tmp_path, capsys):
+        hook_file = tmp_path / "hooks.yaml"
+        hook_file.write_text("unknownKey: 1\nhookCollections: []\n")
+        get_device_mock = MagicMock()
+        monkeypatch.setattr("frooky.runner.runner.get_device", get_device_mock)
+        runner = FrookyRunner(RunnerOptions(hook_paths=[hook_file], output_path=tmp_path / "out.json", attach_pid=1234))
+
+        exit_code = runner.run()
+
+        assert exit_code == 1
+        get_device_mock.assert_not_called()
+        out = capsys.readouterr().out
+        assert "Invalid hook file hooks.yaml" in out
+        assert "unknownKey" in out
+
     def test_s_prints_the_hook_statistics(self, monkeypatch, tmp_path, capsys):
         monkeypatch.setenv("COLUMNS", "120")
         runner, script, _hook_file = self._make_wired_runner(monkeypatch, tmp_path, watch=False)

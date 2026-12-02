@@ -1,9 +1,14 @@
 import { NativeHookManager } from "./native/hook/nativeHookManager";
-import { NativeHookValidator } from "./native/hook/nativeHookValidator";
+import { NativeHookNormalizer } from "./native/hook/nativeHookNormalizer";
 import { markTargetReady, watchLinker } from "./native/unsafeContext";
-import { validateFrookyConfig } from "./shared/configValidator";
 import { CrashReport, installCrashReporter } from "./shared/crashReporter";
-import { DEFAULT_SETTING_LOG_LEVEL, DEFAULT_SETTING_LOG_TO, PROGRESS_INTERVAL_MS } from "./shared/defaultValues";
+import {
+  DEFAULT_BASE_DECODER_SETTINGS,
+  DEFAULT_HOOK_SETTINGS,
+  DEFAULT_SETTING_LOG_LEVEL,
+  DEFAULT_SETTING_LOG_TO,
+  PROGRESS_INTERVAL_MS,
+} from "./shared/defaultValues";
 import { BaseEvent } from "./shared/event/baseEvent";
 import { startEventSender } from "./shared/event/eventSender";
 import { HookEvent } from "./shared/event/hookEvent";
@@ -14,19 +19,10 @@ import { Platform } from "./shared/frookyMetadata";
 import { FrookySettings } from "./shared/frookySettings";
 import { diffConfig, HookToResolve } from "./shared/hook/configDiff";
 import { Hook } from "./shared/hook/hook";
-import {
-  configLabel,
-  describeConfig,
-  describeInputHook,
-  describeLoad,
-  describeLookup,
-  HookProgress,
-  HookStatistic,
-  LoadSummary,
-} from "./shared/hook/hookDescriptions";
+import { describeConfig, describeInputHook, describeLoad, describeLookup, HookProgress, HookStatistic, LoadSummary } from "./shared/hook/hookDescriptions";
 import { HookManager, isWaiting, LaterHooks, Resolution } from "./shared/hook/hookManager";
+import { HookNormalizer } from "./shared/hook/hookNormalizer";
 import { HookRegistry } from "./shared/hook/hookRegistry";
-import { HookValidator } from "./shared/hook/hookValidator";
 import { logger, LogLevel, LogTo } from "./shared/logger";
 import { PlatformStackTrace } from "./shared/platformStackTrace";
 import { plural } from "./shared/utils";
@@ -35,9 +31,9 @@ import { plural } from "./shared/utils";
 export class FrookyAgent {
   private eventCache: BaseEvent[] = [];
   private platform: Platform;
-  private platformHookValidator: HookValidator<any, any>;
+  private platformHookNormalizer: HookNormalizer<any, any>;
   private platformHookManger: HookManager<any, any, any>;
-  private nativeHookValidator = new NativeHookValidator();
+  private nativeHookNormalizer = new NativeHookNormalizer();
   private nativeHookManager: NativeHookManager;
   private readonly registry = new HookRegistry();
   private reportProgress?: (progress: HookProgress) => void;
@@ -54,7 +50,7 @@ export class FrookyAgent {
 
   constructor(
     platform: Platform,
-    platformInputHookValidator: HookValidator<any, any>,
+    platformHookNormalizer: HookNormalizer<any, any>,
     createPlatformHookManager: (frookyAgent: FrookyAgent) => HookManager<any, any, any>,
     platformStackTrace: PlatformStackTrace,
     logLevel: LogLevel = DEFAULT_SETTING_LOG_LEVEL,
@@ -76,7 +72,7 @@ export class FrookyAgent {
     startEventSender(this.eventCache);
 
     this.platform = platform;
-    this.platformHookValidator = platformInputHookValidator;
+    this.platformHookNormalizer = platformHookNormalizer;
     this.reportProgress = reportProgress;
     this.targetReady = targetReady;
     this.targetReadyMarked = targetReady.then(() => {
@@ -111,7 +107,7 @@ export class FrookyAgent {
       inputFrookyConfigs.map((inputFrookyConfig, i) =>
         this.applyFrookyConfig(inputFrookyConfig, configIds?.[i], false, initializing)
           .then((summary) => {
-            if (summary) logger.info(`Loaded ${describeConfig(inputFrookyConfig, configIds?.[i])}: ${describeLoad(summary)}`);
+            logger.info(`Loaded ${describeConfig(inputFrookyConfig, configIds?.[i])}: ${describeLoad(summary)}`);
           })
           .catch((e) => {
             logger.error(`Error during loading of the frooky config: ${String(e)}`);
@@ -132,46 +128,44 @@ export class FrookyAgent {
     const isReload = configId !== undefined && this.registry.has(configId);
     const summary = await this.applyFrookyConfig(inputFrookyConfig, configId, retryNotFound);
     this.scheduleProgressReport();
-    if (!summary) return;
     const verb = !isReload ? "Loaded" : retryNotFound ? "Reloaded" : "Updated";
     logger.info(`${verb} ${describeConfig(inputFrookyConfig, configId)}: ${describeLoad(summary)}`);
   }
 
-  // loadFrookyConfig() without the summary log. Returns `undefined` if the config is invalid. Adds a promise per hook
-  // manager to `initializing`, see resolveAndRegisterHooks().
+  // loadFrookyConfig() without the summary log. Adds a promise per hook manager to `initializing`, see
+  // resolveAndRegisterHooks().
   private async applyFrookyConfig(
     inputFrookyConfig: InputFrookyConfig,
     configId?: string,
     retryNotFound = false,
     initializing?: Promise<void>[],
-  ): Promise<LoadSummary | undefined> {
+  ): Promise<LoadSummary> {
     const label = describeConfig(inputFrookyConfig, configId);
     logger.debug(`Parsing ${label}`);
 
-    let validatedFrookySettings: FrookySettings;
-    try {
-      validatedFrookySettings = validateFrookyConfig(inputFrookyConfig, this.platform);
-    } catch (e) {
-      const reason = e instanceof Error ? e.message : e;
-      if (configId !== undefined && this.registry.has(configId)) {
-        logger.warn(`Not reloaded ${configLabel(configId)}, keeping the previous version: ${reason}`);
-      } else {
-        logger.warn(`Skipping ${label}: ${reason}`);
-      }
-      return undefined;
+    const declaredPlatform = inputFrookyConfig.metadata?.platform;
+    if (declaredPlatform !== undefined && declaredPlatform.toLowerCase() !== this.platform.toLowerCase()) {
+      logger.warn(
+        `The platform declared in the frooky configuration does not match the actual platform (${this.platform}). Not all hooks may be valid.`,
+      );
     }
 
-    logger.debug(`Validating '${this.platform}' hooks`);
-    const validPlatformHooks = this.platformHookValidator.validateAndNormalizeHooks(inputFrookyConfig, validatedFrookySettings);
+    const frookySettings: FrookySettings = {
+      hookSettings: { ...DEFAULT_HOOK_SETTINGS, ...inputFrookyConfig.hookSettings },
+      decoderSettings: { ...DEFAULT_BASE_DECODER_SETTINGS, ...inputFrookyConfig.decoderSettings },
+    };
 
-    logger.debug(`Validating 'native' hooks`);
-    const validNativeHook = this.nativeHookValidator.validateAndNormalizeHooks(inputFrookyConfig, validatedFrookySettings);
+    logger.debug(`Normalizing '${this.platform}' hooks`);
+    const platformHooks = this.platformHookNormalizer.normalizeHooks(inputFrookyConfig, frookySettings);
+
+    logger.debug(`Normalizing 'native' hooks`);
+    const nativeHooks = this.nativeHookNormalizer.normalizeHooks(inputFrookyConfig, frookySettings);
 
     const id = this.registry.idOf(configId);
     const { entries, platformToResolve, nativeToResolve, removedEntries, ...counts } = diffConfig(
       this.registry.get(id),
-      validPlatformHooks,
-      validNativeHook,
+      platformHooks,
+      nativeHooks,
       retryNotFound,
     );
     for (const { entry } of [...platformToResolve, ...nativeToResolve]) entry.state = "resolving";
@@ -186,7 +180,7 @@ export class FrookyAgent {
     this.registry.set(id, entries);
 
     logger.info(
-      `Parsed ${label}: ${plural(validPlatformHooks.length, `${this.platform} hook`)} and ${plural(validNativeHook.length, "native hook")}, ${platformToResolve.length + nativeToResolve.length} to resolve`,
+      `Parsed ${label}: ${plural(platformHooks.length, `${this.platform} hook`)} and ${plural(nativeHooks.length, "native hook")}, ${platformToResolve.length + nativeToResolve.length} to resolve`,
     );
     this.scheduleProgressReport();
 

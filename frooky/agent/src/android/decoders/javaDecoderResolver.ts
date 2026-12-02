@@ -1,9 +1,8 @@
 import type Java from "frida-java-bridge";
 import { Decoder } from "../../shared/decoders/baseDecoder";
 import { Decodable } from "../../shared/decoders/decodable";
-import { DecoderArgRole } from "../../shared/decoders/decoderArgs";
 import { DecoderResolver } from "../../shared/decoders/decoderResolver";
-import { DecoderOptions, DecoderSettings, JavaDecoderName } from "../../shared/frookySettings";
+import { JavaDecoderName } from "../../shared/frookySettings";
 import { ArrayDecoder } from "./builtin/ArrayDecoder";
 import { Base64Decoder } from "./builtin/Base64Decoder";
 import { ConstantsDecoder } from "./builtin/ConstantsDecoder";
@@ -30,11 +29,6 @@ function getCustomDecoderRegistry(): Record<JavaDecoderName, DecoderConstructor>
     bitmask: BitmaskDecoder,
     getters: GetterDecoder,
   });
-}
-
-// The names of `decoder:` in Java hooks
-export function javaDecoderNames(): string[] {
-  return Object.keys(getCustomDecoderRegistry());
 }
 
 export const JAVA_PRIMITIVE_TYPES = new Set(["int", "long", "short", "byte", "char", "boolean", "float", "double"]);
@@ -65,18 +59,3 @@ export const JavaDecoderResolver: DecoderResolver<Java.Wrapper> = {
     return resolveTypeDecoder(decodable);
   },
 };
-
-// Which of `length` and `offset` the decoder of a parameter accepts, see the table in docs/decoders-java.md
-export function acceptedJavaDecoderArgs(decodable: Decodable): readonly DecoderArgRole[] {
-  const decoder = decodable.settings.decoder;
-  if (decoder === "string" || decoder === "base64") return decodable.type === "[B" || decodable.type === "[C" ? ["length", "offset"] : [];
-  if (decoder === "hex") return ["[B", "[S", "[C", "[I", "[J", "[F", "[D"].includes(decodable.type) ? ["length", "offset"] : [];
-  if (decoder) return [];
-  return decodable.type.startsWith("[") ? ["length", "offset"] : [];
-}
-
-// The `decoderOptions` options the decoder of a value accepts: the map or the class constants of `constants` and `bitmask`,
-// see docs/decoders.md
-export function acceptedJavaDecoderOptions(settings: DecoderSettings): readonly (keyof DecoderOptions)[] {
-  return settings.decoder === "constants" || settings.decoder === "bitmask" ? ["constants", "class", "fields"] : [];
-}

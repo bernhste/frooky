@@ -179,7 +179,7 @@ export class NativeHookManager extends HookManager<NativeHookDeclaration, Native
     const patternHooks: ModulePatternHook[] = [];
     for (const index of indices) {
       const inputHook = inputHooks[index];
-      // NativeHookValidator rejects an offset with a module pattern
+      // module patterns only match symbol hooks
       if (inputHook.symbol === undefined) {
         results[index] = null;
         continue;

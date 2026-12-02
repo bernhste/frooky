@@ -3,7 +3,7 @@ import { describeNativeTarget } from "../../shared/inputParsing/inputNativeHookC
 import { logger } from "../../shared/logger";
 import { namePatternToRegExp, plural } from "../../shared/utils";
 import { NativeHook } from "./nativeHook";
-import { applyBlockedFunctions, warnOnHighFrequencyLibcHook } from "./nativeHookValidator";
+import { applyBlockedFunctions, warnOnHighFrequencyLibcHook } from "./nativeHookNormalizer";
 
 // The exports of a module: `find` looks up one symbol, `functions` lists the exported functions
 export type ModuleExports = {

@@ -4,8 +4,8 @@ frooky is a Frida-based dynamic analysis tool for Android (and later iOS) apps. 
 
 Two components, each with its own build and tests:
 
-- **Host** (`frooky/`, Python): CLI, device attach/spawn, loads hook files, writes `output.json`.
-- **Agent** (`frooky/agent/`, TypeScript): runs inside the target process, validates hook files, installs hooks, decodes values. See [frooky/agent/AGENTS.md](frooky/agent/AGENTS.md).
+- **Host** (`frooky/`, Python): CLI, device attach/spawn, loads and validates hook files, writes `output.json`.
+- **Agent** (`frooky/agent/`, TypeScript): runs inside the target process, normalizes hook declarations, installs hooks, decodes values. See [frooky/agent/AGENTS.md](frooky/agent/AGENTS.md).
 
 ## Target Platforms
 
@@ -31,13 +31,12 @@ uv run scripts/sync_target_apps.py     # build the target apps and install the l
 
 cd frooky/agent
 npm run build:dev:android               # rebuild agent only
-npm run build:zodSchema                 # regenerate Zod schemas after changing hook-file types
-npm run build:jsonSchema                # regenerate docs/schema/frooky-config.schema.json
+npm run build:jsonSchema                # regenerate docs/schema/frooky-config.schema.json and frooky/frooky-config.schema.json
 npm run test:android                    # agent tests on the only attached device; -- -s <serial> for one of several, -- -a for every device
 npm run build:watch:android             # standalone agent with hook files embedded, for use with the plain `frida` CLI
 ```
 
-Adding dependencies: Python: `uv add <pkg>` or `uv add --dev <pkg>` (managed in `pyproject.toml` and `uv.lock`). Node: `cd frooky/agent && npm install --save-dev <pkg>`; use no `--save-dev` for runtime dependencies like `zod`, which get bundled into the agent.
+Adding dependencies: Python: `uv add <pkg>` or `uv add --dev <pkg>` (managed in `pyproject.toml` and `uv.lock`). Node: `cd frooky/agent && npm install --save-dev <pkg>`; use no `--save-dev` for runtime dependencies that get bundled into the agent.
 
 CI (`.github/workflows/`) runs on every push: `verify-host.yml` (wheel build, unit tests, checks the agent is in the wheel and that the generated schemas are up to date), `test-agent-android.yaml` (agent tests on an emulator), and `test-host-android.yml` (integration tests on an emulator with Appium).
 
@@ -71,10 +70,9 @@ The integration tests and the examples in `docs/examples/` run against our own t
 
 - **Build order:** the agent must be compiled before `uv build`; the wheel bundles `frooky/agent/dist/`. A stale `dist/` means the host runs old agent code, so rebuild after any agent change before testing through `frooky`.
 - **Generated files, never edit by hand:**
-  - `frooky/agent/src/shared/inputParsing/zodSchemas/*.zod.ts`: edit the TS types, then `npm run build:zodSchema`.
-  - `docs/schema/frooky-config.schema.json`: `npm run build:jsonSchema` (post-processed by `frooky/agent/scripts/generateJsonSchema.ts`). VS Code uses it for YAML autocompletion.
+  - `docs/schema/frooky-config.schema.json` and `frooky/frooky-config.schema.json`: edit the TS input types, then `npm run build:jsonSchema` (`frooky/agent/scripts/generateJsonSchema.ts`). VS Code uses `docs/schema/frooky-config.schema.json` for YAML autocompletion, and the Python host validates hook files against `frooky/frooky-config.schema.json`.
   - `frooky/_version.py`: from git tags via setuptools-scm. Never edit version numbers.
-- **The hook-file format is the public API.** Any change to it must update the types, both generated schemas, `docs/*.md`, `docs/examples/`, and the README. Use the `change-hook-schema` skill.
+- **The hook-file format is the public API.** Any change to it must update the types, the generated JSON schemas, `docs/*.md`, `docs/examples/`, and the README. Use the `change-hook-schema` skill.
 - **iOS is not implemented.** There is no `frooky/agent/src/ios/` and there are no iOS npm scripts. Don't claim or document iOS behavior without evidence in the source.
 - `.github/workflows/publish-host.yml` publishing is disabled. Don't re-enable it unless asked.
 - Use `npm ci`, not `npm install`, unless you are adding a dependency. CI uses Node 24 and Python 3.14; minimum Python is 3.12 (Ubuntu 24.04 LTS).
@@ -98,7 +96,7 @@ The integration tests and the examples in `docs/examples/` run against our own t
 
 - **Agent changes have no effect:** `frooky/agent/dist/agent-android.js` is stale. Rebuild it.
 - **Import errors or the wrong `frooky`:** `which frooky` must point into the venv, not a global install.
-- **Hook file rejected:** validate it against `docs/schema/frooky-config.schema.json` (see the `write-hook-file` skill). Runtime validation happens in `frooky/agent/src/shared/configValidator.ts` and the platform `*HookValidator.ts` files.
+- **Hook file rejected:** the Python host validates hook files against `frooky/frooky-config.schema.json` in `frooky/runner/config.py` (see the `write-hook-file` skill).
 - **Hooks not firing:** run `frooky -vv` for agent debug logs. Hooks whose class or module hasn't loaded show up as `waiting` in the status bar; they are installed when it loads, so a waiting hook usually means a misspelled name or code the app hasn't run yet.
 - **Cannot connect or cannot hook:** check each layer in order:
 

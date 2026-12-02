@@ -8,38 +8,41 @@ import pytest
 
 from frooky.runner.config import (
     compile_user_script,
+    load_hook_config,
     load_hook_configs,
     load_user_scripts,
+    parse_hook_config,
     uses_java_bridge,
+    validate_hook_config,
 )
 
 
 class TestLoadHookConfigs:
     def test_loads_single_yaml_file(self, tmp_path):
         hook_file = tmp_path / "hooks.yaml"
-        hook_file.write_text("category: STORAGE\nhooks:\n  - class: com.example.Foo\n    methods: [bar]\n")
+        hook_file.write_text("metadata: { category: STORAGE }\nhookCollections:\n  - javaClass: com.example.Foo\n    hooks: [bar]\n")
 
         targets = load_hook_configs([hook_file])
 
-        assert targets == [{"category": "STORAGE", "hooks": [{"class": "com.example.Foo", "methods": ["bar"]}]}]
+        assert targets == [{"metadata": {"category": "STORAGE"}, "hookCollections": [{"javaClass": "com.example.Foo", "hooks": ["bar"]}]}]
 
     def test_loads_multiple_files_preserving_order(self, tmp_path):
         first = tmp_path / "first.yaml"
-        first.write_text("category: A\nhooks: []\n")
+        first.write_text("metadata: { category: A }\nhookCollections: []\n")
         second = tmp_path / "second.yml"
-        second.write_text("category: B\nhooks: []\n")
+        second.write_text("metadata: { category: B }\nhookCollections: []\n")
 
         targets = load_hook_configs([first, second])
 
-        assert [t["category"] for t in targets] == ["A", "B"]
+        assert [t["metadata"]["category"] for t in targets] == ["A", "B"]
 
     def test_loads_yaml_with_c_safe_loader(self, tmp_path):
         hook_file = tmp_path / "hooks.yaml"
-        hook_file.write_text("category: CRYPTO\nhooks:\n  - class: javax.crypto.Cipher\n    methods: [doFinal]\n")
+        hook_file.write_text("metadata: { category: CRYPTO }\nhookCollections:\n  - javaClass: javax.crypto.Cipher\n    hooks: [doFinal]\n")
 
         targets = load_hook_configs([hook_file])
 
-        assert targets == [{"category": "CRYPTO", "hooks": [{"class": "javax.crypto.Cipher", "methods": ["doFinal"]}]}]
+        assert targets == [{"metadata": {"category": "CRYPTO"}, "hookCollections": [{"javaClass": "javax.crypto.Cipher", "hooks": ["doFinal"]}]}]
 
     def test_reads_only_true_and_false_as_booleans(self, tmp_path):
         hook_file = tmp_path / "hooks.yaml"
@@ -70,7 +73,7 @@ class TestLoadHookConfigs:
         hook_file = tmp_path / "hooks.yaml"
         hook_file.write_text("hex: 0x1A2b4\noctal: 0o17\nleading_zero: 012\nnegative: -5\nplus: +5\nzero: 0\nfloat: 1.5\nexponent: 1e3\ndot: .5\nquoted: '0x10'\nunderscore: 1_000\nsexagesimal: 1:30\ndate: 2026-01-01\nnull_value: null\ntilde: ~\n")
 
-        [config] = load_hook_configs([hook_file])
+        config = parse_hook_config(hook_file)
 
         assert config == {
             "hex": 0x1A2B4,
@@ -101,13 +104,38 @@ class TestLoadHookConfigs:
 
     def test_loads_deprecated_json_file_and_warns(self, tmp_path, caplog):
         hook_file = tmp_path / "hooks.json"
-        hook_file.write_text(json.dumps({"category": "STORAGE", "hooks": []}))
+        hook_file.write_text(json.dumps({"metadata": {"category": "STORAGE"}, "hookCollections": []}))
 
         with caplog.at_level("WARNING"):
             targets = load_hook_configs([hook_file])
 
-        assert targets == [{"category": "STORAGE", "hooks": []}]
+        assert targets == [{"metadata": {"category": "STORAGE"}, "hookCollections": []}]
         assert "deprecated" in caplog.text.lower()
+
+    def test_validates_against_json_schema(self, tmp_path):
+        validate_hook_config({"schemaVersion": 1, "metadata": {"custom": 42}, "hookCollections": []})
+
+        with pytest.raises(ValueError, match="schemaVersion"):
+            validate_hook_config({"schemaVersion": 2, "hookCollections": []})
+        with pytest.raises(ValueError, match="hookCollections"):
+            validate_hook_config({"metadata": {"name": "missing collections"}})
+        with pytest.raises(ValueError, match="retTyp"):
+            validate_hook_config({"hookCollections": [{"javaClass": "com.example.Foo", "hooks": [{"method": "qux", "overloads": [{"params": ["int"], "retTyp": {}}]}]}]})
+        with pytest.raises(ValueError, match="javaClass"):
+            validate_hook_config({"hookCollections": [{"javaClass": "Lcom/example/Foo;", "hooks": ["bar"]}]})
+        with pytest.raises(ValueError, match="params"):
+            validate_hook_config({"hookCollections": [{"javaClass": "com.example.Foo", "hooks": [{"method": "a", "overloads": [{"params": ["byte[]"]}]}]}]})
+        with pytest.raises(ValueError, match="params"):
+            validate_hook_config({"hookCollections": [{"module": "libc.so", "hooks": [{"symbol": "a", "params": ["java.lang.String"]}]}]})
+        with pytest.raises(ValueError, match="decoder"):
+            validate_hook_config({"hookCollections": [{"javaClass": "com.example.Foo", "hooks": [["bar", {"decoder": "fd"}]]}]})
+        with pytest.raises(ValueError, match="decoder"):
+            validate_hook_config({"hookCollections": [{"module": "libc.so", "hooks": [{"symbol": "unlink", "params": [["const char *", "path", {"decoder": "errno"}]]}]}]})
+
+        bad = tmp_path / "broken.yaml"
+        bad.write_text("unknownKey: 1\nhookCollections: []\n")
+        with pytest.raises(ValueError, match="Invalid hook file broken.yaml.*unknownKey"):
+            load_hook_config(bad)
 
 
 class TestCompileUserScript:

@@ -73,7 +73,7 @@ Keep in mind:
 
 These come from Frida (as of Frida 17.18 and frida-compile 19.0.5), not from frooky:
 
-- **Messages larger than 512 KiB are cut off.** Frida's inspector server truncates every DevTools message at 524,287 bytes, and DevTools then waits forever for the rest. The agent bundle is about 1.3 MB (704 KiB of it is zod, 376 KiB frida-java-bridge), so the **Sources** tab lists `/src/build/index.frooky.js` but never finishes loading it. You can't read the code or set breakpoints there. The flame chart still shows the function names; search for them in `frooky/agent/src/`.
+- **Messages larger than 512 KiB are cut off.** Frida's inspector server truncates every DevTools message at 524,287 bytes, and DevTools then waits forever for the rest. The development agent bundle is about 720 KiB (~376 KiB of it is frida-java-bridge), so the **Sources** tab lists `/src/build/index.frooky.js` but never finishes loading it in dev builds (the minified production build is ~371 KiB). You can't read the unminified code or set breakpoints there. The flame chart still shows the function names; search for them in `frooky/agent/src/`.
 - **Long CPU recordings break the same way.** A profile of a busy agent grows by roughly 8 KiB per second, so keep recordings under about 30 seconds. Idle time adds almost nothing.
 - **No source maps.** frida-compile declares `-S, --no-source-maps` with a default of `false`, so it never includes source maps, with or without `-S`. Even with a source map in the bundle, Frida doesn't pass it on to DevTools, so the TypeScript files wouldn't show up anyway.
 

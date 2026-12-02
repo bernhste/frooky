@@ -45,13 +45,12 @@ jobs:
       - name: Check generated schemas
         working-directory: frooky/agent
         run: |
-          npm run build:zodSchema
           npm run build:jsonSchema
-          changes=$(git status --porcelain -- src/shared/inputParsing/zodSchemas ../../docs/schema)
+          changes=$(git status --porcelain -- ../frooky-config.schema.json ../../docs/schema)
           if [ -n "$changes" ]; then
-            echo "::error::The generated schemas are out of date. Run 'npm run build:zodSchema && npm run build:jsonSchema' in frooky/agent and commit the result."
+            echo "::error::The generated schemas are out of date. Run 'npm run build:jsonSchema' in frooky/agent and commit the result."
             echo "$changes"
-            git --no-pager diff -- src/shared/inputParsing/zodSchemas ../../docs/schema
+            git --no-pager diff -- ../frooky-config.schema.json ../../docs/schema
             exit 1
           fi
 
@@ -85,7 +84,8 @@ jobs:
       - name: Verify frooky CLI
         run: frooky --help
 
-      - name: Check agent artifacts
+      - name: Check agent and schema artifacts
         run: |
           unzip -l dist/*.whl | grep "frooky/agent/dist/agent-android.js"
-          echo "All agent artifacts present in wheel"
+          unzip -l dist/*.whl | grep "frooky/frooky-config.schema.json"
+          echo "All agent and schema artifacts present in wheel"

@@ -1,8 +1,6 @@
-import { validateDecoderSettings, validateHookSettings } from "../configValidator";
 import { BaseDecoderSettings, FrookySettings, HookSettings } from "../frookySettings";
-import { decoderArgsOf, RETURN_VALUE_DECODER_ARG } from "../decoders/decoderArgs";
 import { NativeHookDeclaration } from "../hook/hookDeclaration";
-import { InputParam, InputReturn, normalizeInputParams, normalizeInputReturn } from "./inputDecodableTypes";
+import { InputParam, InputReturn, NativeValueType, normalizeInputParams, normalizeInputReturn } from "./inputDecodableTypes";
 import { InputDecoderSettings, InputHookSettings } from "./inputSettings";
 
 /**
@@ -12,7 +10,7 @@ import { InputDecoderSettings, InputHookSettings } from "./inputSettings";
  */
 export interface InputNativeHookBase {
   /** Parameters of the function, in order. */
-  params?: InputParam[];
+  params?: InputParam<NativeValueType>[];
 
   /** Return type of the function. Without it, the return value isn't decoded. */
   returns?: InputReturn;
@@ -45,7 +43,7 @@ export type ModuleOffsetText = string;
  * An offset as a YAML number, e.g. `0x1a2b4`: a whole number, not negative.
  *
  * @minimum 0
- * @schema .int()
+ * @asType integer
  * @public
  */
 export type ModuleOffsetNumber = number;
@@ -126,8 +124,7 @@ export function isNativeHookCollection(inputHookScope: object): inputHookScope i
   return "module" in inputHookScope && !("javaClass" in inputHookScope) && !("objcClass" in inputHookScope);
 }
 
-// Normalizes one hook, validated against the input schema, with the merged collection settings. Throws on an invalid
-// param, returns, setting or offset, so validators can skip a single hook.
+// Normalizes one hook with the merged collection settings.
 export function normalizeNativeHook(
   inputHook: InputNativeHook,
   module: string,
@@ -140,21 +137,15 @@ export function normalizeNativeHook(
 
   if (Array.isArray(inputHook)) {
     const [symbol, hookDecoderSettings] = inputHook;
-    return { symbol, module, hookSettings, decoderSettings: validateDecoderSettings({ ...decoderSettings, ...hookDecoderSettings }) };
+    return { symbol, module, hookSettings, decoderSettings: { ...decoderSettings, ...hookDecoderSettings } };
   }
 
-  const mergedHookSettings = inputHook.hookSettings ? validateHookSettings({ ...hookSettings, ...inputHook.hookSettings }) : hookSettings;
-  const mergedDecoderSettings = inputHook.decoderSettings
-    ? validateDecoderSettings({ ...decoderSettings, ...inputHook.decoderSettings })
-    : decoderSettings;
+  const mergedHookSettings = inputHook.hookSettings ? { ...hookSettings, ...inputHook.hookSettings } : hookSettings;
+  const mergedDecoderSettings = inputHook.decoderSettings ? { ...decoderSettings, ...inputHook.decoderSettings } : decoderSettings;
 
   const target = inputHook.symbol !== undefined ? { symbol: inputHook.symbol } : { offset: normalizeModuleOffset(inputHook.offset) };
   const params = inputHook.params && normalizeInputParams(inputHook.params, mergedDecoderSettings);
   const returns = inputHook.returns && normalizeInputReturn(inputHook.returns, mergedDecoderSettings);
-  // Java hooks know their return type by reflection, a native hook only from its declaration
-  if (!returns && params?.some((param) => Object.values(decoderArgsOf(param.settings)).includes(RETURN_VALUE_DECODER_ARG))) {
-    throw new Error(`'${RETURN_VALUE_DECODER_ARG}' needs the hook to declare 'returns', to decode the return value.`);
-  }
 
   return {
     ...target,
@@ -170,9 +161,6 @@ export function normalizeNativeHook(
 // `"1234"` could be meant as hex or decimal.
 export function normalizeModuleOffset(offset: string | number): string {
   if (typeof offset === "number") {
-    if (!Number.isSafeInteger(offset) || offset < 0) {
-      throw new Error(`Invalid offset ${offset}: must be a non-negative integer.`);
-    }
     return `0x${offset.toString(16)}`;
   }
   const match = /^0x([0-9a-fA-F]+)$/.exec(offset);
@@ -190,20 +178,15 @@ export function describeNativeTarget(module: string, target: { symbol?: string; 
   return `${module}+${offset}`;
 }
 
-// Merges the file's settings and the collection's. Throws for an invalid setting.
+// Merges the file's settings and the collection's.
 export function mergeNativeHookCollectionSettings(
   hookCollection: InputNativeHookCollection,
   settings: FrookySettings,
 ): { hookSettings: HookSettings; decoderSettings: BaseDecoderSettings } {
-  const hookSettings: HookSettings = validateHookSettings({
-    ...settings.hookSettings,
-    ...hookCollection.hookSettings,
-  });
-  const decoderSettings: BaseDecoderSettings = validateDecoderSettings({
-    ...settings.decoderSettings,
-    ...hookCollection.decoderSettings,
-  });
-  return { hookSettings, decoderSettings };
+  return {
+    hookSettings: { ...settings.hookSettings, ...hookCollection.hookSettings },
+    decoderSettings: { ...settings.decoderSettings, ...hookCollection.decoderSettings },
+  };
 }
 
 // The collection with its merged settings and its hooks normalized

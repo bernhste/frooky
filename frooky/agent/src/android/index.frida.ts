@@ -4,7 +4,7 @@ import { DEFAULT_SETTING_LOG_TO } from "../shared/defaultValues";
 import { InputFrookyConfig } from "../shared/frookyConfig";
 import { AndroidStackTrace } from "./androidStackTrace";
 import { AndroidHookManager } from "./hook/androidHookManager";
-import { AndroidHookValidator } from "./hook/androidHookValidator";
+import { AndroidHookNormalizer } from "./hook/androidHookNormalizer";
 import { fixArtMethodAccessFlagsOffset } from "./javaBridgeWorkarounds";
 import { TargetReady } from "./targetReady";
 
@@ -21,7 +21,7 @@ const frookyConfigs: InputFrookyConfig[] = [{}] as InputFrookyConfig[];
 const targetReady = new TargetReady();
 const frookyAgent = new FrookyAgent(
   "Android",
-  new AndroidHookValidator(),
+  new AndroidHookNormalizer(),
   (frookyAgent) => {
     const hookManager = new AndroidHookManager(AndroidStackTrace, frookyAgent);
     targetReady.holdBackApp(hookManager, frookyAgent.whenTargetReadyHandled());

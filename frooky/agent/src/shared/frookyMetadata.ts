@@ -8,7 +8,7 @@ export type Platform = "Android" | "iOS";
 /**
  * Version of a hook file: a whole number, e.g. `1`.
  *
- * @schema .int()
+ * @asType integer
  * @public
  */
 export type MetadataVersion = number;

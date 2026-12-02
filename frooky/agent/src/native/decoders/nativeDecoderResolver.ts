@@ -1,15 +1,14 @@
 import { Decoder } from "../../shared/decoders/baseDecoder";
 import { Decodable } from "../../shared/decoders/decodable";
-import { DecoderArgRole } from "../../shared/decoders/decoderArgs";
 import { DecoderResolver } from "../../shared/decoders/decoderResolver";
-import { DecoderOptions, DecoderSettings, NativeBitmaskPresetName, NativeConstantsPresetName, NativeDecoderName } from "../../shared/frookySettings";
+import { NativeBitmaskPresetName, NativeConstantsPresetName, NativeDecoderName } from "../../shared/frookySettings";
 import { NativeBase64Decoder } from "./nativeBase64Decoder";
 import { NativeConstantsDecoder, NativeBitmaskDecoder } from "./nativeConstantsDecoder";
 import { resolvePreset } from "./nativeConstantPresets";
 import { NativeErrnoDecoder } from "./nativeErrnoDecoder";
 import { NativeFallbackDecoder } from "./nativeFallbackDecoder";
 import { NativeFdDecoder } from "./nativeFdDecoder";
-import { isNativePointerType, NativeHexDecoder } from "./nativeHexDecoder";
+import { NativeHexDecoder } from "./nativeHexDecoder";
 import { parseNativeFridaType } from "./nativeFridaType";
 import { NativeNullTerminatedArrayDecoder, NativeReferenceDecoder } from "./nativeReferenceDecoder";
 import { NativeStringDecoder } from "./nativeStringDecoder";
@@ -72,9 +71,6 @@ const CUSTOM_DECODER_REGISTRY: Record<NativeDecoderName, NativeDecoderFactory> =
   socketDomain: constantsPreset("socketDomain"),
 };
 
-// The names of `decoder:` in native hooks
-export const NATIVE_DECODER_NAMES = Object.keys(CUSTOM_DECODER_REGISTRY);
-
 // Picks the decoder of a value: the custom decoder from its settings, else by its declared type.
 export const NativeDecoderResolver: DecoderResolver<NativePointer> = {
   resolveDecoder(decodable: Decodable): Decoder<NativePointer> {
@@ -88,20 +84,3 @@ export const NativeDecoderResolver: DecoderResolver<NativePointer> = {
     return resolveTypeDecoder(decodable);
   },
 };
-
-// Which of `length` and `offset` the decoder of a parameter accepts, see the table in docs/decoders-native.md
-export function acceptedNativeDecoderArgs(decodable: Decodable): readonly DecoderArgRole[] {
-  const decoder = decodable.settings.decoder;
-  if (decoder === "string" || decoder === "utf16" || decoder === "base64") return ["length", "offset"];
-  if (decoder === "hex") return isNativePointerType(decodable.type) ? ["length", "offset"] : [];
-  if (decoder === "nullTerminatedArray") return ["offset"];
-  if (decoder) return [];
-  // pointers to fundamental types, e.g. `char *` or `int *`, and UTF-16 strings
-  return typeof parseNativeFridaType(decodable.type) === "object" || isUtf16PointerType(decodable.type) ? ["length", "offset"] : [];
-}
-
-// The `decoderOptions` options the decoder of a value accepts: the map of `constants` and `bitmask`, see docs/decoders.md. The
-// presets bring their own constants.
-export function acceptedNativeDecoderOptions(settings: DecoderSettings): readonly (keyof DecoderOptions)[] {
-  return settings.decoder === "constants" || settings.decoder === "bitmask" ? ["constants"] : [];
-}

@@ -1,6 +1,7 @@
 # Exclude build artifacts and dev dependencies
 prune frooky/agent
 
-# Include compiled frooky agent outputs
+# Include compiled frooky agent outputs and hook-file schema
+include frooky/frooky-config.schema.json
 include frooky/agent/dist/*.js
 include frooky/agent/dist/version.json

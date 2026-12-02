@@ -1,11 +1,11 @@
 ---
 name: change-hook-schema
-description: Use when adding, renaming, or removing a field or shorthand in the frooky hook-file (YAML) format, including metadata, hookSettings/decoderSettings, java or native hook declarations, params and returns. Covers regenerating the Zod and JSON schemas and updating docs and examples.
+description: Use when adding, renaming, or removing a field or shorthand in the frooky hook-file (YAML) format, including metadata, hookSettings/decoderSettings, java or native hook declarations, params and returns. Covers regenerating the JSON schema, updating host validation, and updating docs and examples.
 ---
 
 # Changing the hook-file format
 
-The hook-file format is frooky's public API. A change is only complete when every item below is updated. Missing one leaves VS Code autocompletion, the docs, or runtime validation out of sync.
+The hook-file format is frooky's public API. A change is only complete when every item below is updated. Missing one leaves VS Code autocompletion, the docs, or host validation out of sync.
 
 ## 1. Edit the source types (the only hand-written schema)
 
@@ -21,23 +21,23 @@ The hook-file format is frooky's public API. A change is only complete when ever
 
 Input types allow shorthands and partial settings (`InputHookSettings`, `InputDecoderSettings`). Never use a normalized type (`HookSettings`, `DecoderSettings`, `Param`, `RetType`) in an input type, or the schema requires fields hook files leave out. Every new shorthand needs a matching branch in the `normalize*` function in the same file, so that internal code only ever sees the normalized form in `frooky/agent/src/shared/hook/hookDeclaration.ts`. Add a case to the neighboring `*.test.ts`. A new field of the hook declaration also goes into `hookDeclaration.ts`.
 
-If you add a new source file with types, register it in `frooky/agent/ts-to-zod.config.mjs`.
+Use `@asType integer` (not `@schema .int()`) on JSDoc comments of integer `number` fields/types so `ts-json-schema-generator` emits `"type": "integer"`.
 
-## 2. Regenerate the schemas (never hand-edit the outputs)
+## 2. Regenerate the JSON schema (never hand-edit the outputs)
 
 ```bash
 cd frooky/agent
-npm run build:zodSchema    # -> src/shared/inputParsing/zodSchemas/*.zod.ts
-npm run build:jsonSchema   # -> docs/schema/frooky-config.schema.json
+npm run build:jsonSchema   # -> docs/schema/frooky-config.schema.json & frooky/frooky-config.schema.json
 ```
 
-`scripts/generateJsonSchema.ts` post-processes the JSON schema: it offers each collection only the decoder names of its platform, and rejects unknown properties (`additionalProperties: false`), like the agent does in `validateInput()`.
+`scripts/generateJsonSchema.ts` generates the JSON schema directly from `InputFrookyConfig` and post-processes it: it offers each collection only the decoder names of its platform, and rejects unknown properties (`additionalProperties: false`).
 
 ## 3. Wire up runtime behavior
 
-- Settings: `frooky/agent/src/shared/configValidator.ts` (strict validation and completion of partial settings; an invalid value or unknown property throws, which skips the file, collection or hook).
-- Java: `frooky/agent/src/android/hook/androidHookValidator.ts` and `androidHookManager.ts`.
-- Native: `frooky/agent/src/native/hook/nativeHookValidator.ts` and `nativeHookManager.ts`.
+- Host validation: `frooky/runner/config.py` validates hook files directly against the generated `frooky/frooky-config.schema.json` before connecting to the device (no separate validator rules in Python; put platform/type constraints in the TS input types or `scripts/generateJsonSchema.ts`).
+- Settings & normalization: `frooky/agent/src/FrookyAgent.ts` and `frooky/agent/src/shared/inputParsing/input*HookCollection.ts`.
+- Java: `frooky/agent/src/android/hook/androidHookNormalizer.ts` and `androidHookManager.ts`.
+- Native: `frooky/agent/src/native/hook/nativeHookNormalizer.ts` and `nativeHookManager.ts`.
 - If the change affects emitted events, update the event types in `src/shared/event/`, the host's pretty printer `frooky/pp_hook_event.py`, and `docs/output.md`.
 
 ## 4. Docs and examples
@@ -51,8 +51,7 @@ npm run build:jsonSchema   # -> docs/schema/frooky-config.schema.json
 
 ```bash
 cd frooky/agent && npm run build:dev:android              # still compiles
-node .agents/skills/write-hook-file/validate.cjs $(find docs/examples -name '*.yaml')   # from repo root: all OK
-pytest tests/host/unit
+uv run pytest tests/host/unit                             # validates all docs/examples/*.yaml and unit tests
 ```
 
 If a device is available, run the agent tests and the relevant integration test (see the `device-testing` skill). Integration tests in `tests/host/integration/android/` embed real YAML, so add a case there for user-visible behavior.

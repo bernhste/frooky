@@ -623,32 +623,6 @@ class TestValuePassingJava:
         assert {"receiveString", "receiveIntArray", "receiveEnum", "receiveBundle", "receiveIntent", "receiveCipher", "receiveCertificate"} <= methods
         assert len(find_matched_events({"method": "trackEvent"})) == 2
 
-    def test_collection_with_an_invalid_class_name_is_skipped(self, run_frooky_spawn, find_matched_events):
-        """A `javaClass` that is no class name (empty, with a trailing dot, a JVM descriptor) is skipped when frooky
-        spawns the app: the app starts, and the other hook collections are hooked."""
-        hook_file = textwrap.dedent(f"""\
-            hookCollections:
-              - javaClass: ""
-                hooks: [receiveInt]
-              - javaClass: {MASTG_CLASS}.
-                hooks: [receiveInt]
-              - javaClass: "Lorg/owasp/mastestapp/MastgTest;"
-                hooks: [receiveInt]
-              - javaClass: org/owasp/mastestapp/MastgTest
-                hooks: [receiveInt]
-              - javaClass: org.owasp.mastestapp.MainActivity
-                hooks:
-                  - method: onCreate
-                    overloads:
-                      - params:
-                          - [android.os.Bundle, savedInstanceState]
-            """)
-
-        run_frooky_spawn(hook_file, TARGET_APP)
-
-        events = find_matched_events({"type": "hook-java"})
-        assert [(event["javaClass"], event["method"]) for event in events] == [("org.owasp.mastestapp.MainActivity", "onCreate")]
-
     def test_parameter_named_off_is_a_name_not_a_boolean(self, run_frooky, find_matched_events):
         """`off`, `on`, `yes` and `no` are names in a hook file, e.g. of the `off` and `len` parameters of a write()."""
         hook_file = textwrap.dedent(f"""\

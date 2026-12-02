@@ -214,3 +214,11 @@ class TestFridaFlags:
         )
         assert code != 0
         assert "no PEM-encoded certificate found" in stdout
+
+    def test_invalid_hook_file_fails_before_connecting(self, tmp_path):
+        bad_hook = tmp_path / "invalid.yaml"
+        bad_hook.write_text("hookCollections:\n  - javaClass: 'Lorg/owasp/mastestapp/MastgTest;'\n    hooks: [receiveInt]\n", encoding="utf-8")
+        stdout, _stderr, code = run_frooky(["-H", "127.0.0.1:9999", "-n", "any", str(bad_hook)], timeout=3.0)
+        assert code != 0
+        assert "Invalid hook file invalid.yaml" in stdout
+        assert "javaClass" in stdout

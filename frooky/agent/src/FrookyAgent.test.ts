@@ -5,7 +5,7 @@ import { InputFrookyConfig } from "./shared/frookyConfig";
 import { countFilteredCall, Hook } from "./shared/hook/hook";
 import { HookProgress } from "./shared/hook/hookDescriptions";
 import { HookManager, LaterHooks } from "./shared/hook/hookManager";
-import { HookValidator } from "./shared/hook/hookValidator";
+import { HookNormalizer } from "./shared/hook/hookNormalizer";
 import { LogEvent } from "./shared/event/logEvent";
 import { logger } from "./shared/logger";
 import { PlatformStackTrace } from "./shared/platformStackTrace";
@@ -57,22 +57,22 @@ function hookNames(call: unknown[]): string[] {
   return (call[0] as Hook[]).map((hook) => hook.returns!.type);
 }
 
-function fakePlatformHookValidator(normalizedHooks: unknown[] = []): HookValidator<any, any> {
+function fakePlatformHookNormalizer(normalizedHooks: unknown[] = []): HookNormalizer<any, any> {
   return {
-    validateAndNormalizeHooks: fn(() => normalizedHooks),
+    normalizeHooks: fn(() => normalizedHooks),
     getPlatformHookCollections: fn(() => []),
-  } as unknown as HookValidator<any, any>;
+  } as unknown as HookNormalizer<any, any>;
 }
 
 function createAgent(
-  validator: HookValidator<any, any>,
+  normalizer: HookNormalizer<any, any>,
   manager: HookManager<any, any, any>,
   reportProgress?: (progress: HookProgress) => void,
   targetReady: Promise<void> = Promise.resolve(),
 ): { agent: FrookyAgent; manager: HookManager<any, any, any> } {
   const agent = new FrookyAgent(
     "Android",
-    validator,
+    normalizer,
     () => manager,
     fakeStackTrace,
     "none", // keep the constructor's own logging quiet; we assert on logger.* directly below
@@ -116,15 +116,15 @@ describe("FrookyAgent", () => {
   });
 
   describe("loadFrookyConfig()", () => {
-    it("warns and never touches the hook manager when the config fails schema validation", async () => {
+    it("warns when the declared platform does not match the agent's platform", async () => {
       const rawManager = fakePlatformHookManager();
-      const { agent } = createAgent(fakePlatformHookValidator(), rawManager as unknown as HookManager<any, any, any>);
-      const invalidConfig = { metadata: { name: "No hookCollection" } } as InputFrookyConfig;
+      const { agent } = createAgent(fakePlatformHookNormalizer(), rawManager as unknown as HookManager<any, any, any>);
 
-      await agent.loadFrookyConfig(invalidConfig);
+      await agent.loadFrookyConfig(makeConfig({ metadata: { name: "iOS Config", platform: "iOS" } }));
 
-      expect(rawManager.resolveHooks).not.toHaveBeenCalled();
-      expect(warnSpy).toHaveBeenCalled();
+      expect(warnSpy).toHaveBeenCalledWith(
+        "The platform declared in the frooky configuration does not match the actual platform (Android). Not all hooks may be valid.",
+      );
     });
 
     it("registers exactly the hook collections that resolved successfully and reports their count", async () => {
@@ -133,7 +133,7 @@ describe("FrookyAgent", () => {
       rawManager.resolveHooks.mockResolvedValue([Promise.resolve([hookA]), Promise.resolve(null)]);
       rawManager.registerHooks.mockReturnValue(1);
       const { agent } = createAgent(
-        fakePlatformHookValidator(["normalized-hook-a", "normalized-hook-b"]),
+        fakePlatformHookNormalizer(["normalized-hook-a", "normalized-hook-b"]),
         rawManager as unknown as HookManager<any, any, any>,
       );
 
@@ -147,7 +147,7 @@ describe("FrookyAgent", () => {
     it("logs an error and does not throw when the hook manager's resolveHooks() rejects", async () => {
       const rawManager = fakePlatformHookManager();
       rawManager.resolveHooks.mockRejectedValue(new Error("boom"));
-      const { agent } = createAgent(fakePlatformHookValidator(["normalized-hook"]), rawManager as unknown as HookManager<any, any, any>);
+      const { agent } = createAgent(fakePlatformHookNormalizer(["normalized-hook"]), rawManager as unknown as HookManager<any, any, any>);
 
       await expect(agent.loadFrookyConfig(makeConfig())).resolves.toBeUndefined();
 
@@ -158,7 +158,7 @@ describe("FrookyAgent", () => {
     it("reports every hook as not found when no hook collection resolves", async () => {
       const rawManager = fakePlatformHookManager();
       rawManager.resolveHooks.mockResolvedValue([Promise.resolve(null)]);
-      const { agent } = createAgent(fakePlatformHookValidator(["normalized-hook"]), rawManager as unknown as HookManager<any, any, any>);
+      const { agent } = createAgent(fakePlatformHookNormalizer(["normalized-hook"]), rawManager as unknown as HookManager<any, any, any>);
 
       await agent.loadFrookyConfig(makeConfig());
 
@@ -175,7 +175,7 @@ describe("FrookyAgent", () => {
         throw new Error("synchronous boom");
       });
       rawManager.resolveHooks.mockResolvedValueOnce([]);
-      const { agent } = createAgent(fakePlatformHookValidator(["normalized-hook"]), rawManager as unknown as HookManager<any, any, any>);
+      const { agent } = createAgent(fakePlatformHookNormalizer(["normalized-hook"]), rawManager as unknown as HookManager<any, any, any>);
 
       await agent.loadFrookyConfigs([makeConfig({ metadata: { name: "Broken" } }), makeConfig({ metadata: { name: "Healthy" } })]);
 
@@ -187,11 +187,11 @@ describe("FrookyAgent", () => {
   describe("loadFrookyConfig() with a config id (reload)", () => {
     function setup(...hookSets: string[][]) {
       const rawManager = fakeResolvingHookManager();
-      const validator = fakePlatformHookValidator();
+      const normalizer = fakePlatformHookNormalizer();
       for (const hooks of hookSets) {
-        (validator.validateAndNormalizeHooks as unknown as Mock).mockReturnValueOnce(hooks);
+        (normalizer.normalizeHooks as unknown as Mock).mockReturnValueOnce(hooks);
       }
-      const { agent } = createAgent(validator, rawManager as unknown as HookManager<any, any, any>);
+      const { agent } = createAgent(normalizer, rawManager as unknown as HookManager<any, any, any>);
       return { agent, rawManager };
     }
 
@@ -291,17 +291,6 @@ describe("FrookyAgent", () => {
       expect(summaryLogs()[1]).toBe("Reloaded hooks.yaml: 1 retried, 1 unchanged; hooked 1 method");
     });
 
-    it("keeps the loaded hooks when the reloaded config is invalid", async () => {
-      const { agent, rawManager } = setup(["a"]);
-
-      await agent.loadFrookyConfig(makeConfig(), "/tmp/hooks.yaml");
-      await agent.loadFrookyConfig({ metadata: { name: "No hookCollection" } } as InputFrookyConfig, "/tmp/hooks.yaml");
-
-      expect(rawManager.unregisterHooks).not.toHaveBeenCalled();
-      const lastWarning = String(warnSpy.mock.calls[warnSpy.mock.calls.length - 1]?.[0]);
-      expect(lastWarning.startsWith("Not reloaded hooks.yaml, keeping the previous version: ")).toBe(true);
-    });
-
     it("logs one summary line per load", async () => {
       const { agent } = setup(["a", "b"], ["b", "c"]);
 
@@ -316,13 +305,13 @@ describe("FrookyAgent", () => {
 
     it("counts a changed declaration of the same method as updated", async () => {
       const rawManager = fakeResolvingHookManager();
-      const validator = fakePlatformHookValidator();
+      const normalizer = fakePlatformHookNormalizer();
       const before = { javaClass: "com.example.Foo", method: "bar" };
       const after = { javaClass: "com.example.Foo", method: "bar", overloads: [{ params: ["int"] }] };
       const other = { javaClass: "com.example.Foo", method: "baz" };
-      (validator.validateAndNormalizeHooks as unknown as Mock).mockReturnValueOnce([before, other]);
-      (validator.validateAndNormalizeHooks as unknown as Mock).mockReturnValueOnce([after]);
-      const { agent } = createAgent(validator, rawManager as unknown as HookManager<any, any, any>);
+      (normalizer.normalizeHooks as unknown as Mock).mockReturnValueOnce([before, other]);
+      (normalizer.normalizeHooks as unknown as Mock).mockReturnValueOnce([after]);
+      const { agent } = createAgent(normalizer, rawManager as unknown as HookManager<any, any, any>);
 
       await agent.loadFrookyConfig(makeConfig(), "/tmp/hooks.yaml");
       await agent.loadFrookyConfig(makeConfig(), "/tmp/hooks.yaml");
@@ -353,9 +342,9 @@ describe("FrookyAgent", () => {
       const classA = new Promise<Hook[] | null>((resolve) => (resolveClassA = resolve));
       const classALookup = targetReady.then(() => ({ waiting: classA }));
       rawManager.resolveHooks.mockImplementationOnce(async () => [classALookup, classALookup, [fakeHook()]]);
-      const validator = fakePlatformHookValidator([hookA1, hookA2, hookB]);
-      const { agent } = createAgent(validator, rawManager as unknown as HookManager<any, any, any>, reportProgress, targetReady);
-      return { agent, rawManager, validator, resolveClassA: (hooks: Hook[] | null) => resolveClassA(hooks) };
+      const normalizer = fakePlatformHookNormalizer([hookA1, hookA2, hookB]);
+      const { agent } = createAgent(normalizer, rawManager as unknown as HookManager<any, any, any>, reportProgress, targetReady);
+      return { agent, rawManager, normalizer, resolveClassA: (hooks: Hook[] | null) => resolveClassA(hooks) };
     }
 
     it("reports a class that isn't loaded once the lookups at targetReady have run as waiting, and installs its hooks when it loads", async () => {
@@ -465,8 +454,8 @@ describe("FrookyAgent", () => {
         later = laterHooks;
         return [[fakeHook()]];
       });
-      const validator = fakePlatformHookValidator([hookA1]);
-      const { agent } = createAgent(validator, rawManager as unknown as HookManager<any, any, any>);
+      const normalizer = fakePlatformHookNormalizer([hookA1]);
+      const { agent } = createAgent(normalizer, rawManager as unknown as HookManager<any, any, any>);
       await agent.loadFrookyConfig(makeConfig(), "hooks.yaml");
 
       expect(later!.wanted(0)).toBe(true);
@@ -474,7 +463,7 @@ describe("FrookyAgent", () => {
       expect(agent.hookProgress().hooked).toBe(2);
       expect(agent.hookStatistics().map(({ state, overloads }) => [state, overloads])).toEqual([["installed", 2]]);
 
-      (validator.validateAndNormalizeHooks as unknown as Mock).mockReturnValueOnce([]);
+      (normalizer.normalizeHooks as unknown as Mock).mockReturnValueOnce([]);
       await agent.loadFrookyConfig(makeConfig(), "hooks.yaml");
       const tooLate = [fakeHook()];
       expect(later!.wanted(0)).toBe(false);
@@ -484,9 +473,9 @@ describe("FrookyAgent", () => {
     });
 
     it("unhooks a waiting hook that loads after its declaration was removed", async () => {
-      const { agent, rawManager, validator, resolveClassA } = setupWithPendingClass();
+      const { agent, rawManager, normalizer, resolveClassA } = setupWithPendingClass();
       await agent.loadFrookyConfig(makeConfig(), "hooks.yaml");
-      (validator.validateAndNormalizeHooks as unknown as Mock).mockReturnValueOnce([]);
+      (normalizer.normalizeHooks as unknown as Mock).mockReturnValueOnce([]);
       await agent.loadFrookyConfig(makeConfig(), "hooks.yaml");
 
       const hooks = [fakeHook()];
@@ -516,7 +505,7 @@ describe("FrookyAgent", () => {
     it("marks a hook whose resolving rejected as not found instead of leaving it resolving", async () => {
       const rawManager = fakeResolvingHookManager();
       rawManager.resolveHooks.mockImplementationOnce(async () => [Promise.reject(new Error("no such overload")), Promise.resolve([fakeHook()])]);
-      const { agent } = createAgent(fakePlatformHookValidator([hookA1, hookB]), rawManager as unknown as HookManager<any, any, any>);
+      const { agent } = createAgent(fakePlatformHookNormalizer([hookA1, hookB]), rawManager as unknown as HookManager<any, any, any>);
 
       await agent.loadFrookyConfig(makeConfig(), "hooks.yaml");
 
@@ -543,15 +532,15 @@ describe("FrookyAgent", () => {
       expect(summaryLogs()).toEqual(["Loaded hooks.yaml: 3 new; hooked 3 methods"]);
     });
 
-    it("resolves loadFrookyConfigs() for a config without valid hooks", async () => {
+    it("resolves loadFrookyConfigs() for a config without hooks", async () => {
       const { agent } = createAgent(
-        fakePlatformHookValidator(),
+        fakePlatformHookNormalizer(),
         fakePlatformHookManager() as unknown as HookManager<any, any, any>,
         undefined,
         notReady,
       );
 
-      await agent.loadFrookyConfigs([makeConfig(), { metadata: { name: "No hookCollection" } } as InputFrookyConfig]);
+      await agent.loadFrookyConfigs([makeConfig()]);
     });
 
     it("reports the progress, throttled, ending with nothing resolving", async () => {

@@ -38,13 +38,6 @@ We therefore only use normalized objects internally: `JavaHookDeclaration` and `
 
 The types in this folder describe the YAML only. They don't reuse the normalized types, which require fields that hook files leave out.
 
-## Zod Schemas
+## JSON Schema
 
-This folder contains **automatically** generated [zod schemas](./zodSchemas) via [zod](https://zod.dev/).
-
-They are used to validate the frooky configuration during initialization: the settings, and each hook declaration before it is normalized.
-
-Run `npm run build:zodSchema` to build them manually.
-
-> [!WARNING]
-> Do not change these files, as they are automatically overwritten every time the frooky type changes.
+`npm run build:jsonSchema` generates `docs/schema/frooky-config.schema.json` (used by editors for autocompletion) and `frooky/frooky-config.schema.json` (used by the Python host to validate hook files before connecting to the device) directly from these TypeScript types.

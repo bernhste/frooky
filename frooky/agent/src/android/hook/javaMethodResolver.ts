@@ -4,7 +4,7 @@ import { BaseDecoderSettings } from "../../shared/frookySettings";
 import { JavaHookDeclaration } from "../../shared/hook/hookDeclaration";
 import { logger } from "../../shared/logger";
 import { namePatternToRegExp } from "../../shared/utils";
-import { findBlockedMethod, warnBlockedMethod } from "./androidHookValidator";
+import { findBlockedMethod, warnBlockedMethod } from "./androidHookNormalizer";
 import { JavaHook } from "./javaHook";
 
 // frida-java-bridge's Method.type of a static method

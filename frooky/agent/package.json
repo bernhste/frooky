@@ -4,7 +4,6 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build:zodSchema": "npx ts-to-zod --all",
     "build:jsonSchema": "npx tsx scripts/generateJsonSchema.ts",
     "build:prod:android": "node build.js android -c",
     "build:dev:android": "node build.js android",
@@ -22,18 +21,12 @@
     "frida-objc-bridge": "^8.0.6",
     "frida-swift-bridge": "^3.0.2",
     "frida-test": "^0.4.0",
-    "ts-to-zod": "^5.1.0",
+    "ts-json-schema-generator": "^2.10.0",
     "tsx": "^4.23.15"
   },
   "dependencies": {
     "js-yaml": "^5.4.3",
-    "typescript": "^6.0.3",
-    "zod": "^4.6.6"
-  },
-  "overrides": {
-    "ts-to-zod": {
-      "typescript": "$typescript"
-    }
+    "typescript": "^6.0.3"
   },
   "allowScripts": {
     "frida@17.23.3": true
