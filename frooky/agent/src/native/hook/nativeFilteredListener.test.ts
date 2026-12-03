@@ -4,19 +4,108 @@ import { NativeFilteredListener } from "./nativeFilteredListener";
 // qsort() calls compare_ints() from libc.so, a NativeFunction call comes from Frida's agent. Module level: its code
 // must outlive the hooks on it. Returns 1 for different values in either order, as the order in which bionic's qsort()
 // passes them differs between Android versions.
+const libc = Process.getModuleByName("libc.so");
 const cm = new CModule(
   `
+  #include <glib.h>
   extern int *__errno (void);
+  extern int pthread_create (void *, const void *, void *(*)(void *), void *);
+  extern int pthread_join (unsigned long, void **);
+  extern int sched_yield (void);
+
   int compare_ints (const int *a, const int *b) {
     *__errno () = 7;
     return *a != *b;
   }
+
+  gsize sink_four (gsize a, gsize b, gsize c, gsize d) {
+    return a + b + c + d;
+  }
+
+  typedef struct {
+    int iterations;
+    gint *ready;
+    gint *go;
+    gint *stop;
+  } LoopArgs;
+
+  static void *filtered_worker (void *raw) {
+    LoopArgs *args = (LoopArgs *) raw;
+    g_atomic_int_add (args->ready, 1);
+    while (g_atomic_int_add (args->go, 0) == 0)
+      sched_yield ();
+    gsize sum = 0;
+    for (int i = 0; i < args->iterations; i++)
+      sum += sink_four (0x100, 0x101, 0x102, 0x103);
+    return (void *) sum;
+  }
+
+  void run_filtered_workers (int thread_count, int iterations) {
+    gint ready = 0;
+    gint go = 0;
+    LoopArgs args = { iterations, &ready, &go, 0 };
+    unsigned long threads[8];
+    int created = 0;
+    for (int i = 0; i < thread_count && i < 8; i++) {
+      if (pthread_create (&threads[i], 0, filtered_worker, &args) == 0)
+        created++;
+    }
+    while (g_atomic_int_add (&ready, 0) < created)
+      sched_yield ();
+    g_atomic_int_add (&go, 1);
+    for (int i = 0; i < created; i++)
+      pthread_join (threads[i], 0);
+  }
+
+  gsize call_sink_four (void) {
+    return sink_four (0x100, 0x101, 0x102, 0x103);
+  }
+
+  void call_sink_four_end (void) {}
+
+  static void *continuous_worker (void *raw) {
+    LoopArgs *args = (LoopArgs *) raw;
+    g_atomic_int_add (args->ready, 1);
+    gsize sum = 0;
+    while (g_atomic_int_add (args->stop, 0) == 0)
+      sum += call_sink_four ();
+    g_free (args);
+    return (void *) sum;
+  }
+
+  unsigned long start_continuous_worker (gint *ready, gint *stop) {
+    LoopArgs *args = (LoopArgs *) g_malloc (sizeof (LoopArgs));
+    args->iterations = 0;
+    args->ready = ready;
+    args->go = 0;
+    args->stop = stop;
+    unsigned long thread = 0;
+    if (pthread_create (&thread, 0, continuous_worker, args) != 0) {
+      g_free (args);
+      return 0;
+    }
+    return thread;
+  }
+
+  void join_worker (unsigned long thread) {
+    if (thread != 0)
+      pthread_join (thread, 0);
+  }
 `,
-  { __errno: Module.getGlobalExportByName("__errno") },
+  {
+    __errno: Module.getGlobalExportByName("__errno"),
+    pthread_create: libc.getExportByName("pthread_create"),
+    pthread_join: libc.getExportByName("pthread_join"),
+    sched_yield: libc.getExportByName("sched_yield"),
+  },
 );
-const libc = Process.getModuleByName("libc.so");
 const qsort = new NativeFunction(libc.getExportByName("qsort"), "void", ["pointer", "size_t", "size_t", "pointer"]);
 const compareInts = new NativeFunction(cm.compare_ints, "int", ["pointer", "pointer"]);
+const runFilteredWorkers = new NativeFunction(cm.run_filtered_workers, "void", ["int", "int"]);
+const callSinkFour = new NativeFunction(cm.call_sink_four, "size_t", []);
+const startContinuousWorker = new NativeFunction(cm.start_continuous_worker, "ulong", ["pointer", "pointer"]);
+const joinWorker = new NativeFunction(cm.join_worker, "void", ["ulong"]);
+const callSinkRange = { base: cm.call_sink_four, end: cm.call_sink_four_end };
 
 function sortTwo(): void {
   const values = Memory.alloc(8);
@@ -96,6 +185,106 @@ describe("NativeFilteredListener", () => {
     } finally {
       listener.detach();
     }
+  });
+
+  it("counts filtered calls atomically across concurrent threads", async () => {
+    const listener = new NativeFilteredListener(
+      cm.sink_four,
+      [],
+      0,
+      () => undefined,
+      () => {},
+    );
+    try {
+      for (let i = 0; i < 100 && listener.filteredCalls === 0; i++) {
+        callSinkFour();
+        if (listener.filteredCalls === 0) await sleepMilliseconds(10);
+      }
+      const before = listener.filteredCalls;
+      const threads = 4;
+      const iterations = 2500;
+      runFilteredWorkers(threads, iterations);
+      expect(listener.filteredCalls - before).toBe(threads * iterations);
+    } finally {
+      listener.detach();
+    }
+  });
+
+  it("passes the exact argument count captured by on_enter when setArgCount() grows concurrently", async () => {
+    const receivedLengths: number[] = [];
+    const badArgs: string[] = [];
+    let listener: NativeFilteredListener;
+    listener = new NativeFilteredListener(
+      cm.sink_four,
+      [callSinkRange],
+      1,
+      (args) => {
+        receivedLengths.push(args.length);
+        for (let i = 0; i < args.length; i++) {
+          if (!args[i].equals(ptr(0x100 + i))) badArgs.push(`arg[${i}]=${args[i]}`);
+        }
+        if (args.length === 1) listener.setArgCount(4);
+        return undefined;
+      },
+      () => {},
+    );
+    try {
+      for (let i = 0; i < 100 && receivedLengths.length === 0; i++) {
+        callSinkFour();
+        if (receivedLengths.length === 0) await sleepMilliseconds(10);
+      }
+      callSinkFour();
+      expect(receivedLengths[0]).toBe(1);
+      expect(receivedLengths[receivedLengths.length - 1]).toBe(4);
+      expect(badArgs).toEqual([]);
+    } finally {
+      listener.detach();
+    }
+  });
+
+  it("handles concurrent setRanges(), setArgCount() and detach() while worker threads call the function", async () => {
+    const badArgs: string[] = [];
+    let entered = 0;
+    const listener = new NativeFilteredListener(
+      cm.sink_four,
+      [callSinkRange],
+      1,
+      (args) => {
+        entered++;
+        for (let i = 0; i < args.length; i++) {
+          if (!args[i].equals(ptr(0x100 + i))) badArgs.push(`arg[${i}]=${args[i]}`);
+        }
+        return undefined;
+      },
+      () => {},
+    );
+    const ready = Memory.alloc(4);
+    const stop = Memory.alloc(4);
+    ready.writeS32(0);
+    stop.writeS32(0);
+    const worker1 = startContinuousWorker(ready, stop);
+    const worker2 = startContinuousWorker(ready, stop);
+    try {
+      for (let i = 0; i < 100 && ready.readS32() < 2; i++) await sleepMilliseconds(5);
+      for (let i = 0; i < 20; i++) {
+        listener.setArgCount((i % 4) + 1);
+        listener.setRanges(i % 2 === 0 ? [callSinkRange] : []);
+        await sleepMilliseconds(2);
+      }
+      listener.setRanges([callSinkRange]);
+      await sleepMilliseconds(10);
+      // detach while workers are still calling the function, then verify idempotent detach
+      listener.detach();
+      listener.detach();
+      await sleepMilliseconds(10);
+    } finally {
+      stop.writeS32(1);
+      joinWorker(worker1);
+      joinWorker(worker2);
+      listener.detach();
+    }
+    expect(entered).toBeGreaterThan(0);
+    expect(badArgs).toEqual([]);
   });
 });
 

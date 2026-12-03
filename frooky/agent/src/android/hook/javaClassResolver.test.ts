@@ -1,0 +1,217 @@
+import Java from "frida-java-bridge";
+import { FrookyAgent } from "../../FrookyAgent";
+import { DEFAULT_BASE_DECODER_SETTINGS, DEFAULT_HOOK_SETTINGS } from "../../shared/defaultValues";
+import { JavaHookDeclaration } from "../../shared/hook/hookDeclaration";
+import { isWaiting, Resolution } from "../../shared/hook/hookManager";
+import { PlatformStackTrace } from "../../shared/platformStackTrace";
+import { sleepMilliseconds } from "../../shared/utils";
+import { registerTestClass } from "../decoders/utils/registerTestClass";
+import { AndroidHookManager } from "./androidHookManager";
+import { JavaHook } from "./javaHook";
+
+const stackTrace: PlatformStackTrace = { build: () => ({ javaStackTrace: [], nativeStackTrace: [] }) };
+const frookyAgent = {} as FrookyAgent;
+
+function javaHook(javaClass: string, method: string, classLoader?: string): JavaHookDeclaration {
+  return { javaClass, method, classLoader, hookSettings: DEFAULT_HOOK_SETTINGS, decoderSettings: DEFAULT_BASE_DECODER_SETTINGS };
+}
+
+async function eventuallyWithin<T>(resolution: Resolution<T>, timeoutMs = 3000): Promise<T | "timeout"> {
+  const result = await resolution;
+  const promise = isWaiting(result) ? result.waiting : Promise.resolve(result);
+  return Promise.race([promise, sleepMilliseconds(timeoutMs).then(() => "timeout" as const)]);
+}
+
+function runOnJavaThread(name: string, body: () => void): { thread: Java.Wrapper; error: () => unknown } {
+  let caught: unknown;
+  const Runnable = registerTestClass({
+    name,
+    implements: [Java.use("java.lang.Runnable")],
+    methods: {
+      run: {
+        returnType: "void",
+        argumentTypes: [],
+        implementation: () => {
+          try {
+            body();
+          } catch (e) {
+            caught = e;
+          }
+        },
+      },
+    },
+  });
+  const thread = Java.use("java.lang.Thread").$new(Runnable.$new());
+  thread.start();
+  return { thread, error: () => caught };
+}
+
+describe("JavaClassResolver", () => {
+  it("resolves onLoadClass on another thread while the current thread is inside use()", async () => {
+    const suffix = `${Date.now()}a`;
+    const slowName = `com.frooky.test.SlowClass${suffix}`;
+    const targetName = `com.frooky.test.FastTarget${suffix}`;
+    const CountDownLatch = Java.use("java.util.concurrent.CountDownLatch");
+    const TimeUnit = Java.use("java.util.concurrent.TimeUnit");
+    const enteredUse = CountDownLatch.$new(1);
+    const workerDone = CountDownLatch.$new(1);
+    let slowCalls = 0;
+
+    const target = registerTestClass({
+      name: targetName,
+      methods: { greet: { returnType: "java.lang.String", argumentTypes: [], implementation: () => "hi" } },
+    });
+    // blocks inside loadClass(slowName) when PathClassLoader delegates to its parent during onNewLoader()
+    const BlockingLoader = registerTestClass({
+      name: `com.frooky.test.BlockingLoadTrigger${suffix}`,
+      superClass: Java.use("java.lang.ClassLoader"),
+      methods: {
+        loadClass: [
+          {
+            returnType: "java.lang.Class",
+            argumentTypes: ["java.lang.String", "boolean"],
+            implementation: (name: string) => {
+              if (name === slowName) {
+                slowCalls++;
+                enteredUse.countDown();
+                workerDone.await(5, TimeUnit.SECONDS.value);
+              }
+              return null;
+            },
+          },
+        ],
+      },
+    });
+    const PluginLoader = registerTestClass({
+      name: `com.frooky.test.ConcurrentPluginLoader${suffix}`,
+      superClass: Java.use("java.lang.ClassLoader"),
+      methods: {
+        loadClass: [
+          {
+            returnType: "java.lang.Class",
+            argumentTypes: ["java.lang.String"],
+            implementation: (name: string) => (name === targetName ? target.class : null),
+          },
+        ],
+      },
+    });
+    const manager = new AndroidHookManager(stackTrace, frookyAgent);
+
+    try {
+      const [targetResolution, slowResolution] = await manager.resolveHooks([
+        javaHook(targetName, "greet", PluginLoader.$className),
+        javaHook(slowName, "greet"),
+      ]);
+      expect(isWaiting(await targetResolution)).toBe(true);
+      expect(isWaiting(await slowResolution)).toBe(true);
+
+      const worker = runOnJavaThread(`com.frooky.test.LoadClassWorker${suffix}`, () => {
+        try {
+          if (enteredUse.await(5, TimeUnit.SECONDS.value)) {
+            PluginLoader.$new().loadClass(targetName);
+          }
+        } finally {
+          workerDone.countDown();
+        }
+      });
+
+      // creating PathClassLoader enters onNewLoader() -> use(slowName, loader), delegating to BlockingLoader
+      Java.use("dalvik.system.PathClassLoader").$new("", BlockingLoader.$new());
+      worker.thread.join(5000);
+      expect(worker.error()).toBeUndefined();
+      expect(slowCalls).toBeGreaterThan(0);
+
+      const resolved = await eventuallyWithin(targetResolution);
+      expect(resolved).not.toBe("timeout");
+      expect((resolved as JavaHook[])[0].method.holder.$className).toBe(targetName);
+    } finally {
+      workerDone.countDown();
+      await manager.prepareDetach();
+    }
+  });
+
+  it("resolves onNewLoader on another thread while the current thread is inside use()", async () => {
+    const suffix = `${Date.now()}b`;
+    const slowName = `com.frooky.test.SlowForDex${suffix}`;
+    const targetName = `com.frooky.test.DexTarget${suffix}`;
+    const missingName = `com.frooky.test.ProvidedByLateDex${suffix}`;
+    const CountDownLatch = Java.use("java.util.concurrent.CountDownLatch");
+    const TimeUnit = Java.use("java.util.concurrent.TimeUnit");
+    const enteredUse = CountDownLatch.$new(1);
+    const workerDone = CountDownLatch.$new(1);
+    let slowCalls = 0;
+
+    const target = registerTestClass({
+      name: targetName,
+      methods: { greet: { returnType: "java.lang.String", argumentTypes: [], implementation: () => "hi" } },
+    });
+    const BlockingLoader = registerTestClass({
+      name: `com.frooky.test.BlockingDexTrigger${suffix}`,
+      superClass: Java.use("java.lang.ClassLoader"),
+      methods: {
+        loadClass: [
+          {
+            returnType: "java.lang.Class",
+            argumentTypes: ["java.lang.String", "boolean"],
+            implementation: (name: string) => {
+              if (name === slowName) {
+                slowCalls++;
+                enteredUse.countDown();
+                workerDone.await(5, TimeUnit.SECONDS.value);
+              }
+              return null;
+            },
+          },
+        ],
+      },
+    });
+    const LateParent = registerTestClass({
+      name: `com.frooky.test.LateDexParent${suffix}`,
+      superClass: Java.use("java.lang.ClassLoader"),
+      methods: {
+        loadClass: [
+          {
+            returnType: "java.lang.Class",
+            argumentTypes: ["java.lang.String", "boolean"],
+            implementation: (name: string) => (name === missingName ? target.class : null),
+          },
+        ],
+      },
+    });
+    const manager = new AndroidHookManager(stackTrace, frookyAgent);
+
+    try {
+      const [targetResolution, slowResolution] = await manager.resolveHooks([
+        javaHook(missingName, "greet"),
+        javaHook(slowName, "greet"),
+      ]);
+      expect(isWaiting(await targetResolution)).toBe(true);
+      expect(isWaiting(await slowResolution)).toBe(true);
+
+      const worker = runOnJavaThread(`com.frooky.test.NewLoaderWorker${suffix}`, () => {
+        try {
+          if (enteredUse.await(5, TimeUnit.SECONDS.value)) {
+            Java.use("dalvik.system.PathClassLoader").$new("", LateParent.$new());
+          }
+        } finally {
+          workerDone.countDown();
+        }
+      });
+
+      // creating PathClassLoader enters onNewLoader() -> use(slowName, loader), delegating to BlockingLoader
+      Java.use("dalvik.system.PathClassLoader").$new("", BlockingLoader.$new());
+      worker.thread.join(5000);
+      expect(worker.error()).toBeUndefined();
+      expect(slowCalls).toBeGreaterThan(0);
+
+      const resolved = await eventuallyWithin(targetResolution);
+      expect(resolved).not.toBe("timeout");
+      expect((resolved as JavaHook[])[0].method.holder.$className).toBe(missingName);
+    } finally {
+      workerDone.countDown();
+      await manager.prepareDetach();
+    }
+  });
+});
+
+export {};

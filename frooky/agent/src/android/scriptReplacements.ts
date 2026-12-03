@@ -9,24 +9,30 @@ declare module "frida-java-bridge/lib/android.js" {
   export function makeMethodMangler(methodId: NativePointer): MethodMangler;
 }
 
+type LastReverted = { key: string; byFrooky: boolean; revertedByFrooky: boolean };
+
 // the replacement of each method, by ArtMethod, and whether frooky installed it
 const replacements = new Map<string, { mangler: MethodMangler; byFrooky: boolean }>();
-// the replacement the last revert removed, until the next replace. frida-java-bridge reverts the replacement a Method
-// wrapper has before it installs a new one, and a -l script can use the same wrapper as frooky.
-let lastReverted: { key: string; byFrooky: boolean; revertedByFrooky: boolean } | undefined;
+// the replacement each thread's last revert removed, until its next replace. frida-java-bridge reverts the
+// replacement a Method wrapper has before it installs a new one, and a -l script can use the same wrapper as frooky.
+const MAX_REVERTED_THREADS = 1024;
+const lastRevertedByThread = new Map<number, LastReverted>();
 // e.g. `android.app.Activity.onResume`, by ArtMethod
 const frookyTargets = new Map<string, string>();
-// set while frooky replaces or reverts a method, see asFrooky()
-let frookyTarget: string | undefined;
+// set per thread while frooky replaces or reverts a method, see asFrooky()
+const frookyTargetByThread = new Map<number, string>();
 let tracking = false;
 
 // Runs `fn`, which replaces or reverts the implementation of `target`, as frooky
 export function asFrooky<T>(target: string, fn: () => T): T {
-  frookyTarget = target;
+  const tid = Process.getCurrentThreadId();
+  const previous = frookyTargetByThread.get(tid);
+  frookyTargetByThread.set(tid, target);
   try {
     return fn();
   } finally {
-    frookyTarget = undefined;
+    if (previous !== undefined) frookyTargetByThread.set(tid, previous);
+    else frookyTargetByThread.delete(tid);
   }
 }
 
@@ -51,14 +57,17 @@ export function trackScriptReplacements(): void {
   const prototype: MethodMangler = Object.getPrototypeOf(makeMethodMangler(anyMethodId()));
   const { replace, revert } = prototype;
   prototype.replace = function (this: MethodMangler, ...args: unknown[]) {
+    const tid = Process.getCurrentThreadId();
     const key = this.methodId.toString();
+    const frookyTarget = frookyTargetByThread.get(tid);
     const byFrooky = frookyTarget !== undefined;
     if (frookyTarget !== undefined) frookyTargets.set(key, frookyTarget);
     let previousByFrooky = replacements.get(key)?.byFrooky;
+    const lastReverted = lastRevertedByThread.get(tid);
     if (previousByFrooky === undefined && lastReverted?.key === key && lastReverted.revertedByFrooky === byFrooky) {
       previousByFrooky = lastReverted.byFrooky;
     }
-    lastReverted = undefined;
+    lastRevertedByThread.delete(tid);
     if (previousByFrooky !== undefined && previousByFrooky !== byFrooky) {
       const target = frookyTargets.get(key) ?? "a method";
       logger.warn(
@@ -72,10 +81,16 @@ export function trackScriptReplacements(): void {
   };
   // a revert removes the method's replacement, whoever installed it, as the bridge keeps one per method
   prototype.revert = function (this: MethodMangler, ...args: unknown[]) {
+    const tid = Process.getCurrentThreadId();
     const key = this.methodId.toString();
     const current = replacements.get(key);
     replacements.delete(key);
-    lastReverted = current?.mangler === this ? { key, byFrooky: current.byFrooky, revertedByFrooky: frookyTarget !== undefined } : undefined;
+    if (current?.mangler === this) {
+      if (lastRevertedByThread.size >= MAX_REVERTED_THREADS) lastRevertedByThread.clear();
+      lastRevertedByThread.set(tid, { key, byFrooky: current.byFrooky, revertedByFrooky: frookyTargetByThread.has(tid) });
+    } else {
+      lastRevertedByThread.delete(tid);
+    }
     return revert.apply(this, args);
   };
 }

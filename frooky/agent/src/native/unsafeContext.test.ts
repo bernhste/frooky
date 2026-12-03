@@ -1,4 +1,4 @@
-import { detectUnsafeContext, enterLinker, leaveLinker, markTargetReady, stackBounds, watchLinker } from "./unsafeContext";
+import { detectUnsafeContext, enterLinker, isOnSignalStack, leaveLinker, markTargetReady, stackBounds, watchLinker } from "./unsafeContext";
 
 // NDK libraries the dialer doesn't load, one of them is loaded by the dlopen() test
 const UNLOADED_LIBRARY_CANDIDATES = ["libsensorndk.so", "libtextclassifier_hash.so", "libneuralnetworks.so"];
@@ -84,6 +84,116 @@ describe("detectUnsafeContext()", () => {
       leaveLinker(otherThreadId);
     }
     expect(detectUnsafeContext()).toBeUndefined();
+  });
+
+  it("keeps sigaltstack checks isolated across concurrent threads", () => {
+    const libc = Process.getModuleByName("libc.so");
+    const cm = new CModule(
+      `
+      #include <glib.h>
+      typedef struct {
+        void *ss_sp;
+        int ss_flags;
+        unsigned long ss_size;
+      } stack_t_abi;
+      typedef struct {
+        void (*fn)(void *);
+        void *arg;
+        void *alt_stack;
+        unsigned long alt_size;
+        gint *ready;
+        gint *go;
+      } WorkerArgs;
+      extern int pthread_create(void *, const void *, void *(*)(void *), void *);
+      extern int pthread_join(unsigned long, void **);
+      extern int sigaltstack(const stack_t_abi *, stack_t_abi *);
+      extern int sched_yield(void);
+
+      static void *worker(void *raw) {
+        WorkerArgs *w = (WorkerArgs *)raw;
+        if (w->alt_stack != 0) {
+          stack_t_abi ss;
+          ss.ss_sp = w->alt_stack;
+          ss.ss_flags = 0;
+          ss.ss_size = w->alt_size;
+          sigaltstack(&ss, 0);
+        }
+        g_atomic_int_add(w->ready, 1);
+        while (g_atomic_int_add(w->go, 0) == 0) sched_yield();
+        w->fn(w->arg);
+        return 0;
+      }
+
+      void run_pair(void (*fn_a)(void *), void *arg_a, void *alt_stack, unsigned long alt_size,
+                    void (*fn_b)(void *), void *arg_b) {
+        gint ready = 0;
+        gint go = 0;
+        WorkerArgs a = { fn_a, arg_a, alt_stack, alt_size, &ready, &go };
+        WorkerArgs b = { fn_b, arg_b, 0, 0, &ready, &go };
+        unsigned long ta = 0, tb = 0;
+        if (pthread_create(&ta, 0, worker, &a) != 0) return;
+        if (pthread_create(&tb, 0, worker, &b) != 0) {
+          g_atomic_int_add(&go, 1);
+          pthread_join(ta, 0);
+          return;
+        }
+        while (g_atomic_int_add(&ready, 0) < 2) sched_yield();
+        g_atomic_int_add(&go, 1);
+        pthread_join(ta, 0);
+        pthread_join(tb, 0);
+      }
+      `,
+      {
+        pthread_create: libc.getExportByName("pthread_create"),
+        pthread_join: libc.getExportByName("pthread_join"),
+        sigaltstack: libc.getExportByName("sigaltstack"),
+        sched_yield: libc.getExportByName("sched_yield"),
+      },
+    );
+
+    const altSize = 64 * 1024;
+    const altStack = Memory.alloc(altSize);
+    const spOnAlt = altStack.add(4096);
+    const iterations = 150;
+    let onAltMismatches = 0;
+    let offAltMismatches = 0;
+    let onAltRan = 0;
+    let offAltRan = 0;
+
+    const onAltThread = new NativeCallback(
+      () => {
+        for (let i = 0; i < iterations; i++) {
+          onAltRan++;
+          if (!isOnSignalStack({ sp: spOnAlt } as CpuContext)) onAltMismatches++;
+        }
+      },
+      "void",
+      ["pointer"],
+    );
+    const offAltThread = new NativeCallback(
+      () => {
+        for (let i = 0; i < iterations; i++) {
+          offAltRan++;
+          if (isOnSignalStack({ sp: spOnAlt } as CpuContext)) offAltMismatches++;
+        }
+      },
+      "void",
+      ["pointer"],
+    );
+
+    new NativeFunction(cm.run_pair, "void", ["pointer", "pointer", "pointer", "ulong", "pointer", "pointer"])(
+      onAltThread,
+      ptr(0),
+      altStack,
+      altSize,
+      offAltThread,
+      ptr(0),
+    );
+
+    expect(onAltRan).toBe(iterations);
+    expect(offAltRan).toBe(iterations);
+    expect(onAltMismatches).toBe(0);
+    expect(offAltMismatches).toBe(0);
   });
 });
 

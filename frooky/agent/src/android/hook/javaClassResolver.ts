@@ -43,8 +43,8 @@ export class JavaClassResolver {
   private readonly seenLoaders = new Set<number>();
   private watchingNewLoaders = false;
   private readonly watchedLoaderClasses = new Map<string, Java.Wrapper | null>();
-  // set while this resolver loads classes itself, which runs the observed methods again
-  private resolving = false;
+  // depth of active class lookups per thread, so a thread skips the observed methods its own lookups trigger
+  private readonly resolvingDepth = new Map<number, number>();
   private javaSystem: Java.Wrapper | undefined;
 
   constructor(
@@ -109,17 +109,23 @@ export class JavaClassResolver {
     });
   }
 
+  private isResolving(): boolean {
+    return this.resolvingDepth.has(Process.getCurrentThreadId());
+  }
+
   // null for a class that `loader` (default: the app's class loader) doesn't have
   private use(javaClass: string, loader?: Java.Wrapper | null): Java.Wrapper | null {
-    const wasResolving = this.resolving;
-    this.resolving = true;
+    const tid = Process.getCurrentThreadId();
+    this.resolvingDepth.set(tid, (this.resolvingDepth.get(tid) ?? 0) + 1);
     try {
       // ClassFactory keeps the loader of a new factory, so not a local reference, e.g. of an observed constructor
       return loader ? Java.ClassFactory.get(Java.retain(loader)).use(javaClass) : Java.use(javaClass);
     } catch (_) {
       return null;
     } finally {
-      this.resolving = wasResolving;
+      const depth = (this.resolvingDepth.get(tid) ?? 1) - 1;
+      if (depth > 0) this.resolvingDepth.set(tid, depth);
+      else this.resolvingDepth.delete(tid);
     }
   }
 
@@ -174,7 +180,7 @@ export class JavaClassResolver {
   // here too, so their hooks are in place before the app uses the class loader, at the cost of reading the names of
   // the classes in its dex files on that thread (about 0.1 s for a large APK).
   private onNewLoader(loader: Java.Wrapper): void {
-    if (this.resolving || this.lookups.size === 0) return;
+    if (this.isResolving() || this.lookups.size === 0) return;
     this.javaSystem ??= Java.use("java.lang.System");
     const id = this.javaSystem.identityHashCode(loader) as number;
     if (this.seenLoaders.has(id)) return;
@@ -286,7 +292,7 @@ export class JavaClassResolver {
 
   // Runs on the app's thread before loadClass() returns the class, so hooks are in place before it is used
   private onLoadClass(classLoader: string, loader: Java.Wrapper, args: any[], loadedClass: Java.Wrapper | null): void {
-    if (this.resolving || loadedClass === null || !this.isInstanceOf(loader, classLoader)) return;
+    if (this.isResolving() || loadedClass === null || !this.isInstanceOf(loader, classLoader)) return;
     const name = String(args[0]);
     for (const lookup of [...this.lookups]) {
       if (lookup.classLoader !== classLoader) continue;
