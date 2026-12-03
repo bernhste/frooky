@@ -21,13 +21,31 @@ function formatNativeFrame(address: NativePointer): string {
   return frame;
 }
 
+// On Linux/Android arm64 with Frida >= 17.24.0, libunwind's elfxx.c treats DT_HASH, DT_SYMTAB and DT_STRTAB as raw
+// file offsets when unwinding AArch64 frames without .eh_frame, causing SIGSEGV on ART .oat files whose NOBITS
+// segments shift those virtual addresses past their file offsets.
+export function requiresFuzzyBacktracer(
+  platform: Platform = Process.platform,
+  arch: Architecture = Process.arch,
+  fridaVersion: string = Frida.version,
+): boolean {
+  if (platform !== "linux" || arch !== "arm64") return false;
+  const match = /^(\d+)\.(\d+)\.(\d+)/.exec(fridaVersion);
+  if (!match) return false;
+  const major = Number(match[1]);
+  const minor = Number(match[2]);
+  return major > 17 || (major === 17 && minor >= 24);
+}
+
+const forceFuzzyBacktracer = requiresFuzzyBacktracer();
+
 // Up to `limit` native frames at `ctx` (an Interceptor callback's `this.context`), innermost first. `fuzzyOnly` skips the
 // accurate backtracer, which needs the linker's lock (dl_iterate_phdr()) for return addresses it hasn't unwound before.
 export function nativeStackFrames(ctx: CpuContext, limit: number, fuzzyOnly = false): string[] {
   try {
     // FUZZY also returns stack values that only look like return addresses, so it's only the fallback for
-    // code without unwind information
-    let frames = fuzzyOnly ? [] : backtrace(ctx, { backtracer: Backtracer.ACCURATE, limit });
+    // code without unwind information (or where libunwind's AArch64 unwinder crashes on ART .oat files)
+    let frames = fuzzyOnly || forceFuzzyBacktracer ? [] : backtrace(ctx, { backtracer: Backtracer.ACCURATE, limit });
     if (frames.length === 0) frames = backtrace(ctx, { backtracer: Backtracer.FUZZY, limit });
     return frames.map(formatNativeFrame);
   } catch (_) {

@@ -1,5 +1,5 @@
 import { sleepMilliseconds } from "../shared/utils";
-import { nativeStackFrames } from "./nativeStackTrace";
+import { nativeStackFrames, requiresFuzzyBacktracer } from "./nativeStackTrace";
 
 // kept alive for the whole file: the Interceptor may still touch a function after detach()
 const cm = new CModule("int identity (int n) { return n; }");
@@ -47,6 +47,23 @@ describe("nativeStackFrames()", () => {
       for (const frame of frames) expect(/ \(.*:0x[0-9a-f]+\)$/.test(frame)).toBeTruthy();
     }
     expect(second).toEqual(first);
+  });
+});
+
+describe("requiresFuzzyBacktracer()", () => {
+  it("returns true on linux arm64 with Frida >= 17.24.0", () => {
+    expect(requiresFuzzyBacktracer("linux", "arm64", "17.24.0")).toBe(true);
+    expect(requiresFuzzyBacktracer("linux", "arm64", "17.30.1")).toBe(true);
+    expect(requiresFuzzyBacktracer("linux", "arm64", "17.30.1-dev.0")).toBe(true);
+    expect(requiresFuzzyBacktracer("linux", "arm64", "18.0.0")).toBe(true);
+  });
+
+  it("returns false on older Frida versions, other architectures, or other platforms", () => {
+    expect(requiresFuzzyBacktracer("linux", "arm64", "17.23.3")).toBe(false);
+    expect(requiresFuzzyBacktracer("linux", "arm64", "16.7.0")).toBe(false);
+    expect(requiresFuzzyBacktracer("linux", "x64", "17.30.1")).toBe(false);
+    expect(requiresFuzzyBacktracer("darwin", "arm64", "17.30.1")).toBe(false);
+    expect(requiresFuzzyBacktracer("linux", "arm64", "unknown")).toBe(false);
   });
 });
 
