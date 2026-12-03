@@ -23,14 +23,16 @@ def platform(request):
 
 @pytest.fixture
 def running_app(frida_device):
-    """Ensure TARGET_APP is running on the Android device and return its Frida Application."""
+    """Start a fresh foreground instance of TARGET_APP and return its Frida Application."""
     device = frida_device
-    for app in device.enumerate_applications():
-        if app.identifier == TARGET_APP and app.pid != 0:
-            return app
-
+    serial = ["-s", os.environ["ANDROID_SERIAL"]] if os.environ.get("ANDROID_SERIAL") else []
     subprocess.run(
-        ["adb", "shell", "am", "start", "-W", "-n", f"{TARGET_APP}/{MAIN_ACTIVITY}"],
+        ["adb", *serial, "shell", "am", "force-stop", TARGET_APP],
+        check=True,
+        capture_output=True,
+    )
+    subprocess.run(
+        ["adb", *serial, "shell", "am", "start", "-W", "-n", f"{TARGET_APP}/{MAIN_ACTIVITY}"],
         check=True,
         capture_output=True,
     )
@@ -56,7 +58,7 @@ def hook_file(tmp_path):
     return hook_path
 
 
-def run_frooky(args: list[str], timeout: float = 10.0) -> tuple[str, str, int]:
+def run_frooky(args: list[str], timeout: float = 20.0) -> tuple[str, str, int]:
     """Run frooky with CLI arguments, wait for hooks ready or exit, and stop via SIGINT. frooky runs in its own
     temporary directory, where it writes its output.json, so test runs on several devices at once don't share it."""
     with tempfile.TemporaryDirectory() as working_dir:
@@ -92,7 +94,7 @@ def _run_frooky(args: list[str], timeout: float, working_dir: str) -> tuple[str,
     if process.poll() is None:
         process.send_signal(signal.SIGINT)
         try:
-            process.wait(timeout=5)
+            process.wait(timeout=15)
         except subprocess.TimeoutExpired:
             process.kill()
             process.wait()
