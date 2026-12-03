@@ -8,18 +8,17 @@ declare module "frida-java-bridge/lib/android.js" {
   export function getArtThreadFromEnv(env: Java.Env): NativePointer;
 }
 
-// Adjustments frooky makes to frida-java-bridge 7.0.13 for some Android versions:
+// Adjustments frooky makes to frida-java-bridge 7.1.0 for some Android versions:
 // 1. Android 16: hooking an intrinsic or a precompiled boot image method overflows the stack (repairAccessFlags)
-// 2. Android 17: a GC while a hooked method runs crashes the app (fixArtMethodAccessFlagsOffset)
-// 3. Android 12 and 13: hooks on a class that isn't initialized yet miss calls (initializeClass)
-// 4. Android 12 and 12L: a hook installed while a GC runs crashes the app (awaitGcInstrumentation)
+// 2. Android 12 and 13: hooks on a class that isn't initialized yet miss calls (initializeClass)
+// 3. Android 12 and 12L: a hook installed while a GC runs crashes the app (awaitGcInstrumentation)
 // Remove an adjustment once a newer bridge version no longer needs it. They depend on the bridge's internals (the
 // `_m` mangler, the memoized ArtMethod spec, its API table), so package.json pins the exact version: when upgrading,
 // run javaBridgeWorkarounds.test.ts on Android 15, 16 and 17, and the integration test
 // test_constructors_and_static_methods on Android 12 and 13.
-// Issue 4's test covers the wait for a running GC, not the crash: check its repro on Android 12.
+// Issue 3's test covers the wait for a running GC, not the crash: check its repro on Android 12.
 
-// ArtMethod access flags, used by issues 1 and 2
+// ArtMethod access flags, used by issue 1
 const kAccNative = 0x0100;
 // above these bits, an intrinsic's access flags hold its intrinsic ordinal, e.g. 0xb7280009 of Integer.valueOf(int)
 const ACCESS_FLAGS_MASK = 0xffff;
@@ -61,7 +60,7 @@ type ArtMethodMangler = { hookedMethodId?: NativePointer; replacementMethodId?: 
 // kAccPreCompiled. A hooked intrinsic becomes a plain public API method with kAccCompileDontBother, as ART would
 // still compile an intrinsic and code compiled afterwards would inline it, both skipping the hook. Unhooking
 // restores its flags. The signature polymorphic methods of MethodHandle and VarHandle are left alone. Call after
-// setting `implementation`, and after fixArtMethodAccessFlagsOffset() (issue 2), whose offset it uses.
+// setting `implementation`.
 // `target`: e.g. `java.lang.Integer.reverse`, for messages
 export function repairAccessFlags(method: Java.Method, target: string): void {
   const mangler = (method.implementation as { _m?: ArtMethodMangler } | null)?._m;
@@ -94,75 +93,7 @@ export function repairAccessFlags(method: Java.Method, target: string): void {
 }
 
 // =====================================================================================================================
-// Issue 2 - Android 17: a GC while a hooked method runs crashes the app
-// =====================================================================================================================
-
-const kAccPublic = 0x0001;
-const kAccStatic = 0x0008;
-const kAccFinal = 0x0010;
-// Modifiers of android.os.Process.getElapsedCpuTime(), the method frida-java-bridge detects the access flags offset with
-const GET_ELAPSED_CPU_TIME_MODIFIERS = kAccPublic | kAccStatic | kAccFinal | kAccNative;
-
-let artMethodSpecFixed = false;
-
-// Issue: on Android 17, a GC that walks a thread while it is inside a hooked method crashes the app.
-//
-// Repro (Android 17 x86_64 emulator, com.google.android.dialer): hook HashMap.get(Object) with
-// `m.implementation = function (...args) { return m.call(this, ...args); }` and trigger GCs (`kill -USR1 <pid>`).
-// Within seconds: SIGSEGV, null pointer dereference in art::CodeInfo::DecodeGcMasksOnly(), called by
-// ReferenceMapVisitor::VisitFrame() in StackVisitor::WalkStack() from MarkCompact::CheckpointMarkThreadRoots.
-// Without a hook, `Runtime.getRuntime().gc()` from Java.perform() crashes the same way in spawn mode, as spawning
-// hooks ActivityThread.handleBindApplication() to run Java.perform() callbacks once the app is ready.
-//
-// How it happens: on Android 17, getArtMethodSpec() returns 36 as the access flags offset, beyond the 32-byte
-// ArtMethod, instead of 4. It looks for the first 32-bit word of getElapsedCpuTime()'s ArtMethod that equals `public
-// static final native` once kAccFastInterpreterToInterpreterInvoke, kAccPublicApi and kAccNterpInvokeFastPathFlag
-// are masked out. Android 17 also sets kAccNterpEntryPointFastPathFlag (0x00100000) on that native method:
-// 0x50300119 instead of 0x50200119 of Android 15 and 16. Offset 4 doesn't match, and the scan matches the flags of
-// the next ArtMethod in the class. Every access flags change then lands 4 bytes into the next ArtMethod (or past the
-// replacement's heap block), and the hooked method's original flags are read from there:
-// - The replacement keeps the original's flags without kAccNative. A GC that walks a thread inside the hook finds
-//   the replacement's generic JNI frame, takes it for compiled code and decodes the GC maps of a null method header.
-// - The flags of the next method in the class change, and unhooking writes the flags read from there back.
-//
-// frooky can run into this on any Java hook on Android 17: hot methods (e.g. HashMap.get) crash within seconds,
-// rarely called ones only if a GC happens to run while they are on a stack.
-//
-// Fix: compare only the low 16 bits (the Java modifiers) of each word within the ArtMethod. The first match is the
-// access flags at offset 4: offset 0 holds the 32-bit reference to the declaring class, which is 8-byte aligned and
-// so never matches the odd modifiers. The offset in the bridge's memoized spec is set to it before the first
-// Java.perform() and hook. A hook installed before has its flags written to the other offset, and unhooking it then
-// writes those flags back, so that is logged as an error. Skipped for opaque jmethodIDs (ART's index IDs, odd
-// values), which only the bridge can decode.
-export function fixArtMethodAccessFlagsOffset(): void {
-  if (artMethodSpecFixed) return;
-  artMethodSpecFixed = true;
-  const spec = getArtMethodSpec(Java.vm);
-  Java.vm.perform(() => {
-    const env = Java.vm.getEnv();
-    const processClass = env.findClass("android/os/Process");
-    const methodId: NativePointer = env.getStaticMethodId(processClass, "getElapsedCpuTime", "()J");
-    env.deleteLocalRef(processClass);
-    if (!methodId.and(1).isNull()) return;
-    for (let offset = 0; offset < spec.size; offset += 4) {
-      if ((methodId.add(offset).readU32() & ACCESS_FLAGS_MASK) !== GET_ELAPSED_CPU_TIME_MODIFIERS) continue;
-      if (offset !== spec.offset.accessFlags) {
-        logger.debug(`ArtMethod access flags are at offset ${offset}, frida-java-bridge detected ${spec.offset.accessFlags}`);
-        const hookedBefore = (Java.classFactory as unknown as { _patchedMethods?: Set<unknown> })._patchedMethods?.size ?? 0;
-        if (hookedBefore > 0) {
-          logger.error(
-            `${hookedBefore} method(s) were hooked before the ArtMethod access flags offset was set to ${offset}, unhooking them corrupts their access flags`,
-          );
-        }
-        spec.offset.accessFlags = offset;
-      }
-      return;
-    }
-  });
-}
-
-// =====================================================================================================================
-// Issue 3 - Android 12 and 13: hooks on a class that isn't initialized yet miss calls
+// Issue 2 - Android 12 and 13: hooks on a class that isn't initialized yet miss calls
 // =====================================================================================================================
 
 // the API levels of Android 12, 12L and 13
@@ -209,7 +140,7 @@ export function initializeClass(method: Java.Method): void {
 }
 
 // =====================================================================================================================
-// Issue 4 - Android 12 and 12L: a hook installed while a GC runs crashes the app
+// Issue 3 - Android 12 and 12L: a hook installed while a GC runs crashes the app
 // =====================================================================================================================
 
 // ART's GcCause of a background collection, only used in its trace of the wait

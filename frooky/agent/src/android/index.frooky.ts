@@ -7,7 +7,7 @@ import { runUserScript } from "../shared/userScript";
 import { AndroidStackTrace } from "./androidStackTrace";
 import { AndroidHookManager } from "./hook/androidHookManager";
 import { AndroidHookNormalizer } from "./hook/androidHookNormalizer";
-import { awaitGcInstrumentation, fixArtMethodAccessFlagsOffset } from "./javaBridgeWorkarounds";
+import { awaitGcInstrumentation } from "./javaBridgeWorkarounds";
 import { TargetReady } from "./targetReady";
 
 let frookyAgent: FrookyAgent | undefined;
@@ -34,8 +34,6 @@ rpc.exports = {
   // Java.perform() replaces in a spawned app.
   loadUserScript(name: string, source: string) {
     assertAndroid();
-    // before the script's first Java.perform()
-    fixArtMethodAccessFlagsOffset();
     // before the script's first hook
     awaitGcInstrumentation();
     runUserScript(name, source, [{ module: "frida-java-bridge", global: "Java", value: Java }]);
@@ -45,8 +43,6 @@ rpc.exports = {
     if (frookyAgent) {
       throw new Error("[!] frookyAgent is already initialized.");
     }
-    // before the first Java.perform(), which can hook a method already
-    fixArtMethodAccessFlagsOffset();
     const targetReady = new TargetReady();
     frookyAgent = new FrookyAgent(
       "Android",

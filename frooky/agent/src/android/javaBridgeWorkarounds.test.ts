@@ -2,14 +2,12 @@ import Java from "frida-java-bridge";
 import { getArtMethodSpec } from "frida-java-bridge/lib/android.js";
 import { countCalls, ReplacementCalls, RetiredReplacements } from "./hook/retiredReplacements";
 import { sleepMilliseconds } from "../shared/utils";
-import { fixArtMethodAccessFlagsOffset, repairAccessFlags, waitForRunningGc } from "./javaBridgeWorkarounds";
+import { repairAccessFlags, waitForRunningGc } from "./javaBridgeWorkarounds";
 
 const kAccNative = 0x0100;
 const kAccPreCompiled = 0x00800000;
 const kAccCompileDontBother = 0x02000000;
 const kAccIntrinsic = 0x80000000;
-// modifiers of Integer.toOctalString(int), a static method that is neither native nor an intrinsic
-const kAccPublicStatic = 0x0009;
 const JAVA_MODIFIERS_MASK = 0xffff;
 
 type Mangled = { _m: { hookedMethodId: NativePointer; replacementMethodId: NativePointer } };
@@ -24,7 +22,6 @@ function accessFlagsOf(artMethod: NativePointer): number {
 
 describe("repairAccessFlags()", () => {
   it("makes a hooked intrinsic and its replacement plain methods the JIT doesn't compile, until it is unhooked", () => {
-    fixArtMethodAccessFlagsOffset();
     // an intrinsic on Android 15 to 17 that the app hardly calls
     const bitCount = Java.use("java.lang.Integer").bitCount.overload("int");
     const flagsBefore = accessFlagsOf(bitCount.handle);
@@ -54,36 +51,6 @@ describe("repairAccessFlags()", () => {
       retiredReplacements.revert(bitCount, replacementCalls);
     }
     expect(accessFlagsOf(bitCount.handle)).toBe(flagsBefore);
-  });
-});
-
-describe("fixArtMethodAccessFlagsOffset()", () => {
-  it("points frida-java-bridge's access flags offset at the access flags within an ArtMethod", () => {
-    fixArtMethodAccessFlagsOffset();
-    const { size, offset } = getArtMethodSpec(Java.vm);
-    const toOctalString = Java.use("java.lang.Integer").toOctalString.overload("int");
-    expect(offset.accessFlags).toBeLessThan(size);
-    expect(toOctalString.handle.add(offset.accessFlags).readU32() & JAVA_MODIFIERS_MASK).toBe(kAccPublicStatic);
-  });
-
-  it("makes the replacement of a hooked method native, so a GC while the hook runs walks its frame", () => {
-    fixArtMethodAccessFlagsOffset();
-    const { offset } = getArtMethodSpec(Java.vm);
-    const runtime = Java.use("java.lang.Runtime").getRuntime();
-    const toOctalString = Java.use("java.lang.Integer").toOctalString.overload("int");
-    const replacementCalls: ReplacementCalls = { inFlight: 0, finished: 0 };
-    toOctalString.implementation = countCalls(replacementCalls, function (value: number): string {
-      // marks the roots of this thread too, with the replacement's generic JNI frame on its stack
-      runtime.gc();
-      return toOctalString.call(this, value);
-    });
-    try {
-      const { replacementMethodId } = (toOctalString.implementation as unknown as Mangled)._m;
-      expect(replacementMethodId.add(offset.accessFlags).readU32() & kAccNative).toBe(kAccNative);
-      expect(Java.use("java.lang.Integer").toOctalString(8)).toBe("10");
-    } finally {
-      retiredReplacements.revert(toOctalString, replacementCalls);
-    }
   });
 });
 

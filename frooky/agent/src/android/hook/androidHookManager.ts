@@ -12,7 +12,7 @@ import { fromSource, plural } from "../../shared/utils";
 import { detectUnsafeContext } from "../../native/unsafeContext";
 import { JavaDecoderResolver } from "../decoders/javaDecoderResolver";
 import { javaIdentityHashCode } from "../decoders/utils/javaValues";
-import { awaitGcInstrumentation, fixArtMethodAccessFlagsOffset, initializeClass, repairAccessFlags } from "../javaBridgeWorkarounds";
+import { awaitGcInstrumentation, initializeClass, repairAccessFlags } from "../javaBridgeWorkarounds";
 import { hookedClassName, JavaHook } from "./javaHook";
 import { countCalls, ReplacementCalls, RetiredReplacements } from "./retiredReplacements";
 import { resolveMethodHooks } from "./javaMethodResolver";
@@ -74,8 +74,6 @@ export class AndroidHookManager extends HookManager<JavaHookDeclaration, JavaHoo
 
   constructor(platformStackTrace: PlatformStackTrace, frookyAgent: FrookyAgent) {
     super(JavaDecoderResolver, platformStackTrace, frookyAgent);
-    // before the first hook, also where the agent's entry point didn't run it, e.g. in tests
-    fixArtMethodAccessFlagsOffset();
     this.classResolver = new JavaClassResolver(
       (method, methodName, observer) => this.observe(method, methodName, observer),
       () => Promise.resolve(this.frookyAgent.targetReady),
