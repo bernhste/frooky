@@ -210,7 +210,7 @@ def _build_options(platform, app_bundle_id):
 
 
 def _start_button(platform):
-    return (AppiumBy.ANDROID_UIAUTOMATOR, 'new UiSelector().textContains("Start")') if platform == "android" else (AppiumBy.ACCESSIBILITY_ID, "Start")
+    return (AppiumBy.XPATH, '//*[contains(@text, "Start")]') if platform == "android" else (AppiumBy.ACCESSIBILITY_ID, "Start")
 
 
 def _wait_for_pid(driver, platform, app_bundle_id):
@@ -299,7 +299,7 @@ def mastg_app_wait_for_result(platform):
         if platform != "android":
             time.sleep(MASTG_RESULT_FALLBACK_WAIT)
             return
-        locator = (AppiumBy.ANDROID_UIAUTOMATOR, 'new UiSelector().textStartsWith("Click ")')
+        locator = (AppiumBy.XPATH, '//*[starts-with(@text, "Click ")]')
         WebDriverWait(driver, UI_TIMEOUT, ignored_exceptions=[StaleElementReferenceException]).until(lambda d: d.find_element(*locator).text.strip() != MASTG_DEFAULT_MESSAGE)
 
     return _wait
