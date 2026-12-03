@@ -10,17 +10,16 @@ declare module "frida-java-bridge/lib/android.js" {
 
 // Adjustments frooky makes to frida-java-bridge 7.0.13 for some Android versions:
 // 1. Android 16: hooking an intrinsic or a precompiled boot image method overflows the stack (repairAccessFlags)
-// 2. Android 17: Java.backtrace() throws (resolveArtWalkStack)
-// 3. Android 17: a GC while a hooked method runs crashes the app (fixArtMethodAccessFlagsOffset)
-// 4. Android 12 and 13: hooks on a class that isn't initialized yet miss calls (initializeClass)
-// 5. Android 12 and 12L: a hook installed while a GC runs crashes the app (awaitGcInstrumentation)
+// 2. Android 17: a GC while a hooked method runs crashes the app (fixArtMethodAccessFlagsOffset)
+// 3. Android 12 and 13: hooks on a class that isn't initialized yet miss calls (initializeClass)
+// 4. Android 12 and 12L: a hook installed while a GC runs crashes the app (awaitGcInstrumentation)
 // Remove an adjustment once a newer bridge version no longer needs it. They depend on the bridge's internals (the
 // `_m` mangler, the memoized ArtMethod spec, its API table), so package.json pins the exact version: when upgrading,
 // run javaBridgeWorkarounds.test.ts on Android 15, 16 and 17, and the integration test
 // test_constructors_and_static_methods on Android 12 and 13.
-// Issue 5's test covers the wait for a running GC, not the crash: check its repro on Android 12.
+// Issue 4's test covers the wait for a running GC, not the crash: check its repro on Android 12.
 
-// ArtMethod access flags, used by issues 1 and 3
+// ArtMethod access flags, used by issues 1 and 2
 const kAccNative = 0x0100;
 // above these bits, an intrinsic's access flags hold its intrinsic ordinal, e.g. 0xb7280009 of Integer.valueOf(int)
 const ACCESS_FLAGS_MASK = 0xffff;
@@ -62,7 +61,7 @@ type ArtMethodMangler = { hookedMethodId?: NativePointer; replacementMethodId?: 
 // kAccPreCompiled. A hooked intrinsic becomes a plain public API method with kAccCompileDontBother, as ART would
 // still compile an intrinsic and code compiled afterwards would inline it, both skipping the hook. Unhooking
 // restores its flags. The signature polymorphic methods of MethodHandle and VarHandle are left alone. Call after
-// setting `implementation`, and after fixArtMethodAccessFlagsOffset() (issue 3), whose offset it uses.
+// setting `implementation`, and after fixArtMethodAccessFlagsOffset() (issue 2), whose offset it uses.
 // `target`: e.g. `java.lang.Integer.reverse`, for messages
 export function repairAccessFlags(method: Java.Method, target: string): void {
   const mangler = (method.implementation as { _m?: ArtMethodMangler } | null)?._m;
@@ -95,37 +94,7 @@ export function repairAccessFlags(method: Java.Method, target: string): void {
 }
 
 // =====================================================================================================================
-// Issue 2 - Android 17: Java.backtrace() throws
-// =====================================================================================================================
-
-// StackVisitor::WalkStack<CountTransitions::kYes, false>(bool) of Android 17's ART
-const WALK_STACK_WITH_FLAG_SYMBOL = "_ZN3art12StackVisitor9WalkStackILNS0_16CountTransitionsE0ELb0EEEvb";
-
-// Issue: Java.backtrace() throws on Android 17.
-//
-// Repro (Android 17 x86_64 emulator, com.google.android.dialer): `Java.perform(() => Java.backtrace())` throws
-// "Error: expected a pointer" at makeBacktraceModule (lib/android.js). Android 15 and 16 return the frames.
-//
-// How it happens: Android 17's ART adds a template parameter to StackVisitor::WalkStack(). libart.so exports
-// WALK_STACK_WITH_FLAG_SYMBOL instead of _ZN3art12StackVisitor9WalkStackILNS0_16CountTransitionsE0EEEvb, the name
-// lib/android.js looks up, so api['art::StackVisitor::WalkStack'] is undefined and the backtrace CModule can't be
-// created.
-//
-// frooky runs into this on every Java hook with `javaStackTrace: true` or a `callerFilter`: without it, the
-// stack traces are empty and the callerFilter drops every call.
-//
-// Fix: look up the new name too, and fill it into the bridge's API before the first Java.backtrace().
-export function resolveArtWalkStack(): void {
-  const api = getApi();
-  if (api === null || api["art::StackVisitor::WalkStack"] !== undefined) return;
-  const address = Process.findModuleByName("libart.so")?.findExportByName(WALK_STACK_WITH_FLAG_SYMBOL);
-  if (!address) return;
-  api["art::StackVisitor::WalkStack"] = new NativeFunction(address, "void", ["pointer", "bool"], { exceptions: "propagate" });
-  logger.debug("Java backtraces use StackVisitor::WalkStack<kYes, false>() of libart.so");
-}
-
-// =====================================================================================================================
-// Issue 3 - Android 17: a GC while a hooked method runs crashes the app
+// Issue 2 - Android 17: a GC while a hooked method runs crashes the app
 // =====================================================================================================================
 
 const kAccPublic = 0x0001;
@@ -193,7 +162,7 @@ export function fixArtMethodAccessFlagsOffset(): void {
 }
 
 // =====================================================================================================================
-// Issue 4 - Android 12 and 13: hooks on a class that isn't initialized yet miss calls
+// Issue 3 - Android 12 and 13: hooks on a class that isn't initialized yet miss calls
 // =====================================================================================================================
 
 // the API levels of Android 12, 12L and 13
@@ -240,7 +209,7 @@ export function initializeClass(method: Java.Method): void {
 }
 
 // =====================================================================================================================
-// Issue 5 - Android 12 and 12L: a hook installed while a GC runs crashes the app
+// Issue 4 - Android 12 and 12L: a hook installed while a GC runs crashes the app
 // =====================================================================================================================
 
 // ART's GcCause of a background collection, only used in its trace of the wait

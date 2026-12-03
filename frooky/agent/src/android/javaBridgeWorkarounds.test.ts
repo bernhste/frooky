@@ -1,8 +1,8 @@
 import Java from "frida-java-bridge";
-import { getApi, getArtMethodSpec } from "frida-java-bridge/lib/android.js";
+import { getArtMethodSpec } from "frida-java-bridge/lib/android.js";
 import { countCalls, ReplacementCalls, RetiredReplacements } from "./hook/retiredReplacements";
 import { sleepMilliseconds } from "../shared/utils";
-import { fixArtMethodAccessFlagsOffset, repairAccessFlags, resolveArtWalkStack, waitForRunningGc } from "./javaBridgeWorkarounds";
+import { fixArtMethodAccessFlagsOffset, repairAccessFlags, waitForRunningGc } from "./javaBridgeWorkarounds";
 
 const kAccNative = 0x0100;
 const kAccPreCompiled = 0x00800000;
@@ -16,21 +16,6 @@ type Mangled = { _m: { hookedMethodId: NativePointer; replacementMethodId: Nativ
 
 // unhooks like AndroidHookManager: an app thread can still be inside a hook the test reverts
 const retiredReplacements = new RetiredReplacements();
-
-// runs fn on the app's main thread, which always has a Java stack (the Looper frames)
-function onMainThread<T>(fn: () => T): Promise<T> {
-  return new Promise((resolve, reject) => {
-    Java.perform(() => {
-      Java.scheduleOnMainThread(() => {
-        try {
-          resolve(fn());
-        } catch (e) {
-          reject(e);
-        }
-      });
-    });
-  });
-}
 
 // the access flags of an ArtMethod, at the offset frida-java-bridge uses
 function accessFlagsOf(artMethod: NativePointer): number {
@@ -69,15 +54,6 @@ describe("repairAccessFlags()", () => {
       retiredReplacements.revert(bitCount, replacementCalls);
     }
     expect(accessFlagsOf(bitCount.handle)).toBe(flagsBefore);
-  });
-});
-
-describe("resolveArtWalkStack()", () => {
-  it("gives frida-java-bridge a StackVisitor::WalkStack(), so Java.backtrace() walks a thread's Java stack", async () => {
-    resolveArtWalkStack();
-    expect(getApi()["art::StackVisitor::WalkStack"]).toBeTruthy();
-    const classNames = await onMainThread(() => Java.backtrace().frames.map((frame) => frame.className));
-    expect(classNames).toContain("android.os.Looper");
   });
 });
 
