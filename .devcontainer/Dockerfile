@@ -25,8 +25,10 @@ ARG CMDLINE_TOOLS_VERSION=15859902
 # Version 36 is required for android-arm-build-tools used in linux/arm64 environments
 ARG PLATFORM_VERSION=36
 ARG BUILD_TOOLS_VERSION=36.0.0
-# NDK 27d
-ARG NDK_VERSION=27.0.12077973 
+# NDK r28c, the default NDK of the Android Gradle plugin the target apps build with.
+# NDK_RELEASE must name the same NDK: setup-arm64-android-tools.sh downloads its arm64 build.
+ARG NDK_VERSION=28.2.13676358
+ARG NDK_RELEASE=r28c
 ARG CMAKE_VERSION=3.22.1
 
 ENV ANDROID_SDK_ROOT=/opt/android-sdk
@@ -36,6 +38,7 @@ ENV PATH=$PATH:$ANDROID_SDK_ROOT/cmdline-tools/latest/bin:$ANDROID_SDK_ROOT/plat
 
 ENV ANDROID_BUILD_TOOLS_VERSION=${BUILD_TOOLS_VERSION}
 ENV ANDROID_CMAKE_VERSION=${CMAKE_VERSION}
+ENV ANDROID_NDK_RELEASE=${NDK_RELEASE}
 
 
 RUN mkdir -p $ANDROID_SDK_ROOT/cmdline-tools \
