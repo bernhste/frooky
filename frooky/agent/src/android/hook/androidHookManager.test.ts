@@ -601,7 +601,7 @@ describe("AndroidHookManager", () => {
       ]);
     });
 
-    it("checks the instance without running Java code, so the methods of java.lang.Object can be hooked", async () => {
+    it("checks the instance without invoking Object methods, so the methods of java.lang.Object can be hooked", async () => {
       const agent = { addEventToLog: fn() } as unknown as FrookyAgent;
       const manager = new AndroidHookManager(stackTrace, agent);
       const declarations = ["hashCode", "toString", "equals"].map((method) => javaHook("java.util.Stack", method));

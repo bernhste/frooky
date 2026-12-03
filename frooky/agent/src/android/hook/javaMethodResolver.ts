@@ -7,9 +7,6 @@ import { namePatternToRegExp } from "../../shared/utils";
 import { findBlockedMethod, warnBlockedMethod } from "./androidHookNormalizer";
 import { JavaHook } from "./javaHook";
 
-// frida-java-bridge's Method.type of a static method
-const STATIC_METHOD = 2;
-
 // null if the method or none of its declared overloads exists in any of `javaClasses`. A `*` in the method name
 // matches the methods a class declares itself, not inherited methods or constructors. A method name also finds a
 // method the class inherits: its hooks get `inheritedBy`, see inheritingClass().
@@ -61,7 +58,7 @@ function inheritingClass(
     logger.debug(`'${className}' inherits '${inputHook.method}' from '${declaringClass}', which is hooked too.`);
     return null;
   }
-  if (method.overloads.some((overload) => overload.type === STATIC_METHOD)) {
+  if (method.overloads.some((overload) => overload.type === Java.MethodType.Static)) {
     warnInheritedStatic(className, inputHook.method, declaringClass);
     return null;
   }
@@ -81,9 +78,10 @@ function warnInheritedStatic(className: string, method: string, declaringClass: 
 // lists the overloads of the nearest class that declares the name, e.g. read() and read(byte[], int, int) for
 // java.io.BufferedInputStream, but not read(byte[]) of java.io.FilterInputStream.
 function findInheritedOverload(javaClass: Java.Wrapper, methodName: string, paramTypes: string[]): Java.Method | undefined {
-  const factory: Java.ClassFactory = javaClass.$f;
   for (let superclass = javaClass.class.getSuperclass(); superclass !== null; superclass = superclass.getSuperclass()) {
     try {
+      const loader = superclass.getClassLoader();
+      const factory = loader ? Java.ClassFactory.get(Java.retain(loader)) : Java.classFactory;
       const dispatcher: Java.MethodDispatcher | undefined = factory.use(superclass.getName())[methodName];
       if (dispatcher) return dispatcher.overload(...paramTypes);
     } catch (_) {
@@ -180,7 +178,7 @@ function resolveOverloads(
           warnBlockedMethod(overloadClass, methodName, blockedInherited, paramTypes);
           continue;
         }
-        if (overloadMethod.type === STATIC_METHOD) {
+        if (overloadMethod.type === Java.MethodType.Static) {
           warnInheritedStatic(String(javaClass.$className), `${methodName}(${paramTypes})`, overloadClass);
           continue;
         }

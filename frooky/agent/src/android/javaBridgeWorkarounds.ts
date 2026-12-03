@@ -1,12 +1,11 @@
 import Java from "frida-java-bridge";
-import { getAndroidApiLevel, getApi, getArtMethodSpec, getArtThreadFromEnv } from "frida-java-bridge/lib/android.js";
+import { getApi, getArtMethodSpec, getArtThreadFromEnv } from "frida-java-bridge/lib/android.js";
 import { logger } from "../shared/logger";
 import { asFrooky } from "./scriptReplacements";
 
 declare module "frida-java-bridge/lib/android.js" {
   // the ArtMethod layout frida-java-bridge detects once and uses for every hook, offsets in bytes
   export function getArtMethodSpec(vm: Java.VM): { size: number; offset: { jniCode: number; quickCode: number; accessFlags: number } };
-  export function getAndroidApiLevel(): number;
   export function getArtThreadFromEnv(env: Java.Env): NativePointer;
 }
 
@@ -220,6 +219,11 @@ const UNINITIALIZED_CLASS_API_LEVELS = { min: 31, max: 33 };
 // initializer earlier than the app would, on frooky's thread. Does nothing for a class that is already initialized,
 // e.g. most framework classes. Call before setting `implementation`.
 const initializedClasses = new WeakSet<Java.Wrapper>();
+let androidApiLevel: number | undefined;
+
+function getAndroidApiLevel(): number {
+  return (androidApiLevel ??= Java.use("android.os.Build$VERSION").SDK_INT.value as number);
+}
 
 export function initializeClass(method: Java.Method): void {
   const apiLevel = getAndroidApiLevel();

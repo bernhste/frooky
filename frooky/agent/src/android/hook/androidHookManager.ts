@@ -141,11 +141,7 @@ export class AndroidHookManager extends HookManager<JavaHookDeclaration, JavaHoo
     let overload = this.hookedOverloads.get(key);
     if (!overload) {
       if (this.detaching) throw new Error("frooky is detaching");
-      const factory: Java.ClassFactory = method.holder.$f;
-      if (!this.preparedFactories.has(factory)) {
-        resolveClassMembers(factory);
-        this.preparedFactories.add(factory);
-      }
+      this.prepareFactory(method.holder);
       awaitGcInstrumentation();
       initializeClass(method);
       const newOverload: HookedOverload = { method, target, hooks: [], observers: [], barriers: [], inFlight: 0, finished: 0 };
@@ -155,6 +151,15 @@ export class AndroidHookManager extends HookManager<JavaHookDeclaration, JavaHoo
       this.hookedOverloads.set(key, overload);
     }
     return overload;
+  }
+
+  private prepareFactory(javaClass: Java.Wrapper): void {
+    const loader = javaClass.class.getClassLoader();
+    const factory = loader ? Java.ClassFactory.get(Java.retain(loader)) : Java.classFactory;
+    if (!this.preparedFactories.has(factory)) {
+      resolveClassMembers(factory);
+      this.preparedFactories.add(factory);
+    }
   }
 
   registerHooks(hooks: JavaHook[], source?: string): number {
@@ -252,6 +257,7 @@ export class AndroidHookManager extends HookManager<JavaHookDeclaration, JavaHoo
         settings: hook.retTypeSettings ?? hook.decoderSettings,
       });
     }
+    if (hook.inheritedBy) this.prepareFactory(hook.inheritedBy);
     return {
       hook,
       target,
@@ -344,8 +350,8 @@ export class AndroidHookManager extends HookManager<JavaHookDeclaration, JavaHoo
   ): JavaHookCall | null {
     const { hook, target, inArgDecoders, receiverClass } = installedHook;
     // Before the stack trace and the decoders: an inherited method runs for the objects of every other subclass too.
-    // With JNI's IsInstanceOf(), which runs no Java code and so none of the hooked methods.
-    if (receiverClass && !Java.vm.getEnv().isInstanceOf(instance.$h, receiverClass.$h)) {
+    // enterHookCode() is already active, so hooked Class methods run without re-entering hook dispatch.
+    if (receiverClass && !receiverClass.isInstance(instance)) {
       countFilteredCall(hook);
       return null;
     }
@@ -376,7 +382,7 @@ export class AndroidHookManager extends HookManager<JavaHookDeclaration, JavaHoo
     const { hook, target, outArgDecoders, retTypeDecoder } = call.installedHook;
     const { decodedArgs, logTarget } = call;
     if (exception !== undefined) {
-      const methodType = this.methodTypeOf(instance);
+      const methodType = this.methodTypeOf(hook);
       const hashCode = methodType === "instance" ? javaIdentityHashCode(instance) : undefined;
       const event = new JavaHookEvent(hook, methodType, hashCode, decodedArgs, undefined, call.stackTrace);
       event.exception = exception;
@@ -405,13 +411,12 @@ export class AndroidHookManager extends HookManager<JavaHookDeclaration, JavaHoo
     }
     const decodeMs = call.decodeMs + Date.now() - decodeStart;
 
-    const methodType = this.methodTypeOf(instance);
+    const methodType = this.methodTypeOf(hook);
     const hashCode = methodType === "instance" ? javaIdentityHashCode(instance) : undefined;
     this.frookyAgent.addEventToLog(new JavaHookEvent(hook, methodType, hashCode, decodedArgs, decodedRetValue, call.stackTrace), hook, decodeMs);
   }
 
-  private methodTypeOf(instance: Java.Wrapper): MethodType {
-    // `this` of a static method is the class wrapper, which has no object handle
-    return instance?.$h == null ? "static" : "instance";
+  private methodTypeOf(hook: JavaHook): MethodType {
+    return hook.method.type === Java.MethodType.Static ? "static" : "instance";
   }
 }
