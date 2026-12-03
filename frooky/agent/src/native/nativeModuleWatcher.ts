@@ -24,9 +24,6 @@ export class NativeModuleWatcher {
   private moduleObserver?: ModuleObserver;
   // the functions hooked by the module observer's current callback, see waitUntilCommitted()
   private pendingCommits: PendingCommit[] | null = null;
-  // cooperative, so a call gives up the JS lock. Resolved before the observer is attached: resolving it inside the
-  // linker would call dlsym() there.
-  private usleep?: NativeFunction<number, [number]>;
 
   // Calls `onLoaded` with the module while the linker loads it, and resolves with its result
   whenLoaded<T>(moduleName: string, onLoaded: (module: Module) => T): Promise<T> {
@@ -65,7 +62,6 @@ export class NativeModuleWatcher {
 
   // Attached once and kept: attaching calls onAdded() for every loaded module.
   private observeModules(): void {
-    this.usleep ??= new NativeFunction(Process.getModuleByName("libc.so").getExportByName("usleep"), "int", ["uint"]);
     this.moduleObserver ??= Process.attachModuleObserver({
       // runs on the thread that loads the module, inside the linker, before its constructors
       onAdded: (module) => {
@@ -98,7 +94,8 @@ export class NativeModuleWatcher {
         logger.warn(`Hooks on ${moduleName} may miss calls while it loads: another thread delayed them by over ${COMMIT_TIMEOUT_MS}ms`);
         return;
       }
-      this.usleep!(1000);
+      // releases Frida's JS lock so another thread inside a hook callback can finish and let Gum commit the patch
+      Thread.sleep(0.001);
     }
   }
 }
