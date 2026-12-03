@@ -10,21 +10,6 @@ declare module "frida-java-bridge/lib/android.js" {
   export function makeArtClassVisitor(visit: (klass: NativePointer) => boolean): unknown;
 }
 
-// Adjustments frooky makes to frida-java-bridge 7.1.0 for some Android versions:
-// 1. Android 16: hooking an intrinsic or a precompiled boot image method overflows the stack (repairAccessFlags)
-// 2. Android 12 and 13: hooks on a class that isn't initialized yet miss calls (initializeClass)
-// 3. Android 12 and 12L: a hook installed while a GC runs crashes the app (awaitGcInstrumentation)
-// 4. Android (7.1.0+): hooking methods that share a quickCode entrypoint double-patches and corrupts it on revert
-//    (installJavaHook / revertJavaHook)
-// 5. Android (ART): Java.enumerateLoadedClassesSync() calls Class.getName() inside ClassLinker::VisitClasses() while
-//    holding classloader_classes_lock_, deadlocking with DefineClass + MarkCompact GC SuspendAll
-//    (enumerateLoadedClassNames)
-// Remove an adjustment once a newer bridge version no longer needs it. They depend on the bridge's internals (the
-// `_m` mangler, the memoized ArtMethod spec, its API table), so package.json pins the version: when upgrading,
-// run javaBridgeWorkarounds.test.ts on Android 15, 16 and 17, and the integration test
-// test_constructors_and_static_methods on Android 12 and 13.
-// Issue 3's test covers the wait for a running GC, not the crash: check its repro on Android 12.
-
 // ArtMethod access flags, used by issue 1
 const kAccNative = 0x0100;
 // above these bits, an intrinsic's access flags hold its intrinsic ordinal, e.g. 0xb7280009 of Integer.valueOf(int)
