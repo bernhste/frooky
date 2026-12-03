@@ -12,7 +12,7 @@ import { fromSource, plural } from "../../shared/utils";
 import { detectUnsafeContext } from "../../native/unsafeContext";
 import { JavaDecoderResolver } from "../decoders/javaDecoderResolver";
 import { javaIdentityHashCode } from "../decoders/utils/javaValues";
-import { awaitGcInstrumentation, initializeClass, repairAccessFlags } from "../javaBridgeWorkarounds";
+import { awaitGcInstrumentation, initializeClass, installJavaHook, repairAccessFlags } from "../javaBridgeWorkarounds";
 import { hookedClassName, JavaHook } from "./javaHook";
 import { countCalls, ReplacementCalls, RetiredReplacements } from "./retiredReplacements";
 import { resolveMethodHooks } from "./javaMethodResolver";
@@ -145,7 +145,7 @@ export class AndroidHookManager extends HookManager<JavaHookDeclaration, JavaHoo
       if (newOverload.method.implementation !== null) {
         logger.warn(`${target} is already hooked (e.g. by a -l script): frooky's hook replaces the existing one, which no longer runs`);
       }
-      newOverload.method.implementation = this.createDispatcher(newOverload);
+      installJavaHook(newOverload.method, this.createDispatcher(newOverload));
       repairAccessFlags(newOverload.method, target);
       overload = newOverload;
       this.hookedOverloads.set(key, overload);

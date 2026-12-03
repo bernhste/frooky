@@ -2,7 +2,7 @@ import Java from "frida-java-bridge";
 import { getArtMethodSpec } from "frida-java-bridge/lib/android.js";
 import { countCalls, ReplacementCalls, RetiredReplacements } from "./hook/retiredReplacements";
 import { sleepMilliseconds } from "../shared/utils";
-import { repairAccessFlags, waitForRunningGc } from "./javaBridgeWorkarounds";
+import { installJavaHook, repairAccessFlags, revertJavaHook, waitForRunningGc } from "./javaBridgeWorkarounds";
 
 const kAccNative = 0x0100;
 const kAccPreCompiled = 0x00800000;
@@ -10,7 +10,7 @@ const kAccCompileDontBother = 0x02000000;
 const kAccIntrinsic = 0x80000000;
 const JAVA_MODIFIERS_MASK = 0xffff;
 
-type Mangled = { _m: { hookedMethodId: NativePointer; replacementMethodId: NativePointer } };
+type Mangled = { _m: { hookedMethodId: NativePointer; replacementMethodId: NativePointer; interceptor?: { quickCodeAddress: NativePointer } | null } };
 
 // unhooks like AndroidHookManager: an app thread can still be inside a hook the test reverts
 const retiredReplacements = new RetiredReplacements();
@@ -105,6 +105,94 @@ describe("waitForRunningGc()", () => {
       expect(gcState.readInt()).toBe(2);
     } finally {
       listener.detach();
+    }
+  });
+});
+
+function readBytesHex(address: NativePointer, length: number): string {
+  return Array.from(new Uint8Array(address.readByteArray(length)!))
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+}
+
+describe("installJavaHook() / revertJavaHook()", () => {
+  it("shares one ArtQuickCodeInterceptor across methods with the same quickCode and survives FIFO revert", () => {
+    const StrictMath = Java.use("java.lang.StrictMath");
+    const quickCodeOffset = getArtMethodSpec(Java.vm).offset.quickCode;
+    const libart = Process.getModuleByName("libart.so");
+    const isInLibart = (addr: NativePointer) => addr.compare(libart.base) >= 0 && addr.compare(libart.base.add(libart.size)) < 0;
+
+    // Group native StrictMath(double)->double methods by their AOT quickCode address (deduplicated art_jni_trampoline)
+    const byQuickCode = new Map<string, { name: string; method: Java.Method; quickCode: NativePointer }[]>();
+    for (const name of ["sin", "cos", "tan", "exp", "log", "sqrt", "cbrt", "sinh", "cosh", "tanh"]) {
+      const method = StrictMath[name].overload("double") as Java.Method;
+      if (!method.handle.and(1).isNull()) continue;
+      const quickCode = method.handle.add(quickCodeOffset).readPointer();
+      if (isInLibart(quickCode)) continue;
+      const key = quickCode.toString();
+      byQuickCode.set(key, [...(byQuickCode.get(key) ?? []), { name, method, quickCode }]);
+    }
+    const group = [...byQuickCode.values()].find((entries) => entries.length >= 3);
+    expect(group).toBeDefined();
+    if (!group) return;
+
+    const [first, second, unhooked] = group;
+    const quickCode = first.quickCode;
+    const originalBytes = readBytesHex(quickCode, 24);
+    const firstCalls: ReplacementCalls = { inFlight: 0, finished: 0 };
+    const secondCalls: ReplacementCalls = { inFlight: 0, finished: 0 };
+    let firstCount = 0;
+    let secondCount = 0;
+
+    try {
+      installJavaHook(
+        first.method,
+        countCalls(firstCalls, function (x: number): number {
+          firstCount++;
+          return first.method.call(this, x);
+        }),
+      );
+      const patchedAfterFirst = readBytesHex(quickCode, 24);
+      expect((first.method.implementation as unknown as Mangled)._m.interceptor).not.toBeNull();
+      expect(patchedAfterFirst).not.toBe(originalBytes);
+
+      installJavaHook(
+        second.method,
+        countCalls(secondCalls, function (x: number): number {
+          secondCount++;
+          return second.method.call(this, x);
+        }),
+      );
+      // second hook reuses the first hook's interceptor without double-patching the trampoline
+      expect((second.method.implementation as unknown as Mangled)._m.interceptor).toBeNull();
+      expect(readBytesHex(quickCode, 24)).toBe(patchedAfterFirst);
+
+      expect(typeof StrictMath[first.name](0.5)).toBe("number");
+      expect(typeof StrictMath[second.name](0.5)).toBe("number");
+      expect(typeof StrictMath[unhooked.name](0.5)).toBe("number");
+      expect(firstCount).toBe(1);
+      expect(secondCount).toBe(1);
+
+      // FIFO revert: reverting the first method keeps the shared interceptor active for the second
+      revertJavaHook(first.method);
+      expect(readBytesHex(quickCode, 24)).toBe(patchedAfterFirst);
+      expect(typeof StrictMath[first.name](0.5)).toBe("number");
+      expect(typeof StrictMath[second.name](0.5)).toBe("number");
+      expect(typeof StrictMath[unhooked.name](0.5)).toBe("number");
+      expect(firstCount).toBe(1);
+      expect(secondCount).toBe(2);
+
+      // Reverting the last method restores the exact original trampoline bytes
+      revertJavaHook(second.method);
+      expect(readBytesHex(quickCode, 24)).toBe(originalBytes);
+      expect(typeof StrictMath[first.name](0.5)).toBe("number");
+      expect(typeof StrictMath[second.name](0.5)).toBe("number");
+      expect(typeof StrictMath[unhooked.name](0.5)).toBe("number");
+      expect(firstCount).toBe(1);
+      expect(secondCount).toBe(2);
+    } finally {
+      if (first.method.implementation !== null) revertJavaHook(first.method);
+      if (second.method.implementation !== null) revertJavaHook(second.method);
     }
   });
 });

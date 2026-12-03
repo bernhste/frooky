@@ -1,6 +1,7 @@
 import Java from "frida-java-bridge";
 import { setTimeoutOnJsThread } from "../../shared/jsThread";
 import { sleepMilliseconds } from "../../shared/utils";
+import { revertJavaHook } from "../javaBridgeWorkarounds";
 
 // How long a reverted replacement must see no call before it is released
 const RETIRED_REPLACEMENT_IDLE_MS = 1000;
@@ -48,7 +49,7 @@ export class RetiredReplacements {
   revert(method: Java.Method, calls: ReplacementCalls): void {
     const replacement = method.implementation;
     // null reverts the method to its original implementation
-    method.implementation = null;
+    revertJavaHook(method);
     this.retired.push({ calls, replacement, finished: calls.finished });
     this.scheduleRelease();
   }

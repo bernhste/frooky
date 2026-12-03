@@ -12,8 +12,10 @@ declare module "frida-java-bridge/lib/android.js" {
 // 1. Android 16: hooking an intrinsic or a precompiled boot image method overflows the stack (repairAccessFlags)
 // 2. Android 12 and 13: hooks on a class that isn't initialized yet miss calls (initializeClass)
 // 3. Android 12 and 12L: a hook installed while a GC runs crashes the app (awaitGcInstrumentation)
+// 4. Android (7.1.0+): hooking methods that share a quickCode entrypoint double-patches and corrupts it on revert
+//    (installJavaHook / revertJavaHook)
 // Remove an adjustment once a newer bridge version no longer needs it. They depend on the bridge's internals (the
-// `_m` mangler, the memoized ArtMethod spec, its API table), so package.json pins the exact version: when upgrading,
+// `_m` mangler, the memoized ArtMethod spec, its API table), so package.json pins the version: when upgrading,
 // run javaBridgeWorkarounds.test.ts on Android 15, 16 and 17, and the integration test
 // test_constructors_and_static_methods on Android 12 and 13.
 // Issue 3's test covers the wait for a running GC, not the crash: check its repro on Android 12.
@@ -36,7 +38,13 @@ const kAccPublicApi = 0x10000000; // hidden API list of JDK methods such as Inte
 const SIGNATURE_POLYMORPHIC_CLASSES = new Set(["java.lang.invoke.MethodHandle", "java.lang.invoke.VarHandle"]);
 
 // frida-java-bridge's ArtMethodMangler, kept as `_m` on the replacement implementation
-type ArtMethodMangler = { hookedMethodId?: NativePointer; replacementMethodId?: NativePointer; originalMethod?: { accessFlags: number } };
+type ArtQuickCodeInterceptor = { quickCodeAddress: NativePointer };
+type ArtMethodMangler = {
+  hookedMethodId?: NativePointer;
+  replacementMethodId?: NativePointer;
+  originalMethod?: { accessFlags: number; quickCode?: NativePointer };
+  interceptor?: ArtQuickCodeInterceptor | null;
+};
 
 // Issue: hooking an intrinsic or a precompiled boot image method crashes the app with a stack overflow on Android 16.
 //
@@ -198,4 +206,110 @@ export function waitForRunningGc(): boolean {
   const wait = new NativeFunction(waitForGcToComplete, "int", ["pointer", "int", "pointer"]);
   Java.vm.perform(() => wait(api.artHeap, kGcCauseBackground, getArtThreadFromEnv(Java.vm.getEnv())));
   return true;
+}
+
+// =====================================================================================================================
+// Issue 4 - frida-java-bridge 7.1.0+: shared quickCode entrypoints are double-patched and corrupted on revert
+// =====================================================================================================================
+
+type SharedQuickCodeEntry = { interceptor: ArtQuickCodeInterceptor; refCount: number };
+type ArtClassLinkerTrampolines = { quickGenericJniTrampoline?: NativePointer; quickToInterpreterBridgeTrampoline?: NativePointer };
+
+// Active ArtQuickCodeInterceptors by quickCode address, and the key each tracked ArtMethodMangler holds a reference to.
+const sharedQuickCodeInterceptors = new Map<string, SharedQuickCodeEntry>();
+const sharedQuickCodeKeys = new WeakMap<ArtMethodMangler, string>();
+
+function manglerOf(method: Java.Method): ArtMethodMangler | undefined {
+  return (method.implementation as { _m?: ArtMethodMangler } | null)?._m;
+}
+
+// Issue: hooking two methods whose ArtMethods share the same AOT quickCode address (e.g. a deduplicated
+// art_jni_trampoline in boot.oat) and reverting them out of order corrupts the trampoline prologue and crashes
+// any later call through it with SIGSEGV/SIGBUS (frida-packages/frida-java-bridge#426).
+//
+// How it happens: ArtMethodMangler.replace() creates a fresh ArtQuickCodeInterceptor(quickCode) for every hooked
+// method with no deduplication by quickCodeAddress. Patching an already-patched prologue saves the first hook's
+// jump bytes as the second hook's overwrittenPrologue; reverting the first hook before the second writes those
+// stale jump bytes back over the restored original instructions.
+//
+// Fix: refcount ArtQuickCodeInterceptor per quickCodeAddress. Before hooking a second method sharing an active
+// quickCode, temporarily swap its ArtMethod quickCode to ART's generic entrypoint (which is already hooked by
+// frida-java-bridge and skips ArtQuickCodeInterceptor creation), then restore quickCode on both originalMethod
+// and the ArtMethod so it dispatches through the shared interceptor. On revert, clear mangler.interceptor until
+// the last user of that quickCode reverts, then hand the shared interceptor to that revert to deactivate once.
+export function installJavaHook(method: Java.Method, implementation: Java.MethodImplementation): void {
+  if (method.implementation !== null) revertJavaHook(method);
+
+  const api = getApi() as ({ flavor?: string; artClassLinker?: ArtClassLinkerTrampolines } & Record<string, unknown>) | null;
+  const spec = getArtMethodSpec(Java.vm);
+  const quickCodeOffset = spec.offset.quickCode;
+  const artMethod = method.handle;
+  // skip Dalvik, missing offsets or opaque jmethodIDs (odd pointers)
+  if (!api || api.flavor !== "art" || quickCodeOffset === undefined || !artMethod.and(1).isNull()) {
+    method.implementation = implementation;
+    return;
+  }
+
+  const quickCodeSlot = artMethod.add(quickCodeOffset);
+  const realQuickCode = quickCodeSlot.readPointer();
+  const key = realQuickCode.toString();
+  const existing = sharedQuickCodeInterceptors.get(key);
+
+  if (existing) {
+    const flags = artMethod.add(spec.offset.accessFlags).readU32() >>> 0;
+    const tempEntrypoint =
+      (flags & kAccNative) !== 0 ? api.artClassLinker?.quickGenericJniTrampoline : api.artClassLinker?.quickToInterpreterBridgeTrampoline;
+    if (tempEntrypoint && !tempEntrypoint.isNull()) {
+      // Valid ART generic entrypoint for this method: skips creating a duplicate ArtQuickCodeInterceptor while
+      // still dispatching any concurrent call safely through ART's hooked generic trampoline.
+      quickCodeSlot.writePointer(tempEntrypoint);
+      try {
+        method.implementation = implementation;
+      } catch (e) {
+        quickCodeSlot.writePointer(realQuickCode);
+        throw e;
+      }
+      const mangler = manglerOf(method);
+      if (mangler?.originalMethod) mangler.originalMethod.quickCode = realQuickCode;
+      quickCodeSlot.writePointer(realQuickCode);
+      if (mangler) {
+        existing.refCount++;
+        sharedQuickCodeKeys.set(mangler, key);
+      }
+      return;
+    }
+  }
+
+  method.implementation = implementation;
+  const mangler = manglerOf(method);
+  const interceptor = mangler?.interceptor;
+  if (mangler && interceptor) {
+    const interceptorKey = interceptor.quickCodeAddress.toString();
+    const tracked = sharedQuickCodeInterceptors.get(interceptorKey);
+    if (tracked) {
+      tracked.refCount++;
+    } else {
+      sharedQuickCodeInterceptors.set(interceptorKey, { interceptor, refCount: 1 });
+    }
+    sharedQuickCodeKeys.set(mangler, interceptorKey);
+  }
+}
+
+export function revertJavaHook(method: Java.Method): void {
+  const mangler = manglerOf(method);
+  const key = mangler ? sharedQuickCodeKeys.get(mangler) : undefined;
+  if (mangler && key !== undefined) {
+    sharedQuickCodeKeys.delete(mangler);
+    const entry = sharedQuickCodeInterceptors.get(key);
+    if (entry) {
+      entry.refCount--;
+      if (entry.refCount > 0) {
+        mangler.interceptor = null;
+      } else {
+        sharedQuickCodeInterceptors.delete(key);
+        mangler.interceptor = entry.interceptor;
+      }
+    }
+  }
+  method.implementation = null;
 }
