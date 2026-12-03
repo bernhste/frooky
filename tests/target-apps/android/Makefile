@@ -35,11 +35,18 @@ endef
 build: $(BUILD_DIR) $(DIST_DIR)
 	@[ -n "$(TARGET_APP)" ] || { echo "ERROR: TARGET_APP is required. Usage: make build TARGET_APP=<name>"; exit 1; }
 
+	@# The clone is patched in place below, so a newer upstream replaces it (reset + clean) instead of a pull.
 	@if [ ! -d "$(BUILD_DIR)/.git" ]; then \
 		git clone $(REPO_URL) $(BUILD_DIR); \
+	elif ! git -C "$(BUILD_DIR)" fetch --quiet origin; then \
+		echo "WARNING: cannot fetch $(REPO_URL), building on $$(git -C "$(BUILD_DIR)" rev-parse --short HEAD)."; \
+	elif [ "$$(git -C "$(BUILD_DIR)" rev-parse HEAD)" != "$$(git -C "$(BUILD_DIR)" rev-parse origin/HEAD)" ]; then \
+		echo "Upstream changed: $$(git -C "$(BUILD_DIR)" rev-parse --short HEAD) -> $$(git -C "$(BUILD_DIR)" rev-parse --short origin/HEAD), clean build."; \
+		git -C "$(BUILD_DIR)" reset --quiet --hard origin/HEAD && git -C "$(BUILD_DIR)" clean --quiet -ffdx; \
 	else \
-		echo "Repo already cloned, skipping git clone."; \
+		echo "Upstream unchanged ($$(git -C "$(BUILD_DIR)" rev-parse --short HEAD))."; \
 	fi
+	@echo "Base app: $(REPO_URL) @ $$(git -C "$(BUILD_DIR)" rev-parse --short HEAD)"
 
 	@[ -n "$(TARGET_APP)" ] && \
 		perl -i -pe 's|applicationId = "org.owasp.mastestapp"|applicationId = "$(APP_ID)"|' \

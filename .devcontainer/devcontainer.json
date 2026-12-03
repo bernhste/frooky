@@ -25,7 +25,8 @@
   ],
   "postCreateCommand": "sudo chown -R vscode:vscode /commandhistory ${containerWorkspaceFolder}/frooky/agent/node_modules /home/vscode/.gradle ${containerWorkspaceFolder}/.venv && .devcontainer/setup-arm64-android-configure-gradle.sh && uv sync && uv run compile-agent --dev",
   "features": {
-    "./features/appium": {}
+    "./features/appium": {},
+    "ghcr.io/devcontainers/features/github-cli:1": {}
   },
   "customizations": {
     "vscode": {
@@ -40,7 +41,8 @@
         "yzhang.markdown-all-in-one",
         "fwcd.kotlin",
         "ms-vscode.cpptools",
-        "redhat.vscode-yaml"
+        "redhat.vscode-yaml",
+        "github.vscode-github-actions"
       ]
     }
   }

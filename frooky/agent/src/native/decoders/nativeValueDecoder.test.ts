@@ -22,6 +22,12 @@ describe("NativeValueDecoder", () => {
       expect(decoder.decode(ptr(0))).toEqual({ type: "bool", value: false });
     });
 
+    it("should decode bool from the low byte only", () => {
+      const decoder = makeDecoder("bool");
+      expect(decoder.decode(ptr("0x7f12345600"))).toEqual({ type: "bool", value: false });
+      expect(decoder.decode(ptr("0x7f12345601"))).toEqual({ type: "bool", value: true });
+    });
+
     it("should decode char positive", () => {
       const decoder = makeDecoder("char");
       expect(decoder.decode(ptr(65))).toEqual({ type: "char", value: 65 });

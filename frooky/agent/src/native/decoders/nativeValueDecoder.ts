@@ -21,7 +21,8 @@ const floatScratch = Memory.alloc(8);
 
 const valueDecoders: Record<FridaFundamentalType, FundamentalValueDecoder> = {
   void: () => null,
-  bool: (input) => input.toInt32() !== 0,
+  // the ABIs only define the low byte of a bool register, the upper bits may be leftovers
+  bool: (input) => (input.toInt32() & 0xff) !== 0,
   char: (input) => {
     const r = input.toInt32() & 0xff;
     return r & 0x80 ? r - 0x100 : r;

@@ -18,6 +18,8 @@ To compile them, go to either `tests/target-apps/<android|ios>/` and run:
 
 This will compile the app with the app identifier `<target-app>` and store it in `tests/target-apps/ios/dist/<target-app>.app` for iOS and `tests/target-apps/android/dist/<target-app>.apk` for Android.
 
+The build clones the base app into `<target-app>/build/` and checks the upstream repository on every build. When upstream has a newer commit, the clone is reset to it and the app is built from scratch, so a local build uses the same base app and toolchain (Gradle plugin, NDK) as CI. Without network access, the build warns and uses the existing clone.
+
 **Example 1:** Build a custom app based on `mas-app-android`:
 
 ```sh
