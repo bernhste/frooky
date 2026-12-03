@@ -1,11 +1,13 @@
 import Java from "frida-java-bridge";
-import { getApi, getArtMethodSpec, getArtThreadFromEnv } from "frida-java-bridge/lib/android.js";
+import { getApi, getArtMethodSpec, getArtThreadFromEnv, makeArtClassVisitor, withRunnableArtThread } from "frida-java-bridge/lib/android.js";
 import { logger } from "../shared/logger";
 
 declare module "frida-java-bridge/lib/android.js" {
   // the ArtMethod layout frida-java-bridge detects once and uses for every hook, offsets in bytes
   export function getArtMethodSpec(vm: Java.VM): { size: number; offset: { jniCode: number; quickCode: number; accessFlags: number } };
   export function getArtThreadFromEnv(env: Java.Env): NativePointer;
+  export function withRunnableArtThread(vm: Java.VM, env: Java.Env, fn: (thread: NativePointer) => void): void;
+  export function makeArtClassVisitor(visit: (klass: NativePointer) => boolean): unknown;
 }
 
 // Adjustments frooky makes to frida-java-bridge 7.1.0 for some Android versions:
@@ -14,6 +16,9 @@ declare module "frida-java-bridge/lib/android.js" {
 // 3. Android 12 and 12L: a hook installed while a GC runs crashes the app (awaitGcInstrumentation)
 // 4. Android (7.1.0+): hooking methods that share a quickCode entrypoint double-patches and corrupts it on revert
 //    (installJavaHook / revertJavaHook)
+// 5. Android (ART): Java.enumerateLoadedClassesSync() calls Class.getName() inside ClassLinker::VisitClasses() while
+//    holding classloader_classes_lock_, deadlocking with DefineClass + MarkCompact GC SuspendAll
+//    (enumerateLoadedClassNames)
 // Remove an adjustment once a newer bridge version no longer needs it. They depend on the bridge's internals (the
 // `_m` mangler, the memoized ArtMethod spec, its API table), so package.json pins the version: when upgrading,
 // run javaBridgeWorkarounds.test.ts on Android 15, 16 and 17, and the integration test
@@ -312,4 +317,108 @@ export function revertJavaHook(method: Java.Method): void {
     }
   }
   method.implementation = null;
+}
+
+// =====================================================================================================================
+// Issue 5 - ART: Java.enumerateLoadedClassesSync() deadlocks with DefineClass + MarkCompact GC SuspendAll
+// =====================================================================================================================
+
+const STD_STRING_SIZE = 3 * Process.pointerSize;
+const STD_STRING_DESTRUCTOR_SYMBOL = "_ZNSt3__112basic_stringIcNS_11char_traitsIcEENS_9allocatorIcEEED1Ev";
+
+const PRIMITIVE_DESCRIPTORS: Record<string, string> = {
+  Z: "boolean",
+  B: "byte",
+  C: "char",
+  S: "short",
+  I: "int",
+  J: "long",
+  F: "float",
+  D: "double",
+  V: "void",
+};
+
+// Converts an ART JNI class descriptor (e.g. `Ljava/util/zip/CRC32;`, `[Ljava/lang/String;`, `I`)
+// into the format returned by `java.lang.Class.getName()`.
+export function descriptorToClassName(descriptor: string): string {
+  if (descriptor.startsWith("L") && descriptor.endsWith(";")) {
+    return descriptor.slice(1, -1).replace(/\//g, ".");
+  }
+  if (descriptor.startsWith("[")) {
+    return descriptor.replace(/\//g, ".");
+  }
+  return PRIMITIVE_DESCRIPTORS[descriptor] ?? descriptor;
+}
+
+let cachedGetDescriptor: NativeFunction<NativePointer, [NativePointer, NativePointer]> | null | undefined;
+let cachedStdStringDestructor: NativeFunction<void, [NativePointer]> | null | undefined;
+
+function getStdStringDestructor(): NativeFunction<void, [NativePointer]> | null {
+  if (cachedStdStringDestructor !== undefined) return cachedStdStringDestructor;
+  const symbol =
+    Process.findModuleByName("libart.so")?.findExportByName(STD_STRING_DESTRUCTOR_SYMBOL) ??
+    Process.findModuleByName("libc++.so")?.findExportByName(STD_STRING_DESTRUCTOR_SYMBOL) ??
+    null;
+  cachedStdStringDestructor = symbol ? new NativeFunction(symbol, "void", ["pointer"]) : null;
+  return cachedStdStringDestructor;
+}
+
+type ArtClassEnumApi = {
+  flavor?: string;
+  artClassLinker?: { address: NativePointer };
+  "art::ClassLinker::VisitClasses"?: (classLinker: NativePointer, visitor: unknown) => void;
+  "art::mirror::Class::GetDescriptor"?: NativePointer;
+  $delete?: (ptr: NativePointer) => void;
+};
+
+// Issue: Java.enumerateLoadedClassesSync() deadlocks or triggers a 2 s `SuspendAll timeout` SIGABRT on Android 15
+// (userfaultfd MarkCompact GC).
+//
+// How it happens: frida-java-bridge's _enumerateLoadedClassesArt() calls env.getClassName(handle) ->
+// java.lang.Class.getName() inside art::ClassLinker::VisitClasses() while holding `classloader_classes_lock_`.
+// Class.getName() can hit a GC suspend point while holding that lock; another thread calling ClassLinker::DefineClass()
+// blocks on `classloader_classes_lock_` in Runnable state, and HeapTaskDaemon's SuspendAll() times out waiting for it.
+//
+// Fix: read each class's descriptor natively with art::mirror::Class::GetDescriptor(std::string*) inside VisitClasses().
+// GetDescriptor() is pure C++ requiring only the shared mutator lock: it never calls Java, allocates no JNI references
+// (avoiding the 51200 global-ref table limit too), and never hits a GC suspend checkpoint. Falls back to
+// Java.enumerateLoadedClassesSync() if the ART symbol is unavailable.
+export function enumerateLoadedClassNames(): string[] {
+  const api = getApi() as ArtClassEnumApi | null;
+  const visitClasses = api?.["art::ClassLinker::VisitClasses"];
+  const classLinker = api?.artClassLinker?.address;
+  const getDescriptorAddr = api?.["art::mirror::Class::GetDescriptor"];
+  if (!api || api.flavor !== "art" || !visitClasses || !classLinker || !getDescriptorAddr) {
+    return Java.enumerateLoadedClassesSync();
+  }
+
+  cachedGetDescriptor ??= new NativeFunction(getDescriptorAddr, "pointer", ["pointer", "pointer"]);
+  const getDescriptor = cachedGetDescriptor;
+  const names: string[] = [];
+  // Zero-initialized 3-pointer buffer is a valid empty libc++ std::string; reused across array/proxy classes.
+  const storage = Memory.alloc(STD_STRING_SIZE);
+  try {
+    Java.vm.perform(() => {
+      const env = Java.vm.getEnv();
+      withRunnableArtThread(Java.vm, env, () => {
+        const visitor = makeArtClassVisitor((klass) => {
+          const descPtr = getDescriptor(klass, storage);
+          if (!descPtr.isNull()) {
+            const desc = descPtr.readUtf8String();
+            if (desc) names.push(descriptorToClassName(desc));
+          }
+          return true;
+        });
+        visitClasses(classLinker, visitor);
+      });
+    });
+  } finally {
+    const destructor = getStdStringDestructor();
+    if (destructor) {
+      destructor(storage);
+    } else if ((storage.readU8() & 1) !== 0 && api.$delete) {
+      api.$delete(storage.add(2 * Process.pointerSize).readPointer());
+    }
+  }
+  return names;
 }

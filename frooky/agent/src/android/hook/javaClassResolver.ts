@@ -3,6 +3,7 @@ import { Resolution, Waiting } from "../../shared/hook/hookManager";
 import { setTimeoutOnJsThread } from "../../shared/jsThread";
 import { logger } from "../../shared/logger";
 import { plural, wildcardPatternToRegExp } from "../../shared/utils";
+import { enumerateLoadedClassNames } from "../javaBridgeWorkarounds";
 
 // Runs after every call of `method`, see AndroidHookManager.observe()
 export type MethodObserver = (instance: Java.Wrapper, args: any[], returnValue: any) => void;
@@ -204,7 +205,7 @@ export class JavaClassResolver {
     // class name -> the class loader with that class in its dex file, or null for a loaded class
     const candidates = new Map<string, Java.Wrapper | null>();
     if (includeLoaded) {
-      for (const name of Java.enumerateLoadedClassesSync()) candidates.set(name, null);
+      for (const name of enumerateLoadedClassNames()) candidates.set(name, null);
     }
     for (const loader of loaders) {
       for (const name of this.classNamesOf(loader)) {

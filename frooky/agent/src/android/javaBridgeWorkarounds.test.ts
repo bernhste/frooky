@@ -2,7 +2,7 @@ import Java from "frida-java-bridge";
 import { getArtMethodSpec } from "frida-java-bridge/lib/android.js";
 import { countCalls, ReplacementCalls, RetiredReplacements } from "./hook/retiredReplacements";
 import { sleepMilliseconds } from "../shared/utils";
-import { installJavaHook, repairAccessFlags, revertJavaHook, waitForRunningGc } from "./javaBridgeWorkarounds";
+import { descriptorToClassName, enumerateLoadedClassNames, installJavaHook, repairAccessFlags, revertJavaHook, waitForRunningGc } from "./javaBridgeWorkarounds";
 
 const kAccNative = 0x0100;
 const kAccPreCompiled = 0x00800000;
@@ -194,5 +194,44 @@ describe("installJavaHook() / revertJavaHook()", () => {
       if (first.method.implementation !== null) revertJavaHook(first.method);
       if (second.method.implementation !== null) revertJavaHook(second.method);
     }
+  });
+});
+
+describe("descriptorToClassName()", () => {
+  it("converts object, array, inner and primitive JNI descriptors to Class.getName() format", () => {
+    expect(descriptorToClassName("Ljava/lang/String;")).toBe("java.lang.String");
+    expect(descriptorToClassName("Lcom/example/Outer$Inner;")).toBe("com.example.Outer$Inner");
+    expect(descriptorToClassName("[Ljava/lang/String;")).toBe("[Ljava.lang.String;");
+    expect(descriptorToClassName("[[I")).toBe("[[I");
+    expect(descriptorToClassName("[B")).toBe("[B");
+    expect(descriptorToClassName("Z")).toBe("boolean");
+    expect(descriptorToClassName("B")).toBe("byte");
+    expect(descriptorToClassName("C")).toBe("char");
+    expect(descriptorToClassName("S")).toBe("short");
+    expect(descriptorToClassName("I")).toBe("int");
+    expect(descriptorToClassName("J")).toBe("long");
+    expect(descriptorToClassName("F")).toBe("float");
+    expect(descriptorToClassName("D")).toBe("double");
+    expect(descriptorToClassName("V")).toBe("void");
+  });
+});
+
+describe("enumerateLoadedClassNames()", () => {
+  it("enumerates loaded framework, array and primitive classes in Class.getName() format", () => {
+    // ensure CRC32 and String[] are loaded
+    void Java.use("java.util.zip.CRC32");
+    void Java.array("java.lang.String", []);
+
+    const names = new Set(enumerateLoadedClassNames());
+
+    expect(names.size).toBeGreaterThan(500);
+    expect(names.has("java.lang.String")).toBe(true);
+    expect(names.has("java.util.zip.CRC32")).toBe(true);
+    expect(names.has("[Ljava.lang.String;")).toBe(true);
+    expect(names.has("[B")).toBe(true);
+    expect(names.has("int")).toBe(true);
+    expect(names.has("boolean")).toBe(true);
+    // no raw `L...;` descriptors leaked through
+    expect([...names].some((name) => name.startsWith("L") && name.endsWith(";"))).toBe(false);
   });
 });
