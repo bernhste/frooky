@@ -5,7 +5,8 @@ This document describes how to set up a local development environment for the re
 ## Prerequisites
 
 - Python 3+ (use `python3`)
-- Node.js (LTS) and `npm` or `pnpm` for JS tooling (optional)
+- Node.js 26 (LTS) and `npm` or `pnpm` for JS tooling (optional)
+- For the integration tests: Appium with the UiAutomator2 driver (`npm install -g appium`, `appium driver install uiautomator2`), started with `--allow-insecure=uiautomator2:adb_shell`.
 - A physical device or emulator with `frida-server` for rooted testing (common for Android)
 - Frida Gadget only for jailed/non-root scenarios
 
@@ -196,7 +197,7 @@ A typical session with several emulators:
 uv run scripts/list_android_devices.py       # which serial is which Android version
 uv run scripts/prepare_android_devices.py    # root and frida-server on every device
 uv run scripts/sync_target_apps.py           # build and install the target apps everywhere
-uv run scripts/run_integration_tests.py -s emulator-5556 -k receive_int
+uv run scripts/run_integration_tests.py -s emulator-5556 -k early_hooking
 ```
 
 ### list_android_devices.py
@@ -262,9 +263,11 @@ Builds are incremental: they copy the sources over the previous build. Use `-c` 
 
 Runs the Android integration tests in `tests/host/integration/android` with pytest. It passes the device to the tests as `ANDROID_SERIAL`, so frooky, frida, adb and Appium all use the same device. Arguments it doesn't know go to pytest. Without a test path, it runs the whole folder.
 
+The integration tests only cover what needs the host, the agent and a real app together: the CLI and Frida options, `--watch`, the events of one run end to end, timing while the app starts or loads libraries, and the examples on framework and system APIs. A single hook-file feature or decoder is tested by the agent tests (see [Running Agent Tests](#running-agent-tests)), and the host unit tests check that every file in `docs/examples/` is a valid hook file.
+
 ```bash
-uv run scripts/run_integration_tests.py -k receive_int                    # the only attached device or $ANDROID_SERIAL
-uv run scripts/run_integration_tests.py -s emulator-5554 -k receive_int   # one of several devices
+uv run scripts/run_integration_tests.py -k early_hooking                    # the only attached device or $ANDROID_SERIAL
+uv run scripts/run_integration_tests.py -s emulator-5554 -k early_hooking   # one of several devices
 uv run scripts/run_integration_tests.py -a -x                             # every device, stop each run at the first failure
 uv run scripts/run_integration_tests.py tests/host/integration/android/test_frida_flags.py
 uv run scripts/run_integration_tests.py --appium 192.168.1.10             # another Appium server (default port 4723)
@@ -278,7 +281,7 @@ uv run scripts/run_integration_tests.py --appium 192.168.1.10             # anot
 Plain pytest works too. With several devices attached, set `ANDROID_SERIAL`:
 
 ```bash
-ANDROID_SERIAL=emulator-5554 uv run pytest tests/host/integration/android -k receive_int
+ANDROID_SERIAL=emulator-5554 uv run pytest tests/host/integration/android -k early_hooking
 ```
 
 ### platform_check.py
@@ -288,7 +291,7 @@ Runs every test suite on the host and on every device and writes a report. See [
 ```bash
 uv run scripts/platform_check.py                                   # host and every attached device
 uv run scripts/platform_check.py -s emulator-5554 --skip unit      # one device, without the host unit tests
-uv run scripts/platform_check.py --skip agent -k receive_int       # only some integration tests
+uv run scripts/platform_check.py --skip agent -k early_hooking       # only some integration tests
 uv run scripts/platform_check.py --adb-host 192.168.1.20 --appium 192.168.1.20   # adb and Appium on another machine
 ```
 

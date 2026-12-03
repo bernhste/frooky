@@ -5,7 +5,7 @@ description: Use after changing or rebuilding a native target app (e.g. editing 
 
 # Updating native offsets in the examples
 
-Hooks declared with `offset:` only fit one build of a library. Any change to a target app's C code moves its functions, and the examples then hook into data sections, which frooky rejects. No test catches this: `test_examples.py` skips these files and `test_hook_by_offset` looks its offset up at runtime.
+Hooks declared with `offset:` only fit one build of a library. Any change to a target app's C code moves its functions, and the examples then hook into data sections, which frooky rejects. No test catches this: `test_examples.py` doesn't run these files.
 
 The offsets are for the **x86_64** build, the ABI of the CI emulator.
 

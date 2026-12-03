@@ -1,18 +1,18 @@
 {
   "id": "appium",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "name": "Appium",
-  "description": "Installs the Appium 3 server.",
+  "description": "Installs the Appium 4 server.",
   "options": {
     "version": {
       "type": "string",
-      "default": "3",
-      "description": "Appium version (semver range, must be 3.x)"
+      "default": "4",
+      "description": "Appium version (semver range, must be 4.x)"
     }
   },
   "dependsOn": {
     "ghcr.io/devcontainers/features/node:2.1.0": {
-      "version": "lts"
+      "version": "26"
     }
   }
 }

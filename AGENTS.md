@@ -46,6 +46,7 @@ Tests that need a device (`npm run test:android`, `pytest tests/host/integration
 
 - **Always run `npm run test:android` when changing the agent** (`frooky/agent/`): runs TypeScript agent unit tests inside `com.google.android.dialer` on the device, or `com.android.dialer` where the Google dialer is missing (`FRIDA_TEST_APP=<package>` for another app). With several devices attached, pass `-- -s <serial>` (or set `ANDROID_SERIAL`) for one, or `-- -a` to run on each. Recompile first (`npm run build:dev:android` or `uv run compile-agent --dev`).
 - **Always run Python unit tests when changing Python host code** (`frooky/`, `tests/host/unit/`): run `uv run pytest tests/host/unit` (no device required) and check formatting/linting via `uv run ruff check . && uv run ruff format --check .`.
+- **Integration tests only cover what needs the host, the agent and a real app together**: the CLI and Frida options (attach, spawn, runtimes, `-l` scripts), `--watch`, the events of one run end to end, timing while the app starts or loads libraries, and the examples on framework and system APIs, whose methods and functions differ between Android versions. Test a single hook-file feature, decoder or setting with an agent test next to the code instead; it runs on a device too, in a fraction of the time.
 - **Only run affected integration tests when agent or host changes**: integration tests (`pytest tests/host/integration/android`) use Appium and test apps; only run the specific tests affected by the change (e.g. `uv run scripts/run_integration_tests.py -k <pattern>`, with `-s <serial>` for one of several devices, `-a` for all and `--appium <ip>[:<port>]`, default `$APPIUM_URL`, else `127.0.0.1:4723`) rather than the entire test suite.
 
 ## Target Apps
@@ -63,7 +64,7 @@ The integration tests and the examples in `docs/examples/` run against our own t
   # all apps: make build-all, make uninstall-all, make install-all; remove a build: make clean TARGET_APP=<app>
   ```
 
-- **Adding a test situation:** add the method or function to the target app, with a comment on what it's for, and list it in the app's `README.md`. Then add or extend the example in `docs/examples/` with its `# Expected` events and the test in `tests/host/integration/android/test_examples.py` (see Conventions). Assert on the app's own values and frames, e.g. `JNI_OnLoad+0x... (libloadTime.so:...)` or `org.owasp.mastestapp.MastgTest...`, not on frames of the linker, ART or the Android framework, which differ between Android versions.
+- **Adding a test situation:** add the method or function to the target app, with a comment on what it's for, and list it in the app's `README.md`. Then add or extend the example in `docs/examples/` with its `# Expected` events (see Conventions), and test the behavior with an agent test or, if it needs a real app run (see Testing Guide), in `tests/host/integration/android/`. Assert on the app's own values and frames, e.g. `JNI_OnLoad+0x... (libloadTime.so:...)` or `org.owasp.mastestapp.MastgTest...`, not on frames of the linker, ART or the Android framework, which differ between Android versions.
 - **After changing a native app**, check its functions' offsets with the `update-native-offsets` skill and run the integration tests of that app.
 
 ## Rules
@@ -75,7 +76,7 @@ The integration tests and the examples in `docs/examples/` run against our own t
 - **The hook-file format is the public API.** Any change to it must update the types, the generated JSON schemas, `docs/*.md`, `docs/examples/`, and the README. Use the `change-hook-schema` skill.
 - **iOS is not implemented.** There is no `frooky/agent/src/ios/` and there are no iOS npm scripts. Don't claim or document iOS behavior without evidence in the source.
 - `.github/workflows/publish-host.yml` publishing is disabled. Don't re-enable it unless asked.
-- Use `npm ci`, not `npm install`, unless you are adding a dependency. CI uses Node 24 and Python 3.14; minimum Python is 3.12 (Ubuntu 24.04 LTS).
+- Use `npm ci`, not `npm install`, unless you are adding a dependency. CI uses Node 26 and Python 3.14; minimum Python is 3.12 (Ubuntu 24.04 LTS).
 - Use `git --no-pager` for git commands.
 - **No git commits/pushes:** Never run `git commit` or `git push`. Only inspect changes (`git status`, `git diff`). All staging, committing, and pushing is done by the user.
 
@@ -84,7 +85,7 @@ The integration tests and the examples in `docs/examples/` run against our own t
 - Python: ruff, double quotes, `from __future__ import annotations`. Host unit tests live in `tests/host/unit/` and mirror the module layout.
 - TypeScript: Prettier (`.prettierrc`); tests sit next to the code as `*.test.ts`.
 - Docs: Markdown in `docs/` with markdownlint (`.markdownlint.json`). Every hook-file feature has an example in `docs/examples/` with a `# Docs:` link to the upstream API.
-- Examples in `docs/examples/<platform>/<topic>/` run against the target apps and document their events in `# Expected` comments; `tests/host/integration/android/test_examples.py` checks them. Change both together, and add methods or functions to the target apps when an example needs them. Changing a native target app moves its functions, so update the examples' `offset:` hooks afterwards (`update-native-offsets` skill).
+- Examples in `docs/examples/<platform>/<topic>/` run against the target apps and document their events in `# Expected` comments. The host unit tests check that every example is a valid hook file; `tests/host/integration/android/test_examples.py` runs only the examples that need a real app run (see Testing Guide) and checks their `# Expected` events, so change those together. Keep the `# Expected` comments of the other examples true when the output changes, and add methods or functions to the target apps when an example needs them. Changing a native target app moves its functions, so update the examples' `offset:` hooks afterwards (`update-native-offsets` skill).
 - Code comments:
   - Only comment what the code doesn't say itself: why, non-obvious constraints, units, formats. No comments that restate the next line (`// decode the return value`) and no commented-out code.
   - Describe the current behavior. Never reference old behavior, fixed bugs or how the code got there ("used to", "regression", "previously", "instead of the old ..."), and leave that out of test names too. Bugfix context belongs in the commit message.

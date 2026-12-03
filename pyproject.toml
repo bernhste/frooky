@@ -78,7 +78,7 @@ python_functions = ["test_*"]
 addopts = "-v --strict-markers"
 # seconds per test, above the waits of an integration test (tests/host/integration/conftest.py): a hanging test
 # fails with the stack of every thread
-timeout = 420
+timeout = 240
 
 
 [tool.ruff]

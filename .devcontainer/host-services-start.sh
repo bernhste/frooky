@@ -5,6 +5,7 @@ APPIUM_PORT=4723
 FRIDA_PORT=27042
 ADB_PORT=5037
 PORTS=("$APPIUM_PORT" "$FRIDA_PORT" "$ADB_PORT")
+START_TIMEOUT=60   # seconds a spawned service gets to listen on its port
 
 TMP_BASE="${TMPDIR:-/tmp}"
 LOG_DIR="${TMP_BASE%/}/frooky"        # macOS TMPDIR has a trailing slash
@@ -69,14 +70,26 @@ spawn() {
   pid=$!
   echo "$pid" >"$PID_DIR/$name.pid"
   disown
-  sleep 0.3
+
+  # Appium needs several seconds to load its drivers and can still exit after that, e.g. on an
+  # unsupported Node version, so wait for the port rather than only checking that the process exists
+  local tries=$((START_TIMEOUT * 10))
+  while ((tries-- > 0)); do
+    if listening "$host" "$port"; then
+      echo "$name (pid $pid) started and listening on $endpoint"
+      return 0
+    fi
+    kill -0 "$pid" 2>/dev/null || break
+    sleep 0.1
+  done
+
   if kill -0 "$pid" 2>/dev/null; then
-    echo "$name (pid $pid) started and listening on $endpoint"
+    echo "ERROR: $name (pid $pid) not listening on $endpoint after ${START_TIMEOUT}s, see $LOG_DIR/$name.log" >&2
   else
     rm -f "$PID_DIR/$name.pid"
-    echo "ERROR: $name failed to start, see $LOG_DIR/$name.log" >&2
-    tail -n 5 "$LOG_DIR/$name.log" >&2
+    echo "ERROR: $name exited during start-up, see $LOG_DIR/$name.log" >&2
   fi
+  tail -n 15 "$LOG_DIR/$name.log" >&2
 }
 
 # --- host services, loopback only ------------------------------------
@@ -92,10 +105,19 @@ else
   echo "ERROR: adb start-server failed" >&2
 fi
 
-spawn appium "127.0.0.1:$APPIUM_PORT" \
-  appium --address 127.0.0.1 \
-         --port "$APPIUM_PORT" \
-         --allow-insecure=uiautomator2:adb_shell
+if command -v appium >/dev/null 2>&1 || listening 127.0.0.1 "$APPIUM_PORT"; then
+  spawn appium "127.0.0.1:$APPIUM_PORT" \
+    appium --address 127.0.0.1 \
+           --port "$APPIUM_PORT" \
+           --allow-insecure=uiautomator2:adb_shell
+else
+  cat >&2 <<EOF
+WARNING: appium is not installed on the host or not on PATH - appium not started.
+         The integration tests need it. Install it on the host with:
+           npm install -g appium        # Appium 4, needs Node 22.22.2+; older Node: appium@3
+           appium driver install uiautomator2
+EOF
+fi
 
 spawn frida-server "127.0.0.1:$FRIDA_PORT" \
   frida-server -l "127.0.0.1:$FRIDA_PORT"

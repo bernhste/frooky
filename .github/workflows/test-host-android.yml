@@ -48,6 +48,12 @@ jobs:
           name: target-apps-android
           path: target-apps-android
 
+      # Appium runs on this Node; the runner image's default changes with image updates
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: "26"
+
       - name: Setup Host Test Environment
         uses: ./.github/actions/setup-host-test-env
 
@@ -98,3 +104,4 @@ jobs:
           path: |
             test-results-android.json
             test-failures/
+            appium.log

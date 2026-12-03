@@ -30,15 +30,21 @@ FRIDA_HOST = os.environ.get("FRIDA_HOST", "127.0.0.1:27042")
 # the Android device under test, as adb and frida name it; unset means the only USB device (`-U`)
 ANDROID_SERIAL = os.environ.get("ANDROID_SERIAL")
 
-APP_START_TIMEOUT = 60
-UI_TIMEOUT = 60
+# Timeouts in seconds. Each step takes a few seconds on a CI emulator; the timeouts only decide how
+# soon a hanging app or frooky fails the test.
+APP_START_TIMEOUT = 30
+UI_TIMEOUT = 20
 NEW_COMMAND_TIMEOUT = 600
 
-FROOKY_READY_TIMEOUT = 60
-FROOKY_EVENT_TIMEOUT = 60
-# the agent sends queued events every 100 ms (SEND_INTERVAL_MS), so 1 s covers the last batch
-FROOKY_EVENT_SETTLE = 1
-FROOKY_STOP_TIMEOUT = 60
+FROOKY_READY_TIMEOUT = 30
+# for spawn, this includes the app's start-up
+FROOKY_EVENT_TIMEOUT = 20
+# the agent sends queued events every 100 ms (SEND_INTERVAL_MS), so 0.5 s covers the last batch
+FROOKY_EVENT_SETTLE = 0.5
+# how often the waits check their condition
+POLL_INTERVAL = 0.1
+# frooky detaches within a second or two; past this it is killed, e.g. when the app hangs
+FROOKY_STOP_TIMEOUT = 10
 # how long to let the app's test flow run on platforms without a result locator
 MASTG_RESULT_FALLBACK_WAIT = 10
 
@@ -224,7 +230,7 @@ def _wait_for_pid(driver, platform, app_bundle_id):
 
         if pid.isdigit():
             return pid
-        time.sleep(0.5)
+        time.sleep(POLL_INTERVAL)
 
     pytest.fail(f"Timed out waiting for PID of {app_bundle_id}")
 
@@ -356,7 +362,7 @@ def _wait_for_frooky(process, chunks):
             return
         if process.poll() is not None:
             _fail(f"frooky exited with {process.returncode} before resolving hooks", process, chunks)
-        time.sleep(0.5)
+        time.sleep(POLL_INTERVAL)
     _fail("frooky never reported 'Hooks ready: <n> hooked' with hooked or waiting hooks", process, chunks)
 
 
@@ -368,7 +374,7 @@ def _wait_for_events(process, chunks, output_file_path):
             _fail(f"frooky exited with {process.returncode} before writing events", process, chunks)
         if time.monotonic() > deadline:
             _fail(f"no events written to {output_file_path} after pressing Start", process, chunks)
-        time.sleep(0.5)
+        time.sleep(POLL_INTERVAL)
 
     previous = -1
     while True:
@@ -532,7 +538,7 @@ class WatchedFrooky:
                 _fail(f"frooky exited with {self._process.returncode} before writing events", self._process, self._chunks)
             if time.monotonic() > deadline:
                 _fail("no new events written after pressing Start", self._process, self._chunks)
-            time.sleep(0.5)
+            time.sleep(POLL_INTERVAL)
         previous = -1
         while (current := len(self._events())) != previous:
             previous = current
@@ -549,7 +555,7 @@ class WatchedFrooky:
                 _fail(f"frooky exited with {self._process.returncode} while reloading", self._process, self._chunks)
             if time.monotonic() > deadline:
                 _fail("frooky never applied the changed hook file", self._process, self._chunks)
-            time.sleep(0.5)
+            time.sleep(POLL_INTERVAL)
 
 
 @pytest.fixture

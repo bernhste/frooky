@@ -139,7 +139,7 @@ hookCollections:
 
 For `receiveString`, the event has 3 Java stack frames: the hook's `maxStackFrames` wins, and `javaStackTrace: true` still comes from the file. The argument is decoded up to 25 characters (parameter level), the return value up to 30 (return value level).
 
-The examples in [`examples/android/06_settings_precedence/`](./examples/android/06_settings_precedence/) and [`examples/native/06_settings_precedence/`](./examples/native/06_settings_precedence/) add one level per file and document the resulting event. They run against the target apps in `tests/target-apps/android` as part of the integration tests.
+The examples in [`examples/android/06_settings_precedence/`](./examples/android/06_settings_precedence/) and [`examples/native/06_settings_precedence/`](./examples/native/06_settings_precedence/) add one level per file and document the resulting event. They hook the target apps in `tests/target-apps/android`.
 
 ## Multiple Hooks on the Same Method or Function
 
