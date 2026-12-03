@@ -34,10 +34,21 @@ describe("NativeFdDecoder", () => {
   };
   afterAll(() => opened.forEach((fd) => close(fd)));
 
-  it("decodes the path of a file", () => {
+  it("decodes the path of a file without querying socket syscalls", () => {
     const fd = track(open(Memory.allocUtf8String("/dev/null"), 0));
-
-    expect(decodeFd(fd)).toEqual({ type: "int", value: { fd, path: "/dev/null" } });
+    let getsocknameCalls = 0;
+    const listener = Interceptor.attach(Module.getGlobalExportByName("getsockname"), {
+      onEnter(args) {
+        if (args[0].toInt32() === fd) getsocknameCalls++;
+      },
+    });
+    Interceptor.flush();
+    try {
+      expect(decodeFd(fd)).toEqual({ type: "int", value: { fd, path: "/dev/null" } });
+    } finally {
+      listener.detach();
+    }
+    expect(getsocknameCalls).toBe(0);
   });
 
   it("decodes a pipe", () => {

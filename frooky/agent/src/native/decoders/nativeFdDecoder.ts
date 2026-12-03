@@ -155,6 +155,10 @@ export function decodeFd(fd: number): DecodedFd {
   const p = fdPlatform(Process.platform);
   const decoded: DecodedFd = { fd, path: p.readPath(fd) };
 
+  // On Linux, readlink() names sockets `socket:[inode]`; on Darwin, F_GETPATH returns null for them.
+  // Regular files, pipes and anon_inodes skip the socket syscalls.
+  if (decoded.path !== null && !decoded.path.startsWith("socket:[")) return decoded;
+
   getsockname ??= new NativeFunction(fn("getsockname"), "int", ["int", "pointer", "pointer"]);
   const local = socketAddress(getsockname, fd, p);
   if (!local) return decoded;

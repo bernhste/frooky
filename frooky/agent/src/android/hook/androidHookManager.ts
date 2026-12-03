@@ -208,6 +208,7 @@ export class AndroidHookManager extends HookManager<JavaHookDeclaration, JavaHoo
   }
 
   unregisterHooks(hooks: JavaHook[]): void {
+    const toRevert = new Set<string>();
     for (const hook of hooks) {
       const key = hook.method.handle.toString();
       const overload = this.hookedOverloads.get(key);
@@ -215,8 +216,16 @@ export class AndroidHookManager extends HookManager<JavaHookDeclaration, JavaHoo
       if (!overload || index < 0) continue;
 
       overload.hooks = overload.hooks.filter((_, i) => i !== index);
-      if (overload.hooks.length > 0 || overload.observers.length > 0 || overload.barriers.length > 0) continue;
+      if (overload.hooks.length === 0 && overload.observers.length === 0 && overload.barriers.length === 0) {
+        toRevert.add(key);
+      }
+    }
+    if (toRevert.size === 0) return;
 
+    // Revert in reverse installation order (LIFO) so methods sharing an ART trampoline unwind cleanly.
+    for (const key of [...this.hookedOverloads.keys()].reverse()) {
+      if (!toRevert.has(key)) continue;
+      const overload = this.hookedOverloads.get(key)!;
       this.hookedOverloads.delete(key);
       try {
         this.retiredReplacements.revert(overload.method, overload);
@@ -231,7 +240,8 @@ export class AndroidHookManager extends HookManager<JavaHookDeclaration, JavaHoo
   // see RetiredReplacements. Hooks resolved afterwards aren't installed.
   async prepareDetach(): Promise<void> {
     this.detaching = true;
-    for (const overload of this.hookedOverloads.values()) {
+    // Revert in reverse installation order (LIFO) so methods sharing an ART trampoline unwind cleanly.
+    for (const overload of [...this.hookedOverloads.values()].reverse()) {
       try {
         this.retiredReplacements.revert(overload.method, overload);
       } catch (e) {

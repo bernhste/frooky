@@ -102,6 +102,15 @@ def _record_failure(item, report):
         # the next failed test reports only the crashes since this one
         _adb("logcat", "-b", "crash", "-c")
 
+    events = _adb("logcat", "-d", "-b", "events", "-t", "200")
+    am_events = "\n".join(line for line in events.splitlines() if re.search(r"\b(am_anr|am_proc_died|am_kill|am_crash|am_proc_start|am_proc_bound)\b", line))
+    if am_events:
+        report.sections.append(("device process events", am_events))
+    main_log = _adb("logcat", "-d", "-t", "500")
+    if am_events or main_log.strip():
+        sections = [section for section in (f"=== events ===\n{am_events}" if am_events else "", f"=== main ===\n{main_log}" if main_log.strip() else "") if section]
+        (directory / f"{name}.logcat.txt").write_text("\n\n".join(sections))
+
 
 @pytest.hookimpl(wrapper=True)
 def pytest_runtest_makereport(item, call):
@@ -209,8 +218,18 @@ def _build_options(platform, app_bundle_id):
     return options
 
 
-def _start_button(platform):
-    return (AppiumBy.XPATH, '//*[contains(@text, "Start")]') if platform == "android" else (AppiumBy.ACCESSIBILITY_ID, "Start")
+def _start_button(platform, app_bundle_id=None):
+    if platform != "android":
+        return (AppiumBy.ACCESSIBILITY_ID, "Start")
+    if app_bundle_id:
+        return (AppiumBy.XPATH, f'//*[@package="{app_bundle_id}" and contains(@text, "Start")]')
+    return (AppiumBy.XPATH, '//*[contains(@text, "Start")]')
+
+
+def _result_view(app_bundle_id=None):
+    if app_bundle_id:
+        return (AppiumBy.XPATH, f'//*[@package="{app_bundle_id}" and starts-with(@text, "Click ")]')
+    return (AppiumBy.XPATH, '//*[starts-with(@text, "Click ")]')
 
 
 def _wait_for_pid(driver, platform, app_bundle_id):
@@ -255,16 +274,25 @@ def appium_drivers():
         driver.quit()
 
 
+@pytest.fixture(scope="session")
+def active_apps():
+    """Last launched bundle ID per platform, so switching target apps stops the previous one."""
+    return {}
+
+
 @pytest.fixture
-def app_session(platform, appium_drivers):
+def app_session(platform, appium_drivers, active_apps):
     """Launch a fresh process of the target app and hand out a driver bound to it."""
 
     def _launch(app_bundle_id):
         driver = appium_drivers.get(platform)
+        previous_app = active_apps.get(platform)
         if driver is not None:
             # a fresh process per test: an app left stuck by a failed run (e.g. frooky killed while
             # detaching) otherwise times out every following attach
             try:
+                if previous_app and previous_app != app_bundle_id:
+                    driver.terminate_app(previous_app)
                 driver.terminate_app(app_bundle_id)
                 driver.activate_app(app_bundle_id)
             except WebDriverException:
@@ -273,9 +301,12 @@ def app_session(platform, appium_drivers):
         if driver is None:
             driver = _new_session(_build_options(platform, app_bundle_id))
             appium_drivers[platform] = driver
+        active_apps[platform] = app_bundle_id
         pid = _wait_for_pid(driver, platform, app_bundle_id)
-        # attaching while the app still starts up can time out syncing with the agent
-        WebDriverWait(driver, APP_START_TIMEOUT).until(EC.presence_of_element_located(_start_button(platform)))
+        # attaching while the app still starts up can time out syncing with the agent; require the
+        # target package to be in the foreground so a previous target app with the same UI can't match
+        start_locator = _start_button(platform, app_bundle_id)
+        WebDriverWait(driver, APP_START_TIMEOUT).until(lambda d: (platform != "android" or d.current_package == app_bundle_id) and bool(d.find_elements(*start_locator)))
         return driver, pid
 
     return _launch
@@ -285,8 +316,8 @@ def app_session(platform, appium_drivers):
 def mastg_app_click_start(platform):
     """Replaces maestro/mastg_demo.yaml: press the start button."""
 
-    def _flow(driver):
-        WebDriverWait(driver, UI_TIMEOUT).until(EC.element_to_be_clickable(_start_button(platform))).click()
+    def _flow(driver, app_bundle_id=None):
+        WebDriverWait(driver, UI_TIMEOUT).until(EC.element_to_be_clickable(_start_button(platform, app_bundle_id))).click()
 
     return _flow
 
@@ -295,11 +326,11 @@ def mastg_app_click_start(platform):
 def mastg_app_wait_for_result(platform):
     """Wait until the app shows the result of mastgTest(), i.e. every hooked call has happened."""
 
-    def _wait(driver):
+    def _wait(driver, app_bundle_id=None):
         if platform != "android":
             time.sleep(MASTG_RESULT_FALLBACK_WAIT)
             return
-        locator = (AppiumBy.XPATH, '//*[starts-with(@text, "Click ")]')
+        locator = _result_view(app_bundle_id)
         WebDriverWait(driver, UI_TIMEOUT, ignored_exceptions=[StaleElementReferenceException]).until(lambda d: d.find_element(*locator).text.strip() != MASTG_DEFAULT_MESSAGE)
 
     return _wait
@@ -364,6 +395,19 @@ def _wait_for_frooky(process, chunks):
             _fail(f"frooky exited with {process.returncode} before resolving hooks", process, chunks)
         time.sleep(POLL_INTERVAL)
     _fail("frooky never reported 'Hooks ready: <n> hooked' with hooked or waiting hooks", process, chunks)
+
+
+def _wait_for_app_ui(driver, platform, app_bundle_id, process, chunks):
+    """Wait until the spawned app's start screen is visible, failing immediately if frooky exits."""
+    locator = _start_button(platform, app_bundle_id)
+    deadline = time.monotonic() + APP_START_TIMEOUT
+    while time.monotonic() < deadline:
+        if process.poll() is not None:
+            _fail(f"frooky exited with {process.returncode} while the app was starting", process, chunks)
+        if (platform != "android" or driver.current_package == app_bundle_id) and driver.find_elements(*locator):
+            return
+        time.sleep(POLL_INTERVAL)
+    _fail(f"{app_bundle_id} never showed its start screen", process, chunks)
 
 
 def _wait_for_events(process, chunks, output_file_path):
@@ -449,8 +493,8 @@ def run_frooky(platform, output_file_path, app_session, mastg_app_click_start, m
             _wait_for_frooky(process, chunks)
 
             # 3. only now trigger the UI
-            mastg_app_click_start(driver)
-            mastg_app_wait_for_result(driver)
+            mastg_app_click_start(driver, app_bundle_id)
+            mastg_app_wait_for_result(driver, app_bundle_id)
 
             # 4. the events are produced by the click, so wait for them here
             if expect_events:
@@ -501,6 +545,7 @@ def run_frooky_spawn(platform, output_file_path, app_session, tmp_path):
 
         try:
             _wait_for_frooky(process, chunks)
+            _wait_for_app_ui(driver, platform, app_bundle_id, process, chunks)
             _wait_for_events(process, chunks, output_file_path)
         finally:
             _stop_frooky(process)
@@ -590,7 +635,7 @@ def run_frooky_watch(platform, output_file_path, app_session, mastg_app_click_st
         processes.append(process)
         chunks = _drain_output(process)
         _wait_for_frooky(process, chunks)
-        return WatchedFrooky(process, chunks, driver, hook_path, output_file_path, mastg_app_click_start)
+        return WatchedFrooky(process, chunks, driver, hook_path, output_file_path, lambda d: mastg_app_click_start(d, app_bundle_id))
 
     yield _run_frooky_watch
 

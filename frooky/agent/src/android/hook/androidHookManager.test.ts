@@ -81,49 +81,56 @@ describe("AndroidHookManager", () => {
 
     it("keeps waiting for a javaClass that no class loader has", async () => {
       const manager = new AndroidHookManager(stackTrace, frookyAgent);
+      try {
+        const [result] = await manager.resolveHooks([javaHook("com.frooky.test.DoesNotExist", "foo")]);
 
-      const [result] = await manager.resolveHooks([javaHook("com.frooky.test.DoesNotExist", "foo")]);
-
-      expect(await isPending((await waitingOf(result)).waiting)).toBe(true);
+        expect(await isPending((await waitingOf(result)).waiting)).toBe(true);
+      } finally {
+        await manager.prepareDetach();
+      }
     });
 
     it("installs the hooks of a class in a class loader created later while the class loader is created", async () => {
       const manager = new AndroidHookManager(stackTrace, frookyAgent);
       const registerHooks = spyOn(manager, "registerHooks");
       const javaClass = `com.frooky.test.LateClass${Date.now()}`;
+      try {
+        const [result] = await manager.resolveHooks([javaHook(javaClass, "greet")]);
+        expect(registerHooks).not.toHaveBeenCalled();
+        // in a new DexClassLoader, which Java.use() doesn't search
+        registerTestClass({ name: javaClass, methods: { greet: { returnType: "java.lang.String", argumentTypes: [], implementation: () => "hi" } } });
 
-      const [result] = await manager.resolveHooks([javaHook(javaClass, "greet")]);
-      expect(registerHooks).not.toHaveBeenCalled();
-      // in a new DexClassLoader, which Java.use() doesn't search
-      registerTestClass({ name: javaClass, methods: { greet: { returnType: "java.lang.String", argumentTypes: [], implementation: () => "hi" } } });
-
-      // no await since registerTestClass(): the hook was installed while its class loader was created
-      expect(registerHooks).toHaveBeenCalledTimes(1);
-      const hooks = (await eventually(result))!;
-      expect(hooks[0].method.holder.$className).toBe(javaClass);
-      expect(manager.registerHooks(hooks)).toBe(1);
-      manager.unregisterHooks(hooks);
-      registerHooks.mockRestore();
+        // no await since registerTestClass(): the hook was installed while its class loader was created
+        expect(registerHooks).toHaveBeenCalledTimes(1);
+        const hooks = (await eventually(result))!;
+        expect(hooks[0].method.holder.$className).toBe(javaClass);
+        expect(manager.registerHooks(hooks)).toBe(1);
+      } finally {
+        registerHooks.mockRestore();
+        await manager.prepareDetach();
+      }
     });
 
     it("installs the hooks of a wildcard match in a class loader created later while the class loader is created", async () => {
       const manager = new AndroidHookManager(stackTrace, frookyAgent);
       const registerHooks = spyOn(manager, "registerHooks");
       const javaPackage = `com.frooky.test.late${Date.now()}`;
+      try {
+        const [result] = await manager.resolveHooks([javaHook(`${javaPackage}.*`, "greet")]);
+        expect(registerHooks).not.toHaveBeenCalled();
+        registerTestClass({
+          name: `${javaPackage}.LateClass`,
+          methods: { greet: { returnType: "java.lang.String", argumentTypes: [], implementation: () => "hi" } },
+        });
 
-      const [result] = await manager.resolveHooks([javaHook(`${javaPackage}.*`, "greet")]);
-      expect(registerHooks).not.toHaveBeenCalled();
-      registerTestClass({
-        name: `${javaPackage}.LateClass`,
-        methods: { greet: { returnType: "java.lang.String", argumentTypes: [], implementation: () => "hi" } },
-      });
-
-      // no await since registerTestClass(): the hook was installed while its class loader was created
-      expect(registerHooks).toHaveBeenCalledTimes(1);
-      const hooks = (await eventually(result))!;
-      expect(hooks.map((hook) => hook.method.holder.$className)).toEqual([`${javaPackage}.LateClass`]);
-      manager.unregisterHooks(hooks);
-      registerHooks.mockRestore();
+        // no await since registerTestClass(): the hook was installed while its class loader was created
+        expect(registerHooks).toHaveBeenCalledTimes(1);
+        const hooks = (await eventually(result))!;
+        expect(hooks.map((hook) => hook.method.holder.$className)).toEqual([`${javaPackage}.LateClass`]);
+      } finally {
+        registerHooks.mockRestore();
+        await manager.prepareDetach();
+      }
     });
 
     it("finds a class with `classLoader` only in instances of that class loader, when one of them loads it", async () => {
@@ -148,20 +155,22 @@ describe("AndroidHookManager", () => {
           ],
         },
       });
+      try {
+        const [result] = await manager.resolveHooks([{ ...javaHook(target.$className, "greet"), classLoader: pluginLoader.$className }]);
+        // the class exists in its own class loader, but no instance of the custom class loader loaded it yet
+        const { waiting } = await waitingOf(result);
+        expect(await isPending(waiting)).toBe(true);
+        expect(registerHooks).not.toHaveBeenCalled();
+        pluginLoader.$new().loadClass(target.$className);
 
-      const [result] = await manager.resolveHooks([{ ...javaHook(target.$className, "greet"), classLoader: pluginLoader.$className }]);
-      // the class exists in its own class loader, but no instance of the custom class loader loaded it yet
-      const { waiting } = await waitingOf(result);
-      expect(await isPending(waiting)).toBe(true);
-      expect(registerHooks).not.toHaveBeenCalled();
-      pluginLoader.$new().loadClass(target.$className);
-
-      // no await since loadClass(): the hook was installed before loadClass() returned the class
-      expect(registerHooks).toHaveBeenCalledTimes(1);
-      const hooks = (await waiting)!;
-      expect(hooks[0].method.holder.$className).toBe(target.$className);
-      manager.unregisterHooks(hooks);
-      registerHooks.mockRestore();
+        // no await since loadClass(): the hook was installed before loadClass() returned the class
+        expect(registerHooks).toHaveBeenCalledTimes(1);
+        const hooks = (await waiting)!;
+        expect(hooks[0].method.holder.$className).toBe(target.$className);
+      } finally {
+        registerHooks.mockRestore();
+        await manager.prepareDetach();
+      }
     });
 
     it("returns null when the method does not exist on an otherwise resolved class", async () => {
@@ -174,25 +183,30 @@ describe("AndroidHookManager", () => {
 
     it("resolves a wildcard javaClass to every matching class", async () => {
       const manager = new AndroidHookManager(stackTrace, frookyAgent);
+      try {
+        // CRC32 and Adler32 both declare getValue(), and '*' matches one segment only: it doesn't reach
+        // classes in subpackages. Matches are installed right away, so not on methods the app calls all the time.
+        const results = await resultsOf(await manager.resolveHooks([javaHook("java.util.zip.*", "getValue")]));
 
-      // CRC32 and Adler32 both declare getValue(), and '*' matches one segment only: it doesn't reach
-      // classes in subpackages. Matches are installed right away, so not on methods the app calls all the time.
-      const results = await resultsOf(await manager.resolveHooks([javaHook("java.util.zip.*", "getValue")]));
-
-      const hooks = results[0] as JavaHook[];
-      expect(hooks).not.toBeNull();
-      const classes = hooks.map((hook) => hook.method.holder.$className);
-      expect(classes.length).toBeGreaterThan(0);
-      expect(classes.every((name) => /^java\.util\.zip\.[^.]+$/.test(name))).toBe(true);
-      manager.unregisterHooks(hooks);
+        const hooks = results[0] as JavaHook[];
+        expect(hooks).not.toBeNull();
+        const classes = hooks.map((hook) => hook.method.holder.$className);
+        expect(classes.length).toBeGreaterThan(0);
+        expect(classes.every((name) => /^java\.util\.zip\.[^.]+$/.test(name))).toBe(true);
+      } finally {
+        await manager.prepareDetach();
+      }
     });
 
     it("keeps waiting for a wildcard javaClass that matches no class", async () => {
       const manager = new AndroidHookManager(stackTrace, frookyAgent);
+      try {
+        const [result] = await manager.resolveHooks([javaHook("com.frooky.test.*.DoesNotExist", "foo")]);
 
-      const [result] = await manager.resolveHooks([javaHook("com.frooky.test.*.DoesNotExist", "foo")]);
-
-      expect(await isPending((await waitingOf(result)).waiting)).toBe(true);
+        expect(await isPending((await waitingOf(result)).waiting)).toBe(true);
+      } finally {
+        await manager.prepareDetach();
+      }
     });
 
     it("processes hooks for different classes independently", async () => {
@@ -803,7 +817,7 @@ describe("AndroidHookManager", () => {
         hooks.forEach((h) => manager.registerHooks(h));
         expect(nested.outer(1)).toBe(4);
       } finally {
-        hooks.forEach((h) => manager.unregisterHooks(h));
+        manager.unregisterHooks(hooks.flat());
       }
 
       expect(eventsOf(agent, "outer", nested).length).toBe(1);
@@ -830,7 +844,7 @@ describe("AndroidHookManager", () => {
         builder.append("text");
         expect(builder.toString()).toBe("text");
       } finally {
-        hooks.forEach((h) => manager.unregisterHooks(h));
+        manager.unregisterHooks(hooks.flat());
       }
 
       // add(Object) and append(String) also call other overloads of themselves, which are recorded too
