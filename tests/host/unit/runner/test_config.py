@@ -244,6 +244,28 @@ class TestLoadUserScripts:
 
         assert order == ["a.js", "b.ts", "c.js"]
 
+    def test_warns_once_when_loading_java_bridge_user_scripts(self, tmp_path):
+        a = tmp_path / "a.js"
+        b = tmp_path / "b.js"
+        a.write_text("Java.perform(() => {});")
+        b.write_text('import Java from "frida-java-bridge";\nJava.perform(() => {});')
+        feed = MagicMock()
+
+        load_user_scripts(MagicMock(), MagicMock(), [a, b], feed)
+
+        warn_calls = [call for call in feed.log.call_args_list if call.args[0] == "warn"]
+        assert len(warn_calls) == 1
+        assert "frida-java-bridge" in warn_calls[0].args[1]
+
+    def test_does_not_warn_for_native_only_user_scripts(self, tmp_path):
+        script_path = tmp_path / "native.js"
+        script_path.write_text("console.log('hi')")
+        feed = MagicMock()
+
+        load_user_scripts(MagicMock(), MagicMock(), [script_path], feed)
+
+        feed.log.assert_not_called()
+
     def test_names_the_script_that_fails_to_load(self, tmp_path):
         script_path = tmp_path / "unlock.js"
         script_path.write_text("Java.perform(() => {});")

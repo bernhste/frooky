@@ -8,7 +8,6 @@ import { AndroidStackTrace } from "./androidStackTrace";
 import { AndroidHookManager } from "./hook/androidHookManager";
 import { AndroidHookNormalizer } from "./hook/androidHookNormalizer";
 import { awaitGcInstrumentation, fixArtMethodAccessFlagsOffset } from "./javaBridgeWorkarounds";
-import { trackScriptReplacements } from "./scriptReplacements";
 import { TargetReady } from "./targetReady";
 
 let frookyAgent: FrookyAgent | undefined;
@@ -37,8 +36,7 @@ rpc.exports = {
     assertAndroid();
     // before the script's first Java.perform()
     fixArtMethodAccessFlagsOffset();
-    trackScriptReplacements();
-    // after trackScriptReplacements(), which sees its hook as frooky's, and before the script's first hook
+    // before the script's first hook
     awaitGcInstrumentation();
     runUserScript(name, source, [{ module: "frida-java-bridge", global: "Java", value: Java }]);
   },

@@ -1,7 +1,6 @@
 import Java from "frida-java-bridge";
 import { getApi, getArtMethodSpec, getArtThreadFromEnv } from "frida-java-bridge/lib/android.js";
 import { logger } from "../shared/logger";
-import { asFrooky } from "./scriptReplacements";
 
 declare module "frida-java-bridge/lib/android.js" {
   // the ArtMethod layout frida-java-bridge detects once and uses for every hook, offsets in bytes
@@ -279,10 +278,9 @@ export function awaitGcInstrumentation(): void {
   if (gcInstrumentationAwaited) return;
   gcInstrumentationAwaited = true;
   try {
-    const target = `${UNUSED_METHOD.className}.${UNUSED_METHOD.name}`;
     const method: Java.Method = Java.use(UNUSED_METHOD.className)[UNUSED_METHOD.name].overload();
-    asFrooky(target, () => (method.implementation = function () {}));
-    asFrooky(target, () => (method.implementation = null));
+    method.implementation = function () {};
+    method.implementation = null;
     if (!waitForRunningGc()) {
       logger.debug("Heap::WaitForGcToComplete() of libart.so not found: a hook installed while a GC runs can crash the app");
     }

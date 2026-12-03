@@ -13,7 +13,6 @@ import { detectUnsafeContext } from "../../native/unsafeContext";
 import { JavaDecoderResolver } from "../decoders/javaDecoderResolver";
 import { javaIdentityHashCode } from "../decoders/utils/javaValues";
 import { awaitGcInstrumentation, fixArtMethodAccessFlagsOffset, initializeClass, repairAccessFlags } from "../javaBridgeWorkarounds";
-import { asFrooky } from "../scriptReplacements";
 import { hookedClassName, JavaHook } from "./javaHook";
 import { countCalls, ReplacementCalls, RetiredReplacements } from "./retiredReplacements";
 import { resolveMethodHooks } from "./javaMethodResolver";
@@ -145,7 +144,10 @@ export class AndroidHookManager extends HookManager<JavaHookDeclaration, JavaHoo
       awaitGcInstrumentation();
       initializeClass(method);
       const newOverload: HookedOverload = { method, target, hooks: [], observers: [], barriers: [], inFlight: 0, finished: 0 };
-      asFrooky(target, () => (newOverload.method.implementation = this.createDispatcher(newOverload)));
+      if (newOverload.method.implementation !== null) {
+        logger.warn(`${target} is already hooked (e.g. by a -l script): frooky's hook replaces the existing one, which no longer runs`);
+      }
+      newOverload.method.implementation = this.createDispatcher(newOverload);
       repairAccessFlags(newOverload.method, target);
       overload = newOverload;
       this.hookedOverloads.set(key, overload);
@@ -219,7 +221,7 @@ export class AndroidHookManager extends HookManager<JavaHookDeclaration, JavaHoo
 
       this.hookedOverloads.delete(key);
       try {
-        asFrooky(overload.target, () => this.retiredReplacements.revert(overload.method, overload));
+        this.retiredReplacements.revert(overload.method, overload);
       } catch (e) {
         logger.warn(`Failed to unhook ${overload.target}: ${e}`);
       }
@@ -233,7 +235,7 @@ export class AndroidHookManager extends HookManager<JavaHookDeclaration, JavaHoo
     this.detaching = true;
     for (const overload of this.hookedOverloads.values()) {
       try {
-        asFrooky(overload.target, () => this.retiredReplacements.revert(overload.method, overload));
+        this.retiredReplacements.revert(overload.method, overload);
       } catch (e) {
         logger.warn(`Failed to unhook ${overload.target}: ${e}`);
       }

@@ -165,10 +165,17 @@ def load_user_scripts(
     other's replacement of a method, which Java.perform() makes in a spawned app. Any other script is loaded as its own
     script, which is returned."""
     scripts = []
+    warned_java_bridge = False
     for path in script_paths:
         source = compile_user_script(path)
         try:
             if uses_java_bridge(source):
+                if not warned_java_bridge:
+                    feed.log(
+                        "warn",
+                        "A -l script uses frida-java-bridge: if it hooks a Java method also declared in your hook files, the later hook replaces the earlier one.",
+                    )
+                    warned_java_bridge = True
                 agent.exports_sync.load_user_script(path.name, source)
                 continue
             script = session.create_script(source, runtime=runtime)

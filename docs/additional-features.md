@@ -532,7 +532,7 @@ A script using the Java bridge runs inside the frooky agent's script context and
 
 A script that uses the Java bridge:
 
-- **Shares hooks with the hook files:** a Java method has one replacement at a time. If a script and a hook file hook the same method, the one installed later replaces the other, and frooky logs a warning naming the method. When frooky spawns the app, the script's `Java.perform()` callbacks run once the app is ready: a script's hook replaces frooky's hooks on framework classes, which frooky installs before, and frooky's hooks on the app's classes replace the script's.
+- **Shares hooks with the hook files:** a Java method has one replacement at a time. If a script and a hook file hook the same method, the one installed later replaces the other. frooky logs a warning when loading a `-l` script that uses `frida-java-bridge`, and also logs a method-specific warning if a hook file replaces an already-hooked method. When frooky spawns the app, the script's `Java.perform()` callbacks run once the app is ready: a script's hook replaces frooky's hooks on framework classes, which frooky installs before, and frooky's hooks on the app's classes replace the script's.
 - **Prints its output with its name:** `console.log()` and `send()` show up in the terminal tagged with the script's file name, e.g. `[unlock.ts]`.
 - **Has no `rpc.exports`:** they would replace the agent's, so a script's `rpc.exports` are ignored.
 

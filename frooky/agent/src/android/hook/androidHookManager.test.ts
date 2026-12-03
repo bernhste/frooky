@@ -866,6 +866,25 @@ describe("AndroidHookManager", () => {
 
       expect(eventsOf(agent, "toString", builder).length).toBe(1);
     });
+
+    it("warns when hooking a method that already has an implementation", async () => {
+      const agent = { addEventToLog: fn() } as unknown as FrookyAgent;
+      const manager = new AndroidHookManager(stackTrace, agent);
+      const [hooks] = (await resultsOf(await manager.resolveHooks([javaHook("java.lang.Long", "toOctalString")]))) as JavaHook[][];
+      const method = hooks[0].method;
+      const warnSpy = spyOn(logger, "warn");
+      method.implementation = () => "existing";
+
+      try {
+        expect(manager.registerHooks(hooks)).toBe(1);
+        expect(String(Java.use("java.lang.Long").toOctalString(8))).toBe("10");
+        expect(warnSpy).toHaveBeenCalledTimes(1);
+        expect(String(warnSpy.mock.calls[0][0])).toContain("java.lang.Long.toOctalString is already hooked");
+      } finally {
+        warnSpy.mockRestore();
+        manager.unregisterHooks(hooks);
+      }
+    });
   });
 });
 

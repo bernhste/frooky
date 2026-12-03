@@ -788,13 +788,13 @@ Each script passed with `-l` is compiled with Frida's compiler (`frida.Compiler`
 
 Scripts that use Java share the agent's bridge because frida-java-bridge doesn't support two copies of itself replacing the same method: each copy only knows its own replacements, so a call of the original from one copy's replacement runs the other copy's, and back, until the stack overflows. `Java.perform()` in a spawned app replaces `ActivityThread.handleBindApplication()`, so with a second bridge, a script calling `Java.perform()` would crash every spawned app.
 
-With one bridge, a method has one replacement: the one installed later replaces the other. frooky wraps the bridge's `ArtMethodMangler` to see which replacements the scripts make, and logs a warning when a script's hook and frooky's are on the same method.
+With one bridge, a method has one replacement: the one installed later replaces the other. frooky warns when loading a `-l` script that uses `frida-java-bridge`, and checks `method.implementation !== null` when installing its own hooks to warn if a method is already hooked.
 
 **Source:**
 
 - [`config.py`](../frooky/runner/config.py) (`compile_user_script()`, `uses_java_bridge()`, `load_user_scripts()`)
 - [`userScript.ts`](../frooky/agent/src/shared/userScript.ts) (`runUserScript()`)
-- [`scriptReplacements.ts`](../frooky/agent/src/android/scriptReplacements.ts) (the warning for hooks on the same method)
+- [`androidHookManager.ts`](../frooky/agent/src/android/hook/androidHookManager.ts) (install-time warning for already-hooked methods)
 
 ## JavaScript Runtimes
 
