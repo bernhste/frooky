@@ -20,6 +20,11 @@ export function setTimeoutOnJsThread(callback: () => void, delayMs: number): voi
   else queuedTimers.push({ callback, delayMs });
 }
 
+// Schedules `callback` asynchronously on Frida's JS thread without running it on the caller's stack.
+export function runOnJsThread(callback: () => void): void {
+  setTimeoutOnJsThread(callback, 0);
+}
+
 setInterval(() => {
   for (const { callback, delayMs } of queuedTimers.splice(0)) setTimeout(callback, delayMs);
 }, JS_THREAD_POLL_MS);

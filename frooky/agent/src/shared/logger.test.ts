@@ -6,6 +6,31 @@ function createMockAgent(): FrookyAgent {
   return { addEventToLog: (_event: LogEvent) => {} } as unknown as FrookyAgent;
 }
 
+// runs `fn` on a new thread and waits for it
+function runOnNewThread(fn: () => void): void {
+  const libc = Process.getModuleByName("libc.so");
+  const cm = new CModule(
+    `
+    extern int pthread_create(void *, const void *, void *(*)(void *), void *);
+    extern int pthread_join(unsigned long, void **);
+    void run(void *(*fn)(void *)) {
+      unsigned long thread;
+      if (pthread_create(&thread, 0, fn, 0) == 0) pthread_join(thread, 0);
+    }
+    `,
+    { pthread_create: libc.getExportByName("pthread_create"), pthread_join: libc.getExportByName("pthread_join") },
+  );
+  const onThread = new NativeCallback(
+    () => {
+      fn();
+      return ptr(0);
+    },
+    "pointer",
+    ["pointer"],
+  );
+  new NativeFunction(cm.run, "void", ["pointer"])(onThread);
+}
+
 describe("logger", () => {
   let spy: Mock | undefined;
 
@@ -16,6 +41,7 @@ describe("logger", () => {
   });
 
   afterEach(() => {
+    logger.flush();
     spy?.mockRestore();
     spy = undefined;
   });
@@ -166,6 +192,50 @@ describe("logger", () => {
       expect(spy).toHaveBeenCalledWith(
         "Cannot log to eventLog, since no frooky agent is set. Make sure to set the agent using setAgent(frookyAgent) first.",
       );
+    });
+  });
+
+  describe("flush()", () => {
+    it("synchronously writes pending app-thread console logs in order", () => {
+      logger.setVerbosity("info");
+      spy = spyOn(console, "log").mockImplementation(() => {});
+
+      runOnNewThread(() => {
+        logger.info("from-app-1");
+        logger.info("from-app-2");
+      });
+
+      // queued while on the app thread, not written synchronously
+      expect(spy).not.toHaveBeenCalled();
+
+      logger.flush();
+      expect(spy.mock.calls).toEqual([["from-app-1"], ["from-app-2"]]);
+    });
+
+    it("synchronously forwards pending app-thread eventlog entries to the agent", () => {
+      const captured: LogEvent[] = [];
+      const agent = {
+        addEventToLog: (event: LogEvent) => {
+          captured.push(event);
+        },
+      } as unknown as FrookyAgent;
+
+      logger.setAgent(agent);
+      logger.setLogTo("eventlog");
+      logger.setVerbosity("info");
+
+      runOnNewThread(() => {
+        logger.info("queued-event-1");
+        logger.warn("queued-event-2");
+      });
+
+      expect(captured).toEqual([]);
+
+      logger.flush();
+      expect(captured.map((e) => [e.level, e.msg])).toEqual([
+        ["info", "queued-event-1"],
+        ["warn", "queued-event-2"],
+      ]);
     });
   });
 });

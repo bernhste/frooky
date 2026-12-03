@@ -1,4 +1,4 @@
-import { isJsThread, JS_THREAD_POLL_MS, setTimeoutOnJsThread } from "./jsThread";
+import { isJsThread, JS_THREAD_POLL_MS, runOnJsThread, setTimeoutOnJsThread } from "./jsThread";
 import { sleepMilliseconds } from "./utils";
 
 // runs `fn` on a new thread and waits for it
@@ -48,6 +48,30 @@ describe("jsThread", () => {
     it("runs the callback on the JS thread when called on another thread", async () => {
       let ranOnJsThread: boolean | undefined;
       runOnNewThread(() => setTimeoutOnJsThread(() => (ranOnJsThread = isJsThread()), 0));
+
+      for (let i = 0; i < 50 && ranOnJsThread === undefined; i++) await sleepMilliseconds(JS_THREAD_POLL_MS);
+      expect(ranOnJsThread).toBe(true);
+    });
+  });
+
+  describe("runOnJsThread()", () => {
+    it("runs asynchronously on the JS thread when called on the JS thread", async () => {
+      let ran = false;
+      let ranOnJsThread: boolean | undefined;
+      runOnJsThread(() => {
+        ran = true;
+        ranOnJsThread = isJsThread();
+      });
+
+      expect(ran).toBe(false);
+      await sleepMilliseconds(30);
+      expect(ran).toBe(true);
+      expect(ranOnJsThread).toBe(true);
+    });
+
+    it("runs on the JS thread when called on another thread", async () => {
+      let ranOnJsThread: boolean | undefined;
+      runOnNewThread(() => runOnJsThread(() => (ranOnJsThread = isJsThread())));
 
       for (let i = 0; i < 50 && ranOnJsThread === undefined; i++) await sleepMilliseconds(JS_THREAD_POLL_MS);
       expect(ranOnJsThread).toBe(true);

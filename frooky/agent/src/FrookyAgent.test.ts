@@ -1,28 +1,54 @@
 import { FrookyAgent } from "./FrookyAgent";
 import { DEFAULT_BASE_DECODER_SETTINGS, DEFAULT_HOOK_SETTINGS, PROGRESS_INTERVAL_MS } from "./shared/defaultValues";
-import { stopEventSender } from "./shared/event/eventSender";
+import { BaseEvent } from "./shared/event/baseEvent";
 import { InputFrookyConfig } from "./shared/frookyConfig";
 import { countFilteredCall, Hook } from "./shared/hook/hook";
 import { HookProgress } from "./shared/hook/hookDescriptions";
 import { HookManager, LaterHooks } from "./shared/hook/hookManager";
 import { HookNormalizer } from "./shared/hook/hookNormalizer";
 import { LogEvent } from "./shared/event/logEvent";
-import { logger } from "./shared/logger";
+import { logger, LogLevel, LogTo } from "./shared/logger";
 import { PlatformStackTrace } from "./shared/platformStackTrace";
 
 const fakeStackTrace: PlatformStackTrace = { build: () => ({ javaStackTrace: [], nativeStackTrace: [] }) };
+
+// runs `fn` on a new thread and waits for it
+function runOnNewThread(fn: () => void): void {
+  const libc = Process.getModuleByName("libc.so");
+  const cm = new CModule(
+    `
+    extern int pthread_create(void *, const void *, void *(*)(void *), void *);
+    extern int pthread_join(unsigned long, void **);
+    void run(void *(*fn)(void *)) {
+      unsigned long thread;
+      if (pthread_create(&thread, 0, fn, 0) == 0) pthread_join(thread, 0);
+    }
+    `,
+    { pthread_create: libc.getExportByName("pthread_create"), pthread_join: libc.getExportByName("pthread_join") },
+  );
+  const onThread = new NativeCallback(
+    () => {
+      fn();
+      return ptr(0);
+    },
+    "pointer",
+    ["pointer"],
+  );
+  new NativeFunction(cm.run, "void", ["pointer"])(onThread);
+}
 
 function fakeHook(overrides: Partial<Hook> = {}): Hook {
   return { hookSettings: DEFAULT_HOOK_SETTINGS, decoderSettings: DEFAULT_BASE_DECODER_SETTINGS, ...overrides };
 }
 
-// FrookyAgent only calls resolveHooks()/registerHooks()/unregisterHooks() on the platform hook manager
+// FrookyAgent only calls resolveHooks()/registerHooks()/unregisterHooks()/prepareDetach() on the platform hook manager
 function fakePlatformHookManager(): {
   resolveHooks: Mock;
   registerHooks: Mock;
   unregisterHooks: Mock;
   describeInstalledHook: Mock;
   otherHooksOnSameFunction: Mock;
+  prepareDetach: Mock;
 } {
   return {
     resolveHooks: fn(async (): Promise<Promise<Hook[] | null>[]> => []),
@@ -30,6 +56,7 @@ function fakePlatformHookManager(): {
     unregisterHooks: fn((): void => {}),
     describeInstalledHook: fn((): string | undefined => undefined),
     otherHooksOnSameFunction: fn((): Hook[] => []),
+    prepareDetach: fn(async (): Promise<void> => {}),
   };
 }
 
@@ -40,6 +67,7 @@ function fakeResolvingHookManager(): {
   unregisterHooks: Mock;
   describeInstalledHook: Mock;
   otherHooksOnSameFunction: Mock;
+  prepareDetach: Mock;
 } {
   const manager = fakePlatformHookManager();
   manager.resolveHooks.mockImplementation(async (inputHooks: string[]) =>
@@ -64,22 +92,29 @@ function fakePlatformHookNormalizer(normalizedHooks: unknown[] = []): HookNormal
   } as unknown as HookNormalizer<any, any>;
 }
 
+const createdAgents: FrookyAgent[] = [];
+
 function createAgent(
   normalizer: HookNormalizer<any, any>,
   manager: HookManager<any, any, any>,
   reportProgress?: (progress: HookProgress) => void,
   targetReady: Promise<void> = Promise.resolve(),
+  sendEvents: (events: BaseEvent[]) => void = () => {},
+  logLevel: LogLevel = "none",
+  logTo: LogTo = "console",
 ): { agent: FrookyAgent; manager: HookManager<any, any, any> } {
   const agent = new FrookyAgent(
     "Android",
     normalizer,
     () => manager,
     fakeStackTrace,
-    "none", // keep the constructor's own logging quiet; we assert on logger.* directly below
-    "console",
+    logLevel, // default "none" keeps the constructor's own logging quiet; tests assert on logger.* directly
+    logTo,
     reportProgress,
     targetReady,
+    sendEvents,
   );
+  createdAgents.push(agent);
   return { agent, manager };
 }
 
@@ -107,12 +142,11 @@ describe("FrookyAgent", () => {
     infoSpy = spyOn(logger, "info");
   });
 
-  afterEach(() => {
+  afterEach(async () => {
+    await Promise.all(createdAgents.splice(0).map((agent) => agent.prepareDetach()));
     warnSpy.mockRestore();
     errorSpy.mockRestore();
     infoSpy.mockRestore();
-    // every `new FrookyAgent(...)` starts the (module-global) event sender interval
-    stopEventSender();
   });
 
   describe("loadFrookyConfig()", () => {
@@ -559,6 +593,120 @@ describe("FrookyAgent", () => {
         { hooked: 1, resolving: 1, waiting: 0, notFound: 0 },
         { hooked: 3, resolving: 0, waiting: 0, notFound: 0 },
       ]);
+    });
+  });
+
+  describe("prepareDetach()", () => {
+    it("unhooks managers, flushes remaining buffered events, and stops the event sender", async () => {
+      const sentBatches: BaseEvent[][] = [];
+      const rawManager = fakePlatformHookManager();
+      const { agent } = createAgent(
+        fakePlatformHookNormalizer(),
+        rawManager as unknown as HookManager<any, any, any>,
+        undefined,
+        Promise.resolve(),
+        (events) => sentBatches.push(events),
+      );
+
+      const event1 = new LogEvent("info", "buffered-1");
+      const event2 = new LogEvent("info", "buffered-2");
+      agent.addEventToLog(event1);
+      agent.addEventToLog(event2);
+      expect(sentBatches).toEqual([]);
+
+      await agent.prepareDetach();
+
+      expect(rawManager.prepareDetach).toHaveBeenCalledTimes(1);
+      expect(sentBatches).toEqual([[event1, event2]]);
+
+      // sender interval is stopped so later events are not sent automatically
+      agent.addEventToLog(new LogEvent("info", "after-detach"));
+      await new Promise((r) => setTimeout(r, 150));
+      expect(sentBatches).toEqual([[event1, event2]]);
+    });
+
+    it("flushes pending app-thread console logs before resolving", async () => {
+      const consoleLogSpy = spyOn(console, "log").mockImplementation(() => {});
+      const rawManager = fakePlatformHookManager();
+      createAgent(
+        fakePlatformHookNormalizer(),
+        rawManager as unknown as HookManager<any, any, any>,
+        undefined,
+        Promise.resolve(),
+        () => {},
+        "info",
+        "console",
+      );
+      const agent = createdAgents[createdAgents.length - 1];
+      consoleLogSpy.mockClear();
+
+      runOnNewThread(() => {
+        logger.info("app-thread-log");
+      });
+      expect(consoleLogSpy).not.toHaveBeenCalled();
+
+      await agent.prepareDetach();
+
+      expect(consoleLogSpy).toHaveBeenCalledWith("app-thread-log");
+      consoleLogSpy.mockRestore();
+    });
+
+    it("flushes pending app-thread eventlog entries into the final event batch before resolving", async () => {
+      const sentEvents: BaseEvent[] = [];
+      const rawManager = fakePlatformHookManager();
+      const { agent } = createAgent(
+        fakePlatformHookNormalizer(),
+        rawManager as unknown as HookManager<any, any, any>,
+        undefined,
+        Promise.resolve(),
+        (events) => sentEvents.push(...events),
+        "info",
+        "eventlog",
+      );
+      // clear constructor init logs so we inspect only what is queued before detach
+      await new Promise((r) => setTimeout(r, 150));
+      sentEvents.length = 0;
+
+      runOnNewThread(() => {
+        logger.info("app-thread-event-log");
+      });
+      expect(sentEvents).toEqual([]);
+
+      await agent.prepareDetach();
+
+      expect(sentEvents.map((e) => (e as LogEvent).msg)).toContain("app-thread-event-log");
+    });
+
+    it("keeps multiple FrookyAgent instances isolated with independent event senders", async () => {
+      const sentA: BaseEvent[] = [];
+      const sentB: BaseEvent[] = [];
+      const { agent: agentA } = createAgent(
+        fakePlatformHookNormalizer(),
+        fakePlatformHookManager() as unknown as HookManager<any, any, any>,
+        undefined,
+        Promise.resolve(),
+        (events) => sentA.push(...events),
+      );
+      const { agent: agentB } = createAgent(
+        fakePlatformHookNormalizer(),
+        fakePlatformHookManager() as unknown as HookManager<any, any, any>,
+        undefined,
+        Promise.resolve(),
+        (events) => sentB.push(...events),
+      );
+
+      const eventA = new LogEvent("info", "from-a");
+      const eventB = new LogEvent("info", "from-b");
+      agentA.addEventToLog(eventA);
+      agentB.addEventToLog(eventB);
+
+      await agentA.prepareDetach();
+      expect(sentA).toEqual([eventA]);
+      // detaching agentA does not flush or stop agentB
+      expect(sentB).toEqual([]);
+
+      await agentB.prepareDetach();
+      expect(sentB).toEqual([eventB]);
     });
   });
 });

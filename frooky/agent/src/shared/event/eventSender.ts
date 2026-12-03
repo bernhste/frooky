@@ -1,9 +1,16 @@
-import { SEND_BATCH_SIZE, SEND_INTERVAL_MS } from "../defaultValues";
+import { MAX_EVENT_QUEUE_SIZE, SEND_BATCH_SIZE, SEND_INTERVAL_MS } from "../defaultValues";
+import { runOnJsThread } from "../jsThread";
+import { plural } from "../utils";
 import { BaseEvent } from "./baseEvent";
 
-let senderIntervalId: ReturnType<typeof setInterval> | null = null;
-let runningQueue: BaseEvent[] | null = null;
-let originalPush: ((...items: BaseEvent[]) => number) | null = null;
+const COMPACT_THRESHOLD = 1024;
+
+export type EventSenderOptions = {
+  sendIntervalMs?: number;
+  sendFn?: (events: BaseEvent[]) => void;
+  batchSize?: number;
+  maxQueueSize?: number;
+};
 
 // One NDJSON line per event. An event that can't be serialized, e.g. with the wrapper of a Java object as a value, is
 // dropped with an error, so it doesn't cost the other events.
@@ -31,60 +38,147 @@ function defaultSendEvents(events: BaseEvent[]): void {
   if (ndjson) send(ndjson);
 }
 
-export function startEventSender(
-  eventQueue: BaseEvent[],
-  sendInterval: number = SEND_INTERVAL_MS,
-  sendFn: (events: BaseEvent[]) => void = defaultSendEvents,
-  batchSize: number = SEND_BATCH_SIZE,
-): void {
-  if (senderIntervalId !== null) {
-    return;
+// Buffers events from any thread and sends them in NDJSON batches on Frida's JS thread.
+// Pushing is O(1) and never serializes or calls send() on the caller's stack, keeping app threads off IPC.
+export class EventSender {
+  private queue: (BaseEvent | undefined)[] = [];
+  private head = 0;
+  private totalDropped = 0;
+  private unreportedDropped = 0;
+  private intervalId: ReturnType<typeof setInterval> | null = null;
+  private flushScheduled = false;
+  private flushing = false;
+  // after a sendFn error, wait for the periodic timer instead of re-scheduling on every push
+  private backoffToInterval = false;
+  private generation = 0;
+
+  private readonly sendIntervalMs: number;
+  private readonly sendFn: (events: BaseEvent[]) => void;
+  private readonly batchSize: number;
+  private readonly maxQueueSize: number;
+
+  constructor({
+    sendIntervalMs = SEND_INTERVAL_MS,
+    sendFn = defaultSendEvents,
+    batchSize = SEND_BATCH_SIZE,
+    maxQueueSize = MAX_EVENT_QUEUE_SIZE,
+  }: EventSenderOptions = {}) {
+    this.sendIntervalMs = sendIntervalMs;
+    this.sendFn = sendFn;
+    this.maxQueueSize = Math.max(1, maxQueueSize);
+    this.batchSize = Math.min(Math.max(1, batchSize), this.maxQueueSize);
   }
 
-  const effectiveBatchSize = Math.max(1, batchSize);
-  runningQueue = eventQueue;
-  originalPush = eventQueue.push;
+  public get size(): number {
+    return this.queue.length - this.head;
+  }
 
-  const flush = (minCount: number): void => {
-    while (eventQueue.length >= minCount && eventQueue.length > 0) {
-      const eventsToSend = eventQueue.splice(0, effectiveBatchSize);
+  public get droppedCount(): number {
+    return this.totalDropped;
+  }
 
-      try {
-        sendFn(eventsToSend);
-      } catch (error) {
-        console.error(`Failed to send events: ${error}`);
-        eventQueue.unshift(...eventsToSend);
-        break;
+  public push(...events: BaseEvent[]): void {
+    if (events.length === 0) return;
+    const available = this.maxQueueSize - this.size;
+    if (available <= 0) {
+      this.totalDropped += events.length;
+      this.unreportedDropped += events.length;
+    } else if (events.length <= available) {
+      for (let i = 0; i < events.length; i++) {
+        this.queue.push(events[i]);
       }
+    } else {
+      for (let i = 0; i < available; i++) {
+        this.queue.push(events[i]);
+      }
+      const dropped = events.length - available;
+      this.totalDropped += dropped;
+      this.unreportedDropped += dropped;
     }
-  };
-
-  Object.defineProperty(eventQueue, "push", {
-    value: function (...items: BaseEvent[]): number {
-      const result = originalPush!.apply(this, items);
-      flush(effectiveBatchSize);
-      return result;
-    },
-    enumerable: false,
-    configurable: true,
-    writable: true,
-  });
-
-  flush(effectiveBatchSize);
-
-  senderIntervalId = setInterval(() => {
-    flush(1);
-  }, sendInterval);
-}
-
-export function stopEventSender(): void {
-  if (senderIntervalId !== null) {
-    clearInterval(senderIntervalId);
-    senderIntervalId = null;
+    if (this.size >= this.batchSize && !this.backoffToInterval) {
+      this.scheduleFlush();
+    }
   }
-  if (runningQueue !== null) {
-    delete (runningQueue as { push?: unknown }).push;
-    runningQueue = null;
-    originalPush = null;
+
+  public start(): void {
+    if (this.intervalId !== null) return;
+    this.intervalId = setInterval(() => {
+      this.flush(1);
+    }, this.sendIntervalMs);
+    if (this.size >= this.batchSize) {
+      this.scheduleFlush();
+    }
+  }
+
+  // Synchronously drains all buffered events in batches. Call on Frida's JS thread (e.g. during prepareDetach()).
+  public flushNow(): void {
+    this.backoffToInterval = false;
+    this.flush(1);
+  }
+
+  // Stops periodic flushing and cancels any scheduled batch flush. Buffered events stay queued until flushNow() or start().
+  public stop(): void {
+    if (this.intervalId !== null) {
+      clearInterval(this.intervalId);
+      this.intervalId = null;
+    }
+    this.flushScheduled = false;
+    this.generation++;
+  }
+
+  private scheduleFlush(): void {
+    if (this.flushScheduled || this.intervalId === null) return;
+    this.flushScheduled = true;
+    const gen = this.generation;
+    runOnJsThread(() => {
+      if (gen !== this.generation || this.intervalId === null) return;
+      this.flushScheduled = false;
+      this.flush(this.batchSize);
+    });
+  }
+
+  private flush(minCount: number): void {
+    if (this.flushing) return;
+    this.flushing = true;
+    try {
+      this.reportDroppedEvents();
+      while (this.size >= minCount && this.size > 0) {
+        const count = Math.min(this.batchSize, this.size);
+        const batch = this.queue.slice(this.head, this.head + count) as BaseEvent[];
+        try {
+          this.sendFn(batch);
+        } catch (error) {
+          console.error(`Failed to send events: ${error}`);
+          this.backoffToInterval = true;
+          break;
+        }
+        this.backoffToInterval = false;
+        this.consume(count);
+      }
+    } finally {
+      this.flushing = false;
+    }
+  }
+
+  private consume(count: number): void {
+    const end = this.head + count;
+    for (let i = this.head; i < end; i++) {
+      this.queue[i] = undefined;
+    }
+    this.head = end;
+    if (this.head === this.queue.length) {
+      this.queue.length = 0;
+      this.head = 0;
+    } else if (this.head >= Math.min(COMPACT_THRESHOLD, this.maxQueueSize) && this.head * 2 >= this.queue.length) {
+      this.queue = this.queue.slice(this.head);
+      this.head = 0;
+    }
+  }
+
+  private reportDroppedEvents(): void {
+    if (this.unreportedDropped === 0) return;
+    const dropped = this.unreportedDropped;
+    this.unreportedDropped = 0;
+    console.error(`Dropped ${plural(dropped, "event")} because the event queue reached its limit of ${this.maxQueueSize}`);
   }
 }

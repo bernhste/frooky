@@ -1,6 +1,6 @@
 import { FrookyAgent } from "../FrookyAgent";
 import { LogEvent } from "./event/logEvent";
-import { isJsThread, setTimeoutOnJsThread } from "./jsThread";
+import { isJsThread, runOnJsThread } from "./jsThread";
 
 export type LogLevel = "none" | "error" | "warn" | "info" | "debug";
 export type LogTo = "console" | "eventlog";
@@ -30,14 +30,16 @@ function emit(level: LogLevel, msg: string): void {
   if (!shouldLog(level)) return;
 
   if (pendingLogs.length > 0 || !isJsThread()) {
-    if (pendingLogs.push({ level, msg }) === 1) setTimeoutOnJsThread(writePendingLogs, 0);
+    if (pendingLogs.push({ level, msg }) === 1) runOnJsThread(writePendingLogs);
     return;
   }
   write(level, msg);
 }
 
 function writePendingLogs(): void {
-  for (const { level, msg } of pendingLogs.splice(0)) write(level, msg);
+  while (pendingLogs.length > 0) {
+    for (const { level, msg } of pendingLogs.splice(0)) write(level, msg);
+  }
 }
 
 // plain text: the console method carries the level, the host does the coloring
@@ -82,6 +84,11 @@ export const logger = {
   },
   // guards building expensive messages on hot paths
   isEnabled: (level: LogLevel) => shouldLog(level),
+  // Writes all queued app-thread logs immediately when called on Frida's JS thread (e.g. during prepareDetach()).
+  flush: () => {
+    if (isJsThread()) writePendingLogs();
+    else if (pendingLogs.length > 0) runOnJsThread(writePendingLogs);
+  },
   debug: (msg: string) => emit("debug", msg),
   info: (msg: string) => emit("info", msg),
   warn: (msg: string) => emit("warn", msg),

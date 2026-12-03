@@ -10,7 +10,7 @@ import {
   PROGRESS_INTERVAL_MS,
 } from "./shared/defaultValues";
 import { BaseEvent } from "./shared/event/baseEvent";
-import { startEventSender } from "./shared/event/eventSender";
+import { EventSender } from "./shared/event/eventSender";
 import { HookEvent } from "./shared/event/hookEvent";
 import { LogEvent } from "./shared/event/logEvent";
 import { InputFrookyConfig } from "./shared/frookyConfig";
@@ -29,7 +29,7 @@ import { plural } from "./shared/utils";
 
 // Loads hook configs, installs their hooks and collects the events.
 export class FrookyAgent {
-  private eventCache: BaseEvent[] = [];
+  private readonly eventSender: EventSender;
   private platform: Platform;
   private platformHookNormalizer: HookNormalizer<any, any>;
   private platformHookManger: HookManager<any, any, any>;
@@ -57,19 +57,21 @@ export class FrookyAgent {
     logTo: LogTo = DEFAULT_SETTING_LOG_TO,
     reportProgress?: (progress: HookProgress) => void,
     targetReady: Promise<void> = Promise.resolve(),
+    sendEvents?: (events: BaseEvent[]) => void,
   ) {
     if (Process.pointerSize !== 8) {
       throw new Error(
         `[!] frooky supports only 64-bit processes (arm64, x86_64), but this process is ${Process.arch} (${Process.pointerSize * 8}-bit). An app that ships only 32-bit native libraries runs as a 32-bit process.`,
       );
     }
+    this.eventSender = new EventSender(sendEvents ? { sendFn: sendEvents } : undefined);
     logger.setAgent(this);
     logger.setVerbosity(logLevel);
     logger.setLogTo(logTo);
     logger.info(`Agent init: ${platform} (${Process.platform}/${Process.arch}), pid ${Process.id}, Frida ${Frida.version}`);
     logger.debug(`Target process:\n${JSON.stringify(Process, null, 2)}`);
 
-    startEventSender(this.eventCache);
+    this.eventSender.start();
 
     this.platform = platform;
     this.platformHookNormalizer = platformHookNormalizer;
@@ -333,14 +335,17 @@ export class FrookyAgent {
   // `hook` is the hook that recorded `event` and `decodeMs` the time it spent decoding its values, both for
   // hookStatistics()
   public addEventToLog(event: LogEvent | HookEvent, hook?: Hook, decodeMs: number = 0): void {
-    this.eventCache.push(event);
+    this.eventSender.push(event);
     if (hook) this.registry.countEvent(hook, decodeMs);
   }
 
-  // For the host before it unloads the agent: removes the hooks whose removal at unload can crash the app, see
-  // AndroidHookManager.prepareDetach()
+  // For the host before it unloads the agent: removes the hooks whose removal at unload can crash the app
+  // (see AndroidHookManager.prepareDetach()), flushes pending logs and queued events, and stops the event sender.
   public async prepareDetach(): Promise<void> {
     await Promise.all([this.platformHookManger.prepareDetach(), this.nativeHookManager.prepareDetach()]);
+    logger.flush();
+    this.eventSender.stop();
+    this.eventSender.flushNow();
   }
 
   // Every hook declaration of the loaded configs, see HookStatistic

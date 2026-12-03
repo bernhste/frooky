@@ -741,28 +741,28 @@ A failing decoder drops the call with an error log, but never the app's call: th
 ```mermaid
 sequenceDiagram
     participant H as Hook (app thread)
-    participant Q as Event cache
-    participant S as Event sender
+    participant S as EventSender
+    participant J as Frida JS thread
     participant Host
 
-    H->>Q: push(event)
+    H->>S: push(event)
     alt 200 events queued
-        Q->>S: flush now, on the hook's thread
+        S->>J: schedule immediate flush
     else every 100 ms
-        S->>Q: flush what is queued (timer)
+        J->>S: flush what is queued (timer)
     end
-    S->>Host: send(): one NDJSON string per batch
+    J->>Host: send(): one NDJSON string per batch
     Host->>Host: write to output.json,<br/>update the status bar, print (-e)
 ```
 
-`startEventSender()` replaces the event cache's `push()`: as soon as 200 events are queued, the push sends them as one batch, and a timer sends whatever is queued every 100 ms. Each batch is one NDJSON string, one JSON object per line. Frida's `send()` only queues the message for the host, so the hook doesn't wait for it. If sending fails, the events go back to the front of the queue and are sent with the next batch.
+`EventSender` buffers events in a bounded queue (up to 10,000 events). `push()` is O(1) and never serializes or calls `send()` on the caller's thread: as soon as 200 events are queued, it schedules a coalesced flush on Frida's JS thread, and a periodic timer flushes whatever is queued every 100 ms. Each batch is one NDJSON string, one JSON object per line. If sending fails, the batch stays at the front of the queue and is retried on the next interval tick. Before unload, `FrookyAgent.prepareDetach()` flushes pending app-thread logs and remaining buffered events synchronously on the JS thread and stops the sender.
 
 Progress reports (at most every 250 ms) and crash reports are separate messages. On the host, the message handler writes every batch to `output.json` as it arrives, then updates the status bar and, with `-e`/`--print-events`, prints the events. See [Output Format](./output.md) for the events themselves.
 
 **Sources:**
 
 - [`eventSender.ts`](../frooky/agent/src/shared/event/eventSender.ts) (event batches)
-- [`defaultValues.ts`](../frooky/agent/src/shared/defaultValues.ts) (`SEND_BATCH_SIZE`, `SEND_INTERVAL_MS`, `PROGRESS_INTERVAL_MS`)
+- [`defaultValues.ts`](../frooky/agent/src/shared/defaultValues.ts) (`SEND_BATCH_SIZE`, `SEND_INTERVAL_MS`, `MAX_EVENT_QUEUE_SIZE`, `PROGRESS_INTERVAL_MS`)
 - [`index.frooky.ts`](../frooky/agent/src/android/index.frooky.ts) (progress and crash messages)
 - [`messages.py`](../frooky/runner/messages.py) (agent messages, `output.json`)
 
