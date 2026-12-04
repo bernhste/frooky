@@ -1,9 +1,11 @@
 """Unit tests for the pure formatting/decoding logic in pp_hook_event."""
 
-import re
 import time
 
-from frooky.pp_hook_event import _format_signature, _is_decoded_value, _local_time, _unwrap, format_hook_event, pp_hook_event
+from rich.text import Text
+
+from frooky.palette import EVENT_BORDER_STYLE, EVENT_JAVA_STYLE, EVENT_NATIVE_STYLE
+from frooky.pp_hook_event import _is_decoded_value, _local_time, _unwrap, format_hook_event
 
 
 class TestIsDecodedValue:
@@ -60,6 +62,13 @@ class TestUnwrap:
         ]
         assert _unwrap(value) == ["v1", "v2"]
 
+    def test_list_of_named_dicts_with_keys_of_their_own_stays_a_list(self):
+        value = [{"name": "alice", "id": 1}, {"name": "bob", "id": 2}]
+        assert _unwrap(value) == [{"name": "alice", "id": 1}, {"name": "bob", "id": 2}]
+
+    def test_empty_list_stays_a_list(self):
+        assert _unwrap([]) == []
+
     def test_list_with_partial_names_stays_a_list(self):
         value = [
             {"type": "String", "name": "k1", "value": "v1"},
@@ -68,25 +77,8 @@ class TestUnwrap:
         assert _unwrap(value) == ["v1", "v2"]
 
 
-class TestFormatSignature:
-    def test_no_args(self):
-        assert _format_signature("bar", []) == "bar()"
-
-    def test_named_args(self):
-        args = [{"type": "int", "name": "x"}, {"type": "String", "name": "y"}]
-        assert _format_signature("bar", args) == "bar(int x, String y)"
-
-    def test_unnamed_arg_falls_back_to_type_only(self):
-        args = [{"type": "String"}]
-        assert _format_signature("bar", args) == "bar(String)"
-
-    def test_missing_type_defaults_to_question_mark(self):
-        args = [{"name": "x"}]
-        assert _format_signature("bar", args) == "bar(? x)"
-
-
-class TestPpHookEvent:
-    def test_java_hook_prints_class_method_args_return_and_stack(self, capsys):
+class TestFormatHookEvent:
+    def test_java_hook_prints_class_method_args_return_and_stack(self):
         hook = {
             "type": "java-hook",
             "timestamp": "2026-01-01T00:00:00Z",
@@ -98,9 +90,7 @@ class TestPpHookEvent:
             "stackTrace": ["frame1", "frame2"],
         }
 
-        pp_hook_event(hook)
-
-        out = "\n".join(_plain(capsys.readouterr().out.splitlines()))
+        out = "\n".join(_plain(format_hook_event(hook)))
         assert "java (static)" in out
         assert _local_time("2026-01-01T00:00:00Z") in out
         assert "com.example.Foo" in out
@@ -110,7 +100,7 @@ class TestPpHookEvent:
         assert "frame1" in out
         assert "frame2" in out
 
-    def test_native_hook_prints_module_and_symbol(self, capsys):
+    def test_native_hook_prints_module_and_symbol(self):
         hook = {
             "type": "native-hook",
             "timestamp": "t",
@@ -119,19 +109,15 @@ class TestPpHookEvent:
             "argsIn": [],
         }
 
-        pp_hook_event(hook)
-
-        out = "\n".join(_plain(capsys.readouterr().out.splitlines()))
+        out = "\n".join(_plain(format_hook_event(hook)))
         assert "native" in out
         assert "libc.so" in out
         assert "strcpy()" in out
 
-    def test_native_hook_by_module_offset_prints_the_offset(self, capsys):
+    def test_native_hook_by_module_offset_prints_the_offset(self):
         hook = {"type": "native-hook", "timestamp": "t", "module": "libfoo.so", "offset": "0x1a2b4", "argsIn": []}
 
-        pp_hook_event(hook)
-
-        out = "\n".join(_plain(capsys.readouterr().out.splitlines()))
+        out = "\n".join(_plain(format_hook_event(hook)))
         assert "libfoo.so" in out
         assert "0x1a2b4()" in out
 
@@ -207,7 +193,7 @@ class TestPpHookEvent:
         assert "address:" not in out
         assert "hashCode:" not in out
 
-    def test_return_value_with_data_is_printed(self, capsys):
+    def test_return_value_with_data_is_printed(self):
         hook = {
             "type": "native-hook",
             "module": "libc.so",
@@ -215,18 +201,14 @@ class TestPpHookEvent:
             "returnValue": {"type": "int", "value": {"type": "int", "value": 0}},
         }
 
-        pp_hook_event(hook)
-
-        out = "\n".join(_plain(capsys.readouterr().out.splitlines()))
+        out = "\n".join(_plain(format_hook_event(hook)))
         assert "returns" in out
         assert "int" in out
 
-    def test_hook_without_optional_fields_does_not_crash(self, capsys):
+    def test_hook_without_optional_fields_does_not_crash(self):
         hook = {"type": "native-hook", "module": "libc.so", "symbol": "strcpy"}
 
-        pp_hook_event(hook)
-
-        out = "\n".join(_plain(capsys.readouterr().out.splitlines()))
+        out = "\n".join(_plain(format_hook_event(hook)))
         assert "libc.so" in out
         assert "strcpy()" in out
 
@@ -387,6 +369,87 @@ class TestPpHookEvent:
         lines = _plain(format_hook_event(hook))
         assert not any("stack" in line for line in lines)
 
+    def test_java_instance_hook_has_a_java_label_in_the_java_color(self):
+        hook = {"type": "hook-java", "javaClass": "C", "method": "m", "methodType": "instance", "argsIn": []}
+
+        top = format_hook_event(hook, width=70).split()[0]
+
+        assert top.plain.startswith("┌─ java (instance) ─")
+        assert top.cell_len == 70
+        assert _style_of(top, " java (instance) ") == EVENT_JAVA_STYLE
+        assert _style_of(top, "┌─") == EVENT_BORDER_STYLE
+
+    def test_native_hook_has_a_native_label_in_the_native_color(self):
+        hook = {"type": "hook-native", "module": "libfoo.so", "offset": "0x1a2b4", "argsIn": []}
+
+        lines = format_hook_event(hook, width=70).split()
+
+        assert _style_of(lines[0], " native ") == EVENT_NATIVE_STYLE
+        assert lines[-1].plain == "└" + "─" * 68 + "┘"
+        assert _style_of(lines[-1], "└") == EVENT_BORDER_STYLE
+
+    def test_parameter_without_a_type_is_shown_as_a_question_mark(self):
+        hook = {"type": "hook-java", "javaClass": "C", "method": "m", "argsIn": [{"name": "x"}]}
+
+        assert "│ method:       m(? x)" in _plain(format_hook_event(hook))
+
+    def test_multiline_exception_keeps_the_gutter_and_aligns_its_lines(self):
+        hook = {
+            "type": "hook-java",
+            "javaClass": "C",
+            "method": "m",
+            "exception": "java.lang.IllegalStateException: first\nsecond\r\n\tat C.m",
+        }
+
+        lines = _plain(format_hook_event(hook))
+
+        start = lines.index("│ throws:       java.lang.IllegalStateException: first")
+        assert lines[start + 1 : start + 3] == ["│               second", "│                   at C.m"]
+
+    def test_multiline_stack_frame_keeps_the_gutter(self):
+        hook = {"type": "hook-native", "module": "m", "symbol": "f", "stackTrace": ["frame1\nframe1 detail", "frame2"]}
+
+        lines = _plain(format_hook_event(hook))
+
+        assert lines[-4:-1] == ["│ stack trace:  frame1", "│               frame1 detail", "│               frame2"]
+
+    def test_control_characters_are_escaped(self):
+        hook = {"type": "hook-java", "javaClass": "C\x1b[2J", "method": "m", "argsIn": []}
+
+        out = format_hook_event(hook).plain
+
+        assert "\x1b" not in out
+        assert "│ class:        C\\x1b[2J" in out.splitlines()
+
+    def test_wide_characters_are_wrapped_by_terminal_cells(self):
+        value = "中文字符" * 40
+        hook = {
+            "type": "hook-java",
+            "javaClass": "com.例え.クラス" * 10,
+            "method": "m😀",
+            "argsIn": [{"type": "java.lang.String", "name": "s", "value": value}],
+        }
+
+        lines = format_hook_event(hook, width=60).split()
+
+        assert all(line.cell_len <= 60 for line in lines)
+        assert lines[0].cell_len == lines[-1].cell_len == 60
+        plain = [line.plain for line in lines]
+        value_lines = plain[plain.index("│     java.lang.String s") + 1 : -1]
+        assert "".join(line[2:].strip() for line in value_lines) == repr(value)
+
+    def test_list_of_dicts_keeps_all_their_fields(self):
+        hook = {
+            "type": "hook-java",
+            "javaClass": "C",
+            "method": "m",
+            "argsIn": [{"type": "java.util.List", "name": "users", "value": [{"name": "alice", "id": 1}]}],
+        }
+
+        lines = _plain(format_hook_event(hook))
+
+        assert lines[lines.index("│     java.util.List users") + 1] == "│       [{'id': 1, 'name': 'alice'}]"
+
 
 class TestParamColors:
     _HOOK = {
@@ -405,38 +468,38 @@ class TestParamColors:
     }
 
     def test_each_parameter_in_the_signature_has_its_own_color(self):
-        signature = next(line for line in format_hook_event(self._HOOK) if "function" in line)
+        signature = _line_with(format_hook_event(self._HOOK), "function:")
 
-        colors = [_color_of(signature, p) for p in ("int", "const void * buf", "size_t count")]
-        assert None not in colors
-        assert len(set(colors)) == 3
+        styles = [_style_of(signature, p) for p in ("int", "const void * buf", "size_t count")]
+        assert None not in styles
+        assert len(set(styles)) == 3
 
     def test_argument_rows_use_the_color_of_their_parameter(self):
-        lines = format_hook_event(self._HOOK)
-        signature = next(line for line in lines if "function" in line)
-        rows = lines[_plain(lines).index("│ arguments in:") + 1 :]
+        lines = format_hook_event(self._HOOK).split()
+        signature = _line_with(lines, "function:")
+        rows = lines[[line.plain for line in lines].index("│ arguments in:") + 1 :]
 
-        assert _color_of(rows[0], "int") == _color_of(signature, "int")
-        assert _color_of(rows[2], "const void * buf") == _color_of(signature, "const void * buf")
-        assert _color_of(rows[4], "size_t count") == _color_of(signature, "size_t count")
+        assert _style_of(rows[0], "int") == _style_of(signature, "int")
+        assert _style_of(rows[2], "const void * buf") == _style_of(signature, "const void * buf")
+        assert _style_of(rows[4], "size_t count") == _style_of(signature, "size_t count")
 
     def test_out_rows_match_their_in_row_by_name_and_others_get_a_new_color(self):
-        lines = format_hook_event(self._HOOK)
-        signature = next(line for line in lines if "function" in line)
-        out_rows = lines[_plain(lines).index("│ arguments out:") + 1 :]
+        lines = format_hook_event(self._HOOK).split()
+        signature = _line_with(lines, "function:")
+        out_rows = lines[[line.plain for line in lines].index("│ arguments out:") + 1 :]
 
-        assert _color_of(out_rows[0], "const void * buf") == _color_of(signature, "const void * buf")
-        assert _color_of(out_rows[2], "int extra") not in {_color_of(signature, p) for p in ("int", "const void * buf", "size_t count")}
+        assert _style_of(out_rows[0], "const void * buf") == _style_of(signature, "const void * buf")
+        assert _style_of(out_rows[2], "int extra") not in {_style_of(signature, p) for p in ("int", "const void * buf", "size_t count")}
 
     def test_wrapped_signature_keeps_parameter_colors_across_lines(self):
         hook = {"type": "native-hook", "module": "m", "symbol": "f", "argsIn": [{"type": "t" * 30, "name": f"p{i}"} for i in range(4)]}
 
-        lines = format_hook_event(hook, width=60)
+        lines = format_hook_event(hook, width=60).split()
 
-        start = next(i for i, line in enumerate(lines) if "function" in line)
+        start = next(i for i, line in enumerate(lines) if "function:" in line.plain)
         continuation = lines[start + 1]
-        assert continuation.count("\033[38;5;") >= 1
-        assert all(len(line) <= 60 for line in _plain(lines))
+        assert _style_of(continuation, "t") is not None
+        assert all(line.cell_len <= 60 for line in lines)
 
 
 class TestIntegerStrings:
@@ -459,14 +522,20 @@ class TestIntegerStrings:
         assert self._row("size_t", "0x10").endswith("'0x10'")
 
 
-def _color_of(line: str, text: str) -> str | None:
-    """The ANSI color code directly in front of `text` in `line`, or None if `text` isn't colored."""
-    match = re.search(r"(\033\[[0-9;]*m) *" + re.escape(text), line)
-    return match.group(1) if match else None
+def _style_of(line: Text, text: str) -> str | None:
+    """The style of the first character of `text` in `line`, or None if `text` has no style."""
+    index = line.plain.index(text)
+    styles = [str(span.style) for span in line.spans if span.start <= index < span.end]
+    return styles[-1] if styles else None
 
 
-def _plain(lines: list[str]) -> list[str]:
-    return [re.sub(r"\033\[[0-9;]*m", "", line) for line in lines]
+def _line_with(text: Text | list[Text], part: str) -> Text:
+    lines = text.split() if isinstance(text, Text) else text
+    return next(line for line in lines if part in line.plain)
+
+
+def _plain(text: Text) -> list[str]:
+    return text.plain.splitlines()
 
 
 class TestLocalTime:

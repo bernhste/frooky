@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import json
 from typing import Callable, Optional
 
 from .feed import Feed
@@ -70,13 +69,10 @@ def create_message_handler(
             if on_batch:
                 on_batch()
 
+            # parsed on the feed's printer thread, not on Frida's
             if print_events():
                 for line in lines:
-                    try:
-                        event = json.loads(line)
-                    except json.JSONDecodeError:
-                        continue
-                    feed.event(event)
+                    feed.event(line)
             return
 
         if isinstance(payload, list):

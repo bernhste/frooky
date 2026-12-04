@@ -11,9 +11,10 @@ import frida
 from rich.text import Text
 
 from .. import __version__ as frooky_version
+from ..palette import LEVEL_STYLES
 from .config import load_hook_config, load_hook_configs, load_user_scripts
 from .device import attach_or_spawn, choose_device, describe_target, detect_platform, get_device, get_device_frida_version
-from .feed import LEVEL_STYLES, Feed, HookStatus
+from .feed import Feed, HookStatus
 from .keys import KeyListener
 from .messages import create_log_handler, create_message_handler
 from .options import RunnerOptions

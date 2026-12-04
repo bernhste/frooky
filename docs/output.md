@@ -156,6 +156,8 @@ Notes on this example:
 
 Pass `-e`/`--print-events` to `frooky` to also pretty-print each `hook-java`/`hook-native` event to the terminal as it's captured, in addition to writing it to the output file. Press `e` or `E` while frooky runs to show or hide the events.
 
+When the app produces events faster than the terminal can print them, frooky skips the oldest events waiting to be printed and says how many, e.g. `Skipped printing 1,204 events to keep up; the output file has all events`. The output file always has every event.
+
 ```sh
 $ frooky -U -f value_passing_java.frooky.target.app docs/examples/android/01_basic_hooking/01_hook_by_name.yaml -e
    ___    ____                                Frooky v0.1.dev174+gc704d263c.d20260914

@@ -1,7 +1,9 @@
 """Unit tests for the terminal feed."""
 
 import io
+import json
 import re
+import threading
 
 from rich.console import Console
 
@@ -103,6 +105,128 @@ class TestEvent:
         lines = buffer.getvalue().splitlines()
         assert any("strcpy()" in line for line in lines)
 
+    def test_prints_an_ndjson_line(self):
+        feed, buffer = make_feed(width=90)
+
+        feed.event(json.dumps({"type": "hook-java", "methodType": "static", "javaClass": "C", "method": "m"}))
+
+        assert buffer.getvalue().startswith("┌─ java (static) ")
+
+    def test_logs_an_event_that_fails_to_print_once_per_interval(self):
+        feed, buffer = make_feed(width=200)
+
+        feed.event("{not json")
+        feed.event("{not json either")
+
+        lines = buffer.getvalue().splitlines()
+        assert len(lines) == 1
+        assert "ERROR  Failed to print an event: JSONDecodeError: " in lines[0]
+
+    def test_counts_the_failures_since_the_last_report(self):
+        feed, buffer = make_feed(width=200)
+        for _ in range(3):
+            feed.event("{not json")
+        feed._failure_reported_at -= feed.ERROR_INTERVAL_SECONDS
+
+        feed.event("[1]")
+
+        lines = buffer.getvalue().splitlines()
+        assert len(lines) == 2
+        assert "Failed to print 3 events, the last: AttributeError: " in lines[1]
+
+
+class TestEventQueue:
+    """Events between start() and stop(), printed on the feed's printer thread."""
+
+    def start_blocked(self, backlog=3):
+        """A started feed whose printer thread is stuck printing the event `first` until `release` is set."""
+        feed, buffer = make_feed(width=200)
+        feed.EVENT_BACKLOG = backlog
+        printing = threading.Event()
+        release = threading.Event()
+        print_event = feed._print_event
+
+        def blocking_print_event(event):
+            if event.get("symbol") == "first":
+                printing.set()
+                release.wait(5)
+            print_event(event)
+
+        feed._print_event = blocking_print_event
+        feed.start()
+        feed.event(event("first"))
+        assert printing.wait(5)
+        return feed, buffer, release
+
+    def test_skips_the_oldest_events_when_the_terminal_falls_behind_and_says_how_many(self):
+        feed, buffer, release = self.start_blocked(backlog=3)
+
+        for i in range(10):
+            feed.event(event(f"e{i}"))
+        assert len(feed._events) == 3
+        release.set()
+        feed.stop()
+
+        out = buffer.getvalue()
+        assert printed_symbols(out) == ["first", "e7", "e8", "e9"]
+        assert out.count("Skipped printing 7 events to keep up; the output file has all events") == 1
+        assert out.index("Skipped printing") < out.index("e7()")
+
+    def test_stop_prints_the_events_still_waiting(self):
+        feed, buffer, release = self.start_blocked(backlog=10)
+        for i in range(5):
+            feed.event(event(f"e{i}"))
+
+        release.set()
+        feed.stop()
+
+        assert printed_symbols(buffer.getvalue()) == ["first", "e0", "e1", "e2", "e3", "e4"]
+        assert "Skipped" not in buffer.getvalue()
+
+    def test_stop_skips_the_waiting_events_the_terminal_cannot_print_in_time(self):
+        feed, buffer, release = self.start_blocked(backlog=10)
+        feed.STOP_TIMEOUT_SECONDS = 0.05
+        printer = feed._printer_thread
+        for i in range(3):
+            feed.event(event(f"e{i}"))
+
+        feed.stop()
+        release.set()
+        printer.join(5)
+
+        out = buffer.getvalue()
+        assert "Skipped printing 3 events" in out
+        assert printed_symbols(out) == ["first"]
+        assert not printer.is_alive()
+
+    def test_events_after_stop_are_not_printed(self):
+        feed, buffer = make_feed(width=200)
+        feed.start()
+        feed.stop()
+
+        feed.event(event("late"))
+
+        assert "late" not in buffer.getvalue()
+
+    def test_the_queue_never_holds_more_than_the_backlog(self):
+        feed, _buffer, release = self.start_blocked(backlog=50)
+
+        for i in range(10_000):
+            feed.event(event(f"e{i}"))
+
+        assert len(feed._events) == 50
+        release.set()
+        feed.stop()
+
+
+def event(symbol):
+    return {"type": "hook-native", "module": "libc.so", "symbol": symbol}
+
+
+def printed_symbols(out):
+    """The functions of the printed event boxes, in order."""
+    return re.findall(r"^│ function:\s+(\S+)\(\)", out, re.MULTILINE)
+
 
 class TestPrint:
     def test_prints_plain_text(self):
@@ -146,6 +270,17 @@ class TestHookStatus:
 
         assert not status.busy
         assert status.describe() == "Hooks ready: 14 hooked, 2 waiting, 1 not found"
+
+    def test_snapshot_keeps_the_counts_of_one_report(self):
+        status = HookStatus()
+        status.update(14, 0, 1, 2)
+
+        snapshot = status.snapshot()
+        status.update(20, 3)
+
+        assert snapshot.describe() == "Hooks ready: 14 hooked, 2 waiting, 1 not found"
+        assert snapshot.hooked == 14
+        assert status.describe() == "Resolving hooks: 20 hooked, 3 resolving"
 
 
 class TestHookStatistics:

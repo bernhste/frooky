@@ -1,8 +1,13 @@
 """Unit tests for frida message callbacks."""
 
+import io
 import json
+import threading
 from unittest.mock import MagicMock
 
+from rich.console import Console
+
+from frooky.runner.feed import Feed
 from frooky.runner.messages import create_log_handler, create_message_handler, create_user_script_message_handler
 from frooky.runner.output import OutputWriter
 
@@ -118,6 +123,38 @@ class TestCreateMessageHandler:
         on_message({"type": "send", "payload": payload}, None)
 
         feed.event.assert_called_once_with(payload[0])
+
+    def test_print_events_hands_ndjson_lines_to_the_feed_unparsed(self, tmp_path):
+        output = OutputWriter(tmp_path / "out.json")
+        feed = MagicMock()
+        on_message = create_message_handler(output, feed, print_events=lambda: True)
+        lines = ['{"module": "libc.so", "symbol": "strcpy"}', '{"module": "libc.so", "symbol": "memcpy"}']
+
+        on_message({"type": "send", "payload": "\n".join(lines) + "\n"}, None)
+
+        assert feed.event.call_args_list == [((lines[0],),), ((lines[1],),)]
+
+    def test_output_has_every_event_when_the_feed_skips_printing_some(self, tmp_path):
+        output = OutputWriter(tmp_path / "out.json")
+        feed = Feed(Console(file=io.StringIO(), width=120))
+        feed.EVENT_BACKLOG = 2
+        release = threading.Event()
+        print_event = feed._print_event
+        feed._print_event = lambda event: (release.wait(5), print_event(event))
+        on_message = create_message_handler(output, feed, print_events=lambda: True)
+        feed.start()
+        try:
+            for batch in range(10):
+                payload = "".join(json.dumps({"module": "libc.so", "symbol": f"f{batch}_{i}"}) + "\n" for i in range(100))
+                on_message({"type": "send", "payload": payload}, None)
+            assert len(feed._events) <= 2
+        finally:
+            release.set()
+            feed.stop()
+
+        lines = output.output_path.read_text(encoding="utf-8").splitlines()
+        assert len(lines) == output.event_count == 1000
+        assert json.loads(lines[-1]) == {"module": "libc.so", "symbol": "f9_99"}
 
     def test_events_are_not_printed_without_print_events(self, tmp_path):
         output = OutputWriter(tmp_path / "out.json")

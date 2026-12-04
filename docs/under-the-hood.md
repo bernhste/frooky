@@ -759,7 +759,7 @@ sequenceDiagram
 
 `EventSender` buffers events in a bounded queue (up to 10,000 events). `push()` is O(1) and never serializes or calls `send()` on the caller's thread: as soon as 200 events are queued, it schedules a coalesced flush on Frida's JS thread, and a periodic timer flushes whatever is queued every 100 ms. Each batch is one NDJSON string, one JSON object per line. If sending fails, the batch stays at the front of the queue and is retried on the next interval tick. Before unload, `FrookyAgent.prepareDetach()` flushes pending app-thread logs and remaining buffered events synchronously on the JS thread and stops the sender.
 
-Progress reports (at most every 250 ms) and crash reports are separate messages. On the host, the message handler writes every batch to `output.json` as it arrives, then updates the status bar and, with `-e`/`--print-events`, prints the events. See [Output Format](./output.md) for the events themselves.
+Progress reports (at most every 250 ms) and crash reports are separate messages. On the host, the message handler writes every batch to `output.json` as it arrives, then updates the status bar and, with `-e`/`--print-events`, queues the events for a thread of their own that prints them, so a slow terminal never holds up Frida's thread (see [Printing Events to the Terminal](./output.md#printing-events-to-the-terminal)). See [Output Format](./output.md) for the events themselves.
 
 **Sources:**
 

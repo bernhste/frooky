@@ -1,8 +1,9 @@
 from __future__ import annotations
 
-import queue
+import json
 import re
 import threading
+import time
 from collections import deque
 from contextlib import contextmanager
 from datetime import datetime
@@ -15,34 +16,8 @@ from rich.spinner import Spinner
 from rich.table import Table
 from rich.text import Text
 
+from ..palette import ACCENT_STYLES, LEVEL_STYLES
 from ..pp_hook_event import format_hook_event
-
-# Mid-tone colors from the fixed 256-color palette that stay readable on dark and light terminal
-# backgrounds; the 16 ANSI colors (e.g. "yellow") are redefined by every theme and often aren't.
-LEVEL_STYLES = {
-    "debug": "color(64)",
-    "info": "color(32)",
-    "warn": "color(136)",
-    "error": "color(167)",
-}
-
-# Colors that tell neighboring items apart: the agent's `Decoded ...` debug logs, one per hook call, and the
-# hook statistics rows, one per hook file. Clearly different hues in the same mid-tone range as LEVEL_STYLES
-# and distinct from them.
-ACCENT_STYLES = [
-    "color(30)",  # teal
-    "color(173)",  # salmon
-    "color(97)",  # purple
-    "color(179)",  # sand
-    "color(67)",  # steel blue
-    "color(132)",  # plum
-    "color(108)",  # sage
-    "color(139)",  # mauve
-    "color(61)",  # slate blue
-    "color(137)",  # tan
-    "color(72)",  # sea green
-    "color(134)",  # orchid
-]
 
 # Captures the hook call number, e.g. `42` in
 # `Decoded [call 42] com.example.Foo.bar param #0 'key' (java.lang.String, PrimitiveDecoder): "abc"` or
@@ -65,41 +40,54 @@ class HookStatus:
     It is busy (the bar shows a spinner) until the agent's first progress report and while anything
     is resolving. Once the lookups at the target's start (targetReady) have run, the agent reports classes
     and modules that haven't loaded as waiting: their hooks are installed whenever they load.
+
+    Frida's thread updates it while the status bar's refresh thread reads it: the counts are one tuple that update()
+    replaces as a whole, and snapshot() gives a copy whose counts belong to the same report.
     """
 
     def __init__(self):
-        self.hooked = 0
-        self.resolving = 0
-        self.waiting = 0
-        self.not_found = 0
-        self._reported = False
+        # hooked, resolving, not found, waiting; None until the first report
+        self._counts: Optional[tuple[int, int, int, int]] = None
 
     def update(self, hooked: int, resolving: int, not_found: int = 0, waiting: int = 0) -> None:
-        self.hooked = hooked
-        self.resolving = resolving
-        self.waiting = waiting
-        self.not_found = not_found
-        self._reported = True
+        self._counts = (hooked, resolving, not_found, waiting)
+
+    def snapshot(self) -> HookStatus:
+        copy = HookStatus()
+        copy._counts = self._counts
+        return copy
+
+    @property
+    def hooked(self) -> int:
+        return self._counts[0] if self._counts else 0
 
     @property
     def busy(self) -> bool:
-        return not self._reported or self.resolving > 0
+        counts = self._counts
+        return counts is None or counts[1] > 0
 
     def describe(self) -> str:
-        if not self._reported:
+        counts = self._counts
+        if counts is None:
             return "Loading hooks..."
-        if self.resolving == 0:
-            return ", ".join([f"Hooks ready: {self.hooked:,} hooked", *self.describe_unhooked()])
-        return f"Resolving hooks: {self.hooked:,} hooked, {self.resolving:,} resolving"
+        hooked, resolving, not_found, waiting = counts
+        if resolving == 0:
+            return ", ".join([f"Hooks ready: {hooked:,} hooked", *_describe_unhooked(not_found, waiting)])
+        return f"Resolving hooks: {hooked:,} hooked, {resolving:,} resolving"
 
     def describe_unhooked(self) -> list[str]:
         """e.g. `["1 waiting", "2 not found"]`"""
-        parts = []
-        if self.waiting:
-            parts.append(f"{self.waiting:,} waiting")
-        if self.not_found:
-            parts.append(f"{self.not_found:,} not found")
-        return parts
+        counts = self._counts
+        return _describe_unhooked(counts[2], counts[3]) if counts else []
+
+
+def _describe_unhooked(not_found: int, waiting: int) -> list[str]:
+    parts = []
+    if waiting:
+        parts.append(f"{waiting:,} waiting")
+    if not_found:
+        parts.append(f"{not_found:,} not found")
+    return parts
 
 
 # the agent's HookStatistic states, in the order the hook statistics list them
@@ -281,7 +269,10 @@ class _StatusBar:
     def build(self, now: float, width: int) -> Text:
         feed = self._feed
         hook_status = feed._hook_status
-        if hook_status is None and feed._event_count is None:
+        if hook_status is not None:
+            hook_status = hook_status.snapshot()
+        event_count, last_event = feed._event_status
+        if hook_status is None and event_count is None:
             return Text("", end="")
 
         left: list[Text] = []
@@ -295,10 +286,10 @@ class _StatusBar:
                     hooks.append(f" ({', '.join(unhooked)})", style="bold gold1 on grey23")
                 left.append(hooks)
         right: list[Text] = []
-        if feed._event_count is not None:
-            left.append(self._field("Last Event", feed._last_event))
-            right.append(self._field("# Events", f"{feed._event_count:,}".rjust(self.EVENTS_WIDTH)))
-            right.append(self._field("Event Rate", _format_rate(self._rate(now, feed._event_count)).rjust(self.RATE_WIDTH)))
+        if event_count is not None:
+            left.append(self._field("Last Event", last_event))
+            right.append(self._field("# Events", f"{event_count:,}".rjust(self.EVENTS_WIDTH)))
+            right.append(self._field("Event Rate", _format_rate(self._rate(now, event_count)).rjust(self.RATE_WIDTH)))
         if feed._started_at is not None:
             right.append(self._field("Running", _format_duration(now - feed._started_at)))
 
@@ -324,33 +315,69 @@ class Feed:
     """The terminal output of a run: a scrolling feed of log lines and events above a status bar.
 
     The status bar at the bottom is redrawn in place: an optional HookStatus segment, with a spinner
-    while hooks resolve, the last event, the event count, the event rate and the elapsed time. Every other output of a run goes through here,
-    so log lines from the agent, the host and user scripts share one format. The methods are safe to
-    call from Frida's callback threads.
+    while hooks resolve, the last event, the event count, the event rate and the elapsed time. Every other output of a
+    run goes through here, so log lines from the agent, the host and user scripts share one format. The methods are safe
+    to call from Frida's callback threads.
+
+    Between start() and stop(), hook events are printed on a thread of their own, so Frida's thread only queues them.
+    When the terminal can't keep up, the oldest waiting events are skipped and a notice says how many; the output file
+    has every event either way.
     """
+
+    # hook events waiting to be printed, about a second's worth at the rate a terminal prints them
+    EVENT_BACKLOG = 500
+    # how long stop() waits for the waiting events to be printed before it skips the rest
+    STOP_TIMEOUT_SECONDS = 2.0
+    # the shortest time between two notices of skipped events, and between two reports of events that failed to print
+    NOTICE_INTERVAL_SECONDS = 1.0
+    ERROR_INTERVAL_SECONDS = 5.0
+    # `HH:MM:SS  LEVEL  `: where the message of a log line starts
+    LOG_LEVEL_WIDTH = 5
+    LOG_INDENT = len("HH:MM:SS") + 2 + LOG_LEVEL_WIDTH + 2
 
     def __init__(self, console: Optional[Console] = None):
         self.console = console or Console(highlight=False)
         self._hook_status: Optional[HookStatus] = None
-        self._event_count: Optional[int] = None
-        self._last_event = ""
+        # (event count, last event): replaced as a whole, so the status bar never shows the count of one batch with the
+        # last event of another
+        self._event_status: tuple[Optional[int], str] = (None, "")
         self._started_at: Optional[float] = None
         self._status_bar = _StatusBar(self)
         self._live = Live(self._status_bar, console=self.console, refresh_per_second=8, transient=False)
-        self._event_queue: queue.Queue[Optional[dict]] = queue.Queue()
+        # hook events as dicts or NDJSON lines, see event()
+        self._events: deque[dict | str] = deque()
+        self._events_changed = threading.Condition()
+        self._closed = False
+        self._skipped_events = 0
+        self._skipped_reported_at = float("-inf")
+        self._failed_events = 0
+        self._failure_reported_at = float("-inf")
         self._printer_thread: Optional[threading.Thread] = None
 
     def start(self) -> None:
         self._started_at = self.console.get_time()
-        self._printer_thread = threading.Thread(target=self._process_event_queue, daemon=True)
+        with self._events_changed:
+            self._closed = False
+        self._printer_thread = threading.Thread(target=self._print_events, name="frooky-event-printer", daemon=True)
         self._printer_thread.start()
         self._live.start()
 
     def stop(self) -> None:
-        if self._printer_thread is not None and self._printer_thread.is_alive():
-            self._event_queue.put(None)
-            self._printer_thread.join(timeout=2.0)
-            self._printer_thread = None
+        """Print the events still waiting, for up to STOP_TIMEOUT_SECONDS, and remove the status bar. Events that
+        arrive later aren't printed."""
+        with self._events_changed:
+            self._closed = True
+            self._events_changed.notify_all()
+        printer, self._printer_thread = self._printer_thread, None
+        if printer is not None:
+            printer.join(timeout=self.STOP_TIMEOUT_SECONDS)
+            if printer.is_alive():
+                with self._events_changed:
+                    self._skipped_events += len(self._events)
+                    self._events.clear()
+                # only the event being printed is left
+                printer.join(timeout=self.STOP_TIMEOUT_SECONDS)
+        self._report_skipped_events(force=True)
         self._live.stop()
 
     @contextmanager
@@ -369,22 +396,31 @@ class Feed:
         self.console.print(Text(text) if isinstance(text, str) else text, soft_wrap=True)
 
     def log(self, level: str, message: str, source: Optional[str] = None) -> None:
-        """Print a log line: `HH:MM:SS  LEVEL  [source] message`, colored by level."""
+        """Print a log line: `HH:MM:SS  LEVEL  [source] message`, colored by level. Lines of the message that don't fit
+        the terminal wrap below the message's first column."""
         level = normalize_level(level)
         style = LEVEL_STYLES.get(level, "")
 
         text = Text()
         if source:
             text.append(f"[{source}] ", style="dim")
+        message = message.rstrip("\n")
+        message_style = self._decoder_style(message) or style
         # user scripts may still color their console output themselves
-        text.append_text(Text.from_ansi(message.rstrip("\n"), style=self._decoder_style(message) or style))
+        text.append_text(Text.from_ansi(message, style=message_style) if "\x1b" in message else Text(message, style=message_style))
 
-        line = Table.grid(padding=(0, 2))
-        line.add_column(no_wrap=True)
-        line.add_column(no_wrap=True, width=5)
-        line.add_column(overflow="fold")
-        line.add_row(Text(datetime.now().strftime("%H:%M:%S"), style="dim"), Text(level.upper(), style=f"bold {style}"), text)
-        self.console.print(line)
+        line = Text.assemble(
+            (datetime.now().strftime("%H:%M:%S"), "dim"),
+            "  ",
+            (level.upper()[: self.LOG_LEVEL_WIDTH].ljust(self.LOG_LEVEL_WIDTH), f"bold {style}"),
+            "  ",
+        )
+        indent = "\n" + " " * self.LOG_INDENT
+        for i, wrapped in enumerate(text.wrap(self.console, max(self.console.width - self.LOG_INDENT, 1), overflow="fold")):
+            if i:
+                line.append(indent)
+            line.append_text(wrapped)
+        self.console.print(line, no_wrap=True, crop=True)
 
     def _decoder_style(self, message: str) -> Optional[str]:
         """The color of a `Decoded ...` log message: the next color for each hook call, so neighboring calls differ."""
@@ -397,34 +433,71 @@ class Feed:
         """Print the hook statistics table, see format_hook_statistics()."""
         self.console.print(format_hook_statistics(statistics))
 
-    def _process_event_queue(self) -> None:
+    def event(self, event: dict | str) -> None:
+        """Print a hook event, a dict or one NDJSON line of the agent, as a box as wide as the terminal.
+
+        Between start() and stop() it is only queued, see the class. Before start() it is printed right away, after
+        stop() not at all."""
+        with self._events_changed:
+            if self._closed:
+                return
+            if self._printer_thread is not None:
+                if len(self._events) >= self.EVENT_BACKLOG:
+                    self._events.popleft()
+                    self._skipped_events += 1
+                self._events.append(event)
+                self._events_changed.notify()
+                return
+        self._print_event(event)
+
+    def _print_events(self) -> None:
+        """The printer thread: prints the queued events until stop() and the queue is empty."""
         while True:
-            item = self._event_queue.get()
-            if item is None:
-                self._event_queue.task_done()
-                break
-            try:
-                self._print_event(item)
-            except Exception:
-                pass
-            finally:
-                self._event_queue.task_done()
-
-    def _print_event(self, event: dict) -> None:
-        lines = format_hook_event(event, self.console.width)
-        self.console.print(Text.from_ansi("\n".join(lines)), no_wrap=True, crop=True)
-
-    def event(self, event: dict) -> None:
-        """Print a hook event as a box as wide as the terminal."""
-        if self._printer_thread is not None and self._printer_thread.is_alive():
-            self._event_queue.put(event)
-        else:
+            with self._events_changed:
+                while not self._events and not self._closed:
+                    self._events_changed.wait()
+                if not self._events:
+                    return
+                event = self._events.popleft()
+                caught_up = not self._events
+            # once the queue is empty the notice can't wait for later events
+            self._report_skipped_events(force=caught_up)
             self._print_event(event)
+
+    def _print_event(self, event: dict | str) -> None:
+        try:
+            if isinstance(event, str):
+                event = json.loads(event)
+            self.console.print(format_hook_event(event, self.console.width), no_wrap=True, crop=True)
+        except Exception as e:
+            self._report_failed_event(e)
+
+    def _report_skipped_events(self, force: bool = False) -> None:
+        """Say how many events were skipped since the last notice, at most once per NOTICE_INTERVAL_SECONDS unless
+        `force`d."""
+        now = time.monotonic()
+        with self._events_changed:
+            if not self._skipped_events or (not force and now - self._skipped_reported_at < self.NOTICE_INTERVAL_SECONDS):
+                return
+            skipped, self._skipped_events = self._skipped_events, 0
+            self._skipped_reported_at = now
+        self.log("warn", f"Skipped printing {skipped:,} {'event' if skipped == 1 else 'events'} to keep up; the output file has all events")
+
+    def _report_failed_event(self, error: Exception) -> None:
+        """Log an event that failed to print, at most once per ERROR_INTERVAL_SECONDS with the number of the others."""
+        now = time.monotonic()
+        with self._events_changed:
+            self._failed_events += 1
+            if now - self._failure_reported_at < self.ERROR_INTERVAL_SECONDS:
+                return
+            failed, self._failed_events = self._failed_events, 0
+            self._failure_reported_at = now
+        what = "an event" if failed == 1 else f"{failed:,} events, the last"
+        self.log("error", f"Failed to print {what}: {type(error).__name__}: {error}")
 
     def status(self, event_count: int, last_event: str) -> None:
         """Update the event count and the last event in the status bar; they show on the next redraw."""
-        self._event_count = event_count
-        self._last_event = last_event
+        self._event_status = (event_count, last_event)
 
     def hook_status(self, hook_status: Optional[HookStatus]) -> None:
         """Show a HookStatus in the status bar; the bar reads it on every redraw."""
