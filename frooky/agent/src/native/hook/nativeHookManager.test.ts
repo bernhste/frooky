@@ -81,6 +81,40 @@ async function isPending(promise: Promise<unknown>): Promise<boolean> {
   return Promise.race([promise.then(() => false), sleepMilliseconds(100).then(() => true)]);
 }
 
+// the LaterHooks of one declaration, what it was given, and `remove()`, which removes the declaration
+function removableLaterHooks(
+  wanted = true,
+): LaterHooks<NativeHook[]> & { added: NativeHook[][]; wantedCalls: number; cancelled: number; remove: () => void } {
+  let removed = !wanted;
+  const cancellations: (() => void)[] = [];
+  const later = {
+    added: [] as NativeHook[][],
+    wantedCalls: 0,
+    cancelled: 0,
+    wanted: () => {
+      later.wantedCalls++;
+      return !removed;
+    },
+    add: (index: number, hooks: NativeHook[]) => {
+      expect(index).toBe(0);
+      later.added.push(hooks);
+    },
+    onRemoved: (_index: number, cancel: () => void) => {
+      const counted = () => {
+        later.cancelled++;
+        cancel();
+      };
+      if (removed) counted();
+      else cancellations.push(counted);
+    },
+    remove: () => {
+      removed = true;
+      for (const cancel of cancellations.splice(0)) cancel();
+    },
+  };
+  return later;
+}
+
 // what a Resolution that waits for its class or module waits on: `waiting` settles once that loads
 async function waitingOf<T>(resolution: Resolution<T>): Promise<Waiting<T>> {
   const result = await resolution;
@@ -340,6 +374,23 @@ describe("NativeHookManager", () => {
       }
     });
 
+    it("stops waiting for a module once its declaration is removed, and hooks nothing when it loads", async () => {
+      // a system library the test app doesn't load by itself (checked on Android 12)
+      const moduleName = "libtinyalsa.so";
+      expect(Process.findModuleByName(moduleName)).toBeNull();
+      const manager = new NativeHookManager(stackTrace, frookyAgent);
+      const later = removableLaterHooks();
+
+      const [result] = await manager.resolveHooks([nativeHook(moduleName, "pcm_open")], undefined, later);
+      const { waiting } = await waitingOf(result);
+      later.remove();
+      const module = Module.load(`/system/lib64/${moduleName}`);
+
+      expect(later.cancelled).toBe(1);
+      expect(manager.hookIndex.isInHookedModule(module.base)).toBe(false);
+      expect(await isPending(waiting)).toBe(true);
+    });
+
     it("resolves the hooks of a loaded module while another module of the batch is still waited for", async () => {
       const manager = new NativeHookManager(stackTrace, frookyAgent);
 
@@ -359,22 +410,7 @@ describe("NativeHookManager", () => {
   describe("resolveHooks() with a module wildcard pattern", () => {
     const targetsOf = (hooks: NativeHook[]) => hooks.map((hook) => `${hook.moduleName}!${hook.symbolName}`);
 
-    // the LaterHooks of one declaration, and what it was given
-    function laterHooks(wanted = true): LaterHooks<NativeHook[]> & { added: NativeHook[][]; wantedCalls: number } {
-      const later = {
-        added: [] as NativeHook[][],
-        wantedCalls: 0,
-        wanted: () => {
-          later.wantedCalls++;
-          return wanted;
-        },
-        add: (index: number, hooks: NativeHook[]) => {
-          expect(index).toBe(0);
-          later.added.push(hooks);
-        },
-      };
-      return later;
-    }
+    const laterHooks = removableLaterHooks;
 
     it("resolves to the function in each loaded module whose name matches, without warning about the modules that don't export it", async () => {
       const manager = new NativeHookManager(stackTrace, frookyAgent);
@@ -434,10 +470,31 @@ describe("NativeHookManager", () => {
       }
     });
 
+    it("stops looking once its declaration is removed, before a matching module loads", async () => {
+      // a system library the test app doesn't load by itself (checked on Android 12)
+      expect(Process.findModuleByName("libmdnssd.so")).toBeNull();
+      const manager = new NativeHookManager(stackTrace, frookyAgent);
+      const later = laterHooks();
+
+      const [result] = await manager.resolveHooks([nativeHook("libmdnss*.so", "DNSServiceRefSockFD")], undefined, later);
+      const { waiting } = await waitingOf(result);
+      later.remove();
+      const wantedCallsBeforeLoad = later.wantedCalls;
+      const module = Module.load("/system/lib64/libmdnssd.so");
+
+      expect(later.cancelled).toBe(1);
+      // the module watcher no longer asks about the declaration
+      expect(later.wantedCalls).toBe(wantedCallsBeforeLoad);
+      expect(manager.hookIndex.isInHookedModule(module.base)).toBe(false);
+      expect(await isPending(waiting)).toBe(true);
+    });
+
     it("stops looking once LaterHooks no longer wants the hooks", async () => {
       expect(Process.findModuleByName("libnetlink.so")).toBeNull();
       const manager = new NativeHookManager(stackTrace, frookyAgent);
       const later = laterHooks(false);
+      // without the cancellation, the module watcher asks wanted() when a matching module loads
+      later.onRemoved = () => {};
 
       const [result] = await manager.resolveHooks([nativeHook("libnetl*.so", "*")], undefined, later);
       const { waiting } = await waitingOf(result);

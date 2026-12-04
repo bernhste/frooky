@@ -325,6 +325,22 @@ describe("FrookyAgent", () => {
       expect(summaryLogs()[1]).toBe("Reloaded hooks.yaml: 1 retried, 1 unchanged; hooked 1 method");
     });
 
+    it("stops the lookups of a declaration it retries before resolving it again", async () => {
+      const { agent, rawManager } = setup(["a"], ["a"]);
+      const cancelled: string[] = [];
+      rawManager.resolveHooks.mockImplementationOnce(async (_inputHooks: unknown[], _source: string, laterHooks: LaterHooks<Hook[]>) => {
+        laterHooks.onRemoved(0, () => cancelled.push("first lookup"));
+        return [Promise.resolve(null)];
+      });
+
+      await agent.loadFrookyConfig(makeConfig(), "hooks.yaml");
+      expect(cancelled).toEqual([]);
+      await agent.loadFrookyConfig(makeConfig(), "hooks.yaml", true);
+
+      expect(cancelled).toEqual(["first lookup"]);
+      expect(rawManager.resolveHooks).toHaveBeenCalledTimes(2);
+    });
+
     it("logs one summary line per load", async () => {
       const { agent } = setup(["a", "b"], ["b", "c"]);
 
@@ -504,6 +520,70 @@ describe("FrookyAgent", () => {
       later!.add(0, tooLate);
       expect(rawManager.unregisterHooks).toHaveBeenCalledWith(tooLate);
       expect(agent.hookProgress().hooked).toBe(0);
+    });
+
+    it("stops the lookups of a declaration once it is removed, right away if it is removed already", async () => {
+      const rawManager = fakeResolvingHookManager();
+      const cancelled: string[] = [];
+      let later: LaterHooks<Hook[]> | undefined;
+      rawManager.resolveHooks.mockImplementationOnce(async (_inputHooks: unknown[], _source: string, laterHooks: LaterHooks<Hook[]>) => {
+        later = laterHooks;
+        laterHooks.onRemoved(0, () => cancelled.push("A"));
+        laterHooks.onRemoved(1, () => cancelled.push("B"));
+        return [Promise.resolve({ waiting: new Promise<Hook[]>(() => {}) }), [fakeHook()]];
+      });
+      const normalizer = fakePlatformHookNormalizer([hookA1, hookB]);
+      const { agent } = createAgent(normalizer, rawManager as unknown as HookManager<any, any, any>);
+      await agent.loadFrookyConfig(makeConfig(), "hooks.yaml");
+      expect(agent.hookProgress()).toEqual({ hooked: 1, resolving: 0, waiting: 1, notFound: 0 });
+
+      (normalizer.normalizeHooks as unknown as Mock).mockReturnValueOnce([hookB]);
+      await agent.loadFrookyConfig(makeConfig(), "hooks.yaml");
+      expect(cancelled).toEqual(["A"]);
+      expect(agent.hookProgress()).toEqual({ hooked: 1, resolving: 0, waiting: 0, notFound: 0 });
+
+      later!.onRemoved(0, () => cancelled.push("A again"));
+      expect(cancelled).toEqual(["A", "A again"]);
+
+      (normalizer.normalizeHooks as unknown as Mock).mockReturnValueOnce([]);
+      await agent.loadFrookyConfig(makeConfig(), "hooks.yaml");
+      expect(cancelled).toEqual(["A", "A again", "B"]);
+    });
+
+    it("handles targetReady without waiting for the lookups of configs loaded after it", async () => {
+      const rawManager = fakeResolvingHookManager();
+      rawManager.resolveHooks.mockImplementationOnce(async () => [new Promise<Hook[]>(() => {})]);
+      const { agent } = createAgent(fakePlatformHookNormalizer([hookA1]), rawManager as unknown as HookManager<any, any, any>);
+      await agent.whenTargetReadyHandled();
+
+      void agent.loadFrookyConfig(makeConfig(), "hooks.yaml");
+      await new Promise((r) => setTimeout(r, 10));
+      const handled = await Promise.race([
+        agent.whenTargetReadyHandled().then(() => "handled"),
+        new Promise((r) => setTimeout(() => r("pending"), 100)),
+      ]);
+
+      expect(handled).toBe("handled");
+      expect(agent.hookProgress().resolving).toBe(1);
+    });
+
+    it("handles targetReady when preparing the stack traces at targetReady throws", async () => {
+      const throwingStackTrace: PlatformStackTrace = {
+        ...fakeStackTrace,
+        prepare: () => {
+          throw new Error("no Java frames");
+        },
+      };
+      const manager = fakeResolvingHookManager() as unknown as HookManager<any, any, any>;
+      const agent = new FrookyAgent("Android", fakePlatformHookNormalizer(), () => manager, throwingStackTrace, "none", "console");
+      createdAgents.push(agent);
+
+      await agent.whenTargetReadyHandled();
+
+      expect(agent.isTargetReady).toBe(true);
+      expect(warnSpy).toHaveBeenCalledWith(
+        "Failed to prepare the stack traces at targetReady, native hooks' stack traces may lack Java frames: Error: no Java frames",
+      );
     });
 
     it("unhooks a waiting hook that loads after its declaration was removed", async () => {

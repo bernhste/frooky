@@ -149,13 +149,25 @@ export class NativeHookManager extends HookManager<NativeHookDeclaration, Native
         continue;
       }
       let loaded = false;
-      const moduleHooks = this.moduleWatcher.whenLoaded(moduleName, (module) => {
+      const { loaded: moduleHooks, cancel } = this.moduleWatcher.whenLoaded(moduleName, (module) => {
         loaded = true;
         const exports = moduleExports(module, false);
-        const moduleResults = hookIndices.map((i) => this.installWhileLoading(inputHooks[i], module, exports, source));
+        // null for a declaration removed while it waited for the module
+        const moduleResults = hookIndices.map((i) =>
+          laterHooks && !laterHooks.wanted(i) ? null : this.installWhileLoading(inputHooks[i], module, exports, source),
+        );
         this.warnAboutUnhookedLoad(module, moduleResults.filter((result) => result instanceof Promise).length, source);
         return moduleResults;
       });
+      if (laterHooks) {
+        const remaining = new Set(hookIndices);
+        for (const i of hookIndices) {
+          laterHooks.onRemoved(i, () => {
+            remaining.delete(i);
+            if (remaining.size === 0) cancel();
+          });
+        }
+      }
       hookIndices.forEach((hookIndex, j) => {
         const hooks = moduleHooks.then((moduleResults) => moduleResults[j]);
         results[hookIndex] = this.targetReady().then<NativeHook[] | null | Waiting<NativeHook[] | null>>(() => (loaded ? hooks : { waiting: hooks }));
@@ -245,6 +257,8 @@ export class NativeHookManager extends HookManager<NativeHookDeclaration, Native
           patternHook.found = true;
           patternHook.stopped = !laterHooks;
           const install = () => {
+            // removed while it waited for targetReady
+            if (laterHooks && !laterHooks.wanted(patternHook.index)) return;
             this.registerHooks(hooks, source);
             if (patternHook.settled) {
               laterHooks?.add(patternHook.index, hooks);
@@ -264,6 +278,12 @@ export class NativeHookManager extends HookManager<NativeHookDeclaration, Native
         if (patternHooks.every((patternHook) => patternHook.stopped)) stop();
       },
     );
+    for (const patternHook of patternHooks) {
+      laterHooks?.onRemoved(patternHook.index, () => {
+        patternHook.stopped = true;
+        if (patternHooks.every((other) => other.stopped)) stop();
+      });
+    }
     if (patternHooks.every((patternHook) => patternHook.stopped)) stop();
   }
 

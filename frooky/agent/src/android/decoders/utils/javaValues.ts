@@ -3,6 +3,7 @@ import { DecodedValue } from "../../../shared/decoders/decodedValue";
 import { DecoderSettings } from "../../../shared/frookySettings";
 import { logger } from "../../../shared/logger";
 import { formatHashCode, readBytesLimited, toHex } from "../../../shared/utils";
+import { classFactoryOf } from "../../javaClassFactories";
 import { JavaDecoderResolver } from "../javaDecoderResolver";
 
 const classCache = new Map<string, Java.Wrapper>();
@@ -34,7 +35,7 @@ export function useClassOf(instance: Java.Wrapper, className: string): Java.Wrap
       javaClass = Java.use(className);
     } catch {
       const loader = Java.cast(instance, useJavaClass("java.lang.Object")).getClass().getClassLoader();
-      javaClass = Java.ClassFactory.get(loader).use(className);
+      javaClass = classFactoryOf(loader).use(className);
     }
     classCache.set(className, javaClass);
   }

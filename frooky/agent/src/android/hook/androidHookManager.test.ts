@@ -8,7 +8,7 @@ import { logger } from "../../shared/logger";
 import { PlatformStackTrace } from "../../shared/platformStackTrace";
 import { FilterMismatchError, formatHashCode, sleepMilliseconds } from "../../shared/utils";
 import { registerTestClass } from "../decoders/utils/registerTestClass";
-import { isWaiting, Resolution, Waiting } from "../../shared/hook/hookManager";
+import { isWaiting, LaterHooks, Resolution, Waiting } from "../../shared/hook/hookManager";
 import { AndroidHookManager } from "./androidHookManager";
 import { JavaHook } from "./javaHook";
 import { JavaHookEvent } from "./javaHookEvent";
@@ -52,6 +52,36 @@ function identityHashCode(object: Java.Wrapper): number {
 
 function javaHook(javaClass: string, method: string): JavaHookDeclaration {
   return { javaClass, method, hookSettings: DEFAULT_HOOK_SETTINGS, decoderSettings: DEFAULT_BASE_DECODER_SETTINGS };
+}
+
+const greetMethod = { greet: { returnType: "java.lang.String", argumentTypes: [], implementation: () => "hi" } };
+
+// the declaring class of each hook
+function holders(hooks: JavaHook[] | null): string[] {
+  return (hooks ?? []).map((hook) => hook.method.holder.$className);
+}
+
+// LaterHooks that records what it is given, by declaration index, and `remove(i)`, which removes declaration `i`
+function removableLaterHooks(): LaterHooks<JavaHook[]> & { added: [number, JavaHook[]][]; remove: (index?: number) => void } {
+  const removed = new Set<number>();
+  const cancellations = new Map<number, (() => void)[]>();
+  const later = {
+    added: [] as [number, JavaHook[]][],
+    wanted: (index: number) => !removed.has(index),
+    add: (index: number, hooks: JavaHook[]) => {
+      later.added.push([index, hooks]);
+    },
+    onRemoved: (index: number, cancel: () => void) => {
+      if (removed.has(index)) cancel();
+      else cancellations.set(index, [...(cancellations.get(index) ?? []), cancel]);
+    },
+    remove: (index = 0) => {
+      removed.add(index);
+      for (const cancel of cancellations.get(index) ?? []) cancel();
+      cancellations.delete(index);
+    },
+  };
+  return later;
 }
 
 describe("AndroidHookManager", () => {
@@ -169,6 +199,119 @@ describe("AndroidHookManager", () => {
         expect(hooks[0].method.holder.$className).toBe(target.$className);
       } finally {
         registerHooks.mockRestore();
+        await manager.prepareDetach();
+      }
+    });
+
+    it("keeps matching a wildcard javaClass in the class loaders created later, and passes their hooks to LaterHooks", async () => {
+      const manager = new AndroidHookManager(stackTrace, frookyAgent);
+      const later = removableLaterHooks();
+      const javaPackage = `com.frooky.test.later${Date.now()}`;
+      try {
+        const [result] = await manager.resolveHooks([javaHook(`${javaPackage}.*`, "greet")], undefined, later);
+        const { waiting } = await waitingOf(result);
+        // each in a class loader of its own
+        registerTestClass({ name: `${javaPackage}.First`, methods: greetMethod });
+        registerTestClass({ name: `${javaPackage}.Second`, methods: greetMethod });
+
+        const first = await waiting;
+        expect(holders(first)).toEqual([`${javaPackage}.First`]);
+        expect(later.added.map(([index, hooks]) => [index, holders(hooks)])).toEqual([[0, [`${javaPackage}.Second`]]]);
+        expect(manager.describeInstalledHook(later.added[0][1][0])).toBe(`${javaPackage}.Second.greet`);
+
+        later.remove();
+        registerTestClass({ name: `${javaPackage}.Third`, methods: greetMethod });
+        expect(later.added.length).toBe(1);
+      } finally {
+        await manager.prepareDetach();
+      }
+    });
+
+    it("keeps matching a wildcard javaClass with `classLoader` in every class an instance of it loads, each class once", async () => {
+      const manager = new AndroidHookManager(stackTrace, frookyAgent);
+      const registerHooks = spyOn(manager, "registerHooks");
+      const later = removableLaterHooks();
+      const suffix = Date.now();
+      const javaPackage = `com.frooky.test.plugin${suffix}`;
+      const classes = ["First", "Second"].map((name) => registerTestClass({ name: `${javaPackage}.${name}`, methods: greetMethod }));
+      const pluginLoader = registerTestClass({
+        name: `com.frooky.test.WildcardPluginLoader${suffix}`,
+        superClass: Java.use("java.lang.ClassLoader"),
+        methods: {
+          loadClass: [
+            {
+              returnType: "java.lang.Class",
+              argumentTypes: ["java.lang.String"],
+              implementation: (name: string) => classes.find((javaClass) => javaClass.$className === name)?.class ?? null,
+            },
+          ],
+        },
+      });
+      try {
+        const [result] = await manager.resolveHooks(
+          [{ ...javaHook(`${javaPackage}.*`, "greet"), classLoader: pluginLoader.$className }],
+          undefined,
+          later,
+        );
+        const { waiting } = await waitingOf(result);
+        const loader = pluginLoader.$new();
+        loader.loadClass(`${javaPackage}.First`);
+        loader.loadClass(`${javaPackage}.First`);
+        loader.loadClass(`${javaPackage}.Second`);
+
+        expect(holders(await waiting)).toEqual([`${javaPackage}.First`]);
+        expect(later.added.map(([index, hooks]) => [index, holders(hooks)])).toEqual([[0, [`${javaPackage}.Second`]]]);
+        expect(registerHooks).toHaveBeenCalledTimes(2);
+      } finally {
+        registerHooks.mockRestore();
+        await manager.prepareDetach();
+      }
+    });
+
+    it("stops looking for a class once every declaration that waits for it is removed", async () => {
+      const manager = new AndroidHookManager(stackTrace, frookyAgent);
+      const registerHooks = spyOn(manager, "registerHooks");
+      const later = removableLaterHooks();
+      const javaClass = `com.frooky.test.RemovedWhileWaiting${Date.now()}`;
+      try {
+        const [kept, removed] = await manager.resolveHooks([javaHook(javaClass, "greet"), javaHook(javaClass, "greet")], undefined, later);
+        const keptWaiting = (await waitingOf(kept)).waiting;
+        const removedWaiting = (await waitingOf(removed)).waiting;
+        later.remove(1);
+        registerTestClass({ name: javaClass, methods: greetMethod });
+
+        // the other declaration still waited for the class
+        expect(holders(await keptWaiting)).toEqual([javaClass]);
+        expect(await removedWaiting).toBeNull();
+        expect(registerHooks).toHaveBeenCalledTimes(1);
+
+        const otherClass = `${javaClass}Other`;
+        const otherLater = removableLaterHooks();
+        const [result] = await manager.resolveHooks([javaHook(otherClass, "greet")], undefined, otherLater);
+        const { waiting } = await waitingOf(result);
+        otherLater.remove();
+        registerTestClass({ name: otherClass, methods: greetMethod });
+
+        expect(registerHooks).toHaveBeenCalledTimes(1);
+        expect(await isPending(waiting)).toBe(true);
+      } finally {
+        registerHooks.mockRestore();
+        await manager.prepareDetach();
+      }
+    });
+
+    it("settles the Resolution of a lookup stopped before targetReady as waiting", async () => {
+      const agent = { targetReady: new Promise<void>(() => {}) } as unknown as FrookyAgent;
+      const manager = new AndroidHookManager(stackTrace, agent);
+      const later = removableLaterHooks();
+      try {
+        const [result] = await manager.resolveHooks([javaHook("com.frooky.test.*.NeverLoaded", "greet")], undefined, later);
+        expect(await isPending(result as Promise<unknown>)).toBe(true);
+
+        later.remove();
+
+        expect(await isPending((await waitingOf(result)).waiting)).toBe(true);
+      } finally {
         await manager.prepareDetach();
       }
     });
@@ -293,6 +436,36 @@ describe("AndroidHookManager", () => {
       expect(hooks[0].method.implementation).toBeNull();
       expect(reverse(1)).toBe(-2147483648);
       expect(calledLimits).toEqual([1]);
+    });
+
+    it("keeps an overload that fails to unhook registered, so the hooks registered on it later record its calls", async () => {
+      const { manager, resolve, reverse, calledLimits } = setup();
+      const hooks = await resolve(1);
+      manager.registerHooks(hooks);
+      const retired = (manager as unknown as { retiredReplacements: { revert: () => void } }).retiredReplacements;
+      const revert = spyOn(retired, "revert").mockImplementation(() => {
+        throw new Error("cannot revert");
+      });
+      const warnSpy = spyOn(logger, "warn");
+      try {
+        manager.unregisterHooks(hooks);
+        revert.mockRestore();
+        expect(hooks[0].method.implementation).not.toBeNull();
+
+        const again = await resolve(2);
+        expect(manager.registerHooks(again)).toBe(1);
+        expect(reverse(1)).toBe(-2147483648);
+        expect(calledLimits).toEqual([2]);
+        // no warning that the method is already hooked by someone else
+        expect(warnSpy.mock.calls.map((call) => String(call[0]))).toEqual(["Failed to unhook java.lang.Integer.reverse: Error: cannot revert"]);
+
+        manager.unregisterHooks(again);
+        expect(again[0].method.implementation).toBeNull();
+      } finally {
+        revert.mockRestore();
+        warnSpy.mockRestore();
+        await manager.prepareDetach();
+      }
     });
 
     describe("several hooks on the same overload", () => {
@@ -639,6 +812,31 @@ describe("AndroidHookManager", () => {
       expect(equalsEvents.map((event) => [event.javaClass, event.declaringClass])).toEqual([["java.util.Stack", "java.util.Vector"]]);
     });
 
+    it("releases the class it checks the instances with once the hook is unregistered and no call is in it", async () => {
+      const { manager, resolve, events, stack } = setup();
+      const hooks = await resolve("java.util.Stack");
+      const retain = spyOn(Java, "retain");
+      let receiverClass: Java.Wrapper | undefined;
+      try {
+        manager.registerHooks(hooks);
+        // a class loader retained for a ClassFactory that exists already is released right away
+        receiverClass = retain.mock.results
+          .map(({ value }) => value as Java.Wrapper)
+          .find((retained) => retained.$h !== undefined && retained.$className === "java.lang.Class");
+      } finally {
+        retain.mockRestore();
+      }
+      expect(receiverClass).toBeDefined();
+      stack.addElement("in a stack");
+      expect(events().length).toBe(1);
+
+      manager.unregisterHooks(hooks);
+      expect(hooks[0].method.implementation).toBeNull();
+      expect(receiverClass!.$h).toBeDefined();
+      for (let i = 0; i < 60 && receiverClass!.$h !== undefined; i++) await sleepMilliseconds(100);
+      expect(receiverClass!.$h).toBeUndefined();
+    });
+
     it("has no declaringClass in the events of a method the class declares itself", async () => {
       const { manager, resolve, events, vector } = setup();
       const hooks = await resolve("java.util.Vector");
@@ -724,6 +922,35 @@ describe("AndroidHookManager", () => {
         await manager.prepareDetach();
       }
       expect(hooks[0].method.implementation).toBeNull();
+    });
+
+    it("returns what removes the wait, which unhooks the method once nothing else is installed on it", async () => {
+      const agent = { addEventToLog: fn() } as unknown as FrookyAgent;
+      const manager = new AndroidHookManager(stackTrace, agent);
+      const [hooks] = (await resultsOf(await manager.resolveHooks([javaHook("java.lang.Integer", "reverse")]))) as JavaHook[][];
+      const reverse = (value: number): number => Java.use("java.lang.Integer").reverse(value);
+      let waits = 0;
+      try {
+        manager.registerHooks(hooks);
+        const remove = manager.holdBack(hooks[0].method, "reverse", () => waits++);
+        reverse(1);
+        expect(waits).toBe(1);
+
+        remove();
+        reverse(1);
+        expect(waits).toBe(1);
+        expect((agent.addEventToLog as unknown as Mock).mock.calls.length).toBe(2);
+
+        const removeAgain = manager.holdBack(hooks[0].method, "reverse", () => waits++);
+        manager.unregisterHooks(hooks);
+        expect(hooks[0].method.implementation).not.toBeNull();
+        removeAgain();
+        expect(hooks[0].method.implementation).toBeNull();
+        expect(reverse(1)).toBe(-2147483648);
+        expect(waits).toBe(1);
+      } finally {
+        await manager.prepareDetach();
+      }
     });
   });
 

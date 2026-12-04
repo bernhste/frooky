@@ -89,7 +89,7 @@ A `*` in `javaClass` matches one package segment or part of one, e.g. `org.owasp
 A `**` matches across package segments, e.g. `android.**` hooks all matching classes in `android` and its subpackages, and `org.owasp.**.HttpClient` matches any package depth including none (`org.owasp.HttpClient`).
 
 - frooky hooks every matching class of the app and of its class loaders, also classes the app hasn't used yet.
-- If no class matches, frooky hooks the matching classes of the first class loader the app creates that has any.
+- frooky also hooks the matching classes of every class loader the app creates later, while it is created. If no class matched before, the declaration waits until one does.
 - Reading the class names of a large app takes up to about a second. For a class loader created later, frooky reads them while it is created, which delays it by up to about 0.1 seconds.
 
 See [`06_class_wildcards.yaml`](./examples/android/01_basic_hooking/06_class_wildcards.yaml).
@@ -174,7 +174,7 @@ frooky looks a class up in every class loader of the app, not only in the app's 
 
 frooky doesn't see the classes of a class loader that extends `ClassLoader` directly and defines classes itself, e.g. with `DexFile.loadClass()`. A class that exists in several class loaders is hooked in the first one frooky finds, usually the app's.
 
-For both, name the class loader in `classLoader`. frooky then hooks the class only as instances of that class loader load it, before `loadClass()` returns it:
+For both, name the class loader in `classLoader`. frooky then hooks the class only as instances of that class loader load it, before `loadClass()` returns it. With a [class wildcard](#class-wildcards), it hooks every matching class they load, each class once:
 
 ```yaml
 javaClass: org.owasp.mastestapp.PluginGreeter

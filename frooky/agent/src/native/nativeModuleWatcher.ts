@@ -25,11 +25,13 @@ export class NativeModuleWatcher {
   // the functions hooked by the module observer's current callback, see waitUntilCommitted()
   private pendingCommits: PendingCommit[] | null = null;
 
-  // Calls `onLoaded` with the module while the linker loads it, and resolves with its result
-  whenLoaded<T>(moduleName: string, onLoaded: (module: Module) => T): Promise<T> {
+  // Calls `onLoaded` with the module while the linker loads it, and `loaded` resolves with its result. `cancel` stops
+  // waiting: `loaded` then never settles.
+  whenLoaded<T>(moduleName: string, onLoaded: (module: Module) => T): { loaded: Promise<T>; cancel: () => void } {
     logger.debug(`Waiting for native module ${moduleName} to load.`);
-    return new Promise((resolve, reject) => {
-      const waiter = (module: Module) => {
+    let waiter: (module: Module) => void = () => {};
+    const loaded = new Promise<T>((resolve, reject) => {
+      waiter = (module: Module) => {
         logger.debug(`Module '${moduleName}' loaded.`);
         try {
           resolve(onLoaded(module));
@@ -37,9 +39,17 @@ export class NativeModuleWatcher {
           reject(e);
         }
       };
-      this.moduleWaiters.set(moduleName, [...(this.moduleWaiters.get(moduleName) ?? []), waiter]);
-      this.observeModules();
     });
+    this.moduleWaiters.set(moduleName, [...(this.moduleWaiters.get(moduleName) ?? []), waiter]);
+    this.observeModules();
+    const cancel = () => {
+      const waiters = this.moduleWaiters.get(moduleName)?.filter((other) => other !== waiter);
+      if (!waiters) return;
+      logger.debug(`Stopped waiting for native module ${moduleName}.`);
+      if (waiters.length > 0) this.moduleWaiters.set(moduleName, waiters);
+      else this.moduleWaiters.delete(moduleName);
+    };
+    return { loaded, cancel };
   }
 
   // Calls `onLoaded` with each module that `matches` while the linker loads it, until the returned function is called.

@@ -132,8 +132,13 @@ export type Resolution<T> = T | Promise<T | Waiting<T>>;
 
 // Takes the hooks a hook declaration gets after its Resolution settled, e.g. in each module a module wildcard pattern
 // matches that loads later, by the declaration's index in resolveHooks(). `wanted` is false once the declaration is
-// removed: the hook manager then stops looking for more.
-export type LaterHooks<T> = { wanted: (index: number) => boolean; add: (index: number, hooks: T) => void };
+// removed: the hook manager then stops looking for more. `onRemoved` takes what stops the declaration's lookups, e.g.
+// for a class or module that hasn't loaded yet, and calls it once the declaration is removed, right away if it is.
+export type LaterHooks<T> = {
+  wanted: (index: number) => boolean;
+  add: (index: number, hooks: T) => void;
+  onRemoved: (index: number, cancel: () => void) => void;
+};
 
 export function isWaiting<T>(value: T | Waiting<T>): value is Waiting<T> {
   return typeof value === "object" && value !== null && !Array.isArray(value) && "waiting" in value;

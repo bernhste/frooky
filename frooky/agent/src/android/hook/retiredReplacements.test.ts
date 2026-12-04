@@ -85,4 +85,20 @@ describe("RetiredReplacements", () => {
     await sleepMilliseconds(IDLE_MS * 4);
     expect(retired.size).toBe(0);
   });
+
+  it("releases what a replacement used once no call has been in it for idleMs, while the replacement stays installed", async () => {
+    const retired = new RetiredReplacements(IDLE_MS);
+    const calls: ReplacementCalls = { inFlight: 1, finished: 0 };
+    let released = 0;
+
+    retired.releaseWhenIdle(calls, () => released++);
+    await sleepMilliseconds(IDLE_MS * 4);
+    expect(released).toBe(0);
+
+    calls.inFlight--;
+    calls.finished++;
+    await sleepMilliseconds(IDLE_MS * 4);
+    expect(released).toBe(1);
+    expect(retired.size).toBe(0);
+  });
 });

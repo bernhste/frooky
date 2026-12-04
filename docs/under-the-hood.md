@@ -248,7 +248,7 @@ A **native module**, e.g. `libc.so` or `libnative-lib.so`, is looked up by `Nati
 
 A **wildcard pattern**, e.g. `org.owasp.*.HttpClient` or `libssl*.so`, can match several classes or modules:
 
-- **Java:** at `targetReady`, `matchPatterns()` matches it against the loaded classes and the class names in the dex files of every class loader, on a timer rather than the app's main thread, as it reads every class name of the app. Without a match, it matches the dex files of each new class loader while it is created, until one has matching classes. Classes that match after that aren't hooked.
+- **Java:** at `targetReady`, `matchPatterns()` matches it against the loaded classes and the class names in the dex files of every class loader, on a timer rather than the app's main thread, as it reads every class name of the app. The patterns of all declarations that wait for `targetReady` are matched in one pass, which lists the class loaders and class names once. After that, it matches the dex files of each new class loader while it is created, for the rest of the session, and with `classLoader` each class an instance of that class loader loads. The hooks of later matches are added to the same declaration, and a class that several class loaders return is hooked once.
 - **Native:** `resolveModulePatterns()` matches it against the loaded modules (`Process.enumerateModules()`), then `NativeModuleWatcher.whenEachLoaded()` against each module the linker loads, while it loads, for the rest of the session. The hooks of later matches are added to the same declaration. The exports of each module are read once for all patterns.
 
 A pattern without a match by `targetReady` is `waiting` until its first match.
@@ -364,6 +364,8 @@ flowchart TD
 ```
 
 A changed declaration has a new fingerprint, so it is removed and added again: its old hooks are unhooked and its new version is resolved and installed. The summary counts such a pair with the same target (method or symbol) as `updated`.
+
+A removed declaration that still waits for its class or module, or a wildcard declaration that still looks for more, stops looking (`LaterHooks.onRemoved()`): its class lookup, or its waiter in `NativeModuleWatcher`, is dropped once no other declaration waits for the same class or module, so nothing is hooked when it loads later. A retried declaration stops its previous lookup before it is resolved again.
 
 **Sources:**
 

@@ -3,6 +3,7 @@ import { Decodable } from "../../../shared/decoders/decodable";
 import { DecodedValue } from "../../../shared/decoders/decodedValue";
 import { logger } from "../../../shared/logger";
 import { namePatternToRegExp } from "../../../shared/utils";
+import { classFactoryOf } from "../../javaClassFactories";
 
 // constants per `${className}#${pattern}`
 const constantCache = new Map<string, DecodedValue[]>();
@@ -43,7 +44,7 @@ function useClassVisibleTo(className: string, visibleTo?: string): Java.Wrapper 
   for (const loader of Java.enumerateClassLoadersSync()) {
     try {
       loader.loadClass(visibleTo);
-      return Java.ClassFactory.get(Java.retain(loader)).use(className);
+      return classFactoryOf(loader).use(className);
     } catch {
       // this class loader doesn't have `visibleTo`, or doesn't see `className`
     }

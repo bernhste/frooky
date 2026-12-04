@@ -17,7 +17,7 @@ import { InputFrookyConfig } from "./shared/frookyConfig";
 import { setTimeoutOnJsThread } from "./shared/jsThread";
 import { Platform } from "./shared/frookyMetadata";
 import { FrookySettings } from "./shared/frookySettings";
-import { diffConfig, HookToResolve } from "./shared/hook/configDiff";
+import { diffConfig, HookToResolve, LoadedHookEntry } from "./shared/hook/configDiff";
 import { Hook } from "./shared/hook/hook";
 import { describeConfig, describeInputHook, describeLoad, describeLookup, HookProgress, HookStatistic, LoadSummary } from "./shared/hook/hookDescriptions";
 import { HookManager, isWaiting, LaterHooks, Resolution } from "./shared/hook/hookManager";
@@ -44,8 +44,11 @@ export class FrookyAgent {
   public readonly targetReady: Promise<void>;
   public isTargetReady = false;
   private readonly targetReadyMarked: Promise<void>;
-  // per hook manager and loaded config: settles once the lookups at targetReady have run and their hooks are installed
-  private readonly targetReadyLookups: Promise<unknown>[] = [];
+  // per hook manager and config loaded before targetReady: settles once the lookups at targetReady have run and their
+  // hooks are installed
+  private readonly targetReadyLookups: Promise<void>[] = [];
+  // what stops the lookups of a declaration's entry, see LaterHooks.onRemoved
+  private readonly lookupCancellations = new WeakMap<LoadedHookEntry, (() => void)[]>();
   private progressReportScheduled = false;
 
   constructor(
@@ -79,7 +82,11 @@ export class FrookyAgent {
     this.targetReady = targetReady;
     this.targetReadyMarked = targetReady.then(() => {
       this.isTargetReady = true;
-      platformStackTrace.prepare?.();
+      try {
+        platformStackTrace.prepare?.();
+      } catch (e) {
+        logger.warn(`Failed to prepare the stack traces at targetReady, native hooks' stack traces may lack Java frames: ${e}`);
+      }
       markTargetReady();
       logger.info("targetReady: the app's code is loaded and about to run, installing the hooks that waited for it");
     });
@@ -170,14 +177,19 @@ export class FrookyAgent {
       nativeHooks,
       retryNotFound,
     );
-    for (const { entry } of [...platformToResolve, ...nativeToResolve]) entry.state = "resolving";
-    // resolving and waiting hooks of removed declarations are dropped once they resolve
+    for (const { entry } of [...platformToResolve, ...nativeToResolve]) {
+      // e.g. the lookup of a retried wildcard declaration, which keeps looking for more classes
+      this.cancelLookups(entry);
+      entry.state = "resolving";
+    }
+    // the lookups of removed declarations stop; hooks they install meanwhile are dropped once they resolve
     for (const { fingerprint, entry } of removedEntries) {
       if (entry.state === "installed" && entry.hooks) {
         const manager = fingerprint.startsWith("native:") ? this.nativeHookManager : this.platformHookManger;
         manager.unregisterHooks(entry.hooks);
       }
       entry.state = "removed";
+      this.cancelLookups(entry);
     }
     this.registry.set(id, entries);
 
@@ -217,6 +229,8 @@ export class FrookyAgent {
     if (hooksToResolve.length === 0) return 0;
     let markInitialized: () => void = () => {};
     initializing?.push(new Promise<void>((resolve) => (markInitialized = resolve)));
+    let markLookedUp: () => void = () => {};
+    if (!this.isTargetReady) this.targetReadyLookups.push(new Promise<void>((resolve) => (markLookedUp = resolve)));
 
     let countSuccessfulHooks = 0;
     // adds to the hooks already installed, see LaterHooks
@@ -249,6 +263,11 @@ export class FrookyAgent {
     const laterHooks: LaterHooks<Hook[]> = {
       wanted: (i) => hooksToResolve[i].entry.state !== "removed",
       add: (i, hooks) => install(hooksToResolve[i], hooks),
+      onRemoved: (i, cancel) => {
+        const { entry } = hooksToResolve[i];
+        if (entry.state === "removed") cancel();
+        else this.lookupCancellations.set(entry, [...(this.lookupCancellations.get(entry) ?? []), cancel]);
+      },
     };
     try {
       resolutions = await manager.resolveHooks(
@@ -263,6 +282,7 @@ export class FrookyAgent {
       this.scheduleProgressReport();
       logger.error(`Error while resolving ${kind} hooks of ${source}: ${String(e)}`);
       markInitialized();
+      markLookedUp();
       return 0;
     }
 
@@ -293,10 +313,23 @@ export class FrookyAgent {
       );
     });
     markInitialized();
-    const allLookedUp = Promise.all(lookedUp);
-    this.targetReadyLookups.push(allLookedUp);
-    this.reportWaiting((await allLookedUp).filter((hookToResolve) => hookToResolve !== undefined));
+    const allLookedUp = await Promise.all(lookedUp);
+    markLookedUp();
+    this.reportWaiting(allLookedUp.filter((hookToResolve) => hookToResolve !== undefined));
     return countSuccessfulHooks;
+  }
+
+  private cancelLookups(entry: LoadedHookEntry): void {
+    const cancellations = this.lookupCancellations.get(entry);
+    if (!cancellations) return;
+    this.lookupCancellations.delete(entry);
+    for (const cancel of cancellations) {
+      try {
+        cancel();
+      } catch (e) {
+        logger.warn(`Failed to stop a lookup: ${String(e)}`);
+      }
+    }
   }
 
   // Marks the hooks that are still resolving as waiting, and logs once per class or module they wait for

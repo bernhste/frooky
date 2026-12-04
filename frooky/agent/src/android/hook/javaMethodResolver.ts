@@ -4,6 +4,7 @@ import { BaseDecoderSettings } from "../../shared/frookySettings";
 import { JavaHookDeclaration } from "../../shared/hook/hookDeclaration";
 import { logger } from "../../shared/logger";
 import { namePatternToRegExp } from "../../shared/utils";
+import { classFactoryOf } from "../javaClassFactories";
 import { findBlockedMethod, warnBlockedMethod } from "./androidHookNormalizer";
 import { JavaHook } from "./javaHook";
 
@@ -80,9 +81,7 @@ function warnInheritedStatic(className: string, method: string, declaringClass: 
 function findInheritedOverload(javaClass: Java.Wrapper, methodName: string, paramTypes: string[]): Java.Method | undefined {
   for (let superclass = javaClass.class.getSuperclass(); superclass !== null; superclass = superclass.getSuperclass()) {
     try {
-      const loader = superclass.getClassLoader();
-      const factory = loader ? Java.ClassFactory.get(Java.retain(loader)) : Java.classFactory;
-      const dispatcher: Java.MethodDispatcher | undefined = factory.use(superclass.getName())[methodName];
+      const dispatcher: Java.MethodDispatcher | undefined = classFactoryOf(superclass.getClassLoader()).use(superclass.getName())[methodName];
       if (dispatcher) return dispatcher.overload(...paramTypes);
     } catch (_) {
       // this superclass doesn't have the overload

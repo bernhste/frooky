@@ -1,5 +1,6 @@
 import Java from "frida-java-bridge";
 import { setTimeoutOnJsThread } from "../../shared/jsThread";
+import { logger } from "../../shared/logger";
 import { sleepMilliseconds } from "../../shared/utils";
 import { revertJavaHook } from "../javaBridgeWorkarounds";
 
@@ -23,7 +24,16 @@ export function countCalls(calls: ReplacementCalls, implementation: Java.MethodI
 }
 
 // `finished`: the `calls.finished` count at the last check
-type RetiredReplacement = { calls: ReplacementCalls; replacement: unknown; finished: number };
+// `replacement`: kept until then, `release`: called then, e.g. to delete a JNI reference the replacement reads
+type RetiredReplacement = { calls: ReplacementCalls; replacement?: unknown; release?: () => void; finished: number };
+
+function releaseSafely(retired: RetiredReplacement): void {
+  try {
+    retired.release?.();
+  } catch (e) {
+    logger.warn(`Failed to release what an unhooked Java method used: ${e}`);
+  }
+}
 
 // The replacements of reverted methods, each kept until no thread can be inside it. Setting `implementation = null`
 // drops frida-java-bridge's only reference to the replacement's cloned ArtMethod and NativeCallback, but a thread
@@ -39,7 +49,7 @@ export class RetiredReplacements {
 
   constructor(private readonly idleMs = RETIRED_REPLACEMENT_IDLE_MS) {}
 
-  // the replacements not released yet
+  // the replacements and releases still waiting
   get size(): number {
     return this.retired.length;
   }
@@ -51,6 +61,13 @@ export class RetiredReplacements {
     // null reverts the method to its original implementation
     revertJavaHook(method);
     this.retired.push({ calls, replacement, finished: calls.finished });
+    this.scheduleRelease();
+  }
+
+  // Calls `release` once no thread can be inside the replacement whose calls `calls` counts, which may stay
+  // installed, e.g. for what a hook removed from it used
+  releaseWhenIdle(calls: ReplacementCalls, release: () => void): void {
+    this.retired.push({ calls, release, finished: calls.finished });
     this.scheduleRelease();
   }
 
@@ -73,6 +90,7 @@ export class RetiredReplacements {
         const { inFlight, finished } = retired.calls;
         const idle = inFlight === 0 && finished === retired.finished;
         retired.finished = finished;
+        if (idle) releaseSafely(retired);
         return !idle;
       });
       if (this.retired.length > 0) this.scheduleRelease();
