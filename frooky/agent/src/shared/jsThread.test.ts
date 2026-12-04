@@ -1,30 +1,6 @@
 import { isJsThread, JS_THREAD_POLL_MS, runOnJsThread, setTimeoutOnJsThread } from "./jsThread";
 import { sleepMilliseconds } from "./utils";
-
-// runs `fn` on a new thread and waits for it
-function runOnNewThread(fn: () => void): void {
-  const libc = Process.getModuleByName("libc.so");
-  const cm = new CModule(
-    `
-    extern int pthread_create(void *, const void *, void *(*)(void *), void *);
-    extern int pthread_join(unsigned long, void **);
-    void run(void *(*fn)(void *)) {
-      unsigned long thread;
-      if (pthread_create(&thread, 0, fn, 0) == 0) pthread_join(thread, 0);
-    }
-    `,
-    { pthread_create: libc.getExportByName("pthread_create"), pthread_join: libc.getExportByName("pthread_join") },
-  );
-  const onThread = new NativeCallback(
-    () => {
-      fn();
-      return ptr(0);
-    },
-    "pointer",
-    ["pointer"],
-  );
-  new NativeFunction(cm.run, "void", ["pointer"])(onThread);
-}
+import { runOnNewThread } from "./testSupport";
 
 describe("jsThread", () => {
   it("tells the JS thread from other threads", () => {

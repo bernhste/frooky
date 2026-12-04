@@ -1,0 +1,264 @@
+import Swift from "frida-swift-bridge";
+import { FrookyAgent } from "../../../FrookyAgent";
+import { DEFAULT_BASE_DECODER_SETTINGS, DEFAULT_DECODER_SETTINGS, DEFAULT_HOOK_SETTINGS } from "../../../shared/defaultValues";
+import { SwiftHookDeclaration, SwiftTypeKind } from "../../../shared/hook/hookDeclaration";
+import { isWaiting, Resolution } from "../../../shared/hook/hookManager";
+import { normalizeInputParams } from "../../../shared/inputParsing/inputDecodableTypes";
+import { logger } from "../../../shared/logger";
+import { PlatformStackTrace } from "../../../shared/platformStackTrace";
+import { sleepMilliseconds } from "../../../shared/utils";
+import { describeSwiftHook, SwiftHook } from "./swiftHook";
+import { SwiftHookEvent } from "./swiftHookEvent";
+import { SwiftHookManager } from "./swiftHookManager";
+
+// The Swift types of the iOS target app (tests/target-apps/ios/value-passing), in its module MASTestApp
+const TARGET_APP = "MASTestApp";
+const SERVICE = `${TARGET_APP}.MastgSwiftService`;
+const STRUCT = `${TARGET_APP}.MastgTest`;
+const ENUM = `${TARGET_APP}.MastgDirection`;
+
+const stackTrace: PlatformStackTrace = { build: () => ({ javaStackTrace: [], nativeStackTrace: [] }) };
+
+function swiftHook(swiftKind: SwiftTypeKind, swiftType: string, method: string, overrides: Partial<SwiftHookDeclaration> = {}): SwiftHookDeclaration {
+  return { swiftKind, swiftType, method, hookSettings: DEFAULT_HOOK_SETTINGS, decoderSettings: DEFAULT_BASE_DECODER_SETTINGS, ...overrides };
+}
+
+async function resultsOf<T>(resolutions: Resolution<T>[]): Promise<T[]> {
+  return Promise.all(
+    resolutions.map(async (resolution) => {
+      const result = await resolution;
+      if (isWaiting(result)) throw new Error("expected a result, not a hook that waits for its type");
+      return result;
+    }),
+  );
+}
+
+// the hooks of one declaration, and the warnings resolving it logged
+async function resolve(declaration: SwiftHookDeclaration): Promise<{ hooks: SwiftHook[] | null; warnings: string[] }> {
+  const manager = new SwiftHookManager(stackTrace, {} as FrookyAgent);
+  const warnSpy = spyOn(logger, "warn");
+  try {
+    const [hooks] = await resultsOf(await manager.resolveHooks([declaration]));
+    return { hooks, warnings: warnSpy.mock.calls.map(([message]) => String(message)) };
+  } finally {
+    warnSpy.mockRestore();
+  }
+}
+
+const targetsOf = (hooks: SwiftHook[] | null) => (hooks ?? []).map(describeSwiftHook).sort();
+
+// A `Swift.String` of up to 15 ASCII bytes, inline in its two words, as the Swift calling convention passes it in two
+// registers: the bytes, the count in bits 56-59 of the second word, and the flags immortal, ASCII and small
+function smallString(text: string): [UInt64, UInt64] {
+  const bytes = Array.from(new TextEncoder().encode(text));
+  let first = 0n;
+  let second = (0xen << 60n) | (BigInt(bytes.length) << 56n);
+  bytes.forEach((byte, i) => {
+    if (i < 8) first |= BigInt(byte) << BigInt(i * 8);
+    else second |= BigInt(byte) << BigInt((i - 8) * 8);
+  });
+  return [uint64(first.toString()), uint64(second.toString())];
+}
+
+// Resolves and installs the hooks of `declaration`, calls `call` with the hooked method until one fires, and returns the
+// events. The methods are called directly: those of structs and enums, and class methods, ignore the `self` register.
+async function eventsOf(declaration: SwiftHookDeclaration, call: (address: NativePointer) => void): Promise<SwiftHookEvent[]> {
+  const events: SwiftHookEvent[] = [];
+  const agent = { addEventToLog: (event: SwiftHookEvent) => events.push(event) } as unknown as FrookyAgent;
+  const manager = new SwiftHookManager(stackTrace, agent);
+  const [hooks] = await resultsOf(await manager.resolveHooks([declaration]));
+  expect(hooks!.length).toBe(1);
+  expect(manager.registerHooks(hooks!)).toBe(1);
+  try {
+    // Interceptor changes are only committed once no thread runs a JS callback, so call until the hook fires
+    for (let i = 0; i < 100 && events.length === 0; i++) {
+      call(hooks![0].address);
+      if (events.length === 0) await sleepMilliseconds(10);
+    }
+  } finally {
+    manager.unregisterHooks(hooks!);
+  }
+  return events;
+}
+
+describe("SwiftHookManager", () => {
+  it("runs in the target app, whose Swift types the tests hook (FRIDA_TEST_APP=value_passing.frooky.target.app)", () => {
+    expect(Swift.available).toBe(true);
+    expect(Process.findModuleByName(TARGET_APP)).not.toBeNull();
+  });
+
+  describe("resolveHooks()", () => {
+    it("resolves every overload of a class's method by its name, from the class's vtable", async () => {
+      const { hooks } = await resolve(swiftHook("class", "MastgSwiftService", "greet"));
+
+      expect(targetsOf(hooks)).toEqual([`${SERVICE}.greet(_:)`, `${SERVICE}.greet(_:times:)`]);
+      for (const hook of hooks!) {
+        expect([hook.swiftType, hook.swiftKind, hook.methodName, hook.isStatic]).toEqual([SERVICE, "class", "greet", false]);
+        expect(hook.methodSymbol.startsWith(`${SERVICE}.greet(`)).toBeTruthy();
+        expect(String(hook.mangledSymbol).startsWith("$s10MASTestApp17MastgSwiftServiceC5greet")).toBeTruthy();
+        expect(hook.returns?.type).toBe("Swift.String");
+      }
+    });
+
+    it("selects the overload with the declared argument labels, and names the arguments by them", async () => {
+      const { hooks } = await resolve(swiftHook("class", "MastgSwiftService", "greet(_:times:)"));
+
+      expect(targetsOf(hooks)).toEqual([`${SERVICE}.greet(_:times:)`]);
+      expect(hooks![0].params.map((param) => [param.type, param.name])).toEqual([
+        ["Swift.String", undefined],
+        ["Swift.Int", "times"],
+      ]);
+    });
+
+    it("finds a type by its module-qualified name, and a class method as static", async () => {
+      const manager = new SwiftHookManager(stackTrace, {} as FrookyAgent);
+
+      const [version, authenticate] = await resultsOf(
+        await manager.resolveHooks([swiftHook("class", SERVICE, "version"), swiftHook("class", SERVICE, "authenticate(user:password:)")]),
+      );
+
+      expect(version!.map((hook) => [describeSwiftHook(hook), hook.isStatic, hook.params.length, hook.returns?.type])).toEqual([
+        [`${SERVICE}.version()`, true, 0, "Swift.Int"],
+      ]);
+      expect(authenticate![0].params.map((param) => [param.type, param.name])).toEqual([
+        ["Swift.String", "user"],
+        ["Swift.String", "password"],
+      ]);
+      expect(authenticate![0].returns?.type).toBe("Swift.Bool");
+    });
+
+    it("finds the static methods of a struct by their symbols", async () => {
+      const { hooks } = await resolve(swiftHook("struct", "MastgTest", "passInt32"));
+
+      expect(hooks!.map((hook) => [describeSwiftHook(hook), hook.swiftKind, hook.isStatic, hook.returns?.type])).toEqual([
+        [`${STRUCT}.passInt32(_:)`, "struct", true, "Swift.Int32"],
+      ]);
+      expect(hooks![0].params.map((param) => param.type)).toEqual(["Swift.Int32"]);
+      expect(String(hooks![0].mangledSymbol).startsWith("$s10MASTestApp9MastgTestV9passInt32")).toBeTruthy();
+    });
+
+    it("finds the static and instance methods of an enum", async () => {
+      const manager = new SwiftHookManager(stackTrace, {} as FrookyAgent);
+
+      const [named, turnedRight] = await resultsOf(
+        await manager.resolveHooks([swiftHook("enum", "MastgDirection", "named(_:)"), swiftHook("enum", "MastgDirection", "turnedRight()")]),
+      );
+
+      expect(named!.map((hook) => [describeSwiftHook(hook), hook.isStatic, hook.returns?.type])).toEqual([[`${ENUM}.named(_:)`, true, ENUM]]);
+      expect(turnedRight!.map((hook) => [describeSwiftHook(hook), hook.isStatic, hook.params.length])).toEqual([[`${ENUM}.turnedRight()`, false, 0]]);
+    });
+
+    it("finds a final method, which isn't in the vtable, by its mangled symbol only, also with the Mach-O `_`", async () => {
+      const byName = await resolve(swiftHook("class", "MastgSwiftService", "token"));
+      const bySymbol = await resolve(swiftHook("class", "MastgSwiftService", "$s10MASTestApp17MastgSwiftServiceC5tokenSSyF"));
+      const byPrefixedSymbol = await resolve(swiftHook("class", "MastgSwiftService", "_$s10MASTestApp17MastgSwiftServiceC5tokenSSyF"));
+
+      expect(byName.hooks).toBeNull();
+      expect(byName.warnings).toEqual([`No hookable method of Swift class 'MastgSwiftService' matches token`]);
+      expect(bySymbol.hooks!.map((hook) => [describeSwiftHook(hook), hook.mangledSymbol, hook.returns?.type])).toEqual([
+        [`${SERVICE}.token()`, "$s10MASTestApp17MastgSwiftServiceC5tokenSSyF", "Swift.String"],
+      ]);
+      expect(byPrefixedSymbol.hooks![0].address.equals(bySymbol.hooks![0].address)).toBeTruthy();
+    });
+
+    it("resolves a struct's method by the mangled symbol of its hook by name", async () => {
+      const byName = await resolve(swiftHook("struct", "MastgTest", "passString"));
+      const mangledSymbol = byName.hooks![0].mangledSymbol!;
+
+      const bySymbol = await resolve(swiftHook("struct", "MastgTest", mangledSymbol));
+
+      expect(targetsOf(bySymbol.hooks)).toEqual([`${STRUCT}.passString(_:)`]);
+      expect(bySymbol.hooks![0].address.equals(byName.hooks![0].address)).toBeTruthy();
+    });
+
+    it("skips a method whose arguments the Swift bridge can't map, e.g. an array", async () => {
+      const { hooks, warnings } = await resolve(swiftHook("struct", "MastgTest", "passList"));
+
+      expect(hooks).toBeNull();
+      expect(warnings.some((warning) => warning.includes("the Swift bridge can't map the types of its arguments"))).toBeTruthy();
+    });
+
+    it("skips a method with another number of params than it takes", async () => {
+      const params = normalizeInputParams(
+        [
+          ["Swift.Int32", "a"],
+          ["Swift.Int32", "b"],
+        ],
+        DEFAULT_DECODER_SETTINGS,
+      );
+
+      const { hooks, warnings } = await resolve(swiftHook("struct", "MastgTest", "passInt32", { params }));
+
+      expect(hooks).toBeNull();
+      expect(warnings[0]).toContain("2 params declared, but the method takes 1 (without self)");
+    });
+
+    it("waits for a type that isn't loaded", async () => {
+      const manager = new SwiftHookManager(stackTrace, {} as FrookyAgent);
+
+      const [resolution] = await manager.resolveHooks([swiftHook("class", "FrookyTypeThatIsNeverLoaded", "anything")]);
+
+      expect(isWaiting(await resolution)).toBeTruthy();
+    });
+  });
+
+  // each test hooks another method: attaching to a method again after a detach can take a long time to be committed
+  describe("events", () => {
+    it("decodes the argument and return value of a struct's static method, without hashCode", async () => {
+      const events = await eventsOf(swiftHook("struct", "MastgTest", "passInt32"), (address) =>
+        new NativeFunction(address, "int", ["int"])(2147483647),
+      );
+
+      const event = events[0];
+      expect([event.swiftType, event.swiftKind, event.method]).toEqual([STRUCT, "struct", "passInt32"]);
+      expect(event.argsIn!.map((arg) => [arg.type, arg.value])).toEqual([["Swift.Int32", 2147483647]]);
+      expect(event.returnValue!.value).toBe(2147483647);
+      expect(event.hashCode).toBeUndefined();
+    });
+
+    it("decodes a Swift.String argument and return value", async () => {
+      const events = await eventsOf(swiftHook("struct", "MastgTest", "passString"), (address) =>
+        new NativeFunction(address, ["uint64", "uint64"], ["uint64", "uint64"])(...smallString("Welcome OWASP")),
+      );
+
+      expect(events[0].argsIn!.map((arg) => [arg.type, arg.value])).toEqual([["Swift.String", "Welcome OWASP"]]);
+      expect(events[0].returnValue!.value).toBe("Welcome OWASP");
+    });
+
+    it("records a class method without hashCode, with a 64-bit Int as a decimal string", async () => {
+      const events = await eventsOf(swiftHook("class", "MastgSwiftService", "version"), (address) => new NativeFunction(address, "int64", [])());
+
+      expect(events[0].hashCode).toBeUndefined();
+      expect(events[0].returnValue).toEqual({ type: "Swift.Int", value: "2" });
+    });
+
+    it("lists the other hooks on the same method, and records nothing once they are unregistered", async () => {
+      const events: SwiftHookEvent[] = [];
+      const agent = { addEventToLog: (event: SwiftHookEvent) => events.push(event) } as unknown as FrookyAgent;
+      const manager = new SwiftHookManager(stackTrace, agent);
+      const [[first], [second]] = (await resultsOf(
+        await manager.resolveHooks([swiftHook("struct", "MastgTest", "passInt16"), swiftHook("struct", STRUCT, "passInt16(_:)")]),
+      )) as SwiftHook[][];
+      const passInt16 = new NativeFunction(first.address, "int16", ["int16"]);
+
+      expect(manager.registerHooks([first, second])).toBe(2);
+      try {
+        expect(manager.otherHooksOnSameFunction(first)).toEqual([second]);
+        expect(manager.describeInstalledHook(second)).toBe(`${STRUCT}.passInt16(_:)`);
+        for (let i = 0; i < 100 && events.length < 2; i++) {
+          passInt16(7);
+          if (events.length < 2) await sleepMilliseconds(10);
+        }
+        expect(events.length >= 2).toBe(true);
+      } finally {
+        manager.unregisterHooks([first, second]);
+      }
+      events.length = 0;
+      expect(passInt16(7)).toBe(7);
+
+      expect(events.length).toBe(0);
+      expect(manager.otherHooksOnSameFunction(first)).toEqual([]);
+      expect(manager.describeInstalledHook(first)).toBeUndefined();
+    });
+  });
+});

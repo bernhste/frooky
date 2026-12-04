@@ -8,10 +8,6 @@ on:
       - frooky/agent/**
       - "!frooky/agent/src/android/**"
       - "!frooky/agent/scripts/test-android.sh"
-      # test:ios runs only the tests in src/ios
-      - "!frooky/agent/src/*.test.ts"
-      - "!frooky/agent/src/shared/**/*.test.ts"
-      - "!frooky/agent/src/native/**/*.test.ts"
       - tests/target-apps/ios/**
       - .github/workflows/test-agent-ios.yml
       - .github/workflows/build-target-apps-ios.yml
@@ -83,7 +79,7 @@ jobs:
           sudo DevToolsSecurity -enable
           sudo dseditgroup -o edit -a "$(whoami)" -t user _developer
 
-      # in the target app, which loads the Swift runtime; test-ios.sh launches it and attaches to it
+      # in the target app, whose Swift types the Swift hook tests hook; test-ios.sh launches it and attaches to it
       - name: Run tests
         timeout-minutes: 15
         working-directory: frooky/agent

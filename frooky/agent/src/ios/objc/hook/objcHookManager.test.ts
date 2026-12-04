@@ -10,6 +10,7 @@ import { sleepMilliseconds } from "../../../shared/utils";
 import { ObjcHook } from "./objcHook";
 import { ObjcHookEvent } from "./objcHookEvent";
 import { ObjcHookManager } from "./objcHookManager";
+import { unloadedFramework, within } from "../../testModules";
 
 const CLASS_NAME = "FrookyObjcHookManagerTest";
 const stackTrace: PlatformStackTrace = { build: () => ({ javaStackTrace: [], nativeStackTrace: [] }) };
@@ -153,6 +154,20 @@ describe("ObjcHookManager", () => {
       const [resolution] = await manager.resolveHooks([objcHook("-anything", { objcClass: "FrookyClassThatIsNeverLoaded" })]);
 
       expect(isWaiting(await resolution)).toBeTruthy();
+    });
+
+    it("resolves the methods of a class once the framework that has it loads", async () => {
+      const framework = unloadedFramework();
+      const manager = new ObjcHookManager(stackTrace, {} as FrookyAgent);
+
+      const [resolution] = await manager.resolveHooks([objcHook("-*", { objcClass: framework.objcClass })]);
+      const result = await resolution;
+      if (!isWaiting(result)) throw new Error(`expected the hook to wait for ${framework.objcClass}`);
+      framework.load();
+      const hooks = await within(result.waiting, 5000, `Waiting for ${framework.objcClass}`);
+
+      expect(hooks!.length).toBeGreaterThan(0);
+      expect(hooks!.every((hook) => hook.objcClass === framework.objcClass && hook.methodType === "instance")).toBeTruthy();
     });
   });
 

@@ -1,10 +1,11 @@
+import { ERRNO_LOCATION, LIBC } from "../../shared/testSupport";
 import { sleepMilliseconds } from "../../shared/utils";
 import { NativeFilteredListener } from "./nativeFilteredListener";
 
-// qsort() calls compare_ints() from libc.so, a NativeFunction call comes from Frida's agent. Module level: its code
-// must outlive the hooks on it. Returns 1 for different values in either order, as the order in which bionic's qsort()
-// passes them differs between Android versions.
-const libc = Process.getModuleByName("libc.so");
+// qsort() calls compare_ints() from the C library, a NativeFunction call comes from Frida's agent. Module level: its
+// code must outlive the hooks on it. Returns 1 for different values in either order, as the order in which bionic's
+// qsort() passes them differs between Android versions.
+const libc = Process.getModuleByName(LIBC);
 const cm = new CModule(
   `
   #include <glib.h>
@@ -93,10 +94,10 @@ const cm = new CModule(
   }
 `,
   {
-    __errno: Module.getGlobalExportByName("__errno"),
-    pthread_create: libc.getExportByName("pthread_create"),
-    pthread_join: libc.getExportByName("pthread_join"),
-    sched_yield: libc.getExportByName("sched_yield"),
+    __errno: ERRNO_LOCATION,
+    pthread_create: Module.getGlobalExportByName("pthread_create"),
+    pthread_join: Module.getGlobalExportByName("pthread_join"),
+    sched_yield: Module.getGlobalExportByName("sched_yield"),
   },
 );
 const qsort = new NativeFunction(libc.getExportByName("qsort"), "void", ["pointer", "size_t", "size_t", "pointer"]);
@@ -150,7 +151,7 @@ describe("NativeFilteredListener", () => {
       expect(listener.filteredCalls - before).toBe(2);
       expect(entered.length).toBe(1);
       expect(entered[0].length).toBe(2);
-      expect(left).toEqual([["call from libc.so", 1, 7]]);
+      expect(left).toEqual([[`call from ${LIBC}`, 1, 7]]);
     } finally {
       listener.detach();
     }

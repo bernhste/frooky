@@ -1,4 +1,5 @@
 import { DEFAULT_DECODER_SETTINGS } from "../../shared/defaultValues";
+import { onAndroid } from "../../shared/testSupport";
 import { NativeDecoderResolver } from "./nativeDecoderResolver";
 import { errnoName, NativeErrnoDecoder } from "./nativeErrnoDecoder";
 
@@ -44,9 +45,18 @@ describe("NativeErrnoDecoder", () => {
     });
     expect(errnoDecoder("void *").decodeWithErrno(ptr("0xffffffffffffffff"), 12).value).toEqual({
       value: "0xffffffffffffffff",
-      errno: { number: 12, name: "ENOMEM", message: "Out of memory" },
+      // strerror() of bionic and of Darwin
+      errno: { number: 12, name: "ENOMEM", message: onAndroid ? "Out of memory" : "Cannot allocate memory" },
     });
     expect(errnoDecoder("char *").decodeWithErrno(Memory.allocUtf8String("/data"), 2).value).toEqual({ value: "/data", errno: null });
+  });
+
+  it("names an errno by the values of this process's platform", () => {
+    const econnrefused = onAndroid ? 111 : 61;
+    expect(errnoDecoder("int").decodeWithErrno(ptr("0xffffffff"), econnrefused).value).toEqual({
+      value: -1,
+      errno: { number: econnrefused, name: "ECONNREFUSED", message: "Connection refused" },
+    });
   });
 
   it("decodes the value without errno outside of a return value", () => {

@@ -2,6 +2,7 @@ import { SEND_INTERVAL_MS } from "../defaultValues";
 import { isJsThread, JS_THREAD_POLL_MS } from "../jsThread";
 import { BaseEvent } from "./baseEvent";
 import { EventSender, EventSenderOptions, serializeEvents } from "./eventSender";
+import { runOnNewThread } from "../testSupport";
 
 class TestEvent extends BaseEvent {
   constructor(public readonly value: string) {
@@ -11,31 +12,6 @@ class TestEvent extends BaseEvent {
 }
 
 const wait = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
-
-// runs `fn` on a new thread and waits for it
-function runOnNewThread(fn: () => void): void {
-  const libc = Process.getModuleByName("libc.so");
-  const cm = new CModule(
-    `
-    extern int pthread_create(void *, const void *, void *(*)(void *), void *);
-    extern int pthread_join(unsigned long, void **);
-    void run(void *(*fn)(void *)) {
-      unsigned long thread;
-      if (pthread_create(&thread, 0, fn, 0) == 0) pthread_join(thread, 0);
-    }
-    `,
-    { pthread_create: libc.getExportByName("pthread_create"), pthread_join: libc.getExportByName("pthread_join") },
-  );
-  const onThread = new NativeCallback(
-    () => {
-      fn();
-      return ptr(0);
-    },
-    "pointer",
-    ["pointer"],
-  );
-  new NativeFunction(cm.run, "void", ["pointer"])(onThread);
-}
 
 describe("EventSender", () => {
   const senders: EventSender[] = [];

@@ -2,6 +2,7 @@ import { DEFAULT_DECODER_SETTINGS } from "../../shared/defaultValues";
 import { NativeBitmaskPresetName } from "../../shared/frookySettings";
 import { DecoderSettings } from "../../shared/frookySettings";
 import { decodeBitmask } from "../../shared/decoders/constantNames";
+import { itOnAndroid, onAndroid } from "../../shared/testSupport";
 import { presetConstants } from "./nativeConstantPresets";
 import { NativeDecoderResolver } from "./nativeDecoderResolver";
 
@@ -91,20 +92,23 @@ describe("NativeBitmaskDecoder", () => {
     expect(decode("int", { decoder: "bitmask" }, ptr(5))).toBe(5);
   });
 
+  // the values of this process's platform: Android (Linux) or iOS (Darwin)
   describe("presets", () => {
     const arm = Process.arch === "arm64";
+    const value = (linux: number, darwin: number) => ptr(onAndroid ? linux : darwin);
 
     it("decodes openFlags with its access mode", () => {
-      expect(decode("int", { decoder: "openFlags" }, ptr(0x241))).toEqual(["O_WRONLY", "O_CREAT", "O_TRUNC"]);
+      expect(decode("int", { decoder: "openFlags" }, value(0x241, 0x601))).toEqual(["O_WRONLY", "O_CREAT", "O_TRUNC"]);
       expect(decode("int", { decoder: "openFlags" }, ptr(0x0))).toEqual(["O_RDONLY"]);
-      expect(decode("int", { decoder: "openFlags" }, ptr(0x80002))).toEqual(["O_RDWR", "O_CLOEXEC"]);
+      expect(decode("int", { decoder: "openFlags" }, value(0x80002, 0x1000002))).toEqual(["O_RDWR", "O_CLOEXEC"]);
     });
 
-    it("decodes the open flags whose value depends on the architecture", () => {
-      expect(decode("int", { decoder: "openFlags" }, ptr(arm ? 0x4000 : 0x10000))).toEqual(["O_RDONLY", "O_DIRECTORY"]);
+    it("decodes the open flags whose value depends on the platform and architecture", () => {
+      expect(decode("int", { decoder: "openFlags" }, value(arm ? 0x4000 : 0x10000, 0x100000))).toEqual(["O_RDONLY", "O_DIRECTORY"]);
     });
 
-    it("decodes O_SYNC without O_DSYNC, which it includes", () => {
+    // on Darwin, O_SYNC and O_DSYNC are separate bits
+    itOnAndroid("decodes O_SYNC without O_DSYNC, which it includes", () => {
       expect(decode("int", { decoder: "openFlags" }, ptr(0x101001))).toEqual(["O_WRONLY", "O_SYNC"]);
     });
 
@@ -114,15 +118,16 @@ describe("NativeBitmaskDecoder", () => {
     });
 
     it("decodes mmapFlags", () => {
-      expect(decode("int", { decoder: "mmapFlags" }, ptr(0x22))).toEqual(["MAP_PRIVATE", "MAP_ANONYMOUS"]);
+      expect(decode("int", { decoder: "mmapFlags" }, value(0x22, 0x1002))).toEqual(["MAP_PRIVATE", "MAP_ANONYMOUS"]);
     });
 
     it("decodes dlopenFlags", () => {
-      expect(decode("int", { decoder: "dlopenFlags" }, ptr(0x102))).toEqual(["RTLD_NOW", "RTLD_GLOBAL"]);
+      expect(decode("int", { decoder: "dlopenFlags" }, value(0x102, 0xa))).toEqual(["RTLD_NOW", "RTLD_GLOBAL"]);
     });
 
     it("decodes socketType", () => {
-      expect(decode("int", { decoder: "socketType" }, ptr(0x80001))).toEqual(["SOCK_STREAM", "SOCK_CLOEXEC"]);
+      // Darwin has no flags above the socket type
+      expect(decode("int", { decoder: "socketType" }, value(0x80001, 0x1))).toEqual(onAndroid ? ["SOCK_STREAM", "SOCK_CLOEXEC"] : ["SOCK_STREAM"]);
     });
   });
 

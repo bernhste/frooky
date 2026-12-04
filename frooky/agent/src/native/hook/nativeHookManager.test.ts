@@ -12,8 +12,9 @@ import { NativeHook } from "./nativeHook";
 import { addressHashCode, NativeHookEvent } from "./nativeHookEvent";
 import { isWaiting, LaterHooks, Resolution, Waiting } from "../../shared/hook/hookManager";
 import { NativeHookManager } from "./nativeHookManager";
+import { ERRNO_LOCATION, exactName, itOnAndroid, itOnIos, LIBC, moduleDefining, onAndroid } from "../../shared/testSupport";
 
-// resolveHooks() installs nothing, so it can run against always-loaded libc.so exports like malloc
+// resolveHooks() installs nothing, so it can run against always-loaded exports of the C library like atoi
 const stackTrace: PlatformStackTrace = { build: () => ({ javaStackTrace: [], nativeStackTrace: [] }) };
 const frookyAgent = {} as FrookyAgent;
 // kept alive for the whole file: the Interceptor may still touch a function after detach()
@@ -30,7 +31,8 @@ const cm = new CModule(`
   }
 `);
 
-// Bionic's errno is `*__errno()`. Module level like `cm`: its code must outlive the hooks on it.
+// errno is `*__errno()` on Android, `*__error()` on iOS, see ERRNO_LOCATION. Module level like `cm`: its code must
+// outlive the hooks on it.
 const cmErrno = new CModule(
   `
   extern int *__errno (void);
@@ -40,12 +42,12 @@ const cmErrno = new CModule(
     return -1;
   }
 `,
-  { __errno: Module.getGlobalExportByName("__errno") },
+  { __errno: ERRNO_LOCATION },
 );
 
-// qsort() calls compare_ints() from libc.so, a NativeFunction call comes from Frida's agent: a callerFilter on
-// libc.so passes the first and drops the second. Returns -1 with errno ENOENT for different values in either order, as
-// the order in which bionic's qsort() passes them differs between Android versions.
+// qsort() calls compare_ints() from the C library, a NativeFunction call comes from Frida's agent: a callerFilter on
+// the C library passes the first and drops the second. Returns -1 with errno ENOENT for different values in either
+// order, as the order in which bionic's qsort() passes them differs between Android versions.
 const cmCompare = new CModule(
   `
   extern int *__errno (void);
@@ -55,11 +57,11 @@ const cmCompare = new CModule(
     return -1;
   }
 `,
-  { __errno: Module.getGlobalExportByName("__errno") },
+  { __errno: ERRNO_LOCATION },
 );
-const qsort = new NativeFunction(Module.getGlobalExportByName("qsort"), "void", ["pointer", "size_t", "size_t", "pointer"]);
+const qsort = new NativeFunction(Process.getModuleByName(LIBC).getExportByName("qsort"), "void", ["pointer", "size_t", "size_t", "pointer"]);
 
-// sorts [first, second] with compare_ints(), one call from libc.so
+// sorts [first, second] with compare_ints(), one call from the C library
 function sortTwo(first: number, second: number): void {
   const values = Memory.alloc(8);
   values.writeS32(first);
@@ -147,74 +149,101 @@ function nativeOffsetHook(module: string, offset: string): NativeOffsetHookDecla
   return { module, offset, hookSettings: DEFAULT_HOOK_SETTINGS, decoderSettings: DEFAULT_BASE_DECODER_SETTINGS };
 }
 
+// the module of pthread_mutex_lock: libc.so on Android, libsystem_pthread.dylib on iOS
+const PTHREAD = moduleDefining("pthread_mutex_lock").name;
+// the file header at the start of a module and its last byte
+const HEADER = onAndroid ? { name: "ELF header", lastOffset: "0x3f" } : { name: "Mach-O header", lastOffset: "0x1f" };
+
 describe("NativeHookManager", () => {
   describe("resolveHooks()", () => {
     it("resolves an exported symbol to its real address in the module", async () => {
       const manager = new NativeHookManager(stackTrace, frookyAgent);
 
-      const results = await resultsOf(await manager.resolveHooks([nativeHook("libc.so", "malloc")]));
+      const results = await resultsOf(await manager.resolveHooks([nativeHook(LIBC, "atoi")]));
 
       expect(results.length).toBe(1);
       const hooks = results[0] as NativeHook[];
       expect(hooks).not.toBeNull();
       expect(hooks.length).toBe(1);
-      expect(hooks[0].symbolName).toBe("malloc");
-      expect(hooks[0].moduleName).toBe("libc.so");
-      expect(hooks[0].symbolAddress.toString()).toBe(Process.getModuleByName("libc.so").getExportByName("malloc").toString());
+      expect(hooks[0].symbolName).toBe("atoi");
+      expect(hooks[0].moduleName).toBe(LIBC);
+      expect(hooks[0].symbolAddress.toString()).toBe(Process.getModuleByName(LIBC).getExportByName("atoi").toString());
     });
 
-    it("resolves a offset to the module's base address plus the offset", async () => {
+    it("resolves an offset in a code section to the module's base address plus the offset", async () => {
       const manager = new NativeHookManager(stackTrace, frookyAgent);
-      const libc = Process.getModuleByName("libc.so");
-      const mallocOffset = "0x" + libc.getExportByName("malloc").sub(libc.base).toString(16);
+      const libc = Process.getModuleByName(LIBC);
+      const atoiOffset = "0x" + libc.getExportByName("atoi").sub(libc.base).toString(16);
 
-      const results = await resultsOf(await manager.resolveHooks([nativeOffsetHook("libc.so", mallocOffset)]));
+      const results = await resultsOf(await manager.resolveHooks([nativeOffsetHook(LIBC, atoiOffset)]));
 
       const hooks = results[0] as NativeHook[];
       expect(hooks).not.toBeNull();
       expect(hooks[0].symbolName).toBeUndefined();
-      expect(hooks[0].offset).toBe(mallocOffset);
-      expect(hooks[0].symbolAddress.toString()).toBe(libc.getExportByName("malloc").toString());
+      expect(hooks[0].offset).toBe(atoiOffset);
+      expect(hooks[0].symbolAddress.toString()).toBe(libc.getExportByName("atoi").toString());
     });
 
     it("returns null when the offset is outside the module", async () => {
       const manager = new NativeHookManager(stackTrace, frookyAgent);
-      const libc = Process.getModuleByName("libc.so");
+      const libc = Process.getModuleByName(LIBC);
 
-      const results = await resultsOf(await manager.resolveHooks([nativeOffsetHook("libc.so", "0x" + libc.size.toString(16))]));
+      const results = await resultsOf(await manager.resolveHooks([nativeOffsetHook(LIBC, "0x" + libc.size.toString(16))]));
 
       expect(results).toEqual([null]);
     });
 
-    it("returns null when the offset points to non-executable memory", async () => {
+    itOnAndroid("returns null when the offset points to non-executable memory", async () => {
       const manager = new NativeHookManager(stackTrace, frookyAgent);
 
       // offset 0 is the ELF header, mapped read-only in libraries linked with separate code segments (lld, Android 10+)
-      const results = await resultsOf(await manager.resolveHooks([nativeOffsetHook("libc.so", "0x0")]));
+      const results = await resultsOf(await manager.resolveHooks([nativeOffsetHook(LIBC, "0x0")]));
 
       expect(results).toEqual([null]);
     });
 
-    it("returns null when the offset points into the ELF header, also where it is executable", async () => {
+    it("returns null when the offset points into the module's file header, also where it is executable", async () => {
       const manager = new NativeHookManager(stackTrace, frookyAgent);
       const warnSpy = spyOn(logger, "warn");
 
-      const results = await resultsOf(await manager.resolveHooks([nativeOffsetHook("libc.so", "0x0"), nativeOffsetHook("libc.so", "0x3f")]));
+      const results = await resultsOf(await manager.resolveHooks([nativeOffsetHook(LIBC, "0x0"), nativeOffsetHook(LIBC, HEADER.lastOffset)]));
       const messages = warnSpy.mock.calls.map(([message]) => message as string);
       warnSpy.mockRestore();
 
       expect(results).toEqual([null, null]);
-      expect(messages).toEqual([
-        "Skipping hook for 'libc.so+0x0'. The offset points into the ELF header at the start of the module, not to a function.",
-        "Skipping hook for 'libc.so+0x3f'. The offset points into the ELF header at the start of the module, not to a function.",
-      ]);
+      expect(messages).toEqual(
+        ["0x0", HEADER.lastOffset].map(
+          (offset) =>
+            `Skipping hook for '${LIBC}+${offset}'. The offset points into the ${HEADER.name} at the start of the module, not to a function.`,
+        ),
+      );
     });
 
-    it("returns null for a symbol the module exports as a variable", async () => {
+    // the __TEXT segment is executable, also where it holds no code
+    itOnIos("returns null when the offset points into a data section of the executable __TEXT segment", async () => {
+      const manager = new NativeHookManager(stackTrace, frookyAgent);
+      const libc = Process.getModuleByName(LIBC);
+      const cstring = libc.enumerateSections().find((section) => section.name === "__cstring");
+      expect(cstring).toBeDefined();
+      const offset = "0x" + cstring!.address.sub(libc.base).toString(16);
+      expect(Process.findRangeByAddress(cstring!.address)?.protection).toBe("r-x");
+      const warnSpy = spyOn(logger, "warn");
+
+      const results = await resultsOf(await manager.resolveHooks([nativeOffsetHook(LIBC, offset)]));
+      const messages = warnSpy.mock.calls.map(([message]) => message as string);
+      warnSpy.mockRestore();
+
+      expect(results).toEqual([null]);
+      expect(messages[0]).toContain(
+        `Skipping hook for '${LIBC}+${offset}'. The offset points into the section '__cstring', which holds data, not code`,
+      );
+    });
+
+    itOnAndroid("returns null for a symbol the module exports as a variable", async () => {
       const manager = new NativeHookManager(stackTrace, frookyAgent);
       const warnSpy = spyOn(logger, "warn");
 
-      const results = await resultsOf(await manager.resolveHooks([nativeHook("libc.so", "environ"), nativeHook("libc.so", "getenv")]));
+      const results = await resultsOf(await manager.resolveHooks([nativeHook(LIBC, "environ"), nativeHook(LIBC, "getenv")]));
       const messages = warnSpy.mock.calls.map(([message]) => message as string);
       warnSpy.mockRestore();
 
@@ -236,22 +265,22 @@ describe("NativeHookManager", () => {
     it("returns null when the symbol does not exist in an otherwise resolved module", async () => {
       const manager = new NativeHookManager(stackTrace, frookyAgent);
 
-      const results = await resultsOf(await manager.resolveHooks([nativeHook("libc.so", "thisSymbolDoesNotExist")]));
+      const results = await resultsOf(await manager.resolveHooks([nativeHook(LIBC, "thisSymbolDoesNotExist")]));
 
       expect(results).toEqual([null]);
     });
 
     it("resolves a '*' pattern to one hook per matching exported function", async () => {
       const manager = new NativeHookManager(stackTrace, frookyAgent);
-      const libc = Process.getModuleByName("libc.so");
+      const pthread = Process.getModuleByName(PTHREAD);
       const functions = new Map(
-        libc
+        pthread
           .enumerateExports()
           .filter((e) => e.type === "function")
           .map((e) => [e.name, e.address.toString()]),
       );
 
-      const results = await resultsOf(await manager.resolveHooks([nativeHook("libc.so", "pthread_mutex_*lock")]));
+      const results = await resultsOf(await manager.resolveHooks([nativeHook(PTHREAD, "pthread_mutex_*lock")]));
 
       const hooks = results[0] as NativeHook[];
       const names = hooks.map((hook) => hook.symbolName!);
@@ -262,11 +291,12 @@ describe("NativeHookManager", () => {
       expect(new Set(hooks.map((hook) => hook.symbolAddress.toString())).size).toBe(hooks.length);
     });
 
-    it("skips blocked functions that a '*' pattern matches", async () => {
+    // measured on Android, see BLOCKED_FUNCTIONS
+    itOnAndroid("skips blocked functions that a '*' pattern matches", async () => {
       const manager = new NativeHookManager(stackTrace, frookyAgent);
       const warnSpy = spyOn(logger, "warn");
 
-      const results = await resultsOf(await manager.resolveHooks([nativeHook("libc.so", "pthread_*specific")]));
+      const results = await resultsOf(await manager.resolveHooks([nativeHook(LIBC, "pthread_*specific")]));
       const warnings = warnSpy.mock.calls.map((call) => String(call[0])).join("\n");
       warnSpy.mockRestore();
 
@@ -277,7 +307,7 @@ describe("NativeHookManager", () => {
     it("returns null when no exported function matches a '*' pattern", async () => {
       const manager = new NativeHookManager(stackTrace, frookyAgent);
 
-      const results = await resultsOf(await manager.resolveHooks([nativeHook("libc.so", "thisSymbolDoesNotExist*")]));
+      const results = await resultsOf(await manager.resolveHooks([nativeHook(LIBC, "thisSymbolDoesNotExist*")]));
 
       expect(results).toEqual([null]);
     });
@@ -286,22 +316,24 @@ describe("NativeHookManager", () => {
       // Process.getModuleByName can't be spied on, so this checks that both hooks get the same Module instance
       const manager = new NativeHookManager(stackTrace, frookyAgent);
 
-      const results = await resultsOf(await manager.resolveHooks([nativeHook("libc.so", "malloc"), nativeHook("libc.so", "free")]));
+      const results = await resultsOf(await manager.resolveHooks([nativeHook(LIBC, "atoi"), nativeHook(LIBC, "atol")]));
 
-      const [mallocHooks, freeHooks] = results as NativeHook[][];
-      expect(mallocHooks[0].module).toBe(freeHooks[0].module);
+      const [atoiHooks, atolHooks] = results as NativeHook[][];
+      expect(atoiHooks[0].module).toBe(atolHooks[0].module);
     });
 
     it("processes hooks for different modules independently", async () => {
       const manager = new NativeHookManager(stackTrace, frookyAgent);
 
-      const results = await resultsOf(await manager.resolveHooks([nativeHook("libc.so", "malloc"), nativeHook("liblog.so", "__android_log_print")]));
+      const other = onAndroid ? nativeHook("liblog.so", "__android_log_print") : nativeHook(PTHREAD, "pthread_mutex_lock");
+
+      const results = await resultsOf(await manager.resolveHooks([nativeHook(LIBC, "atoi"), other]));
 
       expect(results.length).toBe(2);
       expect(results.every((hooks) => hooks !== null && hooks.length === 1)).toBeTruthy();
     });
 
-    it("installs the hooks of a module that loads later while it loads", async () => {
+    itOnAndroid("installs the hooks of a module that loads later while it loads", async () => {
       // a system library the test app doesn't load by itself (checked on Android 15)
       const moduleName = "libcrypto_utils.so";
       const symbol = "android_pubkey_decode";
@@ -321,7 +353,7 @@ describe("NativeHookManager", () => {
       manager.unregisterHooks(hooks!);
     });
 
-    it("warns when a module loads before targetReady and its hooks wait for it, but not with early: true", async () => {
+    itOnAndroid("warns when a module loads before targetReady and its hooks wait for it, but not with early: true", async () => {
       // system libraries the test app doesn't load by itself (checked on Android 12 to 17)
       const waitingModule = "libcap.so";
       const earlyModule = "libext2_uuid.so";
@@ -356,7 +388,7 @@ describe("NativeHookManager", () => {
       }
     });
 
-    it("skips a symbol that the module only links from another library, and names that library", async () => {
+    itOnAndroid("skips a symbol that the module only links from another library, and names that library", async () => {
       const manager = new NativeHookManager(stackTrace, frookyAgent);
       const libcMalloc = Process.getModuleByName("libc.so").getExportByName("malloc");
       const imports = Process.getModuleByName("libcutils.so").enumerateImports();
@@ -374,7 +406,7 @@ describe("NativeHookManager", () => {
       }
     });
 
-    it("stops waiting for a module once its declaration is removed, and hooks nothing when it loads", async () => {
+    itOnAndroid("stops waiting for a module once its declaration is removed, and hooks nothing when it loads", async () => {
       // a system library the test app doesn't load by itself (checked on Android 12)
       const moduleName = "libtinyalsa.so";
       expect(Process.findModuleByName(moduleName)).toBeNull();
@@ -394,12 +426,9 @@ describe("NativeHookManager", () => {
     it("resolves the hooks of a loaded module while another module of the batch is still waited for", async () => {
       const manager = new NativeHookManager(stackTrace, frookyAgent);
 
-      const [missingModuleResult, resolvedResult] = await manager.resolveHooks([
-        nativeHook("libDoesNotExist.so", "foo"),
-        nativeHook("libc.so", "malloc"),
-      ]);
+      const [missingModuleResult, resolvedResult] = await manager.resolveHooks([nativeHook("libDoesNotExist.so", "foo"), nativeHook(LIBC, "atoi")]);
 
-      expect((await eventually(resolvedResult))![0].symbolName).toBe("malloc");
+      expect((await eventually(resolvedResult))![0].symbolName).toBe("atoi");
       expect(await isPending((await waitingOf(missingModuleResult)).waiting)).toBe(true);
     });
   });
@@ -408,6 +437,8 @@ describe("NativeHookManager", () => {
   // no other module matching it (checked on Android 12 and 15). `*e*I*` matches one function of libkeyutils.so,
   // keyctl_get_keyring_ID, and several of libkeystore2_crypto.so, e.g. CreateKeyId.
   describe("resolveHooks() with a module wildcard pattern", () => {
+    // the C library and the libraries next to it: libc.so, libcutils.so, ... on Android, libsystem_*.dylib on iOS
+    const LIBRARIES = onAndroid ? "lib*.so" : "libsystem_*";
     const targetsOf = (hooks: NativeHook[]) => hooks.map((hook) => `${hook.moduleName}!${hook.symbolName}`);
 
     const laterHooks = removableLaterHooks;
@@ -416,16 +447,16 @@ describe("NativeHookManager", () => {
       const manager = new NativeHookManager(stackTrace, frookyAgent);
       const warnSpy = spyOn(logger, "warn");
       try {
-        const [hooks] = await resultsOf(await manager.resolveHooks([nativeHook("lib*.so", "malloc")]));
+        const [hooks] = await resultsOf(await manager.resolveHooks([nativeHook(LIBRARIES, "atoi")]));
 
-        expect(targetsOf(hooks!)).toContain("libc.so!malloc");
-        // e.g. not libc's malloc again for libcutils.so, which links libc.so
+        expect(targetsOf(hooks!)).toContain(`${LIBC}!atoi`);
+        // e.g. not libc's atoi again for libcutils.so, which links libc.so
         for (const hook of hooks!) {
           const module = Process.getModuleByName(hook.moduleName);
           expect(hook.symbolAddress.compare(module.base) >= 0 && hook.symbolAddress.compare(module.base.add(module.size)) < 0).toBe(true);
         }
-        expect(hooks!.find((hook) => hook.moduleName === "libc.so")!.symbolAddress.toString()).toBe(
-          Process.getModuleByName("libc.so").getExportByName("malloc").toString(),
+        expect(hooks!.find((hook) => hook.moduleName === LIBC)!.symbolAddress.toString()).toBe(
+          Process.getModuleByName(LIBC).getExportByName("atoi").toString(),
         );
         expect(warnSpy).not.toHaveBeenCalled();
       } finally {
@@ -433,7 +464,7 @@ describe("NativeHookManager", () => {
       }
     });
 
-    it("skips a blocked function in the module the pattern matches", async () => {
+    itOnAndroid("skips a blocked function in the module the pattern matches", async () => {
       const manager = new NativeHookManager(stackTrace, frookyAgent);
       const warnSpy = spyOn(logger, "warn");
       try {
@@ -446,7 +477,7 @@ describe("NativeHookManager", () => {
       }
     });
 
-    it("waits for the first matching module that loads with the function, and passes the hooks of the next ones to LaterHooks", async () => {
+    itOnAndroid("waits for the first matching module that loads with the function, and passes the hooks of the next ones to LaterHooks", async () => {
       expect(Process.findModuleByName("libkeyutils.so")).toBeNull();
       expect(Process.findModuleByName("libkeystore2_crypto.so")).toBeNull();
       const manager = new NativeHookManager(stackTrace, frookyAgent);
@@ -470,7 +501,7 @@ describe("NativeHookManager", () => {
       }
     });
 
-    it("stops looking once its declaration is removed, before a matching module loads", async () => {
+    itOnAndroid("stops looking once its declaration is removed, before a matching module loads", async () => {
       // a system library the test app doesn't load by itself (checked on Android 12)
       expect(Process.findModuleByName("libmdnssd.so")).toBeNull();
       const manager = new NativeHookManager(stackTrace, frookyAgent);
@@ -489,7 +520,7 @@ describe("NativeHookManager", () => {
       expect(await isPending(waiting)).toBe(true);
     });
 
-    it("stops looking once LaterHooks no longer wants the hooks", async () => {
+    itOnAndroid("stops looking once LaterHooks no longer wants the hooks", async () => {
       expect(Process.findModuleByName("libnetlink.so")).toBeNull();
       const manager = new NativeHookManager(stackTrace, frookyAgent);
       const later = laterHooks(false);
@@ -511,7 +542,7 @@ describe("NativeHookManager", () => {
   describe("registerHooks() / unregisterHooks()", () => {
     it("warns when a hook's function is already hooked under another name", async () => {
       const manager = new NativeHookManager(stackTrace, frookyAgent);
-      const [hooks] = await resultsOf(await manager.resolveHooks([nativeHook("libc.so", "atoi")]));
+      const [hooks] = await resultsOf(await manager.resolveHooks([nativeHook(LIBC, "atoi")]));
       const sameName: NativeHook = { ...hooks![0] };
       const alias: NativeHook = { ...hooks![0], symbolName: "atoi_alias" };
       const warnSpy = spyOn(logger, "warn");
@@ -522,7 +553,7 @@ describe("NativeHookManager", () => {
         manager.registerHooks([alias]);
         const messages = warnSpy.mock.calls.map((call) => String(call[0]));
         expect(messages).toEqual([
-          `libc.so!atoi_alias is the same function as libc.so!atoi (${alias.symbolAddress}): each call is recorded once per hook.`,
+          `${LIBC}!atoi_alias is the same function as ${LIBC}!atoi (${alias.symbolAddress}): each call is recorded once per hook.`,
         ]);
       } finally {
         warnSpy.mockRestore();
@@ -533,14 +564,14 @@ describe("NativeHookManager", () => {
     it("lists the other hooks installed on the same function", async () => {
       const manager = new NativeHookManager(stackTrace, frookyAgent);
       const [[first], [second], [other]] = (await resultsOf(
-        await manager.resolveHooks([nativeHook("libc.so", "atoi"), nativeHook("libc.so", "atoi"), nativeHook("libc.so", "atol")]),
+        await manager.resolveHooks([nativeHook(LIBC, "atoi"), nativeHook(LIBC, "atoi"), nativeHook(LIBC, "atol")]),
       )) as NativeHook[][];
       try {
         manager.registerHooks([first, second, other]);
 
         expect(manager.otherHooksOnSameFunction(first)).toEqual([second]);
         expect(manager.otherHooksOnSameFunction(other)).toEqual([]);
-        expect(manager.describeInstalledHook(second)).toBe("libc.so!atoi");
+        expect(manager.describeInstalledHook(second)).toBe(`${LIBC}!atoi`);
       } finally {
         manager.unregisterHooks([first, second, other]);
       }
@@ -551,7 +582,7 @@ describe("NativeHookManager", () => {
     it("detaches the Interceptor listener", async () => {
       const agent = { addEventToLog: fn() } as unknown as FrookyAgent;
       const manager = new NativeHookManager(stackTrace, agent);
-      const [hooks] = await resultsOf(await manager.resolveHooks([nativeHook("libc.so", "atoi")]));
+      const [hooks] = await resultsOf(await manager.resolveHooks([nativeHook(LIBC, "atoi")]));
       const atoi = new NativeFunction(hooks![0].symbolAddress, "int", ["pointer"]);
       const input = Memory.allocUtf8String("42");
 
@@ -584,7 +615,7 @@ describe("NativeHookManager", () => {
       const manager = new NativeHookManager(countingStackTrace, agent);
       const params = normalizeInputParams([["int", "n"]], DEFAULT_DECODER_SETTINGS);
       const hookSettings = { ...DEFAULT_HOOK_SETTINGS, nativeStackTrace: true, callerFilter: ["^never\\.so$"] };
-      const [hooks] = await resultsOf(await manager.resolveHooks([nativeHook("libc.so", "atoi", { params, hookSettings })]));
+      const [hooks] = await resultsOf(await manager.resolveHooks([nativeHook(LIBC, "atoi", { params, hookSettings })]));
       const hook: NativeHook = { ...hooks![0], symbolName: "add_one", symbolAddress: cm.add_one };
       // a hook without filter on the same function tells when the listener is committed
       const probe: NativeHook = { ...hooks![0], hookSettings: DEFAULT_HOOK_SETTINGS, symbolName: "add_one_probe", symbolAddress: cm.add_one };
@@ -617,8 +648,8 @@ describe("NativeHookManager", () => {
         DEFAULT_DECODER_SETTINGS,
       );
       const returns = normalizeInputReturn(["int", { decoder: "errno" }], DEFAULT_DECODER_SETTINGS);
-      const hookSettings = { ...DEFAULT_HOOK_SETTINGS, callerFilter: ["^libc\\.so$"] };
-      const [hooks] = await resultsOf(await manager.resolveHooks([nativeHook("libc.so", "atoi", { params, returns, hookSettings })]));
+      const hookSettings = { ...DEFAULT_HOOK_SETTINGS, callerFilter: [exactName(LIBC)] };
+      const [hooks] = await resultsOf(await manager.resolveHooks([nativeHook(LIBC, "atoi", { params, returns, hookSettings })]));
       const hook: NativeHook = { ...hooks![0], symbolName: "compare_ints", symbolAddress: cmCompare.compare_ints };
       const debugSpy = spyOn(logger, "debug");
 
@@ -635,7 +666,7 @@ describe("NativeHookManager", () => {
         compareInts(Memory.alloc(8), Memory.alloc(8));
         sortTwo(1, 2);
 
-        expect(debugSpy.mock.calls.map((call) => String(call[0]))).toContain("Caller filter on libc.so!compare_ints: checked in native code");
+        expect(debugSpy.mock.calls.map((call) => String(call[0]))).toContain(`Caller filter on ${LIBC}!compare_ints: checked in native code`);
         expect(filteredCallCount(hook) - filteredBefore).toBe(2);
         expect(events.length).toBe(1);
         expect(events[0].argsIn!.length).toBe(2);
@@ -650,8 +681,8 @@ describe("NativeHookManager", () => {
       const events: NativeHookEvent[] = [];
       const agent = { addEventToLog: (event: NativeHookEvent) => events.push(event) } as unknown as FrookyAgent;
       const manager = new NativeHookManager(stackTrace, agent);
-      const hookSettings = { ...DEFAULT_HOOK_SETTINGS, callerFilter: ["^libc\\.so$"] };
-      const [hooks] = await resultsOf(await manager.resolveHooks([nativeHook("libc.so", "atoi", { hookSettings })]));
+      const hookSettings = { ...DEFAULT_HOOK_SETTINGS, callerFilter: [exactName(LIBC)] };
+      const [hooks] = await resultsOf(await manager.resolveHooks([nativeHook(LIBC, "atoi", { hookSettings })]));
       const hook: NativeHook = { ...hooks![0], symbolName: "compare_ints", symbolAddress: cmCompare.compare_ints };
       const tracing: NativeHook = {
         ...hook,
@@ -664,7 +695,7 @@ describe("NativeHookManager", () => {
       manager.registerHooks([hook]);
       try {
         manager.registerHooks([tracing]);
-        expect(debugMessages()).toContain("Caller filter on libc.so!compare_ints_traced: checked in JS, as a hook records native stack traces");
+        expect(debugMessages()).toContain(`Caller filter on ${LIBC}!compare_ints_traced: checked in JS, as a hook records native stack traces`);
         await untilHooked(
           () => sortTwo(1, 2),
           () => events.some((event) => event.symbol === "compare_ints_traced"),
@@ -672,7 +703,7 @@ describe("NativeHookManager", () => {
         expect(events.some((event) => event.symbol === "compare_ints")).toBeTruthy();
 
         manager.unregisterHooks([tracing]);
-        expect(debugMessages()[debugMessages().length - 1]).toBe("Caller filter on libc.so!compare_ints: checked in native code");
+        expect(debugMessages()[debugMessages().length - 1]).toBe(`Caller filter on ${LIBC}!compare_ints: checked in native code`);
         events.length = 0;
         await untilHooked(
           () => sortTwo(1, 2),
@@ -695,9 +726,7 @@ describe("NativeHookManager", () => {
       const params = normalizeInputParams([["int", "n"]], DEFAULT_DECODER_SETTINGS);
       const returns = normalizeInputReturn("int", DEFAULT_DECODER_SETTINGS);
       const [hooks] = await resultsOf(
-        await manager.resolveHooks([
-          nativeHook("libc.so", "atoi", { params, returns, hookSettings: { ...DEFAULT_HOOK_SETTINGS, javaStackTrace: true } }),
-        ]),
+        await manager.resolveHooks([nativeHook(LIBC, "atoi", { params, returns, hookSettings: { ...DEFAULT_HOOK_SETTINGS, javaStackTrace: true } })]),
       );
       const hook: NativeHook = { ...hooks![0], symbolName: "countdown", symbolAddress: cm.countdown };
 
@@ -734,7 +763,7 @@ describe("NativeHookManager", () => {
         ],
         DEFAULT_DECODER_SETTINGS,
       );
-      const [hooks] = await resultsOf(await manager.resolveHooks([nativeHook("libc.so", "atoi", { params })]));
+      const [hooks] = await resultsOf(await manager.resolveHooks([nativeHook(LIBC, "atoi", { params })]));
       const hook: NativeHook = { ...hooks![0], symbolName: "write_val", symbolAddress: cm.write_val };
 
       manager.registerHooks([hook]);
@@ -764,7 +793,7 @@ describe("NativeHookManager", () => {
       const manager = new NativeHookManager(stackTrace, agent);
       const params = normalizeInputParams([["int", "fail"]], DEFAULT_DECODER_SETTINGS);
       const returns = normalizeInputReturn(["int", { decoder: "errno" }], DEFAULT_DECODER_SETTINGS);
-      const [hooks] = await resultsOf(await manager.resolveHooks([nativeHook("libc.so", "atoi", { params, returns })]));
+      const [hooks] = await resultsOf(await manager.resolveHooks([nativeHook(LIBC, "atoi", { params, returns })]));
       const hook: NativeHook = { ...hooks![0], symbolName: "unlink_missing", symbolAddress: cmErrno.unlink_missing };
 
       manager.registerHooks([hook]);
@@ -800,7 +829,7 @@ describe("NativeHookManager", () => {
         DEFAULT_DECODER_SETTINGS,
       );
       const returns = normalizeInputReturn("int", DEFAULT_DECODER_SETTINGS);
-      const [hooks] = await resultsOf(await manager.resolveHooks([nativeHook("libc.so", "atoi", { params, returns })]));
+      const [hooks] = await resultsOf(await manager.resolveHooks([nativeHook(LIBC, "atoi", { params, returns })]));
       const hook: NativeHook = { ...hooks![0], symbolName: "fill_hello", symbolAddress: cm.fill_hello };
 
       manager.registerHooks([hook]);
@@ -838,7 +867,7 @@ describe("NativeHookManager", () => {
       const manager = new NativeHookManager(reentrantStackTrace, agent);
       const params = normalizeInputParams([["int", "n"]], DEFAULT_DECODER_SETTINGS);
       const [hooks] = await resultsOf(
-        await manager.resolveHooks([nativeHook("libc.so", "atoi", { params, hookSettings: { ...DEFAULT_HOOK_SETTINGS, javaStackTrace: true } })]),
+        await manager.resolveHooks([nativeHook(LIBC, "atoi", { params, hookSettings: { ...DEFAULT_HOOK_SETTINGS, javaStackTrace: true } })]),
       );
       const hook: NativeHook = { ...hooks![0], symbolName: "add_one", symbolAddress: cm.add_one };
 
@@ -875,7 +904,7 @@ describe("NativeHookManager", () => {
             paramNames.map((param) => {
               const [name, settings] = typeof param === "string" ? [param, {}] : param;
               const params = normalizeInputParams([["int", name, settings]], DEFAULT_DECODER_SETTINGS);
-              return nativeHook("libc.so", "atoi", { params, returns });
+              return nativeHook(LIBC, "atoi", { params, returns });
             }),
           ),
         );
@@ -1028,7 +1057,7 @@ describe("NativeHookManager", () => {
         const events: NativeHookEvent[] = [];
         const agent = { addEventToLog: (event: NativeHookEvent) => events.push(event) } as unknown as FrookyAgent;
         const manager = new NativeHookManager(stackTrace, agent);
-        const resolved = await resultsOf(await manager.resolveHooks([nativeHook("libc.so", "atoi"), nativeHook("libc.so", "atoi")]));
+        const resolved = await resultsOf(await manager.resolveHooks([nativeHook(LIBC, "atoi"), nativeHook(LIBC, "atoi")]));
         const [first, second]: NativeHook[] = resolved.map((hooks) => ({
           ...hooks![0],
           symbolName: "add_one",

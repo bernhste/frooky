@@ -32,8 +32,9 @@ function cachedPerModule<T>(cache: Map<string, T>, module: Module, read: () => T
 
 const moduleSections = (module: Module): ModuleSectionDetails[] => cachedPerModule(sectionCache, module, () => module.enumerateSections());
 
-// e.g. `.text`, `.text.hot`, `.plt` or `.init`, not `.init_array`
-const CODE_SECTION = /^\.(text|plt|init|fini)(\.|$)/;
+// ELF: e.g. `.text`, `.text.hot`, `.plt` or `.init`, not `.init_array`. Mach-O, which Frida names without the segment:
+// `__text`, the stubs that call other libraries and Objective-C methods, not e.g. `__cstring` or `__const` of `__TEXT`.
+const CODE_SECTION = /^(\.(text|plt|init|fini)(\.|$)|__(text|stubs|auth_stubs|stub_helper|objc_stubs)$)/;
 
 function sectionAt(module: Module, address: NativePointer): ModuleSectionDetails | undefined {
   return moduleSections(module).find((s) => address.compare(s.address) >= 0 && address.compare(s.address.add(s.size)) < 0);
@@ -162,8 +163,9 @@ function isInModule(address: NativePointer, module: Module): boolean {
   return address.compare(module.base) >= 0 && address.compare(module.base.add(module.size)) < 0;
 }
 
-// Elf64_Ehdr and Elf32_Ehdr
-const ELF_HEADER_SIZE = Process.pointerSize === 8 ? 0x40 : 0x34;
+// The file header at the start of a module, in its executable segment: Elf64_Ehdr or Elf32_Ehdr, or mach_header_64
+const MODULE_HEADER =
+  Process.platform === "darwin" ? { name: "Mach-O header", size: 0x20 } : { name: "ELF header", size: Process.pointerSize === 8 ? 0x40 : 0x34 };
 
 // `module.base + offset`. Throws unless the address is inside the module and in a code section: patching
 // data, e.g. with an offset from another build of the library, crashes the app.
@@ -173,11 +175,18 @@ function resolveModuleOffset(offset: string, module: Module): NativePointer {
   if (moduleOffset.compare(ptr(module.size)) >= 0) {
     throw Error(`Skipping hook for '${target}'. The offset is outside the module, which is only 0x${module.size.toString(16)} bytes large.`);
   }
-  if (moduleOffset.compare(ptr(ELF_HEADER_SIZE)) < 0) {
-    throw Error(`Skipping hook for '${target}'. The offset points into the ELF header at the start of the module, not to a function.`);
+  if (moduleOffset.compare(ptr(MODULE_HEADER.size)) < 0) {
+    throw Error(`Skipping hook for '${target}'. The offset points into the ${MODULE_HEADER.name} at the start of the module, not to a function.`);
   }
   const address = module.base.add(offset);
   if (isInCodeSection(address, module)) return address;
+  // a Mach-O module always has sections; its executable `__TEXT` segment also holds the load commands and constants
+  if (Process.platform === "darwin") {
+    const section = sectionAt(module, address);
+    throw Error(
+      `Skipping hook for '${target}'. The offset points into ${section ? `the section '${section.name}', which holds data` : "the load commands of the module"}, not code; check that the offset is the function's address in this exact build of the module minus its base (e.g. from 'nm --defined-only').`,
+    );
+  }
   const range = Process.findRangeByAddress(address);
   if (!range || !range.protection.includes("x")) {
     throw Error(

@@ -104,7 +104,7 @@ npm run test:android -- -a                 # every attached device, one after an
 - With `-a`, it prints a summary per device and fails if any device failed.
 - Other arguments go to frida-test, e.g. `npm run test:android -- -a -o out.json` writes `out-<serial>.json` per device. `npm run test:android -- -s emulator-5554 -t 300` lowers the timeout from 600 to 300 seconds.
 
-The script is `frooky/agent/scripts/test-android.sh`. It runs every test file under `src/android`, `src/shared` and `src/native` and the tests of `src/FrookyAgent.ts`, none of `src/ios`. To run only some files while iterating, call frida-test directly with paths:
+The script is `frooky/agent/scripts/test-android.sh`. It runs every test file under `src/android`, `src/shared` and `src/native` and the tests of `src/FrookyAgent.ts`, none of `src/ios`; `npm run test:ios` runs the same ones but those of `src/ios` instead of `src/android`. To run only some files while iterating, call frida-test directly with paths:
 
 ```bash
 npx frida-test -D emulator-5554 -f com.google.android.dialer ./src/shared/utils.test.ts ./src/android/decoders
@@ -171,11 +171,11 @@ make install TARGET_APP=value-passing
 Then, from `frooky/agent` and the repository root:
 
 ```bash
-FRIDA_TEST_APP=value_passing.frooky.target.app npm run test:ios   # the agent tests of src/ios
+npm run test:ios                                                  # the agent tests, in the target app
 uv run pytest tests/host/integration/ios                          # the integration tests
 ```
 
-- `npm run test:ios` (`scripts/test-ios.sh`) launches `$FRIDA_TEST_APP` in the booted simulator and runs the tests in it. Without a booted simulator, it spawns the app on the USB device (`-U`), which needs a jailbroken device with frida-server. Device or target options of frida-test (`-D`, `-U`, `-f`, `-p`, ...) replace that choice. `FRIDA_TEST_APP` defaults to the Settings app, `com.apple.Preferences`.
+- `npm run test:ios` (`scripts/test-ios.sh`) runs the tests of `src/ios`, and those of `src/shared`, `src/native` and `src/FrookyAgent.ts` that `npm run test:android` runs too: the native and shared code is the same on both platforms. Tests of what only one platform has, e.g. bionic, the Android linker or ELF sections, are registered on that platform only (`itOnAndroid()`, `itOnIos()` in `src/shared/testSupport.ts`). The script launches `$FRIDA_TEST_APP` in the booted simulator and runs the tests in it. Without a booted simulator, it spawns the app on the USB device (`-U`), which needs a jailbroken device with frida-server. Device or target options of frida-test (`-D`, `-U`, `-f`, `-p`, ...) replace that choice. `FRIDA_TEST_APP` defaults to the target app, `value_passing.frooky.target.app`, whose Swift types the Swift hook tests hook; in another app they fail.
 - The integration tests use the simulator through the local device. `IOS_FRIDA_DEVICE=<id>` runs them on another Frida device instead, e.g. a USB device; on Linux they run only with it and are skipped otherwise.
 - The first Appium session builds WebDriverAgent, which can outlast the XCUITest driver's start timeout. `WDA_DERIVED_DATA_PATH=<dir>` starts a WebDriverAgent built into that DerivedData folder beforehand instead, as CI does with `.github/scripts/ios/build-webdriveragent.sh <simulator UDID> <dir>`.
 - The `# Expected` events of `docs/examples/ios/` are derived from the target app's source and say `(iOS beta, not yet fully tested)`. Correct them against a real run and drop that note.

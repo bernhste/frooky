@@ -1,6 +1,7 @@
 import { DEFAULT_BASE_DECODER_SETTINGS, DEFAULT_HOOK_SETTINGS } from "../../shared/defaultValues";
 import { NativeHookDeclaration } from "../../shared/hook/hookDeclaration";
 import { logger } from "../../shared/logger";
+import { itOnAndroid, LIBC } from "../../shared/testSupport";
 import { moduleExports, resolveNativeHook } from "./nativeAddressResolver";
 
 const symbolHook = (module: string, symbol: string): NativeHookDeclaration => ({
@@ -11,17 +12,17 @@ const symbolHook = (module: string, symbol: string): NativeHookDeclaration => ({
 });
 
 const variableMessage = (symbol: string) =>
-  `Skipping hook for '${symbol}'. Module 'libc.so' exports it as a variable, not as a function: a hook would overwrite its value.`;
+  `Skipping hook for '${symbol}'. Module '${LIBC}' exports it as a variable, not as a function: a hook would overwrite its value.`;
 
-// the warnings of resolveNativeHook() for `symbols` of libc.so, and the symbols that resolved
+// the warnings of resolveNativeHook() for `symbols` of the C library, and the symbols that resolved
 function resolveInLibc(symbols: string[]): { warnings: string[]; resolved: string[] } {
-  const libc = Process.getModuleByName("libc.so");
+  const libc = Process.getModuleByName(LIBC);
   const exports = moduleExports(libc, true);
   const warnSpy = spyOn(logger, "warn");
   const resolved: string[] = [];
   try {
     for (const symbol of symbols) {
-      if (resolveNativeHook(symbolHook("libc.so", symbol), libc, exports) !== null) resolved.push(symbol);
+      if (resolveNativeHook(symbolHook(LIBC, symbol), libc, exports) !== null) resolved.push(symbol);
     }
     return { warnings: warnSpy.mock.calls.map(([message]) => String(message)), resolved };
   } finally {
@@ -32,20 +33,20 @@ function resolveInLibc(symbols: string[]): { warnings: string[]; resolved: strin
 describe("nativeAddressResolver", () => {
   describe("resolveNativeHook() of an exact symbol", () => {
     it("resolves an exported function without reading the export table", () => {
-      const libc = Process.getModuleByName("libc.so");
+      const libc = Process.getModuleByName(LIBC);
       const enumerateExports = spyOn(libc, "enumerateExports");
       try {
-        const hooks = resolveNativeHook(symbolHook("libc.so", "open"), libc, moduleExports(libc, true));
+        const hooks = resolveNativeHook(symbolHook(LIBC, "atoi"), libc, moduleExports(libc, true));
 
-        expect(hooks?.[0].symbolAddress.toString()).toBe(libc.getExportByName("open").toString());
+        expect(hooks?.[0].symbolAddress.toString()).toBe(libc.getExportByName("atoi").toString());
         expect(enumerateExports).not.toHaveBeenCalled();
       } finally {
         enumerateExports.mockRestore();
       }
     });
 
-    it("rejects every variable libc.so exports, in .data, .data.rel.ro and .bss", () => {
-      const libc = Process.getModuleByName("libc.so");
+    itOnAndroid("rejects every variable libc.so exports, in .data, .data.rel.ro and .bss", () => {
+      const libc = Process.getModuleByName(LIBC);
       const sections = libc.enumerateSections();
       const sectionOf = (address: NativePointer) =>
         sections.find((s) => address.compare(s.address) >= 0 && address.compare(s.address.add(s.size)) < 0)?.name;
@@ -62,8 +63,8 @@ describe("nativeAddressResolver", () => {
       expect(warnings).toEqual(variables.map((e) => variableMessage(e.name)));
     });
 
-    it("resolves every function libc.so exports, none of them as a variable", () => {
-      const functions = Process.getModuleByName("libc.so")
+    it("resolves every function the C library exports, none of them as a variable", () => {
+      const functions = Process.getModuleByName(LIBC)
         .enumerateExports()
         .filter((e) => e.type === "function")
         .map((e) => e.name);
@@ -74,7 +75,7 @@ describe("nativeAddressResolver", () => {
       expect(resolved.length).toBe(functions.length);
     });
 
-    it("reads the imports of a library once for every lookup of a symbol it links", () => {
+    itOnAndroid("reads the imports of a library once for every lookup of a symbol it links", () => {
       const libcutils = () => Process.getModuleByName("libcutils.so");
       const modules = [libcutils(), libcutils()];
       const spies = modules.map((module) => spyOn(module, "enumerateImports"));

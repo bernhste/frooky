@@ -12,7 +12,7 @@
     "build:dev:ios": "node build.js ios",
     "build:watch:ios": "node build.js ios -t frida -w",
     "test:android": "bash scripts/test-android.sh ./src/android ./src/shared ./src/native ./src/FrookyAgent.test.ts",
-    "test:ios": "bash scripts/test-ios.sh ./src/ios",
+    "test:ios": "bash scripts/test-ios.sh ./src/ios ./src/shared ./src/native ./src/FrookyAgent.test.ts",
     "typecheck": "tsc --noEmit",
     "format": "cd ../.. && prettier --write \"**/*.{ts,js,mjs,cjs,json,md}\"",
     "format:check": "cd ../.. && prettier --check \"**/*.{ts,js,mjs,cjs,json,md}\"",

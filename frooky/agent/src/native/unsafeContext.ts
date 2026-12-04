@@ -26,6 +26,18 @@ export function detectUnsafeContext(ctx?: CpuContext): UnsafeContext | undefined
   return undefined;
 }
 
+const isDarwin = Process.platform === "darwin";
+
+// A function of the C library: libc.so's on Android; on iOS libSystem's, which spreads them over libsystem_*.dylib
+function findLibcFunction(name: string): NativePointer | null {
+  if (isDarwin) return Module.findGlobalExportByName(name);
+  return Process.findModuleByName("libc.so")?.findExportByName(name) ?? null;
+}
+
+// stack_t: `ss_sp`, then Linux has `int ss_flags` and `size_t ss_size`, Darwin `size_t ss_size` and `int ss_flags`
+const SS_SIZE_OFFSET = isDarwin ? Process.pointerSize : Process.pointerSize * 2;
+const SS_FLAGS_OFFSET = isDarwin ? Process.pointerSize * 2 : Process.pointerSize;
+
 let sigaltstackFn: NativeFunction<number, [NativePointer, NativePointer]> | null = null;
 let sigaltstackResolved = false;
 // Pooled 32-byte `stack_t` output buffers; each call pops its own before releasing the JS lock in sigaltstack().
@@ -37,7 +49,7 @@ export function isOnSignalStack(ctx?: CpuContext): boolean {
   if (!sigaltstackResolved) {
     sigaltstackResolved = true;
     try {
-      const exportPtr = Process.findModuleByName("libc.so")?.findExportByName("sigaltstack");
+      const exportPtr = findLibcFunction("sigaltstack");
       if (exportPtr) {
         sigaltstackFn = new NativeFunction(exportPtr, "int", ["pointer", "pointer"]);
       }
@@ -49,13 +61,12 @@ export function isOnSignalStack(ctx?: CpuContext): boolean {
   const ossBuffer = ossBufferPool.pop() ?? Memory.alloc(32);
   try {
     if (sigaltstackFn(ptr(0), ossBuffer) === 0) {
-      // stack_t: ss_sp, then ss_flags at offset Process.pointerSize, then ss_size
-      const flags = ossBuffer.add(Process.pointerSize).readInt();
+      const flags = ossBuffer.add(SS_FLAGS_OFFSET).readInt();
       // SS_ONSTACK = 1
       if ((flags & 1) !== 0) return true;
       if (ctx?.sp) {
         const ssSp = ossBuffer.readPointer();
-        const ssSize = ossBuffer.add(Process.pointerSize * 2).readPointer();
+        const ssSize = ossBuffer.add(SS_SIZE_OFFSET).readPointer();
         if (!ssSp.isNull() && !ssSize.isNull() && ctx.sp.compare(ssSp) >= 0 && ctx.sp.compare(ssSp.add(ssSize)) < 0) {
           return true;
         }
@@ -113,15 +124,8 @@ type StackBounds = { low: NativePointer; high: NativePointer };
 // stack bounds by thread id, see stackBounds()
 const MAX_CACHED_THREADS = 4096;
 const stackBoundsCache = new Map<number, StackBounds | null>();
-let pthreadFns:
-  | {
-      self: NativeFunction<NativePointer, []>;
-      getattr: NativeFunction<number, [NativePointer, NativePointer]>;
-      getstack: NativeFunction<number, [NativePointer, NativePointer, NativePointer]>;
-      destroy: NativeFunction<number, [NativePointer]>;
-    }
-  | null
-  | undefined;
+// reads the current thread's stack from the C library, see threadStackReader()
+let readThreadStack: (() => StackBounds | null) | null | undefined;
 
 function hasLowStack(tid: number, sp: NativePointer): boolean {
   let bounds = stackBoundsCache.get(tid);
@@ -137,41 +141,59 @@ function hasLowStack(tid: number, sp: NativePointer): boolean {
   return sp.sub(bounds.low).compare(ptr(LOW_STACK_BYTES)) < 0;
 }
 
-// The current thread's usable stack, from pthread_getattr_np() without the guard pages, or null if it's unknown
-export function stackBounds(): StackBounds | null {
-  if (pthreadFns === undefined) {
-    pthreadFns = null;
-    const libc = Process.findModuleByName("libc.so");
-    const self = libc?.findExportByName("pthread_self");
-    const getattr = libc?.findExportByName("pthread_getattr_np");
-    const getstack = libc?.findExportByName("pthread_attr_getstack");
-    const destroy = libc?.findExportByName("pthread_attr_destroy");
-    if (self && getattr && getstack && destroy) {
-      pthreadFns = {
-        self: new NativeFunction(self, "pointer", []),
-        getattr: new NativeFunction(getattr, "int", ["pointer", "pointer"]),
-        getstack: new NativeFunction(getstack, "int", ["pointer", "pointer", "pointer"]),
-        destroy: new NativeFunction(destroy, "int", ["pointer"]),
-      };
-    }
+// The current thread's stack as the C library reports it, or null if it can't. Android: pthread_getattr_np(), which
+// counts the guard pages below the stack as stack. iOS: pthread_get_stackaddr_np(), the top of the stack, and
+// pthread_get_stacksize_np().
+function threadStackReader(): (() => StackBounds | null) | null {
+  const self = findLibcFunction("pthread_self");
+  if (!self) return null;
+  const pthreadSelf = new NativeFunction(self, "pointer", []);
+  if (isDarwin) {
+    const stackAddr = findLibcFunction("pthread_get_stackaddr_np");
+    const stackSize = findLibcFunction("pthread_get_stacksize_np");
+    if (!stackAddr || !stackSize) return null;
+    const getStackAddr = new NativeFunction(stackAddr, "pointer", ["pointer"]);
+    // size_t, read as a pointer
+    const getStackSize = new NativeFunction(stackSize, "pointer", ["pointer"]);
+    return () => {
+      const thread = pthreadSelf();
+      const high = getStackAddr(thread);
+      return { low: high.sub(getStackSize(thread)), high };
+    };
   }
-  if (!pthreadFns) return null;
-  try {
+  const getattr = findLibcFunction("pthread_getattr_np");
+  const getstack = findLibcFunction("pthread_attr_getstack");
+  const destroy = findLibcFunction("pthread_attr_destroy");
+  if (!getattr || !getstack || !destroy) return null;
+  const getAttr = new NativeFunction(getattr, "int", ["pointer", "pointer"]);
+  const getStack = new NativeFunction(getstack, "int", ["pointer", "pointer", "pointer"]);
+  const destroyAttr = new NativeFunction(destroy, "int", ["pointer"]);
+  return () => {
     // pthread_attr_t is 56 bytes on 64-bit bionic
     const attr = Memory.alloc(128);
-    if (pthreadFns.getattr(pthreadFns.self(), attr) !== 0) return null;
-    let low: NativePointer;
-    let high: NativePointer;
+    if (getAttr(pthreadSelf(), attr) !== 0) return null;
     try {
       const addr = Memory.alloc(Process.pointerSize);
       const size = Memory.alloc(Process.pointerSize);
-      if (pthreadFns.getstack(attr, addr, size) !== 0) return null;
-      low = addr.readPointer();
-      high = low.add(size.readPointer());
+      if (getStack(attr, addr, size) !== 0) return null;
+      const low = addr.readPointer();
+      return { low, high: low.add(size.readPointer()) };
     } finally {
-      pthreadFns.destroy(attr);
+      destroyAttr(attr);
     }
-    // pthread_getattr_np() counts the guard pages below a thread's stack as stack, e.g. 20KB on Android 15 x86_64
+  };
+}
+
+// The current thread's usable stack without the guard pages, or null if it's unknown
+export function stackBounds(): StackBounds | null {
+  if (readThreadStack === undefined) readThreadStack = threadStackReader();
+  if (!readThreadStack) return null;
+  try {
+    const stack = readThreadStack();
+    if (!stack) return null;
+    let { low } = stack;
+    const { high } = stack;
+    // e.g. 20KB of guard pages on Android 15 x86_64
     for (
       let range = Process.findRangeByAddress(low);
       range !== null && range.protection === "---" && low.compare(high) < 0;

@@ -1,3 +1,4 @@
+import { itOnAndroid, onIos, runOnNewThread } from "../shared/testSupport";
 import { detectUnsafeContext, enterLinker, isOnSignalStack, leaveLinker, markTargetReady, stackBounds, watchLinker } from "./unsafeContext";
 
 // NDK libraries the dialer doesn't load, one of them is loaded by the dlopen() test
@@ -15,29 +16,11 @@ describe("detectUnsafeContext()", () => {
 
   it("finds the stack of an app thread without the guard pages below it", () => {
     // Frida hides its own threads' stacks from Process.findRangeByAddress(), so this runs on a new pthread
-    const libc = Process.getModuleByName("libc.so");
-    const cm = new CModule(
-      `
-      extern int pthread_create(void *, const void *, void *(*)(void *), void *);
-      extern int pthread_join(unsigned long, void **);
-      void run(void *(*fn)(void *)) {
-        unsigned long thread;
-        if (pthread_create(&thread, 0, fn, 0) == 0) pthread_join(thread, 0);
-      }
-      `,
-      { pthread_create: libc.getExportByName("pthread_create"), pthread_join: libc.getExportByName("pthread_join") },
-    );
     let protection: string | undefined;
-    const onThread = new NativeCallback(
-      () => {
-        const bounds = stackBounds();
-        if (bounds) protection = Process.findRangeByAddress(bounds.low)?.protection;
-        return ptr(0);
-      },
-      "pointer",
-      ["pointer"],
-    );
-    new NativeFunction(cm.run, "void", ["pointer"])(onThread);
+    runOnNewThread(() => {
+      const bounds = stackBounds();
+      if (bounds) protection = Process.findRangeByAddress(bounds.low)?.protection;
+    });
     expect(protection).toBe("rw-");
   });
 
@@ -46,7 +29,7 @@ describe("detectUnsafeContext()", () => {
     expect(detectUnsafeContext({ sp: bounds.low.add(1024) } as CpuContext)).toBe("low-stack");
   });
 
-  it("returns undefined inside dlopen() on the loading thread, which holds the linker's lock", () => {
+  itOnAndroid("returns undefined inside dlopen() on the loading thread, which holds the linker's lock", () => {
     watchLinker();
     // onAdded runs inside the linker, on the thread that loads the module. A library that fails to load
     // still adds its dependencies first, e.g. libsensor.so for libsensorndk.so.
@@ -87,14 +70,13 @@ describe("detectUnsafeContext()", () => {
   });
 
   it("keeps sigaltstack checks isolated across concurrent threads", () => {
-    const libc = Process.getModuleByName("libc.so");
+    // stack_t of the platform
     const cm = new CModule(
       `
       #include <glib.h>
       typedef struct {
         void *ss_sp;
-        int ss_flags;
-        unsigned long ss_size;
+        ${onIos ? "unsigned long ss_size; int ss_flags;" : "int ss_flags; unsigned long ss_size;"}
       } stack_t_abi;
       typedef struct {
         void (*fn)(void *);
@@ -144,10 +126,10 @@ describe("detectUnsafeContext()", () => {
       }
       `,
       {
-        pthread_create: libc.getExportByName("pthread_create"),
-        pthread_join: libc.getExportByName("pthread_join"),
-        sigaltstack: libc.getExportByName("sigaltstack"),
-        sched_yield: libc.getExportByName("sched_yield"),
+        pthread_create: Module.getGlobalExportByName("pthread_create"),
+        pthread_join: Module.getGlobalExportByName("pthread_join"),
+        sigaltstack: Module.getGlobalExportByName("sigaltstack"),
+        sched_yield: Module.getGlobalExportByName("sched_yield"),
       },
     );
 

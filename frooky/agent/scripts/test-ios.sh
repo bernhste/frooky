@@ -5,11 +5,12 @@
 # - a booted iOS Simulator (macOS with Xcode): $FRIDA_TEST_APP is launched with `xcrun simctl launch` and
 #   frida-test attaches to it on the local device, as Frida can't spawn simulator apps
 # - else the USB device, spawning $FRIDA_TEST_APP
-# $FRIDA_TEST_APP defaults to the Settings app, which loads the Swift runtime. All other arguments go to frida-test.
+# $FRIDA_TEST_APP defaults to the iOS target app (tests/target-apps/ios/value-passing), whose Swift types the Swift hook
+# tests hook. All other arguments go to frida-test.
 # Written for bash 3.2 (macOS), so no mapfile and no `set -u` with empty arrays.
 set -o pipefail
 
-APP="${FRIDA_TEST_APP:-com.apple.Preferences}"
+APP="${FRIDA_TEST_APP:-value_passing.frooky.target.app}"
 
 has_device=0
 has_target=0
@@ -28,7 +29,7 @@ if [ "$has_device" -eq 1 ] || [ "$has_target" -eq 1 ]; then
 fi
 
 if command -v xcrun >/dev/null 2>&1 && xcrun simctl list devices booted 2>/dev/null | grep -q "(Booted)"; then
-  # e.g. `com.apple.Preferences: 12345`
+  # e.g. `value_passing.frooky.target.app: 12345`
   pid="$(xcrun simctl launch --terminate-running-process booted "$APP" | awk -F': ' '{print $2}')"
   if [ -z "$pid" ]; then
     echo "Could not launch $APP in the booted simulator" >&2
