@@ -19,7 +19,15 @@ import { Platform } from "./shared/frookyMetadata";
 import { FrookySettings } from "./shared/frookySettings";
 import { diffConfig, HookToResolve, LoadedHookEntry } from "./shared/hook/configDiff";
 import { Hook } from "./shared/hook/hook";
-import { describeConfig, describeInputHook, describeLoad, describeLookup, HookProgress, HookStatistic, LoadSummary } from "./shared/hook/hookDescriptions";
+import {
+  describeConfig,
+  describeInputHook,
+  describeLoad,
+  describeLookup,
+  HookProgress,
+  HookStatistic,
+  LoadSummary,
+} from "./shared/hook/hookDescriptions";
 import { HookManager, isWaiting, LaterHooks, Resolution } from "./shared/hook/hookManager";
 import { HookNormalizer } from "./shared/hook/hookNormalizer";
 import { HookRegistry } from "./shared/hook/hookRegistry";

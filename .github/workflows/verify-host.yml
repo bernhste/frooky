@@ -3,6 +3,8 @@ name: Verify frooky host
 on:
   workflow_call:
   push:
+  # pull requests from forks, which push events of this repository don't cover; see `if:` of the jobs
+  pull_request:
   # the host unit tests on all OS and Python versions; a push tests only Linux and Python 3.14
   workflow_dispatch:
 
@@ -15,7 +17,9 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # a branch of this repository is tested by its push; a pull request runs the jobs only when it comes from a fork
   build-agent:
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
     uses: ./.github/workflows/build-agent.yml
 
   build-host:
@@ -26,9 +30,10 @@ jobs:
     needs: build-agent
     uses: ./.github/workflows/test-host-unit.yml
 
-  # a job of its own: outdated schemas fail this workflow, but don't keep the agent from being built and tested
-  check-schemas:
-    name: Check generated schemas
+  # a job of its own: a failed check fails this workflow, but doesn't keep the agent from being built and tested
+  static-checks:
+    name: Static checks
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout repository
@@ -45,9 +50,27 @@ jobs:
         working-directory: frooky/agent
         run: npm ci
 
+      # the whole agent project: both entry points, the *.test.ts files and scripts/, which the agent build doesn't
+      # compile
+      - name: Type check agent
+        working-directory: frooky/agent
+        run: npm run typecheck
+
+      # the remaining checks run after a failed one, so a single run reports all of them
+      - name: Check formatting (Prettier)
+        if: ${{ !cancelled() }}
+        working-directory: frooky/agent
+        run: npm run format:check
+
+      - name: Lint Markdown (markdownlint)
+        if: ${{ !cancelled() }}
+        working-directory: frooky/agent
+        run: npm run lint:md
+
       # the schemas are generated from the hook-file types, so a difference means they weren't regenerated after a
       # change to the types
       - name: Check generated schemas
+        if: ${{ !cancelled() }}
         working-directory: frooky/agent
         run: |
           npm run build:jsonSchema
@@ -59,6 +82,12 @@ jobs:
             exit 1
           fi
 
+      # the standalone agent of `npm run build:watch:android`, without watching, with every example hook file embedded
+      - name: Build standalone agent (frida target)
+        if: ${{ !cancelled() }}
+        working-directory: frooky/agent
+        run: find ../../docs/examples -name '*.y*ml' -print0 | sort -z | xargs -0 node build.js android -t frida
+
   verify-host:
     name: Verify host
     runs-on: ubuntu-24.04
@@ -69,6 +98,8 @@ jobs:
       - name: Set up uv
         uses: astral-sh/setup-uv@v10.4.1
         with:
+          # the uv of .devcontainer/Dockerfile
+          version: "0.13.12"
           enable-cache: false
           python-version: "3.14"
           activate-environment: true

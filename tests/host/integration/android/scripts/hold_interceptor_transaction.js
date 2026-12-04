@@ -12,12 +12,7 @@ const cm = new CModule(
   { pthread_create: libc.getExportByName("pthread_create") },
 );
 // exclusive: keeps this script's JS lock, so the callback stays open
-const usleep = new NativeFunction(
-  libc.getExportByName("usleep"),
-  "int",
-  ["uint"],
-  { scheduling: "exclusive" },
-);
+const usleep = new NativeFunction(libc.getExportByName("usleep"), "int", ["uint"], { scheduling: "exclusive" });
 const startThread = new NativeFunction(cm.start_thread, "void", [], {
   scheduling: "exclusive",
 });

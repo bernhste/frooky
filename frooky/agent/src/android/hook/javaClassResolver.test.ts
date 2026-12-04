@@ -181,10 +181,7 @@ describe("JavaClassResolver", () => {
     const manager = new AndroidHookManager(stackTrace, frookyAgent);
 
     try {
-      const [targetResolution, slowResolution] = await manager.resolveHooks([
-        javaHook(missingName, "greet"),
-        javaHook(slowName, "greet"),
-      ]);
+      const [targetResolution, slowResolution] = await manager.resolveHooks([javaHook(missingName, "greet"), javaHook(slowName, "greet")]);
       expect(isWaiting(await targetResolution)).toBe(true);
       expect(isWaiting(await slowResolution)).toBe(true);
 

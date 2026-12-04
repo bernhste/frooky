@@ -6,9 +6,7 @@ Process.attachModuleObserver({
   onAdded(module) {
     if (module.name === "libloadStage.so") {
       // enumerateExports(), not getExportByName(), which makes the linker abort while it loads the module
-      const reportLoadStage = module
-        .enumerateExports()
-        .find((e) => e.name === "report_load_stage").address;
+      const reportLoadStage = module.enumerateExports().find((e) => e.name === "report_load_stage").address;
       cm = new CModule(
         `
         extern int pthread_create(void *, const void *, void *(*)(void *), void *);

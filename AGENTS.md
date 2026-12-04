@@ -34,11 +34,14 @@ npm run build:dev:android               # rebuild agent only
 npm run build:jsonSchema                # regenerate docs/schema/frooky-config.schema.json and frooky/frooky-config.schema.json
 npm run test:android                    # agent tests on the only attached device; -- -s <serial> for one of several, -- -a for every device
 npm run build:watch:android             # standalone agent with hook files embedded, for use with the plain `frida` CLI
+npm run typecheck                       # tsc --noEmit over the whole agent project, tests and scripts/ included
+npm run format:check                    # Prettier on all TS/JS/JSON/Markdown files of the repo (`npm run format` fixes them)
+npm run lint:md                         # markdownlint on all Markdown files of the repo
 ```
 
 Adding dependencies: Python: `uv add <pkg>` or `uv add --dev <pkg>` (managed in `pyproject.toml` and `uv.lock`). Node: `cd frooky/agent && npm install --save-dev <pkg>`; use no `--save-dev` for runtime dependencies that get bundled into the agent.
 
-CI (`.github/workflows/`) runs on every push: `verify-host.yml` (wheel build, unit tests, checks the agent is in the wheel and that the generated schemas are up to date), `test-agent-android.yml` (agent tests on an emulator), and `test-host-android.yml` (integration tests on an emulator with Appium).
+CI (`.github/workflows/`) runs on every push and on pull requests from forks: `verify-host.yml` (wheel build, unit tests, checks the agent is in the wheel, plus static checks: `typecheck`, `format:check`, `lint:md`, generated schemas up to date, standalone agent build with all `docs/examples/`), `test-agent-android.yml` (agent tests on an emulator), and `test-host-android.yml` (integration tests on an emulator with Appium). The emulator workflows skip changes to only Markdown, `LICENSE`, `.devcontainer/` or `.vscode/`.
 
 Tests that need a device (`npm run test:android`, `pytest tests/host/integration/android`) are covered by the `device-testing` skill. In the devcontainer, adb, Appium and frida-server run on the host and are reached via `ADB_SERVER_SOCKET`, `APPIUM_URL` and `FRIDA_HOST`. Check `adb devices` before assuming a device is available. If none is, say so instead of skipping tests silently.
 
@@ -83,8 +86,8 @@ The integration tests and the examples in `docs/examples/` run against our own t
 ## Conventions
 
 - Python: ruff, double quotes, `from __future__ import annotations`. Host unit tests live in `tests/host/unit/` and mirror the module layout.
-- TypeScript: Prettier (`.prettierrc`); tests sit next to the code as `*.test.ts`.
-- Docs: Markdown in `docs/` with markdownlint (`.markdownlint.json`). Every hook-file feature has an example in `docs/examples/` with a `# Docs:` link to the upstream API.
+- TypeScript, JavaScript, JSON and Markdown: Prettier with the root `.prettierrc` (`npm run format` in `frooky/agent`); YAML is not checked. TypeScript tests sit next to the code as `*.test.ts`.
+- Docs: Markdown in `docs/` with markdownlint (`.markdownlint.json`, `npm run lint:md`). Every hook-file feature has an example in `docs/examples/` with a `# Docs:` link to the upstream API.
 - Examples in `docs/examples/<platform>/<topic>/` run against the target apps and document their events in `# Expected` comments. The host unit tests check that every example is a valid hook file; `tests/host/integration/android/test_examples.py` runs only the examples that need a real app run (see Testing Guide) and checks their `# Expected` events, so change those together. Keep the `# Expected` comments of the other examples true when the output changes, and add methods or functions to the target apps when an example needs them. Changing a native target app moves its functions, so update the examples' `offset:` hooks afterwards (`update-native-offsets` skill).
 - Code comments:
   - Only comment what the code doesn't say itself: why, non-obvious constraints, units, formats. No comments that restate the next line (`// decode the return value`) and no commented-out code.

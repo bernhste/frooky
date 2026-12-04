@@ -1,8 +1,13 @@
 name: Sync Labels from Issues to PRs
 
+# pull_request_target: the token of a pull_request run from a fork is read-only, so adding labels fails with 403.
+# Safe only as long as the job doesn't check out or run code of the pull request: it reads the description through the
+# API. The linked issues come from the description, so new commits don't change them.
 on:
-  pull_request:
-    types: [opened, edited, reopened, synchronize]
+  pull_request_target:
+    types: [opened, edited, reopened]
+
+permissions: {}
 
 jobs:
   sync-labels:
@@ -74,9 +79,9 @@ jobs:
                   repo: context.repo.repo,
                   issue_number: issueNumber
                 });
-                
+
                 console.log(`Issue #${issueNumber} has labels: ${issue.labels.map(l => l.name).join(', ')}`);
-                
+
                 issue.labels.forEach(label => {
                   allLabels.add(label.name);
                 });

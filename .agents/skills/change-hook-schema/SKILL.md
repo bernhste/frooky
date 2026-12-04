@@ -9,15 +9,15 @@ The hook-file format is frooky's public API. A change is only complete when ever
 
 ## 1. Edit the source types (the only hand-written schema)
 
-| What you change | File |
-|---|---|
-| Top level (`schemaVersion`, `metadata`, `hookSettings`, `decoderSettings`, `hookCollections`) | `frooky/agent/src/shared/frookyConfig.ts` |
-| Metadata fields | `frooky/agent/src/shared/frookyMetadata.ts` |
-| Normalized settings (`DecoderSettings`, `HookSettings`) | `frooky/agent/src/shared/frookySettings.ts`, with defaults in `defaultValues.ts` |
-| YAML shorthands for settings | `frooky/agent/src/shared/inputParsing/inputSettings.ts` |
-| Java hook declarations | `frooky/agent/src/shared/inputParsing/inputJavaHookCollection.ts` |
-| Native hook declarations | `frooky/agent/src/shared/inputParsing/inputNativeHookCollection.ts` |
-| Params / returns shorthands | `frooky/agent/src/shared/inputParsing/inputDecodableTypes.ts` |
+| What you change                                                                               | File                                                                             |
+| --------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| Top level (`schemaVersion`, `metadata`, `hookSettings`, `decoderSettings`, `hookCollections`) | `frooky/agent/src/shared/frookyConfig.ts`                                        |
+| Metadata fields                                                                               | `frooky/agent/src/shared/frookyMetadata.ts`                                      |
+| Normalized settings (`DecoderSettings`, `HookSettings`)                                       | `frooky/agent/src/shared/frookySettings.ts`, with defaults in `defaultValues.ts` |
+| YAML shorthands for settings                                                                  | `frooky/agent/src/shared/inputParsing/inputSettings.ts`                          |
+| Java hook declarations                                                                        | `frooky/agent/src/shared/inputParsing/inputJavaHookCollection.ts`                |
+| Native hook declarations                                                                      | `frooky/agent/src/shared/inputParsing/inputNativeHookCollection.ts`              |
+| Params / returns shorthands                                                                   | `frooky/agent/src/shared/inputParsing/inputDecodableTypes.ts`                    |
 
 Input types allow shorthands and partial settings (`InputHookSettings`, `InputDecoderSettings`). Never use a normalized type (`HookSettings`, `DecoderSettings`, `Param`, `RetType`) in an input type, or the schema requires fields hook files leave out. Every new shorthand needs a matching branch in the `normalize*` function in the same file, so that internal code only ever sees the normalized form in `frooky/agent/src/shared/hook/hookDeclaration.ts`. Add a case to the neighboring `*.test.ts`. A new field of the hook declaration also goes into `hookDeclaration.ts`.
 

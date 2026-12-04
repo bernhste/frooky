@@ -63,11 +63,7 @@ export interface InputParamObject<T extends ValueType = ValueType> extends Input
  * @public
  */
 export type InputParam<T extends ValueType = ValueType> =
-  | T
-  | [T, ValueName]
-  | [T, InputParamSettings]
-  | [T, ValueName, InputParamSettings]
-  | InputParamObject<T>;
+  T | [T, ValueName] | [T, InputParamSettings] | [T, ValueName, InputParamSettings] | InputParamObject<T>;
 
 function normalizeInputParam(input: InputParam, decoderSettings: BaseDecoderSettings): Param {
   // the param's own settings override the merged file, collection and hook settings field by field

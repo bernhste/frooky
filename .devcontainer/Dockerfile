@@ -12,7 +12,9 @@ RUN apt-get update \
 
 ARG USERNAME=vscode
 
-COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /bin/
+# the uv version and Python of CI (version: and python-version: of astral-sh/setup-uv in .github/)
+COPY --from=ghcr.io/astral-sh/uv:0.13.12 /uv /uvx /bin/
+ENV UV_PYTHON=3.14
 
 RUN mkdir -p /commandhistory \
     && touch /commandhistory/.bash_history /commandhistory/.zsh_history \
@@ -25,7 +27,8 @@ ARG CMDLINE_TOOLS_VERSION=15859902
 # Version 36 is required for android-arm-build-tools used in linux/arm64 environments
 ARG PLATFORM_VERSION=36
 ARG BUILD_TOOLS_VERSION=36.0.0
-# NDK r28c, the default NDK of the Android Gradle plugin the target apps build with.
+# NDK r28c and CMake 3.22.1, the defaults of the Android Gradle plugin the target apps build with; CI installs the
+# same in .github/workflows/build-target-apps-android.yml.
 # NDK_RELEASE must name the same NDK: setup-arm64-android-tools.sh downloads its arm64 build.
 ARG NDK_VERSION=28.2.13676358
 ARG NDK_RELEASE=r28c
@@ -40,9 +43,8 @@ ENV ANDROID_BUILD_TOOLS_VERSION=${BUILD_TOOLS_VERSION}
 ENV ANDROID_CMAKE_VERSION=${CMAKE_VERSION}
 ENV ANDROID_NDK_RELEASE=${NDK_RELEASE}
 
-
 RUN mkdir -p $ANDROID_SDK_ROOT/cmdline-tools \
-    && curl -fsSL "https://dl.google.com/android/repository/commandlinetools-linux-${CMDLINE_TOOLS_VERSION}_latest.zip" -o /tmp/cmdline-tools.zip \ 
+    && curl -fsSL "https://dl.google.com/android/repository/commandlinetools-linux-${CMDLINE_TOOLS_VERSION}_latest.zip" -o /tmp/cmdline-tools.zip \
     && unzip -q /tmp/cmdline-tools.zip -d $ANDROID_SDK_ROOT/cmdline-tools \
     && mv $ANDROID_SDK_ROOT/cmdline-tools/cmdline-tools $ANDROID_SDK_ROOT/cmdline-tools/latest \
     && rm /tmp/cmdline-tools.zip
@@ -59,10 +61,10 @@ RUN yes | sdkmanager --licenses > /dev/null \
         "platforms;android-${PLATFORM_VERSION}" \
         "build-tools;${BUILD_TOOLS_VERSION}" \
         "ndk;${NDK_VERSION}" \
-        "cmake;${CMAKE_VERSION}" \
-    && chown -R $USERNAME:$USERNAME $ANDROID_SDK_ROOT
+        "cmake;${CMAKE_VERSION}"
 
+# for the user, in ~/.local/share/uv/python
+RUN uv python install 3.14
 
 RUN chmod +x $ANDROID_SDK_ROOT/setup-arm64-android-tools.sh && \
     $ANDROID_SDK_ROOT/setup-arm64-android-tools.sh
- 

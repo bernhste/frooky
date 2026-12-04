@@ -11,12 +11,12 @@ Every decoder sets `readonly decoderName = "<ClassName>"` (required; log message
 
 First decide which kind you need:
 
-| Kind | Chosen when | Register in |
-|---|---|---|
-| **Java class decoder** | The runtime class of a value, or its nearest superclass, is a specific class | `classDecoderRegistry` in `frooky/agent/src/android/decoders/builtin/ReferenceTypeDecoder.ts` |
-| **Java interface decoder** | The runtime class implements an interface (e.g. `java.util.Map`) and has no class decoder | `interfaceDecoderRegistry` in the same file (ordered, see below) |
-| **Named custom decoder** | The user opts in with `decoder: <name>` in the hook file | The name in `JavaDecoderName` / `NativeDecoderName` in `frooky/agent/src/shared/frookySettings.ts`, then the registry in `javaDecoderResolver.ts` / `nativeDecoderResolver.ts` |
-| **Native decoder** | Native parameter or return types | `frooky/agent/src/native/decoders/nativeDecoderResolver.ts` / `nativeFridaType.ts` |
+| Kind                       | Chosen when                                                                               | Register in                                                                                                                                                                    |
+| -------------------------- | ----------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Java class decoder**     | The runtime class of a value, or its nearest superclass, is a specific class              | `classDecoderRegistry` in `frooky/agent/src/android/decoders/builtin/ReferenceTypeDecoder.ts`                                                                                  |
+| **Java interface decoder** | The runtime class implements an interface (e.g. `java.util.Map`) and has no class decoder | `interfaceDecoderRegistry` in the same file (ordered, see below)                                                                                                               |
+| **Named custom decoder**   | The user opts in with `decoder: <name>` in the hook file                                  | The name in `JavaDecoderName` / `NativeDecoderName` in `frooky/agent/src/shared/frookySettings.ts`, then the registry in `javaDecoderResolver.ts` / `nativeDecoderResolver.ts` |
+| **Native decoder**         | Native parameter or return types                                                          | `frooky/agent/src/native/decoders/nativeDecoderResolver.ts` / `nativeFridaType.ts`                                                                                             |
 
 Primitives, `java.lang.String`, `void` and arrays are handled by `PrimitiveDecoder` and `ArrayDecoder` before the registries are consulted.
 

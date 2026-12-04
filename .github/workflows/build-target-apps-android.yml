@@ -32,17 +32,11 @@ jobs:
         with:
           gradle-version: wrapper
 
-      - name: Set up Android NDK
-        uses: nttld/setup-ndk@v1
-        with:
-          ndk-version: r27d
-          add-to-path: true
-          link-to-sdk: true
-          local-cache: true
-
-      - name: Install CMake via Android SDK
+      # NDK and CMake of .devcontainer/Dockerfile: the defaults of the Android Gradle plugin of the base app, which it
+      # would otherwise download itself. Another NDK changes the native code, and with it the examples' offsets.
+      - name: Install Android NDK and CMake
         run: |
-          ${ANDROID_SDK_ROOT}/cmdline-tools/latest/bin/sdkmanager "cmake;3.31.6"
+          ${ANDROID_SDK_ROOT}/cmdline-tools/latest/bin/sdkmanager "ndk;28.2.13676358" "cmake;3.22.1"
 
       - name: Build Android target apps
         working-directory: tests/target-apps/android

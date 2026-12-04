@@ -25,7 +25,7 @@
   ],
   "postCreateCommand": "sudo chown -R vscode:vscode /commandhistory ${containerWorkspaceFolder}/frooky/agent/node_modules /home/vscode/.gradle ${containerWorkspaceFolder}/.venv && .devcontainer/setup-arm64-android-configure-gradle.sh && uv sync && uv run compile-agent --dev",
   "features": {
-    "./features/appium": {},
+    "ghcr.io/devcontainers/features/node:2.1.0": { "version": "26" },
     "ghcr.io/devcontainers/features/github-cli:1": {}
   },
   "customizations": {

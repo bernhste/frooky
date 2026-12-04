@@ -6,6 +6,8 @@ runs:
     - name: Set up uv
       uses: astral-sh/setup-uv@v10.4.1
       with:
+        # the uv of .devcontainer/Dockerfile
+        version: "0.13.12"
         enable-cache: true
         python-version: "3.14"
         activate-environment: true

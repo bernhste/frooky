@@ -163,11 +163,11 @@ The test app is a system app, not one of the target apps. A test that needs a sp
 
 The **Testing** view of VS Code lists all tests below `tests/`. It needs the [Python extension](https://marketplace.visualstudio.com/items?itemName=ms-python.python), which the devcontainer installs.
 
-| Folder in the view | Tests |
-| --- | --- |
-| `host/unit` | `tests/host/unit`, no device needed |
-| `host/integration` | `tests/host/integration` |
-| `agent/unit` | the `*.test.ts` files in `frooky/agent/src/` |
+| Folder in the view | Tests                                        |
+| ------------------ | -------------------------------------------- |
+| `host/unit`        | `tests/host/unit`, no device needed          |
+| `host/integration` | `tests/host/integration`                     |
+| `agent/unit`       | the `*.test.ts` files in `frooky/agent/src/` |
 
 The agent tests stay next to the agent code. The pytest plugin `tests/agent/unit/frida_test.py`, which the `conftest.py` in the repository root loads, lists every `it()` of them as a pytest test, named after its `describe()` blocks, e.g. `Utils > toHex() > returns '0x' for an empty array`. The same works on the command line:
 
@@ -319,7 +319,19 @@ frooky only supports 64-bit app processes (`arm64`, `x86_64`). The agent refuses
 
 ### CI
 
-A push runs the tests on Linux with Python 3.14 for the host unit tests, and x86_64 emulators with API 31 to 35 (Android 12, 12L and 13 to 15) for the agent and integration tests. To test the others, run the workflows manually under **Actions → Run workflow**:
+A push runs the tests on Linux with Python 3.14 for the host unit tests, and x86_64 emulators with API 31 to 35 (Android 12, 12L and 13 to 15) for the agent and integration tests. A pull request from a fork runs the same, with the host unit tests on every OS and Python version; a pull request from a branch of this repository runs nothing extra, its pushes are tested already. A change to nothing but Markdown files, `LICENSE`, `.devcontainer/` or `.vscode/` starts no emulators.
+
+**Verify frooky host** also runs the static checks, which you can run locally from `frooky/agent` after `npm ci`:
+
+```bash
+npm run typecheck      # tsc --noEmit over the whole agent project, including the *.test.ts files and scripts/
+npm run format:check   # Prettier on the TypeScript, JavaScript, JSON and Markdown files of the repository; `npm run format` fixes them
+npm run lint:md        # markdownlint with .markdownlint.json
+```
+
+It also checks that the generated schemas are up to date and builds the standalone agent (`node build.js android -t frida`) with every hook file in `docs/examples/`.
+
+To test the other configurations, run the workflows manually under **Actions → Run workflow**:
 
 - **Verify frooky host**: host unit tests on Linux, macOS and Windows, each with Python 3.12 and 3.14.
 - **Test agent Android** and **Test host Android**: emulators with API 29 and 31 to 36, or the levels given as a comma-separated list, e.g. `36` or `29, 36`.

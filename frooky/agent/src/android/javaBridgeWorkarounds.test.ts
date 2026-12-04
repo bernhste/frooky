@@ -2,7 +2,14 @@ import Java from "frida-java-bridge";
 import { getArtMethodSpec } from "frida-java-bridge/lib/android.js";
 import { countCalls, ReplacementCalls, RetiredReplacements } from "./hook/retiredReplacements";
 import { sleepMilliseconds } from "../shared/utils";
-import { descriptorToClassName, enumerateLoadedClassNames, installJavaHook, repairAccessFlags, revertJavaHook, waitForRunningGc } from "./javaBridgeWorkarounds";
+import {
+  descriptorToClassName,
+  enumerateLoadedClassNames,
+  installJavaHook,
+  repairAccessFlags,
+  revertJavaHook,
+  waitForRunningGc,
+} from "./javaBridgeWorkarounds";
 
 const kAccNative = 0x0100;
 const kAccPreCompiled = 0x00800000;
@@ -10,7 +17,9 @@ const kAccCompileDontBother = 0x02000000;
 const kAccIntrinsic = 0x80000000;
 const JAVA_MODIFIERS_MASK = 0xffff;
 
-type Mangled = { _m: { hookedMethodId: NativePointer; replacementMethodId: NativePointer; interceptor?: { quickCodeAddress: NativePointer } | null } };
+type Mangled = {
+  _m: { hookedMethodId: NativePointer; replacementMethodId: NativePointer; interceptor?: { quickCodeAddress: NativePointer } | null };
+};
 
 // unhooks like AndroidHookManager: an app thread can still be inside a hook the test reverts
 const retiredReplacements = new RetiredReplacements();

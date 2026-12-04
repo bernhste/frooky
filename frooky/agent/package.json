@@ -8,7 +8,11 @@
     "build:prod:android": "node build.js android -c",
     "build:dev:android": "node build.js android",
     "build:watch:android": "node build.js android -t frida -w",
-    "test:android": "bash scripts/test-android.sh ./src/android ./src/shared ./src/native ./src/FrookyAgent.test.ts"
+    "test:android": "bash scripts/test-android.sh ./src/android ./src/shared ./src/native ./src/FrookyAgent.test.ts",
+    "typecheck": "tsc --noEmit",
+    "format": "cd ../.. && prettier --write \"**/*.{ts,js,mjs,cjs,json,md}\"",
+    "format:check": "cd ../.. && prettier --check \"**/*.{ts,js,mjs,cjs,json,md}\"",
+    "lint:md": "cd ../.. && markdownlint-cli2"
   },
   "devDependencies": {
     "@types/frida-gum": "^19.13.0",
@@ -22,6 +26,8 @@
     "frida-objc-bridge": "^8.0.6",
     "frida-swift-bridge": "^3.0.2",
     "frida-test": "^0.4.2",
+    "markdownlint-cli2": "0.24.2",
+    "prettier": "3.10.2",
     "ts-json-schema-generator": "^2.10.0",
     "tsx": "^4.23.15"
   },

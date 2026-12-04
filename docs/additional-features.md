@@ -495,16 +495,21 @@ Java.perform(() => {
 All common import and require patterns are supported:
 
 - **Default import:**
+
   ```javascript
   import Java from "frida-java-bridge";
   Java.perform(() => { ... });
   ```
+
 - **Named global import:**
+
   ```javascript
   import { Java } from "frida-java-bridge";
   Java.perform(() => { ... });
   ```
+
 - **Named method imports (automatically bound):**
+
   ```javascript
   import { perform, use } from "frida-java-bridge";
   perform(() => {
@@ -512,18 +517,24 @@ All common import and require patterns are supported:
     MainActivity.isPremium.implementation = () => true;
   });
   ```
+
 - **Namespace import:**
+
   ```javascript
   import * as Java from "frida-java-bridge";
   Java.perform(() => { ... });
   ```
+
 - **CommonJS require:**
+
   ```javascript
   const Java = require("frida-java-bridge");
   // or destructuring:
   const { Java, perform, use } = require("frida-java-bridge");
   ```
+
 - **Global reference (no import required):**
+
   ```javascript
   Java.perform(() => { ... });
   ```

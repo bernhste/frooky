@@ -81,9 +81,7 @@ function removeErrnoFromParams(node: JsonSchemaNode | undefined, inParams = fals
   if (inParams && node.properties?.decoder?.enum) {
     node.properties.decoder.enum = node.properties.decoder.enum.filter((name) => name !== "errno");
   }
-  Object.entries(node.properties ?? {}).forEach(([key, propertySchema]) =>
-    removeErrnoFromParams(propertySchema, inParams || key === "params"),
-  );
+  Object.entries(node.properties ?? {}).forEach(([key, propertySchema]) => removeErrnoFromParams(propertySchema, inParams || key === "params"));
   if (Array.isArray(node.items)) node.items.forEach((item) => removeErrnoFromParams(item, inParams));
   else removeErrnoFromParams(node.items, inParams);
   node.anyOf?.forEach((variant) => removeErrnoFromParams(variant, inParams));

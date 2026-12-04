@@ -1,0 +1,6 @@
+// Which files `npm run lint:md` (frooky/agent) checks; the rules are in .markdownlint.json.
+{
+  "globs": ["**/*.md"],
+  "gitignore": true,
+  "ignores": ["**/node_modules/**"]
+}
