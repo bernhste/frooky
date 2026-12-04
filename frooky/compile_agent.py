@@ -12,11 +12,13 @@ def compile_agent(mode: str) -> None:
     if not agent_dir.is_dir():
         sys.exit(f"Agent directory not found: {agent_dir}")
 
-    if not shutil.which("npm"):
+    # the full path, as Windows only runs npm's `npm.cmd` from PATH through a shell
+    npm = shutil.which("npm")
+    if not npm:
         sys.exit("Error: 'npm' not found in PATH. Node.js and npm are required to compile the agent.")
 
-    subprocess.run(["npm", "ci"], cwd=agent_dir, check=True)
-    subprocess.run(["npm", "run", f"build:{mode}:android"], cwd=agent_dir, check=True)
+    subprocess.run([npm, "ci"], cwd=agent_dir, check=True)
+    subprocess.run([npm, "run", f"build:{mode}:android"], cwd=agent_dir, check=True)
 
 
 def main() -> None:

@@ -1,6 +1,7 @@
 """Unit tests for OutputWriter."""
 
 import json
+import threading
 
 from frooky.runner.output import OutputWriter, describe_event
 
@@ -147,3 +148,64 @@ class TestOutputWriter:
 
         assert writer.event_count == 2
         assert writer.last_event == "com.example.Foo.bar"
+
+    def test_append_after_close_drops_events_without_reopening_the_file(self, tmp_path):
+        output_path = tmp_path / "out.json"
+        writer = OutputWriter(output_path)
+        writer.open()
+        writer.close()
+        output_path.unlink()
+
+        assert writer.append([{"late": 1}]) is False
+        assert not output_path.exists()
+
+    def test_open_after_close_writes_again(self, tmp_path):
+        writer = OutputWriter(tmp_path / "out.json")
+        writer.open()
+        writer.close()
+
+        writer.open()
+        assert writer.append([{"a": 1}]) is True
+        writer.close()
+
+        assert writer.output_path.read_text(encoding="utf-8") == '{"a": 1}\n'
+
+    def test_close_while_other_threads_append(self, tmp_path):
+        output_path = tmp_path / "out.json"
+        writer = OutputWriter(output_path)
+        writer.open()
+        start = threading.Barrier(5)
+        stop = threading.Event()
+        dropped = threading.Semaphore(0)
+        errors = []
+
+        def append_until_stopped(n):
+            start.wait()
+            i = 0
+            while not stop.is_set():
+                try:
+                    if not writer.append([{"thread": n, "i": i, "padding": "x" * 200}]):
+                        dropped.release()
+                except Exception as e:
+                    errors.append(e)
+                    return
+                i += 1
+
+        threads = [threading.Thread(target=append_until_stopped, args=(n,)) for n in range(4)]
+        for thread in threads:
+            thread.start()
+        start.wait()
+        while output_path.stat().st_size < 100_000 and not errors:
+            pass
+        writer.close()
+        content_at_close = output_path.read_text(encoding="utf-8")
+        for _ in range(100):
+            assert dropped.acquire(timeout=5)
+        stop.set()
+        for thread in threads:
+            thread.join()
+
+        assert errors == []
+        assert output_path.read_text(encoding="utf-8") == content_at_close
+        lines = content_at_close.splitlines()
+        assert lines and all(json.loads(line)["padding"] == "x" * 200 for line in lines)

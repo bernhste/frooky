@@ -165,6 +165,17 @@ class TestAttachOrSpawn:
         assert spawned_pid == 555
         assert session is device.attach.return_value
 
+    def test_spawn_kills_the_process_when_attaching_fails(self):
+        options = make_options(spawn="/path/to/app")
+        device = MagicMock()
+        device.spawn.return_value = 555
+        device.attach.side_effect = frida.ProcessNotRespondingError("timeout")
+
+        with pytest.raises(frida.ProcessNotRespondingError):
+            attach_or_spawn(device, options)
+
+        device.kill.assert_called_once_with(555)
+
     def test_no_target_raises(self):
         options = make_options()
         device = MagicMock()

@@ -10,7 +10,7 @@ from typing import Optional
 import frida
 from rich.text import Text
 
-from .._version import __version__ as frooky_version
+from .. import __version__ as frooky_version
 from .config import load_hook_config, load_hook_configs, load_user_scripts
 from .device import attach_or_spawn, choose_device, describe_target, detect_platform, get_device, get_device_frida_version
 from .feed import LEVEL_STYLES, Feed, HookStatus
@@ -36,11 +36,13 @@ class FrookyRunner:
         self.device: Optional[frida.core.Device] = None
         self.platform: Optional[str] = None
         self.spawned_pid: Optional[int] = None
+        self._spawned_resumed = False
         self.device_frida_version: Optional[str] = None
         self.output = OutputWriter(options.output_path)
+        # set once the output file is truncated, so a run that failed before reports no output
+        self._output_opened = False
         self.feed = Feed()
         self._hook_status = HookStatus()
-        self.feed.start()
         self._stop_event = threading.Event()
         self._stop_reason: Optional[str] = None
         self._crash = None
@@ -158,8 +160,9 @@ class FrookyRunner:
         self.feed.print(Text.assemble("  Stopped: ", (reason, f"bold {LEVEL_STYLES['error']}" if crashed else "")))
         for line in self._crash_details():
             self.feed.print(line)
-        self.feed.print(f"  Events captured: {self.output.event_count:,}")
-        self.feed.print(f"  Output written to: {self.options.output_path}")
+        if self._output_opened:
+            self.feed.print(f"  Events captured: {self.output.event_count:,}")
+            self.feed.print(f"  Output written to: {self.options.output_path}")
         self.feed.print()
 
     def _update_status_line(self) -> None:
@@ -232,11 +235,19 @@ class FrookyRunner:
         self.feed.print("\n".join(lines))
         self._update_status_line()
 
+    def _update_frooky_config(self, path: Path, *args) -> None:
+        """Send a hook file to the agent. An error is logged, not raised: the session may be lost meanwhile, and its
+        detached handler then reports why the run stopped."""
+        try:
+            self.script.exports_sync.update_frooky_config(str(path), *args)
+        except Exception as e:
+            self.feed.log("error", f"Failed to update the hooks of {path.name}: {e}")
+
     def _apply_hook_file_changes(self, watcher: HookFileWatcher) -> None:
         """Send changed hook files to the agent, which re-hooks only what changed and reports the result."""
         for path, hook_config in watcher.poll():
             self.feed.log("info", f"Change detected in {path.name}, updating hooks...")
-            self.script.exports_sync.update_frooky_config(str(path), hook_config)
+            self._update_frooky_config(path, hook_config)
 
     def _reload_hook_files(self, watcher: Optional[HookFileWatcher]) -> None:
         """Reload every hook file and retry the hooks that were not found; installed, unchanged hooks stay."""
@@ -252,7 +263,7 @@ class FrookyRunner:
                 except Exception as e:
                     self._on_reload_error(path, e)
         for path, hook_config in reloaded:
-            self.script.exports_sync.update_frooky_config(str(path), hook_config, True)
+            self._update_frooky_config(path, hook_config, True)
 
     def _detach(self) -> bool:
         """Unload the scripts and detach from the target. False if that didn't finish within DETACH_TIMEOUT_SECONDS
@@ -286,14 +297,27 @@ class FrookyRunner:
             pass
         return not thread.is_alive()
 
+    def _kill_unresumed_spawn(self) -> None:
+        """Kill the process frooky spawned if it was never resumed, e.g. because loading the agent failed: it would
+        stay suspended."""
+        if self.spawned_pid is None or self._spawned_resumed or self.device is None:
+            return
+        try:
+            self.device.kill(self.spawned_pid)
+            self.feed.log("info", f"Killed the spawned process {self.spawned_pid}, which was never resumed")
+        except Exception as e:
+            self.feed.log("warn", f"Failed to kill the suspended process {self.spawned_pid}: {e}")
+
     def run(self) -> int:
         """Run the Frooky hooks."""
         try:
+            self.feed.start()
             watcher = HookFileWatcher(self.options.hook_paths, self._on_reload_error) if self.options.watch else None
             hook_configs = watcher.configs if watcher else load_hook_configs(self.options.hook_paths)
 
             self.output.truncate()
             self.output.open()
+            self._output_opened = True
 
             self.device = get_device(self.options, choose=self._choose_device)
             self.platform = detect_platform(self.device)
@@ -334,11 +358,14 @@ class FrookyRunner:
 
             if self.options.spawn:
                 self.device.resume(self.spawned_pid)
+                self._spawned_resumed = True
 
-            # Woken either by Ctrl+C (KeyboardInterrupt, below) or by _on_session_detached
-            # firing because we lost the connection to the target/agent.
+            # Ends with Ctrl+C (KeyboardInterrupt, below) or when _on_session_detached reports the lost session. That
+            # can happen during the sleep, so check before the next call to the agent.
             while not self._stop_event.is_set():
                 time.sleep(0.5)
+                if self._stop_event.is_set():
+                    break
                 if self._statistics_requested.is_set():
                     self._statistics_requested.clear()
                     self._print_hook_statistics()
@@ -354,7 +381,9 @@ class FrookyRunner:
 
         except Exception as e:
             self.feed.log("error", f"Error: {e}")
-            self._stop_reason = f"error: {e}"
+            # a lost session explains the error, e.g. a crash while the agent loaded
+            if not self._stop_event.is_set():
+                self._stop_reason = f"error: {e}"
 
         finally:
             self._key_listener.stop()
@@ -363,6 +392,7 @@ class FrookyRunner:
                     "warn",
                     f"The agent didn't respond within {DETACH_TIMEOUT_SECONDS:g} s, e.g. because the app hangs inside a hook. Stopped without detaching; restart the app if it stays frozen.",
                 )
+            self._kill_unresumed_spawn()
             self.output.close()
             self._stop_live_terminal()
             self._print_summary()

@@ -15,8 +15,8 @@ class TestCompileAgent:
         compile_agent("dev")
         agent_dir = Path(__file__).resolve().parents[3] / "frooky" / "agent"
         assert mock_run.call_count == 2
-        mock_run.assert_any_call(["npm", "ci"], cwd=agent_dir, check=True)
-        mock_run.assert_any_call(["npm", "run", "build:dev:android"], cwd=agent_dir, check=True)
+        mock_run.assert_any_call(["/usr/bin/npm", "ci"], cwd=agent_dir, check=True)
+        mock_run.assert_any_call(["/usr/bin/npm", "run", "build:dev:android"], cwd=agent_dir, check=True)
 
     @patch("shutil.which", return_value="/usr/bin/npm")
     @patch("subprocess.run")
@@ -24,8 +24,15 @@ class TestCompileAgent:
         compile_agent("prod")
         agent_dir = Path(__file__).resolve().parents[3] / "frooky" / "agent"
         assert mock_run.call_count == 2
-        mock_run.assert_any_call(["npm", "ci"], cwd=agent_dir, check=True)
-        mock_run.assert_any_call(["npm", "run", "build:prod:android"], cwd=agent_dir, check=True)
+        mock_run.assert_any_call(["/usr/bin/npm", "ci"], cwd=agent_dir, check=True)
+        mock_run.assert_any_call(["/usr/bin/npm", "run", "build:prod:android"], cwd=agent_dir, check=True)
+
+    @patch("shutil.which", return_value=r"C:\Program Files\nodejs\npm.CMD")
+    @patch("subprocess.run")
+    def test_compile_agent_runs_npm_found_in_path(self, mock_run, mock_which):
+        compile_agent("dev")
+        mock_which.assert_called_once_with("npm")
+        assert [call.args[0][0] for call in mock_run.call_args_list] == [r"C:\Program Files\nodejs\npm.CMD"] * 2
 
     @patch("shutil.which", return_value=None)
     def test_compile_agent_missing_npm(self, _mock_which):

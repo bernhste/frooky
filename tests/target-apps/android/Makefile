@@ -84,7 +84,7 @@ build: $(BUILD_DIR) $(DIST_DIR)
 build-all:
 	@for app in $(ALL_APPS); do \
 		echo "=== Building $$app ==="; \
-		$(MAKE) build TARGET_APP=$$app; \
+		$(MAKE) build TARGET_APP=$$app || exit 1; \
 	done
 
 install:
@@ -94,7 +94,7 @@ install:
 install-all:
 	@for app in $(ALL_APPS); do \
 		echo "=== Installing $$app ==="; \
-		$(MAKE) install TARGET_APP=$$app; \
+		$(MAKE) install TARGET_APP=$$app || exit 1; \
 	done
 
 uninstall:
@@ -104,7 +104,7 @@ uninstall:
 uninstall-all:
 	@for app in $(ALL_APPS); do \
 		echo "=== Uninstalling $$app ==="; \
-		$(MAKE) uninstall TARGET_APP=$$app; \
+		$(MAKE) uninstall TARGET_APP=$$app || exit 1; \
 	done
 
 clean:
@@ -114,7 +114,7 @@ clean:
 clean-all:
 	@for app in $(ALL_APPS); do \
 		echo "=== Cleaning $$app ==="; \
-		$(MAKE) clean TARGET_APP=$$app; \
+		$(MAKE) clean TARGET_APP=$$app || exit 1; \
 	done
 	rm -rf $(DIST_DIR)
 

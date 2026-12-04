@@ -85,6 +85,8 @@ If you want to work on the frooky agent itself, you can also use the [Frida CLI]
 
     You can specify one or more `hook.yaml` files. Pattern expansion (`glob`) is supported. This command will continuously compile standalone agents and save them in the `./dist` folder.
 
+    The hook files are checked against the same JSON schema as in frooky (`frooky/frooky-config.schema.json`). An invalid hook file stops the build; while watching, the last agent stays until the file is valid again.
+
 1. **Start Frida with the compiled agent**
 
     For Android:

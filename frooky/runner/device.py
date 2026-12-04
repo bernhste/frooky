@@ -104,7 +104,15 @@ def attach_or_spawn(device: frida.core.Device, options: RunnerOptions) -> tuple[
 
     elif options.spawn:
         pid = device.spawn(options.spawn)
-        session = device.attach(pid)
+        try:
+            session = device.attach(pid)
+        except BaseException:
+            # the spawned process waits suspended for a resume that never comes
+            try:
+                device.kill(pid)
+            except Exception:
+                pass
+            raise
         return session, pid
 
     else:

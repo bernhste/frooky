@@ -61,14 +61,14 @@ rpc.exports = {
     );
     frookyAgent.reportCrashes((crash) => send({ frooky: "crash", ...crash }));
   },
-  // configIds (index-aligned hook file paths) identify the configs for updateFrookyConfig()
-  // Frida replies once the returned promise resolves: in spawn mode, the host resumes the app then
+  // configIds (index-aligned hook file paths) identify the configs for updateFrookyConfig(). Frida replies once the
+  // returned promise resolves: in spawn mode, the host resumes the app then.
   loadFrookyConfigs(frookyConfigs: InputFrookyConfig[], configIds?: string[]) {
     return initializedFrookyAgent()
       .loadFrookyConfigs(frookyConfigs, configIds)
       .catch((e) => console.error(`Error loading frooky configs: ${String(e)}`));
   },
-  // every hook declaration with its state and event count, for the host's `i` key
+  // every hook declaration with its state and event count, for the host's `s` key
   hookStatistics() {
     return initializedFrookyAgent().hookStatistics();
   },
@@ -76,9 +76,10 @@ rpc.exports = {
   prepareDetach() {
     return frookyAgent?.prepareDetach();
   },
-  // replaces the config loaded under configId, re-hooking only what changed
+  // replaces the config loaded under configId, re-hooking only what changed. Frida replies once each changed hook is
+  // installed, not found or waiting, see FrookyAgent.loadFrookyConfig().
   updateFrookyConfig(configId: string, frookyConfig: InputFrookyConfig, retryNotFound?: boolean) {
-    initializedFrookyAgent()
+    return initializedFrookyAgent()
       .loadFrookyConfig(frookyConfig, configId, retryNotFound ?? false)
       .catch((e) => console.error(`Error updating frooky config: ${String(e)}`));
   },

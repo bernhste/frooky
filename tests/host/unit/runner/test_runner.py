@@ -5,6 +5,8 @@ import re
 import threading
 from unittest.mock import MagicMock
 
+import frida
+
 from frooky.runner import FrookyRunner, RunnerOptions
 
 
@@ -26,6 +28,11 @@ class TestFrookyRunnerInit:
     def test_stop_live_terminal_does_not_raise(self, tmp_path):
         runner = make_runner(tmp_path)
         runner._stop_live_terminal()
+
+    def test_starts_the_live_terminal_only_in_run(self, tmp_path):
+        runner = make_runner(tmp_path)
+
+        assert runner.feed._printer_thread is None
 
 
 class TestUpdateStatusLine:
@@ -189,6 +196,7 @@ class TestPrintSummary:
     def test_reports_event_count_and_output_path(self, tmp_path, capsys):
         runner = make_runner(tmp_path)
         try:
+            runner._output_opened = True
             runner.output.event_count = 5
             runner._stop_reason = "process-terminated"
 
@@ -498,6 +506,7 @@ class TestRunWatch:
         out = capsys.readouterr().out
         assert "Invalid hook file hooks.yaml" in out
         assert "unknownKey" in out
+        assert "Output written to" not in out
 
     def test_s_prints_the_hook_statistics(self, monkeypatch, tmp_path, capsys):
         monkeypatch.setenv("COLUMNS", "120")
@@ -548,6 +557,138 @@ class TestRunWatch:
 
         assert was_open == [True]
         assert runner.output._file is None
+
+
+class TestRunSessionLostDuringAgentCall:
+    """The session can be lost while the main loop sleeps or waits for the agent; the stop reason stays Frida's."""
+
+    def _crash_of_hooked_function(self, runner):
+        runner._on_agent_crash(
+            {
+                "frooky": "crash",
+                "type": "access-violation",
+                "address": "0x7ea6c52477b4 libfoo.so!receive_utf8+0x4",
+                "backtrace": [{"frame": "0x7ea6c52477b4 libfoo.so!receive_utf8+0x4", "hook": "libfoo.so+0x7b3"}],
+            }
+        )
+
+    def test_does_not_call_the_agent_after_the_session_was_lost_while_sleeping(self, monkeypatch, tmp_path):
+        runner, script, hook_file = TestRunWatch()._make_wired_runner(monkeypatch, tmp_path, watch=True)
+
+        def lose_session_with_pending_work():
+            _rewrite(hook_file, "hookCollections:\n  - module: libc.so\n    hooks: [open]\n")
+            runner._on_key("s")
+            runner._on_session_detached("process-terminated", None)
+
+        TestRunWatch()._run_editing(monkeypatch, runner, [lose_session_with_pending_work])
+
+        script.exports_sync.update_frooky_config.assert_not_called()
+        script.exports_sync.hook_statistics.assert_not_called()
+
+    def test_watcher_update_keeps_the_crash_when_the_session_is_lost_during_the_call(self, monkeypatch, tmp_path, capsys):
+        monkeypatch.setenv("COLUMNS", "200")
+        runner, script, hook_file = TestRunWatch()._make_wired_runner(monkeypatch, tmp_path, watch=True)
+
+        def crash_during_update(*args):
+            self._crash_of_hooked_function(runner)
+            runner._on_session_detached("process-terminated", None)
+            raise frida.InvalidOperationError("script has been destroyed")
+
+        script.exports_sync.update_frooky_config.side_effect = crash_during_update
+
+        exit_code = TestRunWatch()._run_editing(monkeypatch, runner, [lambda: _rewrite(hook_file, "hookCollections:\n  - module: libc.so\n    hooks: [open]\n")])
+
+        assert exit_code == 1
+        assert runner._stop_reason == "process-terminated"
+        out = capsys.readouterr().out
+        assert "Failed to update the hooks of hooks.yaml: script has been destroyed" in out
+        assert "Stopped: process crashed (access-violation at 0x7ea6c52477b4 libfoo.so!receive_utf8+0x4)" in out
+        assert "Crashed in hooked function: libfoo.so+0x7b3" in out
+
+    def test_reload_keeps_the_crash_when_the_session_is_lost_after_the_call_failed(self, monkeypatch, tmp_path, capsys):
+        runner, script, _hook_file = TestRunWatch()._make_wired_runner(monkeypatch, tmp_path, watch=False)
+        script.exports_sync.update_frooky_config.side_effect = frida.InvalidOperationError("script has been destroyed")
+
+        def report_crash():
+            self._crash_of_hooked_function(runner)
+            runner._on_session_detached("process-terminated", None)
+
+        exit_code = TestRunWatch()._run_editing(monkeypatch, runner, [lambda: runner._on_key("r"), report_crash])
+
+        assert exit_code == 1
+        assert runner._stop_reason == "process-terminated"
+        assert "Crashed in hooked function: libfoo.so+0x7b3" in capsys.readouterr().out
+
+    def test_keeps_the_stop_reason_when_the_session_is_lost_during_setup(self, monkeypatch, tmp_path, capsys):
+        runner, script, _hook_file = TestRunWatch()._make_wired_runner(monkeypatch, tmp_path, watch=False)
+
+        def lose_session(*args):
+            runner._on_session_detached("process-terminated", None)
+            raise frida.InvalidOperationError("script has been destroyed")
+
+        script.exports_sync.load_frooky_configs.side_effect = lose_session
+
+        exit_code = runner.run()
+
+        assert exit_code == 1
+        assert "Stopped: Process terminated" in capsys.readouterr().out
+
+
+class TestRunSpawn:
+    """run() with -f: a spawned process that is never resumed is killed instead of left suspended."""
+
+    def _make_wired_runner(self, monkeypatch, tmp_path):
+        runner, script, _hook_file = TestRunWatch()._make_wired_runner(monkeypatch, tmp_path, watch=False)
+        runner.options.attach_pid = None
+        runner.options.spawn = "org.example.app"
+        session = MagicMock()
+        session.create_script.return_value = script
+        device = MagicMock()
+        device.name = "Test Device"
+        device.id = "test-device"
+        monkeypatch.setattr("frooky.runner.runner.get_device", lambda options, choose: device)
+        monkeypatch.setattr("frooky.runner.runner.attach_or_spawn", lambda d, o: (session, 4321))
+        return runner, script, device
+
+    def test_kills_the_spawned_process_when_setup_fails(self, monkeypatch, tmp_path, capsys):
+        runner, script, device = self._make_wired_runner(monkeypatch, tmp_path)
+        script.load.side_effect = frida.TransportError("connection closed")
+
+        exit_code = runner.run()
+
+        assert exit_code == 1
+        device.resume.assert_not_called()
+        device.kill.assert_called_once_with(4321)
+        out = capsys.readouterr().out
+        assert "Killed the spawned process 4321, which was never resumed" in out
+        assert "Error: connection closed" in out
+
+    def test_kills_the_spawned_process_when_interrupted_before_resuming(self, monkeypatch, tmp_path):
+        runner, script, device = self._make_wired_runner(monkeypatch, tmp_path)
+        script.exports_sync.load_frooky_configs.side_effect = KeyboardInterrupt
+
+        exit_code = runner.run()
+
+        assert exit_code == 0
+        device.kill.assert_called_once_with(4321)
+
+    def test_leaves_the_resumed_process_running(self, monkeypatch, tmp_path):
+        runner, _script, device = self._make_wired_runner(monkeypatch, tmp_path)
+
+        TestRunWatch()._run_editing(monkeypatch, runner, [])
+
+        device.resume.assert_called_once_with(4321)
+        device.kill.assert_not_called()
+
+    def test_reports_a_failed_kill(self, monkeypatch, tmp_path, capsys):
+        monkeypatch.setenv("COLUMNS", "200")
+        runner, script, device = self._make_wired_runner(monkeypatch, tmp_path)
+        script.load.side_effect = frida.TransportError("connection closed")
+        device.kill.side_effect = frida.ProcessNotFoundError("unable to find process with pid 4321")
+
+        runner.run()
+
+        assert "Failed to kill the suspended process 4321: unable to find process with pid 4321" in capsys.readouterr().out
 
 
 def _rewrite(path, content):

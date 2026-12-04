@@ -87,7 +87,8 @@ jobs:
             .github/scripts/android/install-frida-server.sh
 
             echo "Installing target apps"
-            find target-apps-android/ -name "*.apk" -exec adb install {} \;
+            # the emulator runner runs each line on its own, so the loop stays on one line; a failed install fails the step
+            set -e; for apk in target-apps-android/*.apk; do adb install -r "$apk"; done
 
             echo "Run tests"
             pytest tests/host/integration/android --report-log=test-results-android.json

@@ -59,7 +59,9 @@ def create_message_handler(
             if not lines:
                 return
 
-            output.append(payload)
+            # dropped after the run, see OutputWriter
+            if not output.append(payload):
+                return
             output.record_events_raw(lines)
 
             if on_event:
@@ -78,7 +80,8 @@ def create_message_handler(
             return
 
         if isinstance(payload, list):
-            output.append(payload)
+            if not output.append(payload):
+                return
             output.record_events(payload)
 
             if on_event:
