@@ -109,10 +109,11 @@ jobs:
           sudo DevToolsSecurity -enable
           sudo dseditgroup -o edit -a "$(whoami)" -t user _developer
 
-      # one attach before the tests, which shows Frida's error and whether root can attach; the tests run either way
+      # one attach before the tests, which shows Frida's error and, if the app crashes, its crash report and where it
+      # crashes under lldb; the tests run either way
       - name: Check Frida attach
         continue-on-error: true
-        timeout-minutes: 5
+        timeout-minutes: 10
         run: bash .github/scripts/ios/check-frida-attach.sh
 
       # the Appium sessions of the tests start this build, see build-webdriveragent.sh

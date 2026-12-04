@@ -88,12 +88,21 @@ jobs:
           FRIDA_TEST_APP: value_passing.frooky.target.app
         run: npm run test:ios -- -o test-results-agent-ios.json
 
-      # the simulator's crash reports land in the Mac's, e.g. of the target app when Frida's agent crashed it
+      # the target app's crash report, e.g. when Frida's agent crashed it (its process is named MASTestApp)
       - name: Collect crash reports
         if: failure()
-        run: |
-          mkdir -p crash-reports
-          find ~/Library/Logs/DiagnosticReports -name '*.ips' -mmin -90 -exec cp {} crash-reports/ \; || true
+        timeout-minutes: 5
+        run: bash .github/scripts/ios/crash-report.sh MASTestApp crash-reports || true
+
+      # attaches frida-test like test-ios.sh does, with the app under lldb, which shows where the app crashes
+      - name: Debug the attach under lldb
+        if: failure()
+        timeout-minutes: 10
+        working-directory: frooky/agent
+        run: >-
+          bash ../../.github/scripts/ios/debug-attach-crash.sh value_passing.frooky.target.app
+          node --import ./scripts/no-exit-monitor.mjs ./node_modules/frida-test/bin/frida-test.js -p {pid} -t 60 ./src/shared
+          || true
 
       - name: Summarize test results
         if: always()
