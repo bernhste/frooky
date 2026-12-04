@@ -2,7 +2,7 @@ import { Decoder } from "../../shared/decoders/baseDecoder";
 import { DecodedValue } from "../../shared/decoders/decodedValue";
 import { countArg, DecoderArgValues, logDecodeFailure } from "../../shared/decoders/decoderArgs";
 import { toHex } from "../../shared/utils";
-import { readUnsignedBits } from "./nativeConstantsDecoder";
+import { nativeIntType, readUnsignedBits } from "./nativeConstantsDecoder";
 import { parseNativeFridaType } from "./nativeFridaType";
 import { readBoundedString, readCString } from "./nativeStringDecoder";
 
@@ -21,13 +21,14 @@ const bitsTypeOf = (type: string): string => {
 export class NativeHexDecoder extends Decoder<NativePointer> {
   readonly decoderName = "NativeHexDecoder";
   readonly description = "Decodes the bytes a pointer points to, up to `maxItems` bytes, or a number as hex of its bits.";
-  private readonly bitsType = bitsTypeOf(this.type);
+  private readonly bitsType = nativeIntType(bitsTypeOf(this.type));
+  private readonly isPointer = isNativePointerType(this.type);
 
   public decode(value: NativePointer, args?: DecoderArgValues): DecodedValue {
     return {
       type: this.type,
       name: this.name,
-      value: isNativePointerType(this.type) ? this.readBytes(value, args) : this.readNumber(value),
+      value: this.isPointer ? this.readBytes(value, args) : this.readNumber(value),
     };
   }
 

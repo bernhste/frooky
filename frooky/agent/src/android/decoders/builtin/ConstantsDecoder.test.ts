@@ -121,6 +121,14 @@ describe("ConstantsDecoder", () => {
         expect(withConstants("int", { HIGH_BIT: 0x80000000 }).decode(-2147483648 as unknown as Java.Wrapper).value).toBe("HIGH_BIT");
       });
 
+      it("should use the constant declared first of those with the same value", () => {
+        const decoder = withConstants("int", { FIRST: 0xffffffff, SECOND: -1, THIRD: 2 });
+
+        expect(decoder.decode(-1 as unknown as Java.Wrapper).value).toBe("FIRST");
+        expect(decoder.decode(2 as unknown as Java.Wrapper).value).toBe("THIRD");
+        expect(decoder.decode(-1 as unknown as Java.Wrapper).value).toBe("FIRST");
+      });
+
       it("should match long and byte values", () => {
         expect(withConstants("long", { BIG: 5000000000 }).decode(5000000000 as unknown as Java.Wrapper).value).toBe("BIG");
         expect(withConstants("byte", { MINUS_ONE: -1 }).decode(-1 as unknown as Java.Wrapper).value).toBe("MINUS_ONE");

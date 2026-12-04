@@ -4,16 +4,12 @@ import { DecodedValue } from "../../../shared/decoders/decodedValue";
 import { decodePrimitiveArray } from "./ArrayDecoder";
 import { DecoderArgValues, logDecodeFailure, sliceBounds } from "../../../shared/decoders/decoderArgs";
 import { bytesToString, readBytesLimited, trimIncompleteUtf8Tail, truncateString } from "../../../shared/utils";
-
-let javaObject: Java.Wrapper | undefined;
-function getJavaObject(): Java.Wrapper {
-  return (javaObject ??= Java.use("java.lang.Object"));
-}
+import { useJavaClass } from "../utils/javaValues";
 
 // The Java `toString()` of a value. Interface wrappers have no Java toString() method dispatcher, falling back to
 // Object.prototype.toString, so they are cast to java.lang.Object.
 export function javaToString(value: Java.Wrapper): string {
-  const target = value.toString === Object.prototype.toString ? Java.cast(value, getJavaObject()) : value;
+  const target = value.toString === Object.prototype.toString ? Java.cast(value, useJavaClass("java.lang.Object")) : value;
   return target.toString();
 }
 

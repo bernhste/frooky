@@ -55,7 +55,7 @@ function getPublicNonArgumentMethodNames(JavaClass: Java.Wrapper, className: str
   const cacheKey = `${className}#${prefixes.join(",")}#${inherited}`;
   const cached = methodDescriptorCache.get(cacheKey);
   if (cached) {
-    logger.debug(`Getter cache hit: ${cacheKey}, ${cached.length} getter(s)`);
+    if (logger.isEnabled("debug")) logger.debug(`Getter cache hit: ${cacheKey}, ${cached.length} getter(s)`);
     return cached;
   }
 

@@ -64,6 +64,9 @@ const DARWIN: FdPlatform = {
   abstractUnixNames: false,
 };
 
+// for platforms without presets
+const NO_CONSTANTS: Record<string, number> = {};
+
 const AF_UNIX = 1;
 const AF_INET = 2;
 
@@ -163,14 +166,13 @@ export function decodeFd(fd: number): DecodedFd {
   const local = socketAddress(getsockname, fd, p);
   if (!local) return decoded;
 
-  const families = presetConstants("socketDomain")?.constants ?? {};
-  decoded.family = decodeConstant(local.family, families);
+  decoded.family = decodeConstant(local.family, presetConstants("socketDomain")?.constants ?? NO_CONSTANTS);
   getsockopt ??= new NativeFunction(fn("getsockopt"), "int", ["int", "int", "int", "pointer", "pointer"]);
   const type = Memory.alloc(4);
   const typeLength = Memory.alloc(4);
   typeLength.writeU32(4);
   if (getsockopt(fd, p.solSocket, p.soType, type, typeLength) === 0) {
-    decoded.socketType = decodeConstant(type.readS32(), presetConstants("socketType")?.enumConstants ?? {});
+    decoded.socketType = decodeConstant(type.readS32(), presetConstants("socketType")?.enumConstants ?? NO_CONSTANTS);
   }
   decoded.local = local.address;
   getpeername ??= new NativeFunction(fn("getpeername"), "int", ["int", "pointer", "pointer"]);

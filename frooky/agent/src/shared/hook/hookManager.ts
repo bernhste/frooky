@@ -188,9 +188,11 @@ export abstract class HookManager<TInputHook, THooks extends Hook, TValue> {
         decoderArgs: this.resolveDecoderArgSources(param, params),
         argFilter: param.settings.argFilter?.map(compileArgFilter),
       };
-      logger.debug(
-        `Decoder for param '${param.type} ${param.name}' resolved: ${JSON.stringify({ ...paramDecoder, decoder: paramDecoder.decoder.decoderName, settings: param.settings }, null, 2)}`,
-      );
+      if (logger.isEnabled("debug")) {
+        logger.debug(
+          `Decoder for param '${param.type} ${param.name}' resolved: ${JSON.stringify({ ...paramDecoder, decoder: paramDecoder.decoder.decoderName, settings: param.settings }, null, 2)}`,
+        );
+      }
       return paramDecoder;
     });
   }
@@ -256,6 +258,11 @@ export abstract class HookManager<TInputHook, THooks extends Hook, TValue> {
     return logger.isEnabled("debug") ? `[call ${++this.callCount}] ${target}` : target;
   }
 
+  // `what` of decodeValue() for the return value of a call, built only at debug level
+  protected returnValueTarget(logTarget: string): string {
+    return logger.isEnabled("debug") ? `${logTarget} return value` : logTarget;
+  }
+
   // At debug level logs e.g. `Decoded [call 42] com.example.Foo.bar param #0 'key' (java.lang.String, PrimitiveDecoder): "abc"`,
   // where `what` is `[call 42] com.example.Foo.bar param #0 'key'`.
   protected decodeValue(decoder: Decoder<TValue>, value: TValue, what: string, args?: DecoderArgValues): DecodedValue {
@@ -271,15 +278,13 @@ export abstract class HookManager<TInputHook, THooks extends Hook, TValue> {
   // is the decoded return value for `length: $ret` or `offset: $ret`, only known when decoding `out` parameters.
   protected decodeArgs(args: TValue[], paramDecoders: ParamDecoder<TValue>[], target: string = "hook", returnValue?: DecodedValue): DecodedValue[] {
     const decodedArgs: DecodedValue[] = [];
+    const debug = logger.isEnabled("debug");
     for (const paramDecoder of paramDecoders) {
-      const param = `${target} param #${paramDecoder.argIndex}${paramDecoder.name ? ` '${paramDecoder.name}'` : ""}`;
+      const param = debug ? `${target} param #${paramDecoder.argIndex}${paramDecoder.name ? ` '${paramDecoder.name}'` : ""}` : target;
       const decoderArgValues = paramDecoder.decoderArgs ? this.decodeDecoderArgs(paramDecoder.decoderArgs, args, param, returnValue) : undefined;
       const decodedValue = this.decodeValue(paramDecoder.decoder, args[paramDecoder.argIndex], param, decoderArgValues);
-      if (this.matchesFilter(decodedValue, paramDecoder.argFilter)) {
-        decodedArgs.push(decodedValue);
-      } else {
-        throw new FilterMismatchError();
-      }
+      if (!this.matchesFilter(decodedValue, paramDecoder.argFilter)) throw FilterMismatchError.INSTANCE;
+      decodedArgs.push(decodedValue);
     }
 
     return decodedArgs;
@@ -298,7 +303,8 @@ export abstract class HookManager<TInputHook, THooks extends Hook, TValue> {
       } else if (source.kind === "returnValue") {
         values[role] = returnValue?.value;
       } else {
-        values[role] = this.decodeValue(source.decoder, args[source.index], `'${role}: ${source.name}' of ${param}`).value;
+        const what = logger.isEnabled("debug") ? `'${role}: ${source.name}' of ${param}` : param;
+        values[role] = this.decodeValue(source.decoder, args[source.index], what).value;
       }
     }
     return values;

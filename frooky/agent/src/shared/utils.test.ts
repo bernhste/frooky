@@ -8,6 +8,7 @@ import {
   sleepSeconds,
   toAscii,
   toHex,
+  toUtf8,
   trimIncompleteUtf8Tail,
   truncateString,
   uuidv4,
@@ -244,6 +245,28 @@ describe("Utils", () => {
     it("keeps plain ASCII and empty input unchanged", () => {
       expect(Array.from(trimIncompleteUtf8Tail(new Uint8Array([0x61, 0x62])))).toEqual([0x61, 0x62]);
       expect(Array.from(trimIncompleteUtf8Tail(new Uint8Array([])))).toEqual([]);
+    });
+  });
+
+  describe("toUtf8()", () => {
+    it("decodes multi-byte characters and cuts at `length` characters", () => {
+      const bytes = new Uint8Array([0x61, 0xc3, 0xbc, 0xf0, 0x9f, 0x99, 0x82, 0x62]); // "aü🙂b"
+      expect(toUtf8(bytes)).toBe("aü🙂b");
+      expect(toUtf8(bytes, 3)).toBe("aü🙂...");
+    });
+
+    it("decodes a string of more characters than a function call takes arguments", () => {
+      const text = "aü🙂".repeat(100_000);
+      const bytes = new Uint8Array(text.length * 3);
+      let length = 0;
+      for (const char of text) {
+        const encoded = char === "a" ? [0x61] : char === "ü" ? [0xc3, 0xbc] : [0xf0, 0x9f, 0x99, 0x82];
+        bytes.set(encoded, length);
+        length += encoded.length;
+      }
+
+      expect(toUtf8(bytes.subarray(0, length))).toBe(text);
+      expect(toUtf8(bytes.subarray(0, length), 200_000)).toBe(Array.from(text).slice(0, 200_000).join("") + "...");
     });
   });
 

@@ -224,7 +224,12 @@ export function toUtf8(bytes: Uint8Array, length: number = Infinity): string {
   }
 
   const [lengthToDecode, ellipsis] = getDecodeBounds(codePoints.length, length);
-  return String.fromCodePoint(...codePoints.slice(0, lengthToDecode)) + ellipsis;
+  // in chunks, as a function call takes at most 65534 arguments
+  let text = "";
+  for (let start = 0; start < lengthToDecode; start += 4096) {
+    text += String.fromCodePoint(...codePoints.slice(start, Math.min(start + 4096, lengthToDecode)));
+  }
+  return text + ellipsis;
 }
 
 // Removes a multi-byte character cut off at the end, e.g. by a read limit.

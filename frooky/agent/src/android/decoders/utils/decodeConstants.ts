@@ -62,7 +62,7 @@ export function decodeConstantValues(className: string, pattern = "*", visibleTo
   const cacheKey = `${className}#${pattern}`;
   const cached = constantCache.get(cacheKey);
   if (cached) {
-    logger.debug(`Constant cache hit: ${cacheKey}, ${cached.length} constant(s)`);
+    if (logger.isEnabled("debug")) logger.debug(`Constant cache hit: ${cacheKey}, ${cached.length} constant(s)`);
     return cached;
   }
 

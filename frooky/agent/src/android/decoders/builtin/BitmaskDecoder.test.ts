@@ -17,6 +17,15 @@ describe("BitmaskDecoder", () => {
     expect(decode("int", 12)).toEqual(["PURPOSE_SIGN", "PURPOSE_VERIFY"]);
   });
 
+  it("decodes value after value with one decoder", () => {
+    const decoder = new BitmaskDecoder({ type: "int", settings: { ...DEFAULT_DECODER_SETTINGS, decoderOptions: { constants: PURPOSES } } });
+    const decodeWith = (value: number) => decoder.decode(value as unknown as Java.Wrapper).value;
+
+    expect(decodeWith(5)).toEqual(["PURPOSE_ENCRYPT", "PURPOSE_SIGN"]);
+    expect(decodeWith(0x18)).toEqual(["PURPOSE_VERIFY", "0x10"]);
+    expect(decodeWith(5)).toEqual(["PURPOSE_ENCRYPT", "PURPOSE_SIGN"]);
+  });
+
   it("adds bits without a constant as hex", () => {
     expect(decode("int", 0x101)).toEqual(["PURPOSE_ENCRYPT", "0x100"]);
   });

@@ -5,6 +5,23 @@ import { DecodedValue } from "../../../../shared/decoders/decodedValue";
 import { ReferenceTypeDecoder } from "../../builtin/ReferenceTypeDecoder";
 import { BundleDecoder } from "./BundleDecoder";
 
+let appSerializableClass: Java.Wrapper | undefined;
+// A Serializable of an app, registered through the ClassFactory of another class loader, so Java.use() doesn't know
+// the class, like a class of a dex the app loads itself
+function appSerializable(): Java.Wrapper {
+  if (!appSerializableClass) {
+    const factory = Java.ClassFactory.get(Java.use("java.lang.ClassLoader").getSystemClassLoader());
+    const packageName: string = Java.use("android.app.ActivityThread").currentPackageName();
+    factory.cacheDir = `/data/data/${packageName}/cache`;
+    appSerializableClass = factory.registerClass({
+      name: "frooky.test.AppSerializable",
+      implements: [Java.use("java.io.Serializable")],
+      methods: { toString: { returnType: "java.lang.String", argumentTypes: [], implementation: () => "AppSerializable(id=7)" } },
+    });
+  }
+  return appSerializableClass.$new();
+}
+
 describe("BundleDecoder", () => {
   const Bundle = Java.use("android.os.Bundle");
   const decoder = new BundleDecoder({
@@ -177,6 +194,28 @@ describe("BundleDecoder", () => {
     expect(findEntry("nested")).toEqual({ type: "android.os.Bundle", name: "nested", value: MAX_DEPTH_MARKER });
     expect(findEntry("array")).toEqual({ type: "[I", name: "array", value: MAX_DEPTH_MARKER });
     expect(findEntry("string")).toEqual({ type: "java.lang.String", name: "string", value: "y" });
+  });
+
+  it("decodes a value of a class that only the app's class loader has", () => {
+    const bundle = Bundle.$new();
+    bundle.putSerializable("item", appSerializable());
+    expect(() => Java.use("frooky.test.AppSerializable")).toThrow();
+
+    expect(decodeSingleEntry(bundle)).toEqual({ type: "frooky.test.AppSerializable", name: "item", value: "AppSerializable(id=7)" });
+  });
+
+  it("decodes bundles one after another with the same decoder", () => {
+    const first = Bundle.$new();
+    first.putString("a", "1");
+    const second = Bundle.$new();
+    second.putInt("b", 2);
+    second.putBundle("nested", first);
+    const objectDecoder = new ReferenceTypeDecoder({ type: "java.lang.Object", settings: DEFAULT_DECODER_SETTINGS });
+
+    expect((objectDecoder.decode(first).value as DecodedValue).value).toEqual([{ type: "java.lang.String", name: "a", value: "1" }]);
+    const entries = (objectDecoder.decode(second).value as DecodedValue).value as DecodedValue[];
+    expect(entries.find((entry) => entry.name === "b")).toEqual({ type: "int", name: "b", value: 2 });
+    expect(entries.find((entry) => entry.name === "nested")?.value).toEqual([{ type: "java.lang.String", name: "a", value: "1" }]);
   });
 
   it("decodes a PersistableBundle declared as a supertype", () => {

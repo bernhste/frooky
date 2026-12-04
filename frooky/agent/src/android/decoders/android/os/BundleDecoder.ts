@@ -6,24 +6,7 @@ import { ArrayDecoder, decodePrimitiveArray } from "../../builtin/ArrayDecoder";
 import { ReferenceTypeDecoder } from "../../builtin/ReferenceTypeDecoder";
 import { JavaDecoderResolver } from "../../javaDecoderResolver";
 import { logger } from "../../../../shared/logger";
-
-const classCache = new Map<string, Java.Wrapper>();
-function useCached(className: string): Java.Wrapper {
-  let javaClass = classCache.get(className);
-  if (javaClass) {
-    logger.debug(`Bundle class cache hit: ${className}`);
-  } else {
-    logger.debug(`Bundle class cache miss: ${className}`);
-    javaClass = Java.use(className);
-    classCache.set(className, javaClass);
-  }
-  return javaClass;
-}
-
-let reflectArray: Java.Wrapper | undefined;
-function getReflectArray(): Java.Wrapper {
-  return (reflectArray ??= Java.use("java.lang.reflect.Array"));
-}
+import { useClassOf, useJavaClass } from "../../utils/javaValues";
 
 // primitive type per class name, null for classes that aren't boxed primitives
 const boxedPrimitiveTypeCache = new Map<string, string | null>();
@@ -33,14 +16,14 @@ const boxedPrimitiveTypeCache = new Map<string, string | null>();
 function getBoxedPrimitiveType(entry: Java.Wrapper, className: string): string | null {
   const cached = boxedPrimitiveTypeCache.get(className);
   if (cached !== undefined) {
-    logger.debug(`Boxed primitive cache hit: ${className} -> ${cached ?? "not boxed"}`);
+    if (logger.isEnabled("debug")) logger.debug(`Boxed primitive cache hit: ${className} -> ${cached ?? "not boxed"}`);
     return cached;
   }
 
   let primitiveType: string | null = null;
   try {
     const typeFieldValue = entry.getClass().getField("TYPE").get(null);
-    const typeClass = Java.cast(typeFieldValue, Java.use("java.lang.Class"));
+    const typeClass = Java.cast(typeFieldValue, useJavaClass("java.lang.Class"));
     if (typeClass.isPrimitive()) {
       primitiveType = typeClass.getName();
     }
@@ -71,7 +54,7 @@ export class BundleDecoder extends RecursiveDecoder<Java.Wrapper> {
 
   protected decodeRecursive(value: Java.Wrapper, entrySettings: DecoderSettings): DecodedValue {
     // the wrapper can be typed as a supertype (e.g. Parcelable), and the typed array getters differ per class
-    const bundle = Java.cast(value, useCached(value.$className));
+    const bundle = Java.cast(value, useClassOf(value, value.$className));
     const values: DecodedValue[] = [];
     const keys = bundle.keySet().toArray();
     const maxItems = this.settings.maxItems;
@@ -108,7 +91,8 @@ export class BundleDecoder extends RecursiveDecoder<Java.Wrapper> {
       return this.decodeArray(bundle, key, className, entry, isBundleValue, settings);
     }
 
-    const castEntry = Java.cast(entry, useCached(className));
+    // e.g. a Parcelable of the app, which Java.use() doesn't find in its default class loader
+    const castEntry = Java.cast(entry, useClassOf(entry, className));
 
     const primitiveType = getBoxedPrimitiveType(entry, className);
     if (primitiveType) {
@@ -146,12 +130,13 @@ export class BundleDecoder extends RecursiveDecoder<Java.Wrapper> {
       return { type: className, name: key, value: items };
     }
 
-    const length: number = getReflectArray().getLength(entry);
+    const reflectArray = useJavaClass("java.lang.reflect.Array");
+    const length: number = reflectArray.getLength(entry);
     const decodeLen = Math.min(length, maxItems);
     const items: unknown[] = new Array(decodeLen);
     const elementSettings = childSettings(settings);
     for (let i = 0; i < decodeLen; i++) {
-      items[i] = this.decodeEntry(bundle, key, getReflectArray().get(entry, i), false, elementSettings).value;
+      items[i] = this.decodeEntry(bundle, key, reflectArray.get(entry, i), false, elementSettings).value;
     }
     if (length > decodeLen) {
       items.push(`[truncated at ${maxItems}]`);

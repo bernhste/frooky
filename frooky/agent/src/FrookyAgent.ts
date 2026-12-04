@@ -72,7 +72,7 @@ export class FrookyAgent {
     logger.setVerbosity(logLevel);
     logger.setLogTo(logTo);
     logger.info(`Agent init: ${platform} (${Process.platform}/${Process.arch}), pid ${Process.id}, Frida ${Frida.version}`);
-    logger.debug(`Target process:\n${JSON.stringify(Process, null, 2)}`);
+    if (logger.isEnabled("debug")) logger.debug(`Target process:\n${JSON.stringify(Process, null, 2)}`);
 
     this.eventSender.start();
 

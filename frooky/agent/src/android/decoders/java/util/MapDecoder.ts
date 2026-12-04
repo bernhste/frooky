@@ -4,16 +4,7 @@ import { RecursiveDecoder } from "../../../../shared/decoders/recursiveDecoder";
 import { DecoderSettings } from "../../../../shared/frookySettings";
 import { DecodedValue } from "../../../../shared/decoders/decodedValue";
 import { JavaDecoderResolver } from "../../javaDecoderResolver";
-
-let javaMap: Java.Wrapper | undefined;
-function getJavaMap(): Java.Wrapper {
-  return (javaMap ??= Java.use("java.util.Map"));
-}
-
-let javaMapEntry: Java.Wrapper | undefined;
-function getJavaMapEntry(): Java.Wrapper {
-  return (javaMapEntry ??= Java.use("java.util.Map$Entry"));
-}
+import { useJavaClass } from "../../utils/javaValues";
 
 interface MapClassViews {
   keySetClassName: string;
@@ -39,7 +30,7 @@ export class MapDecoder extends RecursiveDecoder<Java.Wrapper> {
   readonly description = "Decodes any `java.util.Map` into its keys and values, up to `maxItems` entries.";
 
   protected decodeRecursive(value: Java.Wrapper, childSettings: DecoderSettings): DecodedValue {
-    const map = Java.cast(value, getJavaMap());
+    const map = Java.cast(value, useJavaClass("java.util.Map"));
     const views = getMapViews(map);
 
     const maxItems = this.settings.maxItems;
@@ -54,7 +45,7 @@ export class MapDecoder extends RecursiveDecoder<Java.Wrapper> {
 
     let count = 0;
     while (iterator.hasNext() && count < maxItems) {
-      const entry = Java.cast(iterator.next(), getJavaMapEntry());
+      const entry = Java.cast(iterator.next(), useJavaClass("java.util.Map$Entry"));
       const k = entry.getKey();
       const v = entry.getValue();
 

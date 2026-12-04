@@ -20,23 +20,44 @@ export function isUtf16PointerType(type: string): boolean {
 const isHighSurrogate = (unit: number): boolean => unit >= 0xd800 && unit <= 0xdbff;
 
 // Reads UTF-16LE code units: `length` of them, or up to a 0 unit. At most `maxItems` units plus one to tell whether
-// the string continues. Unreadable memory ends the string.
-function readUnits(input: NativePointer, maxItems: number, length: number | undefined): [units: number[], truncated: boolean] {
-  const units: number[] = [];
+// the string continues. Reads in chunks that end at page boundaries, and unreadable memory ends the string.
+function readUnits(input: NativePointer, maxItems: number, length: number | undefined): [units: Uint16Array, truncated: boolean] {
   const limit = length === undefined ? maxItems + 1 : Math.min(length, maxItems);
-  for (let i = 0; i < limit; i++) {
-    let unit: number;
+  const pageSize = Process.pageSize;
+  const chunks: Uint16Array[] = [];
+  let count = 0;
+  while (count < limit) {
+    const address = input.add(count * 2);
+    const bytesInPage = pageSize - address.and(pageSize - 1).toUInt32();
+    // a unit at an odd address can span two pages
+    const chunkBytes = Math.min((limit - count) * 2, bytesInPage) & ~1 || 2;
+    let raw: ArrayBuffer | null;
     try {
-      unit = input.add(i * 2).readU16();
+      raw = address.readByteArray(chunkBytes);
     } catch (_) {
-      break;
+      raw = null;
     }
-    if (length === undefined && unit === 0) break;
-    units.push(unit);
+    if (raw === null) break;
+    const chunk = new Uint16Array(raw);
+    const end = length === undefined ? chunk.indexOf(0) : -1;
+    chunks.push(end === -1 ? chunk : chunk.subarray(0, end));
+    count += end === -1 ? chunk.length : end;
+    if (end !== -1) break;
   }
+  const units = chunks.length === 1 ? chunks[0] : concatUnits(chunks, count);
   if (length !== undefined) return [units, length > maxItems];
   const truncated = units.length > maxItems;
-  return [truncated ? units.slice(0, maxItems) : units, truncated];
+  return [truncated ? units.subarray(0, maxItems) : units, truncated];
+}
+
+function concatUnits(chunks: Uint16Array[], count: number): Uint16Array {
+  const units = new Uint16Array(count);
+  let offset = 0;
+  for (const chunk of chunks) {
+    units.set(chunk, offset);
+    offset += chunk.length;
+  }
+  return units;
 }
 
 // A UTF-16 string as text. The roles in `args`, both in code units (2 bytes each): `offset` skips units at the start,
@@ -47,10 +68,10 @@ export function decodeUtf16String(input: NativePointer, settings: DecoderSetting
   const start = input.add((countArg(args, "offset") ?? 0) * 2);
   const [units, truncated] = readUnits(start, settings.maxItems, countArg(args, "length"));
   // a cut surrogate pair would leave half a character
-  if (truncated && units.length > 0 && isHighSurrogate(units[units.length - 1])) units.pop();
+  const end = truncated && units.length > 0 && isHighSurrogate(units[units.length - 1]) ? units.length - 1 : units.length;
   let text = "";
-  for (let i = 0; i < units.length; i += 4096) {
-    text += String.fromCharCode(...units.slice(i, i + 4096));
+  for (let i = 0; i < end; i += 4096) {
+    text += String.fromCharCode(...units.subarray(i, Math.min(i + 4096, end)));
   }
   return truncated ? text + "..." : text;
 }

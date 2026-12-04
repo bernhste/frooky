@@ -35,6 +35,34 @@ describe("NativeUtf16Decoder", () => {
     expect(decode(utf16("abcdef"), { length: 6 }, { maxItems: 4 })).toBe("abcd...");
   });
 
+  it("decodes a string that spans several pages", () => {
+    const text = "0123456789abcdef".repeat(Process.pageSize / 8);
+    expect(decode(utf16(text + "\0"), undefined, { maxItems: text.length })).toBe(text);
+    expect(decode(utf16(text), { length: text.length }, { maxItems: text.length })).toBe(text);
+  });
+
+  it("decodes a string at an odd address across a page boundary", () => {
+    const pages = Memory.alloc(2 * Process.pageSize);
+    // the unit 'c' spans both pages
+    const start = pages.add(Process.pageSize - 5);
+    "abcde\0".split("").forEach((char, i) => start.add(i * 2).writeU16(char.charCodeAt(0)));
+    expect(decode(start)).toBe("abcde");
+  });
+
+  it("ends a string without a 0 unit where readable memory ends", () => {
+    const pages = Memory.alloc(2 * Process.pageSize);
+    const lastPage = pages.add(Process.pageSize);
+    const start = lastPage.sub(6);
+    "abc".split("").forEach((char, i) => start.add(i * 2).writeU16(char.charCodeAt(0)));
+    Memory.protect(lastPage, Process.pageSize, "---");
+    try {
+      expect(decode(start)).toBe("abc");
+      expect(decode(start, { length: 10 })).toBe("abc");
+    } finally {
+      Memory.protect(lastPage, Process.pageSize, "rw-");
+    }
+  });
+
   it("decodes NULL as null, and an invalid length as null", () => {
     expect(decode(ptr(0))).toBeNull();
     expect(decode(utf16("abc\0"), { length: -1 })).toBeNull();

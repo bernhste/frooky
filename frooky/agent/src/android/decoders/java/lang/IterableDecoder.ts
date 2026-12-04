@@ -4,12 +4,8 @@ import { RecursiveDecoder } from "../../../../shared/decoders/recursiveDecoder";
 import { DecoderSettings } from "../../../../shared/frookySettings";
 import { DecodedValue } from "../../../../shared/decoders/decodedValue";
 import { JavaDecoderResolver } from "../../javaDecoderResolver";
+import { useJavaClass } from "../../utils/javaValues";
 import { logger } from "../../../../shared/logger";
-
-let javaIterable: Java.Wrapper | undefined;
-function getJavaIterable(): Java.Wrapper {
-  return (javaIterable ??= Java.use("java.lang.Iterable"));
-}
 
 export class IterableDecoder extends RecursiveDecoder<Java.Wrapper> {
   readonly decoderName = "IterableDecoder";
@@ -18,7 +14,7 @@ export class IterableDecoder extends RecursiveDecoder<Java.Wrapper> {
   protected decodeRecursive(value: Java.Wrapper, childSettings: DecoderSettings): DecodedValue {
     const values: DecodedValue[] = [];
     // the wrapper can be typed as a supertype without iterator() (e.g. java.lang.Object), so cast it first
-    const iterator: Java.Wrapper = Java.cast(value, getJavaIterable()).iterator();
+    const iterator: Java.Wrapper = Java.cast(value, useJavaClass("java.lang.Iterable")).iterator();
     const maxItems = this.settings.maxItems;
 
     const decoderCache = new Map<string, Decoder<Java.Wrapper>>();

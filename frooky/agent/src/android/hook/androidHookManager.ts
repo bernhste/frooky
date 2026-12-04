@@ -352,10 +352,11 @@ export class AndroidHookManager extends HookManager<JavaHookDeclaration, JavaHoo
     }
     const calls: JavaHookCall[] = [];
     try {
-      const hooks = overload.hooks;
-      const unsafeContext = hooks.some((installedHook) => installedHook.needsStackTrace) ? detectUnsafeContext() : undefined;
-      for (const installedHook of hooks) {
-        const call = this.enterHook(installedHook, instance, args, unsafeContext);
+      // detected once per call, and only for a hook that passed its receiverClass check
+      let unsafeContext: UnsafeContext | undefined | null = null;
+      const detectUnsafe = () => (unsafeContext === null ? (unsafeContext = detectUnsafeContext()) : unsafeContext);
+      for (const installedHook of overload.hooks) {
+        const call = this.enterHook(installedHook, instance, args, detectUnsafe);
         if (call) calls.push(call);
       }
     } finally {
@@ -379,6 +380,7 @@ export class AndroidHookManager extends HookManager<JavaHookDeclaration, JavaHoo
       throw e;
     }
 
+    if (calls.length === 0 && overload.observers.length === 0) return returnValue;
     const leaveTid = enterHookCode();
     if (leaveTid === undefined) return returnValue;
     try {
@@ -408,7 +410,7 @@ export class AndroidHookManager extends HookManager<JavaHookDeclaration, JavaHoo
     installedHook: InstalledJavaHook,
     instance: Java.Wrapper,
     args: Java.Wrapper[],
-    unsafeContext?: UnsafeContext,
+    detectUnsafe: () => UnsafeContext | undefined,
   ): JavaHookCall | null {
     const { hook, target, inArgDecoders, receiverClass } = installedHook;
     // Before the stack trace and the decoders: an inherited method runs for the objects of every other subclass too.
@@ -419,6 +421,7 @@ export class AndroidHookManager extends HookManager<JavaHookDeclaration, JavaHoo
     }
     let stackTrace: HookStackTrace;
     try {
+      const unsafeContext = installedHook.needsStackTrace ? detectUnsafe() : undefined;
       stackTrace = this.stackTrace.build(hook.hookSettings, { unsafeContext, filterCallers: true });
     } catch (e) {
       this.reportHookError(hook, e, `Failed to build the stack trace of ${target}`);
@@ -456,7 +459,7 @@ export class AndroidHookManager extends HookManager<JavaHookDeclaration, JavaHoo
     let decodedRetValue: DecodedValue | undefined;
     if (retTypeDecoder) {
       try {
-        decodedRetValue = this.decodeValue(retTypeDecoder, returnValue, `${logTarget} return value`);
+        decodedRetValue = this.decodeValue(retTypeDecoder, returnValue, this.returnValueTarget(logTarget));
       } catch (e) {
         logger.error(`Decoder error during return value decoding of ${target}: ${e}`);
         return;

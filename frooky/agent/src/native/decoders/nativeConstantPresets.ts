@@ -141,14 +141,21 @@ type PresetName = NativeBitmaskPresetName | NativeConstantsPresetName;
 
 const PRESETS: Record<PresetName, Preset> = { openFlags, mmapProt, mmapFlags, dlopenFlags, socketDomain, socketType };
 
+// per `${name}/${platform}/${arch}`, so decoders and decodeFd() share one ConstantSet and its compiled lookup tables
+const presetCache = new Map<string, ConstantSet | undefined>();
+
 // The constants of a preset, undefined where frooky has no values: other platforms than Android/Linux and
-// iOS/macOS, and other architectures than arm64 and x86_64 on Linux.
+// iOS/macOS, and other architectures than arm64 and x86_64 on Linux. The same object for the same arguments.
 export function presetConstants(name: PresetName, platform: string = Process.platform, arch: string = Process.arch): ConstantSet | undefined {
+  const key = `${name}/${platform}/${arch}`;
+  if (presetCache.has(key)) return presetCache.get(key);
   const preset = PRESETS[name];
-  if (!preset) return undefined;
-  if (platform === "darwin") return preset.darwin();
-  if (platform === "linux" && (arch === "arm64" || arch === "x64")) return preset.linux(arch);
-  return undefined;
+  let constants: ConstantSet | undefined;
+  if (!preset) constants = undefined;
+  else if (platform === "darwin") constants = preset.darwin();
+  else if (platform === "linux" && (arch === "arm64" || arch === "x64")) constants = preset.linux(arch);
+  presetCache.set(key, constants);
+  return constants;
 }
 
 // presetConstants() of this process, with a warning if there are none

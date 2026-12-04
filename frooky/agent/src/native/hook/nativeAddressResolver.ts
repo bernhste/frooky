@@ -9,26 +9,61 @@ import { applyBlockedFunctions, warnOnHighFrequencyLibcHook } from "./nativeHook
 export type ModuleExports = {
   find: (symbol: string) => NativePointer | undefined;
   functions: () => ModuleExportDetails[];
-  // whether `symbol` is exported as a variable, e.g. a global, not as a function
-  isVariable: (symbol: string) => boolean;
+  // whether `symbol`, exported at `address`, is a variable, e.g. a global, not a function
+  isVariable: (symbol: string, address: NativePointer) => boolean;
   // the address of `symbol` if the module imports it from another library, e.g. libc's `malloc` for libcutils.so
   findImport: (symbol: string) => NativePointer | undefined;
 };
 
-// Reads the export table at most once. `findByName`: look up single symbols with findExportByName() and imports with
-// enumerateImports(), only for a module that has loaded: while the linker loads it, both make the linker abort the
-// process.
+// Sections and imports per loaded library, e.g. `/apex/com.android.runtime/lib64/bionic/libc.so@0x7f12340000`. A
+// library loaded again at the same address from the same path has the same ones.
+const sectionCache = new Map<string, ModuleSectionDetails[]>();
+const importCache = new Map<string, ModuleImportDetails[]>();
+
+function cachedPerModule<T>(cache: Map<string, T>, module: Module, read: () => T): T {
+  const key = `${module.path}@${module.base}`;
+  let value = cache.get(key);
+  if (value === undefined) {
+    value = read();
+    cache.set(key, value);
+  }
+  return value;
+}
+
+const moduleSections = (module: Module): ModuleSectionDetails[] => cachedPerModule(sectionCache, module, () => module.enumerateSections());
+
+// e.g. `.text`, `.text.hot`, `.plt` or `.init`, not `.init_array`
+const CODE_SECTION = /^\.(text|plt|init|fini)(\.|$)/;
+
+function sectionAt(module: Module, address: NativePointer): ModuleSectionDetails | undefined {
+  return moduleSections(module).find((s) => address.compare(s.address) >= 0 && address.compare(s.address.add(s.size)) < 0);
+}
+
+// Whether `address` is in a code section of `module`, which is always mapped executable. False for a variable in
+// `.data` or `.bss`, a constant in `.rodata` that an older linker maps into the executable segment, and a library
+// without section headers. Cheaper than the protection of the address, which reads the whole memory map.
+function isInCodeSection(address: NativePointer, module: Module): boolean {
+  const section = sectionAt(module, address);
+  return section !== undefined && CODE_SECTION.test(section.name);
+}
+
+// Reads the export table at most once, and for exact symbols of a loaded module only if the address of a symbol is
+// no code. `findByName`: look up single symbols with findExportByName() and imports with enumerateImports(), only
+// for a module that has loaded: while the linker loads it, both make the linker abort the process.
 export function moduleExports(module: Module, findByName: boolean): ModuleExports {
   let exports: ModuleExportDetails[] | undefined;
   let addresses: Map<string, NativePointer> | undefined;
   const all = () => (exports ??= module.enumerateExports());
+  const isExportedVariable = (symbol: string) => all().some((e) => e.name === symbol && e.type === "variable");
   return {
     find: findByName
       ? (symbol) => module.findExportByName(symbol) ?? undefined
       : (symbol) => (addresses ??= new Map(all().map((e) => [e.name, e.address]))).get(symbol),
     functions: () => all().filter((e) => e.type === "function"),
-    isVariable: (symbol) => all().some((e) => e.name === symbol && e.type === "variable"),
-    findImport: findByName ? (symbol) => module.enumerateImports().find((i) => i.name === symbol)?.address : () => undefined,
+    isVariable: findByName ? (symbol, address) => !isInCodeSection(address, module) && isExportedVariable(symbol) : isExportedVariable,
+    findImport: findByName
+      ? (symbol) => cachedPerModule(importCache, module, () => module.enumerateImports()).find((i) => i.name === symbol)?.address
+      : () => undefined,
   };
 }
 
@@ -105,7 +140,7 @@ function resolveSymbolPattern(inputHook: NativeSymbolHookDeclaration, module: Mo
 function resolveSymbol(symbol: string, module: Module, exports: ModuleExports): NativePointer {
   const exported = exports.find(symbol);
   const address = exported !== undefined && isInModule(exported, module) ? exported : undefined;
-  if (address && exports.isVariable(symbol)) {
+  if (address && exports.isVariable(symbol, address)) {
     throw Error(
       `Skipping hook for '${symbol}'. Module '${module.name}' exports it as a variable, not as a function: a hook would overwrite its value.`,
     );
@@ -142,6 +177,7 @@ function resolveModuleOffset(offset: string, module: Module): NativePointer {
     throw Error(`Skipping hook for '${target}'. The offset points into the ELF header at the start of the module, not to a function.`);
   }
   const address = module.base.add(offset);
+  if (isInCodeSection(address, module)) return address;
   const range = Process.findRangeByAddress(address);
   if (!range || !range.protection.includes("x")) {
     throw Error(
@@ -149,8 +185,8 @@ function resolveModuleOffset(offset: string, module: Module): NativePointer {
     );
   }
   // small libraries often map .rodata, .dynsym etc. into the executable segment of .text
-  const section = module.enumerateSections().find((s) => address.compare(s.address) >= 0 && address.compare(s.address.add(s.size)) < 0);
-  if (section && !/^\.(text|plt|init|fini)/.test(section.name)) {
+  const section = sectionAt(module, address);
+  if (section && !CODE_SECTION.test(section.name)) {
     throw Error(
       `Skipping hook for '${target}'. The offset points into the section '${section.name}', which holds data, not code; check that the offset is the function's address in this exact build and ABI of the library (e.g. from 'nm -D --defined-only ${module.name}').`,
     );

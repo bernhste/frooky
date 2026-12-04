@@ -35,7 +35,7 @@ export class AndroidHookNormalizer implements HookNormalizer<JavaHookDeclaration
         normalizedJavaHooks.push(normalizedJavaHook);
       }
     }
-    logger.debug(`Normalized Java hook: ${JSON.stringify(normalizedJavaHooks, null, 2)}`);
+    if (logger.isEnabled("debug")) logger.debug(`Normalized Java hook: ${JSON.stringify(normalizedJavaHooks, null, 2)}`);
     return normalizedJavaHooks;
   }
 

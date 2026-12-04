@@ -9,6 +9,7 @@ import { PlatformStackTrace } from "../../shared/platformStackTrace";
 import { FilterMismatchError, formatHashCode, sleepMilliseconds } from "../../shared/utils";
 import { registerTestClass } from "../decoders/utils/registerTestClass";
 import { isWaiting, LaterHooks, Resolution, Waiting } from "../../shared/hook/hookManager";
+import { filteredCallCount } from "../../shared/hook/hook";
 import { AndroidHookManager } from "./androidHookManager";
 import { JavaHook } from "./javaHook";
 import { JavaHookEvent } from "./javaHookEvent";
@@ -436,6 +437,28 @@ describe("AndroidHookManager", () => {
       expect(hooks[0].method.implementation).toBeNull();
       expect(reverse(1)).toBe(-2147483648);
       expect(calledLimits).toEqual([1]);
+    });
+
+    it("drops and counts the calls whose argument doesn't match the argFilter, and records the others", async () => {
+      const { manager, declare, reverse, addEventToLog } = setup();
+      const [hooks] = await resultsOf(
+        await manager.resolveHooks([{ ...declare(0), overloads: [{ params: normalizeInputParams([["int", "value", { argFilter: ["^7$"] }]]) }] }]),
+      );
+      const [hook] = hooks as JavaHook[];
+      manager.registerHooks([hook]);
+      try {
+        expect(reverse(1)).toBe(-2147483648);
+        expect(reverse(2)).toBe(1073741824);
+        expect(addEventToLog).not.toHaveBeenCalled();
+        expect(filteredCallCount(hook)).toBe(2);
+
+        expect(reverse(7)).toBe(-536870912);
+        expect(addEventToLog).toHaveBeenCalledTimes(1);
+        expect(filteredCallCount(hook)).toBe(2);
+      } finally {
+        manager.unregisterHooks([hook]);
+        await manager.prepareDetach();
+      }
     });
 
     it("keeps an overload that fails to unhook registered, so the hooks registered on it later record its calls", async () => {

@@ -1,6 +1,6 @@
 import Java from "frida-java-bridge";
 import { Decoder } from "../../../shared/decoders/baseDecoder";
-import { decodeBitmask } from "../../../shared/decoders/constantNames";
+import { ConstantSet, decodeBitmask } from "../../../shared/decoders/constantNames";
 import { DecodedValue } from "../../../shared/decoders/decodedValue";
 import { logger } from "../../../shared/logger";
 import { configClassConstants } from "../utils/decodeConstants";
@@ -18,14 +18,14 @@ export class BitmaskDecoder extends Decoder<Java.Wrapper> {
     "Decodes an integer bitmask to the names of the constants whose bits are set: of `decoderOptions.constants`, or else of the `static final` constants of `decoderOptions.class` or of the hooked class.";
 
   private warned = false;
-  private readonly constants = this.resolveConstants();
+  private readonly constantSet = this.resolveConstantSet();
 
   decode(value: Java.Wrapper): DecodedValue {
     assertPrimitiveValue(value, this.type);
-    const constants = this.constants;
+    const constantSet = this.constantSet;
     const bits = value == null ? undefined : javaBits(value, this.type);
-    if (!constants || bits === undefined) {
-      if (!constants && !this.warned) {
+    if (!constantSet || bits === undefined) {
+      if (!constantSet && !this.warned) {
         logger.warn(
           `decoder: bitmask on '${this.name ?? this.type}' needs 'decoderOptions.constants' or 'decoderOptions.class', it is decoded as a number.`,
         );
@@ -33,21 +33,21 @@ export class BitmaskDecoder extends Decoder<Java.Wrapper> {
       }
       return { type: this.type, name: this.name, value };
     }
-    return { type: this.type, name: this.name, value: decodeBitmask(bits, { constants }) };
+    return { type: this.type, name: this.name, value: decodeBitmask(bits, constantSet) };
   }
 
   // The map, or the constants of a class as numbers of their unsigned bits, e.g. -1 as an `int` is 0xffffffff. A `long`
   // above 2^53 keeps its bits only if it is a power of two, e.g. `1L << 62`. Undefined without constants; for a class,
-  // configClassConstants() has warned about that.
-  private resolveConstants(): Record<string, number> | undefined {
+  // configClassConstants() has warned about that. One ConstantSet per decoder, as decodeBitmask() compiles it once.
+  private resolveConstantSet(): ConstantSet | undefined {
     const options = this.settings.decoderOptions;
-    if (options?.constants) return options.constants;
+    if (options?.constants) return { constants: options.constants };
     if (!options?.class && !this.decodable.declaringClass) return undefined;
     const entries = configClassConstants(this.decodable).flatMap(({ name, value }) => {
       const bits = javaBits(value, this.type);
       return name !== undefined && bits !== undefined ? [[name, bits.toNumber()] as const] : [];
     });
     this.warned = entries.length === 0;
-    return entries.length ? Object.fromEntries(entries) : undefined;
+    return entries.length ? { constants: Object.fromEntries(entries) } : undefined;
   }
 }

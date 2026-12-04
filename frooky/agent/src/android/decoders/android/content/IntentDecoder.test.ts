@@ -1,6 +1,7 @@
 import Java from "frida-java-bridge";
 import { DecodedValue } from "../../../../shared/decoders/decodedValue";
 import { DEFAULT_DECODER_SETTINGS } from "../../../../shared/defaultValues";
+import { ReferenceTypeDecoder } from "../../builtin/ReferenceTypeDecoder";
 import { IntentDecoder } from "./IntentDecoder";
 
 describe("IntentDecoder", () => {
@@ -83,6 +84,33 @@ describe("IntentDecoder", () => {
     expect(flags?.type).toBe("int");
     expect(flags?.value).toContain("FLAG_ACTIVITY_NEW_TASK");
     expect(flags?.value).toContain("FLAG_ACTIVITY_SINGLE_TOP");
+  });
+
+  it("should decode the flags of intents one after another, with any settings", () => {
+    const flagNewTask: number = Intent.FLAG_ACTIVITY_NEW_TASK.value;
+    const flagClearTop: number = Intent.FLAG_ACTIVITY_CLEAR_TOP.value;
+    const flagsOf = (decoder: IntentDecoder, flags: number) => {
+      const intent = Intent.$new();
+      intent.setFlags(flags);
+      return findProperty(decoder.decode(intent), "flags")?.value;
+    };
+    const fewItems = new IntentDecoder({ type: "android.content.Intent", settings: { ...DEFAULT_DECODER_SETTINGS, maxItems: 1 } });
+
+    expect(flagsOf(decoder, flagNewTask)).toEqual(["FLAG_ACTIVITY_NEW_TASK"]);
+    const flags = flagsOf(fewItems, flagNewTask | flagClearTop);
+    expect(flags).toContain("FLAG_ACTIVITY_NEW_TASK");
+    expect(flags).toContain("FLAG_ACTIVITY_CLEAR_TOP");
+    expect(flagsOf(decoder, 0)).toEqual([]);
+  });
+
+  it("should decode a subclass of Intent declared as Object with its getters", () => {
+    const labeled = Java.use("android.content.pm.LabeledIntent").$new(Intent.$new("android.intent.action.SEND"), "com.example", 0, 0);
+
+    const result = new ReferenceTypeDecoder({ type: "java.lang.Object", settings: DEFAULT_DECODER_SETTINGS }).decode(labeled);
+    const inner = result.value as DecodedValue;
+
+    expect(inner.type).toBe("android.content.Intent");
+    expect(findProperty(inner, "action")?.value).toBe("android.intent.action.SEND");
   });
 
   it("should decode the intent's extras as a Bundle", () => {

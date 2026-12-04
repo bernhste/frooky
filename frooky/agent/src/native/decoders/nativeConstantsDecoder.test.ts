@@ -34,6 +34,20 @@ describe("NativeConstantsDecoder", () => {
     expect(decode("int", { decoder: "constants" }, ptr(2))).toBe(2);
   });
 
+  it("reads the value at the size and signedness of its type, call after call", () => {
+    const decodeAs = (type: string, value: NativePointer) => decode(type, { decoder: "constants" }, value);
+    for (let i = 0; i < 2; i++) {
+      expect(decodeAs("int8_t", ptr(0x1ff))).toBe(-1);
+      expect(decodeAs("uint8_t", ptr(0x1ff))).toBe(255);
+      expect(decodeAs("short", ptr(0x18000))).toBe(-32768);
+      expect(decodeAs("unsigned short", ptr(0x18000))).toBe(32768);
+      expect(decodeAs("unsigned int", negative(-1))).toBe(4294967295);
+      expect(decodeAs("long", negative(-2))).toBe(-2);
+      expect(decodeAs("size_t", negative(-1))).toBe("18446744073709551615");
+      expect(decodeAs("int64_t", ptr("0x8000000000000000"))).toBe("-9223372036854775808");
+    }
+  });
+
   it("decodes socketDomain", () => {
     expect(decode("int", { decoder: "socketDomain" }, ptr(10))).toBe("AF_INET6");
   });

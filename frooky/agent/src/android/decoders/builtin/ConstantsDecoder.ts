@@ -12,12 +12,13 @@ export class ConstantsDecoder extends Decoder<Java.Wrapper> {
   readonly description =
     "Decodes a value to the name of the matching constant in `decoderOptions.constants`, or else of the `static final` constants of `decoderOptions.class` or of the hooked class, e.g. `1` to `ENCRYPT_MODE` for `Cipher.init()`.";
 
-  private readonly constantsOfClass = configClassConstants(this.decodable);
+  // the name per value, the first constant declared if several have it
+  private readonly configNames = this.settings.decoderOptions?.constants && this.nameByConfigValue(this.settings.decoderOptions.constants);
+  private readonly classNames = this.configNames ? undefined : this.nameByClassValue();
 
   decode(value: Java.Wrapper): DecodedValue {
     assertPrimitiveValue(value, this.type);
-    const configConstants = this.settings.decoderOptions?.constants;
-    const name = configConstants ? this.findInConfig(value, configConstants) : this.findInClass(value);
+    const name = this.configNames ? this.findInConfig(value, this.configNames) : this.classNames!.get(this.normalize(value));
     return {
       type: this.type,
       name: this.name,
@@ -25,18 +26,30 @@ export class ConstantsDecoder extends Decoder<Java.Wrapper> {
     };
   }
 
-  private findInClass(value: Java.Wrapper): string | undefined {
-    const normalizedValue = this.normalize(value);
-    return this.constantsOfClass.find(({ type, value: constantValue }) => type === this.type && constantValue === normalizedValue)?.name;
+  // the `static final` fields of the type of the value, by their normalized value. NaN equals no value.
+  private nameByClassValue(): Map<unknown, string> {
+    const names = new Map<unknown, string>();
+    for (const { type, name, value } of configClassConstants(this.decodable)) {
+      if (type === this.type && name !== undefined && !Number.isNaN(value) && !names.has(value)) names.set(value, name);
+    }
+    return names;
   }
 
-  // Compares numbers, so only numeric values match. An `int` is compared as 32 bits, so `0x80000000` and
-  // `-2147483648` are the same constant.
-  private findInConfig(value: Java.Wrapper, constants: Record<string, number>): string | undefined {
+  // An `int` is compared as 32 bits, so `0x80000000` and `-2147483648` are the same constant.
+  private nameByConfigValue(constants: Record<string, number>): Map<number, string> {
+    const names = new Map<number, string>();
+    for (const [name, c] of Object.entries(constants)) {
+      const key = this.type === "int" ? c >>> 0 : c;
+      if (!Number.isNaN(key) && !names.has(key)) names.set(key, name);
+    }
+    return names;
+  }
+
+  // Compares numbers, so only numeric values match.
+  private findInConfig(value: Java.Wrapper, names: Map<number, string>): string | undefined {
     const n = Number(String(value));
     if (Number.isNaN(n)) return undefined;
-    const matches = this.type === "int" ? (c: number) => c >>> 0 === n >>> 0 : (c: number) => c === n;
-    return Object.entries(constants).find(([, c]) => matches(c))?.[0];
+    return names.get(this.type === "int" ? n >>> 0 : n);
   }
 
   // Frida passes `int`s as signed numbers, decodeConstantValues() returns them unsigned (`>>> 0`), and `long`s as

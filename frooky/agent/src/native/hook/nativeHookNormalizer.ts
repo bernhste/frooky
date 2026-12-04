@@ -27,7 +27,7 @@ export class NativeHookNormalizer implements HookNormalizer<NativeHookDeclaratio
         normalizedNativeHooks.push(allowedHook);
       }
     }
-    logger.debug(`Normalized Native hook: ${JSON.stringify(normalizedNativeHooks, null, 2)}`);
+    if (logger.isEnabled("debug")) logger.debug(`Normalized Native hook: ${JSON.stringify(normalizedNativeHooks, null, 2)}`);
     return normalizedNativeHooks;
   }
 

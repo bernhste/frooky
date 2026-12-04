@@ -624,7 +624,7 @@ export class NativeHookManager extends HookManager<NativeHookDeclaration, Native
         decodedRetValue =
           retTypeDecoder instanceof NativeErrnoDecoder
             ? retTypeDecoder.decodeWithErrno(returnValue, errno, floatRetBits)
-            : this.decodeValue(retTypeDecoder, floatRetBits ?? returnValue, `${call.logTarget} return value`);
+            : this.decodeValue(retTypeDecoder, floatRetBits ?? returnValue, this.returnValueTarget(call.logTarget));
       }
 
       const decodedArgs: DecodedArgs = { in: call.argsIn, out: [] };

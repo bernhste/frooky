@@ -28,6 +28,7 @@ import { CipherDecoder } from "../javax/crypto/CipherDecoder";
 import { MacDecoder } from "../javax/crypto/MacDecoder";
 import { DecoderConstructor } from "../javaDecoderResolver";
 import { StringDecoder } from "./StringDecoder";
+import { useJavaClass } from "../utils/javaValues";
 
 export type ClassDecoderRegistry = Record<string, DecoderConstructor>;
 
@@ -88,18 +89,13 @@ export interface DecoderResolution {
 // the decoder per runtime class
 const resolvedDecoderCache = new Map<string, DecoderConstructor>();
 
-let javaObject: Java.Wrapper | undefined;
-function getJavaObject(): Java.Wrapper {
-  return (javaObject ??= Java.use("java.lang.Object"));
-}
-
 // java.lang.Class of each interface name, looked up once
 const interfaceClassCache = new Map<string, Java.Wrapper | null>();
 function getInterfaceClass(name: string): Java.Wrapper | null {
   let javaClass = interfaceClassCache.get(name);
   if (javaClass === undefined) {
     try {
-      javaClass = Java.use(name).class as Java.Wrapper;
+      javaClass = useJavaClass(name).class as Java.Wrapper;
     } catch (e) {
       logger.warn(`Interface ${name} of the decoder registry is not available: ${e}`);
       javaClass = null;
@@ -163,6 +159,9 @@ export class ReferenceTypeDecoder extends Decoder<Java.Wrapper> {
   readonly description =
     "Picks the decoder for an object by its runtime class: a class decoder of the class or a superclass, the decoder of its most specific interface, otherwise its `toString()`.";
 
+  // the decoder per runtime class, with this decoder's settings
+  private readonly decoders = new Map<string, Decoder<Java.Wrapper>>();
+
   decode(value: Java.Wrapper): DecodedValue {
     if (value == null) {
       return {
@@ -173,15 +172,24 @@ export class ReferenceTypeDecoder extends Decoder<Java.Wrapper> {
     }
 
     const runtimeClass: string = value.$className;
+    const decoder = this.decoders.get(runtimeClass) ?? this.createDecoder(value, runtimeClass);
+    return {
+      type: this.type,
+      name: this.name,
+      value: decoder.decode(value),
+    };
+  }
+
+  private createDecoder(value: Java.Wrapper, runtimeClass: string): Decoder<Java.Wrapper> {
     let decoderClass = resolvedDecoderCache.get(runtimeClass);
     let resolution: DecoderResolution | undefined;
     if (decoderClass) {
-      logger.debug(`Decoder cache hit: ${runtimeClass}`);
+      if (logger.isEnabled("debug")) logger.debug(`Decoder cache hit: ${runtimeClass}`);
     } else {
-      logger.debug(`Decoder cache miss: ${runtimeClass}`);
+      if (logger.isEnabled("debug")) logger.debug(`Decoder cache miss: ${runtimeClass}`);
       // getClass() is the runtime class, `.class` would be the wrapper's static type (e.g. java.lang.Object for
       // an element of an Object[]). The cast is needed because a wrapper typed as an interface has no getClass().
-      resolution = resolveDecoderClass(Java.cast(value, getJavaObject()).getClass());
+      resolution = resolveDecoderClass(Java.cast(value, useJavaClass("java.lang.Object")).getClass());
       decoderClass = resolution.decoderClass;
       resolvedDecoderCache.set(runtimeClass, decoderClass);
     }
@@ -191,6 +199,7 @@ export class ReferenceTypeDecoder extends Decoder<Java.Wrapper> {
       type: runtimeClass,
       settings: this.settings,
     });
+    this.decoders.set(runtimeClass, decoder);
 
     // logged once per runtime class (on a cache miss)
     if (resolution) {
@@ -202,11 +211,6 @@ export class ReferenceTypeDecoder extends Decoder<Java.Wrapper> {
         );
       }
     }
-
-    return {
-      type: this.type,
-      name: this.name,
-      value: decoder.decode(value),
-    };
+    return decoder;
   }
 }
