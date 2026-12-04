@@ -8,7 +8,7 @@
     "strict": true,
     "noEmit": true,
     "allowImportingTsExtensions": true,
-    "types": ["node", "frida-gum", "frida-java-bridge", "frida-objc-bridge", "frida-swift-bridge", "frida-test"]
+    "types": ["node", "frida-gum", "frida-java-bridge", "frida-test"]
   },
   "include": ["./**/*"]
 }

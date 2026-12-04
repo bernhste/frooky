@@ -1,11 +1,18 @@
 from __future__ import annotations
 
+import importlib.util
 from pathlib import Path
 from unittest.mock import patch
 
 import pytest
 
-from frooky.compile_agent import compile_agent, main
+SCRIPT = Path(__file__).resolve().parents[4] / "scripts" / "compile_agent.py"
+spec = importlib.util.spec_from_file_location("compile_agent", SCRIPT)
+compile_agent_script = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(compile_agent_script)
+compile_agent = compile_agent_script.compile_agent
+main = compile_agent_script.main
+AGENT_DIR = SCRIPT.parents[1] / "frooky" / "agent"
 
 
 class TestCompileAgent:
@@ -13,19 +20,17 @@ class TestCompileAgent:
     @patch("subprocess.run")
     def test_compile_agent_dev(self, mock_run, _mock_which):
         compile_agent("dev")
-        agent_dir = Path(__file__).resolve().parents[3] / "frooky" / "agent"
         assert mock_run.call_count == 2
-        mock_run.assert_any_call(["/usr/bin/npm", "ci"], cwd=agent_dir, check=True)
-        mock_run.assert_any_call(["/usr/bin/npm", "run", "build:dev:android"], cwd=agent_dir, check=True)
+        mock_run.assert_any_call(["/usr/bin/npm", "ci"], cwd=AGENT_DIR, check=True)
+        mock_run.assert_any_call(["/usr/bin/npm", "run", "build:dev:android"], cwd=AGENT_DIR, check=True)
 
     @patch("shutil.which", return_value="/usr/bin/npm")
     @patch("subprocess.run")
     def test_compile_agent_prod(self, mock_run, _mock_which):
         compile_agent("prod")
-        agent_dir = Path(__file__).resolve().parents[3] / "frooky" / "agent"
         assert mock_run.call_count == 2
-        mock_run.assert_any_call(["/usr/bin/npm", "ci"], cwd=agent_dir, check=True)
-        mock_run.assert_any_call(["/usr/bin/npm", "run", "build:prod:android"], cwd=agent_dir, check=True)
+        mock_run.assert_any_call(["/usr/bin/npm", "ci"], cwd=AGENT_DIR, check=True)
+        mock_run.assert_any_call(["/usr/bin/npm", "run", "build:prod:android"], cwd=AGENT_DIR, check=True)
 
     @patch("shutil.which", return_value=r"C:\Program Files\nodejs\npm.CMD")
     @patch("subprocess.run")
@@ -44,20 +49,20 @@ class TestCompileAgent:
         with pytest.raises(SystemExit, match="Agent directory not found"):
             compile_agent("dev")
 
-    @patch("frooky.compile_agent.compile_agent")
+    @patch.object(compile_agent_script, "compile_agent")
     def test_main_default_dev(self, mock_compile, monkeypatch):
-        monkeypatch.setattr("sys.argv", ["compile-agent"])
+        monkeypatch.setattr("sys.argv", ["compile_agent.py"])
         main()
         mock_compile.assert_called_once_with("dev")
 
-    @patch("frooky.compile_agent.compile_agent")
+    @patch.object(compile_agent_script, "compile_agent")
     def test_main_explicit_dev(self, mock_compile, monkeypatch):
-        monkeypatch.setattr("sys.argv", ["compile-agent", "--dev"])
+        monkeypatch.setattr("sys.argv", ["compile_agent.py", "--dev"])
         main()
         mock_compile.assert_called_once_with("dev")
 
-    @patch("frooky.compile_agent.compile_agent")
+    @patch.object(compile_agent_script, "compile_agent")
     def test_main_prod(self, mock_compile, monkeypatch):
-        monkeypatch.setattr("sys.argv", ["compile-agent", "--prod"])
+        monkeypatch.setattr("sys.argv", ["compile_agent.py", "--prod"])
         main()
         mock_compile.assert_called_once_with("prod")

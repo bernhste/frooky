@@ -60,17 +60,12 @@ class TestDetectPlatform:
 
         assert detect_platform(device) == "android"
 
-    def test_ios(self):
+    @pytest.mark.parametrize("os_id", ["ios", "windows", None])
+    def test_unsupported_platform_raises(self, os_id):
         device = MagicMock()
-        device.query_system_parameters.return_value = {"os": {"id": "ios"}}
+        device.query_system_parameters.return_value = {"os": {"id": os_id}}
 
-        assert detect_platform(device) == "ios"
-
-    def test_unsupported_platform_raises(self):
-        device = MagicMock()
-        device.query_system_parameters.return_value = {"os": {"id": "windows"}}
-
-        with pytest.raises(RuntimeError, match="windows"):
+        with pytest.raises(RuntimeError, match=f"Platform '{os_id}' is not supported yet"):
             detect_platform(device)
 
 

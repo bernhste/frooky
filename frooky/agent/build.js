@@ -3,36 +3,38 @@ import { spawn, spawnSync } from "child_process";
 import chokidar from "chokidar";
 import fs from "fs";
 import * as yaml from "js-yaml";
-import minimist from "minimist";
 import { createRequire } from "module";
 import path, { join } from "path";
 import { fileURLToPath } from "url";
+import { parseArgs } from "util";
 
-const VALID_PLATFORMS = ["android", "ios"];
+const VALID_PLATFORMS = ["android"];
 const VALID_TARGETS = ["frooky", "frida"];
 
-function parseArgs(argv) {
-  const args = minimist(argv, {
-    boolean: ["watch", "compress", "verbose", "keep-build-dir"],
-    string: ["target", "type-check"],
-    alias: {
-      t: "target",
-      w: "watch",
-      c: "compress",
-      v: "verbose",
-      h: "help",
-    },
-    default: {
-      t: "frooky",
-      w: false,
-      c: false,
-      "keep-build-dir": false,
-      "type-check": "full",
-    },
-  });
+function parseConfig(argv) {
+  let parsed;
+  try {
+    parsed = parseArgs({
+      args: argv,
+      allowPositionals: true,
+      options: {
+        target: { type: "string", short: "t", default: "frooky" },
+        "type-check": { type: "string", default: "full" },
+        watch: { type: "boolean", short: "w", default: false },
+        compress: { type: "boolean", short: "c", default: false },
+        verbose: { type: "boolean", short: "v", default: false },
+        "keep-build-dir": { type: "boolean", default: false },
+        help: { type: "boolean", short: "h", default: false },
+      },
+    });
+  } catch (error) {
+    console.error(`${error.message}\nSee 'node build.js --help'.`);
+    process.exit(1);
+  }
+  const { values: args, positionals } = parsed;
 
   const rootDir = path.dirname(fileURLToPath(import.meta.url));
-  const platform = args._[0];
+  const platform = positionals[0];
   const target = args.target;
   const distDir = path.join(rootDir, "dist");
   const buildDir = path.join(rootDir, "src", "build");
@@ -47,8 +49,8 @@ function parseArgs(argv) {
     compress: args.compress,
     help: args.help,
     verbose: args.verbose,
-    hooksFilePaths: args._.slice(1),
-    sourceDir: path.join(rootDir, "src", platform),
+    hooksFilePaths: positionals.slice(1),
+    sourceDir: path.join(rootDir, "src", platform ?? ""),
     distDir,
     buildDir,
     agentPath: path.join(distDir, `agent-${platform}.js`),
@@ -61,7 +63,7 @@ function showHelp() {
     Usage: node build.js <platform> [hook-files...] [options]
 
     Arguments:
-    <platform>                Platform to target (android, ios)
+    <platform>                Platform to target (android)
     [hook-files...]           Paths to hook YAML (or JSON) files to process (frida target only)
 
     Options:
@@ -111,8 +113,6 @@ function saveCompiledFridaVersion(config) {
     const packagePaths = {
       frida: join(config.rootDir, "node_modules", "frida", "package.json"),
       "frida-java-bridge": join(config.rootDir, "node_modules", "frida-java-bridge", "package.json"),
-      "frida-swift-bridge": join(config.rootDir, "node_modules", "frida-swift-bridge", "package.json"),
-      "frida-objc-bridge": join(config.rootDir, "node_modules", "frida-objc-bridge", "package.json"),
     };
 
     const versionInfo = Object.fromEntries(
@@ -330,7 +330,7 @@ function runWatch(config) {
 }
 
 async function main() {
-  const config = parseArgs(process.argv.slice(2));
+  const config = parseConfig(process.argv.slice(2));
 
   if (config.help) {
     showHelp();

@@ -19,7 +19,7 @@ Target platforms to support (keep cross-platform compatibility in mind so fixes 
 ## Commands
 
 ```bash
-uv run compile-agent --dev                 # build agent -> frooky/agent/dist/agent-android.js (runs npm ci)
+uv run scripts/compile_agent.py --dev   # build agent -> frooky/agent/dist/agent-android.js (runs npm ci)
 uv sync                                 # sync dependencies and install host in editable mode (.venv)
 uv run pytest tests/host/unit           # host unit tests, no device needed
 uv run pytest tests/agent/unit          # agent tests through pytest, same tests as `npm run test:android` (docs/develop.md)
@@ -47,7 +47,7 @@ Tests that need a device (`npm run test:android`, `pytest tests/host/integration
 
 ## Testing Guide
 
-- **Always run `npm run test:android` when changing the agent** (`frooky/agent/`): runs TypeScript agent unit tests inside `com.google.android.dialer` on the device, or `com.android.dialer` where the Google dialer is missing (`FRIDA_TEST_APP=<package>` for another app). With several devices attached, pass `-- -s <serial>` (or set `ANDROID_SERIAL`) for one, or `-- -a` to run on each. Recompile first (`npm run build:dev:android` or `uv run compile-agent --dev`).
+- **Always run `npm run test:android` when changing the agent** (`frooky/agent/`): runs TypeScript agent unit tests inside `com.google.android.dialer` on the device, or `com.android.dialer` where the Google dialer is missing (`FRIDA_TEST_APP=<package>` for another app). With several devices attached, pass `-- -s <serial>` (or set `ANDROID_SERIAL`) for one, or `-- -a` to run on each. Recompile first (`npm run build:dev:android` or `uv run scripts/compile_agent.py --dev`).
 - **Always run Python unit tests when changing Python host code** (`frooky/`, `tests/host/unit/`): run `uv run pytest tests/host/unit` (no device required) and check formatting/linting via `uv run ruff check . && uv run ruff format --check .`.
 - **Integration tests only cover what needs the host, the agent and a real app together**: the CLI and Frida options (attach, spawn, runtimes, `-l` scripts), `--watch`, the events of one run end to end, timing while the app starts or loads libraries, and the examples on framework and system APIs, whose methods and functions differ between Android versions. Test a single hook-file feature, decoder or setting with an agent test next to the code instead; it runs on a device too, in a fraction of the time.
 - **Only run affected integration tests when agent or host changes**: integration tests (`pytest tests/host/integration/android`) use Appium and test apps; only run the specific tests affected by the change (e.g. `uv run scripts/run_integration_tests.py -k <pattern>`, with `-s <serial>` for one of several devices, `-a` for all and `--appium <ip>[:<port>]`, default `$APPIUM_URL`, else `127.0.0.1:4723`) rather than the entire test suite.

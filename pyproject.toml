@@ -29,7 +29,6 @@ classifiers = [
 
 dependencies = [
   "frida>=17.30.1",
-  "frida-tools>=14.13.2",
   "jsonschema>=4.26.0",
   "pyyaml>=6.0.4",
   "rich>=15.0.0",
@@ -37,10 +36,10 @@ dependencies = [
 
 [dependency-groups]
 dev = [
+  "frida-tools>=14.13.2",
   "pytest>=9.2.0",
   "pytest-reportlog>=1.0.0",
   "pytest-cov>=7.1.0",
-  "pylint-pytest>=1.1.9.post1",
   "Appium-Python-Client>=6.7.0",
   "selenium>=4.54.0",
   "ruff>=0.17.6",
@@ -54,7 +53,6 @@ Repository = "https://github.com/cpholguera/frooky"
 
 [project.scripts]
 frooky = "frooky.cli:main"
-compile-agent = "frooky.compile_agent:main"
 
 [tool.setuptools.packages.find]
 where = ["."]
@@ -63,7 +61,7 @@ include = ["frooky*"]
 [tool.setuptools.package-data]
 frooky = [
     "frooky-config.schema.json",
-    "agent/dist/*.js",
+    "agent/dist/agent-android.js",
     "agent/dist/version.json"
 ]
 

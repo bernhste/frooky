@@ -52,7 +52,7 @@ These need the **target apps** installed and **Appium** reachable. Each test lau
 
 ```bash
 uv run scripts/sync_target_apps.py      # builds the apps, installs the latest build where it's missing or outdated; -c for a clean build
-uv run compile-agent --dev && uv sync   # the host must bundle the current agent
+uv run scripts/compile_agent.py --dev && uv sync   # the host must bundle the current agent
 uv run scripts/run_integration_tests.py -k <pattern>   # -s <serial> | -a for all, --appium <ip>[:<port>]; other args go to pytest
 ```
 
@@ -74,7 +74,7 @@ Builds the agent, runs the host unit tests, then the agent and integration tests
 ## 5. Manual end-to-end check
 
 ```bash
-uv run compile-agent --dev
+uv run scripts/compile_agent.py --dev
 uv run frooky -U -f <package> -e -vv hooks.yaml   # -e prints events, -vv adds agent debug logs
 ```
 

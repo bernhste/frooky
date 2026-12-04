@@ -41,7 +41,6 @@
     "source.fixAll": "explicit",
     "source.organizeImports": "explicit"
   },
-  "eslint.validate": ["typescript", "javascript"],
   "yaml.schemas": {
     "./docs/schema/frooky-config.schema.json": "docs/examples/**/*.yaml"
   },

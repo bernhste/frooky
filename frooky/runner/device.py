@@ -8,7 +8,8 @@ import frida
 
 from .options import RunnerOptions
 
-SUPPORTED_PLATFORMS = ("android", "ios", "debian")
+# the platforms with an agent, `agent-<platform>.js` in frooky/agent/dist
+SUPPORTED_PLATFORMS = ("android",)
 
 
 def get_device(options: RunnerOptions, choose: Callable[[list[frida.core.Device]], frida.core.Device] | None = None) -> frida.core.Device:
@@ -69,12 +70,12 @@ def choose_device(devices: list[frida.core.Device], prompt: Callable[[str], str]
 
 
 def detect_platform(device: frida.core.Device) -> str:
-    """Detect the target platform (android/ios) from the connected device."""
+    """Detect the target platform from the connected device, e.g. `android`."""
     params = device.query_system_parameters()
     os_id = params.get("os", {}).get("id")
 
     if os_id not in SUPPORTED_PLATFORMS:
-        raise RuntimeError(f"Unsupported target platform '{os_id}'. Frooky only supports: {', '.join(SUPPORTED_PLATFORMS)}.")
+        raise RuntimeError(f"Platform '{os_id}' is not supported yet. Frooky supports: {', '.join(SUPPORTED_PLATFORMS)}.")
 
     return os_id
 

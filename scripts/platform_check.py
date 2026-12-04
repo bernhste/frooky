@@ -228,7 +228,7 @@ def main() -> int:
     results: list[StepResult] = []
     devices: list[DeviceCheck] = []
 
-    build = step("build", ["uv", "run", "compile-agent", "--dev"], log)
+    build = step("build", ["uv", "run", "scripts/compile_agent.py", "--dev"], log)
     results.append(build)
     if build.status == "passed":
         if "unit" in skip:
