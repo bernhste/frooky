@@ -4,4 +4,5 @@ prune frooky/agent
 # Include compiled frooky agent outputs and hook-file schema
 include frooky/frooky-config.schema.json
 include frooky/agent/dist/agent-android.js
+include frooky/agent/dist/agent-ios.js
 include frooky/agent/dist/version.json
