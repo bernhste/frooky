@@ -77,7 +77,7 @@ jobs:
         run: bash .github/scripts/ios/install-target-apps.sh
 
       # Frida attaches to the simulator's app as the runner's user, which needs the developer tools' debugging rights
-      # of the _developer group; the target app allows it with get-task-allow (tests/target-apps/ios/Makefile)
+      # of the _developer group
       - name: Allow debugging
         run: |
           sudo DevToolsSecurity -enable

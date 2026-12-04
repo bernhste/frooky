@@ -63,11 +63,6 @@ build: $(BUILD_DIR) $(DIST_DIR)
 	mkdir -p $(DIST_DIR)
 	rm -rf $(APP_DST)
 	cp -r $(IOS_APP_SRC)/*.app $(APP_DST)
-	@# Built without signing, the app is only linker-signed and has no entitlements. Ad-hoc signing with
-	@# get-task-allow, like Xcode's Debug signing, lets a debugger such as Frida attach without root.
-	find $(APP_DST) \( -name '*.dylib' -o -name '*.framework' \) -prune -exec codesign --force --sign - --timestamp=none {} \;
-	codesign --force --sign - --timestamp=none --entitlements $(CURDIR)/get-task-allow.entitlements $(APP_DST)
-	codesign --display --entitlements - $(APP_DST)
 	@echo "iOS app available at: $(APP_DST)"
 
 build-all:

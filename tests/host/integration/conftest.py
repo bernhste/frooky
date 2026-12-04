@@ -208,6 +208,11 @@ def frida_device():
     return frida.get_device(ANDROID_SERIAL, timeout=10) if ANDROID_SERIAL else frida.get_usb_device(timeout=10)
 
 
+def _simulator_window_open():
+    """Whether the Simulator app runs, which shows the booted simulators in a window."""
+    return subprocess.run(["pgrep", "-f", "Simulator.app/Contents/MacOS/Simulator"], capture_output=True, check=False).returncode == 0
+
+
 def _build_options(platform, app_bundle_id):
     if platform == "android":
         options = UiAutomator2Options()
@@ -216,6 +221,10 @@ def _build_options(platform, app_bundle_id):
     else:
         options = XCUITestOptions()
         options.bundle_id = app_bundle_id
+        # Appium restarts a simulator booted without a window (`simctl boot`, as in CI) to show it, which can outlast its
+        # boot timeout; headless, it uses the simulator as it is. Headless would close an open window.
+        if not IOS_FRIDA_DEVICE and not _simulator_window_open():
+            options.set_capability("appium:isHeadless", True)
         if WDA_DERIVED_DATA_PATH:
             options.set_capability("appium:usePrebuiltWDA", True)
             options.set_capability("appium:derivedDataPath", WDA_DERIVED_DATA_PATH)
