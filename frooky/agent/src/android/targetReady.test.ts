@@ -2,7 +2,7 @@ import Java from "frida-java-bridge";
 import { FrookyAgent } from "../FrookyAgent";
 import { logger } from "../shared/logger";
 import { PlatformStackTrace } from "../shared/platformStackTrace";
-import { sleepMilliseconds } from "../shared/utils";
+import { settledState, signal } from "../shared/testSupport";
 import { AndroidHookManager } from "./hook/androidHookManager";
 import { Gate, holdBackUntil, TargetReady } from "./targetReady";
 
@@ -23,17 +23,19 @@ function onMainThread<T>(fn: () => T): Promise<T> {
   });
 }
 
-// true if `promise` hasn't settled within 100 ms
-async function isPending(promise: Promise<unknown>): Promise<boolean> {
-  return Promise.race([promise.then(() => false), sleepMilliseconds(100).then(() => true)]);
-}
-
 describe("Gate", () => {
   it("lets a thread wait until it is opened, while the agent's own thread keeps running", async () => {
     const gate = new Gate();
-    const waited = onMainThread(() => gate.wait());
+    const entered = signal();
+    const waited = onMainThread(() => {
+      entered.resolve();
+      gate.wait();
+    });
+    const waiting = settledState(waited);
 
-    expect(await isPending(waited)).toBe(true);
+    await entered.promise;
+    // the main thread is in wait() and only open() lets it go
+    expect(waiting.settled).toBe(false);
     expect(gate.isOpen).toBe(false);
 
     gate.open();
@@ -56,12 +58,18 @@ describe("AndroidHookManager.holdBack() with a Gate", () => {
   it("holds a call of the method back on its thread until the gate opens", async () => {
     const manager = new AndroidHookManager(stackTrace, {} as FrookyAgent);
     const gate = new Gate();
+    const entered = signal();
     const reverse = Java.use("java.lang.Integer").reverse.overload("int");
     try {
-      manager.holdBack(reverse, "reverse", () => gate.wait());
+      manager.holdBack(reverse, "reverse", () => {
+        entered.resolve();
+        gate.wait();
+      });
       const called = onMainThread(() => Java.use("java.lang.Integer").reverse(1));
+      const call = settledState(called);
 
-      expect(await isPending(called)).toBe(true);
+      await entered.promise;
+      expect(call.settled).toBe(false);
 
       gate.open();
       expect(await called).toBe(-2147483648);
@@ -74,58 +82,80 @@ describe("AndroidHookManager.holdBack() with a Gate", () => {
 
 // These hold back java.lang.Integer.reverse(int), which only the test calls.
 describe("holdBackUntil()", () => {
+  // `entered` resolves once a call waits in what holdBackUntil() installed
   function setup() {
     const manager = new AndroidHookManager(stackTrace, {} as FrookyAgent);
     const reverse = Java.use("java.lang.Integer").reverse.overload("int");
     const called = () => onMainThread(() => Java.use("java.lang.Integer").reverse(1));
-    return { manager, reverse, called };
+    const entered = signal();
+    const holdBack = manager.holdBack.bind(manager);
+    const holdBackSpy = spyOn(manager, "holdBack").mockImplementation((method: Java.Method, methodName: string, wait: () => void) =>
+      holdBack(method, methodName, () => {
+        entered.resolve();
+        wait();
+      }),
+    );
+    return { manager, reverse, called, entered, holdBackSpy };
   }
 
   it("holds the calls back until `handled` resolves, then unhooks the method", async () => {
-    const { manager, reverse, called } = setup();
-    let markHandled: () => void = () => {};
+    const { manager, reverse, called, entered, holdBackSpy } = setup();
+    const handled = signal();
     try {
-      holdBackUntil(manager, [reverse], "reverse", new Promise<void>((resolve) => (markHandled = resolve)));
+      holdBackUntil(manager, [reverse], "reverse", handled.promise);
       const call = called();
-      expect(await isPending(call)).toBe(true);
+      const state = settledState(call);
+      await entered.promise;
+      expect(state.settled).toBe(false);
 
-      markHandled();
+      handled.resolve();
       expect(await call).toBe(-2147483648);
+      // unhooked before the call went on
       expect(reverse.implementation).toBeNull();
     } finally {
-      markHandled();
+      handled.resolve();
+      holdBackSpy.mockRestore();
       await manager.prepareDetach();
     }
   });
 
   it("lets the calls go on and unhooks the method when `handled` rejects", async () => {
-    const { manager, reverse, called } = setup();
-    const errorSpy = spyOn(logger, "error");
+    const { manager, reverse, called, holdBackSpy } = setup();
+    const logged = signal<string>();
+    const errorSpy = spyOn(logger, "error").mockImplementation((message: string) => logged.resolve(message));
     try {
       holdBackUntil(manager, [reverse], "reverse", Promise.reject(new Error("prepare() failed")));
 
-      expect(await isPending(called())).toBe(false);
+      // whether the call came before or after the rejection: it goes on, on an unhooked method
+      expect(await called()).toBe(-2147483648);
       expect(reverse.implementation).toBeNull();
-      expect(errorSpy).toHaveBeenCalledWith("Error while installing the hooks that waited for targetReady: Error: prepare() failed");
+      expect(await logged.promise).toBe("Error while installing the hooks that waited for targetReady: Error: prepare() failed");
     } finally {
       errorSpy.mockRestore();
+      holdBackSpy.mockRestore();
       await manager.prepareDetach();
     }
   });
 
   it("lets the calls go on and unhooks the method after the timeout when `handled` doesn't settle", async () => {
-    const { manager, reverse, called } = setup();
-    const warnSpy = spyOn(logger, "warn");
+    const { manager, reverse, called, entered, holdBackSpy } = setup();
+    const order: string[] = [];
+    const warnSpy = spyOn(logger, "warn").mockImplementation((message: string) => order.push(message));
     try {
       holdBackUntil(manager, [reverse], "reverse", new Promise<void>(() => {}), 300);
-      const call = called();
-      expect(await isPending(call)).toBe(true);
+      const call = called().then((value) => {
+        order.push("returned");
+        return value;
+      });
+      await entered.promise;
 
       expect(await call).toBe(-2147483648);
       expect(reverse.implementation).toBeNull();
-      expect(warnSpy).toHaveBeenCalledWith("The hooks that waited for targetReady aren't installed after 300 ms, the app starts without them");
+      // held back until the timeout let it go
+      expect(order).toEqual(["The hooks that waited for targetReady aren't installed after 300 ms, the app starts without them", "returned"]);
     } finally {
       warnSpy.mockRestore();
+      holdBackSpy.mockRestore();
       await manager.prepareDetach();
     }
   });

@@ -67,6 +67,8 @@ export {};
 
 // 0: no GC seen, 1: a GC is held inside its copying phase, 2: it went on
 const gcState = Memory.alloc(4);
+// set by the test to let the held GC go on
+const gcGo = Memory.alloc(4);
 // kept alive for the whole file: the Interceptor may still touch a function after detach()
 const gcHolder = new CModule(
   `
@@ -74,6 +76,7 @@ const gcHolder = new CModule(
 #include <gum/guminterceptor.h>
 
 extern volatile int gc_state;
+extern volatile int gc_go;
 
 void
 on_enter (GumInvocationContext * ic)
@@ -81,12 +84,13 @@ on_enter (GumInvocationContext * ic)
   if (gc_state == 0)
   {
     gc_state = 1;
-    g_usleep (300000);
+    while (!gc_go)
+      g_usleep (1000);
     gc_state = 2;
   }
 }
 `,
-  { gc_state: gcState },
+  { gc_state: gcState, gc_go: gcGo },
 );
 
 describe("waitForRunningGc()", () => {
@@ -95,6 +99,7 @@ describe("waitForRunningGc()", () => {
     const processMarkStack = Process.getModuleByName("libart.so").findSymbolByName("_ZN3art2gc9collector17ConcurrentCopying16ProcessMarkStackEv");
     if (processMarkStack === null) return;
     gcState.writeInt(0);
+    gcGo.writeInt(0);
     const listener = Interceptor.attach(processMarkStack, { onEnter: gcHolder.on_enter } as unknown as InvocationListenerCallbacks);
     try {
       // SIGUSR1 makes ART's signal catcher thread collect garbage. The listener is only committed once no thread runs
@@ -107,12 +112,15 @@ describe("waitForRunningGc()", () => {
       }
       // a device whose GC doesn't copy with this collector never gets here
       if (gcState.readInt() === 0) return;
+      // held until gcGo
       expect(gcState.readInt()).toBe(1);
 
+      gcGo.writeInt(1);
       expect(waitForRunningGc()).toBe(true);
 
       expect(gcState.readInt()).toBe(2);
     } finally {
+      gcGo.writeInt(1);
       listener.detach();
     }
   });

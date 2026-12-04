@@ -49,3 +49,5 @@ For the examples in `docs/examples/android/`, the app also has:
 - `CloudBackup.upload` and `LocalBackup.upload`, two classes with the same method, for class wildcards
 - `Headers`, which inherits `put` from `java.util.HashMap`. The app calls `put` on a `Headers` and on a plain `LinkedHashMap`, for hooks on inherited methods
 - `parsePort`, called with a number and with text that makes it throw a `NumberFormatException`, for hooks on methods that throw
+
+For the integration tests, `mastgTest()` logs `mastgTest started` when it starts and `mastgTest finished` once it has made all its calls, with the logcat tag `frooky-target`. The tests wait for these lines to know that the tap on "Start" arrived and that every hooked call has happened.

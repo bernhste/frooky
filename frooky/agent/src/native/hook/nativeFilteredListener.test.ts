@@ -1,4 +1,4 @@
-import { ERRNO_LOCATION, LIBC } from "../../shared/testSupport";
+import { ERRNO_LOCATION, LIBC, untilHooked, waitUntil } from "../../shared/testSupport";
 import { sleepMilliseconds } from "../../shared/utils";
 import { NativeFilteredListener } from "./nativeFilteredListener";
 
@@ -135,11 +135,7 @@ describe("NativeFilteredListener", () => {
       (state, returnValue, errno) => left.push([state, returnValue.toInt32(), errno]),
     );
     try {
-      // the Interceptor commits the listener once no thread runs a JS callback
-      for (let i = 0; i < 100 && entered.length === 0; i++) {
-        sortTwo();
-        if (entered.length === 0) await sleepMilliseconds(10);
-      }
+      await untilHooked(sortTwo, () => entered.length > 0);
       entered.length = 0;
       left.length = 0;
       const before = listener.filteredCalls;
@@ -170,18 +166,12 @@ describe("NativeFilteredListener", () => {
       () => {},
     );
     try {
-      for (let i = 0; i < 100 && listener.filteredCalls === 0; i++) {
-        sortTwo();
-        if (listener.filteredCalls === 0) await sleepMilliseconds(10);
-      }
+      await untilHooked(sortTwo, () => listener.filteredCalls > 0);
       expect(entered).toBe(0);
       expect(listener.filteredCalls).toBeGreaterThan(0);
 
       listener.setRanges([{ base: libc.base, end: libc.base.add(libc.size) }]);
-      for (let i = 0; i < 100 && entered === 0; i++) {
-        sortTwo();
-        if (entered === 0) await sleepMilliseconds(10);
-      }
+      await waitUntil(() => entered > 0, "a call from the C library after setRanges()", sortTwo);
       expect(entered).toBeGreaterThan(0);
     } finally {
       listener.detach();
@@ -197,10 +187,7 @@ describe("NativeFilteredListener", () => {
       () => {},
     );
     try {
-      for (let i = 0; i < 100 && listener.filteredCalls === 0; i++) {
-        callSinkFour();
-        if (listener.filteredCalls === 0) await sleepMilliseconds(10);
-      }
+      await untilHooked(callSinkFour, () => listener.filteredCalls > 0);
       const before = listener.filteredCalls;
       const threads = 4;
       const iterations = 2500;
@@ -230,10 +217,7 @@ describe("NativeFilteredListener", () => {
       () => {},
     );
     try {
-      for (let i = 0; i < 100 && receivedLengths.length === 0; i++) {
-        callSinkFour();
-        if (receivedLengths.length === 0) await sleepMilliseconds(10);
-      }
+      await untilHooked(callSinkFour, () => receivedLengths.length > 0);
       callSinkFour();
       expect(receivedLengths[0]).toBe(1);
       expect(receivedLengths[receivedLengths.length - 1]).toBe(4);
@@ -266,14 +250,15 @@ describe("NativeFilteredListener", () => {
     const worker1 = startContinuousWorker(ready, stop);
     const worker2 = startContinuousWorker(ready, stop);
     try {
-      for (let i = 0; i < 100 && ready.readS32() < 2; i++) await sleepMilliseconds(5);
+      await waitUntil(() => ready.readS32() >= 2, "both worker threads to start");
       for (let i = 0; i < 20; i++) {
         listener.setArgCount((i % 4) + 1);
         listener.setRanges(i % 2 === 0 ? [callSinkRange] : []);
         await sleepMilliseconds(2);
       }
       listener.setRanges([callSinkRange]);
-      await sleepMilliseconds(10);
+      const enteredBefore = entered;
+      await waitUntil(() => entered > enteredBefore, "a worker thread to enter the listener after the last setRanges()");
       // detach while workers are still calling the function, then verify idempotent detach
       listener.detach();
       listener.detach();

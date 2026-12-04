@@ -102,6 +102,7 @@ jobs:
           disable-animations: true
           script: |
             python scripts/prepare_android_devices.py --frida-version "${{ steps.frida.outputs.version }}"
+            bash .github/scripts/android/settle-emulator.sh
             bash .github/scripts/android/run-agent-tests.sh
 
       - name: Summarize test results

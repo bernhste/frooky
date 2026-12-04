@@ -15,7 +15,7 @@ from appium import webdriver
 from appium.options.android import UiAutomator2Options
 from appium.options.ios import XCUITestOptions
 from appium.webdriver.common.appiumby import AppiumBy
-from selenium.common.exceptions import StaleElementReferenceException, WebDriverException
+from selenium.common.exceptions import WebDriverException
 from selenium.webdriver.support import expected_conditions as EC
 from selenium.webdriver.support.ui import WebDriverWait
 
@@ -36,27 +36,28 @@ IOS_FRIDA_DEVICE = os.environ.get("IOS_FRIDA_DEVICE")
 # the iOS sessions start without building; unset means the first session builds it, which can take minutes
 WDA_DERIVED_DATA_PATH = os.environ.get("WDA_DERIVED_DATA_PATH")
 
-# Timeouts in seconds. Each step takes a few seconds on a CI emulator; the timeouts only decide how
-# soon a hanging app or frooky fails the test.
-APP_START_TIMEOUT = 30
-UI_TIMEOUT = 20
+# Every wait ends as soon as the state it waits for is reached: the app runs and has the focus, frooky reports its hooks
+# ready, mastgTest() logged that it started and finished. The timeouts in seconds only decide how soon a hang fails
+# the test, so a slow device makes a test take longer, never fail.
+APP_START_TIMEOUT = 120
+UI_TIMEOUT = 60
 NEW_COMMAND_TIMEOUT = 600
 
-FROOKY_READY_TIMEOUT = 30
-# for spawn, this includes the app's start-up
-FROOKY_EVENT_TIMEOUT = 20
-# the agent sends queued events every 100 ms (SEND_INTERVAL_MS), so 0.5 s covers the last batch
-FROOKY_EVENT_SETTLE = 0.5
+FROOKY_READY_TIMEOUT = 120
+# how long mastgTest() may run once it started
+MASTG_TEST_TIMEOUT = 120
 # how often the waits check their condition
 POLL_INTERVAL = 0.1
-# frooky detaches within a second or two; past this it is killed, e.g. when the app hangs
-FROOKY_STOP_TIMEOUT = 10
-# how long to let the app's test flow run on platforms without a result locator
+# above frooky's own limit for detaching (DETACH_TIMEOUT_SECONDS), after which it stops without the agent
+FROOKY_STOP_TIMEOUT = 30
+# how long to let the app's test flow run on iOS, which has no result to wait for yet
 MASTG_RESULT_FALLBACK_WAIT = 10
 
 MAIN_ACTIVITY = "org.owasp.mastestapp.MainActivity"
-# the result text view shows only this until mastgTest() has returned
-MASTG_DEFAULT_MESSAGE = 'Click "Start" to run the test.'
+# the logcat tag and lines of mastgTest() in the Android target apps (TEST_LOG_TAG in MastgTest.kt)
+MASTG_LOG_TAG = "frooky-target"
+MASTG_STARTED = "mastgTest started"
+MASTG_FINISHED = "mastgTest finished"
 
 FROOKY_OUTPUT_NAME = "output.json"
 
@@ -75,6 +76,90 @@ def _adb(*args):
         return subprocess.run(["adb", *serial, *args], capture_output=True, text=True, timeout=30, check=False).stdout
     except (OSError, subprocess.SubprocessError):
         return ""
+
+
+def _android_pid(app_bundle_id):
+    """PID of the app's process, None if it doesn't run."""
+    pid = _adb("shell", "pidof", app_bundle_id).strip().split(" ")[0]
+    return int(pid) if pid.isdigit() else None
+
+
+def _focused_window():
+    """The window with input focus and the PID of its process, e.g. `("pkg/org.owasp.mastestapp.MainActivity", 1234)`,
+    or `("Application Not Responding: com.android.systemui", 731)` for a system dialog. (None, None) without one."""
+    lines = _adb("shell", "dumpsys", "window").splitlines()
+    # e.g. `mCurrentFocus=Window{f1884e3 u0 pkg/org.owasp.mastestapp.MainActivity}`
+    focus = next((match for line in lines if (match := re.search(r"mCurrentFocus=Window\{(\w+) u\d+ (.*)\}", line))), None)
+    if focus is None:
+        return None, None
+    token, name = focus.groups()
+    # the window's entry, e.g. `Window #9 Window{f1884e3 u0 ...}:`, is followed by `mSession=Session{8c2a0b5 6366:u0a10190}`
+    start = next((i for i, line in enumerate(lines) if re.match(rf"\s*Window #\d+ Window\{{{token} ", line)), None)
+    if start is not None:
+        for line in lines[start + 1 :]:
+            if session := re.search(r"mSession=Session\{\w+ (\d+):", line):
+                return name, int(session.group(1))
+            if re.match(r"\s*Window #\d+ ", line):
+                break
+    return name, None
+
+
+def _mastg_lines(pid):
+    """What mastgTest() of the app's process `pid` logged so far, e.g. `["mastgTest started", "mastgTest finished"]`."""
+    output = _adb("logcat", "-d", "-v", "raw", f"--pid={pid}", "-s", f"{MASTG_LOG_TAG}:I")
+    return [line.strip() for line in output.splitlines() if line.strip() in (MASTG_STARTED, MASTG_FINISHED)]
+
+
+def _wait_for(condition, what, timeout, process=None, chunks=None):
+    """Waits until `condition()` returns a truthy value and returns it. Fails right away when frooky (`process`) exits,
+    and after `timeout` seconds, which only detects a hang."""
+    deadline = time.monotonic() + timeout
+    while True:
+        result = condition()
+        if result:
+            return result
+        if process is not None and process.poll() is not None:
+            _fail(f"frooky exited with {process.returncode} while waiting for {what}", chunks)
+        if time.monotonic() > deadline:
+            _fail(f"timed out after {timeout} s waiting for {what}", chunks)
+        time.sleep(POLL_INTERVAL)
+
+
+def _wait_for_app_window(app_bundle_id, pid, process=None, chunks=None):
+    """Waits until the main activity of the app's process `pid` has the input focus, so a tap goes to it. Fails right
+    away when the process is gone or a system dialog has the focus, e.g. `Application Not Responding`."""
+    expected = f"{app_bundle_id}/{MAIN_ACTIVITY}"
+
+    def focused():
+        if _android_pid(app_bundle_id) != pid:
+            _fail(f"{app_bundle_id} (PID {pid}) is no longer running", chunks)
+        name, window_pid = _focused_window()
+        if name and ("Not Responding" in name or "Application Error" in name):
+            _fail(f"a system dialog has the focus instead of {app_bundle_id}: {name}", chunks)
+        return name == expected and window_pid == pid
+
+    _wait_for(focused, f"{expected} (PID {pid}) to have the focus", APP_START_TIMEOUT, process, chunks)
+
+
+def _start_android_app(app_bundle_id):
+    """Starts the app's main activity in a new process and returns its PID once its window has the focus. `am start -W`
+    returns once the activity has drawn its first frame."""
+    _adb("shell", "am", "force-stop", app_bundle_id)
+    _wait_for(lambda: _android_pid(app_bundle_id) is None, f"{app_bundle_id} to stop", APP_START_TIMEOUT)
+    output = _adb("shell", "am", "start", "-W", "-n", f"{app_bundle_id}/{MAIN_ACTIVITY}")
+    if "Status: ok" not in output:
+        pytest.fail(f"am start of {app_bundle_id} failed:\n{output}")
+    pid = _android_pid(app_bundle_id)
+    if pid is None:
+        pytest.fail(f"{app_bundle_id} isn't running after am start:\n{output}")
+    _wait_for_app_window(app_bundle_id, pid)
+    return pid
+
+
+@pytest.fixture
+def start_android_app():
+    """Starts an Android app in a new process and returns its PID once its main activity has the focus."""
+    return _start_android_app
 
 
 @pytest.fixture(scope="session", autouse=True)
@@ -248,32 +333,14 @@ def _start_button(platform, app_bundle_id=None):
     return (AppiumBy.XPATH, '//*[contains(@text, "Start")]')
 
 
-def _result_view(app_bundle_id=None):
-    if app_bundle_id:
-        return (AppiumBy.XPATH, f'//*[@package="{app_bundle_id}" and starts-with(@text, "Click ")]')
-    return (AppiumBy.XPATH, '//*[starts-with(@text, "Click ")]')
+def _wait_for_ios_pid(driver, app_bundle_id):
+    """The PID of the launched iOS app, once Appium reports it as the active app."""
 
+    def pid():
+        info = driver.execute_script("mobile: activeAppInfo") or {}
+        return str(info["pid"]) if info.get("bundleId") == app_bundle_id else ""
 
-def _wait_for_pid(driver, platform, app_bundle_id):
-    """Resolve the PID of the freshly launched app via Appium only."""
-    deadline = time.monotonic() + APP_START_TIMEOUT
-    while time.monotonic() < deadline:
-        if platform == "android":
-            try:
-                output = driver.execute_script("mobile: shell", {"command": "pidof", "args": [app_bundle_id]})
-            except WebDriverException:
-                # pidof exits with 1 while the process doesn't exist yet
-                output = ""
-            pid = (output or "").strip().split(" ")[0]
-        else:
-            info = driver.execute_script("mobile: activeAppInfo") or {}
-            pid = str(info["pid"]) if info.get("bundleId") == app_bundle_id else ""
-
-        if pid.isdigit():
-            return pid
-        time.sleep(POLL_INTERVAL)
-
-    pytest.fail(f"Timed out waiting for PID of {app_bundle_id}")
+    return _wait_for(pid, f"the PID of {app_bundle_id}", APP_START_TIMEOUT)
 
 
 def _new_session(options):
@@ -302,10 +369,12 @@ def active_apps():
     return {}
 
 
-def _stop_apps(driver, previous_app, app_bundle_id):
-    if previous_app and previous_app != app_bundle_id:
-        driver.terminate_app(previous_app)
-    driver.terminate_app(app_bundle_id)
+def _stop_apps(driver, platform, previous_app, app_bundle_id):
+    apps = [app for app in (previous_app, app_bundle_id) if app]
+    for app in dict.fromkeys(apps):
+        driver.terminate_app(app)
+        if platform == "android":
+            _wait_for(lambda app=app: _android_pid(app) is None, f"{app} to stop", APP_START_TIMEOUT)
 
 
 def _driver_with_app_stopped(platform, appium_drivers, active_apps, app_bundle_id):
@@ -317,14 +386,14 @@ def _driver_with_app_stopped(platform, appium_drivers, active_apps, app_bundle_i
     driver = appium_drivers.get(platform)
     if driver is not None:
         try:
-            _stop_apps(driver, previous_app, app_bundle_id)
+            _stop_apps(driver, platform, previous_app, app_bundle_id)
         except WebDriverException:
             # the session is gone, e.g. after a UiAutomator2 crash
             appium_drivers.pop(platform)
             driver = None
     if driver is None:
         driver = appium_drivers[platform] = _new_session(_build_options(platform, app_bundle_id))
-        _stop_apps(driver, previous_app, app_bundle_id)
+        _stop_apps(driver, platform, previous_app, app_bundle_id)
     active_apps[platform] = app_bundle_id
     return driver
 
@@ -335,39 +404,43 @@ def app_session(platform, appium_drivers, active_apps):
 
     def _launch(app_bundle_id):
         driver = _driver_with_app_stopped(platform, appium_drivers, active_apps, app_bundle_id)
-        driver.activate_app(app_bundle_id)
-        pid = _wait_for_pid(driver, platform, app_bundle_id)
-        # attaching while the app still starts up can time out syncing with the agent; require the
-        # target package to be in the foreground so a previous target app with the same UI can't match
-        start_locator = _start_button(platform, app_bundle_id)
-        WebDriverWait(driver, APP_START_TIMEOUT).until(lambda d: (platform != "android" or d.current_package == app_bundle_id) and bool(d.find_elements(*start_locator)))
+        if platform == "android":
+            pid = str(_start_android_app(app_bundle_id))
+        else:
+            driver.activate_app(app_bundle_id)
+            pid = _wait_for_ios_pid(driver, app_bundle_id)
+        # the start screen of this process, so attaching doesn't hit the app's start-up
+        WebDriverWait(driver, UI_TIMEOUT).until(lambda d: bool(d.find_elements(*_start_button(platform, app_bundle_id))))
         return driver, pid
 
     return _launch
 
 
-@pytest.fixture
-def mastg_app_click_start(platform):
-    """Replaces maestro/mastg_demo.yaml: press the start button."""
-
-    def _flow(driver, app_bundle_id=None):
+def _run_mastg_test(driver, platform, app_bundle_id, process=None, chunks=None):
+    """Presses "Start" and waits until mastgTest() has made all its calls. On Android it waits for the lines
+    mastgTest() logs, which show that the tap arrived and that it finished; iOS has no such lines yet."""
+    if platform != "android":
         WebDriverWait(driver, UI_TIMEOUT).until(EC.element_to_be_clickable(_start_button(platform, app_bundle_id))).click()
-
-    return _flow
+        time.sleep(MASTG_RESULT_FALLBACK_WAIT)
+        return
+    pid = _android_pid(app_bundle_id)
+    if pid is None:
+        _fail(f"{app_bundle_id} isn't running", chunks)
+    _wait_for_app_window(app_bundle_id, pid, process, chunks)
+    runs = _mastg_lines(pid).count(MASTG_STARTED)
+    WebDriverWait(driver, UI_TIMEOUT).until(EC.element_to_be_clickable(_start_button(platform, app_bundle_id))).click()
+    _wait_for(lambda: _mastg_lines(pid).count(MASTG_STARTED) > runs, "the tap on Start to arrive: mastgTest() didn't start", UI_TIMEOUT, process, chunks)
+    _wait_for(lambda: _mastg_lines(pid).count(MASTG_FINISHED) > runs, "mastgTest() to finish", MASTG_TEST_TIMEOUT, process, chunks)
 
 
 @pytest.fixture
-def mastg_app_wait_for_result(platform):
-    """Wait until the app shows the result of mastgTest(), i.e. every hooked call has happened."""
+def mastg_app_run_test(platform):
+    """Presses "Start" and returns once mastgTest() has made all its calls, see _run_mastg_test()."""
 
-    def _wait(driver, app_bundle_id=None):
-        if platform != "android":
-            time.sleep(MASTG_RESULT_FALLBACK_WAIT)
-            return
-        locator = _result_view(app_bundle_id)
-        WebDriverWait(driver, UI_TIMEOUT, ignored_exceptions=[StaleElementReferenceException]).until(lambda d: d.find_element(*locator).text.strip() != MASTG_DEFAULT_MESSAGE)
+    def _run(driver, app_bundle_id):
+        _run_mastg_test(driver, platform, app_bundle_id)
 
-    return _wait
+    return _run
 
 
 @pytest.fixture
@@ -424,71 +497,47 @@ def _count_events(output_file_path):
     return count
 
 
-def _fail(message, process, chunks):
-    pytest.fail(f"{message}\n--- frooky output ---\n{''.join(chunks)}")
+def _fail(message, chunks=None):
+    output = f"\n--- frooky output ---\n{''.join(chunks)}" if chunks is not None else ""
+    pytest.fail(f"{message}{output}")
 
 
 def _wait_for_frooky(process, chunks):
-    deadline = time.monotonic() + FROOKY_READY_TIMEOUT
-    while time.monotonic() < deadline:
-        if _hooks_resolved(chunks):
-            return
-        if process.poll() is not None:
-            _fail(f"frooky exited with {process.returncode} before resolving hooks", process, chunks)
-        time.sleep(POLL_INTERVAL)
-    _fail("frooky never reported 'Hooks ready: <n> hooked' with hooked or waiting hooks", process, chunks)
+    _wait_for(lambda: _hooks_resolved(chunks), "frooky to report 'Hooks ready: <n> hooked' with hooked or waiting hooks", FROOKY_READY_TIMEOUT, process, chunks)
 
 
-def _wait_for_app_ui(driver, platform, app_bundle_id, process, chunks):
-    """Wait until the spawned app's start screen is visible, failing immediately if frooky exits."""
+def _wait_for_spawned_app(driver, platform, app_bundle_id, process, chunks):
+    """Waits until the app frooky spawned shows its start screen, i.e. it has run its start-up."""
+    if platform == "android":
+        pid = _wait_for(lambda: _android_pid(app_bundle_id), f"{app_bundle_id} to run", APP_START_TIMEOUT, process, chunks)
+        _wait_for_app_window(app_bundle_id, pid, process, chunks)
     locator = _start_button(platform, app_bundle_id)
-    deadline = time.monotonic() + APP_START_TIMEOUT
-    while time.monotonic() < deadline:
-        if process.poll() is not None:
-            _fail(f"frooky exited with {process.returncode} while the app was starting", process, chunks)
-        if (platform != "android" or driver.current_package == app_bundle_id) and driver.find_elements(*locator):
-            return
-        time.sleep(POLL_INTERVAL)
-    _fail(f"{app_bundle_id} never showed its start screen", process, chunks)
-
-
-def _wait_for_events(process, chunks, output_file_path):
-    """Wait for the first event, then until the count stops growing."""
-    deadline = time.monotonic() + FROOKY_EVENT_TIMEOUT
-    while _count_events(output_file_path) == 0:
-        if process.poll() is not None:
-            _fail(f"frooky exited with {process.returncode} before writing events", process, chunks)
-        if time.monotonic() > deadline:
-            _fail(f"no events written to {output_file_path} after pressing Start", process, chunks)
-        time.sleep(POLL_INTERVAL)
-
-    previous = -1
-    while True:
-        current = _count_events(output_file_path)
-        if current == previous:
-            return
-        previous = current
-        time.sleep(FROOKY_EVENT_SETTLE)
-
-
-def _wait_after_click_with_no_events_expected(process, chunks):
-    """For tests where the click should legitimately produce zero events (e.g. an event-level
-    callerFilter that matches nothing): give the last batch time to arrive, without treating
-    an empty output.json as a failure."""
-    time.sleep(FROOKY_EVENT_SETTLE)
-    if process.poll() is not None:
-        _fail(f"frooky exited with {process.returncode} unexpectedly", process, chunks)
+    _wait_for(lambda: driver.find_elements(*locator), f"the start screen of {app_bundle_id}", UI_TIMEOUT, process, chunks)
 
 
 def _stop_frooky(process):
-    """SIGINT first, so frooky can detach the agent and flush its NDJSON output."""
-    if process.poll() is None:
-        process.send_signal(signal.SIGINT)
-        try:
-            process.wait(timeout=FROOKY_STOP_TIMEOUT)
-        except subprocess.TimeoutExpired:
-            process.kill()
-            process.wait()
+    """SIGINT, like Ctrl+C: frooky has the agent send its queued events, writes them and exits. True if it exited
+    on its own, False if it had to be killed, e.g. because the app hangs."""
+    if process.poll() is not None:
+        return True
+    process.send_signal(signal.SIGINT)
+    try:
+        process.wait(timeout=FROOKY_STOP_TIMEOUT)
+        return True
+    except subprocess.TimeoutExpired:
+        process.kill()
+        process.wait()
+        return False
+
+
+def _finish_frooky(process, chunks, pump):
+    """Stops frooky and fails unless it stopped cleanly: only then has it written every event."""
+    stopped = _stop_frooky(process)
+    pump.join(timeout=FROOKY_STOP_TIMEOUT)
+    if not stopped:
+        _fail(f"frooky didn't stop within {FROOKY_STOP_TIMEOUT} s of Ctrl+C and was killed", chunks)
+    if process.returncode != 0:
+        _fail(f"frooky exited with {process.returncode}", chunks)
 
 
 @pytest.fixture
@@ -509,17 +558,14 @@ def run_frooky_until_ready(tmp_path):
 
 
 @pytest.fixture
-def run_frooky(platform, output_file_path, app_session, mastg_app_click_start, mastg_app_wait_for_result, tmp_path):
+def run_frooky(platform, output_file_path, app_session, tmp_path):
     def _run_frooky(hook_file_yaml, target_app, expect_events=True):
-        """Launch target_app, attach frooky with hook_file_yaml, then click Start.
+        """Launch target_app, attach frooky with hook_file_yaml, press Start and wait until mastgTest() has made all its
+        calls, then stop frooky, which writes every event before it exits.
 
-        Set expect_events=False for a hook file that's expected to legitimately produce zero
-        events (e.g. an callerFilter matching nothing) - otherwise the normal
-        "wait for the first event" step would time out waiting for something that never comes.
-        """
+        expect_events=False is for a hook file that legitimately records nothing, e.g. a callerFilter that matches
+        nothing."""
         app_bundle_id = _app_bundle_id(target_app)
-
-        # 1. Appium launches the app, resolve its PID
         driver, target_app_pid = app_session(app_bundle_id)
 
         # written as real YAML text (not json.dumps'd) so frooky's own yaml.safe_load path is
@@ -527,24 +573,16 @@ def run_frooky(platform, output_file_path, app_session, mastg_app_click_start, m
         hook_path = tmp_path / "hooks.yaml"
         hook_path.write_text(hook_file_yaml, encoding="utf8")
 
-        process, chunks, _ = _start_frooky([*_frooky_device_args(platform), "-p", str(target_app_pid), "-o", str(output_file_path), str(hook_path)], tmp_path)
-
+        process, chunks, pump = _start_frooky([*_frooky_device_args(platform), "-p", str(target_app_pid), "-o", str(output_file_path), str(hook_path)], tmp_path)
         try:
-            # 2. frooky is ready once it reports resolved hooks
             _wait_for_frooky(process, chunks)
-
-            # 3. only now trigger the UI
-            mastg_app_click_start(driver, app_bundle_id)
-            mastg_app_wait_for_result(driver, app_bundle_id)
-
-            # 4. the events are produced by the click, so wait for them here
-            if expect_events:
-                _wait_for_events(process, chunks, output_file_path)
-            else:
-                _wait_after_click_with_no_events_expected(process, chunks)
+            _run_mastg_test(driver, platform, app_bundle_id, process, chunks)
         finally:
             _stop_frooky(process)
+        _finish_frooky(process, chunks, pump)
 
+        if expect_events and _count_events(output_file_path) == 0:
+            _fail(f"no events written to {output_file_path}", chunks)
         return output_file_path
 
     return _run_frooky
@@ -553,7 +591,8 @@ def run_frooky(platform, output_file_path, app_session, mastg_app_click_start, m
 @pytest.fixture
 def run_frooky_spawn(platform, output_file_path, appium_drivers, active_apps, tmp_path):
     def _run_frooky_spawn(hook_file_yaml, target_app, user_scripts=()):
-        """Let frooky spawn target_app (-f) with hook_file_yaml, and collect the events of the app's startup.
+        """Let frooky spawn target_app (-f) with hook_file_yaml, wait until the app shows its start screen, then stop
+        frooky, which writes every event of the app's start-up before it exits.
 
         No UI is triggered: this is for hooks on code that runs while the app starts. `user_scripts` are
         paths of Frida scripts loaded with -l before the agent."""
@@ -565,15 +604,16 @@ def run_frooky_spawn(platform, output_file_path, appium_drivers, active_apps, tm
         hook_path.write_text(hook_file_yaml, encoding="utf8")
 
         user_script_args = [arg for script in user_scripts for arg in ("-l", str(script))]
-        process, chunks, _ = _start_frooky([*_frooky_device_args(platform), "-f", app_bundle_id, *user_script_args, "-o", str(output_file_path), str(hook_path)], tmp_path)
-
+        process, chunks, pump = _start_frooky([*_frooky_device_args(platform), "-f", app_bundle_id, *user_script_args, "-o", str(output_file_path), str(hook_path)], tmp_path)
         try:
             _wait_for_frooky(process, chunks)
-            _wait_for_app_ui(driver, platform, app_bundle_id, process, chunks)
-            _wait_for_events(process, chunks, output_file_path)
+            _wait_for_spawned_app(driver, platform, app_bundle_id, process, chunks)
         finally:
             _stop_frooky(process)
+        _finish_frooky(process, chunks, pump)
 
+        if _count_events(output_file_path) == 0:
+            _fail(f"no events written to {output_file_path}", chunks)
         return output_file_path
 
     return _run_frooky_spawn
@@ -582,55 +622,60 @@ def run_frooky_spawn(platform, output_file_path, appium_drivers, active_apps, tm
 # frooky logs e.g. `Updated hooks.yaml: 1 removed, 2 unchanged` once a changed hook file is applied (-w)
 FROOKY_UPDATED_PATTERN = re.compile(r"Updated hooks\.yaml:")
 
+# A second hook file of run_frooky_watch(): the event of mastgTest() comes after the events of every call it made, so
+# once it is written, so are they
+MASTG_TEST_HOOK = """\
+hookCollections:
+  - javaClass: org.owasp.mastestapp.MastgTest
+    hooks:
+      - mastgTest
+"""
+MASTG_TEST_EVENT = {"javaClass": "org.owasp.mastestapp.MastgTest", "method": "mastgTest"}
+
 
 class WatchedFrooky:
     """A frooky process started with `-w`, whose hook file can be changed while it runs."""
 
-    def __init__(self, process, chunks, driver, hook_path, output_file_path, click_start):
+    def __init__(self, process, chunks, driver, platform, app_bundle_id, hook_path, output_file_path):
         self._process = process
         self._chunks = chunks
         self._driver = driver
+        self._platform = platform
+        self._app_bundle_id = app_bundle_id
         self._hook_path = hook_path
         self._output_file_path = output_file_path
-        self._click_start = click_start
 
     def _events(self):
         return list(_iter_events(self._output_file_path)) if self._output_file_path.is_file() else []
 
+    def _runs(self):
+        return sum(1 for event in self._events() if _matches_subset_pattern_recursive(event, MASTG_TEST_EVENT))
+
     def click_start_and_collect(self, expected_event):
-        """Press Start and return the events of this round only that match expected_event."""
+        """Press Start and return the events of this run only that match expected_event."""
         offset = len(self._events())
-        self._click_start(self._driver)
-        deadline = time.monotonic() + FROOKY_EVENT_TIMEOUT
-        while len(self._events()) == offset:
-            if self._process.poll() is not None:
-                _fail(f"frooky exited with {self._process.returncode} before writing events", self._process, self._chunks)
-            if time.monotonic() > deadline:
-                _fail("no new events written after pressing Start", self._process, self._chunks)
-            time.sleep(POLL_INTERVAL)
-        previous = -1
-        while (current := len(self._events())) != previous:
-            previous = current
-            time.sleep(FROOKY_EVENT_SETTLE)
+        runs = self._runs()
+        _run_mastg_test(self._driver, self._platform, self._app_bundle_id, self._process, self._chunks)
+        _wait_for(lambda: self._runs() > runs, "the event of mastgTest()", MASTG_TEST_TIMEOUT, self._process, self._chunks)
         return [event for event in self._events()[offset:] if _matches_subset_pattern_recursive(event, expected_event)]
 
     def update_hook_file(self, hook_file_yaml):
         """Rewrite the hook file and wait until frooky applied it."""
         applied = len(FROOKY_UPDATED_PATTERN.findall("".join(self._chunks)))
         self._hook_path.write_text(hook_file_yaml, encoding="utf8")
-        deadline = time.monotonic() + FROOKY_READY_TIMEOUT
-        while len(FROOKY_UPDATED_PATTERN.findall("".join(self._chunks))) == applied:
-            if self._process.poll() is not None:
-                _fail(f"frooky exited with {self._process.returncode} while reloading", self._process, self._chunks)
-            if time.monotonic() > deadline:
-                _fail("frooky never applied the changed hook file", self._process, self._chunks)
-            time.sleep(POLL_INTERVAL)
+        _wait_for(
+            lambda: len(FROOKY_UPDATED_PATTERN.findall("".join(self._chunks))) > applied,
+            "frooky to apply the changed hook file",
+            FROOKY_READY_TIMEOUT,
+            self._process,
+            self._chunks,
+        )
 
 
 @pytest.fixture
-def run_frooky_watch(platform, output_file_path, app_session, mastg_app_click_start, tmp_path):
-    """Like run_frooky, but starts frooky with `-w` and hands out a WatchedFrooky for the test to drive.
-    frooky is stopped after the test."""
+def run_frooky_watch(platform, output_file_path, app_session, tmp_path):
+    """Like run_frooky, but starts frooky with `-w` and hands out a WatchedFrooky for the test to drive. A second hook
+    file hooks mastgTest(), see MASTG_TEST_HOOK. frooky is stopped after the test."""
     processes = []
 
     def _run_frooky_watch(hook_file_yaml, target_app):
@@ -638,12 +683,15 @@ def run_frooky_watch(platform, output_file_path, app_session, mastg_app_click_st
         driver, target_app_pid = app_session(app_bundle_id)
         hook_path = tmp_path / "hooks.yaml"
         hook_path.write_text(hook_file_yaml, encoding="utf8")
+        mastg_test_hook_path = tmp_path / "mastg_test.yaml"
+        mastg_test_hook_path.write_text(MASTG_TEST_HOOK, encoding="utf8")
 
         # -v: the agent's `Updated hooks.yaml: ...` summary is an info log
-        process, chunks, _ = _start_frooky([*_frooky_device_args(platform), "-w", "-v", "-p", str(target_app_pid), "-o", str(output_file_path), str(hook_path)], tmp_path)
+        args = [*_frooky_device_args(platform), "-w", "-v", "-p", str(target_app_pid), "-o", str(output_file_path), str(hook_path), str(mastg_test_hook_path)]
+        process, chunks, _ = _start_frooky(args, tmp_path)
         processes.append(process)
         _wait_for_frooky(process, chunks)
-        return WatchedFrooky(process, chunks, driver, hook_path, output_file_path, lambda d: mastg_app_click_start(d, app_bundle_id))
+        return WatchedFrooky(process, chunks, driver, platform, app_bundle_id, hook_path, output_file_path)
 
     yield _run_frooky_watch
 

@@ -53,10 +53,16 @@ export function holdBackUntil(
 ): void {
   const gate = new Gate();
   const removals: (() => void)[] = [];
+  // Unhooks before it lets the threads go: a thread that leaves the wait finds the method unhooked, and the
+  // unhooking doesn't run while the released threads call the method. The threads waiting inside the replacement
+  // keep it alive, see RetiredReplacements.
   const open = () => {
     if (gate.isOpen) return;
-    gate.open();
-    for (const remove of removals.splice(0)) remove();
+    try {
+      for (const remove of removals.splice(0)) remove();
+    } finally {
+      gate.open();
+    }
   };
   let timeoutSet = false;
   const wait = () => {

@@ -62,6 +62,7 @@ uv run scripts/run_integration_tests.py -k <pattern>   # -s <serial> | -a for al
 - Package ids are `<target-app with - replaced by _>.frooky.target.app`, e.g. `value_passing_java.frooky.target.app`.
 - Test methods in the target app live in `tests/target-apps/android/<app>/MastgTest.kt` (or the C sources for `value-passing-native`). Assertions compare against the literal values in those files, so change both together.
 - Fixtures (`run_frooky`, `run_frooky_spawn`, `find_matched_events`, `count_matched_events`) are in `tests/host/integration/conftest.py`. `output.json` is NDJSON: each line is one event object.
+- The fixtures wait for states, not for times: the app's main activity has the focus in the expected process (`dumpsys window`), `mastgTest()` logged `mastgTest started` and `mastgTest finished` (logcat tag `frooky-target`), and frooky exited on Ctrl+C, which writes every queued event. Their timeouts only detect a hang. Use these gates in new fixtures instead of a `time.sleep()`.
 
 ## 4. Full check on every device
 

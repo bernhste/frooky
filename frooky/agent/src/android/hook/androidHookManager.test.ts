@@ -8,6 +8,7 @@ import { logger } from "../../shared/logger";
 import { PlatformStackTrace } from "../../shared/platformStackTrace";
 import { FilterMismatchError, formatHashCode, sleepMilliseconds } from "../../shared/utils";
 import { registerTestClass } from "../decoders/utils/registerTestClass";
+import { waitUntil } from "../../shared/testSupport";
 import { isWaiting, LaterHooks, Resolution, Waiting } from "../../shared/hook/hookManager";
 import { filteredCallCount } from "../../shared/hook/hook";
 import { AndroidHookManager } from "./androidHookManager";
@@ -856,8 +857,7 @@ describe("AndroidHookManager", () => {
       manager.unregisterHooks(hooks);
       expect(hooks[0].method.implementation).toBeNull();
       expect(receiverClass!.$h).toBeDefined();
-      for (let i = 0; i < 60 && receiverClass!.$h !== undefined; i++) await sleepMilliseconds(100);
-      expect(receiverClass!.$h).toBeUndefined();
+      await waitUntil(() => receiverClass!.$h === undefined, "the release of the receiver class");
     });
 
     it("has no declaringClass in the events of a method the class declares itself", async () => {

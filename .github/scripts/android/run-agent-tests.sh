@@ -1,16 +1,28 @@
 #!/usr/bin/env bash
-# Runs the agent tests and, if they fail, saves the device log next to the results: the emulator is
-# shut down after the runner's script, and a crash of the target process only shows up in logcat
-# (frida-test reports it as "Script is destroyed").
+# Runs the agent tests and, if they fail, saves the thread stacks of the test app and the device log next to the
+# results: the emulator is shut down after the runner's script, and a crash of the target process only shows up in
+# logcat (frida-test reports it as "Script is destroyed").
 set -uo pipefail
 
+# frida-test aborts after 600 s (its -t); `timeout` ends a run whose cleanup hangs too, e.g. unloading the script
+# from a hung app, so the logs below are still saved within the job's time limit
+RUN_TIMEOUT=720
+
 cd frooky/agent
-npm run test:android -- -o test-results-agent-android.json
+timeout --kill-after=30 "$RUN_TIMEOUT" npm run test:android -- -o test-results-agent-android.json
 status=$?
 
 if [ "$status" -ne 0 ]; then
-  echo "Agent tests failed (exit $status), saving logcat to frooky/agent/logcat-agent-android.txt"
+  echo "Agent tests failed (exit $status), saving thread stacks and logcat to frooky/agent/logcat-agent-android.txt"
   {
+    # what each thread of a hung test app waits for; test-android.sh runs the tests in one of the dialers
+    echo "===== thread stacks of the test app ====="
+    for pid in $(adb shell pidof com.google.android.dialer com.android.dialer | tr -d '\r'); do
+      echo "--- PID $pid, Java ---"
+      adb shell debuggerd -j "$pid"
+      echo "--- PID $pid, native ---"
+      adb shell debuggerd -b "$pid"
+    done
     echo "===== crash buffer ====="
     adb logcat -d -b crash
     echo "===== tombstones ====="

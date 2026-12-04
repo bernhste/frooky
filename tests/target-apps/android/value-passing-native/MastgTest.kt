@@ -7,6 +7,11 @@ import android.content.ContentValues
 import android.content.Context
 import android.database.Cursor
 import android.net.Uri
+import android.util.Log
+
+// The integration tests wait for these logcat lines of mastgTest(): "mastgTest started" shows that the tap on "Start"
+// arrived, "mastgTest finished" that every call of mastgTest() has happened.
+const val TEST_LOG_TAG = "frooky-target"
 
 // The stages of the app's startup, in the order Android runs them. Each loads its own library, whose constructor
 // and JNI_OnLoad call startup_step() and getenv() (cpp/startupStage.c).
@@ -67,11 +72,13 @@ class MastgTest(private val context: Context) {
     external fun receiveStringsJNI(): String
 
     fun mastgTest(): String {
+        Log.i(TEST_LOG_TAG, "mastgTest started")
         val r = DemoResults("basic-native")
         r.add(Status.PASS, "${receiveFundamentalValueJNI()}")
         r.add(Status.PASS, "${receiveFundamentalReferenceJNI()}")
         r.add(Status.PASS, "${receiveStringsJNI()}")
 
+        Log.i(TEST_LOG_TAG, "mastgTest finished")
         return r.toJson()
     }
 }

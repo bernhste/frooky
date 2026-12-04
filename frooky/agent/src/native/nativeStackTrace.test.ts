@@ -1,17 +1,8 @@
-import { sleepMilliseconds } from "../shared/utils";
+import { untilHooked } from "../shared/testSupport";
 import { nativeStackFrames, requiresFuzzyBacktracer } from "./nativeStackTrace";
 
 // kept alive for the whole file: the Interceptor may still touch a function after detach()
 const cm = new CModule("int identity (int n) { return n; }");
-
-// Interceptor changes are only committed once no thread runs a JS callback, which can take a moment
-// while the app keeps hitting other hooks (e.g. frida-java-bridge's), so call until the hook fires
-async function untilHooked(call: () => void, fired: () => boolean): Promise<void> {
-  for (let i = 0; i < 100 && !fired(); i++) {
-    call();
-    if (!fired()) await sleepMilliseconds(10);
-  }
-}
 
 // calls a native function twice and returns the frames captured inside its hook, accurate and fuzzy
 async function framesInNativeHook(limit: number): Promise<string[][]> {

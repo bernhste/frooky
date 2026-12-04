@@ -1,7 +1,7 @@
 import { DEFAULT_HOOK_SETTINGS } from "../shared/defaultValues";
 import { HookSettings } from "../shared/frookySettings";
 import { HookStackTrace } from "../shared/platformStackTrace";
-import { sleepMilliseconds } from "../shared/utils";
+import { untilHooked } from "../shared/testSupport";
 import { IosStackTrace } from "./iosStackTrace";
 
 // kept alive for the whole file: the Interceptor may still touch a function after detach()
@@ -23,11 +23,11 @@ async function stackTracesInHook(settings: HookSettings): Promise<HookStackTrace
   });
   try {
     const identity = new NativeFunction(cm.identity, "int", ["int"]);
-    // Interceptor changes are only committed once no thread runs a JS callback, so call until the hook fires
-    for (let i = 0; i < 100 && stackTraces === undefined; i++) {
-      identity(i);
-      if (stackTraces === undefined) await sleepMilliseconds(10);
-    }
+    let i = 0;
+    await untilHooked(
+      () => identity(i++),
+      () => stackTraces !== undefined,
+    );
   } finally {
     listener.detach();
   }

@@ -1,6 +1,5 @@
-import { isJsThread, JS_THREAD_POLL_MS, runOnJsThread, setTimeoutOnJsThread } from "./jsThread";
-import { sleepMilliseconds } from "./utils";
-import { runOnNewThread } from "./testSupport";
+import { isJsThread, runOnJsThread, setTimeoutOnJsThread } from "./jsThread";
+import { runOnNewThread, waitUntil } from "./testSupport";
 
 describe("jsThread", () => {
   it("tells the JS thread from other threads", () => {
@@ -17,15 +16,14 @@ describe("jsThread", () => {
       setTimeoutOnJsThread(() => (ran = true), 30);
 
       expect(ran).toBe(false);
-      await sleepMilliseconds(100);
-      expect(ran).toBe(true);
+      await waitUntil(() => ran, "the callback");
     });
 
     it("runs the callback on the JS thread when called on another thread", async () => {
       let ranOnJsThread: boolean | undefined;
       runOnNewThread(() => setTimeoutOnJsThread(() => (ranOnJsThread = isJsThread()), 0));
 
-      for (let i = 0; i < 50 && ranOnJsThread === undefined; i++) await sleepMilliseconds(JS_THREAD_POLL_MS);
+      await waitUntil(() => ranOnJsThread !== undefined, "the callback");
       expect(ranOnJsThread).toBe(true);
     });
   });
@@ -40,8 +38,7 @@ describe("jsThread", () => {
       });
 
       expect(ran).toBe(false);
-      await sleepMilliseconds(30);
-      expect(ran).toBe(true);
+      await waitUntil(() => ran, "the callback");
       expect(ranOnJsThread).toBe(true);
     });
 
@@ -49,7 +46,7 @@ describe("jsThread", () => {
       let ranOnJsThread: boolean | undefined;
       runOnNewThread(() => runOnJsThread(() => (ranOnJsThread = isJsThread())));
 
-      for (let i = 0; i < 50 && ranOnJsThread === undefined; i++) await sleepMilliseconds(JS_THREAD_POLL_MS);
+      await waitUntil(() => ranOnJsThread !== undefined, "the callback");
       expect(ranOnJsThread).toBe(true);
     });
   });

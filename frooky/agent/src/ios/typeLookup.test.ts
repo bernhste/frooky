@@ -1,12 +1,13 @@
 import ObjC from "frida-objc-bridge";
 import { isWaiting, LaterHooks, Resolution, Waiting } from "../shared/hook/hookManager";
+import { waitUntil } from "../shared/testSupport";
 import { sleepMilliseconds } from "../shared/utils";
 import { loadAnotherModule, unloadedFramework, within } from "./testModules";
 import { lookUpTypes, TypeLookup } from "./typeLookup";
 
-// until `done` or about 2 s
-async function until(done: () => boolean): Promise<void> {
-  for (let i = 0; i < 200 && !done(); i++) await sleepMilliseconds(10);
+// until `done`, see waitUntil()
+function until(done: () => boolean): Promise<void> {
+  return waitUntil(done, "the module load to be handled");
 }
 
 // what a Resolution that waits for its type waits on

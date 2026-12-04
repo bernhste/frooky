@@ -4,6 +4,7 @@ import { DEFAULT_BASE_DECODER_SETTINGS, DEFAULT_HOOK_SETTINGS } from "../../shar
 import { JavaHookDeclaration } from "../../shared/hook/hookDeclaration";
 import { isWaiting, Resolution } from "../../shared/hook/hookManager";
 import { PlatformStackTrace } from "../../shared/platformStackTrace";
+import { HANG_TIMEOUT_MS } from "../../shared/testSupport";
 import { sleepMilliseconds } from "../../shared/utils";
 import { registerTestClass } from "../decoders/utils/registerTestClass";
 import { AndroidHookManager } from "./androidHookManager";
@@ -16,7 +17,8 @@ function javaHook(javaClass: string, method: string, classLoader?: string): Java
   return { javaClass, method, classLoader, hookSettings: DEFAULT_HOOK_SETTINGS, decoderSettings: DEFAULT_BASE_DECODER_SETTINGS };
 }
 
-async function eventuallyWithin<T>(resolution: Resolution<T>, timeoutMs = 3000): Promise<T | "timeout"> {
+// the result of `resolution`, or "timeout" if it hangs
+async function eventuallyWithin<T>(resolution: Resolution<T>, timeoutMs = HANG_TIMEOUT_MS): Promise<T | "timeout"> {
   const result = await resolution;
   const promise = isWaiting(result) ? result.waiting : Promise.resolve(result);
   return Promise.race([promise, sleepMilliseconds(timeoutMs).then(() => "timeout" as const)]);

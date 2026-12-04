@@ -1,8 +1,8 @@
 import { SEND_INTERVAL_MS } from "../defaultValues";
-import { isJsThread, JS_THREAD_POLL_MS } from "../jsThread";
+import { isJsThread } from "../jsThread";
 import { BaseEvent } from "./baseEvent";
 import { EventSender, EventSenderOptions, serializeEvents } from "./eventSender";
-import { runOnNewThread } from "../testSupport";
+import { runOnNewThread, waitUntil } from "../testSupport";
 
 class TestEvent extends BaseEvent {
   constructor(public readonly value: string) {
@@ -44,7 +44,7 @@ describe("EventSender", () => {
       sender.push(event);
 
       sender.start();
-      await wait(30);
+      await waitUntil(() => sendSpy.mock.calls.length > 0, "a send");
 
       expect(sendSpy).toHaveBeenCalledWith([event]);
       expect(sender.size).toBe(0);
@@ -58,7 +58,7 @@ describe("EventSender", () => {
 
       sender.start();
       sender.push(eventA, eventB);
-      await wait(60);
+      await waitUntil(() => sendSpy.mock.calls.length > 0, "a send");
 
       expect(sendSpy.mock.calls[0]).toEqual([[eventA, eventB]]);
       expect(sender.size).toBe(0);
@@ -74,7 +74,7 @@ describe("EventSender", () => {
       await wait(SEND_INTERVAL_MS - 50);
       expect(sendSpy).not.toHaveBeenCalled();
 
-      await wait(100);
+      await waitUntil(() => sendSpy.mock.calls.length > 0, "a send");
       expect(sendSpy).toHaveBeenCalledWith([event]);
     });
 
@@ -87,7 +87,7 @@ describe("EventSender", () => {
       sender.push(event);
       expect(sendSpy).not.toHaveBeenCalled();
 
-      await wait(45);
+      await waitUntil(() => sendSpy.mock.calls.length > 0, "a send");
       expect(sendSpy).toHaveBeenCalledWith([event]);
       expect(sender.size).toBe(0);
     });
@@ -111,7 +111,7 @@ describe("EventSender", () => {
       // never synchronous on the caller's stack
       expect(sendSpy).not.toHaveBeenCalled();
 
-      await wait(30);
+      await waitUntil(() => sendSpy.mock.calls.length > 0, "a send");
       expect(sendSpy).toHaveBeenCalledWith([eventA, eventB]);
       expect(threads).toEqual([true]);
       expect(sender.size).toBe(0);
@@ -134,7 +134,7 @@ describe("EventSender", () => {
       });
 
       expect(calledOnAppThread).toBe(false);
-      for (let i = 0; i < 50 && sendSpy.mock.calls.length === 0; i++) await wait(JS_THREAD_POLL_MS);
+      await waitUntil(() => sendSpy.mock.calls.length > 0, "a send");
 
       expect(sendSpy).toHaveBeenCalledWith([eventA, eventB]);
       expect(flushThreads).toEqual([true]);
@@ -152,7 +152,7 @@ describe("EventSender", () => {
       sender.push(eventA, eventB, eventC);
       expect(sendSpy).not.toHaveBeenCalled();
 
-      await wait(30);
+      await waitUntil(() => sendSpy.mock.calls.length > 0, "a send");
       expect(sendSpy.mock.calls).toEqual([[[eventA, eventB]]]);
       expect(sender.size).toBe(1);
     });
@@ -167,7 +167,7 @@ describe("EventSender", () => {
       sender.start();
       expect(sendSpy).not.toHaveBeenCalled();
 
-      await wait(30);
+      await waitUntil(() => sendSpy.mock.calls.length > 0, "a send");
       expect(sendSpy).toHaveBeenCalledWith([eventA, eventB]);
       expect(sender.size).toBe(0);
     });
@@ -188,7 +188,7 @@ describe("EventSender", () => {
       }
       expect(sendSpy).not.toHaveBeenCalled();
 
-      await wait(50);
+      await waitUntil(() => received.length === total, "every event");
       expect(sender.size).toBe(0);
       expect(sender.droppedCount).toBe(0);
       expect(received.length).toBe(total);
@@ -214,14 +214,14 @@ describe("EventSender", () => {
 
       sender.start();
       sender.push(new TestEvent("first"));
-      await wait(35);
+      await waitUntil(() => sendSpy.mock.calls.length > 0, "a send");
 
       expect(sender.size).toBe(1);
       expect(errorSpy).toHaveBeenCalled();
 
       sender.push(new TestEvent("second"));
       shouldFail = false;
-      await wait(40);
+      await waitUntil(() => delivered.length === 2, "both events");
 
       expect(delivered).toEqual(["first", "second"]);
       expect(sender.size).toBe(0);
@@ -237,7 +237,7 @@ describe("EventSender", () => {
 
       sender.start();
       sender.push(new TestEvent("1"), new TestEvent("2"));
-      await wait(30);
+      await waitUntil(() => sendSpy.mock.calls.length > 0, "a send");
       const callsAfterFirstFailure = sendSpy.mock.calls.length;
       expect(callsAfterFirstFailure).toBe(1);
 
@@ -306,7 +306,7 @@ describe("EventSender", () => {
       const event = new TestEvent("after-restart");
       sender.push(event);
       sender.start();
-      await wait(30);
+      await waitUntil(() => sendSpy.mock.calls.length > 0, "a send");
 
       expect(sendSpy).toHaveBeenCalledWith([event]);
     });
@@ -323,7 +323,7 @@ describe("EventSender", () => {
       senderB.start();
       senderA.push(eventA);
       senderB.push(eventB);
-      await wait(35);
+      await waitUntil(() => sendSpyA.mock.calls.length > 0 && sendSpyB.mock.calls.length > 0, "a send of both senders");
 
       expect(sendSpyA).toHaveBeenCalledWith([eventA]);
       expect(sendSpyB).toHaveBeenCalledWith([eventB]);

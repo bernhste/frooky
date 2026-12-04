@@ -6,7 +6,7 @@ import { isWaiting, Resolution } from "../../../shared/hook/hookManager";
 import { normalizeInputParams } from "../../../shared/inputParsing/inputDecodableTypes";
 import { logger } from "../../../shared/logger";
 import { PlatformStackTrace } from "../../../shared/platformStackTrace";
-import { sleepMilliseconds } from "../../../shared/utils";
+import { untilHooked } from "../../../shared/testSupport";
 import { ObjcHook } from "./objcHook";
 import { ObjcHookEvent } from "./objcHookEvent";
 import { ObjcHookManager } from "./objcHookManager";
@@ -54,13 +54,6 @@ async function resultsOf<T>(resolutions: Resolution<T>[]): Promise<T[]> {
 }
 
 // Interceptor changes are only committed once no thread runs a JS callback, so call until the hook fires
-async function untilHooked(call: () => void, fired: () => boolean): Promise<void> {
-  for (let i = 0; i < 100 && !fired(); i++) {
-    call();
-    if (!fired()) await sleepMilliseconds(10);
-  }
-}
-
 // Resolves and installs the hooks of `declaration`, calls `call` until one fires, and returns the events
 async function eventsOf(declaration: ObjcHookDeclaration, call: () => void): Promise<ObjcHookEvent[]> {
   const events: ObjcHookEvent[] = [];

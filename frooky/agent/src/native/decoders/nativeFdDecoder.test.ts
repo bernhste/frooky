@@ -1,7 +1,6 @@
 import { DEFAULT_DECODER_SETTINGS } from "../../shared/defaultValues";
 import { NativeDecoderResolver } from "./nativeDecoderResolver";
-import { itOnAndroid, onAndroid } from "../../shared/testSupport";
-import { sleepMilliseconds } from "../../shared/utils";
+import { itOnAndroid, onAndroid, untilHooked } from "../../shared/testSupport";
 import { formatIpv6, formatSockaddr } from "./nativeFdDecoder";
 
 const libcFunction = <R extends NativeFunctionReturnType, A extends NativeFunctionArgumentType[] | []>(name: string, ret: R, args: A) =>
@@ -112,13 +111,13 @@ describe("NativeFdDecoder", () => {
     try {
       const value = Memory.alloc(4);
       const length = Memory.alloc(4);
-      // Interceptor changes are only committed once no thread runs a JS callback, which can take a moment while the
-      // app keeps hitting other hooks (e.g. frida-java-bridge's), so call until the hook fires
-      for (let i = 0; i < 100 && calls === 0; i++) {
-        length.writeU32(4);
-        getsockopt(fd, SOCKET_OPTION_TYPE[0], SOCKET_OPTION_TYPE[1], value, length);
-        if (calls === 0) await sleepMilliseconds(10);
-      }
+      await untilHooked(
+        () => {
+          length.writeU32(4);
+          getsockopt(fd, SOCKET_OPTION_TYPE[0], SOCKET_OPTION_TYPE[1], value, length);
+        },
+        () => calls > 0,
+      );
     } finally {
       listener.detach();
     }

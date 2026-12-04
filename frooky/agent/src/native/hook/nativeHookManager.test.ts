@@ -12,7 +12,7 @@ import { NativeHook } from "./nativeHook";
 import { addressHashCode, NativeHookEvent } from "./nativeHookEvent";
 import { isWaiting, LaterHooks, Resolution, Waiting } from "../../shared/hook/hookManager";
 import { NativeHookManager } from "./nativeHookManager";
-import { ERRNO_LOCATION, exactName, itOnAndroid, itOnIos, LIBC, moduleDefining, onAndroid } from "../../shared/testSupport";
+import { ERRNO_LOCATION, exactName, itOnAndroid, itOnIos, LIBC, moduleDefining, onAndroid, untilHooked, waitUntil } from "../../shared/testSupport";
 
 // resolveHooks() installs nothing, so it can run against always-loaded exports of the C library like atoi
 const stackTrace: PlatformStackTrace = { build: () => ({ javaStackTrace: [], nativeStackTrace: [] }) };
@@ -67,15 +67,6 @@ function sortTwo(first: number, second: number): void {
   values.writeS32(first);
   values.add(4).writeS32(second);
   qsort(values, 2, 4, cmCompare.compare_ints);
-}
-
-// Interceptor changes are only committed once no thread runs a JS callback, which can take a moment
-// while the app keeps hitting other hooks (e.g. frida-java-bridge's), so call until the hook fires
-async function untilHooked(call: () => void, fired: () => boolean): Promise<void> {
-  for (let i = 0; i < 100 && !fired(); i++) {
-    call();
-    if (!fired()) await sleepMilliseconds(10);
-  }
 }
 
 // true if `promise` hasn't settled within 100 ms
@@ -488,7 +479,7 @@ describe("NativeHookManager", () => {
       Module.load("/system/lib64/libkeyutils.so");
       const first = (await waiting)!;
       Module.load("/system/lib64/libkeystore2_crypto.so");
-      for (let i = 0; i < 100 && later.added.length === 0; i++) await sleepMilliseconds(10);
+      await waitUntil(() => later.added.length > 0, "the hooks of libkeystore2_crypto.so");
 
       try {
         expect(targetsOf(first)).toEqual(["libkeyutils.so!keyctl_get_keyring_ID"]);

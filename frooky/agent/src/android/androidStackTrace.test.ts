@@ -4,7 +4,7 @@ import { DEFAULT_HOOK_SETTINGS } from "../shared/defaultValues";
 import { HookSettings } from "../shared/frookySettings";
 import { UnsafeContext } from "../shared/platformStackTrace";
 import { FilterMismatchError } from "../shared/utils";
-import { sleepMilliseconds } from "../shared/utils";
+import { untilHooked } from "../shared/testSupport";
 import { AndroidStackTrace } from "./androidStackTrace";
 
 // runs fn on the app's main thread, which always has a java stack (the Looper frames)
@@ -32,15 +32,6 @@ function thrownBy(fn: () => unknown): Promise<unknown> {
 
 // kept alive for the whole file: the Interceptor may still touch a function after detach()
 const cm = new CModule("int identity (int n) { return n; }");
-
-// Interceptor changes are only committed once no thread runs a JS callback, which can take a moment
-// while the app keeps hitting other hooks (e.g. frida-java-bridge's), so call until the hook fires
-async function untilHooked(call: () => void, fired: () => boolean): Promise<void> {
-  for (let i = 0; i < 100 && !fired(); i++) {
-    call();
-    if (!fired()) await sleepMilliseconds(10);
-  }
-}
 
 const settings: HookSettings = DEFAULT_HOOK_SETTINGS;
 

@@ -11,6 +11,7 @@ import android.location.Location
 import android.net.Uri
 import android.os.Bundle
 import android.util.Base64
+import android.util.Log
 import android.os.Parcelable
 import android.os.PersistableBundle
 import android.security.keystore.KeyGenParameterSpec
@@ -34,6 +35,10 @@ import javax.crypto.Mac
 import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.PBEKeySpec
 import javax.crypto.spec.SecretKeySpec
+
+// The integration tests wait for these logcat lines of mastgTest(): "mastgTest started" shows that the tap on "Start"
+// arrived, "mastgTest finished" that every call of mastgTest() has happened.
+const val TEST_LOG_TAG = "frooky-target"
 
 // A top-level function is a static method of the class MastgTestKt.
 fun receiveStatic(arg: String): String = arg
@@ -279,6 +284,7 @@ class MastgTest(private val context: Context) {
         }
 
         fun mastgTest(): String {
+                Log.i(TEST_LOG_TAG, "mastgTest started")
                 val r = DemoResults("basic-parameter")
 
                 receiveString("Welcome the first OWASP MASCon 📱❤️")
@@ -488,6 +494,7 @@ class MastgTest(private val context: Context) {
                 LocalBackup().upload("notes")
                 r.add(Status.PASS, "backups uploaded")
 
+                Log.i(TEST_LOG_TAG, "mastgTest finished")
                 return r.toJson()
         }
 }

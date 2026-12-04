@@ -6,7 +6,7 @@ import { isWaiting, Resolution } from "../../../shared/hook/hookManager";
 import { normalizeInputParams } from "../../../shared/inputParsing/inputDecodableTypes";
 import { logger } from "../../../shared/logger";
 import { PlatformStackTrace } from "../../../shared/platformStackTrace";
-import { sleepMilliseconds } from "../../../shared/utils";
+import { untilHooked } from "../../../shared/testSupport";
 import { describeSwiftHook, SwiftHook } from "./swiftHook";
 import { SwiftHookEvent } from "./swiftHookEvent";
 import { SwiftHookManager } from "./swiftHookManager";
@@ -70,11 +70,10 @@ async function eventsOf(declaration: SwiftHookDeclaration, call: (address: Nativ
   expect(hooks!.length).toBe(1);
   expect(manager.registerHooks(hooks!)).toBe(1);
   try {
-    // Interceptor changes are only committed once no thread runs a JS callback, so call until the hook fires
-    for (let i = 0; i < 100 && events.length === 0; i++) {
-      call(hooks![0].address);
-      if (events.length === 0) await sleepMilliseconds(10);
-    }
+    await untilHooked(
+      () => call(hooks![0].address),
+      () => events.length > 0,
+    );
   } finally {
     manager.unregisterHooks(hooks!);
   }
@@ -245,11 +244,10 @@ describe("SwiftHookManager", () => {
       try {
         expect(manager.otherHooksOnSameFunction(first)).toEqual([second]);
         expect(manager.describeInstalledHook(second)).toBe(`${STRUCT}.passInt16(_:)`);
-        for (let i = 0; i < 100 && events.length < 2; i++) {
-          passInt16(7);
-          if (events.length < 2) await sleepMilliseconds(10);
-        }
-        expect(events.length >= 2).toBe(true);
+        await untilHooked(
+          () => passInt16(7),
+          () => events.length >= 2,
+        );
       } finally {
         manager.unregisterHooks([first, second]);
       }

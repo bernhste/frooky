@@ -1,16 +1,12 @@
 from __future__ import annotations
 
 import os
-import subprocess
 import textwrap
-import time
 
 import frida
 import pytest
 
 TARGET_APP = "value_passing_java.frooky.target.app"
-MAIN_ACTIVITY = "org.owasp.mastestapp.MainActivity"
-APP_START_TIMEOUT = 10  # seconds
 
 
 @pytest.fixture(params=["android"])
@@ -20,18 +16,14 @@ def platform(request):
 
 
 @pytest.fixture
-def running_app(frida_device):
-    """Start a fresh instance of TARGET_APP, wait until it is the frontmost app and return its Frida Application."""
-    serial = ["-s", os.environ["ANDROID_SERIAL"]] if os.environ.get("ANDROID_SERIAL") else []
-    subprocess.run(["adb", *serial, "shell", "am", "force-stop", TARGET_APP], check=True, capture_output=True)
-    subprocess.run(["adb", *serial, "shell", "am", "start", "-W", "-n", f"{TARGET_APP}/{MAIN_ACTIVITY}"], check=True, capture_output=True)
-    deadline = time.monotonic() + APP_START_TIMEOUT
-    while time.monotonic() < deadline:
-        app = frida_device.get_frontmost_application()
-        if app is not None and app.identifier == TARGET_APP:
-            return app
-        time.sleep(0.5)
-    pytest.fail(f"{TARGET_APP} is not the frontmost app {APP_START_TIMEOUT}s after starting it")
+def running_app(frida_device, start_android_app):
+    """Start a fresh instance of TARGET_APP, wait until its main activity has the focus and return its Frida
+    Application."""
+    pid = start_android_app(TARGET_APP)
+    apps = frida_device.enumerate_applications(identifiers=[TARGET_APP])
+    if not apps or apps[0].pid != pid:
+        pytest.fail(f"Frida doesn't list {TARGET_APP} with PID {pid}: {apps}")
+    return apps[0]
 
 
 @pytest.fixture

@@ -1,11 +1,12 @@
 import { logger } from "../shared/logger";
+import { waitUntil } from "../shared/testSupport";
 import { sleepMilliseconds } from "../shared/utils";
 import { ModuleLoads } from "./moduleLoads";
 import { loadAnotherModule } from "./testModules";
 
-// until `done` or about 2 s
-async function until(done: () => boolean): Promise<void> {
-  for (let i = 0; i < 200 && !done(); i++) await sleepMilliseconds(10);
+// until `done`, see waitUntil()
+function until(done: () => boolean): Promise<void> {
+  return waitUntil(done, "the module load to be handled");
 }
 
 describe("ModuleLoads", () => {

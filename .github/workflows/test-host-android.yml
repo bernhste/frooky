@@ -133,6 +133,7 @@ jobs:
           script: |
             bash .github/scripts/android/start-appium.sh
             python scripts/prepare_android_devices.py --frida-version "${{ steps.frida.outputs.version }}"
+            bash .github/scripts/android/settle-emulator.sh
             # the emulator runner runs each line on its own, so the loop stays on one line; a failed install fails the step
             set -e; for apk in target-apps-android/*.apk; do adb install -r "$apk"; done
             pytest tests/host/integration/android --report-log=test-results-android.json

@@ -1,5 +1,5 @@
 import { FrookyAgent } from "./FrookyAgent";
-import { DEFAULT_BASE_DECODER_SETTINGS, DEFAULT_HOOK_SETTINGS, PROGRESS_INTERVAL_MS } from "./shared/defaultValues";
+import { DEFAULT_BASE_DECODER_SETTINGS, DEFAULT_HOOK_SETTINGS } from "./shared/defaultValues";
 import { BaseEvent } from "./shared/event/baseEvent";
 import { InputFrookyConfig } from "./shared/frookyConfig";
 import { countFilteredCall, Hook } from "./shared/hook/hook";
@@ -9,7 +9,7 @@ import { HookNormalizer } from "./shared/hook/hookNormalizer";
 import { LogEvent } from "./shared/event/logEvent";
 import { logger, LogLevel, LogTo } from "./shared/logger";
 import { PlatformStackTrace } from "./shared/platformStackTrace";
-import { runOnNewThread } from "./shared/testSupport";
+import { runOnNewThread, waitUntil, within } from "./shared/testSupport";
 
 const fakeStackTrace: PlatformStackTrace = { build: () => ({ javaStackTrace: [], nativeStackTrace: [] }) };
 
@@ -399,7 +399,7 @@ describe("FrookyAgent", () => {
       expect(infoSpy).toHaveBeenCalledWith("Loaded hooks.yaml: 3 new; hooked 1 method, 2 waiting");
 
       resolveClassA([fakeHook()]);
-      await new Promise((r) => setTimeout(r, 10));
+      await waitUntil(() => agent.hookProgress().waiting === 0, "the hooks of class A");
 
       expect(agent.hookProgress()).toEqual({ hooked: 3, resolving: 0, waiting: 0, notFound: 0 });
       expect(rawManager.registerHooks).toHaveBeenCalledTimes(3);
@@ -549,13 +549,9 @@ describe("FrookyAgent", () => {
       await agent.whenTargetReadyHandled();
 
       void agent.loadFrookyConfig(makeConfig(), "hooks.yaml");
-      await new Promise((r) => setTimeout(r, 10));
-      const handled = await Promise.race([
-        agent.whenTargetReadyHandled().then(() => "handled"),
-        new Promise((r) => setTimeout(() => r("pending"), 100)),
-      ]);
+      await waitUntil(() => agent.hookProgress().resolving === 1, "the lookup of the config");
+      await within(agent.whenTargetReadyHandled(), "targetReady to be handled");
 
-      expect(handled).toBe("handled");
       expect(agent.hookProgress().resolving).toBe(1);
     });
 
@@ -592,7 +588,7 @@ describe("FrookyAgent", () => {
 
       const hooks = [fakeHook()];
       resolveClassA(hooks);
-      await new Promise((r) => setTimeout(r, 10));
+      await waitUntil(() => rawManager.unregisterHooks.mock.calls.length > 0, "the hooks to be unhooked");
 
       expect(rawManager.unregisterHooks).toHaveBeenCalledWith(hooks);
       expect(agent.hookProgress()).toEqual({ hooked: 0, resolving: 0, waiting: 0, notFound: 0 });
@@ -603,7 +599,7 @@ describe("FrookyAgent", () => {
       const { agent, resolveClassA } = setupWithPendingClass(undefined, targetReady);
 
       const loading = agent.loadFrookyConfig(makeConfig(), "hooks.yaml");
-      await new Promise((r) => setTimeout(r, 10));
+      await waitUntil(() => agent.hookProgress().hooked === 1, "hook B to be installed");
 
       expect(agent.hookProgress()).toEqual({ hooked: 1, resolving: 1, waiting: 0, notFound: 0 });
 
@@ -638,7 +634,7 @@ describe("FrookyAgent", () => {
 
       resolveClassA([fakeHook()]);
       markReady();
-      await new Promise((r) => setTimeout(r, 10));
+      await waitUntil(() => summaryLogs().length > 0, "the summary of hooks.yaml");
 
       expect(agent.hookProgress()).toEqual({ hooked: 3, resolving: 0, waiting: 0, notFound: 0 });
       expect(summaryLogs()).toEqual(["Loaded hooks.yaml: 3 new; hooked 3 methods"]);
@@ -661,11 +657,11 @@ describe("FrookyAgent", () => {
       const { agent, resolveClassA } = setupWithPendingClass((progress) => reports.push(progress), targetReady);
 
       const loading = agent.loadFrookyConfig(makeConfig(), "hooks.yaml");
-      await new Promise((r) => setTimeout(r, PROGRESS_INTERVAL_MS + 50));
+      await waitUntil(() => reports.length === 1, "the first report");
       resolveClassA([fakeHook()]);
       markReady();
       await loading;
-      await new Promise((r) => setTimeout(r, PROGRESS_INTERVAL_MS + 50));
+      await waitUntil(() => reports.length === 2, "the report of the end");
 
       expect(reports).toEqual([
         { hooked: 1, resolving: 1, waiting: 0, notFound: 0 },
@@ -741,18 +737,17 @@ describe("FrookyAgent", () => {
         "info",
         "eventlog",
       );
-      // clear constructor init logs so we inspect only what is queued before detach
-      await new Promise((r) => setTimeout(r, 150));
-      sentEvents.length = 0;
+      // the constructor's own logs may be sent at any time, so only this message counts
+      const sentMessages = () => sentEvents.map((e) => (e as LogEvent).msg);
 
       runOnNewThread(() => {
         logger.info("app-thread-event-log");
       });
-      expect(sentEvents).toEqual([]);
+      expect(sentMessages()).not.toContain("app-thread-event-log");
 
       await agent.prepareDetach();
 
-      expect(sentEvents.map((e) => (e as LogEvent).msg)).toContain("app-thread-event-log");
+      expect(sentMessages()).toContain("app-thread-event-log");
     });
 
     it("keeps multiple FrookyAgent instances isolated with independent event senders", async () => {

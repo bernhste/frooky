@@ -1,5 +1,5 @@
 import Java from "frida-java-bridge";
-import { sleepMilliseconds } from "../../shared/utils";
+import { waitUntil } from "../../shared/testSupport";
 import { countCalls, ReplacementCalls, RetiredReplacements } from "./retiredReplacements";
 
 const IDLE_MS = 50;
@@ -36,6 +36,37 @@ describe("countCalls()", () => {
   });
 });
 
+// ReplacementCalls whose `checks` counts the idle checks of RetiredReplacements, which read `inFlight` once each.
+// With `finishing`, every check sees one more finished call, as while threads keep leaving the replacement.
+function observedCalls(inFlight = 0): ReplacementCalls & { checks: number; finishing: boolean } {
+  let finished = 0;
+  const calls = {
+    checks: 0,
+    finishing: false,
+    get inFlight() {
+      calls.checks++;
+      return inFlight;
+    },
+    set inFlight(value: number) {
+      inFlight = value;
+    },
+    get finished() {
+      if (calls.finishing) finished++;
+      return finished;
+    },
+    set finished(value: number) {
+      finished = value;
+    },
+  };
+  return calls;
+}
+
+// until RetiredReplacements has checked `calls` `count` more times
+function checksOf(calls: { checks: number }, count = 2): Promise<void> {
+  const target = calls.checks + count;
+  return waitUntil(() => calls.checks >= target, `${count} idle checks`);
+}
+
 describe("RetiredReplacements", () => {
   it("reverts the method and releases its replacement once no call has been in it for idleMs", async () => {
     const retired = new RetiredReplacements(IDLE_MS);
@@ -47,57 +78,53 @@ describe("RetiredReplacements", () => {
 
     expect(method.implementation).toBeNull();
     expect(retired.size).toBe(1);
-    await sleepMilliseconds(IDLE_MS * 4);
-    expect(retired.size).toBe(0);
+    await waitUntil(() => retired.size === 0, "the release of the replacement");
   });
 
   it("keeps a replacement while a call is in it", async () => {
     const retired = new RetiredReplacements(IDLE_MS);
     const method = toBinaryString();
-    const calls = hook(method);
+    hook(method);
     // a thread still inside the replacement, e.g. blocked in the original method
-    calls.inFlight++;
+    const calls = observedCalls(1);
 
     retired.revert(method, calls);
-    await sleepMilliseconds(IDLE_MS * 4);
+    await checksOf(calls);
     expect(retired.size).toBe(1);
 
     calls.inFlight--;
     calls.finished++;
-    await sleepMilliseconds(IDLE_MS * 4);
-    expect(retired.size).toBe(0);
+    await waitUntil(() => retired.size === 0, "the release of the replacement");
   });
 
   it("keeps a replacement while calls keep finishing in it", async () => {
     const retired = new RetiredReplacements(IDLE_MS);
     const method = toBinaryString();
-    const calls = hook(method);
+    hook(method);
+    // threads that ART routed to the replacement before the revert, finishing one after another
+    const calls = observedCalls();
+    calls.finishing = true;
 
     retired.revert(method, calls);
-    // threads that ART routed to the replacement before the revert, finishing one after another
-    const finishing = setInterval(() => calls.finished++, IDLE_MS / 5);
-    try {
-      await sleepMilliseconds(IDLE_MS * 4);
-      expect(retired.size).toBe(1);
-    } finally {
-      clearInterval(finishing);
-    }
-    await sleepMilliseconds(IDLE_MS * 4);
-    expect(retired.size).toBe(0);
+    await checksOf(calls);
+    expect(retired.size).toBe(1);
+
+    calls.finishing = false;
+    await waitUntil(() => retired.size === 0, "the release of the replacement");
   });
 
   it("releases what a replacement used once no call has been in it for idleMs, while the replacement stays installed", async () => {
     const retired = new RetiredReplacements(IDLE_MS);
-    const calls: ReplacementCalls = { inFlight: 1, finished: 0 };
+    const calls = observedCalls(1);
     let released = 0;
 
     retired.releaseWhenIdle(calls, () => released++);
-    await sleepMilliseconds(IDLE_MS * 4);
+    await checksOf(calls);
     expect(released).toBe(0);
 
     calls.inFlight--;
     calls.finished++;
-    await sleepMilliseconds(IDLE_MS * 4);
+    await waitUntil(() => released > 0, "the release");
     expect(released).toBe(1);
     expect(retired.size).toBe(0);
   });
