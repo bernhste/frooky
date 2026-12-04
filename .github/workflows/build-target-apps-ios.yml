@@ -15,8 +15,12 @@ permissions:
 jobs:
   build-target-apps-ios:
     name: Build & Upload iOS Target App
-    # Apple silicon: the simulator apps are arm64, which the Swift bridge needs
-    runs-on: macos-26
+    # Apple silicon: the simulator apps are arm64, which the Swift bridge needs; macos-15, as macos-26 runners are
+    # often not available
+    runs-on: macos-15
+    # the Xcode of the build and of the tests, whose simulator runtimes must match; macos-15 defaults to Xcode 16
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
     timeout-minutes: 30
 
     steps:
