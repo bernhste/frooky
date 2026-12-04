@@ -493,16 +493,16 @@ describe("NativeHookManager", () => {
     });
 
     itOnAndroid("stops looking once its declaration is removed, before a matching module loads", async () => {
-      // a system library the test app doesn't load by itself (checked on Android 12)
-      expect(Process.findModuleByName("libmdnssd.so")).toBeNull();
+      // a system library of every Android version (vold's) that the test app doesn't load by itself
+      expect(Process.findModuleByName("libsysutils.so")).toBeNull();
       const manager = new NativeHookManager(stackTrace, frookyAgent);
       const later = laterHooks();
 
-      const [result] = await manager.resolveHooks([nativeHook("libmdnss*.so", "DNSServiceRefSockFD")], undefined, later);
+      const [result] = await manager.resolveHooks([nativeHook("libsysuti*.so", "*")], undefined, later);
       const { waiting } = await waitingOf(result);
       later.remove();
       const wantedCallsBeforeLoad = later.wantedCalls;
-      const module = Module.load("/system/lib64/libmdnssd.so");
+      const module = Module.load("/system/lib64/libsysutils.so");
 
       expect(later.cancelled).toBe(1);
       // the module watcher no longer asks about the declaration
