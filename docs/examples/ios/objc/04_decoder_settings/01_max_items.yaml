@@ -1,0 +1,28 @@
+metadata:
+  name: "Decoder Settings (iOS, Objective-C, beta): maxItems"
+  description: |
+    `maxItems` limits the characters of a string, the bytes of NSData and the elements of an NSArray or
+    NSDictionary.
+  version: 1
+  author: frooky dev
+  platform: iOS
+
+# Target: tests/target-apps/ios/value-passing (MastgTest.swift), press "Start".
+# Run:    frooky -U -f value_passing.frooky.target.app docs/examples/ios/objc/04_decoder_settings/01_max_items.yaml   (iOS device)
+#         frooky -f value_passing.frooky.target.app docs/examples/ios/objc/04_decoder_settings/01_max_items.yaml      (iOS Simulator on this Mac)
+# See:    docs/decoders.md#maxitems-and-maxdepth-limit-large-and-nested-values
+
+decoderSettings:
+  maxItems: 2
+
+hookCollections:
+  - objcClass: MastgObjcTest
+    hooks:
+      - "-receiveString:"
+      - "-receiveArray:"
+      - "-receiveData:"
+
+# Expected events (iOS beta, not yet fully tested):
+#   -receiveString: value {type: NSString, value: "We..."}
+#   -receiveArray:  value {type: NSArray, value: [{..., value: alpha}, {..., value: beta}, "[truncated at 2]"]}
+#   -receiveData:   value {type: NSData, value: "6672..."}

@@ -11,9 +11,10 @@
 
 ![PyPI - Version](https://img.shields.io/pypi/v/frooky?color=fuchsia) [![Verify host](https://github.com/bernhste/frooky/actions/workflows/verify-host.yml/badge.svg)](https://github.com/bernhste/frooky/actions/workflows/verify-host.yml) [![Test host Android](https://github.com/bernhste/frooky/actions/workflows/test-host-android.yml/badge.svg)](https://github.com/bernhste/frooky/actions/workflows/test-host-android.yml) [![Test agent Android](https://github.com/bernhste/frooky/actions/workflows/test-agent-android.yml/badge.svg)](https://github.com/bernhste/frooky/actions/workflows/test-agent-android.yml)
 
-`frooky` is a [Frida](https://www.frida.re/)-based dynamic analysis tool for Android apps with the purpose of simplifying function hooking and runtime data decoding.
+`frooky` is a [Frida](https://www.frida.re/)-based dynamic analysis tool for Android and iOS (beta) apps with the purpose of simplifying function hooking and runtime data decoding.
 
-- Hook Java/Kotlin methods and native C/C++ functions
+- Hook Java/Kotlin methods and native C/C++ functions on Android
+- Hook Objective-C and Swift methods and native functions on iOS (beta, see below)
 - Structured YAML input for hook declarations
 - Structured NDJSON output for easy event processing
 - Support for method overloads and stack trace capture
@@ -30,6 +31,9 @@ Requirements:
 - A 64-bit app process (`arm64` or `x86_64`)
 
 frooky is tested on Android 12 to 15.
+
+> [!WARNING]
+> **iOS support is in beta.** It is not fully tested yet and should be considered as feature preview. Expect hooks that don't install, missing or wrong events, and changes to the Objective-C and Swift hook formats. Feedback and bug reports are welcome.
 
 Install the `frooky` CLI tool via uv or pip:
 
@@ -66,6 +70,12 @@ frooky -U -f org.owasp.mastestapp biometry.yaml -w
 
 See `frooky -h` for all options.
 
+On a Mac, frooky also hooks apps in the booted iOS Simulator (beta). Leave out `-U`: the simulator's apps run as processes of the Mac and need no frida-server. Frida can't spawn them, so `-f` launches the app with `xcrun simctl launch` and attaches once it runs; hooks miss what the app does while it starts.
+
+```bash
+frooky -f org.owasp.mastestapp keychain.yaml -e
+```
+
 ## Structure of a Hook File
 
 frooky uses _hook files_, which are structured YAML files including declarations of methods or functions to be hooked.
@@ -75,7 +85,7 @@ schemaVersion: 1                  # Optional. Version of the hook-file format, d
 
 metadata:                         # Optional and informational; may contain fields of your own
   name: <name>                    # Name of the hook file
-  platform: Android               # Target platform
+  platform: Android               # Target platform: Android or iOS
   description: <description>      # Description of what the hooks capture
   category: <category>            # Category of the hook file
   author: <author>                # Your name or organization
@@ -84,7 +94,7 @@ metadata:                         # Optional and informational; may contain fiel
 hookSettings: { ... }             # Optional. Default hook settings for all hook declarations
 decoderSettings: { ... }          # Optional. Default decoder settings for all parameters and return values
 
-hookCollections:                  # Hook collections, each for one Java class or native module
+hookCollections:                  # Hook collections, each for one Java class, Objective-C class, Swift type or native module
   - <hook_declaration>
 ```
 
@@ -94,13 +104,14 @@ Depending on the platform, the `<hook_declaration>` may look different. Please r
 
 At the moment, frooky supports these types of hooks:
 
-| Hook Type   | Platform | Description                       | Documentation                                                |
-| ----------- | -------- | --------------------------------- | ------------------------------------------------------------ |
-| Java hook   | Android  | Hook for Java/Kotlin methods      | [Java Hook Declaration](./docs/java-hook-declaration.md)     |
-| Native hook | Android  | Hook for native functions (C/C++) | [Native Hook Declaration](./docs/native-hook-declaration.md) |
+| Hook Type        | Platform          | Description                                          | Documentation                                                   |
+| ---------------- | ----------------- | ---------------------------------------------------- | --------------------------------------------------------------- |
+| Java hook        | Android           | Hook for Java/Kotlin methods                         | [Java Hook Declaration](./docs/java-hook-declaration.md)        |
+| Native hook      | Android, iOS beta | Hook for native functions (C/C++)                    | [Native Hook Declaration](./docs/native-hook-declaration.md)    |
+| Objective-C hook | iOS beta          | Hook for Objective-C methods                         | [Objective-C Hook Declaration](./docs/objc-hook-declaration.md) |
+| Swift hook       | iOS beta          | Hook for methods of Swift classes, structs and enums | [Swift Hook Declaration](./docs/swift-hook-declaration.md)      |
 
-> [!NOTE]
-> frooky supports Android only. iOS support is [planned](https://github.com/bernhste/frooky/tree/feature/ios-agent-poc).
+A collection of a kind the device's platform doesn't have, e.g. an Objective-C hook on Android, is skipped with a warning.
 
 ## Parameter- and Return-Type Declaration
 
@@ -113,6 +124,8 @@ Depending on the value types, this can be simple or more complex. frooky tries t
 - [Decoders](docs/decoders.md)
   - [Decoders for Android Java Hooks](docs/decoders-java.md)
   - [Decoders for Native Hooks](docs/decoders-native.md)
+  - [Decoders for Objective-C Hooks (iOS, beta)](docs/decoders-objc.md)
+  - [Decoders for Swift Hooks (iOS, beta)](docs/decoders-swift.md)
 
 ## Example
 

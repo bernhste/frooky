@@ -104,7 +104,7 @@ npm run test:android -- -a                 # every attached device, one after an
 - With `-a`, it prints a summary per device and fails if any device failed.
 - Other arguments go to frida-test, e.g. `npm run test:android -- -a -o out.json` writes `out-<serial>.json` per device. `npm run test:android -- -s emulator-5554 -t 300` lowers the timeout from 600 to 300 seconds.
 
-The script is `frooky/agent/scripts/test-android.sh`. It runs every test file under `src/`. To run only some files while iterating, call frida-test directly with paths:
+The script is `frooky/agent/scripts/test-android.sh`. It runs every test file under `src/android`, `src/shared` and `src/native` and the tests of `src/FrookyAgent.ts`, none of `src/ios`. To run only some files while iterating, call frida-test directly with paths:
 
 ```bash
 npx frida-test -D emulator-5554 -f com.google.android.dialer ./src/shared/utils.test.ts ./src/android/decoders
@@ -112,7 +112,7 @@ npx frida-test -D emulator-5554 -f com.google.android.dialer ./src/shared/utils.
 
 frida-test bundles the test files and the agent code they import on its own, so the agent tests don't need `npm run build:dev:android` first. The host and the integration tests do, because they load `dist/agent-android.js`.
 
-iOS isn't complete yet and has no agent test script.
+iOS support is in beta: `npm run build:dev:ios` builds `dist/agent-ios.js`, and `npm run build:watch:ios` a standalone agent for the `frida` CLI. The iOS agent tests run with `npm run test:ios`, see [Testing on iOS](#testing-on-ios-beta).
 
 ### Writing Agent Tests
 
@@ -152,6 +152,32 @@ uv run pytest "frooky/agent/src/shared/utils.test.ts::Utils > toHex() > returns 
 - frida-test runs whole files. Running a single test runs its file and shows only that test's result.
 - The tests are found by reading the source, not by running it: a `describe(` or `it(` has to start its line and have its title on the same line. A title with `${...}` is one test in the view and passes if every test it creates passes.
 - `uv run pytest` without a path runs everything below `tests/`, so the agent tests too.
+
+## Testing on iOS (Beta)
+
+iOS support is in beta and not yet fully tested, so expect some of these tests to fail. They need a Mac with Xcode; the devcontainer can't run them. Swift hooks need an arm64 process, i.e. a simulator on an Apple silicon Mac or a device.
+
+In the iOS Simulator, apps run as processes of the Mac, so Frida reaches them through the local device (`frooky` without `-U`) and needs no frida-server. Frida can't spawn simulator apps: `frooky -f <bundle id>` launches the app with `xcrun simctl launch` and attaches once it runs, so hooks miss what the app does while it starts. Attaching to the processes of the simulator may need the developer mode of macOS (`sudo DevToolsSecurity -enable`).
+
+Build the target app and install it in the booted simulator:
+
+```bash
+xcrun simctl boot "iPhone 16"     # any iOS simulator, if none is booted
+cd tests/target-apps/ios
+make build TARGET_APP=value-passing   # writes dist/value-passing.app
+make install TARGET_APP=value-passing
+```
+
+Then, from `frooky/agent` and the repository root:
+
+```bash
+FRIDA_TEST_APP=value_passing.frooky.target.app npm run test:ios   # the agent tests of src/ios
+uv run pytest tests/host/integration/ios                          # the integration tests
+```
+
+- `npm run test:ios` (`scripts/test-ios.sh`) launches `$FRIDA_TEST_APP` in the booted simulator and runs the tests in it. Without a booted simulator, it spawns the app on the USB device (`-U`), which needs a jailbroken device with frida-server. Device or target options of frida-test (`-D`, `-U`, `-f`, `-p`, ...) replace that choice. `FRIDA_TEST_APP` defaults to the Settings app, `com.apple.Preferences`.
+- The integration tests use the simulator through the local device. `IOS_FRIDA_DEVICE=<id>` runs them on another Frida device instead, e.g. a USB device; on Linux they run only with it and are skipped otherwise.
+- The `# Expected` events of `docs/examples/ios/` are derived from the target app's source and say `(iOS beta, not yet fully tested)`. Correct them against a real run and drop that note.
 
 ## Development Scripts
 
@@ -306,3 +332,4 @@ To test the other configurations, run the workflows manually under **Actions →
 
 - **Verify frooky host**: host unit tests on Linux, macOS and Windows, each with Python 3.12 and 3.14.
 - **Test agent Android** and **Test host Android**: emulators with API 29 and 31 to 36, or the levels given as a comma-separated list, e.g. `36` or `29, 36`.
+- **Test agent iOS** and **Test host iOS** (beta): the agent and integration tests in an iOS Simulator on a macOS runner, against the target app that **Build iOS target apps** builds. They also run on a push.

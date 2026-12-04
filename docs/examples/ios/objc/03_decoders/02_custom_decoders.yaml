@@ -1,0 +1,39 @@
+metadata:
+  name: "Decoders (iOS, Objective-C, beta): Custom Decoders"
+  description: |
+    `decoder` overrides the default decoder: `string`, `hex` and `base64` for objects, and the native
+    decoders, e.g. `constants` and `bitmask`, for C values such as NSInteger.
+  version: 1
+  author: frooky dev
+  platform: iOS
+
+# Target: tests/target-apps/ios/value-passing (MastgTest.swift), press "Start".
+# Run:    frooky -U -f value_passing.frooky.target.app docs/examples/ios/objc/03_decoders/02_custom_decoders.yaml   (iOS device)
+#         frooky -f value_passing.frooky.target.app docs/examples/ios/objc/03_decoders/02_custom_decoders.yaml      (iOS Simulator on this Mac)
+# See:    docs/decoders-objc.md#decoders-for-objects
+
+hookCollections:
+  - objcClass: MastgObjcTest
+    hooks:
+      # the base64 text "ZnJvb2t5" decoded
+      - method: "-receiveBase64:"
+        params:
+          - [NSString *, encoded, { decoder: base64 }]
+      # the UTF-8 bytes of the string as hex
+      - method: "-receiveString:"
+        params:
+          - [NSString *, text, { decoder: hex }]
+      # the -description of the NSURL
+      - method: "-receiveURL:"
+        params:
+          - [NSURL *, url, { decoder: string }]
+      # 5 = 0b101
+      - method: "-receiveFlags:"
+        params:
+          - [NSInteger, flags, { decoder: bitmask, decoderOptions: { constants: { READ: 0x1, WRITE: 0x2, SHARE: 0x4 } } }]
+
+# Expected events (iOS beta, not yet fully tested):
+#   -receiveBase64: value "frooky"
+#   -receiveString: value "57656c636f6d65204f57415350204d4153436f6e"
+#   -receiveURL:    value "https://mas.owasp.org/MASTG/"
+#   -receiveFlags:  value ["READ", "SHARE"]

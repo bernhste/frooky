@@ -1,6 +1,6 @@
 # Agent (TypeScript) notes
 
-This is the Frida agent that runs inside the target process. It is compiled with `frida-compile` through `build.js`, which stages `src/android` + `src/shared` + `src/native` into a temp dir. Anything outside those folders is not part of the Android build.
+This is the Frida agent that runs inside the target process. It is compiled with `frida-compile` through `build.js` (`node build.js <android|ios>`), once per platform into `dist/agent-<platform>.js`. It copies `src/<platform>` into `src/build/`, which imports `src/shared`, `src/native` and `src/FrookyAgent.ts` through `../`. The Android build never includes `src/ios` and the iOS build never includes `src/android`.
 
 ## Target Platforms
 
@@ -15,15 +15,16 @@ Target platforms to support (ensure changes remain compatible across Linux x86_6
 ## Layout
 
 - `src/shared/`: platform-agnostic code: hook-file input types (`inputParsing/`), settings, events, decoder and hook base classes.
-- `src/android/`: Java/Kotlin hooking via `frida-java-bridge`, plus Java decoders.
+- `src/android/`: Java/Kotlin hooking via `frida-java-bridge`, plus Java decoders. `javaHookKind.ts` registers the Java hooks with `FrookyAgent`.
+- `src/ios/` (beta, work in progress): `objc/` hooks Objective-C methods via `frida-objc-bridge`, `swift/` Swift methods via `frida-swift-bridge` (arm64 only). Shared iOS code sits directly in `src/ios/`: `iosHookKinds.ts` registers both kinds, `typeLookup.ts` and `moduleLoads.ts` look classes and types up again when a module loads (iOS has no `targetReady`), `iosStackTrace.ts` builds native-only stack traces.
 - `src/native/`: native (C/C++) hooking and decoders, shared across platforms.
-- `src/FrookyAgent.ts`: entry class that wires normalizers, managers and the event sender together.
+- `src/FrookyAgent.ts`: entry class that wires normalizers, managers and the event sender together. A platform passes its hook kinds (`PlatformHookKind`: `java`, or `objc` and `swift`); native hooks are on every platform. Fingerprints and `ConfigDiff.toResolve` are keyed by `HookKind` (`src/shared/hook/hook.ts`).
 
 ## Things that bite
 
-- **Input vs. normalized types.** Hook files allow shorthands (`- getKeyPair`, `[type, name, {settings}]`) and partial settings. `src/shared/inputParsing/Input*` types describe them and generate the JSON schema; the Python host validates hook files before sending them to the agent. The `normalize*` functions turn each hook into a `JavaHookDeclaration` or `NativeHookDeclaration` (`src/shared/hook/hookDeclaration.ts`) with complete settings. Internal code only ever sees these. Never reuse a normalized type in an input type. See `src/shared/inputParsing/README.md`.
+- **Input vs. normalized types.** Hook files allow shorthands (`- getKeyPair`, `[type, name, {settings}]`) and partial settings. `src/shared/inputParsing/Input*` types describe them and generate the JSON schema; the Python host validates hook files before sending them to the agent. The `normalize*` functions turn each hook into a `JavaHookDeclaration`, `ObjcHookDeclaration`, `SwiftHookDeclaration` or `NativeHookDeclaration` (`src/shared/hook/hookDeclaration.ts`) with complete settings. Internal code only ever sees these. Never reuse a normalized type in an input type. See `src/shared/inputParsing/README.md`.
 - **Generated JSON schema.** `docs/schema/frooky-config.schema.json` and `frooky/frooky-config.schema.json` come from `npm run build:jsonSchema` (`scripts/generateJsonSchema.ts`).
 - **Settings are merged, not replaced.** Decoder and hook settings cascade file → group → hook → param. See `FrookyAgent.ts`, `inputParsing/input*HookCollection.ts`, and `docs/additional-features.md#settings-precedence`.
 - **Hot paths.** Hooks and decoders run on every intercepted call inside the target app. Cache `Java.use(...)` lookups and reflective results at module level (see `BundleDecoder.ts`), avoid per-call Frida↔Java round-trips, and respect `maxDepth` and `maxItems`.
-- **Tests run in a live process.** `*.test.ts` files use `frida-test` (`describe`/`it`/`expect`) and execute inside `com.google.android.dialer` on the device (`com.android.dialer` where the Google dialer is missing), so `Java.use` works in them. They cannot run without a device. Always run them with `npm run test:android` when changing agent code; with several devices attached, add `-- -s <serial>` for one or `-- -a` for each (`scripts/test-android.sh`).
+- **Tests run in a live process.** `*.test.ts` files use `frida-test` (`describe`/`it`/`expect`) and execute inside `com.google.android.dialer` on the device (`com.android.dialer` where the Google dialer is missing), so `Java.use` works in them. They cannot run without a device. The tests under `src/ios` run with `npm run test:ios` instead (beta), in an iOS Simulator app on a Mac (`scripts/test-ios.sh`, `FRIDA_TEST_APP=<bundle id>`, default the Settings app) or on a USB device; the devcontainer can't run them. Always run the others with `npm run test:android` when changing agent code; with several devices attached, add `-- -s <serial>` for one or `-- -a` for each (`scripts/test-android.sh`).
 - `node_modules` in the devcontainer is a Docker volume. If dependencies look wrong, run `npm ci` rather than deleting the folder.

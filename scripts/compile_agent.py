@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Compile the frooky agent into frooky/agent/dist/agent-android.js.
+"""Compile the frooky agents into frooky/agent/dist/agent-android.js and agent-ios.js.
 
 Usage: uv run scripts/compile_agent.py [--dev | --prod]
 
-Runs `npm ci` and `npm run build:<mode>:android` in frooky/agent. Needs Node.js and npm.
+Runs `npm ci` and `npm run build:<mode>:<platform>` for each platform in frooky/agent. Needs Node.js and npm.
 Run `uv sync` afterwards when the host should bundle the new agent.
 """
 
@@ -16,6 +16,7 @@ import sys
 from pathlib import Path
 
 AGENT_DIR = Path(__file__).resolve().parents[1] / "frooky" / "agent"
+PLATFORMS = ("android", "ios")
 
 
 def compile_agent(mode: str) -> None:
@@ -28,7 +29,8 @@ def compile_agent(mode: str) -> None:
         sys.exit("Error: 'npm' not found in PATH. Node.js and npm are required to compile the agent.")
 
     subprocess.run([npm, "ci"], cwd=AGENT_DIR, check=True)
-    subprocess.run([npm, "run", f"build:{mode}:android"], cwd=AGENT_DIR, check=True)
+    for platform in PLATFORMS:
+        subprocess.run([npm, "run", f"build:{mode}:{platform}"], cwd=AGENT_DIR, check=True)
 
 
 def main() -> None:

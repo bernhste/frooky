@@ -1,6 +1,6 @@
 import { logger } from "../logger";
 import { stableStringify } from "../utils";
-import { Hook } from "./hook";
+import { Hook, HookKind } from "./hook";
 import { describeLookup, lookupOf, targetOf } from "./hookDescriptions";
 
 // State of one normalized hook declaration. `target` is the hooked method or symbol, `lookup` the class
@@ -19,12 +19,12 @@ export type LoadedHookEntry = {
 export type HookToResolve = { inputHook: unknown; entry: LoadedHookEntry };
 
 // What changed between two versions of a config. `entries` is the new version, keyed by the fingerprint of the
-// normalized hook (e.g. `native:{"module":"libfoo.so",...}`). The `toResolve` entries are new, changed or retried, the
-// `removedEntries` are no longer declared; their state is still the previous one. Counted in hook declarations.
+// normalized hook (e.g. `native:{"module":"libfoo.so",...}`). The `toResolve` entries are new, changed or retried, by
+// hook kind; the `removedEntries` are no longer declared; their state is still the previous one. Counted in hook
+// declarations.
 export type ConfigDiff = {
   entries: Map<string, LoadedHookEntry>;
-  platformToResolve: HookToResolve[];
-  nativeToResolve: HookToResolve[];
+  toResolve: Map<HookKind, HookToResolve[]>;
   removedEntries: { fingerprint: string; entry: LoadedHookEntry }[];
   added: number;
   updated: number;
@@ -36,21 +36,19 @@ export type ConfigDiff = {
 // Diffs the normalized hooks of a config against `previousEntries`, its previously loaded version. An unchanged
 // declaration keeps its entry, unless `retryNotFound` is set and it wasn't found. A retried declaration keeps its
 // entry too, so it isn't counted as removed. A new declaration that replaces a removed one with the same target
-// counts as updated, not as added and removed.
+// counts as updated, not as added and removed. `hooksByKind` are the normalized hooks of each kind.
 export function diffConfig(
   previousEntries: Map<string, LoadedHookEntry> | undefined,
-  platformHooks: unknown[],
-  nativeHooks: unknown[],
+  hooksByKind: Map<HookKind, unknown[]>,
   retryNotFound: boolean,
 ): ConfigDiff {
   const entries = new Map<string, LoadedHookEntry>();
-  const platformToResolve: HookToResolve[] = [];
-  const nativeToResolve: HookToResolve[] = [];
+  const toResolve = new Map<HookKind, HookToResolve[]>();
   const addedEntries: LoadedHookEntry[] = [];
   let unchanged = 0;
   let retried = 0;
 
-  const diff = (kind: string, inputHooks: unknown[], toResolve: HookToResolve[]) => {
+  const diff = (kind: HookKind, inputHooks: unknown[], kindToResolve: HookToResolve[]) => {
     for (const inputHook of inputHooks) {
       const fingerprint = `${kind}:${stableStringify(inputHook)}`;
       if (entries.has(fingerprint)) {
@@ -72,11 +70,14 @@ export function diffConfig(
       if (previousEntry) retried++;
       else addedEntries.push(entry);
       entries.set(fingerprint, entry);
-      toResolve.push({ inputHook, entry });
+      kindToResolve.push({ inputHook, entry });
     }
   };
-  diff("platform", platformHooks, platformToResolve);
-  diff("native", nativeHooks, nativeToResolve);
+  for (const [kind, inputHooks] of hooksByKind) {
+    const kindToResolve: HookToResolve[] = [];
+    diff(kind, inputHooks, kindToResolve);
+    toResolve.set(kind, kindToResolve);
+  }
 
   const removedEntries: ConfigDiff["removedEntries"] = [];
   const removedTargets = new Map<string, number>();
@@ -96,8 +97,7 @@ export function diffConfig(
 
   return {
     entries,
-    platformToResolve,
-    nativeToResolve,
+    toResolve,
     removedEntries,
     added: addedEntries.length - updated,
     updated,

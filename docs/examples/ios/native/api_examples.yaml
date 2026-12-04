@@ -1,0 +1,30 @@
+metadata:
+  name: "API Examples (iOS, native, beta)"
+  description: |
+    Native hooks work on iOS as on Android. Modules are e.g. `libsystem_c.dylib`, `libcommonCrypto.dylib`,
+    a framework binary such as `Security`, or the app's binary.
+  version: 1
+  author: frooky dev
+  platform: iOS
+
+# Target: tests/target-apps/ios/value-passing (MastgTest.swift), press "Start". The APIs are those of any iOS app.
+# Run:    frooky -U -f value_passing.frooky.target.app docs/examples/ios/native/api_examples.yaml   (iOS device)
+#         frooky -f value_passing.frooky.target.app docs/examples/ios/native/api_examples.yaml      (iOS Simulator on this Mac)
+# See:    docs/native-hook-declaration.md
+
+hookCollections:
+  # unsigned char *CC_SHA256(const void *data, CC_LONG len, unsigned char *md), with CC_LONG a uint32_t
+  # Docs: https://developer.apple.com/library/archive/documentation/System/Conceptual/ManPages_iPhoneOS/man3/CC_SHA256.3cc.html
+  - module: libcommonCrypto.dylib
+    hookSettings:
+      callerFilter: ["^MASTestApp"]
+    hooks:
+      - symbol: CC_SHA256
+        params:
+          - [const void *, data, { length: len, decoder: string }]
+          - [uint32_t, len]
+          - [unsigned char *, md, { direction: out, length: 32, decoder: hex }]
+
+# Expected events (iOS beta, not yet fully tested):
+#   CC_SHA256: argsIn [{name: data, value: "frooky"}, {name: len, value: 6}],
+#              argsOut [{name: md, value: the SHA-256 of "frooky" in hex}]

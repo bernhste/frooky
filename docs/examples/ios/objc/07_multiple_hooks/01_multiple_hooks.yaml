@@ -1,0 +1,34 @@
+metadata:
+  name: "Multiple Hooks (iOS, Objective-C, beta)"
+  description: |
+    Hooks the same method more than once. Every hook records its own event per call, decoded with its
+    own params and filters; the method itself still runs once.
+  version: 1
+  author: frooky dev
+  platform: iOS
+
+# Target: tests/target-apps/ios/value-passing (MastgTest.swift), press "Start".
+# Run:    frooky -U -f value_passing.frooky.target.app docs/examples/ios/objc/07_multiple_hooks/01_multiple_hooks.yaml   (iOS device)
+#         frooky -f value_passing.frooky.target.app docs/examples/ios/objc/07_multiple_hooks/01_multiple_hooks.yaml      (iOS Simulator on this Mac)
+# See:    docs/additional-features.md
+
+hookCollections:
+  - objcClass: MastgObjcTest
+    hooks:
+      - method: "-receiveString:"
+        params:
+          - [NSString *, first]
+      - method: "-receiveString:"
+        params:
+          - [NSString *, second, { maxItems: 5 }]
+      # a filter only applies to its own hook
+      - method: "-trackEvent:"
+        params:
+          - [NSString *, anyEvent]
+      - method: "-trackEvent:"
+        params:
+          - [NSString *, flush, { argFilter: ["flush"] }]
+
+# Expected events (iOS beta, not yet fully tested):
+#   -receiveString: 2 events per call with the same hashCode, `first` "Welcome OWASP MASCon" and `second` "Welco..."
+#   -trackEvent:    3 events: anyEvent "button_click", anyEvent "sdk_flush" and flush "sdk_flush"

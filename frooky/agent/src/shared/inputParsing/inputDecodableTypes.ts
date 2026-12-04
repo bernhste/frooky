@@ -21,11 +21,28 @@ export type JavaValueType = string;
 export type NativeValueType = string;
 
 /**
+ * An Objective-C type as written in Apple's documentation, e.g. `id`, `NSString *`, `BOOL`, `NSInteger` or
+ * `const char *`.
+ *
+ * @pattern ^[A-Za-z_](?:[A-Za-z0-9_ :*&<>,\[\]]*[A-Za-z0-9_*&>\]])?$
+ * @public
+ */
+export type ObjcValueType = string;
+
+/**
+ * A Swift type, e.g. `Swift.String`, `String`, `[Int]` or `MyApp.Credentials`.
+ *
+ * @pattern ^\S(?:.*\S)?$
+ * @public
+ */
+export type SwiftValueType = string;
+
+/**
  * The declared type of a parameter or return value.
  *
  * @public
  */
-export type ValueType = JavaValueType | NativeValueType;
+export type ValueType = JavaValueType | NativeValueType | ObjcValueType | SwiftValueType;
 
 /**
  * The name of a parameter or return value, shown in events and used by `length` and `offset` of other parameters: an
@@ -146,7 +163,8 @@ export function normalizeInputReturn(input: InputReturn, decoderSettings: BaseDe
   return toRetType(type, name, settings);
 }
 
-// The decoder settings for the return value of a Java overload, whose `returns` declares no type
+// The decoder settings for the return value of a Java overload or an Objective-C or Swift method, whose `returns`
+// declares no type
 export function normalizeInputReturnSettings(
   input: InputReturnSettings,
   decoderSettings: BaseDecoderSettings = DEFAULT_BASE_DECODER_SETTINGS,

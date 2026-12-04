@@ -1,0 +1,22 @@
+metadata:
+  name: "Decoder Settings (iOS, Swift, beta): maxItems"
+  description: |
+    `maxItems` limits the bytes of a Swift String. A cut multi-byte character is left out.
+  version: 1
+  author: frooky dev
+  platform: iOS
+
+# Target: tests/target-apps/ios/value-passing (MastgTest.swift), press "Start".
+# Run:    frooky -U -f value_passing.frooky.target.app docs/examples/ios/swift/04_decoder_settings/01_max_items.yaml   (iOS device)
+#         frooky -f value_passing.frooky.target.app docs/examples/ios/swift/04_decoder_settings/01_max_items.yaml      (iOS Simulator on this Mac)
+# See:    docs/decoders.md#maxitems-and-maxdepth-limit-large-and-nested-values
+
+hookCollections:
+  - swiftClass: MastgSwiftService
+    decoderSettings:
+      maxItems: 8
+    hooks:
+      - greet(_:times:)
+
+# Expected events (iOS beta, not yet fully tested):
+#   returnValue "Hello MA..."; Strings of up to 15 bytes are stored inline and decoded whole, up to maxItems

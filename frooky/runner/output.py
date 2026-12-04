@@ -8,6 +8,11 @@ from typing import Optional, TextIO
 
 def describe_event(event: dict) -> Optional[str]:
     """Build a short human-readable label for a hook event, for the live status line."""
+    if event.get("objcClass"):
+        kind = "+" if event.get("methodType") == "class" else "-"
+        return f"{kind}[{event.get('objcClass')} {event.get('method')}]"
+    if event.get("swiftType"):
+        return f"{event.get('swiftType')}.{event.get('method')}"
     if event.get("symbol"):
         return f"{event.get('module')}: {event.get('symbol')}"
     if event.get("offset"):

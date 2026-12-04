@@ -1,0 +1,24 @@
+metadata:
+  name: "Basic Hooking (iOS, Objective-C, beta): Class Wildcards"
+  description: |
+    A `*` in `objcClass` matches every loaded class whose name matches, and classes that load
+    later. Each class is hooked on the methods it implements itself.
+  version: 1
+  author: frooky dev
+  platform: iOS
+
+# Target: tests/target-apps/ios/value-passing (MastgTest.swift), press "Start".
+# Run:    frooky -U -f value_passing.frooky.target.app docs/examples/ios/objc/01_basic_hooking/04_class_wildcards.yaml   (iOS device)
+#         frooky -f value_passing.frooky.target.app docs/examples/ios/objc/01_basic_hooking/04_class_wildcards.yaml      (iOS Simulator on this Mac)
+# See:    docs/objc-hook-declaration.md#class-and-selector-wildcards
+
+hookCollections:
+  # MastgObjcTest and MastgObjcChild, which overrides -receiveString:
+  - objcClass: MastgObjc*
+    hooks:
+      - "-receiveString:"
+
+# Expected events (iOS beta, not yet fully tested):
+#   objcClass MastgObjcTest:  value "Welcome OWASP MASCon"
+#   objcClass MastgObjcChild: argsIn value "child", returnValue value "CHILD". Its own implementation, which doesn't
+#                             call the superclass's, so no MastgObjcTest event for this call.

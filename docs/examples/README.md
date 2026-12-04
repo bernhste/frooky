@@ -27,3 +27,26 @@ The folders are numbered in reading order: `01_basic_hooking`, `02_parameters_an
 `99_torture` is not a tutorial: its levels 1 to 5 put more and more load on frooky and the app, to check the guardrails, find crashes and measure how many events/s the app can take. They have no fixed expected events and are not run by the tests; each file says what to watch. The native level 5 also comes filtered (`05_level_5_filtered.yaml`), as the part of it that the app survives.
 
 `api_examples.yaml` in each platform folder hooks real Android and library APIs, such as `javax.crypto.Cipher` or libc's `read`. Use them as a starting point for your own hook files. `test_examples.py` runs them against the target apps, as these APIs differ between Android versions.
+
+## iOS (Beta)
+
+[`ios/objc/`](./ios/objc/) holds the Objective-C examples, [`ios/swift/`](./ios/swift/) the Swift ones, in the same numbered topics as Android. They hook the iOS target app in [`tests/target-apps/ios/value-passing`](../../tests/target-apps/ios/value-passing), whose README lists what each method gets. `api_examples.yaml` in `ios/objc/`, `ios/swift/` and `ios/native/` hooks the Foundation, LocalAuthentication and CommonCrypto APIs the app calls, and Swift methods of the app. [`tests/host/integration/ios/test_examples.py`](../../tests/host/integration/ios/test_examples.py) runs these three.
+
+To run an example on a Mac, install the app in the booted iOS Simulator and leave out `-U`, as the simulator's apps are processes of the Mac:
+
+```sh
+cd tests/target-apps/ios && make build install TARGET_APP=value-passing && cd -
+frooky -f value_passing.frooky.target.app docs/examples/ios/objc/01_basic_hooking/01_hook_by_name.yaml -e
+```
+
+| Topic                        | Objective-C                                                                      | Swift                                                                                                    |
+| ---------------------------- | -------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| Basic hooking                | By selector, instance and class methods (`-`, `+`), selector and class wildcards | By name, select overloads by argument labels, classes, enums, method and type wildcards, mangled symbols |
+| Parameters and return values | Named parameters, output parameters (`NSError **`), return values                | Named parameters, return values                                                                          |
+| Decoders                     | Foundation types, custom decoders (`hex`, `base64`, `bitmask`), structs          | Standard library and Objective-C types                                                                   |
+| Decoder settings             | `maxItems`, `maxDepth`, `argFilter`                                              | `maxItems`, `argFilter`                                                                                  |
+| Hook settings                | Native stack trace, `callerFilter`                                               | Native stack trace                                                                                       |
+| Settings precedence          | Default, file, hook collection, hook, parameter/return value                     | Same                                                                                                     |
+| Multiple hooks               | Several hooks on one method                                                      | -                                                                                                        |
+
+iOS support is in beta and not yet fully tested: the `# Expected` events are derived from the app's source and say `(iOS beta, not yet fully tested)`. The host unit tests check that every example is a valid hook file. See [Objective-C Hook Declaration](../objc-hook-declaration.md) and [Swift Hook Declaration](../swift-hook-declaration.md).

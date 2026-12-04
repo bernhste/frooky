@@ -1,0 +1,37 @@
+metadata:
+  name: "Settings Precedence (iOS, Objective-C, beta)"
+  description: |
+    Settings cascade from the defaults over the file, the hook collection and the hook to the parameter
+    or return value; the closer one wins. Objective-C hooks use the same levels as Java and native hooks.
+  version: 1
+  author: frooky dev
+  platform: iOS
+
+# Target: tests/target-apps/ios/value-passing (MastgTest.swift), press "Start".
+# Run:    frooky -U -f value_passing.frooky.target.app docs/examples/ios/objc/06_settings_precedence/01_settings_precedence.yaml   (iOS device)
+#         frooky -f value_passing.frooky.target.app docs/examples/ios/objc/06_settings_precedence/01_settings_precedence.yaml      (iOS Simulator on this Mac)
+# See:    docs/additional-features.md#settings-precedence
+
+decoderSettings:
+  maxItems: 10
+
+hookCollections:
+  - objcClass: MastgObjcTest
+    decoderSettings:
+      maxItems: 15
+    hooks:
+      # the collection's maxItems: 15
+      - "-receiveString:"
+      # the hook's maxItems: 5
+      - method: "+makeToken:"
+        decoderSettings:
+          maxItems: 5
+      # the parameter's maxItems: 3, the return value keeps the collection's 15
+      - method: "-receiveBase64:"
+        params:
+          - [NSString *, text, { maxItems: 3 }]
+
+# Expected events (iOS beta, not yet fully tested):
+#   -receiveString: argsIn and returnValue "Welcome OWASP M..."
+#   +makeToken:     returnValue "ttttt..."
+#   -receiveBase64: argsIn "ZnJ...", returnValue "ZnJvb2t5"

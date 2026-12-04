@@ -48,4 +48,4 @@ make install TARGET_APP=value-passing-java
 
 ## iOS
 
-frooky doesn't support iOS yet. `tests/target-apps/ios/` holds an iOS app for that work, based on [`mas-app-ios`](https://github.com/cpholguera/mas-app-ios). Its Makefile needs macOS with Xcode and builds the app for the iOS Simulator (`make build TARGET_APP=value-passing`, written to `ios/dist/value-passing.app`).
+frooky's iOS support is in beta and not yet fully tested. `tests/target-apps/ios/` holds an iOS app for it, [`value-passing`](./ios/value-passing/README.md), based on [`mas-app-ios`](https://github.com/cpholguera/mas-app-ios). Its Makefile needs macOS with Xcode and builds the app for the iOS Simulator (`make build TARGET_APP=value-passing`, written to `ios/dist/value-passing.app`); `make install TARGET_APP=value-passing` installs it in the booted simulator. Its bundle id is `value_passing.frooky.target.app`. Swift hooks need an arm64 process, i.e. a simulator on an Apple silicon Mac or a device. The iOS agent and integration tests and `docs/examples/ios/` run against it, see [Testing on iOS](../../docs/develop.md#testing-on-ios-beta).

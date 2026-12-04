@@ -1,0 +1,157 @@
+import ObjC from "frida-objc-bridge";
+import type { RuntimeInstance } from "frida-swift-bridge/dist/lib/types.js";
+import { DEFAULT_DECODER_SETTINGS } from "../../../shared/defaultValues";
+import { DecoderSettings } from "../../../shared/frookySettings";
+import { SwiftDecoderResolver } from "./swiftDecoderResolver";
+import { readSwiftString } from "./swiftDecoders";
+
+// The decoders only read the value's handle, so they get crafted memory instead of values of the Swift bridge
+const instance = (handle: NativePointer) => ({ handle }) as unknown as RuntimeInstance;
+
+const decoderFor = (type: string, settings: Partial<DecoderSettings> = {}) =>
+  SwiftDecoderResolver.resolveDecoder({ type, settings: { ...DEFAULT_DECODER_SETTINGS, ...settings } });
+
+const decode = (type: string, handle: NativePointer, settings: Partial<DecoderSettings> = {}) => decoderFor(type, settings).decode(instance(handle));
+
+// a `Swift.String` of its two words
+function swiftString(countAndFlags: bigint, object: bigint): NativePointer {
+  const handle = Memory.alloc(16);
+  handle.writeU64(uint64(countAndFlags.toString()));
+  handle.add(8).writeU64(uint64(object.toString()));
+  return handle;
+}
+
+// up to 15 UTF-8 bytes inline, the count in bits 56-59 of the second word, flags immortal, ASCII and small
+function smallString(text: string): NativePointer {
+  const bytes = new TextEncoder().encode(text);
+  let first = 0n;
+  let second = (0xen << 60n) | (BigInt(bytes.length) << 56n);
+  bytes.forEach((byte, i) => {
+    if (i < 8) first |= BigInt(byte) << BigInt(i * 8);
+    else second |= BigInt(byte) << BigInt((i - 8) * 8);
+  });
+  return swiftString(first, second);
+}
+
+// the UTF-8 bytes follow the 32 byte header of the storage object
+function nativeString(text: string): NativePointer {
+  const bytes = new TextEncoder().encode(text);
+  const storage = Memory.alloc(32 + bytes.length);
+  storage.add(32).writeByteArray(Array.from(bytes));
+  return swiftString(BigInt(bytes.length), BigInt(storage.toString()));
+}
+
+const pointerOf = (write: (p: NativePointer) => void): NativePointer => {
+  const p = Memory.alloc(8);
+  write(p);
+  return p;
+};
+
+describe("readSwiftString", () => {
+  it("reads a small string from both words", () => {
+    expect(readSwiftString(smallString("abc"), 100)).toBe("abc");
+    expect(readSwiftString(smallString("Welcome OWASP"), 100)).toBe("Welcome OWASP");
+    expect(readSwiftString(smallString(""), 100)).toBe("");
+  });
+
+  it("reads a native large string from its storage object", () => {
+    expect(readSwiftString(nativeString("Welcome OWASP MASCon"), 100)).toBe("Welcome OWASP MASCon");
+  });
+
+  it("reads at most maxItems bytes of a native large string", () => {
+    expect(readSwiftString(nativeString("Welcome OWASP MASCon"), 7)).toBe("Welcome...");
+  });
+
+  it("doesn't cut a multi-byte character", () => {
+    // "ü" takes 2 bytes at 7 and 8
+    expect(readSwiftString(nativeString("Welcomeü to MASCon"), 8)).toBe("Welcome...");
+  });
+
+  it("reads a bridged string from its NSString", () => {
+    const nsString = ObjC.classes.NSString.stringWithUTF8String_(Memory.allocUtf8String("bridged from Objective-C"));
+    expect(readSwiftString(swiftString(0n, (1n << 62n) | BigInt(nsString.handle.toString())), 100)).toBe("bridged from Objective-C");
+  });
+
+  it("doesn't decode a foreign string", () => {
+    expect(readSwiftString(swiftString(0n, 1n << 60n), 100)).toBe("[foreign Swift string not decoded]");
+  });
+});
+
+describe("SwiftDecoderResolver", () => {
+  it("decodes a String, also declared without its module", () => {
+    expect(decode("Swift.String", smallString("abc"))).toEqual({ type: "Swift.String", value: "abc" });
+    expect(decode("String", smallString("abc")).value).toBe("abc");
+  });
+
+  it("decodes the standard library's numbers and Bool, 64-bit integers as decimal strings", () => {
+    expect(
+      decode(
+        "Swift.Int64",
+        pointerOf((p) => p.writeS64(int64("9223372036854775807"))),
+      ).value,
+    ).toBe("9223372036854775807");
+    expect(
+      decode(
+        "Int",
+        pointerOf((p) => p.writeS64(-1)),
+      ).value,
+    ).toBe("-1");
+    expect(
+      decode(
+        "Swift.Int32",
+        pointerOf((p) => p.writeS32(-2147483648)),
+      ).value,
+    ).toBe(-2147483648);
+    expect(
+      decode(
+        "Swift.UInt8",
+        pointerOf((p) => p.writeU8(255)),
+      ).value,
+    ).toBe(255);
+    expect(
+      decode(
+        "Swift.Bool",
+        pointerOf((p) => p.writeU8(1)),
+      ).value,
+    ).toBe(true);
+    expect(
+      decode(
+        "Swift.Double",
+        pointerOf((p) => p.writeDouble(3.141592653589793)),
+      ).value,
+    ).toBe(3.141592653589793);
+    expect(
+      decode(
+        "Swift.Float",
+        pointerOf((p) => p.writeFloat(1.5)),
+      ).value,
+    ).toBe(1.5);
+  });
+
+  it("names a type declared without its module by its full name", () => {
+    expect(
+      decode(
+        "Int16",
+        pointerOf((p) => p.writeS16(-7)),
+      ).type,
+    ).toBe("Swift.Int16");
+  });
+
+  it("decodes an Objective-C object by its class", () => {
+    const nsString = ObjC.classes.NSString.stringWithUTF8String_(Memory.allocUtf8String("1.5"));
+    expect(decode("__C.NSString", nsString.handle).value).toEqual({ type: "NSString", value: "1.5" });
+    expect(decode("__C.NSString", NULL).value).toBeNull();
+  });
+
+  it("outputs the address of a type it can't decode", () => {
+    const handle = pointerOf((p) => p.writeU8(2));
+    expect(decode("MASTestApp.MastgTest.Direction", handle).value).toBe(handle.toString());
+  });
+
+  it("decodes with decoder: string and throws for a decoder Swift hooks don't have", () => {
+    expect(decode("MASTestApp.Token", smallString("tkn-42"), { decoder: "string" }).value).toBe("tkn-42");
+    expect(() => decoderFor("Swift.String", { decoder: "hex" })).toThrow();
+  });
+});
+
+export {};

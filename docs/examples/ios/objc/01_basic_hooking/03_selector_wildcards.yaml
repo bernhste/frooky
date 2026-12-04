@@ -1,0 +1,24 @@
+metadata:
+  name: "Basic Hooking (iOS, Objective-C, beta): Selector Wildcards"
+  description: |
+    A `*` in the selector matches any characters. It only matches the methods the class implements
+    itself, not inherited ones.
+  version: 1
+  author: frooky dev
+  platform: iOS
+
+# Target: tests/target-apps/ios/value-passing (MastgTest.swift), press "Start".
+# Run:    frooky -U -f value_passing.frooky.target.app docs/examples/ios/objc/01_basic_hooking/03_selector_wildcards.yaml   (iOS device)
+#         frooky -f value_passing.frooky.target.app docs/examples/ios/objc/01_basic_hooking/03_selector_wildcards.yaml      (iOS Simulator on this Mac)
+# See:    docs/objc-hook-declaration.md#class-and-selector-wildcards
+
+hookCollections:
+  - objcClass: MastgObjcTest
+    hooks:
+      # every instance method whose selector starts with `receive`: -receiveString:, -receiveInt:, -receiveBool:,
+      # -receiveDouble:, -receiveData:, -receiveNumber:, -receiveArray:, -receiveDictionary:, -receiveURL:,
+      # -receiveRect:label:, -receiveFlags: and -receiveBase64:
+      - "-receive*"
+
+# Expected events (iOS beta, not yet fully tested): one per call of each of the 12 methods, e.g.
+#   -receiveDouble: argsIn [{type: double, value: 3.141592653589793}], read from the floating point register

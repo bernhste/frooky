@@ -1,6 +1,8 @@
 import { FrookyMetadata as InputFrookyMetadata } from "./frookyMetadata";
 import { InputJavaHookCollection } from "./inputParsing/inputJavaHookCollection";
 import { InputNativeHookCollection } from "./inputParsing/inputNativeHookCollection";
+import { InputObjcHookCollection } from "./inputParsing/inputObjcHookCollection";
+import { InputSwiftHookCollection } from "./inputParsing/inputSwiftHookCollection";
 import { InputDecoderSettings, InputHookSettings } from "./inputParsing/inputSettings";
 
 // The version of the hook-file format this agent reads
@@ -34,7 +36,7 @@ export interface InputFrookyConfig {
   decoderSettings?: InputDecoderSettings;
 
   /**
-   * Java and native hook collections to install.
+   * Hook collections to install: Java (Android), native (Android and iOS), Objective-C and Swift (iOS, beta).
    */
-  hookCollections: (InputJavaHookCollection | InputNativeHookCollection)[];
+  hookCollections: (InputJavaHookCollection | InputNativeHookCollection | InputObjcHookCollection | InputSwiftHookCollection)[];
 }

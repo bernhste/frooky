@@ -1,0 +1,109 @@
+name: Test host iOS
+
+# iOS support is in beta: these runs on the iOS Simulator show where it stands
+on:
+  push:
+    # changes that can't affect the tests don't boot the simulator
+    paths-ignore: &paths-ignore
+      - "**/*.md"
+      - LICENSE
+      - .devcontainer/**
+      - .vscode/**
+  # pull requests from forks, which push events of this repository don't cover; see `if:` of the jobs
+  pull_request:
+    paths-ignore: *paths-ignore
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# a newer push to the same branch or tag replaces the run of an older one
+concurrency:
+  group: test-host-ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # a branch of this repository is tested by its push; a pull request runs the jobs only when it comes from a fork
+  build-agent:
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
+    uses: ./.github/workflows/build-agent.yml
+
+  build-host:
+    needs: build-agent
+    uses: ./.github/workflows/build-host.yml
+
+  build-target-apps-ios:
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
+    uses: ./.github/workflows/build-target-apps-ios.yml
+
+  test-host-ios:
+    name: Test host iOS (Simulator)
+    runs-on: macos-26
+    needs:
+      - build-host
+      - build-target-apps-ios
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Download iOS target app artifact
+        uses: actions/download-artifact@v8
+        with:
+          name: target-apps-ios
+          path: target-apps-ios
+
+      # Appium runs on this Node; the runner image's default changes with image updates
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: "26"
+
+      # npm's download cache: `npm install -g` and `appium driver install` still resolve the versions, but take the
+      # packages from here
+      - name: Cache Appium packages
+        uses: actions/cache@v6
+        with:
+          path: ~/.npm
+          key: appium-npm-${{ runner.os }}-${{ hashFiles('.github/scripts/ios/install-appium.sh') }}
+
+      - name: Install Appium
+        run: bash .github/scripts/ios/install-appium.sh
+
+      - name: Setup Host Test Environment
+        uses: ./.github/actions/setup-host-test-env
+
+      - name: Boot simulator
+        id: simulator
+        run: bash .github/scripts/ios/boot-simulator.sh
+
+      - name: Install target apps in the simulator
+        run: bash .github/scripts/ios/install-target-apps.sh
+
+      # frooky attaches to the simulator's app as the runner's user, see test-agent-ios.yml
+      - name: Allow debugging
+        run: sudo DevToolsSecurity -enable
+
+      # python and pytest of the venv with the frooky wheel (setup-host-test-env); `uv run` would replace the wheel
+      # with an editable install of the checkout
+      - name: Run tests
+        env:
+          DEVICE_UDID: ${{ steps.simulator.outputs.udid }}
+        run: |
+          bash .github/scripts/ios/start-appium.sh
+          pytest tests/host/integration/ios --report-log=test-results-ios.json
+
+      - name: Summarize test results
+        if: always()
+        run: python3 .github/scripts/summarize-test-results.py pytest test-results-ios.json "Host integration tests (iOS Simulator)"
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-results-ios
+          path: |
+            test-results-ios.json
+            appium.log
+          if-no-files-found: ignore

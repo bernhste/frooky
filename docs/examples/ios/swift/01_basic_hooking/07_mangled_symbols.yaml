@@ -1,0 +1,30 @@
+metadata:
+  name: "Basic Hooking (iOS, Swift, beta): Mangled Symbols"
+  description: |
+    A method can be declared by its mangled symbol, e.g. from a disassembler or the `mangledSymbol`
+    field of an event. It hooks exactly that method, also one that isn't in a class's vtable, e.g. a
+    `final` method.
+  version: 1
+  author: frooky dev
+  platform: iOS
+
+# Target: tests/target-apps/ios/value-passing (MastgTest.swift), press "Start".
+# Run:    frooky -U -f value_passing.frooky.target.app docs/examples/ios/swift/01_basic_hooking/07_mangled_symbols.yaml   (iOS device)
+#         frooky -f value_passing.frooky.target.app docs/examples/ios/swift/01_basic_hooking/07_mangled_symbols.yaml      (iOS Simulator on this Mac)
+# See:    docs/swift-hook-declaration.md#mangled-symbols
+
+hookCollections:
+  # final func token() -> String: not in the vtable, so the name `token` doesn't find it
+  - swiftClass: MastgSwiftService
+    hooks:
+      - $s10MASTestApp17MastgSwiftServiceC5tokenSSyF
+
+  # static func passString(_: String) -> String, with the `_` of the Mach-O symbol table
+  - swiftStruct: MastgTest
+    hooks:
+      - _$s10MASTestApp9MastgTestV10passStringyS2SFZ
+
+# Expected events (iOS beta, not yet fully tested; check the symbols against the mangledSymbol of an event of a hook by
+# name):
+#   token:      method token, mangledSymbol "$s10MASTestApp17MastgSwiftServiceC5tokenSSyF", returnValue "tkn-42"
+#   passString: mangledSymbol "$s10MASTestApp9MastgTestV10passStringyS2SFZ", argsIn "Test String"

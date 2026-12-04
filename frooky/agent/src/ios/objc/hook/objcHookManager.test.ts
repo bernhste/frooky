@@ -1,0 +1,208 @@
+import ObjC from "frida-objc-bridge";
+import { FrookyAgent } from "../../../FrookyAgent";
+import { DEFAULT_BASE_DECODER_SETTINGS, DEFAULT_DECODER_SETTINGS, DEFAULT_HOOK_SETTINGS } from "../../../shared/defaultValues";
+import { ObjcHookDeclaration } from "../../../shared/hook/hookDeclaration";
+import { isWaiting, Resolution } from "../../../shared/hook/hookManager";
+import { normalizeInputParams } from "../../../shared/inputParsing/inputDecodableTypes";
+import { logger } from "../../../shared/logger";
+import { PlatformStackTrace } from "../../../shared/platformStackTrace";
+import { sleepMilliseconds } from "../../../shared/utils";
+import { ObjcHook } from "./objcHook";
+import { ObjcHookEvent } from "./objcHookEvent";
+import { ObjcHookManager } from "./objcHookManager";
+
+const CLASS_NAME = "FrookyObjcHookManagerTest";
+const stackTrace: PlatformStackTrace = { build: () => ({ javaStackTrace: [], nativeStackTrace: [] }) };
+
+const nsString = (text: string): ObjC.Object => ObjC.classes.NSString.stringWithUTF8String_(Memory.allocUtf8String(text));
+
+// A class of this test only, registered once per process: its methods run nowhere else, so every event is the test's
+const TestClass: ObjC.Object =
+  ObjC.classes[CLASS_NAME] ??
+  ObjC.registerClass({
+    name: CLASS_NAME,
+    methods: {
+      "- add:to:": { retType: "int", argTypes: ["int", "int"], implementation: (a: number, b: number) => a + b },
+      // a double argument and return value, which take FP registers
+      "- scale:": { retType: "double", argTypes: ["double"], implementation: (value: number) => value * 2 },
+      "- echo:": { retType: "object", argTypes: ["object"], implementation: (value: ObjC.Object) => value },
+      // an `id *` out parameter, like `NSError **`
+      "- fill:": {
+        types: "B24@0:8^@16",
+        implementation: (out: NativePointer) => {
+          out.writePointer(nsString("filled").handle);
+          return true;
+        },
+      },
+      "+ version": { retType: "int", argTypes: [], implementation: () => 2 },
+    },
+  });
+
+function objcHook(method: string, overrides: Partial<ObjcHookDeclaration> = {}): ObjcHookDeclaration {
+  return { objcClass: CLASS_NAME, method, hookSettings: DEFAULT_HOOK_SETTINGS, decoderSettings: DEFAULT_BASE_DECODER_SETTINGS, ...overrides };
+}
+
+async function resultsOf<T>(resolutions: Resolution<T>[]): Promise<T[]> {
+  return Promise.all(
+    resolutions.map(async (resolution) => {
+      const result = await resolution;
+      if (isWaiting(result)) throw new Error("expected a result, not a hook that waits for its class");
+      return result;
+    }),
+  );
+}
+
+// Interceptor changes are only committed once no thread runs a JS callback, so call until the hook fires
+async function untilHooked(call: () => void, fired: () => boolean): Promise<void> {
+  for (let i = 0; i < 100 && !fired(); i++) {
+    call();
+    if (!fired()) await sleepMilliseconds(10);
+  }
+}
+
+// Resolves and installs the hooks of `declaration`, calls `call` until one fires, and returns the events
+async function eventsOf(declaration: ObjcHookDeclaration, call: () => void): Promise<ObjcHookEvent[]> {
+  const events: ObjcHookEvent[] = [];
+  const agent = { addEventToLog: (event: ObjcHookEvent) => events.push(event) } as unknown as FrookyAgent;
+  const manager = new ObjcHookManager(stackTrace, agent);
+  const [hooks] = await resultsOf(await manager.resolveHooks([declaration]));
+  expect(hooks).not.toBeNull();
+  expect(manager.registerHooks(hooks!)).toBe(hooks!.length);
+  try {
+    await untilHooked(call, () => events.length > 0);
+  } finally {
+    manager.unregisterHooks(hooks!);
+  }
+  return events;
+}
+
+describe("ObjcHookManager", () => {
+  let instance: ObjC.Object;
+
+  beforeAll(() => {
+    instance = TestClass.alloc().init();
+  });
+
+  afterAll(() => {
+    instance.release();
+  });
+
+  describe("resolveHooks()", () => {
+    it("resolves a method by its selector, with the types of its type encoding", async () => {
+      const manager = new ObjcHookManager(stackTrace, {} as FrookyAgent);
+
+      const [hooks] = await resultsOf(await manager.resolveHooks([objcHook("-add:to:")]));
+
+      expect(hooks!.length).toBe(1);
+      const hook: ObjcHook = hooks![0];
+      expect([hook.objcClass, hook.selector, hook.methodType]).toEqual([CLASS_NAME, "add:to:", "instance"]);
+      expect(hook.params.map((param) => param.type)).toEqual(["int", "int"]);
+      expect(hook.returns?.type).toBe("int");
+      expect(hook.implementation.equals(TestClass["- add:to:"].implementation)).toBeTruthy();
+    });
+
+    it("tells instance and class methods apart by - and +", async () => {
+      const manager = new ObjcHookManager(stackTrace, {} as FrookyAgent);
+
+      const [instanceHooks, classHooks, bothHooks] = await resultsOf(
+        await manager.resolveHooks([objcHook("-version"), objcHook("+version"), objcHook("version")]),
+      );
+
+      expect(instanceHooks).toBeNull();
+      expect(classHooks!.map((hook) => hook.methodType)).toEqual(["class"]);
+      expect(bothHooks!.map((hook) => hook.methodType)).toEqual(["class"]);
+    });
+
+    it("matches a selector pattern against the methods the class implements", async () => {
+      const manager = new ObjcHookManager(stackTrace, {} as FrookyAgent);
+
+      const [hooks] = await resultsOf(await manager.resolveHooks([objcHook("-*:")]));
+
+      const selectors = hooks!.map((hook) => hook.selector);
+      for (const selector of ["add:to:", "scale:", "echo:", "fill:"]) expect(selectors).toContain(selector);
+      expect(hooks!.every((hook) => hook.methodType === "instance")).toBeTruthy();
+    });
+
+    // a pattern only matches the classes of modules, so not the test's class registered at run time
+    it("matches a class name pattern against the classes that implement the method", async () => {
+      const manager = new ObjcHookManager(stackTrace, {} as FrookyAgent);
+
+      const [hooks] = await resultsOf(await manager.resolveHooks([objcHook("+stringWithUTF8String:", { objcClass: "NSStrin*" })]));
+
+      expect(hooks!.map((hook) => hook.objcClass)).toEqual(["NSString"]);
+    });
+
+    it("skips a method with another number of params than it takes", async () => {
+      const manager = new ObjcHookManager(stackTrace, {} as FrookyAgent);
+      const warnSpy = spyOn(logger, "warn");
+      const params = normalizeInputParams([["int", "a"]], DEFAULT_DECODER_SETTINGS);
+
+      const [hooks] = await resultsOf(await manager.resolveHooks([objcHook("-add:to:", { params })]));
+      const messages = warnSpy.mock.calls.map(([message]) => message as string);
+      warnSpy.mockRestore();
+
+      expect(hooks).toBeNull();
+      expect(messages[0]).toBe(
+        `Skipping hook for '- add:to:' of class '${CLASS_NAME}': 1 param declared, but the method takes 2 (without self and _cmd)`,
+      );
+    });
+
+    it("waits for a class that isn't loaded", async () => {
+      const manager = new ObjcHookManager(stackTrace, {} as FrookyAgent);
+
+      const [resolution] = await manager.resolveHooks([objcHook("-anything", { objcClass: "FrookyClassThatIsNeverLoaded" })]);
+
+      expect(isWaiting(await resolution)).toBeTruthy();
+    });
+  });
+
+  describe("events", () => {
+    it("decodes C arguments and the return value of an instance method, with the receiver's hashCode", async () => {
+      const events = await eventsOf(objcHook("-add:to:"), () => instance.add_to_(2, 3));
+
+      const event = events[0];
+      expect([event.objcClass, event.method, event.methodType]).toEqual([CLASS_NAME, "add:to:", "instance"]);
+      expect(event.argsIn!.map((arg) => arg.value)).toEqual([2, 3]);
+      expect(event.returnValue!.value).toBe(5);
+      expect(event.hashCode).toBeDefined();
+    });
+
+    it("reads double arguments and return values from the FP registers", async () => {
+      const events = await eventsOf(objcHook("-scale:"), () => instance.scale_(1.5));
+
+      expect(events[0].argsIn!.map((arg) => arg.value)).toEqual([1.5]);
+      expect(events[0].returnValue!.value).toBe(3);
+    });
+
+    it("decodes an id by its runtime class", async () => {
+      const events = await eventsOf(objcHook("-echo:"), () => instance.echo_(nsString("Welcome OWASP MASCon")));
+
+      expect(events[0].argsIn![0].value).toEqual({ type: "NSString", value: "Welcome OWASP MASCon" });
+      expect(events[0].returnValue!.value).toEqual({ type: "NSString", value: "Welcome OWASP MASCon" });
+    });
+
+    it("decodes an out parameter when the method returns", async () => {
+      const params = normalizeInputParams([["id *", "result", { direction: "out" }]], DEFAULT_DECODER_SETTINGS);
+      const out = Memory.alloc(Process.pointerSize);
+
+      const events = await eventsOf(objcHook("-fill:", { params }), () => {
+        out.writePointer(NULL);
+        instance.fill_(out);
+      });
+
+      expect(events[0].argsIn).toEqual([]);
+      expect(events[0].argsOut!.map((arg) => [arg.name, arg.value])).toEqual([["result", { type: "NSString", value: "filled" }]]);
+      expect(events[0].returnValue!.value).toBe(true);
+    });
+
+    it("records a class method without hashCode", async () => {
+      const events = await eventsOf(objcHook("+version"), () => TestClass.version());
+
+      expect(events[0].methodType).toBe("class");
+      expect(events[0].hashCode).toBeUndefined();
+      expect(events[0].returnValue!.value).toBe(2);
+    });
+  });
+});
+
+export {};

@@ -36,6 +36,8 @@ EVENT_BORDER_STYLE = "color(31)"
 EVENT_KEY_STYLE = "color(244)"
 EVENT_JAVA_STYLE = "color(133)"
 EVENT_NATIVE_STYLE = "color(64)"
+EVENT_OBJC_STYLE = "color(68)"
+EVENT_SWIFT_STYLE = "color(166)"
 
 # Muted foregrounds, one per parameter in signature order, so each argument row of an event can be matched to its
 # parameter in the `function:` line at a glance. Cycles for long parameter lists.

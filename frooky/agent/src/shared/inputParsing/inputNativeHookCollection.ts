@@ -121,7 +121,7 @@ export interface InputNativeHookCollection {
 }
 
 export function isNativeHookCollection(inputHookScope: object): inputHookScope is InputNativeHookCollection {
-  return "module" in inputHookScope && !("javaClass" in inputHookScope) && !("objcClass" in inputHookScope);
+  return "module" in inputHookScope && !["javaClass", "objcClass", "swiftClass", "swiftStruct", "swiftEnum"].some((key) => key in inputHookScope);
 }
 
 // Normalizes one hook with the merged collection settings.

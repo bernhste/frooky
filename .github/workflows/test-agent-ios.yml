@@ -1,0 +1,86 @@
+name: Test agent iOS
+
+# iOS support is in beta: these runs on the iOS Simulator show where it stands
+on:
+  push:
+    # changes that can't affect the tests don't boot the simulator
+    paths-ignore: &paths-ignore
+      - "**/*.md"
+      - LICENSE
+      - .devcontainer/**
+      - .vscode/**
+  # pull requests from forks, which push events of this repository don't cover; see `if:` of the jobs
+  pull_request:
+    paths-ignore: *paths-ignore
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# a newer push to the same branch or tag replaces the run of an older one
+concurrency:
+  group: test-agent-ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # a branch of this repository is tested by its push; a pull request runs the jobs only when it comes from a fork
+  build-target-apps-ios:
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
+    uses: ./.github/workflows/build-target-apps-ios.yml
+
+  test-agent-ios:
+    name: Test agent iOS (Simulator)
+    runs-on: macos-26
+    needs: build-target-apps-ios
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: "26"
+          cache: "npm"
+          cache-dependency-path: "./frooky/agent/package-lock.json"
+
+      - name: Install dependencies
+        working-directory: frooky/agent
+        run: npm ci
+
+      - name: Download iOS target app artifact
+        uses: actions/download-artifact@v8
+        with:
+          name: target-apps-ios
+          path: target-apps-ios
+
+      - name: Boot simulator
+        run: bash .github/scripts/ios/boot-simulator.sh
+
+      - name: Install target apps in the simulator
+        run: bash .github/scripts/ios/install-target-apps.sh
+
+      # Frida attaches to the simulator's app as the runner's user, which needs the developer tools' debugging rights;
+      # the Debug build of the target app allows it (get-task-allow)
+      - name: Allow debugging
+        run: sudo DevToolsSecurity -enable
+
+      # in the target app, which loads the Swift runtime; test-ios.sh launches it and attaches to it
+      - name: Run tests
+        working-directory: frooky/agent
+        env:
+          FRIDA_TEST_APP: value_passing.frooky.target.app
+        run: npm run test:ios -- -o test-results-agent-ios.json
+
+      - name: Summarize test results
+        if: always()
+        run: python3 .github/scripts/summarize-test-results.py frida-test frooky/agent/test-results-agent-ios.json "Agent tests (iOS Simulator)"
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-results-agent-ios
+          path: frooky/agent/test-results-agent-ios.json
+          if-no-files-found: ignore

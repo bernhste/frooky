@@ -1,0 +1,24 @@
+metadata:
+  name: "Basic Hooking (iOS, Swift, beta): Method Wildcards"
+  description: |
+    A `*` in a method name matches any characters. frooky hooks every overload of each matching method.
+  version: 1
+  author: frooky dev
+  platform: iOS
+
+# Target: tests/target-apps/ios/value-passing (MastgTest.swift), press "Start".
+# Run:    frooky -U -f value_passing.frooky.target.app docs/examples/ios/swift/01_basic_hooking/05_method_wildcards.yaml   (iOS device)
+#         frooky -f value_passing.frooky.target.app docs/examples/ios/swift/01_basic_hooking/05_method_wildcards.yaml      (iOS Simulator on this Mac)
+# See:    docs/swift-hook-declaration.md#methods-and-overloads
+
+hookCollections:
+  - swiftStruct: MastgTest
+    hooks:
+      # passString, passBool, passInt8, ..., passDecimalNumber and passEnum. The methods with collection arguments,
+      # e.g. passList and passStringArray, are skipped with a warning: the Swift bridge can't map their arguments.
+      - pass*
+
+# Expected events (iOS beta, not yet fully tested): one per call of each hooked method, e.g.
+#   passInt8: argsIn [{type: Swift.Int8, value: 127}]
+# and a warning per skipped method, e.g. "Skipping 'MASTestApp.MastgTest.passList(...)': the Swift bridge can't map
+# the types of its arguments, e.g. arrays or generic types"

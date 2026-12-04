@@ -1,11 +1,19 @@
 """Unit tests for Frida device selection, platform detection, and target attach/spawn."""
 
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 
 import frida
 import pytest
 
-from frooky.runner.device import attach_or_spawn, choose_device, describe_device, describe_target, detect_platform, get_usb_device
+from frooky.runner.device import (
+    attach_or_spawn,
+    choose_device,
+    describe_device,
+    describe_target,
+    detect_platform,
+    get_usb_device,
+    session_pid,
+)
 from frooky.runner.options import RunnerOptions
 
 
@@ -54,19 +62,80 @@ class TestDescribeTarget:
 
 
 class TestDetectPlatform:
-    def test_android(self):
+    @pytest.mark.parametrize("os_id", ["android", "ios"])
+    def test_supported_platform(self, os_id):
         device = MagicMock()
-        device.query_system_parameters.return_value = {"os": {"id": "android"}}
+        device.query_system_parameters.return_value = {"os": {"id": os_id}}
 
-        assert detect_platform(device) == "android"
+        assert detect_platform(device) == os_id
 
-    @pytest.mark.parametrize("os_id", ["ios", "windows", None])
+    @pytest.mark.parametrize("os_id", ["macos", "windows", None])
     def test_unsupported_platform_raises(self, os_id):
         device = MagicMock()
         device.query_system_parameters.return_value = {"os": {"id": os_id}}
 
         with pytest.raises(RuntimeError, match=f"Platform '{os_id}' is not supported yet"):
             detect_platform(device)
+
+
+class TestDetectSimulatorPlatform:
+    def test_simulator_app_on_a_mac_is_ios(self):
+        device = MagicMock()
+        device.query_system_parameters.return_value = {"os": {"id": "macos"}}
+        with patch("frooky.runner.simulator.is_simulator_process", return_value=True) as is_simulator_process:
+            assert detect_platform(device, 4242) == "ios"
+        is_simulator_process.assert_called_once_with(device, 4242)
+
+    def test_mac_app_is_not_supported(self):
+        device = MagicMock()
+        device.query_system_parameters.return_value = {"os": {"id": "macos"}}
+        with patch("frooky.runner.simulator.is_simulator_process", return_value=False):
+            with pytest.raises(RuntimeError, match="Platform 'macos' is not supported yet"):
+                detect_platform(device, 4242)
+
+
+class TestSessionPid:
+    def test_reads_the_pid_of_the_session(self):
+        session = MagicMock()
+        session._impl.pid = 1234
+        assert session_pid(session) == 1234
+
+    def test_none_without_a_pid(self):
+        assert session_pid(object()) is None
+
+
+class TestAttachOrSpawnInSimulator:
+    def test_spawn_launches_an_app_of_the_simulator_and_attaches(self):
+        device = MagicMock()
+        options = make_options(spawn="value_passing.frooky.target.app")
+        with (
+            patch("frooky.runner.simulator.is_mac", return_value=True),
+            patch("frooky.runner.simulator.is_installed", return_value=True),
+            patch("frooky.runner.simulator.launch", return_value=4242) as launch,
+        ):
+            session, spawned_pid = attach_or_spawn(device, options)
+
+        launch.assert_called_once_with("value_passing.frooky.target.app")
+        device.spawn.assert_not_called()
+        device.attach.assert_called_once_with(4242)
+        assert session is device.attach.return_value
+        # running already, so nothing to resume
+        assert spawned_pid is None
+
+    def test_spawn_of_a_mac_app_uses_frida(self):
+        device = MagicMock()
+        device.spawn.return_value = 77
+        with patch("frooky.runner.simulator.is_mac", return_value=True), patch("frooky.runner.simulator.is_installed", return_value=False):
+            _, spawned_pid = attach_or_spawn(device, make_options(spawn="/Applications/Calculator.app"))
+        device.spawn.assert_called_once_with("/Applications/Calculator.app")
+        assert spawned_pid == 77
+
+    def test_attach_identifier_finds_a_running_app_of_the_simulator(self):
+        device = MagicMock()
+        device.enumerate_applications.return_value = []
+        with patch("frooky.runner.simulator.is_mac", return_value=True), patch("frooky.runner.simulator.find_running_app", return_value=4242):
+            attach_or_spawn(device, make_options(attach_identifier="value_passing.frooky.target.app"))
+        device.attach.assert_called_once_with(4242)
 
 
 class TestAttachOrSpawn:

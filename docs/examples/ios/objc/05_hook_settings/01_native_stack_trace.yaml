@@ -1,0 +1,25 @@
+metadata:
+  name: "Hook Settings (iOS, Objective-C, beta): Native Stack Traces"
+  description: |
+    On iOS, stack traces only have native frames: Objective-C and Swift methods are native code and
+    show up by their symbols. `javaStackTrace` is ignored.
+  version: 1
+  author: frooky dev
+  platform: iOS
+
+# Target: tests/target-apps/ios/value-passing (MastgTest.swift), press "Start".
+# Run:    frooky -U -f value_passing.frooky.target.app docs/examples/ios/objc/05_hook_settings/01_native_stack_trace.yaml   (iOS device)
+#         frooky -f value_passing.frooky.target.app docs/examples/ios/objc/05_hook_settings/01_native_stack_trace.yaml      (iOS Simulator on this Mac)
+# See:    docs/additional-features.md
+
+hookCollections:
+  - objcClass: MastgObjcTest
+    hookSettings:
+      nativeStackTrace: true
+      maxStackFrames: 4
+    hooks:
+      - "-receiveString:"
+
+# Expected events (iOS beta, not yet fully tested):
+#   stackTrace {javaStackTrace: [], nativeStackTrace: up to 4 frames, the first in the app's binary (MASTestApp, or
+#   MASTestApp.debug.dylib in a Debug build), named by its mangled Swift symbol, e.g. `$s10MASTestApp9MastgTestV...`}

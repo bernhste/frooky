@@ -105,8 +105,7 @@ function createAgent(
 ): { agent: FrookyAgent; manager: HookManager<any, any, any> } {
   const agent = new FrookyAgent(
     "Android",
-    normalizer,
-    () => manager,
+    [{ kind: "java", label: "Java hook", normalizer, createManager: () => manager }],
     fakeStackTrace,
     logLevel, // default "none" keeps the constructor's own logging quiet; tests assert on logger.* directly
     logTo,
@@ -161,6 +160,23 @@ describe("FrookyAgent", () => {
       );
     });
 
+    it("warns about hook collections of a kind the platform has no hooks for", async () => {
+      const rawManager = fakePlatformHookManager();
+      const { agent } = createAgent(fakePlatformHookNormalizer(), rawManager as unknown as HookManager<any, any, any>);
+
+      await agent.loadFrookyConfig(
+        makeConfig({
+          hookCollections: [
+            { objcClass: "NSUserDefaults", hooks: ["setObject:forKey:"] },
+            { swiftStruct: "MastgTest", hooks: ["run"] },
+          ],
+        }),
+      );
+
+      expect(warnSpy).toHaveBeenCalledWith("Skipping the Objective-C hook collections of Test Config: Android has no Objective-C hooks");
+      expect(warnSpy).toHaveBeenCalledWith("Skipping the Swift hook collections of Test Config: Android has no Swift hooks");
+    });
+
     it("registers exactly the hook collections that resolved successfully and reports their count", async () => {
       const hookA = fakeHook();
       const rawManager = fakePlatformHookManager();
@@ -185,7 +201,7 @@ describe("FrookyAgent", () => {
 
       await expect(agent.loadFrookyConfig(makeConfig())).resolves.toBeUndefined();
 
-      expect(errorSpy).toHaveBeenCalledWith("Error while resolving platform hooks of Test Config: Error: boom");
+      expect(errorSpy).toHaveBeenCalledWith("Error while resolving java hooks of Test Config: Error: boom");
       expect(rawManager.registerHooks).not.toHaveBeenCalled();
     });
 
@@ -214,7 +230,7 @@ describe("FrookyAgent", () => {
       await agent.loadFrookyConfigs([makeConfig({ metadata: { name: "Broken" } }), makeConfig({ metadata: { name: "Healthy" } })]);
 
       expect(rawManager.resolveHooks).toHaveBeenCalledTimes(2);
-      expect(errorSpy).toHaveBeenCalledWith("Error while resolving platform hooks of Broken: Error: synchronous boom");
+      expect(errorSpy).toHaveBeenCalledWith("Error while resolving java hooks of Broken: Error: synchronous boom");
     });
   });
 
@@ -575,7 +591,13 @@ describe("FrookyAgent", () => {
         },
       };
       const manager = fakeResolvingHookManager() as unknown as HookManager<any, any, any>;
-      const agent = new FrookyAgent("Android", fakePlatformHookNormalizer(), () => manager, throwingStackTrace, "none", "console");
+      const agent = new FrookyAgent(
+        "Android",
+        [{ kind: "java", label: "Java hook", normalizer: fakePlatformHookNormalizer(), createManager: () => manager }],
+        throwingStackTrace,
+        "none",
+        "console",
+      );
       createdAgents.push(agent);
 
       await agent.whenTargetReadyHandled();

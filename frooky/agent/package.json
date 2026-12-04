@@ -8,7 +8,11 @@
     "build:prod:android": "node build.js android -c",
     "build:dev:android": "node build.js android",
     "build:watch:android": "node build.js android -t frida -w",
+    "build:prod:ios": "node build.js ios -c",
+    "build:dev:ios": "node build.js ios",
+    "build:watch:ios": "node build.js ios -t frida -w",
     "test:android": "bash scripts/test-android.sh ./src/android ./src/shared ./src/native ./src/FrookyAgent.test.ts",
+    "test:ios": "bash scripts/test-ios.sh ./src/ios",
     "typecheck": "tsc --noEmit",
     "format": "cd ../.. && prettier --write \"**/*.{ts,js,mjs,cjs,json,md}\"",
     "format:check": "cd ../.. && prettier --check \"**/*.{ts,js,mjs,cjs,json,md}\"",
@@ -30,7 +34,9 @@
     "typescript": "^7.0.2"
   },
   "dependencies": {
-    "frida-java-bridge": "^7.1.0"
+    "frida-java-bridge": "^7.1.0",
+    "frida-objc-bridge": "^8.0.6",
+    "frida-swift-bridge": "^3.0.2"
   },
   "allowScripts": {
     "frida@17.30.1": true

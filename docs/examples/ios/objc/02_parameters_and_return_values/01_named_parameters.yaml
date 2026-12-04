@@ -1,0 +1,34 @@
+metadata:
+  name: "Parameters (iOS, Objective-C, beta): Named Parameters"
+  description: |
+    `params` names the arguments and sets their decoders. There must be one per argument, without the
+    implicit self and _cmd. The declared type is the one the value is decoded as.
+  version: 1
+  author: frooky dev
+  platform: iOS
+
+# Target: tests/target-apps/ios/value-passing (MastgTest.swift), press "Start".
+# Run:    frooky -U -f value_passing.frooky.target.app docs/examples/ios/objc/02_parameters_and_return_values/01_named_parameters.yaml   (iOS device)
+#         frooky -f value_passing.frooky.target.app docs/examples/ios/objc/02_parameters_and_return_values/01_named_parameters.yaml      (iOS Simulator on this Mac)
+# See:    docs/objc-hook-declaration.md#parameters-and-return-values
+
+hookCollections:
+  - objcClass: MastgObjcTest
+    hooks:
+      # NSString * instead of the encoding's `id`: the value is the string itself, without its class
+      - method: "-receiveString:"
+        params:
+          - [NSString *, greeting]
+      - method: "-receiveInt:"
+        params:
+          - [NSInteger, count]
+      # skipped with a warning: -receiveURL: takes one argument, not two
+      - method: "-receiveURL:"
+        params:
+          - [NSURL *, url]
+          - [NSString *, extra]
+
+# Expected events (iOS beta, not yet fully tested):
+#   -receiveString: argsIn [{type: NSString *, name: greeting, value: "Welcome OWASP MASCon"}]
+#   -receiveInt:    argsIn [{type: NSInteger, name: count, value: "2147483647"}]
+#   -receiveURL:    none; frooky warns "2 params declared, but the method takes 1 (without self and _cmd)"

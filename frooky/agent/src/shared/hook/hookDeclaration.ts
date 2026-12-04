@@ -44,3 +44,31 @@ export interface NativeOffsetHookDeclaration extends NativeHookDeclarationBase {
 }
 
 export type NativeHookDeclaration = NativeSymbolHookDeclaration | NativeOffsetHookDeclaration;
+
+// A declared Objective-C method. Without params, the parameter types come from the method's type encoding.
+export interface ObjcHookDeclaration {
+  objcClass: string;
+  // `-sel:` for an instance method, `+sel:` for a class method, or `sel:` for both
+  method: string;
+  params?: Param[];
+  // the decoder settings of the return value, whose type comes from the type encoding
+  returns?: DecoderSettings;
+  hookSettings: HookSettings;
+  decoderSettings: BaseDecoderSettings;
+}
+
+export type SwiftTypeKind = "class" | "struct" | "enum";
+
+// A declared Swift method. Without params, the parameter types come from the method's demangled symbol.
+export interface SwiftHookDeclaration {
+  // e.g. `MyApp.LoginViewModel` or `LoginViewModel`
+  swiftType: string;
+  swiftKind: SwiftTypeKind;
+  // e.g. `authenticate` or `authenticate(user:password:)`
+  method: string;
+  params?: Param[];
+  // the decoder settings of the return value, whose type comes from the symbol
+  returns?: DecoderSettings;
+  hookSettings: HookSettings;
+  decoderSettings: BaseDecoderSettings;
+}

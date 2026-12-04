@@ -7,11 +7,13 @@ frooky writes captured events to the file given via `-o`/`--output` (default `ou
 - [Common Event Fields](#common-event-fields)
 - [`hook-java` Events](#hook-java-events)
 - [`hook-native` Events](#hook-native-events)
+- [`hook-objc` Events (iOS, Beta)](#hook-objc-events-ios-beta)
+- [`hook-swift` Events (iOS, Beta)](#hook-swift-events-ios-beta)
 - [Printing Events to the Terminal](#printing-events-to-the-terminal)
 
 <!-- /TOC -->
 
-The `type` field of an event tells its kind: `hook-java` and `hook-native` for the calls of hooked methods and functions. The agent can also record its log messages as `log` events (`logTo: "eventlog"`, see the [agent's RPC exports](../frooky/agent/README.md#host-build)), but the `frooky` CLI has the agent log to the console (`logTo: "console"`) and shows the messages in the terminal, so `output.json` only contains `hook-java` and `hook-native` events.
+The `type` field of an event tells its kind: `hook-java`, `hook-native`, and on iOS (beta) `hook-objc` and `hook-swift` for the calls of hooked methods and functions. The agent can also record its log messages as `log` events (`logTo: "eventlog"`, see the [agent's RPC exports](../frooky/agent/README.md#host-build)), but the `frooky` CLI has the agent log to the console (`logTo: "console"`) and shows the messages in the terminal, so `output.json` only contains hook events.
 
 ## Common Event Fields
 
@@ -25,14 +27,14 @@ Every event carries these fields:
 
 Hook events additionally carry:
 
-| Field         | Type             | Description                                                                                                                                                                                                                                                                                                                                                                                         |
-| ------------- | ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `hashCode`    | `string`         | A 32-bit hash code as hex, e.g. `c437358`. For Java hooks the instance's `System.identityHashCode()` (none for static methods), for native hooks a hash of the function's address. Events with the same `hashCode` are about the same object or function; hash codes can collide. [`decoder: hashCode`](./decoders-java.md#hashcode) shows the same hash code for a Java parameter or return value. |
-| `argsIn`      | `DecodedValue[]` | Arguments decoded on entry (`direction: in`/`inout`).                                                                                                                                                                                                                                                                                                                                               |
-| `argsOut`     | `DecodedValue[]` | Arguments decoded on exit (`direction: out`/`inout`).                                                                                                                                                                                                                                                                                                                                               |
-| `returnValue` | `DecodedValue`   | The decoded return value.                                                                                                                                                                                                                                                                                                                                                                           |
-| `exception`   | `string`         | Java hooks: what the method threw instead of returning, e.g. `java.lang.ClassNotFoundException: com.example.Missing`. The event then has no `returnValue`, and its `out` parameters aren't decoded. See [`04_exceptions.yaml`](./examples/android/02_parameters_and_return_values/04_exceptions.yaml).                                                                                              |
-| `stackTrace`  | `object`         | Captured stack trace leading to the hooked call (`{ javaStackTrace: string[], nativeStackTrace: string[] }`), enabled via `hookSettings.javaStackTrace`/`nativeStackTrace` and limited by `maxStackFrames`. `skipped` names why requested frames are missing, see [Skipped Stack Traces](./additional-features.md#skipped-stack-traces).                                                            |
+| Field         | Type             | Description                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| ------------- | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `hashCode`    | `string`         | A 32-bit hash code as hex, e.g. `c437358`. For Java hooks the instance's `System.identityHashCode()` (none for static methods), for Objective-C and Swift hooks a hash of the receiver's address (none for class and static methods, and for structs and enums), for native hooks a hash of the function's address. Events with the same `hashCode` are about the same object or function; hash codes can collide. [`decoder: hashCode`](./decoders-java.md#hashcode) shows the same hash code for a Java parameter or return value. |
+| `argsIn`      | `DecodedValue[]` | Arguments decoded on entry (`direction: in`/`inout`).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| `argsOut`     | `DecodedValue[]` | Arguments decoded on exit (`direction: out`/`inout`).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| `returnValue` | `DecodedValue`   | The decoded return value.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `exception`   | `string`         | Java hooks: what the method threw instead of returning, e.g. `java.lang.ClassNotFoundException: com.example.Missing`. The event then has no `returnValue`, and its `out` parameters aren't decoded. See [`04_exceptions.yaml`](./examples/android/02_parameters_and_return_values/04_exceptions.yaml).                                                                                                                                                                                                                               |
+| `stackTrace`  | `object`         | Captured stack trace leading to the hooked call (`{ javaStackTrace: string[], nativeStackTrace: string[] }`), enabled via `hookSettings.javaStackTrace`/`nativeStackTrace` and limited by `maxStackFrames`. `skipped` names why requested frames are missing, see [Skipped Stack Traces](./additional-features.md#skipped-stack-traces).                                                                                                                                                                                             |
 
 The fields of an event are written in a fixed order: `id`, `timestamp`, `type`, the fields naming the hooked method or function (see below), then `hashCode`, `argsIn`, `argsOut`, `returnValue`, `exception` and `stackTrace`.
 
@@ -152,11 +154,74 @@ Notes on this example:
 - Buffer/pointer `unsigned char *` was decoded using the built in `string` decoder.
 - `reverse_byte_array` returns `unsigned char *`, but since the hook declares no `returns`, no `returnValue` field is present. It's only included when the hook declares a decodable return type (see [`returns`](./native-hook-declaration.md)).
 
+## `hook-objc` Events (iOS, Beta)
+
+In addition to the [common fields](#common-event-fields), `hook-objc` events of [Objective-C hooks](./objc-hook-declaration.md) carry:
+
+| Field        | Type     | Description                                      |
+| ------------ | -------- | ------------------------------------------------ |
+| `objcClass`  | `string` | The class that implements the hooked method.     |
+| `method`     | `string` | The selector, e.g. `setObject:forKey:`.          |
+| `methodType` | `string` | `instance` (`-` method) or `class` (`+` method). |
+
+The stack trace only has native frames (`javaStackTrace` is always empty).
+
+**Example** (iOS beta, of the documented format):
+
+```json
+{
+  "id": "5f0d6c47-1a43-4f5e-9a51-7f1c2e1c9b10",
+  "timestamp": "2026-12-04T10:21:07.412Z",
+  "type": "hook-objc",
+  "objcClass": "NSUserDefaults",
+  "method": "setObject:forKey:",
+  "methodType": "instance",
+  "hashCode": "1c2e1c9b",
+  "argsIn": [
+    { "type": "id", "value": { "type": "NSString", "value": "secret-token" } },
+    { "type": "NSString *", "value": "authToken" }
+  ],
+  "argsOut": []
+}
+```
+
+## `hook-swift` Events (iOS, Beta)
+
+In addition to the [common fields](#common-event-fields), `hook-swift` events of [Swift hooks](./swift-hook-declaration.md) carry:
+
+| Field           | Type     | Description                                                                                                                                                  |
+| --------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `swiftType`     | `string` | The module-qualified name of the type, e.g. `MyApp.LoginViewModel`.                                                                                          |
+| `swiftKind`     | `string` | `class`, `struct` or `enum`.                                                                                                                                 |
+| `method`        | `string` | The method's name, e.g. `authenticate`.                                                                                                                      |
+| `symbol`        | `string` | The demangled symbol of the hooked overload, with the argument labels and types, without `static`.                                                           |
+| `mangledSymbol` | `string` | The mangled symbol of the hooked overload, e.g. to [declare the hook by it](./swift-hook-declaration.md#mangled-symbols). Only if the app's symbols name it. |
+
+The arguments are named by their argument labels. The stack trace only has native frames.
+
+**Example** (iOS beta, of the documented format):
+
+```json
+{
+  "id": "0b8e0f3e-3c39-4c0e-8f0e-6b6e0e1a2c44",
+  "timestamp": "2026-12-04T10:21:07.415Z",
+  "type": "hook-swift",
+  "swiftType": "MASTestApp.MastgTest",
+  "swiftKind": "struct",
+  "method": "passString",
+  "symbol": "MASTestApp.MastgTest.passString(Swift.String) -> Swift.String",
+  "mangledSymbol": "$s10MASTestApp9MastgTestV10passStringyS2SFZ",
+  "argsIn": [{ "type": "Swift.String", "value": "Hello" }],
+  "argsOut": [],
+  "returnValue": { "type": "Swift.String", "value": "Hello" }
+}
+```
+
 ## Printing Events to the Terminal
 
-Pass `-e`/`--print-events` to `frooky` to also pretty-print each `hook-java`/`hook-native` event to the terminal as it's captured, in addition to writing it to the output file. Press `e` or `E` while frooky runs to show or hide the events.
+Pass `-e`/`--print-events` to `frooky` to also pretty-print each hook event to the terminal as it's captured, in addition to writing it to the output file. Press `e` or `E` while frooky runs to show or hide the events.
 
-Each event is a box labeled `java (instance)`, `java (static)` or `native`. `time` is the event's timestamp in the local time zone of the machine running frooky, e.g. `2026-12-04 07:15:55.685`, while the output file has it in UTC (`2026-12-04T06:15:55.685Z`). `hashCode` is shown for instance methods and native functions, and the stack trace only when the hook enables it (`javaStackTrace`, `nativeStackTrace`).
+Each event is a box labeled `java (instance)`, `java (static)` or `native`, and on iOS `objc (instance)`, `objc (class)` or `swift (<kind>)`. `time` is the event's timestamp in the local time zone of the machine running frooky, e.g. `2026-12-04 07:15:55.685`, while the output file has it in UTC (`2026-12-04T06:15:55.685Z`). `hashCode` is shown for instance methods and native functions, and the stack trace only when the hook enables it (`javaStackTrace`, `nativeStackTrace`).
 
 When the app produces events faster than the terminal can print them, frooky skips the oldest events waiting to be printed and says how many, e.g. `Skipped printing 1,204 events to keep up; the output file has all events`. The output file always has every event.
 

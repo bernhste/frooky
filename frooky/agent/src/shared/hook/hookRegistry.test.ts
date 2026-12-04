@@ -12,7 +12,7 @@ function entry(state: LoadedHookEntry["state"], overrides: Partial<LoadedHookEnt
 }
 
 function entries(...list: LoadedHookEntry[]): Map<string, LoadedHookEntry> {
-  return new Map(list.map((e, i) => [`platform:${i}`, e]));
+  return new Map(list.map((e, i) => [`java:${i}`, e]));
 }
 
 // a hook manager that has installed the hooks of `targets` on their targets: hooks with the same target share it
@@ -39,8 +39,8 @@ describe("HookRegistry", () => {
       "a.yaml",
       entries(
         entry("installed", { hookedCount: 2 }),
-        entry("resolving", { lookup: "platform:com.example.Foo" }),
-        entry("resolving", { lookup: "platform:com.example.Foo" }),
+        entry("resolving", { lookup: "java:com.example.Foo" }),
+        entry("resolving", { lookup: "java:com.example.Foo" }),
         entry("waiting", { lookup: "native:libfoo.so" }),
         entry("notFound"),
         entry("removed", { hookedCount: 5 }),
@@ -57,9 +57,9 @@ describe("HookRegistry", () => {
     registry.set(
       "/tmp/hooks.yaml",
       entries(
-        entry("installed", { target: "platform:com.example.Foo.bar", hooks, hookedCount: 2 }),
+        entry("installed", { target: "java:com.example.Foo.bar", hooks, hookedCount: 2 }),
         entry("waiting", { target: "native:libfoo.so!open", waitsFor: "Module 'libfoo.so'" }),
-        entry("removed", { target: "platform:com.example.Foo.baz" }),
+        entry("removed", { target: "java:com.example.Foo.baz" }),
       ),
     );
     registry.countEvent(hooks[0], 3);
@@ -109,9 +109,9 @@ describe("HookRegistry", () => {
       "hooks.yaml",
       new Map([
         [
-          "platform:0",
+          "java:0",
           entry("installed", {
-            target: "platform:com.example.*.receive*",
+            target: "java:com.example.*.receive*",
             hooks: [receiveInt, receiveString, receiveBoolean, uninstalled],
             hookedCount: 3,
           }),
@@ -120,7 +120,7 @@ describe("HookRegistry", () => {
           "native:1",
           entry("installed", { target: "native:libfoo.so!receive_*", waitsFor: "Module 'libfoo.so'", hooks: [intRef, uintRef], hookedCount: 2 }),
         ],
-        ["platform:2", entry("waiting", { target: "platform:com.example.*.send*" })],
+        ["java:2", entry("waiting", { target: "java:com.example.*.send*" })],
       ]),
     );
     registry.countEvent(receiveString, 1);
@@ -133,7 +133,7 @@ describe("HookRegistry", () => {
       return { describeInstalledHook: (hook) => targets.get(hook), otherHooksOnSameFunction: () => [] };
     });
 
-    expect(new Set(fingerprints)).toEqual(new Set(["platform:0", "native:1"]));
+    expect(new Set(fingerprints)).toEqual(new Set(["java:0", "native:1"]));
     expect(
       statistics.map(({ target, declaration, state, overloads, events, decodeMs }) => ({ target, declaration, state, overloads, events, decodeMs })),
     ).toEqual([
@@ -147,7 +147,7 @@ describe("HookRegistry", () => {
 
   it("lists an installed declaration whose hooks all failed to install as one row", () => {
     const registry = new HookRegistry();
-    registry.set("hooks.yaml", entries(entry("installed", { target: "platform:com.example.*.bar", hooks: [fakeHook()], hookedCount: 0 })));
+    registry.set("hooks.yaml", entries(entry("installed", { target: "java:com.example.*.bar", hooks: [fakeHook()], hookedCount: 0 })));
 
     expect(registry.statistics(lookupOf(new Map())).map(({ target, overloads }) => [target, overloads])).toEqual([["com.example.*.bar", 0]]);
   });
@@ -181,8 +181,8 @@ describe("HookRegistry", () => {
     registry.set(
       "/tmp/a.yaml",
       new Map([
-        ["platform:0", entry("installed", { target: "platform:com.example.Foo.bar", hooks: [bar1, bar2, bar3], hookedCount: 3 })],
-        ["platform:1", entry("installed", { target: "platform:com.example.*.b*", hooks: [wildBar1, wildBar2], hookedCount: 2 })],
+        ["java:0", entry("installed", { target: "java:com.example.Foo.bar", hooks: [bar1, bar2, bar3], hookedCount: 3 })],
+        ["java:1", entry("installed", { target: "java:com.example.*.b*", hooks: [wildBar1, wildBar2], hookedCount: 2 })],
         ["native:2", entry("installed", { target: "native:libc.so!memcpy", hooks: [memcpy], hookedCount: 1 })],
         ["native:3", entry("installed", { target: "native:libc.so!memmove", hooks: [memmove], hookedCount: 1 })],
       ]),

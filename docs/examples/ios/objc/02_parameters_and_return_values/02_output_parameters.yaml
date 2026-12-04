@@ -1,0 +1,26 @@
+metadata:
+  name: "Parameters (iOS, Objective-C, beta): Output Parameters"
+  description: |
+    An `NSError **` argument is where the method writes its error. With `direction: out` it is decoded
+    when the method returns, as the object it then points to.
+  version: 1
+  author: frooky dev
+  platform: iOS
+
+# Target: tests/target-apps/ios/value-passing (MastgTest.swift), press "Start".
+# Run:    frooky -U -f value_passing.frooky.target.app docs/examples/ios/objc/02_parameters_and_return_values/02_output_parameters.yaml   (iOS device)
+#         frooky -f value_passing.frooky.target.app docs/examples/ios/objc/02_parameters_and_return_values/02_output_parameters.yaml      (iOS Simulator on this Mac)
+# See:    docs/decoders-objc.md#how-frooky-picks-a-decoder
+
+hookCollections:
+  - objcClass: MastgObjcTest
+    hooks:
+      # -fillSecret: writes an NSError (code 42, "no secret") into its argument and returns NO
+      - method: "-fillSecret:"
+        params:
+          - [NSError **, error, { direction: out }]
+
+# Expected events (iOS beta, not yet fully tested):
+#   -fillSecret: argsIn [], argsOut [{type: NSError **, name: error,
+#                value: 'Error Domain=org.owasp.mastestapp Code=42 "no secret" UserInfo={NSLocalizedDescription=no secret}'}],
+#                returnValue {type: BOOL, value: false}

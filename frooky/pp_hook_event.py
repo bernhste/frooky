@@ -8,7 +8,15 @@ from rich.cells import cell_len as _cell_len
 from rich.cells import split_graphemes as _split_graphemes
 from rich.text import Text
 
-from .palette import EVENT_BORDER_STYLE, EVENT_JAVA_STYLE, EVENT_KEY_STYLE, EVENT_NATIVE_STYLE, EVENT_PARAM_STYLES
+from .palette import (
+    EVENT_BORDER_STYLE,
+    EVENT_JAVA_STYLE,
+    EVENT_KEY_STYLE,
+    EVENT_NATIVE_STYLE,
+    EVENT_OBJC_STYLE,
+    EVENT_PARAM_STYLES,
+    EVENT_SWIFT_STYLE,
+)
 
 _DEFAULT_WIDTH = 120
 _MIN_WIDTH = 60
@@ -300,7 +308,7 @@ def _local_time(timestamp: object) -> object:
 
 
 def _format_hook(out: _Box, hook: dict, id_key: str, id_label: str, fn_key: str, fn_label: str) -> None:
-    """Shared formatter for Java and native hook events."""
+    """Shared formatter for Java, Objective-C, Swift and native hook events."""
     args_in = hook.get("argsIn") or []
     args_out = hook.get("argsOut") or []
     return_val = hook.get("returnValue")
@@ -337,11 +345,19 @@ def _format_hook(out: _Box, hook: dict, id_key: str, id_label: str, fn_key: str,
 
 
 def format_hook_event(hook: dict, width: int = _DEFAULT_WIDTH) -> Text:
-    """Format a NativeHookEvent or JavaHookEvent dict as a box `width` terminal cells wide, one line per row."""
+    """Format a hook event dict (`hook-java`, `hook-objc`, `hook-swift` or `hook-native`) as a box `width` terminal
+    cells wide, one line per row."""
     width = max(width, _MIN_WIDTH)
-    if "java" in hook.get("type", ""):
+    event_type = hook.get("type", "")
+    if "java" in event_type:
         out = _Box(width, f"java ({hook.get('methodType')})", EVENT_JAVA_STYLE)
         _format_hook(out, hook, "javaClass", "class", "method", "method")
+    elif "objc" in event_type:
+        out = _Box(width, f"objc ({hook.get('methodType')})", EVENT_OBJC_STYLE)
+        _format_hook(out, hook, "objcClass", "class", "method", "method")
+    elif "swift" in event_type:
+        out = _Box(width, f"swift ({hook.get('swiftKind')})", EVENT_SWIFT_STYLE)
+        _format_hook(out, hook, "swiftType", "type", "method", "method")
     else:
         out = _Box(width, "native", EVENT_NATIVE_STYLE)
         # hooks declared by `offset` instead of `symbol` carry the offset in its place

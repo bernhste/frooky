@@ -62,6 +62,7 @@ include = ["frooky*"]
 frooky = [
     "frooky-config.schema.json",
     "agent/dist/agent-android.js",
+    "agent/dist/agent-ios.js",
     "agent/dist/version.json"
 ]
 

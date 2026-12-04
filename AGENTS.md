@@ -1,6 +1,6 @@
 # AGENTS.md
 
-frooky is a Frida-based dynamic analysis tool for Android (and later iOS) apps. Users describe hooks in YAML hook files; frooky injects a TypeScript Frida agent into the target app and writes captured events as NDJSON.
+frooky is a Frida-based dynamic analysis tool for Android and iOS (beta) apps. Users describe hooks in YAML hook files; frooky injects a TypeScript Frida agent into the target app and writes captured events as NDJSON.
 
 Two components, each with its own build and tests:
 
@@ -19,7 +19,7 @@ Target platforms to support (keep cross-platform compatibility in mind so fixes 
 ## Commands
 
 ```bash
-uv run scripts/compile_agent.py --dev   # build agent -> frooky/agent/dist/agent-android.js (runs npm ci)
+uv run scripts/compile_agent.py --dev   # build agents -> frooky/agent/dist/agent-android.js and agent-ios.js (runs npm ci)
 uv sync                                 # sync dependencies and install host in editable mode (.venv)
 uv run pytest tests/host/unit           # host unit tests, no device needed
 uv run pytest tests/agent/unit          # agent tests through pytest, same tests as `npm run test:android` (docs/develop.md)
@@ -30,9 +30,11 @@ uv run scripts/prepare_android_devices.py   # root, SELinux permissive, install 
 uv run scripts/sync_target_apps.py     # build the target apps and install the latest build on all attached devices (-c clean build)
 
 cd frooky/agent
-npm run build:dev:android               # rebuild agent only
+npm run build:dev:android               # rebuild the Android agent only
+npm run build:dev:ios                   # rebuild the iOS agent only (beta)
 npm run build:jsonSchema                # regenerate docs/schema/frooky-config.schema.json and frooky/frooky-config.schema.json
 npm run test:android                    # agent tests on the only attached device; -- -s <serial> for one of several, -- -a for every device
+npm run test:ios                        # iOS agent tests (beta): in the booted iOS Simulator on a Mac, else on the USB device
 npm run build:watch:android             # standalone agent with hook files embedded, for use with the plain `frida` CLI
 npm run typecheck                       # tsc --noEmit over the whole agent project, tests and scripts/ included
 npm run format:check                    # Prettier on all TS/JS/JSON/Markdown files of the repo (`npm run format` fixes them)
@@ -41,7 +43,7 @@ npm run lint:md                         # markdownlint on all Markdown files of 
 
 Adding dependencies: Python: `uv add <pkg>` or `uv add --dev <pkg>` (managed in `pyproject.toml` and `uv.lock`). Node: `cd frooky/agent && npm install --save-dev <pkg>`; use no `--save-dev` for runtime dependencies that get bundled into the agent.
 
-CI (`.github/workflows/`) runs on every push and on pull requests from forks: `verify-host.yml` (wheel build, unit tests, checks the agent is in the wheel, plus static checks: `typecheck`, `format:check`, `lint:md`, generated schemas up to date, standalone agent build with all `docs/examples/`), `test-agent-android.yml` (agent tests on an emulator), and `test-host-android.yml` (integration tests on an emulator with Appium). The emulator workflows skip changes to only Markdown, `LICENSE`, `.devcontainer/` or `.vscode/`.
+CI (`.github/workflows/`) runs on every push and on pull requests from forks: `verify-host.yml` (wheel build, unit tests, checks the agent is in the wheel, plus static checks: `typecheck`, `format:check`, `lint:md`, generated schemas up to date, standalone agent build with all `docs/examples/`), `test-agent-android.yml` (agent tests on an emulator), and `test-host-android.yml` (integration tests on an emulator with Appium). `test-agent-ios.yml` and `test-host-ios.yml` do the same in an iOS Simulator on a macOS runner, with the target apps built by `build-target-apps-ios.yml` (beta). The emulator and simulator workflows skip changes to only Markdown, `LICENSE`, `.devcontainer/` or `.vscode/`.
 
 Tests that need a device (`npm run test:android`, `pytest tests/host/integration/android`) are covered by the `device-testing` skill. In the devcontainer, adb, Appium and frida-server run on the host and are reached via `ADB_SERVER_SOCKET`, `APPIUM_URL` and `FRIDA_HOST`. Check `adb devices` before assuming a device is available. If none is, say so instead of skipping tests silently.
 
@@ -77,7 +79,7 @@ The integration tests and the examples in `docs/examples/` run against our own t
   - `docs/schema/frooky-config.schema.json` and `frooky/frooky-config.schema.json`: edit the TS input types, then `npm run build:jsonSchema` (`frooky/agent/scripts/generateJsonSchema.ts`). VS Code uses `docs/schema/frooky-config.schema.json` for YAML autocompletion, and the Python host validates hook files against `frooky/frooky-config.schema.json`.
   - `frooky/_version.py`: from git tags via setuptools-scm. Never edit version numbers.
 - **The hook-file format is the public API.** Any change to it must update the types, the generated JSON schemas, `docs/*.md`, `docs/examples/`, and the README. Use the `change-hook-schema` skill.
-- **iOS is not implemented.** There is no `frooky/agent/src/ios/` and there are no iOS npm scripts. Don't claim or document iOS behavior without evidence in the source.
+- **iOS is beta.** `frooky/agent/src/ios/` (Objective-C and Swift hooks, plus native hooks) is work in progress and not yet fully tested. Its agent tests (`npm run test:ios`), integration tests (`tests/host/integration/ios/`) and CI workflows exist but need a Mac with Xcode, which the devcontainer isn't. Keep iOS docs marked as beta and don't claim iOS behavior that the source doesn't show. The `# Expected` events of `docs/examples/ios/` are derived from the target app's source and say `(iOS beta, not yet fully tested)`: correct them against a real run and drop that note. `npm run test:android` runs no iOS tests. Changes to shared code must keep `npm run typecheck` and `npm run build:dev:ios` passing.
 - Use `npm ci`, not `npm install`, unless you are adding a dependency. CI uses Node 26 and Python 3.14; minimum Python is 3.12 (Ubuntu 24.04 LTS).
 - Use `git --no-pager` for git commands.
 - **No git commits/pushes:** Never run `git commit` or `git push`. Only inspect changes (`git status`, `git diff`). All staging, committing, and pushing is done by the user.
@@ -97,7 +99,7 @@ The integration tests and the examples in `docs/examples/` run against our own t
 
 ## Debugging
 
-- **Agent changes have no effect:** `frooky/agent/dist/agent-android.js` is stale. Rebuild it.
+- **Agent changes have no effect:** `frooky/agent/dist/agent-<platform>.js` is stale. Rebuild it.
 - **Import errors or the wrong `frooky`:** `which frooky` must point into the venv, not a global install.
 - **Hook file rejected:** the Python host validates hook files against `frooky/frooky-config.schema.json` in `frooky/runner/config.py` (see the `write-hook-file` skill).
 - **Hooks not firing:** run `frooky -vv` for agent debug logs. Hooks whose class or module hasn't loaded show up as `waiting` in the status bar; they are installed when it loads, so a waiting hook usually means a misspelled name or code the app hasn't run yet.

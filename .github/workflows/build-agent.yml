@@ -27,9 +27,9 @@ jobs:
         working-directory: frooky/agent
         run: npm ci
 
-      - name: Build frooky agent
+      - name: Build frooky agents
         working-directory: frooky/agent
-        run: npm run build:prod:android
+        run: npm run build:prod:android && npm run build:prod:ios
 
       - name: Upload frooky agent artifact
         uses: actions/upload-artifact@v7

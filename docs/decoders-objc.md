@@ -1,0 +1,60 @@
+# Decoders for Objective-C Hooks (iOS, Beta)
+
+> [!WARNING]
+> iOS support is in **beta** and not yet fully tested: expect missing or wrong values.
+
+How frooky decodes the parameters and return values of [Objective-C hooks](./objc-hook-declaration.md). The decoder settings are described in [Decoders](./decoders.md).
+
+<!-- TOC -->
+
+- [How frooky Picks a Decoder](#how-frooky-picks-a-decoder)
+- [Objects](#objects)
+- [Decoders for Objects](#decoders-for-objects)
+- [Other Values](#other-values)
+
+<!-- /TOC -->
+
+## How frooky Picks a Decoder
+
+A value's type is the one declared in `params`, else the one from the method's type encoding, e.g. `NSString *`, `id`, `BOOL` or `NSError **`. frooky decodes:
+
+1. **C values**, such as `int`, `BOOL`, `NSInteger`, `CGFloat`, `const char *` or a pointer to a struct, like a [native value](./decoders-native.md) of that C type. Every native decoder and setting works for them, e.g. `length` or `decoder: constants`. Foundation's names are read as their C types, e.g. `NSInteger` as `long`, `NSUInteger` as `unsigned long`, `CGFloat` as `double` and `BOOL` as `bool`.
+2. **Objects** by their runtime class, see [Objects](#objects). `decoder:` takes `string`, `hex` or `base64` for an object, see [Decoders for Objects](#decoders-for-objects).
+3. **`NSError **` and other pointers to objects** as the object they point to, e.g. the error of an `out` parameter. A NULL pointer is `null`.
+4. **Selectors** (`SEL`) as their name, e.g. `setObject:forKey:`, and **classes** (`Class`) as their name.
+5. **Blocks** as their address.
+6. **Structs passed by value**, such as `CGRect`, as `[struct CGRect not decoded]`.
+
+## Objects
+
+The declared type of an object says little (`id`, or `NSArray *` for any array), so frooky decodes an object by its class:
+
+| Class                              | Decoded as                                                                            |
+| ---------------------------------- | ------------------------------------------------------------------------------------- |
+| `NSString`                         | The string, up to `maxItems` characters                                               |
+| `NSData`                           | Hex, up to `maxItems` bytes                                                           |
+| `NSNumber`                         | A number, or `true`/`false` for a boolean; an integer beyond 2^53 as a decimal string |
+| `NSArray`, `NSOrderedSet`, `NSSet` | A list of the decoded elements, up to `maxItems` and `maxDepth` deep                  |
+| `NSDictionary`                     | An object of the decoded values, keyed by each key's `-description`                   |
+| `NSURL`                            | Its absolute string                                                                   |
+| `NSNull`                           | `null`                                                                                |
+| Any other class                    | Its `-description`, up to `maxItems` characters                                       |
+
+- A subclass is decoded like its public class, e.g. `__NSCFString` like `NSString`, and `type` names the public class.
+- A value declared as `id` or `instancetype` keeps its class: `{ "type": "NSString", "value": "abc" }` inside the value, as for a Java `Object`.
+- `nil` is `null`.
+
+## Decoders for Objects
+
+| Decoder  | Decodes an object as                                                                                                            |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `string` | Its `-description`, e.g. the text of an `NSString` or the URL of an `NSURL`                                                     |
+| `hex`    | The bytes of an `NSData`, or the UTF-8 bytes of another object's `-description`, as hex                                         |
+| `base64` | The base64 text of an `NSString` or the bytes of an `NSData`, decoded as in [`base64`](./decoders.md#base64-decode-base64-text) |
+
+`constants` and `bitmask` decode integers only, so they work on C values such as `NSInteger` but not on objects.
+
+## Other Values
+
+- Arguments after a struct passed by value are not decoded, as frooky can't tell which registers the struct took.
+- Return values are decoded when the method returns. A `float` or `double` return value is read from the floating point register.
