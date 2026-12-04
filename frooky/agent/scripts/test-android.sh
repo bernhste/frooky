@@ -3,6 +3,7 @@
 # else the only attached device. With -a/--all it runs once per attached device and fails if any run fails.
 # All other arguments go to frida-test; with -a, `-o out.json` becomes `out-<serial>.json`.
 # The tests run in $FRIDA_TEST_APP, else the Google dialer, else the AOSP one (e.g. Android 12 images).
+# frida-test runs with --no-cache: its bundle cache doesn't see changes to the agent sources the tests import.
 # Written for bash 3.2 (macOS), so no mapfile and no `set -u` with empty arrays.
 set -o pipefail
 
@@ -26,7 +27,7 @@ adb_serial=""
 explicit_device=0
 explicit_serial=""
 expect=""  # the option whose value is the next argument: -s or -D
-args=()
+args=(--no-cache)
 for arg in "$@"; do
   case "$expect" in
     -s) adb_serial="$arg"; expect=""; continue ;;

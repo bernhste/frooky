@@ -19,13 +19,13 @@
     "lint:md": "cd ../.. && markdownlint-cli2"
   },
   "devDependencies": {
-    "@types/frida-gum": "^19.13.0",
+    "@types/frida-gum": "^19.14.0",
     "@types/node": "^26.6.11",
     "ajv": "^8.20.0",
     "chokidar": "^6.0.0",
-    "frida": "^17.30.1",
+    "frida": "^17.30.2",
     "frida-compile": "^19.1.0",
-    "frida-test": "^0.5.0",
+    "frida-test": "^0.6.1",
     "js-yaml": "^5.5.0",
     "markdownlint-cli2": "0.24.2",
     "prettier": "3.10.2",
@@ -39,6 +39,6 @@
     "frida-swift-bridge": "^3.0.2"
   },
   "allowScripts": {
-    "frida@17.30.1": true
+    "frida@17.30.2": true
   }
 }

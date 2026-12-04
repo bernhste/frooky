@@ -74,14 +74,14 @@ export function settledState(promise: Promise<unknown>): { readonly settled: boo
   return state;
 }
 
-// A test of what only one platform has, e.g. bionic, the Android linker or ELF sections. frida-test can't skip a
-// test, so it is only registered on that platform.
+// A test of what only one platform has, e.g. bionic, the Android linker or ELF sections. It is reported as skipped on
+// the other platform.
 export function itOnAndroid(name: string, fn: TestFn): void {
-  if (onAndroid) it(name, fn);
+  (onAndroid ? it : it.skip)(name, fn);
 }
 
 export function itOnIos(name: string, fn: TestFn): void {
-  if (onIos) it(name, fn);
+  (onIos ? it : it.skip)(name, fn);
 }
 
 // The module that defines the C function `name`: libc.so on Android; on iOS one of libSystem's libraries, e.g.

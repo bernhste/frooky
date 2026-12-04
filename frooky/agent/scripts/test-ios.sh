@@ -7,7 +7,8 @@
 #   monitor, which crashes simulator apps (scripts/no-exit-monitor.mjs)
 # - else the USB device, spawning $FRIDA_TEST_APP
 # $FRIDA_TEST_APP defaults to the iOS target app (tests/target-apps/ios/value-passing), whose Swift types the Swift hook
-# tests hook. All other arguments go to frida-test.
+# tests hook. All other arguments go to frida-test, with --no-cache: its bundle cache doesn't see changes to the agent
+# sources the tests import.
 # Written for bash 3.2 (macOS), so no mapfile and no `set -u` with empty arrays.
 set -o pipefail
 
@@ -21,6 +22,7 @@ for arg in "$@"; do
     -f | --file | -F | --attach-frontmost | -n | --attach-name | -N | --attach-identifier | -p | --attach-pid) has_target=1 ;;
   esac
 done
+set -- --no-cache "$@"
 
 if [ "$has_device" -eq 1 ] || [ "$has_target" -eq 1 ]; then
   if [ "$has_target" -eq 1 ]; then
