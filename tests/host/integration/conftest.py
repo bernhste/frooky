@@ -183,6 +183,11 @@ def platform(request):
     return request.param
 
 
+def _app_bundle_id(target_app):
+    """e.g. `value-passing-java` -> `value_passing_java.frooky.target.app`"""
+    return f"{target_app.replace('-', '_')}.frooky.target.app"
+
+
 def _frooky_device_args(platform):
     if platform != "android":
         return []
@@ -206,12 +211,13 @@ def _build_options(platform, app_bundle_id):
         options = UiAutomator2Options()
         options.app_package = app_bundle_id
         options.app_activity = MAIN_ACTIVITY
-        options.set_capability("appium:forceAppLaunch", True)
     else:
         options = XCUITestOptions()
         options.bundle_id = app_bundle_id
 
     options.no_reset = True
+    # the tests start the app themselves, through Appium (activate_app) or frooky (-f)
+    options.set_capability("appium:autoLaunch", False)
     options.new_command_timeout = NEW_COMMAND_TIMEOUT
     if udid := os.environ.get("DEVICE_UDID") or (ANDROID_SERIAL if platform == "android" else None):
         options.udid = udid
@@ -280,28 +286,40 @@ def active_apps():
     return {}
 
 
+def _stop_apps(driver, previous_app, app_bundle_id):
+    if previous_app and previous_app != app_bundle_id:
+        driver.terminate_app(previous_app)
+    driver.terminate_app(app_bundle_id)
+
+
+def _driver_with_app_stopped(platform, appium_drivers, active_apps, app_bundle_id):
+    """The shared Appium session, with app_bundle_id and the previous test's app stopped and nothing launched.
+
+    A fresh process per test: an app left stuck by a failed run (e.g. frooky killed while detaching)
+    otherwise times out every following attach."""
+    previous_app = active_apps.get(platform)
+    driver = appium_drivers.get(platform)
+    if driver is not None:
+        try:
+            _stop_apps(driver, previous_app, app_bundle_id)
+        except WebDriverException:
+            # the session is gone, e.g. after a UiAutomator2 crash
+            appium_drivers.pop(platform)
+            driver = None
+    if driver is None:
+        driver = appium_drivers[platform] = _new_session(_build_options(platform, app_bundle_id))
+        _stop_apps(driver, previous_app, app_bundle_id)
+    active_apps[platform] = app_bundle_id
+    return driver
+
+
 @pytest.fixture
 def app_session(platform, appium_drivers, active_apps):
     """Launch a fresh process of the target app and hand out a driver bound to it."""
 
     def _launch(app_bundle_id):
-        driver = appium_drivers.get(platform)
-        previous_app = active_apps.get(platform)
-        if driver is not None:
-            # a fresh process per test: an app left stuck by a failed run (e.g. frooky killed while
-            # detaching) otherwise times out every following attach
-            try:
-                if previous_app and previous_app != app_bundle_id:
-                    driver.terminate_app(previous_app)
-                driver.terminate_app(app_bundle_id)
-                driver.activate_app(app_bundle_id)
-            except WebDriverException:
-                appium_drivers.pop(platform)
-                driver = None
-        if driver is None:
-            driver = _new_session(_build_options(platform, app_bundle_id))
-            appium_drivers[platform] = driver
-        active_apps[platform] = app_bundle_id
+        driver = _driver_with_app_stopped(platform, appium_drivers, active_apps, app_bundle_id)
+        driver.activate_app(app_bundle_id)
         pid = _wait_for_pid(driver, platform, app_bundle_id)
         # attaching while the app still starts up can time out syncing with the agent; require the
         # target package to be in the foreground so a previous target app with the same UI can't match
@@ -343,22 +361,30 @@ def output_file_path(tmp_path):
     return tmp_path / FROOKY_OUTPUT_NAME
 
 
-def _drain_output(process):
-    """
-    Consume frooky's output in a background thread and return an accumulator.
+def _start_frooky(args, cwd):
+    """Starts frooky with args and returns the process, the list its output accumulates in and the thread reading it.
 
-    Required because the status screen is redrawn continuously: an unread pipe
-    would fill up and block frooky. read1() is used since the TUI updates with
-    carriage returns instead of newlines.
-    """
+    stderr goes into the same pipe, and the thread reads it continuously: the status screen is redrawn all the time,
+    and a pipe nobody reads fills up and blocks frooky. read1() is used since the TUI updates with carriage returns
+    instead of newlines."""
+    process = subprocess.Popen(
+        ["frooky", *args],
+        cwd=cwd,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        # stdout isn't a TTY here, so Python fully block-buffers frooky's own output by default: it would sit
+        # unflushed until the process exits, well past FROOKY_READY_TIMEOUT
+        env={**os.environ, "PYTHONUNBUFFERED": "1"},
+    )
     chunks = []
 
     def _pump():
         for chunk in iter(lambda: process.stdout.read1(4096), b""):
             chunks.append(chunk.decode("utf8", errors="replace"))
 
-    threading.Thread(target=_pump, daemon=True).start()
-    return chunks
+    pump = threading.Thread(target=_pump, daemon=True)
+    pump.start()
+    return process, chunks, pump
 
 
 def _hooks_resolved(chunks):
@@ -450,6 +476,23 @@ def _stop_frooky(process):
 
 
 @pytest.fixture
+def run_frooky_until_ready(tmp_path):
+    """Runs frooky with CLI arguments in the test's temporary directory until it reports its hooks ready or exits,
+    stops it like _stop_frooky and returns its output (stdout and stderr) and exit code."""
+
+    def _run(args, timeout=FROOKY_READY_TIMEOUT):
+        process, chunks, pump = _start_frooky(args, tmp_path)
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline and process.poll() is None and not _hooks_resolved(chunks):
+            time.sleep(POLL_INTERVAL)
+        _stop_frooky(process)
+        pump.join(timeout=FROOKY_STOP_TIMEOUT)
+        return "".join(chunks), process.returncode
+
+    return _run
+
+
+@pytest.fixture
 def run_frooky(platform, output_file_path, app_session, mastg_app_click_start, mastg_app_wait_for_result, tmp_path):
     def _run_frooky(hook_file_yaml, target_app, expect_events=True):
         """Launch target_app, attach frooky with hook_file_yaml, then click Start.
@@ -458,7 +501,7 @@ def run_frooky(platform, output_file_path, app_session, mastg_app_click_start, m
         events (e.g. an callerFilter matching nothing) - otherwise the normal
         "wait for the first event" step would time out waiting for something that never comes.
         """
-        app_bundle_id = f"{target_app.replace('-', '_')}.frooky.target.app"
+        app_bundle_id = _app_bundle_id(target_app)
 
         # 1. Appium launches the app, resolve its PID
         driver, target_app_pid = app_session(app_bundle_id)
@@ -468,25 +511,7 @@ def run_frooky(platform, output_file_path, app_session, mastg_app_click_start, m
         hook_path = tmp_path / "hooks.yaml"
         hook_path.write_text(hook_file_yaml, encoding="utf8")
 
-        process = subprocess.Popen(
-            [
-                "frooky",
-                *_frooky_device_args(platform),
-                "-p",
-                str(target_app_pid),
-                "-o",
-                str(output_file_path),
-                str(hook_path),
-            ],
-            cwd=tmp_path,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
-            # stdout isn't a TTY here, so Python fully block-buffers frooky's own output by
-            # default - it would otherwise sit unflushed until the process exits, well past
-            # FROOKY_READY_TIMEOUT, even though frooky reports readiness almost immediately.
-            env={**os.environ, "PYTHONUNBUFFERED": "1"},
-        )
-        chunks = _drain_output(process)
+        process, chunks, _ = _start_frooky([*_frooky_device_args(platform), "-p", str(target_app_pid), "-o", str(output_file_path), str(hook_path)], tmp_path)
 
         try:
             # 2. frooky is ready once it reports resolved hooks
@@ -510,38 +535,21 @@ def run_frooky(platform, output_file_path, app_session, mastg_app_click_start, m
 
 
 @pytest.fixture
-def run_frooky_spawn(platform, output_file_path, app_session, tmp_path):
+def run_frooky_spawn(platform, output_file_path, appium_drivers, active_apps, tmp_path):
     def _run_frooky_spawn(hook_file_yaml, target_app, user_scripts=()):
         """Let frooky spawn target_app (-f) with hook_file_yaml, and collect the events of the app's startup.
 
         No UI is triggered: this is for hooks on code that runs while the app starts. `user_scripts` are
         paths of Frida scripts loaded with -l before the agent."""
-        app_bundle_id = f"{target_app.replace('-', '_')}.frooky.target.app"
-
-        # stop the app, so frooky starts a fresh process
-        driver, _ = app_session(app_bundle_id)
-        driver.terminate_app(app_bundle_id)
+        app_bundle_id = _app_bundle_id(target_app)
+        # frooky starts the app, so it must not run yet
+        driver = _driver_with_app_stopped(platform, appium_drivers, active_apps, app_bundle_id)
 
         hook_path = tmp_path / "hooks.yaml"
         hook_path.write_text(hook_file_yaml, encoding="utf8")
 
-        process = subprocess.Popen(
-            [
-                "frooky",
-                *_frooky_device_args(platform),
-                "-f",
-                app_bundle_id,
-                *[arg for script in user_scripts for arg in ("-l", str(script))],
-                "-o",
-                str(output_file_path),
-                str(hook_path),
-            ],
-            cwd=tmp_path,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
-            env={**os.environ, "PYTHONUNBUFFERED": "1"},
-        )
-        chunks = _drain_output(process)
+        user_script_args = [arg for script in user_scripts for arg in ("-l", str(script))]
+        process, chunks, _ = _start_frooky([*_frooky_device_args(platform), "-f", app_bundle_id, *user_script_args, "-o", str(output_file_path), str(hook_path)], tmp_path)
 
         try:
             _wait_for_frooky(process, chunks)
@@ -610,30 +618,14 @@ def run_frooky_watch(platform, output_file_path, app_session, mastg_app_click_st
     processes = []
 
     def _run_frooky_watch(hook_file_yaml, target_app):
-        app_bundle_id = f"{target_app.replace('-', '_')}.frooky.target.app"
+        app_bundle_id = _app_bundle_id(target_app)
         driver, target_app_pid = app_session(app_bundle_id)
         hook_path = tmp_path / "hooks.yaml"
         hook_path.write_text(hook_file_yaml, encoding="utf8")
 
-        process = subprocess.Popen(
-            [
-                "frooky",
-                *_frooky_device_args(platform),
-                "-w",
-                "-v",  # the agent's `Updated hooks.yaml: ...` summary is an info log
-                "-p",
-                str(target_app_pid),
-                "-o",
-                str(output_file_path),
-                str(hook_path),
-            ],
-            cwd=tmp_path,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
-            env={**os.environ, "PYTHONUNBUFFERED": "1"},
-        )
+        # -v: the agent's `Updated hooks.yaml: ...` summary is an info log
+        process, chunks, _ = _start_frooky([*_frooky_device_args(platform), "-w", "-v", "-p", str(target_app_pid), "-o", str(output_file_path), str(hook_path)], tmp_path)
         processes.append(process)
-        chunks = _drain_output(process)
         _wait_for_frooky(process, chunks)
         return WatchedFrooky(process, chunks, driver, hook_path, output_file_path, lambda d: mastg_app_click_start(d, app_bundle_id))
 

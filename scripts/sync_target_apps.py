@@ -19,21 +19,11 @@ import hashlib
 import os
 import subprocess
 import sys
-from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
-TARGET_APPS_DIR = ROOT / "tests" / "target-apps" / "android"
+from _android import ADB_TIMEOUT, TARGET_APPS_DIR, attached_serials, package_id, target_apps
+
 DIST_DIR = TARGET_APPS_DIR / "dist"
-ADB_TIMEOUT = 30  # seconds
 INSTALL_TIMEOUT = 300  # seconds
-
-
-def all_apps() -> list[str]:
-    return sorted(path.name for path in TARGET_APPS_DIR.iterdir() if path.is_dir() and path.name != "dist" and not path.name.startswith("."))
-
-
-def package_id(app: str) -> str:
-    return f"{app.replace('-', '_')}.frooky.target.app"
 
 
 def make(target: str, app: str, serial: str | None = None, capture: bool = False) -> subprocess.CompletedProcess[str]:
@@ -76,13 +66,8 @@ def sync(serial: str, app: str, apk_hash: str) -> bool:
     return True
 
 
-def attached_serials() -> list[str]:
-    lines = subprocess.run(["adb", "devices"], capture_output=True, text=True, timeout=ADB_TIMEOUT).stdout.splitlines()[1:]
-    return [parts[0] for parts in (line.split() for line in lines) if len(parts) == 2 and parts[1] == "device"]
-
-
 def main() -> None:
-    apps = all_apps()
+    apps = target_apps()
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("apps", nargs="*", metavar="app", help=f"Apps to sync (default: all, {', '.join(apps)})")
     parser.add_argument("-s", "--serial", action="append", help="Device to sync (repeatable); default: all attached")

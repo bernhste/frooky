@@ -1,5 +1,8 @@
 """Tests for CLI functionality such as parameter parsing and command validation."""
 
+import os
+import subprocess
+import sys
 from pathlib import Path
 from unittest.mock import MagicMock
 
@@ -151,9 +154,6 @@ class TestArgumentParsing:
         assert "frooky" in capsys.readouterr().out.lower()
 
     def test_cli_import_does_not_import_runner_or_frida(self):
-        import subprocess
-        import sys
-
         cmd = [sys.executable, "-c", "import sys, frooky.cli; assert 'frooky.runner.runner' not in sys.modules; assert 'frida' not in sys.modules"]
         result = subprocess.run(cmd, capture_output=True, text=True)
         assert result.returncode == 0, result.stderr
@@ -268,3 +268,65 @@ class TestMain:
         assert options.attach_pid == 4321
         assert options.print_events is True
         stub_runner.return_value.run.assert_called_once()
+
+
+# nothing listens on this port, so connecting fails without a device or frida-server
+UNREACHABLE_HOST = "127.0.0.1:9999"
+VALID_HOOKS = "hookCollections:\n  - javaClass: java.security.MessageDigest\n    hooks: [getInstance]\n"
+
+
+def run_cli(args, cwd):
+    """Runs the frooky CLI in a subprocess and returns its output (stdout and stderr) and exit code."""
+    result = subprocess.run(
+        [sys.executable, "-m", "frooky.cli", *args],
+        cwd=cwd,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        # frida's messages quote paths with curly quotes, which the Windows console code page can't encode
+        env={**os.environ, "PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8"},
+        encoding="utf-8",
+        errors="replace",
+        timeout=60,
+    )
+    return result.stdout, result.returncode
+
+
+class TestCommandLineErrors:
+    """Errors frooky reports before it reaches a device, run like a user runs the CLI."""
+
+    @pytest.fixture
+    def hooks_file(self, tmp_path):
+        path = tmp_path / "hooks.yaml"
+        path.write_text(VALID_HOOKS, encoding="utf-8")
+        return path
+
+    def test_remote_host_connection_error(self, hooks_file, tmp_path):
+        output, code = run_cli(["-H", UNREACHABLE_HOST, "-n", "any", str(hooks_file)], tmp_path)
+
+        assert code != 0
+        assert "unable to connect to remote frida-server" in output
+
+    def test_certificate_nonexistent(self, hooks_file, tmp_path):
+        output, code = run_cli(["-H", UNREACHABLE_HOST, "--certificate", str(tmp_path / "missing.pem"), "-n", "any", str(hooks_file)], tmp_path)
+
+        assert code != 0
+        assert "failed to open file" in output.lower()
+
+    def test_certificate_invalid_pem(self, hooks_file, tmp_path):
+        cert_file = tmp_path / "invalid.pem"
+        cert_file.write_text("NOT_A_VALID_PEM_CERTIFICATE", encoding="utf-8")
+
+        output, code = run_cli(["-H", UNREACHABLE_HOST, "--certificate", str(cert_file), "-n", "any", str(hooks_file)], tmp_path)
+
+        assert code != 0
+        assert "no PEM-encoded certificate found" in output
+
+    def test_invalid_hook_file_fails_before_connecting(self, tmp_path):
+        bad_hook = tmp_path / "invalid.yaml"
+        bad_hook.write_text("hookCollections:\n  - javaClass: 'Lorg/owasp/mastestapp/MastgTest;'\n    hooks: [receiveInt]\n", encoding="utf-8")
+
+        output, code = run_cli(["-H", UNREACHABLE_HOST, "-n", "any", str(bad_hook)], tmp_path)
+
+        assert code != 0
+        assert "Invalid hook file invalid.yaml" in output
+        assert "javaClass" in output

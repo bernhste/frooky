@@ -1,5 +1,9 @@
 name: Build frooky host
 
+# Packages the frooky-agent artifact of the same run: the caller runs build-agent.yml first, e.g.
+#   build-host:
+#     needs: build-agent
+#     uses: ./.github/workflows/build-host.yml
 on:
   workflow_call:
 
@@ -7,14 +11,11 @@ permissions:
   contents: read
 
 jobs:
-  build-agent:
-    uses: ./.github/workflows/build-agent.yml
-
   build-host:
     name: Build frooky host
-    needs: build-agent
     runs-on: ubuntu-24.04
     steps:
+      # the tags give setuptools-scm the version of the package
       - name: Checkout repository
         uses: actions/checkout@v7
         with:

@@ -15,10 +15,15 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  build-agent:
+    uses: ./.github/workflows/build-agent.yml
+
   build-host:
+    needs: build-agent
     uses: ./.github/workflows/build-host.yml
 
   test-host-unit:
+    needs: build-agent
     uses: ./.github/workflows/test-host-unit.yml
 
   # a job of its own: outdated schemas fail this workflow, but don't keep the agent from being built and tested
@@ -58,16 +63,13 @@ jobs:
     name: Verify host
     runs-on: ubuntu-24.04
     needs: build-host
+    # only the wheel, no checkout: the install sees nothing of the source tree
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-
+      # no uv.lock to key a cache on without a checkout
       - name: Set up uv
         uses: astral-sh/setup-uv@v10.4.1
         with:
-          enable-cache: true
+          enable-cache: false
           python-version: "3.14"
           activate-environment: true
 

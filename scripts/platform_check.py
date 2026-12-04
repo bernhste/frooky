@@ -25,19 +25,15 @@ import shutil
 import subprocess
 import sys
 import time
-import urllib.request
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
+from _android import APPIUM_DEFAULT, APPIUM_DEFAULT_PORT, ROOT, appium_reachable, appium_server_url, attached_serials, package_id, target_apps, with_port
+
 AGENT_DIR = ROOT / "frooky" / "agent"
-TARGET_APPS_DIR = ROOT / "tests" / "target-apps" / "android"
 SUMMARIZE = ROOT / ".github" / "scripts" / "summarize-test-results.py"
 ADB_DEFAULT_PORT = 5037
-APPIUM_DEFAULT = "127.0.0.1"
-APPIUM_DEFAULT_PORT = 4723
-APPIUM_DEFAULT_URL = os.environ.get("APPIUM_URL", f"http://{APPIUM_DEFAULT}:{APPIUM_DEFAULT_PORT}").rstrip("/")
 STEPS = ("unit", "agent", "integration")
 DEVICE_TIMEOUT = 10  # seconds
 GOOGLE_DIALER = "com.google.android.dialer"
@@ -133,24 +129,6 @@ def version_label(info: dict[str, str]) -> str:
     return f"A{info['OS'].removeprefix('Android').strip()}_{info['API level']}" if info else ""
 
 
-def attached_serials() -> list[str]:
-    lines = output_of(["adb", "devices"]).splitlines()[1:]
-    return [parts[0] for parts in (line.split() for line in lines) if len(parts) == 2 and parts[1] == "device"]
-
-
-def with_port(address: str, default_port: int) -> str:
-    """Appends default_port to an address without one, e.g. `192.168.1.189` -> `192.168.1.189:5037`."""
-    return address if ":" in address else f"{address}:{default_port}"
-
-
-def appium_reachable(url: str) -> bool:
-    try:
-        with urllib.request.urlopen(f"{url}/status", timeout=5) as response:
-            return response.status == 200
-    except OSError:
-        return False
-
-
 def step(name: str, cmd: list[str], log: Path, cwd: Path = ROOT, report: tuple[str, Path, str] | None = None, env: dict[str, str] | None = None) -> StepResult:
     start = time.monotonic()
     code = run(cmd, log, cwd, env)
@@ -200,7 +178,7 @@ def check_device(serial: str, device: tuple[dict[str, str], set[str], str], appi
     elif error:
         results.append(StepResult("integration", "failed", note="device not reachable"))
     else:
-        expected = {f"{d.name.replace('-', '_')}.frooky.target.app" for d in TARGET_APPS_DIR.iterdir() if d.is_dir() and d.name != "dist" and not d.name.startswith(".")}
+        expected = {package_id(app) for app in target_apps()}
         missing = sorted(expected - apps)
         if missing:
             results.append(StepResult("integration", "skipped", note=f"target apps not installed: {', '.join(missing)} (`uv run scripts/sync_target_apps.py -s {serial}`)"))
@@ -225,7 +203,7 @@ def main() -> int:
     parser.add_argument("--adb-host", metavar="IP[:PORT]", help=f"use the adb server on this host (default port: {ADB_DEFAULT_PORT}; default: $ADB_SERVER_SOCKET or the local one)")
     parser.add_argument("--appium", metavar="IP[:PORT]", help=f"Appium server (default: $APPIUM_URL, else {APPIUM_DEFAULT}:{APPIUM_DEFAULT_PORT})")
     args = parser.parse_args()
-    appium_url = f"http://{with_port(args.appium, APPIUM_DEFAULT_PORT)}" if args.appium else APPIUM_DEFAULT_URL
+    appium_url = appium_server_url(args.appium)
     if args.adb_host:
         # adb, frida and every step's subprocess read it; set before frida first enumerates devices
         os.environ["ADB_SERVER_SOCKET"] = f"tcp:{with_port(args.adb_host, ADB_DEFAULT_PORT)}"
@@ -258,7 +236,7 @@ def main() -> int:
         else:
             report = out / "test-results-unit.jsonl"
             results.append(step("unit", ["uv", "run", "pytest", "tests/host/unit", f"--report-log={report}"], log, report=("pytest", report, "Host unit tests")))
-        devices = [check_device(serial, device, appium_url, out, skip, args.pattern) for serial, device in targets.items()]
+        devices = [check_device(serial, device, appium_server_url, out, skip, args.pattern) for serial, device in targets.items()]
 
     environment = {"host": host, "adbServer": os.environ.get("ADB_SERVER_SOCKET", "local"), "appium": appium_url, "devices": [{"serial": d.serial, "device": d.info, "deviceError": d.error} for d in devices]}
     (out / "environment.json").write_text(json.dumps(environment, indent=2), encoding="utf-8")

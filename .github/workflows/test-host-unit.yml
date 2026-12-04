@@ -1,5 +1,6 @@
 name: "Test: Host Unit Tests"
 
+# Tests against the frooky-agent artifact of the same run: the caller runs build-agent.yml first
 on:
   workflow_call:
 
@@ -23,11 +24,6 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v7
 
-      - uses: actions/setup-node@v7
-        with:
-          node-version: "26"
-          cache: "npm"
-          cache-dependency-path: "./frooky/agent/package-lock.json"
       - name: Set up uv
         uses: astral-sh/setup-uv@v10.4.1
         with:
@@ -40,8 +36,12 @@ jobs:
       - name: Lint
         run: uv run ruff check . && uv run ruff format --check .
 
-      - name: Compile frooky agent
-        run: uv run compile-agent --dev
+      # the CLI and runner tests need agent-android.js and version.json in frooky/agent/dist
+      - name: Download frooky agent artifact
+        uses: actions/download-artifact@v8
+        with:
+          name: frooky-agent
+          path: frooky/agent/dist
 
       - name: Run host unit tests
         run: uv run pytest tests/host/unit --report-log=test-results.jsonl

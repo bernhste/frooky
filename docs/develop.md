@@ -184,7 +184,7 @@ uv run pytest "frooky/agent/src/shared/utils.test.ts::Utils > toHex() > returns 
 
 ## Development Scripts
 
-The scripts in `scripts/` set up Android devices and run the tests on one or several of them. Run them with `uv run` from the repository root. Each one prints its options with `--help`.
+The scripts in `scripts/` set up Android devices and run the tests on one or several of them. Run them with `uv run` from the repository root. Each one prints its options with `--help`. What several of them need, such as reading `adb devices`, checking Appium and the target apps' package ids, is in `scripts/_android.py`.
 
 They reach the devices through adb and honor `ADB_SERVER_SOCKET`, so they also work from the devcontainer, where adb runs on the host. Most of them choose devices like adb does:
 
@@ -225,6 +225,8 @@ Sets up each device for frooky:
 5. Checks that frida can reach it.
 
 Within a major version, client and server are compatible, and newer servers carry fixes for newer Android versions. Downloads are cached in `~/.cache/frooky/frida-server/`. The script is safe to rerun. Run it again after restarting an emulator, because frida-server doesn't survive a restart.
+
+CI prepares its emulators with this script too. It passes `--frida-version` with the host frida's version, so the script doesn't need to ask the GitHub API for the newest release, and it keeps the download cache between runs.
 
 ```bash
 uv run scripts/prepare_android_devices.py                            # every attached device

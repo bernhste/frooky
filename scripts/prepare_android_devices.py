@@ -26,13 +26,13 @@ import urllib.request
 from pathlib import Path
 
 import frida
+from _android import ADB_TIMEOUT, attached_serials
 
 DEVICE_DIR = "/data/local/tmp"
 CACHE_DIR = Path.home() / ".cache" / "frooky" / "frida-server"
 RELEASES_API = "https://api.github.com/repos/frida/frida/releases?per_page=50"
 RELEASE_URL = "https://github.com/frida/frida/releases/download/{version}/frida-server-{version}-android-{arch}.xz"
 ABI_TO_ARCH = {"arm64-v8a": "arm64", "armeabi-v7a": "arm", "armeabi": "arm", "x86_64": "x86_64", "x86": "x86"}
-ADB_TIMEOUT = 30  # seconds
 START_TIMEOUT = 10  # seconds
 FRIDA_TIMEOUT = 30  # seconds
 
@@ -171,11 +171,6 @@ def newest_compatible_version(host_version: str) -> str:
         return host_version
     versions = [release["tag_name"] for release in releases if not release["prerelease"] and not release["draft"] and release["tag_name"].split(".")[0] == major and any(asset["name"].startswith(f"frida-server-{release['tag_name']}-android-") for asset in release["assets"])]
     return max(versions, key=lambda v: tuple(int(part) for part in v.split(".")), default=host_version)
-
-
-def attached_serials() -> list[str]:
-    lines = subprocess.run(["adb", "devices"], capture_output=True, text=True, timeout=ADB_TIMEOUT).stdout.splitlines()[1:]
-    return [parts[0] for parts in (line.split() for line in lines) if len(parts) == 2 and parts[1] == "device"]
 
 
 def prepare(serial: str, version: str) -> bool:

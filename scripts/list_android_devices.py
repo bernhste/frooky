@@ -13,14 +13,9 @@ import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
 
-ADB_TIMEOUT = 30  # seconds
+from _android import ADB_TIMEOUT, adb_devices
+
 PROPS = ("ro.build.version.release", "ro.build.version.sdk", "ro.product.cpu.abi", "ro.product.model")
-
-
-def attached_devices() -> list[tuple[str, str]]:
-    """Returns (serial, state) pairs, e.g. `("emulator-5554", "device")`."""
-    lines = subprocess.run(["adb", "devices"], capture_output=True, text=True, timeout=ADB_TIMEOUT).stdout.splitlines()[1:]
-    return [(parts[0], parts[1]) for parts in (line.split() for line in lines) if len(parts) == 2]
 
 
 def device_row(serial: str, state: str) -> list[str]:
@@ -37,7 +32,7 @@ def device_row(serial: str, state: str) -> list[str]:
 
 
 def main() -> None:
-    devices = attached_devices()
+    devices = adb_devices()
     if not devices:
         sys.exit("No Android device attached (adb devices)")
     with ThreadPoolExecutor() as pool:

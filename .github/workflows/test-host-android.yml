@@ -18,7 +18,11 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  build-agent:
+    uses: ./.github/workflows/build-agent.yml
+
   build-host:
+    needs: build-agent
     uses: ./.github/workflows/build-host.yml
 
   build-target-apps-android:
@@ -39,8 +43,6 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
 
       - name: Download MAS app Android artifact
         uses: actions/download-artifact@v8
@@ -54,8 +56,32 @@ jobs:
         with:
           node-version: "26"
 
+      # npm's download cache: `npm install -g` and `appium driver install` still resolve the versions, but take the
+      # packages from here
+      - name: Cache Appium packages
+        uses: actions/cache@v6
+        with:
+          path: ~/.npm
+          key: appium-npm-${{ runner.os }}-${{ hashFiles('.github/scripts/android/install-appium.sh') }}
+
+      # before the emulator starts, so the booted emulator doesn't wait for it
+      - name: Install Appium
+        run: bash .github/scripts/android/install-appium.sh
+
       - name: Setup Host Test Environment
         uses: ./.github/actions/setup-host-test-env
+
+      # the frida-server of the host frida's version; passing it saves prepare_android_devices.py the GitHub API
+      # call for the newest release, which runners without a token hit the rate limit of
+      - name: Get frida version
+        id: frida
+        run: echo "version=$(python -c 'import frida; print(frida.__version__)')" >> "$GITHUB_OUTPUT"
+
+      - name: Cache frida-server
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/frooky/frida-server
+          key: frida-server-${{ steps.frida.outputs.version }}-android-x86_64
 
       - name: Setup Android emulator environment
         uses: ./.github/actions/setup-android-emulator
@@ -71,26 +97,13 @@ jobs:
           # the emulator logs to the step output; the part after the options is shell syntax that drops its rendering errors
           emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim 2>&1 | grep --line-buffered -v -e ColorBuffer -e color.buffer -e DisplaySurfaceGl -e previous.context
           disable-animations: true
+          # python and pytest of the venv with the frooky wheel (setup-host-test-env); `uv run` would replace the wheel
+          # with an editable install of the checkout
           script: |
-            echo "Preparing scripts"
-            chmod +x .github/scripts/android/install-run-appium.sh
-            chmod +x .github/scripts/android/prep-device.sh
-            chmod +x .github/scripts/android/install-frida-server.sh
-
-            echo "Installing and running Appium"
-            .github/scripts/android/install-run-appium.sh
-
-            echo "Starting adb as root"
-            .github/scripts/android/prep-device.sh
-
-            echo "Installing frida server"
-            .github/scripts/android/install-frida-server.sh
-
-            echo "Installing target apps"
+            bash .github/scripts/android/start-appium.sh
+            python scripts/prepare_android_devices.py --frida-version "${{ steps.frida.outputs.version }}"
             # the emulator runner runs each line on its own, so the loop stays on one line; a failed install fails the step
             set -e; for apk in target-apps-android/*.apk; do adb install -r "$apk"; done
-
-            echo "Run tests"
             pytest tests/host/integration/android --report-log=test-results-android.json
 
       - name: Summarize test results
@@ -106,3 +119,4 @@ jobs:
             test-results-android.json
             test-failures/
             appium.log
+          if-no-files-found: ignore

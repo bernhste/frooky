@@ -19,20 +19,11 @@ import argparse
 import os
 import subprocess
 import sys
-import urllib.request
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
+from _android import ADB_TIMEOUT, APPIUM_DEFAULT, APPIUM_DEFAULT_PORT, ROOT, appium_reachable, appium_server_url, attached_serials
+
 TESTS = ROOT / "tests" / "host" / "integration" / "android"
-APPIUM_DEFAULT = "127.0.0.1"
-APPIUM_DEFAULT_PORT = 4723
-APPIUM_DEFAULT_URL = os.environ.get("APPIUM_URL", f"http://{APPIUM_DEFAULT}:{APPIUM_DEFAULT_PORT}").rstrip("/")
-ADB_TIMEOUT = 30  # seconds
-
-
-def attached_serials() -> list[str]:
-    lines = subprocess.run(["adb", "devices"], capture_output=True, text=True, timeout=ADB_TIMEOUT).stdout.splitlines()[1:]
-    return [parts[0] for parts in (line.split() for line in lines) if len(parts) == 2 and parts[1] == "device"]
 
 
 def describe(serial: str) -> str:
@@ -42,14 +33,6 @@ def describe(serial: str) -> str:
         return subprocess.run(["adb", "-s", serial, "shell", "getprop", name], capture_output=True, text=True, timeout=ADB_TIMEOUT).stdout.strip()
 
     return f"{serial} (Android {prop('ro.build.version.release')}, API {prop('ro.build.version.sdk')})"
-
-
-def appium_reachable(url: str) -> bool:
-    try:
-        with urllib.request.urlopen(f"{url}/status", timeout=5) as response:
-            return response.status == 200
-    except OSError:
-        return False
 
 
 def run_pytest(serial: str, appium_url: str, pytest_args: list[str]) -> int:
@@ -67,7 +50,7 @@ def main() -> None:
     devices.add_argument("-a", "--all", action="store_true", help="Test on every attached device, one after another")
     parser.add_argument("--appium", metavar="IP[:PORT]", help=f"Appium server (default: $APPIUM_URL, else {APPIUM_DEFAULT}:{APPIUM_DEFAULT_PORT})")
     args, pytest_args = parser.parse_known_args()
-    appium_url = f"http://{args.appium if ':' in args.appium else f'{args.appium}:{APPIUM_DEFAULT_PORT}'}" if args.appium else APPIUM_DEFAULT_URL
+    appium_url = appium_server_url(args.appium)
 
     # an unreachable Appium makes every test hang in connection timeouts and retries
     if not appium_reachable(appium_url):

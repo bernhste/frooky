@@ -30,8 +30,6 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
 
       - name: Set up Node.js
         uses: actions/setup-node@v7
@@ -47,13 +45,25 @@ jobs:
       - name: Set up uv
         uses: astral-sh/setup-uv@v10.4.1
         with:
-          enable-cache: false
+          enable-cache: true
           python-version: "3.14"
           activate-environment: true
 
-      # frida and frida-tools from uv.lock; install-frida-server.sh matches the server to `frida --version`
-      - name: Install frida-tools
+      # frida from uv.lock, for prepare_android_devices.py
+      - name: Install frida
         run: uv sync --locked --no-install-project --no-dev
+
+      # the frida-server of the host frida's version; passing it saves prepare_android_devices.py the GitHub API
+      # call for the newest release, which runners without a token hit the rate limit of
+      - name: Get frida version
+        id: frida
+        run: echo "version=$(python -c 'import frida; print(frida.__version__)')" >> "$GITHUB_OUTPUT"
+
+      - name: Cache frida-server
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/frooky/frida-server
+          key: frida-server-${{ steps.frida.outputs.version }}-android-x86_64
 
       - name: Setup Android emulator environment
         uses: ./.github/actions/setup-android-emulator
@@ -70,19 +80,8 @@ jobs:
           emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim 2>&1 | grep --line-buffered -v -e ColorBuffer -e color.buffer -e DisplaySurfaceGl -e previous.context
           disable-animations: true
           script: |
-            echo "Preparing scripts"
-            chmod +x .github/scripts/android/prep-device.sh
-            chmod +x .github/scripts/android/install-frida-server.sh
-            chmod +x .github/scripts/android/run-agent-tests.sh
-
-            echo "Starting adb as root"
-            .github/scripts/android/prep-device.sh
-
-            echo "Installing frida server"
-            .github/scripts/android/install-frida-server.sh
-
-            echo "Run tests"
-            .github/scripts/android/run-agent-tests.sh
+            python scripts/prepare_android_devices.py --frida-version "${{ steps.frida.outputs.version }}"
+            bash .github/scripts/android/run-agent-tests.sh
 
       - name: Summarize test results
         if: always()
