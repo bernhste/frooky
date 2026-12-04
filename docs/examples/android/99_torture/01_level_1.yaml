@@ -10,7 +10,7 @@ metadata:
 
 # Torture levels: each one adds load on top of the previous one. They have no fixed expected events and are
 # not run by the integration tests. Run them by hand and watch:
-# - Event Rate in the status bar (events/s, averaged over 5 s)
+# - Event Rate in the status bar (events/s, averaged over 1 s)
 # - whether the app stays responsive (scroll, tap Start several times, no ANR dialog);
 #   `adb shell dumpsys gfxinfo <package>` shows the share of janky frames
 # - whether the app or frooky crashes (crash report, "Process terminated")

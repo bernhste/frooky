@@ -18,10 +18,11 @@ The hook-file format is frooky's public API. A change is only complete when ever
 | Java hook declarations                                                                        | `frooky/agent/src/shared/inputParsing/inputJavaHookCollection.ts`                |
 | Native hook declarations                                                                      | `frooky/agent/src/shared/inputParsing/inputNativeHookCollection.ts`              |
 | Params / returns shorthands                                                                   | `frooky/agent/src/shared/inputParsing/inputDecodableTypes.ts`                    |
+| Normalized params and returns (`Decodable`, `Param`, `RetType`, `Direction`)                  | `frooky/agent/src/shared/decoders/decodable.ts`                                  |
 
 Input types allow shorthands and partial settings (`InputHookSettings`, `InputDecoderSettings`). Never use a normalized type (`HookSettings`, `DecoderSettings`, `Param`, `RetType`) in an input type, or the schema requires fields hook files leave out. Every new shorthand needs a matching branch in the `normalize*` function in the same file, so that internal code only ever sees the normalized form in `frooky/agent/src/shared/hook/hookDeclaration.ts`. Add a case to the neighboring `*.test.ts`. A new field of the hook declaration also goes into `hookDeclaration.ts`.
 
-Use `@asType integer` (not `@schema .int()`) on JSDoc comments of integer `number` fields/types so `ts-json-schema-generator` emits `"type": "integer"`.
+Use `@asType integer` on JSDoc comments of integer `number` fields/types so `ts-json-schema-generator` emits `"type": "integer"`.
 
 ## 2. Regenerate the JSON schema (never hand-edit the outputs)
 

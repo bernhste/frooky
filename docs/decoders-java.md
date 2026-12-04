@@ -34,6 +34,7 @@ Class decoders, also used for subclasses:
 | `android.os.Bundle`, `android.os.PersistableBundle`        | Key/value pairs                                                                                        |
 | `android.content.ContentValues`                            | Column/value pairs                                                                                     |
 | `android.content.ClipData`                                 | Description, item count and items                                                                      |
+| `android.content.ClipData$Item`                            | Text, HTML text, URI and Intent                                                                        |
 | `android.security.keystore.KeyGenParameterSpec`            | Its `get*()` and `is*()` getters                                                                       |
 | `android.content.pm.Signature`                             | The signing certificate, like `X509Certificate`                                                        |
 | `android.hardware.biometrics.BiometricPrompt$CryptoObject` | The Cipher, Signature or Mac it wraps                                                                  |

@@ -10,93 +10,65 @@
 ```
 
 > [!NOTE]
-> If you want to learn how to write frooky hooks, please refer to the [main documentation](https://github.com/cpholguera/frooky).
+> To learn how to write hook files, see the [main documentation](../../README.md).
 
-## General Information
+The frooky agent is the TypeScript Frida script that runs inside the target app: it normalizes the hook declarations, installs the hooks and decodes the values. It supports Android only.
 
-At the moment, the frooky agent is not intended to be used by itself or as a library for other frida scripts. The agent is designed for Python tool also called [frooky](https://github.com/cpholguera/frooky/) which acts as the host. If you want to use the frooky agent in another programming language you can use the same build. But frooky can also be used as a standalone Frida client.
+It comes in two builds, which differ only in how the hook files reach the agent:
 
-The two versions are different only in the way hook files are send to the target:
+1. **Host** (`src/android/index.frooky.ts`): the [frooky](../../README.md) CLI loads the agent and sends the hook files over Frida's RPC.
+2. **Standalone** (`src/android/index.frida.ts`): the hook files are embedded into the agent at build time, so it runs with the plain [Frida CLI](https://frida.re/docs/frida-cli/). It is meant for development.
 
-1. **Host**
+Both builds write `dist/agent-android.js`, so a standalone build replaces the agent the host uses until you build the host agent again.
 
-   This version requires a custom host application which sends the hook file to the agent using `rpc`.
+Install the dependencies once, and again after `package-lock.json` changes:
 
-2. **Standalone**
+```sh
+cd frooky/agent
+npm ci
+```
 
-   In this version, the hooks will be embedded into the JavaScript agent during the build process. This version can be used directly with `frida` and does not require a custom host. It is mostly intended for development purposes.
+## Host Build
 
-## Compile the frooky Agent for a Custom Host
+```sh
+npm run build:dev:android    # readable code, for working on the agent
+npm run build:prod:android   # minified
+```
 
-1. **Install all dependencies**
+From the repository root, `uv run scripts/compile_agent.py --dev` does the same and runs `npm ci` first. The Python package bundles `dist/`, so rebuild after every agent change before running `frooky`.
 
-   ```sh
-   npm install
-   ```
+The host calls these RPC exports of `src/android/index.frooky.ts`:
 
-1. **Compile the development standalone client**
+| Export                                                       | Called                                                                                                                                          |
+| ------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `loadUserScript(name, source)`                               | For each `-l` script that uses `frida-java-bridge`, before `initFrookyAgent()`, so the script shares the agent's bridge                         |
+| `initFrookyAgent(logLevel?, logTo?)`                         | Once, to create the agent. `logTo` is `"console"` (Frida's console, the default) or `"eventlog"` (`log` events)                                 |
+| `loadFrookyConfigs(frookyConfigs, configIds?)`               | Once, with the hook files as JSON objects and their paths as ids. In spawn mode, the host resumes the app once this call returns                |
+| `updateFrookyConfig(configId, frookyConfig, retryNotFound?)` | When a hook file changes (`-w`) or on reload (`r`), to re-hook only what changed in that file; `retryNotFound` retries hooks that weren't found |
+| `hookStatistics()`                                           | For the hook statistics (`s`): every hook declaration with its state and event count                                                            |
+| `prepareDetach()`                                            | Before the host unloads the agent                                                                                                               |
 
-   For minified code use:
+For example, from a Python host:
 
-   ```sh
-   npm run build:prod:android hook.yaml
-   npm run build:prod:ios hook.yaml
-   ```
+```python
+script.exports_sync.init_frooky_agent("info", "console")
+script.exports_sync.load_frooky_configs([hook_config], ["hooks.yaml"])
+```
 
-   If you want to work on the agent or develop new decoders, use the `dev` build, which does not minify the code:
+## Standalone Build
 
-   ```sh
-   npm run build:dev:android hook.yaml
-   npm run build:dev:ios hook.yaml
-   ```
+`build:watch:android` builds the standalone agent with one or more hook files (glob patterns work) and rebuilds it whenever the agent code or a hook file changes:
 
-   This will compile the frooky agent and save the compiled agents in `./dist/agent-android.js` and `./dist/agent-ios.js`.
+```sh
+npm run build:watch:android hooks.yaml
+```
 
-1. **Use the frooky agent in your application**
+For a single build without watching, run `node build.js android -t frida hooks.yaml`. The hook files are checked against the same JSON schema as in frooky (`frooky/frooky-config.schema.json`). An invalid hook file stops the build; while watching, the last agent stays until the file is valid again.
 
-   After loading the script, you have to send the hook file in the form of a JSON object in the parameter `target` to the agent using the following `rpc` call:
+Then start Frida with the agent:
 
-   ```javascript
-   rpc.exports = {
-       runFrookyAgent(target: any) {
-           runFrookyAgent(target)
-       }
-   };
-   ```
+```sh
+frida -U -f org.owasp.mytargetapp -l dist/agent-android.js
+```
 
-## Compile And Run the frooky Standalone Agent
-
-If you want to work on the frooky agent itself, you can also use the [Frida CLI](https://frida.re/docs/frida-cli/) as host:
-
-1. **Install all dependencies**
-
-   ```sh
-   npm install
-   ```
-
-1. **Compile the development standalone client**
-
-   Using the `build:watch:*` command, `npm` will continuously watch for changed files in the code of the agent but also the hook files:
-
-   ```sh
-   npm run build:watch:android hook.yaml
-   npm run build:watch:ios hook.yaml
-   ```
-
-   You can specify one or more `hook.yaml` files. Pattern expansion (`glob`) is supported. This command will continuously compile standalone agents and save them in the `./dist` folder.
-
-   The hook files are checked against the same JSON schema as in frooky (`frooky/frooky-config.schema.json`). An invalid hook file stops the build; while watching, the last agent stays until the file is valid again.
-
-1. **Start Frida with the compiled agent**
-
-   For Android:
-
-   ```sh
-   frida -U -f org.owasp.mytargetapp dist/agent-android.js
-   ```
-
-   For iOS:
-
-   ```sh
-   frida -U -f org.owasp.mytargetapp dist/agent-ios.js
-   ```
+`node build.js --help` lists all build options.

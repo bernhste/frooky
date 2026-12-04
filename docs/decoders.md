@@ -149,7 +149,7 @@ Java can't pass a pointer into the middle of an array, so many APIs take an arra
 
 Without `offset`, the slice starts at index 0. Without `length`, it ends at the end of the array. A slice that reaches past the end of the array is cut to the array. At most `maxItems` elements of the slice are decoded. On any other parameter, e.g. on a `java.lang.String` or with `decoder: getters`, they make the hook invalid.
 
-[`SecretKeySpec(byte[] key, int offset, int len, String algorithm)`](<https://developer.android.com/reference/javax/crypto/spec/SecretKeySpec#SecretKeySpec(byte[],%20int,%20int,%20java.lang.String)>) takes the key from the middle of a larger buffer. With the roles `offset` and `length`, only the key is decoded, not the whole buffer:
+[`SecretKeySpec(byte[] key, int offset, int len, String algorithm)`](<https://developer.android.com/reference/javax/crypto/spec/SecretKeySpec#SecretKeySpec(byte[],%20int,%20int,%20java.lang.String)>) takes the key from the middle of a larger buffer. With `offset` and `length`, only the key is decoded, not the whole buffer:
 
 ```yaml
 javaClass: javax.crypto.spec.SecretKeySpec
@@ -369,7 +369,7 @@ These decoders can be selected with `decoder`, on a parameter and on a return va
 
 `decoder: string` decodes bytes as text: as UTF-8, or as ASCII if the bytes aren't valid UTF-8.
 
-**In Java hooks**, it decodes a `byte[]` or a `char[]` as text, which are otherwise lists of numbers or characters. It calls `toString()` on any other reference type. `offset` and `length` can select a slice of a `[B` or `[C` (see [roles of Java decoders](#length-and-offset-of-java-decoders)).
+**In Java hooks**, it decodes a `byte[]` or a `char[]` as text, which are otherwise lists of numbers or characters. It calls `toString()` on any other reference type. `offset` and `length` can select a slice of a `[B` or `[C` (see [`length` and `offset` of Java decoders](#length-and-offset-of-java-decoders)).
 
 ```yaml
 javaClass: org.owasp.mastestapp.MastgTest
@@ -382,7 +382,7 @@ hooks:
 
 This decodes `text` as `"Hello frooky"` instead of `[72, 101, 108, ...]`.
 
-**In native hooks**, it decodes the memory a pointer (`void *`, ...) points to. Without `length`, the string ends at its NUL terminator. With it, NUL bytes inside the buffer don't end the string; they are decoded like any other byte (as `.` when decoded as ASCII). `char *` is always decoded this way, and so is `unsigned char *` without `length`, so they don't need `decoder: string`. See [roles of native decoders](#length-and-offset-of-native-decoders).
+**In native hooks**, it decodes the memory a pointer (`void *`, ...) points to. Without `length`, the string ends at its NUL terminator. With it, NUL bytes inside the buffer don't end the string; they are decoded like any other byte (as `.` when decoded as ASCII). `char *` is always decoded this way, and so is `unsigned char *` without `length`, so they don't need `decoder: string`. See [`length` and `offset` of native decoders](#length-and-offset-of-native-decoders).
 
 ```yaml
 module: libreceiveFundamentalReference.so
@@ -529,7 +529,7 @@ hooks:
         - [java.security.Key, key]
 ```
 
-This decodes the `opmode` argument of [`Cipher.init(int, Key)`](<https://developer.android.com/reference/javax/crypto/Cipher#init(int,%20java.security.Key)>) to `"ENCRYPT_MODE"`, `"DECRYPT_MODE"`, etc. `fields` matters here: `Cipher` also declares `PUBLIC_KEY`, which is `1` like `ENCRYPT_MODE`, so without it `opmode` may be decoded as `"PUBLIC_KEY"`. A class without such duplicates needs no `config` at all, e.g. `{ decoder: constants }`.
+This decodes the `opmode` argument of [`Cipher.init(int, Key)`](<https://developer.android.com/reference/javax/crypto/Cipher#init(int,%20java.security.Key)>) to `"ENCRYPT_MODE"`, `"DECRYPT_MODE"`, etc. `fields` matters here: `Cipher` also declares `PUBLIC_KEY`, which is `1` like `ENCRYPT_MODE`, so without it `opmode` may be decoded as `"PUBLIC_KEY"`. A class without such duplicates needs no `decoderOptions` at all, e.g. `{ decoder: constants }`.
 
 The same works for a bitmask. The flags of [`Intent.setFlags(int)`](<https://developer.android.com/reference/android/content/Intent#setFlags(int)>) are `Intent`'s own `FLAG_*` constants:
 

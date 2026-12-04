@@ -55,7 +55,7 @@ sequenceDiagram
     participant App
 
     Host->>Host: parse and validate the hook files
-    Host->>App: spawn suspended (-f) or attach (-p, -n, -N)
+    Host->>App: spawn suspended (-f) or attach (-p, -n, -N, -F)
     Host->>FA: inject and initialize the agent
     Host->>FA: send the hook files
     FA->>FA: normalize and diff<br/>the hook declarations
@@ -197,7 +197,7 @@ flowchart LR
     rs --> qs
     qs -->|yes| ih
     qs -->|no| nf(["not found"])
-    ih --> installed(["installed"])
+    ih --> hooked(["hooked"])
 ```
 
 Each normalized hook declaration is initialized on its own: frooky resolves its module or class, then the method, symbol or offset in it, then the decoders for its values, and then installs its hooks: Frida's Interceptor for a native function, a replaced implementation for a Java method.
@@ -208,7 +208,7 @@ A hook declaration is in one of these states, shown in the status bar and the [h
 | ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `resolving` | frooky is resolving its module or class, its method, symbol or offset, or the decoders for its values.                                                                       |
 | `waiting`   | Its module or class isn't loaded yet. frooky hooks the linkers and class loaders for these modules and classes. If they are loaded later, frooky will try to hook them then. |
-| `installed` | The hook is installed and ready to be called.                                                                                                                                |
+| `hooked`    | The hook is installed and ready to be called.                                                                                                                                |
 | `not found` | Its module or class is there, but the method, symbol or offset isn't. frooky doesn't look for it again.                                                                      |
 
 **Source:**
@@ -589,7 +589,7 @@ See [Caller Filters](./additional-features.md#caller-filters) for how to write t
 - [`nativeCallerFilter.ts`](../frooky/agent/src/native/nativeCallerFilter.ts) (native `callerFilter` and its ranges)
 - [`nativeFilteredListener.ts`](../frooky/agent/src/native/hook/nativeFilteredListener.ts) (`callerFilter` in native code)
 - [`androidStackTrace.ts`](../frooky/agent/src/android/androidStackTrace.ts) (Java `callerFilter`)
-- [`javaStackTrace.ts`](../frooky/agent/src/shared/javaStackTrace.ts) (`compileCallerFilter()`)
+- [`platformStackTrace.ts`](../frooky/agent/src/shared/platformStackTrace.ts) (`compileCallerFilter()`)
 
 ### The Path of a Native Call
 

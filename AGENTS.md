@@ -78,7 +78,6 @@ The integration tests and the examples in `docs/examples/` run against our own t
   - `frooky/_version.py`: from git tags via setuptools-scm. Never edit version numbers.
 - **The hook-file format is the public API.** Any change to it must update the types, the generated JSON schemas, `docs/*.md`, `docs/examples/`, and the README. Use the `change-hook-schema` skill.
 - **iOS is not implemented.** There is no `frooky/agent/src/ios/` and there are no iOS npm scripts. Don't claim or document iOS behavior without evidence in the source.
-- `.github/workflows/publish-host.yml` publishing is disabled. Don't re-enable it unless asked.
 - Use `npm ci`, not `npm install`, unless you are adding a dependency. CI uses Node 26 and Python 3.14; minimum Python is 3.12 (Ubuntu 24.04 LTS).
 - Use `git --no-pager` for git commands.
 - **No git commits/pushes:** Never run `git commit` or `git push`. Only inspect changes (`git status`, `git diff`). All staging, committing, and pushing is done by the user.

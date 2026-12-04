@@ -1,11 +1,11 @@
 # Development / Local Testing
 
-This document describes how to set up a local development environment for the repository on macOS.
+This document describes how to set up a local development environment for the repository on Linux or macOS. The [devcontainer](../.devcontainer/) comes with the tools installed; the host unit tests also run on Windows.
 
 ## Prerequisites
 
-- Python 3+ (use `python3`)
-- Node.js 26 (LTS) and `npm` or `pnpm` for JS tooling (optional)
+- Python 3.12 or later and [uv](https://docs.astral.sh/uv/), which manages the virtual environment and the dependencies
+- Node.js 26 (LTS) with `npm`, to compile the agent (`scripts/compile_agent.py` runs `npm ci`) and run its tests
 - For the integration tests: Appium with the UiAutomator2 driver (`npm install -g appium`, `appium driver install uiautomator2`), started with `--allow-insecure=uiautomator2:adb_shell`.
 - A physical device or emulator with `frida-server` for rooted testing (common for Android)
 - Frida Gadget only for jailed/non-root scenarios
@@ -43,50 +43,13 @@ This document describes how to set up a local development environment for the re
 
    The output should be a path within `.venv`, typically ending with `.venv/bin/frooky`.
 
-## Debugging and Profiling the Agent
-
-By default, Frida runs the frooky agent in the QuickJS runtime. `--runtime v8` runs it in V8 instead, which also applies to scripts loaded with `-l`.
-
-`--debug` switches to V8 and opens a Chrome Inspector server for the frooky agent on port 9229. The server runs on the machine running `frooky`, not on the device, so no port forwarding is needed:
-
-```bash
-frooky -U -f org.owasp.mastestapp --debug hooks.yaml
-```
-
-Open `chrome://inspect` in Chrome. The agent is listed under **Remote Target** as `localhost:9229`, with an entry named after the frooky process, e.g. `python3.13[12345]`. If it isn't listed, add `localhost:9229` under **Configure...**. When frooky runs in the devcontainer, VS Code forwards the port to your machine; check its **Ports** view if the target doesn't show up.
-
-Click **inspect** on the entry. If the DevTools window stays blank, use **inspect fallback**. Alternatively, **Open dedicated DevTools for Node** connects to `localhost:9229` on its own and reconnects after you restart frooky. The DevTools window lets you:
-
-- record CPU profiles in the **Performance** tab and view them as a flame chart,
-- take heap snapshots in the **Memory** tab,
-- evaluate expressions in the **Console** tab.
-
-Reading and stepping through the agent code in the **Sources** tab doesn't work yet, see [Current Limitations](#current-limitations).
-
-Keep in mind:
-
-- The agent is loaded and resolves the hook files before you can connect, so startup is not in a profile. To profile hook resolving, run with `-w`, start recording, and save a changed hook file.
-- A paused breakpoint blocks every app thread that calls a hooked method, which can make the app stop responding.
-- V8 compiles hot code to machine code and QuickJS doesn't, so V8 profiles show where the time goes, not how long it takes in the default runtime.
-- Only one debugger can listen on port 9229. Stop other `frooky --debug` or Node.js debugging sessions first.
-
-### Current Limitations
-
-These come from Frida (as of Frida 17.18 and frida-compile 19.0.5), not from frooky:
-
-- **Messages larger than 512 KiB are cut off.** Frida's inspector server truncates every DevTools message at 524,287 bytes, and DevTools then waits forever for the rest. The development agent bundle is about 720 KiB (~376 KiB of it is frida-java-bridge), so the **Sources** tab lists `/src/build/index.frooky.js` but never finishes loading it in dev builds (the minified production build is ~371 KiB). You can't read the unminified code or set breakpoints there. The flame chart still shows the function names; search for them in `frooky/agent/src/`.
-- **Long CPU recordings break the same way.** A profile of a busy agent grows by roughly 8 KiB per second, so keep recordings under about 30 seconds. Idle time adds almost nothing.
-- **No source maps.** frida-compile declares `-S, --no-source-maps` with a default of `false`, so it never includes source maps, with or without `-S`. Even with a source map in the bundle, Frida doesn't pass it on to DevTools, so the TypeScript files wouldn't show up anyway.
-
-A possible workaround on frooky's side is to write frooky's own code (about 115 KiB) and the libraries as separate modules into the one bundle file. Frida's bundle format supports that, and each module then shows up as its own script in DevTools, but frida-compile can't produce it, so `build.js` would need its own bundling step.
-
 ## Testing
 
 The project consists of two testable components: a Frida agent written in TypeScript and a Python host.
 
 The agent has its own dedicated unit tests that run directly on a target device, as the agent's functionality is tied to the runtime environment Frida operates in.
 
-The host, on the other hand, serves as an integration test for the full application.
+The host has unit tests in `tests/host/unit`, which need no device (`uv run pytest tests/host/unit`), and integration tests in `tests/host/integration`, which run frooky with the agent against the target apps on a device.
 
 The following chapters describe how to write tests and target apps the tests should run against.
 
@@ -98,15 +61,23 @@ You find them in the folder `tests/target-apps`, together with [instructions](..
 
 ### Installing the Target App
 
-On Android, [`sync_target_apps.py`](#sync_target_appspy) builds the apps and installs the latest build on every attached device. Otherwise, build the app and install it with the Makefile:
+[`sync_target_apps.py`](#sync_target_appspy) builds the Android apps and installs the latest build on every attached device:
 
 ```bash
-cd tests/target-apps/<android|ios>
-make install
+uv run scripts/sync_target_apps.py
+```
+
+To build and install one app with the Makefile instead, see [Target Apps](../tests/target-apps/README.md):
+
+```bash
+cd tests/target-apps/android
+make build TARGET_APP=<name>
+make uninstall TARGET_APP=<name>
+make install TARGET_APP=<name>
 ```
 
 > [!NOTE]
-> Before proceeding, make sure Frida is available on the target device (Android) or on the local machine (iOS Simulator).
+> The tests also need a running frida-server on the device, which [`prepare_android_devices.py`](#prepare_android_devicespy) sets up.
 
 ### Running Agent Tests
 

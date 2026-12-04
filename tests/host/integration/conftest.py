@@ -139,18 +139,14 @@ def _matches_subset_pattern_recursive(event, pattern):
 
 
 def _iter_events(output_file_path):
-    """Yields every individual event written to output.json.
-
-    Each line frooky writes is a batch: a JSON array of events sent together by the agent's
-    event sender (see eventSender.ts), not a single event object, so lines are flattened here.
-    """
+    """Yields every event written to output.json, which is NDJSON: one event object per line."""
     with open(output_file_path, "r", encoding="utf8") as handle:
         for line in handle:
             try:
                 entry = json.loads(line)
             except json.JSONDecodeError:
                 continue
-            yield from (entry if isinstance(entry, list) else [entry])
+            yield entry
 
 
 @pytest.fixture

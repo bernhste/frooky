@@ -67,7 +67,7 @@ While frooky is running in the terminal, pressing `r` or `R` triggers an immedia
 
 While frooky is running in the terminal, pressing `s` or `S` prints one row per hooked method or function, and one per hook declaration that is waiting for its class or module or not found: its state, how many overloads it hooks (Java hooks only, `-` for native hooks), how many events these recorded so far, how many calls their `callerFilter` or `argFilter`s dropped, how much time went into decoding the values of the recorded events, and the target. Below a waiting target is what it waits for. The states are explained in [Hook Initialization](./under-the-hood.md#hook-initialization) in Under the Hood. The decode time is summed from millisecond timestamps, so it is only accurate over many events. A hook with many filtered calls and few events still costs time on every call, see [Caller Filters](#caller-filters).
 
-A declaration with a [class](./java-hook-declaration.md#basic-usage), [method](./java-hook-declaration.md#method-wildcards), [symbol](./native-hook-declaration.md#symbol-wildcards) or [module](./native-hook-declaration.md#module-wildcards) wildcard gets one row per method or function it matched, with `via` and the pattern below the target; only the method or symbol pattern if the class or module is the same. A target too long for the terminal wraps, with its further lines indented. A function or overload that another declaration hooks too, in the same or another hook file, gets an `also hooked` line for each of them, e.g. `also hooked via SSL_*`, `also hooked in other.yaml` or `also hooked: 2 of 3 overloads via com.example.*.b*`. Each declaration records its own event per call, so these calls show up more than once in the output. `also hooked as libc.so!memmove` is the same function under another name, e.g. `memcpy` and `memmove` in some libcs.
+A declaration with a [class](./java-hook-declaration.md#class-wildcards), [method](./java-hook-declaration.md#method-wildcards), [symbol](./native-hook-declaration.md#symbol-wildcards) or [module](./native-hook-declaration.md#module-wildcards) wildcard gets one row per method or function it matched, with `via` and the pattern below the target; only the method or symbol pattern if the class or module is the same. A target too long for the terminal wraps, with its further lines indented. A function or overload that another declaration hooks too, in the same or another hook file, gets an `also hooked` line for each of them, e.g. `also hooked via SSL_*`, `also hooked in other.yaml` or `also hooked: 2 of 3 overloads via com.example.*.b*`. Each declaration records its own event per call, so these calls show up more than once in the output. `also hooked as libc.so!memmove` is the same function under another name, e.g. `memcpy` and `memmove` in some libcs.
 
 ```text
 Hook statistics
@@ -353,7 +353,7 @@ Many checks that matter for a security analysis run while the app starts, before
 ### Spawn vs. Attach
 
 - **Spawn (`-f`):** frooky starts the app suspended, installs the hooks, and resumes it. Only a spawned app's startup can be recorded.
-- **Attach (`-n`, `-N`, `-p`):** frooky attaches to an app that already runs. Its startup code has already run and isn't recorded.
+- **Attach (`-p`, `-n`, `-N`, `-F`):** frooky attaches to an app that already runs. Its startup code has already run and isn't recorded.
 
 ### `targetReady`
 
@@ -446,7 +446,7 @@ A function is matched by its symbol and module. A hook by `offset:` on one of th
 | `newUpdater` of `java.util.concurrent.atomic.AtomicIntegerFieldUpdater`, `AtomicLongFieldUpdater`, `AtomicReferenceFieldUpdater` | all                  | Caller becomes updater class; throws `IllegalAccessException` on private fields                                                       | –                                                         |
 | `dalvik.system.VMStack.getStackClass2`, `sun.reflect.Reflection.getCallerClass`                                                  | all                  | Hook adds stack frame, returning wrong caller to caller-sensitive methods                                                             | –                                                         |
 
-A hook that declares `overloads` loses the blocked ones; a hook on every overload, e.g. `- forName`, skips them. Whether a hook breaks the app can also depend on whether it's installed before the app's first call, e.g. during start-up. On the Android 17 emulator, Frida 17.22.1 can't hook Java methods in a spawned app at all.
+A hook that declares `overloads` loses the blocked ones; a hook on every overload, e.g. `- forName`, skips them. Whether a hook breaks the app can also depend on whether it's installed before the app's first call, e.g. during start-up. Android 17 isn't among the API levels CI tests (see [CI](./develop.md#ci)); on its emulator, Frida 17.22.1 couldn't hook Java methods in a spawned app at all. To check it with a newer Frida, see [Checking a New Platform](./develop.md#checking-a-new-platform).
 
 Why each one is blocked is explained in [Blocked Native Functions](./under-the-hood.md#danger-zone-blocked-native-functions) and [Blocked Java Methods](./under-the-hood.md#danger-zone-blocked-java-methods) in Under the Hood.
 
@@ -558,7 +558,7 @@ if (module) {
   Memory.protect(module.base, 4096, "rwx");
 }
 
-Interceptor.attach(Module.getExportByName("libc.so", "open"), {
+Interceptor.attach(Process.getModuleByName("libc.so").getExportByName("open"), {
   onEnter(args) {
     console.log("Opening file:", args[0].readUtf8String());
   }
@@ -573,9 +573,9 @@ Scripts can freely mix native Frida APIs with `frida-java-bridge`. When `frida-j
 // hybrid.js
 import { perform, use } from "frida-java-bridge";
 
-Interceptor.attach(Module.getExportByName("libc.so", "dlopen"), {
+Interceptor.attach(Process.getModuleByName("libc.so").getExportByName("access"), {
   onEnter(args) {
-    console.log("dlopen:", args[0].readUtf8String());
+    console.log("access:", args[0].readUtf8String());
   }
 });
 

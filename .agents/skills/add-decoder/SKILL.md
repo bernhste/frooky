@@ -20,7 +20,7 @@ First decide which kind you need:
 
 Primitives, `java.lang.String`, `void` and arrays are handled by `PrimitiveDecoder` and `ArrayDecoder` before the registries are consulted.
 
-The resolution order is documented in `docs/decoders-java.md` ("How frooky Picks a Decoder"): `decoder:` from the settings, then a class decoder of the runtime class or a superclass, then the most specific implemented interface, then `toString()`. The interface registry is an ordered list: among unrelated interfaces the earlier entry wins, so place a new interface decoder by how much its output tells about the value. An interface that extends a registered one (e.g. `java.util.Collection` under `java.lang.Iterable`) wins over it regardless of the order. A class decoder is also used for subclasses: if it reflects getters, pass the registered class to `GetterDecoder` or `decodeGetterValues()` (see `IntentDecoder`), otherwise only the subclass's own getters are called.
+The resolution order is documented in `docs/decoders-java.md` ("How frooky Picks a Java Decoder"): `decoder:` from the settings, then a class decoder of the runtime class or a superclass, then the most specific implemented interface, then `toString()`. The interface registry is an ordered list: among unrelated interfaces the earlier entry wins, so place a new interface decoder by how much its output tells about the value. An interface that extends a registered one (e.g. `java.util.Collection` under `java.lang.Iterable`) wins over it regardless of the order. A class decoder is also used for subclasses: if it reflects getters, pass the registered class to `GetterDecoder` or `decodeGetterValues()` (see `IntentDecoder`), otherwise only the subclass's own getters are called.
 
 ## Java class and interface decoders
 
@@ -34,7 +34,7 @@ The resolution order is documented in `docs/decoders-java.md` ("How frooky Picks
    - Decode nested values by delegating to `JavaDecoderResolver.resolveDecoder(...)` or `ReferenceTypeDecoder`, passing `this.settings` along. Don't reimplement primitive or array handling.
    - Respect `settings.maxItems` (append `"[truncated at N]"`).
    - If the value contains other values (elements, entries, properties), extend `RecursiveDecoder` from `frooky/agent/src/shared/decoders/recursiveDecoder.ts` instead of `Decoder`. It enforces `settings.maxDepth`; implement `decodeRecursive(value, childSettings)` and decode the nested values with `childSettings`.
-   - Handle `null` and falsy values (`0`, `false`) explicitly. Earlier regressions treated them as absent.
+   - Handle `null` and falsy values (`0`, `false`) explicitly, so they aren't treated as absent.
    - Return `long` values as decimal strings to avoid precision loss.
 3. Register the decoder with its fully qualified class name. Inner classes use `$`, e.g. `android.content.ClipData$Item`.
 4. Add `<SimpleName>Decoder.test.ts` next to the decoder. Build real objects with `Java.use(...).$new()` (tests run inside a live Android process) and assert on the exact `DecodedValue`. Cover empty, null, truncation and nested cases.
@@ -54,10 +54,10 @@ If the decoder has options of its own, it reads them from `settings.decoderOptio
 
 ## Native decoders
 
-Type parsing lives in `nativeFridaType.ts`. Named native decoders (`decoder: fd`, `bitmask`, ...) are factories in `CUSTOM_DECODER_REGISTRY` in `nativeDecoderResolver.ts`, named by `NativeDecoderName` (see above); presets of Linux constants live in `nativeConstantPresets.ts`. Values are handled by `NativeValueDecoder` (fundamental types) or `NativeReferenceDecoder` (pointers), with `NativeFallbackDecoder` for anything else. Extend the parser or the reference decoder there, and add cases to the matching `*.test.ts`. For behavior visible in the target app, also add a function to `tests/target-apps/android/value-passing-native` and a test in `tests/host/integration/android/test_value_passing_native.py`.
+Type parsing lives in `nativeFridaType.ts`. Named native decoders (`decoder: fd`, `bitmask`, ...) are factories in `CUSTOM_DECODER_REGISTRY` in `nativeDecoderResolver.ts`, named by `NativeDecoderName` (see above); presets of Linux constants live in `nativeConstantPresets.ts`. Values are handled by `NativeValueDecoder` (fundamental types) or `NativeReferenceDecoder` (pointers), with `NativeFallbackDecoder` for anything else. Extend the parser or the reference decoder there, and test the decoder with cases in the matching `*.test.ts`: agent tests run on a device and cover a single decoder. Add a function to `tests/target-apps/android/value-passing-native` and a test in `tests/host/integration/android/` only if the decoder needs a real app run, e.g. timing while the app starts (see the Testing Guide in `AGENTS.md`).
 
 ## Finish
 
 1. Build: `cd frooky/agent && npm run build:dev:android`.
 2. Test on a device: `npm run test:android` (see the `device-testing` skill). If no device is available, say that the new tests were not run.
-3. Update `docs/decoders-java.md` (the "Class and Interface Decoders" table) or `docs/decoders-native.md` if user-visible output changed, the "`length` and `offset` of ... Decoders" and "Limits of ... Decoders" tables in `docs/decoders.md` if they changed, and `docs/decoders.md` if a setting or a shared decoder (`string`, `base64`, `constants`, `bitmask`) behaves differently. If the new decoder is worth showing, add it to `docs/examples/android/03_decoders/` with its `# Expected` events; the decoder itself is tested by its agent test.
+3. Update `docs/decoders-java.md` (the "Class and Interface Decoders" table) or `docs/decoders-native.md` if user-visible output changed, the "`length` and `offset` of ... Decoders" and "Limits of ... Decoders" tables in `docs/decoders.md` if they changed, and `docs/decoders.md` if a setting or a shared decoder (`string`, `base64`, `hex`, `constants`, `bitmask`) behaves differently. If the new decoder is worth showing, add it to `docs/examples/android/03_decoders/` or `docs/examples/native/03_decoders/` with its `# Expected` events; the decoder itself is tested by its agent test.

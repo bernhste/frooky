@@ -1,67 +1,51 @@
 # Target Apps
 
-Frooky uses target apps for testing features that must run in a real runtime environment. Some behavior is only available on the actual operating system and cannot be reproduced reliably from the host OS (e.g. macOS) alone. Type decoders are one example, since they should be validated against real Android or iOS implementations.
+frooky uses target apps to test features that must run in a real runtime environment. Some behavior only exists on the actual operating system and can't be reproduced on the host OS alone. Decoders are one example, since they have to be checked against the real Android implementations.
 
-## Building Target Apps
+The integration tests and the examples in [`docs/examples/`](../../docs/examples/) run against these Android apps:
 
-These apps are located in the folder `tests/target-apps/<android|ios>/`. They must be in the form of a [MASTG-DEMO app](https://mas.owasp.org/MASTG/demos/). For iOS the base app is [`mas-app-ios`](https://github.com/cpholguera/mas-app-ios) and for Android [`mas-app-android`](https://github.com/cpholguera/mas-app-android)
+| App                                                       | Package id                               | What it does                                                                        |
+| --------------------------------------------------------- | ---------------------------------------- | ----------------------------------------------------------------------------------- |
+| [`value-passing-java`](./android/value-passing-java/)     | `value_passing_java.frooky.target.app`   | Passes values of many Java and Android types to Kotlin methods that return them     |
+| [`value-passing-native`](./android/value-passing-native/) | `value_passing_native.frooky.target.app` | Passes values to native C functions through JNI, and runs code while libraries load |
 
-Make sure, that you have all the prerequisites met to compile Android or iOS apps. For Android, you need to install [Android Studio](https://developer.android.com/studio), for iOS [Xcode](https://developer.apple.com/xcode/).
-
-To compile them, go to either `tests/target-apps/<android|ios>/` and run:
-
-- `make build TARGET_APP=<target-app>` to build a custom app.
-- `make build-all` to build all apps in their subfolder.
+Each app's `README.md` lists what its methods or functions are for.
 
 > [!IMPORTANT]
-> The package name or app identifier is always `<target-app>`.
+> The package id of an app is `<app with - replaced by _>.frooky.target.app`, e.g. `value_passing_java.frooky.target.app` for `value-passing-java`.
 
-This will compile the app with the app identifier `<target-app>` and store it in `tests/target-apps/ios/dist/<target-app>.app` for iOS and `tests/target-apps/android/dist/<target-app>.apk` for Android.
+## Building and Installing
 
-The build clones the base app into `<target-app>/build/` and checks the upstream repository on every build. When upstream has a newer commit, the clone is reset to it and the app is built from scratch, so a local build uses the same base app and toolchain (Gradle plugin, NDK) as CI. Without network access, the build warns and uses the existing clone.
+From the repository root:
 
-**Example 1:** Build a custom app based on `mas-app-android`:
+```sh
+uv run scripts/sync_target_apps.py                         # all apps, on every attached device
+uv run scripts/sync_target_apps.py value-passing-native    # one app
+uv run scripts/sync_target_apps.py -s emulator-5554        # one device
+uv run scripts/sync_target_apps.py -c                      # clean build
+```
+
+It builds the apps, compares the installed APK on each device with `android/dist/<app>.apk`, and reinstalls the apps that are missing or differ. Use `-c` after changing an app's `build.gradle.kts.*` or `AndroidManifest.xml` or removing a source file. See [`sync_target_apps.py`](../../docs/develop.md#sync_target_appspy) in the developer docs.
+
+Building needs a JDK and the Android SDK and NDK, e.g. from [Android Studio](https://developer.android.com/studio). The tests also need a running frida-server on the device, which `uv run scripts/prepare_android_devices.py` sets up.
+
+## How an App Is Built
+
+The apps are [MASTG demo apps](https://mas.owasp.org/MASTG/demos/) based on [`mas-app-android`](https://github.com/cpholguera/mas-app-android). An app's folder holds only what differs from the base app: `MastgTest.kt`, native sources in `cpp/`, `build.gradle.kts.*` snippets and an optional `AndroidManifest.xml`.
+
+The build clones the base app into `<app>/build/`, copies the app's files into it, sets the package id and runs Gradle. It checks the upstream repository on every build: when upstream has a newer commit, the clone is reset to it and the app is built from scratch, so a local build uses the same base app and toolchain (Gradle plugin, NDK) as CI. Without network access, the build warns and uses the existing clone. `<app>/build/` and `dist/` are generated; don't edit them.
+
+`sync_target_apps.py` calls the Makefile in `tests/target-apps/android`, which you can also use directly. `make install` installs the last built APK, so build first, and uninstall the old app so nothing of the old build remains (`ANDROID_SERIAL` picks the device):
 
 ```sh
 cd tests/target-apps/android
-make build TARGET_APP=basic-parameter
+make build TARGET_APP=value-passing-java       # writes dist/value-passing-java.apk
+make uninstall TARGET_APP=value-passing-java
+make install TARGET_APP=value-passing-java
 ```
 
-This will compile the app with the package name `basic_parameter.frooky.target.app` and store it in `tests/target-apps/android/dist/basic-parameter.apk`.
+`make build-all`, `make uninstall-all` and `make install-all` do the same for every app, and `make clean TARGET_APP=<app>` removes an app's build.
 
-**Example 2:** Build all apps:
+## iOS
 
-```sh
-cd tests/target-apps/ios
-make build-all
-```
-
-This will compile the app with the package name `basic_parameter.frooky.target.app` and store it in `tests/target-apps/android/dist/<target-app-name>.target-app.apk`.
-
-## Installing Target Apps
-
-To install the app follow these steps:
-
-1. **Prepare the target device**
-
-   Make sure the target device (physical Android or iOS device, or an simulator/emulator) is up and running and Frida available.
-
-   When using an iOS simulator, it is not necessary to install a dedicated Frida server, since Frida will hook a local process. Since Android uses an emulator, a Frida server needs to be installed on both the emulator and the physical device. For that you need root access to the device. If this is not possible, embed Frida as gadget into the binary. To simplify this process, use [Objection](https://github.com/sensepost/objection).
-
-1. **Install the binary**
-
-   Use the following command to install a generated target app on the running device:
-
-   ```sh
-   cd tests/target-apps/<android|ios>
-   make install TARGET_APP=<target-app-dir>
-   ```
-
-   You can also install all apps using the following command:
-
-   ```sh
-   cd tests/target-apps/<android|ios>
-   make install-all
-   ```
-
-Now the app can be started by the testing frameworks.
+frooky doesn't support iOS yet. `tests/target-apps/ios/` holds an iOS app for that work, based on [`mas-app-ios`](https://github.com/cpholguera/mas-app-ios). Its Makefile needs macOS with Xcode and builds the app for the iOS Simulator (`make build TARGET_APP=value-passing`, written to `ios/dist/value-passing.app`).

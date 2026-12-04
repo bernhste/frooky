@@ -153,6 +153,7 @@ Events are written to the output file as NDJSON, one JSON event object per line 
     "javaClass": "javax.crypto.Cipher",
     "method": "doFinal",
     "methodType": "instance",
+    "hashCode": "c437358",
     "argsIn": [
         {
             "type": "[B",

@@ -11,7 +11,7 @@ frooky writes captured events to the file given via `-o`/`--output` (default `ou
 
 <!-- /TOC -->
 
-There are three kinds of events, distinguished by their `type` field: `hook-java`, `hook-native`, and `log` (for frooky related logging).
+The `type` field of an event tells its kind: `hook-java` and `hook-native` for the calls of hooked methods and functions. The agent can also record its log messages as `log` events (`logTo: "eventlog"`, see the [agent's RPC exports](../frooky/agent/README.md#host-build)), but the `frooky` CLI has the agent log to the console (`logTo: "console"`) and shows the messages in the terminal, so `output.json` only contains `hook-java` and `hook-native` events.
 
 ## Common Event Fields
 
@@ -156,15 +156,17 @@ Notes on this example:
 
 Pass `-e`/`--print-events` to `frooky` to also pretty-print each `hook-java`/`hook-native` event to the terminal as it's captured, in addition to writing it to the output file. Press `e` or `E` while frooky runs to show or hide the events.
 
+Each event is a box labeled `java (instance)`, `java (static)` or `native`. `time` is the event's timestamp in the local time zone of the machine running frooky, e.g. `2026-12-04 07:15:55.685`, while the output file has it in UTC (`2026-12-04T06:15:55.685Z`). `hashCode` is shown for instance methods and native functions, and the stack trace only when the hook enables it (`javaStackTrace`, `nativeStackTrace`).
+
 When the app produces events faster than the terminal can print them, frooky skips the oldest events waiting to be printed and says how many, e.g. `Skipped printing 1,204 events to keep up; the output file has all events`. The output file always has every event.
 
 ```sh
 $ frooky -U -f value_passing_java.frooky.target.app docs/examples/android/01_basic_hooking/01_hook_by_name.yaml -e
-   ___    ____                                Frooky v0.1.dev174+gc704d263c.d20260914
+   ___    ____                                Frooky v0.2.4
   / __\  / _  |    _     _    _  _   _   _
- / _\   | (_) |  / _ \ / _ \ | / /  | | | |   Frida host:   v17.18.0
-/ /     / / | | | (_) | (_) ||  <   | |_| |   Frida device: v17.17.0
-\/     /_/  |_|  \___/ \___/ |_|\_\  \__, |   Frida agent:  v17.18.0
+ / _\   | (_) |  / _ \ / _ \ | / /  | | | |   Frida host:   v17.30.1
+/ /     / / | | | (_) | (_) ||  <   | |_| |   Frida device: v17.30.2
+\/     /_/  |_|  \___/ \___/ |_|\_\  \__, |   Frida agent:  v17.30.1
                                      |___/
                                               Device:  Android Emulator 5554 (emulator-5554)
   .------.      .-------.      .------.       Target:  value_passing_java.frooky.target.app (spawned)
@@ -173,45 +175,34 @@ $ frooky -U -f value_passing_java.frooky.target.app docs/examples/android/01_bas
 
                                               Keys:    R reload  S stats  E events  ^C stop
 
-┌─ java (static) ──────────────────────────────────────────────────────────────────────────────────────────────────────┐
-│ time:         2026-09-16T20:24:24.094Z
-│ class:        javax.crypto.Cipher
-│ method:       init(int opmode, java.security.Key key, java.security.SecureRandom random)
+┌─ java (instance) ────────────────────────────────────────────────────────────────────────────────────────────────────┐
+│ time:         2026-12-04 07:15:55.685
+│ class:        org.owasp.mastestapp.MastgTest
+│ method:       receiveString(java.lang.String)
+│ hashCode:     da3470a
 │
 │ arguments in:
-│     int opmode
-│       'ENCRYPT_MODE'
-│     java.security.Key key
-│       'android.security.keystore2.AndroidKeyStoreSecretKey@fe4744ec'
-│     java.security.SecureRandom random
-│       'OpenSSLRandom'
+│     java.lang.String
+│       'Welcome the first OWASP MASCon 📱❤️'
 │
 │ returns:
-│     void
-│
-│ stack trace:  javax.crypto.Cipher.init (Cipher.java:1158)
-│               javax.crypto.Cipher.init (Cipher.java:1103)
-│               org.owasp.mastestapp.MastgTest.mastgTest (MastgTest.kt:46)
-│               org.owasp.mastestapp.MainActivityKt.MainScreen$lambda$12$lambda$11 (MainActivity.kt:101)
-│               org.owasp.mastestapp.MainActivityKt.$r8$lambda$Pm6AsbKBmypP53K-UABM21E_Xxk (MainActivity.kt:-1)
+│     java.lang.String
+│       'Welcome the first OWASP MASCon 📱❤️'
 └──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
-┌─ java (static) ──────────────────────────────────────────────────────────────────────────────────────────────────────┐
-│ time:         2026-09-16T20:24:24.095Z
-│ class:        javax.crypto.Cipher
-│ method:       doFinal([B)
+┌─ java (instance) ────────────────────────────────────────────────────────────────────────────────────────────────────┐
+│ time:         2026-12-04 07:15:55.688
+│ class:        org.owasp.mastestapp.MastgTest
+│ method:       receiveOverloaded(java.lang.String, int)
+│ hashCode:     da3470a
 │
 │ arguments in:
-│     [B
-│       'We ❤️ OWASP MAS 📱'
+│     java.lang.String
+│       'frooky'
+│     int
+│       42
 │
 │ returns:
-│     [B
-│       ';.\tX..V\\F..=.RT+-nwEob_.2..=.."J........'
-│
-│ stack trace:  javax.crypto.Cipher.doFinal (Cipher.java:2066)
-│               org.owasp.mastestapp.MastgTest.mastgTest (MastgTest.kt:48)
-│               org.owasp.mastestapp.MainActivityKt.MainScreen$lambda$12$lambda$11 (MainActivity.kt:101)
-│               org.owasp.mastestapp.MainActivityKt.$r8$lambda$Pm6AsbKBmypP53K-UABM21E_Xxk (MainActivity.kt:-1)
-│               org.owasp.mastestapp.MainActivityKt$$ExternalSyntheticLambda3.run (D8$$SyntheticClass:0)
+│     java.lang.String
+│       'frooky42'
 └──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
