@@ -27,7 +27,10 @@
 Requirements:
 
 - Python 3.12 or later on the host
-- A device or emulator with `frida-server`
+- A [Frida](https://frida.re/) target such as
+  - `frida-server` on a device
+  - `frida-gadget` ebedded into the app
+  - `frida-core` injected into debuggable app
 - A 64-bit app process (`arm64` or `x86_64`)
 
 frooky is tested on Android 12 to 15.
