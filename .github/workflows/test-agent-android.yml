@@ -2,16 +2,24 @@ name: Test agent Android
 
 on:
   push:
-    # changes that can't affect the tests don't boot the emulators
-    paths-ignore: &paths-ignore
-      - "**/*.md"
-      - LICENSE
-      - .devcontainer/**
-      - .vscode/**
+    # only changes to what the tests run boot the emulators; a pattern with ! excludes files of the ones above it
+    paths: &paths
+      - frooky/agent/**
+      - "!frooky/agent/src/ios/**"
+      - "!frooky/agent/scripts/test-ios.sh"
+      - pyproject.toml
+      - uv.lock
+      - scripts/prepare_android_devices.py
+      - scripts/_android.py
+      - .github/workflows/test-agent-android.yml
+      - .github/actions/setup-android-emulator/**
+      - .github/scripts/android/**
+      - .github/scripts/summarize-test-results.py
+      - "!**/*.md"
   # pull requests from forks, which push events of this repository don't cover; see `if:` of the jobs
   pull_request:
-    paths-ignore: *paths-ignore
-  # all API levels unless api-levels is set; a push or pull request tests API 31-35 (Android 12, 12L, 13-15)
+    paths: *paths
+  # all API levels unless api-levels is set; a push or pull request tests API 34 and 35 (Android 14 and 15)
   workflow_dispatch:
     inputs:
       api-levels:
@@ -35,7 +43,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        api-level: ${{ fromJSON(github.event_name != 'workflow_dispatch' && '[31, 32, 33, 34, 35]' || inputs.api-levels && format('[{0}]', inputs.api-levels) || '[29, 31, 32, 33, 34, 35, 36]') }}
+        api-level: ${{ fromJSON(github.event_name != 'workflow_dispatch' && '[34, 35]' || inputs.api-levels && format('[{0}]', inputs.api-levels) || '[29, 31, 32, 33, 34, 35, 36]') }}
     timeout-minutes: 30
 
     steps:

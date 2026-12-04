@@ -3,15 +3,24 @@ name: Test agent iOS
 # iOS support is in beta: these runs on the iOS Simulator show where it stands
 on:
   push:
-    # changes that can't affect the tests don't boot the simulator
-    paths-ignore: &paths-ignore
-      - "**/*.md"
-      - LICENSE
-      - .devcontainer/**
-      - .vscode/**
+    # only changes to what the tests run boot the simulator; a pattern with ! excludes files of the ones above it
+    paths: &paths
+      - frooky/agent/**
+      - "!frooky/agent/src/android/**"
+      - "!frooky/agent/scripts/test-android.sh"
+      # test:ios runs only the tests in src/ios
+      - "!frooky/agent/src/*.test.ts"
+      - "!frooky/agent/src/shared/**/*.test.ts"
+      - "!frooky/agent/src/native/**/*.test.ts"
+      - tests/target-apps/ios/**
+      - .github/workflows/test-agent-ios.yml
+      - .github/workflows/build-target-apps-ios.yml
+      - .github/scripts/ios/**
+      - .github/scripts/summarize-test-results.py
+      - "!**/*.md"
   # pull requests from forks, which push events of this repository don't cover; see `if:` of the jobs
   pull_request:
-    paths-ignore: *paths-ignore
+    paths: *paths
   workflow_dispatch:
 
 permissions:
@@ -52,11 +61,14 @@ jobs:
         working-directory: frooky/agent
         run: npm ci
 
-      - name: Download iOS target app artifact
-        uses: actions/download-artifact@v8
+      # the apps of build-target-apps-ios.yml, cached on macOS
+      - name: Restore iOS target apps
+        uses: actions/cache/restore@v6
         with:
-          name: target-apps-ios
-          path: target-apps-ios
+          path: tests/target-apps/ios/dist
+          key: ${{ needs.build-target-apps-ios.outputs.cache-key }}
+          enableCrossOsArchive: true
+          fail-on-cache-miss: true
 
       - name: Boot simulator
         run: bash .github/scripts/ios/boot-simulator.sh
@@ -64,17 +76,27 @@ jobs:
       - name: Install target apps in the simulator
         run: bash .github/scripts/ios/install-target-apps.sh
 
-      # Frida attaches to the simulator's app as the runner's user, which needs the developer tools' debugging rights;
-      # the Debug build of the target app allows it (get-task-allow)
+      # Frida attaches to the simulator's app as the runner's user, which needs the developer tools' debugging rights
+      # of the _developer group; the target app allows it with get-task-allow (tests/target-apps/ios/Makefile)
       - name: Allow debugging
-        run: sudo DevToolsSecurity -enable
+        run: |
+          sudo DevToolsSecurity -enable
+          sudo dseditgroup -o edit -a "$(whoami)" -t user _developer
 
       # in the target app, which loads the Swift runtime; test-ios.sh launches it and attaches to it
       - name: Run tests
+        timeout-minutes: 15
         working-directory: frooky/agent
         env:
           FRIDA_TEST_APP: value_passing.frooky.target.app
         run: npm run test:ios -- -o test-results-agent-ios.json
+
+      # the simulator's crash reports land in the Mac's, e.g. of the target app when Frida's agent crashed it
+      - name: Collect crash reports
+        if: failure()
+        run: |
+          mkdir -p crash-reports
+          find ~/Library/Logs/DiagnosticReports -name '*.ips' -mmin -90 -exec cp {} crash-reports/ \; || true
 
       - name: Summarize test results
         if: always()
@@ -85,5 +107,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: test-results-agent-ios
-          path: frooky/agent/test-results-agent-ios.json
+          path: |
+            frooky/agent/test-results-agent-ios.json
+            crash-reports/
           if-no-files-found: ignore

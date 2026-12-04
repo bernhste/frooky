@@ -3,15 +3,30 @@ name: Test host iOS
 # iOS support is in beta: these runs on the iOS Simulator show where it stands
 on:
   push:
-    # changes that can't affect the tests don't boot the simulator
-    paths-ignore: &paths-ignore
-      - "**/*.md"
-      - LICENSE
-      - .devcontainer/**
-      - .vscode/**
+    # only changes to what the tests run boot the simulator; a pattern with ! excludes files of the ones above it
+    paths: &paths
+      - frooky/**
+      - "!frooky/agent/src/android/**"
+      - "!frooky/agent/scripts/test-android.sh"
+      - "!frooky/agent/**/*.test.ts"
+      - tests/host/integration/*.py
+      - tests/host/integration/ios/**
+      - tests/target-apps/ios/**
+      - docs/examples/ios/**
+      - pyproject.toml
+      - uv.lock
+      - MANIFEST.in
+      - .github/workflows/test-host-ios.yml
+      - .github/workflows/build-agent.yml
+      - .github/workflows/build-host.yml
+      - .github/workflows/build-target-apps-ios.yml
+      - .github/actions/setup-host-test-env/**
+      - .github/scripts/ios/**
+      - .github/scripts/summarize-test-results.py
+      - "!**/*.md"
   # pull requests from forks, which push events of this repository don't cover; see `if:` of the jobs
   pull_request:
-    paths-ignore: *paths-ignore
+    paths: *paths
   workflow_dispatch:
 
 permissions:
@@ -51,11 +66,14 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v7
 
-      - name: Download iOS target app artifact
-        uses: actions/download-artifact@v8
+      # the apps of build-target-apps-ios.yml, cached on macOS
+      - name: Restore iOS target apps
+        uses: actions/cache/restore@v6
         with:
-          name: target-apps-ios
-          path: target-apps-ios
+          path: tests/target-apps/ios/dist
+          key: ${{ needs.build-target-apps-ios.outputs.cache-key }}
+          enableCrossOsArchive: true
+          fail-on-cache-miss: true
 
       # Appium runs on this Node; the runner image's default changes with image updates
       - name: Set up Node.js
@@ -86,16 +104,37 @@ jobs:
 
       # frooky attaches to the simulator's app as the runner's user, see test-agent-ios.yml
       - name: Allow debugging
-        run: sudo DevToolsSecurity -enable
+        run: |
+          sudo DevToolsSecurity -enable
+          sudo dseditgroup -o edit -a "$(whoami)" -t user _developer
+
+      # one attach before the tests, which shows Frida's error and whether root can attach; the tests run either way
+      - name: Check Frida attach
+        continue-on-error: true
+        timeout-minutes: 3
+        run: bash .github/scripts/ios/check-frida-attach.sh
+
+      # the Appium sessions of the tests start this build, see build-webdriveragent.sh
+      - name: Build WebDriverAgent
+        timeout-minutes: 15
+        run: bash .github/scripts/ios/build-webdriveragent.sh "${{ steps.simulator.outputs.udid }}" "${{ runner.temp }}/WebDriverAgent"
 
       # python and pytest of the venv with the frooky wheel (setup-host-test-env); `uv run` would replace the wheel
       # with an editable install of the checkout
       - name: Run tests
         env:
           DEVICE_UDID: ${{ steps.simulator.outputs.udid }}
+          WDA_DERIVED_DATA_PATH: ${{ runner.temp }}/WebDriverAgent
         run: |
           bash .github/scripts/ios/start-appium.sh
           pytest tests/host/integration/ios --report-log=test-results-ios.json
+
+      # the simulator's crash reports land in the Mac's, e.g. of the target app when Frida's agent crashed it
+      - name: Collect crash reports
+        if: failure()
+        run: |
+          mkdir -p crash-reports
+          find ~/Library/Logs/DiagnosticReports -name '*.ips' -mmin -90 -exec cp {} crash-reports/ \; || true
 
       - name: Summarize test results
         if: always()
@@ -109,4 +148,5 @@ jobs:
           path: |
             test-results-ios.json
             appium.log
+            crash-reports/
           if-no-files-found: ignore

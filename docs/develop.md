@@ -177,6 +177,7 @@ uv run pytest tests/host/integration/ios                          # the integrat
 
 - `npm run test:ios` (`scripts/test-ios.sh`) launches `$FRIDA_TEST_APP` in the booted simulator and runs the tests in it. Without a booted simulator, it spawns the app on the USB device (`-U`), which needs a jailbroken device with frida-server. Device or target options of frida-test (`-D`, `-U`, `-f`, `-p`, ...) replace that choice. `FRIDA_TEST_APP` defaults to the Settings app, `com.apple.Preferences`.
 - The integration tests use the simulator through the local device. `IOS_FRIDA_DEVICE=<id>` runs them on another Frida device instead, e.g. a USB device; on Linux they run only with it and are skipped otherwise.
+- The first Appium session builds WebDriverAgent, which can outlast the XCUITest driver's start timeout. `WDA_DERIVED_DATA_PATH=<dir>` starts a WebDriverAgent built into that DerivedData folder beforehand instead, as CI does with `.github/scripts/ios/build-webdriveragent.sh <simulator UDID> <dir>`.
 - The `# Expected` events of `docs/examples/ios/` are derived from the target app's source and say `(iOS beta, not yet fully tested)`. Correct them against a real run and drop that note.
 
 ## Development Scripts
@@ -316,7 +317,11 @@ frooky only supports 64-bit app processes (`arm64`, `x86_64`). The agent refuses
 
 ### CI
 
-A push runs the tests on Linux with Python 3.14 for the host unit tests, and x86_64 emulators with API 31 to 35 (Android 12, 12L and 13 to 15) for the agent and integration tests. A pull request from a fork runs the same, with the host unit tests on every OS and Python version; a pull request from a branch of this repository runs nothing extra, its pushes are tested already. A change to nothing but Markdown files, `LICENSE`, `.devcontainer/` or `.vscode/` starts no emulators.
+A push runs the tests on Linux with Python 3.14 for the host unit tests, x86_64 emulators with API 34 and 35 (Android 14 and 15) for the Android agent and integration tests, and an iOS Simulator on a macOS runner for the iOS ones (beta). A pull request from a fork runs the same, with the host unit tests on every OS and Python version; a pull request from a branch of this repository runs nothing extra, its pushes are tested already. A manual run (`workflow_dispatch`) of an Android workflow tests API 29 and 31 to 36, or the levels given.
+
+**Verify frooky host** runs on every push. The emulator and simulator workflows run only when a file their tests use changes, as listed in the `paths:` of each workflow, e.g. a change to `frooky/agent/src/ios/` runs no Android tests, a change to an Android example runs only **Test host Android**, and a change to Markdown files alone runs none of them. When a test starts to depend on another file, add it there.
+
+The target apps are cached: their build runs only when the app's sources, its build workflow (`build-target-apps-android.yml`, `build-target-apps-ios.yml`) or the newest commit of the upstream base app change. For iOS, a Linux job looks the apps up, so a cached build takes no macOS runner.
 
 **Verify frooky host** also runs the static checks, which you can run locally from `frooky/agent` after `npm ci`:
 
