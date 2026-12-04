@@ -1,0 +1,45 @@
+metadata:
+  name: "Decoders (iOS, Objective-C, beta): Objective-C Types"
+  description: |
+    Objects are decoded by their runtime class: NSString as a string, NSData as hex, NSNumber as a
+    number, NSArray and NSDictionary element by element, NSURL as its absolute string. C values such as
+    BOOL and NSInteger are decoded like native values.
+  version: 1
+  author: frooky dev
+  platform: iOS
+
+# Target: tests/target-apps/ios/value-passing (MastgTest.swift), press "Start".
+# Run:    frooky -U -f value_passing.frooky.target.app docs/examples/ios/objc/03_decoders/01_objc_types.yaml   (iOS device)
+#         frooky -f value_passing.frooky.target.app docs/examples/ios/objc/03_decoders/01_objc_types.yaml      (iOS Simulator on this Mac)
+# See:    docs/decoders-objc.md#objects
+
+hookCollections:
+  - objcClass: MastgObjcTest
+    hooks:
+      - method: "-receiveData:"
+        params:
+          - [NSData *, data]
+      - method: "-receiveNumber:"
+        params:
+          - [NSNumber *, number]
+      - method: "-receiveArray:"
+        params:
+          - [NSArray *, items]
+      - method: "-receiveDictionary:"
+        params:
+          - [NSDictionary *, info]
+      - method: "-receiveURL:"
+        params:
+          - [NSURL *, url]
+      - method: "-receiveBool:"
+        params:
+          - [BOOL, flag]
+
+# Expected events (iOS beta, not yet fully tested):
+#   -receiveData:       value "66726f6f6b79" (the bytes of "frooky" as hex)
+#   -receiveNumber:     value "9007199254740993" (an integer beyond 2^53 as a string)
+#   -receiveArray:      value [{type: NSString, value: alpha}, {type: NSString, value: beta}, {type: NSString, value: gamma}]
+#   -receiveDictionary: value {user: {type: NSString, value: admin}, roles: {type: NSArray, value: [...]},
+#                       limits: {type: NSDictionary, value: {max: {type: NSNumber, value: 3}}}}
+#   -receiveURL:        value "https://mas.owasp.org/MASTG/"
+#   -receiveBool:       value true

@@ -12,14 +12,14 @@
 > [!NOTE]
 > To learn how to write hook files, see the [main documentation](../../README.md).
 
-The frooky agent is the TypeScript Frida script that runs inside the target app: it normalizes the hook declarations, installs the hooks and decodes the values. It supports Android only.
+The frooky agent is the TypeScript Frida script that runs inside the target app: it normalizes the hook declarations, installs the hooks and decodes the values. It is built once per platform: Android, and iOS in beta (`src/ios`, Objective-C and Swift hooks, work in progress).
 
 It comes in two builds, which differ only in how the hook files reach the agent:
 
-1. **Host** (`src/android/index.frooky.ts`): the [frooky](../../README.md) CLI loads the agent and sends the hook files over Frida's RPC.
-2. **Standalone** (`src/android/index.frida.ts`): the hook files are embedded into the agent at build time, so it runs with the plain [Frida CLI](https://frida.re/docs/frida-cli/). It is meant for development.
+1. **Host** (`src/<platform>/index.frooky.ts`): the [frooky](../../README.md) CLI loads the agent and sends the hook files over Frida's RPC.
+2. **Standalone** (`src/<platform>/index.frida.ts`): the hook files are embedded into the agent at build time, so it runs with the plain [Frida CLI](https://frida.re/docs/frida-cli/). It is meant for development.
 
-Both builds write `dist/agent-android.js`, so a standalone build replaces the agent the host uses until you build the host agent again.
+Both builds write `dist/agent-<platform>.js`, e.g. `dist/agent-android.js`, so a standalone build replaces the agent the host uses until you build the host agent again.
 
 Install the dependencies once, and again after `package-lock.json` changes:
 
@@ -33,11 +33,13 @@ npm ci
 ```sh
 npm run build:dev:android    # readable code, for working on the agent
 npm run build:prod:android   # minified
+npm run build:dev:ios        # the same for iOS (beta)
+npm run build:prod:ios
 ```
 
-From the repository root, `uv run scripts/compile_agent.py --dev` does the same and runs `npm ci` first. The Python package bundles `dist/`, so rebuild after every agent change before running `frooky`.
+From the repository root, `uv run scripts/compile_agent.py --dev` builds both platforms and runs `npm ci` first. The Python package bundles `dist/`, so rebuild after every agent change before running `frooky`.
 
-The host calls these RPC exports of `src/android/index.frooky.ts`:
+The host loads the agent of the device's platform and calls these RPC exports of `src/<platform>/index.frooky.ts`:
 
 | Export                                                       | Called                                                                                                                                          |
 | ------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -63,7 +65,7 @@ script.exports_sync.load_frooky_configs([hook_config], ["hooks.yaml"])
 npm run build:watch:android hooks.yaml
 ```
 
-For a single build without watching, run `node build.js android -t frida hooks.yaml`. The hook files are checked against the same JSON schema as in frooky (`frooky/frooky-config.schema.json`). An invalid hook file stops the build; while watching, the last agent stays until the file is valid again.
+`build:watch:ios` does the same for iOS. For a single build without watching, run `node build.js android -t frida hooks.yaml`. The hook files are checked against the same JSON schema as in frooky (`frooky/frooky-config.schema.json`). An invalid hook file stops the build; while watching, the last agent stays until the file is valid again.
 
 Then start Frida with the agent:
 

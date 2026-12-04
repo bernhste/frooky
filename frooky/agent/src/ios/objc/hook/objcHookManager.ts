@@ -1,0 +1,312 @@
+import ObjC from "frida-objc-bridge";
+import { FrookyAgent } from "../../../FrookyAgent";
+import { NativeCallerFilter } from "../../../native/nativeCallerFilter";
+import { addressHashCode } from "../../../native/hook/nativeHookEvent";
+import { collectArgs, planArgSlots, planFloatRetTypeSlot, readFloatArgBits } from "../../../native/hook/nativeFloatArgs";
+import { detectUnsafeContext } from "../../../native/unsafeContext";
+import { Decoder } from "../../../shared/decoders/baseDecoder";
+import { Param } from "../../../shared/decoders/decodable";
+import { DecodedValue } from "../../../shared/decoders/decodedValue";
+import { countFilteredCall } from "../../../shared/hook/hook";
+import { enterHookCode, leaveHookCode } from "../../../shared/hook/hookCodeGuard";
+import { ObjcHookDeclaration } from "../../../shared/hook/hookDeclaration";
+import { DecodedArgs, HookManager, LaterHooks, ParamDecoder, Resolution } from "../../../shared/hook/hookManager";
+import { parseObjcMethodName } from "../../../shared/inputParsing/inputObjcHookCollection";
+import { logger } from "../../../shared/logger";
+import { EMPTY_STACK_TRACE, HookStackTrace, needsStackTrace, PlatformStackTrace } from "../../../shared/platformStackTrace";
+import { fromSource, namePatternToRegExp, plural } from "../../../shared/utils";
+import { lookUpTypes } from "../../typeLookup";
+import { ObjcDecoderResolver } from "../decoders/objcDecoderResolver";
+import { parseObjcMethodEncoding } from "../objcTypeEncoding";
+import { argSlotType, objcValueKind } from "../objcTypes";
+import { describeObjcHook, ObjcHook } from "./objcHook";
+import { ObjcHookEvent } from "./objcHookEvent";
+
+// `self` and `_cmd` take the first two argument registers of every method implementation
+const IMPLICIT_ARG_COUNT = 2;
+
+// A registered hook with what it uses on every call, resolved once
+type InstalledObjcHook = {
+  hook: ObjcHook;
+  target: string;
+  listener: InvocationListener;
+  inArgDecoders: ParamDecoder<NativePointer>[];
+  outArgDecoders: ParamDecoder<NativePointer>[];
+  retTypeDecoder?: Decoder<NativePointer>;
+  callerFilter?: NativeCallerFilter;
+};
+
+// What a hook captured in onEnter, kept on Frida's per-call InvocationContext
+type ObjcHookCall = {
+  logTarget: string;
+  self: NativePointer;
+  // the arguments for `out` params, as InvocationArguments is only valid during onEnter
+  args: NativePointer[];
+  argsIn: DecodedValue[];
+  stackTrace: HookStackTrace;
+  decodeMs: number;
+};
+
+// Every loaded class whose name `pattern` matches, by name
+function loadedClassesMatching(pattern: RegExp): Map<string, ObjC.Object> {
+  const classes = new Map<string, ObjC.Object>();
+  for (const names of Object.values(ObjC.enumerateLoadedClassesSync())) {
+    for (const name of names) {
+      if (!pattern.test(name)) continue;
+      const objcClass = ObjC.classes[name];
+      if (objcClass) classes.set(name, objcClass);
+    }
+  }
+  return classes;
+}
+
+// Hooks the implementations (IMP) of Objective-C methods with the Interceptor. The ObjC bridge looks up classes and
+// methods and reads objects; the decoders work on the raw argument registers.
+export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, NativePointer> {
+  private readonly installedHooks = new Map<ObjcHook, InstalledObjcHook>();
+  // the hooks installed on an implementation, by its address; several declarations can hook the same one
+  private readonly hooksByImplementation = new Map<string, Set<ObjcHook>>();
+
+  constructor(platformStackTrace: PlatformStackTrace, frookyAgent: FrookyAgent) {
+    super(ObjcDecoderResolver, platformStackTrace, frookyAgent);
+  }
+
+  // A class that isn't loaded yet is looked up again whenever a module loads. A class name pattern keeps matching
+  // classes that load later: their hooks go to `laterHooks`.
+  async resolveHooks(
+    inputHooks: ObjcHookDeclaration[],
+    source?: string,
+    laterHooks?: LaterHooks<ObjcHook[]>,
+  ): Promise<Resolution<ObjcHook[] | null>[]> {
+    logger.info(
+      `Resolving ${plural(inputHooks.length, "Objective-C hook")} in ${plural(new Set(inputHooks.map((h) => h.objcClass)).size, "class", "classes")}${fromSource(source)}`,
+    );
+
+    // each class is looked up once, no matter how many hooks target it
+    const indicesByClass = new Map<string, number[]>();
+    inputHooks.forEach((inputHook, i) => indicesByClass.set(inputHook.objcClass, [...(indicesByClass.get(inputHook.objcClass) ?? []), i]));
+
+    const results: Resolution<ObjcHook[] | null>[] = new Array(inputHooks.length);
+    for (const [className, indices] of indicesByClass) {
+      const isPattern = className.includes("*");
+      const pattern = isPattern ? namePatternToRegExp(className) : undefined;
+      const resolutions = lookUpTypes<ObjC.Object, ObjcHook>({
+        indices,
+        isPattern,
+        find: () => {
+          if (pattern) return loadedClassesMatching(pattern);
+          const objcClass = ObjC.classes[className];
+          return objcClass ? new Map([[className, objcClass]]) : new Map();
+        },
+        hooksFor: (index, classes) => {
+          const hooks = classes.flatMap((objcClass) => this.resolveMethods(objcClass, inputHooks[index]));
+          if (hooks.length === 0) logger.warn(`No class matching '${className}' implements ${inputHooks[index].method}${fromSource(source)}`);
+          return hooks.length > 0 ? hooks : null;
+        },
+        install: (hooks) => this.registerHooks(hooks, source),
+        laterHooks,
+      });
+      indices.forEach((index, i) => (results[index] = resolutions[i]));
+    }
+    return results;
+  }
+
+  // The methods `objcClass` implements itself for a declaration, e.g. both `-init` and `+init` for `init`
+  private resolveMethods(objcClass: ObjC.Object, inputHook: ObjcHookDeclaration): ObjcHook[] {
+    const { kind, selector } = parseObjcMethodName(inputHook.method);
+    const pattern = selector.includes("*") ? namePatternToRegExp(selector) : undefined;
+    const methodNames = objcClass.$ownMethods.filter((name: string) => {
+      const ownSelector = name.slice(2);
+      return (!kind || name[0] === kind) && (pattern ? pattern.test(ownSelector) : ownSelector === selector);
+    });
+
+    const hooks: ObjcHook[] = [];
+    for (const methodName of methodNames) {
+      try {
+        hooks.push(this.resolveMethod(objcClass, methodName, inputHook));
+      } catch (e) {
+        logger.warn(`Skipping hook for '${methodName}' of class '${objcClass.$className}': ${e instanceof Error ? e.message : e}`);
+      }
+    }
+    return hooks;
+  }
+
+  // `methodName` as the ObjC bridge names it, e.g. `- setObject:forKey:`
+  private resolveMethod(objcClass: ObjC.Object, methodName: string, inputHook: ObjcHookDeclaration): ObjcHook {
+    const method: ObjC.ObjectMethod = objcClass[methodName];
+    const signature = parseObjcMethodEncoding(method.types);
+    const objcClassName = objcClass.$className;
+    const { decoderSettings } = inputHook;
+
+    let params: Param[];
+    if (inputHook.params) {
+      if (inputHook.params.length !== signature.argTypes.length) {
+        throw new Error(
+          `${plural(inputHook.params.length, "param")} declared, but the method takes ${signature.argTypes.length} (without self and _cmd)`,
+        );
+      }
+      params = inputHook.params.map((param) => ({ ...param, declaringClass: objcClassName }));
+    } else {
+      params = signature.argTypes.map((type) => ({ type, direction: "in", declaringClass: objcClassName, settings: decoderSettings }));
+    }
+
+    return {
+      objcClass: objcClassName,
+      selector: methodName.slice(2),
+      methodType: methodName[0] === "+" ? "class" : "instance",
+      implementation: method.implementation,
+      params,
+      ...(signature.returnType !== "void" && {
+        returns: { type: signature.returnType, declaringClass: objcClassName, settings: inputHook.returns ?? decoderSettings },
+      }),
+      hookSettings: inputHook.hookSettings,
+      decoderSettings,
+    };
+  }
+
+  registerHooks(hooks: ObjcHook[], source?: string): number {
+    let countSuccessfulHooks = 0;
+    for (const hook of hooks) {
+      if (this.installedHooks.has(hook)) {
+        countSuccessfulHooks++;
+        continue;
+      }
+      const target = describeObjcHook(hook);
+      try {
+        this.install(hook, target);
+      } catch (e) {
+        logger.warn(`Failed to hook ${target}: ${e}`);
+        continue;
+      }
+      logger.info(`Hooked ${target}${fromSource(source)}`);
+      countSuccessfulHooks++;
+    }
+    return countSuccessfulHooks;
+  }
+
+  unregisterHooks(hooks: ObjcHook[]): void {
+    for (const hook of hooks) {
+      const installedHook = this.installedHooks.get(hook);
+      if (!installedHook) continue;
+      installedHook.listener.detach();
+      installedHook.callerFilter?.dispose();
+      this.installedHooks.delete(hook);
+      this.hooksByImplementation.get(hook.implementation.toString())?.delete(hook);
+    }
+  }
+
+  describeInstalledHook(hook: ObjcHook): string | undefined {
+    return this.installedHooks.get(hook)?.target;
+  }
+
+  otherHooksOnSameFunction(hook: ObjcHook): ObjcHook[] {
+    return [...(this.hooksByImplementation.get(hook.implementation.toString()) ?? [])].filter((other) => other !== hook);
+  }
+
+  private install(hook: ObjcHook, target: string): void {
+    const argDecoders = this.resolveArgDecoders(hook.params);
+    const retTypeDecoder = hook.returns ? this.resolveRetTypeDecoder(hook.returns) : undefined;
+    const { callerFilter } = hook.hookSettings;
+    const installedHook: InstalledObjcHook = {
+      hook,
+      target,
+      listener: undefined as unknown as InvocationListener,
+      inArgDecoders: argDecoders.in,
+      outArgDecoders: argDecoders.out,
+      retTypeDecoder,
+      callerFilter: callerFilter.length > 0 ? new NativeCallerFilter(callerFilter, target) : undefined,
+    };
+    installedHook.listener = Interceptor.attach(hook.implementation, this.createCallbacks(installedHook));
+    this.installedHooks.set(hook, installedHook);
+    const key = hook.implementation.toString();
+    this.hooksByImplementation.set(key, new Set([...(this.hooksByImplementation.get(key) ?? []), hook]));
+    if (installedHook.callerFilter) logger.debug(installedHook.callerFilter.describe());
+  }
+
+  private createCallbacks(installedHook: InstalledObjcHook): InvocationListenerCallbacks {
+    const hookManager = this;
+    const { hook, target } = installedHook;
+    // After a struct passed by value, the registers of the arguments can't be told from the type encoding, so those
+    // arguments are left undecoded
+    const firstStruct = hook.params.findIndex((param) => objcValueKind(param.type).kind === "unsupported");
+    const decodedParamCount = firstStruct === -1 ? hook.params.length : firstStruct;
+    const argSlots = planArgSlots(hook.params.slice(0, decodedParamCount).map((param) => ({ ...param, type: argSlotType(param.type) })));
+    const intArgCount = argSlots.filter((slot) => slot.kind === "int").length;
+    const floatRetSlot = hook.returns ? planFloatRetTypeSlot({ type: argSlotType(hook.returns.type) }) : undefined;
+    const recordsStackTrace = needsStackTrace(hook.hookSettings);
+
+    return {
+      onEnter(args) {
+        const call = this as InvocationContext & { frooky?: ObjcHookCall };
+        call.frooky = undefined;
+        if (installedHook.callerFilter && !installedHook.callerFilter.matches(this.returnAddress)) {
+          countFilteredCall(hook);
+          return;
+        }
+        const tid = enterHookCode();
+        if (tid === undefined) return;
+        try {
+          const intArgs: NativePointer[] = new Array(intArgCount);
+          for (let i = 0; i < intArgCount; i++) intArgs[i] = args[IMPLICIT_ARG_COUNT + i];
+          const methodArgs = collectArgs(intArgs, this.context, argSlots);
+          // the undecoded arguments behind a struct, so their decoders get a value
+          for (let i = decodedParamCount; i < hook.params.length; i++) methodArgs.push(ptr(0));
+
+          const stackTrace = recordsStackTrace
+            ? hookManager.stackTrace.build(hook.hookSettings, {
+                ctx: this.context,
+                unsafeContext: detectUnsafeContext(this.context),
+                filterCallers: false,
+              })
+            : EMPTY_STACK_TRACE;
+          const logTarget = hookManager.callLogTarget(target);
+          const decodeStart = Date.now();
+          const argsIn = installedHook.inArgDecoders.length > 0 ? hookManager.decodeArgs(methodArgs, installedHook.inArgDecoders, logTarget) : [];
+          call.frooky = { logTarget, self: args[0], args: methodArgs, argsIn, stackTrace, decodeMs: Date.now() - decodeStart };
+        } catch (e) {
+          hookManager.reportHookError(hook, e, `Decoder error during 'onEnter' argument decoding of ${target}`);
+        } finally {
+          leaveHookCode(tid);
+        }
+      },
+      onLeave(returnValue) {
+        const call = (this as InvocationContext & { frooky?: ObjcHookCall }).frooky;
+        if (!call) return;
+        const tid = enterHookCode();
+        if (tid === undefined) return;
+        try {
+          hookManager.leave(installedHook, call, floatRetSlot ? (readFloatArgBits(this.context, floatRetSlot) ?? ptr(0)) : returnValue);
+        } finally {
+          leaveHookCode(tid);
+        }
+      },
+    };
+  }
+
+  private leave(installedHook: InstalledObjcHook, call: ObjcHookCall, returnValue: NativePointer): void {
+    const { hook, target, outArgDecoders, retTypeDecoder } = installedHook;
+    const decodeStart = Date.now();
+    // first, as `out` parameters with `length: $ret` need it
+    let decodedRetValue: DecodedValue | undefined;
+    if (retTypeDecoder) {
+      try {
+        decodedRetValue = this.decodeValue(retTypeDecoder, returnValue, this.returnValueTarget(call.logTarget));
+      } catch (e) {
+        logger.error(`Decoder error during return value decoding of ${target}: ${e}`);
+        return;
+      }
+    }
+    const decodedArgs: DecodedArgs = { in: call.argsIn, out: [] };
+    if (outArgDecoders.length > 0) {
+      try {
+        decodedArgs.out = this.decodeArgs(call.args, outArgDecoders, call.logTarget, decodedRetValue);
+      } catch (e) {
+        this.reportHookError(hook, e, `Decoder error during 'onLeave' argument decoding of ${target}`);
+        return;
+      }
+    }
+    const hashCode = hook.methodType === "instance" ? addressHashCode(call.self) : undefined;
+    const event = new ObjcHookEvent(hook, hashCode, decodedArgs, decodedRetValue, call.stackTrace);
+    this.frookyAgent.addEventToLog(event, hook, call.decodeMs + Date.now() - decodeStart);
+  }
+}

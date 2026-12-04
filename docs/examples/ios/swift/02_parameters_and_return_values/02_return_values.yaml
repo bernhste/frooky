@@ -1,0 +1,26 @@
+metadata:
+  name: "Parameters (iOS, Swift, beta): Return Values"
+  description: |
+    The return type comes from the method's symbol, so `returns` only takes decoder settings. A
+    method that returns nothing has no returnValue, and its event is recorded when it is entered.
+  version: 1
+  author: frooky dev
+  platform: iOS
+
+# Target: tests/target-apps/ios/value-passing (MastgTest.swift), press "Start".
+# Run:    frooky -U -f value_passing.frooky.target.app docs/examples/ios/swift/02_parameters_and_return_values/02_return_values.yaml   (iOS device)
+#         frooky -f value_passing.frooky.target.app docs/examples/ios/swift/02_parameters_and_return_values/02_return_values.yaml      (iOS Simulator on this Mac)
+# See:    docs/swift-hook-declaration.md#parameters-and-return-values
+
+hookCollections:
+  - swiftClass: MastgSwiftService
+    hooks:
+      # the returned String cut after 5 bytes
+      - method: greet(_:)
+        returns: { maxItems: 5 }
+      # returns nothing
+      - log
+
+# Expected events (iOS beta, not yet fully tested):
+#   greet(_:): 3 events (1 call of its own, 2 from greet(_:times:)), returnValue {type: Swift.String, value: "Hello..."}
+#   log:       argsIn [{type: Swift.String, value: "logged in"}], no returnValue

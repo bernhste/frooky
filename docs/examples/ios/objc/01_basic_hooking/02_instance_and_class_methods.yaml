@@ -1,0 +1,26 @@
+metadata:
+  name: "Basic Hooking (iOS, Objective-C, beta): Instance and Class Methods"
+  description: |
+    `-` hooks an instance method, `+` a class method. A selector without either hooks both, if the
+    class implements both.
+  version: 1
+  author: frooky dev
+  platform: iOS
+
+# Target: tests/target-apps/ios/value-passing (MastgTest.swift), press "Start".
+# Run:    frooky -U -f value_passing.frooky.target.app docs/examples/ios/objc/01_basic_hooking/02_instance_and_class_methods.yaml   (iOS device)
+#         frooky -f value_passing.frooky.target.app docs/examples/ios/objc/01_basic_hooking/02_instance_and_class_methods.yaml      (iOS Simulator on this Mac)
+# See:    docs/objc-hook-declaration.md#instance-and-class-methods
+
+hookCollections:
+  - objcClass: MastgObjcTest
+    hooks:
+      # +[MastgObjcTest makeToken:], called with 8
+      - "+makeToken:"
+      # without `-` or `+`: the instance method -receiveBool:, as the class has no class method of that name
+      - "receiveBool:"
+
+# Expected events (iOS beta, not yet fully tested):
+#   +makeToken:    methodType class, no hashCode, argsIn [{type: long long, value: "8"}],
+#                  returnValue {type: id, value: {type: NSString, value: "tttttttt"}}
+#   -receiveBool:  methodType instance, argsIn [{type: BOOL, value: true}], returnValue {type: BOOL, value: true}

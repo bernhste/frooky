@@ -82,11 +82,14 @@ jobs:
             exit 1
           fi
 
-      # the standalone agent of `npm run build:watch:android`, without watching, with every example hook file embedded
+      # the standalone agents of `npm run build:watch:android` and `build:watch:ios`, without watching, with the example
+      # hook files embedded
       - name: Build standalone agent (frida target)
         if: ${{ !cancelled() }}
         working-directory: frooky/agent
-        run: find ../../docs/examples -name '*.y*ml' -print0 | sort -z | xargs -0 node build.js android -t frida
+        run: |
+          find ../../docs/examples/android ../../docs/examples/native -name '*.y*ml' -print0 | sort -z | xargs -0 node build.js android -t frida
+          find ../../docs/examples/ios -name '*.y*ml' -print0 | sort -z | xargs -0 node build.js ios -t frida
 
   verify-host:
     name: Verify host
@@ -120,5 +123,6 @@ jobs:
       - name: Check agent and schema artifacts
         run: |
           unzip -l dist/*.whl | grep "frooky/agent/dist/agent-android.js"
+          unzip -l dist/*.whl | grep "frooky/agent/dist/agent-ios.js"
           unzip -l dist/*.whl | grep "frooky/frooky-config.schema.json"
           echo "All agent and schema artifacts present in wheel"

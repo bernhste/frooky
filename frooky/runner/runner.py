@@ -13,7 +13,16 @@ from rich.text import Text
 from .. import __version__ as frooky_version
 from ..palette import LEVEL_STYLES
 from .config import load_hook_config, load_hook_configs, load_user_scripts
-from .device import attach_or_spawn, choose_device, describe_target, detect_platform, get_device, get_device_frida_version
+from .device import (
+    BETA_PLATFORMS,
+    attach_or_spawn,
+    choose_device,
+    describe_target,
+    detect_platform,
+    get_device,
+    get_device_frida_version,
+    session_pid,
+)
 from .feed import Feed, HookStatus
 from .keys import KeyListener
 from .messages import create_log_handler, create_message_handler
@@ -234,7 +243,13 @@ class FrookyRunner:
         lines.append("")
 
         self.feed.print("\n".join(lines))
+        self._print_beta_notice()
         self._update_status_line()
+
+    def _print_beta_notice(self) -> None:
+        if self.platform in BETA_PLATFORMS:
+            message = f"  {self.platform} support is in beta and not yet fully tested: expect missing or wrong events.\n"
+            self.feed.print(Text(message, style=f"bold {LEVEL_STYLES['warn']}"))
 
     def _update_frooky_config(self, path: Path, *args) -> None:
         """Send a hook file to the agent. An error is logged, not raised: the session may be lost meanwhile, and its
@@ -321,9 +336,9 @@ class FrookyRunner:
             self._output_opened = True
 
             self.device = get_device(self.options, choose=self._choose_device)
-            self.platform = detect_platform(self.device)
-
             self.session, self.spawned_pid = attach_or_spawn(self.device, self.options)
+            # after attaching, as an app of the iOS Simulator is told apart from a Mac app by its process
+            self.platform = detect_platform(self.device, self.spawned_pid or session_pid(self.session))
             self.session.on("detached", self._on_session_detached)
             self.device_frida_version = get_device_frida_version(self.session)
 
@@ -357,7 +372,8 @@ class FrookyRunner:
             config_ids = [str(path) for path in self.options.hook_paths]
             self.script.exports_sync.load_frooky_configs(hook_configs, config_ids)
 
-            if self.options.spawn:
+            # an app launched in the iOS Simulator runs already
+            if self.spawned_pid is not None:
                 self.device.resume(self.spawned_pid)
                 self._spawned_resumed = True
 

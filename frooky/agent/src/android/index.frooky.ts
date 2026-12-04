@@ -5,8 +5,7 @@ import { InputFrookyConfig } from "../shared/frookyConfig";
 import { LogLevel, LogTo } from "../shared/logger";
 import { runUserScript } from "../shared/userScript";
 import { AndroidStackTrace } from "./androidStackTrace";
-import { AndroidHookManager } from "./hook/androidHookManager";
-import { AndroidHookNormalizer } from "./hook/androidHookNormalizer";
+import { javaHookKind } from "./javaHookKind";
 import { awaitGcInstrumentation } from "./javaBridgeWorkarounds";
 import { TargetReady } from "./targetReady";
 
@@ -46,12 +45,7 @@ rpc.exports = {
     const targetReady = new TargetReady();
     frookyAgent = new FrookyAgent(
       "Android",
-      new AndroidHookNormalizer(),
-      (frookyAgent) => {
-        const hookManager = new AndroidHookManager(AndroidStackTrace, frookyAgent);
-        targetReady.holdBackApp(hookManager, frookyAgent.whenTargetReadyHandled());
-        return hookManager;
-      },
+      [javaHookKind(targetReady)],
       AndroidStackTrace,
       logLevel ?? DEFAULT_SETTING_LOG_LEVEL,
       logTo ?? DEFAULT_SETTING_LOG_TO,

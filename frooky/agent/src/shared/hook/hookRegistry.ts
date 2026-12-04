@@ -1,5 +1,5 @@
 import { LoadedHookEntry } from "./configDiff";
-import { filteredCallCount, Hook } from "./hook";
+import { filteredCallCount, Hook, hooksMethods } from "./hook";
 import { AlsoHookedBy, configLabel, HookProgress, HookStatistic } from "./hookDescriptions";
 
 // The hook declarations of every loaded config and the events their hooks recorded
@@ -74,7 +74,9 @@ export class HookRegistry {
         const state = entry.state;
         if (state === "removed") continue;
         const declaration = declarationOf(fingerprint, entry);
-        const isPlatform = entry.target?.startsWith("platform:") ?? false;
+        // the kind prefixes both, e.g. `java:com.example.Foo.bar`
+        const kindOf = entry.target ?? fingerprint;
+        const isMethod = hooksMethods(kindOf.slice(0, kindOf.indexOf(":")));
         const alsoHookedBy = (hooks: Hook[]): AlsoHookedBy[] => {
           if (!lookup) return [];
           const others = new Map<string, AlsoHookedBy>();
@@ -88,7 +90,7 @@ export class HookRegistry {
               const key = JSON.stringify([owner.config, owner.declaration, target]);
               if (counted.has(key)) continue;
               counted.add(key);
-              const known = others.get(key) ?? { config: owner.config, declaration: owner.declaration, target, overloads: isPlatform ? 0 : null };
+              const known = others.get(key) ?? { config: owner.config, declaration: owner.declaration, target, overloads: isMethod ? 0 : null };
               if (known.overloads !== null) known.overloads++;
               others.set(key, known);
             }
@@ -101,7 +103,7 @@ export class HookRegistry {
           declaration,
           state,
           waitsFor: entry.waitsFor,
-          overloads: isPlatform ? overloads : null,
+          overloads: isMethod ? overloads : null,
           events: hooks.reduce((count, hook) => count + (this.eventCounts.get(hook) ?? 0), 0),
           filtered: hooks.reduce((count, hook) => count + filteredCallCount(hook), 0),
           decodeMs: hooks.reduce((ms, hook) => ms + (this.decodeTimes.get(hook) ?? 0), 0),

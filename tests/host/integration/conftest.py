@@ -29,6 +29,12 @@ NEW_SESSION_RETRY_DELAY = 2
 FRIDA_HOST = os.environ.get("FRIDA_HOST", "127.0.0.1:27042")
 # the Android device under test, as adb and frida name it; unset means the only USB device (`-U`)
 ANDROID_SERIAL = os.environ.get("ANDROID_SERIAL")
+# the iOS device under test as Frida names it (its UDID); unset means an app of the iOS Simulator, which runs on the
+# local device of this Mac
+IOS_FRIDA_DEVICE = os.environ.get("IOS_FRIDA_DEVICE")
+# DerivedData of a WebDriverAgent built before the tests, e.g. by .github/scripts/ios/build-webdriveragent.sh, which
+# the iOS sessions start without building; unset means the first session builds it, which can take minutes
+WDA_DERIVED_DATA_PATH = os.environ.get("WDA_DERIVED_DATA_PATH")
 
 # Timeouts in seconds. Each step takes a few seconds on a CI emulator; the timeouts only decide how
 # soon a hanging app or frooky fails the test.
@@ -185,8 +191,8 @@ def _app_bundle_id(target_app):
 
 
 def _frooky_device_args(platform):
-    if platform != "android":
-        return []
+    if platform == "ios":
+        return ["-D", IOS_FRIDA_DEVICE] if IOS_FRIDA_DEVICE else []
     return ["-D", ANDROID_SERIAL] if ANDROID_SERIAL else ["-U"]
 
 
@@ -210,6 +216,11 @@ def _build_options(platform, app_bundle_id):
     else:
         options = XCUITestOptions()
         options.bundle_id = app_bundle_id
+        if WDA_DERIVED_DATA_PATH:
+            options.set_capability("appium:usePrebuiltWDA", True)
+            options.set_capability("appium:derivedDataPath", WDA_DERIVED_DATA_PATH)
+            # in ms; the first start installs the runner in a freshly booted simulator
+            options.set_capability("appium:wdaLaunchTimeout", 120_000)
 
     options.no_reset = True
     # the tests start the app themselves, through Appium (activate_app) or frooky (-f)

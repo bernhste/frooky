@@ -1,5 +1,7 @@
 name: Build Android target app
 
+# Builds the Android target apps and uploads them as the target-apps-android artifact. The APKs are cached: the build
+# only runs when the app sources, this workflow or the upstream base app's commit changed.
 on:
   workflow_call:
     inputs:
@@ -21,13 +23,30 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v7
 
+      # the Makefile builds on the newest commit of the base app, so the key has its commit
+      - name: Compute cache key
+        id: key
+        run: |
+          upstream="$(git ls-remote https://github.com/cpholguera/mas-app-android HEAD | cut -f1)"
+          [ -n "$upstream" ] || { echo "::error::Cannot read the base app's commit"; exit 1; }
+          echo "key=target-apps-android-${{ inputs.target_app || 'all' }}-${upstream}-${{ hashFiles('tests/target-apps/android/**', '.github/workflows/build-target-apps-android.yml') }}" >> "$GITHUB_OUTPUT"
+
+      - name: Restore cached APKs
+        id: cache
+        uses: actions/cache/restore@v6
+        with:
+          path: tests/target-apps/android/dist
+          key: ${{ steps.key.outputs.key }}
+
       - name: Set up Java
+        if: steps.cache.outputs.cache-hit != 'true'
         uses: actions/setup-java@v6
         with:
           java-version: "21"
           distribution: "temurin"
 
       - name: Set up Gradle
+        if: steps.cache.outputs.cache-hit != 'true'
         uses: gradle/actions/setup-gradle@v6
         with:
           gradle-version: wrapper
@@ -35,10 +54,12 @@ jobs:
       # NDK and CMake of .devcontainer/Dockerfile: the defaults of the Android Gradle plugin of the base app, which it
       # would otherwise download itself. Another NDK changes the native code, and with it the examples' offsets.
       - name: Install Android NDK and CMake
+        if: steps.cache.outputs.cache-hit != 'true'
         run: |
           ${ANDROID_SDK_ROOT}/cmdline-tools/latest/bin/sdkmanager "ndk;28.2.13676358" "cmake;3.22.1"
 
       - name: Build Android target apps
+        if: steps.cache.outputs.cache-hit != 'true'
         working-directory: tests/target-apps/android
         run: |
           if [ -n "${{ inputs.target_app }}" ]; then
@@ -48,6 +69,13 @@ jobs:
             echo "Building all target apps"
             make build-all
           fi
+
+      - name: Cache APKs
+        if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: tests/target-apps/android/dist
+          key: ${{ steps.key.outputs.key }}
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v7

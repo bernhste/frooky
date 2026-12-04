@@ -20,24 +20,26 @@ class TestCompileAgent:
     @patch("subprocess.run")
     def test_compile_agent_dev(self, mock_run, _mock_which):
         compile_agent("dev")
-        assert mock_run.call_count == 2
+        assert mock_run.call_count == 3
         mock_run.assert_any_call(["/usr/bin/npm", "ci"], cwd=AGENT_DIR, check=True)
         mock_run.assert_any_call(["/usr/bin/npm", "run", "build:dev:android"], cwd=AGENT_DIR, check=True)
+        mock_run.assert_any_call(["/usr/bin/npm", "run", "build:dev:ios"], cwd=AGENT_DIR, check=True)
 
     @patch("shutil.which", return_value="/usr/bin/npm")
     @patch("subprocess.run")
     def test_compile_agent_prod(self, mock_run, _mock_which):
         compile_agent("prod")
-        assert mock_run.call_count == 2
+        assert mock_run.call_count == 3
         mock_run.assert_any_call(["/usr/bin/npm", "ci"], cwd=AGENT_DIR, check=True)
         mock_run.assert_any_call(["/usr/bin/npm", "run", "build:prod:android"], cwd=AGENT_DIR, check=True)
+        mock_run.assert_any_call(["/usr/bin/npm", "run", "build:prod:ios"], cwd=AGENT_DIR, check=True)
 
     @patch("shutil.which", return_value=r"C:\Program Files\nodejs\npm.CMD")
     @patch("subprocess.run")
     def test_compile_agent_runs_npm_found_in_path(self, mock_run, mock_which):
         compile_agent("dev")
         mock_which.assert_called_once_with("npm")
-        assert [call.args[0][0] for call in mock_run.call_args_list] == [r"C:\Program Files\nodejs\npm.CMD"] * 2
+        assert [call.args[0][0] for call in mock_run.call_args_list] == [r"C:\Program Files\nodejs\npm.CMD"] * 3
 
     @patch("shutil.which", return_value=None)
     def test_compile_agent_missing_npm(self, _mock_which):

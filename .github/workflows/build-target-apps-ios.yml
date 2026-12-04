@@ -1,0 +1,83 @@
+name: Build iOS target app
+
+# Builds the iOS target apps (beta) for the iOS Simulator into the cache under the key in the cache-key output; the test
+# jobs restore tests/target-apps/ios/dist from it. macOS runners are scarce, so a Linux job looks the apps up first and
+# the build only runs when the app sources, this workflow or the upstream base app's commit changed.
+on:
+  workflow_call:
+    inputs:
+      target_app:
+        description: "Optional target app, passed as TARGET_APP to make build"
+        required: false
+        type: string
+    outputs:
+      cache-key:
+        description: "Cache key of tests/target-apps/ios/dist, for actions/cache/restore with enableCrossOsArchive"
+        value: ${{ jobs.look-up-target-apps-ios.outputs.key }}
+
+permissions:
+  contents: read
+
+jobs:
+  look-up-target-apps-ios:
+    name: Look up cached iOS Target App
+    runs-on: ubuntu-24.04
+    outputs:
+      key: ${{ steps.key.outputs.key }}
+      cache-hit: ${{ steps.lookup.outputs.cache-hit }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      # the Makefile builds on the newest commit of the base app, so the key has its commit
+      - name: Compute cache key
+        id: key
+        run: |
+          upstream="$(git ls-remote https://github.com/cpholguera/mas-app-ios HEAD | cut -f1)"
+          [ -n "$upstream" ] || { echo "::error::Cannot read the base app's commit"; exit 1; }
+          echo "key=target-apps-ios-${{ inputs.target_app || 'all' }}-${upstream}-${{ hashFiles('tests/target-apps/ios/**', '.github/workflows/build-target-apps-ios.yml') }}" >> "$GITHUB_OUTPUT"
+
+      # enableCrossOsArchive: the apps are cached on macOS
+      - name: Look up cached apps
+        id: lookup
+        uses: actions/cache/restore@v6
+        with:
+          path: tests/target-apps/ios/dist
+          key: ${{ steps.key.outputs.key }}
+          lookup-only: true
+          enableCrossOsArchive: true
+
+  build-target-apps-ios:
+    name: Build iOS Target App
+    needs: look-up-target-apps-ios
+    if: needs.look-up-target-apps-ios.outputs.cache-hit != 'true'
+    # Apple silicon: the simulator apps are arm64, which the Swift bridge needs; macos-15, as macos-26 runners are
+    # often not available
+    runs-on: macos-15
+    # the Xcode of the build and of the tests, whose simulator runtimes must match; macos-15 defaults to Xcode 16
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Build iOS target apps
+        working-directory: tests/target-apps/ios
+        run: |
+          if [ -n "${{ inputs.target_app }}" ]; then
+            echo "Building the target app: ${{ inputs.target_app }}"
+            make build TARGET_APP=${{ inputs.target_app }}
+          else
+            echo "Building all target apps"
+            make build-all
+          fi
+
+      - name: Cache iOS target apps
+        uses: actions/cache/save@v6
+        with:
+          path: tests/target-apps/ios/dist
+          key: ${{ needs.look-up-target-apps-ios.outputs.key }}
+          enableCrossOsArchive: true

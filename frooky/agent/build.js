@@ -8,7 +8,13 @@ import path, { join } from "path";
 import { fileURLToPath } from "url";
 import { parseArgs } from "util";
 
-const VALID_PLATFORMS = ["android"];
+const VALID_PLATFORMS = ["android", "ios"];
+
+// the bridges each platform's agent bundles, recorded in version.json
+const PLATFORM_BRIDGES = {
+  android: ["frida-java-bridge"],
+  ios: ["frida-objc-bridge", "frida-swift-bridge"],
+};
 const VALID_TARGETS = ["frooky", "frida"];
 
 function parseConfig(argv) {
@@ -63,7 +69,7 @@ function showHelp() {
     Usage: node build.js <platform> [hook-files...] [options]
 
     Arguments:
-    <platform>                Platform to target (android)
+    <platform>                Platform to target (android, ios)
     [hook-files...]           Paths to hook YAML (or JSON) files to process (frida target only)
 
     Options:
@@ -110,15 +116,17 @@ function validateConfig(config) {
 
 function saveCompiledFridaVersion(config) {
   try {
-    const packagePaths = {
-      frida: join(config.rootDir, "node_modules", "frida", "package.json"),
-      "frida-java-bridge": join(config.rootDir, "node_modules", "frida-java-bridge", "package.json"),
-    };
+    const packagePaths = Object.fromEntries(
+      ["frida", ...PLATFORM_BRIDGES[config.platform]].map((name) => [name, join(config.rootDir, "node_modules", name, "package.json")]),
+    );
 
     const versionInfo = Object.fromEntries(
       Object.entries(packagePaths).map(([name, pkgPath]) => [name, JSON.parse(fs.readFileSync(pkgPath, "utf8")).version]),
     );
     versionInfo.buildtime = new Date().toISOString();
+    // shared by the agents of all platforms, so the bridges of the other platform's last build stay listed
+    const previous = fs.existsSync(config.versionPath) ? JSON.parse(fs.readFileSync(config.versionPath, "utf8")) : {};
+    Object.assign(versionInfo, { ...previous, ...versionInfo });
 
     fs.writeFileSync(config.versionPath, JSON.stringify(versionInfo, null, 2));
 

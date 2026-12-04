@@ -16,6 +16,17 @@ class TestDescribeEvent:
     def test_java_method(self):
         assert describe_event({"javaClass": "com.example.Foo", "method": "bar"}) == "com.example.Foo.bar"
 
+    def test_objc_instance_method(self):
+        event = {"objcClass": "NSUserDefaults", "method": "setObject:forKey:", "methodType": "instance"}
+        assert describe_event(event) == "-[NSUserDefaults setObject:forKey:]"
+
+    def test_objc_class_method(self):
+        assert describe_event({"objcClass": "NSURL", "method": "URLWithString:", "methodType": "class"}) == "+[NSURL URLWithString:]"
+
+    def test_swift_method(self):
+        event = {"swiftType": "MyApp.LoginViewModel", "method": "authenticate", "symbol": "MyApp.LoginViewModel.authenticate() -> ()"}
+        assert describe_event(event) == "MyApp.LoginViewModel.authenticate"
+
     def test_neither_returns_none(self):
         assert describe_event({}) is None
 

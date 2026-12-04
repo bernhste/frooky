@@ -1,0 +1,38 @@
+metadata:
+  name: "Settings Precedence (iOS, Swift, beta)"
+  description: |
+    Settings cascade from the defaults over the file, the hook collection and the hook to the parameter
+    or return value; the closer one wins. Swift hooks use the same levels as the other hooks.
+  version: 1
+  author: frooky dev
+  platform: iOS
+
+# Target: tests/target-apps/ios/value-passing (MastgTest.swift), press "Start".
+# Run:    frooky -U -f value_passing.frooky.target.app docs/examples/ios/swift/06_settings_precedence/01_settings_precedence.yaml   (iOS device)
+#         frooky -f value_passing.frooky.target.app docs/examples/ios/swift/06_settings_precedence/01_settings_precedence.yaml      (iOS Simulator on this Mac)
+# See:    docs/additional-features.md#settings-precedence
+
+decoderSettings:
+  maxItems: 10
+
+hookCollections:
+  - swiftStruct: MastgTest
+    decoderSettings:
+      maxItems: 6
+    hooks:
+      # the collection's maxItems: 6
+      - passString
+  - swiftClass: MastgSwiftService
+    hooks:
+      # the file's maxItems: 10 for the arguments, the return value's own 3
+      - method: authenticate(user:password:)
+        returns: { maxItems: 3 }
+      # the parameter's maxItems: 2
+      - method: log(_:)
+        params:
+          - [String, message, { maxItems: 2 }]
+
+# Expected events (iOS beta, not yet fully tested):
+#   passString:   argsIn and returnValue "Test S..."
+#   authenticate: argsIn "admin" and "s3cr3t", returnValue true (maxItems doesn't cut a Bool)
+#   log:          argsIn [{type: String, name: message, value: "lo..."}]

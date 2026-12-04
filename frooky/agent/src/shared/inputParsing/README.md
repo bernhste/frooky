@@ -34,7 +34,7 @@ hookCollections:
 
 These are all valid ways which give the user flexibility. But internally it introduces complexity when working with the different types.
 
-We therefore only use normalized objects internally: `JavaHookDeclaration` and `NativeHookDeclaration` in [`../hook/hookDeclaration.ts`](../hook/hookDeclaration.ts), with `Param` and `RetType` objects and complete settings (e.g. `{ type: "ENGINE *", name: "impl", direction: "in", settings: { maxDepth: 10, maxItems: 100 } }`).
+We therefore only use normalized objects internally: `JavaHookDeclaration`, `ObjcHookDeclaration`, `SwiftHookDeclaration` and `NativeHookDeclaration` in [`../hook/hookDeclaration.ts`](../hook/hookDeclaration.ts), with `Param` and `RetType` objects and complete settings (e.g. `{ type: "ENGINE *", name: "impl", direction: "in", settings: { maxDepth: 10, maxItems: 100 } }`).
 
 The types in this folder describe the YAML only. They don't reuse the normalized types, which require fields that hook files leave out.
 

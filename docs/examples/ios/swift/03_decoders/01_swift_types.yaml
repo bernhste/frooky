@@ -1,0 +1,36 @@
+metadata:
+  name: "Decoders (iOS, Swift, beta): Swift Types"
+  description: |
+    frooky decodes String, the integer and floating point types and Bool of the standard library, and
+    Objective-C classes in Swift (`__C.` types) by their class. 64-bit integers are decimal strings.
+    Any other type is the address of its value.
+  version: 1
+  author: frooky dev
+  platform: iOS
+
+# Target: tests/target-apps/ios/value-passing (MastgTest.swift), press "Start".
+# Run:    frooky -U -f value_passing.frooky.target.app docs/examples/ios/swift/03_decoders/01_swift_types.yaml   (iOS device)
+#         frooky -f value_passing.frooky.target.app docs/examples/ios/swift/03_decoders/01_swift_types.yaml      (iOS Simulator on this Mac)
+# See:    docs/decoders-swift.md
+
+hookCollections:
+  - swiftStruct: MastgTest
+    hooks:
+      - passBool
+      - passInt8
+      - passInt32
+      - passFloat
+      - passDouble
+      - passDecimalNumber
+      - passEnum
+      - passChar
+
+# Expected events (iOS beta, not yet fully tested):
+#   passBool:          true
+#   passInt8:          127
+#   passInt32:         2147483647
+#   passFloat:         3.140000104904175 (the Float 3.14 as a double)
+#   passDouble:        3.141592653589793
+#   passDecimalNumber: type __C.NSDecimalNumber, value {type: ..., value: 3.141592653589793}, decoded by its class
+#   passEnum:          type MASTestApp.MastgTest.Direction, value <address>
+#   passChar:          type Swift.Character, value <address>

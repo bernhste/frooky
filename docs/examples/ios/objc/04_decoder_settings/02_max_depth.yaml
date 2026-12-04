@@ -1,0 +1,23 @@
+metadata:
+  name: "Decoder Settings (iOS, Objective-C, beta): maxDepth"
+  description: |
+    `maxDepth` limits how deep nested collections are decoded. Deeper ones are replaced by a marker.
+  version: 1
+  author: frooky dev
+  platform: iOS
+
+# Target: tests/target-apps/ios/value-passing (MastgTest.swift), press "Start".
+# Run:    frooky -U -f value_passing.frooky.target.app docs/examples/ios/objc/04_decoder_settings/02_max_depth.yaml   (iOS device)
+#         frooky -f value_passing.frooky.target.app docs/examples/ios/objc/04_decoder_settings/02_max_depth.yaml      (iOS Simulator on this Mac)
+# See:    docs/decoders.md#maxitems-and-maxdepth-limit-large-and-nested-values
+
+hookCollections:
+  - objcClass: MastgObjcTest
+    hooks:
+      - method: "-receiveDictionary:"
+        params:
+          - [NSDictionary *, info, { maxDepth: 1 }]
+
+# Expected events (iOS beta, not yet fully tested):
+#   value {user: {type: NSString, value: admin}, roles: {type: NSArray, value: <max depth marker>},
+#          limits: {type: NSDictionary, value: <max depth marker>}}

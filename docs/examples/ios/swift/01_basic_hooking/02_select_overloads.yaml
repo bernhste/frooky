@@ -1,0 +1,23 @@
+metadata:
+  name: "Basic Hooking (iOS, Swift, beta): Select Overloads"
+  description: |
+    A method name with argument labels, as in Swift's documentation, hooks only the overload with these
+    labels. `_` stands for an unlabeled argument, `()` for no arguments.
+  version: 1
+  author: frooky dev
+  platform: iOS
+
+# Target: tests/target-apps/ios/value-passing (MastgTest.swift), press "Start".
+# Run:    frooky -U -f value_passing.frooky.target.app docs/examples/ios/swift/01_basic_hooking/02_select_overloads.yaml   (iOS device)
+#         frooky -f value_passing.frooky.target.app docs/examples/ios/swift/01_basic_hooking/02_select_overloads.yaml      (iOS Simulator on this Mac)
+# See:    docs/swift-hook-declaration.md#methods-and-overloads
+
+hookCollections:
+  - swiftClass: MastgSwiftService
+    hooks:
+      # greet(_ who: String, times: Int), not greet(_ who: String)
+      - greet(_:times:)
+
+# Expected events (iOS beta, not yet fully tested):
+#   greet(_:times:): one event, argsIn [{type: Swift.String, value: "MAS"}, {type: Swift.Int, name: times, value: "2"}],
+#                    returnValue "Hello MAS from frooky Hello MAS from frooky". None for greet(_:).

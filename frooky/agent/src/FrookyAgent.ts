@@ -18,7 +18,7 @@ import { setTimeoutOnJsThread } from "./shared/jsThread";
 import { Platform } from "./shared/frookyMetadata";
 import { FrookySettings } from "./shared/frookySettings";
 import { diffConfig, HookToResolve, LoadedHookEntry } from "./shared/hook/configDiff";
-import { Hook } from "./shared/hook/hook";
+import { collectionHookKind, Hook, HookKind, hooksMethods } from "./shared/hook/hook";
 import {
   describeConfig,
   describeInputHook,
@@ -35,13 +35,26 @@ import { logger, LogLevel, LogTo } from "./shared/logger";
 import { PlatformStackTrace } from "./shared/platformStackTrace";
 import { plural } from "./shared/utils";
 
+// The hooks of one kind that a platform supports besides native hooks, e.g. Java hooks on Android
+export type PlatformHookKind = {
+  kind: Exclude<HookKind, "native">;
+  // e.g. `Java hook`, for log messages
+  label: string;
+  normalizer: HookNormalizer<any, any>;
+  createManager: (frookyAgent: FrookyAgent) => HookManager<any, any, any>;
+};
+
+const KIND_NAMES: Record<HookKind, string> = { java: "Java", objc: "Objective-C", swift: "Swift", native: "native" };
+
+// A hook kind with its manager, see FrookyAgent.hookKinds
+type LoadedHookKind = { kind: HookKind; label: string; normalizer: HookNormalizer<any, any>; manager: HookManager<any, any, any> };
+
 // Loads hook configs, installs their hooks and collects the events.
 export class FrookyAgent {
   private readonly eventSender: EventSender;
   private platform: Platform;
-  private platformHookNormalizer: HookNormalizer<any, any>;
-  private platformHookManger: HookManager<any, any, any>;
-  private nativeHookNormalizer = new NativeHookNormalizer();
+  // the platform's hook kinds, then native hooks
+  private readonly hookKinds: LoadedHookKind[];
   private nativeHookManager: NativeHookManager;
   private readonly registry = new HookRegistry();
   private reportProgress?: (progress: HookProgress) => void;
@@ -61,8 +74,7 @@ export class FrookyAgent {
 
   constructor(
     platform: Platform,
-    platformHookNormalizer: HookNormalizer<any, any>,
-    createPlatformHookManager: (frookyAgent: FrookyAgent) => HookManager<any, any, any>,
+    platformHookKinds: PlatformHookKind[],
     platformStackTrace: PlatformStackTrace,
     logLevel: LogLevel = DEFAULT_SETTING_LOG_LEVEL,
     logTo: LogTo = DEFAULT_SETTING_LOG_TO,
@@ -85,7 +97,6 @@ export class FrookyAgent {
     this.eventSender.start();
 
     this.platform = platform;
-    this.platformHookNormalizer = platformHookNormalizer;
     this.reportProgress = reportProgress;
     this.targetReady = targetReady;
     this.targetReadyMarked = targetReady.then(() => {
@@ -100,7 +111,16 @@ export class FrookyAgent {
     });
     watchLinker();
     this.nativeHookManager = new NativeHookManager(platformStackTrace, this);
-    this.platformHookManger = createPlatformHookManager(this);
+    this.hookKinds = [
+      ...platformHookKinds.map(({ kind, label, normalizer, createManager }) => ({ kind, label, normalizer, manager: createManager(this) })),
+      { kind: "native", label: "native hook", normalizer: new NativeHookNormalizer(), manager: this.nativeHookManager },
+    ];
+  }
+
+  // The hook manager of a declaration, by its fingerprint, e.g. `objc:{...}`
+  private managerOf(fingerprint: string): HookManager<any, any, any> {
+    const kind = fingerprint.slice(0, fingerprint.indexOf(":"));
+    return (this.hookKinds.find((hookKind) => hookKind.kind === kind) ?? this.hookKinds[this.hookKinds.length - 1]).manager;
   }
 
   // Resolves once targetReady has resolved and every hook of the configs loaded before it that waited for it is
@@ -172,53 +192,56 @@ export class FrookyAgent {
       decoderSettings: { ...DEFAULT_BASE_DECODER_SETTINGS, ...inputFrookyConfig.decoderSettings },
     };
 
-    logger.debug(`Normalizing '${this.platform}' hooks`);
-    const platformHooks = this.platformHookNormalizer.normalizeHooks(inputFrookyConfig, frookySettings);
+    // e.g. an `objcClass` collection on Android, which no normalizer of this platform picks up
+    const unsupportedKinds = new Set(
+      inputFrookyConfig.hookCollections.map(collectionHookKind).filter((kind) => !this.hookKinds.some((hookKind) => hookKind.kind === kind)),
+    );
+    for (const kind of unsupportedKinds) {
+      logger.warn(`Skipping the ${KIND_NAMES[kind]} hook collections of ${label}: ${this.platform} has no ${KIND_NAMES[kind]} hooks`);
+    }
 
-    logger.debug(`Normalizing 'native' hooks`);
-    const nativeHooks = this.nativeHookNormalizer.normalizeHooks(inputFrookyConfig, frookySettings);
+    const hooksByKind = new Map<HookKind, unknown[]>();
+    for (const { kind, normalizer } of this.hookKinds) {
+      logger.debug(`Normalizing '${kind}' hooks`);
+      hooksByKind.set(kind, normalizer.normalizeHooks(inputFrookyConfig, frookySettings));
+    }
 
     const id = this.registry.idOf(configId);
-    const { entries, platformToResolve, nativeToResolve, removedEntries, ...counts } = diffConfig(
-      this.registry.get(id),
-      platformHooks,
-      nativeHooks,
-      retryNotFound,
-    );
-    for (const { entry } of [...platformToResolve, ...nativeToResolve]) {
+    const { entries, toResolve, removedEntries, ...counts } = diffConfig(this.registry.get(id), hooksByKind, retryNotFound);
+    const allToResolve = [...toResolve.values()].flat();
+    for (const { entry } of allToResolve) {
       // e.g. the lookup of a retried wildcard declaration, which keeps looking for more classes
       this.cancelLookups(entry);
       entry.state = "resolving";
     }
     // the lookups of removed declarations stop; hooks they install meanwhile are dropped once they resolve
     for (const { fingerprint, entry } of removedEntries) {
-      if (entry.state === "installed" && entry.hooks) {
-        const manager = fingerprint.startsWith("native:") ? this.nativeHookManager : this.platformHookManger;
-        manager.unregisterHooks(entry.hooks);
-      }
+      if (entry.state === "installed" && entry.hooks) this.managerOf(fingerprint).unregisterHooks(entry.hooks);
       entry.state = "removed";
       this.cancelLookups(entry);
     }
     this.registry.set(id, entries);
 
-    logger.info(
-      `Parsed ${label}: ${plural(platformHooks.length, `${this.platform} hook`)} and ${plural(nativeHooks.length, "native hook")}, ${platformToResolve.length + nativeToResolve.length} to resolve`,
-    );
+    // e.g. `2 Java hooks and 1 native hook`; a platform kind without hooks in the config is left out
+    const parsed = this.hookKinds
+      .filter(({ kind }) => kind === "native" || (hooksByKind.get(kind)?.length ?? 0) > 0)
+      .map(({ kind, label }) => plural(hooksByKind.get(kind)?.length ?? 0, label));
+    logger.info(`Parsed ${label}: ${parsed.join(" and ")}, ${allToResolve.length} to resolve`);
     this.scheduleProgressReport();
 
     // resolve and install the new, changed and retried hooks
-    const [countSuccessfulPlatformHooks, countSuccessfulNativeHooks] = await Promise.all([
-      this.resolveAndRegisterHooks(this.platformHookManger, platformToResolve, "platform", label, initializing),
-      this.resolveAndRegisterHooks(this.nativeHookManager, nativeToResolve, "native", label, initializing),
-    ]);
+    const hookedCounts = await Promise.all(
+      this.hookKinds.map(({ kind, manager }) => this.resolveAndRegisterHooks(manager, toResolve.get(kind) ?? [], kind, label, initializing)),
+    );
+    const hookedOf = (methods: boolean) =>
+      this.hookKinds.reduce((count, { kind }, i) => (hooksMethods(kind) === methods ? count + hookedCounts[i] : count), 0);
 
-    const toResolve = [...platformToResolve, ...nativeToResolve];
     return {
       ...counts,
-      hookedMethods: countSuccessfulPlatformHooks,
-      hookedFunctions: countSuccessfulNativeHooks,
-      waiting: toResolve.filter(({ entry }) => entry.state === "waiting").length,
-      notFound: toResolve.filter(({ entry }) => entry.state === "notFound").length,
+      hookedMethods: hookedOf(true),
+      hookedFunctions: hookedOf(false),
+      waiting: allToResolve.filter(({ entry }) => entry.state === "waiting").length,
+      notFound: allToResolve.filter(({ entry }) => entry.state === "notFound").length,
     };
   }
 
@@ -383,7 +406,7 @@ export class FrookyAgent {
   // For the host before it unloads the agent: removes the hooks whose removal at unload can crash the app
   // (see AndroidHookManager.prepareDetach()), flushes pending logs and queued events, and stops the event sender.
   public async prepareDetach(): Promise<void> {
-    await Promise.all([this.platformHookManger.prepareDetach(), this.nativeHookManager.prepareDetach()]);
+    await Promise.all(this.hookKinds.map(({ manager }) => manager.prepareDetach()));
     logger.flush();
     this.eventSender.stop();
     this.eventSender.flushNow();
@@ -391,6 +414,6 @@ export class FrookyAgent {
 
   // Every hook declaration of the loaded configs, see HookStatistic
   public hookStatistics(): HookStatistic[] {
-    return this.registry.statistics((fingerprint) => (fingerprint.startsWith("native:") ? this.nativeHookManager : this.platformHookManger));
+    return this.registry.statistics((fingerprint) => this.managerOf(fingerprint));
   }
 }

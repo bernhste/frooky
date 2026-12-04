@@ -1,0 +1,31 @@
+metadata:
+  name: "Parameters (iOS, Swift, beta): Named Parameters"
+  description: |
+    Without `params`, the arguments are named by their argument labels. `params` names them and sets
+    their decoders; there must be one per argument, without self. The declared type is the one the
+    value is decoded as; standard library types can be written without `Swift.`.
+  version: 1
+  author: frooky dev
+  platform: iOS
+
+# Target: tests/target-apps/ios/value-passing (MastgTest.swift), press "Start".
+# Run:    frooky -U -f value_passing.frooky.target.app docs/examples/ios/swift/02_parameters_and_return_values/01_named_parameters.yaml   (iOS device)
+#         frooky -f value_passing.frooky.target.app docs/examples/ios/swift/02_parameters_and_return_values/01_named_parameters.yaml      (iOS Simulator on this Mac)
+# See:    docs/swift-hook-declaration.md#parameters-and-return-values
+
+hookCollections:
+  - swiftStruct: MastgTest
+    hooks:
+      - method: passString(_:)
+        params:
+          - [String, text]
+      # skipped with a warning: passBool takes one argument, not two
+      - method: passBool
+        params:
+          - [Bool, flag]
+          - [Bool, other]
+
+# Expected events (iOS beta, not yet fully tested):
+#   passString: argsIn [{type: String, name: text, value: "Test String"}]
+#   passBool:   none; frooky warns "Skipping '...passBool(Swift.Bool) -> Swift.Bool': 2 params declared, but the method
+#               takes 1 (without self)"

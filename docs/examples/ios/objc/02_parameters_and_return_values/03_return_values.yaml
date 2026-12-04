@@ -1,0 +1,29 @@
+metadata:
+  name: "Parameters (iOS, Objective-C, beta): Return Values"
+  description: |
+    The return type comes from the type encoding, so `returns` only takes decoder settings. A float or
+    double return value is read from the floating point register. A method returning void has no
+    returnValue.
+  version: 1
+  author: frooky dev
+  platform: iOS
+
+# Target: tests/target-apps/ios/value-passing (MastgTest.swift), press "Start".
+# Run:    frooky -U -f value_passing.frooky.target.app docs/examples/ios/objc/02_parameters_and_return_values/03_return_values.yaml   (iOS device)
+#         frooky -f value_passing.frooky.target.app docs/examples/ios/objc/02_parameters_and_return_values/03_return_values.yaml      (iOS Simulator on this Mac)
+# See:    docs/return-type-declaration.md
+
+hookCollections:
+  - objcClass: MastgObjcTest
+    hooks:
+      - "-receiveDouble:"
+      # the returned NSString cut after 4 characters
+      - method: "+makeToken:"
+        returns: { maxItems: 4 }
+      # void
+      - "-trackEvent:"
+
+# Expected events (iOS beta, not yet fully tested):
+#   -receiveDouble: returnValue {type: double, value: 3.141592653589793}
+#   +makeToken:     returnValue {type: id, value: {type: NSString, value: "tttt..."}}
+#   -trackEvent:    2 events, argsIn "button_click" and "sdk_flush", no returnValue

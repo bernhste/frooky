@@ -1,5 +1,131 @@
 import SwiftUI
 import Foundation
+import CommonCrypto
+import LocalAuthentication
+
+// Objective-C methods for frooky's objcClass hooks. `@objc dynamic` makes Swift call them through objc_msgSend, so
+// each call runs the method's Objective-C implementation (IMP) like a call from Objective-C code. The selectors are
+// in the comments.
+@objc(MastgObjcTest) class MastgObjcTest: NSObject {
+    // -receiveString:
+    @objc dynamic func receiveString(_ value: String) -> String { value }
+    // -receiveInt: (NSInteger)
+    @objc dynamic func receiveInt(_ value: Int) -> Int { value }
+    // -receiveBool: (BOOL)
+    @objc dynamic func receiveBool(_ value: Bool) -> Bool { value }
+    // -receiveDouble: (double, in a floating point register)
+    @objc dynamic func receiveDouble(_ value: Double) -> Double { value }
+    // -receiveData: (NSData)
+    @objc dynamic func receiveData(_ value: Data) -> Data { value }
+    // -receiveNumber: (NSNumber)
+    @objc dynamic func receiveNumber(_ value: NSNumber) -> NSNumber { value }
+    // -receiveArray: (NSArray)
+    @objc dynamic func receiveArray(_ value: [String]) -> [String] { value }
+    // -receiveDictionary: (NSDictionary with a nested NSArray and NSDictionary)
+    @objc dynamic func receiveDictionary(_ value: [String: Any]) -> [String: Any] { value }
+    // -receiveURL: (NSURL)
+    @objc dynamic func receiveURL(_ value: URL) -> URL { value }
+    // -receiveRect:label: a struct passed by value (CGRect), then an object
+    @objc dynamic func receiveRect(_ rect: CGRect, label: String) -> String { "\(label): \(rect.width)x\(rect.height)" }
+    // -receiveFlags: (NSInteger) bit flags, e.g. for `decoder: bitmask`
+    @objc dynamic func receiveFlags(_ flags: Int) -> Int { flags }
+    // -receiveBase64: base64 text, e.g. for `decoder: base64`
+    @objc dynamic func receiveBase64(_ text: String) -> String { text }
+    // -trackEvent: called with "button_click" and "sdk_flush", e.g. for argFilter
+    @objc dynamic func trackEvent(_ name: String) {}
+    // -fillSecret: writes an NSError into its NSError ** out parameter and returns NO
+    @objc dynamic func fillSecret(_ error: NSErrorPointer) -> Bool {
+        error?.pointee = NSError(domain: "org.owasp.mastestapp", code: 42, userInfo: [NSLocalizedDescriptionKey: "no secret"])
+        return false
+    }
+    // +makeToken: a class method
+    @objc dynamic class func makeToken(_ length: Int) -> String { String(repeating: "t", count: length) }
+}
+
+// A subclass that overrides one method and inherits the others, e.g. for class name wildcards (`MastgObjc*`)
+@objc(MastgObjcChild) class MastgObjcChild: MastgObjcTest {
+    // -receiveString: of the subclass
+    @objc dynamic override func receiveString(_ value: String) -> String { value.uppercased() }
+}
+
+// A Swift class for frooky's swiftClass hooks. Its methods are in its vtable, as it isn't `final`.
+class MastgSwiftService {
+    let name: String
+
+    init(name: String) { self.name = name }
+
+    // two overloads of greet, told apart by their argument labels: greet(_:) and greet(_:times:)
+    func greet(_ who: String) -> String { "Hello \(who) from \(name)" }
+    func greet(_ who: String, times: Int) -> String { Array(repeating: greet(who), count: times).joined(separator: " ") }
+    // authenticate(user:password:) with labeled arguments
+    func authenticate(user: String, password: String) -> Bool { user == "admin" && password == "s3cr3t" }
+    // returns nothing: frooky records the call when the method is entered
+    func log(_ message: String) {}
+    // `final`: not in the vtable, so only found by its mangled symbol
+    final func token() -> String { "tkn-42" }
+    // a class method, in the vtable
+    class func version() -> Int { 2 }
+}
+
+// A top-level Swift enum with methods for frooky's swiftEnum hooks
+enum MastgDirection: String {
+    case north = "NORTH"
+    case east = "EAST"
+    case south = "SOUTH"
+    case west = "WEST"
+
+    // an instance method
+    func turnedRight() -> MastgDirection {
+        switch self {
+        case .north: return .east
+        case .east: return .south
+        case .south: return .west
+        case .west: return .north
+        }
+    }
+
+    // a static method
+    static func named(_ name: String) -> MastgDirection { MastgDirection(rawValue: name) ?? .north }
+}
+
+// Calls of Foundation, LocalAuthentication and CommonCrypto APIs, for the API examples in docs/examples/ios
+enum MastgSystemApis {
+    static func run() -> [String] {
+        var results: [String] = []
+
+        // -[NSUserDefaults setObject:forKey:] and -[NSUserDefaults stringForKey:]
+        UserDefaults.standard.set("secret-token", forKey: "authToken")
+        results.append(UserDefaults.standard.string(forKey: "authToken") ?? "nil")
+
+        // -[NSData writeToFile:atomically:]
+        let path = NSTemporaryDirectory() + "frooky.txt"
+        let data = "frooky data".data(using: .utf8)! as NSData
+        results.append(String(data.write(toFile: path, atomically: true)))
+
+        // -[NSString writeToFile:atomically:encoding:error:]
+        do {
+            try ("frooky text" as NSString).write(toFile: path, atomically: false, encoding: String.Encoding.utf8.rawValue)
+            results.append("written")
+        } catch {
+            results.append(error.localizedDescription)
+        }
+
+        // -[NSURL initWithString:]
+        results.append(NSURL(string: "https://mas.owasp.org/?token=abc")?.host ?? "nil")
+
+        // -[LAContext canEvaluatePolicy:error:], NO in the simulator without enrolled biometrics
+        var error: NSError?
+        results.append(String(LAContext().canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: &error)))
+
+        // CC_SHA256 of libcommonCrypto.dylib, a native function
+        let input = Array("frooky".utf8)
+        var digest = [UInt8](repeating: 0, count: Int(CC_SHA256_DIGEST_LENGTH))
+        CC_SHA256(input, CC_LONG(input.count), &digest)
+        results.append(digest.prefix(4).map { String(format: "%02x", $0) }.joined())
+
+        return results
+    }
+}
 
 struct MastgTest {
 
@@ -69,6 +195,40 @@ struct MastgTest {
         r.add(status: .pass, message: passMap(["key": "value"]).description)
         r.add(status: .pass, message: passSet(["a", "b", "c"]).sorted().description)
         r.add(status: .pass, message: passEnum(.north).rawValue)
+
+        // Objective-C methods, called through objc_msgSend
+        let objc = MastgObjcTest()
+        r.add(status: .pass, message: objc.receiveString("Welcome OWASP MASCon"))
+        r.add(status: .pass, message: String(objc.receiveInt(2_147_483_647)))
+        r.add(status: .pass, message: String(objc.receiveBool(true)))
+        r.add(status: .pass, message: String(objc.receiveDouble(3.141592653589793)))
+        r.add(status: .pass, message: objc.receiveData(Data("frooky".utf8)).base64EncodedString())
+        r.add(status: .pass, message: objc.receiveNumber(NSNumber(value: 9_007_199_254_740_993 as Int64)).stringValue)
+        r.add(status: .pass, message: objc.receiveArray(["alpha", "beta", "gamma"]).joined(separator: ", "))
+        r.add(status: .pass, message: objc.receiveDictionary(["user": "admin", "roles": ["read", "write"], "limits": ["max": 3]]).description)
+        r.add(status: .pass, message: objc.receiveURL(URL(string: "https://mas.owasp.org/MASTG/")!).absoluteString)
+        r.add(status: .pass, message: objc.receiveRect(CGRect(x: 1, y: 2, width: 3, height: 4), label: "rect"))
+        r.add(status: .pass, message: String(objc.receiveFlags(0b101)))
+        r.add(status: .pass, message: objc.receiveBase64("ZnJvb2t5"))
+        objc.trackEvent("button_click")
+        objc.trackEvent("sdk_flush")
+        var secretError: NSError?
+        r.add(status: .pass, message: String(objc.fillSecret(&secretError)) + " " + (secretError?.localizedDescription ?? "nil"))
+        r.add(status: .pass, message: MastgObjcTest.makeToken(8))
+        r.add(status: .pass, message: MastgObjcChild().receiveString("child"))
+
+        // Swift class and enum methods
+        let service = MastgSwiftService(name: "frooky")
+        r.add(status: .pass, message: service.greet("MAS"))
+        r.add(status: .pass, message: service.greet("MAS", times: 2))
+        r.add(status: .pass, message: String(service.authenticate(user: "admin", password: "s3cr3t")))
+        service.log("logged in")
+        r.add(status: .pass, message: service.token())
+        r.add(status: .pass, message: String(MastgSwiftService.version()))
+        r.add(status: .pass, message: MastgDirection.named("SOUTH").turnedRight().rawValue)
+
+        // system APIs
+        r.add(status: .pass, message: MastgSystemApis.run().joined(separator: ", "))
 
         completion(r.toJson())
     }

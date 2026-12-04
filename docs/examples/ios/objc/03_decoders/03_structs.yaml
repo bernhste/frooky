@@ -1,0 +1,22 @@
+metadata:
+  name: "Decoders (iOS, Objective-C, beta): Structs Passed by Value"
+  description: |
+    A struct passed by value, e.g. CGRect, is not decoded. frooky can't tell from the type encoding
+    which registers it took, so the arguments after it are not decoded either.
+  version: 1
+  author: frooky dev
+  platform: iOS
+
+# Target: tests/target-apps/ios/value-passing (MastgTest.swift), press "Start".
+# Run:    frooky -U -f value_passing.frooky.target.app docs/examples/ios/objc/03_decoders/03_structs.yaml   (iOS device)
+#         frooky -f value_passing.frooky.target.app docs/examples/ios/objc/03_decoders/03_structs.yaml      (iOS Simulator on this Mac)
+# See:    docs/objc-hook-declaration.md#limitations
+
+hookCollections:
+  - objcClass: MastgObjcTest
+    hooks:
+      - "-receiveRect:label:"
+
+# Expected events (iOS beta, not yet fully tested):
+#   argsIn [{type: struct CGRect, value: "[struct CGRect not decoded]"}, {type: id, value: null}],
+#   returnValue {type: id, value: {type: NSString, value: "rect: 3.0x4.0"}}

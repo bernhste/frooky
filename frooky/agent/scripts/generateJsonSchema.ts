@@ -35,9 +35,10 @@ const jsonSchema = generator.createSchema("InputFrookyConfig") as unknown as Jso
 };
 delete jsonSchema.definitions;
 
-// `decoder` is a DecoderName, the union of the Java and native decoder names. Each hook collection only accepts the
-// decoders of its platform, so the schema offers the Java names below `javaClass` and the native names below `module`,
-// and both in the top-level settings.
+// `decoder` is a DecoderName, the union of the decoder names of every hook kind. Each hook collection only accepts the
+// decoders of its kind, so the schema offers the Java names below `javaClass`, the Objective-C names below `objcClass`,
+// the Swift names below `swiftClass`, `swiftStruct` and `swiftEnum` and the native names below `module`, and all of
+// them in the top-level settings.
 function decoderNames(typeName: string): string[] {
   const names = new Set<string>();
   const collect = (node: JsonSchemaNode) => {
@@ -89,12 +90,29 @@ function removeErrnoFromParams(node: JsonSchemaNode | undefined, inParams = fals
 
 const javaDecoderNames = decoderNames("JavaDecoderName");
 const nativeDecoderNames = decoderNames("NativeDecoderName");
-setDecoderNames(jsonSchema, [...new Set([...javaDecoderNames, ...nativeDecoderNames])]);
-const hookCollectionVariants = jsonSchema.properties.hookCollections.items.anyOf;
+const objcDecoderNames = decoderNames("ObjcDecoderName");
+const swiftDecoderNames = decoderNames("SwiftDecoderName");
+setDecoderNames(jsonSchema, [...new Set([...javaDecoderNames, ...nativeDecoderNames, ...objcDecoderNames, ...swiftDecoderNames])]);
+
+// The decoder names of a hook collection, by the field that names what it hooks. Values of C types in Objective-C
+// hooks take the native decoders too.
+function collectionDecoderNames(variant: JsonSchemaNode): string[] {
+  const properties = variant.properties ?? {};
+  if (properties.javaClass) return javaDecoderNames;
+  if (properties.objcClass) return [...new Set([...objcDecoderNames, ...nativeDecoderNames])];
+  if (properties.swiftClass || properties.swiftStruct || properties.swiftEnum) return swiftDecoderNames;
+  return nativeDecoderNames;
+}
+
+// a union of collections, e.g. InputSwiftHookCollection, is one variant of its own: its members become variants
+const hookCollectionVariants = jsonSchema.properties.hookCollections.items.anyOf.flatMap((variant) =>
+  variant.anyOf && !variant.properties ? variant.anyOf : [variant],
+);
+jsonSchema.properties.hookCollections.items.anyOf = hookCollectionVariants;
 hookCollectionVariants.forEach((variant, i) => {
   // a copy, as the variants may share nodes with the top-level settings
   const copy = structuredClone(variant);
-  setDecoderNames(copy, copy.properties?.javaClass ? javaDecoderNames : nativeDecoderNames);
+  setDecoderNames(copy, collectionDecoderNames(copy));
   if (!copy.properties?.javaClass) {
     removeJavaConfigOptions(copy);
     removeErrnoFromParams(copy);

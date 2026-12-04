@@ -87,7 +87,7 @@ def build_parser() -> argparse.ArgumentParser:
 def _validate_agent_dist() -> None:
     """Make sure the compiled Frida agent is present before we try to inject it."""
     agent_dist_path = files("frooky") / "agent" / "dist"
-    required_files = [agent_dist_path / "version.json", agent_dist_path / "agent-android.js"]
+    required_files = [agent_dist_path / "version.json", agent_dist_path / "agent-android.js", agent_dist_path / "agent-ios.js"]
 
     if not all(file.exists() for file in required_files):
         print(

@@ -6,10 +6,13 @@ from typing import Callable, Optional
 
 import frida
 
+from . import simulator
 from .options import RunnerOptions
 
 # the platforms with an agent, `agent-<platform>.js` in frooky/agent/dist
-SUPPORTED_PLATFORMS = ("android",)
+SUPPORTED_PLATFORMS = ("android", "ios")
+# platforms whose support is in beta, not yet fully tested
+BETA_PLATFORMS = ("ios",)
 
 
 def get_device(options: RunnerOptions, choose: Callable[[list[frida.Device]], frida.Device] | None = None) -> frida.Device:
@@ -69,10 +72,13 @@ def choose_device(devices: list[frida.Device], prompt: Callable[[str], str] = in
                 return device
 
 
-def detect_platform(device: frida.Device) -> str:
-    """Detect the target platform from the connected device, e.g. `android`."""
+def detect_platform(device: frida.Device, pid: Optional[int] = None) -> str:
+    """Detect the target platform from the connected device, e.g. `android` or `ios`. An app of the iOS Simulator runs
+    on the local device of a Mac, so its process `pid` tells it apart from a Mac app."""
     params = device.query_system_parameters()
     os_id = params.get("os", {}).get("id")
+    if os_id == "macos" and pid is not None and simulator.is_simulator_process(device, pid):
+        return "ios"
 
     if os_id not in SUPPORTED_PLATFORMS:
         raise RuntimeError(f"Platform '{os_id}' is not supported yet. Frooky supports: {', '.join(SUPPORTED_PLATFORMS)}.")
@@ -98,12 +104,21 @@ def attach_or_spawn(device: frida.Device, options: RunnerOptions) -> tuple[frida
                     return device.attach(app.pid), None
         except Exception:
             pass
+        # the local device of a Mac doesn't list the apps of the iOS Simulator
+        if simulator.is_mac(device):
+            pid = simulator.find_running_app(options.attach_identifier)
+            if pid is not None:
+                return device.attach(pid), None
         return device.attach(options.attach_identifier), None
 
     elif options.attach_pid:
         return device.attach(options.attach_pid), None
 
     elif options.spawn:
+        # Frida can't spawn an app of the iOS Simulator: it is launched and attached to right away, so it isn't
+        # suspended until the agent is loaded
+        if simulator.is_mac(device) and simulator.is_installed(options.spawn):
+            return device.attach(simulator.launch(options.spawn)), None
         pid = device.spawn(options.spawn)
         try:
             session = device.attach(pid)
@@ -118,6 +133,12 @@ def attach_or_spawn(device: frida.Device, options: RunnerOptions) -> tuple[frida
 
     else:
         raise RuntimeError("No target specified")
+
+
+def session_pid(session: frida.Session) -> Optional[int]:
+    """The PID of the process `session` is attached to, if Frida tells it."""
+    pid = getattr(getattr(session, "_impl", None), "pid", None)
+    return pid if isinstance(pid, int) else None
 
 
 def get_device_frida_version(session: frida.Session, timeout: float = 5.0) -> str:

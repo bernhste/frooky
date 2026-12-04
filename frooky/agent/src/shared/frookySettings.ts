@@ -18,14 +18,15 @@ export interface HookSettings {
   nativeStackTrace: boolean;
 
   /**
-   * Whether to capture the Java stack frames that led to the call. Default: `false`.
+   * Whether to capture the Java stack frames that led to the call. Android only. Default: `false`.
    */
   javaStackTrace: boolean;
 
   /**
    * Regular expressions; the call is only captured if its caller matches one of them. Java hooks match the methods
-   * on the Java stack as `<class>.<method>`, e.g. `'^com\.myapp\.'`. Native hooks match the name of the module
-   * that called the function directly, e.g. `'^libapp\.so$'`. Default: `[]`.
+   * on the Java stack as `<class>.<method>`, e.g. `'^com\.myapp\.'`. Native, Objective-C and Swift hooks match the
+   * name of the module that called the function or method directly, e.g. `'^libapp\.so$'` or `'^MyApp$'`. Default:
+   * `[]`.
    */
   callerFilter: FilterPattern[];
 
@@ -34,7 +35,7 @@ export interface HookSettings {
    * own code is loaded and about to run. By default they wait for it, as hooks can deadlock the runtime while it
    * starts. When `true`, they are installed at spawn, or while the linker loads their module, before its constructors
    * and `JNI_OnLoad` run, e.g. to observe anti-tampering checks. Give high-frequency libc functions a `callerFilter`.
-   * Only matters when spawning (`-f`). Default: `false`.
+   * Only matters when spawning (`-f`) an Android app; on iOS, every hook is installed right away. Default: `false`.
    */
   early: boolean;
 }
@@ -64,8 +65,9 @@ export interface BaseDecoderSettings {
   maxItems: number;
 
   /**
-   * Name of the decoder to use instead of the one chosen from the declared type. Java and native hooks each have their
-   * own decoders, see {@link JavaDecoderName} and {@link NativeDecoderName}.
+   * Name of the decoder to use instead of the one chosen from the declared type. Java, native, Objective-C and Swift
+   * hooks each have their own decoders, see {@link JavaDecoderName}, {@link NativeDecoderName},
+   * {@link ObjcDecoderName} and {@link SwiftDecoderName}.
    */
   decoder?: DecoderName;
 }
@@ -176,12 +178,29 @@ export type NativeDecoderName =
   | NativeConstantsPresetName;
 
 /**
- * Name of a decoder of any platform. Settings outside a hook collection, e.g. the top-level `decoderSettings`, accept
- * both; a hook only the decoders of its platform.
+ * Decoders of Objective-C hooks, selected with `decoder:`: `string` decodes an object as its `-description`, `hex` and
+ * `base64` the bytes of an `NSData`, and `constants` and `bitmask` an integer. Values of C types (e.g. `int`,
+ * `char *`) also take the decoders of native hooks. See docs/decoders-objc.md.
  *
  * @public
  */
-export type DecoderName = JavaDecoderName | NativeDecoderName;
+export type ObjcDecoderName = "string" | "base64" | "hex" | "constants" | "bitmask";
+
+/**
+ * Decoders of Swift hooks, selected with `decoder:`: `string` decodes a value as a `Swift.String`, e.g. one declared
+ * with a type alias. See docs/decoders-swift.md.
+ *
+ * @public
+ */
+export type SwiftDecoderName = "string";
+
+/**
+ * Name of a decoder of any platform. Settings outside a hook collection, e.g. the top-level `decoderSettings`, accept
+ * all of them; a hook only the decoders of its kind.
+ *
+ * @public
+ */
+export type DecoderName = JavaDecoderName | NativeDecoderName | ObjcDecoderName | SwiftDecoderName;
 
 /**
  * A `callerFilter` or `argFilter` pattern: a regular expression, or for `argFilter` also a numeric comparison such as

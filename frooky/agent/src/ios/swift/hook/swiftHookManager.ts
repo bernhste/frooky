@@ -1,0 +1,365 @@
+import Swift from "frida-swift-bridge";
+import { tryParseSwiftMethodSignature } from "frida-swift-bridge/dist/lib/symbols.js";
+import type { Class, Enum, RuntimeInstance, Struct } from "frida-swift-bridge/dist/lib/types.js";
+import { FrookyAgent } from "../../../FrookyAgent";
+import { addressHashCode } from "../../../native/hook/nativeHookEvent";
+import { NativeCallerFilter } from "../../../native/nativeCallerFilter";
+import { detectUnsafeContext } from "../../../native/unsafeContext";
+import { Decoder } from "../../../shared/decoders/baseDecoder";
+import { Param } from "../../../shared/decoders/decodable";
+import { DecodedValue } from "../../../shared/decoders/decodedValue";
+import { countFilteredCall } from "../../../shared/hook/hook";
+import { enterHookCode, leaveHookCode } from "../../../shared/hook/hookCodeGuard";
+import { SwiftHookDeclaration, SwiftTypeKind } from "../../../shared/hook/hookDeclaration";
+import { DecodedArgs, HookManager, LaterHooks, ParamDecoder, Resolution } from "../../../shared/hook/hookManager";
+import { logger } from "../../../shared/logger";
+import { EMPTY_STACK_TRACE, HookStackTrace, needsStackTrace, PlatformStackTrace } from "../../../shared/platformStackTrace";
+import { fromSource, namePatternToRegExp, plural } from "../../../shared/utils";
+import { lookUpTypes } from "../../typeLookup";
+import { SwiftDecoderResolver } from "../decoders/swiftDecoderResolver";
+import {
+  countSwiftArguments,
+  isMangledSwiftSymbol,
+  matchesSwiftMethodDeclaration,
+  returnsVoid,
+  SwiftMethodSignature,
+  withoutStatic,
+} from "../swiftMethodDeclaration";
+import { findMethodBySymbol, findValueTypeMethods, mangledNameAt, SwiftMethodDetails } from "../swiftMethodSymbols";
+import { describeSwiftHook, SwiftHook } from "./swiftHook";
+import { SwiftHookEvent } from "./swiftHookEvent";
+
+type SwiftType = Class | Struct | Enum;
+
+// the Swift calling convention passes `self` in this register on arm64
+const SWIFT_SELF_REGISTER = "x20";
+
+// e.g. `MyApp.LoginViewModel`
+function qualifiedName(swiftType: SwiftType): string {
+  return `${swiftType.$moduleName}.${swiftType.$name}`;
+}
+
+// The types of one kind the bridge found, by their module-qualified name. The bridge's global registries are keyed by
+// the unqualified name, where types of different modules hide each other, so the modules' registries are searched.
+function loadedTypes(kind: SwiftTypeKind): Map<string, SwiftType> {
+  const types = new Map<string, SwiftType>();
+  for (const module of Object.values(Swift.modules)) {
+    const registry: Record<string, SwiftType> = kind === "class" ? module.classes : kind === "struct" ? module.structs : module.enums;
+    for (const swiftType of Object.values(registry)) types.set(qualifiedName(swiftType), swiftType);
+  }
+  return types;
+}
+
+// The loaded types a declared name matches: `MyApp.LoginViewModel` its module-qualified name, `LoginViewModel` the type
+// of that name in any module, and a `*` pattern either
+function findTypes(kind: SwiftTypeKind, declaredName: string): Map<string, SwiftType> {
+  const qualified = declaredName.includes(".");
+  const pattern = declaredName.includes("*") ? namePatternToRegExp(declaredName) : undefined;
+  const found = new Map<string, SwiftType>();
+  for (const [name, swiftType] of loadedTypes(kind)) {
+    const candidate = qualified ? name : swiftType.$name;
+    if (pattern ? pattern.test(candidate) : candidate === declaredName) found.set(name, swiftType);
+  }
+  return found;
+}
+
+// The signature the bridge's Interceptor maps the arguments by, or undefined for a symbol it can't parse
+function parseSignature(demangledSymbol: string | undefined): SwiftMethodSignature | undefined {
+  const parsed = demangledSymbol ? tryParseSwiftMethodSignature(demangledSymbol) : undefined;
+  if (!parsed) return undefined;
+  return { methodName: parsed.methodName, argLabels: parsed.argNames, argTypeNames: parsed.argTypeNames, retTypeName: parsed.retTypeName };
+}
+
+// A registered hook with what it uses on every call, resolved once
+type InstalledSwiftHook = {
+  hook: SwiftHook;
+  target: string;
+  listener: InvocationListener;
+  inArgDecoders: ParamDecoder<RuntimeInstance>[];
+  outArgDecoders: ParamDecoder<RuntimeInstance>[];
+  retTypeDecoder?: Decoder<RuntimeInstance>;
+  callerFilter?: NativeCallerFilter;
+};
+
+// What a hook captured in onEnter, kept on Frida's per-call InvocationContext
+type SwiftHookCall = {
+  logTarget: string;
+  hashCode?: string;
+  args: RuntimeInstance[];
+  argsIn: DecodedValue[];
+  stackTrace: HookStackTrace;
+  decodeMs: number;
+};
+
+// Hooks Swift methods with the Swift bridge's Interceptor, which turns the raw arguments into Swift values by the types
+// in the method's demangled symbol. Methods whose symbol the bridge can't parse are skipped.
+export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHook, RuntimeInstance> {
+  private readonly installedHooks = new Map<SwiftHook, InstalledSwiftHook>();
+  // the hooks installed on a method, by its address; several declarations can hook the same one
+  private readonly hooksByAddress = new Map<string, Set<SwiftHook>>();
+
+  constructor(platformStackTrace: PlatformStackTrace, frookyAgent: FrookyAgent) {
+    super(SwiftDecoderResolver, platformStackTrace, frookyAgent);
+  }
+
+  // A type that isn't found is looked up again whenever a module loads. A `*` pattern keeps matching types found
+  // later: their hooks go to `laterHooks`.
+  async resolveHooks(
+    inputHooks: SwiftHookDeclaration[],
+    source?: string,
+    laterHooks?: LaterHooks<SwiftHook[]>,
+  ): Promise<Resolution<SwiftHook[] | null>[]> {
+    logger.info(
+      `Resolving ${plural(inputHooks.length, "Swift hook")} in ${plural(new Set(inputHooks.map((h) => `${h.swiftKind} ${h.swiftType}`)).size, "type")}${fromSource(source)}`,
+    );
+
+    if (!Swift.available) {
+      logger.warn(
+        `The Swift runtime isn't available (the Swift bridge supports arm64 only): ${plural(inputHooks.length, "Swift hook")} not installed`,
+      );
+      return inputHooks.map(() => null);
+    }
+
+    // each type is looked up once, no matter how many hooks target it
+    const indicesByType = new Map<string, number[]>();
+    inputHooks.forEach((inputHook, i) => {
+      const key = `${inputHook.swiftKind} ${inputHook.swiftType}`;
+      indicesByType.set(key, [...(indicesByType.get(key) ?? []), i]);
+    });
+
+    const results: Resolution<SwiftHook[] | null>[] = new Array(inputHooks.length);
+    for (const indices of indicesByType.values()) {
+      const { swiftKind, swiftType } = inputHooks[indices[0]];
+      const resolutions = lookUpTypes<SwiftType, SwiftHook>({
+        indices,
+        isPattern: swiftType.includes("*"),
+        find: () => findTypes(swiftKind, swiftType),
+        hooksFor: (index, types) => {
+          const hooks = types.flatMap((type) => this.resolveMethods(type, inputHooks[index]));
+          if (hooks.length === 0) {
+            const { method } = inputHooks[index];
+            const reason = isMangledSwiftSymbol(method) ? ": the symbol isn't loaded or is no method of it" : "";
+            logger.warn(`No hookable method of Swift ${swiftKind} '${swiftType}' matches ${method}${reason}${fromSource(source)}`);
+          }
+          return hooks.length > 0 ? hooks : null;
+        },
+        install: (hooks) => this.registerHooks(hooks, source),
+        laterHooks,
+      });
+      indices.forEach((index, i) => (results[index] = resolutions[i]));
+    }
+    return results;
+  }
+
+  // The methods a declaration can match: the one of a mangled symbol, else the methods the bridge lists for a class
+  // (its vtable), or those of a struct or enum found by their symbols
+  private candidateMethods(swiftType: SwiftType, inputHook: SwiftHookDeclaration): SwiftMethodDetails[] {
+    if (isMangledSwiftSymbol(inputHook.method)) {
+      const method = findMethodBySymbol(swiftType, inputHook.method);
+      return method ? [method] : [];
+    }
+    if (inputHook.swiftKind !== "class") return findValueTypeMethods(swiftType as Struct | Enum);
+    return (swiftType as Class).$methods
+      .filter((method) => method.type === "Method" || method.type === "Init")
+      .map((method) => ({ name: withoutStatic(method.name), address: method.address, isStatic: method.name.startsWith("static ") }));
+  }
+
+  // Every overload of `swiftType` that matches the declaration
+  private resolveMethods(swiftType: SwiftType, inputHook: SwiftHookDeclaration): SwiftHook[] {
+    const typeName = qualifiedName(swiftType);
+    const { decoderSettings } = inputHook;
+    const hooks: SwiftHook[] = [];
+    const bySymbol = isMangledSwiftSymbol(inputHook.method);
+    for (const method of this.candidateMethods(swiftType, inputHook)) {
+      const signature = parseSignature(method.name);
+      if (!signature) {
+        if (bySymbol) logger.warn(`Skipping '${method.name}': the Swift bridge can't parse its signature`);
+        continue;
+      }
+      if (!bySymbol && !matchesSwiftMethodDeclaration(signature, inputHook.method)) continue;
+      if (countSwiftArguments(method.name) !== signature.argTypeNames.length) {
+        logger.warn(`Skipping '${method.name}': the Swift bridge can't map the types of its arguments, e.g. arrays or generic types`);
+        continue;
+      }
+
+      let params: Param[];
+      if (inputHook.params) {
+        if (inputHook.params.length !== signature.argTypeNames.length) {
+          logger.warn(
+            `Skipping '${method.name}': ${plural(inputHook.params.length, "param")} declared, but the method takes ${signature.argTypeNames.length} (without self)`,
+          );
+          continue;
+        }
+        params = inputHook.params.map((param) => ({ ...param, declaringClass: typeName }));
+      } else {
+        params = signature.argTypeNames.map((type, i) => ({
+          type,
+          ...(signature.argLabels[i] && { name: signature.argLabels[i] }),
+          direction: "in",
+          declaringClass: typeName,
+          settings: decoderSettings,
+        }));
+      }
+
+      hooks.push({
+        swiftType: typeName,
+        swiftKind: inputHook.swiftKind,
+        methodName: signature.methodName,
+        methodSymbol: method.name,
+        mangledSymbol: method.mangledName ?? mangledNameAt(method.address),
+        isStatic: method.isStatic ?? false,
+        address: method.address,
+        argLabels: signature.argLabels,
+        params,
+        ...(!returnsVoid(signature) && {
+          returns: { type: signature.retTypeName, declaringClass: typeName, settings: inputHook.returns ?? decoderSettings },
+        }),
+        hookSettings: inputHook.hookSettings,
+        decoderSettings,
+      });
+    }
+    return hooks;
+  }
+
+  registerHooks(hooks: SwiftHook[], source?: string): number {
+    let countSuccessfulHooks = 0;
+    for (const hook of hooks) {
+      if (this.installedHooks.has(hook)) {
+        countSuccessfulHooks++;
+        continue;
+      }
+      const target = describeSwiftHook(hook);
+      try {
+        this.install(hook, target);
+      } catch (e) {
+        logger.warn(`Failed to hook ${target} (${hook.methodSymbol}): ${e}`);
+        continue;
+      }
+      logger.info(`Hooked ${target}${fromSource(source)}`);
+      countSuccessfulHooks++;
+    }
+    return countSuccessfulHooks;
+  }
+
+  unregisterHooks(hooks: SwiftHook[]): void {
+    for (const hook of hooks) {
+      const installedHook = this.installedHooks.get(hook);
+      if (!installedHook) continue;
+      installedHook.listener.detach();
+      installedHook.callerFilter?.dispose();
+      this.installedHooks.delete(hook);
+      this.hooksByAddress.get(hook.address.toString())?.delete(hook);
+    }
+  }
+
+  describeInstalledHook(hook: SwiftHook): string | undefined {
+    return this.installedHooks.get(hook)?.target;
+  }
+
+  otherHooksOnSameFunction(hook: SwiftHook): SwiftHook[] {
+    return [...(this.hooksByAddress.get(hook.address.toString()) ?? [])].filter((other) => other !== hook);
+  }
+
+  private install(hook: SwiftHook, target: string): void {
+    const argDecoders = this.resolveArgDecoders(hook.params);
+    const { callerFilter } = hook.hookSettings;
+    const installedHook: InstalledSwiftHook = {
+      hook,
+      target,
+      listener: undefined as unknown as InvocationListener,
+      inArgDecoders: argDecoders.in,
+      outArgDecoders: argDecoders.out,
+      retTypeDecoder: hook.returns ? this.resolveRetTypeDecoder(hook.returns) : undefined,
+      callerFilter: callerFilter.length > 0 ? new NativeCallerFilter(callerFilter, target) : undefined,
+    };
+    installedHook.listener = this.attach(installedHook);
+    this.installedHooks.set(hook, installedHook);
+    const key = hook.address.toString();
+    this.hooksByAddress.set(key, new Set([...(this.hooksByAddress.get(key) ?? []), hook]));
+    if (installedHook.callerFilter) logger.debug(installedHook.callerFilter.describe());
+  }
+
+  private attach(installedHook: InstalledSwiftHook): InvocationListener {
+    const hookManager = this;
+    const { hook, target } = installedHook;
+    const recordsStackTrace = needsStackTrace(hook.hookSettings);
+
+    const onEnter = function (this: InvocationContext & { frooky?: SwiftHookCall }, args: RuntimeInstance[]) {
+      this.frooky = undefined;
+      if (installedHook.callerFilter && !installedHook.callerFilter.matches(this.returnAddress)) {
+        countFilteredCall(hook);
+        return;
+      }
+      const tid = enterHookCode();
+      if (tid === undefined) return;
+      try {
+        // only the methods of classes get `self` in that register; for structs and enums it holds no instance
+        const self =
+          hook.swiftKind === "class" && !hook.isStatic ? (this.context as unknown as Record<string, NativePointer>)[SWIFT_SELF_REGISTER] : undefined;
+        const stackTrace = recordsStackTrace
+          ? hookManager.stackTrace.build(hook.hookSettings, {
+              ctx: this.context,
+              unsafeContext: detectUnsafeContext(this.context),
+              filterCallers: false,
+            })
+          : EMPTY_STACK_TRACE;
+        const logTarget = hookManager.callLogTarget(target);
+        const decodeStart = Date.now();
+        const argsIn = installedHook.inArgDecoders.length > 0 ? hookManager.decodeArgs(args, installedHook.inArgDecoders, logTarget) : [];
+        this.frooky = {
+          logTarget,
+          hashCode: self && !self.isNull() ? addressHashCode(self) : undefined,
+          args,
+          argsIn,
+          stackTrace,
+          decodeMs: Date.now() - decodeStart,
+        };
+        // the bridge calls onLeave only when the method returns a value, so the event of one that doesn't is recorded now
+        if (!hook.returns) hookManager.leave(installedHook, this.frooky, undefined);
+      } catch (e) {
+        hookManager.reportHookError(hook, e, `Decoder error during 'onEnter' argument decoding of ${target}`);
+      } finally {
+        leaveHookCode(tid);
+      }
+    };
+
+    const onLeave = function (this: InvocationContext & { frooky?: SwiftHookCall }, returnValue: RuntimeInstance) {
+      const call = this.frooky;
+      if (!call) return;
+      const tid = enterHookCode();
+      if (tid === undefined) return;
+      try {
+        hookManager.leave(installedHook, call, returnValue);
+      } finally {
+        leaveHookCode(tid);
+      }
+    };
+
+    return Swift.Interceptor.attach(hook.address, { onEnter, ...(hook.returns && { onLeave }) });
+  }
+
+  private leave(installedHook: InstalledSwiftHook, call: SwiftHookCall, returnValue: RuntimeInstance | undefined): void {
+    const { hook, target, outArgDecoders, retTypeDecoder } = installedHook;
+    const decodeStart = Date.now();
+    let decodedRetValue: DecodedValue | undefined;
+    if (retTypeDecoder && returnValue) {
+      try {
+        decodedRetValue = this.decodeValue(retTypeDecoder, returnValue, this.returnValueTarget(call.logTarget));
+      } catch (e) {
+        logger.error(`Decoder error during return value decoding of ${target}: ${e}`);
+        return;
+      }
+    }
+    const decodedArgs: DecodedArgs = { in: call.argsIn, out: [] };
+    if (outArgDecoders.length > 0) {
+      try {
+        decodedArgs.out = this.decodeArgs(call.args, outArgDecoders, call.logTarget, decodedRetValue);
+      } catch (e) {
+        this.reportHookError(hook, e, `Decoder error during 'onLeave' argument decoding of ${target}`);
+        return;
+      }
+    }
+    const event = new SwiftHookEvent(hook, call.hashCode, decodedArgs, decodedRetValue, call.stackTrace);
+    this.frookyAgent.addEventToLog(event, hook, call.decodeMs + Date.now() - decodeStart);
+  }
+}

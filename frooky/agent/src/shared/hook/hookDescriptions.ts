@@ -1,5 +1,7 @@
 import { InputFrookyConfig } from "../frookyConfig";
 import { describeNativeTarget } from "../inputParsing/inputNativeHookCollection";
+import { describeObjcTarget } from "../inputParsing/inputObjcHookCollection";
+import { describeSwiftTarget } from "../inputParsing/inputSwiftHookCollection";
 import { plural } from "../utils";
 
 // Reported to the host while hooks resolve: installed hooks (one per overload or function), classes and
@@ -10,7 +12,7 @@ export type HookProgress = { hooked: number; resolving: number; waiting: number;
 // One row of the host's hook statistics (`s` key): a hook declaration, or for an installed one each method or function
 // it hooks. `target` is e.g. `com.example.Foo.bar` or `libfoo.so!open`, `declaration` the declared target, e.g. the
 // wildcard pattern `com.example.*.get*` that matched `target`, `waitsFor` the class or module it waits for,
-// `overloads` how many overloads of `target` a Java hook declaration hooks (null for native hooks), `events` how many
+// `overloads` how many overloads of `target` a method hook declaration hooks (null for native hooks), `events` how many
 // events these recorded, `filtered` how many calls their callerFilter or argFilters dropped, and `decodeMs` the
 // milliseconds spent decoding the values of the recorded events. `alsoHookedBy` are the other hook declarations that
 // hook `target` too, see AlsoHookedBy.
@@ -61,38 +63,55 @@ export function describeConfig(inputFrookyConfig: InputFrookyConfig, configId?: 
   return configId !== undefined ? configLabel(configId) : (inputFrookyConfig.metadata?.name ?? "frooky config");
 }
 
-// The class or module a hook declaration waits for, e.g. `platform:com.example.Foo`.
+// The fields of a normalized hook declaration of any kind that name what it hooks
+type DeclarationFields = {
+  javaClass?: string;
+  classLoader?: string;
+  objcClass?: string;
+  swiftType?: string;
+  swiftKind?: string;
+  method?: string;
+  module?: string;
+  symbol?: string;
+  offset?: string;
+};
+
+function declarationFields(inputHook: unknown): DeclarationFields {
+  return (typeof inputHook === "object" && inputHook !== null ? inputHook : {}) as DeclarationFields;
+}
+
+// The class or module a hook declaration waits for, e.g. `java:com.example.Foo`.
 export function lookupOf(kind: string, inputHook: unknown): string | undefined {
-  if (typeof inputHook !== "object" || inputHook === null) return undefined;
-  const hook = inputHook as { javaClass?: string; classLoader?: string; module?: string };
-  const lookup = hook.javaClass ?? hook.module;
+  const hook = declarationFields(inputHook);
+  const lookup = hook.javaClass ?? hook.objcClass ?? hook.swiftType ?? hook.module;
   if (!lookup) return undefined;
   return hook.classLoader ? `${kind}:${lookup}@${hook.classLoader}` : `${kind}:${lookup}`;
 }
 
-// e.g. `Java class 'com.example.Foo'`, `Module 'libfoo.so'` or `Module matching 'libfoo*.so'`
+// e.g. `Java class 'com.example.Foo'`, `Objective-C class 'NSURL'`, `Swift struct 'MyApp.Credentials'`, `Module
+// 'libfoo.so'` or `Module matching 'libfoo*.so'`
 export function describeLookup(inputHook: unknown): string {
-  const hook = (typeof inputHook === "object" && inputHook !== null ? inputHook : {}) as {
-    javaClass?: string;
-    classLoader?: string;
-    module?: string;
-  };
+  const hook = declarationFields(inputHook);
+  const matching = (name: string) => (name.includes("*") ? `matching '${name}'` : `'${name}'`);
   if (hook.javaClass) return `Java class '${hook.javaClass}'${hook.classLoader ? ` from class loader '${hook.classLoader}'` : ""}`;
-  return hook.module?.includes("*") ? `Module matching '${hook.module}'` : `Module '${hook.module}'`;
+  if (hook.objcClass) return `Objective-C class ${matching(hook.objcClass)}`;
+  if (hook.swiftType) return `Swift ${hook.swiftKind ?? "type"} ${matching(hook.swiftType)}`;
+  return `Module ${matching(hook.module ?? "")}`;
 }
 
-// e.g. `com.example.Foo.bar` or `libfoo.so!open`
+// e.g. `com.example.Foo.bar`, `-[NSURL absoluteString]` or `libfoo.so!open`
 export function describeInputHook(inputHook: unknown): string {
   const target = targetOf("", inputHook);
   return target ? target.slice(1) : JSON.stringify(inputHook);
 }
 
-// The method or symbol a hook declaration targets, e.g. `platform:com.example.Foo.bar`. Changing other
+// The method or symbol a hook declaration targets, e.g. `java:com.example.Foo.bar`. Changing other
 // properties (overloads, settings, ...) keeps the target, so a reload reports the declaration as updated.
 export function targetOf(kind: string, inputHook: unknown): string | undefined {
-  if (typeof inputHook !== "object" || inputHook === null) return undefined;
-  const hook = inputHook as { javaClass?: string; method?: string; module?: string; symbol?: string; offset?: string };
+  const hook = declarationFields(inputHook);
   if (hook.javaClass && hook.method) return `${kind}:${hook.javaClass}.${hook.method}`;
+  if (hook.objcClass && hook.method) return `${kind}:${describeObjcTarget(hook.objcClass, hook.method)}`;
+  if (hook.swiftType && hook.method) return `${kind}:${describeSwiftTarget(hook.swiftType, hook.method)}`;
   if (hook.module && (hook.symbol || hook.offset)) return `${kind}:${describeNativeTarget(hook.module, hook)}`;
   return undefined;
 }

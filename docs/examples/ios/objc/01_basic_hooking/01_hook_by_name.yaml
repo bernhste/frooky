@@ -1,0 +1,27 @@
+metadata:
+  name: "Basic Hooking (iOS, Objective-C, beta): Hook Methods by Selector"
+  description: |
+    The short form lists methods only: `-` and the selector for an instance method. frooky reads the
+    parameter and return types from the method's type encoding and decodes all arguments and the
+    return value.
+  version: 1
+  author: frooky dev
+  platform: iOS
+
+# Target: tests/target-apps/ios/value-passing (MastgTest.swift), press "Start".
+# Run:    frooky -U -f value_passing.frooky.target.app docs/examples/ios/objc/01_basic_hooking/01_hook_by_name.yaml   (iOS device)
+#         frooky -f value_passing.frooky.target.app docs/examples/ios/objc/01_basic_hooking/01_hook_by_name.yaml      (iOS Simulator on this Mac)
+# See:    docs/objc-hook-declaration.md#basic-usage
+
+hookCollections:
+  # Quote selectors: YAML reads a leading `-` as a list item and a trailing `:` as a key.
+  - objcClass: MastgObjcTest
+    hooks:
+      - "-receiveString:"
+      - "-receiveInt:"
+
+# Expected events (iOS beta, not yet fully tested):
+#   -receiveString: objcClass MastgObjcTest, methodType instance, a hashCode,
+#                   argsIn [{type: id, value: {type: NSString, value: "Welcome OWASP MASCon"}}], the same returnValue.
+#                   Parameters have no names: the type encoding has none.
+#   -receiveInt:    argsIn [{type: long long, value: "2147483647"}] (NSInteger, a 64-bit value as a string)

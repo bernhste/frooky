@@ -1,0 +1,26 @@
+metadata:
+  name: "Basic Hooking (iOS, Swift, beta): Hook Methods by Name"
+  description: |
+    The short form lists method names only. frooky hooks every overload of each method of the type and
+    decodes all arguments and the return value, with the types from the method's demangled symbol.
+  version: 1
+  author: frooky dev
+  platform: iOS
+
+# Target: tests/target-apps/ios/value-passing (MastgTest.swift), press "Start".
+# Run:    frooky -U -f value_passing.frooky.target.app docs/examples/ios/swift/01_basic_hooking/01_hook_by_name.yaml   (iOS device)
+#         frooky -f value_passing.frooky.target.app docs/examples/ios/swift/01_basic_hooking/01_hook_by_name.yaml      (iOS Simulator on this Mac)
+# See:    docs/swift-hook-declaration.md#basic-usage
+
+hookCollections:
+  # the static methods of the struct MastgTest; `swiftStruct` says it is a struct
+  - swiftStruct: MastgTest
+    hooks:
+      - passString
+      - passInt64
+
+# Expected events (iOS beta, not yet fully tested):
+#   passString: swiftType MASTestApp.MastgTest, swiftKind struct, method passString,
+#               symbol "MASTestApp.MastgTest.passString(Swift.String) -> Swift.String",
+#               argsIn [{type: Swift.String, value: "Test String"}], the same returnValue. No name: the argument is unlabeled.
+#   passInt64:  argsIn [{type: Swift.Int64, value: "9223372036854775807"}] (64 bits as a string)

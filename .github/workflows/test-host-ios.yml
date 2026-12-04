@@ -1,0 +1,152 @@
+name: Test host iOS
+
+# iOS support is in beta: these runs on the iOS Simulator show where it stands
+on:
+  push:
+    # only changes to what the tests run boot the simulator; a pattern with ! excludes files of the ones above it
+    paths: &paths
+      - frooky/**
+      - "!frooky/agent/src/android/**"
+      - "!frooky/agent/scripts/test-android.sh"
+      - "!frooky/agent/**/*.test.ts"
+      - tests/host/integration/*.py
+      - tests/host/integration/ios/**
+      - tests/target-apps/ios/**
+      - docs/examples/ios/**
+      - pyproject.toml
+      - uv.lock
+      - MANIFEST.in
+      - .github/workflows/test-host-ios.yml
+      - .github/workflows/build-agent.yml
+      - .github/workflows/build-host.yml
+      - .github/workflows/build-target-apps-ios.yml
+      - .github/actions/setup-host-test-env/**
+      - .github/scripts/ios/**
+      - .github/scripts/summarize-test-results.py
+      - "!**/*.md"
+  # pull requests from forks, which push events of this repository don't cover; see `if:` of the jobs
+  pull_request:
+    paths: *paths
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# a newer push to the same branch or tag replaces the run of an older one
+concurrency:
+  group: test-host-ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # a branch of this repository is tested by its push; a pull request runs the jobs only when it comes from a fork
+  build-agent:
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
+    uses: ./.github/workflows/build-agent.yml
+
+  build-host:
+    needs: build-agent
+    uses: ./.github/workflows/build-host.yml
+
+  build-target-apps-ios:
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
+    uses: ./.github/workflows/build-target-apps-ios.yml
+
+  test-host-ios:
+    name: Test host iOS (Simulator)
+    runs-on: macos-15
+    # the Xcode of the build and of the tests, whose simulator runtimes must match; macos-15 defaults to Xcode 16
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+    needs:
+      - build-host
+      - build-target-apps-ios
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      # the apps of build-target-apps-ios.yml, cached on macOS
+      - name: Restore iOS target apps
+        uses: actions/cache/restore@v6
+        with:
+          path: tests/target-apps/ios/dist
+          key: ${{ needs.build-target-apps-ios.outputs.cache-key }}
+          enableCrossOsArchive: true
+          fail-on-cache-miss: true
+
+      # Appium runs on this Node; the runner image's default changes with image updates
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: "26"
+
+      # npm's download cache: `npm install -g` and `appium driver install` still resolve the versions, but take the
+      # packages from here
+      - name: Cache Appium packages
+        uses: actions/cache@v6
+        with:
+          path: ~/.npm
+          key: appium-npm-${{ runner.os }}-${{ hashFiles('.github/scripts/ios/install-appium.sh') }}
+
+      - name: Install Appium
+        run: bash .github/scripts/ios/install-appium.sh
+
+      - name: Setup Host Test Environment
+        uses: ./.github/actions/setup-host-test-env
+
+      - name: Boot simulator
+        id: simulator
+        run: bash .github/scripts/ios/boot-simulator.sh
+
+      - name: Install target apps in the simulator
+        run: bash .github/scripts/ios/install-target-apps.sh
+
+      # frooky attaches to the simulator's app as the runner's user, see test-agent-ios.yml
+      - name: Allow debugging
+        run: |
+          sudo DevToolsSecurity -enable
+          sudo dseditgroup -o edit -a "$(whoami)" -t user _developer
+
+      # one attach before the tests, which shows Frida's error and whether root can attach; the tests run either way
+      - name: Check Frida attach
+        continue-on-error: true
+        timeout-minutes: 3
+        run: bash .github/scripts/ios/check-frida-attach.sh
+
+      # the Appium sessions of the tests start this build, see build-webdriveragent.sh
+      - name: Build WebDriverAgent
+        timeout-minutes: 15
+        run: bash .github/scripts/ios/build-webdriveragent.sh "${{ steps.simulator.outputs.udid }}" "${{ runner.temp }}/WebDriverAgent"
+
+      # python and pytest of the venv with the frooky wheel (setup-host-test-env); `uv run` would replace the wheel
+      # with an editable install of the checkout
+      - name: Run tests
+        env:
+          DEVICE_UDID: ${{ steps.simulator.outputs.udid }}
+          WDA_DERIVED_DATA_PATH: ${{ runner.temp }}/WebDriverAgent
+        run: |
+          bash .github/scripts/ios/start-appium.sh
+          pytest tests/host/integration/ios --report-log=test-results-ios.json
+
+      # the simulator's crash reports land in the Mac's, e.g. of the target app when Frida's agent crashed it
+      - name: Collect crash reports
+        if: failure()
+        run: |
+          mkdir -p crash-reports
+          find ~/Library/Logs/DiagnosticReports -name '*.ips' -mmin -90 -exec cp {} crash-reports/ \; || true
+
+      - name: Summarize test results
+        if: always()
+        run: python3 .github/scripts/summarize-test-results.py pytest test-results-ios.json "Host integration tests (iOS Simulator)"
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-results-ios
+          path: |
+            test-results-ios.json
+            appium.log
+            crash-reports/
+          if-no-files-found: ignore

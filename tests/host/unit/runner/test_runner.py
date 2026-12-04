@@ -35,6 +35,28 @@ class TestFrookyRunnerInit:
         assert runner.feed._printer_thread is None
 
 
+class TestBetaNotice:
+    def test_warns_on_a_beta_platform(self, tmp_path, capsys):
+        runner = make_runner(tmp_path)
+        try:
+            runner.platform = "ios"
+            runner._print_beta_notice()
+
+            assert "ios support is in beta" in capsys.readouterr().out
+        finally:
+            runner._stop_live_terminal()
+
+    def test_silent_on_android(self, tmp_path, capsys):
+        runner = make_runner(tmp_path)
+        try:
+            runner.platform = "android"
+            runner._print_beta_notice()
+
+            assert capsys.readouterr().out == ""
+        finally:
+            runner._stop_live_terminal()
+
+
 class TestUpdateStatusLine:
     def test_keeps_long_last_event_for_the_status_bar_to_crop(self, tmp_path):
         runner = make_runner(tmp_path)
@@ -289,7 +311,7 @@ class TestRunSessionLoss:
         session.create_script.return_value = MagicMock()
 
         monkeypatch.setattr("frooky.runner.runner.get_device", lambda options, choose: device)
-        monkeypatch.setattr("frooky.runner.runner.detect_platform", lambda d: "android")
+        monkeypatch.setattr("frooky.runner.runner.detect_platform", lambda d, pid=None: "android")
         monkeypatch.setattr("frooky.runner.runner.attach_or_spawn", lambda d, o: (session, None))
         monkeypatch.setattr("frooky.runner.runner.get_device_frida_version", lambda s: "16.0.0")
         monkeypatch.setattr("frooky.runner.runner.load_user_scripts", lambda session, agent, paths, feed, runtime: [])
@@ -423,7 +445,7 @@ class TestRunWatch:
         session.create_script.return_value = script
 
         monkeypatch.setattr("frooky.runner.runner.get_device", lambda options, choose: device)
-        monkeypatch.setattr("frooky.runner.runner.detect_platform", lambda d: "android")
+        monkeypatch.setattr("frooky.runner.runner.detect_platform", lambda d, pid=None: "android")
         monkeypatch.setattr("frooky.runner.runner.attach_or_spawn", lambda d, o: (session, None))
         monkeypatch.setattr("frooky.runner.runner.get_device_frida_version", lambda s: "16.0.0")
         monkeypatch.setattr("frooky.runner.runner.load_user_scripts", lambda session, agent, paths, feed, runtime: [])

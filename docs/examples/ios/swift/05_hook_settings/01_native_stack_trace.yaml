@@ -1,0 +1,26 @@
+metadata:
+  name: "Hook Settings (iOS, Swift, beta): Native Stack Traces and callerFilter"
+  description: |
+    On iOS, stack traces only have native frames. `callerFilter` records only the calls whose direct
+    caller is in a matching module.
+  version: 1
+  author: frooky dev
+  platform: iOS
+
+# Target: tests/target-apps/ios/value-passing (MastgTest.swift), press "Start".
+# Run:    frooky -U -f value_passing.frooky.target.app docs/examples/ios/swift/05_hook_settings/01_native_stack_trace.yaml   (iOS device)
+#         frooky -f value_passing.frooky.target.app docs/examples/ios/swift/05_hook_settings/01_native_stack_trace.yaml      (iOS Simulator on this Mac)
+# See:    docs/additional-features.md
+
+hookCollections:
+  - swiftClass: MastgSwiftService
+    hookSettings:
+      nativeStackTrace: true
+      maxStackFrames: 3
+      # the app's own code: MASTestApp, or MASTestApp.debug.dylib in a Debug build
+      callerFilter: ["^MASTestApp"]
+    hooks:
+      - authenticate
+
+# Expected events (iOS beta, not yet fully tested):
+#   authenticate: stackTrace {javaStackTrace: [], nativeStackTrace: up to 3 frames, the first in the app's binary}

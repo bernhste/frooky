@@ -4,7 +4,7 @@ import time
 
 from rich.text import Text
 
-from frooky.palette import EVENT_BORDER_STYLE, EVENT_JAVA_STYLE, EVENT_NATIVE_STYLE
+from frooky.palette import EVENT_BORDER_STYLE, EVENT_JAVA_STYLE, EVENT_NATIVE_STYLE, EVENT_OBJC_STYLE, EVENT_SWIFT_STYLE
 from frooky.pp_hook_event import _is_decoded_value, _local_time, _unwrap, format_hook_event
 
 
@@ -387,6 +387,41 @@ class TestFormatHookEvent:
         assert _style_of(lines[0], " native ") == EVENT_NATIVE_STYLE
         assert lines[-1].plain == "└" + "─" * 68 + "┘"
         assert _style_of(lines[-1], "└") == EVENT_BORDER_STYLE
+
+    def test_objc_hook_prints_class_and_selector_in_the_objc_color(self):
+        hook = {
+            "type": "hook-objc",
+            "objcClass": "NSUserDefaults",
+            "method": "setObject:forKey:",
+            "methodType": "instance",
+            "argsIn": [{"type": "id", "name": "value"}, {"type": "NSString *", "name": "key"}],
+        }
+
+        text = format_hook_event(hook, width=100)
+        lines = _plain(text)
+
+        assert lines[0].startswith("┌─ objc (instance) ─")
+        assert _style_of(text.split()[0], " objc (instance) ") == EVENT_OBJC_STYLE
+        assert "│ class:        NSUserDefaults" in lines
+        assert "│ method:       setObject:forKey:(id value, NSString * key)" in lines
+
+    def test_swift_hook_prints_type_and_method_in_the_swift_color(self):
+        hook = {
+            "type": "hook-swift",
+            "swiftType": "MyApp.LoginViewModel",
+            "swiftKind": "class",
+            "method": "authenticate",
+            "symbol": "MyApp.LoginViewModel.authenticate(user: Swift.String) -> Swift.Bool",
+            "argsIn": [{"type": "Swift.String", "name": "user"}],
+        }
+
+        text = format_hook_event(hook, width=100)
+        lines = _plain(text)
+
+        assert lines[0].startswith("┌─ swift (class) ─")
+        assert _style_of(text.split()[0], " swift (class) ") == EVENT_SWIFT_STYLE
+        assert "│ type:         MyApp.LoginViewModel" in lines
+        assert "│ method:       authenticate(Swift.String user)" in lines
 
     def test_parameter_without_a_type_is_shown_as_a_question_mark(self):
         hook = {"type": "hook-java", "javaClass": "C", "method": "m", "argsIn": [{"name": "x"}]}

@@ -1,0 +1,30 @@
+metadata:
+  name: "Basic Hooking (iOS, Swift, beta): Classes"
+  description: |
+    `swiftClass` hooks the methods of a class's vtable: the methods, class methods and initializers a
+    subclass can override. Events of instance methods carry a hashCode of the instance.
+  version: 1
+  author: frooky dev
+  platform: iOS
+
+# Target: tests/target-apps/ios/value-passing (MastgTest.swift), press "Start".
+# Run:    frooky -U -f value_passing.frooky.target.app docs/examples/ios/swift/01_basic_hooking/03_classes.yaml   (iOS device)
+#         frooky -f value_passing.frooky.target.app docs/examples/ios/swift/01_basic_hooking/03_classes.yaml      (iOS Simulator on this Mac)
+# See:    docs/swift-hook-declaration.md#methods-and-overloads
+
+hookCollections:
+  # MASTestApp.MastgSwiftService: the module-qualified name finds the class in this module only
+  - swiftClass: MASTestApp.MastgSwiftService
+    hooks:
+      # every overload: greet(_:) and greet(_:times:), which calls greet(_:) twice
+      - greet
+      - authenticate(user:password:)
+      # a class method
+      - version
+
+# Expected events (iOS beta, not yet fully tested):
+#   greet:        4 events, all with the same hashCode: greet(_:) for its own call and the 2 of greet(_:times:), and
+#                 greet(_:times:) itself
+#   authenticate: argsIn [{type: Swift.String, name: user, value: admin}, {type: Swift.String, name: password,
+#                 value: s3cr3t}], returnValue {type: Swift.Bool, value: true}
+#   version:      no hashCode, returnValue {type: Swift.Int, value: "2"}

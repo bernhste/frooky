@@ -1,0 +1,26 @@
+metadata:
+  name: "Hook Settings (iOS, Objective-C, beta): callerFilter"
+  description: |
+    `callerFilter` only records the calls whose direct caller is in a module that matches one of the
+    patterns. The app's own calls come from its binary, those of the system from its frameworks.
+  version: 1
+  author: frooky dev
+  platform: iOS
+
+# Target: tests/target-apps/ios/value-passing (MastgTest.swift), press "Start".
+# Run:    frooky -U -f value_passing.frooky.target.app docs/examples/ios/objc/05_hook_settings/02_caller_filter.yaml   (iOS device)
+#         frooky -f value_passing.frooky.target.app docs/examples/ios/objc/05_hook_settings/02_caller_filter.yaml      (iOS Simulator on this Mac)
+# See:    docs/additional-features.md
+
+hookCollections:
+  # A Debug build puts the app's code into MASTestApp.debug.dylib, a release build into MASTestApp: `^MASTestApp`
+  # matches both.
+  - objcClass: NSUserDefaults
+    hookSettings:
+      callerFilter: ["^MASTestApp"]
+    hooks:
+      - "-setObject:forKey:"
+
+# Expected events (iOS beta, not yet fully tested):
+#   only the app's call: argsIn [{type: id, value: {type: NSString, value: secret-token}},
+#   {type: id, value: {type: NSString, value: authToken}}]; none of the calls of system frameworks
