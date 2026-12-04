@@ -29,11 +29,45 @@ print("Attached to PID", pid, "->", result.get("payload", result))
 session.detach()
 '
 
+# Prints the exception and the faulting thread's frames of the crash report of process $1, which ReportCrash writes
+# to ~/Library/Logs/DiagnosticReports a few seconds after the crash, and the whole report in a collapsed group
+CRASH_SUMMARY='
+import json, sys
+text = open(sys.argv[1]).read()
+header, _, body = text.partition("\n")
+report = json.loads(body)
+images = report.get("usedImages", [])
+print("Exception:", json.dumps(report.get("exception")), json.dumps(report.get("termination", {}).get("indicator")))
+thread = report["threads"][report["faultingThread"]]
+for frame in thread.get("frames", [])[:30]:
+    image = images[frame["imageIndex"]] if frame.get("imageIndex", -1) < len(images) else {}
+    symbol = frame.get("symbol", "?") + "+" + str(frame.get("symbolLocation", 0)) if "symbol" in frame else hex(frame.get("imageOffset", 0))
+    print("  ", image.get("name", "?"), symbol)
+'
+crash_report() {
+  local pid="$1" report="" i
+  for i in $(seq 60); do
+    report="$(grep -lE "\"pid\" ?: ?$pid," "$HOME"/Library/Logs/DiagnosticReports/*.ips 2>/dev/null | head -1)"
+    [ -n "$report" ] && break
+    sleep 1
+  done
+  if [ -z "$report" ]; then
+    echo "No crash report of PID $pid in ~/Library/Logs/DiagnosticReports"
+    return
+  fi
+  echo "Crash report of PID $pid: $report"
+  "$PYTHON" -c "$CRASH_SUMMARY" "$report" || true
+  echo "::group::Crash report $report"
+  cat "$report"
+  echo "::endgroup::"
+}
+
 pid="$(launch)"
 echo "Launched $APP (PID $pid), attaching as $(whoami)"
 if "$PYTHON" -c "$PROBE" "$pid"; then
   exit 0
 fi
+crash_report "$pid"
 
 # denials of task_for_pid or code signing, and crashes, are logged by the kernel, AMFI and taskgated
 echo "::group::System log of the failed attach"
