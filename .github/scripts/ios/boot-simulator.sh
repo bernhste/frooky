@@ -16,6 +16,15 @@ fi
 echo "Booting simulator $udid"
 xcrun simctl boot "$udid" || true
 xcrun simctl bootstatus "$udid" -b
+# On the runners, bootstatus can end before the simulator's system app runs (Status=4294967295), and the first app
+# launch then waits minutes for it. Launching Settings once moves that wait here, out of the timeouts of the tests.
+start=$SECONDS
+if xcrun simctl launch "$udid" com.apple.Preferences >/dev/null; then
+  echo "The first app launch took $((SECONDS - start)) s"
+  xcrun simctl terminate "$udid" com.apple.Preferences || true
+else
+  echo "::warning::Settings didn't launch in the simulator after $((SECONDS - start)) s"
+fi
 if [ -n "${GITHUB_OUTPUT:-}" ]; then
   echo "udid=$udid" >> "$GITHUB_OUTPUT"
 fi

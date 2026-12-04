@@ -157,7 +157,7 @@ uv run pytest "frooky/agent/src/shared/utils.test.ts::Utils > toHex() > returns 
 
 iOS support is in beta and not yet fully tested, so expect some of these tests to fail. They need a Mac with Xcode; the devcontainer can't run them. Swift hooks need an arm64 process, i.e. a simulator on an Apple silicon Mac or a device.
 
-In the iOS Simulator, apps run as processes of the Mac, so Frida reaches them through the local device (`frooky` without `-U`) and needs no frida-server. Frida can't spawn simulator apps: `frooky -f <bundle id>` launches the app with `xcrun simctl launch` and attaches once it runs, so hooks miss what the app does while it starts. Attaching to the processes of the simulator may need the developer mode of macOS (`sudo DevToolsSecurity -enable`).
+In the iOS Simulator, apps run as processes of the Mac, so Frida reaches them through the local device (`frooky` without `-U`) and needs no frida-server. Frida can't spawn simulator apps: `frooky -f <bundle id>` launches the app with `xcrun simctl launch` and attaches once it runs, so hooks miss what the app does while it starts. frooky and `npm run test:ios` attach to simulator apps without Frida's exit monitor (`exit_monitor=False` in `frooky/runner/simulator.py`, `scripts/no-exit-monitor.mjs`): it hooks `_exit`, which Frida doesn't resolve through the nested re-exports of the simulator's libSystem, so it hooks NULL and crashes the app as soon as the agent loads ([frida/frida#3800](https://github.com/frida/frida/issues/3800)). Attaching to the processes of the simulator may need the developer mode of macOS (`sudo DevToolsSecurity -enable`).
 
 Build the target app and install it in the booted simulator:
 

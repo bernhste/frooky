@@ -96,6 +96,7 @@ jobs:
         uses: ./.github/actions/setup-host-test-env
 
       - name: Boot simulator
+        timeout-minutes: 15
         id: simulator
         run: bash .github/scripts/ios/boot-simulator.sh
 
@@ -111,7 +112,7 @@ jobs:
       # one attach before the tests, which shows Frida's error and whether root can attach; the tests run either way
       - name: Check Frida attach
         continue-on-error: true
-        timeout-minutes: 3
+        timeout-minutes: 5
         run: bash .github/scripts/ios/check-frida-attach.sh
 
       # the Appium sessions of the tests start this build, see build-webdriveragent.sh

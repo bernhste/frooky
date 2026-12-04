@@ -73,7 +73,7 @@ frooky -U -f org.owasp.mastestapp biometry.yaml -w
 
 See `frooky -h` for all options.
 
-On a Mac, frooky also hooks apps in the booted iOS Simulator (beta). Leave out `-U`: the simulator's apps run as processes of the Mac and need no frida-server. Frida can't spawn them, so `-f` launches the app with `xcrun simctl launch` and attaches once it runs; hooks miss what the app does while it starts.
+On a Mac, frooky also hooks apps in the booted iOS Simulator (beta). Leave out `-U`: the simulator's apps run as processes of the Mac and need no frida-server. Frida can't spawn them, so `-f` launches the app with `xcrun simctl launch` and attaches once it runs; hooks miss what the app does while it starts. In the simulator, frooky attaches without Frida's exit monitor, which crashes the app there ([frida/frida#3800](https://github.com/frida/frida/issues/3800)), so events of the last moments before the app exits can get lost.
 
 ```bash
 frooky -f org.owasp.mastestapp keychain.yaml -e

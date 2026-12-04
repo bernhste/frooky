@@ -67,6 +67,7 @@ jobs:
           fail-on-cache-miss: true
 
       - name: Boot simulator
+        timeout-minutes: 15
         run: bash .github/scripts/ios/boot-simulator.sh
 
       - name: Install target apps in the simulator

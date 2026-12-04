@@ -3,7 +3,8 @@
 # - frida-test's own device or target options (-D, -U, -R, -H, -f, -F, -n, -N, -p): passed through, with
 #   -f $FRIDA_TEST_APP added when no target is given
 # - a booted iOS Simulator (macOS with Xcode): $FRIDA_TEST_APP is launched with `xcrun simctl launch` and
-#   frida-test attaches to it on the local device, as Frida can't spawn simulator apps
+#   frida-test attaches to it on the local device, as Frida can't spawn simulator apps, and without Frida's exit
+#   monitor, which crashes simulator apps (scripts/no-exit-monitor.mjs)
 # - else the USB device, spawning $FRIDA_TEST_APP
 # $FRIDA_TEST_APP defaults to the iOS target app (tests/target-apps/ios/value-passing), whose Swift types the Swift hook
 # tests hook. All other arguments go to frida-test.
@@ -36,7 +37,8 @@ if command -v xcrun >/dev/null 2>&1 && xcrun simctl list devices booted 2>/dev/n
     exit 1
   fi
   echo "Launched $APP in the simulator (PID $pid)"
-  exec npx frida-test -p "$pid" "$@"
+  here="$(cd "$(dirname "$0")" && pwd)"
+  exec node --import "$here/no-exit-monitor.mjs" "$here/../node_modules/frida-test/bin/frida-test.js" -p "$pid" "$@"
 fi
 
 exec npx frida-test -U -f "$APP" "$@"

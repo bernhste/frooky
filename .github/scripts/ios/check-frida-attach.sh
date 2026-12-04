@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Launches a target app ($1, default value_passing.frooky.target.app) in the booted simulator and attaches Frida to it
-# like frooky does: a failing attach shows up here with Frida's error instead of in every test. If the runner's user
-# can't attach, tries again as root and says whether that works. Needs the python of the frooky venv on the PATH.
+# like frooky does, without Frida's exit monitor (see frooky/runner/simulator.py): a failing attach shows up here with
+# Frida's error instead of in every test. If the runner's user can't attach, tries again as root and says whether that
+# works. Needs the python of the frooky venv on the PATH.
 set -uo pipefail
 
 APP="${1:-value_passing.frooky.target.app}"
@@ -17,7 +18,7 @@ PROBE='
 import sys, threading
 import frida
 pid = int(sys.argv[1])
-session = frida.get_local_device().attach(pid)
+session = frida.get_local_device().attach(pid, exit_monitor=False)
 received = threading.Event()
 result = {}
 script = session.create_script("send([Frida.version, Process.platform, Process.arch].join(\" \"))")
