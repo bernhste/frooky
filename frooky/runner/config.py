@@ -154,12 +154,12 @@ def load_hook_configs(hook_paths: list[Path]) -> list[dict]:
 
 
 def load_user_scripts(
-    session: frida.core.Session,
-    agent: frida.core.Script,
+    session: frida.Session,
+    agent: frida.Script,
     script_paths: list[Path],
     feed: Feed,
     runtime: Optional[str] = None,
-) -> list[frida.core.Script]:
+) -> list[frida.Script]:
     """Load the user scripts (-l/--load) in order, before the frooky agent is initialized. A script that uses
     frida-java-bridge runs in the agent's script and shares its bridge: two bridges in one process recurse into each
     other's replacement of a method, which Java.perform() makes in a spawned app. Any other script is loaded as its own

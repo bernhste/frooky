@@ -7,7 +7,7 @@ import time
 from collections import deque
 from contextlib import contextmanager
 from datetime import datetime
-from typing import Iterator, Optional
+from typing import Generator, Optional
 
 from rich.console import Console, ConsoleOptions, RenderResult
 from rich.live import Live
@@ -381,7 +381,7 @@ class Feed:
         self._live.stop()
 
     @contextmanager
-    def paused(self) -> Iterator[None]:
+    def paused(self) -> Generator[None, None, None]:
         """Remove the status bar while the user is asked something on the terminal."""
         self._live.transient = True
         self._live.stop()

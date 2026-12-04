@@ -3,7 +3,15 @@
     "editor.defaultFormatter": "esbenp.prettier-vscode",
     "editor.formatOnSave": true
   },
+  "[javascript]": {
+    "editor.defaultFormatter": "esbenp.prettier-vscode",
+    "editor.formatOnSave": true
+  },
   "[json]": {
+    "editor.defaultFormatter": "esbenp.prettier-vscode",
+    "editor.formatOnSave": true
+  },
+  "[jsonc]": {
     "editor.defaultFormatter": "esbenp.prettier-vscode",
     "editor.formatOnSave": true
   },
@@ -31,7 +39,11 @@
   },
   "[python]": {
     "editor.defaultFormatter": "charliermarsh.ruff",
-    "editor.formatOnSave": true
+    "editor.formatOnSave": true,
+    "editor.codeActionsOnSave": {
+      "source.fixAll.ruff": "explicit",
+      "source.organizeImports.ruff": "explicit"
+    }
   },
   "[kotlin]": {
     "editor.defaultFormatter": "fwcd.kotlin",
@@ -52,5 +64,7 @@
   "markdown.extension.toc.updateOnSave": true,
   "markdown.extension.toc.orderedList": false,
   "C_Cpp.errorSquiggles": "disabled",
-  "cSpell.words": ["Backtracer", "frooky", "ifaces", "inout", "JNIEXPORT", "jobject", "Ljava", "llong", "schar", "ssize", "uchar", "ullong"]
+  "cSpell.words": ["Backtracer", "frooky", "ifaces", "inout", "JNIEXPORT", "jobject", "Ljava", "llong", "schar", "ssize", "uchar", "ullong"],
+  "ruff.importStrategy": "fromEnvironment",
+  "prettier.prettierPath": "./frooky/agent/node_modules/prettier"
 }

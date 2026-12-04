@@ -96,3 +96,9 @@ indent-style = "space"
 
 [tool.uv]
 link-mode = "copy"
+
+# Pylance in VS Code reads this. CI runs no type checker, so only the checks of mode "off" (e.g. invalid type
+# expressions, unresolved imports) apply, for the minimum Python version like ruff's target-version.
+[tool.pyright]
+pythonVersion = "3.12"
+typeCheckingMode = "off"

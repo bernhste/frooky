@@ -31,10 +31,10 @@ class FrookyRunner:
 
     def __init__(self, options: RunnerOptions):
         self.options = options
-        self.session: Optional[frida.core.Session] = None
-        self.script: Optional[frida.core.Script] = None
-        self.user_scripts: list[frida.core.Script] = []
-        self.device: Optional[frida.core.Device] = None
+        self.session: Optional[frida.Session] = None
+        self.script: Optional[frida.Script] = None
+        self.user_scripts: list[frida.Script] = []
+        self.device: Optional[frida.Device] = None
         self.platform: Optional[str] = None
         self.spawned_pid: Optional[int] = None
         self._spawned_resumed = False
@@ -54,7 +54,7 @@ class FrookyRunner:
         self._print_events = options.print_events
         self._key_listener = KeyListener(self._on_key)
 
-    def _choose_device(self, devices: list[frida.core.Device]) -> frida.core.Device:
+    def _choose_device(self, devices: list[frida.Device]) -> frida.Device:
         with self.feed.paused():
             return choose_device(devices)
 

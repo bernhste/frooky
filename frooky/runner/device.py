@@ -12,7 +12,7 @@ from .options import RunnerOptions
 SUPPORTED_PLATFORMS = ("android",)
 
 
-def get_device(options: RunnerOptions, choose: Callable[[list[frida.core.Device]], frida.core.Device] | None = None) -> frida.core.Device:
+def get_device(options: RunnerOptions, choose: Callable[[list[frida.Device]], frida.Device] | None = None) -> frida.Device:
     """Get the Frida device based on options. `choose` picks one of several USB devices (default: `choose_device`)."""
     if options.device_id:
         return frida.get_device(options.device_id, timeout=5)
@@ -26,7 +26,7 @@ def get_device(options: RunnerOptions, choose: Callable[[list[frida.core.Device]
         return frida.get_local_device()
 
 
-def get_usb_device(choose: Callable[[list[frida.core.Device]], frida.core.Device]) -> frida.core.Device:
+def get_usb_device(choose: Callable[[list[frida.Device]], frida.Device]) -> frida.Device:
     """Get the only USB device, or let the user choose one when several are attached."""
     # waits for the first device, so the enumeration below doesn't miss devices that are still being discovered
     first = frida.get_usb_device(timeout=5)
@@ -36,7 +36,7 @@ def get_usb_device(choose: Callable[[list[frida.core.Device]], frida.core.Device
     return choose(devices)
 
 
-def describe_device(device: frida.core.Device) -> str:
+def describe_device(device: frida.Device) -> str:
     """e.g. `Android 15, API 35 (emulator-5554)`, or the device name if its OS can't be queried"""
     try:
         params = device.query_system_parameters()
@@ -49,7 +49,7 @@ def describe_device(device: frida.core.Device) -> str:
     return f"{', '.join(parts)} ({device.id})"
 
 
-def choose_device(devices: list[frida.core.Device], prompt: Callable[[str], str] = input) -> frida.core.Device:
+def choose_device(devices: list[frida.Device], prompt: Callable[[str], str] = input) -> frida.Device:
     """Ask the user which of several devices to use."""
     listing = "\n".join(f"  {index}) {describe_device(device)}" for index, device in enumerate(devices, start=1))
     if not sys.stdin.isatty():
@@ -69,7 +69,7 @@ def choose_device(devices: list[frida.core.Device], prompt: Callable[[str], str]
                 return device
 
 
-def detect_platform(device: frida.core.Device) -> str:
+def detect_platform(device: frida.Device) -> str:
     """Detect the target platform from the connected device, e.g. `android`."""
     params = device.query_system_parameters()
     os_id = params.get("os", {}).get("id")
@@ -80,7 +80,7 @@ def detect_platform(device: frida.core.Device) -> str:
     return os_id
 
 
-def attach_or_spawn(device: frida.core.Device, options: RunnerOptions) -> tuple[frida.core.Session, Optional[int]]:
+def attach_or_spawn(device: frida.Device, options: RunnerOptions) -> tuple[frida.Session, Optional[int]]:
     """Attach to or spawn the target process. Returns the session and, if spawned, its PID."""
     if options.attach_frontmost:
         app = device.get_frontmost_application()
@@ -120,7 +120,7 @@ def attach_or_spawn(device: frida.core.Device, options: RunnerOptions) -> tuple[
         raise RuntimeError("No target specified")
 
 
-def get_device_frida_version(session: frida.core.Session, timeout: float = 5.0) -> str:
+def get_device_frida_version(session: frida.Session, timeout: float = 5.0) -> str:
     """Inject a throwaway probe script to read Frida's version on the device.
 
     Runs before the frooky agent and any user scripts, so a hang/crash of either
@@ -145,7 +145,7 @@ def get_device_frida_version(session: frida.core.Session, timeout: float = 5.0) 
     return result.get("version", "unknown")
 
 
-def describe_target(device: frida.core.Device, options: RunnerOptions) -> str:
+def describe_target(device: frida.Device, options: RunnerOptions) -> str:
     """Get a human-readable description of the target for the header."""
     if options.attach_frontmost:
         app = device.get_frontmost_application()
