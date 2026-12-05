@@ -7,7 +7,6 @@ on:
     paths: &paths
       - frooky/agent/**
       - "!frooky/agent/src/android/**"
-      - "!frooky/agent/scripts/test-android.sh"
       - tests/target-apps/ios/**
       - .github/workflows/test-agent-ios.yml
       - .github/workflows/build-target-apps-ios.yml
@@ -80,13 +79,14 @@ jobs:
           sudo DevToolsSecurity -enable
           sudo dseditgroup -o edit -a "$(whoami)" -t user _developer
 
-      # in the target app, whose Swift types the Swift hook tests hook; test-ios.sh launches it and attaches to it
+      # in the target app, whose Swift types the Swift hook tests hook; test:ios:simulator launches it in the booted
+      # simulator and attaches to it
       - name: Run tests
         timeout-minutes: 15
         working-directory: frooky/agent
         env:
           FRIDA_TEST_APP: value_passing.frooky.target.app
-        run: npm run test:ios -- -o test-results-agent-ios.json
+        run: npm run test:ios:simulator -- -o test-results-agent-ios.json
 
       # the target app's crash report, e.g. when Frida's agent crashed it (its process is named MASTestApp)
       - name: Collect crash reports
@@ -94,14 +94,14 @@ jobs:
         timeout-minutes: 5
         run: bash .github/scripts/ios/crash-report.sh MASTestApp crash-reports || true
 
-      # attaches frida-test like test-ios.sh does, with the app under lldb, which shows where the app crashes
+      # attaches frida-test like test:ios:simulator does, with the app under lldb, which shows where the app crashes
       - name: Debug the attach under lldb
         if: failure()
         timeout-minutes: 10
         working-directory: frooky/agent
         run: >-
           bash ../../.github/scripts/ios/debug-attach-crash.sh value_passing.frooky.target.app
-          node --import ./scripts/no-exit-monitor.mjs ./node_modules/frida-test/bin/frida-test.js -p {pid} -t 60 ./src/shared
+          npx frida-test -D local --disable-exit-monitor -p {pid} -t 60 ./src/shared
           || true
 
       - name: Summarize test results

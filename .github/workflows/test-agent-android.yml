@@ -6,7 +6,6 @@ on:
     paths: &paths
       - frooky/agent/**
       - "!frooky/agent/src/ios/**"
-      - "!frooky/agent/scripts/test-ios.sh"
       - pyproject.toml
       - uv.lock
       - scripts/prepare_android_devices.py

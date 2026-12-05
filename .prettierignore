@@ -6,3 +6,6 @@ frooky/frooky-config.schema.json
 
 # written by npm
 frooky/agent/package-lock.json
+
+# frida-test's bundle cache, which has its own .gitignore
+**/.frida-test-cache/

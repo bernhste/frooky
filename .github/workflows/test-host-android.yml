@@ -6,7 +6,6 @@ on:
     paths: &paths
       - frooky/**
       - "!frooky/agent/src/ios/**"
-      - "!frooky/agent/scripts/test-ios.sh"
       - "!frooky/agent/**/*.test.ts"
       - tests/host/integration/*.py
       - tests/host/integration/android/**

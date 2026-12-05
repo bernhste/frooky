@@ -35,15 +35,16 @@ For each device it gets root (`adb root`, else `su`), sets SELinux to permissive
 
 ```bash
 cd frooky/agent
-npm run test:android
+npm run test:android -- -U                                         # -D <serial> with several devices
+FRIDA_TEST_APP=com.android.dialer npm run test:android -- -U       # images without the Google dialer, e.g. Android 12
 ```
 
-This spawns `com.google.android.dialer` and runs every `*.test.ts` under `src/` except `src/ios/` inside it with `frida-test`. The iOS tests run with `npm run test:ios`, which runs those of `src/ios` and the shared and native ones again on iOS, and needs a Mac with Xcode and a booted iOS Simulator (or a jailbroken USB device), not this devcontainer; see `docs/develop.md#testing-on-ios-beta`. On an image without the Google dialer, it uses the AOSP one (`com.android.dialer`); `FRIDA_TEST_APP=<package>` picks another app.
+This spawns `com.google.android.dialer` and runs every `*.test.ts` under `src/` except `src/ios/` inside it with `frida-test`. The iOS tests run with `npm run test:ios:simulator`, which runs those of `src/ios` and the shared and native ones again on iOS, and needs a Mac with Xcode and a booted iOS Simulator (or a jailbroken USB device), not this devcontainer; see `docs/develop.md#testing-on-ios-beta`. `FRIDA_TEST_APP=<package>` picks another app; check with `adb shell pm list packages | grep dialer` which dialer the image has.
 
-The device is chosen like adb does: `npm run test:android -- -s <serial>`, else `$ANDROID_SERIAL`, else the only attached one; with several attached and neither set, it stops and lists them. `npm run test:android -- -a` runs once per attached device, prints a summary and fails if any device fails; `-o out.json` then writes `out-<serial>.json` per device. To run a subset while iterating, call frida-test directly with explicit paths:
+frida-test takes the device like frida does: `-U`, `-D <serial>`, or `$FRIDA_DEVICE`. Without any of them it uses `$FRIDA_HOST`, which the devcontainer sets but which doesn't reach the emulator's frida-server, else the local device, so always pass one. To run on every device, use `uv run scripts/platform_check.py --skip unit,integration`. To run a subset while iterating, pass explicit paths to `frida-test:android`, which spawns the same app:
 
 ```bash
-npx frida-test -U -f 'com.google.android.dialer' ./src/android/decoders/android/os   # -D <serial> instead of -U with several devices
+npm run frida-test:android -- -U ./src/android/decoders/android/os
 ```
 
 ## 3. Host integration tests (Python)

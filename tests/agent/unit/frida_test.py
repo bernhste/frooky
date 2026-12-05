@@ -2,12 +2,14 @@
 
 The tests stay next to the agent code. pytest lists them under this folder, so they sit next to the host tests,
 e.g. in the VS Code Testing view: `tests/agent/unit/shared/utils.test.ts` stands for `frooky/agent/src/shared/utils.test.ts`.
-All selected tests run in one frida-test run on the device `scripts/test-android.sh` picks (`ANDROID_SERIAL`).
+All selected tests run in one frida-test run (`npm run frida-test:android`) on `$FRIDA_DEVICE`, else `$ANDROID_SERIAL`,
+else the USB device (`-U`).
 """
 
 from __future__ import annotations
 
 import json
+import os
 import re
 import subprocess
 import tempfile
@@ -48,6 +50,14 @@ def _error_text(titles, result):
     return f"{' > '.join(titles)}\n{error.get('stack') or error.get('message') or result['status']}"
 
 
+def _device_args():
+    """frida-test's device options; frida-test reads `$FRIDA_DEVICE` itself."""
+    if os.environ.get("FRIDA_DEVICE"):
+        return []
+    serial = os.environ.get("ANDROID_SERIAL")
+    return ["-D", serial] if serial else ["-U"]
+
+
 def _flatten(result, parents=()):
     """Yields `(titles, result)` for a frida-test result and everything below it, e.g. `(("Utils", "matches '*'"), {...})`."""
     titles = (*parents, result["name"])
@@ -65,7 +75,7 @@ class AgentTestRun:
         files = sorted({str(item.path) for item in items})
         with tempfile.TemporaryDirectory() as tmp:
             report = Path(tmp) / "report.json"
-            process = subprocess.run(["bash", "scripts/test-android.sh", "-o", str(report), *files], cwd=AGENT_DIR, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, check=False)
+            process = subprocess.run(["npm", "run", "--silent", "frida-test:android", "--", *_device_args(), "-o", str(report), *files], cwd=AGENT_DIR, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, check=False)
             self.output = process.stdout
             if report.exists():
                 for suite in json.loads(report.read_text(encoding="utf8"))["testSuitesResults"]:

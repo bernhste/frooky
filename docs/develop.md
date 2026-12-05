@@ -93,26 +93,28 @@ npm ci
 Then run the tests from `frooky/agent`:
 
 ```bash
-npm run test:android                       # the only attached device, or $ANDROID_SERIAL
-npm run test:android -- -s emulator-5554   # one of several devices (serials: scripts/list_android_devices.py)
-npm run test:android -- -a                 # every attached device, one after another
+npm run test:android -- -U                 # the USB device or emulator
+npm run test:android -- -D emulator-5554   # one of several devices (serials: scripts/list_android_devices.py)
+FRIDA_TEST_APP=com.android.dialer npm run test:android -- -U   # an image without the Google dialer, e.g. Android 12
 ```
 
 - The device needs a running frida-server, which [`prepare_android_devices.py`](#prepare_android_devicespy) sets up.
-- The tests run in `com.google.android.dialer`, or in `com.android.dialer` on images without the Google dialer, e.g. Android 12. `FRIDA_TEST_APP=<package>` picks another app. frida-test spawns the app, so it doesn't have to be running.
-- With several devices attached and neither `-s` nor `ANDROID_SERIAL`, the script stops and lists the devices.
-- With `-a`, it prints a summary per device and fails if any device failed.
-- Other arguments go to frida-test, e.g. `npm run test:android -- -a -o out.json` writes `out-<serial>.json` per device. `npm run test:android -- -s emulator-5554 -t 300` lowers the timeout from 600 to 300 seconds.
+- The tests run in `$FRIDA_TEST_APP`, default `com.google.android.dialer`. frida-test spawns the app, so it doesn't have to be running.
+- frida-test takes the device like frida does: `-U`, `-D <serial>`, or `$FRIDA_DEVICE`. Without any of them it uses `$FRIDA_HOST`, else the local device. The devcontainer sets `FRIDA_HOST`, but it doesn't reach the emulator's frida-server, so pass `-U` or `-D`.
+- Other arguments go to frida-test, e.g. `npm run test:android -- -U -t 300 -o out.json` lowers the timeout from 600 to 300 seconds and writes a JSON report.
+- To run the tests on every attached device, use [`platform_check.py`](#checking-a-new-platform) with `--skip unit,integration`. It picks the dialer per device.
 
-The script is `frooky/agent/scripts/test-android.sh`. It runs every test file under `src/android`, `src/shared` and `src/native` and the tests of `src/FrookyAgent.ts`, none of `src/ios`; `npm run test:ios` runs the same ones but those of `src/ios` instead of `src/android`. To run only some files while iterating, call frida-test directly with paths:
+`npm run test:android` is `npm run frida-test:android` (`frida-test -f ${FRIDA_TEST_APP:-com.google.android.dialer}`, see `package.json`) with every test file under `src/android`, `src/shared` and `src/native` and the tests of `src/FrookyAgent.ts`, none of `src/ios`; the iOS scripts run the same ones but those of `src/ios` instead of `src/android`. To run only some files while iterating, pass the paths to `frida-test:android`:
 
 ```bash
-npx frida-test -D emulator-5554 -f com.google.android.dialer ./src/shared/utils.test.ts ./src/android/decoders
+npm run frida-test:android -- -U ./src/shared/utils.test.ts ./src/android/decoders
 ```
+
+frida-test caches the bundle in `.frida-test-cache/` and compiles again when a TypeScript file, `tsconfig.json` or the lockfile changes.
 
 frida-test bundles the test files and the agent code they import on its own, so the agent tests don't need `npm run build:dev:android` first. The host and the integration tests do, because they load `dist/agent-android.js`.
 
-iOS support is in beta: `npm run build:dev:ios` builds `dist/agent-ios.js`, and `npm run build:watch:ios` a standalone agent for the `frida` CLI. The iOS agent tests run with `npm run test:ios`, see [Testing on iOS](#testing-on-ios-beta).
+iOS support is in beta: `npm run build:dev:ios` builds `dist/agent-ios.js`, and `npm run build:watch:ios` a standalone agent for the `frida` CLI. The iOS agent tests run with `npm run test:ios:simulator`, see [Testing on iOS](#testing-on-ios-beta).
 
 ### Writing Agent Tests
 
@@ -148,7 +150,7 @@ uv run pytest tests/agent/unit -k "toHex"      # some of them
 uv run pytest "frooky/agent/src/shared/utils.test.ts::Utils > toHex() > returns '0x' for an empty array"
 ```
 
-- All selected agent tests run in one frida-test run through `scripts/test-android.sh`, so the device is picked the same way: the only attached one, or `ANDROID_SERIAL`.
+- All selected agent tests run in one frida-test run through `npm run frida-test:android`, on `$FRIDA_DEVICE`, else `$ANDROID_SERIAL`, else the USB device (`-U`). Set `FRIDA_TEST_APP=com.android.dialer` on images without the Google dialer.
 - frida-test runs whole files. Running a single test runs its file and shows only that test's result.
 - The tests are found by reading the source, not by running it: a `describe(` or `it(` has to start its line and have its title on the same line. A title with `${...}` is one test in the view and passes if every test it creates passes.
 - `uv run pytest` without a path runs everything below `tests/`, so the agent tests too.
@@ -157,7 +159,7 @@ uv run pytest "frooky/agent/src/shared/utils.test.ts::Utils > toHex() > returns 
 
 iOS support is in beta and not yet fully tested, so expect some of these tests to fail. They need a Mac with Xcode; the devcontainer can't run them. Swift hooks need an arm64 process, i.e. a simulator on an Apple silicon Mac or a device.
 
-In the iOS Simulator, apps run as processes of the Mac, so Frida reaches them through the local device (`frooky` without `-U`) and needs no frida-server. Frida can't spawn simulator apps: `frooky -f <bundle id>` launches the app with `xcrun simctl launch` and attaches once it runs, so hooks miss what the app does while it starts. frooky and `npm run test:ios` attach to simulator apps without Frida's exit monitor (`exit_monitor=False` in `frooky/runner/simulator.py`, `scripts/no-exit-monitor.mjs`): it hooks `_exit`, which Frida doesn't resolve through the nested re-exports of the simulator's libSystem, so it hooks NULL and crashes the app as soon as the agent loads ([frida/frida#3800](https://github.com/frida/frida/issues/3800)). Attaching to the processes of the simulator may need the developer mode of macOS (`sudo DevToolsSecurity -enable`).
+In the iOS Simulator, apps run as processes of the Mac, so Frida reaches them through the local device (`frooky` without `-U`) and needs no frida-server. Frida can't spawn simulator apps: `frooky -f <bundle id>` launches the app with `xcrun simctl launch` and attaches once it runs, so hooks miss what the app does while it starts. frooky and `npm run test:ios:simulator` attach to simulator apps without Frida's exit monitor (`exit_monitor=False` in `frooky/runner/simulator.py`, frida-test's `--disable-exit-monitor`): it hooks `_exit`, which Frida doesn't resolve through the nested re-exports of the simulator's libSystem, so it hooks NULL and crashes the app as soon as the agent loads ([frida/frida#3800](https://github.com/frida/frida/issues/3800)). Attaching to the processes of the simulator may need the developer mode of macOS (`sudo DevToolsSecurity -enable`).
 
 Build the target app and install it in the booted simulator:
 
@@ -171,11 +173,11 @@ make install TARGET_APP=value-passing
 Then, from `frooky/agent` and the repository root:
 
 ```bash
-npm run test:ios                                                  # the agent tests, in the target app
+npm run test:ios:simulator                                        # the agent tests, in the target app
 uv run pytest tests/host/integration/ios                          # the integration tests
 ```
 
-- `npm run test:ios` (`scripts/test-ios.sh`) runs the tests of `src/ios`, and those of `src/shared`, `src/native` and `src/FrookyAgent.ts` that `npm run test:android` runs too: the native and shared code is the same on both platforms. Tests of what only one platform has, e.g. bionic, the Android linker or ELF sections, are registered on that platform only (`itOnAndroid()`, `itOnIos()` in `src/shared/testSupport.ts`). The script launches `$FRIDA_TEST_APP` in the booted simulator and runs the tests in it. Without a booted simulator, it spawns the app on the USB device (`-U`), which needs a jailbroken device with frida-server. Device or target options of frida-test (`-D`, `-U`, `-f`, `-p`, ...) replace that choice. `FRIDA_TEST_APP` defaults to the target app, `value_passing.frooky.target.app`, whose Swift types the Swift hook tests hook; in another app they fail.
+- `npm run test:ios:simulator` runs the tests of `src/ios`, and those of `src/shared`, `src/native` and `src/FrookyAgent.ts` that `npm run test:android` runs too: the native and shared code is the same on both platforms. Tests of what only one platform has, e.g. bionic, the Android linker or ELF sections, are registered on that platform only (`itOnAndroid()`, `itOnIos()` in `src/shared/testSupport.ts`). It launches `$FRIDA_TEST_APP` in the booted simulator with `xcrun simctl launch` and runs frida-test on its PID on the local device (`-D local --disable-exit-monitor -p <pid>`), as frida-test can't spawn simulator apps. With several booted simulators, `booted` is one of them; boot only one. `npm run test:ios -- -U` spawns the app on a USB device instead, which needs a jailbroken device with frida-server. `FRIDA_TEST_APP` defaults to the target app, `value_passing.frooky.target.app`, whose Swift types the Swift hook tests hook; in another app they fail.
 - The integration tests use the simulator through the local device. `IOS_FRIDA_DEVICE=<id>` runs them on another Frida device instead, e.g. a USB device; on Linux they run only with it and are skipped otherwise.
 - The first Appium session builds WebDriverAgent, which can outlast the XCUITest driver's start timeout. `WDA_DERIVED_DATA_PATH=<dir>` starts a WebDriverAgent built into that DerivedData folder beforehand instead, as CI does with `.github/scripts/ios/build-webdriveragent.sh <simulator UDID> <dir>`.
 - The `# Expected` events of `docs/examples/ios/` are derived from the target app's source and say `(iOS beta, not yet fully tested)`. Correct them against a real run and drop that note.
@@ -295,7 +297,7 @@ uv run scripts/platform_check.py --skip agent -k early_hooking       # only some
 uv run scripts/platform_check.py --adb-host 192.168.1.20 --appium 192.168.1.20   # adb and Appium on another machine
 ```
 
-The agent tests aren't in `scripts/`: run them with `npm run test:android` in `frooky/agent`, which takes `-- -s <serial>` or `-- -a` the same way (`frooky/agent/scripts/test-android.sh`).
+The agent tests aren't in `scripts/`: run them with `npm run test:android -- -D <serial>` in `frooky/agent`, or on every device with `platform_check.py --skip unit,integration`.
 
 ## Checking a New Platform
 
@@ -309,7 +311,7 @@ It records the host (OS, architecture, Python, Node, Frida) and each device (And
 
 - Requires a running `frida-server` on each device: `uv run scripts/prepare_android_devices.py` installs and starts it.
 - The integration tests also need Appium (`APPIUM_URL`) and the target apps: `uv run scripts/sync_target_apps.py` builds and installs them. Without them, the step is skipped and the report says why.
-- On a device without the Google dialer, the agent tests run in `com.android.dialer`.
+- On a device without the Google dialer, the agent tests run in `com.android.dialer` (`FRIDA_TEST_APP`).
 - `--skip unit,agent,integration` skips steps, `-k <pattern>` runs only the matching integration tests.
 - `--adb-host <ip>[:<port>]` uses the adb server on another machine (default port 5037), `--appium <ip>[:<port>]` the Appium server (default: `$APPIUM_URL`, else `127.0.0.1:4723`), and `--out <dir>` writes the report elsewhere.
 

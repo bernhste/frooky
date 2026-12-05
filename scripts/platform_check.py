@@ -167,9 +167,13 @@ def check_device(serial: str, device: tuple[dict[str, str], set[str], str], appi
         results.append(StepResult("agent", "failed", note="npm not found"))
     else:
         report = out / "test-results-agent.json"
-        result = step("agent", ["npm", "run", "test:android", "--", "-o", str(report)], log, cwd=AGENT_DIR, report=("frida-test", report, f"Agent tests ({serial})"), env=env)
-        # test-android.sh falls back to the AOSP dialer on its own
-        if "FRIDA_TEST_APP" not in env and GOOGLE_DIALER not in apps and AOSP_DIALER in apps:
+        agent_env = env
+        # the agent tests run in the Google dialer (frooky/agent/package.json); images like Android 12 only have the AOSP one
+        aosp_only = "FRIDA_TEST_APP" not in env and GOOGLE_DIALER not in apps and AOSP_DIALER in apps
+        if aosp_only:
+            agent_env = {**env, "FRIDA_TEST_APP": AOSP_DIALER}
+        result = step("agent", ["npm", "run", "test:android", "--", "-D", serial, "-o", str(report)], log, cwd=AGENT_DIR, report=("frida-test", report, f"Agent tests ({serial})"), env=agent_env)
+        if aosp_only:
             result.note = " ".join(filter(None, [result.note, f"in {AOSP_DIALER} (no Google dialer)"]))
         results.append(result)
 
@@ -236,7 +240,7 @@ def main() -> int:
         else:
             report = out / "test-results-unit.jsonl"
             results.append(step("unit", ["uv", "run", "pytest", "tests/host/unit", f"--report-log={report}"], log, report=("pytest", report, "Host unit tests")))
-        devices = [check_device(serial, device, appium_server_url, out, skip, args.pattern) for serial, device in targets.items()]
+        devices = [check_device(serial, device, appium_url, out, skip, args.pattern) for serial, device in targets.items()]
 
     environment = {"host": host, "adbServer": os.environ.get("ADB_SERVER_SOCKET", "local"), "appium": appium_url, "devices": [{"serial": d.serial, "device": d.info, "deviceError": d.error} for d in devices]}
     (out / "environment.json").write_text(json.dumps(environment, indent=2), encoding="utf-8")
