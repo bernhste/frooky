@@ -33,14 +33,20 @@ lldb --batch -p "$pid" \
   </dev/null >"$log" 2>&1 &
 lldb_pid=$!
 
-# e.g. `Process 4858 resuming`: lldb attached and let the app go on
+# lldb attached and let the app go on: the app is traced (`X` in ps's state, e.g. `SX`) and not stopped (`T`). lldb's
+# log can't tell: it doesn't write `Process 4858 resuming` to the file while the app runs.
+lldb_runs_app() {
+  local state
+  state="$(ps -o stat= -p "$pid" 2>/dev/null)"
+  [[ "$state" == *X* && "$state" != *T* ]]
+}
 for _ in $(seq "$LLDB_ATTACH_TIMEOUT"); do
-  grep -q "Process $pid resuming" "$log" && break
+  lldb_runs_app && break
   kill -0 "$lldb_pid" 2>/dev/null || break
   sleep 1
 done
-if ! grep -q "Process $pid resuming" "$log"; then
-  echo "lldb didn't attach to PID $pid:"
+if ! lldb_runs_app; then
+  echo "lldb didn't attach to PID $pid or didn't let it run (state: $(ps -o stat= -p "$pid" 2>/dev/null || echo gone)):"
   cat "$log"
   kill "$lldb_pid" 2>/dev/null
   exit 1

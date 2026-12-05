@@ -123,7 +123,8 @@ describe("waitForRunningGc()", () => {
       gcGo.writeInt(1);
       listener.detach();
     }
-  });
+    // a GC that never runs into ProcessMarkStack takes all attempts, over 5 s
+  }, 15_000);
 });
 
 function readBytesHex(address: NativePointer, length: number): string {
