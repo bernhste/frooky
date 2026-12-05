@@ -4,17 +4,24 @@
 Usage: summarize-test-results.py {pytest|frida-test} <report> <title>
 
 - pytest: JSONL written by `pytest --report-log=<report>`
-- frida-test: JSON written by `frida-test -o <report>`
+- frida-test: JSON written by `frida-test -o <report>` in frooky/agent (`npm run test:*`)
+
+In GitHub Actions it writes to $GITHUB_STEP_SUMMARY, links each failed frida-test test to its source line and
+annotates that line with the failure.
 """
 
 from __future__ import annotations
 
+import difflib
 import json
 import os
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
+ROOT = Path(__file__).resolve().parents[2]
+# where `npm run test:*` runs frida-test, which reports test files relative to it
+FRIDA_TEST_CWD = ROOT / "frooky" / "agent"
 ICONS = {"passed": "✅", "failed": "❌", "error": "💥", "skipped": "⏭️", "xfailed": "⚠️", "xpassed": "⚠️"}
 # Failure output beyond this is cut so the summary stays below GitHub's 1 MiB limit
 MAX_ERROR_CHARS = 4000
@@ -27,12 +34,18 @@ class Test:
     outcome: str
     duration: float  # seconds
     message: str = ""
+    # source file relative to the repository root and line, e.g. ("frooky/agent/src/shared/utils.test.ts", 23)
+    location: tuple[str, int] | None = None
+    # what the test logged
+    output: str = ""
 
 
 @dataclass
 class Report:
     tests: list[Test] = field(default_factory=list)
     duration: float | None = None
+    # why the run stopped early, e.g. `crashed: Process terminated`
+    aborted: str = ""
 
 
 def parse_pytest(path: Path) -> Report:
@@ -106,19 +119,23 @@ def longrepr_text(longrepr: object) -> str:
 def parse_frida_test(path: Path) -> Report:
     data = json.loads(path.read_text(encoding="utf-8"))
     report = Report(duration=data.get("durationMs", 0) / 1000)
+    if aborted := data.get("aborted"):
+        report.aborted = f"{aborted.get('reason')}: {aborted.get('message')}, {data.get('incomplete', 0)} tests did not run"
 
     def walk(group: str, result: dict, prefix: list[str]) -> None:
         children = result.get("children") or []
         names = [*prefix, result["name"]] if result.get("name") else prefix
         if not children:
-            error = result.get("error") or {}
+            location = result.get("location")
             report.tests.append(
                 Test(
                     group,
                     " › ".join(names) or group,
                     result["status"],
                     result.get("durationMs", 0) / 1000,
-                    error.get("stack") or error.get("message") or "",
+                    frida_test_error(result),
+                    (repo_path(location["file"]), location["line"]) if location else None,
+                    "\n".join(f"{entry['level']}: {entry['text']}" for entry in result.get("output") or []),
                 )
             )
             return
@@ -137,6 +154,52 @@ def parse_frida_test(path: Path) -> Report:
         else:
             walk(suite["name"], result, [])
     return report
+
+
+def repo_path(file: str) -> str:
+    """A path frida-test reports relative to its working directory, relative to the repository root."""
+    path = (FRIDA_TEST_CWD / file).resolve()
+    return path.relative_to(ROOT).as_posix() if path.is_relative_to(ROOT) else file
+
+
+def frida_test_error(result: dict) -> str:
+    """The failure of a frida-test result: why the run stopped there, the message, a diff of the values and the stack."""
+    error = result.get("error") or {}
+    message = error.get("message") or ""
+    stack = error.get("stack") or ""
+    # the stack repeats the message, e.g. `Error: Expected ... to equal ...\n    at ...`
+    frames = stack[stack.find(message) + len(message) :].lstrip("\n") if message and message in stack else stack
+    parts = []
+    if "failureReason" in result:
+        parts.append(f"frida-test: {result['failureReason']}")
+    parts.append(message)
+    if "expected" in error and "actual" in error:
+        diff = difflib.ndiff(error["expected"].splitlines(), error["actual"].splitlines())
+        parts.append("\n".join(["- Expected", "+ Received", "", *(line for line in diff if not line.startswith("? "))]))
+    parts.append(frames)
+    return "\n".join(part for part in parts if part)
+
+
+def source_link(location: tuple[str, int]) -> str:
+    """A link to the source line in GitHub Actions, else `path:line`."""
+    path, line = location
+    server, repo, sha = (os.environ.get(name) for name in ("GITHUB_SERVER_URL", "GITHUB_REPOSITORY", "GITHUB_SHA"))
+    if server and repo and sha:
+        return f'<a href="{server}/{repo}/blob/{sha}/{path}#L{line}"><code>{path}:{line}</code></a>'
+    return f"<code>{path}:{line}</code>"
+
+
+def annotation(test: Test) -> str:
+    """A GitHub Actions workflow command that shows the failure at the test's line, e.g. in the diff of a pull request."""
+
+    def escape(text: str, prop: bool = False) -> str:
+        text = text.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+        return text.replace(":", "%3A").replace(",", "%2C") if prop else text
+
+    path, line = test.location or ("", 0)
+    message = test.message if len(test.message) <= MAX_ERROR_CHARS else test.message[:MAX_ERROR_CHARS] + "\n…"
+    title = escape(f"{test.group} › {test.name}", True)
+    return f"::error file={escape(path, True)},line={line},title={title}::{escape(message)}"
 
 
 def fmt_duration(seconds: float) -> str:
@@ -166,12 +229,19 @@ def render(report: Report, title: str) -> str:
     duration = report.duration if report.duration is not None else sum(t.duration for t in report.tests)
     out.append(f"| {len(report.tests)} | {counts.get('passed', 0)} | {counts.get('failed', 0)} | {counts.get('error', 0)} | {counts.get('skipped', 0)} | {fmt_duration(duration)} |")
     out.append("")
+    if report.aborted:
+        out += [f"⚠️ The run was aborted ({report.aborted}).", ""]
 
     if problems:
         out += ["### Failures", ""]
         for test in problems:
             out += [f"<details><summary>{ICONS[test.outcome]} <code>{test.group}</code> › {test.name}</summary>", ""]
-            out += [code_block(test.message or "(no details)"), "", "</details>", ""]
+            if test.location:
+                out += [source_link(test.location), ""]
+            out += [code_block(test.message or "(no details)"), ""]
+            if test.output:
+                out += ["Logged:", "", code_block(test.output), ""]
+            out += ["</details>", ""]
 
     groups: dict[str, list[Test]] = {}
     for test in report.tests:
@@ -201,6 +271,7 @@ def main() -> int:
         return 2
     fmt, path, title = sys.argv[1], Path(sys.argv[2]), sys.argv[3]
 
+    report = None
     if not path.is_file() or path.stat().st_size == 0:
         markdown = f"## {title}: ❌ No results\n\n`{path}` was not written, the tests did not run to completion.\n"
     else:
@@ -211,6 +282,9 @@ def main() -> int:
     if summary_file:
         with open(summary_file, "a", encoding="utf-8") as f:
             f.write(markdown + "\n")
+        for test in report.tests if report else []:
+            if test.outcome in ("failed", "error") and test.location:
+                print(annotation(test))
     else:
         print(markdown)
     return 0

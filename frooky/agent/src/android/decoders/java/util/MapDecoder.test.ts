@@ -36,8 +36,8 @@ describe("MapDecoder", () => {
 
       expect(result.name).toBe("headers");
       // the map, and its "key" and "value" collections
-      expect(JSON.stringify(result).match(/"name":"headers"/g)?.length).toBe(1);
-      expect(JSON.stringify(result).match(/"name"/g)?.length).toBe(3);
+      expect(JSON.stringify(result).match(/"name":"headers"/g)).toHaveLength(1);
+      expect(JSON.stringify(result).match(/"name"/g)).toHaveLength(3);
     });
 
     it("should decode an empty map to empty key and value collections", () => {

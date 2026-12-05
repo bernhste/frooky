@@ -129,20 +129,20 @@ describe("AndroidHookNormalizer", () => {
 
       it("skips a method the hook breaks the app on", () => {
         expect(hooksOf("java.lang.String", ["$init", "equals"]).map((hook) => hook.method)).toEqual(["equals"]);
-        expect(warnings().length).toBe(1);
+        expect(warnings()).toHaveLength(1);
         expect(warnings()[0]).toContain("Skipping hook for java method '$init' from class 'java.lang.String': ART runs a String constructor");
         expect(warnings()[0]).toContain("Hook the newStringFrom* methods of java.lang.StringFactory instead.");
       });
 
       it("skips java.lang.Object.$init", () => {
         expect(hooksOf("java.lang.Object", ["$init"]).map((hook) => hook.method)).toEqual([]);
-        expect(warnings().length).toBe(1);
+        expect(warnings()).toHaveLength(1);
         expect(warnings()[0]).toContain("Skipping hook for java method '$init' from class 'java.lang.Object'");
       });
 
       it("skips java.lang.Object.getClass, and keeps the other methods of java.lang.Object", () => {
         expect(hooksOf("java.lang.Object", ["getClass", "hashCode"]).map((hook) => hook.method)).toEqual(["hashCode"]);
-        expect(warnings().length).toBe(1);
+        expect(warnings()).toHaveLength(1);
         expect(warnings()[0]).toContain("Skipping hook for java method 'getClass' from class 'java.lang.Object'");
       });
 

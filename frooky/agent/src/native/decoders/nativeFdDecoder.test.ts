@@ -85,15 +85,15 @@ describe("NativeFdDecoder", () => {
 
   it("decodes a connected UDP socket with its addresses", () => {
     const fd = track(socket(2, 2, 0));
-    expect(fd >= 0).toBe(true);
+    expect(fd).toBeGreaterThanOrEqual(0);
     expect(connect(fd, loopback(9), 16)).toBe(0);
 
     const decoded = decodeFd(fd).value as Record<string, unknown>;
-    if (onAndroid) expect(/^socket:\[\d+\]$/.test(String(decoded.path))).toBe(true);
+    if (onAndroid) expect(String(decoded.path)).toMatch(/^socket:\[\d+\]$/);
     else expect(decoded.path).toBeNull();
     expect(decoded.family).toBe("AF_INET");
     expect(decoded.socketType).toBe("SOCK_DGRAM");
-    expect(/^127\.0\.0\.1:\d+$/.test(String(decoded.local))).toBe(true);
+    expect(String(decoded.local)).toMatch(/^127\.0\.0\.1:\d+$/);
     expect(decoded.peer).toBe("127.0.0.1:9");
   });
 
@@ -130,7 +130,7 @@ describe("NativeFdDecoder", () => {
     const fd = track(socket(1, 1, 0));
 
     const { path, ...decoded } = decodeFd(fd).value as Record<string, unknown>;
-    if (onAndroid) expect(/^socket:\[\d+\]$/.test(String(path))).toBe(true);
+    if (onAndroid) expect(String(path)).toMatch(/^socket:\[\d+\]$/);
     else expect(path).toBeNull();
     expect(decoded).toEqual({ fd, family: "AF_UNIX", socketType: "SOCK_STREAM", local: null, peer: null });
   });

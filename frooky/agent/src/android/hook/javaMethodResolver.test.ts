@@ -14,7 +14,7 @@ describe("resolveMethodHooks()", () => {
   it("resolves every overload, with params from their argument types", () => {
     const hooks = resolveMethodHooks([string()], javaHook("indexOf"))!;
 
-    expect(hooks.length).toBe(string().indexOf.overloads.length);
+    expect(hooks).toHaveLength(string().indexOf.overloads.length);
     const intOverload = hooks.find((hook) => hook.method.argumentTypes.map((t) => t.className).join(",") === "int");
     expect(intOverload!.params).toEqual([{ type: "int", direction: "in", declaringClass: "java.lang.String", settings: DEFAULT_DECODER_SETTINGS }]);
   });
@@ -27,7 +27,7 @@ describe("resolveMethodHooks()", () => {
 
     const hooks = resolveMethodHooks([string()], javaHook("indexOf", { overloads }))!;
 
-    expect(hooks.length).toBe(1);
+    expect(hooks).toHaveLength(1);
     expect(hooks[0].params![0].declaringClass).toBe("java.lang.String");
   });
 
@@ -38,15 +38,15 @@ describe("resolveMethodHooks()", () => {
     const paramTypes = hooks.map((hook) => hook.method.argumentTypes.map((t) => t.className).join(","));
     expect(paramTypes).not.toContain("java.lang.String");
     expect(paramTypes).toContain("java.lang.String,boolean,java.lang.ClassLoader");
-    expect(hooks.length).toBe(javaClass.forName.overloads.length - 1);
+    expect(hooks).toHaveLength(javaClass.forName.overloads.length - 1);
   });
 
   it("names the constructors `$init`", () => {
     const stringBuilder = Java.use("java.lang.StringBuilder");
     const hooks = resolveMethodHooks([stringBuilder], javaHook("$init", { javaClass: "java.lang.StringBuilder" }))!;
 
-    expect(hooks.length).toBe(stringBuilder.$init.overloads.length);
-    expect(hooks.every((hook) => hook.methodName === "$init")).toBeTruthy();
+    expect(hooks).toHaveLength(stringBuilder.$init.overloads.length);
+    for (const hook of hooks) expect(hook.methodName).toBe("$init");
   });
 
   it("skips blocked constructors", () => {
@@ -69,7 +69,7 @@ describe("resolveMethodHooks()", () => {
     const hooks = resolveMethodHooks([string()], javaHook("*ndexOf"))!;
 
     expect([...new Set(hooks.map((hook) => hook.methodName))].sort()).toEqual(["indexOf", "lastIndexOf"]);
-    expect(hooks.length).toBe(string().indexOf.overloads.length + string().lastIndexOf.overloads.length);
+    expect(hooks).toHaveLength(string().indexOf.overloads.length + string().lastIndexOf.overloads.length);
   });
 
   it("resolves the declared overloads of the methods a '*' pattern matches, without warning about the others", () => {
@@ -100,7 +100,7 @@ describe("resolveMethodHooks()", () => {
       const messages = infoSpy.mock.calls.map(([message]) => message as string);
       infoSpy.mockRestore();
 
-      expect(hooks.length).toBe(1);
+      expect(hooks).toHaveLength(1);
       expect(hooks[0].method.holder.$className).toBe("java.util.Vector");
       expect(hooks[0].inheritedBy!.$className).toBe("java.util.Stack");
       // the constants of `decoder: constants` are those of the hooked class
@@ -115,7 +115,7 @@ describe("resolveMethodHooks()", () => {
 
       const hooks = resolveMethodHooks([use("java.util.Stack")], { ...declaration("java.util.Stack", "addElement"), overloads })!;
 
-      expect(hooks.length).toBe(1);
+      expect(hooks).toHaveLength(1);
       expect(hooks[0].inheritedBy!.$className).toBe("java.util.Stack");
       expect(hooks[0].params![0]).toEqual({ ...overloads[0].params[0], declaringClass: "java.util.Stack" });
     });
@@ -132,7 +132,7 @@ describe("resolveMethodHooks()", () => {
     it("is hooked once if a class pattern matches the declaring class too", () => {
       const hooks = resolveMethodHooks([use("java.util.Vector"), use("java.util.Stack")], declaration("java.util.*", "addElement"))!;
 
-      expect(hooks.length).toBe(1);
+      expect(hooks).toHaveLength(1);
       expect(hooks[0].method.holder.$className).toBe("java.util.Vector");
       expect(hooks[0].inheritedBy).toBeUndefined();
     });
@@ -144,7 +144,7 @@ describe("resolveMethodHooks()", () => {
       warnSpy.mockRestore();
 
       expect(hooks).toBeNull();
-      expect(messages.length).toBe(1);
+      expect(messages).toHaveLength(1);
       expect(messages[0]).toContain("Skipping hook for java method 'getClass' from class 'java.lang.Object':");
     });
 

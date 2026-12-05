@@ -48,7 +48,7 @@ describe("ContentValuesDecoder", () => {
     });
     const result = limitedDecoder.decode(values).value as Record<string, unknown>;
 
-    expect(Object.keys(result).length).toBe(3);
+    expect(Object.keys(result)).toHaveLength(3);
     expect(result["[truncated at 2]"]).toBe(null);
   });
 });

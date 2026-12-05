@@ -24,7 +24,7 @@ describe("logger", () => {
 
   describe("configuration", () => {
     it("defaults to error verbosity on the console target", () => {
-      spy = spyOn(console, "error");
+      spy = spyOn(console, "error").mockImplementation(() => {});
       logger.error("boom");
       expect(spy).toHaveBeenCalled();
     });
@@ -35,7 +35,7 @@ describe("logger", () => {
       logger.setAgent(agent);
 
       const eventSpy = spyOn(agent, "addEventToLog");
-      spy = spyOn(console, "debug");
+      spy = spyOn(console, "debug").mockImplementation(() => {});
 
       logger.debug("hello");
 
@@ -48,8 +48,8 @@ describe("logger", () => {
     it("setVerbosity() and setLogTo() can be changed independently", () => {
       logger.setVerbosity("warn");
 
-      const warnSpy = spyOn(console, "warn");
-      spy = spyOn(console, "error");
+      const warnSpy = spyOn(console, "warn").mockImplementation(() => {});
+      spy = spyOn(console, "error").mockImplementation(() => {});
 
       logger.warn("careful");
       logger.error("failure");
@@ -82,7 +82,7 @@ describe("logger", () => {
       it(`verbosity="${verbosity}" ${expectLogged ? "allows" : "suppresses"} .${call}()`, () => {
         logger.setVerbosity(verbosity);
 
-        spy = spyOn(console, method);
+        spy = spyOn(console, method).mockImplementation(() => {});
         logger[call]("message");
 
         if (expectLogged) {
@@ -98,7 +98,7 @@ describe("logger", () => {
     it("passes the message through without a level prefix or colors", () => {
       logger.setVerbosity("info");
 
-      spy = spyOn(console, "log");
+      spy = spyOn(console, "log").mockImplementation(() => {});
       logger.info("connected");
 
       expect(spy).toHaveBeenCalledWith("connected");
@@ -108,27 +108,27 @@ describe("logger", () => {
   describe("console target dispatch", () => {
     it("routes info to console.log", () => {
       logger.setVerbosity("info");
-      spy = spyOn(console, "log");
+      spy = spyOn(console, "log").mockImplementation(() => {});
       logger.info("x");
       expect(spy).toHaveBeenCalled();
     });
 
     it("routes warn to console.warn", () => {
       logger.setVerbosity("warn");
-      spy = spyOn(console, "warn");
+      spy = spyOn(console, "warn").mockImplementation(() => {});
       logger.warn("x");
       expect(spy).toHaveBeenCalled();
     });
 
     it("routes error to console.error", () => {
-      spy = spyOn(console, "error");
+      spy = spyOn(console, "error").mockImplementation(() => {});
       logger.error("x");
       expect(spy).toHaveBeenCalled();
     });
 
     it("routes debug to console.debug", () => {
       logger.setVerbosity("debug");
-      spy = spyOn(console, "debug");
+      spy = spyOn(console, "debug").mockImplementation(() => {});
       logger.debug("x");
       expect(spy).toHaveBeenCalled();
     });
@@ -146,7 +146,7 @@ describe("logger", () => {
       logger.setAgent(agent);
       logger.setLogTo("eventlog");
 
-      spy = spyOn(console, "error");
+      spy = spyOn(console, "error").mockImplementation(() => {});
 
       logger.error("decoder error");
 
@@ -159,7 +159,7 @@ describe("logger", () => {
     it("logs a console error and does not throw when logTo is 'eventlog' but no agent was set", () => {
       logger.setLogTo("eventlog");
 
-      spy = spyOn(console, "error");
+      spy = spyOn(console, "error").mockImplementation(() => {});
 
       expect(() => {
         logger.error("decoder error");

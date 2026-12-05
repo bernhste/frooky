@@ -148,7 +148,7 @@ describe("ReferenceTypeDecoder", () => {
       const inner = result.value as DecodedValue;
       expect(inner.type).toBe("java.util.Random");
       expect(inner.value).not.toBe("[object Object]");
-      expect((inner.value as string).startsWith("java.util.Random@")).toBe(true);
+      expect(inner.value as string).toMatch(/^java\.util\.Random@/);
     });
 
     it("resolves the class decoder of a superclass for a subclass without its own decoder", () => {

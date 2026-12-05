@@ -84,13 +84,13 @@ describe("AndroidStackTrace.build() of a native hook in an unsafe context", () =
     ]);
     const [signalStack, lowStackFiltered, linkerBusy, beforeReady, beforeReadyFiltered] = built;
     expect(signalStack).toEqual({ javaStackTrace: [], nativeStackTrace: [], skipped: "signal-stack" });
-    expect(lowStackFiltered instanceof FilterMismatchError).toBeTruthy();
+    expect(lowStackFiltered).toBeInstanceOf(FilterMismatchError);
     expect(native.length).toBeGreaterThan(0);
     expect(fuzzy.length).toBeGreaterThan(0);
     // the Java walk is initialized by prepare(), so nothing is skipped
     expect(linkerBusy).toEqual({ javaStackTrace: [], nativeStackTrace: fuzzy });
     expect(beforeReady).toEqual({ javaStackTrace: [], nativeStackTrace: native, skipped: "before-ready" });
-    expect(beforeReadyFiltered instanceof FilterMismatchError).toBeTruthy();
+    expect(beforeReadyFiltered).toBeInstanceOf(FilterMismatchError);
   });
 });
 
@@ -103,15 +103,15 @@ describe("AndroidStackTrace.build() of a Java hook in an unsafe context", () => 
 
   it("captures the Java frames and checks the callerFilter before the app is ready", async () => {
     const beforeReady = await buildOnMainThread("before-ready");
-    expect(beforeReady.javaStackTrace.length).toBe(2);
+    expect(beforeReady.javaStackTrace).toHaveLength(2);
     expect(beforeReady.skipped).toBeUndefined();
-    expect((await buildOnMainThread("before-ready", ["^android\\.os\\.Looper\\.loop$"])).javaStackTrace.length).toBe(2);
+    expect((await buildOnMainThread("before-ready", ["^android\\.os\\.Looper\\.loop$"])).javaStackTrace).toHaveLength(2);
   });
 
   it("captures the Java frames while another thread is in the linker, once the Java walk is initialized", async () => {
     AndroidStackTrace.prepare?.();
     const linkerBusy = await buildOnMainThread("linker-busy");
-    expect(linkerBusy.javaStackTrace.length).toBe(2);
+    expect(linkerBusy.javaStackTrace).toHaveLength(2);
     expect(linkerBusy.skipped).toBeUndefined();
   });
 });
@@ -152,7 +152,7 @@ describe("AndroidStackTrace.build() with Java frames", () => {
 
   it("captures formatted Java frames", async () => {
     const built = await buildOnMainThread();
-    expect(built.javaStackTrace.length).toBe(2);
-    expect(/^.+\..+ \(.*:-?\d+\)$/.test(built.javaStackTrace[0])).toBe(true);
+    expect(built.javaStackTrace).toHaveLength(2);
+    expect(built.javaStackTrace[0]).toMatch(/^.+\..+ \(.*:-?\d+\)$/);
   });
 });

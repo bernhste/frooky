@@ -107,7 +107,7 @@ describe("StringDecoder", () => {
       const result = decoder.decode(value);
 
       expect(typeof result.value).toBe("string");
-      expect((result.value as string).startsWith("java.lang.Object@")).toBe(true);
+      expect(result.value as string).toMatch(/^java\.lang\.Object@/);
     });
 
     it("should decode an object wrapped as an interface using the runtime object's overridden toString()", () => {
@@ -133,7 +133,7 @@ describe("StringDecoder", () => {
 
       expect(typeof result.value).toBe("string");
       expect(result.value).not.toBe("[object Object]");
-      expect((result.value as string).startsWith("java.util.Random@")).toBe(true);
+      expect(result.value as string).toMatch(/^java\.util\.Random@/);
     });
   });
 

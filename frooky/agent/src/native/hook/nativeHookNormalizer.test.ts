@@ -124,7 +124,7 @@ describe("NativeHookNormalizer", () => {
 
         expect(warnSpy).toHaveBeenCalled();
         const messages = warnSpy.mock.calls.map((call) => String(call[0]));
-        expect(messages.some((msg) => msg.includes("Capturing stack traces on high-frequency libc function 'open' in 'libc.so'"))).toBe(true);
+        expect(messages.join("\n")).toMatch("Capturing stack traces on high-frequency libc function 'open' in 'libc.so'");
       });
 
       it("warns when javaStackTrace is enabled on a high-frequency libc function", () => {
@@ -142,7 +142,7 @@ describe("NativeHookNormalizer", () => {
 
         expect(warnSpy).toHaveBeenCalled();
         const messages = warnSpy.mock.calls.map((call) => String(call[0]));
-        expect(messages.some((msg) => msg.includes("Capturing stack traces on high-frequency libc function 'read' in 'libc.so'"))).toBe(true);
+        expect(messages.join("\n")).toMatch("Capturing stack traces on high-frequency libc function 'read' in 'libc.so'");
       });
 
       it("notes that early hooks get no Java frames before targetReady", () => {
@@ -229,7 +229,7 @@ describe("NativeHookNormalizer", () => {
         });
 
         it("keeps a hook with a callerFilter, which needs no stack walk", () => {
-          expect(hooksOf("libc.so", ["sigprocmask"], { callerFilter: ["^libapp\\.so$"] }).length).toBe(1);
+          expect(hooksOf("libc.so", ["sigprocmask"], { callerFilter: ["^libapp\\.so$"] })).toHaveLength(1);
           expect(warnings()).toEqual([]);
         });
       });

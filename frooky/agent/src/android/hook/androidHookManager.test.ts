@@ -93,11 +93,11 @@ describe("AndroidHookManager", () => {
 
       const results = await resultsOf(await manager.resolveHooks([javaHook("java.lang.String", "length")]));
 
-      expect(results.length).toBe(1);
+      expect(results).toHaveLength(1);
       const hooks = results[0] as JavaHook[];
       expect(hooks).not.toBeNull();
       expect(hooks.length).toBeGreaterThan(0);
-      expect(hooks.every((hook) => hook.methodName === "length")).toBeTruthy();
+      for (const hook of hooks) expect(hook.methodName).toBe("length");
     });
 
     it("hooks every overload of a method that has more than one", async () => {
@@ -108,7 +108,7 @@ describe("AndroidHookManager", () => {
       const hooks = results[0] as JavaHook[];
       expect(hooks).not.toBeNull();
       expect(hooks.length).toBeGreaterThan(1);
-      expect(hooks.every((hook) => hook.methodName === "indexOf")).toBeTruthy();
+      for (const hook of hooks) expect(hook.methodName).toBe("indexOf");
     });
 
     it("keeps waiting for a javaClass that no class loader has", async () => {
@@ -223,7 +223,7 @@ describe("AndroidHookManager", () => {
 
         later.remove();
         registerTestClass({ name: `${javaPackage}.Third`, methods: greetMethod });
-        expect(later.added.length).toBe(1);
+        expect(later.added).toHaveLength(1);
       } finally {
         await manager.prepareDetach();
       }
@@ -337,7 +337,7 @@ describe("AndroidHookManager", () => {
         expect(hooks).not.toBeNull();
         const classes = hooks.map((hook) => hook.method.holder.$className);
         expect(classes.length).toBeGreaterThan(0);
-        expect(classes.every((name) => /^java\.util\.zip\.[^.]+$/.test(name))).toBe(true);
+        for (const name of classes) expect(name).toMatch(/^java\.util\.zip\.[^.]+$/);
       } finally {
         await manager.prepareDetach();
       }
@@ -359,8 +359,8 @@ describe("AndroidHookManager", () => {
 
       const results = await resultsOf(await manager.resolveHooks([javaHook("java.lang.String", "length"), javaHook("java.lang.Object", "hashCode")]));
 
-      expect(results.length).toBe(2);
-      expect(results.every((hooks) => hooks !== null && hooks.length > 0)).toBeTruthy();
+      expect(results).toHaveLength(2);
+      for (const hooks of results) expect(hooks?.length).toBeGreaterThan(0);
     });
 
     it("carries an overload's returns decoder settings onto the resolved JavaHook", async () => {
@@ -377,7 +377,7 @@ describe("AndroidHookManager", () => {
       const results = await resultsOf(await manager.resolveHooks([hook]));
       const hooks = results[0] as JavaHook[];
 
-      expect(hooks.length).toBe(1);
+      expect(hooks).toHaveLength(1);
       expect(hooks[0].retTypeSettings).toEqual(retTypeSettings);
     });
 
@@ -394,7 +394,7 @@ describe("AndroidHookManager", () => {
       const results = await resultsOf(await manager.resolveHooks([hook]));
       const hooks = results[0] as JavaHook[];
 
-      expect(hooks.length).toBe(1);
+      expect(hooks).toHaveLength(1);
       expect(hooks[0].retTypeSettings).toBeUndefined();
     });
   });
@@ -509,14 +509,14 @@ describe("AndroidHookManager", () => {
         }
 
         expect(calledLimits).toEqual([1, 2]);
-        expect(addEventToLog.mock.calls.length).toBe(2);
+        expect(addEventToLog).toHaveBeenCalledTimes(2);
       });
 
       it("hooks the same overload twice when one resolveHooks() call declares it twice", async () => {
         const { manager, declare, reverse, calledLimits } = setup();
         const [first, second] = (await resultsOf(await manager.resolveHooks([declare(1), declare(2)]))) as JavaHook[][];
 
-        expect(first[0].method.handle.toString()).toBe(second[0].method.handle.toString());
+        expect(first[0].method.handle).toEqual(second[0].method.handle);
         try {
           manager.registerHooks(first);
           manager.registerHooks(second);
@@ -640,7 +640,7 @@ describe("AndroidHookManager", () => {
         }
 
         expect(calledLimits).toEqual([2]);
-        expect(addEventToLog.mock.calls.length).toBe(1);
+        expect(addEventToLog).toHaveBeenCalledTimes(1);
       });
 
       it("runs the original method once per call", async () => {
@@ -686,7 +686,7 @@ describe("AndroidHookManager", () => {
         const events = (agent.addEventToLog as unknown as Mock).mock.calls
           .map((call) => call[0] as JavaHookEvent)
           .filter((event) => event.hashCode === formatHashCode(identityHashCode(counter)));
-        expect(events.length).toBe(2);
+        expect(events).toHaveLength(2);
         expect(events.map((event) => event.methodType)).toEqual(["instance", "instance"]);
       });
     });
@@ -709,7 +709,7 @@ describe("AndroidHookManager", () => {
       const events = (agent.addEventToLog as unknown as Mock).mock.calls
         .map((call) => call[0] as JavaHookEvent)
         .filter((event) => event.hashCode === expected);
-      expect(events.length).toBe(2);
+      expect(events).toHaveLength(2);
       expect(formatHashCode(bits.hashCode())).not.toBe(expected);
     });
 
@@ -760,7 +760,7 @@ describe("AndroidHookManager", () => {
         manager.unregisterHooks(hooks);
       }
 
-      expect(events().length).toBe(1);
+      expect(events()).toHaveLength(1);
       const [event] = events();
       expect(event.javaClass).toBe("java.util.Stack");
       expect(event.declaringClass).toBe("java.util.Vector");
@@ -852,7 +852,7 @@ describe("AndroidHookManager", () => {
       }
       expect(receiverClass).toBeDefined();
       stack.addElement("in a stack");
-      expect(events().length).toBe(1);
+      expect(events()).toHaveLength(1);
 
       manager.unregisterHooks(hooks);
       expect(hooks[0].method.implementation).toBeNull();
@@ -871,7 +871,7 @@ describe("AndroidHookManager", () => {
         manager.unregisterHooks(hooks);
       }
 
-      expect(events().length).toBe(1);
+      expect(events()).toHaveLength(1);
       expect("declaringClass" in JSON.parse(JSON.stringify(events()[0]))).toBe(false);
     });
   });
@@ -906,12 +906,15 @@ describe("AndroidHookManager", () => {
       // parseInt(String) calls parseInt(String, int), which is hooked too
       const returned = events.filter((event) => event.argsIn[0].value === "42");
       const threw = events.filter((event) => event.argsIn[0].value === "frooky-no-number");
-      expect(returned.every((event) => event.returnValue.value === 42 && !("exception" in event))).toBe(true);
-      expect(threw.length).toBe(returned.length);
+      for (const event of returned) {
+        expect(event.returnValue.value).toBe(42);
+        expect(event).not.toHaveProperty("exception");
+      }
+      expect(threw).toHaveLength(returned.length);
       for (const event of threw) {
         expect(event.exception).toContain("java.lang.NumberFormatException");
         expect(event.exception).toContain("frooky-no-number");
-        expect("returnValue" in event).toBe(false);
+        expect(event).not.toHaveProperty("returnValue");
         expect(event.javaClass).toBe("java.lang.Integer");
         expect(event.methodType).toBe("static");
       }
@@ -962,7 +965,7 @@ describe("AndroidHookManager", () => {
         remove();
         reverse(1);
         expect(waits).toBe(1);
-        expect((agent.addEventToLog as unknown as Mock).mock.calls.length).toBe(2);
+        expect(agent.addEventToLog as unknown as Mock).toHaveBeenCalledTimes(2);
 
         const removeAgain = manager.holdBack(hooks[0].method, "reverse", () => waits++);
         manager.unregisterHooks(hooks);
@@ -990,13 +993,13 @@ describe("AndroidHookManager", () => {
       const { manager, hooks, reverse, addEventToLog } = await setup();
       manager.registerHooks(hooks);
       reverse(1);
-      expect(addEventToLog.mock.calls.length).toBe(1);
+      expect(addEventToLog).toHaveBeenCalledTimes(1);
 
       await manager.prepareDetach();
 
       expect(hooks[0].method.implementation).toBeNull();
       expect(reverse(1)).toBe(-2147483648);
-      expect(addEventToLog.mock.calls.length).toBe(1);
+      expect(addEventToLog).toHaveBeenCalledTimes(1);
     });
 
     it("installs no hook afterwards", async () => {
@@ -1039,7 +1042,7 @@ describe("AndroidHookManager", () => {
       }
 
       expect(innerResults).toEqual([-1610612736]);
-      expect(eventsOf(agent, "reverse").length).toBe(1);
+      expect(eventsOf(agent, "reverse")).toHaveLength(1);
     });
 
     it("records the hooked methods that the original method calls", async () => {
@@ -1070,8 +1073,8 @@ describe("AndroidHookManager", () => {
         manager.unregisterHooks(hooks.flat());
       }
 
-      expect(eventsOf(agent, "outer", nested).length).toBe(1);
-      expect(eventsOf(agent, "inner", nested).length).toBe(1);
+      expect(eventsOf(agent, "outer", nested)).toHaveLength(1);
+      expect(eventsOf(agent, "inner", nested)).toHaveLength(1);
     });
 
     // frida-java-bridge and the decoders call these methods while they handle a hook
@@ -1101,7 +1104,7 @@ describe("AndroidHookManager", () => {
       expect(list.size()).toBe(1);
       expect(eventsOf(agent, "add", list).map((event) => event.argsIn!.length)).toContain(1);
       expect(eventsOf(agent, "append", builder).map((event) => event.argsIn![0].type)).toContain("java.lang.String");
-      expect(eventsOf(agent, "toString", builder).length).toBe(1);
+      expect(eventsOf(agent, "toString", builder)).toHaveLength(1);
     });
 
     // a new class loader's ClassFactory converts values with types that haven't been used yet
@@ -1128,7 +1131,7 @@ describe("AndroidHookManager", () => {
         manager.unregisterHooks([hook]);
       }
 
-      expect(eventsOf(agent, "toString", builder).length).toBe(1);
+      expect(eventsOf(agent, "toString", builder)).toHaveLength(1);
     });
 
     it("warns when hooking a method that already has an implementation", async () => {

@@ -41,6 +41,6 @@ describe("WebResourceRequestDecoder", () => {
     const headers = byName.requestHeaders.value as DecodedValue;
     expect(JSON.stringify(headers)).toContain("Bearer abc");
     // the name of the getter is on its value only, not on the keys and values of the map
-    expect(JSON.stringify(byName.requestHeaders).match(/"name":"requestHeaders"/g)?.length).toBe(1);
+    expect(JSON.stringify(byName.requestHeaders).match(/"name":"requestHeaders"/g)).toHaveLength(1);
   });
 });

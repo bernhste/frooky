@@ -35,7 +35,7 @@ describe("nativeStackFrames()", () => {
     for (const frames of [first, fuzzy]) {
       expect(frames.length).toBeGreaterThan(0);
       expect(frames.length).toBeLessThan(3);
-      for (const frame of frames) expect(/ \(.*:0x[0-9a-f]+\)$/.test(frame)).toBeTruthy();
+      for (const frame of frames) expect(frame).toMatch(/ \(.*:0x[0-9a-f]+\)$/);
     }
     expect(second).toEqual(first);
   });

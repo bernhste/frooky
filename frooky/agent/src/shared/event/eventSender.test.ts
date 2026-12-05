@@ -191,8 +191,8 @@ describe("EventSender", () => {
       await waitUntil(() => received.length === total, "every event");
       expect(sender.size).toBe(0);
       expect(sender.droppedCount).toBe(0);
-      expect(received.length).toBe(total);
-      expect(batchSizes.every((size) => size === 50)).toBe(true);
+      expect(received).toHaveLength(total);
+      for (const size of batchSizes) expect(size).toBe(50);
       expect(received[0]).toBe("event-0");
       expect(received[total - 1]).toBe(`event-${total - 1}`);
       for (let i = 0; i < total; i++) {
@@ -245,7 +245,7 @@ describe("EventSender", () => {
       sender.push(new TestEvent("3"), new TestEvent("4"), new TestEvent("5"), new TestEvent("6"));
       await wait(30);
 
-      expect(sendSpy.mock.calls.length).toBe(callsAfterFirstFailure);
+      expect(sendSpy).toHaveBeenCalledTimes(callsAfterFirstFailure);
       expect(sender.size).toBe(4);
       expect(sender.droppedCount).toBe(2);
 
@@ -334,7 +334,7 @@ describe("EventSender", () => {
     it("writes one JSON line per event", () => {
       const lines = serializeEvents([new TestEvent("a"), new TestEvent("b")]).split("\n");
 
-      expect(lines.length).toBe(3);
+      expect(lines).toHaveLength(3);
       expect(JSON.parse(lines[0]).value).toBe("a");
       expect(JSON.parse(lines[1]).value).toBe("b");
       expect(lines[2]).toBe("");

@@ -104,11 +104,14 @@ FRIDA_TEST_APP=com.android.dialer npm run test:android -- -U   # an image withou
 - Other arguments go to frida-test, e.g. `npm run test:android -- -U -t 300 -o out.json` lowers the timeout from 600 to 300 seconds and writes a JSON report.
 - To run the tests on every attached device, use [`platform_check.py`](#checking-a-new-platform) with `--skip unit,integration`. It picks the dialer per device.
 
-`npm run test:android` is `npm run frida-test:android` (`frida-test -f ${FRIDA_TEST_APP:-com.google.android.dialer}`, see `package.json`) with every test file under `src/android`, `src/shared` and `src/native` and the tests of `src/FrookyAgent.ts`, none of `src/ios`; the iOS scripts run the same ones but those of `src/ios` instead of `src/android`. To run only some files while iterating, pass the paths to `frida-test:android`:
+`npm run test:android` is `npm run frida-test:android` (`frida-test -f ${FRIDA_TEST_APP:-com.google.android.dialer}`, see `package.json`) with every test file under `src/android`, `src/shared` and `src/native` and the tests of `src/FrookyAgent.ts`, none of `src/ios`; the iOS scripts run the same ones but those of `src/ios` instead of `src/android`. To run only some files while iterating, pass the paths to `frida-test:android`, and to run only some tests of them, a regex for their names with `-g`. It matches the titles of a test's `describe()` blocks and its own, joined by spaces, case-insensitively; frida-test reports the other tests as skipped:
 
 ```bash
 npm run frida-test:android -- -U ./src/shared/utils.test.ts ./src/android/decoders
+npm run frida-test:android -- -U -g "toHex\(\)" ./src/shared   # only the tests of describe("toHex()")
 ```
+
+A failed comparison (`toBe`, `toEqual`, `toMatch`, `toMatchObject`, `toHaveBeenCalledWith`, ...) shows a diff of the expected and received values, and the JSON report of `-o` has, for every test, its file and line (`location`) and what it logged with `console.*` (`output`). In CI, `.github/scripts/summarize-test-results.py` shows both for each failed test, links it to its line and annotates the line.
 
 frida-test caches the bundle in `.frida-test-cache/` and compiles again when a TypeScript file, `tsconfig.json` or the lockfile changes.
 
@@ -125,10 +128,12 @@ import { wildcardPatternToRegExp } from "./utils";
 
 describe("wildcardPatternToRegExp()", () => {
   it("matches '*' against exactly one dot-separated segment", () => {
-    expect(wildcardPatternToRegExp("org.owasp.*.HttpClient").test("org.owasp.network.HttpClient")).toBeTruthy();
+    expect("org.owasp.network.HttpClient").toMatch(wildcardPatternToRegExp("org.owasp.*.HttpClient"));
   });
 });
 ```
+
+Assert on the values themselves, so a failure shows them: `expect(name).toMatch(/^ACTION_/)`, `expect(hooks).toHaveLength(1)`, `expect(names).toContain("int")` or `expect(decoder).toBeInstanceOf(ArrayDecoder)`, not `expect(...).toBe(true)` on a comparison, which only reports `Expected false to be true`. `toEqual()` compares Frida's `NativePointer`, `Int64` and `UInt64` by value, `ArrayBuffer`s by their bytes and errors by name and message, so `expect(hook.symbolAddress).toEqual(libc.getExportByName("atoi"))` shows both addresses when it fails. Java and ObjC wrappers are equal only when they refer to the same object; to compare their contents, compare e.g. `a.toString()` or call `a.equals(b)`.
 
 The test app is a system app, not one of the target apps. A test that needs a specific Java method or native function belongs in an integration test against a [target app](#building-target-app).
 
@@ -151,8 +156,9 @@ uv run pytest "frooky/agent/src/shared/utils.test.ts::Utils > toHex() > returns 
 ```
 
 - All selected agent tests run in one frida-test run through `npm run frida-test:android`, on `$FRIDA_DEVICE`, else `$ANDROID_SERIAL`, else the USB device (`-U`). Set `FRIDA_TEST_APP=com.android.dialer` on images without the Google dialer.
-- frida-test runs whole files. Running a single test runs its file and shows only that test's result.
-- The tests are found by reading the source, not by running it: a `describe(` or `it(` has to start its line and have its title on the same line. A title with `${...}` is one test in the view and passes if every test it creates passes.
+- The view lists the test files `npm run test:android` runs, so none of `src/ios`.
+- Only the selected tests run: frida-test gets their files and a `-g` pattern of their names. A failure shows the diff of the expected and received values, and what the test logged under `Captured agent log`.
+- The tests are found by reading the source, not by running it: a `describe(`, `it(`, `itOnAndroid(` or `itOnIos(` has to start its line and have its title on the same line. A title with `${...}` is one test in the view and passes if every test it creates passes. The results are matched to the tests by the file and line frida-test reports.
 - `uv run pytest` without a path runs everything below `tests/`, so the agent tests too.
 
 ## Testing on iOS (Beta)

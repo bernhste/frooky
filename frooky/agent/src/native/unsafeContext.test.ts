@@ -53,7 +53,7 @@ describe("detectUnsafeContext()", () => {
       observer.detach();
     }
     expect(detected.length).toBeGreaterThan(0);
-    expect(detected.every((reason) => reason === undefined)).toBeTruthy();
+    expect(detected.filter((reason) => reason !== undefined)).toEqual([]);
     expect(detectUnsafeContext()).toBeUndefined();
   });
 

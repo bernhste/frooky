@@ -145,8 +145,8 @@ describe("NativeFilteredListener", () => {
       sortTwo();
 
       expect(listener.filteredCalls - before).toBe(2);
-      expect(entered.length).toBe(1);
-      expect(entered[0].length).toBe(2);
+      expect(entered).toHaveLength(1);
+      expect(entered[0]).toHaveLength(2);
       expect(left).toEqual([[`call from ${LIBC}`, 1, 7]]);
     } finally {
       listener.detach();

@@ -41,11 +41,14 @@ FRIDA_TEST_APP=com.android.dialer npm run test:android -- -U       # images with
 
 This spawns `com.google.android.dialer` and runs every `*.test.ts` under `src/` except `src/ios/` inside it with `frida-test`. The iOS tests run with `npm run test:ios:simulator`, which runs those of `src/ios` and the shared and native ones again on iOS, and needs a Mac with Xcode and a booted iOS Simulator (or a jailbroken USB device), not this devcontainer; see `docs/develop.md#testing-on-ios-beta`. `FRIDA_TEST_APP=<package>` picks another app; check with `adb shell pm list packages | grep dialer` which dialer the image has.
 
-frida-test takes the device like frida does: `-U`, `-D <serial>`, or `$FRIDA_DEVICE`. Without any of them it uses `$FRIDA_HOST`, which the devcontainer sets but which doesn't reach the emulator's frida-server, else the local device, so always pass one. To run on every device, use `uv run scripts/platform_check.py --skip unit,integration`. To run a subset while iterating, pass explicit paths to `frida-test:android`, which spawns the same app:
+frida-test takes the device like frida does: `-U`, `-D <serial>`, or `$FRIDA_DEVICE`. Without any of them it uses `$FRIDA_HOST`, which the devcontainer sets but which doesn't reach the emulator's frida-server, else the local device, so always pass one. To run on every device, use `uv run scripts/platform_check.py --skip unit,integration`. To run a subset while iterating, pass explicit paths to `frida-test:android`, which spawns the same app, and `-g <regex>` to run only the tests whose `describe()` and `it()` titles, joined by spaces, match it (case-insensitively; the others are reported as skipped):
 
 ```bash
 npm run frida-test:android -- -U ./src/android/decoders/android/os
+npm run frida-test:android -- -U -g "BundleDecoder" ./src/android
 ```
+
+A failed comparison prints a diff of the expected and received values. `-o <report>` writes a JSON report with each test's `location` (file and line), `output` (what it logged) and, for a failed comparison, `error.expected` and `error.actual`. `uv run pytest tests/agent/unit -k <pattern>` runs the same selection through pytest and shows the diff and the test's log.
 
 ## 3. Host integration tests (Python)
 

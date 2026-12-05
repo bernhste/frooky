@@ -43,8 +43,8 @@ describe("IosStackTrace", () => {
 
     expect(stackTrace.javaStackTrace).toEqual([]);
     expect(stackTrace.nativeStackTrace.length).toBeGreaterThan(0);
-    expect(stackTrace.nativeStackTrace.length <= 3).toBe(true);
-    for (const frame of stackTrace.nativeStackTrace) expect(/ \(.*:0x[0-9a-f]+\)$/.test(frame)).toBeTruthy();
+    expect(stackTrace.nativeStackTrace.length).toBeLessThanOrEqual(3);
+    for (const frame of stackTrace.nativeStackTrace) expect(frame).toMatch(/ \(.*:0x[0-9a-f]+\)$/);
     expect(stackTrace.skipped).toBeUndefined();
     expect(unsafe).toEqual([stackTrace, stackTrace]);
   });

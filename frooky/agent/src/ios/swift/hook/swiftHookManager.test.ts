@@ -67,7 +67,7 @@ async function eventsOf(declaration: SwiftHookDeclaration, call: (address: Nativ
   const agent = { addEventToLog: (event: SwiftHookEvent) => events.push(event) } as unknown as FrookyAgent;
   const manager = new SwiftHookManager(stackTrace, agent);
   const [hooks] = await resultsOf(await manager.resolveHooks([declaration]));
-  expect(hooks!.length).toBe(1);
+  expect(hooks!).toHaveLength(1);
   expect(manager.registerHooks(hooks!)).toBe(1);
   try {
     await untilHooked(
@@ -94,7 +94,7 @@ describe("SwiftHookManager", () => {
       for (const hook of hooks!) {
         expect([hook.swiftType, hook.swiftKind, hook.methodName, hook.isStatic]).toEqual([SERVICE, "class", "greet", false]);
         expect(hook.methodSymbol.startsWith(`${SERVICE}.greet(`)).toBeTruthy();
-        expect(String(hook.mangledSymbol).startsWith("$s10MASTestApp17MastgSwiftServiceC5greet")).toBeTruthy();
+        expect(String(hook.mangledSymbol)).toMatch(/^\$s10MASTestApp17MastgSwiftServiceC5greet/);
         expect(hook.returns?.type).toBe("Swift.String");
       }
     });
@@ -133,7 +133,7 @@ describe("SwiftHookManager", () => {
         [`${STRUCT}.passInt32(_:)`, "struct", true, "Swift.Int32"],
       ]);
       expect(hooks![0].params.map((param) => param.type)).toEqual(["Swift.Int32"]);
-      expect(String(hooks![0].mangledSymbol).startsWith("$s10MASTestApp9MastgTestV9passInt32")).toBeTruthy();
+      expect(String(hooks![0].mangledSymbol)).toMatch(/^\$s10MASTestApp9MastgTestV9passInt32/);
     });
 
     it("finds the static and instance methods of an enum", async () => {
@@ -157,7 +157,7 @@ describe("SwiftHookManager", () => {
       expect(bySymbol.hooks!.map((hook) => [describeSwiftHook(hook), hook.mangledSymbol, hook.returns?.type])).toEqual([
         [`${SERVICE}.token()`, "$s10MASTestApp17MastgSwiftServiceC5tokenSSyF", "Swift.String"],
       ]);
-      expect(byPrefixedSymbol.hooks![0].address.equals(bySymbol.hooks![0].address)).toBeTruthy();
+      expect(byPrefixedSymbol.hooks![0].address).toEqual(bySymbol.hooks![0].address);
     });
 
     it("resolves a struct's method by the mangled symbol of its hook by name", async () => {
@@ -167,14 +167,14 @@ describe("SwiftHookManager", () => {
       const bySymbol = await resolve(swiftHook("struct", "MastgTest", mangledSymbol));
 
       expect(targetsOf(bySymbol.hooks)).toEqual([`${STRUCT}.passString(_:)`]);
-      expect(bySymbol.hooks![0].address.equals(byName.hooks![0].address)).toBeTruthy();
+      expect(bySymbol.hooks![0].address).toEqual(byName.hooks![0].address);
     });
 
     it("skips a method whose arguments the Swift bridge can't map, e.g. an array", async () => {
       const { hooks, warnings } = await resolve(swiftHook("struct", "MastgTest", "passList"));
 
       expect(hooks).toBeNull();
-      expect(warnings.some((warning) => warning.includes("the Swift bridge can't map the types of its arguments"))).toBeTruthy();
+      expect(warnings.join("\n")).toMatch("the Swift bridge can't map the types of its arguments");
     });
 
     it("skips a method with another number of params than it takes", async () => {
@@ -254,7 +254,7 @@ describe("SwiftHookManager", () => {
       events.length = 0;
       expect(passInt16(7)).toBe(7);
 
-      expect(events.length).toBe(0);
+      expect(events).toHaveLength(0);
       expect(manager.otherHooksOnSameFunction(first)).toEqual([]);
       expect(manager.describeInstalledHook(first)).toBeUndefined();
     });

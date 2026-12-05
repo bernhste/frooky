@@ -93,7 +93,7 @@ describe("readFloatArgBits", () => {
     const bits = readFloatArgBits(context, { fpIndex: 0, byteLength: 4 });
     expect(bits).not.toBeNull();
     // 1.5 as float32 bits is 0x3fc00000.
-    expect(bits!.toString()).toBe(ptr(0x3fc00000).toString());
+    expect(bits).toEqual(ptr(0x3fc00000));
   });
 
   it("reads a double from a different xmm register by index", () => {
@@ -101,21 +101,21 @@ describe("readFloatArgBits", () => {
     const bits = readFloatArgBits(context, { fpIndex: 1, byteLength: 8 });
     expect(bits).not.toBeNull();
     // 1.0 as float64 bits is 0x3ff0000000000000.
-    expect(bits!.toString()).toBe(ptr("0x3ff0000000000000").toString());
+    expect(bits).toEqual(ptr("0x3ff0000000000000"));
   });
 
   it("reads a double from arm64's d<n> register (already a decoded JS number)", () => {
     const context = { x0: ptr(0), d0: 1 } as unknown as CpuContext;
     const bits = readFloatArgBits(context, { fpIndex: 0, byteLength: 8 });
     expect(bits).not.toBeNull();
-    expect(bits!.toString()).toBe(ptr("0x3ff0000000000000").toString());
+    expect(bits).toEqual(ptr("0x3ff0000000000000"));
   });
 
   it("reads a float from arm64's s<n> register", () => {
     const context = { x0: ptr(0), s0: 1.5 } as unknown as CpuContext;
     const bits = readFloatArgBits(context, { fpIndex: 0, byteLength: 4 });
     expect(bits).not.toBeNull();
-    expect(bits!.toString()).toBe(ptr(0x3fc00000).toString());
+    expect(bits).toEqual(ptr(0x3fc00000));
   });
 
   it("returns null when fpIndex is beyond the registers used for argument passing", () => {
@@ -148,6 +148,6 @@ describe("collectArgs", () => {
     const slots = planArgSlots(Array.from({ length: 9 }, () => param("float")));
     const context = { pc: ptr(0), sp: ptr(0) } as unknown as CpuContext;
 
-    expect(collectArgs([], context, slots)[8].toString()).toBe(ptr(0).toString());
+    expect(collectArgs([], context, slots)[8]).toEqual(ptr(0));
   });
 });

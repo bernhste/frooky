@@ -61,7 +61,7 @@ describe("diffConfig()", () => {
     expect(diff.updated).toBe(1);
     expect(diff.added).toBe(0);
     expect(diff.removed).toBe(0);
-    expect(diff.removedEntries.length).toBe(1);
+    expect(diff.removedEntries).toHaveLength(1);
   });
 
   it("retries only declarations that were not found, keeping their entries", () => {

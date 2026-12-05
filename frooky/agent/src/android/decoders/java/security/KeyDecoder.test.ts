@@ -36,7 +36,7 @@ describe("KeyDecoder", () => {
     expect(fields.algorithm).toBe("EC");
     expect(fields.format).toBe("X.509");
     // a DER SEQUENCE
-    expect(fields.encoded.startsWith("0x30")).toBe(true);
+    expect(fields.encoded).toMatch(/^0x30/);
   });
 
   it("is chosen over KeySpec for SecretKeySpec, which implements both", () => {

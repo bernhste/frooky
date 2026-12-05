@@ -20,28 +20,28 @@ describe("Utils", () => {
     it("matches '*' against any characters, also none", () => {
       const pattern = namePatternToRegExp("receive*Ref");
 
-      expect(pattern.test("receiveRef")).toBeTruthy();
-      expect(pattern.test("receiveIntRef")).toBeTruthy();
-      expect(pattern.test("receive_uint_Ref")).toBeTruthy();
-      expect(pattern.test("receiveRefs")).toBeFalsy();
-      expect(pattern.test("xreceiveRef")).toBeFalsy();
+      expect("receiveRef").toMatch(pattern);
+      expect("receiveIntRef").toMatch(pattern);
+      expect("receive_uint_Ref").toMatch(pattern);
+      expect("receiveRefs").not.toMatch(pattern);
+      expect("xreceiveRef").not.toMatch(pattern);
     });
 
     it("matches other characters literally", () => {
       const pattern = namePatternToRegExp("lambda$on*$0");
 
-      expect(pattern.test("lambda$onCreate$0")).toBeTruthy();
-      expect(pattern.test("lambda$onCreate$01")).toBeFalsy();
+      expect("lambda$onCreate$0").toMatch(pattern);
+      expect("lambda$onCreate$01").not.toMatch(pattern);
       expect(namePatternToRegExp("foo.cold*").test("fooXcold")).toBeFalsy();
     });
 
     it("treats consecutive wildcards '**' the same as '*'", () => {
       const pattern = namePatternToRegExp("SSL_**");
 
-      expect(pattern.test("SSL_read")).toBeTruthy();
-      expect(pattern.test("SSL_write")).toBeTruthy();
-      expect(pattern.test("SSL_")).toBeTruthy();
-      expect(pattern.test("other_SSL_read")).toBeFalsy();
+      expect("SSL_read").toMatch(pattern);
+      expect("SSL_write").toMatch(pattern);
+      expect("SSL_").toMatch(pattern);
+      expect("other_SSL_read").not.toMatch(pattern);
     });
   });
 
@@ -49,89 +49,89 @@ describe("Utils", () => {
     it("matches a pattern without wildcards only against the exact string", () => {
       const pattern = wildcardPatternToRegExp("org.owasp.mastestapp.MainActivity");
 
-      expect(pattern.test("org.owasp.mastestapp.MainActivity")).toBeTruthy();
-      expect(pattern.test("org.owasp.mastestapp.MainActivityOther")).toBeFalsy();
-      expect(pattern.test("org.owasp.mastestapp.sub.MainActivity")).toBeFalsy();
+      expect("org.owasp.mastestapp.MainActivity").toMatch(pattern);
+      expect("org.owasp.mastestapp.MainActivityOther").not.toMatch(pattern);
+      expect("org.owasp.mastestapp.sub.MainActivity").not.toMatch(pattern);
     });
 
     it("matches '*' against exactly one dot-separated segment", () => {
       const pattern = wildcardPatternToRegExp("org.owasp.*.HttpClient");
 
-      expect(pattern.test("org.owasp.network.HttpClient")).toBeTruthy();
-      expect(pattern.test("org.owasp.HttpClient")).toBeFalsy();
-      expect(pattern.test("org.owasp.network.extra.HttpClient")).toBeFalsy();
+      expect("org.owasp.network.HttpClient").toMatch(pattern);
+      expect("org.owasp.HttpClient").not.toMatch(pattern);
+      expect("org.owasp.network.extra.HttpClient").not.toMatch(pattern);
     });
 
     it("does not let '*' cross package boundaries", () => {
       const pattern = wildcardPatternToRegExp("org.*.HttpClient");
 
-      expect(pattern.test("org.owasp.network.HttpClient")).toBeFalsy();
+      expect("org.owasp.network.HttpClient").not.toMatch(pattern);
     });
 
     it("supports multiple wildcards in one pattern", () => {
       const pattern = wildcardPatternToRegExp("org.*.*.HttpClient");
 
-      expect(pattern.test("org.owasp.network.HttpClient")).toBeTruthy();
-      expect(pattern.test("org.owasp.HttpClient")).toBeFalsy();
+      expect("org.owasp.network.HttpClient").toMatch(pattern);
+      expect("org.owasp.HttpClient").not.toMatch(pattern);
     });
 
     it("matches '**' across package boundaries", () => {
       const pattern = wildcardPatternToRegExp("android.**");
 
-      expect(pattern.test("android.R$attr")).toBeTruthy();
-      expect(pattern.test("android.content.Intent")).toBeTruthy();
-      expect(pattern.test("android.app.Activity")).toBeTruthy();
-      expect(pattern.test("android.os.storage.VolumeInfo")).toBeTruthy();
-      expect(pattern.test("com.android.Foo")).toBeFalsy();
+      expect("android.R$attr").toMatch(pattern);
+      expect("android.content.Intent").toMatch(pattern);
+      expect("android.app.Activity").toMatch(pattern);
+      expect("android.os.storage.VolumeInfo").toMatch(pattern);
+      expect("com.android.Foo").not.toMatch(pattern);
     });
 
     it("matches '**' with zero or more intermediate package levels", () => {
       const pattern = wildcardPatternToRegExp("org.owasp.**.HttpClient");
 
-      expect(pattern.test("org.owasp.HttpClient")).toBeTruthy();
-      expect(pattern.test("org.owasp.network.HttpClient")).toBeTruthy();
-      expect(pattern.test("org.owasp.network.extra.HttpClient")).toBeTruthy();
-      expect(pattern.test("org.owasp.network.HttpClientOther")).toBeFalsy();
-      expect(pattern.test("com.owasp.HttpClient")).toBeFalsy();
+      expect("org.owasp.HttpClient").toMatch(pattern);
+      expect("org.owasp.network.HttpClient").toMatch(pattern);
+      expect("org.owasp.network.extra.HttpClient").toMatch(pattern);
+      expect("org.owasp.network.HttpClientOther").not.toMatch(pattern);
+      expect("com.owasp.HttpClient").not.toMatch(pattern);
     });
 
     it("matches leading '**' with or without a package", () => {
       const pattern = wildcardPatternToRegExp("**.HttpClient");
 
-      expect(pattern.test("HttpClient")).toBeTruthy();
-      expect(pattern.test("org.owasp.HttpClient")).toBeTruthy();
-      expect(pattern.test("com.example.sub.HttpClient")).toBeTruthy();
-      expect(pattern.test("HttpClientOther")).toBeFalsy();
+      expect("HttpClient").toMatch(pattern);
+      expect("org.owasp.HttpClient").toMatch(pattern);
+      expect("com.example.sub.HttpClient").toMatch(pattern);
+      expect("HttpClientOther").not.toMatch(pattern);
     });
 
     it("matches '**' alone against any class name", () => {
       const pattern = wildcardPatternToRegExp("**");
 
-      expect(pattern.test("MainActivity")).toBeTruthy();
-      expect(pattern.test("android.content.Intent")).toBeTruthy();
+      expect("MainActivity").toMatch(pattern);
+      expect("android.content.Intent").toMatch(pattern);
     });
 
     it("supports combining '**' and '*'", () => {
       const pattern = wildcardPatternToRegExp("android.**.Test*");
 
-      expect(pattern.test("android.TestOne")).toBeTruthy();
-      expect(pattern.test("android.app.TestTwo")).toBeTruthy();
-      expect(pattern.test("android.app.Test.Other")).toBeFalsy();
+      expect("android.TestOne").toMatch(pattern);
+      expect("android.app.TestTwo").toMatch(pattern);
+      expect("android.app.Test.Other").not.toMatch(pattern);
     });
 
     it("escapes regex-special characters in the literal segments", () => {
       const pattern = wildcardPatternToRegExp("Outer$Inner");
 
-      expect(pattern.test("Outer$Inner")).toBeTruthy();
-      expect(pattern.test("OuterXInner")).toBeFalsy();
+      expect("Outer$Inner").toMatch(pattern);
+      expect("OuterXInner").not.toMatch(pattern);
     });
   });
 
   describe("FilterMismatchError", () => {
     it("is an Error carrying the given message", () => {
       const error = new FilterMismatchError("mismatch");
-      expect(error instanceof Error).toBeTruthy();
-      expect(error instanceof FilterMismatchError).toBeTruthy();
+      expect(error).toBeInstanceOf(Error);
+      expect(error).toBeInstanceOf(FilterMismatchError);
       expect(error.message).toBe("mismatch");
     });
 
@@ -149,13 +149,13 @@ describe("Utils", () => {
       // UUID v4 regex pattern
       const uuidV4Regex = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
-      expect(uuidV4Regex.test(uuid)).toBeTruthy();
-      expect(uuid.length).toBe(36);
+      expect(uuid).toMatch(uuidV4Regex);
+      expect(uuid).toHaveLength(36);
       expect(uuid[8]).toBe("-");
       expect(uuid[13]).toBe("-");
       expect(uuid[14]).toBe("4");
       expect(uuid[18]).toBe("-");
-      expect(["8", "9", "a", "b"].includes(uuid[19])).toBeTruthy();
+      expect(["8", "9", "a", "b"]).toContain(uuid[19]);
       expect(uuid[23]).toBe("-");
     });
 
@@ -164,7 +164,7 @@ describe("Utils", () => {
       const seen = new Set<string>();
       for (let i = 0; i < 200; i++) {
         const u = uuidv4();
-        expect(uuidV4Regex.test(u)).toBeTruthy();
+        expect(u).toMatch(uuidV4Regex);
         seen.add(u);
       }
       expect(seen.size).toBe(200);

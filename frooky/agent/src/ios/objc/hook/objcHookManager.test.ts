@@ -87,12 +87,12 @@ describe("ObjcHookManager", () => {
 
       const [hooks] = await resultsOf(await manager.resolveHooks([objcHook("-add:to:")]));
 
-      expect(hooks!.length).toBe(1);
+      expect(hooks!).toHaveLength(1);
       const hook: ObjcHook = hooks![0];
       expect([hook.objcClass, hook.selector, hook.methodType]).toEqual([CLASS_NAME, "add:to:", "instance"]);
       expect(hook.params.map((param) => param.type)).toEqual(["int", "int"]);
       expect(hook.returns?.type).toBe("int");
-      expect(hook.implementation.equals(TestClass["- add:to:"].implementation)).toBeTruthy();
+      expect(hook.implementation).toEqual(TestClass["- add:to:"].implementation);
     });
 
     it("tells instance and class methods apart by - and +", async () => {
@@ -114,7 +114,7 @@ describe("ObjcHookManager", () => {
 
       const selectors = hooks!.map((hook) => hook.selector);
       for (const selector of ["add:to:", "scale:", "echo:", "fill:"]) expect(selectors).toContain(selector);
-      expect(hooks!.every((hook) => hook.methodType === "instance")).toBeTruthy();
+      for (const hook of hooks!) expect(hook.methodType).toBe("instance");
     });
 
     // a pattern only matches the classes of modules, so not the test's class registered at run time
@@ -160,7 +160,7 @@ describe("ObjcHookManager", () => {
       const hooks = await within(result.waiting, 5000, `Waiting for ${framework.objcClass}`);
 
       expect(hooks!.length).toBeGreaterThan(0);
-      expect(hooks!.every((hook) => hook.objcClass === framework.objcClass && hook.methodType === "instance")).toBeTruthy();
+      for (const hook of hooks!) expect(hook).toMatchObject({ objcClass: framework.objcClass, methodType: "instance" });
     });
   });
 

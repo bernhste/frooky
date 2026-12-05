@@ -38,7 +38,7 @@ describe("nativeAddressResolver", () => {
       try {
         const hooks = resolveNativeHook(symbolHook(LIBC, "atoi"), libc, moduleExports(libc, true));
 
-        expect(hooks?.[0].symbolAddress.toString()).toBe(libc.getExportByName("atoi").toString());
+        expect(hooks?.[0].symbolAddress).toEqual(libc.getExportByName("atoi"));
         expect(enumerateExports).not.toHaveBeenCalled();
       } finally {
         enumerateExports.mockRestore();
@@ -53,9 +53,9 @@ describe("nativeAddressResolver", () => {
       const variables = libc.enumerateExports().filter((e) => e.type === "variable" && sectionOf(e.address) !== undefined);
       const variableSections = new Set(variables.map((e) => sectionOf(e.address)));
       // e.g. `optind` (initialized), `sys_siglist` (const pointers) and `environ` (zeroed)
-      expect(variableSections.has(".data")).toBe(true);
-      expect(variableSections.has(".data.rel.ro")).toBe(true);
-      expect(variableSections.has(".bss")).toBe(true);
+      expect(variableSections).toContain(".data");
+      expect(variableSections).toContain(".data.rel.ro");
+      expect(variableSections).toContain(".bss");
 
       const { warnings, resolved } = resolveInLibc(variables.map((e) => e.name));
 
@@ -72,7 +72,7 @@ describe("nativeAddressResolver", () => {
       const { warnings, resolved } = resolveInLibc(functions);
 
       expect(warnings.filter((warning) => warning.includes("as a variable"))).toEqual([]);
-      expect(resolved.length).toBe(functions.length);
+      expect(resolved).toHaveLength(functions.length);
     });
 
     itOnAndroid("reads the imports of a library once for every lookup of a symbol it links", () => {
@@ -87,7 +87,7 @@ describe("nativeAddressResolver", () => {
         }
 
         expect(spies.reduce((calls, spy) => calls + spy.mock.calls.length, 0) <= 1).toBe(true);
-        expect(warnSpy.mock.calls.length).toBe(4);
+        expect(warnSpy).toHaveBeenCalledTimes(4);
         expect(String(warnSpy.mock.calls[3][0])).toContain("Module 'libcutils.so' doesn't define it but links it from 'libc.so'");
       } finally {
         warnSpy.mockRestore();

@@ -152,13 +152,13 @@ describe("NativeHookManager", () => {
 
       const results = await resultsOf(await manager.resolveHooks([nativeHook(LIBC, "atoi")]));
 
-      expect(results.length).toBe(1);
+      expect(results).toHaveLength(1);
       const hooks = results[0] as NativeHook[];
       expect(hooks).not.toBeNull();
-      expect(hooks.length).toBe(1);
+      expect(hooks).toHaveLength(1);
       expect(hooks[0].symbolName).toBe("atoi");
       expect(hooks[0].moduleName).toBe(LIBC);
-      expect(hooks[0].symbolAddress.toString()).toBe(Process.getModuleByName(LIBC).getExportByName("atoi").toString());
+      expect(hooks[0].symbolAddress).toEqual(Process.getModuleByName(LIBC).getExportByName("atoi"));
     });
 
     it("resolves an offset in a code section to the module's base address plus the offset", async () => {
@@ -172,7 +172,7 @@ describe("NativeHookManager", () => {
       expect(hooks).not.toBeNull();
       expect(hooks[0].symbolName).toBeUndefined();
       expect(hooks[0].offset).toBe(atoiOffset);
-      expect(hooks[0].symbolAddress.toString()).toBe(libc.getExportByName("atoi").toString());
+      expect(hooks[0].symbolAddress).toEqual(libc.getExportByName("atoi"));
     });
 
     it("returns null when the offset is outside the module", async () => {
@@ -239,7 +239,7 @@ describe("NativeHookManager", () => {
       warnSpy.mockRestore();
 
       expect(results[0]).toBeNull();
-      expect(results[1]?.length).toBe(1);
+      expect(results[1]).toHaveLength(1);
       expect(messages).toEqual([
         "Skipping hook for 'environ'. Module 'libc.so' exports it as a variable, not as a function: a hook would overwrite its value.",
       ]);
@@ -277,7 +277,7 @@ describe("NativeHookManager", () => {
       const names = hooks.map((hook) => hook.symbolName!);
       expect(names).toContain("pthread_mutex_lock");
       expect(names).toContain("pthread_mutex_unlock");
-      expect(names.every((name) => /^pthread_mutex_.*lock$/.test(name))).toBeTruthy();
+      for (const name of names) expect(name).toMatch(/^pthread_mutex_.*lock$/);
       hooks.forEach((hook) => expect(hook.symbolAddress.toString()).toBe(String(functions.get(hook.symbolName!))));
       expect(new Set(hooks.map((hook) => hook.symbolAddress.toString())).size).toBe(hooks.length);
     });
@@ -320,8 +320,8 @@ describe("NativeHookManager", () => {
 
       const results = await resultsOf(await manager.resolveHooks([nativeHook(LIBC, "atoi"), other]));
 
-      expect(results.length).toBe(2);
-      expect(results.every((hooks) => hooks !== null && hooks.length === 1)).toBeTruthy();
+      expect(results).toHaveLength(2);
+      for (const hooks of results) expect(hooks).toHaveLength(1);
     });
 
     itOnAndroid("installs the hooks of a module that loads later while it loads", async () => {
@@ -339,7 +339,7 @@ describe("NativeHookManager", () => {
       expect(manager.hookIndex.isInHookedModule(module.base)).toBe(true);
       expect(manager.hookIndex.isInHookedModule(module.base.add(module.size))).toBe(false);
       const hooks = await eventually(pending[0]);
-      expect(hooks![0].symbolAddress.toString()).toBe(module.getExportByName(symbol).toString());
+      expect(hooks![0].symbolAddress).toEqual(module.getExportByName(symbol));
       expect(manager.registerHooks(hooks!)).toBe(1);
       manager.unregisterHooks(hooks!);
     });
@@ -383,7 +383,7 @@ describe("NativeHookManager", () => {
       const manager = new NativeHookManager(stackTrace, frookyAgent);
       const libcMalloc = Process.getModuleByName("libc.so").getExportByName("malloc");
       const imports = Process.getModuleByName("libcutils.so").enumerateImports();
-      expect(imports.find((i) => i.name === "malloc")?.address?.toString()).toBe(libcMalloc.toString());
+      expect(imports.find((i) => i.name === "malloc")?.address).toEqual(libcMalloc);
       const warnSpy = spyOn(logger, "warn");
       try {
         const [hooks] = await resultsOf(await manager.resolveHooks([nativeHook("libcutils.so", "malloc")]));
@@ -483,9 +483,9 @@ describe("NativeHookManager", () => {
 
       try {
         expect(targetsOf(first)).toEqual(["libkeyutils.so!keyctl_get_keyring_ID"]);
-        expect(later.added.length).toBe(1);
+        expect(later.added).toHaveLength(1);
         expect(targetsOf(later.added[0])).toContain("libkeystore2_crypto.so!CreateKeyId");
-        expect(later.added[0].every((hook) => hook.moduleName === "libkeystore2_crypto.so")).toBe(true);
+        for (const hook of later.added[0]) expect(hook.moduleName).toBe("libkeystore2_crypto.so");
         expect(manager.registerHooks([...first, ...later.added[0]])).toBe(first.length + later.added[0].length);
       } finally {
         manager.unregisterHooks([...first, ...later.added.flat()]);
@@ -590,7 +590,7 @@ describe("NativeHookManager", () => {
       expect(hooks![0].listener).toBeUndefined();
       (agent.addEventToLog as unknown as Mock).mockClear();
       expect(atoi(input)).toBe(42);
-      expect((agent.addEventToLog as unknown as Mock).mock.calls.length).toBe(0);
+      expect(agent.addEventToLog as unknown as Mock).toHaveBeenCalledTimes(0);
     });
 
     it("drops a call from a module the callerFilter doesn't match, before decoding or building a stack trace", async () => {
@@ -623,7 +623,7 @@ describe("NativeHookManager", () => {
       }
 
       expect(events.length).toBeGreaterThan(0);
-      expect(events.every((event) => event.symbol === "add_one_probe")).toBeTruthy();
+      for (const event of events) expect(event.symbol).toBe("add_one_probe");
       expect(builds).toBe(0);
     });
 
@@ -659,8 +659,8 @@ describe("NativeHookManager", () => {
 
         expect(debugSpy.mock.calls.map((call) => String(call[0]))).toContain(`Caller filter on ${LIBC}!compare_ints: checked in native code`);
         expect(filteredCallCount(hook) - filteredBefore).toBe(2);
-        expect(events.length).toBe(1);
-        expect(events[0].argsIn!.length).toBe(2);
+        expect(events).toHaveLength(1);
+        expect(events[0].argsIn!).toHaveLength(2);
         expect(events[0].returnValue!.value).toEqual({ value: -1, errno: { number: 2, name: "ENOENT", message: "No such file or directory" } });
       } finally {
         debugSpy.mockRestore();
@@ -691,7 +691,7 @@ describe("NativeHookManager", () => {
           () => sortTwo(1, 2),
           () => events.some((event) => event.symbol === "compare_ints_traced"),
         );
-        expect(events.some((event) => event.symbol === "compare_ints")).toBeTruthy();
+        expect(events.map((event) => event.symbol)).toContain("compare_ints");
 
         manager.unregisterHooks([tracing]);
         expect(debugMessages()[debugMessages().length - 1]).toBe(`Caller filter on ${LIBC}!compare_ints: checked in native code`);
@@ -700,7 +700,7 @@ describe("NativeHookManager", () => {
           () => sortTwo(1, 2),
           () => events.length > 0,
         );
-        expect(events.every((event) => event.symbol === "compare_ints")).toBeTruthy();
+        for (const event of events) expect(event.symbol).toBe("compare_ints");
       } finally {
         debugSpy.mockRestore();
         manager.unregisterHooks([hook, tracing]);
@@ -773,7 +773,7 @@ describe("NativeHookManager", () => {
         manager.unregisterHooks([hook]);
       }
 
-      expect(events.length).toBe(1);
+      expect(events).toHaveLength(1);
       expect(events[0].argsIn).toEqual([{ type: "int", name: "val", value: 21 }]);
       expect(events[0].argsOut).toEqual([{ type: "int *", name: "out", value: 42 }]);
     });
@@ -1041,7 +1041,7 @@ describe("NativeHookManager", () => {
         events.length = 0;
         expect(addOne(1)).toBe(2);
 
-        expect(events.length).toBe(0);
+        expect(events).toHaveLength(0);
       });
 
       it("records the same address and hashCode, the function's, from every hook", async () => {

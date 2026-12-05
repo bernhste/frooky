@@ -34,7 +34,7 @@ describe("IterableDecoder", () => {
       const result = new IterableDecoder({ type: "java.util.List", name: "letters", settings: DEFAULT_DECODER_SETTINGS }).decode(list);
 
       expect(result.name).toBe("letters");
-      expect(JSON.stringify(result).match(/"name"/g)?.length).toBe(1);
+      expect(JSON.stringify(result).match(/"name"/g)).toHaveLength(1);
     });
 
     it("should return an empty array for an empty iterable", () => {
@@ -77,7 +77,7 @@ describe("IterableDecoder", () => {
       const decoder = new IterableDecoder({ type: "java.util.List", settings: DEFAULT_DECODER_SETTINGS });
       decoder.decode(list);
 
-      expect(resolveDecoderSpy.mock.calls.length).toBe(1);
+      expect(resolveDecoderSpy).toHaveBeenCalledTimes(1);
       resolveDecoderSpy.mockRestore();
     });
 
@@ -94,7 +94,7 @@ describe("IterableDecoder", () => {
       decoder.decode(list);
 
       // one for java.lang.String, one for java.lang.Object (decoded via toString(), no nested resolve)
-      expect(resolveDecoderSpy.mock.calls.length).toBe(2);
+      expect(resolveDecoderSpy).toHaveBeenCalledTimes(2);
       resolveDecoderSpy.mockRestore();
     });
 

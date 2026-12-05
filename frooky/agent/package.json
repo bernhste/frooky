@@ -29,7 +29,7 @@
     "chokidar": "^6.0.0",
     "frida": "^17.30.2",
     "frida-compile": "^19.1.0",
-    "frida-test": "^0.7.0",
+    "frida-test": "^0.8.1",
     "js-yaml": "^5.5.0",
     "markdownlint-cli2": "0.24.2",
     "prettier": "3.10.2",
@@ -43,6 +43,6 @@
     "frida-swift-bridge": "^3.0.2"
   },
   "allowScripts": {
-    "frida@17.30.2": true
+    "frida@17.31.0": true
   }
 }

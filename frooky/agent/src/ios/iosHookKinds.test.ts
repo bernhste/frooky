@@ -31,10 +31,10 @@ describe("iosHookKinds()", () => {
       ["objc", "Objective-C hook"],
       ["swift", "Swift hook"],
     ]);
-    expect(kinds[0].normalizer instanceof ObjcHookNormalizer).toBe(true);
-    expect(kinds[0].createManager(agent) instanceof ObjcHookManager).toBe(true);
-    expect(kinds[1].normalizer instanceof SwiftHookNormalizer).toBe(true);
-    expect(kinds[1].createManager(agent) instanceof SwiftHookManager).toBe(true);
+    expect(kinds[0].normalizer).toBeInstanceOf(ObjcHookNormalizer);
+    expect(kinds[0].createManager(agent)).toBeInstanceOf(ObjcHookManager);
+    expect(kinds[1].normalizer).toBeInstanceOf(SwiftHookNormalizer);
+    expect(kinds[1].createManager(agent)).toBeInstanceOf(SwiftHookManager);
   });
 });
 
@@ -59,7 +59,7 @@ describe("SwiftHookNormalizer", () => {
   const normalizer = new SwiftHookNormalizer();
 
   it("takes only the Swift collections of classes, structs and enums, in their order", () => {
-    expect(normalizer.getPlatformHookCollections(config).length).toBe(3);
+    expect(normalizer.getPlatformHookCollections(config)).toHaveLength(3);
   });
 
   it("normalizes each hook with the kind of its type and the settings of its collection over the config's", () => {

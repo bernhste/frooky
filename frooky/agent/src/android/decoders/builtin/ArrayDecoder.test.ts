@@ -48,9 +48,9 @@ describe("ArrayDecoder", () => {
       const result = decoder.decode(array as unknown as Java.Wrapper);
       expect(result.type).toBe("[F");
       const values = result.value as number[];
-      expect(values.length).toBe(2);
-      expect(Math.abs(values[0] - 1.5) < 0.001).toBe(true);
-      expect(Math.abs(values[1] - 2.5) < 0.001).toBe(true);
+      expect(values).toHaveLength(2);
+      expect(values[0]).toBeCloseTo(1.5, 3);
+      expect(values[1]).toBeCloseTo(2.5, 3);
     });
 
     it("decodes a primitive double array", () => {
@@ -60,9 +60,9 @@ describe("ArrayDecoder", () => {
       const result = decoder.decode(array as unknown as Java.Wrapper);
       expect(result.type).toBe("[D");
       const values = result.value as number[];
-      expect(values.length).toBe(2);
-      expect(Math.abs(values[0] - 3.14) < 0.001).toBe(true);
-      expect(Math.abs(values[1] - 2.718) < 0.001).toBe(true);
+      expect(values).toHaveLength(2);
+      expect(values[0]).toBeCloseTo(3.14, 3);
+      expect(values[1]).toBeCloseTo(2.718, 3);
     });
 
     it("decodes a primitive long array", () => {
@@ -233,6 +233,6 @@ describe("ArrayDecoder", () => {
     );
 
     expect(result.name).toBe("items");
-    expect(JSON.stringify(result).match(/"name"/g)?.length).toBe(1);
+    expect(JSON.stringify(result).match(/"name"/g)).toHaveLength(1);
   });
 });

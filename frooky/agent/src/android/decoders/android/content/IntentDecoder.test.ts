@@ -69,7 +69,7 @@ describe("IntentDecoder", () => {
 
     expect(names).toContain("android.intent.category.DEFAULT");
     expect(names).toContain("android.intent.category.BROWSABLE");
-    expect(names.length).toBe(2);
+    expect(names).toHaveLength(2);
   });
 
   it("should decode flags to their human-readable FLAG_* names", () => {

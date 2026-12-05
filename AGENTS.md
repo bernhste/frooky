@@ -34,6 +34,7 @@ npm run build:dev:android               # rebuild the Android agent only
 npm run build:dev:ios                   # rebuild the iOS agent only (beta)
 npm run build:jsonSchema                # regenerate docs/schema/frooky-config.schema.json and frooky/frooky-config.schema.json
 npm run test:android -- -U              # agent tests on the USB device or emulator; -- -D <serial> for one of several
+npm run frida-test:android -- -U -g "toHex" ./src/shared   # only the tests of these files whose describe/it titles match the regex
 npm run test:ios:simulator              # iOS agent tests (beta), src/ios plus the shared and native ones, in the booted iOS Simulator on a Mac; test:ios -- -U on a USB device
 npm run build:watch:android             # standalone agent with hook files embedded, for use with the plain `frida` CLI
 npm run typecheck                       # tsc --noEmit over the whole agent project, tests and scripts/ included

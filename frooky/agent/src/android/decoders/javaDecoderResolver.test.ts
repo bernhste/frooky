@@ -18,7 +18,7 @@ describe("JavaDecoderResolver", () => {
   describe("resolveDecoder()", () => {
     it("resolves each registered custom decoder from settings.decoder", () => {
       const constantsDecoder = JavaDecoderResolver.resolveDecoder(decodableOf("int", "constants"));
-      expect(constantsDecoder instanceof OverrideDecoder).toBeTruthy();
+      expect(constantsDecoder).toBeInstanceOf(OverrideDecoder);
       expect(constantsDecoder.decoderName).toBe(new ConstantsDecoder(decodableOf("int")).decoderName);
 
       const bitmaskDecoder = JavaDecoderResolver.resolveDecoder(decodableOf("int", "bitmask"));
@@ -60,29 +60,29 @@ describe("JavaDecoderResolver", () => {
 
     it("resolves JNI-style array types ('[' prefix) to ArrayDecoder", () => {
       const decoder = JavaDecoderResolver.resolveDecoder(decodableOf("[I"));
-      expect(decoder instanceof ArrayDecoder).toBeTruthy();
+      expect(decoder).toBeInstanceOf(ArrayDecoder);
     });
 
     it("resolves every declared java primitive type to PrimitiveDecoder", () => {
       for (const type of JAVA_PRIMITIVE_TYPES) {
         const decoder = JavaDecoderResolver.resolveDecoder(decodableOf(type));
-        expect(decoder instanceof PrimitiveDecoder).toBeTruthy();
+        expect(decoder).toBeInstanceOf(PrimitiveDecoder);
       }
     });
 
     it("resolves 'void' to PrimitiveDecoder", () => {
       const decoder = JavaDecoderResolver.resolveDecoder(decodableOf("void"));
-      expect(decoder instanceof PrimitiveDecoder).toBeTruthy();
+      expect(decoder).toBeInstanceOf(PrimitiveDecoder);
     });
 
     it("resolves 'java.lang.String' to PrimitiveDecoder", () => {
       const decoder = JavaDecoderResolver.resolveDecoder(decodableOf("java.lang.String"));
-      expect(decoder instanceof PrimitiveDecoder).toBeTruthy();
+      expect(decoder).toBeInstanceOf(PrimitiveDecoder);
     });
 
     it("resolves any other reference type to ReferenceTypeDecoder", () => {
       const decoder = JavaDecoderResolver.resolveDecoder(decodableOf("android.os.Bundle"));
-      expect(decoder instanceof ReferenceTypeDecoder).toBeTruthy();
+      expect(decoder).toBeInstanceOf(ReferenceTypeDecoder);
     });
   });
 });

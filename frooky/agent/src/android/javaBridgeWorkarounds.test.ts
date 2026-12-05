@@ -243,13 +243,13 @@ describe("enumerateLoadedClassNames()", () => {
     const names = new Set(enumerateLoadedClassNames());
 
     expect(names.size).toBeGreaterThan(500);
-    expect(names.has("java.lang.String")).toBe(true);
-    expect(names.has("java.util.zip.CRC32")).toBe(true);
-    expect(names.has("[Ljava.lang.String;")).toBe(true);
-    expect(names.has("[B")).toBe(true);
-    expect(names.has("int")).toBe(true);
-    expect(names.has("boolean")).toBe(true);
+    expect(names).toContain("java.lang.String");
+    expect(names).toContain("java.util.zip.CRC32");
+    expect(names).toContain("[Ljava.lang.String;");
+    expect(names).toContain("[B");
+    expect(names).toContain("int");
+    expect(names).toContain("boolean");
     // no raw `L...;` descriptors leaked through
-    expect([...names].some((name) => name.startsWith("L") && name.endsWith(";"))).toBe(false);
+    expect([...names].filter((name) => name.startsWith("L") && name.endsWith(";"))).toEqual([]);
   });
 });

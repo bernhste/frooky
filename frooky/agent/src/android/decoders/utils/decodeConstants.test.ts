@@ -22,7 +22,7 @@ describe("javaConstants", () => {
       const constants = decodeConstantValues("android.view.MotionEvent", "ACTION_*");
 
       expect(constants.length).toBeGreaterThan(0);
-      expect(constants.every(({ name }) => name?.startsWith("ACTION_"))).toBe(true);
+      for (const { name } of constants) expect(name).toMatch(/^ACTION_/);
     });
 
     it("should reflect a different set of constants for a different pattern on the same class", () => {
@@ -31,7 +31,7 @@ describe("javaConstants", () => {
       const constants = decodeConstantValues("android.view.MotionEvent", "AXIS_*");
 
       expect(constants.length).toBeGreaterThan(0);
-      expect(constants.every(({ name }) => name?.startsWith("AXIS_"))).toBe(true);
+      for (const { name } of constants) expect(name).toMatch(/^AXIS_/);
       expect(constants).toContainEqual({ type: "int", name: "AXIS_X", value: axisX });
     });
 
@@ -88,7 +88,7 @@ describe("javaConstants", () => {
       const constants = classConstants("android.content.Intent", "FLAG_ACTIVITY_*", "int");
 
       expect(constants.length).toBeGreaterThan(0);
-      expect(constants.every(({ type }) => type === "int")).toBe(true);
+      for (const { type } of constants) expect(type).toBe("int");
       expect(warnSpy).not.toHaveBeenCalled();
     });
 

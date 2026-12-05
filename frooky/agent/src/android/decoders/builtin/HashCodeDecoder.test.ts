@@ -52,7 +52,7 @@ describe("HashcodeDecoder", () => {
       const array = Java.array("int", [1, 2, 3]) as unknown as Java.Wrapper;
       const decoder = new HashCodeDecoder({ type: "[I", settings: DEFAULT_DECODER_SETTINGS });
 
-      expect(/^\[I@[0-9a-f]+$/.test(String(decoder.decode(array).value))).toBe(true);
+      expect(String(decoder.decode(array).value)).toMatch(/^\[I@[0-9a-f]+$/);
       expect(decoder.decode(array)).toEqual(decoder.decode(array));
     });
 

@@ -175,7 +175,7 @@ describe("BundleDecoder", () => {
     const limitedDecoder = new BundleDecoder({ type: "android.os.Bundle", settings: { ...DEFAULT_DECODER_SETTINGS, maxItems: 2 } });
     const values = limitedDecoder.decode(bundle).value as DecodedValue[];
 
-    expect(values.length).toBe(3);
+    expect(values).toHaveLength(3);
     expect(values[2]).toEqual({ type: "java.lang.String", value: "[truncated at 2]" });
   });
 

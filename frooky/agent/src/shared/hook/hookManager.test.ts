@@ -191,7 +191,7 @@ describe("HookManager", () => {
 
       const result = manager.exposedResolveParamDecoders(params);
 
-      expect(result.length).toBe(2);
+      expect(result).toHaveLength(2);
       expect(result[0].argIndex).toBe(0);
       expect(result[0].direction).toBe("in");
       expect(result[0].name).toBe("a");
@@ -237,7 +237,7 @@ describe("HookManager", () => {
 
       const result = manager.exposedResolveParamDecoders(params);
 
-      expect(result.length).toBe(2);
+      expect(result).toHaveLength(2);
       const source = result[1].decoderArgs!.length!;
       expect(source.kind).toBe("param");
       expect(source.kind === "param" && source.index).toBe(0);
@@ -271,7 +271,7 @@ describe("HookManager", () => {
 
       const result = manager.exposedResolveParamDecoders(params);
 
-      expect(result.length).toBe(3);
+      expect(result).toHaveLength(3);
       const source = result[1].decoderArgs!.length!;
       expect(source.kind === "param" && source.index).toBe(2);
       expect(warnSpy).not.toHaveBeenCalled();
