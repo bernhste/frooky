@@ -51,10 +51,11 @@ for frame in thread.get("frames", [])[:40]:
 
 reports=()
 for _ in $(seq "$REPORT_TIMEOUT"); do
-  # sudo: the system's folder isn't readable by every user
+  # sudo: the system's folder isn't readable by every user. ReportCrash writes a report to a hidden file first, e.g.
+  # `.MASTestApp-2026-12-05-231953.ips`, and renames it when done, so hidden files are skipped.
   while IFS= read -r report; do
     reports+=("$report")
-  done < <(sudo -n find "${REPORT_DIRS[@]}" -type f \( -name '*.ips' -o -name '*.crash' \) -mmin -60 2>/dev/null |
+  done < <(sudo -n find "${REPORT_DIRS[@]}" -type f \( -name '*.ips' -o -name '*.crash' \) ! -name '.*' -mmin -60 2>/dev/null |
     while IFS= read -r file; do sudo -n grep -qE "$pattern" "$file" 2>/dev/null && echo "$file"; done)
   [ "${#reports[@]}" -gt 0 ] && break
   sleep 1
