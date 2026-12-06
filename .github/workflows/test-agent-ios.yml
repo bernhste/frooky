@@ -59,16 +59,19 @@ jobs:
         working-directory: frooky/agent
         run: npm ci
 
-      # replaces the frida of package-lock.json, which frida-test uses, with the one of FRIDA_IOS_VERSION; `npm install`
-      # would put it next to the one frida-test requires instead
+      # only for frida-test, which attaches with it: frida-compile keeps the frida of package-lock.json, whose compiler
+      # 17.14.1's can't replace (it rejects frida-test's tsconfig with `include: []`). `npm install` would put it next
+      # to the one frida-test requires instead
       - name: Install Frida ${{ env.FRIDA_IOS_VERSION }}
         working-directory: frooky/agent
         run: |
-          rm -rf node_modules/frida
-          mkdir node_modules/frida
+          dest=node_modules/frida-test/node_modules/frida
+          rm -rf "$dest"
+          mkdir -p "$dest"
           npm pack --silent --pack-destination "$RUNNER_TEMP" "frida@$FRIDA_IOS_VERSION"
-          tar xzf "$RUNNER_TEMP/frida-$FRIDA_IOS_VERSION.tgz" -C node_modules/frida --strip-components 1
-          (cd node_modules/frida && ../.bin/prebuild-install)
+          tar xzf "$RUNNER_TEMP/frida-$FRIDA_IOS_VERSION.tgz" -C "$dest" --strip-components 1
+          (cd "$dest" && ../../../.bin/prebuild-install)
+          (cd node_modules/frida-test && node --input-type=module -e 'const frida = import.meta.resolve("frida"); await import(frida); console.log("frida-test loads", frida)')
 
       # the apps of build-target-apps-ios.yml, cached on macOS
       - name: Restore iOS target apps
