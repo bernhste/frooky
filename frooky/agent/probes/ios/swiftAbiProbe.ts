@@ -4,18 +4,15 @@ import { tryDemangleSymbol } from "frida-swift-bridge/dist/lib/symbols.js";
 import { Struct } from "frida-swift-bridge/dist/lib/types.js";
 import { loadedTypeDescriptors, qualifiedTypeName, SwiftTypeDescriptor } from "../../src/ios/swift/swiftTypeDescriptors";
 
-// Diagnostics for frooky's mapping of the Swift calling convention: where Apple's Swift APIs are, and in which registers
-// the compiler passes Swift values. Each probe hooks functions with a plain Interceptor, calls a `call...` function of
-// the target app's MastgSwiftApis that calls them, and logs, as JSON, the functions it found (in the symbol table or
-// the exports), whether each was entered, and its registers on entry. A probe only fails if the app's function can't
-// be called or returns another value; its findings are in the test's `output` of the test results. Runs with
-// `npm run probe:ios:simulator`, not with the agent tests, see docs/swift-abi.md.
+// The Swift ABI probe, a Frida script in the iOS target app: where Apple's Swift APIs are, and in which registers and
+// memory the compiler passes Swift values, see docs/swift-abi.md. Each probe hooks functions with a plain Interceptor,
+// calls a `call...` function of the app's MastgSwiftApis that calls them, and reports the functions it found (in the
+// symbol table or the exports), whether each was entered, its registers on entry and leave, and the bytes at the
+// address x8 held on entry. runSwiftAbiProbe.ts loads it and calls `run()` through RPC.
 
 // how long a probe calls the app's function until every hooked function was entered and left: some of the functions a
 // probe hooks aren't called by the app's function, e.g. the other overloads of `URL.init(string:...)`
 const PROBE_MS = 3000;
-// the timeout of a probe's test, above PROBE_MS
-const PROBE_TEST_TIMEOUT_MS = PROBE_MS + 10_000;
 
 // the registers a function returns its result in, if it doesn't return it through the address in x8
 const RETURN_X_REGISTERS = ["x0", "x1", "x2", "x3"];
@@ -26,12 +23,18 @@ const INDIRECT_RESULT_BYTES = 16;
 const X_REGISTERS = ["x0", "x1", "x2", "x3", "x4", "x5", "x6", "x7", "x8", "x20", "x21"];
 const D_REGISTERS = ["d0", "d1", "d2", "d3"];
 
+// the probe's functions are in this type of the app
+const APP_TYPE = "MASTestApp.MastgSwiftApis";
+
+// read once the app's types are loaded, see `ready()`
 let descriptorsByName: Map<string, SwiftTypeDescriptor> | undefined;
 
+function loadedDescriptorsByName(): Map<string, SwiftTypeDescriptor> {
+  return new Map(loadedTypeDescriptors().map((descriptor) => [qualifiedTypeName(descriptor) ?? descriptor.getFullTypeName(), descriptor]));
+}
+
 function typeDescriptor(qualifiedName: string): SwiftTypeDescriptor | undefined {
-  descriptorsByName ??= new Map(
-    loadedTypeDescriptors().map((descriptor) => [qualifiedTypeName(descriptor) ?? descriptor.getFullTypeName(), descriptor]),
-  );
+  descriptorsByName ??= loadedDescriptorsByName();
   return descriptorsByName.get(qualifiedName);
 }
 
@@ -104,10 +107,25 @@ function mangledIdentifier(qualifiedName: string): string {
 // A function to look for: in the module that defines `type`, those whose demangled name starts with `prefix`
 type ProbeTarget = { type: string; prefix: string };
 
-// Hooks the functions of `targets`, calls the app's `callerName` until each was entered and left on this thread or
-// PROBE_MS passed, logs what it found and returns what the app's function returned. On leave, it logs the result
-// registers and the bytes at the address x8 held on entry, where a function writes a result it returns indirectly.
-async function probe(label: string, callerName: string, targets: ProbeTarget[]): Promise<number> {
+// What a probe measures: the functions of `targets`, called by the app's `caller`, which returns `expected`
+type Probe = { label: string; description: string; caller: string; targets: ProbeTarget[]; expected: number };
+
+type ProbeReport = {
+  label: string;
+  description: string;
+  caller: string;
+  expected: number;
+  // whether the app's function returned `expected`
+  ok: boolean;
+  result?: number;
+  error?: string;
+  functions?: Record<string, unknown>[];
+};
+
+// Hooks the functions of the probe's targets, calls its app function until each was entered and left on this thread or
+// PROBE_MS passed, and reports what it found. On leave, it reads the result registers and the bytes at the address x8
+// held on entry, where a function writes a result it returns indirectly.
+async function probe({ label, description, caller: callerName, targets, expected }: Probe): Promise<ProbeReport> {
   const caller = appCaller(callerName);
   const functions = targets.flatMap(({ type, prefix }) => findFunctions(moduleOfType(type), mangledIdentifier(type), prefix));
   const entries = new Map<string, Record<string, string | number>>();
@@ -142,9 +160,12 @@ async function probe(label: string, callerName: string, targets: ProbeTarget[]):
     listeners.forEach((listener) => listener.detach());
     Interceptor.flush();
   }
-  const report = {
+  return {
     label,
+    description,
     caller: callerName,
+    expected,
+    ok: result === expected,
     result,
     functions: functions.map(({ module, source, mangled, demangled }) => ({
       module,
@@ -155,8 +176,6 @@ async function probe(label: string, callerName: string, targets: ProbeTarget[]):
       ...leaves.get(mangled),
     })),
   };
-  console.log(`swift-abi-probe ${JSON.stringify(report, null, 2)}`);
-  return result;
 }
 
 // The layout of a struct from its value witness table, and the module that defines it
@@ -186,91 +205,86 @@ function structLayout(qualifiedName: string): Record<string, unknown> {
   }
 }
 
-describe("Swift ABI probe (diagnostics, see the test output)", () => {
-  it("logs the layout and module of the structs the probes pass", () => {
-    const structs = [
-      "MASTestApp.MastgMixed",
-      "Foundation.Date",
-      "Foundation.URL",
-      "Foundation.Data",
-      "CryptoKit.Insecure.MD5",
-      "CryptoKit.SymmetricKey",
-    ];
-    const layouts = structs.map(structLayout);
-    console.log(`swift-abi-probe ${JSON.stringify({ arch: Process.arch, layouts }, null, 2)}`);
+// the structs the probes pass, whose layouts the report lists
+const STRUCTS = ["MASTestApp.MastgMixed", "Foundation.Date", "Foundation.URL", "Foundation.Data", "CryptoKit.Insecure.MD5", "CryptoKit.SymmetricKey"];
 
-    expect(layouts[0]).toMatchObject({ size: 16, pod: true });
-  });
+const PROBES: Probe[] = [
+  {
+    label: "MastgMixed by value",
+    description: "a struct of a Double and an Int, as argument and return value",
+    caller: "callPassMixed",
+    targets: [{ type: APP_TYPE, prefix: `${APP_TYPE}.passMixed(` }],
+    expected: 8,
+  },
+  {
+    label: "self of a struct",
+    description: "an instance method of a struct, whose struct is self",
+    caller: "callScaled",
+    targets: [{ type: "MASTestApp.MastgMixed", prefix: "MASTestApp.MastgMixed.scaled(" }],
+    expected: 12,
+  },
+  {
+    label: "nested type",
+    description: "a static method of a type nested two levels deep",
+    caller: "callChecksum",
+    targets: [{ type: "MASTestApp.MastgCrypto.Legacy.Checksum", prefix: "MASTestApp.MastgCrypto.Legacy.Checksum.of(" }],
+    expected: 3028871706,
+  },
+  {
+    label: "Date",
+    description: "Foundation.Date.init(timeIntervalSinceNow:), a Double argument",
+    caller: "callDate",
+    targets: [{ type: "Foundation.Date", prefix: "Foundation.Date.init(timeIntervalSinceNow:" }],
+    expected: 60,
+  },
+  {
+    label: "URL",
+    description: "Foundation.URL.init(string:), a String argument",
+    caller: "callURL",
+    targets: [{ type: "Foundation.URL", prefix: "Foundation.URL.init(string:" }],
+    expected: 13,
+  },
+  {
+    label: "MD5",
+    description: "CryptoKit.Insecure.MD5: init(), update(data:), finalize()",
+    caller: "callMD5",
+    targets: [{ type: "CryptoKit.Insecure.MD5", prefix: "CryptoKit.Insecure.MD5." }],
+    expected: 0x21,
+  },
+  {
+    label: "SymmetricKey",
+    description: "CryptoKit.SymmetricKey.init(size:)",
+    caller: "callSymmetricKey",
+    targets: [{ type: "CryptoKit.SymmetricKey", prefix: "CryptoKit.SymmetricKey.init(size:" }],
+    expected: 256,
+  },
+  {
+    label: "Data.write",
+    description: "Foundation.Data.write(to:options:), which throws",
+    caller: "callDataWrite",
+    targets: [{ type: "Foundation.Data", prefix: "Foundation.Data.write(to:" }],
+    expected: 1,
+  },
+];
 
-  it(
-    "a struct of a Double and an Int, as argument and return value",
-    async () => {
-      expect(
-        await probe("MastgMixed by value", "callPassMixed", [{ type: "MASTestApp.MastgSwiftApis", prefix: "MASTestApp.MastgSwiftApis.passMixed(" }]),
-      ).toBe(8);
-    },
-    PROBE_TEST_TIMEOUT_MS,
-  );
+rpc.exports = {
+  // Whether the app's Swift types are loaded: a spawned app loads them while it starts
+  ready(): boolean {
+    if (descriptorsByName?.has(APP_TYPE)) return true;
+    descriptorsByName = loadedDescriptorsByName();
+    return descriptorsByName.has(APP_TYPE);
+  },
 
-  it(
-    "an instance method of a struct, whose struct is self",
-    async () => {
-      expect(await probe("self of a struct", "callScaled", [{ type: "MASTestApp.MastgMixed", prefix: "MASTestApp.MastgMixed.scaled(" }])).toBe(12);
-    },
-    PROBE_TEST_TIMEOUT_MS,
-  );
-
-  it(
-    "a static method of a type nested two levels deep",
-    async () => {
-      expect(
-        await probe("nested type", "callChecksum", [
-          { type: "MASTestApp.MastgCrypto.Legacy.Checksum", prefix: "MASTestApp.MastgCrypto.Legacy.Checksum.of(" },
-        ]),
-      ).toBe(3028871706);
-    },
-    PROBE_TEST_TIMEOUT_MS,
-  );
-
-  it(
-    "Foundation.Date.init(timeIntervalSinceNow:), a Double argument",
-    async () => {
-      expect(await probe("Date", "callDate", [{ type: "Foundation.Date", prefix: "Foundation.Date.init(timeIntervalSinceNow:" }])).toBe(60);
-    },
-    PROBE_TEST_TIMEOUT_MS,
-  );
-
-  it(
-    "Foundation.URL.init(string:), a String argument",
-    async () => {
-      expect(await probe("URL", "callURL", [{ type: "Foundation.URL", prefix: "Foundation.URL.init(string:" }])).toBe(13);
-    },
-    PROBE_TEST_TIMEOUT_MS,
-  );
-
-  it(
-    "CryptoKit.Insecure.MD5: init(), update(data:), finalize()",
-    async () => {
-      expect(await probe("MD5", "callMD5", [{ type: "CryptoKit.Insecure.MD5", prefix: "CryptoKit.Insecure.MD5." }])).toBe(0x21);
-    },
-    PROBE_TEST_TIMEOUT_MS,
-  );
-
-  it(
-    "CryptoKit.SymmetricKey.init(size:)",
-    async () => {
-      expect(await probe("SymmetricKey", "callSymmetricKey", [{ type: "CryptoKit.SymmetricKey", prefix: "CryptoKit.SymmetricKey.init(size:" }])).toBe(
-        256,
-      );
-    },
-    PROBE_TEST_TIMEOUT_MS,
-  );
-
-  it(
-    "Foundation.Data.write(to:options:), which throws",
-    async () => {
-      expect(await probe("Data.write", "callDataWrite", [{ type: "Foundation.Data", prefix: "Foundation.Data.write(to:" }])).toBe(1);
-    },
-    PROBE_TEST_TIMEOUT_MS,
-  );
-});
+  async run(): Promise<Record<string, unknown>> {
+    const probes: ProbeReport[] = [];
+    for (const spec of PROBES) {
+      try {
+        probes.push(await probe(spec));
+      } catch (e) {
+        const { label, description, caller, expected } = spec;
+        probes.push({ label, description, caller, expected, ok: false, error: String(e) });
+      }
+    }
+    return { arch: Process.arch, frida: Frida.version, layouts: STRUCTS.map(structLayout), probes };
+  },
+};

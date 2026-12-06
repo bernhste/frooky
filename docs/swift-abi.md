@@ -26,7 +26,7 @@ The rules of the calling convention are spread over Arm's AAPCS64 and Apple's de
 
 ## Registers on arm64, Measured
 
-Measured by [`swiftAbiProbe.test.ts`](../frooky/agent/probes/ios/swiftAbiProbe.test.ts) in the iOS target app's `MastgSwiftApis` (iOS 26 Simulator of Xcode 26.3, arm64), with the registers on entry of each function as the app's compiled code calls it.
+Measured by the [Swift ABI probe](#running-the-probe) in the iOS target app's `MastgSwiftApis` (iOS 26 Simulator of Xcode 26.3, arm64), with the registers on entry of each function as the app's compiled code calls it.
 
 | Call                                                  | Registers on entry                                                                                   | Rule                                                                                           |
 | ----------------------------------------------------- | ---------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
@@ -103,17 +103,17 @@ A type's name alone can match types of several modules, also of private framewor
 
 ## Running the Probe
 
-The probe is a diagnostic, not a test: it asserts nothing about the registers, and it doesn't run with the agent tests. It runs in the iOS target app in the booted simulator, as the agent tests do (see [Testing on iOS](./develop.md#testing-on-ios-beta)):
+The probe is a diagnostic, not a test: a Frida script ([`swiftAbiProbe.ts`](../frooky/agent/probes/ios/swiftAbiProbe.ts)) that a small Node script ([`runSwiftAbiProbe.ts`](../frooky/agent/probes/ios/runSwiftAbiProbe.ts)) loads into the iOS target app. It writes one JSON report: per probe, the functions it found, their registers on entry and leave, and the bytes at x8, and the layouts of the structs it passes.
 
 ```bash
 cd frooky/agent
-npm run probe:ios:simulator                                      # in the simulator on a Mac
-npm run probe:ios -- -U                                          # on a USB device, e.g. to measure arm64e
-python3 ../../.github/scripts/ios/swift-abi-probe-report.py <results> swift-abi-probe.json   # after `-- -o <results>`
+npm run probe:ios:simulator                  # the app in the booted simulator on a Mac, launched with simctl
+npm run probe:ios -- -U                      # the app on a USB device, spawned, e.g. to measure arm64e
+npm run probe:ios -- -U -o device.json       # another report file than swift-abi-probe.json
 ```
 
-Each probe logs its findings as JSON on a line starting with `swift-abi-probe`, also in the `output` of its tests in the results of `-o <results>`. `swift-abi-probe-report.py` collects them by test. A probe test only fails if the target app's function can't be called or returns another value.
+The app must be installed: the target app by default, another with `FRIDA_TEST_APP`. On a device, that needs a jailbreak with frida-server, as for `npm run test:ios`. The probe exits with 1 only if it can't call one of the app's functions or a function returns another value; what it measured is in the report either way.
 
-In CI, the workflow `probe-swift-abi-ios.yml` runs the probe when it changes, and by hand (Actions, "Probe Swift ABI iOS", "Run workflow"). It uploads the findings as the `swift-abi-probe-ios` artifact.
+In CI, the workflow `probe-swift-abi-ios.yml` runs the probe in the simulator when it changes, and by hand (Actions, "Probe Swift ABI iOS", "Run workflow"). It uploads the report as the `swift-abi-probe-ios` artifact. No CI runner has an iOS device: run the device probe yourself and compare its report with the simulator's.
 
 Facts that frooky's hooks rely on belong in agent tests that check them through frooky's hooks, so that a change fails a test, not only the probe.

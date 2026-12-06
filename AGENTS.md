@@ -36,7 +36,7 @@ npm run build:jsonSchema                # regenerate docs/schema/frooky-config.s
 npm run test:android -- -U              # agent tests on the USB device or emulator; -- -D <serial> for one of several
 npm run frida-test:android -- -U -g "toHex" ./src/shared   # only the tests of these files whose describe/it titles match the regex
 npm run test:ios:simulator              # iOS agent tests (beta), src/ios plus the shared and native ones, in the booted iOS Simulator on a Mac; test:ios -- -U on a USB device
-npm run probe:ios:simulator             # Swift ABI probe (beta, diagnostics, not tests), probes/ios, logs where Swift values are (docs/swift-abi.md)
+npm run probe:ios:simulator             # Swift ABI probe (beta), a Frida script in probes/ios, not a test: writes where Swift values are to swift-abi-probe.json (docs/swift-abi.md); probe:ios -- -U on a USB device
 npm run build:watch:android             # standalone agent with hook files embedded, for use with the plain `frida` CLI
 npm run typecheck                       # tsc --noEmit over the whole agent project, tests and scripts/ included
 npm run format:check                    # Prettier on all TS/JS/JSON/Markdown files of the repo (`npm run format` fixes them)

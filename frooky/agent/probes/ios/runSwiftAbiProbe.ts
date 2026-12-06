@@ -1,0 +1,122 @@
+// Runs the Swift ABI probe (swiftAbiProbe.ts) in the iOS target app and writes its report as JSON, see
+// docs/swift-abi.md. A diagnostic, not a test: it exits with 1 only if a probe can't call the app's function or the
+// function returns another value.
+//
+//   tsx probes/ios/runSwiftAbiProbe.ts --simulator [-o <report>]   the app in the booted iOS Simulator, launched
+//   tsx probes/ios/runSwiftAbiProbe.ts -U [-o <report>]            the app on the USB device, spawned
+//   tsx probes/ios/runSwiftAbiProbe.ts -D <id> [-o <report>]       the app on the device with this id, spawned
+//
+// FRIDA_TEST_APP names another app than the target app, DEVICE_UDID another simulator than the booted one.
+
+import { spawnSync } from "node:child_process";
+import fs from "node:fs";
+import { createRequire } from "node:module";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { parseArgs } from "node:util";
+import frida from "frida";
+
+const AGENT_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
+const PROBE_SOURCE = path.join(AGENT_DIR, "probes", "ios", "swiftAbiProbe.ts");
+const PROBE_BUNDLE = path.join(AGENT_DIR, "dist", "probe-swift-abi-ios.js");
+const TARGET_APP = process.env.FRIDA_TEST_APP || "value_passing.frooky.target.app";
+// how long a spawned app may take to load its Swift types
+const READY_TIMEOUT_MS = 30_000;
+
+type ProbeReport = { label: string; ok: boolean; result?: number; expected: number; error?: string };
+
+function options() {
+  const { values } = parseArgs({
+    options: {
+      simulator: { type: "boolean", default: false },
+      usb: { type: "boolean", short: "U", default: false },
+      device: { type: "string", short: "D" },
+      output: { type: "string", short: "o", default: "swift-abi-probe.json" },
+    },
+  });
+  if ([values.simulator, values.usb, values.device !== undefined].filter(Boolean).length !== 1) {
+    throw new Error("Pass one of --simulator, -U or -D <id>");
+  }
+  // npm runs scripts in frooky/agent: a relative path is the caller's
+  return { ...values, output: path.resolve(process.env.INIT_CWD ?? process.cwd(), values.output) };
+}
+
+// Bundles the probe with this package's frida-compile, as build.js does for the agents
+function compileProbe(): string {
+  const require = createRequire(import.meta.url);
+  const packageJsonPath = require.resolve("frida-compile/package.json");
+  const { bin } = JSON.parse(fs.readFileSync(packageJsonPath, "utf8"));
+  const cliPath = path.join(path.dirname(packageJsonPath), typeof bin === "string" ? bin : bin["frida-compile"]);
+  const result = spawnSync(process.execPath, [cliPath, PROBE_SOURCE, "-o", PROBE_BUNDLE, "-T", "none"], { stdio: "inherit" });
+  if (result.status !== 0) throw new Error(`frida-compile failed with ${result.error ?? `exit code ${result.status}`}`);
+  return fs.readFileSync(PROBE_BUNDLE, "utf8");
+}
+
+function simctl(...args: string[]): string {
+  const simulator = process.env.DEVICE_UDID || "booted";
+  const [command, ...rest] = args;
+  const result = spawnSync("xcrun", ["simctl", command, simulator, ...rest], { encoding: "utf8" });
+  if (result.status !== 0) throw new Error(`xcrun simctl ${command} failed: ${result.stderr || result.error}`);
+  return result.stdout;
+}
+
+// The app's process and how to end it. Frida can't spawn the simulator's apps, and its exit monitor crashes them (see
+// docs/develop.md), so a simulator app is launched with simctl and attached without it.
+async function startApp(
+  opts: ReturnType<typeof options>,
+): Promise<{ session: frida.Session; resume: () => Promise<void>; stop: () => Promise<void> }> {
+  if (opts.simulator) {
+    // e.g. `value_passing.frooky.target.app: 4242`
+    const pid = Number(simctl("launch", "--terminate-running-process", TARGET_APP).trim().split(" ").pop());
+    const session = await (await frida.getLocalDevice()).attach(pid, { exitMonitor: false });
+    return { session, resume: async () => undefined, stop: async () => void simctl("terminate", TARGET_APP) };
+  }
+  const device = opts.usb ? await frida.getUsbDevice() : await frida.getDevice(opts.device!);
+  const pid = await device.spawn(TARGET_APP);
+  const session = await device.attach(pid);
+  return { session, resume: () => device.resume(pid), stop: () => device.kill(pid) };
+}
+
+async function waitUntilReady(script: frida.Script): Promise<void> {
+  const deadline = Date.now() + READY_TIMEOUT_MS;
+  while (!(await script.exports.ready())) {
+    if (Date.now() > deadline) throw new Error(`${TARGET_APP} didn't load its Swift types within ${READY_TIMEOUT_MS / 1000} s`);
+    await new Promise((resolve) => setTimeout(resolve, 200));
+  }
+}
+
+async function main(): Promise<number> {
+  const opts = options();
+  const source = compileProbe();
+  const app = await startApp(opts);
+  try {
+    const script = await app.session.createScript(source);
+    script.message.connect((message) => {
+      if (message.type === frida.MessageType.Error) console.error(message.stack ?? message.description);
+    });
+    await script.load();
+    await app.resume();
+    await waitUntilReady(script);
+    const report = await script.exports.run();
+    fs.writeFileSync(opts.output, `${JSON.stringify({ app: TARGET_APP, ...report }, null, 2)}\n`);
+
+    const probes = report.probes as ProbeReport[];
+    for (const probe of probes) {
+      const outcome = probe.error ?? `returned ${probe.result}${probe.ok ? "" : `, expected ${probe.expected}`}`;
+      console.log(`${probe.ok ? "ok    " : "FAILED"} ${probe.label}: ${outcome}`);
+    }
+    console.log(`Report: ${opts.output}`);
+    return probes.every((probe) => probe.ok) ? 0 : 1;
+  } finally {
+    await app.session.detach().catch(() => undefined);
+    await app.stop().catch(() => undefined);
+  }
+}
+
+main().then(
+  (code) => process.exit(code),
+  (e) => {
+    console.error(e instanceof Error ? e.message : e);
+    process.exit(1);
+  },
+);

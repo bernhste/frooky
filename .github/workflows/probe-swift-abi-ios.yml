@@ -1,14 +1,14 @@
 name: Probe Swift ABI iOS
 
-# Diagnostics, not tests (iOS beta): the Swift ABI probe of frooky/agent/probes/ios logs in which registers and memory
-# the iOS target app and Apple's frameworks pass Swift values, see docs/swift-abi.md. Started by hand, and when the
-# probe changes.
+# Diagnostics, not tests (iOS beta): the Swift ABI probe of frooky/agent/probes/ios reports in which registers and
+# memory the iOS target app and Apple's frameworks pass Swift values, see docs/swift-abi.md. Started by hand, and when
+# the probe changes.
 on:
   push:
     paths: &paths
       - frooky/agent/probes/ios/**
       - .github/workflows/probe-swift-abi-ios.yml
-      - .github/scripts/ios/swift-abi-probe-report.py
+      - .github/actions/use-frida-ios-simulator/**
   # pull requests from forks, which push events of this repository don't cover; see `if:` of the jobs
   pull_request:
     paths: *paths
@@ -58,8 +58,7 @@ jobs:
         working-directory: frooky/agent
         run: npm ci
 
-      # temporary: Frida with the fix for attaching to the simulator's apps, frida-test as root, see
-      # build-frida-ios-simulator.yml
+      # temporary: Frida with the fix for attaching to the simulator's apps, see build-frida-ios-simulator.yml
       - name: Use Frida for the iOS Simulator
         uses: ./.github/actions/use-frida-ios-simulator
         with:
@@ -89,28 +88,20 @@ jobs:
           sudo DevToolsSecurity -enable
           sudo dseditgroup -o edit -a "$(whoami)" -t user _developer
 
-      # in the target app, whose MastgSwiftApis functions the probe calls
+      # `npm run probe:ios:simulator` in the target app, whose MastgSwiftApis functions the probe calls. As root, as macOS
+      # lets only root attach with the Frida of use-frida-ios-simulator, whose as-root runs `xcrun simctl` as the runner's
+      # user; without npm, which runs a script as the owner of its package's directory when started as root.
       - name: Run the probe
         timeout-minutes: 15
         working-directory: frooky/agent
         env:
           FRIDA_TEST_APP: value_passing.frooky.target.app
-        run: npm run probe:ios:simulator -- -o test-results-swift-abi-probe.json
+        run: ../../.github/actions/use-frida-ios-simulator/as-root node_modules/.bin/tsx probes/ios/runSwiftAbiProbe.ts --simulator -o swift-abi-probe.json
 
-      - name: Collect the findings
-        if: always()
-        run: python3 .github/scripts/ios/swift-abi-probe-report.py frooky/agent/test-results-swift-abi-probe.json swift-abi-probe.json
-
-      - name: Summarize test results
-        if: always()
-        run: python3 .github/scripts/summarize-test-results.py frida-test frooky/agent/test-results-swift-abi-probe.json "Swift ABI probe (iOS Simulator)"
-
-      - name: Upload the findings
+      - name: Upload the report
         if: always()
         uses: actions/upload-artifact@v7
         with:
           name: swift-abi-probe-ios
-          path: |
-            swift-abi-probe.json
-            frooky/agent/test-results-swift-abi-probe.json
+          path: frooky/agent/swift-abi-probe.json
           if-no-files-found: ignore
