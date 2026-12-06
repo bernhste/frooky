@@ -6,6 +6,7 @@ import { isWaiting, Resolution } from "../../../shared/hook/hookManager";
 import { normalizeInputParams } from "../../../shared/inputParsing/inputDecodableTypes";
 import { logger } from "../../../shared/logger";
 import { PlatformStackTrace } from "../../../shared/platformStackTrace";
+import { IosStackTrace } from "../../iosStackTrace";
 import { untilHooked, utf8Bytes } from "../../../shared/testSupport";
 import { describeSwiftHook, SwiftHook } from "./swiftHook";
 import { SwiftHookEvent } from "./swiftHookEvent";
@@ -284,6 +285,43 @@ describe("SwiftHookManager", () => {
       expect(events).toHaveLength(0);
       expect(manager.otherHooksOnSameFunction(first)).toEqual([]);
       expect(manager.describeInstalledHook(first)).toBeUndefined();
+    });
+
+    // the hooks of docs/examples/ios/swift/api_examples.yaml on passInt64
+    it("records a call once per hook on the method: by name, by a pattern with native stack traces, and with an argFilter", async () => {
+      const events: SwiftHookEvent[] = [];
+      const agent = { addEventToLog: (event: SwiftHookEvent) => events.push(event) } as unknown as FrookyAgent;
+      const manager = new SwiftHookManager(IosStackTrace, agent);
+      const params = normalizeInputParams([{ type: "Int64", name: "value", argFilter: ["> 100"] }], DEFAULT_DECODER_SETTINGS);
+      const withStackTrace = { ...DEFAULT_HOOK_SETTINGS, nativeStackTrace: true, maxStackFrames: 4 };
+      const resolved = (await resultsOf(
+        await manager.resolveHooks([
+          swiftHook("struct", "MastgTest", "passInt64"),
+          swiftHook("struct", "MastgTest", "passInt*", { hookSettings: withStackTrace }),
+          swiftHook("struct", "MastgTest", "passInt64(_:)", { params }),
+        ]),
+      )) as SwiftHook[][];
+      const hooks = resolved.flat().filter((hook) => hook.methodName === "passInt64");
+      expect(hooks).toHaveLength(3);
+      const passInt64 = new NativeFunction(hooks[0].address, "int64", ["int64"]);
+
+      expect(manager.registerHooks(hooks)).toBe(3);
+      try {
+        await untilHooked(
+          () => passInt64(int64("9223372036854775807")),
+          () => events.length >= 3,
+        );
+      } finally {
+        manager.unregisterHooks(hooks);
+      }
+
+      expect(events.map((event) => event.argsIn!.map((arg) => [arg.name, arg.value]))).toEqual([
+        [[undefined, "9223372036854775807"]],
+        [[undefined, "9223372036854775807"]],
+        [["value", "9223372036854775807"]],
+      ]);
+      expect(events.map((event) => event.returnValue!.value)).toEqual(Array(3).fill("9223372036854775807"));
+      expect(events[1].stackTrace?.nativeStackTrace.length).toBeGreaterThan(0);
     });
   });
 });

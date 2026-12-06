@@ -1,6 +1,7 @@
 """Runs the iOS example hook files in docs/examples/ios (beta) that hook system APIs against the iOS target app and
 checks the values their `# Expected` comments document."""
 
+import json
 from pathlib import Path
 
 import pytest
@@ -27,7 +28,7 @@ class TestIosExamples:
         assert [value["value"] for value in _values(stored["argsIn"])] == ["secret-token", "authToken"]
         # NSData or the private subclass of the bridged Swift Data whose implementation ran (includeSubclasses)
         written = find_matched_events({"method": "writeToFile:atomically:"})
-        assert any(event["argsIn"][0]["value"].endswith("/frooky.txt") and event["returnValue"]["value"] is True for event in written), written
+        assert any(event["argsIn"][0]["value"].endswith("/frooky.txt") and event["returnValue"]["value"] is True for event in written), json.dumps(written, indent=1)
         [url] = [event for event in find_matched_events({"objcClass": "NSURL", "method": "initWithString:"}) if event["argsIn"][0]["value"] == "https://mas.owasp.org/?token=abc"]
         assert url["argsIn"][0]["name"] == "URLString"
         [policy] = find_matched_events({"objcClass": "LAContext", "method": "canEvaluatePolicy:error:"})
