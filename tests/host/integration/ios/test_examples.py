@@ -38,10 +38,11 @@ class TestIosExamples:
     def test_swift_api_examples(self, run_frooky, find_matched_events):
         run_frooky(_example("swift/api_examples.yaml"), TARGET_APP)
 
-        # found by Foundation's exports; the callerFilter keeps the app's own calls only
-        [url] = find_matched_events({"swiftType": "Foundation.URL", "method": "init"})
-        assert url["argsIn"] == [{"type": "Swift.String", "name": "string", "value": "https://mas.owasp.org/?token=abc"}]
-        assert "returnValue" not in url
+        # found by Foundation's exports; the callerFilter keeps the app's own calls only: callURL() and the URL it passes
+        # to -receiveURL:
+        urls = find_matched_events({"swiftType": "Foundation.URL", "method": "init"})
+        assert sorted(url["argsIn"][0]["value"] for url in urls) == ["https://mas.owasp.org/?token=abc", "https://mas.owasp.org/MASTG/"]
+        assert all(url["argsIn"][0]["name"] == "string" and "returnValue" not in url for url in urls)
         # a Double, in d0
         [date] = find_matched_events({"swiftType": "Foundation.Date", "method": "init"})
         assert date["argsIn"] == [{"type": "Swift.Double", "name": "timeIntervalSinceNow", "value": 60}]

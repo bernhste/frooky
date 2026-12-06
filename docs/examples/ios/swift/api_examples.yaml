@@ -65,7 +65,8 @@ hookCollections:
       - write(to:options:)
 
 # Expected events (iOS beta, not yet fully tested):
-#   URL init(string:):         argsIn [{type: Swift.String, name: string, value: "https://mas.owasp.org/?token=abc"}],
+#   URL init(string:):         argsIn [{type: Swift.String, name: string, value: "https://mas.owasp.org/?token=abc"}]
+#                              and one with "https://mas.owasp.org/MASTG/", the URL the app passes to -receiveURL:;
 #                              no returnValue, and the warning "Hooking 'Foundation.URL.init(string: __shared
 #                              Swift.String) -> Swift.Optional<Foundation.URL>' without its return value: frooky doesn't
 #                              know where a 'Swift.Optional<Foundation.URL>' is returned yet"
