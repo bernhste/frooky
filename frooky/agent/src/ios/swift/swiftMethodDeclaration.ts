@@ -1,6 +1,6 @@
 import { namePatternToRegExp } from "../../shared/utils";
 
-// A Swift method as the bridge parses its demangled symbol, e.g.
+// A Swift method as parseSwiftMethodSignature() parses its demangled symbol, e.g.
 // `MyApp.LoginViewModel.authenticate(user: Swift.String, password: Swift.String) -> Swift.Bool`
 export type SwiftMethodSignature = {
   methodName: string;
@@ -10,6 +10,8 @@ export type SwiftMethodSignature = {
   argTypeNames: string[];
   // `()` for a method that returns nothing
   retTypeName: string;
+  // an `async` method, whose calling convention differs
+  isAsync?: boolean;
 };
 
 // e.g. `$s5MyApp9LoginViewC5loginyyF` or `_$s...` (Swift 5), `$S...` (Swift 4.2), `_T0...` (Swift 4)
@@ -52,40 +54,78 @@ export function matchesSwiftMethodName(demangledSymbol: string, declaration: str
   return methodName !== undefined && matchesSwiftMethodDeclaration({ methodName, argLabels: [] }, declaration.replace(/\(.*\)\s*$/, ""));
 }
 
-// The number of arguments in a demangled method symbol, counted at the top level of its argument list, e.g. 2 for
-// `Foo.bar(a: Swift.Int, b: [Swift.String : Swift.Int]) -> ()`. undefined if the symbol has no argument list. The
-// bridge's own parser skips arguments of some types, e.g. arrays and generics, so its argument types are only used if
-// it found as many.
-export function countSwiftArguments(demangledSymbol: string): number | undefined {
-  const arrow = demangledSymbol.lastIndexOf(") -> ");
-  if (arrow === -1) return undefined;
-  // the argument list's opening parenthesis, matched from its closing one
+// the end of the bracket group that starts at `open`, `(`, `[` or `<`, or -1; the `>` of a closure's `->` closes none
+function closingBracket(text: string, open: number): number {
   let depth = 0;
-  let open = -1;
-  for (let i = arrow; i >= 0; i--) {
-    const c = demangledSymbol[i];
-    if (c === ">" && demangledSymbol[i - 1] === "-") continue;
-    if (c === ")" || c === "]" || c === ">") depth++;
-    else if (c === "(" || c === "[" || c === "<") depth--;
-    if (depth === 0) {
-      open = i;
-      break;
+  for (let i = open; i < text.length; i++) {
+    const c = text[i];
+    if (c === ">" && text[i - 1] === "-") continue;
+    if (c === "(" || c === "[" || c === "<") depth++;
+    else if ((c === ")" || c === "]" || c === ">") && --depth === 0) return i;
+  }
+  return -1;
+}
+
+// `text` split at the `, ` outside of brackets, e.g. `a: Swift.Int, b: [Swift.String : Swift.Int]` in two
+function splitTopLevel(text: string): string[] {
+  const parts: string[] = [];
+  let start = 0;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (c === "(" || c === "[" || c === "<") {
+      const close = closingBracket(text, i);
+      if (close === -1) break;
+      i = close;
+    } else if (c === "," && text[i + 1] === " ") {
+      parts.push(text.slice(start, i));
+      start = i + 2;
     }
   }
-  if (open === -1) return undefined;
-  const list = demangledSymbol.slice(open + 1, arrow).trim();
-  if (list === "") return 0;
-  let count = 1;
-  depth = 0;
-  for (let i = 0; i < list.length; i++) {
-    const c = list[i];
-    // the `>` of a closure type's `->`
-    if (c === ">" && list[i - 1] === "-") continue;
-    if (c === "(" || c === "[" || c === "<") depth++;
-    else if (c === ")" || c === "]" || c === ">") depth--;
-    else if (c === "," && depth === 0) count++;
+  return [...parts, text.slice(start)].filter((part) => part !== "");
+}
+
+// what follows a method's argument list: `async`, `throws` or `throws(MyError)`, then the return type
+const AFTER_ARGUMENTS = /^( async)?(?: throws(?:\([^)]*\))?)? -> (.+)$/;
+
+// ownership and other modifiers that don't change where a value is passed, e.g. `__shared Swift.String`
+const OWNERSHIP = /^(?:__shared|__owned|borrowing|consuming) /;
+
+// The method of a demangled symbol, split at the top level of its argument list, e.g.
+// `Foundation.URL.init(string: __shared Swift.String) -> Swift.Optional<Foundation.URL>` or
+// `static MyApp.Api.check<A where A: Swift.Hashable>(_: A, count: Swift.Int) throws -> Swift.Bool`. Ownership modifiers
+// are dropped from the argument types; `inout` stays. undefined for a symbol without an argument list, e.g. a getter.
+export function parseSwiftMethodSignature(demangledSymbol: string): SwiftMethodSignature | undefined {
+  const symbol = withoutStatic(demangledSymbol.trim());
+  // the start of a generic parameter clause right before the argument list, e.g. `<A where A: Swift.Hashable>`
+  let genericStart = -1;
+  for (let i = 0; i < symbol.length; i++) {
+    const c = symbol[i];
+    if (c !== "(" && c !== "[" && c !== "<") continue;
+    const close = closingBracket(symbol, i);
+    if (close === -1) return undefined;
+    const after = c === "(" ? AFTER_ARGUMENTS.exec(symbol.slice(close + 1)) : null;
+    if (!after) {
+      genericStart = c === "<" ? i : -1;
+      // e.g. `(extension in Foundation):` or the generic arguments of a type, `MyApp.Box<Swift.Int>.get()`
+      i = close;
+      continue;
+    }
+    const nameEnd = genericStart !== -1 && symbol.slice(genericStart, i).endsWith(">") ? genericStart : i;
+    const methodName = /([A-Za-z_]\w*)$/.exec(symbol.slice(0, nameEnd))?.[1];
+    if (!methodName) return undefined;
+    const args = splitTopLevel(symbol.slice(i + 1, close)).map((arg) => {
+      const labeled = /^([A-Za-z_]\w*): (.+)$/.exec(arg);
+      return { label: labeled && labeled[1] !== "_" ? labeled[1] : "", type: (labeled ? labeled[2] : arg).replace(OWNERSHIP, "") };
+    });
+    return {
+      methodName,
+      argLabels: args.map((arg) => arg.label),
+      argTypeNames: args.map((arg) => arg.type),
+      retTypeName: after[2],
+      ...(after[1] && { isAsync: true }),
+    };
   }
-  return count;
+  return undefined;
 }
 
 // The demangled symbol without a leading `static `, so the type name comes first, e.g.

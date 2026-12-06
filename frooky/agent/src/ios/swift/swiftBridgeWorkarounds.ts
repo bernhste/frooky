@@ -2,41 +2,18 @@ import {
   TargetClassDescriptor,
   TargetContextDescriptor,
   TargetEnumDescriptor,
-  TargetEnumMetadata,
   TargetModuleContextDescriptor,
   TargetStructDescriptor,
-  TargetStructMetadata,
   TargetTypeContextDescriptor,
 } from "frida-swift-bridge/dist/abi/metadata.js";
-import { ContextDescriptorKind, MetadataKind } from "frida-swift-bridge/dist/abi/metadatavalues.js";
-import { makeBufferFromValue, RawFields, sizeInQWordsRounded } from "frida-swift-bridge/dist/lib/buffer.js";
-import { INDRIECT_RETURN_REGISTER, MAX_LOADABLE_SIZE, shouldPassIndirectly } from "frida-swift-bridge/dist/lib/callingconvention.js";
-import { findProtocolDescriptor, untypedMetadataFor } from "frida-swift-bridge/dist/lib/macho.js";
-import { parseSwiftMethodSignature } from "frida-swift-bridge/dist/lib/symbols.js";
-import { EnumValue, ObjectInstance, ProtocolComposition, RuntimeInstance, StructValue, ValueInstance } from "frida-swift-bridge/dist/lib/types.js";
+import { ContextDescriptorKind } from "frida-swift-bridge/dist/abi/metadatavalues.js";
 
 // Workarounds for issues of frida-swift-bridge 3.0.2, one section each: the issue, how to reproduce it, why frooky runs
 // into it and the fix. Once a bridge release fixes an issue, remove its section and use the bridge's API again where
 // frooky calls the workaround.
 
 // =====================================================================================================================
-// Issue 1 - Swift.Interceptor.attach(): a call's indirect return value is read from another call's address
-// =====================================================================================================================
-
-// Issue: attach() keeps the address of an indirect return value (x8 on entry) in one variable of its closure for all
-// calls of the function. When a second call starts before the first returns, on another thread or recursively, it
-// overwrites the address, and the first call's onLeave reads its return value from the second call's address.
-//
-// Repro: hook a Swift function that returns a struct larger than four words (returned through x8) and calls itself
-// once, or that two threads call at the same time: onLeave of the outer call gets the inner call's value.
-//
-// frooky runs into it because every call of a hooked method that returns a value reads that value in onLeave, on
-// whichever thread the app calls it.
-//
-// Fix: attachSwiftHook() of issue 3, a copy of the bridge's attach(), keeps x8 on the call's InvocationContext.
-
-// =====================================================================================================================
-// Issue 2 - nested types of the same name collide in the bridge's type map
+// Issue 1 - nested types of the same name collide in the bridge's type map
 // =====================================================================================================================
 
 // Issue: the bridge keeps the types of every module in a map by getFullTypeName(), `${module}.${name}`, without the
@@ -151,109 +128,4 @@ export function qualifiedTypeName(descriptor: TargetTypeContextDescriptor): stri
     parent = parentOf(context);
   }
   return undefined;
-}
-
-// =====================================================================================================================
-// Issue 3 - Swift.Interceptor.attach(): "Can't find symbol at 0x..." for the exported functions of Apple's frameworks
-// =====================================================================================================================
-
-// Issue: attach() looks up the symbol of the function's address again with CoreSymbolication to parse its types, and
-// throws "Can't find symbol at 0x..." when that finds none: for the exported functions of Apple's frameworks in the
-// iOS Simulator, e.g. `CryptoKit.SymmetricKey.init(size:)`, although the framework's exports list it there.
-//
-// Repro (iOS 26 Simulator of Xcode 26.3, arm64, Frida 17.31): find `$s9CryptoKit12SymmetricKeyV4sizeAcA0cD4SizeV_tcfC`
-// in CryptoKit's exports and pass its address to Swift.Interceptor.attach().
-//
-// frooky runs into it because it finds methods by their exports and symbols, so it knows the symbol already.
-//
-// Fix: attachSwiftHook(), a copy of the bridge's attach() that takes the demangled symbol from the caller, and keeps
-// x8 per call for issue 1. Otherwise it maps arguments and return values as the bridge does. Once a bridge release
-// fixes issues 1 and 3, frooky calls Swift.Interceptor.attach() again; if it fixes only one, keep the copy.
-
-type SwiftInterceptorCallbacks = {
-  onEnter?: (this: InvocationContext, args: RuntimeInstance[]) => void;
-  onLeave?: (this: InvocationContext, returnValue: RuntimeInstance) => void;
-};
-
-// `demangledSymbol` is the function's, e.g. `static MyApp.Api.check(Swift.Int) -> Swift.Bool`
-export function attachSwiftHook(target: NativePointer, demangledSymbol: string, callbacks: SwiftInterceptorCallbacks): InvocationListener {
-  const parsed = parseSwiftMethodSignature(demangledSymbol);
-  const onEnter = function (this: InvocationContext, args: InvocationArguments) {
-    this.swiftIndirectResult = (this.context as unknown as Record<string, NativePointer>)[INDRIECT_RETURN_REGISTER];
-    if (!callbacks.onEnter) return;
-    const swiftArgs: RuntimeInstance[] = [];
-    let argsIndex = 0;
-    for (const argTypeName of parsed.argTypeNames) {
-      if (isProtocolTypeName(argTypeName)) {
-        const composition = ProtocolComposition.fromSignature(argTypeName);
-        const size = composition.sizeofExistentialContainer;
-        let buffer: NativePointer;
-        if (size <= MAX_LOADABLE_SIZE) {
-          const sizeQWords = sizeInQWordsRounded(size);
-          buffer = makeBufferFromValue(sliceArgs(args, argsIndex, argsIndex + sizeQWords));
-          argsIndex += sizeQWords;
-        } else {
-          buffer = args[argsIndex++];
-        }
-        swiftArgs.push(ValueInstance.fromExistentialContainer(buffer, composition));
-        continue;
-      }
-      const argType = untypedMetadataFor(argTypeName);
-      if (argType.isClassObject()) {
-        swiftArgs.push(new ObjectInstance(args[argsIndex++]));
-        continue;
-      }
-      const sizeQWords = sizeInQWordsRounded(argType.getTypeLayout().stride);
-      const raw = sliceArgs(args, argsIndex, argsIndex + sizeQWords);
-      const kind = argType.getKind();
-      if (kind === MetadataKind.Struct) swiftArgs.push(new StructValue(argType as TargetStructMetadata, { raw }));
-      else if (kind === MetadataKind.Enum) swiftArgs.push(new EnumValue(argType as TargetEnumMetadata, { raw }));
-      else throw new Error(`Unhandled metadata kind: ${kind}`);
-      argsIndex += sizeQWords;
-    }
-    callbacks.onEnter.call(this, swiftArgs);
-  };
-  const onLeave = callbacks.onLeave
-    ? function (this: InvocationContext, returnValue: InvocationReturnValue) {
-        const indirectResult: NativePointer = this.swiftIndirectResult;
-        const registers = this.context as unknown as Record<string, NativePointer>;
-        const retTypeName = parsed.retTypeName;
-        let swiftReturnValue: RuntimeInstance;
-        if (isProtocolTypeName(retTypeName)) {
-          const composition = ProtocolComposition.fromSignature(retTypeName);
-          const size = composition.sizeofExistentialContainer;
-          const buffer =
-            size <= MAX_LOADABLE_SIZE
-              ? makeBufferFromValue([...Array(sizeInQWordsRounded(size)).keys()].map((i) => registers[`x${i}`]))
-              : indirectResult;
-          swiftReturnValue = ValueInstance.fromExistentialContainer(buffer, composition);
-        } else {
-          const retType = untypedMetadataFor(retTypeName);
-          if (retType.isClassObject()) {
-            swiftReturnValue = new ObjectInstance(returnValue);
-          } else {
-            const stride = retType.getTypeLayout().stride;
-            swiftReturnValue =
-              stride <= MAX_LOADABLE_SIZE && !shouldPassIndirectly(retType)
-                ? ValueInstance.fromRaw(
-                    [...Array(sizeInQWordsRounded(stride)).keys()].map((i) => registers[`x${i}`]),
-                    retType as TargetStructMetadata | TargetEnumMetadata,
-                  )
-                : ValueInstance.fromCopy(indirectResult, retType as TargetStructMetadata | TargetEnumMetadata);
-          }
-        }
-        callbacks.onLeave!.call(this, swiftReturnValue);
-      }
-    : undefined;
-  return Interceptor.attach(target, { onEnter, ...(onLeave && { onLeave }) });
-}
-
-function isProtocolTypeName(name: string): boolean {
-  return name.includes("&") || Boolean(findProtocolDescriptor(name));
-}
-
-function sliceArgs(args: InvocationArguments, start: number, end: number): RawFields {
-  const raw: NativePointer[] = [];
-  for (let i = start; i < end; i++) raw.push(args[i]);
-  return raw;
 }

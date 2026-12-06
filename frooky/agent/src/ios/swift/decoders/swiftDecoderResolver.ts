@@ -1,11 +1,11 @@
-import type { RuntimeInstance } from "frida-swift-bridge/dist/lib/types.js";
+import type { SwiftValue } from "../swiftArgLocator";
 import { Decoder } from "../../../shared/decoders/baseDecoder";
 import { Decodable } from "../../../shared/decoders/decodable";
 import { DecoderResolver } from "../../../shared/decoders/decoderResolver";
 import { SwiftDecoderName } from "../../../shared/frookySettings";
 import { SWIFT_PRIMITIVE_READERS, SwiftFallbackDecoder, SwiftObjcObjectDecoder, SwiftPrimitiveDecoder, SwiftStringDecoder } from "./swiftDecoders";
 
-const CUSTOM_DECODERS: Record<SwiftDecoderName, new (decodable: Decodable) => Decoder<RuntimeInstance>> = {
+const CUSTOM_DECODERS: Record<SwiftDecoderName, new (decodable: Decodable) => Decoder<SwiftValue>> = {
   string: SwiftStringDecoder,
 };
 
@@ -16,8 +16,8 @@ function qualifySwiftType(type: string): string {
 }
 
 // Picks the decoder of a value: the one of its `decoder:`, else by its declared type or the type in the method's symbol
-export const SwiftDecoderResolver: DecoderResolver<RuntimeInstance> = {
-  resolveDecoder(decodable: Decodable): Decoder<RuntimeInstance> {
+export const SwiftDecoderResolver: DecoderResolver<SwiftValue> = {
+  resolveDecoder(decodable: Decodable): Decoder<SwiftValue> {
     const decoder = decodable.settings.decoder;
     if (decoder !== undefined) {
       const CustomDecoder = CUSTOM_DECODERS[decoder as SwiftDecoderName];
@@ -25,9 +25,11 @@ export const SwiftDecoderResolver: DecoderResolver<RuntimeInstance> = {
       return new CustomDecoder(decodable);
     }
     const type = qualifySwiftType(decodable.type);
-    if (type === "Swift.String") return new SwiftStringDecoder(decodable);
+    // a Character is a String
+    if (type === "Swift.String" || type === "Swift.Character") return new SwiftStringDecoder(decodable);
     if (type in SWIFT_PRIMITIVE_READERS) return new SwiftPrimitiveDecoder({ ...decodable, type });
-    if (type.startsWith("__C.")) return new SwiftObjcObjectDecoder(decodable);
+    // an Optional of an Objective-C class is its reference, null for nil
+    if (type.startsWith("__C.") || type.startsWith("Swift.Optional<__C.")) return new SwiftObjcObjectDecoder(decodable);
     return new SwiftFallbackDecoder(decodable);
   },
 };

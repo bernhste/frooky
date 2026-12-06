@@ -19,6 +19,10 @@ const STRUCT = `${TARGET_APP}.MastgTest`;
 const ENUM = `${TARGET_APP}.MastgDirection`;
 // a struct in an enum in an enum, as CryptoKit's `Insecure.MD5`
 const CHECKSUM = `${TARGET_APP}.MastgCrypto.Legacy.Checksum`;
+// the type catalog of the Swift ABI probe, whose `call...` functions call its methods with real values
+const CATALOG = `${TARGET_APP}.MastgAbiCatalog`;
+// int(1) of MastgAbiCatalog, 0x0A0A0A0A0A0A0A01
+const CATALOG_INT_1 = "723401728380766721";
 
 const stackTrace: PlatformStackTrace = { build: () => ({ javaStackTrace: [], nativeStackTrace: [] }) };
 
@@ -189,7 +193,8 @@ describe("SwiftHookManager", () => {
         await manager.resolveHooks([swiftHook("enum", "MastgDirection", "named(_:)"), swiftHook("enum", "MastgDirection", "turnedRight()")]),
       );
 
-      expect(named!.map((hook) => [describeSwiftHook(hook), hook.isStatic, hook.returns?.type])).toEqual([[`${ENUM}.named(_:)`, true, ENUM]]);
+      // an enum isn't located yet: its return value isn't recorded
+      expect(named!.map((hook) => [describeSwiftHook(hook), hook.isStatic, hook.returns?.type])).toEqual([[`${ENUM}.named(_:)`, true, undefined]]);
       expect(turnedRight!.map((hook) => [describeSwiftHook(hook), hook.isStatic, hook.params.length])).toEqual([[`${ENUM}.turnedRight()`, false, 0]]);
     });
 
@@ -241,77 +246,71 @@ describe("SwiftHookManager", () => {
 
       expect(hooks).toBeNull();
       expect(warnings).toContain(
-        "Skipping 'CryptoKit.SymmetricKey.init(size: CryptoKit.SymmetricKeySize) -> CryptoKit.SymmetricKey': 'CryptoKit.SymmetricKeySize' is a struct or enum of a library, which passes it by address unless it is @frozen, and frooky can't tell that yet",
+        "Skipping 'CryptoKit.SymmetricKey.init(size: CryptoKit.SymmetricKeySize) -> CryptoKit.SymmetricKey': frooky doesn't know where a 'CryptoKit.SymmetricKeySize' argument is passed yet",
       );
     });
 
     // the demangled names of Apple's methods have ownership (`__shared`) and generic types (`Swift.Optional<...>`)
-    it("finds Foundation.URL.init(string:), and skips it: the Swift bridge can't parse its demangled name", async () => {
+    it("hooks Foundation.URL.init(string:), without its return value, an Optional of a struct", async () => {
       const { hooks, warnings } = await resolve(swiftHook("struct", "Foundation.URL", "init(string:)"));
 
-      expect(hooks).toBeNull();
+      expect(hooks!.map((hook) => [describeSwiftHook(hook), hook.returns])).toEqual([["Foundation.URL.init(string:)", undefined]]);
+      expect(hooks![0].params.map((param) => [param.type, param.name])).toEqual([["Swift.String", "string"]]);
       expect(warnings).toContain(
-        "Skipping 'Foundation.URL.init(string: __shared Swift.String) -> Swift.Optional<Foundation.URL>': the Swift bridge can't map the types of its arguments or return value, e.g. arrays or generic types",
+        "Hooking 'Foundation.URL.init(string: __shared Swift.String) -> Swift.Optional<Foundation.URL>' without its return value: frooky doesn't know where a 'Swift.Optional<Foundation.URL>' is returned yet",
       );
     });
 
-    it("finds init() and finalize() of the nested struct CryptoKit.Insecure.MD5, and skips them: their types are nested", async () => {
+    it("hooks init() and finalize() of the nested struct CryptoKit.Insecure.MD5, without their return values", async () => {
       const init = await resolve(swiftHook("struct", "Insecure.MD5", "init()"));
       const finalize = await resolve(swiftHook("struct", "Insecure.MD5", "finalize"));
 
-      expect([init.hooks, finalize.hooks]).toEqual([null, null]);
-      expect(init.warnings).toContain(
-        "Skipping 'CryptoKit.Insecure.MD5.init() -> CryptoKit.Insecure.MD5': the Swift bridge can't map its type 'CryptoKit.Insecure.MD5', e.g. an Objective-C class imported into Swift",
-      );
+      expect([...targetsOf(init.hooks), ...targetsOf(finalize.hooks)]).toEqual([
+        "CryptoKit.Insecure.MD5.init()",
+        "CryptoKit.Insecure.MD5.finalize()",
+      ]);
       expect(finalize.warnings).toContain(
-        "Skipping 'CryptoKit.Insecure.MD5.finalize() -> CryptoKit.Insecure.MD5Digest': the Swift bridge can't map its type 'CryptoKit.Insecure.MD5Digest', e.g. an Objective-C class imported into Swift",
+        "Hooking 'CryptoKit.Insecure.MD5.finalize() -> CryptoKit.Insecure.MD5Digest' without its return value: frooky doesn't know where a 'CryptoKit.Insecure.MD5Digest' is returned yet",
       );
     });
 
-    it("finds Foundation.Data.write(to:options:), and skips it: the Swift bridge can't parse its demangled name", async () => {
+    it("finds Foundation.Data.write(to:options:), and skips it: a URL is passed by address", async () => {
       const { hooks, warnings } = await resolve(swiftHook("struct", "Foundation.Data", "write(to:options:)"));
 
       expect(hooks).toBeNull();
       expect(warnings).toContain(
-        "Skipping 'Foundation.Data.write(to: Foundation.URL, options: __C.NSDataWritingOptions) throws -> ()': the Swift bridge can't map the types of its arguments or return value, e.g. arrays or generic types",
+        "Skipping 'Foundation.Data.write(to: Foundation.URL, options: __C.NSDataWritingOptions) throws -> ()': frooky doesn't know where a 'Foundation.URL' argument is passed yet",
       );
     });
 
-    it("finds Foundation.Date.init(timeIntervalSinceNow:), and skips it: the Swift bridge reads its Double from the wrong register", async () => {
-      const { hooks, warnings } = await resolve(swiftHook("struct", "Foundation.Date", "init(timeIntervalSinceNow:)"));
+    it("hooks Foundation.Date.init(timeIntervalSinceNow:), its Double in d0", async () => {
+      const { hooks } = await resolve(swiftHook("struct", "Foundation.Date", "init(timeIntervalSinceNow:)"));
 
-      expect(hooks).toBeNull();
-      expect(warnings).toContain(
-        "Skipping 'Foundation.Date.init(timeIntervalSinceNow: Swift.Double) -> Foundation.Date': the Swift bridge reads its 'Swift.Double' from the wrong register, as it doesn't map floating-point types yet",
-      );
+      expect(hooks!.map((hook) => [describeSwiftHook(hook), hook.argLocations, hook.returns])).toEqual([
+        ["Foundation.Date.init(timeIntervalSinceNow:)", [{ kind: "registers", registers: [{ fp: 0, byteLength: 8 }] }], undefined],
+      ]);
     });
 
-    it("skips a method whose arguments the Swift bridge can't map, e.g. an array", async () => {
+    it("skips a method with an argument it doesn't locate yet, e.g. an array", async () => {
       const { hooks, warnings } = await resolve(swiftHook("struct", "MastgTest", "passList"));
 
       expect(hooks).toBeNull();
-      expect(warnings.join("\n")).toMatch("the Swift bridge can't map the types of its arguments");
+      expect(warnings.join("\n")).toMatch("frooky doesn't know where a '[Swift.String]' argument is passed yet");
     });
 
-    it("skips a method with a type the Swift bridge can't map, e.g. an Objective-C class", async () => {
-      const { hooks, warnings } = await resolve(swiftHook("struct", "MastgTest", "passDecimalNumber"));
+    it("hooks a method with an Objective-C class, passed as a reference", async () => {
+      const { hooks } = await resolve(swiftHook("struct", "MastgTest", "passDecimalNumber"));
 
-      expect(hooks).toBeNull();
-      expect(warnings.join("\n")).toMatch("the Swift bridge can't map its type '__C.NSDecimalNumber'");
+      expect(hooks!.map((hook) => [hook.params[0].type, hook.argLocations, hook.returns?.type])).toEqual([
+        ["__C.NSDecimalNumber", [{ kind: "reference", register: 0 }], "__C.NSDecimalNumber"],
+      ]);
     });
 
-    it("skips a method with a floating-point type, which the Swift bridge reads from the integer registers", async () => {
-      const { hooks, warnings } = await resolve(swiftHook("struct", "MastgTest", "passDouble"));
-
-      expect(hooks).toBeNull();
-      expect(warnings.join("\n")).toMatch("the Swift bridge reads its 'Swift.Double' from the wrong register");
-    });
-
-    it("skips a method with a nested type, which the Swift bridge knows by its module and name only", async () => {
+    it("skips a method with an enum, which it doesn't locate yet", async () => {
       const { hooks, warnings } = await resolve(swiftHook("struct", "MastgTest", "passEnum"));
 
       expect(hooks).toBeNull();
-      expect(warnings.join("\n")).toMatch("the Swift bridge can't map its type 'MASTestApp.MastgTest.Direction'");
+      expect(warnings.join("\n")).toMatch("frooky doesn't know where a 'MASTestApp.MastgTest.Direction' argument is passed yet");
     });
 
     it("skips a method with another number of params than it takes", async () => {
@@ -384,6 +383,51 @@ describe("SwiftHookManager", () => {
       expect(event.argsIn!.map((arg) => [arg.type, arg.value])).toEqual([["Swift.String", "frooky"]]);
       // h = h * 31 + byte over the UTF-8 bytes of "frooky"
       expect(event.returnValue).toEqual({ type: "Swift.Int", value: "3028871706" });
+    });
+
+    it("decodes a Double and a Float, from the floating-point registers", async () => {
+      const double = await eventsOf(swiftHook("struct", "MastgTest", "passDouble"), (address) =>
+        new NativeFunction(address, "double", ["double"])(3.25),
+      );
+      const float = await eventsOf(swiftHook("struct", "MastgTest", "passFloat"), (address) => new NativeFunction(address, "float", ["float"])(2.5));
+
+      expect([double[0].argsIn, double[0].returnValue]).toEqual([[{ type: "Swift.Double", value: 3.25 }], { type: "Swift.Double", value: 3.25 }]);
+      expect([float[0].argsIn, float[0].returnValue]).toEqual([[{ type: "Swift.Float", value: 2.5 }], { type: "Swift.Float", value: 2.5 }]);
+    });
+
+    it("decodes the Double of Foundation.Date.init(timeIntervalSinceNow:), an API of Apple's Foundation", async () => {
+      const events = await eventsOf(swiftHook("struct", "Foundation.Date", "init(timeIntervalSinceNow:)"), (address) =>
+        new NativeFunction(address, "double", ["double"])(4242.5),
+      );
+
+      // the system calls it too, with other values
+      expect(events.map((event) => event.argsIn)).toContainEqual([{ type: "Swift.Double", name: "timeIntervalSinceNow", value: 4242.5 }]);
+      expect(events[0].returnValue).toBeUndefined();
+    });
+
+    it("decodes an Optional of a class instance as its reference, nil as 0x0", async () => {
+      const events = await eventsOf(swiftHook("enum", "MastgAbiCatalog", "passOptionalBox"), (address) =>
+        new NativeFunction(address, "pointer", ["pointer"])(NULL),
+      );
+
+      expect([events[0].argsIn, events[0].returnValue]).toEqual([
+        [{ type: "Swift.Optional<MASTestApp.MastgBox>", value: "0x0" }],
+        { type: "Swift.Optional<MASTestApp.MastgBox>", value: "0x0" },
+      ]);
+    });
+
+    it("records the hashCode of an instance method's self, in x20", async () => {
+      const [callBoxEcho] = (await resolve(swiftHook("enum", CATALOG, "callBoxEcho"))).hooks!;
+      const call = new NativeFunction(callBoxEcho.address, "int64", []);
+
+      // final: found by its mangled symbol only
+      const events = await eventsOf(swiftHook("class", "MastgBox", "$s10MASTestApp8MastgBoxC4echoyS2iF"), () => call());
+
+      expect([events[0].argsIn, events[0].returnValue]).toEqual([
+        [{ type: "Swift.Int", value: CATALOG_INT_1 }],
+        { type: "Swift.Int", value: CATALOG_INT_1 },
+      ]);
+      expect(typeof events[0].hashCode).toBe("string");
     });
 
     it("records a class method without hashCode, with a 64-bit Int as a decimal string", async () => {

@@ -1,6 +1,6 @@
 # Swift Calling Convention (iOS, Beta)
 
-Developer notes on what frooky needs to hook Swift functions without the Swift bridge's `Interceptor`: where a Swift function is, what its types are, in which registers or memory its values are, and how to decode them. frooky's Swift hooks still go through [frida-swift-bridge](https://github.com/frida/frida-swift-bridge); this page records the facts measured so far and where the bridge falls short.
+Developer notes on what frooky needs to hook Swift functions: where a Swift function is, what its types are, in which registers or memory its values are, and how to decode them. frooky hooks Swift methods with Frida's `Interceptor` and reads their values itself ([`swiftArgLocator.ts`](../frooky/agent/src/ios/swift/swiftArgLocator.ts)); it uses [frida-swift-bridge](https://github.com/frida/frida-swift-bridge) for the types' metadata. This page records the facts measured so far.
 
 ## Contents
 
@@ -20,8 +20,8 @@ Developer notes on what frooky needs to hook Swift functions without the Swift b
 | --------- | ------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------- |
 | Locate    | Where is the function?                     | frooky: the type descriptors of every loaded module (`__swift5_types`), a class's vtable, and a module's symbols and exported functions |
 | Signature | What are its types?                        | the demangled symbol                                                                                                                    |
-| ABI       | Which register or memory holds each value? | the bridge's argument mapping, in frooky's copy of its `Interceptor`                                                                    |
-| Decode    | What is the value?                         | frooky's Swift decoders on the bridge's values                                                                                          |
+| ABI       | Which register or memory holds each value? | frooky's `swiftArgLocator.ts`, phase 1: integers, `Bool`, pointers, `Float`, `Double`, `String`, class instances, `Optional` of a class |
+| Decode    | What is the value?                         | frooky's Swift decoders on the bytes the locator copies out of the registers                                                            |
 
 The rules of the calling convention are spread over Arm's AAPCS64 and Apple's deviations from it ("Writing ARM64 code for Apple platforms"), the Swift registers of LLVM's AArch64 backend (`swiftself` in x20, `swifterror` in x21, `swiftasync` in x22), Clang's `SwiftCallingConv.cpp`, which splits a value into registers, and the Swift compiler's `lib/IRGen`. The Swift repository's `docs/ABI/` explains them, but not completely. The Swift 5 ABI is stable on Apple platforms: new Swift features add rules, existing rules don't change.
 
@@ -125,16 +125,9 @@ A type's name alone can match types of several modules, also of private framewor
 
 ## Where the Swift Bridge Falls Short
 
-frooky works around three issues of frida-swift-bridge 3.0.2 in [`swiftBridgeWorkarounds.ts`](../frooky/agent/src/ios/swift/swiftBridgeWorkarounds.ts), each described there with how to reproduce it. Once a bridge release fixes an issue, its section goes and frooky calls the bridge again:
+frooky doesn't use the bridge's `Interceptor` and parser of demangled names: the `Interceptor` reads every argument from x0, x1, ... in turn, a value as many registers as its size takes, not from the d registers, not by address and not `self` of a struct; and the parser fails on ownership, generic types and `throws`. In their place, frooky parses demangled names itself (`parseSwiftMethodSignature()`) and locates the values with `swiftArgLocator.ts`.
 
-1. Its `Interceptor` keeps the address of an indirect return value (x8) in one variable for all calls of a function, so a call that starts before another returns overwrites it. frooky's copy of `attach()` keeps it per call.
-2. It keeps one type per module and name without the enclosing types, so of nested types with the same name only one, e.g. one of CryptoKit's `P256.Signing.PrivateKey` and `P256.KeyAgreement.PrivateKey`. frooky reads the type descriptors itself.
-3. Its `Interceptor` looks up the symbol of a function's address again with CoreSymbolication, which doesn't find it for a method of Apple's frameworks in the simulator: `Can't find symbol at 0x...`. frooky's copy of `attach()` takes the symbol frooky found the method by.
-
-What frooky doesn't work around yet, as it needs its own calling convention layer:
-
-- The parser of demangled names fails on ownership, generic types and `throws`, so frooky skips most methods of Apple's frameworks.
-- The `Interceptor` reads every argument from x0, x1, ... in turn, a value as many registers as its size takes: not from the d registers, not by address, and not `self` of a struct. So frooky skips methods with floating-point values, and with a struct or enum of a library outside the app, which passes it by address unless it is `@frozen`.
+frooky works around one more issue of frida-swift-bridge 3.0.2 in [`swiftBridgeWorkarounds.ts`](../frooky/agent/src/ios/swift/swiftBridgeWorkarounds.ts), described there with how to reproduce it: the bridge keeps one type per module and name without the enclosing types, so of nested types with the same name only one, e.g. one of CryptoKit's `P256.Signing.PrivateKey` and `P256.KeyAgreement.PrivateKey`. frooky reads the type descriptors itself. Once a bridge release fixes it, the section goes and frooky calls the bridge again.
 
 ## Open Questions
 

@@ -1,8 +1,8 @@
 import {
-  countSwiftArguments,
   isMangledSwiftSymbol,
   matchesSwiftMethodDeclaration,
   matchesSwiftMethodName,
+  parseSwiftMethodSignature,
   returnsVoid,
   withoutStatic,
   withoutSymbolPrefix,
@@ -53,19 +53,68 @@ describe("swiftMethodDeclaration", () => {
     });
   });
 
-  describe("countSwiftArguments()", () => {
-    it("counts the top-level arguments of a demangled symbol", () => {
-      expect(countSwiftArguments("MyApp.Foo.bar(a: Swift.Int, b: [Swift.String : Swift.Int]) -> ()")).toBe(2);
-      expect(countSwiftArguments("MyApp.Foo.bar() -> Swift.Bool")).toBe(0);
-      expect(countSwiftArguments("MyApp.Foo.bar(Swift.Dictionary<Swift.String, Swift.Int>) -> ()")).toBe(1);
+  describe("parseSwiftMethodSignature()", () => {
+    it("parses the name, argument labels and types, and the return type", () => {
+      expect(parseSwiftMethodSignature("MyApp.Api.check(_: Swift.Int, name: Swift.String) -> Swift.Bool")).toEqual({
+        methodName: "check",
+        argLabels: ["", "name"],
+        argTypeNames: ["Swift.Int", "Swift.String"],
+        retTypeName: "Swift.Bool",
+      });
+      expect(parseSwiftMethodSignature("static MyApp.Api.version() -> Swift.Int")).toEqual({
+        methodName: "version",
+        argLabels: [],
+        argTypeNames: [],
+        retTypeName: "Swift.Int",
+      });
     });
 
-    it("counts a closure argument as one", () => {
-      expect(countSwiftArguments("MyApp.Foo.load(completion: (Swift.Int, Swift.Bool) -> ()) -> ()")).toBe(1);
+    it("names a single unlabeled argument by its type alone, as the demangler writes it", () => {
+      expect(parseSwiftMethodSignature("MASTestApp.MastgTest.passString(Swift.String) -> Swift.String")?.argLabels).toEqual([""]);
+    });
+
+    it("parses the symbols of Apple's frameworks: ownership, generic types and throws", () => {
+      expect(parseSwiftMethodSignature("Foundation.URL.init(string: __shared Swift.String) -> Swift.Optional<Foundation.URL>")).toEqual({
+        methodName: "init",
+        argLabels: ["string"],
+        argTypeNames: ["Swift.String"],
+        retTypeName: "Swift.Optional<Foundation.URL>",
+      });
+      expect(
+        parseSwiftMethodSignature("Foundation.Data.write(to: Foundation.URL, options: __C.NSDataWritingOptions) throws -> ()")?.argTypeNames,
+      ).toEqual(["Foundation.URL", "__C.NSDataWritingOptions"]);
+    });
+
+    it("keeps brackets, closures and inout in the argument types", () => {
+      expect(
+        parseSwiftMethodSignature(
+          "MyApp.Foo.bar(a: [Swift.String : Swift.Int], b: Swift.Dictionary<Swift.String, Swift.Int>, c: (Swift.Int, Swift.Bool) -> (), d: inout Swift.Int) -> ()",
+        )?.argTypeNames,
+      ).toEqual(["[Swift.String : Swift.Int]", "Swift.Dictionary<Swift.String, Swift.Int>", "(Swift.Int, Swift.Bool) -> ()", "inout Swift.Int"]);
+    });
+
+    it("takes the method's name before its generic parameters, and skips a type's generic arguments and extensions", () => {
+      expect(parseSwiftMethodSignature("static MyApp.Api.check<A where A: Swift.Hashable>(A) -> A")).toMatchObject({
+        methodName: "check",
+        argTypeNames: ["A"],
+      });
+      expect(parseSwiftMethodSignature("MyApp.Box<Swift.Int>.get() -> Swift.Int")).toMatchObject({ methodName: "get", argTypeNames: [] });
+      expect(
+        parseSwiftMethodSignature(
+          "(extension in Foundation):__C.NSTimer.TimerPublisher.__allocating_init(interval: Swift.Double) -> __C.NSTimer.TimerPublisher",
+        ),
+      ).toMatchObject({ methodName: "__allocating_init", argTypeNames: ["Swift.Double"] });
+    });
+
+    it("tells an async method", () => {
+      expect(parseSwiftMethodSignature("MyApp.Api.load(Swift.Int) async throws -> Swift.String")).toMatchObject({
+        isAsync: true,
+        retTypeName: "Swift.String",
+      });
     });
 
     it("returns undefined for a symbol without an argument list", () => {
-      expect(countSwiftArguments("MyApp.Foo.name.getter : Swift.String")).toBeUndefined();
+      expect(parseSwiftMethodSignature("MyApp.Foo.name.getter : Swift.String")).toBeUndefined();
     });
   });
 

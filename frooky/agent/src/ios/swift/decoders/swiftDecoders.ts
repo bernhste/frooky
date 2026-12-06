@@ -1,5 +1,5 @@
 import ObjC from "frida-objc-bridge";
-import type { RuntimeInstance } from "frida-swift-bridge/dist/lib/types.js";
+import type { SwiftValue } from "../swiftArgLocator";
 import { Decoder } from "../../../shared/decoders/baseDecoder";
 import { DecodedValue } from "../../../shared/decoders/decodedValue";
 import { bytesToString, trimIncompleteUtf8Tail } from "../../../shared/utils";
@@ -45,11 +45,11 @@ export function readSwiftString(handle: NativePointer, maxItems: number): string
   return count > readLength ? bytesToString(trimIncompleteUtf8Tail(bytes)) + "..." : bytesToString(bytes);
 }
 
-export class SwiftStringDecoder extends Decoder<RuntimeInstance> {
+export class SwiftStringDecoder extends Decoder<SwiftValue> {
   readonly decoderName = "SwiftStringDecoder";
   readonly description = "Decodes a `Swift.String` as a string, up to `maxItems` bytes.";
 
-  decode(value: RuntimeInstance): DecodedValue {
+  decode(value: SwiftValue): DecodedValue {
     return { type: this.type, name: this.name, value: readSwiftString(value.handle, this.settings.maxItems) };
   }
 }
@@ -75,33 +75,33 @@ export const SWIFT_PRIMITIVE_READERS: Record<string, PrimitiveReader> = {
 };
 
 // The bridge passes these structs as a value whose handle points to their bytes
-export class SwiftPrimitiveDecoder extends Decoder<RuntimeInstance> {
+export class SwiftPrimitiveDecoder extends Decoder<SwiftValue> {
   readonly decoderName = "SwiftPrimitiveDecoder";
   readonly description =
     "Decodes the standard library's integer, floating point and `Bool` types; 64-bit integers become decimal strings to keep their precision.";
 
-  decode(value: RuntimeInstance): DecodedValue {
+  decode(value: SwiftValue): DecodedValue {
     return { type: this.type, name: this.name, value: SWIFT_PRIMITIVE_READERS[this.type](value.handle) };
   }
 }
 
 // An Objective-C class as Swift names it, e.g. `__C.NSData`: decoded by its runtime class like an Objective-C object
-export class SwiftObjcObjectDecoder extends Decoder<RuntimeInstance> {
+export class SwiftObjcObjectDecoder extends Decoder<SwiftValue> {
   readonly decoderName = "SwiftObjcObjectDecoder";
   readonly description = "Decodes an Objective-C object (e.g. `__C.NSData`) by its class, like the Objective-C decoders.";
 
-  decode(value: RuntimeInstance): DecodedValue {
+  decode(value: SwiftValue): DecodedValue {
     const handle = value.handle;
     return { type: this.type, name: this.name, value: handle.isNull() ? null : decodeObject(new ObjC.Object(handle), this.settings) };
   }
 }
 
 // Any other value: its address, e.g. of a class instance, or of the bytes of a struct or enum
-export class SwiftFallbackDecoder extends Decoder<RuntimeInstance> {
+export class SwiftFallbackDecoder extends Decoder<SwiftValue> {
   readonly decoderName = "SwiftFallbackDecoder";
   readonly description = "Used for Swift types frooky can't decode: outputs the address of the value.";
 
-  decode(value: RuntimeInstance): DecodedValue {
+  decode(value: SwiftValue): DecodedValue {
     return { type: this.type, name: this.name, value: value.handle.toString() };
   }
 }

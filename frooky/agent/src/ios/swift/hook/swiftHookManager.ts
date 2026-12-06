@@ -1,9 +1,8 @@
+import ObjC from "frida-objc-bridge";
 import Swift from "frida-swift-bridge";
-import { tryParseSwiftMethodSignature } from "frida-swift-bridge/dist/lib/symbols.js";
 import { ContextDescriptorKind } from "frida-swift-bridge/dist/abi/metadatavalues.js";
 import type { TargetClassDescriptor, TargetEnumDescriptor, TargetStructDescriptor } from "frida-swift-bridge/dist/abi/metadata.js";
-import { findProtocolDescriptor, getAllFullTypeData } from "frida-swift-bridge/dist/lib/macho.js";
-import type { RuntimeInstance } from "frida-swift-bridge/dist/lib/types.js";
+import { getAllFullTypeData } from "frida-swift-bridge/dist/lib/macho.js";
 import { Class, Enum, Struct } from "frida-swift-bridge/dist/lib/types.js";
 import { FrookyAgent } from "../../../FrookyAgent";
 import { FunctionHook, FunctionListeners } from "../../../native/hook/functionListeners";
@@ -22,17 +21,17 @@ import { EMPTY_STACK_TRACE, HookStackTrace, needsStackTrace, PlatformStackTrace 
 import { fromSource, namePatternToRegExp, plural } from "../../../shared/utils";
 import { lookUpTypes } from "../../typeLookup";
 import { SwiftDecoderResolver } from "../decoders/swiftDecoderResolver";
+import { locateSwiftReturnValue, planSwiftArgs, readSwiftValue, SwiftValue } from "../swiftArgLocator";
 import {
-  countSwiftArguments,
   isMangledSwiftSymbol,
   matchesSwiftMethodDeclaration,
   matchesSwiftMethodName,
+  parseSwiftMethodSignature,
   returnsVoid,
-  SwiftMethodSignature,
   withoutStatic,
 } from "../swiftMethodDeclaration";
 import { findMethodBySymbol, findValueTypeMethods, mangledNameAt, SwiftMethodDetails } from "../swiftMethodSymbols";
-import { attachSwiftHook, loadedTypeDescriptors, qualifiedTypeName, SwiftTypeDescriptor } from "../swiftBridgeWorkarounds";
+import { loadedTypeDescriptors, qualifiedTypeName, SwiftTypeDescriptor } from "../swiftBridgeWorkarounds";
 import { describeSwiftHook, SwiftHook } from "./swiftHook";
 import { SwiftHookEvent } from "./swiftHookEvent";
 
@@ -119,67 +118,28 @@ function findTypes(kind: SwiftTypeKind, declaredName: string): Map<string, Swift
   return found;
 }
 
-let knownTypeNames: Set<string> | undefined;
+const OBJC_CLASS_PREFIX = "__C.";
+// whether an Objective-C name, without `__C.`, is a class: an imported C struct or enum has the same prefix
+const objcClasses = new Map<string, boolean>();
 
-// The bridge's Interceptor reads every argument and return value from the integer registers (x0, x1, ...), but arm64
-// passes these in the floating-point ones (d0, d1, ...), so it would decode another value
-const FLOATING_POINT_TYPES = new Set(["Swift.Float", "Swift.Double", "Swift.Float16", "Swift.Float80", "CoreGraphics.CGFloat"]);
-
-// The first floating-point type of the arguments, or of the return value if `withReturn`
-function floatingPointType(signature: SwiftMethodSignature, withReturn: boolean): string | undefined {
-  const types = withReturn ? [...signature.argTypeNames, signature.retTypeName] : signature.argTypeNames;
-  return types.find((type) => FLOATING_POINT_TYPES.has(type));
-}
-
-// The first type of the arguments, or of the return value if `withReturn`, that the bridge's Interceptor can't map: it
-// maps protocols and the Swift types of the modules it read, by a name without the enclosing types, so not a nested type
-// (`MyApp.MastgTest.Direction`), nor an Objective-C class imported into Swift (`__C.NSDecimalNumber`), whose calls would
-// each throw
-function unmappableType(signature: SwiftMethodSignature, withReturn: boolean): string | undefined {
-  knownTypeNames ??= new Set(getAllFullTypeData().map(({ descriptor }) => descriptor.getFullTypeName()));
-  const types = withReturn ? [...signature.argTypeNames, signature.retTypeName] : signature.argTypeNames;
-  return types.find((type) => !knownTypeNames!.has(type) && !type.includes("&") && !findProtocolDescriptor(type));
-}
-
-// the standard library, whose common value types (Int, String, Bool, Array, Optional, ...) are `@frozen`
-const STANDARD_LIBRARY = "libswiftCore.dylib";
-
-// whether a module is in the app's bundle, e.g. its main binary, `<App>.debug.dylib` or one of its frameworks
-function isAppModule(module: Module): boolean {
-  const mainPath = Process.mainModule.path;
-  return module.path.startsWith(mainPath.slice(0, mainPath.lastIndexOf("/") + 1));
-}
-
-// The first struct or enum of the arguments, or of the return value if `withReturn`, that a library outside the app
-// defines, e.g. `CryptoKit.SymmetricKeySize`. Apple's frameworks are built for library evolution: they pass such a
-// value by address unless its type is `@frozen`, which its metadata doesn't tell, and the bridge's Interceptor would
-// decode the address as the value. The app's own types and the standard library's are passed directly.
-function libraryValueType(signature: SwiftMethodSignature, withReturn: boolean): string | undefined {
-  const types = withReturn ? [...signature.argTypeNames, signature.retTypeName] : signature.argTypeNames;
-  return types.find((type) => {
-    const entry = typeEntriesByName.get(type);
-    if (!entry || entry.descriptor.getKind() === ContextDescriptorKind.Class) return false;
-    const module = Process.findModuleByAddress(entry.descriptor.handle);
-    return module !== null && module.name !== STANDARD_LIBRARY && !isAppModule(module);
-  });
-}
-
-// The signature the bridge's Interceptor maps the arguments by, or undefined for a symbol it can't parse
-function parseSignature(demangledSymbol: string | undefined): SwiftMethodSignature | undefined {
-  const parsed = demangledSymbol ? tryParseSwiftMethodSignature(demangledSymbol) : undefined;
-  if (!parsed) return undefined;
-  // the demangler writes an unlabeled argument as `_: Type` when another one has a label, e.g. `greet(_: Swift.String, times: Swift.Int)`
-  const argLabels = parsed.argNames.map((label) => (label === "_" ? "" : label));
-  return { methodName: parsed.methodName, argLabels, argTypeNames: parsed.argTypeNames, retTypeName: parsed.retTypeName };
+// Whether a type is a class, whose instances are passed as references: a Swift class of a loaded module, or an
+// Objective-C class imported into Swift, e.g. `__C.NSData`
+function isClassType(typeName: string): boolean {
+  if (typeName.startsWith(OBJC_CLASS_PREFIX)) {
+    const name = typeName.slice(OBJC_CLASS_PREFIX.length);
+    if (!objcClasses.has(name)) objcClasses.set(name, ObjC.available && ObjC.classes.hasOwnProperty(name));
+    return objcClasses.get(name)!;
+  }
+  return typeEntriesByName.get(typeName)?.descriptor.getKind() === ContextDescriptorKind.Class;
 }
 
 // A registered hook with what it uses on every call, resolved once
-type InstalledSwiftHook = FunctionHook<RuntimeInstance[], RuntimeInstance, SwiftHookCall> & {
+type InstalledSwiftHook = FunctionHook<InvocationArguments, InvocationReturnValue, SwiftHookCall> & {
   hook: SwiftHook;
   target: string;
-  inArgDecoders: ParamDecoder<RuntimeInstance>[];
-  outArgDecoders: ParamDecoder<RuntimeInstance>[];
-  retTypeDecoder?: Decoder<RuntimeInstance>;
+  inArgDecoders: ParamDecoder<SwiftValue>[];
+  outArgDecoders: ParamDecoder<SwiftValue>[];
+  retTypeDecoder?: Decoder<SwiftValue>;
   callerFilter?: NativeCallerFilter;
 };
 
@@ -187,20 +147,20 @@ type InstalledSwiftHook = FunctionHook<RuntimeInstance[], RuntimeInstance, Swift
 type SwiftHookCall = {
   logTarget: string;
   hashCode?: string;
-  args: RuntimeInstance[];
+  args: SwiftValue[];
   argsIn: DecodedValue[];
   stackTrace: HookStackTrace;
   decodeMs: number;
 };
 
-// Hooks Swift methods with frooky's copy of the Swift bridge's Interceptor (attachSwiftHook()), which turns the raw
-// arguments into Swift values by the types in the method's demangled symbol. Methods whose symbol the bridge can't
-// parse, or whose values it would read from the wrong place, are skipped.
-export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHook, RuntimeInstance> {
+// Hooks Swift methods with Frida's Interceptor and reads their arguments and return values where the Swift calling
+// convention puts them, by the types in the method's demangled symbol (swiftArgLocator.ts). Methods with an argument
+// frooky doesn't locate yet are skipped; a return value it doesn't locate isn't recorded.
+export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHook, SwiftValue> {
   private readonly installedHooks = new Map<SwiftHook, InstalledSwiftHook>();
   // several declarations can hook the same method
-  private readonly listeners = new FunctionListeners<RuntimeInstance[], RuntimeInstance, InstalledSwiftHook>((address, callbacks, installedHook) =>
-    attachSwiftHook(address, installedHook.hook.methodSymbol, callbacks),
+  private readonly listeners = new FunctionListeners<InvocationArguments, InvocationReturnValue, InstalledSwiftHook>((address, callbacks) =>
+    Interceptor.attach(address, callbacks),
   );
 
   constructor(platformStackTrace: PlatformStackTrace, frookyAgent: FrookyAgent) {
@@ -282,38 +242,22 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
     const hooks: SwiftHook[] = [];
     const bySymbol = isMangledSwiftSymbol(inputHook.method);
     for (const method of this.candidateMethods(swiftType, inputHook)) {
-      const signature = parseSignature(method.name);
+      const signature = parseSwiftMethodSignature(method.name);
       if (!signature) {
         if (bySymbol || matchesSwiftMethodName(method.name, inputHook.method)) {
-          logger.warn(
-            `Skipping '${method.name}': the Swift bridge can't map the types of its arguments or return value, e.g. arrays or generic types`,
-          );
+          logger.warn(`Skipping '${method.name}': frooky can't parse its demangled symbol`);
         }
         continue;
       }
       if (!bySymbol && !matchesSwiftMethodDeclaration(signature, inputHook.method)) continue;
-      if (countSwiftArguments(method.name) !== signature.argTypeNames.length) {
-        logger.warn(`Skipping '${method.name}': the Swift bridge can't map the types of its arguments, e.g. arrays or generic types`);
+      const argsPlan = planSwiftArgs(signature, isClassType);
+      if ("skipReason" in argsPlan) {
+        logger.warn(`Skipping '${method.name}': ${argsPlan.skipReason}`);
         continue;
       }
-      const floatingPoint = floatingPointType(signature, !returnsVoid(signature));
-      if (floatingPoint) {
-        logger.warn(
-          `Skipping '${method.name}': the Swift bridge reads its '${floatingPoint}' from the wrong register, as it doesn't map floating-point types yet`,
-        );
-        continue;
-      }
-      const unmappable = unmappableType(signature, !returnsVoid(signature));
-      if (unmappable) {
-        logger.warn(`Skipping '${method.name}': the Swift bridge can't map its type '${unmappable}', e.g. an Objective-C class imported into Swift`);
-        continue;
-      }
-      const libraryValue = libraryValueType(signature, !returnsVoid(signature));
-      if (libraryValue) {
-        logger.warn(
-          `Skipping '${method.name}': '${libraryValue}' is a struct or enum of a library, which passes it by address unless it is @frozen, and frooky can't tell that yet`,
-        );
-        continue;
+      const returnLocation = returnsVoid(signature) ? undefined : locateSwiftReturnValue(signature.retTypeName, isClassType);
+      if (!returnsVoid(signature) && !returnLocation) {
+        logger.warn(`Hooking '${method.name}' without its return value: frooky doesn't know where a '${signature.retTypeName}' is returned yet`);
       }
 
       let params: Param[];
@@ -345,8 +289,10 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
         address: method.address,
         argLabels: signature.argLabels,
         params,
-        ...(!returnsVoid(signature) && {
+        argLocations: argsPlan.args,
+        ...(returnLocation && {
           returns: { type: signature.retTypeName, declaringClass: typeName, settings: inputHook.returns ?? decoderSettings },
+          returnLocation,
         }),
         hookSettings: inputHook.hookSettings,
         decoderSettings,
@@ -417,14 +363,14 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
     if (installedHook.callerFilter) logger.debug(installedHook.callerFilter.describe());
   }
 
-  // The hook's part of its method's listener. The bridge calls onLeave only when the method returns a value, so the
-  // event of one that doesn't is recorded on enter.
+  // The hook's part of its method's listener. The event of a method whose return value isn't recorded is recorded on
+  // enter.
   private createCallbacks(installedHook: Omit<InstalledSwiftHook, "enter" | "leave">): InstalledSwiftHook {
     const hookManager = this;
     const { hook, target } = installedHook;
     const recordsStackTrace = needsStackTrace(hook.hookSettings);
 
-    const enter = (context: InvocationContext, args: RuntimeInstance[]): SwiftHookCall | undefined => {
+    const enter = (context: InvocationContext): SwiftHookCall | undefined => {
       if (installedHook.callerFilter && !installedHook.callerFilter.matches(context.returnAddress)) {
         countFilteredCall(hook);
         return undefined;
@@ -446,6 +392,7 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
           : EMPTY_STACK_TRACE;
         const logTarget = hookManager.callLogTarget(target);
         const decodeStart = Date.now();
+        const args = hook.argLocations.map((location) => readSwiftValue(context.context, location));
         const argsIn = installedHook.inArgDecoders.length > 0 ? hookManager.decodeArgs(args, installedHook.inArgDecoders, logTarget) : [];
         const call: SwiftHookCall = {
           logTarget,
@@ -465,11 +412,11 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
       return undefined;
     };
 
-    const leave = (_context: InvocationContext, returnValue: RuntimeInstance, call: SwiftHookCall) => {
+    const leave = (context: InvocationContext, _returnValue: InvocationReturnValue, call: SwiftHookCall) => {
       const tid = enterHookCode();
       if (tid === undefined) return;
       try {
-        hookManager.leave(installedHook, call, returnValue);
+        hookManager.leave(installedHook, call, readSwiftValue(context.context, hook.returnLocation!));
       } finally {
         leaveHookCode(tid);
       }
@@ -478,7 +425,7 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
     return { ...installedHook, enter, ...(hook.returns && { leave }) };
   }
 
-  private leave(installedHook: Omit<InstalledSwiftHook, "enter" | "leave">, call: SwiftHookCall, returnValue: RuntimeInstance | undefined): void {
+  private leave(installedHook: Omit<InstalledSwiftHook, "enter" | "leave">, call: SwiftHookCall, returnValue: SwiftValue | undefined): void {
     const { hook, target, outArgDecoders, retTypeDecoder } = installedHook;
     const decodeStart = Date.now();
     let decodedRetValue: DecodedValue | undefined;

@@ -35,14 +35,18 @@ class TestIosExamples:
         assert policy["argsIn"][0]["value"] == "deviceOwnerAuthenticationWithBiometrics"
         assert policy["stackTrace"]["nativeStackTrace"]
 
-    @pytest.mark.skip(reason="hooks nothing yet: frooky skips these methods of Apple's frameworks, whose types the Swift bridge can't map, so it never reports a hook installed")
     def test_swift_api_examples(self, run_frooky, find_matched_events):
         run_frooky(_example("swift/api_examples.yaml"), TARGET_APP)
 
-        # found by CryptoKit's exports; the callerFilter keeps the app's own call only
-        [key] = find_matched_events({"swiftType": "CryptoKit.SymmetricKey", "method": "init"})
-        assert [(arg["type"], arg["name"]) for arg in key["argsIn"]] == [("CryptoKit.SymmetricKeySize", "size")]
-        assert key["returnValue"]["type"] == "CryptoKit.SymmetricKey"
+        # found by Foundation's exports; the callerFilter keeps the app's own calls only
+        [url] = find_matched_events({"swiftType": "Foundation.URL", "method": "init"})
+        assert url["argsIn"] == [{"type": "Swift.String", "name": "string", "value": "https://mas.owasp.org/?token=abc"}]
+        assert "returnValue" not in url
+        # a Double, in d0
+        [date] = find_matched_events({"swiftType": "Foundation.Date", "method": "init"})
+        assert date["argsIn"] == [{"type": "Swift.Double", "name": "timeIntervalSinceNow", "value": 60}]
+        # passed by address, not located yet: skipped
+        assert find_matched_events({"swiftType": "CryptoKit.SymmetricKey"}) == []
 
     def test_native_api_examples(self, run_frooky, find_matched_events):
         run_frooky(_example("native/api_examples.yaml"), TARGET_APP)

@@ -1,5 +1,5 @@
 import ObjC from "frida-objc-bridge";
-import type { RuntimeInstance } from "frida-swift-bridge/dist/lib/types.js";
+import type { SwiftValue } from "../swiftArgLocator";
 import { DEFAULT_DECODER_SETTINGS } from "../../../shared/defaultValues";
 import { DecoderSettings } from "../../../shared/frookySettings";
 import { utf8Bytes } from "../../../shared/testSupport";
@@ -7,7 +7,7 @@ import { SwiftDecoderResolver } from "./swiftDecoderResolver";
 import { readSwiftString } from "./swiftDecoders";
 
 // The decoders only read the value's handle, so they get crafted memory instead of values of the Swift bridge
-const instance = (handle: NativePointer) => ({ handle }) as unknown as RuntimeInstance;
+const instance = (handle: NativePointer) => ({ handle }) as unknown as SwiftValue;
 
 const decoderFor = (type: string, settings: Partial<DecoderSettings> = {}) =>
   SwiftDecoderResolver.resolveDecoder({ type, settings: { ...DEFAULT_DECODER_SETTINGS, ...settings } });

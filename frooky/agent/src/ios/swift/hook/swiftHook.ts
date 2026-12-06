@@ -1,6 +1,7 @@
 import { Param, RetType } from "../../../shared/decoders/decodable";
 import { Hook } from "../../../shared/hook/hook";
 import { SwiftTypeKind } from "../../../shared/hook/hookDeclaration";
+import { SwiftValueLocation } from "../swiftArgLocator";
 
 // A resolved Swift method to hook: one overload of a method of one type
 export interface SwiftHook extends Hook {
@@ -20,8 +21,12 @@ export interface SwiftHook extends Hook {
   argLabels: string[];
   // the explicit arguments, without `self`
   params: Param[];
-  // undefined for a method that returns nothing
+  // where each explicit argument is on entry
+  argLocations: SwiftValueLocation[];
+  // undefined for a method that returns nothing, or a return value frooky doesn't locate
   returns?: RetType;
+  // where the return value is on leave, with `returns`
+  returnLocation?: SwiftValueLocation;
 }
 
 // e.g. `MyApp.LoginViewModel.authenticate(user:password:)`

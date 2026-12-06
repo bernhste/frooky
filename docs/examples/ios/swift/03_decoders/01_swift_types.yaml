@@ -1,9 +1,8 @@
 metadata:
   name: "Decoders (iOS, Swift, beta): Swift Types"
   description: |
-    frooky decodes String, the integer types and Bool of the standard library. 64-bit integers are
-    decimal strings. Any other type is the address of its value. Methods with a floating-point type
-    are skipped, as the Swift bridge can't map them yet.
+    frooky decodes String, Character, the integer and floating-point types and Bool of the standard
+    library. 64-bit integers are decimal strings. Any other type is the address of its value.
   version: 1
   author: frooky dev
   platform: iOS
@@ -20,7 +19,7 @@ hookCollections:
       - passInt8
       - passInt32
       - passChar
-      # skipped with a warning: the Swift bridge reads a Float or Double from the wrong register
+      # read from the floating-point registers, s0 and d0
       - passFloat
       - passDouble
 
@@ -28,5 +27,6 @@ hookCollections:
 #   passBool:          true
 #   passInt8:          127
 #   passInt32:         2147483647
-#   passChar:          type Swift.Character, value <address>
-#   passFloat, passDouble: none, a warning each
+#   passChar:          "A"
+#   passFloat:         3.140000104904175 (the Float 3.14)
+#   passDouble:        3.141592653589793

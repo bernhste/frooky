@@ -14,12 +14,10 @@ metadata:
 #         frooky -f value_passing.frooky.target.app docs/examples/ios/swift/api_examples.yaml      (iOS Simulator on this Mac)
 # See:    docs/swift-hook-declaration.md
 #
-# frooky finds each of these methods, but doesn't record their calls yet: they still go through the Swift bridge.
-# - It can't parse the demangled names of most of them, which have ownership (`__shared Swift.String`), generic types
-#   (`Swift.Optional<Foundation.URL>`) or `throws`, nor map nested types (`CryptoKit.Insecure.MD5`). frooky skips such a
-#   method with a warning.
-# - It can't install a hook on the others, e.g. `SymmetricKey.init(size:)`: it looks up the symbol of the method's
-#   address again, and doesn't find it for a method of Apple's frameworks. frooky warns "Failed to hook".
+# frooky reads the arguments it knows where to find (docs/swift-hook-declaration.md#limitations): a String, a Double.
+# - Most of Apple's structs are passed by address, which frooky doesn't read yet: it skips a method with such an
+#   argument with a warning, e.g. `SymmetricKey.init(size:)` and `Data.write(to:options:)`.
+# - It hooks a method that returns such a struct without its return value, with a warning, e.g. `URL.init(string:)`.
 #
 # The callerFilter keeps the calls the app makes itself: the system calls these APIs too.
 
@@ -50,6 +48,14 @@ hookCollections:
     hooks:
       - init(size:)
 
+  # a date relative to now, e.g. the expiry of a token; its Double argument is in d0
+  # Docs: https://developer.apple.com/documentation/foundation/date/init(timeintervalsincenow:)
+  - swiftStruct: Foundation.Date
+    hookSettings:
+      callerFilter: ["^MASTestApp"]
+    hooks:
+      - init(timeIntervalSinceNow:)
+
   # writes data into a file, e.g. a token into the app's container
   # Docs: https://developer.apple.com/documentation/foundation/data/write(to:options:)
   - swiftStruct: Foundation.Data
@@ -58,15 +64,16 @@ hookCollections:
     hooks:
       - write(to:options:)
 
-# Expected events: none yet, a warning per method, and "Hooks ready: 0 hooked, 4 not found":
-#   URL init(string:):         "Skipping 'Foundation.URL.init(string: __shared Swift.String) ->
-#                              Swift.Optional<Foundation.URL>': the Swift bridge can't map the types of its arguments or
-#                              return value, e.g. arrays or generic types", and the same for the other initializers
-#   MD5 init(), finalize():    "Skipping 'CryptoKit.Insecure.MD5.finalize() -> CryptoKit.Insecure.MD5Digest': the Swift
-#                              bridge can't map its type 'CryptoKit.Insecure.MD5Digest', e.g. an Objective-C class
-#                              imported into Swift"
-#   SymmetricKey init(size:):  "Skipping 'CryptoKit.SymmetricKey.init(size: CryptoKit.SymmetricKeySize) ->
-#                              CryptoKit.SymmetricKey': 'CryptoKit.SymmetricKeySize' is a struct or enum of a library,
-#                              which passes it by address unless it is @frozen, and frooky can't tell that yet"
-#   Data write(to:options:):   "Skipping 'Foundation.Data.write(to: Foundation.URL, options: __C.NSDataWritingOptions)
-#                              throws -> ()': the Swift bridge can't map the types of its arguments or return value, ..."
+# Expected events (iOS beta, not yet fully tested):
+#   URL init(string:):         argsIn [{type: Swift.String, name: string, value: "https://mas.owasp.org/?token=abc"}],
+#                              no returnValue, and the warning "Hooking 'Foundation.URL.init(string: __shared
+#                              Swift.String) -> Swift.Optional<Foundation.URL>' without its return value: frooky doesn't
+#                              know where a 'Swift.Optional<Foundation.URL>' is returned yet"
+#   MD5 init(), finalize():    one event each, without arguments or returnValue, and a warning each like the URL's
+#   Date init(timeIntervalSinceNow:): argsIn [{type: Swift.Double, name: timeIntervalSinceNow, value: 60}], no returnValue
+#   SymmetricKey init(size:):  none, the warning "Skipping 'CryptoKit.SymmetricKey.init(size: CryptoKit.SymmetricKeySize)
+#                              -> CryptoKit.SymmetricKey': frooky doesn't know where a 'CryptoKit.SymmetricKeySize'
+#                              argument is passed yet"
+#   Data write(to:options:):   none, the warning "Skipping 'Foundation.Data.write(to: Foundation.URL, options:
+#                              __C.NSDataWritingOptions) throws -> ()': frooky doesn't know where a 'Foundation.URL'
+#                              argument is passed yet"
