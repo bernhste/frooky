@@ -99,6 +99,14 @@ export const exactName = (moduleName: string): string => `^${moduleName.replace(
 // The function that returns the address of the calling thread's errno: bionic's `__errno()`, Darwin's `__error()`
 export const ERRNO_LOCATION = Module.getGlobalExportByName(onAndroid ? "__errno" : "__error");
 
+// The UTF-8 bytes of `text`, e.g. to build a string in memory; `text` must not contain U+0000
+export function utf8Bytes(text: string): number[] {
+  const utf8 = Memory.allocUtf8String(text);
+  const bytes: number[] = [];
+  for (let byte = utf8.readU8(); byte !== 0; byte = utf8.add(bytes.length).readU8()) bytes.push(byte);
+  return bytes;
+}
+
 // Runs `fn` on a new thread and waits for it
 export function runOnNewThread(fn: () => void): void {
   const cm = new CModule(

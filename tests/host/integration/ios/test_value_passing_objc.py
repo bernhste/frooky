@@ -64,7 +64,7 @@ class TestValuePassingObjc:
         run_frooky(hook_file, TARGET_APP)
 
         [data] = find_matched_events({"method": "receiveData:"})
-        assert data["argsIn"] == [{"type": "NSData *", "name": "data", "value": "66726f6f6b79"}]
+        assert data["argsIn"] == [{"type": "NSData *", "name": "data", "value": "0x66726f6f6b79"}]
         [items] = find_matched_events({"method": "receiveArray:"})
         assert [item["value"] for item in items["argsIn"][0]["value"]] == ["alpha", "beta", "gamma"]
         [secret] = find_matched_events({"method": "fillSecret:"})

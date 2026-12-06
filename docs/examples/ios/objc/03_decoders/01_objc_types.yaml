@@ -36,7 +36,7 @@ hookCollections:
           - [BOOL, flag]
 
 # Expected events (iOS beta, not yet fully tested):
-#   -receiveData:       value "66726f6f6b79" (the bytes of "frooky" as hex)
+#   -receiveData:       value "0x66726f6f6b79" (the bytes of "frooky" as hex)
 #   -receiveNumber:     value "9007199254740993" (an integer beyond 2^53 as a string)
 #   -receiveArray:      value [{type: NSString, value: alpha}, {type: NSString, value: beta}, {type: NSString, value: gamma}]
 #   -receiveDictionary: value {user: {type: NSString, value: admin}, roles: {type: NSArray, value: [...]},

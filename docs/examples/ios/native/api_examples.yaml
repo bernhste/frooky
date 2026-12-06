@@ -27,4 +27,5 @@ hookCollections:
 
 # Expected events (iOS beta, not yet fully tested):
 #   CC_SHA256: argsIn [{name: data, value: "frooky"}, {name: len, value: 6}],
-#              argsOut [{name: md, value: the SHA-256 of "frooky" in hex}]
+#              argsOut [{name: md, value: "0xe710c5b88dc209bb723ca261d2a1828cc1089fd23f9f81e92a079e0111219afc"}]
+#              (the SHA-256 of "frooky")

@@ -2,6 +2,7 @@ import ObjC from "frida-objc-bridge";
 import type { RuntimeInstance } from "frida-swift-bridge/dist/lib/types.js";
 import { DEFAULT_DECODER_SETTINGS } from "../../../shared/defaultValues";
 import { DecoderSettings } from "../../../shared/frookySettings";
+import { utf8Bytes } from "../../../shared/testSupport";
 import { SwiftDecoderResolver } from "./swiftDecoderResolver";
 import { readSwiftString } from "./swiftDecoders";
 
@@ -23,7 +24,7 @@ function swiftString(countAndFlags: bigint, object: bigint): NativePointer {
 
 // up to 15 UTF-8 bytes inline, the count in bits 56-59 of the second word, flags immortal, ASCII and small
 function smallString(text: string): NativePointer {
-  const bytes = new TextEncoder().encode(text);
+  const bytes = utf8Bytes(text);
   let first = 0n;
   let second = (0xen << 60n) | (BigInt(bytes.length) << 56n);
   bytes.forEach((byte, i) => {
@@ -35,9 +36,9 @@ function smallString(text: string): NativePointer {
 
 // the UTF-8 bytes follow the 32 byte header of the storage object
 function nativeString(text: string): NativePointer {
-  const bytes = new TextEncoder().encode(text);
+  const bytes = utf8Bytes(text);
   const storage = Memory.alloc(32 + bytes.length);
-  storage.add(32).writeByteArray(Array.from(bytes));
+  storage.add(32).writeByteArray(bytes);
   return swiftString(BigInt(bytes.length), BigInt(storage.toString()));
 }
 

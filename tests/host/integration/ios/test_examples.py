@@ -50,4 +50,4 @@ class TestIosExamples:
         [digest] = find_matched_events({"module": "libcommonCrypto.dylib", "symbol": "CC_SHA256"})
         assert _values(digest["argsIn"]) == ["frooky", 6]
         # SHA-256 of "frooky"
-        assert len(digest["argsOut"][0]["value"]) == 64
+        assert digest["argsOut"][0]["value"] == "0xe710c5b88dc209bb723ca261d2a1828cc1089fd23f9f81e92a079e0111219afc"

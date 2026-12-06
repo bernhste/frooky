@@ -5,6 +5,9 @@ import { childSettings, isMaxDepthReached, MAX_DEPTH_MARKER } from "../../../sha
 import { DecoderSettings } from "../../../shared/frookySettings";
 import { base64ReadLimit, decodeBase64Value, toHex, toUtf8, truncateString } from "../../../shared/utils";
 
+// Foundation's `NSUTF8StringEncoding`
+const NS_UTF8_STRING_ENCODING = 4;
+
 // What an object is decoded as, by the Foundation class it is a kind of
 type ObjectFamily = "string" | "data" | "number" | "array" | "set" | "dictionary" | "url" | "null" | "other";
 
@@ -156,17 +159,14 @@ export class ObjcDescriptionDecoder extends Decoder<NativePointer> {
 // The bytes of an NSData, or the UTF-8 bytes of another object's -description, at most `limit` of them
 function objectBytes(object: ObjC.Object, limit: number): [bytes: Uint8Array, truncated: boolean] {
   if (classInfo(object).family === "data") return nsDataBytes(object, limit);
-  let text: string;
-  let cut = false;
-  if (classInfo(object).family === "string") {
-    // a UTF-16 code unit takes at least one UTF-8 byte, so `limit` of them cover `limit` bytes
-    cut = Number(object.length()) > limit;
-    text = String(cut ? object.substringToIndex_(limit) : object);
-  } else {
-    text = String(object);
-  }
-  const utf8 = new TextEncoder().encode(text);
-  return [utf8.subarray(0, limit), cut || utf8.length > limit];
+  const text: ObjC.Object | null = classInfo(object).family === "string" ? object : object.description();
+  if (text === null) return [new Uint8Array(0), false];
+  // a UTF-16 code unit takes at least one UTF-8 byte, so `limit` of them cover `limit` bytes
+  const cut = Number(text.length()) > limit;
+  // lossy: a lone surrogate becomes `?` instead of failing the conversion
+  const utf8 = (cut ? text.substringToIndex_(limit) : text).dataUsingEncoding_allowLossyConversion_(NS_UTF8_STRING_ENCODING, true);
+  const [bytes, truncated] = nsDataBytes(utf8, limit);
+  return [bytes, cut || truncated];
 }
 
 // `decoder: hex`: the bytes of an NSData, or the UTF-8 bytes of an NSString or another object's -description

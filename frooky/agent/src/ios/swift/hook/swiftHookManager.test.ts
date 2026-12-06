@@ -6,7 +6,7 @@ import { isWaiting, Resolution } from "../../../shared/hook/hookManager";
 import { normalizeInputParams } from "../../../shared/inputParsing/inputDecodableTypes";
 import { logger } from "../../../shared/logger";
 import { PlatformStackTrace } from "../../../shared/platformStackTrace";
-import { untilHooked } from "../../../shared/testSupport";
+import { untilHooked, utf8Bytes } from "../../../shared/testSupport";
 import { describeSwiftHook, SwiftHook } from "./swiftHook";
 import { SwiftHookEvent } from "./swiftHookEvent";
 import { SwiftHookManager } from "./swiftHookManager";
@@ -50,7 +50,7 @@ const targetsOf = (hooks: SwiftHook[] | null) => (hooks ?? []).map(describeSwift
 // A `Swift.String` of up to 15 ASCII bytes, inline in its two words, as the Swift calling convention passes it in two
 // registers: the bytes, the count in bits 56-59 of the second word, and the flags immortal, ASCII and small
 function smallString(text: string): [UInt64, UInt64] {
-  const bytes = Array.from(new TextEncoder().encode(text));
+  const bytes = utf8Bytes(text);
   let first = 0n;
   let second = (0xen << 60n) | (BigInt(bytes.length) << 56n);
   bytes.forEach((byte, i) => {
