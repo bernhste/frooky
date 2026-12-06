@@ -193,16 +193,20 @@ jobs:
           sudo DevToolsSecurity -enable
           sudo dseditgroup -o edit -a "$(whoami)" -t user _developer
 
+      # This build's helper is signed ad hoc, which macOS doesn't let the runner's user attach with (PermissionDenied);
+      # root may. The app is launched as the runner's user, as root would launch it in root's own, empty simulator set.
       - name: Probe
         timeout-minutes: 5
-        run: python .github/scripts/frida-simulator-probe/probe.py --app "$APP" --out probe-patched.json
+        run: |
+          pid="$(xcrun simctl launch --terminate-running-process booted "$APP" | awk -F': ' '{print $2}')"
+          sudo "$(command -v python)" .github/scripts/frida-simulator-probe/probe.py --pid "$pid" --out probe-patched.json
 
       - name: Debug the attach under lldb
         if: failure()
         timeout-minutes: 10
         run: >-
           bash .github/scripts/ios/debug-attach-crash.sh "$APP"
-          python .github/scripts/frida-simulator-probe/probe.py --pid {pid}
+          sudo "$(command -v python)" .github/scripts/frida-simulator-probe/probe.py --pid {pid}
           || true
 
       - name: Upload report
