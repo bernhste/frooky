@@ -14,7 +14,7 @@ on:
       frida-versions:
         description: 'Frida versions to probe, as a JSON list, e.g. ["17.14.1", "17.31.0"]'
         required: false
-        default: '["17.14.1", "17.15.0", "17.31.0"]'
+        default: '["17.31.0"]'
       frida-gum-repo:
         description: "frida-gum repository of the fix to build Frida with, e.g. bernhste/frida-gum"
         required: false
@@ -43,7 +43,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        frida: ${{ fromJSON(inputs.frida-versions || '["17.14.1", "17.15.0", "17.31.0"]') }}
+        frida: ${{ fromJSON(inputs.frida-versions || '["17.31.0"]') }}
 
     steps:
       - name: Checkout repository
