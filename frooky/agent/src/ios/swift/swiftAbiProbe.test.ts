@@ -68,7 +68,8 @@ function registersOf(context: CpuContext): Record<string, string | number> {
 
 // The function `static MASTestApp.MastgSwiftApis.<name>() -> Swift.Int` of the target app
 function appCaller(name: string): () => number {
-  const demangled = `static MASTestApp.MastgSwiftApis.${name}() -> Swift.Int`;
+  // findFunctions() compares the demangled name without `static `
+  const demangled = `MASTestApp.MastgSwiftApis.${name}() -> Swift.Int`;
   const [caller] = findFunctions(moduleOfType("MASTestApp.MastgSwiftApis"), name, demangled);
   if (!caller) throw new Error(`No function ${demangled} in the target app`);
   const call = new NativeFunction(caller.address, "int64", []);

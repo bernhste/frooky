@@ -78,7 +78,7 @@ A method is written as in Swift's documentation:
 | `pass*`                        | Every overload of every method whose name starts with `pass` |
 
 - Class methods are those of the class's method table (vtable): methods, `class func` methods and initializers that can be overridden. Methods the compiler calls directly are not in it, e.g. `final` and `static` methods and those of a `final class`; declare them by their [mangled symbol](#mangled-symbols).
-- Struct and enum methods are found by the symbols and exports of their module. The public methods of a framework, e.g. Apple's `Foundation.Date` or `CryptoKit.Insecure.MD5`, are exported, so they are always found. Those of an app are only found if its symbols are not stripped.
+- Struct and enum methods are found by the symbols and exports of their module. The public methods of a framework, e.g. Apple's `Foundation.Date` or `CryptoKit.Insecure.MD5`, are exported, so they are always found, though most are not hooked yet (see [Limitations](#limitations)). Those of an app are only found if its symbols are not stripped.
 - Events of class instance methods carry a `hashCode` of the instance (`self`).
 
 ## Mangled Symbols
@@ -118,6 +118,7 @@ hooks:
 - The Swift bridge can't map an Objective-C class imported into Swift, e.g. `__C.NSDecimalNumber`, or a type nested in another one, e.g. `MastgTest.Direction` or `CryptoKit.Insecure.MD5Digest`. frooky skips a method with such an argument or return type with a warning. The methods of a nested type are found and hooked like those of any other.
 - A type nested in an extension (`extension Foo { struct Bar {} }`) and a `private` or `fileprivate` type are found by their module and own name only, e.g. `MyApp.Bar` or `Bar`. The methods of such a class's vtable are found, but not the methods of such a struct or enum, nor any of their methods by mangled symbol.
 - The Swift bridge reads every argument and return value from the integer registers, while arm64 passes floating-point values in their own registers. frooky skips a method with a `Float`, `Double` or `CoreGraphics.CGFloat` argument or return type with a warning. A struct of only floating-point fields, e.g. a point of two `Double`s, is passed in those registers too, and its value is wrong.
+- The Swift bridge can't parse the demangled names of most methods of Apple's frameworks, which have ownership (`__shared Swift.String`), generic types (`Swift.Optional<Foundation.URL>`) or `throws`; frooky skips them with a warning. It can't install a hook on the others, e.g. `CryptoKit.SymmetricKey.init(size:)`: it looks up the symbol of the method's address again, and doesn't find it for a framework's method. frooky warns `Failed to hook ...: Can't find symbol at ...`.
 - frooky finds the types of the modules that are loaded when the agent starts. Types of a module the app loads later are not found.
 - The event of a method that returns nothing is recorded when the method is entered, so its `out` parameters are decoded on entry too.
 - `javaStackTrace` is ignored. `callerFilter` matches the direct caller's module.

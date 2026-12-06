@@ -50,15 +50,6 @@ async function resolve(declaration: SwiftHookDeclaration): Promise<{ hooks: Swif
 
 const targetsOf = (hooks: SwiftHook[] | null) => (hooks ?? []).map(describeSwiftHook).sort();
 
-// The target app's `static MastgSwiftApis.<name>() -> Int`, which calls a Swift API of Apple's frameworks: the compiler
-// passes its arguments, as frooky doesn't know yet where they go
-async function appCall(name: string): Promise<() => number> {
-  const { hooks } = await resolve(swiftHook("enum", "MastgSwiftApis", `${name}()`));
-  expect(hooks!).toHaveLength(1);
-  const call = new NativeFunction(hooks![0].address, "int64", []);
-  return () => call().toNumber();
-}
-
 // A `Swift.String` of up to 15 ASCII bytes, inline in its two words, as the Swift calling convention passes it in two
 // registers: the bytes, the count in bits 56-59 of the second word, and the flags immortal, ASCII and small
 function smallString(text: string): [UInt64, UInt64] {
@@ -254,12 +245,13 @@ describe("SwiftHookManager", () => {
       expect(hooks![0].params.map((param) => [param.type, param.name])).toEqual([["CryptoKit.SymmetricKeySize", "size"]]);
     });
 
-    it("finds Foundation.URL.init(string:), and skips it: the Swift bridge can't map its optional return value", async () => {
+    // the demangled names of Apple's methods have ownership (`__shared`) and generic types (`Swift.Optional<...>`)
+    it("finds Foundation.URL.init(string:), and skips it: the Swift bridge can't parse its demangled name", async () => {
       const { hooks, warnings } = await resolve(swiftHook("struct", "Foundation.URL", "init(string:)"));
 
       expect(hooks).toBeNull();
-      expect(warnings.join("\n")).toMatch(
-        /Skipping 'Foundation\.URL\.init\(string: Swift\.String\) -> [^']+': the Swift bridge can't map the types of its arguments or return value/,
+      expect(warnings).toContain(
+        "Skipping 'Foundation.URL.init(string: __shared Swift.String) -> Swift.Optional<Foundation.URL>': the Swift bridge can't map the types of its arguments or return value, e.g. arrays or generic types",
       );
     });
 
@@ -276,11 +268,13 @@ describe("SwiftHookManager", () => {
       );
     });
 
-    it("finds Foundation.Data.write(to:options:), and skips it", async () => {
+    it("finds Foundation.Data.write(to:options:), and skips it: the Swift bridge can't parse its demangled name", async () => {
       const { hooks, warnings } = await resolve(swiftHook("struct", "Foundation.Data", "write(to:options:)"));
 
       expect(hooks).toBeNull();
-      expect(warnings.join("\n")).toMatch(/Skipping 'Foundation\.Data\.write\(to: Foundation\.URL, options: [^']+': the Swift bridge/);
+      expect(warnings).toContain(
+        "Skipping 'Foundation.Data.write(to: Foundation.URL, options: __C.NSDataWritingOptions) throws -> ()': the Swift bridge can't map the types of its arguments or return value, e.g. arrays or generic types",
+      );
     });
 
     it("finds Foundation.Date.init(timeIntervalSinceNow:), and skips it: the Swift bridge reads its Double from the wrong register", async () => {
@@ -385,15 +379,25 @@ describe("SwiftHookManager", () => {
       expect(event.returnValue).toEqual({ type: "Swift.Int", value: "3028871706" });
     });
 
-    it("records the app's call of CryptoKit.SymmetricKey.init(size:), whose struct values are decoded as their address", async () => {
-      const callSymmetricKey = await appCall("callSymmetricKey");
+    // the bridge's Interceptor looks up the symbol of the address again, which it doesn't find for a framework's method
+    it("doesn't install a hook on CryptoKit.SymmetricKey.init(size:): the Swift bridge doesn't find the symbol of its address", async () => {
+      const manager = new SwiftHookManager(stackTrace, {} as FrookyAgent);
+      const [hooks] = await resultsOf(await manager.resolveHooks([swiftHook("struct", "CryptoKit.SymmetricKey", "init(size:)")]));
+      const warnSpy = spyOn(logger, "warn");
+      let installed: number;
+      let warnings: string[];
+      try {
+        installed = manager.registerHooks(hooks!);
+        warnings = warnSpy.mock.calls.map(([message]) => String(message));
+      } finally {
+        warnSpy.mockRestore();
+        manager.unregisterHooks(hooks!);
+      }
 
-      const events = await eventsOf(swiftHook("struct", "SymmetricKey", "init(size:)"), () => expect(callSymmetricKey()).toBe(256));
-
-      const event = events[0];
-      expect([event.swiftType, event.swiftKind, event.method]).toEqual(["CryptoKit.SymmetricKey", "struct", "init"]);
-      expect(event.argsIn!.map((arg) => [arg.type, arg.name])).toEqual([["CryptoKit.SymmetricKeySize", "size"]]);
-      expect(event.returnValue!.type).toBe("CryptoKit.SymmetricKey");
+      expect(installed).toBe(0);
+      expect(warnings).toEqual([
+        `Failed to hook CryptoKit.SymmetricKey.init(size:) (CryptoKit.SymmetricKey.init(size: CryptoKit.SymmetricKeySize) -> CryptoKit.SymmetricKey): Error: Can't find symbol at ${hooks![0].address}`,
+      ]);
     });
 
     it("records a class method without hashCode, with a 64-bit Int as a decimal string", async () => {

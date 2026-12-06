@@ -14,10 +14,12 @@ metadata:
 #         frooky -f value_passing.frooky.target.app docs/examples/ios/swift/api_examples.yaml      (iOS Simulator on this Mac)
 # See:    docs/swift-hook-declaration.md
 #
-# frooky finds each of these methods. Their arguments and return values still go through the Swift bridge, which can't
-# map most of them: an optional (`URL?`), a nested type (`Insecure.MD5`) or an Objective-C type (`Data.WritingOptions`).
-# frooky skips such a method with a warning. A struct the bridge maps but frooky has no decoder for is decoded as its
-# address.
+# frooky finds each of these methods, but doesn't record their calls yet: they still go through the Swift bridge.
+# - It can't parse the demangled names of most of them, which have ownership (`__shared Swift.String`), generic types
+#   (`Swift.Optional<Foundation.URL>`) or `throws`, nor map nested types (`CryptoKit.Insecure.MD5`). frooky skips such a
+#   method with a warning.
+# - It can't install a hook on the others, e.g. `SymmetricKey.init(size:)`: it looks up the symbol of the method's
+#   address again, and doesn't find it for a method of Apple's frameworks. frooky warns "Failed to hook".
 #
 # The callerFilter keeps the calls the app makes itself: the system calls these APIs too.
 
@@ -56,10 +58,13 @@ hookCollections:
     hooks:
       - write(to:options:)
 
-# Expected events (iOS beta, not yet fully tested):
-#   SymmetricKey init(size:): swiftType CryptoKit.SymmetricKey, method init,
-#                             argsIn [{type: CryptoKit.SymmetricKeySize, value: <address>}],
-#                             returnValue {type: CryptoKit.SymmetricKey, value: <address>}
-#   URL init(string:), MD5 init() and finalize(), Data write(to:options:): none, a warning each, e.g.
-#     "Skipping 'CryptoKit.Insecure.MD5.finalize() -> CryptoKit.Insecure.MD5Digest': the Swift bridge can't map its type
-#     'CryptoKit.Insecure.MD5Digest', e.g. an Objective-C class imported into Swift"
+# Expected events: none yet, a warning per method, and "Hooks ready: 0 hooked, 4 not found":
+#   URL init(string:):         "Skipping 'Foundation.URL.init(string: __shared Swift.String) ->
+#                              Swift.Optional<Foundation.URL>': the Swift bridge can't map the types of its arguments or
+#                              return value, e.g. arrays or generic types", and the same for the other initializers
+#   MD5 init(), finalize():    "Skipping 'CryptoKit.Insecure.MD5.finalize() -> CryptoKit.Insecure.MD5Digest': the Swift
+#                              bridge can't map its type 'CryptoKit.Insecure.MD5Digest', e.g. an Objective-C class
+#                              imported into Swift"
+#   SymmetricKey init(size:):  "Failed to hook CryptoKit.SymmetricKey.init(size:) (...): Error: Can't find symbol at 0x..."
+#   Data write(to:options:):   "Skipping 'Foundation.Data.write(to: Foundation.URL, options: __C.NSDataWritingOptions)
+#                              throws -> ()': the Swift bridge can't map the types of its arguments or return value, ..."
