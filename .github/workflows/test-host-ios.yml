@@ -130,10 +130,33 @@ jobs:
         timeout-minutes: 10
         run: bash .github/scripts/ios/check-frida-attach.sh
 
-      # the Appium sessions of the tests start this build, see build-webdriveragent.sh
+      # the Appium sessions of the tests start this build, see build-webdriveragent.sh; built only when the driver's
+      # WebDriverAgent, Xcode, the simulator's iOS version or the build script changed
+      - name: WebDriverAgent cache key
+        id: wda-key
+        run: bash .github/scripts/ios/webdriveragent-cache-key.sh "${{ steps.simulator.outputs.udid }}"
+
+      - name: Restore WebDriverAgent
+        id: wda-cache
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ runner.temp }}/WebDriverAgent
+          key: ${{ steps.wda-key.outputs.key }}
+
       - name: Build WebDriverAgent
+        if: steps.wda-cache.outputs.cache-hit != 'true'
         timeout-minutes: 15
-        run: bash .github/scripts/ios/build-webdriveragent.sh "${{ steps.simulator.outputs.udid }}" "${{ runner.temp }}/WebDriverAgent"
+        run: |
+          bash .github/scripts/ios/build-webdriveragent.sh "${{ steps.simulator.outputs.udid }}" "${{ runner.temp }}/WebDriverAgent"
+          du -sh "${{ runner.temp }}/WebDriverAgent"
+
+      # right after the build, so a failing test run still keeps it
+      - name: Cache WebDriverAgent
+        if: steps.wda-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ runner.temp }}/WebDriverAgent
+          key: ${{ steps.wda-key.outputs.key }}
 
       # python and pytest of the venv with the frooky wheel (setup-host-test-env); `uv run` would replace the wheel
       # with an editable install of the checkout. --maxfail: while iOS is in beta, a failing test usually waits for a

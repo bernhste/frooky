@@ -2,6 +2,7 @@
 # Builds Appium's WebDriverAgent (installed by install-appium.sh) for the simulator with UDID $1 into the DerivedData
 # folder $2. The tests start it from there (WDA_DERIVED_DATA_PATH in tests/host/integration/conftest.py): built by the
 # first Appium session instead, the build outlasts the driver's 60 s start timeout and every new session restarts it.
+# CI caches the build under the key of webdriveragent-cache-key.sh, which must cover everything the build depends on.
 set -euo pipefail
 
 udid="$1"
@@ -13,14 +14,7 @@ if [ -z "$project" ]; then
   exit 1
 fi
 
-# e.g. 26.2 for the runtime com.apple.CoreSimulator.SimRuntime.iOS-26-2
-ios_version="$(xcrun simctl list devices -j | jq -r --arg udid "$udid" \
-  '.devices | to_entries[] | select(any(.value[]; .udid == $udid)) | .key
-   | capture("iOS-(?<major>[0-9]+)-(?<minor>[0-9]+)") | "\(.major).\(.minor)"')"
-if [ -z "$ios_version" ]; then
-  echo "No iOS simulator with UDID $udid" >&2
-  exit 1
-fi
+ios_version="$(bash "$(dirname "$0")/simulator-ios-version.sh" "$udid")"
 
 # the build settings the driver passes to the `test-without-building` that starts this build
 echo "Building $project for simulator $udid (iOS $ios_version) into $derived_data"

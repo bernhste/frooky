@@ -26,7 +26,7 @@ The rules of the calling convention are spread over Arm's AAPCS64 and Apple's de
 
 ## Registers on arm64, Measured
 
-Measured by the [Swift ABI probe](#running-the-probe) in the iOS target app's `MastgSwiftApis` (iOS 26 Simulator of Xcode 26.3, arm64), with the registers on entry of each function as the app's compiled code calls it.
+Measured by the [Swift ABI probe](#running-the-probe) in the iOS target app's `MastgSwiftApis` (iOS 26.2 Simulator of Xcode 26.3, arm64, Frida 17.31.0), with the registers on entry of each function as the app's compiled code calls it. The probe's report: [`ios-simulator-arm64.json`](swift-abi/ios-simulator-arm64.json).
 
 | Call                                                  | Registers on entry                                                                                   | Rule                                                                                           |
 | ----------------------------------------------------- | ---------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
@@ -126,5 +126,7 @@ npm run probe:ios -- -U -o device.json       # another report file than swift-ab
 The app must be installed: the target app by default, another with `FRIDA_TEST_APP`. On a device, that needs a jailbreak with frida-server, as for `npm run test:ios`. The probe exits with 1 only if it can't call one of the app's functions or a function returns another value; what it measured is in the report either way.
 
 In CI, the workflow `probe-swift-abi-ios.yml` runs the probe in the simulator when it changes, and by hand (Actions, "Probe Swift ABI iOS", "Run workflow"). It uploads the report as the `swift-abi-probe-ios` artifact. No CI runner has an iOS device: run the device probe yourself and compare its report with the simulator's.
+
+The reports this page is based on are in [`docs/swift-abi/`](swift-abi/), one per kind of device and architecture, e.g. `ios-simulator-arm64.json` or `ios-device-arm64e.json`. Replace one when a probe of the same kind measures something else, and update this page with it.
 
 Facts that frooky's hooks rely on belong in agent tests that check them through frooky's hooks, so that a change fails a test, not only the probe.

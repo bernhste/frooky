@@ -1,0 +1,562 @@
+{
+  "app": "value_passing.frooky.target.app",
+  "date": "2026-12-06T16:39:10.384Z",
+  "mode": "simulator",
+  "host": {
+    "platform": "darwin",
+    "arch": "arm64",
+    "node": "v26.14.0",
+    "fridaBinding": "17.31.0",
+    "xcode": "Xcode 26.3, Build version 17C529"
+  },
+  "environment": {
+    "arch": "arm64",
+    "platform": "darwin",
+    "frida": "17.31.0",
+    "scriptRuntime": "QJS",
+    "kernel": {
+      "osProductVersion": "15.8.2",
+      "osBuild": "24H232",
+      "machine": "arm64",
+      "model": "VirtualMac2,1"
+    },
+    "simulator": {
+      "SIMULATOR_DEVICE_NAME": "iPhone 17 Pro",
+      "SIMULATOR_MODEL_IDENTIFIER": "iPhone18,1",
+      "SIMULATOR_RUNTIME_VERSION": "26.2",
+      "SIMULATOR_RUNTIME_BUILD_VERSION": "23C54"
+    },
+    "modules": [
+      {
+        "module": "MASTestApp",
+        "arch": "arm64",
+        "cpuSubtype": 0,
+        "platform": "iOS Simulator",
+        "minOS": "17.4.0",
+        "sdk": "26.2.0"
+      },
+      {
+        "module": "MASTestApp.debug.dylib",
+        "arch": "arm64",
+        "cpuSubtype": 0,
+        "version": "0.0.0",
+        "platform": "iOS Simulator",
+        "minOS": "17.4.0",
+        "sdk": "26.2.0"
+      },
+      {
+        "module": "libswiftCore.dylib",
+        "arch": "arm64",
+        "cpuSubtype": 0,
+        "version": "0.0.0",
+        "platform": "iOS Simulator",
+        "minOS": "26.2.0",
+        "sdk": "26.2.0"
+      },
+      {
+        "module": "Foundation",
+        "arch": "arm64",
+        "cpuSubtype": 0,
+        "version": "4201.0.0",
+        "platform": "iOS Simulator",
+        "minOS": "26.2.0",
+        "sdk": "26.2.0"
+      },
+      {
+        "module": "CryptoKit",
+        "arch": "arm64",
+        "cpuSubtype": 0,
+        "version": "1.0.0",
+        "platform": "iOS Simulator",
+        "minOS": "26.2.0",
+        "sdk": "26.2.0"
+      }
+    ]
+  },
+  "layouts": [
+    {
+      "type": "MASTestApp.MastgMixed",
+      "module": "MASTestApp.debug.dylib",
+      "size": 16,
+      "stride": 16,
+      "pod": true,
+      "bitwiseTakable": true,
+      "inline": true
+    },
+    {
+      "type": "Foundation.Date",
+      "module": "Foundation",
+      "size": 8,
+      "stride": 8,
+      "pod": true,
+      "bitwiseTakable": true,
+      "inline": true
+    },
+    {
+      "type": "Foundation.URL",
+      "module": "Foundation",
+      "size": 16,
+      "stride": 16,
+      "pod": false,
+      "bitwiseTakable": true,
+      "inline": true
+    },
+    {
+      "type": "Foundation.Data",
+      "module": "Foundation",
+      "size": 16,
+      "stride": 16,
+      "pod": false,
+      "bitwiseTakable": true,
+      "inline": true
+    },
+    {
+      "type": "CryptoKit.Insecure.MD5",
+      "module": "CryptoKit",
+      "size": 8,
+      "stride": 8,
+      "pod": false,
+      "bitwiseTakable": true,
+      "inline": true
+    },
+    {
+      "type": "CryptoKit.SymmetricKey",
+      "module": "CryptoKit",
+      "size": 8,
+      "stride": 8,
+      "pod": false,
+      "bitwiseTakable": true,
+      "inline": true
+    }
+  ],
+  "probes": [
+    {
+      "label": "MastgMixed by value",
+      "description": "a struct of a Double and an Int, as argument and return value",
+      "caller": "callPassMixed",
+      "expected": 8,
+      "ok": true,
+      "result": 8,
+      "functions": [
+        {
+          "module": "MASTestApp.debug.dylib",
+          "source": "symbol table and exports",
+          "mangled": "$s10MASTestApp14MastgSwiftApisO9passMixedyAA0cG0VAFFZ",
+          "demangled": "static MASTestApp.MastgSwiftApis.passMixed(MASTestApp.MastgMixed) -> MASTestApp.MastgMixed",
+          "registersOnEntry": {
+            "x0": "0x8",
+            "x1": "0x1081db070",
+            "x2": "0x3",
+            "x3": "0x0",
+            "x4": "0x10bae6e20",
+            "x5": "0xfcc6b8b91bbc00be",
+            "x6": "0xffffffffffffffff",
+            "x7": "0x108a1c310",
+            "x8": "0x8",
+            "x20": "0x16f7c4e10",
+            "x21": "0x106103fd8",
+            "d0": 0.5,
+            "d1": 3000,
+            "d2": 0,
+            "d3": 2.1722691957e-314
+          },
+          "registersOnLeave": {
+            "x0": "0x8",
+            "x1": "0x1081db070",
+            "x2": "0x3",
+            "x3": "0x0",
+            "d0": 0.5,
+            "d1": 3000
+          },
+          "bytesAtX8OfEntry": "Error: access violation accessing 0x8"
+        }
+      ]
+    },
+    {
+      "label": "self of a struct",
+      "description": "an instance method of a struct, whose struct is self",
+      "caller": "callScaled",
+      "expected": 12,
+      "ok": true,
+      "result": 12,
+      "functions": [
+        {
+          "module": "MASTestApp.debug.dylib",
+          "source": "symbol table and exports",
+          "mangled": "$s10MASTestApp10MastgMixedV6scaled2byS2i_tF",
+          "demangled": "MASTestApp.MastgMixed.scaled(by: Swift.Int) -> Swift.Int",
+          "registersOnEntry": {
+            "x0": "0x3",
+            "x1": "0x8",
+            "x2": "0x3",
+            "x3": "0x106103a00",
+            "x4": "0x16f7c53a0",
+            "x5": "0xfcc6b8b91bbc00be",
+            "x6": "0xffffffffffffffff",
+            "x7": "0x108a1c510",
+            "x8": "0x3",
+            "x20": "0x16f7c5490",
+            "x21": "0x106103fd8",
+            "d0": 0.5,
+            "d1": 3000,
+            "d2": -8.470394474849826e274,
+            "d3": -1.3563307827149804e276
+          },
+          "registersOnLeave": {
+            "x0": "0xc",
+            "x1": "0x8",
+            "x2": "0x3",
+            "x3": "0x106103a00",
+            "d0": 12,
+            "d1": 9223372036854776000
+          },
+          "bytesAtX8OfEntry": "Error: access violation accessing 0x3"
+        }
+      ]
+    },
+    {
+      "label": "nested type",
+      "description": "a static method of a type nested two levels deep",
+      "caller": "callChecksum",
+      "expected": 3028871706,
+      "ok": true,
+      "result": 3028871706,
+      "functions": [
+        {
+          "module": "MASTestApp.debug.dylib",
+          "source": "symbol table and exports",
+          "mangled": "$s10MASTestApp11MastgCryptoO6LegacyO8ChecksumV2ofySiSSFZ",
+          "demangled": "static MASTestApp.MastgCrypto.Legacy.Checksum.of(Swift.String) -> Swift.Int",
+          "registersOnEntry": {
+            "x0": "0x796b6f6f7266",
+            "x1": "0xe600000000000000",
+            "x2": "0x1",
+            "x3": "0x106103a00",
+            "x4": "0x16f7c53a0",
+            "x5": "0xfcc6b8b91bbc00be",
+            "x6": "0xffffffffffffffff",
+            "x7": "0x108a1c510",
+            "x8": "0xe600000000000000",
+            "x20": "0x16f7c5490",
+            "x21": "0x106103fd8",
+            "d0": 0,
+            "d1": 3000,
+            "d2": -8.470394474849826e274,
+            "d3": -1.3563307827149804e276
+          },
+          "registersOnLeave": {
+            "x0": "0xb488ea1a",
+            "x1": "0x1e8065bb8",
+            "x2": "0x19764839c",
+            "x3": "0x197aaa7fc",
+            "d0": 5e-324,
+            "d1": null
+          },
+          "bytesAtX8OfEntry": "Error: access violation accessing 0xe600000000000000"
+        }
+      ]
+    },
+    {
+      "label": "Date",
+      "description": "Foundation.Date.init(timeIntervalSinceNow:), a Double argument",
+      "caller": "callDate",
+      "expected": 60,
+      "ok": true,
+      "result": 60,
+      "functions": [
+        {
+          "module": "Foundation",
+          "source": "symbol table and exports",
+          "mangled": "$s10Foundation4DateV20timeIntervalSinceNowACSd_tcfC",
+          "demangled": "Foundation.Date.init(timeIntervalSinceNow: Swift.Double) -> Foundation.Date",
+          "registersOnEntry": {
+            "x0": "0x1e5b33f08",
+            "x1": "0x0",
+            "x2": "0x3",
+            "x3": "0x106103a00",
+            "x4": "0x16f7c53a0",
+            "x5": "0xfcc6b8b91bbc00be",
+            "x6": "0xffffffffffffffff",
+            "x7": "0x108a1c510",
+            "x8": "0x16f7c5290",
+            "x20": "0x16f7c5290",
+            "x21": "0x106103fd8",
+            "d0": 60,
+            "d1": 3000,
+            "d2": 4.382277952091642e-193,
+            "d3": 2.2402599390879973e-162
+          },
+          "registersOnLeave": {
+            "x0": "0x0",
+            "x1": "0x0",
+            "x2": "0x0",
+            "x3": "0xfffffc088",
+            "d0": 818268003.630577,
+            "d1": 0.630577
+          },
+          "bytesAtX8OfEntry": "bf b6 d0 b1 e3 62 c8 41 10 c5 a1 08 01 00 00 00"
+        }
+      ]
+    },
+    {
+      "label": "URL",
+      "description": "Foundation.URL.init(string:), a String argument",
+      "caller": "callURL",
+      "expected": 13,
+      "ok": true,
+      "result": 13,
+      "functions": [
+        {
+          "module": "Foundation",
+          "source": "symbol table and exports",
+          "mangled": "$s10Foundation3URLV6string10relativeToACSgSSh_AFhtcfC",
+          "demangled": "Foundation.URL.init(string: __shared Swift.String, relativeTo: __shared Swift.Optional<Foundation.URL>) -> Swift.Optional<Foundation.URL>",
+          "registersOnEntry": "not entered"
+        },
+        {
+          "module": "Foundation",
+          "source": "symbol table and exports",
+          "mangled": "$s10Foundation3URLV6string25encodingInvalidCharactersACSgSSh_SbtcfC",
+          "demangled": "Foundation.URL.init(string: __shared Swift.String, encodingInvalidCharacters: Swift.Bool) -> Swift.Optional<Foundation.URL>",
+          "registersOnEntry": "not entered"
+        },
+        {
+          "module": "Foundation",
+          "source": "symbol table and exports",
+          "mangled": "$s10Foundation3URLV6stringACSgSSh_tcfC",
+          "demangled": "Foundation.URL.init(string: __shared Swift.String) -> Swift.Optional<Foundation.URL>",
+          "registersOnEntry": {
+            "x0": "0xd000000000000020",
+            "x1": "0x8000000100db4490",
+            "x2": "0x1",
+            "x3": "0x0",
+            "x4": "0x1e5b322a8",
+            "x5": "0x1e5b322a8",
+            "x6": "0x16f7c3c00",
+            "x7": "0x16f7c3be0",
+            "x8": "0x16f7c52d0",
+            "x20": "0x16f7c5490",
+            "x21": "0x106103fd8",
+            "d0": 5e-324,
+            "d1": 0,
+            "d2": 7.949928895127363e-275,
+            "d3": -2.182184829663058e-106
+          },
+          "registersOnLeave": {
+            "x0": "0x6000021238e8",
+            "x1": "0x200000003",
+            "x2": "0xe500000000000000",
+            "x3": "0x18021d340",
+            "d0": 0,
+            "d1": 9.283878303e-315
+          },
+          "bytesAtX8OfEntry": "e0 38 12 02 00 60 00 00 28 29 b3 e5 01 00 00 00"
+        }
+      ]
+    },
+    {
+      "label": "MD5",
+      "description": "CryptoKit.Insecure.MD5: init(), update(data:), finalize()",
+      "caller": "callMD5",
+      "expected": 33,
+      "ok": true,
+      "result": 33,
+      "functions": [
+        {
+          "module": "CryptoKit",
+          "source": "exports",
+          "mangled": "$s9CryptoKit8InsecureO3MD5V14blockByteCountSivgZ",
+          "demangled": "static CryptoKit.Insecure.MD5.blockByteCount.getter : Swift.Int",
+          "registersOnEntry": "not entered"
+        },
+        {
+          "module": "CryptoKit",
+          "source": "exports",
+          "mangled": "$s9CryptoKit8InsecureO3MD5V6update13bufferPointerySW_tF",
+          "demangled": "CryptoKit.Insecure.MD5.update(bufferPointer: Swift.UnsafeRawBufferPointer) -> ()",
+          "registersOnEntry": {
+            "x0": "0x16f7c5038",
+            "x1": "0x16f7c503e",
+            "x2": "0x1ec663a80",
+            "x3": "0x10209a648",
+            "x4": "0x1e8059288",
+            "x5": "0x10209a908",
+            "x6": "0x1",
+            "x7": "0x16f7c3970",
+            "x8": "0x1c3161c44",
+            "x20": "0x16f7c52b0",
+            "x21": "0x0",
+            "d0": 6.5958918863234e-310,
+            "d1": 0,
+            "d2": 0,
+            "d3": 3.378715794e-314
+          },
+          "registersOnLeave": {
+            "x0": "0x0",
+            "x1": "0x16f7c503e",
+            "x2": "0x600002616358",
+            "x3": "0x60000261635e",
+            "d0": 6.5958918863234e-310,
+            "d1": 0
+          },
+          "bytesAtX8OfEntry": "8d 26 ff 17 f4 4f be a9 fd 7b 01 a9 fd 43 00 91"
+        },
+        {
+          "module": "CryptoKit",
+          "source": "exports",
+          "mangled": "$s9CryptoKit8InsecureO3MD5V8finalizeAC0D6DigestVyF",
+          "demangled": "CryptoKit.Insecure.MD5.finalize() -> CryptoKit.Insecure.MD5Digest",
+          "registersOnEntry": {
+            "x0": "0x16f7c52c0",
+            "x1": "0x3",
+            "x2": "0x1ec663a80",
+            "x3": "0x16f7c5200",
+            "x4": "0x180bc2e3c",
+            "x5": "0x1e5b24f98",
+            "x6": "0xf000000000000000",
+            "x7": "0x16f7c3970",
+            "x8": "0x16f7c52d0",
+            "x20": "0x16f7c52c0",
+            "x21": "0x106103fd8",
+            "d0": 5e-324,
+            "d1": 0,
+            "d2": 0,
+            "d3": 3.378715794e-314
+          },
+          "registersOnLeave": {
+            "x0": "0x1",
+            "x1": "0x0",
+            "x2": "0x0",
+            "x3": "0x600000c2c840",
+            "d0": -7.479610705929163e-288,
+            "d1": 0
+          },
+          "bytesAtX8OfEntry": "21 62 08 af 08 39 52 84 07 d4 d7 67 a9 2b d0 bc"
+        },
+        {
+          "module": "CryptoKit",
+          "source": "exports",
+          "mangled": "$s9CryptoKit8InsecureO3MD5V9byteCountSivgZ",
+          "demangled": "static CryptoKit.Insecure.MD5.byteCount.getter : Swift.Int",
+          "registersOnEntry": "not entered"
+        },
+        {
+          "module": "CryptoKit",
+          "source": "exports",
+          "mangled": "$s9CryptoKit8InsecureO3MD5VAEycfC",
+          "demangled": "CryptoKit.Insecure.MD5.init() -> CryptoKit.Insecure.MD5",
+          "registersOnEntry": {
+            "x0": "0x16f7c52c0",
+            "x1": "0x0",
+            "x2": "0x3",
+            "x3": "0x106103a00",
+            "x4": "0x16f7c53e0",
+            "x5": "0xfcc6b8b91bbc00be",
+            "x6": "0xffffffffffffffff",
+            "x7": "0x108a1c510",
+            "x8": "0x16f7c52b0",
+            "x20": "0x16f7c52b0",
+            "x21": "0x106103fd8",
+            "d0": 0,
+            "d1": 3000,
+            "d2": -8.016980495995582e231,
+            "d3": 4.273546329911961e96
+          },
+          "registersOnLeave": {
+            "x0": "0x0",
+            "x1": "0x1802dbbe0",
+            "x2": "0x0",
+            "x3": "0x600002616358",
+            "d0": 5e-324,
+            "d1": null
+          },
+          "bytesAtX8OfEntry": "80 66 26 00 00 60 00 00 c0 3a 05 08 01 00 00 00"
+        }
+      ]
+    },
+    {
+      "label": "SymmetricKey",
+      "description": "CryptoKit.SymmetricKey.init(size:)",
+      "caller": "callSymmetricKey",
+      "expected": 256,
+      "ok": true,
+      "result": 256,
+      "functions": [
+        {
+          "module": "CryptoKit",
+          "source": "exports",
+          "mangled": "$s9CryptoKit12SymmetricKeyV4sizeAcA0cD4SizeV_tcfC",
+          "demangled": "CryptoKit.SymmetricKey.init(size: CryptoKit.SymmetricKeySize) -> CryptoKit.SymmetricKey",
+          "registersOnEntry": {
+            "x0": "0x16f7c5360",
+            "x1": "0x0",
+            "x2": "0x3",
+            "x3": "0x106103a00",
+            "x4": "0x16f7c53e0",
+            "x5": "0xfcc6b8b91bbc00be",
+            "x6": "0xffffffffffffffff",
+            "x7": "0x108a1c510",
+            "x8": "0x16f7c5350",
+            "x20": "0x16f7c5350",
+            "x21": "0x106103fd8",
+            "d0": 0,
+            "d1": 3000,
+            "d2": -4.4092061557789124e-39,
+            "d3": -2.5909075708906546e-106
+          },
+          "registersOnLeave": {
+            "x0": "0x0",
+            "x1": "0x16f7c52f0",
+            "x2": "0x1c3152360",
+            "x3": "0x600001720510",
+            "d0": -1.5728710827113625e32,
+            "d1": 0
+          },
+          "bytesAtX8OfEntry": "00 05 72 01 00 60 00 00 70 c4 a1 08 01 00 00 00"
+        }
+      ]
+    },
+    {
+      "label": "Data.write",
+      "description": "Foundation.Data.write(to:options:), which throws",
+      "caller": "callDataWrite",
+      "expected": 1,
+      "ok": true,
+      "result": 1,
+      "functions": [
+        {
+          "module": "Foundation",
+          "source": "symbol table and exports",
+          "mangled": "$s10Foundation4DataV5write2to7optionsyAA3URLV_So20NSDataWritingOptionsVtKF",
+          "demangled": "Foundation.Data.write(to: Foundation.URL, options: __C.NSDataWritingOptions) throws -> ()",
+          "registersOnEntry": {
+            "x0": "0x16f7c52b0",
+            "x1": "0x0",
+            "x2": "0x7320796b6f6f7266",
+            "x3": "0xc000074666977",
+            "x4": "0x1e5b251b0",
+            "x5": "0x100e99ee8",
+            "x6": "0x74",
+            "x7": "0x0",
+            "x8": "0xfffffffe00000000",
+            "x20": "0x16f7c54d0",
+            "x21": "0x0",
+            "d0": 0,
+            "d1": null,
+            "d2": 7.949928895127363e-275,
+            "d3": -5.327751897599311e-110
+          },
+          "registersOnLeave": {
+            "x0": "0x600002130e18",
+            "x1": "0x200000003",
+            "x2": "0x1",
+            "x3": "0x600003b03fa0",
+            "d0": 0,
+            "d1": 0
+          },
+          "bytesAtX8OfEntry": "Error: access violation accessing 0xfffffffe00000000"
+        }
+      ]
+    }
+  ]
+}
