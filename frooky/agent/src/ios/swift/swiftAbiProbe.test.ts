@@ -72,9 +72,9 @@ function registersOf(context: CpuContext, xRegisters: string[], dRegisters: stri
   return Object.fromEntries([...xRegisters.map((name) => [name, registers[name].toString()]), ...dRegisters.map((name) => [name, registers[name]])]);
 }
 
-// The bytes at `address` as hex, e.g. of the result a function wrote to the address it got in x8, or why there are none
+// The bytes at `address` as hex, e.g. of the result a function wrote to the address it got in x8, or why there are none.
+// Reads without Process.findRangeByAddress(), which doesn't find the thread stacks in the iOS Simulator.
 function bytesAt(address: NativePointer, length: number): string {
-  if (!Process.findRangeByAddress(address)) return `${address} isn't mapped`;
   try {
     return [...new Uint8Array(address.readByteArray(length)!)].map((byte) => byte.toString(16).padStart(2, "0")).join(" ");
   } catch (e) {

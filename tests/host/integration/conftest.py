@@ -56,8 +56,10 @@ MASTG_RESULT_FALLBACK_WAIT = 10
 MAIN_ACTIVITY = "org.owasp.mastestapp.MainActivity"
 # the logcat tag and lines of mastgTest() in the Android target apps (TEST_LOG_TAG in MastgTest.kt)
 MASTG_LOG_TAG = "frooky-target"
-# how often to read the iOS Simulator's log while waiting for mastgTest(), in seconds
+# how often to read the iOS Simulator's log store while waiting for mastgTest(), in seconds
 IOS_LOG_POLL_INTERVAL = 1
+# how long `log stream` may take to connect to the iOS Simulator's log before the tap on Start, in seconds
+IOS_LOG_STREAM_START_TIMEOUT = 10
 MASTG_STARTED = "mastgTest started"
 MASTG_FINISHED = "mastgTest finished"
 
@@ -437,21 +439,57 @@ def app_session(platform, appium_drivers, active_apps):
     return _launch
 
 
+def _ios_simulator_log_command(*args):
+    simulator = os.environ.get("DEVICE_UDID") or "booted"
+    return ["xcrun", "simctl", "spawn", simulator, "log", *args, "--style", "compact", "--predicate", f'subsystem == "{MASTG_LOG_TAG}"']
+
+
+def _mastg_messages(lines):
+    """The lines of mastgTest() among the lines of `log`, e.g. `["mastgTest started"]`."""
+    return [message for line in lines for message in (MASTG_STARTED, MASTG_FINISHED) if line.rstrip().endswith(message)]
+
+
 def _ios_simulator_mastg_lines(since):
     """What mastgTest() of the iOS target app logged (subsystem MASTG_LOG_TAG) in the simulator under test since
-    `since` (`YYYY-MM-DD HH:MM:SS`), e.g. `["mastgTest started"]`."""
-    simulator = os.environ.get("DEVICE_UDID") or "booted"
-    command = ["xcrun", "simctl", "spawn", simulator, "log", "show", "--style", "compact", "--start", since, "--predicate", f'subsystem == "{MASTG_LOG_TAG}"']
-    output = subprocess.run(command, capture_output=True, text=True, timeout=60, check=False).stdout
-    return [message for line in output.splitlines() for message in (MASTG_STARTED, MASTG_FINISHED) if line.rstrip().endswith(message)]
+    `since` (`YYYY-MM-DD HH:MM:SS`), as stored in the simulator's log store."""
+    output = subprocess.run(_ios_simulator_log_command("show", "--start", since), capture_output=True, text=True, timeout=60, check=False).stdout
+    return _mastg_messages(output.splitlines())
 
 
-def _logged_on_ios_simulator(message, since):
-    if message in _ios_simulator_mastg_lines(since):
-        return True
-    # each `log show` reads the simulator's log store
-    time.sleep(IOS_LOG_POLL_INTERVAL)
-    return False
+class _IosSimulatorMastgLog:
+    """What mastgTest() of the iOS target app logs in the simulator under test from now on. `log stream` reads the
+    messages as they are logged; `log show` reads the log store, which sometimes lacks them for minutes, and is only
+    read when the stream hasn't had a message yet."""
+
+    def __init__(self):
+        # the log's clock is this Mac's, in local time
+        self._since = time.strftime("%Y-%m-%d %H:%M:%S")
+        self._lines = []
+        self._connected = threading.Event()
+        self._process = subprocess.Popen(_ios_simulator_log_command("stream"), stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+        threading.Thread(target=self._read, daemon=True).start()
+        # `log stream` prints a header once it is connected; without one, `log show` still finds the messages
+        self._connected.wait(IOS_LOG_STREAM_START_TIMEOUT)
+
+    def _read(self):
+        for line in self._process.stdout:
+            self._connected.set()
+            self._lines.append(line)
+        self._connected.set()
+
+    def logged(self, message):
+        if message in _mastg_messages(list(self._lines)) or message in _ios_simulator_mastg_lines(self._since):
+            return True
+        # each `log show` reads the simulator's log store
+        time.sleep(IOS_LOG_POLL_INTERVAL)
+        return False
+
+    def close(self):
+        self._process.terminate()
+        try:
+            self._process.wait(timeout=10)
+        except subprocess.TimeoutExpired:
+            self._process.kill()
 
 
 def _run_mastg_test(driver, platform, app_bundle_id, process=None, chunks=None):
@@ -465,11 +503,13 @@ def _run_mastg_test(driver, platform, app_bundle_id, process=None, chunks=None):
             time.sleep(MASTG_RESULT_FALLBACK_WAIT)
             return
         button = WebDriverWait(driver, UI_TIMEOUT).until(EC.element_to_be_clickable(start))
-        # the log's clock is this Mac's, in local time
-        since = time.strftime("%Y-%m-%d %H:%M:%S")
-        button.click()
-        _wait_for(lambda: _logged_on_ios_simulator(MASTG_STARTED, since), "the tap on Start to arrive: mastgTest() didn't start", UI_TIMEOUT, process, chunks)
-        _wait_for(lambda: _logged_on_ios_simulator(MASTG_FINISHED, since), "mastgTest() to finish", MASTG_TEST_TIMEOUT, process, chunks)
+        log = _IosSimulatorMastgLog()
+        try:
+            button.click()
+            _wait_for(lambda: log.logged(MASTG_STARTED), "the tap on Start to arrive: mastgTest() didn't start", UI_TIMEOUT, process, chunks)
+            _wait_for(lambda: log.logged(MASTG_FINISHED), "mastgTest() to finish", MASTG_TEST_TIMEOUT, process, chunks)
+        finally:
+            log.close()
         return
     pid = _android_pid(app_bundle_id)
     if pid is None:
