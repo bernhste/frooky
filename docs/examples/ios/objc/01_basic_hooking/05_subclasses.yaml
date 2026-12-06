@@ -1,0 +1,36 @@
+metadata:
+  name: "Basic Hooking (iOS, Objective-C, beta): Subclasses"
+  description: |
+    `includeSubclasses: true` also hooks the subclasses that implement a method themselves, e.g. the private
+    subclasses of class clusters such as NSData or NSString. A subclass that inherits the method runs the
+    class's own implementation, which is hooked anyway.
+  version: 1
+  author: frooky dev
+  platform: iOS
+
+# Target: tests/target-apps/ios/value-passing (MastgTest.swift), press "Start".
+# Run:    frooky -U -f value_passing.frooky.target.app docs/examples/ios/objc/01_basic_hooking/05_subclasses.yaml   (iOS device)
+#         frooky -f value_passing.frooky.target.app docs/examples/ios/objc/01_basic_hooking/05_subclasses.yaml      (iOS Simulator on this Mac)
+# See:    docs/objc-hook-declaration.md#subclasses-and-class-clusters
+
+hookCollections:
+  # MastgObjcTest and its subclass MastgObjcChild, which implements -receiveString: again
+  - objcClass: MastgObjcTest
+    includeSubclasses: true
+    hooks:
+      - "-receiveString:"
+
+  # A class cluster: the NSData objects of an app are private subclasses that implement most methods themselves.
+  # Docs: https://developer.apple.com/documentation/foundation/nsdata/write(tofile:atomically:)?language=objc
+  - objcClass: NSData
+    includeSubclasses: true
+    hooks:
+      - "-writeToFile:atomically:"
+
+# Expected events (iOS beta, not yet fully tested):
+#   objcClass MastgObjcTest:  argsIn value "Welcome OWASP MASCon"
+#   objcClass MastgObjcChild: argsIn value "child", returnValue value "CHILD"
+#   -writeToFile:atomically:  objcClass NSData or the private subclass whose implementation ran, argsIn path
+#                             ".../tmp/frooky.txt", returnValue true
+# Without includeSubclasses, frooky hooks MastgObjcTest only and warns that 1 loaded subclass implements
+# -[MastgObjcTest receiveString:] itself.

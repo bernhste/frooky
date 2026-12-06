@@ -25,8 +25,48 @@ const LIBRARIES = [
   "/usr/lib/liblzma.5.dylib",
 ];
 
-// more frameworks for loadAnotherModule(), which needs no class of theirs
-const MORE_FRAMEWORKS = ["NaturalLanguage", "SoundAnalysis", "GameplayKit", "Speech", "LinkPresentation", "ExternalAccessory"];
+// more frameworks for loadAnotherModule(), which needs no class of theirs. Many, as loading one also loads the ones
+// it links, which are then no longer candidates; a framework that this iOS version lacks is skipped.
+const MORE_FRAMEWORKS = [
+  "NaturalLanguage",
+  "SoundAnalysis",
+  "GameplayKit",
+  "Speech",
+  "LinkPresentation",
+  "ExternalAccessory",
+  "AddressBookUI",
+  "AssetsLibrary",
+  "CarPlay",
+  "ClassKit",
+  "CoreAudioKit",
+  "CoreHaptics",
+  "CoreMIDI",
+  "CoreMotion",
+  "CoreSpotlight",
+  "DeviceCheck",
+  "EventKitUI",
+  "HealthKit",
+  "IdentityLookup",
+  "IntentsUI",
+  "MediaPlayer",
+  "Messages",
+  "MetricKit",
+  "ModelIO",
+  "MultipeerConnectivity",
+  "NearbyInteraction",
+  "PDFKit",
+  "PencilKit",
+  "PhotosUI",
+  "PushKit",
+  "QuickLook",
+  "ReplayKit",
+  "SafariServices",
+  "SceneKit",
+  "SpriteKit",
+  "StoreKit",
+  "VisionKit",
+  "WatchConnectivity",
+];
 
 // the paths that were loaded or failed to load
 const used = new Set<string>();

@@ -25,8 +25,9 @@ class TestIosExamples:
         # the callerFilter keeps the app's own calls only
         [stored] = find_matched_events({"objcClass": "NSUserDefaults", "method": "setObject:forKey:"})
         assert [value["value"] for value in _values(stored["argsIn"])] == ["secret-token", "authToken"]
-        written = find_matched_events({"objcClass": "NSData", "method": "writeToFile:atomically:"})
-        assert any(event["argsIn"][0]["value"].endswith("/frooky.txt") and event["returnValue"]["value"] is True for event in written)
+        # NSData or the private subclass of the bridged Swift Data whose implementation ran (includeSubclasses)
+        written = find_matched_events({"method": "writeToFile:atomically:"})
+        assert any(event["argsIn"][0]["value"].endswith("/frooky.txt") and event["returnValue"]["value"] is True for event in written), written
         [url] = [event for event in find_matched_events({"objcClass": "NSURL", "method": "initWithString:"}) if event["argsIn"][0]["value"] == "https://mas.owasp.org/?token=abc"]
         assert url["argsIn"][0]["name"] == "URLString"
         [policy] = find_matched_events({"objcClass": "LAContext", "method": "canEvaluatePolicy:error:"})

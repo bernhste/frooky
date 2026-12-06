@@ -18,6 +18,7 @@ import { fromSource, namePatternToRegExp, plural } from "../../../shared/utils";
 import { lookUpTypes } from "../../typeLookup";
 import { ObjcDecoderResolver } from "../decoders/objcDecoderResolver";
 import { parseObjcMethodEncoding } from "../objcTypeEncoding";
+import { loadedSubclasses, subclassesOverriding } from "../objcSubclasses";
 import { argSlotType, objcValueKind } from "../objcTypes";
 import { describeObjcHook, ObjcHook } from "./objcHook";
 import { ObjcHookEvent } from "./objcHookEvent";
@@ -82,25 +83,39 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
       `Resolving ${plural(inputHooks.length, "Objective-C hook")} in ${plural(new Set(inputHooks.map((h) => h.objcClass)).size, "class", "classes")}${fromSource(source)}`,
     );
 
-    // each class is looked up once, no matter how many hooks target it
-    const indicesByClass = new Map<string, number[]>();
-    inputHooks.forEach((inputHook, i) => indicesByClass.set(inputHook.objcClass, [...(indicesByClass.get(inputHook.objcClass) ?? []), i]));
+    // each class is looked up once, no matter how many hooks target it, and once more with its subclasses
+    const indicesByLookup = new Map<string, number[]>();
+    inputHooks.forEach((inputHook, i) => {
+      const key = `${inputHook.objcClass}${inputHook.includeSubclasses ? " with subclasses" : ""}`;
+      indicesByLookup.set(key, [...(indicesByLookup.get(key) ?? []), i]);
+    });
 
     const results: Resolution<ObjcHook[] | null>[] = new Array(inputHooks.length);
-    for (const [className, indices] of indicesByClass) {
-      const isPattern = className.includes("*");
-      const pattern = isPattern ? namePatternToRegExp(className) : undefined;
+    for (const indices of indicesByLookup.values()) {
+      const { objcClass: className, includeSubclasses = false } = inputHooks[indices[0]];
+      const pattern = className.includes("*") ? namePatternToRegExp(className) : undefined;
+      const findClasses = (): Map<string, ObjC.Object> => {
+        if (pattern) return loadedClassesMatching(pattern);
+        const objcClass = ObjC.classes[className];
+        return objcClass ? new Map([[className, objcClass]]) : new Map();
+      };
       const resolutions = lookUpTypes<ObjC.Object, ObjcHook>({
         indices,
-        isPattern,
+        // subclasses that load later are hooked like the classes of a pattern
+        isPattern: pattern !== undefined || includeSubclasses,
         find: () => {
-          if (pattern) return loadedClassesMatching(pattern);
-          const objcClass = ObjC.classes[className];
-          return objcClass ? new Map([[className, objcClass]]) : new Map();
+          const classes = findClasses();
+          if (!includeSubclasses) return classes;
+          const withSubclasses = new Map(classes);
+          for (const objcClass of classes.values()) {
+            for (const [name, subclass] of loadedSubclasses(objcClass)) withSubclasses.set(name, subclass);
+          }
+          return withSubclasses;
         },
         hooksFor: (index, classes) => {
           const hooks = classes.flatMap((objcClass) => this.resolveMethods(objcClass, inputHooks[index]));
           if (hooks.length === 0) logger.warn(`No class matching '${className}' implements ${inputHooks[index].method}${fromSource(source)}`);
+          if (!pattern && !includeSubclasses) this.warnAboutOverridingSubclasses(classes, hooks, source);
           return hooks.length > 0 ? hooks : null;
         },
         install: (hooks) => this.registerHooks(hooks, source),
@@ -109,6 +124,22 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
       indices.forEach((index, i) => (results[index] = resolutions[i]));
     }
     return results;
+  }
+
+  // Tells, once per hook, that subclasses implement the hooked method themselves, as their calls aren't recorded, e.g.
+  // the private subclasses of a class cluster like `NSData`
+  private warnAboutOverridingSubclasses(classes: ObjC.Object[], hooks: ObjcHook[], source?: string): void {
+    for (const objcClass of classes) {
+      for (const hook of hooks.filter((h) => h.objcClass === objcClass.$className)) {
+        const kind = hook.methodType === "class" ? "+" : "-";
+        const overriding = subclassesOverriding(objcClass, kind, hook.selector, hook.implementation);
+        if (overriding.length === 0) continue;
+        const examples = overriding.slice(0, 3).join(", ") + (overriding.length > 3 ? ", ..." : "");
+        logger.warn(
+          `${plural(overriding.length, "loaded subclass", "loaded subclasses")} of ${hook.objcClass} ${overriding.length === 1 ? "implements" : "implement"} ${describeObjcHook(hook)} themselves (${examples}), so their calls aren't recorded: set 'includeSubclasses: true' on the collection to hook them too${fromSource(source)}`,
+        );
+      }
+    }
   }
 
   // The methods `objcClass` implements itself for a declaration, e.g. both `-init` and `+init` for `init`

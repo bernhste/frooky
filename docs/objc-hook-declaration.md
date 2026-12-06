@@ -11,6 +11,7 @@ An Objective-C hook collection hooks methods of one Objective-C class, or of eve
 - [Basic Usage](#basic-usage)
 - [Instance and Class Methods](#instance-and-class-methods)
 - [Class and Selector Wildcards](#class-and-selector-wildcards)
+- [Subclasses and Class Clusters](#subclasses-and-class-clusters)
 - [Parameters and Return Values](#parameters-and-return-values)
 - [Classes That Load Later](#classes-that-load-later)
 - [Limitations](#limitations)
@@ -21,6 +22,7 @@ An Objective-C hook collection hooks methods of one Objective-C class, or of eve
 
 ```yaml
 objcClass: <class name or pattern>
+includeSubclasses: true             # Optional. Also hook the subclasses that implement a method themselves
 hookSettings:                       # Optional. Override the file's settings for this collection
   <hook settings>
 decoderSettings:                    # Optional
@@ -78,6 +80,24 @@ hooks:
 - A selector pattern only matches the methods each class implements itself, not inherited ones.
 - YAML reads a value that starts with `*` as an alias, so quote it: `"*Session"`.
 
+## Subclasses and Class Clusters
+
+frooky hooks the method of the class itself, so a subclass that implements the method again, overriding it, isn't hooked. A subclass that only inherits the method runs the class's own implementation, so its calls are recorded.
+
+That matters for class clusters such as `NSData`, `NSString`, `NSArray` or `NSURLSession`: the public class is only a facade, and the objects an app uses are private subclasses (e.g. `__NSCFData`) that implement most methods themselves. `includeSubclasses: true` hooks these subclasses too:
+
+```yaml
+objcClass: NSData
+includeSubclasses: true
+hooks:
+  - "-writeToFile:atomically:"
+```
+
+- frooky hooks every loaded subclass that implements the method itself, also subclasses registered at run time, and keeps hooking subclasses that load later.
+- An event names the class whose implementation ran, e.g. `__NSCFData`.
+- Without `includeSubclasses`, frooky warns when loaded subclasses implement a hooked method themselves.
+- A class with many subclasses gets as many hooks: use it for class clusters, not for e.g. `NSObject`.
+
 ## Parameters and Return Values
 
 Without `params`, every argument is decoded by its type from the method's type encoding, e.g. `NSString *`, `BOOL` or `NSError **`. Declare `params` to name the arguments, set their decoders or filter calls by their values. There must be one per argument of the method, without the implicit `self` and `_cmd`; otherwise frooky skips the method with a warning.
@@ -106,7 +126,7 @@ iOS has no point like Android's "app ready" at which frooky looks up classes aga
 
 ## Limitations
 
-- frooky hooks the methods a class implements itself. Class clusters such as `NSString`, `NSArray` or `NSURLSession` implement most methods in private subclasses (e.g. `__NSCFString`): hook those, or use a class wildcard.
+- frooky hooks the methods a class implements itself, not the ones it inherits. For the subclasses that implement a method again, e.g. those of class clusters, see [Subclasses and Class Clusters](#subclasses-and-class-clusters).
 - Arguments after a struct passed by value (e.g. `CGRect`) are not decoded, and a struct passed or returned by value is output as `[struct ... not decoded]`.
 - Variadic methods (e.g. `+stringWithFormat:`) only have their fixed arguments decoded.
 - `javaStackTrace` is ignored; `nativeStackTrace` names Objective-C frames by their symbols, e.g. `-[NSURLSession dataTaskWithRequest:]`.

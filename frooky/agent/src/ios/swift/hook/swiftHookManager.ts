@@ -92,6 +92,16 @@ function findTypes(kind: SwiftTypeKind, declaredName: string): Map<string, Swift
 
 let knownTypeNames: Set<string> | undefined;
 
+// The bridge's Interceptor reads every argument and return value from the integer registers (x0, x1, ...), but arm64
+// passes these in the floating-point ones (d0, d1, ...), so it would decode another value
+const FLOATING_POINT_TYPES = new Set(["Swift.Float", "Swift.Double", "Swift.Float16", "Swift.Float80", "CoreGraphics.CGFloat"]);
+
+// The first floating-point type of the arguments, or of the return value if `withReturn`
+function floatingPointType(signature: SwiftMethodSignature, withReturn: boolean): string | undefined {
+  const types = withReturn ? [...signature.argTypeNames, signature.retTypeName] : signature.argTypeNames;
+  return types.find((type) => FLOATING_POINT_TYPES.has(type));
+}
+
 // The first type of the arguments, or of the return value if `withReturn`, that the bridge's Interceptor can't map: it
 // maps protocols and the Swift types of the modules it read, not e.g. an Objective-C class imported into Swift
 // (`__C.NSDecimalNumber`), whose calls would each throw
@@ -170,6 +180,12 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
     const results: Resolution<SwiftHook[] | null>[] = new Array(inputHooks.length);
     for (const indices of indicesByType.values()) {
       const { swiftKind, swiftType } = inputHooks[indices[0]];
+      // the bridge reads the types of the modules loaded when it starts, once, so a later lookup finds no new ones
+      if (findTypes(swiftKind, swiftType).size === 0) {
+        logger.warn(
+          `No loaded Swift ${swiftKind} matches '${swiftType}'${fromSource(source)}: check its name. frooky finds the Swift types of the modules loaded when it starts, not yet those of modules the app loads later, so its hooks stay waiting.`,
+        );
+      }
       const resolutions = lookUpTypes<SwiftType, SwiftHook>({
         indices,
         isPattern: swiftType.includes("*"),
@@ -223,6 +239,13 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
       if (!bySymbol && !matchesSwiftMethodDeclaration(signature, inputHook.method)) continue;
       if (countSwiftArguments(method.name) !== signature.argTypeNames.length) {
         logger.warn(`Skipping '${method.name}': the Swift bridge can't map the types of its arguments, e.g. arrays or generic types`);
+        continue;
+      }
+      const floatingPoint = floatingPointType(signature, !returnsVoid(signature));
+      if (floatingPoint) {
+        logger.warn(
+          `Skipping '${method.name}': the Swift bridge reads its '${floatingPoint}' from the wrong register, as it doesn't map floating-point types yet`,
+        );
         continue;
       }
       const unmappable = unmappableType(signature, !returnsVoid(signature));

@@ -65,6 +65,14 @@ export interface InputObjcHookCollection {
    */
   objcClass: string;
 
+  /**
+   * Also hook the subclasses of the class that implement a method themselves, also subclasses that load later. A
+   * subclass that inherits the method runs the class's own implementation, which is hooked anyway. Meant for class
+   * clusters such as `NSData`, `NSString` or `NSURLSession`, whose objects are private subclasses (e.g. `__NSCFData`);
+   * a class with many subclasses, e.g. `NSObject`, gets as many hooks. Default: `false`.
+   */
+  includeSubclasses?: boolean;
+
   /** Methods to hook. */
   hooks: InputObjcHook[];
 
@@ -98,24 +106,27 @@ export function normalizeObjcHook(
   inputHook: InputObjcHook,
   hookSettings: HookSettings,
   decoderSettings: BaseDecoderSettings,
+  includeSubclasses = false,
 ): ObjcHookDeclaration {
   const normalizeMethod = (method: string) => {
     const { kind, selector } = parseObjcMethodName(method);
     return `${kind ?? ""}${selector}`;
   };
+  // only when set, so declarations without it keep their fingerprint
+  const target = { objcClass, ...(includeSubclasses && { includeSubclasses: true }) };
   if (typeof inputHook === "string") {
-    return { objcClass, method: normalizeMethod(inputHook), hookSettings, decoderSettings };
+    return { ...target, method: normalizeMethod(inputHook), hookSettings, decoderSettings };
   }
 
   if (Array.isArray(inputHook)) {
     const [method, methodDecoderSettings] = inputHook;
-    return { objcClass, method: normalizeMethod(method), hookSettings, decoderSettings: { ...decoderSettings, ...methodDecoderSettings } };
+    return { ...target, method: normalizeMethod(method), hookSettings, decoderSettings: { ...decoderSettings, ...methodDecoderSettings } };
   }
 
   const mergedHookSettings = inputHook.hookSettings ? { ...hookSettings, ...inputHook.hookSettings } : hookSettings;
   const mergedDecoderSettings = inputHook.decoderSettings ? { ...decoderSettings, ...inputHook.decoderSettings } : decoderSettings;
   return {
-    objcClass,
+    ...target,
     method: normalizeMethod(inputHook.method),
     ...(inputHook.params && { params: normalizeInputParams(inputHook.params, mergedDecoderSettings) }),
     ...(inputHook.returns && { returns: normalizeInputReturnSettings(inputHook.returns, mergedDecoderSettings) }),

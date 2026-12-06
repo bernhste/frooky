@@ -12,8 +12,9 @@ metadata:
 #         frooky -f value_passing.frooky.target.app docs/examples/ios/objc/api_examples.yaml      (iOS Simulator on this Mac)
 # See:    docs/objc-hook-declaration.md
 #
-# Foundation implements many methods in private subclasses (class clusters), e.g. __NSCFString for NSString. A hook
-# on the public class only sees the methods it implements itself; frooky warns if it implements none of them.
+# Foundation implements many methods in private subclasses (class clusters), e.g. __NSCFData for NSData. A hook on
+# the public class only sees the methods it implements itself; `includeSubclasses: true` hooks the subclasses that
+# implement them again, and frooky warns about such subclasses without it.
 
 hookCollections:
   # Docs: https://developer.apple.com/documentation/foundation/userdefaults/set(_:forkey:)-8ab6d?language=objc
@@ -27,6 +28,7 @@ hookCollections:
 
   # Docs: https://developer.apple.com/documentation/foundation/nsdata/write(tofile:atomically:)?language=objc
   - objcClass: NSData
+    includeSubclasses: true
     hooks:
       - method: "-writeToFile:atomically:"
         params:
@@ -66,7 +68,9 @@ hookCollections:
 # Expected events (iOS beta, not yet fully tested):
 #   -[NSUserDefaults setObject:forKey:]: argsIn "secret-token" and "authToken"; -stringForKey: argsIn "authToken",
 #                                        returnValue "secret-token"
-#   -[NSData writeToFile:atomically:]:   path ".../tmp/frooky.txt", useAuxiliaryFile true, returnValue true
+#   -writeToFile:atomically::           objcClass NSData or the private subclass whose implementation ran (the app
+#                                        writes a Swift Data bridged to NSData), path ".../tmp/frooky.txt",
+#                                        useAuxiliaryFile true, returnValue true
 #   -[NSString writeToFile:...]:         path ".../tmp/frooky.txt", enc "4" (UTF-8), returnValue true, error null
 #   -[NSURL initWithString:]:            URLString "https://mas.owasp.org/?token=abc"
 #   -[LAContext canEvaluatePolicy:error:]: policy "deviceOwnerAuthenticationWithBiometrics", returnValue false in a

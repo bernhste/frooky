@@ -184,6 +184,13 @@ describe("SwiftHookManager", () => {
       expect(warnings.join("\n")).toMatch("the Swift bridge can't map its type '__C.NSDecimalNumber'");
     });
 
+    it("skips a method with a floating-point type, which the Swift bridge reads from the integer registers", async () => {
+      const { hooks, warnings } = await resolve(swiftHook("struct", "MastgTest", "passDouble"));
+
+      expect(hooks).toBeNull();
+      expect(warnings.join("\n")).toMatch("the Swift bridge reads its 'Swift.Double' from the wrong register");
+    });
+
     it("skips a method with a nested type, which the Swift bridge knows by its module and name only", async () => {
       const { hooks, warnings } = await resolve(swiftHook("struct", "MastgTest", "passEnum"));
 
@@ -206,12 +213,18 @@ describe("SwiftHookManager", () => {
       expect(warnings[0]).toContain("2 params declared, but the method takes 1 (without self)");
     });
 
-    it("waits for a type that isn't loaded", async () => {
+    it("waits for a type that isn't loaded, and warns that types of modules loaded later aren't found", async () => {
       const manager = new SwiftHookManager(stackTrace, {} as FrookyAgent);
+      const warnSpy = spyOn(logger, "warn");
 
       const [resolution] = await manager.resolveHooks([swiftHook("class", "FrookyTypeThatIsNeverLoaded", "anything")]);
+      const messages = warnSpy.mock.calls.map(([message]) => String(message));
+      warnSpy.mockRestore();
 
       expect(isWaiting(await resolution)).toBeTruthy();
+      expect(messages).toEqual([
+        "No loaded Swift class matches 'FrookyTypeThatIsNeverLoaded': check its name. frooky finds the Swift types of the modules loaded when it starts, not yet those of modules the app loads later, so its hooks stay waiting.",
+      ]);
     });
   });
 

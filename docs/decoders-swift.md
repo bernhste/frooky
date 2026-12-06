@@ -17,4 +17,4 @@ A value's type is the one declared in `params`, else the one from the method's d
 
 `decoder: string` decodes a value as a `String`. Swift hooks have no other decoders.
 
-frooky skips a method with an Objective-C class imported into Swift (e.g. `__C.NSDecimalNumber`) or a nested type as an argument or return type, as the Swift bridge can't map them (see [Limitations](./swift-hook-declaration.md#limitations)).
+frooky skips a method with an Objective-C class imported into Swift (e.g. `__C.NSDecimalNumber`), a nested type or a floating-point type (`Float`, `Double`, `CoreGraphics.CGFloat`) as an argument or return type, as the Swift bridge can't map them yet (see [Limitations](./swift-hook-declaration.md#limitations)). Their decoders apply to values of other hooks, e.g. a declared param.

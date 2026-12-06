@@ -15,6 +15,14 @@ HOOK_FILE = textwrap.dedent("""\
     """)
 
 
+SWIFT_HOOK_FILE = textwrap.dedent("""\
+    hookCollections:
+      - swiftStruct: MastgTest
+        hooks:
+          - passString(_:)
+    """)
+
+
 @pytest.fixture
 def hook_file(tmp_path):
     path = tmp_path / "hooks.yaml"
@@ -45,3 +53,11 @@ class TestFridaFlagsIos:
     def test_spawn_flag(self, hook_file, run_frooky_until_ready, frooky_device_args):
         # frooky launches the app with `simctl launch --terminate-running-process`, which ends a running one
         _ready(*run_frooky_until_ready([*frooky_device_args, "-f", APP_ID, str(hook_file)]))
+
+    def test_spawn_flag_with_a_swift_hook(self, run_frooky_spawn, find_matched_events):
+        # the Swift bridge reads the app's Swift types once, when the agent loads. In the simulator the app runs by then;
+        # on a device, Frida spawns it and the agent loads before the app's code runs
+        run_frooky_spawn(SWIFT_HOOK_FILE, TARGET_APP, press_start=True)
+
+        [event] = find_matched_events({"swiftType": "MASTestApp.MastgTest", "method": "passString"})
+        assert event["argsIn"] == [{"type": "Swift.String", "value": "Test String"}]

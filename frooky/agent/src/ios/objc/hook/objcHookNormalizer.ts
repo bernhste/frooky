@@ -16,7 +16,7 @@ export class ObjcHookNormalizer implements HookNormalizer<ObjcHookDeclaration, I
     for (const hookCollection of this.getPlatformHookCollections(inputFrookyConfig)) {
       const { hookSettings, decoderSettings } = mergeObjcHookCollectionSettings(hookCollection, settings);
       for (const inputHook of hookCollection.hooks) {
-        normalizedHooks.push(normalizeObjcHook(hookCollection.objcClass, inputHook, hookSettings, decoderSettings));
+        normalizedHooks.push(normalizeObjcHook(hookCollection.objcClass, inputHook, hookSettings, decoderSettings, hookCollection.includeSubclasses));
       }
     }
     if (logger.isEnabled("debug")) logger.debug(`Normalized Objective-C hook: ${JSON.stringify(normalizedHooks, null, 2)}`);

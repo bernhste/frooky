@@ -48,6 +48,8 @@ export type NativeHookDeclaration = NativeSymbolHookDeclaration | NativeOffsetHo
 // A declared Objective-C method. Without params, the parameter types come from the method's type encoding.
 export interface ObjcHookDeclaration {
   objcClass: string;
+  // also the subclasses that implement the method themselves; left out when false
+  includeSubclasses?: boolean;
   // `-sel:` for an instance method, `+sel:` for a class method, or `sel:` for both
   method: string;
   params?: Param[];

@@ -59,7 +59,7 @@ See [`docs/examples/ios/swift/api_examples.yaml`](./examples/ios/swift/api_examp
 - `LoginViewModel`, without a module, is the type of that name in every module.
 - A `*` matches any characters, also none, e.g. `MyApp.*ViewModel`. frooky hooks every matching type.
 
-A type that isn't loaded yet makes its hooks `waiting`; frooky looks it up again whenever the app loads a module.
+frooky finds the types of the modules that are loaded when it starts. A type that isn't among them makes its hooks `waiting`, and frooky warns: it doesn't find the Swift types of modules the app loads later yet (see [Limitations](#limitations)).
 
 ## Methods and Overloads
 
@@ -112,6 +112,7 @@ hooks:
 
 - The Swift bridge can't map the arguments of methods with array, dictionary, set or generic parameter types, e.g. `passList(_: [String])`. frooky skips them with a warning.
 - The Swift bridge can't map an Objective-C class imported into Swift, e.g. `__C.NSDecimalNumber`, or a type nested in another one, e.g. `MastgTest.Direction`. frooky skips a method with such an argument or return type with a warning.
+- The Swift bridge reads every argument and return value from the integer registers, while arm64 passes floating-point values in their own registers. frooky skips a method with a `Float`, `Double` or `CoreGraphics.CGFloat` argument or return type with a warning. A struct of only floating-point fields, e.g. a point of two `Double`s, is passed in those registers too, and its value is wrong.
 - frooky finds the types of the modules that are loaded when the agent starts. Types of a module the app loads later are not found.
 - The event of a method that returns nothing is recorded when the method is entered, so its `out` parameters are decoded on entry too.
 - `javaStackTrace` is ignored. `callerFilter` matches the direct caller's module.

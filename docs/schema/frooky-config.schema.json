@@ -2147,6 +2147,10 @@
                 "description": "Name of the class to hook, e.g. `NSUserDefaults`. Only the methods the class implements itself are hooked, not the ones it inherits. A `*` matches any characters, e.g. `NSURL*` hooks every loaded class whose name starts with `NSURL`, also classes that load later.",
                 "pattern": "^[A-Za-z_*][A-Za-z0-9_.*]*$"
               },
+              "includeSubclasses": {
+                "type": "boolean",
+                "description": "Also hook the subclasses of the class that implement a method themselves, also subclasses that load later. A subclass that inherits the method runs the class's own implementation, which is hooked anyway. Meant for class clusters such as `NSData`, `NSString` or `NSURLSession`, whose objects are private subclasses (e.g. `__NSCFData`); a class with many subclasses, e.g. `NSObject`, gets as many hooks. Default: `false`."
+              },
               "hooks": {
                 "type": "array",
                 "items": {

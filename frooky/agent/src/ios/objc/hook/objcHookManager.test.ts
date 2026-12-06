@@ -39,6 +39,18 @@ const TestClass: ObjC.Object =
     },
   });
 
+// subclasses of TestClass: one implements -add:to: itself, one inherits it
+const OVERRIDING_NAME = `${CLASS_NAME}Overriding`;
+const INHERITING_NAME = `${CLASS_NAME}Inheriting`;
+const OverridingClass: ObjC.Object =
+  ObjC.classes[OVERRIDING_NAME] ??
+  ObjC.registerClass({
+    name: OVERRIDING_NAME,
+    super: TestClass,
+    methods: { "- add:to:": { retType: "int", argTypes: ["int", "int"], implementation: (a: number, b: number) => a + b + 100 } },
+  });
+const InheritingClass: ObjC.Object = ObjC.classes[INHERITING_NAME] ?? ObjC.registerClass({ name: INHERITING_NAME, super: TestClass });
+
 function objcHook(method: string, overrides: Partial<ObjcHookDeclaration> = {}): ObjcHookDeclaration {
   return { objcClass: CLASS_NAME, method, hookSettings: DEFAULT_HOOK_SETTINGS, decoderSettings: DEFAULT_BASE_DECODER_SETTINGS, ...overrides };
 }
@@ -148,6 +160,35 @@ describe("ObjcHookManager", () => {
       );
     });
 
+    it("tells which subclasses implement a hooked method themselves", async () => {
+      const manager = new ObjcHookManager(stackTrace, {} as FrookyAgent);
+      const warnSpy = spyOn(logger, "warn");
+
+      const [hooks] = await resultsOf(await manager.resolveHooks([objcHook("-add:to:")]));
+      const messages = warnSpy.mock.calls.map(([message]) => message as string);
+      warnSpy.mockRestore();
+
+      expect(hooks!.map((hook) => hook.objcClass)).toEqual([CLASS_NAME]);
+      expect(messages).toEqual([
+        `1 loaded subclass of ${CLASS_NAME} implements -[${CLASS_NAME} add:to:] themselves (${OVERRIDING_NAME}), so their calls aren't recorded: set 'includeSubclasses: true' on the collection to hook them too`,
+      ]);
+    });
+
+    it("with includeSubclasses, also hooks the subclasses that implement the method themselves", async () => {
+      const manager = new ObjcHookManager(stackTrace, {} as FrookyAgent);
+      const warnSpy = spyOn(logger, "warn");
+
+      const [hooks] = await resultsOf(await manager.resolveHooks([objcHook("-add:to:", { includeSubclasses: true })]));
+      const messages = warnSpy.mock.calls.map(([message]) => message as string);
+      warnSpy.mockRestore();
+
+      expect(hooks!.map((hook) => hook.objcClass).sort()).toEqual([CLASS_NAME, OVERRIDING_NAME]);
+      expect(hooks!.find((hook) => hook.objcClass === OVERRIDING_NAME)!.implementation.toString()).toBe(
+        OverridingClass["- add:to:"].implementation.toString(),
+      );
+      expect(messages).toEqual([]);
+    });
+
     it("waits for a class that isn't loaded", async () => {
       const manager = new ObjcHookManager(stackTrace, {} as FrookyAgent);
 
@@ -208,6 +249,25 @@ describe("ObjcHookManager", () => {
       expect(events[0].argsIn).toEqual([]);
       expect(events[0].argsOut!.map((arg) => [arg.name, arg.value])).toEqual([["result", { type: "NSString", value: "filled" }]]);
       expect(events[0].returnValue!.value).toBe(true);
+    });
+
+    it("records the calls of a subclass with includeSubclasses, by the class that implements the method", async () => {
+      const overriding = OverridingClass.alloc().init();
+      const inheriting = InheritingClass.alloc().init();
+      try {
+        const events = await eventsOf(objcHook("-add:to:", { includeSubclasses: true }), () => {
+          overriding.add_to_(1, 2);
+          inheriting.add_to_(3, 4);
+        });
+
+        const calls = events.map((event) => [event.objcClass, event.returnValue?.value]);
+        expect(calls).toContainEqual([OVERRIDING_NAME, 103]);
+        // the inheriting subclass runs TestClass's implementation
+        expect(calls).toContainEqual([CLASS_NAME, 7]);
+      } finally {
+        overriding.release();
+        inheriting.release();
+      }
     });
 
     it("records a class method without hashCode", async () => {

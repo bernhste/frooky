@@ -2,6 +2,11 @@ import SwiftUI
 import Foundation
 import CommonCrypto
 import LocalAuthentication
+import os
+
+// The integration tests wait for these lines of mastgTest() in the simulator's log (subsystem frooky-target): "mastgTest
+// started" shows that the tap on "Start" arrived, "mastgTest finished" that every call of mastgTest() has happened.
+let testLog = Logger(subsystem: "frooky-target", category: "mastgTest")
 
 // Objective-C methods for frooky's objcClass hooks. `@objc dynamic` makes Swift call them through objc_msgSend, so
 // each call runs the method's Objective-C implementation (IMP) like a call from Objective-C code. The selectors are
@@ -168,6 +173,7 @@ struct MastgTest {
     static func passCharArray(_ arg: [Character]) -> [Character] { arg }
 
     static func mastgTest(completion: @escaping (String) -> Void) {
+        testLog.notice("mastgTest started")
         let r = DemoResults(demoId: "basic-parameter")
 
         r.add(status: .pass, message: passString("Test String"))
@@ -230,6 +236,7 @@ struct MastgTest {
         // system APIs
         r.add(status: .pass, message: MastgSystemApis.run().joined(separator: ", "))
 
+        testLog.notice("mastgTest finished")
         completion(r.toJson())
     }
 }

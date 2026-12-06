@@ -40,6 +40,15 @@ describe("inputObjcHookCollection", () => {
       expect(plain.method).toBe("-setObject:forKey:");
     });
 
+    it("keeps includeSubclasses on every form, and leaves it out when false", () => {
+      const forms = ["-length", ["-length", { maxItems: 4 }], { method: "-length" }] as const;
+
+      for (const form of forms) {
+        expect(normalizeObjcHook("NSData", form as never, hookSettings, decoderSettings, true).includeSubclasses).toBe(true);
+        expect("includeSubclasses" in normalizeObjcHook("NSData", form as never, hookSettings, decoderSettings, false)).toBe(false);
+      }
+    });
+
     it("merges the settings of the short form with settings", () => {
       const hook = normalizeObjcHook("NSData", ["-writeToFile:atomically:", { maxItems: 4 }], hookSettings, decoderSettings);
 

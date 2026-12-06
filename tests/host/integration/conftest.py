@@ -50,16 +50,21 @@ MASTG_TEST_TIMEOUT = 120
 POLL_INTERVAL = 0.1
 # above frooky's own limit for detaching (DETACH_TIMEOUT_SECONDS), after which it stops without the agent
 FROOKY_STOP_TIMEOUT = 30
-# how long to let the app's test flow run on iOS, which has no result to wait for yet
+# how long to let mastgTest() run on an iOS device, whose log the tests don't read
 MASTG_RESULT_FALLBACK_WAIT = 10
 
 MAIN_ACTIVITY = "org.owasp.mastestapp.MainActivity"
 # the logcat tag and lines of mastgTest() in the Android target apps (TEST_LOG_TAG in MastgTest.kt)
 MASTG_LOG_TAG = "frooky-target"
+# how often to read the iOS Simulator's log while waiting for mastgTest(), in seconds
+IOS_LOG_POLL_INTERVAL = 1
 MASTG_STARTED = "mastgTest started"
 MASTG_FINISHED = "mastgTest finished"
 
 FROOKY_OUTPUT_NAME = "output.json"
+# frooky's own output (stdout and stderr) in the test's temporary directory, whose last lines a failed test reports
+FROOKY_LOG_NAME = "frooky.log"
+FROOKY_LOG_LINES = 300
 
 # screenshots and crash logs of failed tests, relative to the repository root
 FAILURE_DIR = "test-failures"
@@ -203,11 +208,27 @@ def _record_failure(item, report):
         (directory / f"{name}.logcat.txt").write_text("\n\n".join(sections))
 
 
+def _frooky_log_tail(tmp_path):
+    """The last lines frooky wrote in the test, e.g. its warnings about skipped hooks, each redrawn line of its status
+    screen only as it was last drawn."""
+    log = tmp_path / FROOKY_LOG_NAME
+    if not log.is_file():
+        return ""
+    text = log.read_bytes().decode("utf8", errors="replace")
+    lines = [next((part for part in reversed(line.split("\r")) if part.strip()), "") for line in text.split("\n")]
+    return "\n".join([line for line in lines if line][-FROOKY_LOG_LINES:])
+
+
 @pytest.hookimpl(wrapper=True)
 def pytest_runtest_makereport(item, call):
     report = yield
-    if report.failed and report.when in ("setup", "call") and item.funcargs.get("platform") == "android":
-        _record_failure(item, report)
+    if report.failed and report.when in ("setup", "call"):
+        if item.funcargs.get("platform") == "android":
+            _record_failure(item, report)
+        tmp_path = item.funcargs.get("tmp_path")
+        frooky_log = _frooky_log_tail(tmp_path) if tmp_path is not None else ""
+        if frooky_log:
+            report.sections.append(("frooky output", frooky_log))
     return report
 
 
@@ -416,12 +437,39 @@ def app_session(platform, appium_drivers, active_apps):
     return _launch
 
 
+def _ios_simulator_mastg_lines(since):
+    """What mastgTest() of the iOS target app logged (subsystem MASTG_LOG_TAG) in the simulator under test since
+    `since` (`YYYY-MM-DD HH:MM:SS`), e.g. `["mastgTest started"]`."""
+    simulator = os.environ.get("DEVICE_UDID") or "booted"
+    command = ["xcrun", "simctl", "spawn", simulator, "log", "show", "--style", "compact", "--start", since, "--predicate", f'subsystem == "{MASTG_LOG_TAG}"']
+    output = subprocess.run(command, capture_output=True, text=True, timeout=60, check=False).stdout
+    return [message for line in output.splitlines() for message in (MASTG_STARTED, MASTG_FINISHED) if line.rstrip().endswith(message)]
+
+
+def _logged_on_ios_simulator(message, since):
+    if message in _ios_simulator_mastg_lines(since):
+        return True
+    # each `log show` reads the simulator's log store
+    time.sleep(IOS_LOG_POLL_INTERVAL)
+    return False
+
+
 def _run_mastg_test(driver, platform, app_bundle_id, process=None, chunks=None):
-    """Presses "Start" and waits until mastgTest() has made all its calls. On Android it waits for the lines
-    mastgTest() logs, which show that the tap arrived and that it finished; iOS has no such lines yet."""
+    """Presses "Start" and waits until mastgTest() has made all its calls: it waits for the lines mastgTest() logs,
+    which show that the tap arrived and that it finished. On an iOS device, whose log isn't read, it waits
+    MASTG_RESULT_FALLBACK_WAIT seconds instead."""
     if platform != "android":
-        WebDriverWait(driver, UI_TIMEOUT).until(EC.element_to_be_clickable(_start_button(platform, app_bundle_id))).click()
-        time.sleep(MASTG_RESULT_FALLBACK_WAIT)
+        start = _start_button(platform, app_bundle_id)
+        if IOS_FRIDA_DEVICE:
+            WebDriverWait(driver, UI_TIMEOUT).until(EC.element_to_be_clickable(start)).click()
+            time.sleep(MASTG_RESULT_FALLBACK_WAIT)
+            return
+        button = WebDriverWait(driver, UI_TIMEOUT).until(EC.element_to_be_clickable(start))
+        # the log's clock is this Mac's, in local time
+        since = time.strftime("%Y-%m-%d %H:%M:%S")
+        button.click()
+        _wait_for(lambda: _logged_on_ios_simulator(MASTG_STARTED, since), "the tap on Start to arrive: mastgTest() didn't start", UI_TIMEOUT, process, chunks)
+        _wait_for(lambda: _logged_on_ios_simulator(MASTG_FINISHED, since), "mastgTest() to finish", MASTG_TEST_TIMEOUT, process, chunks)
         return
     pid = _android_pid(app_bundle_id)
     if pid is None:
@@ -468,8 +516,11 @@ def _start_frooky(args, cwd):
     chunks = []
 
     def _pump():
-        for chunk in iter(lambda: process.stdout.read1(4096), b""):
-            chunks.append(chunk.decode("utf8", errors="replace"))
+        with (cwd / FROOKY_LOG_NAME).open("a", encoding="utf8") as log:
+            for chunk in iter(lambda: process.stdout.read1(4096), b""):
+                text = chunk.decode("utf8", errors="replace")
+                chunks.append(text)
+                log.write(text)
 
     pump = threading.Thread(target=_pump, daemon=True)
     pump.start()
@@ -592,12 +643,13 @@ def run_frooky(platform, output_file_path, app_session, tmp_path):
 
 @pytest.fixture
 def run_frooky_spawn(platform, output_file_path, appium_drivers, active_apps, tmp_path):
-    def _run_frooky_spawn(hook_file_yaml, target_app, user_scripts=()):
+    def _run_frooky_spawn(hook_file_yaml, target_app, user_scripts=(), press_start=False):
         """Let frooky spawn target_app (-f) with hook_file_yaml, wait until the app shows its start screen, then stop
         frooky, which writes every event of the app's start-up before it exits.
 
-        No UI is triggered: this is for hooks on code that runs while the app starts. `user_scripts` are
-        paths of Frida scripts loaded with -l before the agent."""
+        Without `press_start`, no UI is triggered: this is for hooks on code that runs while the app starts. With it,
+        "Start" is pressed and mastgTest() runs, as in run_frooky. `user_scripts` are paths of Frida scripts loaded
+        with -l before the agent."""
         app_bundle_id = _app_bundle_id(target_app)
         # frooky starts the app, so it must not run yet
         driver = _driver_with_app_stopped(platform, appium_drivers, active_apps, app_bundle_id)
@@ -610,6 +662,8 @@ def run_frooky_spawn(platform, output_file_path, appium_drivers, active_apps, tm
         try:
             _wait_for_frooky(process, chunks)
             _wait_for_spawned_app(driver, platform, app_bundle_id, process, chunks)
+            if press_start:
+                _run_mastg_test(driver, platform, app_bundle_id, process, chunks)
         finally:
             _stop_frooky(process)
         _finish_frooky(process, chunks, pump)

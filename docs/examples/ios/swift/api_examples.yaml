@@ -15,8 +15,8 @@ metadata:
 #
 # Struct and enum methods are found by their symbols, so the app's symbols must not be stripped (a Debug build
 # keeps them). The Swift bridge can't map the arguments of methods with array, dictionary, set or generic types,
-# e.g. `passList(_: [String])`, nor Objective-C classes in Swift (`__C.NSDecimalNumber`) or nested types: frooky
-# skips those methods with a warning.
+# e.g. `passList(_: [String])`, nor Objective-C classes in Swift (`__C.NSDecimalNumber`), nested types or
+# floating-point types: frooky skips those methods with a warning.
 
 hookCollections:
   # Docs: https://docs.swift.org/swift-book/documentation/the-swift-programming-language/methods/#Type-Methods
@@ -26,9 +26,9 @@ hookCollections:
       - passBool
       - passInt32
       - passInt64
-      - passDouble
-      # skipped with a warning: the Swift bridge can't map an array argument
+      # skipped with a warning: the Swift bridge can't map an array argument, nor a Double yet
       - passStringArray
+      - passDouble
 
   # A `*` in the name hooks every matching method: passInt8, passInt16, passInt32 and passInt64.
   - swiftStruct: MastgTest
@@ -48,8 +48,8 @@ hookCollections:
 
 # Expected events (iOS beta, not yet fully tested):
 #   passString:        argsIn [{type: Swift.String, value: "Test String"}], the same returnValue
-#   passBool:          true; passInt32: 2147483647; passDouble: 3.141592653589793
+#   passBool:          true; passInt32: 2147483647
 #   passInt64:         "9223372036854775807", twice: from the first collection and from the filtered one
-#   passStringArray:   none, a warning
+#   passStringArray, passDouble: none, a warning each
 #   passInt*:          passInt8 127, passInt16 32767, passInt32 2147483647, passInt64 "9223372036854775807", each
 #                      with up to 4 native stack frames

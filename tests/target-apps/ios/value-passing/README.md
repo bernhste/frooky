@@ -1,6 +1,6 @@
 # Value Passing (iOS)
 
-The iOS target app for frooky's Objective-C, Swift and native hooks (beta). `MastgTest.swift` replaces the file of the same name in [`mas-app-ios`](https://github.com/cpholguera/mas-app-ios), in the module `MASTestApp`. Pressing "Start" runs `MastgTest.mastgTest`, which calls every method below once, with the values in the tables. The examples in [`docs/examples/ios`](../../../../docs/examples/ios) hook them.
+The iOS target app for frooky's Objective-C, Swift and native hooks (beta). `MastgTest.swift` replaces the file of the same name in [`mas-app-ios`](https://github.com/cpholguera/mas-app-ios), in the module `MASTestApp`. Pressing "Start" runs `MastgTest.mastgTest`, which calls every method below once, with the values in the tables. The examples in [`docs/examples/ios`](../../../../docs/examples/ios) hook them. It logs "mastgTest started" and "mastgTest finished" (subsystem `frooky-target`), which the integration tests wait for in the simulator's log.
 
 The app id is `value_passing.frooky.target.app`. The Makefile builds the Debug configuration, which keeps the symbols frooky finds Swift struct and enum methods and mangled symbols by, and doesn't inline the methods.
 

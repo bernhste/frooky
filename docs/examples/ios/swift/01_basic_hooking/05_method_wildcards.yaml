@@ -16,7 +16,7 @@ hookCollections:
     hooks:
       # passString, passBool, passInt8, ..., passChar. Skipped with a warning, as the Swift bridge can't map their
       # types: the methods with collection arguments, e.g. passList and passStringArray, passDecimalNumber (an
-      # Objective-C class) and passEnum (the nested type MastgTest.Direction).
+      # Objective-C class), passEnum (the nested type MastgTest.Direction), passFloat and passDouble.
       - pass*
 
 # Expected events (iOS beta, not yet fully tested): one per call of each hooked method, e.g.
