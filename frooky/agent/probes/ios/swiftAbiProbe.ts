@@ -182,9 +182,7 @@ async function probe({ label, description, caller: callerName, targets, expected
 function structLayout(qualifiedName: string): Record<string, unknown> {
   const descriptor = typeDescriptor(qualifiedName);
   if (!descriptor) return { type: qualifiedName, found: false };
-  const module = Process.findModuleByAddress(descriptor.handle);
-  // the CPU subtype in the Mach-O header: 2 is arm64e, whose pointers are signed
-  const cpuSubtype = module ? module.base.add(8).readU32() & 0xff : undefined;
+  const module = Process.findModuleByAddress(descriptor.handle)?.name;
   try {
     if (descriptor.getKind() !== ContextDescriptorKind.Struct) return { type: qualifiedName, kind: descriptor.getKind() };
     const metadata = new Struct(descriptor as TargetStructDescriptor, {}).$metadata;
@@ -192,8 +190,7 @@ function structLayout(qualifiedName: string): Record<string, unknown> {
     const { flags } = metadata.getValueWitnesses();
     return {
       type: qualifiedName,
-      module: module?.path,
-      cpuSubtype,
+      module,
       size,
       stride,
       pod: flags.isPOD,
@@ -201,8 +198,93 @@ function structLayout(qualifiedName: string): Record<string, unknown> {
       inline: flags.isInlineStorage,
     };
   } catch (e) {
-    return { type: qualifiedName, module: module?.path, cpuSubtype, error: String(e) };
+    return { type: qualifiedName, module, error: String(e) };
   }
+}
+
+// Mach-O load commands, see <mach-o/loader.h>
+const LC_ID_DYLIB = 0xd;
+const LC_BUILD_VERSION = 0x32;
+const MH_MAGIC_64 = 0xfeedfacf;
+// the platforms of LC_BUILD_VERSION
+const PLATFORMS: Record<number, string> = { 1: "macOS", 2: "iOS", 6: "Mac Catalyst", 7: "iOS Simulator" };
+// besides the app's own modules, those whose versions and architectures the report lists
+const SYSTEM_MODULES = ["libswiftCore.dylib", "Foundation", "CryptoKit"];
+// the environment variables of a simulator's app that tell which simulator it runs in
+const SIMULATOR_VARIABLES = ["SIMULATOR_DEVICE_NAME", "SIMULATOR_MODEL_IDENTIFIER", "SIMULATOR_RUNTIME_VERSION", "SIMULATOR_RUNTIME_BUILD_VERSION"];
+
+// A version of a load command, e.g. 0x001a0300 is 26.3.0
+function machOVersion(version: number): string {
+  return `${version >>> 16}.${(version >>> 8) & 0xff}.${version & 0xff}`;
+}
+
+// What a module's Mach-O header says: its architecture, the platform and SDK it was built for, and a library's version.
+// Names only, no paths: in the simulator, paths contain the user's home.
+function machOInfo(module: Module): Record<string, unknown> {
+  const header = module.base;
+  if (header.readU32() !== MH_MAGIC_64) return { module: module.name, error: "not a 64-bit Mach-O" };
+  // 2 is arm64e, whose pointers are signed; the bits above are its pointer authentication ABI version
+  const cpuSubtype = header.add(8).readU32();
+  const info: Record<string, unknown> = { module: module.name, arch: (cpuSubtype & 0xff) === 2 ? "arm64e" : Process.arch, cpuSubtype };
+  // after the 32 bytes of mach_header_64
+  let command = header.add(32);
+  for (let i = header.add(16).readU32(); i > 0; i--) {
+    const type = command.readU32();
+    if (type === LC_BUILD_VERSION) {
+      const platform = command.add(8).readU32();
+      Object.assign(info, {
+        platform: PLATFORMS[platform] ?? platform,
+        minOS: machOVersion(command.add(12).readU32()),
+        sdk: machOVersion(command.add(16).readU32()),
+      });
+    } else if (type === LC_ID_DYLIB) {
+      info.version = machOVersion(command.add(16).readU32());
+    }
+    command = command.add(command.add(4).readU32());
+  }
+  return info;
+}
+
+function sysctlString(name: string): string | undefined {
+  const address = Module.findGlobalExportByName("sysctlbyname");
+  if (!address) return undefined;
+  const sysctlbyname = new NativeFunction(address, "int", ["pointer", "pointer", "pointer", "pointer", "size_t"]);
+  const nameString = Memory.allocUtf8String(name);
+  const size = Memory.alloc(8);
+  if (sysctlbyname(nameString, NULL, size, NULL, 0) !== 0) return undefined;
+  const value = Memory.alloc(size.readU64().toNumber());
+  if (sysctlbyname(nameString, value, size, NULL, 0) !== 0) return undefined;
+  return value.readUtf8String() ?? undefined;
+}
+
+// Where the probe ran. In the simulator, `kernel` is the Mac's and `simulator` the simulated device's; on a device,
+// `kernel` has the iOS version and the hardware model, e.g. `iPhone15,2`. No device names or identifiers.
+function environment(): Record<string, unknown> {
+  const getenv = new NativeFunction(Module.getGlobalExportByName("getenv"), "pointer", ["pointer"]);
+  const simulator = Object.fromEntries(
+    SIMULATOR_VARIABLES.map((name) => [name, getenv(Memory.allocUtf8String(name))] as const)
+      .filter(([, value]) => !value.isNull())
+      .map(([name, value]) => [name, value.readUtf8String()]),
+  );
+  const appType = typeDescriptor(APP_TYPE);
+  const appModules = [Process.mainModule, ...(appType ? [Process.getModuleByAddress(appType.handle)] : [])].filter(
+    (module, i, all) => all.findIndex((other) => other.base.equals(module.base)) === i,
+  );
+  const systemModules = SYSTEM_MODULES.map((name) => Process.findModuleByName(name)).filter((module): module is Module => module !== null);
+  return {
+    arch: Process.arch,
+    platform: Process.platform,
+    frida: Frida.version,
+    scriptRuntime: Script.runtime,
+    kernel: {
+      osProductVersion: sysctlString("kern.osproductversion"),
+      osBuild: sysctlString("kern.osversion"),
+      machine: sysctlString("hw.machine"),
+      model: sysctlString("hw.model"),
+    },
+    ...(Object.keys(simulator).length > 0 && { simulator }),
+    modules: [...appModules, ...systemModules].map(machOInfo),
+  };
 }
 
 // the structs the probes pass, whose layouts the report lists
@@ -285,6 +367,12 @@ rpc.exports = {
         probes.push({ label, description, caller, expected, ok: false, error: String(e) });
       }
     }
-    return { arch: Process.arch, frida: Frida.version, layouts: STRUCTS.map(structLayout), probes };
+    let env: Record<string, unknown>;
+    try {
+      env = environment();
+    } catch (e) {
+      env = { error: String(e) };
+    }
+    return { environment: env, layouts: STRUCTS.map(structLayout), probes };
   },
 };

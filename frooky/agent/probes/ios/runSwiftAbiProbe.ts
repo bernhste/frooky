@@ -64,7 +64,7 @@ function simctl(...args: string[]): string {
 // docs/develop.md), so a simulator app is launched with simctl and attached without it.
 async function startApp(
   opts: ReturnType<typeof options>,
-): Promise<{ session: frida.Session; resume: () => Promise<void>; stop: () => Promise<void> }> {
+): Promise<{ session: frida.Session; resume: () => Promise<void>; stop: () => Promise<void>; device?: Record<string, unknown> }> {
   if (opts.simulator) {
     // e.g. `value_passing.frooky.target.app: 4242`
     const pid = Number(simctl("launch", "--terminate-running-process", TARGET_APP).trim().split(" ").pop());
@@ -72,9 +72,21 @@ async function startApp(
     return { session, resume: async () => undefined, stop: async () => void simctl("terminate", TARGET_APP) };
   }
   const device = opts.usb ? await frida.getUsbDevice() : await frida.getDevice(opts.device!);
+  // without its name and identifiers
+  const { os, platform, arch } = await device.querySystemParameters();
   const pid = await device.spawn(TARGET_APP);
   const session = await device.attach(pid);
-  return { session, resume: () => device.resume(pid), stop: () => device.kill(pid) };
+  return { session, resume: () => device.resume(pid), stop: () => device.kill(pid), device: { type: device.type, os, platform, arch } };
+}
+
+// Where the runner ran: the Mac's Xcode, which built the simulator, and the versions of Node and its Frida binding
+function host(): Record<string, unknown> {
+  const require = createRequire(import.meta.url);
+  const fridaBinding: string = JSON.parse(fs.readFileSync(require.resolve("frida/package.json"), "utf8")).version;
+  // e.g. `Xcode 26.3\nBuild version 17C52`
+  const xcodebuild = process.platform === "darwin" ? spawnSync("xcrun", ["xcodebuild", "-version"], { encoding: "utf8" }) : undefined;
+  const xcode = xcodebuild?.status === 0 ? xcodebuild.stdout.trim().split("\n").join(", ") : undefined;
+  return { platform: process.platform, arch: process.arch, node: process.version, fridaBinding, ...(xcode && { xcode }) };
 }
 
 async function waitUntilReady(script: frida.Script): Promise<void> {
@@ -98,7 +110,9 @@ async function main(): Promise<number> {
     await app.resume();
     await waitUntilReady(script);
     const report = await script.exports.run();
-    fs.writeFileSync(opts.output, `${JSON.stringify({ app: TARGET_APP, ...report }, null, 2)}\n`);
+    const mode = opts.simulator ? "simulator" : "device";
+    const meta = { app: TARGET_APP, date: new Date().toISOString(), mode, host: host(), ...(app.device && { device: app.device }) };
+    fs.writeFileSync(opts.output, `${JSON.stringify({ ...meta, ...report }, null, 2)}\n`);
 
     const probes = report.probes as ProbeReport[];
     for (const probe of probes) {

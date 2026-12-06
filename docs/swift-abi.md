@@ -103,7 +103,12 @@ A type's name alone can match types of several modules, also of private framewor
 
 ## Running the Probe
 
-The probe is a diagnostic, not a test: a Frida script ([`swiftAbiProbe.ts`](../frooky/agent/probes/ios/swiftAbiProbe.ts)) that a small Node script ([`runSwiftAbiProbe.ts`](../frooky/agent/probes/ios/runSwiftAbiProbe.ts)) loads into the iOS target app. It writes one JSON report: per probe, the functions it found, their registers on entry and leave, and the bytes at x8, and the layouts of the structs it passes.
+The probe is a diagnostic, not a test: a Frida script ([`swiftAbiProbe.ts`](../frooky/agent/probes/ios/swiftAbiProbe.ts)) that a small Node script ([`runSwiftAbiProbe.ts`](../frooky/agent/probes/ios/runSwiftAbiProbe.ts)) loads into the iOS target app. It writes one JSON report: per probe, the functions it found, their registers on entry and leave, and the bytes at x8, and the layouts of the structs it passes. The report also says where it was measured:
+
+- `environment`, read in the app: Frida's version and runtime, the iOS version, build and hardware model (`kern.osproductversion`, `kern.osversion`, `hw.machine`, `hw.model`), the simulated device and its runtime in the simulator (`SIMULATOR_*` variables; `kernel` is then the Mac's), and per module of the app, `libswiftCore`, Foundation and CryptoKit its architecture (arm64 or arm64e), platform, minimum OS and SDK, and library version, from its Mach-O header
+- `host`, `device` and `date`, from the runner: the Mac's Xcode, Node and Frida, and a device's OS
+
+It has no device names, identifiers or paths, so a report can be added to the repository.
 
 ```bash
 cd frooky/agent
