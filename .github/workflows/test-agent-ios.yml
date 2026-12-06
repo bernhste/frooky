@@ -38,6 +38,9 @@ jobs:
     # the Xcode of the build and of the tests, whose simulator runtimes must match; macos-15 defaults to Xcode 16
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+      # Frida >= 17.15.0 crashes the simulator's apps as it attaches: it resolves libSystem's exports without dlsym and
+      # misses those behind nested re-exports, e.g. pthread_exit (frida/frida#3800)
+      FRIDA_IOS_VERSION: "17.14.1"
     needs: build-target-apps-ios
     timeout-minutes: 30
 
@@ -55,6 +58,17 @@ jobs:
       - name: Install dependencies
         working-directory: frooky/agent
         run: npm ci
+
+      # replaces the frida of package-lock.json, which frida-test uses, with the one of FRIDA_IOS_VERSION; `npm install`
+      # would put it next to the one frida-test requires instead
+      - name: Install Frida ${{ env.FRIDA_IOS_VERSION }}
+        working-directory: frooky/agent
+        run: |
+          rm -rf node_modules/frida
+          mkdir node_modules/frida
+          npm pack --silent --pack-destination "$RUNNER_TEMP" "frida@$FRIDA_IOS_VERSION"
+          tar xzf "$RUNNER_TEMP/frida-$FRIDA_IOS_VERSION.tgz" -C node_modules/frida --strip-components 1
+          (cd node_modules/frida && ../.bin/prebuild-install)
 
       # the apps of build-target-apps-ios.yml, cached on macOS
       - name: Restore iOS target apps

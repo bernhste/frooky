@@ -56,6 +56,8 @@ jobs:
     # the Xcode of the build and of the tests, whose simulator runtimes must match; macos-15 defaults to Xcode 16
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+      # Frida >= 17.15.0 crashes the simulator's apps as it attaches, see test-agent-ios.yml
+      FRIDA_IOS_VERSION: "17.14.1"
     needs:
       - build-host
       - build-target-apps-ios
@@ -93,6 +95,12 @@ jobs:
 
       - name: Setup Host Test Environment
         uses: ./.github/actions/setup-host-test-env
+
+      # into the venv of setup-host-test-env, over the frida of uv.lock
+      - name: Install Frida ${{ env.FRIDA_IOS_VERSION }}
+        run: |
+          uv pip install "frida==$FRIDA_IOS_VERSION"
+          python -c 'import frida; print("frida", frida.__version__)'
 
       - name: Boot simulator
         timeout-minutes: 15
