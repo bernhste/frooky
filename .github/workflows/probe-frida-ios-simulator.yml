@@ -139,7 +139,9 @@ jobs:
       # Meson uses a subproject's folder when it exists instead of fetching its wrap, also for frida-core's frida-gum
       - name: Check out frida-python, frida-core and the frida-gum of the fix
         run: |
+          # frida-python's configure and setup.py run with the python3 of the PATH, this venv's
           uv venv probe-venv
+          uv pip install --python probe-venv setuptools
           echo "$PWD/probe-venv/bin" >> "$GITHUB_PATH"
           git clone -q --depth 1 --branch "$FRIDA_BASE" --recurse-submodules --shallow-submodules \
             https://github.com/frida/frida-python.git "$RUNNER_TEMP/frida-python"

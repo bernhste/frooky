@@ -28,7 +28,7 @@ const SYMBOLS = __SYMBOLS__;
 const LC_ID_DYLIB = 0xd;
 const LC_REEXPORT_DYLIB = 0x8000001f;
 const MH_MAGIC_64 = 0xfeedfacf;
-const MH_PREBOUND = 0x1;
+const MH_PREBOUND = 0x10;
 const RTLD_DEFAULT = ptr(-2);
 
 const modules = Process.enumerateModules();
