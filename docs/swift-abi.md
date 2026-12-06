@@ -58,11 +58,11 @@ What frooky's Swift hooks read where, and what is still open. Measured: in the [
 | `self` of a struct or enum                                             | after the arguments, split like them; by address in x20                  | not needed: moves no argument                                                            |                                                                                                                                                       |
 | `throws`                                                               | x21 = 0 on entry, the error on leave                                     | no return value if it threw; the error isn't recorded                                    | resolution of `Data.write(to:options:)`                                                                                                               |
 | `async`                                                                | not measured                                                             | skipped                                                                                  | locator                                                                                                                                               |
-| arm64e (a device)                                                      | not measured: Apple's frameworks sign their pointers                     | open                                                                                     |                                                                                                                                                       |
+| arm64e (Apple's frameworks on a device)                                | the same registers and layouts as arm64; user apps run as arm64          | done, pointers stripped (`strip()`)                                                      | device probe ([`ios-device-arm64e.json`](swift-abi/ios-device-arm64e.json)); `swiftBridgeWorkarounds`                                                 |
 
 ## Type Catalog, Measured
 
-Measured by the type catalog of the [Swift ABI probe](#running-the-probe): one function of the target app's `MastgAbiCatalog` per kind of value, which returns what it gets, called with markers, e.g. the Int `0x0A0A0A0A0A0A0A01` and the Double 1.5 (iOS 26.2 Simulator of Xcode 26.3, arm64, Debug build; report: [`ios-simulator-arm64.json`](swift-abi/ios-simulator-arm64.json)). The report also lists copies of a marker the caller left in scratch registers such as x8 and in its own stack frame; this table lists only where the function gets and returns the value.
+Measured by the type catalog of the [Swift ABI probe](#running-the-probe): one function of the target app's `MastgAbiCatalog` per kind of value, which returns what it gets, called with markers, e.g. the Int `0x0A0A0A0A0A0A0A01` and the Double 1.5 (iOS 26.2 Simulator of Xcode 26.3, arm64, [`ios-simulator-arm64.json`](swift-abi/ios-simulator-arm64.json); and iPhone12,8, iOS 27.2.1, arm64 app with arm64e frameworks, [`ios-device-arm64e.json`](swift-abi/ios-device-arm64e.json)). The reports also list copies of a marker the caller left in scratch registers such as x8 and in its own stack frame; this table lists only where the function gets and returns the value.
 
 | Value                                      | Argument                                                         | Returned                             |
 | ------------------------------------------ | ---------------------------------------------------------------- | ------------------------------------ |
@@ -108,7 +108,7 @@ So the registers of a value follow from its type and the parameters before it:
 
 ## Registers on arm64, Measured
 
-Measured by the [Swift ABI probe](#running-the-probe) in the iOS target app's `MastgSwiftApis` (iOS 26.2 Simulator of Xcode 26.3, arm64, Frida 17.31.0), with the registers on entry of each function as the app's compiled code calls it. The probe's report: [`ios-simulator-arm64.json`](swift-abi/ios-simulator-arm64.json).
+Measured by the [Swift ABI probe](#running-the-probe) in the iOS target app's `MastgSwiftApis`, with the registers on entry of each function as the app's compiled code calls it. Reports: [`ios-simulator-arm64.json`](swift-abi/ios-simulator-arm64.json) (iOS 26.2 Simulator of Xcode 26.3, arm64, Frida 17.31.0) and [`ios-device-arm64e.json`](swift-abi/ios-device-arm64e.json) (iPhone12,8, iOS 27.2.1, arm64 app with arm64e frameworks, Frida 17.31.0).
 
 | Call                                                     | Registers on entry                                                                                                                                      | Rule                                                                                                                                                                                       |
 | -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -154,8 +154,8 @@ From the value witness tables, measured by the probe:
 | `CryptoKit.Insecure.MD5` | `CryptoKit.framework/CryptoKit`   | 8    | no  | yes             |
 | `CryptoKit.SymmetricKey` | `CryptoKit.framework/CryptoKit`   | 8    | no  | yes             |
 
-- A Debug build of the target app has its code in `MASTestApp.debug.dylib`, not in the app's main binary.
-- In the simulator, the app and Apple's frameworks are arm64 (CPU subtype 0). On a device, Apple's frameworks are arm64e: the pointers in their metadata are signed and must be stripped before use. Only a device run can test that.
+- With Xcode's debug dylib setting, a Debug build of the target app has its code in `MASTestApp.debug.dylib`, otherwise in `MASTestApp`.
+- In the simulator, the app and Apple's frameworks are arm64 (CPU subtype 0). On a device, user apps are arm64 while Apple's frameworks in the dyld shared cache are arm64e (CPU subtype `0x80000002`): every layout and register location in [`ios-device-arm64e.json`](swift-abi/ios-device-arm64e.json) matches the simulator's. frooky strips pointer authentication bits (`strip()`) when reading metadata, value witness tables and indirect descriptors.
 
 ## Passed Directly or by Address
 
@@ -193,7 +193,7 @@ Once a bridge release fixes an issue, its section goes and frooky calls the brid
 
 - `async` functions, existentials (`any P`), generic functions with several parameters or protocol constraints (their witness tables), and closures that capture values.
 - A Release build, whose optimizer can change the parameters of functions it sees every call of. A stripped build (the target app `value-passing-release`) has no symbols of the app's own Swift methods: frooky finds no method of its structs and enums and no name of its classes' methods, and warns that the module has no Swift symbols. Hooks of Apple's APIs and of Objective-C methods work as in a Debug build (`tests/host/integration/ios/test_stripped_app.py`).
-- Pointer authentication of arm64e on a device.
+- An arm64e process binary (system daemons): user apps on iOS run as arm64 against arm64e frameworks, measured in [`ios-device-arm64e.json`](swift-abi/ios-device-arm64e.json).
 
 ## Running the Probe
 

@@ -1,6 +1,6 @@
 {
   "app": "Gadget",
-  "date": "2026-12-06T22:25:53.951Z",
+  "date": "2026-12-06T23:28:56.060Z",
   "mode": "device",
   "host": {
     "platform": "linux",
@@ -70,15 +70,30 @@
   "layouts": [
     {
       "type": "MASTestApp.MastgMixed",
-      "found": false
+      "module": "MASTestApp",
+      "size": 16,
+      "stride": 16,
+      "pod": true,
+      "bitwiseTakable": true,
+      "inline": true
     },
     {
       "type": "MASTestApp.MastgFourInts",
-      "found": false
+      "module": "MASTestApp",
+      "size": 32,
+      "stride": 32,
+      "pod": true,
+      "bitwiseTakable": true,
+      "inline": false
     },
     {
       "type": "MASTestApp.MastgFiveInts",
-      "found": false
+      "module": "MASTestApp",
+      "size": 40,
+      "stride": 40,
+      "pod": true,
+      "bitwiseTakable": true,
+      "inline": false
     },
     {
       "type": "Foundation.Date",
@@ -130,374 +145,5499 @@
     {
       "label": "Int",
       "caller": "callInt",
-      "ok": false,
-      "error": "Error: No loaded Swift type MASTestApp.MastgAbiCatalog"
+      "ok": true,
+      "result": 1,
+      "function": "static MASTestApp.MastgAbiCatalog.passInt(Swift.Int) -> Swift.Int",
+      "arguments": [
+        {
+          "type": "Int",
+          "parts": [
+            {
+              "part": "Int 1",
+              "in": ["x0"]
+            }
+          ],
+          "byAddress": [],
+          "summary": "x0"
+        }
+      ],
+      "registersOnEntry": {
+        "x0": "0xa0a0a0a0a0a0a01",
+        "x1": "0x53094e047db00078",
+        "x2": "0x110880838",
+        "x3": "0x10a61bc08",
+        "x4": "0x0",
+        "x5": "0x16ba64b90",
+        "x6": "0x16ba64e50",
+        "x7": "0x1089bab90",
+        "x8": "0xa0a0a0a0a0a0a00",
+        "x20": "0x16ba64ca0",
+        "x21": "0x1",
+        "d0": 0,
+        "d1": 2.1586733273e-314,
+        "d2": 0,
+        "d3": 2.977160095544e-311,
+        "d4": 2.2082661783e-314,
+        "d5": 0,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200,
+        "sp": "0x16ba64b60"
+      },
+      "pointersOnEntry": {
+        "x21": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes"
+      },
+      "returnValue": {
+        "type": "Int",
+        "parts": [
+          {
+            "part": "Int 1",
+            "in": ["x0"]
+          }
+        ],
+        "byAddress": [],
+        "summary": "x0"
+      },
+      "registersOnLeave": {
+        "x0": "0xa0a0a0a0a0a0a01",
+        "x1": "0x53094e047db00078",
+        "x2": "0x110880838",
+        "x3": "0x10a61bc08",
+        "x4": "0x0",
+        "x5": "0x16ba64b90",
+        "x6": "0x16ba64e50",
+        "x7": "0x1089bab90",
+        "x21": "0x1",
+        "d0": 0,
+        "d1": 2.1586733273e-314,
+        "d2": 0,
+        "d3": 2.977160095544e-311,
+        "d4": 2.2082661783e-314,
+        "d5": 0,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200
+      },
+      "pointersOnLeave": {
+        "x21": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes"
+      }
     },
     {
       "label": "Int8",
       "caller": "callInt8",
-      "ok": false,
-      "error": "Error: No loaded Swift type MASTestApp.MastgAbiCatalog"
+      "ok": true,
+      "result": 1,
+      "function": "static MASTestApp.MastgAbiCatalog.passInt8(Swift.Int8) -> Swift.Int8",
+      "arguments": [
+        {
+          "type": "Int8",
+          "parts": [
+            {
+              "part": "-2",
+              "in": ["x0"]
+            }
+          ],
+          "byAddress": [],
+          "summary": "x0"
+        }
+      ],
+      "registersOnEntry": {
+        "x0": "0xfffffffe",
+        "x1": "0x53094e047db00078",
+        "x2": "0x110880838",
+        "x3": "0x10a61bc08",
+        "x4": "0x0",
+        "x5": "0x16ba64b90",
+        "x6": "0x16ba64e50",
+        "x7": "0x1089bab90",
+        "x8": "0x16ba64ca0",
+        "x20": "0x16ba64ca0",
+        "x21": "0x1",
+        "d0": 0,
+        "d1": 2.26498012e-314,
+        "d2": 7.949928895127363e-275,
+        "d3": 2.977160095544e-311,
+        "d4": 2.2082661783e-314,
+        "d5": 0,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200,
+        "sp": "0x16ba64b70"
+      },
+      "pointersOnEntry": {
+        "x21": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes"
+      },
+      "returnValue": {
+        "type": "Int8",
+        "parts": [
+          {
+            "part": "-2",
+            "in": ["x0"]
+          }
+        ],
+        "byAddress": [],
+        "summary": "x0"
+      },
+      "registersOnLeave": {
+        "x0": "0xfffffffe",
+        "x1": "0x53094e047db00078",
+        "x2": "0x110880838",
+        "x3": "0x10a61bc08",
+        "x4": "0x0",
+        "x5": "0x16ba64b90",
+        "x6": "0x16ba64e50",
+        "x7": "0x1089bab90",
+        "x21": "0x1",
+        "d0": 0,
+        "d1": 2.26498012e-314,
+        "d2": 7.949928895127363e-275,
+        "d3": 2.977160095544e-311,
+        "d4": 2.2082661783e-314,
+        "d5": 0,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200
+      },
+      "pointersOnLeave": {
+        "x21": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes"
+      }
     },
     {
       "label": "Int32",
       "caller": "callInt32",
-      "ok": false,
-      "error": "Error: No loaded Swift type MASTestApp.MastgAbiCatalog"
+      "ok": true,
+      "result": 1,
+      "function": "static MASTestApp.MastgAbiCatalog.passInt32(Swift.Int32) -> Swift.Int32",
+      "arguments": [
+        {
+          "type": "Int32",
+          "parts": [
+            {
+              "part": "-3",
+              "in": ["x0"]
+            }
+          ],
+          "byAddress": [],
+          "summary": "x0"
+        }
+      ],
+      "registersOnEntry": {
+        "x0": "0xfffffffd",
+        "x1": "0x53094e047db00078",
+        "x2": "0x110880838",
+        "x3": "0x10a61bc08",
+        "x4": "0x0",
+        "x5": "0x16ba64b90",
+        "x6": "0x16ba64e50",
+        "x7": "0x1089bab90",
+        "x8": "0x16ba64ca0",
+        "x20": "0x16ba64ca0",
+        "x21": "0x1",
+        "d0": 0,
+        "d1": 2.26498012e-314,
+        "d2": 7.949928895127363e-275,
+        "d3": 2.977160095544e-311,
+        "d4": 2.2082661783e-314,
+        "d5": 0,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200,
+        "sp": "0x16ba64b70"
+      },
+      "pointersOnEntry": {
+        "x21": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes"
+      },
+      "returnValue": {
+        "type": "Int32",
+        "parts": [
+          {
+            "part": "-3",
+            "in": ["x0"]
+          }
+        ],
+        "byAddress": [],
+        "summary": "x0"
+      },
+      "registersOnLeave": {
+        "x0": "0xfffffffd",
+        "x1": "0x53094e047db00078",
+        "x2": "0x110880838",
+        "x3": "0x10a61bc08",
+        "x4": "0x0",
+        "x5": "0x16ba64b90",
+        "x6": "0x16ba64e50",
+        "x7": "0x1089bab90",
+        "x21": "0x1",
+        "d0": 0,
+        "d1": 2.26498012e-314,
+        "d2": 7.949928895127363e-275,
+        "d3": 2.977160095544e-311,
+        "d4": 2.2082661783e-314,
+        "d5": 0,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200
+      },
+      "pointersOnLeave": {
+        "x21": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes"
+      }
     },
     {
       "label": "Int16",
       "caller": "callInt16",
-      "ok": false,
-      "error": "Error: No loaded Swift type MASTestApp.MastgAbiCatalog"
+      "ok": true,
+      "result": 1,
+      "function": "static MASTestApp.MastgAbiCatalog.passInt16(Swift.Int16) -> Swift.Int16",
+      "arguments": [
+        {
+          "type": "Int16",
+          "parts": [
+            {
+              "part": "-4",
+              "in": ["x0"]
+            }
+          ],
+          "byAddress": [],
+          "summary": "x0"
+        }
+      ],
+      "registersOnEntry": {
+        "x0": "0xfffffffc",
+        "x1": "0x53094e047db00078",
+        "x2": "0x110880838",
+        "x3": "0x10a61bc08",
+        "x4": "0x0",
+        "x5": "0x16ba64b90",
+        "x6": "0x16ba64e50",
+        "x7": "0x1089bab90",
+        "x8": "0x16ba64ca0",
+        "x20": "0x16ba64ca0",
+        "x21": "0x1",
+        "d0": 0,
+        "d1": 2.26498012e-314,
+        "d2": 7.949928895127363e-275,
+        "d3": 2.977160095544e-311,
+        "d4": 2.2082661783e-314,
+        "d5": 0,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200,
+        "sp": "0x16ba64b70"
+      },
+      "pointersOnEntry": {
+        "x21": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes"
+      },
+      "returnValue": {
+        "type": "Int16",
+        "parts": [
+          {
+            "part": "-4",
+            "in": ["x0"]
+          }
+        ],
+        "byAddress": [],
+        "summary": "x0"
+      },
+      "registersOnLeave": {
+        "x0": "0xfffffffc",
+        "x1": "0x53094e047db00078",
+        "x2": "0x110880838",
+        "x3": "0x10a61bc08",
+        "x4": "0x0",
+        "x5": "0x16ba64b90",
+        "x6": "0x16ba64e50",
+        "x7": "0x1089bab90",
+        "x21": "0x1",
+        "d0": 0,
+        "d1": 2.26498012e-314,
+        "d2": 7.949928895127363e-275,
+        "d3": 2.977160095544e-311,
+        "d4": 2.2082661783e-314,
+        "d5": 0,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200
+      },
+      "pointersOnLeave": {
+        "x21": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes"
+      }
     },
     {
       "label": "Int64",
       "caller": "callInt64",
-      "ok": false,
-      "error": "Error: No loaded Swift type MASTestApp.MastgAbiCatalog"
+      "ok": true,
+      "result": 1,
+      "function": "static MASTestApp.MastgAbiCatalog.passInt64(Swift.Int64) -> Swift.Int64",
+      "arguments": [
+        {
+          "type": "Int64",
+          "parts": [
+            {
+              "part": "Int 1",
+              "in": ["x0"]
+            }
+          ],
+          "byAddress": [],
+          "summary": "x0"
+        }
+      ],
+      "registersOnEntry": {
+        "x0": "0xa0a0a0a0a0a0a01",
+        "x1": "0x53094e047db00078",
+        "x2": "0x110880838",
+        "x3": "0x10a61bc08",
+        "x4": "0x0",
+        "x5": "0x16ba64b90",
+        "x6": "0x16ba64e50",
+        "x7": "0x1089bab90",
+        "x8": "0xa0a0a0a0a0a0a00",
+        "x20": "0x16ba64ca0",
+        "x21": "0x1",
+        "d0": 0,
+        "d1": 2.26498012e-314,
+        "d2": 7.949928895127363e-275,
+        "d3": 2.977160095544e-311,
+        "d4": 2.2082661783e-314,
+        "d5": 0,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200,
+        "sp": "0x16ba64b60"
+      },
+      "pointersOnEntry": {
+        "x21": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes"
+      },
+      "returnValue": {
+        "type": "Int64",
+        "parts": [
+          {
+            "part": "Int 1",
+            "in": ["x0"]
+          }
+        ],
+        "byAddress": [],
+        "summary": "x0"
+      },
+      "registersOnLeave": {
+        "x0": "0xa0a0a0a0a0a0a01",
+        "x1": "0x53094e047db00078",
+        "x2": "0x110880838",
+        "x3": "0x10a61bc08",
+        "x4": "0x0",
+        "x5": "0x16ba64b90",
+        "x6": "0x16ba64e50",
+        "x7": "0x1089bab90",
+        "x21": "0x1",
+        "d0": 0,
+        "d1": 2.26498012e-314,
+        "d2": 7.949928895127363e-275,
+        "d3": 2.977160095544e-311,
+        "d4": 2.2082661783e-314,
+        "d5": 0,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200
+      },
+      "pointersOnLeave": {
+        "x21": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes"
+      }
     },
     {
       "label": "UInt",
       "caller": "callUInt",
-      "ok": false,
-      "error": "Error: No loaded Swift type MASTestApp.MastgAbiCatalog"
+      "ok": true,
+      "result": 1,
+      "function": "static MASTestApp.MastgAbiCatalog.passUInt(Swift.UInt) -> Swift.UInt",
+      "arguments": [
+        {
+          "type": "UInt",
+          "parts": [
+            {
+              "part": "UInt 0x8A0A0A0A0A0A0A01",
+              "in": ["x0", "sp+0x8"]
+            }
+          ],
+          "byAddress": [],
+          "summary": "x0|sp+0x8"
+        }
+      ],
+      "registersOnEntry": {
+        "x0": "0x8a0a0a0a0a0a0a01",
+        "x1": "0x53094e047db00078",
+        "x2": "0x110880838",
+        "x3": "0x10a61bc08",
+        "x4": "0x0",
+        "x5": "0x16ba64b90",
+        "x6": "0x16ba64e50",
+        "x7": "0x1089bab90",
+        "x8": "0x16ba64ca0",
+        "x20": "0x16ba64ca0",
+        "x21": "0x1",
+        "d0": 0,
+        "d1": 2.26498012e-314,
+        "d2": 7.949928895127363e-275,
+        "d3": 2.977160095544e-311,
+        "d4": 2.2082661783e-314,
+        "d5": 0,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200,
+        "sp": "0x16ba64b70"
+      },
+      "pointersOnEntry": {
+        "x21": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes"
+      },
+      "returnValue": {
+        "type": "UInt",
+        "parts": [
+          {
+            "part": "UInt 0x8A0A0A0A0A0A0A01",
+            "in": ["x0"]
+          }
+        ],
+        "byAddress": [],
+        "summary": "x0"
+      },
+      "registersOnLeave": {
+        "x0": "0x8a0a0a0a0a0a0a01",
+        "x1": "0x53094e047db00078",
+        "x2": "0x110880838",
+        "x3": "0x10a61bc08",
+        "x4": "0x0",
+        "x5": "0x16ba64b90",
+        "x6": "0x16ba64e50",
+        "x7": "0x1089bab90",
+        "x21": "0x1",
+        "d0": 0,
+        "d1": 2.26498012e-314,
+        "d2": 7.949928895127363e-275,
+        "d3": 2.977160095544e-311,
+        "d4": 2.2082661783e-314,
+        "d5": 0,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200
+      },
+      "pointersOnLeave": {
+        "x21": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes"
+      }
     },
     {
       "label": "UInt8",
       "caller": "callUInt8",
-      "ok": false,
-      "error": "Error: No loaded Swift type MASTestApp.MastgAbiCatalog"
+      "ok": true,
+      "result": 1,
+      "function": "static MASTestApp.MastgAbiCatalog.passUInt8(Swift.UInt8) -> Swift.UInt8",
+      "arguments": [
+        {
+          "type": "UInt8",
+          "parts": [
+            {
+              "part": "250",
+              "in": ["x0"]
+            }
+          ],
+          "byAddress": [],
+          "summary": "x0"
+        }
+      ],
+      "registersOnEntry": {
+        "x0": "0xfffffffa",
+        "x1": "0x53094e047db00078",
+        "x2": "0x110880838",
+        "x3": "0x10a61bc08",
+        "x4": "0x0",
+        "x5": "0x16ba64b90",
+        "x6": "0x16ba64e50",
+        "x7": "0x1089bab90",
+        "x8": "0x16ba64ca0",
+        "x20": "0x16ba64ca0",
+        "x21": "0x1",
+        "d0": 0,
+        "d1": 2.26498012e-314,
+        "d2": 7.949928895127363e-275,
+        "d3": 2.977160095544e-311,
+        "d4": 2.2082661783e-314,
+        "d5": 0,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200,
+        "sp": "0x16ba64b70"
+      },
+      "pointersOnEntry": {
+        "x21": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes"
+      },
+      "returnValue": {
+        "type": "UInt8",
+        "parts": [
+          {
+            "part": "250",
+            "in": ["x0"]
+          }
+        ],
+        "byAddress": [],
+        "summary": "x0"
+      },
+      "registersOnLeave": {
+        "x0": "0xfffffffa",
+        "x1": "0x53094e047db00078",
+        "x2": "0x110880838",
+        "x3": "0x10a61bc08",
+        "x4": "0x0",
+        "x5": "0x16ba64b90",
+        "x6": "0x16ba64e50",
+        "x7": "0x1089bab90",
+        "x21": "0x1",
+        "d0": 0,
+        "d1": 2.26498012e-314,
+        "d2": 7.949928895127363e-275,
+        "d3": 2.977160095544e-311,
+        "d4": 2.2082661783e-314,
+        "d5": 0,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200
+      },
+      "pointersOnLeave": {
+        "x21": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes"
+      }
     },
     {
       "label": "Bool",
       "caller": "callBool",
-      "ok": false,
-      "error": "Error: No loaded Swift type MASTestApp.MastgAbiCatalog"
+      "ok": true,
+      "result": 1,
+      "function": "static MASTestApp.MastgAbiCatalog.passBool(Swift.Bool) -> Swift.Bool",
+      "arguments": [
+        {
+          "type": "Bool",
+          "parts": [
+            {
+              "part": "true",
+              "in": ["x0", "x8", "x21", "sp+0x38"]
+            }
+          ],
+          "byAddress": [],
+          "summary": "x0|x8|x21|sp+0x38"
+        }
+      ],
+      "registersOnEntry": {
+        "x0": "0x1",
+        "x1": "0x53094e047db00078",
+        "x2": "0x110880838",
+        "x3": "0x10a61bc08",
+        "x4": "0x0",
+        "x5": "0x16ba64b90",
+        "x6": "0x16ba64e50",
+        "x7": "0x1089bab90",
+        "x8": "0x1",
+        "x20": "0x16ba64ca0",
+        "x21": "0x1",
+        "d0": 0,
+        "d1": 2.26498012e-314,
+        "d2": 7.949928895127363e-275,
+        "d3": 2.977160095544e-311,
+        "d4": 2.2082661783e-314,
+        "d5": 0,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200,
+        "sp": "0x16ba64b70"
+      },
+      "pointersOnEntry": {
+        "x0": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes",
+        "x8": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes",
+        "x21": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes"
+      },
+      "returnValue": {
+        "type": "Bool",
+        "parts": [
+          {
+            "part": "true",
+            "in": ["x0", "x21"]
+          }
+        ],
+        "byAddress": [],
+        "summary": "x0|x21"
+      },
+      "registersOnLeave": {
+        "x0": "0x1",
+        "x1": "0x53094e047db00078",
+        "x2": "0x110880838",
+        "x3": "0x10a61bc08",
+        "x4": "0x0",
+        "x5": "0x16ba64b90",
+        "x6": "0x16ba64e50",
+        "x7": "0x1089bab90",
+        "x21": "0x1",
+        "d0": 0,
+        "d1": 2.26498012e-314,
+        "d2": 7.949928895127363e-275,
+        "d3": 2.977160095544e-311,
+        "d4": 2.2082661783e-314,
+        "d5": 0,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200
+      },
+      "pointersOnLeave": {
+        "x0": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes",
+        "x21": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes"
+      }
     },
     {
       "label": "Double",
       "caller": "callDouble",
-      "ok": false,
-      "error": "Error: No loaded Swift type MASTestApp.MastgAbiCatalog"
+      "ok": true,
+      "result": 1,
+      "function": "static MASTestApp.MastgAbiCatalog.passDouble(Swift.Double) -> Swift.Double",
+      "arguments": [
+        {
+          "type": "Double",
+          "parts": [
+            {
+              "part": "Double 1.5",
+              "in": ["d0"]
+            }
+          ],
+          "byAddress": [],
+          "summary": "d0"
+        }
+      ],
+      "registersOnEntry": {
+        "x0": "0x1",
+        "x1": "0x53094e047db00078",
+        "x2": "0x110880838",
+        "x3": "0x10a61bc08",
+        "x4": "0x0",
+        "x5": "0x16ba64b90",
+        "x6": "0x16ba64e50",
+        "x7": "0x1089bab90",
+        "x8": "0x1",
+        "x20": "0x16ba64ca0",
+        "x21": "0x1",
+        "d0": 1.5,
+        "d1": 0.5,
+        "d2": 7.949928895127363e-275,
+        "d3": 2.977160095544e-311,
+        "d4": 2.2082661783e-314,
+        "d5": 0,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200,
+        "sp": "0x16ba64b60"
+      },
+      "pointersOnEntry": {
+        "x0": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes",
+        "x8": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes",
+        "x21": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes"
+      },
+      "returnValue": {
+        "type": "Double",
+        "parts": [
+          {
+            "part": "Double 1.5",
+            "in": ["d0"]
+          }
+        ],
+        "byAddress": [],
+        "summary": "d0"
+      },
+      "registersOnLeave": {
+        "x0": "0x1",
+        "x1": "0x53094e047db00078",
+        "x2": "0x110880838",
+        "x3": "0x10a61bc08",
+        "x4": "0x0",
+        "x5": "0x16ba64b90",
+        "x6": "0x16ba64e50",
+        "x7": "0x1089bab90",
+        "x21": "0x1",
+        "d0": 1.5,
+        "d1": 0.5,
+        "d2": 7.949928895127363e-275,
+        "d3": 2.977160095544e-311,
+        "d4": 2.2082661783e-314,
+        "d5": 0,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200
+      },
+      "pointersOnLeave": {
+        "x0": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes",
+        "x21": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes"
+      }
     },
     {
       "label": "Float",
       "caller": "callFloat",
-      "ok": false,
-      "error": "Error: No loaded Swift type MASTestApp.MastgAbiCatalog"
+      "ok": true,
+      "result": 1,
+      "function": "static MASTestApp.MastgAbiCatalog.passFloat(Swift.Float) -> Swift.Float",
+      "arguments": [
+        {
+          "type": "Float",
+          "parts": [
+            {
+              "part": "2.5",
+              "in": ["s0"]
+            }
+          ],
+          "byAddress": [],
+          "summary": "s0"
+        }
+      ],
+      "registersOnEntry": {
+        "x0": "0x35",
+        "x1": "0x53094e047db00078",
+        "x2": "0x110880838",
+        "x3": "0x10a61bc08",
+        "x4": "0x0",
+        "x5": "0x16ba64b90",
+        "x6": "0x16ba64e50",
+        "x7": "0x1089bab90",
+        "x8": "0x16ba64ca0",
+        "x20": "0x16ba64ca0",
+        "x21": "0x1",
+        "d0": 5.315350785e-315,
+        "d1": 2.26498012e-314,
+        "d2": 7.949928895127363e-275,
+        "d3": 2.977160095544e-311,
+        "d4": 2.2082661783e-314,
+        "d5": 0,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200,
+        "sp": "0x16ba64b70"
+      },
+      "pointersOnEntry": {
+        "x21": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes"
+      },
+      "returnValue": {
+        "type": "Float",
+        "parts": [
+          {
+            "part": "2.5",
+            "in": ["s0"]
+          }
+        ],
+        "byAddress": [],
+        "summary": "s0"
+      },
+      "registersOnLeave": {
+        "x0": "0x35",
+        "x1": "0x53094e047db00078",
+        "x2": "0x110880838",
+        "x3": "0x10a61bc08",
+        "x4": "0x0",
+        "x5": "0x16ba64b90",
+        "x6": "0x16ba64e50",
+        "x7": "0x1089bab90",
+        "x21": "0x1",
+        "d0": 5.315350785e-315,
+        "d1": 2.26498012e-314,
+        "d2": 7.949928895127363e-275,
+        "d3": 2.977160095544e-311,
+        "d4": 2.2082661783e-314,
+        "d5": 0,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200
+      },
+      "pointersOnLeave": {
+        "x21": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes"
+      }
     },
     {
       "label": "String",
       "caller": "callString",
-      "ok": false,
-      "error": "Error: No loaded Swift type MASTestApp.MastgAbiCatalog"
+      "ok": true,
+      "result": 1,
+      "function": "static MASTestApp.MastgAbiCatalog.passString(Swift.String) -> Swift.String",
+      "arguments": [
+        {
+          "type": "String",
+          "parts": [
+            {
+              "part": "\"frooky\" bytes",
+              "in": ["x0"]
+            },
+            {
+              "part": "\"frooky\" count and flags",
+              "in": ["x1", "x8", "sp+0x10"]
+            }
+          ],
+          "byAddress": [],
+          "summary": "x0, x1|x8|sp+0x10"
+        }
+      ],
+      "registersOnEntry": {
+        "x0": "0x796b6f6f7266",
+        "x1": "0xe600000000000000",
+        "x2": "0x1",
+        "x3": "0x10a61bc08",
+        "x4": "0x0",
+        "x5": "0x16ba64b90",
+        "x6": "0x16ba64e50",
+        "x7": "0x1089bab90",
+        "x8": "0xe600000000000000",
+        "x20": "0x16ba64ca0",
+        "x21": "0x1",
+        "d0": 0,
+        "d1": 2.26498012e-314,
+        "d2": 7.949928895127363e-275,
+        "d3": 2.977160095544e-311,
+        "d4": 2.2082661783e-314,
+        "d5": 0,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200,
+        "sp": "0x16ba64b30"
+      },
+      "pointersOnEntry": {
+        "x2": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes",
+        "x21": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes"
+      },
+      "returnValue": {
+        "type": "String",
+        "parts": [
+          {
+            "part": "\"frooky\" bytes",
+            "in": ["x0"]
+          },
+          {
+            "part": "\"frooky\" count and flags",
+            "in": ["x1"]
+          }
+        ],
+        "byAddress": [],
+        "summary": "x0, x1"
+      },
+      "registersOnLeave": {
+        "x0": "0x796b6f6f7266",
+        "x1": "0xe600000000000000",
+        "x2": "0x1",
+        "x3": "0x10a61bc08",
+        "x4": "0x0",
+        "x5": "0x16ba64b90",
+        "x6": "0x16ba64e50",
+        "x7": "0x1089bab90",
+        "x21": "0x1",
+        "d0": 0,
+        "d1": 2.26498012e-314,
+        "d2": 7.949928895127363e-275,
+        "d3": 2.977160095544e-311,
+        "d4": 2.2082661783e-314,
+        "d5": 0,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200
+      },
+      "pointersOnLeave": {
+        "x2": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes",
+        "x21": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes"
+      }
     },
     {
       "label": "Character",
       "caller": "callCharacter",
-      "ok": false,
-      "error": "Error: No loaded Swift type MASTestApp.MastgAbiCatalog"
+      "ok": true,
+      "result": 1,
+      "function": "static MASTestApp.MastgAbiCatalog.passCharacter(Swift.Character) -> Swift.Character",
+      "arguments": [
+        {
+          "type": "Character",
+          "parts": [
+            {
+              "part": "\"A\" bytes",
+              "in": ["x0"]
+            },
+            {
+              "part": "\"A\" count and flags",
+              "in": ["x1", "x8", "sp+0x8"]
+            }
+          ],
+          "byAddress": [],
+          "summary": "x0, x1|x8|sp+0x8"
+        }
+      ],
+      "registersOnEntry": {
+        "x0": "0x41",
+        "x1": "0xe100000000000000",
+        "x2": "0x1",
+        "x3": "0x10a61bc08",
+        "x4": "0x0",
+        "x5": "0x16ba64b90",
+        "x6": "0x16ba64e50",
+        "x7": "0x1089bab90",
+        "x8": "0xe100000000000000",
+        "x20": "0x16ba64ca0",
+        "x21": "0x1",
+        "d0": 0,
+        "d1": 2.26498012e-314,
+        "d2": 7.949928895127363e-275,
+        "d3": 2.977160095544e-311,
+        "d4": 2.2082661783e-314,
+        "d5": 0,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200,
+        "sp": "0x16ba64b10"
+      },
+      "pointersOnEntry": {
+        "x2": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes",
+        "x21": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes"
+      },
+      "returnValue": {
+        "type": "Character",
+        "parts": [
+          {
+            "part": "\"A\" bytes",
+            "in": ["x0"]
+          },
+          {
+            "part": "\"A\" count and flags",
+            "in": ["x1"]
+          }
+        ],
+        "byAddress": [],
+        "summary": "x0, x1"
+      },
+      "registersOnLeave": {
+        "x0": "0x41",
+        "x1": "0xe100000000000000",
+        "x2": "0x1",
+        "x3": "0x10a61bc08",
+        "x4": "0x0",
+        "x5": "0x16ba64b90",
+        "x6": "0x16ba64e50",
+        "x7": "0x1089bab90",
+        "x21": "0x1",
+        "d0": 0,
+        "d1": 2.26498012e-314,
+        "d2": 7.949928895127363e-275,
+        "d3": 2.977160095544e-311,
+        "d4": 2.2082661783e-314,
+        "d5": 0,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200
+      },
+      "pointersOnLeave": {
+        "x2": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes",
+        "x21": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes"
+      }
     },
     {
       "label": "Optional<Int>.some",
       "caller": "callOptionalInt",
-      "ok": false,
-      "error": "Error: No loaded Swift type MASTestApp.MastgAbiCatalog"
+      "ok": true,
+      "result": 1,
+      "function": "static MASTestApp.MastgAbiCatalog.passOptionalInt(Swift.Optional<Swift.Int>) -> Swift.Optional<Swift.Int>",
+      "arguments": [
+        {
+          "type": "Int?",
+          "parts": [
+            {
+              "part": "Int 1",
+              "in": ["x0"]
+            },
+            {
+              "part": "tag .some",
+              "in": ["x1", "x4", "x8", "sp+0x40"]
+            }
+          ],
+          "byAddress": [],
+          "summary": "x0, x1|x4|x8|sp+0x40"
+        }
+      ],
+      "registersOnEntry": {
+        "x0": "0xa0a0a0a0a0a0a01",
+        "x1": "0x0",
+        "x2": "0x110880838",
+        "x3": "0x10a61bc08",
+        "x4": "0x0",
+        "x5": "0x16ba64b90",
+        "x6": "0x16ba64e50",
+        "x7": "0x1089bab90",
+        "x8": "0xa0a0a0a0a0a0a00",
+        "x20": "0x16ba64ca0",
+        "x21": "0x1",
+        "d0": 0,
+        "d1": 2.26498012e-314,
+        "d2": 7.949928895127363e-275,
+        "d3": 2.977160095544e-311,
+        "d4": 2.2082661783e-314,
+        "d5": 0,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200,
+        "sp": "0x16ba64b30"
+      },
+      "pointersOnEntry": {
+        "x21": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes"
+      },
+      "returnValue": {
+        "type": "Int?",
+        "parts": [
+          {
+            "part": "Int 1",
+            "in": ["x0"]
+          },
+          {
+            "part": "tag .some",
+            "in": ["x1", "x4"]
+          }
+        ],
+        "byAddress": [],
+        "summary": "x0, x1|x4"
+      },
+      "registersOnLeave": {
+        "x0": "0xa0a0a0a0a0a0a01",
+        "x1": "0x0",
+        "x2": "0x110880838",
+        "x3": "0x10a61bc08",
+        "x4": "0x0",
+        "x5": "0x16ba64b90",
+        "x6": "0x16ba64e50",
+        "x7": "0x1089bab90",
+        "x21": "0x1",
+        "d0": 0,
+        "d1": 2.26498012e-314,
+        "d2": 7.949928895127363e-275,
+        "d3": 2.977160095544e-311,
+        "d4": 2.2082661783e-314,
+        "d5": 0,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200
+      },
+      "pointersOnLeave": {
+        "x21": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes"
+      }
     },
     {
       "label": "Optional<Int>.none",
       "caller": "callOptionalIntNone",
-      "ok": false,
-      "error": "Error: No loaded Swift type MASTestApp.MastgAbiCatalog"
+      "ok": true,
+      "result": 1,
+      "function": "static MASTestApp.MastgAbiCatalog.passOptionalInt(Swift.Optional<Swift.Int>) -> Swift.Optional<Swift.Int>",
+      "arguments": [
+        {
+          "type": "Int?",
+          "parts": [
+            {
+              "part": "no value",
+              "in": ["x0", "x4", "d0", "d5", "sp+0x20"]
+            },
+            {
+              "part": "tag .none",
+              "in": ["x1", "x8", "x21", "sp+0x58"]
+            }
+          ],
+          "byAddress": [],
+          "summary": "x0|x4|d0|d5|sp+0x20, x1|x8|x21|sp+0x58"
+        }
+      ],
+      "registersOnEntry": {
+        "x0": "0x0",
+        "x1": "0x1",
+        "x2": "0x110880838",
+        "x3": "0x10a61bc08",
+        "x4": "0x0",
+        "x5": "0x16ba64b90",
+        "x6": "0x16ba64e50",
+        "x7": "0x1089bab90",
+        "x8": "0x1",
+        "x20": "0x16ba64ca0",
+        "x21": "0x1",
+        "d0": 0,
+        "d1": 2.26498012e-314,
+        "d2": 7.949928895127363e-275,
+        "d3": 2.977160095544e-311,
+        "d4": 2.2082661783e-314,
+        "d5": 0,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200,
+        "sp": "0x16ba64b50"
+      },
+      "pointersOnEntry": {
+        "x1": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes",
+        "x8": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes",
+        "x21": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes"
+      },
+      "returnValue": {
+        "type": "Int?",
+        "parts": [
+          {
+            "part": "no value",
+            "in": ["x0", "x4", "d0", "d5"]
+          },
+          {
+            "part": "tag .none",
+            "in": ["x1", "x21"]
+          }
+        ],
+        "byAddress": [],
+        "summary": "x0|x4|d0|d5, x1|x21"
+      },
+      "registersOnLeave": {
+        "x0": "0x0",
+        "x1": "0x1",
+        "x2": "0x110880838",
+        "x3": "0x10a61bc08",
+        "x4": "0x0",
+        "x5": "0x16ba64b90",
+        "x6": "0x16ba64e50",
+        "x7": "0x1089bab90",
+        "x21": "0x1",
+        "d0": 0,
+        "d1": 2.26498012e-314,
+        "d2": 7.949928895127363e-275,
+        "d3": 2.977160095544e-311,
+        "d4": 2.2082661783e-314,
+        "d5": 0,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200
+      },
+      "pointersOnLeave": {
+        "x1": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes",
+        "x21": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes"
+      }
     },
     {
       "label": "Optional<Double>.some",
       "caller": "callOptionalDouble",
-      "ok": false,
-      "error": "Error: No loaded Swift type MASTestApp.MastgAbiCatalog"
+      "ok": true,
+      "result": 1,
+      "function": "static MASTestApp.MastgAbiCatalog.passOptionalDouble(Swift.Optional<Swift.Double>) -> Swift.Optional<Swift.Double>",
+      "arguments": [
+        {
+          "type": "Double?",
+          "parts": [
+            {
+              "part": "Double 1.5",
+              "in": ["x0", "d0"]
+            },
+            {
+              "part": "tag .some",
+              "in": ["x0", "x1", "x4", "sp+0x40"]
+            }
+          ],
+          "byAddress": [],
+          "summary": "x0|d0, x0|x1|x4|sp+0x40"
+        }
+      ],
+      "registersOnEntry": {
+        "x0": "0x3ff8000000000000",
+        "x1": "0x0",
+        "x2": "0x110880838",
+        "x3": "0x10a61bc08",
+        "x4": "0x0",
+        "x5": "0x16ba64b90",
+        "x6": "0x16ba64e50",
+        "x7": "0x1089bab90",
+        "x8": "0x1",
+        "x20": "0x16ba64ca0",
+        "x21": "0x1",
+        "d0": 1.5,
+        "d1": 0.5,
+        "d2": 7.949928895127363e-275,
+        "d3": 2.977160095544e-311,
+        "d4": 2.2082661783e-314,
+        "d5": 0,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200,
+        "sp": "0x16ba64b30"
+      },
+      "pointersOnEntry": {
+        "x8": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes",
+        "x21": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes"
+      },
+      "returnValue": {
+        "type": "Double?",
+        "parts": [
+          {
+            "part": "Double 1.5",
+            "in": ["x0", "d0"]
+          },
+          {
+            "part": "tag .some",
+            "in": ["x0", "x1", "x4"]
+          }
+        ],
+        "byAddress": [],
+        "summary": "x0|d0, x0|x1|x4"
+      },
+      "registersOnLeave": {
+        "x0": "0x3ff8000000000000",
+        "x1": "0x0",
+        "x2": "0x110880838",
+        "x3": "0x10a61bc08",
+        "x4": "0x0",
+        "x5": "0x16ba64b90",
+        "x6": "0x16ba64e50",
+        "x7": "0x1089bab90",
+        "x21": "0x1",
+        "d0": 1.5,
+        "d1": 0.5,
+        "d2": 7.949928895127363e-275,
+        "d3": 2.977160095544e-311,
+        "d4": 2.2082661783e-314,
+        "d5": 0,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200
+      },
+      "pointersOnLeave": {
+        "x21": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes"
+      }
     },
     {
       "label": "Optional<Double>.none",
       "caller": "callOptionalDoubleNone",
-      "ok": false,
-      "error": "Error: No loaded Swift type MASTestApp.MastgAbiCatalog"
+      "ok": true,
+      "result": 1,
+      "function": "static MASTestApp.MastgAbiCatalog.passOptionalDouble(Swift.Optional<Swift.Double>) -> Swift.Optional<Swift.Double>",
+      "arguments": [
+        {
+          "type": "Double?",
+          "parts": [
+            {
+              "part": "no value",
+              "in": ["x0", "x4", "d0", "d5", "sp+0x20"]
+            },
+            {
+              "part": "tag .none",
+              "in": ["x1", "x8", "x21", "sp+0x58"]
+            }
+          ],
+          "byAddress": [],
+          "summary": "x0|x4|d0|d5|sp+0x20, x1|x8|x21|sp+0x58"
+        }
+      ],
+      "registersOnEntry": {
+        "x0": "0x0",
+        "x1": "0x1",
+        "x2": "0x110880838",
+        "x3": "0x10a61bc08",
+        "x4": "0x0",
+        "x5": "0x16ba64b90",
+        "x6": "0x16ba64e50",
+        "x7": "0x1089bab90",
+        "x8": "0x1",
+        "x20": "0x16ba64ca0",
+        "x21": "0x1",
+        "d0": 0,
+        "d1": 2.26498012e-314,
+        "d2": 7.949928895127363e-275,
+        "d3": 2.977160095544e-311,
+        "d4": 2.2082661783e-314,
+        "d5": 0,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200,
+        "sp": "0x16ba64b50"
+      },
+      "pointersOnEntry": {
+        "x1": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes",
+        "x8": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes",
+        "x21": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes"
+      },
+      "returnValue": {
+        "type": "Double?",
+        "parts": [
+          {
+            "part": "no value",
+            "in": ["x0", "x4", "d0", "d5"]
+          },
+          {
+            "part": "tag .none",
+            "in": ["x1", "x21"]
+          }
+        ],
+        "byAddress": [],
+        "summary": "x0|x4|d0|d5, x1|x21"
+      },
+      "registersOnLeave": {
+        "x0": "0x0",
+        "x1": "0x1",
+        "x2": "0x110880838",
+        "x3": "0x10a61bc08",
+        "x4": "0x0",
+        "x5": "0x16ba64b90",
+        "x6": "0x16ba64e50",
+        "x7": "0x1089bab90",
+        "x21": "0x1",
+        "d0": 0,
+        "d1": 2.26498012e-314,
+        "d2": 7.949928895127363e-275,
+        "d3": 2.977160095544e-311,
+        "d4": 2.2082661783e-314,
+        "d5": 0,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200
+      },
+      "pointersOnLeave": {
+        "x1": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes",
+        "x21": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes"
+      }
     },
     {
       "label": "Optional<String>.some",
       "caller": "callOptionalString",
-      "ok": false,
-      "error": "Error: No loaded Swift type MASTestApp.MastgAbiCatalog"
+      "ok": true,
+      "result": 1,
+      "function": "static MASTestApp.MastgAbiCatalog.passOptionalString(Swift.Optional<Swift.String>) -> Swift.Optional<Swift.String>",
+      "arguments": [
+        {
+          "type": "String?",
+          "parts": [
+            {
+              "part": "\"frooky\" bytes",
+              "in": ["x0"]
+            },
+            {
+              "part": "\"frooky\" count and flags",
+              "in": ["x1", "x8", "sp+0x30"]
+            }
+          ],
+          "byAddress": [],
+          "summary": "x0, x1|x8|sp+0x30"
+        }
+      ],
+      "registersOnEntry": {
+        "x0": "0x796b6f6f7266",
+        "x1": "0xe600000000000000",
+        "x2": "0x1",
+        "x3": "0x10a61bc08",
+        "x4": "0x0",
+        "x5": "0x16ba64b90",
+        "x6": "0x16ba64e50",
+        "x7": "0x1089bab90",
+        "x8": "0xe600000000000000",
+        "x20": "0x16ba64ca0",
+        "x21": "0x1",
+        "d0": 0,
+        "d1": 2.26498012e-314,
+        "d2": 7.949928895127363e-275,
+        "d3": 2.977160095544e-311,
+        "d4": 2.2082661783e-314,
+        "d5": 0,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200,
+        "sp": "0x16ba64ae0"
+      },
+      "pointersOnEntry": {
+        "x2": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes",
+        "x21": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes"
+      },
+      "returnValue": {
+        "type": "String?",
+        "parts": [
+          {
+            "part": "\"frooky\" bytes",
+            "in": ["x0"]
+          },
+          {
+            "part": "\"frooky\" count and flags",
+            "in": ["x1"]
+          }
+        ],
+        "byAddress": [],
+        "summary": "x0, x1"
+      },
+      "registersOnLeave": {
+        "x0": "0x796b6f6f7266",
+        "x1": "0xe600000000000000",
+        "x2": "0x1",
+        "x3": "0x10a61bc08",
+        "x4": "0x0",
+        "x5": "0x16ba64b90",
+        "x6": "0x16ba64e50",
+        "x7": "0x1089bab90",
+        "x21": "0x1",
+        "d0": 0,
+        "d1": 2.26498012e-314,
+        "d2": 7.949928895127363e-275,
+        "d3": 2.977160095544e-311,
+        "d4": 2.2082661783e-314,
+        "d5": 0,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200
+      },
+      "pointersOnLeave": {
+        "x2": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes",
+        "x21": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes"
+      }
     },
     {
       "label": "Optional<String>.none",
       "caller": "callOptionalStringNone",
-      "ok": false,
-      "error": "Error: No loaded Swift type MASTestApp.MastgAbiCatalog"
+      "ok": true,
+      "result": 1,
+      "function": "static MASTestApp.MastgAbiCatalog.passOptionalString(Swift.Optional<Swift.String>) -> Swift.Optional<Swift.String>",
+      "arguments": [
+        {
+          "type": "String?",
+          "parts": [],
+          "byAddress": [],
+          "summary": "see the registers"
+        }
+      ],
+      "registersOnEntry": {
+        "x0": "0x0",
+        "x1": "0x0",
+        "x2": "0x110880838",
+        "x3": "0x10a61bc08",
+        "x4": "0x0",
+        "x5": "0x16ba64b90",
+        "x6": "0x16ba64e50",
+        "x7": "0x1089bab90",
+        "x8": "0x16ba64ca0",
+        "x20": "0x16ba64ca0",
+        "x21": "0x1",
+        "d0": 0,
+        "d1": 2.26498012e-314,
+        "d2": 7.949928895127363e-275,
+        "d3": 2.977160095544e-311,
+        "d4": 2.2082661783e-314,
+        "d5": 0,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200,
+        "sp": "0x16ba64b10"
+      },
+      "pointersOnEntry": {
+        "x21": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes"
+      },
+      "returnValue": {
+        "type": "String?",
+        "parts": [],
+        "byAddress": [],
+        "summary": "see the registers"
+      },
+      "registersOnLeave": {
+        "x0": "0x0",
+        "x1": "0x0",
+        "x2": "0x110880838",
+        "x3": "0x10a61bc08",
+        "x4": "0x0",
+        "x5": "0x16ba64b90",
+        "x6": "0x16ba64e50",
+        "x7": "0x1089bab90",
+        "x21": "0x1",
+        "d0": 0,
+        "d1": 2.26498012e-314,
+        "d2": 7.949928895127363e-275,
+        "d3": 2.977160095544e-311,
+        "d4": 2.2082661783e-314,
+        "d5": 0,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200
+      },
+      "pointersOnLeave": {
+        "x21": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes"
+      }
     },
     {
       "label": "Optional<class instance>.some",
       "caller": "callOptionalBox",
-      "ok": false,
-      "error": "Error: No loaded Swift type MASTestApp.MastgAbiCatalog"
+      "ok": true,
+      "result": 1,
+      "function": "static MASTestApp.MastgAbiCatalog.passOptionalBox(Swift.Optional<MASTestApp.MastgBox>) -> Swift.Optional<MASTestApp.MastgBox>",
+      "arguments": [
+        {
+          "type": "MastgBox?",
+          "parts": [
+            {
+              "part": "reference to an object with Int 1 at 16",
+              "in": ["x0", "x4", "sp+0x38", "sp+0x48"]
+            }
+          ],
+          "byAddress": [],
+          "summary": "x0|x4|sp+0x38|sp+0x48"
+        }
+      ],
+      "registersOnEntry": {
+        "x0": "0x13a85e520",
+        "x1": "0x3",
+        "x2": "0x3",
+        "x3": "0x200000003",
+        "x4": "0x13a85e520",
+        "x5": "0x0",
+        "x6": "0x1",
+        "x7": "0x3ff800",
+        "x8": "0x13a85e528",
+        "x20": "0x1045fd428",
+        "x21": "0x1",
+        "d0": 0,
+        "d1": 2.26498012e-314,
+        "d2": 7.949928895127363e-275,
+        "d3": 2.977160095544e-311,
+        "d4": 2.2082661783e-314,
+        "d5": 0,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200,
+        "sp": "0x16ba64b20"
+      },
+      "pointersOnEntry": {
+        "x6": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes",
+        "x20": "MASTestApp: type metadata for MASTestApp.MastgBox",
+        "x21": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes"
+      },
+      "returnValue": {
+        "type": "MastgBox?",
+        "parts": [
+          {
+            "part": "reference to an object with Int 1 at 16",
+            "in": ["x0", "x4"]
+          }
+        ],
+        "byAddress": [],
+        "summary": "x0|x4"
+      },
+      "registersOnLeave": {
+        "x0": "0x13a85e520",
+        "x1": "0x200000003",
+        "x2": "0x200000003",
+        "x3": "0x400000003",
+        "x4": "0x13a85e520",
+        "x5": "0x0",
+        "x6": "0x1",
+        "x7": "0x3ff800",
+        "x21": "0x1",
+        "d0": 0,
+        "d1": 2.26498012e-314,
+        "d2": 7.949928895127363e-275,
+        "d3": 2.977160095544e-311,
+        "d4": 2.2082661783e-314,
+        "d5": 0,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200
+      },
+      "pointersOnLeave": {
+        "x6": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes",
+        "x21": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes"
+      }
     },
     {
       "label": "Optional<class instance>.none",
       "caller": "callOptionalBoxNone",
-      "ok": false,
-      "error": "Error: No loaded Swift type MASTestApp.MastgAbiCatalog"
+      "ok": true,
+      "result": 1,
+      "function": "static MASTestApp.MastgAbiCatalog.passOptionalBox(Swift.Optional<MASTestApp.MastgBox>) -> Swift.Optional<MASTestApp.MastgBox>",
+      "arguments": [
+        {
+          "type": "MastgBox?",
+          "parts": [
+            {
+              "part": "null",
+              "in": ["x0", "x4", "d0", "d5", "sp+0x10"]
+            }
+          ],
+          "byAddress": ["sp+0x50"],
+          "summary": "x0|x4|d0|d5|sp+0x10"
+        }
+      ],
+      "registersOnEntry": {
+        "x0": "0x0",
+        "x1": "0x53094e047db00078",
+        "x2": "0x110880838",
+        "x3": "0x10a61bc08",
+        "x4": "0x0",
+        "x5": "0x16ba64b90",
+        "x6": "0x16ba64e50",
+        "x7": "0x1089bab90",
+        "x8": "0x16ba64ca0",
+        "x20": "0x16ba64ca0",
+        "x21": "0x1",
+        "d0": 0,
+        "d1": 2.26498012e-314,
+        "d2": 7.949928895127363e-275,
+        "d3": 2.977160095544e-311,
+        "d4": 2.2082661783e-314,
+        "d5": 0,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200,
+        "sp": "0x16ba64b60"
+      },
+      "pointersOnEntry": {
+        "x21": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes"
+      },
+      "returnValue": {
+        "type": "MastgBox?",
+        "parts": [
+          {
+            "part": "null",
+            "in": ["x0", "x4", "d0", "d5"]
+          }
+        ],
+        "byAddress": [],
+        "summary": "x0|x4|d0|d5"
+      },
+      "registersOnLeave": {
+        "x0": "0x0",
+        "x1": "0x53094e047db00078",
+        "x2": "0x110880838",
+        "x3": "0x10a61bc08",
+        "x4": "0x0",
+        "x5": "0x16ba64b90",
+        "x6": "0x16ba64e50",
+        "x7": "0x1089bab90",
+        "x21": "0x1",
+        "d0": 0,
+        "d1": 2.26498012e-314,
+        "d2": 7.949928895127363e-275,
+        "d3": 2.977160095544e-311,
+        "d4": 2.2082661783e-314,
+        "d5": 0,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200
+      },
+      "pointersOnLeave": {
+        "x21": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes"
+      }
     },
     {
       "label": "Optional<Data>.some",
       "caller": "callOptionalData",
-      "ok": false,
-      "error": "Error: No loaded Swift type MASTestApp.MastgAbiCatalog"
+      "ok": true,
+      "result": 1,
+      "function": "static MASTestApp.MastgAbiCatalog.passOptionalData(Swift.Optional<Foundation.Data>) -> Swift.Optional<Foundation.Data>",
+      "arguments": [
+        {
+          "type": "Data?",
+          "parts": [
+            {
+              "part": "\"frooky\" bytes",
+              "in": ["x0", "sp+0x40", "sp+0x58"]
+            }
+          ],
+          "byAddress": ["sp+0x50", "sp+0x78"],
+          "summary": "x0|sp+0x40|sp+0x58"
+        }
+      ],
+      "registersOnEntry": {
+        "x0": "0x796b6f6f7266",
+        "x1": "0x6000000000000",
+        "x2": "0x1",
+        "x3": "0x1f39b9b78",
+        "x4": "0x1f39b9b78",
+        "x5": "0x16ba64b90",
+        "x6": "0x79",
+        "x7": "0x1089bab90",
+        "x8": "0x16ba64838",
+        "x20": "0x16ba64ca0",
+        "x21": "0x1",
+        "d0": 0,
+        "d1": 2.26498012e-314,
+        "d2": 7.949928895127363e-275,
+        "d3": 2.977160095544e-311,
+        "d4": 2.2082661783e-314,
+        "d5": 0,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200,
+        "sp": "0x16ba64a20"
+      },
+      "pointersOnEntry": {
+        "x2": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes",
+        "x3": "Foundation: type metadata for Foundation.Data._Representation",
+        "x4": "Foundation: type metadata for Foundation.Data._Representation",
+        "x21": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes"
+      },
+      "returnValue": {
+        "type": "Data?",
+        "parts": [
+          {
+            "part": "\"frooky\" bytes",
+            "in": ["x0"]
+          }
+        ],
+        "byAddress": [],
+        "summary": "x0"
+      },
+      "registersOnLeave": {
+        "x0": "0x796b6f6f7266",
+        "x1": "0x6000000000000",
+        "x2": "0x1",
+        "x3": "0x1f39b9b78",
+        "x4": "0x1f39b9b78",
+        "x5": "0x16ba64b90",
+        "x6": "0x79",
+        "x7": "0x1089bab90",
+        "x21": "0x1",
+        "d0": 0,
+        "d1": 2.26498012e-314,
+        "d2": 7.949928895127363e-275,
+        "d3": 2.977160095544e-311,
+        "d4": 2.2082661783e-314,
+        "d5": 0,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200
+      },
+      "pointersOnLeave": {
+        "x2": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes",
+        "x3": "Foundation: type metadata for Foundation.Data._Representation",
+        "x4": "Foundation: type metadata for Foundation.Data._Representation",
+        "x21": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes"
+      }
     },
     {
       "label": "Optional<Data>.none",
       "caller": "callOptionalDataNone",
-      "ok": false,
-      "error": "Error: No loaded Swift type MASTestApp.MastgAbiCatalog"
+      "ok": true,
+      "result": 1,
+      "function": "static MASTestApp.MastgAbiCatalog.passOptionalData(Swift.Optional<Foundation.Data>) -> Swift.Optional<Foundation.Data>",
+      "arguments": [
+        {
+          "type": "Data?",
+          "parts": [],
+          "byAddress": [],
+          "summary": "see the registers"
+        }
+      ],
+      "registersOnEntry": {
+        "x0": "0x0",
+        "x1": "0xf000000000000000",
+        "x2": "0x110880838",
+        "x3": "0x10a61bc08",
+        "x4": "0x0",
+        "x5": "0x16ba64b90",
+        "x6": "0x16ba64e50",
+        "x7": "0x1089bab90",
+        "x8": "0x16ba64ca0",
+        "x20": "0x16ba64ca0",
+        "x21": "0x1",
+        "d0": 0,
+        "d1": 2.26498012e-314,
+        "d2": 7.949928895127363e-275,
+        "d3": 2.977160095544e-311,
+        "d4": 2.2082661783e-314,
+        "d5": 0,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200,
+        "sp": "0x16ba64ad0"
+      },
+      "pointersOnEntry": {
+        "x21": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes"
+      },
+      "returnValue": {
+        "type": "Data?",
+        "parts": [],
+        "byAddress": [],
+        "summary": "see the registers"
+      },
+      "registersOnLeave": {
+        "x0": "0x0",
+        "x1": "0xf000000000000000",
+        "x2": "0x110880838",
+        "x3": "0x10a61bc08",
+        "x4": "0x0",
+        "x5": "0x16ba64b90",
+        "x6": "0x16ba64e50",
+        "x7": "0x1089bab90",
+        "x21": "0x1",
+        "d0": 0,
+        "d1": 2.26498012e-314,
+        "d2": 7.949928895127363e-275,
+        "d3": 2.977160095544e-311,
+        "d4": 2.2082661783e-314,
+        "d5": 0,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200
+      },
+      "pointersOnLeave": {
+        "x21": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes"
+      }
     },
     {
       "label": "enum without payload",
       "caller": "callColor",
-      "ok": false,
-      "error": "Error: No loaded Swift type MASTestApp.MastgAbiCatalog"
+      "ok": true,
+      "result": 1,
+      "function": "static MASTestApp.MastgAbiCatalog.passColor(MASTestApp.MastgColor) -> MASTestApp.MastgColor",
+      "arguments": [
+        {
+          "type": "MastgColor",
+          "parts": [
+            {
+              "part": ".blue",
+              "in": ["x0"]
+            }
+          ],
+          "byAddress": ["x6", "x7"],
+          "summary": "x0"
+        }
+      ],
+      "registersOnEntry": {
+        "x0": "0x2",
+        "x1": "0x53094e047db00078",
+        "x2": "0x110880838",
+        "x3": "0x10a61bc08",
+        "x4": "0x0",
+        "x5": "0x16ba64b90",
+        "x6": "0x16ba64e50",
+        "x7": "0x1089bab90",
+        "x8": "0x16ba64ca0",
+        "x20": "0x16ba64ca0",
+        "x21": "0x1",
+        "d0": 0,
+        "d1": 2.26498012e-314,
+        "d2": 7.949928895127363e-275,
+        "d3": 2.977160095544e-311,
+        "d4": 2.2082661783e-314,
+        "d5": 0,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200,
+        "sp": "0x16ba64b70"
+      },
+      "pointersOnEntry": {
+        "x21": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes"
+      },
+      "returnValue": {
+        "type": "MastgColor",
+        "parts": [
+          {
+            "part": ".blue",
+            "in": ["x0"]
+          }
+        ],
+        "byAddress": [],
+        "summary": "x0"
+      },
+      "registersOnLeave": {
+        "x0": "0x2",
+        "x1": "0x53094e047db00078",
+        "x2": "0x110880838",
+        "x3": "0x10a61bc08",
+        "x4": "0x0",
+        "x5": "0x16ba64b90",
+        "x6": "0x16ba64e50",
+        "x7": "0x1089bab90",
+        "x21": "0x1",
+        "d0": 0,
+        "d1": 2.26498012e-314,
+        "d2": 7.949928895127363e-275,
+        "d3": 2.977160095544e-311,
+        "d4": 2.2082661783e-314,
+        "d5": 0,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200
+      },
+      "pointersOnLeave": {
+        "x21": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes"
+      }
     },
     {
       "label": "enum with a Double payload",
       "caller": "callPayloadRatio",
-      "ok": false,
-      "error": "Error: No loaded Swift type MASTestApp.MastgAbiCatalog"
+      "ok": true,
+      "result": 1,
+      "function": "static MASTestApp.MastgAbiCatalog.passPayload(MASTestApp.MastgPayload) -> MASTestApp.MastgPayload",
+      "arguments": [
+        {
+          "type": "MastgPayload",
+          "parts": [
+            {
+              "part": "Double 1.5",
+              "in": ["x0", "d0"]
+            },
+            {
+              "part": "tag .ratio",
+              "in": ["x2", "x8", "x21", "sp+0x10", "sp+0x68"]
+            }
+          ],
+          "byAddress": [],
+          "summary": "x0|d0, x2|x8|x21|sp+0x10|sp+0x68"
+        }
+      ],
+      "registersOnEntry": {
+        "x0": "0x3ff8000000000000",
+        "x1": "0x0",
+        "x2": "0x1",
+        "x3": "0x10a61bc08",
+        "x4": "0x0",
+        "x5": "0x16ba64b90",
+        "x6": "0x16ba64e50",
+        "x7": "0x1089bab90",
+        "x8": "0x1",
+        "x20": "0x16ba64ca0",
+        "x21": "0x1",
+        "d0": 1.5,
+        "d1": 0.5,
+        "d2": 7.949928895127363e-275,
+        "d3": 2.977160095544e-311,
+        "d4": 2.2082661783e-314,
+        "d5": 0,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200,
+        "sp": "0x16ba64b40"
+      },
+      "pointersOnEntry": {
+        "x2": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes",
+        "x8": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes",
+        "x21": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes"
+      },
+      "returnValue": {
+        "type": "MastgPayload",
+        "parts": [
+          {
+            "part": "Double 1.5",
+            "in": ["x0", "d0"]
+          },
+          {
+            "part": "tag .ratio",
+            "in": ["x2", "x21"]
+          }
+        ],
+        "byAddress": [],
+        "summary": "x0|d0, x2|x21"
+      },
+      "registersOnLeave": {
+        "x0": "0x3ff8000000000000",
+        "x1": "0x0",
+        "x2": "0x1",
+        "x3": "0x10a61bc08",
+        "x4": "0x0",
+        "x5": "0x16ba64b90",
+        "x6": "0x16ba64e50",
+        "x7": "0x1089bab90",
+        "x21": "0x1",
+        "d0": 1.5,
+        "d1": 0.5,
+        "d2": 7.949928895127363e-275,
+        "d3": 2.977160095544e-311,
+        "d4": 2.2082661783e-314,
+        "d5": 0,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200
+      },
+      "pointersOnLeave": {
+        "x2": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes",
+        "x21": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes"
+      }
     },
     {
       "label": "enum with an (Int, Int) payload",
       "caller": "callPayloadPair",
-      "ok": false,
-      "error": "Error: No loaded Swift type MASTestApp.MastgAbiCatalog"
+      "ok": true,
+      "result": 1,
+      "function": "static MASTestApp.MastgAbiCatalog.passPayload(MASTestApp.MastgPayload) -> MASTestApp.MastgPayload",
+      "arguments": [
+        {
+          "type": "MastgPayload",
+          "parts": [
+            {
+              "part": "Int 1",
+              "in": ["x0", "sp+0x10"]
+            },
+            {
+              "part": "Int 2",
+              "in": ["x1"]
+            },
+            {
+              "part": "tag .pair",
+              "in": ["x1", "x2", "sp+0x20"]
+            }
+          ],
+          "byAddress": [],
+          "summary": "x0|sp+0x10, x1, x1|x2|sp+0x20"
+        }
+      ],
+      "registersOnEntry": {
+        "x0": "0xa0a0a0a0a0a0a01",
+        "x1": "0xa0a0a0a0a0a0a02",
+        "x2": "0x2",
+        "x3": "0x10a61bc08",
+        "x4": "0x0",
+        "x5": "0x16ba64b90",
+        "x6": "0x16ba64e50",
+        "x7": "0x1089bab90",
+        "x8": "0xa0a0a0a0a0a0a00",
+        "x20": "0x16ba64ca0",
+        "x21": "0x1",
+        "d0": 0,
+        "d1": 2.26498012e-314,
+        "d2": 7.949928895127363e-275,
+        "d3": 2.977160095544e-311,
+        "d4": 2.2082661783e-314,
+        "d5": 0,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200,
+        "sp": "0x16ba64b30"
+      },
+      "pointersOnEntry": {
+        "x21": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes"
+      },
+      "returnValue": {
+        "type": "MastgPayload",
+        "parts": [
+          {
+            "part": "Int 1",
+            "in": ["x0"]
+          },
+          {
+            "part": "Int 2",
+            "in": ["x1"]
+          },
+          {
+            "part": "tag .pair",
+            "in": ["x1", "x2"]
+          }
+        ],
+        "byAddress": [],
+        "summary": "x0, x1, x1|x2"
+      },
+      "registersOnLeave": {
+        "x0": "0xa0a0a0a0a0a0a01",
+        "x1": "0xa0a0a0a0a0a0a02",
+        "x2": "0x2",
+        "x3": "0x10a61bc08",
+        "x4": "0x0",
+        "x5": "0x16ba64b90",
+        "x6": "0x16ba64e50",
+        "x7": "0x1089bab90",
+        "x21": "0x1",
+        "d0": 0,
+        "d1": 2.26498012e-314,
+        "d2": 7.949928895127363e-275,
+        "d3": 2.977160095544e-311,
+        "d4": 2.2082661783e-314,
+        "d5": 0,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200
+      },
+      "pointersOnLeave": {
+        "x21": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes"
+      }
     },
     {
       "label": "tuple (Int, Double)",
       "caller": "callTuple",
-      "ok": false,
-      "error": "Error: No loaded Swift type MASTestApp.MastgAbiCatalog"
+      "ok": true,
+      "result": 1,
+      "function": "static MASTestApp.MastgAbiCatalog.passTuple((Swift.Int, Swift.Double)) -> (Swift.Int, Swift.Double)",
+      "arguments": [
+        {
+          "type": "(Int, Double)",
+          "parts": [
+            {
+              "part": "Int 1",
+              "in": ["x0", "x1", "sp+0x8"]
+            },
+            {
+              "part": "Double 1.5",
+              "in": ["d0"]
+            }
+          ],
+          "byAddress": [],
+          "summary": "x0|x1|sp+0x8, d0"
+        }
+      ],
+      "registersOnEntry": {
+        "x0": "0xa0a0a0a0a0a0a01",
+        "x1": "0xa0a0a0a0a0a0a01",
+        "x2": "0x110880838",
+        "x3": "0x10a61bc08",
+        "x4": "0x0",
+        "x5": "0x16ba64b90",
+        "x6": "0x16ba64e50",
+        "x7": "0x1089bab90",
+        "x8": "0xa0a0a0a0a0a0a00",
+        "x20": "0x16ba64ca0",
+        "x21": "0x1",
+        "d0": 1.5,
+        "d1": 0.5,
+        "d2": 7.949928895127363e-275,
+        "d3": 2.977160095544e-311,
+        "d4": 2.2082661783e-314,
+        "d5": 0,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200,
+        "sp": "0x16ba64b30"
+      },
+      "pointersOnEntry": {
+        "x21": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes"
+      },
+      "returnValue": {
+        "type": "(Int, Double)",
+        "parts": [
+          {
+            "part": "Int 1",
+            "in": ["x0", "x1"]
+          },
+          {
+            "part": "Double 1.5",
+            "in": ["d0"]
+          }
+        ],
+        "byAddress": [],
+        "summary": "x0|x1, d0"
+      },
+      "registersOnLeave": {
+        "x0": "0xa0a0a0a0a0a0a01",
+        "x1": "0xa0a0a0a0a0a0a01",
+        "x2": "0x110880838",
+        "x3": "0x10a61bc08",
+        "x4": "0x0",
+        "x5": "0x16ba64b90",
+        "x6": "0x16ba64e50",
+        "x7": "0x1089bab90",
+        "x21": "0x1",
+        "d0": 1.5,
+        "d1": 0.5,
+        "d2": 7.949928895127363e-275,
+        "d3": 2.977160095544e-311,
+        "d4": 2.2082661783e-314,
+        "d5": 0,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200
+      },
+      "pointersOnLeave": {
+        "x21": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes"
+      }
     },
     {
       "label": "struct of 4 Ints",
       "caller": "callFourInts",
-      "ok": false,
-      "error": "Error: No loaded Swift type MASTestApp.MastgAbiCatalog"
+      "ok": true,
+      "result": 1,
+      "function": "static MASTestApp.MastgAbiCatalog.passFourInts(MASTestApp.MastgFourInts) -> MASTestApp.MastgFourInts",
+      "arguments": [
+        {
+          "type": "MastgFourInts",
+          "parts": [
+            {
+              "part": "Int 1",
+              "in": ["x0", "sp+0x18", "sp+0x20", "sp+0x40"]
+            },
+            {
+              "part": "Int 2",
+              "in": ["x1", "sp+0x8", "sp+0x28", "sp+0x48"]
+            },
+            {
+              "part": "Int 3",
+              "in": ["x2", "sp+0x10", "sp+0x30", "sp+0x50"]
+            },
+            {
+              "part": "Int 4",
+              "in": ["x3", "sp+0x38", "sp+0x58"]
+            }
+          ],
+          "byAddress": [],
+          "summary": "x0|sp+0x18|sp+0x20|sp+0x40, x1|sp+0x8|sp+0x28|sp+0x48, x2|sp+0x10|sp+0x30|sp+0x50, x3|sp+0x38|sp+0x58"
+        }
+      ],
+      "registersOnEntry": {
+        "x0": "0xa0a0a0a0a0a0a01",
+        "x1": "0xa0a0a0a0a0a0a02",
+        "x2": "0xa0a0a0a0a0a0a03",
+        "x3": "0xa0a0a0a0a0a0a04",
+        "x4": "0x0",
+        "x5": "0x16ba64b90",
+        "x6": "0x16ba64e50",
+        "x7": "0x1089bab90",
+        "x8": "0xa0a0a0a0a0a0a00",
+        "x20": "0x16ba64ca0",
+        "x21": "0x1",
+        "d0": 0,
+        "d1": 2.26498012e-314,
+        "d2": 7.949928895127363e-275,
+        "d3": 2.977160095544e-311,
+        "d4": 2.2082661783e-314,
+        "d5": 0,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200,
+        "sp": "0x16ba64b20"
+      },
+      "pointersOnEntry": {
+        "x21": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes"
+      },
+      "returnValue": {
+        "type": "MastgFourInts",
+        "parts": [
+          {
+            "part": "Int 1",
+            "in": ["x0"]
+          },
+          {
+            "part": "Int 2",
+            "in": ["x1"]
+          },
+          {
+            "part": "Int 3",
+            "in": ["x2"]
+          },
+          {
+            "part": "Int 4",
+            "in": ["x3"]
+          }
+        ],
+        "byAddress": [],
+        "summary": "x0, x1, x2, x3"
+      },
+      "registersOnLeave": {
+        "x0": "0xa0a0a0a0a0a0a01",
+        "x1": "0xa0a0a0a0a0a0a02",
+        "x2": "0xa0a0a0a0a0a0a03",
+        "x3": "0xa0a0a0a0a0a0a04",
+        "x4": "0x0",
+        "x5": "0x16ba64b90",
+        "x6": "0x16ba64e50",
+        "x7": "0x1089bab90",
+        "x21": "0x1",
+        "d0": 0,
+        "d1": 2.26498012e-314,
+        "d2": 7.949928895127363e-275,
+        "d3": 2.977160095544e-311,
+        "d4": 2.2082661783e-314,
+        "d5": 0,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200
+      },
+      "pointersOnLeave": {
+        "x21": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes"
+      }
     },
     {
       "label": "struct of 5 Ints",
       "caller": "callFiveInts",
-      "ok": false,
-      "error": "Error: No loaded Swift type MASTestApp.MastgAbiCatalog"
+      "ok": true,
+      "result": 1,
+      "function": "static MASTestApp.MastgAbiCatalog.passFiveInts(MASTestApp.MastgFiveInts) -> MASTestApp.MastgFiveInts",
+      "arguments": [
+        {
+          "type": "MastgFiveInts",
+          "parts": [
+            {
+              "part": "Int 1",
+              "in": ["sp+0x28", "sp+0x40"]
+            },
+            {
+              "part": "Int 2",
+              "in": ["x1", "sp+0x10", "sp+0x48"]
+            },
+            {
+              "part": "Int 3",
+              "in": ["x2", "sp+0x18", "sp+0x50"]
+            },
+            {
+              "part": "Int 4",
+              "in": ["x3", "sp+0x20", "sp+0x58"]
+            },
+            {
+              "part": "Int 5",
+              "in": ["x4", "sp+0x60"]
+            }
+          ],
+          "byAddress": ["x0", "sp+0x0", "sp+0x38"],
+          "summary": "address in x0 or sp+0x0 or sp+0x38"
+        }
+      ],
+      "registersOnEntry": {
+        "x0": "0x16ba64b30",
+        "x1": "0xa0a0a0a0a0a0a02",
+        "x2": "0xa0a0a0a0a0a0a03",
+        "x3": "0xa0a0a0a0a0a0a04",
+        "x4": "0xa0a0a0a0a0a0a05",
+        "x5": "0x16ba64b90",
+        "x6": "0x16ba64e50",
+        "x7": "0x1089bab90",
+        "x8": "0x16ba64b58",
+        "x20": "0x16ba64ca0",
+        "x21": "0x1",
+        "d0": 0,
+        "d1": 2.26498012e-314,
+        "d2": 7.949928895127363e-275,
+        "d3": 2.977160095544e-311,
+        "d4": 2.2082661783e-314,
+        "d5": 0,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200,
+        "sp": "0x16ba64af0"
+      },
+      "pointersOnEntry": {
+        "x21": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes"
+      },
+      "returnValue": {
+        "type": "MastgFiveInts",
+        "parts": [
+          {
+            "part": "Int 1",
+            "in": []
+          },
+          {
+            "part": "Int 2",
+            "in": []
+          },
+          {
+            "part": "Int 3",
+            "in": []
+          },
+          {
+            "part": "Int 4",
+            "in": []
+          },
+          {
+            "part": "Int 5",
+            "in": ["x4", "x6"]
+          }
+        ],
+        "byAddress": ["x8 of entry"],
+        "summary": "address in x8 of entry"
+      },
+      "registersOnLeave": {
+        "x0": "0x16ba64b58",
+        "x1": "0x16ba64b58",
+        "x2": "0x0",
+        "x3": "0x16ba64b80",
+        "x4": "0xa0a0a0a0a0a0a05",
+        "x5": "0x16ba64b90",
+        "x6": "0xa0a0a0a0a0a0a05",
+        "x7": "0x1089bab90",
+        "x21": "0x1",
+        "d0": 0,
+        "d1": 2.26498012e-314,
+        "d2": 7.949928895127363e-275,
+        "d3": 2.977160095544e-311,
+        "d4": 2.2082661783e-314,
+        "d5": 0,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200
+      },
+      "pointersOnLeave": {
+        "x21": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes"
+      }
     },
     {
       "label": "Array<Int>",
       "caller": "callArray",
-      "ok": false,
-      "error": "Error: No loaded Swift type MASTestApp.MastgAbiCatalog"
+      "ok": true,
+      "result": 1,
+      "function": "static MASTestApp.MastgAbiCatalog.passArray(Swift.Array<Swift.Int>) -> Swift.Array<Swift.Int>",
+      "arguments": [
+        {
+          "type": "[Int]",
+          "parts": [
+            {
+              "part": "reference to an object with Int 1 at 32",
+              "in": ["x0", "x8", "sp+0x8", "sp+0x10"]
+            }
+          ],
+          "byAddress": [],
+          "summary": "x0|x8|sp+0x8|sp+0x10"
+        }
+      ],
+      "registersOnEntry": {
+        "x0": "0x13b031500",
+        "x1": "0x0",
+        "x2": "0xffffffffffffffff",
+        "x3": "0x0",
+        "x4": "0x1f3a56ad8",
+        "x5": "0x1f3a56ad8",
+        "x6": "0x1",
+        "x7": "0x3ff800",
+        "x8": "0x13b031500",
+        "x20": "0x16ba64ca0",
+        "x21": "0x1",
+        "d0": 3.014308114e-314,
+        "d1": 0,
+        "d2": 7.949928895127363e-275,
+        "d3": 2.977160095544e-311,
+        "d4": 2.2082661783e-314,
+        "d5": 0,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200,
+        "sp": "0x16ba64b30"
+      },
+      "pointersOnEntry": {
+        "x4": "libswiftCore.dylib: type metadata for Swift.Int",
+        "x5": "libswiftCore.dylib: type metadata for Swift.Int",
+        "x6": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes",
+        "x21": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes"
+      },
+      "returnValue": {
+        "type": "[Int]",
+        "parts": [
+          {
+            "part": "reference to an object with Int 1 at 32",
+            "in": ["x0"]
+          }
+        ],
+        "byAddress": [],
+        "summary": "x0"
+      },
+      "registersOnLeave": {
+        "x0": "0x13b031500",
+        "x1": "0x3",
+        "x2": "0x3",
+        "x3": "0x200000003",
+        "x4": "0x1f3a56ad8",
+        "x5": "0x1f3a56ad8",
+        "x6": "0x1",
+        "x7": "0x3ff800",
+        "x21": "0x1",
+        "d0": 3.014308114e-314,
+        "d1": 0,
+        "d2": 7.949928895127363e-275,
+        "d3": 2.977160095544e-311,
+        "d4": 2.2082661783e-314,
+        "d5": 0,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200
+      },
+      "pointersOnLeave": {
+        "x4": "libswiftCore.dylib: type metadata for Swift.Int",
+        "x5": "libswiftCore.dylib: type metadata for Swift.Int",
+        "x6": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes",
+        "x21": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes"
+      }
     },
     {
       "label": "Set<Int>",
       "caller": "callSet",
-      "ok": false,
-      "error": "Error: No loaded Swift type MASTestApp.MastgAbiCatalog"
+      "ok": true,
+      "result": 1,
+      "function": "static MASTestApp.MastgAbiCatalog.passSet(Swift.Set<Swift.Int>) -> Swift.Set<Swift.Int>",
+      "arguments": [
+        {
+          "type": "Set<Int>",
+          "parts": [
+            {
+              "part": "reference to a storage with the count 2 at 16",
+              "in": ["x0", "sp+0x10"]
+            }
+          ],
+          "byAddress": [],
+          "summary": "x0|sp+0x10"
+        }
+      ],
+      "registersOnEntry": {
+        "x0": "0x13b039800",
+        "x1": "0xb",
+        "x2": "0x1053f0300",
+        "x3": "0x13b031500",
+        "x4": "0x150",
+        "x5": "0x155",
+        "x6": "0x1",
+        "x7": "0x3ff800",
+        "x8": "0x0",
+        "x20": "0x16ba64ca0",
+        "x21": "0x1",
+        "d0": 3,
+        "d1": 9223372036854776000,
+        "d2": 7.949928895127363e-275,
+        "d3": 2.977160095544e-311,
+        "d4": 2.2082661783e-314,
+        "d5": 0,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200,
+        "sp": "0x16ba64b10"
+      },
+      "pointersOnEntry": {
+        "x6": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes",
+        "x21": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes"
+      },
+      "returnValue": {
+        "type": "Set<Int>",
+        "parts": [
+          {
+            "part": "reference to a storage with the count 2 at 16",
+            "in": ["x0"]
+          }
+        ],
+        "byAddress": [],
+        "summary": "x0"
+      },
+      "registersOnLeave": {
+        "x0": "0x13b039800",
+        "x1": "0x3",
+        "x2": "0x3",
+        "x3": "0x200000003",
+        "x4": "0x150",
+        "x5": "0x155",
+        "x6": "0x1",
+        "x7": "0x3ff800",
+        "x21": "0x1",
+        "d0": 3,
+        "d1": 9223372036854776000,
+        "d2": 7.949928895127363e-275,
+        "d3": 2.977160095544e-311,
+        "d4": 2.2082661783e-314,
+        "d5": 0,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200
+      },
+      "pointersOnLeave": {
+        "x6": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes",
+        "x21": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes"
+      }
     },
     {
       "label": "Dictionary<Int, Int>",
       "caller": "callDictionary",
-      "ok": false,
-      "error": "Error: No loaded Swift type MASTestApp.MastgAbiCatalog"
+      "ok": true,
+      "result": 1,
+      "function": "static MASTestApp.MastgAbiCatalog.passDictionary(Swift.Dictionary<Swift.Int, Swift.Int>) -> Swift.Dictionary<Swift.Int, Swift.Int>",
+      "arguments": [
+        {
+          "type": "[Int: Int]",
+          "parts": [
+            {
+              "part": "reference to a storage with the count 1 at 16",
+              "in": ["x0", "sp+0x10"]
+            }
+          ],
+          "byAddress": [],
+          "summary": "x0|sp+0x10"
+        }
+      ],
+      "registersOnEntry": {
+        "x0": "0x13a404bd0",
+        "x1": "0xc",
+        "x2": "0x1053e6100",
+        "x3": "0x13a610630",
+        "x4": "0x63",
+        "x5": "0x155",
+        "x6": "0xa0a0a0a0a0a0a02",
+        "x7": "0x3ff800",
+        "x8": "0x0",
+        "x20": "0x16ba64ca0",
+        "x21": "0x1",
+        "d0": 1.5,
+        "d1": 9223372036854776000,
+        "d2": 0,
+        "d3": 0,
+        "d4": 2.2082661783e-314,
+        "d5": 0,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200,
+        "sp": "0x16ba64b20"
+      },
+      "pointersOnEntry": {
+        "x21": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes"
+      },
+      "returnValue": {
+        "type": "[Int: Int]",
+        "parts": [
+          {
+            "part": "reference to a storage with the count 1 at 16",
+            "in": ["x0"]
+          }
+        ],
+        "byAddress": [],
+        "summary": "x0"
+      },
+      "registersOnLeave": {
+        "x0": "0x13a404bd0",
+        "x1": "0x3",
+        "x2": "0x3",
+        "x3": "0x200000003",
+        "x4": "0x63",
+        "x5": "0x155",
+        "x6": "0xa0a0a0a0a0a0a02",
+        "x7": "0x3ff800",
+        "x21": "0x1",
+        "d0": 1.5,
+        "d1": 9223372036854776000,
+        "d2": 0,
+        "d3": 0,
+        "d4": 2.2082661783e-314,
+        "d5": 0,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200
+      },
+      "pointersOnLeave": {
+        "x21": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes"
+      }
     },
     {
       "label": "class instance",
       "caller": "callBox",
-      "ok": false,
-      "error": "Error: No loaded Swift type MASTestApp.MastgAbiCatalog"
+      "ok": true,
+      "result": 1,
+      "function": "static MASTestApp.MastgAbiCatalog.passBox(MASTestApp.MastgBox) -> MASTestApp.MastgBox",
+      "arguments": [
+        {
+          "type": "MastgBox",
+          "parts": [
+            {
+              "part": "reference to an object with Int 1 at 16",
+              "in": ["x0", "x4", "sp+0x10", "sp+0x28"]
+            }
+          ],
+          "byAddress": [],
+          "summary": "x0|x4|sp+0x10|sp+0x28"
+        }
+      ],
+      "registersOnEntry": {
+        "x0": "0x13a85e520",
+        "x1": "0x104dac508",
+        "x2": "0x13a85c000",
+        "x3": "0x104daffa8",
+        "x4": "0x13a85e520",
+        "x5": "0x0",
+        "x6": "0x1",
+        "x7": "0x3ff800",
+        "x8": "0xa0a0a0a0a0a0a01",
+        "x20": "0x1045fd428",
+        "x21": "0x1",
+        "d0": 0,
+        "d1": 2.26498012e-314,
+        "d2": 7.949928895127363e-275,
+        "d3": 2.977160095544e-311,
+        "d4": 2.2082661783e-314,
+        "d5": 0,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200,
+        "sp": "0x16ba64b40"
+      },
+      "pointersOnEntry": {
+        "x6": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes",
+        "x20": "MASTestApp: type metadata for MASTestApp.MastgBox",
+        "x21": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes"
+      },
+      "returnValue": {
+        "type": "MastgBox",
+        "parts": [
+          {
+            "part": "reference to an object with Int 1 at 16",
+            "in": ["x0", "x4"]
+          }
+        ],
+        "byAddress": [],
+        "summary": "x0|x4"
+      },
+      "registersOnLeave": {
+        "x0": "0x13a85e520",
+        "x1": "0x3",
+        "x2": "0x3",
+        "x3": "0x200000003",
+        "x4": "0x13a85e520",
+        "x5": "0x0",
+        "x6": "0x1",
+        "x7": "0x3ff800",
+        "x21": "0x1",
+        "d0": 0,
+        "d1": 2.26498012e-314,
+        "d2": 7.949928895127363e-275,
+        "d3": 2.977160095544e-311,
+        "d4": 2.2082661783e-314,
+        "d5": 0,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200
+      },
+      "pointersOnLeave": {
+        "x6": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes",
+        "x21": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes"
+      }
     },
     {
       "label": "self of a class",
       "caller": "callBoxEcho",
-      "ok": false,
-      "error": "Error: No loaded Swift type MASTestApp.MastgAbiCatalog"
+      "ok": true,
+      "result": 1,
+      "function": "MASTestApp.MastgBox.echo(Swift.Int) -> Swift.Int",
+      "arguments": [
+        {
+          "type": "Int",
+          "parts": [
+            {
+              "part": "Int 1",
+              "in": ["x0"]
+            }
+          ],
+          "byAddress": [],
+          "summary": "x0"
+        },
+        {
+          "type": "self: MastgBox",
+          "parts": [
+            {
+              "part": "reference to an object with Int 2 at 16",
+              "in": ["x4", "x20", "sp+0x8"]
+            }
+          ],
+          "byAddress": [],
+          "summary": "x4|x20|sp+0x8"
+        }
+      ],
+      "registersOnEntry": {
+        "x0": "0xa0a0a0a0a0a0a01",
+        "x1": "0x104dac508",
+        "x2": "0x13a85c000",
+        "x3": "0x104daffa8",
+        "x4": "0x13a85e540",
+        "x5": "0x0",
+        "x6": "0x1",
+        "x7": "0x3ff800",
+        "x8": "0xa0a0a0a0a0a0a00",
+        "x20": "0x13a85e540",
+        "x21": "0x1",
+        "d0": 0,
+        "d1": 2.26498012e-314,
+        "d2": 7.949928895127363e-275,
+        "d3": 2.977160095544e-311,
+        "d4": 2.2082661783e-314,
+        "d5": 0,
+        "d6": 2.551732792114838e151,
+        "d7": 8.288650439069415e-114,
+        "sp": "0x16ba64b50"
+      },
+      "pointersOnEntry": {
+        "x6": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes",
+        "x21": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes"
+      },
+      "returnValue": {
+        "type": "Int",
+        "parts": [
+          {
+            "part": "Int 1",
+            "in": ["x0"]
+          }
+        ],
+        "byAddress": [],
+        "summary": "x0"
+      },
+      "registersOnLeave": {
+        "x0": "0xa0a0a0a0a0a0a01",
+        "x1": "0x104dac508",
+        "x2": "0x13a85c000",
+        "x3": "0x104daffa8",
+        "x4": "0x13a85e540",
+        "x5": "0x0",
+        "x6": "0x1",
+        "x7": "0x3ff800",
+        "x21": "0x1",
+        "d0": 0,
+        "d1": 2.26498012e-314,
+        "d2": 7.949928895127363e-275,
+        "d3": 2.977160095544e-311,
+        "d4": 2.2082661783e-314,
+        "d5": 0,
+        "d6": 2.551732792114838e151,
+        "d7": 8.288650439069415e-114
+      },
+      "pointersOnLeave": {
+        "x6": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes",
+        "x21": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes"
+      }
     },
     {
       "label": "inout Int",
       "caller": "callInout",
-      "ok": false,
-      "error": "Error: No loaded Swift type MASTestApp.MastgAbiCatalog"
+      "ok": true,
+      "result": 1,
+      "function": "static MASTestApp.MastgAbiCatalog.passInout(inout Swift.Int) -> Swift.Int",
+      "arguments": [
+        {
+          "type": "Int",
+          "parts": [
+            {
+              "part": "Int 1",
+              "in": ["x8", "sp+0x28"]
+            }
+          ],
+          "byAddress": ["x0", "sp+0x10"],
+          "summary": "x8|sp+0x28"
+        }
+      ],
+      "registersOnEntry": {
+        "x0": "0x16ba64b78",
+        "x1": "0x53094e047db00078",
+        "x2": "0x110880838",
+        "x3": "0x10a61bc08",
+        "x4": "0x0",
+        "x5": "0x16ba64b90",
+        "x6": "0x16ba64e50",
+        "x7": "0x1089bab90",
+        "x8": "0xa0a0a0a0a0a0a01",
+        "x20": "0x16ba64ca0",
+        "x21": "0x1",
+        "d0": 0,
+        "d1": 2.26498012e-314,
+        "d2": 7.949928895127363e-275,
+        "d3": 2.977160095544e-311,
+        "d4": 2.2082661783e-314,
+        "d5": 0,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200,
+        "sp": "0x16ba64b50"
+      },
+      "pointersOnEntry": {
+        "x21": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes"
+      },
+      "returnValue": {
+        "type": "Int",
+        "parts": [
+          {
+            "part": "Int 1",
+            "in": ["x0"]
+          }
+        ],
+        "byAddress": [],
+        "summary": "x0"
+      },
+      "registersOnLeave": {
+        "x0": "0xa0a0a0a0a0a0a01",
+        "x1": "0x53094e047db00078",
+        "x2": "0x110880838",
+        "x3": "0x10a61bc08",
+        "x4": "0x0",
+        "x5": "0x16ba64b90",
+        "x6": "0x16ba64e50",
+        "x7": "0x1089bab90",
+        "x21": "0x1",
+        "d0": 0,
+        "d1": 2.26498012e-314,
+        "d2": 7.949928895127363e-275,
+        "d3": 2.977160095544e-311,
+        "d4": 2.2082661783e-314,
+        "d5": 0,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200
+      },
+      "pointersOnLeave": {
+        "x21": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes"
+      }
     },
     {
       "label": "inout Int, changed",
       "caller": "callInoutIncrement",
-      "ok": false,
-      "error": "Error: No loaded Swift type MASTestApp.MastgAbiCatalog"
+      "ok": true,
+      "result": 1,
+      "function": "static MASTestApp.MastgAbiCatalog.passInoutIncrement(inout Swift.Int) -> ()",
+      "arguments": [
+        {
+          "type": "Int",
+          "parts": [
+            {
+              "part": "Int 1",
+              "in": ["x8", "sp+0x18"]
+            }
+          ],
+          "byAddress": ["x0", "sp+0x8"],
+          "summary": "x8|sp+0x18"
+        }
+      ],
+      "registersOnEntry": {
+        "x0": "0x16ba64b78",
+        "x1": "0x53094e047db00078",
+        "x2": "0x110880838",
+        "x3": "0x10a61bc08",
+        "x4": "0x0",
+        "x5": "0x16ba64b90",
+        "x6": "0x16ba64e50",
+        "x7": "0x1089bab90",
+        "x8": "0xa0a0a0a0a0a0a01",
+        "x20": "0x16ba64ca0",
+        "x21": "0x1",
+        "d0": 0,
+        "d1": 2.26498012e-314,
+        "d2": 7.949928895127363e-275,
+        "d3": 2.977160095544e-311,
+        "d4": 2.2082661783e-314,
+        "d5": 0,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200,
+        "sp": "0x16ba64b60"
+      },
+      "pointersOnEntry": {
+        "x21": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes"
+      },
+      "registersOnLeave": {
+        "x0": "0x16ba64b78",
+        "x1": "0x53094e047db00078",
+        "x2": "0x110880838",
+        "x3": "0x10a61bc08",
+        "x4": "0x0",
+        "x5": "0x16ba64b90",
+        "x6": "0x16ba64e50",
+        "x7": "0x1089bab90",
+        "x21": "0x1",
+        "d0": 0,
+        "d1": 2.26498012e-314,
+        "d2": 7.949928895127363e-275,
+        "d3": 2.977160095544e-311,
+        "d4": 2.2082661783e-314,
+        "d5": 0,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200
+      },
+      "pointersOnLeave": {
+        "x21": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes"
+      }
     },
     {
       "label": "struct of two Int32",
       "caller": "callPair32",
-      "ok": false,
-      "error": "Error: No loaded Swift type MASTestApp.MastgAbiCatalog"
+      "ok": true,
+      "result": 1,
+      "function": "static MASTestApp.MastgAbiCatalog.passPair32(MASTestApp.MastgPair32) -> MASTestApp.MastgPair32",
+      "arguments": [
+        {
+          "type": "MastgPair32",
+          "parts": [
+            {
+              "part": "-3 and 7",
+              "in": ["x0", "sp+0x40", "sp+0x48"]
+            }
+          ],
+          "byAddress": [],
+          "summary": "x0|sp+0x40|sp+0x48"
+        }
+      ],
+      "registersOnEntry": {
+        "x0": "0x7fffffffd",
+        "x1": "0x7",
+        "x2": "0x110880838",
+        "x3": "0x10a61bc08",
+        "x4": "0x0",
+        "x5": "0x16ba64b90",
+        "x6": "0x16ba64e50",
+        "x7": "0x1089bab90",
+        "x8": "0x7",
+        "x20": "0x16ba64ca0",
+        "x21": "0x1",
+        "d0": 0,
+        "d1": 2.26498012e-314,
+        "d2": 7.949928895127363e-275,
+        "d3": 2.977160095544e-311,
+        "d4": 2.2082661783e-314,
+        "d5": 0,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200,
+        "sp": "0x16ba64b30"
+      },
+      "pointersOnEntry": {
+        "x21": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes"
+      },
+      "returnValue": {
+        "type": "MastgPair32",
+        "parts": [
+          {
+            "part": "-3 and 7",
+            "in": ["x0"]
+          }
+        ],
+        "byAddress": [],
+        "summary": "x0"
+      },
+      "registersOnLeave": {
+        "x0": "0x7fffffffd",
+        "x1": "0x7",
+        "x2": "0x110880838",
+        "x3": "0x10a61bc08",
+        "x4": "0x0",
+        "x5": "0x16ba64b90",
+        "x6": "0x16ba64e50",
+        "x7": "0x1089bab90",
+        "x21": "0x1",
+        "d0": 0,
+        "d1": 2.26498012e-314,
+        "d2": 7.949928895127363e-275,
+        "d3": 2.977160095544e-311,
+        "d4": 2.2082661783e-314,
+        "d5": 0,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200
+      },
+      "pointersOnLeave": {
+        "x21": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes"
+      }
     },
     {
       "label": "struct of a Bool, an Int8 and a Float",
       "caller": "callFlags",
-      "ok": false,
-      "error": "Error: No loaded Swift type MASTestApp.MastgAbiCatalog"
+      "ok": true,
+      "result": 1,
+      "function": "static MASTestApp.MastgAbiCatalog.passFlags(MASTestApp.MastgFlags) -> MASTestApp.MastgFlags",
+      "arguments": [
+        {
+          "type": "MastgFlags",
+          "parts": [
+            {
+              "part": "true and -2",
+              "in": ["x0", "sp+0x38", "sp+0x40", "sp+0x48"]
+            },
+            {
+              "part": "Float 2.5",
+              "in": ["s0"]
+            }
+          ],
+          "byAddress": [],
+          "summary": "x0|sp+0x38|sp+0x40|sp+0x48, s0"
+        }
+      ],
+      "registersOnEntry": {
+        "x0": "0xfe01",
+        "x1": "0xfffffffe",
+        "x2": "0x110880838",
+        "x3": "0x10a61bc08",
+        "x4": "0x0",
+        "x5": "0x16ba64b90",
+        "x6": "0x16ba64e50",
+        "x7": "0x1089bab90",
+        "x8": "0xfe",
+        "x20": "0x16ba64ca0",
+        "x21": "0x1",
+        "d0": 5.315350785e-315,
+        "d1": 2.26498012e-314,
+        "d2": 7.949928895127363e-275,
+        "d3": 2.977160095544e-311,
+        "d4": 2.2082661783e-314,
+        "d5": 0,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200,
+        "sp": "0x16ba64b30"
+      },
+      "pointersOnEntry": {
+        "x21": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes"
+      },
+      "returnValue": {
+        "type": "MastgFlags",
+        "parts": [
+          {
+            "part": "true and -2",
+            "in": ["x0"]
+          },
+          {
+            "part": "Float 2.5",
+            "in": ["s0"]
+          }
+        ],
+        "byAddress": [],
+        "summary": "x0, s0"
+      },
+      "registersOnLeave": {
+        "x0": "0xfe01",
+        "x1": "0xfffffffe",
+        "x2": "0x110880838",
+        "x3": "0x10a61bc08",
+        "x4": "0x0",
+        "x5": "0x16ba64b90",
+        "x6": "0x16ba64e50",
+        "x7": "0x1089bab90",
+        "x21": "0x1",
+        "d0": 5.315350785e-315,
+        "d1": 2.26498012e-314,
+        "d2": 7.949928895127363e-275,
+        "d3": 2.977160095544e-311,
+        "d4": 2.2082661783e-314,
+        "d5": 0,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200
+      },
+      "pointersOnLeave": {
+        "x21": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes"
+      }
     },
     {
       "label": "struct in a struct",
       "caller": "callLabeled",
-      "ok": false,
-      "error": "Error: No loaded Swift type MASTestApp.MastgAbiCatalog"
+      "ok": true,
+      "result": 1,
+      "function": "static MASTestApp.MastgAbiCatalog.passLabeled(MASTestApp.MastgLabeled) -> MASTestApp.MastgLabeled",
+      "arguments": [
+        {
+          "type": "MastgLabeled",
+          "parts": [
+            {
+              "part": "Double 1.5",
+              "in": ["d0", "sp+0x20", "sp+0x28", "sp+0x40"]
+            },
+            {
+              "part": "Int 1",
+              "in": ["x0", "sp+0x30", "sp+0x48"]
+            },
+            {
+              "part": "\"frooky\" bytes",
+              "in": ["x1", "sp+0x38", "sp+0x50"]
+            },
+            {
+              "part": "\"frooky\" count and flags",
+              "in": ["x2", "x8", "sp+0x58"]
+            }
+          ],
+          "byAddress": [],
+          "summary": "d0|sp+0x20|sp+0x28|sp+0x40, x0|sp+0x30|sp+0x48, x1|sp+0x38|sp+0x50, x2|x8|sp+0x58"
+        }
+      ],
+      "registersOnEntry": {
+        "x0": "0xa0a0a0a0a0a0a01",
+        "x1": "0x796b6f6f7266",
+        "x2": "0xe600000000000000",
+        "x3": "0x10a61bc08",
+        "x4": "0x0",
+        "x5": "0x16ba64b90",
+        "x6": "0x16ba64e50",
+        "x7": "0x1089bab90",
+        "x8": "0xe600000000000000",
+        "x20": "0x16ba64ca0",
+        "x21": "0x1",
+        "d0": 1.5,
+        "d1": 0.5,
+        "d2": 7.949928895127363e-275,
+        "d3": 2.977160095544e-311,
+        "d4": 2.2082661783e-314,
+        "d5": 0,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200,
+        "sp": "0x16ba64ab0"
+      },
+      "pointersOnEntry": {
+        "x21": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes"
+      },
+      "returnValue": {
+        "type": "MastgLabeled",
+        "parts": [
+          {
+            "part": "Double 1.5",
+            "in": ["d0"]
+          },
+          {
+            "part": "Int 1",
+            "in": ["x0"]
+          },
+          {
+            "part": "\"frooky\" bytes",
+            "in": ["x1"]
+          },
+          {
+            "part": "\"frooky\" count and flags",
+            "in": ["x2"]
+          }
+        ],
+        "byAddress": [],
+        "summary": "d0, x0, x1, x2"
+      },
+      "registersOnLeave": {
+        "x0": "0xa0a0a0a0a0a0a01",
+        "x1": "0x796b6f6f7266",
+        "x2": "0xe600000000000000",
+        "x3": "0x10a61bc08",
+        "x4": "0x0",
+        "x5": "0x16ba64b90",
+        "x6": "0x16ba64e50",
+        "x7": "0x1089bab90",
+        "x21": "0x1",
+        "d0": 1.5,
+        "d1": 0,
+        "d2": 7.949928895127363e-275,
+        "d3": 2.977160095544e-311,
+        "d4": 2.2082661783e-314,
+        "d5": 0,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200
+      },
+      "pointersOnLeave": {
+        "x21": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes"
+      }
     },
     {
       "label": "Optional<Int32>.some",
       "caller": "callOptionalInt32",
-      "ok": false,
-      "error": "Error: No loaded Swift type MASTestApp.MastgAbiCatalog"
+      "ok": true,
+      "result": 1,
+      "function": "static MASTestApp.MastgAbiCatalog.passOptionalInt32(Swift.Optional<Swift.Int32>) -> Swift.Optional<Swift.Int32>",
+      "arguments": [
+        {
+          "type": "Int32?",
+          "parts": [
+            {
+              "part": "-3, tag .some",
+              "in": ["x0", "x8", "sp+0x28"]
+            }
+          ],
+          "byAddress": [],
+          "summary": "x0|x8|sp+0x28"
+        }
+      ],
+      "registersOnEntry": {
+        "x0": "0xfffffffd",
+        "x1": "0x53094e047db00078",
+        "x2": "0x110880838",
+        "x3": "0x10a61bc08",
+        "x4": "0x0",
+        "x5": "0x16ba64b90",
+        "x6": "0x16ba64e50",
+        "x7": "0x1089bab90",
+        "x8": "0xfffffffd",
+        "x20": "0x16ba64ca0",
+        "x21": "0x1",
+        "d0": 0,
+        "d1": 2.26498012e-314,
+        "d2": 7.949928895127363e-275,
+        "d3": 2.977160095544e-311,
+        "d4": 2.2082661783e-314,
+        "d5": 0,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200,
+        "sp": "0x16ba64b50"
+      },
+      "pointersOnEntry": {
+        "x21": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes"
+      },
+      "returnValue": {
+        "type": "Int32?",
+        "parts": [
+          {
+            "part": "-3, tag .some",
+            "in": ["x0"]
+          }
+        ],
+        "byAddress": [],
+        "summary": "x0"
+      },
+      "registersOnLeave": {
+        "x0": "0xfffffffd",
+        "x1": "0x53094e047db00078",
+        "x2": "0x110880838",
+        "x3": "0x10a61bc08",
+        "x4": "0x0",
+        "x5": "0x16ba64b90",
+        "x6": "0x16ba64e50",
+        "x7": "0x1089bab90",
+        "x21": "0x1",
+        "d0": 0,
+        "d1": 2.26498012e-314,
+        "d2": 7.949928895127363e-275,
+        "d3": 2.977160095544e-311,
+        "d4": 2.2082661783e-314,
+        "d5": 0,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200
+      },
+      "pointersOnLeave": {
+        "x21": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes"
+      }
     },
     {
       "label": "Optional<Int32>.none",
       "caller": "callOptionalInt32None",
-      "ok": false,
-      "error": "Error: No loaded Swift type MASTestApp.MastgAbiCatalog"
+      "ok": true,
+      "result": 1,
+      "function": "static MASTestApp.MastgAbiCatalog.passOptionalInt32(Swift.Optional<Swift.Int32>) -> Swift.Optional<Swift.Int32>",
+      "arguments": [
+        {
+          "type": "Int32?",
+          "parts": [
+            {
+              "part": "0, tag .none",
+              "in": ["x0", "sp+0x28"]
+            }
+          ],
+          "byAddress": [],
+          "summary": "x0|sp+0x28"
+        }
+      ],
+      "registersOnEntry": {
+        "x0": "0x100000000",
+        "x1": "0x53094e047db00078",
+        "x2": "0x110880838",
+        "x3": "0x10a61bc08",
+        "x4": "0x0",
+        "x5": "0x16ba64b90",
+        "x6": "0x16ba64e50",
+        "x7": "0x1089bab90",
+        "x8": "0x1",
+        "x20": "0x16ba64ca0",
+        "x21": "0x1",
+        "d0": 0,
+        "d1": 2.26498012e-314,
+        "d2": 7.949928895127363e-275,
+        "d3": 2.977160095544e-311,
+        "d4": 2.2082661783e-314,
+        "d5": 0,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200,
+        "sp": "0x16ba64b50"
+      },
+      "pointersOnEntry": {
+        "x8": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes",
+        "x21": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes"
+      },
+      "returnValue": {
+        "type": "Int32?",
+        "parts": [
+          {
+            "part": "0, tag .none",
+            "in": ["x0"]
+          }
+        ],
+        "byAddress": [],
+        "summary": "x0"
+      },
+      "registersOnLeave": {
+        "x0": "0x100000000",
+        "x1": "0x53094e047db00078",
+        "x2": "0x110880838",
+        "x3": "0x10a61bc08",
+        "x4": "0x0",
+        "x5": "0x16ba64b90",
+        "x6": "0x16ba64e50",
+        "x7": "0x1089bab90",
+        "x21": "0x1",
+        "d0": 0,
+        "d1": 2.26498012e-314,
+        "d2": 7.949928895127363e-275,
+        "d3": 2.977160095544e-311,
+        "d4": 2.2082661783e-314,
+        "d5": 0,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200
+      },
+      "pointersOnLeave": {
+        "x21": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes"
+      }
     },
     {
       "label": "Optional<struct>.some",
       "caller": "callOptionalMixed",
-      "ok": false,
-      "error": "Error: No loaded Swift type MASTestApp.MastgAbiCatalog"
+      "ok": true,
+      "result": 1,
+      "function": "static MASTestApp.MastgAbiCatalog.passOptionalMixed(Swift.Optional<MASTestApp.MastgMixed>) -> Swift.Optional<MASTestApp.MastgMixed>",
+      "arguments": [
+        {
+          "type": "MastgMixed?",
+          "parts": [
+            {
+              "part": "Double 1.5",
+              "in": ["x0", "d0", "sp+0x18", "sp+0x20", "sp+0x60"]
+            },
+            {
+              "part": "Int 1",
+              "in": ["x1", "sp+0x28", "sp+0x68"]
+            },
+            {
+              "part": "tag .some",
+              "in": ["x0", "x2", "x4", "x8", "sp+0x18", "sp+0x20", "sp+0x60"]
+            }
+          ],
+          "byAddress": [],
+          "summary": "x0|d0|sp+0x18|sp+0x20|sp+0x60, x1|sp+0x28|sp+0x68, x0|x2|x4|x8|sp+0x18|sp+0x20|sp+0x60"
+        }
+      ],
+      "registersOnEntry": {
+        "x0": "0x3ff8000000000000",
+        "x1": "0xa0a0a0a0a0a0a01",
+        "x2": "0x0",
+        "x3": "0x10a61bc08",
+        "x4": "0x0",
+        "x5": "0x16ba64b90",
+        "x6": "0x16ba64e50",
+        "x7": "0x1089bab90",
+        "x8": "0xa0a0a0a0a0a0a00",
+        "x20": "0x16ba64ca0",
+        "x21": "0x1",
+        "d0": 1.5,
+        "d1": 0.5,
+        "d2": 7.949928895127363e-275,
+        "d3": 2.977160095544e-311,
+        "d4": 2.2082661783e-314,
+        "d5": 0,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200,
+        "sp": "0x16ba64b10"
+      },
+      "pointersOnEntry": {
+        "x21": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes"
+      },
+      "returnValue": {
+        "type": "MastgMixed?",
+        "parts": [
+          {
+            "part": "Double 1.5",
+            "in": ["x0", "d0"]
+          },
+          {
+            "part": "Int 1",
+            "in": ["x1"]
+          },
+          {
+            "part": "tag .some",
+            "in": ["x0", "x2", "x4"]
+          }
+        ],
+        "byAddress": [],
+        "summary": "x0|d0, x1, x0|x2|x4"
+      },
+      "registersOnLeave": {
+        "x0": "0x3ff8000000000000",
+        "x1": "0xa0a0a0a0a0a0a01",
+        "x2": "0x0",
+        "x3": "0x10a61bc08",
+        "x4": "0x0",
+        "x5": "0x16ba64b90",
+        "x6": "0x16ba64e50",
+        "x7": "0x1089bab90",
+        "x21": "0x1",
+        "d0": 1.5,
+        "d1": 0.5,
+        "d2": 7.949928895127363e-275,
+        "d3": 2.977160095544e-311,
+        "d4": 2.2082661783e-314,
+        "d5": 0,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200
+      },
+      "pointersOnLeave": {
+        "x21": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes"
+      }
     },
     {
       "label": "Optional<struct>.none",
       "caller": "callOptionalMixedNone",
-      "ok": false,
-      "error": "Error: No loaded Swift type MASTestApp.MastgAbiCatalog"
+      "ok": true,
+      "result": 1,
+      "function": "static MASTestApp.MastgAbiCatalog.passOptionalMixed(Swift.Optional<MASTestApp.MastgMixed>) -> Swift.Optional<MASTestApp.MastgMixed>",
+      "arguments": [
+        {
+          "type": "MastgMixed?",
+          "parts": [
+            {
+              "part": "tag .none",
+              "in": ["x2", "x8", "x21", "sp+0x68"]
+            }
+          ],
+          "byAddress": [],
+          "summary": "x2|x8|x21|sp+0x68"
+        }
+      ],
+      "registersOnEntry": {
+        "x0": "0x0",
+        "x1": "0x0",
+        "x2": "0x1",
+        "x3": "0x10a61bc08",
+        "x4": "0x0",
+        "x5": "0x16ba64b90",
+        "x6": "0x16ba64e50",
+        "x7": "0x1089bab90",
+        "x8": "0x1",
+        "x20": "0x16ba64ca0",
+        "x21": "0x1",
+        "d0": 0,
+        "d1": 2.26498012e-314,
+        "d2": 7.949928895127363e-275,
+        "d3": 2.977160095544e-311,
+        "d4": 2.2082661783e-314,
+        "d5": 0,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200,
+        "sp": "0x16ba64b40"
+      },
+      "pointersOnEntry": {
+        "x2": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes",
+        "x8": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes",
+        "x21": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes"
+      },
+      "returnValue": {
+        "type": "MastgMixed?",
+        "parts": [
+          {
+            "part": "tag .none",
+            "in": ["x2", "x21"]
+          }
+        ],
+        "byAddress": [],
+        "summary": "x2|x21"
+      },
+      "registersOnLeave": {
+        "x0": "0x0",
+        "x1": "0x0",
+        "x2": "0x1",
+        "x3": "0x10a61bc08",
+        "x4": "0x0",
+        "x5": "0x16ba64b90",
+        "x6": "0x16ba64e50",
+        "x7": "0x1089bab90",
+        "x21": "0x1",
+        "d0": 0,
+        "d1": 2.26498012e-314,
+        "d2": 7.949928895127363e-275,
+        "d3": 2.977160095544e-311,
+        "d4": 2.2082661783e-314,
+        "d5": 0,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200
+      },
+      "pointersOnLeave": {
+        "x2": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes",
+        "x21": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes"
+      }
     },
     {
       "label": "Optional<enum>.some",
       "caller": "callOptionalColor",
-      "ok": false,
-      "error": "Error: No loaded Swift type MASTestApp.MastgAbiCatalog"
+      "ok": true,
+      "result": 1,
+      "function": "static MASTestApp.MastgAbiCatalog.passOptionalColor(Swift.Optional<MASTestApp.MastgColor>) -> Swift.Optional<MASTestApp.MastgColor>",
+      "arguments": [
+        {
+          "type": "MastgColor?",
+          "parts": [
+            {
+              "part": ".blue",
+              "in": ["x0", "x8", "sp+0x18"]
+            }
+          ],
+          "byAddress": ["x6", "x7"],
+          "summary": "x0|x8|sp+0x18"
+        }
+      ],
+      "registersOnEntry": {
+        "x0": "0x2",
+        "x1": "0x53094e047db00078",
+        "x2": "0x110880838",
+        "x3": "0x10a61bc08",
+        "x4": "0x0",
+        "x5": "0x16ba64b90",
+        "x6": "0x16ba64e50",
+        "x7": "0x1089bab90",
+        "x8": "0x2",
+        "x20": "0x16ba64ca0",
+        "x21": "0x1",
+        "d0": 0,
+        "d1": 2.26498012e-314,
+        "d2": 7.949928895127363e-275,
+        "d3": 2.977160095544e-311,
+        "d4": 2.2082661783e-314,
+        "d5": 0,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200,
+        "sp": "0x16ba64b60"
+      },
+      "pointersOnEntry": {
+        "x21": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes"
+      },
+      "returnValue": {
+        "type": "MastgColor?",
+        "parts": [
+          {
+            "part": ".blue",
+            "in": ["x0"]
+          }
+        ],
+        "byAddress": [],
+        "summary": "x0"
+      },
+      "registersOnLeave": {
+        "x0": "0x2",
+        "x1": "0x53094e047db00078",
+        "x2": "0x110880838",
+        "x3": "0x10a61bc08",
+        "x4": "0x0",
+        "x5": "0x16ba64b90",
+        "x6": "0x16ba64e50",
+        "x7": "0x1089bab90",
+        "x21": "0x1",
+        "d0": 0,
+        "d1": 2.26498012e-314,
+        "d2": 7.949928895127363e-275,
+        "d3": 2.977160095544e-311,
+        "d4": 2.2082661783e-314,
+        "d5": 0,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200
+      },
+      "pointersOnLeave": {
+        "x21": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes"
+      }
     },
     {
       "label": "Optional<enum>.none",
       "caller": "callOptionalColorNone",
-      "ok": false,
-      "error": "Error: No loaded Swift type MASTestApp.MastgAbiCatalog"
+      "ok": true,
+      "result": 1,
+      "function": "static MASTestApp.MastgAbiCatalog.passOptionalColor(Swift.Optional<MASTestApp.MastgColor>) -> Swift.Optional<MASTestApp.MastgColor>",
+      "arguments": [
+        {
+          "type": "MastgColor?",
+          "parts": [
+            {
+              "part": "nil",
+              "in": ["x0", "x8", "sp+0x18"]
+            }
+          ],
+          "byAddress": [],
+          "summary": "x0|x8|sp+0x18"
+        }
+      ],
+      "registersOnEntry": {
+        "x0": "0x3",
+        "x1": "0x53094e047db00078",
+        "x2": "0x110880838",
+        "x3": "0x10a61bc08",
+        "x4": "0x0",
+        "x5": "0x16ba64b90",
+        "x6": "0x16ba64e50",
+        "x7": "0x1089bab90",
+        "x8": "0x3",
+        "x20": "0x16ba64ca0",
+        "x21": "0x1",
+        "d0": 0,
+        "d1": 2.26498012e-314,
+        "d2": 7.949928895127363e-275,
+        "d3": 2.977160095544e-311,
+        "d4": 2.2082661783e-314,
+        "d5": 0,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200,
+        "sp": "0x16ba64b60"
+      },
+      "pointersOnEntry": {
+        "x21": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes"
+      },
+      "returnValue": {
+        "type": "MastgColor?",
+        "parts": [
+          {
+            "part": "nil",
+            "in": ["x0"]
+          }
+        ],
+        "byAddress": [],
+        "summary": "x0"
+      },
+      "registersOnLeave": {
+        "x0": "0x3",
+        "x1": "0x53094e047db00078",
+        "x2": "0x110880838",
+        "x3": "0x10a61bc08",
+        "x4": "0x0",
+        "x5": "0x16ba64b90",
+        "x6": "0x16ba64e50",
+        "x7": "0x1089bab90",
+        "x21": "0x1",
+        "d0": 0,
+        "d1": 2.26498012e-314,
+        "d2": 7.949928895127363e-275,
+        "d3": 2.977160095544e-311,
+        "d4": 2.2082661783e-314,
+        "d5": 0,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200
+      },
+      "pointersOnLeave": {
+        "x21": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes"
+      }
     },
     {
       "label": "Data",
       "caller": "callData",
-      "ok": false,
-      "error": "Error: No loaded Swift type MASTestApp.MastgAbiCatalog"
+      "ok": true,
+      "result": 1,
+      "function": "static MASTestApp.MastgAbiCatalog.passData(Foundation.Data) -> Foundation.Data",
+      "arguments": [
+        {
+          "type": "Data",
+          "parts": [
+            {
+              "part": "\"frooky\" bytes",
+              "in": ["x0", "sp+0x10", "sp+0x28"]
+            }
+          ],
+          "byAddress": ["sp+0x20", "sp+0x38"],
+          "summary": "x0|sp+0x10|sp+0x28"
+        }
+      ],
+      "registersOnEntry": {
+        "x0": "0x796b6f6f7266",
+        "x1": "0x6000000000000",
+        "x2": "0x1",
+        "x3": "0x1f39b9b78",
+        "x4": "0x1f39b9b78",
+        "x5": "0x16ba64b90",
+        "x6": "0x79",
+        "x7": "0x1089bab90",
+        "x8": "0x16ba648d8",
+        "x20": "0x16ba64ca0",
+        "x21": "0x1",
+        "d0": 0,
+        "d1": 2.26498012e-314,
+        "d2": 7.949928895127363e-275,
+        "d3": 2.977160095544e-311,
+        "d4": 2.2082661783e-314,
+        "d5": 0,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200,
+        "sp": "0x16ba64ac0"
+      },
+      "pointersOnEntry": {
+        "x2": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes",
+        "x3": "Foundation: type metadata for Foundation.Data._Representation",
+        "x4": "Foundation: type metadata for Foundation.Data._Representation",
+        "x21": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes"
+      },
+      "returnValue": {
+        "type": "Data",
+        "parts": [
+          {
+            "part": "\"frooky\" bytes",
+            "in": ["x0"]
+          }
+        ],
+        "byAddress": [],
+        "summary": "x0"
+      },
+      "registersOnLeave": {
+        "x0": "0x796b6f6f7266",
+        "x1": "0x6000000000000",
+        "x2": "0x1",
+        "x3": "0x1f39b9b78",
+        "x4": "0x1f39b9b78",
+        "x5": "0x16ba64b90",
+        "x6": "0x79",
+        "x7": "0x1089bab90",
+        "x21": "0x1",
+        "d0": 0,
+        "d1": 2.26498012e-314,
+        "d2": 7.949928895127363e-275,
+        "d3": 2.977160095544e-311,
+        "d4": 2.2082661783e-314,
+        "d5": 0,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200
+      },
+      "pointersOnLeave": {
+        "x2": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes",
+        "x3": "Foundation: type metadata for Foundation.Data._Representation",
+        "x4": "Foundation: type metadata for Foundation.Data._Representation",
+        "x21": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes"
+      }
     },
     {
       "label": "Date",
       "caller": "callPassDate",
-      "ok": false,
-      "error": "Error: No loaded Swift type MASTestApp.MastgAbiCatalog"
+      "ok": true,
+      "result": 1,
+      "function": "static MASTestApp.MastgAbiCatalog.passDate(Foundation.Date) -> Foundation.Date",
+      "arguments": [
+        {
+          "type": "Date",
+          "parts": [
+            {
+              "part": "Double 1.5",
+              "in": ["d0", "sp+0x10"]
+            }
+          ],
+          "byAddress": ["x0", "sp+0x48"],
+          "summary": "d0|sp+0x10"
+        }
+      ],
+      "registersOnEntry": {
+        "x0": "0x16ba64b20",
+        "x1": "0x0",
+        "x2": "0x110880838",
+        "x3": "0x10a61bc08",
+        "x4": "0x0",
+        "x5": "0x16ba64b90",
+        "x6": "0x16ba64e50",
+        "x7": "0x1089bab90",
+        "x8": "0x16ba64b10",
+        "x20": "0x16ba64ca0",
+        "x21": "0x1",
+        "d0": 1.5,
+        "d1": 0.5,
+        "d2": 7.949928895127363e-275,
+        "d3": 2.977160095544e-311,
+        "d4": 2.2082661783e-314,
+        "d5": 0,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200,
+        "sp": "0x16ba64b10"
+      },
+      "pointersOnEntry": {
+        "x21": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes"
+      },
+      "returnValue": {
+        "type": "Date",
+        "parts": [
+          {
+            "part": "Double 1.5",
+            "in": ["d0"]
+          }
+        ],
+        "byAddress": ["x8 of entry"],
+        "summary": "d0"
+      },
+      "registersOnLeave": {
+        "x0": "0x16ba64b10",
+        "x1": "0x16ba64b20",
+        "x2": "0x1f39b5478",
+        "x3": "0x10a61bc08",
+        "x4": "0x0",
+        "x5": "0x16ba64b90",
+        "x6": "0x16ba64e50",
+        "x7": "0x1089bab90",
+        "x21": "0x1",
+        "d0": 1.5,
+        "d1": 0.5,
+        "d2": 7.949928895127363e-275,
+        "d3": 2.977160095544e-311,
+        "d4": 2.2082661783e-314,
+        "d5": 0,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200
+      },
+      "pointersOnLeave": {
+        "x2": "Foundation: type metadata for Foundation.Date",
+        "x21": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes"
+      }
     },
     {
       "label": "URL",
       "caller": "callPassURL",
-      "ok": false,
-      "error": "Error: No loaded Swift type MASTestApp.MastgAbiCatalog"
+      "ok": true,
+      "result": 1,
+      "function": "static MASTestApp.MastgAbiCatalog.passURL(Foundation.URL) -> Foundation.URL",
+      "arguments": [
+        {
+          "type": "URL",
+          "parts": [],
+          "byAddress": [],
+          "summary": "see the registers"
+        }
+      ],
+      "registersOnEntry": {
+        "x0": "0x16ba64ac0",
+        "x1": "0x16ba64ae0",
+        "x2": "0x1f39ba050",
+        "x3": "0x200000003",
+        "x4": "0x1",
+        "x5": "0x1924aedc8",
+        "x6": "0x16ba64870",
+        "x7": "0x3ff800",
+        "x8": "0x16ba64ad0",
+        "x20": "0x16ba64ca0",
+        "x21": "0x1",
+        "d0": 2.6111207883e-314,
+        "d1": 9.283878303e-315,
+        "d2": 1.26e-321,
+        "d3": 0,
+        "d4": 2.2082661783e-314,
+        "d5": 0,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200,
+        "sp": "0x16ba64ac0"
+      },
+      "pointersOnEntry": {
+        "x2": "Foundation: type metadata for Foundation.URL",
+        "x4": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes",
+        "x5": "Foundation: <redacted>",
+        "x21": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes"
+      },
+      "returnValue": {
+        "type": "URL",
+        "parts": [],
+        "byAddress": [],
+        "summary": "see the registers"
+      },
+      "registersOnLeave": {
+        "x0": "0x16ba64ad0",
+        "x1": "0x16ba64ad0",
+        "x2": "0x0",
+        "x3": "0x16ba64ae0",
+        "x4": "0x1",
+        "x5": "0x1924aedc8",
+        "x6": "0x1f39afb00",
+        "x7": "0x3ff800",
+        "x21": "0x1",
+        "d0": 2.6111207883e-314,
+        "d1": 9.283878303e-315,
+        "d2": 1.26e-321,
+        "d3": 0,
+        "d4": 2.2082661783e-314,
+        "d5": 0,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200
+      },
+      "pointersOnLeave": {
+        "x4": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes",
+        "x5": "Foundation: <redacted>",
+        "x21": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes"
+      }
     },
     {
       "label": "Array<String>",
       "caller": "callStringArray",
-      "ok": false,
-      "error": "Error: No loaded Swift type MASTestApp.MastgAbiCatalog"
+      "ok": true,
+      "result": 1,
+      "function": "static MASTestApp.MastgAbiCatalog.passStringArray(Swift.Array<Swift.String>) -> Swift.Array<Swift.String>",
+      "arguments": [
+        {
+          "type": "[String]",
+          "parts": [
+            {
+              "part": "reference to a storage with the count 2 at 16",
+              "in": ["x0", "x8", "sp+0x8", "sp+0x10"]
+            }
+          ],
+          "byAddress": [],
+          "summary": "x0|x8|sp+0x8|sp+0x10"
+        }
+      ],
+      "registersOnEntry": {
+        "x0": "0x13a8d6300",
+        "x1": "0x0",
+        "x2": "0xffffffffffffffff",
+        "x3": "0x0",
+        "x4": "0x1f3a58858",
+        "x5": "0x1f3a58858",
+        "x6": "0x1",
+        "x7": "0x3ff800",
+        "x8": "0x13a8d6300",
+        "x20": "0x16ba64ca0",
+        "x21": "0x1",
+        "d0": 3.014308098e-314,
+        "d1": 0,
+        "d2": 7.949928895127363e-275,
+        "d3": 2.977160095544e-311,
+        "d4": 2.2082661783e-314,
+        "d5": 0,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200,
+        "sp": "0x16ba64b10"
+      },
+      "pointersOnEntry": {
+        "x4": "libswiftCore.dylib: type metadata for Swift.String",
+        "x5": "libswiftCore.dylib: type metadata for Swift.String",
+        "x6": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes",
+        "x21": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes"
+      },
+      "returnValue": {
+        "type": "[String]",
+        "parts": [
+          {
+            "part": "reference to a storage with the count 2 at 16",
+            "in": ["x0"]
+          }
+        ],
+        "byAddress": [],
+        "summary": "x0"
+      },
+      "registersOnLeave": {
+        "x0": "0x13a8d6300",
+        "x1": "0x3",
+        "x2": "0x3",
+        "x3": "0x200000003",
+        "x4": "0x1f3a58858",
+        "x5": "0x1f3a58858",
+        "x6": "0x1",
+        "x7": "0x3ff800",
+        "x21": "0x1",
+        "d0": 3.014308098e-314,
+        "d1": 0,
+        "d2": 7.949928895127363e-275,
+        "d3": 2.977160095544e-311,
+        "d4": 2.2082661783e-314,
+        "d5": 0,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200
+      },
+      "pointersOnLeave": {
+        "x4": "libswiftCore.dylib: type metadata for Swift.String",
+        "x5": "libswiftCore.dylib: type metadata for Swift.String",
+        "x6": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes",
+        "x21": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes"
+      }
     },
     {
       "label": "closure",
       "caller": "callClosure",
-      "ok": false,
-      "error": "Error: No loaded Swift type MASTestApp.MastgAbiCatalog"
+      "ok": true,
+      "result": 1,
+      "function": "static MASTestApp.MastgAbiCatalog.passClosure((Swift.Int) -> Swift.Int) -> Swift.Int",
+      "arguments": [
+        {
+          "type": "(Int) -> Int",
+          "parts": [
+            {
+              "part": "function",
+              "in": ["x0", "sp+0x78"]
+            }
+          ],
+          "byAddress": [],
+          "summary": "x0|sp+0x78"
+        }
+      ],
+      "registersOnEntry": {
+        "x0": "0x1045d34b0",
+        "x1": "0x0",
+        "x2": "0x110880838",
+        "x3": "0x10a61bc08",
+        "x4": "0x0",
+        "x5": "0x16ba64b90",
+        "x6": "0x16ba64e50",
+        "x7": "0x1089bab90",
+        "x8": "0x16ba64ca0",
+        "x20": "0x16ba64ca0",
+        "x21": "0x1",
+        "d0": 0,
+        "d1": 2.26498012e-314,
+        "d2": 7.949928895127363e-275,
+        "d3": 2.977160095544e-311,
+        "d4": 2.2082661783e-314,
+        "d5": 0,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200,
+        "sp": "0x16ba64b70"
+      },
+      "pointersOnEntry": {
+        "x0": "MASTestApp: closure #1 (Swift.Int) -> Swift.Int in static MASTestApp.MastgAbiCatalog.callClosure() -> Swift.Int",
+        "x21": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes"
+      },
+      "returnValue": {
+        "type": "Int",
+        "parts": [
+          {
+            "part": "42",
+            "in": ["x0"]
+          }
+        ],
+        "byAddress": [],
+        "summary": "x0"
+      },
+      "registersOnLeave": {
+        "x0": "0x2a",
+        "x1": "0x0",
+        "x2": "0x110880838",
+        "x3": "0x10a61bc08",
+        "x4": "0x0",
+        "x5": "0x16ba64b90",
+        "x6": "0x16ba64e50",
+        "x7": "0x1089bab90",
+        "x21": "0x1",
+        "d0": 0,
+        "d1": 2.26498012e-314,
+        "d2": 7.949928895127363e-275,
+        "d3": 2.977160095544e-311,
+        "d4": 2.2082661783e-314,
+        "d5": 0,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200
+      },
+      "pointersOnLeave": {
+        "x21": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes"
+      }
     },
     {
       "label": "generic parameter T = Int",
       "caller": "callGeneric",
-      "ok": false,
-      "error": "Error: No loaded Swift type MASTestApp.MastgAbiCatalog"
+      "ok": true,
+      "result": 1,
+      "function": "static MASTestApp.MastgAbiCatalog.passGeneric<A>(A) -> A",
+      "arguments": [
+        {
+          "type": "Int",
+          "parts": [
+            {
+              "part": "Int 1",
+              "in": ["sp+0x20"]
+            }
+          ],
+          "byAddress": ["x0"],
+          "summary": "address in x0"
+        },
+        {
+          "type": "type metadata of T",
+          "parts": [
+            {
+              "part": "Swift.Int metadata",
+              "in": ["x1"]
+            }
+          ],
+          "byAddress": [],
+          "summary": "x1"
+        }
+      ],
+      "registersOnEntry": {
+        "x0": "0x16ba64b70",
+        "x1": "0x1f3a56ad8",
+        "x2": "0x110880838",
+        "x3": "0x10a61bc08",
+        "x4": "0x0",
+        "x5": "0x16ba64b90",
+        "x6": "0x16ba64e50",
+        "x7": "0x1089bab90",
+        "x8": "0x16ba64b78",
+        "x20": "0x16ba64ca0",
+        "x21": "0x1",
+        "d0": 0,
+        "d1": 2.26498012e-314,
+        "d2": 7.949928895127363e-275,
+        "d3": 2.977160095544e-311,
+        "d4": 2.2082661783e-314,
+        "d5": 0,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200,
+        "sp": "0x16ba64b50"
+      },
+      "pointersOnEntry": {
+        "x1": "libswiftCore.dylib: type metadata for Swift.Int",
+        "x21": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes"
+      },
+      "returnValue": {
+        "type": "Int",
+        "parts": [
+          {
+            "part": "Int 1",
+            "in": []
+          }
+        ],
+        "byAddress": ["x8 of entry"],
+        "summary": "address in x8 of entry"
+      },
+      "registersOnLeave": {
+        "x0": "0x16ba64b78",
+        "x1": "0x16ba64b70",
+        "x2": "0x1f3a56ad8",
+        "x3": "0x10a61bc08",
+        "x4": "0x0",
+        "x5": "0x16ba64b90",
+        "x6": "0x16ba64e50",
+        "x7": "0x1089bab90",
+        "x21": "0x1",
+        "d0": 0,
+        "d1": 2.26498012e-314,
+        "d2": 7.949928895127363e-275,
+        "d3": 2.977160095544e-311,
+        "d4": 2.2082661783e-314,
+        "d5": 0,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200
+      },
+      "pointersOnLeave": {
+        "x2": "libswiftCore.dylib: type metadata for Swift.Int",
+        "x21": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes"
+      }
     },
     {
       "label": "generic parameter T: Hashable = Int",
       "caller": "callHashable",
-      "ok": false,
-      "error": "Error: No loaded Swift type MASTestApp.MastgAbiCatalog"
+      "ok": true,
+      "result": 1,
+      "function": "static MASTestApp.MastgAbiCatalog.passHashable<A where A: Swift.Hashable>(A) -> A",
+      "arguments": [
+        {
+          "type": "Int",
+          "parts": [
+            {
+              "part": "Int 1",
+              "in": ["sp+0x20"]
+            }
+          ],
+          "byAddress": ["x0"],
+          "summary": "address in x0"
+        },
+        {
+          "type": "type metadata of T",
+          "parts": [
+            {
+              "part": "Swift.Int metadata",
+              "in": ["x1"]
+            }
+          ],
+          "byAddress": [],
+          "summary": "x1"
+        },
+        {
+          "type": "witness table of T: Hashable",
+          "parts": [
+            {
+              "part": "Swift.Int: Swift.Hashable",
+              "in": ["x2"]
+            }
+          ],
+          "byAddress": [],
+          "summary": "x2"
+        }
+      ],
+      "registersOnEntry": {
+        "x0": "0x16ba64b70",
+        "x1": "0x1f3a56ad8",
+        "x2": "0x1f3a56a90",
+        "x3": "0x10a61bc08",
+        "x4": "0x0",
+        "x5": "0x16ba64b90",
+        "x6": "0x16ba64e50",
+        "x7": "0x1089bab90",
+        "x8": "0x16ba64b78",
+        "x20": "0x16ba64ca0",
+        "x21": "0x1",
+        "d0": 0,
+        "d1": 2.26498012e-314,
+        "d2": 7.949928895127363e-275,
+        "d3": 2.977160095544e-311,
+        "d4": 2.2082661783e-314,
+        "d5": 0,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200,
+        "sp": "0x16ba64b50"
+      },
+      "pointersOnEntry": {
+        "x1": "libswiftCore.dylib: type metadata for Swift.Int",
+        "x2": "libswiftCore.dylib: protocol witness table for Swift.Int : Swift.Hashable in Swift",
+        "x21": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes"
+      },
+      "returnValue": {
+        "type": "Int",
+        "parts": [
+          {
+            "part": "Int 1",
+            "in": []
+          }
+        ],
+        "byAddress": ["x8 of entry"],
+        "summary": "address in x8 of entry"
+      },
+      "registersOnLeave": {
+        "x0": "0x16ba64b78",
+        "x1": "0x16ba64b70",
+        "x2": "0x1f3a56ad8",
+        "x3": "0x10a61bc08",
+        "x4": "0x0",
+        "x5": "0x16ba64b90",
+        "x6": "0x16ba64e50",
+        "x7": "0x1089bab90",
+        "x21": "0x1",
+        "d0": 0,
+        "d1": 2.26498012e-314,
+        "d2": 7.949928895127363e-275,
+        "d3": 2.977160095544e-311,
+        "d4": 2.2082661783e-314,
+        "d5": 0,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200
+      },
+      "pointersOnLeave": {
+        "x2": "libswiftCore.dylib: type metadata for Swift.Int",
+        "x21": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes"
+      }
     },
     {
       "label": "generic parameter D: DataProtocol = Data",
       "caller": "callDataProtocol",
-      "ok": false,
-      "error": "Error: No loaded Swift type MASTestApp.MastgAbiCatalog"
+      "ok": true,
+      "result": 1,
+      "function": "static MASTestApp.MastgAbiCatalog.passDataProtocol<A where A: Foundation.DataProtocol>(A) -> A",
+      "arguments": [
+        {
+          "type": "Data",
+          "parts": [
+            {
+              "part": "\"frooky\" bytes",
+              "in": ["sp+0x18"]
+            }
+          ],
+          "byAddress": ["x0", "sp+0x28", "sp+0x30", "sp+0x48"],
+          "summary": "address in x0 or sp+0x28 or sp+0x30 or sp+0x48"
+        },
+        {
+          "type": "type metadata of D",
+          "parts": [
+            {
+              "part": "Foundation.Data metadata",
+              "in": ["x1"]
+            }
+          ],
+          "byAddress": [],
+          "summary": "x1"
+        },
+        {
+          "type": "witness table of D: DataProtocol",
+          "parts": [
+            {
+              "part": "Foundation.Data: Foundation.DataProtocol",
+              "in": ["x2"]
+            }
+          ],
+          "byAddress": [],
+          "summary": "x2"
+        }
+      ],
+      "registersOnEntry": {
+        "x0": "0x16ba64b50",
+        "x1": "0x1f39b9a18",
+        "x2": "0x13a91c3e0",
+        "x3": "0x1f39b9b78",
+        "x4": "0x1f39b9b78",
+        "x5": "0x16ba64b90",
+        "x6": "0x79",
+        "x7": "0x1089bab90",
+        "x8": "0x16ba64b70",
+        "x20": "0x16ba64ca0",
+        "x21": "0x1",
+        "d0": 0,
+        "d1": 2.26498012e-314,
+        "d2": 7.949928895127363e-275,
+        "d3": 2.977160095544e-311,
+        "d4": 2.2082661783e-314,
+        "d5": 0,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200,
+        "sp": "0x16ba64aa0"
+      },
+      "pointersOnEntry": {
+        "x1": "Foundation: type metadata for Foundation.Data",
+        "x3": "Foundation: type metadata for Foundation.Data._Representation",
+        "x4": "Foundation: type metadata for Foundation.Data._Representation",
+        "x21": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes"
+      },
+      "returnValue": {
+        "type": "Data",
+        "parts": [
+          {
+            "part": "\"frooky\" bytes",
+            "in": []
+          }
+        ],
+        "byAddress": ["x8 of entry"],
+        "summary": "address in x8 of entry"
+      },
+      "registersOnLeave": {
+        "x0": "0x16ba64b70",
+        "x1": "0x16ba64b60",
+        "x2": "0x0",
+        "x3": "0x16ba64b80",
+        "x4": "0x16ba64b50",
+        "x5": "0x16ba64b90",
+        "x6": "0x6000000000000",
+        "x7": "0x1089bab90",
+        "x21": "0x1",
+        "d0": 0,
+        "d1": 2.26498012e-314,
+        "d2": 7.949928895127363e-275,
+        "d3": 2.977160095544e-311,
+        "d4": 2.2082661783e-314,
+        "d5": 0,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200
+      },
+      "pointersOnLeave": {
+        "x21": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes"
+      }
     },
     {
       "label": "existential any MastgShape",
       "caller": "callExistential",
-      "ok": false,
-      "error": "Error: No loaded Swift type MASTestApp.MastgAbiCatalog"
+      "ok": true,
+      "result": 1,
+      "function": "static MASTestApp.MastgAbiCatalog.passExistential(MASTestApp.MastgShape) -> MASTestApp.MastgShape",
+      "arguments": [
+        {
+          "type": "any MastgShape",
+          "parts": [
+            {
+              "part": "MastgSquare side Int 1",
+              "in": ["sp+0x20", "sp+0x68"]
+            },
+            {
+              "part": "MastgSquare metadata",
+              "in": ["sp+0x38"]
+            },
+            {
+              "part": "MastgSquare: MastgShape",
+              "in": []
+            }
+          ],
+          "byAddress": ["x0", "sp+0x28"],
+          "summary": "address in x0 or sp+0x28"
+        }
+      ],
+      "registersOnEntry": {
+        "x0": "0x16ba64b28",
+        "x1": "0x53094e047db00078",
+        "x2": "0x110880838",
+        "x3": "0x10a61bc08",
+        "x4": "0x0",
+        "x5": "0x16ba64b90",
+        "x6": "0x16ba64e50",
+        "x7": "0x1089bab90",
+        "x8": "0x16ba64b50",
+        "x20": "0x16ba64ca0",
+        "x21": "0x1",
+        "d0": 0,
+        "d1": 2.26498012e-314,
+        "d2": 7.949928895127363e-275,
+        "d3": 2.977160095544e-311,
+        "d4": 2.2082661783e-314,
+        "d5": 0,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200,
+        "sp": "0x16ba64ac0"
+      },
+      "pointersOnEntry": {
+        "x21": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes"
+      },
+      "returnValue": {
+        "type": "any MastgShape",
+        "parts": [
+          {
+            "part": "MastgSquare side Int 1",
+            "in": []
+          },
+          {
+            "part": "MastgSquare metadata",
+            "in": ["x2"]
+          },
+          {
+            "part": "MastgSquare: MastgShape",
+            "in": []
+          }
+        ],
+        "byAddress": ["x8 of entry"],
+        "summary": "address in x8 of entry"
+      },
+      "registersOnLeave": {
+        "x0": "0x16ba64b50",
+        "x1": "0x16ba64b28",
+        "x2": "0x1045f8498",
+        "x3": "0x10a61bc08",
+        "x4": "0x0",
+        "x5": "0x16ba64b90",
+        "x6": "0x16ba64e50",
+        "x7": "0x1089bab90",
+        "x21": "0x1",
+        "d0": 0,
+        "d1": 2.26498012e-314,
+        "d2": 7.949928895127363e-275,
+        "d3": 2.977160095544e-311,
+        "d4": 2.2082661783e-314,
+        "d5": 0,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200
+      },
+      "pointersOnLeave": {
+        "x2": "MASTestApp: type metadata for MASTestApp.MastgSquare",
+        "x21": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes"
+      }
     },
     {
       "label": "existential of a class-only protocol, any MastgNamed",
       "caller": "callClassExistential",
-      "ok": false,
-      "error": "Error: No loaded Swift type MASTestApp.MastgAbiCatalog"
+      "ok": true,
+      "result": 1,
+      "function": "static MASTestApp.MastgAbiCatalog.passClassExistential(MASTestApp.MastgNamed) -> MASTestApp.MastgNamed",
+      "arguments": [
+        {
+          "type": "any MastgNamed",
+          "parts": [
+            {
+              "part": "reference to a MastgBox with Int 2 at 16",
+              "in": ["x0", "x4", "sp+0x10", "sp+0x28"]
+            },
+            {
+              "part": "MastgBox: MastgNamed",
+              "in": ["x1"]
+            }
+          ],
+          "byAddress": [],
+          "summary": "x0|x4|sp+0x10|sp+0x28, x1"
+        }
+      ],
+      "registersOnEntry": {
+        "x0": "0x13a85e540",
+        "x1": "0x1045f8010",
+        "x2": "0x3",
+        "x3": "0x200000003",
+        "x4": "0x13a85e540",
+        "x5": "0x0",
+        "x6": "0x1",
+        "x7": "0x3ff800",
+        "x8": "0x13a85e548",
+        "x20": "0x1045fd428",
+        "x21": "0x1",
+        "d0": 0,
+        "d1": 2.26498012e-314,
+        "d2": 7.949928895127363e-275,
+        "d3": 2.977160095544e-311,
+        "d4": 2.2082661783e-314,
+        "d5": 0,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200,
+        "sp": "0x16ba64b40"
+      },
+      "pointersOnEntry": {
+        "x1": "MASTestApp: protocol witness table for MASTestApp.MastgBox : MASTestApp.MastgNamed in MASTestApp",
+        "x6": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes",
+        "x20": "MASTestApp: type metadata for MASTestApp.MastgBox",
+        "x21": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes"
+      },
+      "returnValue": {
+        "type": "any MastgNamed",
+        "parts": [
+          {
+            "part": "reference to a MastgBox with Int 2 at 16",
+            "in": ["x0", "x4"]
+          },
+          {
+            "part": "MastgBox: MastgNamed",
+            "in": ["x1"]
+          }
+        ],
+        "byAddress": [],
+        "summary": "x0|x4, x1"
+      },
+      "registersOnLeave": {
+        "x0": "0x13a85e540",
+        "x1": "0x1045f8010",
+        "x2": "0x200000003",
+        "x3": "0x400000003",
+        "x4": "0x13a85e540",
+        "x5": "0x0",
+        "x6": "0x1",
+        "x7": "0x3ff800",
+        "x21": "0x1",
+        "d0": 0,
+        "d1": 2.26498012e-314,
+        "d2": 7.949928895127363e-275,
+        "d3": 2.977160095544e-311,
+        "d4": 2.2082661783e-314,
+        "d5": 0,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200
+      },
+      "pointersOnLeave": {
+        "x1": "MASTestApp: protocol witness table for MASTestApp.MastgBox : MASTestApp.MastgNamed in MASTestApp",
+        "x6": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes",
+        "x21": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes"
+      }
     },
     {
       "label": "throws, returning",
       "caller": "callThrowingReturns",
-      "ok": false,
-      "error": "Error: No loaded Swift type MASTestApp.MastgAbiCatalog"
+      "ok": true,
+      "result": 1,
+      "function": "static MASTestApp.MastgAbiCatalog.passThrowing(_: Swift.Int, fail: Swift.Bool) throws -> Swift.Int",
+      "arguments": [
+        {
+          "type": "Int",
+          "parts": [
+            {
+              "part": "Int 1",
+              "in": ["x0"]
+            }
+          ],
+          "byAddress": [],
+          "summary": "x0"
+        },
+        {
+          "type": "Bool",
+          "parts": [
+            {
+              "part": "false",
+              "in": ["x1", "x4", "x8", "x21", "sp+0x60"]
+            }
+          ],
+          "byAddress": ["sp+0x0", "sp+0x30"],
+          "summary": "x1|x4|x8|x21|sp+0x60"
+        }
+      ],
+      "registersOnEntry": {
+        "x0": "0xa0a0a0a0a0a0a01",
+        "x1": "0x0",
+        "x2": "0x110880838",
+        "x3": "0x10a61bc08",
+        "x4": "0x0",
+        "x5": "0x16ba64b90",
+        "x6": "0x16ba64e50",
+        "x7": "0x1089bab90",
+        "x8": "0x0",
+        "x20": "0x16ba64ca0",
+        "x21": "0x0",
+        "d0": 0,
+        "d1": 2.26498012e-314,
+        "d2": 7.949928895127363e-275,
+        "d3": 2.977160095544e-311,
+        "d4": 2.2082661783e-314,
+        "d5": 0,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200,
+        "sp": "0x16ba64b00"
+      },
+      "pointersOnEntry": {},
+      "returnValue": {
+        "type": "Int",
+        "parts": [
+          {
+            "part": "Int 1",
+            "in": ["x0"]
+          }
+        ],
+        "byAddress": [],
+        "summary": "x0"
+      },
+      "registersOnLeave": {
+        "x0": "0xa0a0a0a0a0a0a01",
+        "x1": "0x0",
+        "x2": "0x110880838",
+        "x3": "0x10a61bc08",
+        "x4": "0x0",
+        "x5": "0x16ba64b90",
+        "x6": "0x16ba64e50",
+        "x7": "0x1089bab90",
+        "x21": "0x0",
+        "d0": 0,
+        "d1": 2.26498012e-314,
+        "d2": 7.949928895127363e-275,
+        "d3": 2.977160095544e-311,
+        "d4": 2.2082661783e-314,
+        "d5": 0,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200
+      },
+      "pointersOnLeave": {}
     },
     {
       "label": "throws, throwing",
       "caller": "callThrowingThrows",
-      "ok": false,
-      "error": "Error: No loaded Swift type MASTestApp.MastgAbiCatalog"
+      "ok": true,
+      "result": 1,
+      "function": "static MASTestApp.MastgAbiCatalog.passThrowing(_: Swift.Int, fail: Swift.Bool) throws -> Swift.Int",
+      "arguments": [
+        {
+          "type": "Int",
+          "parts": [
+            {
+              "part": "Int 1",
+              "in": ["x0"]
+            }
+          ],
+          "byAddress": [],
+          "summary": "x0"
+        },
+        {
+          "type": "Bool",
+          "parts": [
+            {
+              "part": "true",
+              "in": ["x0", "x1", "x8", "sp+0x58", "sp+0x68"]
+            }
+          ],
+          "byAddress": ["sp+0x18"],
+          "summary": "x0|x1|x8|sp+0x58|sp+0x68"
+        }
+      ],
+      "registersOnEntry": {
+        "x0": "0xa0a0a0a0a0a0a01",
+        "x1": "0x1",
+        "x2": "0x110880838",
+        "x3": "0x10a61bc08",
+        "x4": "0x0",
+        "x5": "0x16ba64b90",
+        "x6": "0x16ba64e50",
+        "x7": "0x1089bab90",
+        "x8": "0x1",
+        "x20": "0x16ba64ca0",
+        "x21": "0x0",
+        "d0": 0,
+        "d1": 2.26498012e-314,
+        "d2": 7.949928895127363e-275,
+        "d3": 2.977160095544e-311,
+        "d4": 2.2082661783e-314,
+        "d5": 0,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200,
+        "sp": "0x16ba64b10"
+      },
+      "pointersOnEntry": {
+        "x1": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes",
+        "x8": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes"
+      },
+      "registersOnLeave": {
+        "x0": "0x0",
+        "x1": "0x13a728f48",
+        "x2": "0x50",
+        "x3": "0x104db0108",
+        "x4": "0x13a728f00",
+        "x5": "0x1",
+        "x6": "0x1",
+        "x7": "0x3ff800",
+        "x21": "0x13a728f00",
+        "d0": 0,
+        "d1": 2.26498012e-314,
+        "d2": 7.949928895127363e-275,
+        "d3": 2.977160095544e-311,
+        "d4": 2.2082661783e-314,
+        "d5": 0,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200
+      },
+      "pointersOnLeave": {
+        "x5": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes",
+        "x6": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes"
+      }
     },
     {
       "label": "order (Int, Double, Int)",
       "caller": "callIntDoubleInt",
-      "ok": false,
-      "error": "Error: No loaded Swift type MASTestApp.MastgAbiCatalog"
+      "ok": true,
+      "result": 1,
+      "function": "static MASTestApp.MastgAbiCatalog.passIntDoubleInt(Swift.Int, Swift.Double, Swift.Int) -> Swift.Int",
+      "arguments": [
+        {
+          "type": "Int",
+          "parts": [
+            {
+              "part": "Int 1",
+              "in": ["x0", "sp+0x18"]
+            }
+          ],
+          "byAddress": [],
+          "summary": "x0|sp+0x18"
+        },
+        {
+          "type": "Double",
+          "parts": [
+            {
+              "part": "Double 1.5",
+              "in": ["d0", "sp+0x10"]
+            }
+          ],
+          "byAddress": [],
+          "summary": "d0|sp+0x10"
+        },
+        {
+          "type": "Int",
+          "parts": [
+            {
+              "part": "Int 2",
+              "in": ["x1"]
+            }
+          ],
+          "byAddress": [],
+          "summary": "x1"
+        }
+      ],
+      "registersOnEntry": {
+        "x0": "0xa0a0a0a0a0a0a01",
+        "x1": "0xa0a0a0a0a0a0a02",
+        "x2": "0x110880838",
+        "x3": "0x10a61bc08",
+        "x4": "0x0",
+        "x5": "0x16ba64b90",
+        "x6": "0x16ba64e50",
+        "x7": "0x1089bab90",
+        "x8": "0xa0a0a0a0a0a0a00",
+        "x20": "0x16ba64ca0",
+        "x21": "0x1",
+        "d0": 1.5,
+        "d1": 0.5,
+        "d2": 7.949928895127363e-275,
+        "d3": 2.977160095544e-311,
+        "d4": 2.2082661783e-314,
+        "d5": 0,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200,
+        "sp": "0x16ba64b50"
+      },
+      "pointersOnEntry": {
+        "x21": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes"
+      },
+      "returnValue": {
+        "type": "Int",
+        "parts": [
+          {
+            "part": "Int 2",
+            "in": ["x0", "x1"]
+          }
+        ],
+        "byAddress": [],
+        "summary": "x0|x1"
+      },
+      "registersOnLeave": {
+        "x0": "0xa0a0a0a0a0a0a02",
+        "x1": "0xa0a0a0a0a0a0a02",
+        "x2": "0x110880838",
+        "x3": "0x10a61bc08",
+        "x4": "0x0",
+        "x5": "0x16ba64b90",
+        "x6": "0x16ba64e50",
+        "x7": "0x1089bab90",
+        "x21": "0x1",
+        "d0": 1.5,
+        "d1": 0.5,
+        "d2": 7.949928895127363e-275,
+        "d3": 2.977160095544e-311,
+        "d4": 2.2082661783e-314,
+        "d5": 0,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200
+      },
+      "pointersOnLeave": {
+        "x21": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes"
+      }
     },
     {
       "label": "order (Double, Int, Int)",
       "caller": "callDoubleIntInt",
-      "ok": false,
-      "error": "Error: No loaded Swift type MASTestApp.MastgAbiCatalog"
+      "ok": true,
+      "result": 1,
+      "function": "static MASTestApp.MastgAbiCatalog.passDoubleIntInt(Swift.Double, Swift.Int, Swift.Int) -> Swift.Int",
+      "arguments": [
+        {
+          "type": "Double",
+          "parts": [
+            {
+              "part": "Double 1.5",
+              "in": ["d0", "sp+0x10"]
+            }
+          ],
+          "byAddress": [],
+          "summary": "d0|sp+0x10"
+        },
+        {
+          "type": "Int",
+          "parts": [
+            {
+              "part": "Int 1",
+              "in": ["x0", "sp+0x18"]
+            }
+          ],
+          "byAddress": [],
+          "summary": "x0|sp+0x18"
+        },
+        {
+          "type": "Int",
+          "parts": [
+            {
+              "part": "Int 2",
+              "in": ["x1"]
+            }
+          ],
+          "byAddress": [],
+          "summary": "x1"
+        }
+      ],
+      "registersOnEntry": {
+        "x0": "0xa0a0a0a0a0a0a01",
+        "x1": "0xa0a0a0a0a0a0a02",
+        "x2": "0x110880838",
+        "x3": "0x10a61bc08",
+        "x4": "0x0",
+        "x5": "0x16ba64b90",
+        "x6": "0x16ba64e50",
+        "x7": "0x1089bab90",
+        "x8": "0xa0a0a0a0a0a0a00",
+        "x20": "0x16ba64ca0",
+        "x21": "0x1",
+        "d0": 1.5,
+        "d1": 0.5,
+        "d2": 7.949928895127363e-275,
+        "d3": 2.977160095544e-311,
+        "d4": 2.2082661783e-314,
+        "d5": 0,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200,
+        "sp": "0x16ba64b50"
+      },
+      "pointersOnEntry": {
+        "x21": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes"
+      },
+      "returnValue": {
+        "type": "Int",
+        "parts": [
+          {
+            "part": "Int 2",
+            "in": ["x0", "x1"]
+          }
+        ],
+        "byAddress": [],
+        "summary": "x0|x1"
+      },
+      "registersOnLeave": {
+        "x0": "0xa0a0a0a0a0a0a02",
+        "x1": "0xa0a0a0a0a0a0a02",
+        "x2": "0x110880838",
+        "x3": "0x10a61bc08",
+        "x4": "0x0",
+        "x5": "0x16ba64b90",
+        "x6": "0x16ba64e50",
+        "x7": "0x1089bab90",
+        "x21": "0x1",
+        "d0": 1.5,
+        "d1": 0.5,
+        "d2": 7.949928895127363e-275,
+        "d3": 2.977160095544e-311,
+        "d4": 2.2082661783e-314,
+        "d5": 0,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200
+      },
+      "pointersOnLeave": {
+        "x21": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes"
+      }
     },
     {
       "label": "order (Bool, String, Double)",
       "caller": "callBoolStringDouble",
-      "ok": false,
-      "error": "Error: No loaded Swift type MASTestApp.MastgAbiCatalog"
+      "ok": true,
+      "result": 1,
+      "function": "static MASTestApp.MastgAbiCatalog.passBoolStringDouble(Swift.Bool, Swift.String, Swift.Double) -> Swift.Double",
+      "arguments": [
+        {
+          "type": "Bool",
+          "parts": [
+            {
+              "part": "true",
+              "in": ["x0", "x8", "x21", "sp+0x20", "sp+0x58"]
+            }
+          ],
+          "byAddress": [],
+          "summary": "x0|x8|x21|sp+0x20|sp+0x58"
+        },
+        {
+          "type": "String",
+          "parts": [
+            {
+              "part": "\"frooky\" bytes",
+              "in": ["x1", "sp+0x10"]
+            },
+            {
+              "part": "\"frooky\" count and flags",
+              "in": ["x2", "sp+0x18"]
+            }
+          ],
+          "byAddress": [],
+          "summary": "x1|sp+0x10, x2|sp+0x18"
+        },
+        {
+          "type": "Double",
+          "parts": [
+            {
+              "part": "Double 1.5",
+              "in": ["d0"]
+            }
+          ],
+          "byAddress": [],
+          "summary": "d0"
+        }
+      ],
+      "registersOnEntry": {
+        "x0": "0x1",
+        "x1": "0x796b6f6f7266",
+        "x2": "0xe600000000000000",
+        "x3": "0x10a61bc08",
+        "x4": "0x0",
+        "x5": "0x16ba64b90",
+        "x6": "0x16ba64e50",
+        "x7": "0x1089bab90",
+        "x8": "0x1",
+        "x20": "0x16ba64ca0",
+        "x21": "0x1",
+        "d0": 1.5,
+        "d1": 0.5,
+        "d2": 7.949928895127363e-275,
+        "d3": 2.977160095544e-311,
+        "d4": 2.2082661783e-314,
+        "d5": 0,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200,
+        "sp": "0x16ba64b50"
+      },
+      "pointersOnEntry": {
+        "x0": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes",
+        "x8": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes",
+        "x21": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes"
+      },
+      "returnValue": {
+        "type": "Double",
+        "parts": [
+          {
+            "part": "Double 1.5",
+            "in": ["d0"]
+          }
+        ],
+        "byAddress": [],
+        "summary": "d0"
+      },
+      "registersOnLeave": {
+        "x0": "0x1",
+        "x1": "0x796b6f6f7266",
+        "x2": "0xe600000000000000",
+        "x3": "0x10a61bc08",
+        "x4": "0x0",
+        "x5": "0x16ba64b90",
+        "x6": "0x16ba64e50",
+        "x7": "0x1089bab90",
+        "x21": "0x1",
+        "d0": 1.5,
+        "d1": 0.5,
+        "d2": 7.949928895127363e-275,
+        "d3": 2.977160095544e-311,
+        "d4": 2.2082661783e-314,
+        "d5": 0,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200
+      },
+      "pointersOnLeave": {
+        "x0": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes",
+        "x21": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes"
+      }
     },
     {
       "label": "9 Ints",
       "caller": "callNineInts",
-      "ok": false,
-      "error": "Error: No loaded Swift type MASTestApp.MastgAbiCatalog"
+      "ok": true,
+      "result": 1,
+      "function": "static MASTestApp.MastgAbiCatalog.passNineInts(Swift.Int, Swift.Int, Swift.Int, Swift.Int, Swift.Int, Swift.Int, Swift.Int, Swift.Int, Swift.Int) -> Swift.Int",
+      "arguments": [
+        {
+          "type": "Int",
+          "parts": [
+            {
+              "part": "Int 1",
+              "in": ["x0", "sp+0x48"]
+            }
+          ],
+          "byAddress": [],
+          "summary": "x0|sp+0x48"
+        },
+        {
+          "type": "Int",
+          "parts": [
+            {
+              "part": "Int 2",
+              "in": ["x1", "sp+0x10"]
+            }
+          ],
+          "byAddress": [],
+          "summary": "x1|sp+0x10"
+        },
+        {
+          "type": "Int",
+          "parts": [
+            {
+              "part": "Int 3",
+              "in": ["x2", "sp+0x18"]
+            }
+          ],
+          "byAddress": [],
+          "summary": "x2|sp+0x18"
+        },
+        {
+          "type": "Int",
+          "parts": [
+            {
+              "part": "Int 4",
+              "in": ["x3", "sp+0x20"]
+            }
+          ],
+          "byAddress": [],
+          "summary": "x3|sp+0x20"
+        },
+        {
+          "type": "Int",
+          "parts": [
+            {
+              "part": "Int 5",
+              "in": ["x4", "sp+0x28"]
+            }
+          ],
+          "byAddress": [],
+          "summary": "x4|sp+0x28"
+        },
+        {
+          "type": "Int",
+          "parts": [
+            {
+              "part": "Int 6",
+              "in": ["x5", "sp+0x30"]
+            }
+          ],
+          "byAddress": [],
+          "summary": "x5|sp+0x30"
+        },
+        {
+          "type": "Int",
+          "parts": [
+            {
+              "part": "Int 7",
+              "in": ["x6", "sp+0x38"]
+            }
+          ],
+          "byAddress": [],
+          "summary": "x6|sp+0x38"
+        },
+        {
+          "type": "Int",
+          "parts": [
+            {
+              "part": "Int 8",
+              "in": ["x7", "sp+0x40"]
+            }
+          ],
+          "byAddress": [],
+          "summary": "x7|sp+0x40"
+        },
+        {
+          "type": "Int",
+          "parts": [
+            {
+              "part": "Int 9",
+              "in": ["x8", "sp+0x0"]
+            }
+          ],
+          "byAddress": [],
+          "summary": "x8|sp+0x0"
+        }
+      ],
+      "registersOnEntry": {
+        "x0": "0xa0a0a0a0a0a0a01",
+        "x1": "0xa0a0a0a0a0a0a02",
+        "x2": "0xa0a0a0a0a0a0a03",
+        "x3": "0xa0a0a0a0a0a0a04",
+        "x4": "0xa0a0a0a0a0a0a05",
+        "x5": "0xa0a0a0a0a0a0a06",
+        "x6": "0xa0a0a0a0a0a0a07",
+        "x7": "0xa0a0a0a0a0a0a08",
+        "x8": "0xa0a0a0a0a0a0a09",
+        "x20": "0x16ba64ca0",
+        "x21": "0x1",
+        "d0": 0,
+        "d1": 2.26498012e-314,
+        "d2": 7.949928895127363e-275,
+        "d3": 2.977160095544e-311,
+        "d4": 2.2082661783e-314,
+        "d5": 0,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200,
+        "sp": "0x16ba64b20"
+      },
+      "pointersOnEntry": {
+        "x21": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes"
+      },
+      "returnValue": {
+        "type": "Int",
+        "parts": [
+          {
+            "part": "Int 9",
+            "in": ["x0"]
+          }
+        ],
+        "byAddress": [],
+        "summary": "x0"
+      },
+      "registersOnLeave": {
+        "x0": "0xa0a0a0a0a0a0a09",
+        "x1": "0xa0a0a0a0a0a0a02",
+        "x2": "0xa0a0a0a0a0a0a03",
+        "x3": "0xa0a0a0a0a0a0a04",
+        "x4": "0xa0a0a0a0a0a0a05",
+        "x5": "0xa0a0a0a0a0a0a06",
+        "x6": "0xa0a0a0a0a0a0a07",
+        "x7": "0xa0a0a0a0a0a0a08",
+        "x21": "0x1",
+        "d0": 0,
+        "d1": 2.26498012e-314,
+        "d2": 7.949928895127363e-275,
+        "d3": 2.977160095544e-311,
+        "d4": 2.2082661783e-314,
+        "d5": 0,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200
+      },
+      "pointersOnLeave": {
+        "x21": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes"
+      }
     },
     {
       "label": "9 Doubles",
       "caller": "callNineDoubles",
-      "ok": false,
-      "error": "Error: No loaded Swift type MASTestApp.MastgAbiCatalog"
+      "ok": true,
+      "result": 1,
+      "function": "static MASTestApp.MastgAbiCatalog.passNineDoubles(Swift.Double, Swift.Double, Swift.Double, Swift.Double, Swift.Double, Swift.Double, Swift.Double, Swift.Double, Swift.Double) -> Swift.Double",
+      "arguments": [
+        {
+          "type": "Double",
+          "parts": [
+            {
+              "part": "Double 1.5",
+              "in": ["d0", "sp+0x48"]
+            }
+          ],
+          "byAddress": [],
+          "summary": "d0|sp+0x48"
+        },
+        {
+          "type": "Double",
+          "parts": [
+            {
+              "part": "Double 2.5",
+              "in": ["d1", "sp+0x10"]
+            }
+          ],
+          "byAddress": [],
+          "summary": "d1|sp+0x10"
+        },
+        {
+          "type": "Double",
+          "parts": [
+            {
+              "part": "Double 3.5",
+              "in": ["d2", "sp+0x18"]
+            }
+          ],
+          "byAddress": [],
+          "summary": "d2|sp+0x18"
+        },
+        {
+          "type": "Double",
+          "parts": [
+            {
+              "part": "Double 4.5",
+              "in": ["d3", "sp+0x20"]
+            }
+          ],
+          "byAddress": [],
+          "summary": "d3|sp+0x20"
+        },
+        {
+          "type": "Double",
+          "parts": [
+            {
+              "part": "Double 5.5",
+              "in": ["d4", "sp+0x28"]
+            }
+          ],
+          "byAddress": [],
+          "summary": "d4|sp+0x28"
+        },
+        {
+          "type": "Double",
+          "parts": [
+            {
+              "part": "Double 6.5",
+              "in": ["d5", "sp+0x30"]
+            }
+          ],
+          "byAddress": [],
+          "summary": "d5|sp+0x30"
+        },
+        {
+          "type": "Double",
+          "parts": [
+            {
+              "part": "Double 7.5",
+              "in": ["d6", "sp+0x38"]
+            }
+          ],
+          "byAddress": [],
+          "summary": "d6|sp+0x38"
+        },
+        {
+          "type": "Double",
+          "parts": [
+            {
+              "part": "Double 8.5",
+              "in": ["d7", "sp+0x40"]
+            }
+          ],
+          "byAddress": [],
+          "summary": "d7|sp+0x40"
+        },
+        {
+          "type": "Double",
+          "parts": [
+            {
+              "part": "Double 9.5",
+              "in": ["sp+0x0"]
+            }
+          ],
+          "byAddress": ["x8"],
+          "summary": "address in x8"
+        }
+      ],
+      "registersOnEntry": {
+        "x0": "0x9",
+        "x1": "0x53094e047db00078",
+        "x2": "0x110880838",
+        "x3": "0x10a61bc08",
+        "x4": "0x0",
+        "x5": "0x16ba64b90",
+        "x6": "0x16ba64e50",
+        "x7": "0x1089bab90",
+        "x8": "0x16ba64b20",
+        "x20": "0x16ba64ca0",
+        "x21": "0x1",
+        "d0": 1.5,
+        "d1": 2.5,
+        "d2": 3.5,
+        "d3": 4.5,
+        "d4": 5.5,
+        "d5": 6.5,
+        "d6": 7.5,
+        "d7": 8.5,
+        "sp": "0x16ba64b20"
+      },
+      "pointersOnEntry": {
+        "x21": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes"
+      },
+      "returnValue": {
+        "type": "Double",
+        "parts": [
+          {
+            "part": "Double 9.5",
+            "in": ["d0"]
+          }
+        ],
+        "byAddress": ["x8 of entry"],
+        "summary": "d0"
+      },
+      "registersOnLeave": {
+        "x0": "0x9",
+        "x1": "0x53094e047db00078",
+        "x2": "0x110880838",
+        "x3": "0x10a61bc08",
+        "x4": "0x0",
+        "x5": "0x16ba64b90",
+        "x6": "0x16ba64e50",
+        "x7": "0x1089bab90",
+        "x21": "0x1",
+        "d0": 9.5,
+        "d1": 2.5,
+        "d2": 3.5,
+        "d3": 4.5,
+        "d4": 5.5,
+        "d5": 6.5,
+        "d6": 7.5,
+        "d7": 8.5
+      },
+      "pointersOnLeave": {
+        "x21": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes"
+      }
     },
     {
       "label": "7 Ints and a struct of 2 Ints",
       "caller": "callSevenIntsAndPair",
-      "ok": false,
-      "error": "Error: No loaded Swift type MASTestApp.MastgAbiCatalog"
+      "ok": true,
+      "result": 1,
+      "function": "static MASTestApp.MastgAbiCatalog.passSevenIntsAndPair(Swift.Int, Swift.Int, Swift.Int, Swift.Int, Swift.Int, Swift.Int, Swift.Int, MASTestApp.MastgTwoInts) -> Swift.Int",
+      "arguments": [
+        {
+          "type": "Int",
+          "parts": [
+            {
+              "part": "Int 1",
+              "in": ["x0", "sp+0x40"]
+            }
+          ],
+          "byAddress": [],
+          "summary": "x0|sp+0x40"
+        },
+        {
+          "type": "Int",
+          "parts": [
+            {
+              "part": "Int 2",
+              "in": ["x1", "sp+0x48"]
+            }
+          ],
+          "byAddress": [],
+          "summary": "x1|sp+0x48"
+        },
+        {
+          "type": "Int",
+          "parts": [
+            {
+              "part": "Int 3",
+              "in": ["x2", "sp+0x18"]
+            }
+          ],
+          "byAddress": [],
+          "summary": "x2|sp+0x18"
+        },
+        {
+          "type": "Int",
+          "parts": [
+            {
+              "part": "Int 4",
+              "in": ["x3", "sp+0x20"]
+            }
+          ],
+          "byAddress": [],
+          "summary": "x3|sp+0x20"
+        },
+        {
+          "type": "Int",
+          "parts": [
+            {
+              "part": "Int 5",
+              "in": ["x4", "sp+0x28"]
+            }
+          ],
+          "byAddress": [],
+          "summary": "x4|sp+0x28"
+        },
+        {
+          "type": "Int",
+          "parts": [
+            {
+              "part": "Int 6",
+              "in": ["x5", "sp+0x30"]
+            }
+          ],
+          "byAddress": [],
+          "summary": "x5|sp+0x30"
+        },
+        {
+          "type": "Int",
+          "parts": [
+            {
+              "part": "Int 7",
+              "in": ["x6", "sp+0x38"]
+            }
+          ],
+          "byAddress": [],
+          "summary": "x6|sp+0x38"
+        },
+        {
+          "type": "MastgTwoInts",
+          "parts": [
+            {
+              "part": "Int 8",
+              "in": ["x7", "sp+0x10"]
+            },
+            {
+              "part": "Int 9",
+              "in": ["x8", "sp+0x0"]
+            }
+          ],
+          "byAddress": [],
+          "summary": "x7|sp+0x10, x8|sp+0x0"
+        }
+      ],
+      "registersOnEntry": {
+        "x0": "0xa0a0a0a0a0a0a01",
+        "x1": "0xa0a0a0a0a0a0a02",
+        "x2": "0xa0a0a0a0a0a0a03",
+        "x3": "0xa0a0a0a0a0a0a04",
+        "x4": "0xa0a0a0a0a0a0a05",
+        "x5": "0xa0a0a0a0a0a0a06",
+        "x6": "0xa0a0a0a0a0a0a07",
+        "x7": "0xa0a0a0a0a0a0a08",
+        "x8": "0xa0a0a0a0a0a0a09",
+        "x20": "0x16ba64ca0",
+        "x21": "0x1",
+        "d0": 0,
+        "d1": 2.26498012e-314,
+        "d2": 7.949928895127363e-275,
+        "d3": 2.977160095544e-311,
+        "d4": 2.2082661783e-314,
+        "d5": 0,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200,
+        "sp": "0x16ba64b20"
+      },
+      "pointersOnEntry": {
+        "x21": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes"
+      },
+      "returnValue": {
+        "type": "Int",
+        "parts": [
+          {
+            "part": "Int 9",
+            "in": ["x0"]
+          }
+        ],
+        "byAddress": [],
+        "summary": "x0"
+      },
+      "registersOnLeave": {
+        "x0": "0xa0a0a0a0a0a0a09",
+        "x1": "0xa0a0a0a0a0a0a02",
+        "x2": "0xa0a0a0a0a0a0a03",
+        "x3": "0xa0a0a0a0a0a0a04",
+        "x4": "0xa0a0a0a0a0a0a05",
+        "x5": "0xa0a0a0a0a0a0a06",
+        "x6": "0xa0a0a0a0a0a0a07",
+        "x7": "0xa0a0a0a0a0a0a08",
+        "x21": "0x1",
+        "d0": 0,
+        "d1": 2.26498012e-314,
+        "d2": 7.949928895127363e-275,
+        "d3": 2.977160095544e-311,
+        "d4": 2.2082661783e-314,
+        "d5": 0,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200
+      },
+      "pointersOnLeave": {
+        "x21": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes"
+      }
     }
   ],
   "specialCases": [
@@ -506,72 +5646,491 @@
       "description": "a struct of a Double and an Int, as argument and return value",
       "caller": "callPassMixed",
       "expected": 8,
-      "ok": false,
-      "error": "Error: No loaded Swift type MASTestApp.MastgSwiftApis"
+      "ok": true,
+      "result": 8,
+      "functions": [
+        {
+          "module": "MASTestApp",
+          "source": "symbol table and exports",
+          "mangled": "$s10MASTestApp14MastgSwiftApisO9passMixedyAA0cG0VAFFZ",
+          "demangled": "static MASTestApp.MastgSwiftApis.passMixed(MASTestApp.MastgMixed) -> MASTestApp.MastgMixed",
+          "registersOnEntry": {
+            "x0": "0x8",
+            "x1": "0x53094e047db00078",
+            "x2": "0x110880838",
+            "x3": "0x10a61bc08",
+            "x4": "0x0",
+            "x5": "0x16ba64c90",
+            "x6": "0x16ba64f50",
+            "x7": "0x1089bab90",
+            "x8": "0x8",
+            "x20": "0x16ba64da0",
+            "x21": "0x1",
+            "d0": 0.5,
+            "d1": 3000,
+            "d2": 0,
+            "d3": 2.977160095544e-311
+          },
+          "pointersOnEntry": {
+            "x21": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes"
+          },
+          "registersOnLeave": {
+            "x0": "0x8",
+            "x1": "0x53094e047db00078",
+            "x2": "0x110880838",
+            "x3": "0x10a61bc08",
+            "d0": 0.5,
+            "d1": 3000
+          },
+          "bytesAtX8OfEntry": "Error: access violation accessing 0x8"
+        }
+      ]
     },
     {
       "label": "self of a struct",
       "description": "an instance method of a struct, whose struct is self",
       "caller": "callScaled",
       "expected": 12,
-      "ok": false,
-      "error": "Error: No loaded Swift type MASTestApp.MastgSwiftApis"
+      "ok": true,
+      "result": 12,
+      "functions": [
+        {
+          "module": "MASTestApp",
+          "source": "symbol table and exports",
+          "mangled": "$s10MASTestApp10MastgMixedV6scaled2byS2i_tF",
+          "demangled": "MASTestApp.MastgMixed.scaled(by: Swift.Int) -> Swift.Int",
+          "registersOnEntry": {
+            "x0": "0x3",
+            "x1": "0x8",
+            "x2": "0x110880838",
+            "x3": "0x10a61bc08",
+            "x4": "0x0",
+            "x5": "0x16ba65330",
+            "x6": "0x16ba655f0",
+            "x7": "0x1089bab90",
+            "x8": "0x3",
+            "x20": "0x16ba65440",
+            "x21": "0x1",
+            "d0": 0.5,
+            "d1": 3000,
+            "d2": 7.949928895127363e-275,
+            "d3": 2.977160095544e-311
+          },
+          "pointersOnEntry": {
+            "x21": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes"
+          },
+          "registersOnLeave": {
+            "x0": "0xc",
+            "x1": "0x8",
+            "x2": "0x110880838",
+            "x3": "0x10a61bc08",
+            "d0": 12,
+            "d1": 9223372036854776000
+          },
+          "bytesAtX8OfEntry": "Error: access violation accessing 0x3"
+        }
+      ]
     },
     {
       "label": "nested type",
       "description": "a static method of a type nested two levels deep",
       "caller": "callChecksum",
       "expected": 3028871706,
-      "ok": false,
-      "error": "Error: No loaded Swift type MASTestApp.MastgSwiftApis"
+      "ok": true,
+      "result": 3028871706,
+      "functions": [
+        {
+          "module": "MASTestApp",
+          "source": "symbol table and exports",
+          "mangled": "$s10MASTestApp11MastgCryptoO6LegacyO8ChecksumV2ofySiSSFZ",
+          "demangled": "static MASTestApp.MastgCrypto.Legacy.Checksum.of(Swift.String) -> Swift.Int",
+          "registersOnEntry": {
+            "x0": "0x796b6f6f7266",
+            "x1": "0xe600000000000000",
+            "x2": "0x1",
+            "x3": "0x10a61bc08",
+            "x4": "0x0",
+            "x5": "0x16ba65330",
+            "x6": "0x16ba655f0",
+            "x7": "0x1089bab90",
+            "x8": "0xe600000000000000",
+            "x20": "0x16ba65440",
+            "x21": "0x1",
+            "d0": 0,
+            "d1": 3000,
+            "d2": 7.949928895127363e-275,
+            "d3": 2.977160095544e-311
+          },
+          "pointersOnEntry": {
+            "x2": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes",
+            "x21": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes"
+          },
+          "registersOnLeave": {
+            "x0": "0xb488ea1a",
+            "x1": "0x1",
+            "x2": "0x1f3a4df20",
+            "x3": "0x193ac601c",
+            "d0": 3.014308944e-314,
+            "d1": 0
+          },
+          "bytesAtX8OfEntry": "Error: access violation accessing 0xe600000000000000"
+        }
+      ]
     },
     {
       "label": "Date",
       "description": "Foundation.Date.init(timeIntervalSinceNow:), a Double argument",
       "caller": "callDate",
       "expected": 60,
-      "ok": false,
-      "error": "Error: No loaded Swift type MASTestApp.MastgSwiftApis"
+      "ok": true,
+      "result": 60,
+      "functions": [
+        {
+          "module": "Foundation",
+          "source": "symbol table and exports",
+          "mangled": "$s10Foundation4DateV20timeIntervalSinceNowACSd_tcfC",
+          "demangled": "Foundation.Date.init(timeIntervalSinceNow: Swift.Double) -> Foundation.Date",
+          "registersOnEntry": {
+            "x0": "0x1f39b5478",
+            "x1": "0x0",
+            "x2": "0x110880838",
+            "x3": "0x10a61bc08",
+            "x4": "0x0",
+            "x5": "0x16ba65330",
+            "x6": "0x16ba655f0",
+            "x7": "0x1089bab90",
+            "x8": "0x16ba65230",
+            "x20": "0x16ba65230",
+            "x21": "0x1",
+            "d0": 60,
+            "d1": 3000,
+            "d2": 7.949928895127363e-275,
+            "d3": 2.977160095544e-311
+          },
+          "pointersOnEntry": {
+            "x0": "Foundation: type metadata for Foundation.Date",
+            "x21": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes"
+          },
+          "registersOnLeave": {
+            "x0": "0x0",
+            "x1": "0x0",
+            "x2": "0x0",
+            "x3": "0xfffffc088",
+            "d0": 818292586.628713,
+            "d1": 0.6287130000000001
+          },
+          "bytesAtX8OfEntry": "ab 79 50 b5 13 63 c8 41 00 00 00 00 00 00 00 00"
+        }
+      ]
     },
     {
       "label": "URL",
       "description": "Foundation.URL.init(string:), a String argument",
       "caller": "callURL",
       "expected": 13,
-      "ok": false,
-      "error": "Error: No loaded Swift type MASTestApp.MastgSwiftApis"
+      "ok": true,
+      "result": 13,
+      "functions": [
+        {
+          "module": "Foundation",
+          "source": "symbol table and exports",
+          "mangled": "$s10Foundation3URLV6string10relativeToACSgSSh_AFhtcfC",
+          "demangled": "Foundation.URL.init(string: __shared Swift.String, relativeTo: __shared Swift.Optional<Foundation.URL>) -> Swift.Optional<Foundation.URL>",
+          "registersOnEntry": "not entered"
+        },
+        {
+          "module": "Foundation",
+          "source": "symbol table and exports",
+          "mangled": "$s10Foundation3URLV6string25encodingInvalidCharactersACSgSSh_SbtcfC",
+          "demangled": "Foundation.URL.init(string: __shared Swift.String, encodingInvalidCharacters: Swift.Bool) -> Swift.Optional<Foundation.URL>",
+          "registersOnEntry": "not entered"
+        },
+        {
+          "module": "Foundation",
+          "source": "symbol table and exports",
+          "mangled": "$s10Foundation3URLV6stringACSgSSh_tcfC",
+          "demangled": "Foundation.URL.init(string: __shared Swift.String) -> Swift.Optional<Foundation.URL>",
+          "registersOnEntry": {
+            "x0": "0xd000000000000020",
+            "x1": "0x80000001045ef4b0",
+            "x2": "0x1",
+            "x3": "0x10a61bc08",
+            "x4": "0x0",
+            "x5": "0x16ba65330",
+            "x6": "0x16ba655f0",
+            "x7": "0x1089bab90",
+            "x8": "0x16ba65270",
+            "x20": "0x16ba65440",
+            "x21": "0x1",
+            "d0": 0,
+            "d1": 3000,
+            "d2": 7.949928895127363e-275,
+            "d3": 2.977160095544e-311
+          },
+          "pointersOnEntry": {
+            "x1": "MASTestApp+0x800000000002b4b0",
+            "x2": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes",
+            "x21": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes"
+          },
+          "registersOnLeave": {
+            "x0": "0x13b044a08",
+            "x1": "0x200000003",
+            "x2": "0x3",
+            "x3": "0x200000003",
+            "d0": 0,
+            "d1": 9.283878303e-315
+          },
+          "bytesAtX8OfEntry": "00 4a 04 3b 01 00 00 00 00 fb 9a f3 01 00 00 00"
+        }
+      ]
     },
     {
       "label": "MD5",
       "description": "CryptoKit.Insecure.MD5: init(), update(data:), finalize()",
       "caller": "callMD5",
       "expected": 33,
-      "ok": false,
-      "error": "Error: No loaded Swift type MASTestApp.MastgSwiftApis"
+      "ok": true,
+      "result": 33,
+      "functions": [
+        {
+          "module": "CryptoKit",
+          "source": "exports",
+          "mangled": "$s9CryptoKit8InsecureO3MD5V14blockByteCountSivgZ",
+          "demangled": "static CryptoKit.Insecure.MD5.blockByteCount.getter : Swift.Int",
+          "registersOnEntry": "not entered"
+        },
+        {
+          "module": "CryptoKit",
+          "source": "exports",
+          "mangled": "$s9CryptoKit8InsecureO3MD5V6update13bufferPointerySW_tF",
+          "demangled": "CryptoKit.Insecure.MD5.update(bufferPointer: Swift.UnsafeRawBufferPointer) -> ()",
+          "registersOnEntry": "not entered"
+        },
+        {
+          "module": "CryptoKit",
+          "source": "exports",
+          "mangled": "$s9CryptoKit8InsecureO3MD5V8finalizeAC0D6DigestVyF",
+          "demangled": "CryptoKit.Insecure.MD5.finalize() -> CryptoKit.Insecure.MD5Digest",
+          "registersOnEntry": {
+            "x0": "0x16ba65328",
+            "x1": "0x6000000000000",
+            "x2": "0x16ba650e0",
+            "x3": "0x16ba651b0",
+            "x4": "0x19243f904",
+            "x5": "0x1f39b9a18",
+            "x6": "0xf000000000000000",
+            "x7": "0x3ff800",
+            "x8": "0x16ba65280",
+            "x20": "0x16ba65270",
+            "x21": "0x1",
+            "d0": 3.0143088174e-314,
+            "d1": 0,
+            "d2": 2.259951247e-314,
+            "d3": 2.249825459e-314
+          },
+          "pointersOnEntry": {
+            "x4": "Foundation: <redacted>",
+            "x5": "Foundation: type metadata for Foundation.Data",
+            "x21": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes"
+          },
+          "registersOnLeave": {
+            "x0": "0x0",
+            "x1": "0x0",
+            "x2": "0xffffffffffffffdc",
+            "x3": "0x16ba6519c",
+            "d0": -7.479610705929163e-288,
+            "d1": 0
+          },
+          "bytesAtX8OfEntry": "21 62 08 af 08 39 52 84 07 d4 d7 67 a9 2b d0 bc"
+        },
+        {
+          "module": "CryptoKit",
+          "source": "exports",
+          "mangled": "$s9CryptoKit8InsecureO3MD5V9byteCountSivgZ",
+          "demangled": "static CryptoKit.Insecure.MD5.byteCount.getter : Swift.Int",
+          "registersOnEntry": "not entered"
+        },
+        {
+          "module": "CryptoKit",
+          "source": "exports",
+          "mangled": "$s9CryptoKit8InsecureO3MD5VAEycfC",
+          "demangled": "CryptoKit.Insecure.MD5.init() -> CryptoKit.Insecure.MD5",
+          "registersOnEntry": {
+            "x0": "0x1f6162370",
+            "x1": "0x0",
+            "x2": "0x110880838",
+            "x3": "0x10a61bc08",
+            "x4": "0x0",
+            "x5": "0x16ba65370",
+            "x6": "0x16ba65630",
+            "x7": "0x1089bab90",
+            "x8": "0x16ba65270",
+            "x20": "0x16ba65270",
+            "x21": "0x1",
+            "d0": 0,
+            "d1": 3000,
+            "d2": 2.259951247e-314,
+            "d3": 2.249825459e-314
+          },
+          "pointersOnEntry": {
+            "x0": "CryptoKit: type metadata for CryptoKit.Insecure.MD5",
+            "x21": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes"
+          },
+          "registersOnLeave": {
+            "x0": "0x0",
+            "x1": "0x1e5659fc0",
+            "x2": "0x0",
+            "x3": "0x13a865458",
+            "d0": 0,
+            "d1": 3000
+          },
+          "bytesAtX8OfEntry": "40 e5 85 3a 01 00 00 00 00 00 00 00 00 00 00 00"
+        }
+      ]
     },
     {
       "label": "SymmetricKey",
       "description": "CryptoKit.SymmetricKey.init(size:)",
       "caller": "callSymmetricKey",
       "expected": 256,
-      "ok": false,
-      "error": "Error: No loaded Swift type MASTestApp.MastgSwiftApis"
+      "ok": true,
+      "result": 256,
+      "functions": [
+        {
+          "module": "CryptoKit",
+          "source": "exports",
+          "mangled": "$s9CryptoKit12SymmetricKeyV4sizeAcA0cD4SizeV_tcfC",
+          "demangled": "CryptoKit.SymmetricKey.init(size: CryptoKit.SymmetricKeySize) -> CryptoKit.SymmetricKey",
+          "registersOnEntry": {
+            "x0": "0x16ba65300",
+            "x1": "0x0",
+            "x2": "0x110880838",
+            "x3": "0x10a61bc08",
+            "x4": "0x0",
+            "x5": "0x16ba65370",
+            "x6": "0x16ba65630",
+            "x7": "0x1089bab90",
+            "x8": "0x16ba652f0",
+            "x20": "0x16ba652f0",
+            "x21": "0x1",
+            "d0": 0,
+            "d1": 3000,
+            "d2": 7.949928895127363e-275,
+            "d3": 2.977160095544e-311
+          },
+          "pointersOnEntry": {
+            "x21": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes"
+          },
+          "registersOnLeave": {
+            "x0": "0x13a8d6300",
+            "x1": "0x16ba65270",
+            "x2": "0x1",
+            "x3": "0x0",
+            "d0": 0,
+            "d1": 0
+          },
+          "bytesAtX8OfEntry": "00 63 8d 3a 01 00 00 00 00 00 00 00 00 00 00 00"
+        }
+      ]
     },
     {
       "label": "Data.write",
       "description": "Foundation.Data.write(to:options:), which throws",
       "caller": "callDataWrite",
       "expected": 1,
-      "ok": false,
-      "error": "Error: No loaded Swift type MASTestApp.MastgSwiftApis"
+      "ok": true,
+      "result": 1,
+      "functions": [
+        {
+          "module": "Foundation",
+          "source": "symbol table and exports",
+          "mangled": "$s10Foundation4DataV5write2to7optionsyAA3URLV_So20NSDataWritingOptionsVtKF",
+          "demangled": "Foundation.Data.write(to: Foundation.URL, options: __C.NSDataWritingOptions) throws -> ()",
+          "registersOnEntry": {
+            "x0": "0x16ba65260",
+            "x1": "0x0",
+            "x2": "0x7320796b6f6f7266",
+            "x3": "0xc000074666977",
+            "x4": "0x1f39b9b78",
+            "x5": "0x66",
+            "x6": "0x74",
+            "x7": "0x3ff800",
+            "x8": "0x16ba65078",
+            "x20": "0x16ba65480",
+            "x21": "0x0",
+            "d0": 0,
+            "d1": 4.0092078400292295e-52,
+            "d2": 4.0092078400292295e-52,
+            "d3": 6.4400598087445255e246
+          },
+          "pointersOnEntry": {
+            "x4": "Foundation: type metadata for Foundation.Data._Representation"
+          },
+          "registersOnLeave": {
+            "x0": "0x1ff638e50",
+            "x1": "0x80000004ffffffff",
+            "x2": "0x1053f0400",
+            "x3": "0x13b040780",
+            "d0": 0,
+            "d1": 0
+          },
+          "bytesAtX8OfEntry": "00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00"
+        }
+      ]
     },
     {
       "label": "HMAC",
       "description": "CryptoKit.HMAC<SHA256>.authenticationCode(for:using:), generic over its hash function and its data",
       "caller": "callHMAC",
       "expected": 202,
-      "ok": false,
-      "error": "Error: No loaded Swift type MASTestApp.MastgSwiftApis"
+      "ok": true,
+      "result": 202,
+      "functions": [
+        {
+          "module": "CryptoKit",
+          "source": "exports",
+          "mangled": "$s9CryptoKit4HMACV18authenticationCode3for5usingAA020HashedAuthenticationE0VyxGqd___AA12SymmetricKeyVt10Foundation12DataProtocolRd__lFZ",
+          "demangled": "static CryptoKit.HMAC.authenticationCode<A where A1: Foundation.DataProtocol>(for: A1, using: CryptoKit.SymmetricKey) -> CryptoKit.HashedAuthenticationCode<A>",
+          "registersOnEntry": {
+            "x0": "0x16ba65328",
+            "x1": "0x16ba65250",
+            "x2": "0x1f6162d90",
+            "x3": "0x1f39b9a18",
+            "x4": "0x13a91ce40",
+            "x5": "0x13a91c3e0",
+            "x6": "0x79",
+            "x7": "0x3ff800",
+            "x8": "0x16ba65260",
+            "x20": "0x16ba65480",
+            "x21": "0x1",
+            "d0": 7.748604185489348e-304,
+            "d1": 3000,
+            "d2": 7.949928895127363e-275,
+            "d3": 2.977160095544e-311
+          },
+          "pointersOnEntry": {
+            "x2": "CryptoKit: type metadata for CryptoKit.SHA256",
+            "x3": "Foundation: type metadata for Foundation.Data",
+            "x21": "libswiftCore.dylib: swift_runtimeSupportsNoncopyableTypes"
+          },
+          "registersOnLeave": {
+            "x0": "0x1",
+            "x1": "0x7",
+            "x2": "0x1053e85c0",
+            "x3": "0x13a85e540",
+            "d0": -1.8961088671071617e234,
+            "d1": 1.0917527113752775e-237
+          },
+          "bytesAtX8OfEntry": "ca b7 7b 6a 3f 15 93 f0 c9 24 8e 3f c7 78 82 88"
+        },
+        {
+          "module": "CryptoKit",
+          "source": "exports",
+          "mangled": "$s9CryptoKit4HMACV18authenticationCode3for5usingAA020HashedAuthenticationE0VyxGs7RawSpanV_AA12SymmetricKeyVtFZ",
+          "demangled": "static CryptoKit.HMAC.authenticationCode(for: Swift.RawSpan, using: CryptoKit.SymmetricKey) -> CryptoKit.HashedAuthenticationCode<A>",
+          "registersOnEntry": "not entered"
+        }
+      ]
     }
   ]
 }
