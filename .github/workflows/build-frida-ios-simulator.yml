@@ -110,12 +110,10 @@ jobs:
           git -C "$src/frida-gum" submodule update -q --init --recursive --depth 1
           git -C "$src/frida-gum" --no-pager log --oneline -1
 
-          git clone -q --depth 1 --branch "$FRIDA_VERSION" --recurse-submodules --shallow-submodules \
-            https://github.com/frida/frida-python.git "$RUNNER_TEMP/frida-python"
-          npm pack --silent --pack-destination "$RUNNER_TEMP" "frida@$FRIDA_VERSION"
-          mkdir "$RUNNER_TEMP/frida-node"
-          tar xzf "$RUNNER_TEMP/frida-$FRIDA_VERSION.tgz" -C "$RUNNER_TEMP/frida-node" --strip-components 1
+          # from git, not npm: the npm package has only part of releng/, which frida-core's build needs
           for binding in frida-python frida-node; do
+            git clone -q --depth 1 --branch "$FRIDA_VERSION" --recurse-submodules --shallow-submodules \
+              "https://github.com/frida/$binding.git" "$RUNNER_TEMP/$binding"
             cp -R "$src/frida-core" "$src/frida-gum" "$RUNNER_TEMP/$binding/subprojects/"
           done
 
