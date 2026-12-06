@@ -250,6 +250,66 @@ export const CATALOG: CatalogEntry[] = [
     returns: int(1),
   },
   { label: "inout Int", caller: "callInout", function: "passInout(", args: [int(1)], returns: int(1) },
+  { label: "inout Int, changed", caller: "callInoutIncrement", function: "passInoutIncrement(", args: [int(1)] },
+  // the parts the calling convention merges into one register, as one part: the probe finds a part in a register's
+  // low bytes
+  { label: "struct of two Int32", caller: "callPair32", function: "passPair32(", args: [pair32()], returns: pair32() },
+  { label: "struct of a Bool, an Int8 and a Float", caller: "callFlags", function: "passFlags(", args: [flags()], returns: flags() },
+  { label: "struct in a struct", caller: "callLabeled", function: "passLabeled(", args: [labeled()], returns: labeled() },
+  {
+    label: "Optional<Int32>.some",
+    caller: "callOptionalInt32",
+    function: "passOptionalInt32(",
+    args: [optionalInt32(true)],
+    returns: optionalInt32(true),
+  },
+  {
+    label: "Optional<Int32>.none",
+    caller: "callOptionalInt32None",
+    function: "passOptionalInt32(",
+    args: [optionalInt32(false)],
+    returns: optionalInt32(false),
+  },
+  {
+    label: "Optional<struct>.some",
+    caller: "callOptionalMixed",
+    function: "passOptionalMixed(",
+    args: [optionalMixed(true)],
+    returns: optionalMixed(true),
+  },
+  {
+    label: "Optional<struct>.none",
+    caller: "callOptionalMixedNone",
+    function: "passOptionalMixed(",
+    args: [optionalMixed(false)],
+    returns: optionalMixed(false),
+  },
+  // nil of an enum without payload is the first bit pattern its cases don't use: 3 for MastgColor
+  {
+    label: "Optional<enum>.some",
+    caller: "callOptionalColor",
+    function: "passOptionalColor(",
+    args: [optionalColor("02")],
+    returns: optionalColor("02"),
+  },
+  {
+    label: "Optional<enum>.none",
+    caller: "callOptionalColorNone",
+    function: "passOptionalColor(",
+    args: [optionalColor("03")],
+    returns: optionalColor("03"),
+  },
+  { label: "Data", caller: "callData", function: "passData(", args: [dataFrooky()], returns: dataFrooky() },
+  { label: "Date", caller: "callPassDate", function: "passDate(", args: [{ ...double(1), type: "Date" }], returns: { ...double(1), type: "Date" } },
+  // a struct of Foundation that isn't @frozen: by address, its bytes private to Foundation
+  { label: "URL", caller: "callPassURL", function: "passURL(", args: [unpredictable("URL")], returns: unpredictable("URL") },
+  {
+    label: "Array<String>",
+    caller: "callStringArray",
+    function: "passStringArray(",
+    args: [storage("[String]", 2)],
+    returns: storage("[String]", 2),
+  },
   {
     label: "closure",
     caller: "callClosure",
@@ -352,6 +412,54 @@ export const CATALOG: CatalogEntry[] = [
     returns: int(9),
   },
 ];
+
+// MastgPair32(a: -3, b: 7): both Int32 in one word
+function pair32(): Value {
+  return { type: "MastgPair32", parts: [{ name: "-3 and 7", offset: 0, size: 8, bits: intBits(7, 4) + intBits(-3, 4) }] };
+}
+
+// MastgFlags(on: true, level: -2, ratio: 2.5): the Bool and the Int8 in two bytes, the Float at 4
+function flags(): Value {
+  return {
+    type: "MastgFlags",
+    parts: [
+      { name: "true and -2", offset: 0, size: 2, bits: intBits(-2, 1) + "01" },
+      { name: "Float 2.5", offset: 4, size: 4, bits: floatBits(2.5, 4) },
+    ],
+  };
+}
+
+// MastgLabeled(mixed: MastgMixed(ratio: double(1), count: int(1)), name: "frooky")
+function labeled(): Value {
+  const name = string("frooky");
+  return {
+    type: "MastgLabeled",
+    parts: [
+      ...tupleIntDouble()
+        .parts.reverse()
+        .map((part, i) => ({ ...part, offset: 8 * i })),
+      ...name.parts.map((part) => ({ ...part, offset: part.offset + 16 })),
+    ],
+  };
+}
+
+// Int32? of -3, or nil: the value in 4 bytes, then the tag byte, both in one word
+function optionalInt32(some: boolean): Value {
+  return {
+    type: "Int32?",
+    parts: [{ name: some ? "-3, tag .some" : "0, tag .none", offset: 0, size: 5, bits: some ? "00" + intBits(-3, 4) : "0100000000" }],
+  };
+}
+
+// MastgMixed? of double(1) and int(1), or nil: the struct's 16 bytes, then the tag byte
+function optionalMixed(some: boolean): Value {
+  const tag: Part = { name: some ? "tag .some" : "tag .none", offset: 16, size: 1, bits: some ? "00" : "01" };
+  return { type: "MastgMixed?", parts: some ? [...labeled().parts.slice(0, 2), tag] : [tag] };
+}
+
+function optionalColor(bits: string): Value {
+  return { type: "MastgColor?", parts: [{ name: bits === "03" ? "nil" : ".blue", offset: 0, size: 1, bits }] };
+}
 
 function uintMarker(): Value {
   return { type: "UInt", parts: [{ name: "UInt 0x8A0A0A0A0A0A0A01", offset: 0, size: 8, bits: "8a0a0a0a0a0a0a01" }] };

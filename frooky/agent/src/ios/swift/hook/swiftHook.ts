@@ -27,6 +27,8 @@ export interface SwiftHook extends Hook {
   returns?: RetType;
   // where the return value is on leave, with `returns`
   returnLocation?: SwiftValueLocation;
+  // the method throws: when it threw, it returned no value
+  throws?: boolean;
 }
 
 // e.g. `MyApp.LoginViewModel.authenticate(user:password:)`

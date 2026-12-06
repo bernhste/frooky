@@ -142,15 +142,53 @@ describe("SwiftDecoderResolver", () => {
     ).toBe("Swift.Int16");
   });
 
-  it("decodes an Objective-C object by its class", () => {
+  it("decodes an Objective-C object by its class, and an Optional of one as null for nil", () => {
     const nsString = ObjC.classes.NSString.stringWithUTF8String_(Memory.allocUtf8String("1.5"));
-    expect(decode("__C.NSString", nsString.handle).value).toEqual({ type: "NSString", value: "1.5" });
-    expect(decode("__C.NSString", NULL).value).toBeNull();
+    expect(
+      decode(
+        "__C.NSString",
+        pointerOf((p) => p.writePointer(nsString.handle)),
+      ).value,
+    ).toEqual({ type: "NSString", value: "1.5" });
+    expect(
+      decode(
+        "Swift.Optional<__C.NSString>",
+        pointerOf((p) => p.writePointer(NULL)),
+      ).value,
+    ).toBeNull();
   });
 
-  it("outputs the address of a type it can't decode", () => {
+  it("decodes an enum of the app as the name of its case", () => {
+    // MastgTest.Direction: north, south, east, west
+    expect(
+      decode(
+        "MASTestApp.MastgTest.Direction",
+        pointerOf((p) => p.writeU8(2)),
+      ).value,
+    ).toBe("east");
+  });
+
+  it("decodes a tuple, an Optional of a number and an Array declared with sugar", () => {
+    const tuple = Memory.alloc(16);
+    tuple.writeS64(-1);
+    tuple.add(8).writeDouble(2.5);
+    const none = Memory.alloc(16);
+    none.add(8).writeU8(1);
+
+    expect(decode("(Swift.Int, Swift.Double)", tuple).value).toEqual(["-1", 2.5]);
+    expect(decode("(code: Int, ratio: Double)", tuple).value).toEqual({ code: "-1", ratio: 2.5 });
+    expect([decode("Int?", tuple).value, decode("Int?", none).value]).toEqual(["-1", null]);
+    expect(
+      decode(
+        "[String]",
+        pointerOf((p) => p.writePointer(NULL)),
+      ).value,
+    ).toBeNull();
+  });
+
+  it("outputs the address of a type it doesn't know the layout of", () => {
     const handle = pointerOf((p) => p.writeU8(2));
-    expect(decode("MASTestApp.MastgTest.Direction", handle).value).toBe(handle.toString());
+    expect(decode("MASTestApp.FrookyTypeThatIsNeverLoaded", handle).value).toBe(handle.toString());
   });
 
   it("decodes with decoder: string and throws for a decoder Swift hooks don't have", () => {

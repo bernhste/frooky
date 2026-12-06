@@ -176,6 +176,8 @@ make build TARGET_APP=value-passing   # writes dist/value-passing.app
 make install TARGET_APP=value-passing
 ```
 
+`make build-all` and `make install-all` also build and install `value-passing-release`, the same app as a stripped Release build, which `tests/host/integration/ios/test_stripped_app.py` runs. An app's `app.mk` sets its build configuration and extra build settings.
+
 Then, from `frooky/agent` and the repository root:
 
 ```bash

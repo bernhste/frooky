@@ -1,9 +1,15 @@
 import ObjC from "frida-objc-bridge";
 import type { SwiftValue } from "../swiftArgLocator";
 import { Decoder } from "../../../shared/decoders/baseDecoder";
+import { Decodable } from "../../../shared/decoders/decodable";
 import { DecodedValue } from "../../../shared/decoders/decodedValue";
-import { bytesToString, trimIncompleteUtf8Tail } from "../../../shared/utils";
-import { decodeObject, nsStringValue } from "../../objc/decoders/objcObjectDecoder";
+import { childSettings, isMaxDepthReached, MAX_DEPTH_MARKER } from "../../../shared/decoders/recursiveDecoder";
+import { DecoderSettings } from "../../../shared/frookySettings";
+import { bytesToString, toHex, trimIncompleteUtf8Tail } from "../../../shared/utils";
+import { decodeObject, nsDataBytes, nsStringValue } from "../../objc/decoders/objcObjectDecoder";
+import { enumTag, isNilByWitness, metadataOfTypeName, projectEnumPayload } from "../swiftRuntimeTypes";
+import { SwiftLayout } from "../swiftTypeLayout";
+import { bridgedObject } from "./swiftBridging";
 
 // Layout of `Swift.String` on 64-bit platforms (stdlib/public/core/StringObject.swift): two words, the flags in the top
 // nibble of the second one: bit 63 immortal, bit 62 ASCII (small) or bridged (large), bit 61 small, bit 60 foreign.
@@ -45,15 +51,6 @@ export function readSwiftString(handle: NativePointer, maxItems: number): string
   return count > readLength ? bytesToString(trimIncompleteUtf8Tail(bytes)) + "..." : bytesToString(bytes);
 }
 
-export class SwiftStringDecoder extends Decoder<SwiftValue> {
-  readonly decoderName = "SwiftStringDecoder";
-  readonly description = "Decodes a `Swift.String` as a string, up to `maxItems` bytes.";
-
-  decode(value: SwiftValue): DecodedValue {
-    return { type: this.type, name: this.name, value: readSwiftString(value.handle, this.settings.maxItems) };
-  }
-}
-
 type PrimitiveReader = (handle: NativePointer) => number | boolean | string;
 
 // 64-bit values are decimal strings, as a JS number has only 53 bits of precision
@@ -72,9 +69,164 @@ export const SWIFT_PRIMITIVE_READERS: Record<string, PrimitiveReader> = {
   "Swift.Float": (p) => p.readFloat(),
   "Swift.Double": (p) => p.readDouble(),
   "CoreGraphics.CGFloat": (p) => p.readDouble(),
+  "CoreFoundation.CGFloat": (p) => p.readDouble(),
+  "Foundation.CGFloat": (p) => p.readDouble(),
 };
 
-// The bridge passes these structs as a value whose handle points to their bytes
+// An unsigned integer of 1, 2, 4 or 8 bytes, a 64-bit one as a decimal string
+function integerValue(handle: NativePointer, size: number): number | string {
+  if (size === 1) return handle.readU8();
+  if (size === 2) return handle.readU16();
+  if (size === 4) return handle.readU32();
+  return handle.readU64().toString();
+}
+
+// seconds between 1970 and 2001, the reference date of Foundation's `Date`
+const REFERENCE_DATE_SECONDS = 978307200;
+
+// A `Foundation.Date` as ISO 8601, e.g. `2026-12-06T10:00:00.000Z`, or its seconds since 2001 if out of range
+function dateValue(handle: NativePointer): string | number {
+  const seconds = handle.readDouble();
+  const date = new Date((seconds + REFERENCE_DATE_SECONDS) * 1000);
+  return Number.isNaN(date.getTime()) ? seconds : date.toISOString();
+}
+
+// the address of an Array's storage object in its word, without the flags of a bridge object in the top byte
+const STORAGE_ADDRESS_MASK = ptr("0x00fffffffffffff8");
+// a native Array's storage object: its count at 16, its elements from 32
+const ARRAY_COUNT_OFFSET = 16;
+const ARRAY_ELEMENTS_OFFSET = 32;
+const nativeStorageClasses = new Map<string, boolean>();
+
+// Whether an Array's storage is Swift's (`_ContiguousArrayStorage<T>` or the empty array's), not an NSArray it wraps
+function isNativeArrayStorage(storage: NativePointer): boolean {
+  const isa = storage.readPointer().toString();
+  if (!nativeStorageClasses.has(isa)) {
+    const name = new ObjC.Object(storage).$className;
+    nativeStorageClasses.set(isa, /ContiguousArrayStorage|EmptyArrayStorage/.test(name));
+  }
+  return nativeStorageClasses.get(isa)!;
+}
+
+const alignUp = (value: number, alignment: number) => Math.ceil(value / alignment) * alignment;
+
+function arrayValue(element: SwiftLayout | undefined, handle: NativePointer, settings: DecoderSettings): unknown {
+  const storage = handle.readPointer().and(STORAGE_ADDRESS_MASK);
+  if (storage.isNull()) return null;
+  if (!isNativeArrayStorage(storage)) return decodeObject(new ObjC.Object(storage), settings).value;
+  if (!element) return storage.toString();
+  const count = storage.add(ARRAY_COUNT_OFFSET).readU64().toNumber();
+  const stride = Math.max(1, alignUp(element.size, element.alignment));
+  const elementSettings = childSettings(settings);
+  const values: unknown[] = [];
+  for (let i = 0; i < Math.min(count, settings.maxItems); i++) {
+    values.push(decodeSwiftValue(element, storage.add(ARRAY_ELEMENTS_OFFSET + i * stride), elementSettings));
+  }
+  if (count > settings.maxItems) values.push(`[truncated at ${settings.maxItems}]`);
+  return values;
+}
+
+// Whether the Optional at `handle` is nil, or undefined if frooky can't tell: by its tag byte, by a null reference, or
+// by asking the wrapped type for one of its unused bit patterns
+function isNil(wrapped: SwiftLayout, handle: NativePointer): boolean | undefined {
+  if (wrapped.extraInhabitants === 0) return handle.add(wrapped.size).readU8() !== 0;
+  if (["reference", "pointer", "array", "function"].includes(wrapped.shape.kind)) return handle.readPointer().isNull();
+  const metadata = wrapped.metadata ?? metadataOfTypeName(wrapped.typeName);
+  return metadata ? isNilByWitness(metadata, handle) : undefined;
+}
+
+// The case of the enum at `handle` by its name, with its payload: e.g. `"blue"` or `{ "ratio": 1.5 }`
+function enumValue(layout: SwiftLayout & { shape: { kind: "enum" } }, handle: NativePointer, settings: DecoderSettings): unknown {
+  if (!layout.metadata) return handle.toString();
+  const tag = enumTag(layout.metadata, handle);
+  const enumCase = layout.shape.cases[tag];
+  if (!enumCase) return `[case ${tag}]`;
+  if (!enumCase.payload) return enumCase.name;
+  if (isMaxDepthReached(settings)) return { [enumCase.name]: MAX_DEPTH_MARKER };
+  const payload = projectEnumPayload(layout.metadata, handle, layout.size);
+  const value = enumCase.indirect ? payload.readPointer().toString() : decodeSwiftValue(enumCase.payload, payload, childSettings(settings));
+  return { [enumCase.name]: value };
+}
+
+// A `Foundation.Data` as hex, by the NSData it bridges to
+function dataValue(layout: SwiftLayout, handle: NativePointer, settings: DecoderSettings): unknown {
+  const descriptor = layout.metadata?.add(8).readPointer().strip() ?? metadataOfTypeName(layout.typeName)?.add(8).readPointer().strip();
+  const hex =
+    descriptor &&
+    bridgedObject(
+      descriptor,
+      handle,
+      (nsData) => {
+        const [bytes, truncated] = nsDataBytes(nsData, settings.maxItems);
+        return toHex(bytes) + (truncated ? "..." : "");
+      },
+      2,
+    );
+  return hex ?? handle.toString();
+}
+
+// The value of the type of `layout` at `handle`, as JSON: e.g. a struct as an object of its fields, an enum as the name
+// of its case, an Optional as null or its value. Bytes whose meaning frooky doesn't know are given as their address.
+export function decodeSwiftValue(layout: SwiftLayout, handle: NativePointer, settings: DecoderSettings): unknown {
+  const { shape } = layout;
+  switch (shape.kind) {
+    case "primitive":
+      return SWIFT_PRIMITIVE_READERS[layout.typeName]?.(handle) ?? handle.toString();
+    case "integer":
+      return integerValue(handle, layout.size);
+    case "string":
+      return readSwiftString(handle, settings.maxItems);
+    case "pointer":
+    case "function":
+      return handle.readPointer().toString();
+    case "reference": {
+      const reference = handle.readPointer();
+      if (reference.isNull()) return null;
+      return shape.objc ? decodeObject(new ObjC.Object(reference), settings) : reference.toString();
+    }
+    case "data":
+      return dataValue(layout, handle, settings);
+    case "date":
+      return dateValue(handle);
+    case "array":
+      return isMaxDepthReached(settings) ? MAX_DEPTH_MARKER : arrayValue(shape.element, handle, settings);
+    case "struct": {
+      if (isMaxDepthReached(settings)) return MAX_DEPTH_MARKER;
+      const fieldSettings = childSettings(settings);
+      return Object.fromEntries(
+        shape.fields.map((field, i) => [field.name ?? String(i), decodeSwiftValue(field.layout, handle.add(field.offset), fieldSettings)]),
+      );
+    }
+    case "tuple": {
+      if (isMaxDepthReached(settings)) return MAX_DEPTH_MARKER;
+      const elementSettings = childSettings(settings);
+      const values = shape.elements.map((element) => decodeSwiftValue(element.layout, handle.add(element.offset), elementSettings));
+      // a tuple with labels, e.g. `(code: Swift.Int, message: Swift.String)`, as an object
+      return shape.elements.every((element) => element.name)
+        ? Object.fromEntries(shape.elements.map((element, i) => [element.name, values[i]]))
+        : values;
+    }
+    case "optional": {
+      const nil = isNil(shape.wrapped, handle);
+      if (nil === undefined) return handle.toString();
+      return nil ? null : decodeSwiftValue(shape.wrapped, handle, settings);
+    }
+    case "enum":
+      return enumValue(layout as SwiftLayout & { shape: { kind: "enum" } }, handle, settings);
+    case "opaque":
+      return (shape.descriptor && bridgedObject(shape.descriptor, handle, (object) => decodeObject(object, settings).value)) ?? handle.toString();
+  }
+}
+
+export class SwiftStringDecoder extends Decoder<SwiftValue> {
+  readonly decoderName = "SwiftStringDecoder";
+  readonly description = "Decodes a `Swift.String` as a string, up to `maxItems` bytes.";
+
+  decode(value: SwiftValue): DecodedValue {
+    return { type: this.type, name: this.name, value: readSwiftString(value.handle, this.settings.maxItems) };
+  }
+}
+
 export class SwiftPrimitiveDecoder extends Decoder<SwiftValue> {
   readonly decoderName = "SwiftPrimitiveDecoder";
   readonly description =
@@ -85,21 +237,28 @@ export class SwiftPrimitiveDecoder extends Decoder<SwiftValue> {
   }
 }
 
-// An Objective-C class as Swift names it, e.g. `__C.NSData`: decoded by its runtime class like an Objective-C object
-export class SwiftObjcObjectDecoder extends Decoder<SwiftValue> {
-  readonly decoderName = "SwiftObjcObjectDecoder";
-  readonly description = "Decodes an Objective-C object (e.g. `__C.NSData`) by its class, like the Objective-C decoders.";
+// Any value of a type whose layout frooky knows (swiftTypeLayout.ts)
+export class SwiftValueDecoder extends Decoder<SwiftValue> {
+  readonly decoderName = "SwiftValueDecoder";
+  readonly description =
+    "Decodes a Swift value by its type's layout: a struct as an object of its fields, a tuple as an array, an enum as the name of its case (with its payload), an Optional as null or its value, an Array element by element, a Foundation type as the Objective-C object it bridges to (e.g. `URL` as its absolute string, `Data` as hex), a `Date` as ISO 8601, an Objective-C object by its class, and a Swift class instance, or bytes frooky doesn't know the meaning of, as an address.";
+
+  constructor(
+    decodable: Decodable,
+    private readonly layout: SwiftLayout,
+  ) {
+    super(decodable);
+  }
 
   decode(value: SwiftValue): DecodedValue {
-    const handle = value.handle;
-    return { type: this.type, name: this.name, value: handle.isNull() ? null : decodeObject(new ObjC.Object(handle), this.settings) };
+    return { type: this.type, name: this.name, value: decodeSwiftValue(this.layout, value.handle, this.settings) };
   }
 }
 
-// Any other value: its address, e.g. of a class instance, or of the bytes of a struct or enum
+// A value of a type frooky doesn't know the layout of: its address
 export class SwiftFallbackDecoder extends Decoder<SwiftValue> {
   readonly decoderName = "SwiftFallbackDecoder";
-  readonly description = "Used for Swift types frooky can't decode: outputs the address of the value.";
+  readonly description = "Used for Swift types frooky doesn't know the layout of: outputs the address of the value.";
 
   decode(value: SwiftValue): DecodedValue {
     return { type: this.type, name: this.name, value: value.handle.toString() };

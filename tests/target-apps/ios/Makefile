@@ -8,11 +8,16 @@ ifdef TARGET_APP
     $(error TARGET_APP "$(TARGET_APP)" must be a directory inside $(CURDIR))
   endif
 
+  # an app's app.mk can set CONFIGURATION and BUILD_SETTINGS, e.g. for a stripped Release build
+  CONFIGURATION  := Debug
+  BUILD_SETTINGS :=
+  -include $(_APP_ABS)/app.mk
+
   APP_ID       := $(subst -,_,$(TARGET_APP)).frooky.target.app
   BUILD_DIR    := $(_APP_ABS)/build
   CLONE_DIR    := $(BUILD_DIR)/mas-app-ios
   DERIVED_DATA := $(BUILD_DIR)/derived-data
-  IOS_APP_SRC  := $(DERIVED_DATA)/Build/Products/Debug-iphonesimulator
+  IOS_APP_SRC  := $(DERIVED_DATA)/Build/Products/$(CONFIGURATION)-iphonesimulator
   APP_DST      := $(DIST_DIR)/$(TARGET_APP).app
 endif
 
@@ -51,14 +56,17 @@ build: $(BUILD_DIR) $(DIST_DIR)
 			jq -r '[.devices | to_entries[] | select(.key | contains("iOS")) | .value[]] | map(select(.isAvailable == true)) | first | .name') && \
 		echo "Using scheme: $$IOS_SCHEME" && \
 		echo "Using simulator: $$SIM_NAME" && \
+		echo "Using configuration: $(CONFIGURATION)" && \
 		xcodebuild build \
 			-project "MASTestApp.xcodeproj" \
 			-scheme "$$IOS_SCHEME" \
+			-configuration "$(CONFIGURATION)" \
 			-destination "platform=iOS Simulator,name=$$SIM_NAME" \
 			-derivedDataPath "$(DERIVED_DATA)" \
 			CODE_SIGN_IDENTITY="" \
 			CODE_SIGNING_REQUIRED=NO \
-			CODE_SIGNING_ALLOWED=NO
+			CODE_SIGNING_ALLOWED=NO \
+			$(BUILD_SETTINGS)
 
 	mkdir -p $(DIST_DIR)
 	rm -rf $(APP_DST)

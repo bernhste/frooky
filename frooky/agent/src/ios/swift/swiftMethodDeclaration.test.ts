@@ -106,11 +106,14 @@ describe("swiftMethodDeclaration", () => {
       ).toMatchObject({ methodName: "__allocating_init", argTypeNames: ["Swift.Double"] });
     });
 
-    it("tells an async method", () => {
+    it("tells an async method and one that throws", () => {
       expect(parseSwiftMethodSignature("MyApp.Api.load(Swift.Int) async throws -> Swift.String")).toMatchObject({
         isAsync: true,
+        throws: true,
         retTypeName: "Swift.String",
       });
+      expect(parseSwiftMethodSignature("MyApp.Api.save(Swift.Int) throws(MyApp.SaveError) -> ()")).toMatchObject({ throws: true, retTypeName: "()" });
+      expect(parseSwiftMethodSignature("MyApp.Api.count() -> Swift.Int")).not.toHaveProperty("throws");
     });
 
     it("returns undefined for a symbol without an argument list", () => {

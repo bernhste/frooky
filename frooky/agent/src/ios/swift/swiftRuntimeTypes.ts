@@ -1,0 +1,511 @@
+import ObjC from "frida-objc-bridge";
+import { ContextDescriptorKind } from "frida-swift-bridge/dist/abi/metadatavalues.js";
+import { TargetTypeContextDescriptor } from "frida-swift-bridge/dist/abi/metadata.js";
+import type { TargetClassDescriptor, TargetEnumDescriptor, TargetStructDescriptor } from "frida-swift-bridge/dist/abi/metadata.js";
+import { getAllFullTypeData } from "frida-swift-bridge/dist/lib/macho.js";
+import { Class, Enum, Struct } from "frida-swift-bridge/dist/lib/types.js";
+import { SwiftTypeKind } from "../../shared/hook/hookDeclaration";
+import { FROZEN_SWIFT_TYPES } from "./frozenSwiftTypes";
+import { loadedTypeDescriptors, qualifiedTypeName, SwiftTypeDescriptor } from "./swiftBridgeWorkarounds";
+import {
+  aggregate,
+  arrayLayout,
+  enumLayout,
+  importedIntegerLayout,
+  knownLayout,
+  layoutOfTypeName,
+  opaqueParts,
+  optionalLayout,
+  referenceLayout,
+  SwiftEnumCase,
+  SwiftField,
+  SwiftLayout,
+} from "./swiftTypeLayout";
+
+// The Swift types of the loaded modules, and their layouts from the type metadata of the Swift runtime
+// (include/swift/ABI/Metadata.h of the Swift repository).
+
+export type SwiftType = Class | Struct | Enum;
+
+// the qualified names of the types typeEntriesOf() built, by type
+const qualifiedNames = new Map<SwiftType, string>();
+
+// e.g. `MyApp.LoginViewModel`, or `CryptoKit.Insecure.MD5` for a nested type
+export function qualifiedName(swiftType: SwiftType): string {
+  return qualifiedNames.get(swiftType) ?? `${swiftType.$moduleName}.${swiftType.$name}`;
+}
+
+// The names a hook file can give a type: its qualified name and each shorter one down to its own name, e.g.
+// `CryptoKit.Insecure.MD5`, `Insecure.MD5` and `MD5`
+export function typeNameSuffixes(qualifiedName: string): string[] {
+  const parts = qualifiedName.split(".");
+  return parts.map((_, i) => parts.slice(i).join("."));
+}
+
+const KINDS_BY_DESCRIPTOR_KIND = new Map<ContextDescriptorKind, SwiftTypeKind>([
+  [ContextDescriptorKind.Class, "class"],
+  [ContextDescriptorKind.Struct, "struct"],
+  [ContextDescriptorKind.Enum, "enum"],
+]);
+
+// A type of a loaded module, by its descriptor: building its Class, Struct or Enum parses its vtable and fields, which
+// for every type of every module, as `Swift.modules` does, blocks the agent for many seconds. `names` are the names it
+// can be declared by, see typeNameSuffixes().
+export type TypeEntry = { qualifiedName: string; names: string[]; descriptor: SwiftTypeDescriptor; build: () => SwiftType };
+
+let typeEntries: Map<SwiftTypeKind, TypeEntry[]> | undefined;
+// the entries of every kind by qualified name
+const typeEntriesByName = new Map<string, TypeEntry>();
+
+// The types of the modules loaded at the first lookup, read once
+export function typeEntriesOf(kind: SwiftTypeKind): TypeEntry[] {
+  if (!typeEntries) {
+    typeEntries = new Map([...KINDS_BY_DESCRIPTOR_KIND.values()].map((k) => [k, []]));
+    // the protocol conformances the bridge bound to the types it keeps, by descriptor
+    const conformancesByDescriptor = new Map(
+      getAllFullTypeData().map(({ descriptor, conformances }) => [descriptor.handle.toString(), conformances]),
+    );
+    for (const descriptor of loadedTypeDescriptors()) {
+      const entryKind = KINDS_BY_DESCRIPTOR_KIND.get(descriptor.getKind());
+      if (!entryKind) continue;
+      const conformances = conformancesByDescriptor.get(descriptor.handle.toString()) ?? {};
+      const fullName = qualifiedTypeName(descriptor) ?? descriptor.getFullTypeName();
+      let built: SwiftType | undefined;
+      const build = (): SwiftType => {
+        if (!built) {
+          built =
+            entryKind === "class"
+              ? new Class(descriptor as TargetClassDescriptor, conformances)
+              : entryKind === "struct"
+                ? new Struct(descriptor as TargetStructDescriptor, conformances)
+                : new Enum(descriptor as TargetEnumDescriptor, conformances);
+          qualifiedNames.set(built, fullName);
+        }
+        return built;
+      };
+      const entry = { qualifiedName: fullName, names: typeNameSuffixes(fullName), descriptor, build };
+      typeEntries.get(entryKind)!.push(entry);
+      typeEntriesByName.set(fullName, entry);
+    }
+  }
+  return typeEntries.get(kind)!;
+}
+
+export function typeEntryNamed(qualifiedName: string): TypeEntry | undefined {
+  typeEntriesOf("class");
+  return typeEntriesByName.get(qualifiedName);
+}
+
+// =====================================================================================================================
+// The Swift runtime
+// =====================================================================================================================
+
+type Runtime = {
+  getTypeByMangledNameInContext: NativeFunction<NativePointer, [NativePointer, number, NativePointer, NativePointer]>;
+  getTypeName: NativeFunction<[NativePointer, UInt64], [NativePointer, number]>;
+};
+
+let runtime: Runtime | undefined;
+
+function swiftRuntime(): Runtime {
+  if (!runtime) {
+    const core = Process.getModuleByName("libswiftCore.dylib");
+    runtime = {
+      getTypeByMangledNameInContext: new NativeFunction(core.getExportByName("swift_getTypeByMangledNameInContext"), "pointer", [
+        "pointer",
+        "size_t",
+        "pointer",
+        "pointer",
+      ]),
+      // returns a TypeNamePair, the text and its length, in x0 and x1
+      getTypeName: new NativeFunction(core.getExportByName("swift_getTypeName"), ["pointer", "uint64"], ["pointer", "bool"]),
+    };
+  }
+  return runtime;
+}
+
+// The qualified name of a type by its metadata, as demangled names write it, e.g. `Swift.Optional<Swift.Int>`
+function typeNameOf(metadata: NativePointer): string {
+  const [text, length] = swiftRuntime().getTypeName(metadata, 1);
+  return text.readUtf8String(length.toNumber()) ?? "";
+}
+
+// A relative pointer at `address`: a 32-bit offset from itself, 0 for none
+function relative(address: NativePointer): NativePointer | null {
+  const offset = address.readS32();
+  return offset === 0 ? null : address.add(offset);
+}
+
+// The length of a mangled name of a type in metadata: it ends at a 0 byte, and contains references to descriptors,
+// 0x01-0x17 followed by a 32-bit offset, 0x18-0x1f followed by a pointer, which may contain 0 bytes
+function mangledNameLength(name: NativePointer): number {
+  let length = 0;
+  for (;;) {
+    const c = name.add(length).readU8();
+    if (c === 0) return length;
+    if (c >= 0x01 && c <= 0x17) length += 5;
+    else if (c >= 0x18 && c <= 0x1f) length += 1 + Process.pointerSize;
+    else length++;
+  }
+}
+
+// The metadata of the type of a field or an enum's payload, its mangled name in the context of the type that declares it,
+// with the generic arguments of that type's metadata
+function metadataOfMangledName(name: NativePointer, context: NativePointer, genericArgs: NativePointer): NativePointer | null {
+  const metadata = swiftRuntime().getTypeByMangledNameInContext(name, mangledNameLength(name), context, genericArgs);
+  return metadata.isNull() ? null : metadata;
+}
+
+// A record of a type's field descriptor (swift/RemoteInspection/Records.h): a field, or a case of an enum
+type FieldRecord = { name: string; mangledTypeName: NativePointer | null; indirect: boolean };
+
+const INDIRECT_CASE = 0x1;
+
+// The fields of a struct or the cases of an enum, in declaration order, or undefined without reflection metadata
+function fieldRecords(descriptor: NativePointer): FieldRecord[] | undefined {
+  const fields = relative(descriptor.add(16));
+  if (!fields) return undefined;
+  const recordSize = fields.add(10).readU16();
+  const count = fields.add(12).readU32();
+  const records: FieldRecord[] = [];
+  for (let i = 0; i < count; i++) {
+    const record = fields.add(16 + i * recordSize);
+    records.push({
+      name: relative(record.add(8))?.readUtf8String() ?? "",
+      mangledTypeName: relative(record.add(4)),
+      indirect: (record.readU32() & INDIRECT_CASE) !== 0,
+    });
+  }
+  return records;
+}
+
+// What the value witness table of a type's metadata says about its layout
+type ValueWitnesses = { table: NativePointer; size: number; alignment: number; extraInhabitants: number };
+
+function valueWitnesses(metadata: NativePointer): ValueWitnesses {
+  const table = metadata.sub(Process.pointerSize).readPointer().strip();
+  return {
+    table,
+    size: table.add(64).readU64().toNumber(),
+    alignment: (table.add(80).readU32() & 0xff) + 1,
+    extraInhabitants: table.add(84).readU32(),
+  };
+}
+
+const enumTagFunctions = new Map<string, NativeFunction<number, [NativePointer, NativePointer]>>();
+const singlePayloadTagFunctions = new Map<string, NativeFunction<number, [NativePointer, number, NativePointer]>>();
+
+// The case of the enum value at `value`: an index into the cases in the order of their tags (see SwiftShape)
+export function enumTag(metadata: NativePointer, value: NativePointer): number {
+  const address = valueWitnesses(metadata).table.add(88).readPointer().strip();
+  let getEnumTag = enumTagFunctions.get(address.toString());
+  if (!getEnumTag) enumTagFunctions.set(address.toString(), (getEnumTag = new NativeFunction(address, "uint32", ["pointer", "pointer"])));
+  return getEnumTag(value, metadata);
+}
+
+const projectFunctions = new Map<string, NativeFunction<void, [NativePointer, NativePointer]>>();
+
+// A copy of the enum value at `value` with only its payload, without the bits of its case that an enum keeps in bits
+// its payloads don't use, e.g. Foundation's `Data._Representation`
+export function projectEnumPayload(metadata: NativePointer, value: NativePointer, size: number): NativePointer {
+  const copy = Memory.alloc(Math.max(size, Process.pointerSize));
+  Memory.copy(copy, value, size);
+  const address = valueWitnesses(metadata).table.add(96).readPointer().strip();
+  let project = projectFunctions.get(address.toString());
+  if (!project) projectFunctions.set(address.toString(), (project = new NativeFunction(address, "void", ["pointer", "pointer"])));
+  project(copy, metadata);
+  return copy;
+}
+
+// Whether the Optional at `value`, whose wrapped type has extra inhabitants, is nil, asked from the wrapped type
+export function isNilByWitness(wrappedMetadata: NativePointer, value: NativePointer): boolean {
+  const address = valueWitnesses(wrappedMetadata).table.add(48).readPointer().strip();
+  let getTag = singlePayloadTagFunctions.get(address.toString());
+  if (!getTag) singlePayloadTagFunctions.set(address.toString(), (getTag = new NativeFunction(address, "uint32", ["pointer", "uint32", "pointer"])));
+  return getTag(value, 1, wrappedMetadata) !== 0;
+}
+
+// MetadataKind (include/swift/ABI/MetadataKind.def); a kind above LAST_KIND is the isa pointer of a class
+const KIND = {
+  class: 0x0,
+  struct: 0x200,
+  enum: 0x201,
+  optional: 0x202,
+  foreignClass: 0x203,
+  foreignReferenceType: 0x204,
+  opaque: 0x300,
+  tuple: 0x301,
+  function: 0x302,
+  existential: 0x303,
+  metatype: 0x304,
+  objcClassWrapper: 0x305,
+  existentialMetatype: 0x306,
+};
+const LAST_KIND = 0x7ff;
+
+// TargetFunctionTypeFlags: the convention in bits 16-23
+const FUNCTION_CONVENTIONS = ["", "@convention(block) ", "@convention(thin) ", "@convention(c) "];
+// ExistentialTypeFlags: 0 in this bit is a class-only protocol; the special protocol Error is boxed in one reference
+const EXISTENTIAL_ANY_CLASS = 0x80000000;
+const EXISTENTIAL_SPECIAL_PROTOCOL_SHIFT = 24;
+const SPECIAL_PROTOCOL_ERROR = 1;
+
+// The module of a descriptor is built for library evolution, as Apple's frameworks and the standard library are, but
+// not the app's own code. Such a module's structs and enums that aren't `@frozen` are passed by address, their layout
+// private to it.
+const libraryEvolutionByModule = new Map<string, boolean>();
+
+function isLibraryEvolution(descriptor: NativePointer): boolean {
+  const module = Process.findModuleByAddress(descriptor);
+  if (!module) return true;
+  let result = libraryEvolutionByModule.get(module.path);
+  if (result === undefined) libraryEvolutionByModule.set(module.path, (result = !module.path.includes(".app/")));
+  return result;
+}
+
+function isFrozen(qualifiedName: string): boolean {
+  const [module, ...names] = qualifiedName.split(".");
+  return FROZEN_SWIFT_TYPES[module]?.includes(names.join(".")) ?? false;
+}
+
+// types of these generic standard library structs, by their name without arguments
+const ARRAYS = new Set(["Swift.Array", "Swift.ContiguousArray"]);
+const HASHED_COLLECTIONS = new Set(["Swift.Set", "Swift.Dictionary"]);
+const TYPED_POINTERS = new Set(["Swift.UnsafePointer", "Swift.UnsafeMutablePointer", "Swift.AutoreleasingUnsafeMutablePointer"]);
+
+// guards against a type that contains itself through a chain of value types frooky follows
+const MAX_DEPTH = 16;
+
+const layoutsByMetadata = new Map<string, SwiftLayout | null>();
+
+// The layout of the type of `metadata`, or undefined if frooky can't tell it, e.g. a struct without reflection metadata
+export function layoutOfMetadata(metadata: NativePointer, depth = 0): SwiftLayout | undefined {
+  const key = metadata.toString();
+  if (layoutsByMetadata.has(key)) return layoutsByMetadata.get(key) ?? undefined;
+  if (depth > MAX_DEPTH) return undefined;
+  let layout: SwiftLayout | undefined;
+  try {
+    layout = readLayout(metadata, depth);
+  } catch {
+    layout = undefined;
+  }
+  layoutsByMetadata.set(key, layout ?? null);
+  return layout;
+}
+
+function readLayout(metadata: NativePointer, depth: number): SwiftLayout | undefined {
+  const kind = metadata.readU64().toNumber();
+  if (kind > LAST_KIND || kind === KIND.class) return withMetadata(referenceLayout(typeNameOf(metadata), false), metadata);
+  if (kind === KIND.objcClassWrapper || kind === KIND.foreignClass || kind === KIND.foreignReferenceType) {
+    return withMetadata(referenceLayout(typeNameOf(metadata), true), metadata);
+  }
+  const witnesses = valueWitnesses(metadata);
+  const name = typeNameOf(metadata);
+  const sized = (layout: SwiftLayout | undefined) => (layout && layout.size === witnesses.size ? withMetadata(layout, metadata) : undefined);
+
+  switch (kind) {
+    case KIND.struct:
+    case KIND.enum:
+      return valueTypeLayout(metadata, kind, name, witnesses, depth);
+    case KIND.optional: {
+      const wrapped = layoutOfMetadata(metadata.add(16).readPointer(), depth + 1);
+      return sized(wrapped && optionalLayout(wrapped));
+    }
+    case KIND.tuple: {
+      const count = metadata.add(8).readU64().toNumber();
+      const elements: SwiftField[] = [];
+      for (let i = 0; i < count; i++) {
+        const element = metadata.add(24 + i * 16);
+        const layout = layoutOfMetadata(element.readPointer(), depth + 1);
+        if (!layout) return undefined;
+        elements.push({ offset: element.add(8).readU32(), layout });
+      }
+      return sized({ typeName: name, ...aggregate(elements, witnesses.size), shape: { kind: "tuple", elements } });
+    }
+    case KIND.function: {
+      const convention = (metadata.add(8).readU32() >> 16) & 0xff;
+      const layout = layoutOfTypeName(`${FUNCTION_CONVENTIONS[convention] ?? ""}() -> ()`, () => undefined);
+      return sized(layout && { ...layout, typeName: name });
+    }
+    case KIND.existential: {
+      const flags = metadata.add(8).readU32();
+      if (((flags >>> EXISTENTIAL_SPECIAL_PROTOCOL_SHIFT) & 0x3f) === SPECIAL_PROTOCOL_ERROR) return sized(referenceLayout(name, false));
+      // a class-only protocol: the reference and a witness table per protocol; another one is passed by address
+      const parts = (flags & EXISTENTIAL_ANY_CLASS) === 0 ? opaqueParts(witnesses.size) : undefined;
+      return { typeName: name, ...pick(witnesses), parts, shape: { kind: "opaque" }, metadata };
+    }
+    case KIND.metatype:
+    case KIND.existentialMetatype:
+    case KIND.opaque: {
+      // a builtin type, e.g. `Builtin.Int64` in `Swift.Int`
+      const float = /^Builtin\.FPIEEE(32|64)$/.test(name);
+      const parts = float ? [{ offset: 0, byteLength: witnesses.size, float }] : opaqueParts(witnesses.size);
+      return { typeName: name, ...pick(witnesses), parts, shape: { kind: "opaque" }, metadata };
+    }
+    default:
+      return undefined;
+  }
+}
+
+const pick = ({ size, alignment, extraInhabitants }: ValueWitnesses) => ({ size, alignment, extraInhabitants });
+
+function withMetadata(layout: SwiftLayout, metadata: NativePointer): SwiftLayout {
+  return { ...layout, metadata };
+}
+
+// A struct or an enum: by name if frooky knows it, by address if its module keeps its layout private, else by its fields
+// or cases
+function valueTypeLayout(metadata: NativePointer, kind: number, name: string, witnesses: ValueWitnesses, depth: number): SwiftLayout | undefined {
+  const known = knownLayout(name);
+  if (known) return known.size === witnesses.size ? withMetadata(known, metadata) : undefined;
+
+  const genericArgs = metadata.add(16);
+  const generic = /^([\w.]+)</.exec(name)?.[1];
+  if (generic && ARRAYS.has(generic)) return withMetadata(arrayLayout(name, layoutOfMetadata(genericArgs.readPointer(), depth + 1)), metadata);
+  if (generic && HASHED_COLLECTIONS.has(generic)) return withMetadata(referenceLayout(name, false), metadata);
+  if (generic && TYPED_POINTERS.has(generic))
+    return withMetadata(
+      layoutOfTypeName(name, () => undefined)!,
+      metadata,
+    );
+
+  const descriptor = metadata.add(8).readPointer().strip();
+  // a type imported from C has the layout of its C type, wherever its descriptor is
+  const imported = qualifiedTypeName(new TargetTypeContextDescriptor(descriptor))?.startsWith("__C.") ?? false;
+  if (!imported && isLibraryEvolution(descriptor) && !isFrozen(name)) {
+    return { typeName: name, ...pick(witnesses), parts: undefined, shape: { kind: "opaque", descriptor }, metadata };
+  }
+
+  const records = fieldRecords(descriptor);
+  if (!records) return imported && witnesses.size <= 8 ? withMetadata(importedIntegerLayout(name, witnesses.size), metadata) : undefined;
+  return kind === KIND.struct
+    ? structLayout(metadata, descriptor, name, witnesses, records, depth)
+    : enumCasesLayout(metadata, descriptor, name, witnesses, records, depth);
+}
+
+// A struct's fields at the offsets its metadata lists. Its descriptor (TargetStructDescriptor) has the number of fields
+// at 20 and where the offsets are in its metadata, in words, at 24.
+function structLayout(
+  metadata: NativePointer,
+  descriptor: NativePointer,
+  name: string,
+  witnesses: ValueWitnesses,
+  records: FieldRecord[],
+  depth: number,
+): SwiftLayout | undefined {
+  const numFields = descriptor.add(20).readU32();
+  const offsetVector = descriptor.add(24).readU32();
+  if (numFields !== records.length || (numFields > 0 && offsetVector === 0)) return undefined;
+  const fields: SwiftField[] = [];
+  for (let i = 0; i < numFields; i++) {
+    const record = records[i];
+    const fieldMetadata = record.mangledTypeName && metadataOfMangledName(record.mangledTypeName, descriptor, metadata.add(16));
+    const layout = fieldMetadata && layoutOfMetadata(fieldMetadata, depth + 1);
+    if (!layout) return undefined;
+    const offset = metadata.add(offsetVector * Process.pointerSize + i * 4).readU32();
+    if (offset + layout.size > witnesses.size) return undefined;
+    fields.push({ name: record.name, offset, layout });
+  }
+  return {
+    typeName: name,
+    ...aggregate(fields, witnesses.size),
+    alignment: witnesses.alignment,
+    extraInhabitants: witnesses.extraInhabitants,
+    shape: { kind: "struct", fields },
+    metadata,
+  };
+}
+
+// An enum's cases, those with a payload first. Its descriptor (TargetEnumDescriptor) has the number of cases with a
+// payload in the low 24 bits at 20, the number of the others at 24.
+function enumCasesLayout(
+  metadata: NativePointer,
+  descriptor: NativePointer,
+  name: string,
+  witnesses: ValueWitnesses,
+  records: FieldRecord[],
+  depth: number,
+): SwiftLayout | undefined {
+  const numPayloadCases = descriptor.add(20).readU32() & 0xffffff;
+  const numEmptyCases = descriptor.add(24).readU32();
+  const withPayload: SwiftEnumCase[] = [];
+  const empty: SwiftEnumCase[] = [];
+  for (const record of records) {
+    if (!record.mangledTypeName) {
+      empty.push({ name: record.name });
+      continue;
+    }
+    const payloadMetadata = metadataOfMangledName(record.mangledTypeName, descriptor, metadata.add(16));
+    if (!payloadMetadata) return undefined;
+    // an indirect case's payload is in a box: only its type's name is needed
+    const payload = record.indirect ? { ...referenceLayout(typeNameOf(payloadMetadata), false) } : layoutOfMetadata(payloadMetadata, depth + 1);
+    if (!payload) return undefined;
+    withPayload.push({ name: record.name, payload, ...(record.indirect && { indirect: true }) });
+  }
+  if (withPayload.length !== numPayloadCases || empty.length !== numEmptyCases) return undefined;
+  return enumLayout(name, { ...pick(witnesses), metadata }, [...withPayload, ...empty]);
+}
+
+// =====================================================================================================================
+// Layouts by name
+// =====================================================================================================================
+
+const OBJC_CLASS_PREFIX = "__C.";
+// whether an Objective-C name, without `__C.`, is a class: an imported C struct or enum has the same prefix
+const objcClasses = new Map<string, boolean>();
+
+function isObjcClass(name: string): boolean {
+  if (!objcClasses.has(name)) objcClasses.set(name, ObjC.available && ObjC.classes.hasOwnProperty(name));
+  return objcClasses.get(name)!;
+}
+
+// A type of a loaded module by its qualified name: a class, or a struct or enum by its metadata. A type imported from
+// C, e.g. `__C.CGRect`, is looked up by its mangled name `So6CGRectV`, as a struct, else as an enum.
+function nominalLayout(typeName: string): SwiftLayout | undefined {
+  if (typeName.startsWith(OBJC_CLASS_PREFIX)) {
+    const name = typeName.slice(OBJC_CLASS_PREFIX.length);
+    if (isObjcClass(name)) return referenceLayout(typeName, true);
+    if (!/^\w+$/.test(name)) return undefined;
+    for (const kind of ["V", "O"]) {
+      const mangled = `So${name.length}${name}${kind}`;
+      const metadata = swiftRuntime().getTypeByMangledNameInContext(Memory.allocUtf8String(mangled), mangled.length, NULL, NULL);
+      if (!metadata.isNull()) return layoutOfMetadata(metadata);
+    }
+    return undefined;
+  }
+  const entry = typeEntryNamed(typeName);
+  if (!entry) return undefined;
+  if (entry.descriptor.getKind() === ContextDescriptorKind.Class) return referenceLayout(typeName, false);
+  const metadata = metadataOfTypeName(typeName);
+  return metadata ? layoutOfMetadata(metadata) : undefined;
+}
+
+const metadataByName = new Map<string, NativePointer | null>();
+
+// The metadata of a struct, enum or class of a loaded module by its qualified name, from its access function
+export function metadataOfTypeName(typeName: string): NativePointer | undefined {
+  if (!metadataByName.has(typeName)) {
+    const entry = typeEntryNamed(typeName);
+    // request 0: complete metadata
+    const metadata = entry ? new NativeFunction(entry.descriptor.accessFunctionPointer, "pointer", ["uint64"])(0) : NULL;
+    metadataByName.set(typeName, metadata.isNull() ? null : metadata);
+  }
+  return metadataByName.get(typeName) ?? undefined;
+}
+
+const layoutsByName = new Map<string, SwiftLayout | null>();
+
+// The layout of a type by a demangled name of it, e.g. `Swift.Optional<MyApp.Point>`, or undefined if frooky doesn't
+// know it
+export function swiftLayoutOf(typeName: string): SwiftLayout | undefined {
+  if (!layoutsByName.has(typeName)) {
+    let layout: SwiftLayout | undefined;
+    try {
+      layout = layoutOfTypeName(typeName, nominalLayout);
+    } catch {
+      layout = undefined;
+    }
+    layoutsByName.set(typeName, layout ?? null);
+  }
+  return layoutsByName.get(typeName) ?? undefined;
+}

@@ -8,6 +8,7 @@ import { logger } from "../../../shared/logger";
 import { PlatformStackTrace } from "../../../shared/platformStackTrace";
 import { IosStackTrace } from "../../iosStackTrace";
 import { HANG_TIMEOUT_MS, untilHooked, utf8Bytes } from "../../../shared/testSupport";
+import { SwiftValueLocation } from "../swiftArgLocator";
 import { describeSwiftHook, SwiftHook } from "./swiftHook";
 import { SwiftHookEvent } from "./swiftHookEvent";
 import { SwiftHookManager, typeNameSuffixes } from "./swiftHookManager";
@@ -21,8 +22,11 @@ const ENUM = `${TARGET_APP}.MastgDirection`;
 const CHECKSUM = `${TARGET_APP}.MastgCrypto.Legacy.Checksum`;
 // the type catalog of the Swift ABI probe, whose `call...` functions call its methods with real values
 const CATALOG = `${TARGET_APP}.MastgAbiCatalog`;
-// int(1) of MastgAbiCatalog, 0x0A0A0A0A0A0A0A01
+// int(1) to int(5) of MastgAbiCatalog, 0x0A0A0A0A0A0A0A01 to ...05
 const CATALOG_INT_1 = "723401728380766721";
+const CATALOG_INTS = [1, 2, 3, 4, 5].map((k) => (723401728380766720n + BigInt(k)).toString());
+// the Swift APIs of Apple's frameworks and the value types the target app calls, see its MastgSwiftApis
+const SWIFT_APIS = `${TARGET_APP}.MastgSwiftApis`;
 
 const stackTrace: PlatformStackTrace = { build: () => ({ javaStackTrace: [], nativeStackTrace: [] }) };
 
@@ -54,6 +58,20 @@ async function resolve(declaration: SwiftHookDeclaration): Promise<{ hooks: Swif
 
 const targetsOf = (hooks: SwiftHook[] | null) => (hooks ?? []).map(describeSwiftHook).sort();
 
+// Locations of the hooks' values: an integer of `size` bytes in an x register, a Double in a d register, an address in
+// an x register
+const int = (size: number, n: number): SwiftValueLocation => ({
+  kind: "registers",
+  size,
+  parts: [{ register: { x: n }, offset: 0, byteLength: size }],
+});
+const d = (n: number): SwiftValueLocation => ({
+  kind: "registers",
+  size: 8,
+  parts: [{ register: { fp: n, byteLength: 8 }, offset: 0, byteLength: 8 }],
+});
+const address = (n: number): SwiftValueLocation => ({ kind: "address", register: n });
+
 // A `Swift.String` of up to 15 ASCII bytes, inline in its two words, as the Swift calling convention passes it in two
 // registers: the bytes, the count in bits 56-59 of the second word, and the flags immortal, ASCII and small
 function smallString(text: string): [UInt64, UInt64] {
@@ -69,7 +87,11 @@ function smallString(text: string): [UInt64, UInt64] {
 
 // Resolves and installs the hooks of `declaration`, calls `call` with the hooked method until one fires, and returns the
 // events. The methods are called directly: those of structs and enums, and class methods, ignore the `self` register.
-async function eventsOf(declaration: SwiftHookDeclaration, call: (address: NativePointer) => void): Promise<SwiftHookEvent[]> {
+async function eventsOf(
+  declaration: SwiftHookDeclaration,
+  call: (address: NativePointer) => void,
+  recorded: (events: SwiftHookEvent[]) => boolean = (events) => events.length > 0,
+): Promise<SwiftHookEvent[]> {
   const events: SwiftHookEvent[] = [];
   const agent = { addEventToLog: (event: SwiftHookEvent) => events.push(event) } as unknown as FrookyAgent;
   const manager = new SwiftHookManager(stackTrace, agent);
@@ -79,13 +101,48 @@ async function eventsOf(declaration: SwiftHookDeclaration, call: (address: Nativ
   try {
     await untilHooked(
       () => call(hooks![0].address),
-      () => events.length > 0,
+      () => recorded(events),
     );
   } finally {
     manager.unregisterHooks(hooks!);
   }
   return events;
 }
+
+// A `call...` function of the app without arguments, which calls a function with values the compiler puts where the
+// Swift calling convention says, e.g. `callPair32` of MastgAbiCatalog
+async function appCaller(type: string, name: string): Promise<() => void> {
+  const [caller] = (await resolve(swiftHook("enum", type, name))).hooks!;
+  const call = new NativeFunction(caller.address, "int64", []);
+  return () => call();
+}
+
+// The events of `declaration` when the app's callers of `callerType` call the hooked function, one event per caller,
+// in their order
+async function eventsOfCallers(declaration: SwiftHookDeclaration, callerNames: string[], callerType = CATALOG): Promise<SwiftHookEvent[]> {
+  const callers = await Promise.all(callerNames.map((name) => appCaller(callerType, name)));
+  const events = await eventsOf(
+    declaration,
+    () => callers.forEach((call) => call()),
+    (events) => events.length >= callerNames.length,
+  );
+  // a call before the hook was committed isn't recorded: the last round is whole
+  return events.slice(-callerNames.length);
+}
+
+// The events of an API of Apple's frameworks, which the system calls too, until `recorded` finds the call of the app's
+// caller among them
+async function eventsOfApi(
+  declaration: SwiftHookDeclaration,
+  callerName: string,
+  recorded: (event: SwiftHookEvent) => boolean,
+): Promise<SwiftHookEvent[]> {
+  const caller = await appCaller(SWIFT_APIS, callerName);
+  return eventsOf(declaration, caller, (events) => events.some(recorded));
+}
+
+// [argument values, return value] of each event
+const valuesOf = (events: SwiftHookEvent[]) => events.map((event) => [(event.argsIn ?? []).map((arg) => arg.value), event.returnValue?.value]);
 
 // above HANG_TIMEOUT_MS, so recordCalls() returns what it recorded instead of the test timing out
 const RECORD_TEST_TIMEOUT_MS = HANG_TIMEOUT_MS + 10_000;
@@ -193,8 +250,7 @@ describe("SwiftHookManager", () => {
         await manager.resolveHooks([swiftHook("enum", "MastgDirection", "named(_:)"), swiftHook("enum", "MastgDirection", "turnedRight()")]),
       );
 
-      // an enum isn't located yet: its return value isn't recorded
-      expect(named!.map((hook) => [describeSwiftHook(hook), hook.isStatic, hook.returns?.type])).toEqual([[`${ENUM}.named(_:)`, true, undefined]]);
+      expect(named!.map((hook) => [describeSwiftHook(hook), hook.isStatic, hook.returns?.type])).toEqual([[`${ENUM}.named(_:)`, true, ENUM]]);
       expect(turnedRight!.map((hook) => [describeSwiftHook(hook), hook.isStatic, hook.params.length])).toEqual([[`${ENUM}.turnedRight()`, false, 0]]);
     });
 
@@ -241,76 +297,84 @@ describe("SwiftHookManager", () => {
 
     // The methods of Apple's frameworks are exported, so they are found without the framework's symbol table. These
     // are the APIs of docs/examples/ios/swift/api_examples.yaml.
-    it("finds CryptoKit.SymmetricKey.init(size:) of Apple's CryptoKit, and skips it: CryptoKit passes its struct by address", async () => {
+    // CryptoKit is built for library evolution: its structs that aren't @frozen are passed by address
+    it("hooks CryptoKit.SymmetricKey.init(size:) of Apple's CryptoKit: its struct by address, the key returned at x8", async () => {
       const { hooks, warnings } = await resolve(swiftHook("struct", "CryptoKit.SymmetricKey", "init(size:)"));
 
-      expect(hooks).toBeNull();
-      expect(warnings).toContain(
-        "Skipping 'CryptoKit.SymmetricKey.init(size: CryptoKit.SymmetricKeySize) -> CryptoKit.SymmetricKey': frooky doesn't know where a 'CryptoKit.SymmetricKeySize' argument is passed yet",
-      );
+      expect(hooks!.map((hook) => [describeSwiftHook(hook), hook.argLocations, hook.returnLocation, hook.returns?.type])).toEqual([
+        ["CryptoKit.SymmetricKey.init(size:)", [address(0)], { kind: "returnBuffer" }, "CryptoKit.SymmetricKey"],
+      ]);
+      expect(warnings).toEqual([]);
     });
 
     // the demangled names of Apple's methods have ownership (`__shared`) and generic types (`Swift.Optional<...>`)
-    it("hooks Foundation.URL.init(string:), without its return value, an Optional of a struct", async () => {
+    it("hooks Foundation.URL.init(string:), its Optional of a URL returned at x8", async () => {
       const { hooks, warnings } = await resolve(swiftHook("struct", "Foundation.URL", "init(string:)"));
 
-      expect(hooks!.map((hook) => [describeSwiftHook(hook), hook.returns])).toEqual([["Foundation.URL.init(string:)", undefined]]);
+      expect(hooks!.map((hook) => [describeSwiftHook(hook), hook.returns?.type, hook.returnLocation])).toEqual([
+        ["Foundation.URL.init(string:)", "Swift.Optional<Foundation.URL>", { kind: "returnBuffer" }],
+      ]);
       expect(hooks![0].params.map((param) => [param.type, param.name])).toEqual([["Swift.String", "string"]]);
-      expect(warnings).toContain(
-        "Hooking 'Foundation.URL.init(string: __shared Swift.String) -> Swift.Optional<Foundation.URL>' without its return value: frooky doesn't know where a 'Swift.Optional<Foundation.URL>' is returned yet",
-      );
+      expect(warnings).toEqual([]);
     });
 
-    it("hooks init() and finalize() of the nested struct CryptoKit.Insecure.MD5, without their return values", async () => {
+    it("hooks init() and finalize() of the nested struct CryptoKit.Insecure.MD5, their structs returned at x8", async () => {
       const init = await resolve(swiftHook("struct", "Insecure.MD5", "init()"));
       const finalize = await resolve(swiftHook("struct", "Insecure.MD5", "finalize"));
 
-      expect([...targetsOf(init.hooks), ...targetsOf(finalize.hooks)]).toEqual([
-        "CryptoKit.Insecure.MD5.init()",
-        "CryptoKit.Insecure.MD5.finalize()",
+      expect(
+        [...(init.hooks ?? []), ...(finalize.hooks ?? [])].map((hook) => [describeSwiftHook(hook), hook.returns?.type, hook.returnLocation]),
+      ).toEqual([
+        ["CryptoKit.Insecure.MD5.init()", "CryptoKit.Insecure.MD5", { kind: "returnBuffer" }],
+        ["CryptoKit.Insecure.MD5.finalize()", "CryptoKit.Insecure.MD5Digest", { kind: "returnBuffer" }],
       ]);
-      expect(finalize.warnings).toContain(
-        "Hooking 'CryptoKit.Insecure.MD5.finalize() -> CryptoKit.Insecure.MD5Digest' without its return value: frooky doesn't know where a 'CryptoKit.Insecure.MD5Digest' is returned yet",
-      );
     });
 
-    it("finds Foundation.Data.write(to:options:), and skips it: a URL is passed by address", async () => {
-      const { hooks, warnings } = await resolve(swiftHook("struct", "Foundation.Data", "write(to:options:)"));
+    it("hooks Foundation.Data.write(to:options:): the URL by address, the option set imported from C in x1", async () => {
+      const { hooks } = await resolve(swiftHook("struct", "Foundation.Data", "write(to:options:)"));
 
-      expect(hooks).toBeNull();
-      expect(warnings).toContain(
-        "Skipping 'Foundation.Data.write(to: Foundation.URL, options: __C.NSDataWritingOptions) throws -> ()': frooky doesn't know where a 'Foundation.URL' argument is passed yet",
-      );
+      expect(hooks!.map((hook) => [describeSwiftHook(hook), hook.argLocations, hook.throws])).toEqual([
+        ["Foundation.Data.write(to:options:)", [address(0), int(8, 1)], true],
+      ]);
     });
 
-    it("hooks Foundation.Date.init(timeIntervalSinceNow:), its Double in d0", async () => {
+    it("hooks Foundation.Date.init(timeIntervalSinceNow:), its Double in d0, the Date returned in d0", async () => {
       const { hooks } = await resolve(swiftHook("struct", "Foundation.Date", "init(timeIntervalSinceNow:)"));
 
-      expect(hooks!.map((hook) => [describeSwiftHook(hook), hook.argLocations, hook.returns])).toEqual([
-        ["Foundation.Date.init(timeIntervalSinceNow:)", [{ kind: "registers", registers: [{ fp: 0, byteLength: 8 }] }], undefined],
+      expect(hooks!.map((hook) => [describeSwiftHook(hook), hook.argLocations, hook.returnLocation])).toEqual([
+        ["Foundation.Date.init(timeIntervalSinceNow:)", [d(0)], d(0)],
       ]);
     });
 
-    it("skips a method with an argument it doesn't locate yet, e.g. an array", async () => {
-      const { hooks, warnings } = await resolve(swiftHook("struct", "MastgTest", "passList"));
+    it("hooks a method with an array, a reference to its storage", async () => {
+      const { hooks } = await resolve(swiftHook("struct", "MastgTest", "passList"));
 
-      expect(hooks).toBeNull();
-      expect(warnings.join("\n")).toMatch("frooky doesn't know where a 'Swift.Array<Swift.String>' argument is passed yet");
+      expect(hooks!.map((hook) => [hook.params[0].type, hook.argLocations, hook.returnLocation])).toEqual([
+        ["Swift.Array<Swift.String>", [int(8, 0)], int(8, 0)],
+      ]);
     });
 
     it("hooks a method with an Objective-C class, passed as a reference", async () => {
       const { hooks } = await resolve(swiftHook("struct", "MastgTest", "passDecimalNumber"));
 
       expect(hooks!.map((hook) => [hook.params[0].type, hook.argLocations, hook.returns?.type])).toEqual([
-        ["__C.NSDecimalNumber", [{ kind: "reference", register: 0 }], "__C.NSDecimalNumber"],
+        ["__C.NSDecimalNumber", [int(8, 0)], "__C.NSDecimalNumber"],
       ]);
     });
 
-    it("skips a method with an enum, which it doesn't locate yet", async () => {
-      const { hooks, warnings } = await resolve(swiftHook("struct", "MastgTest", "passEnum"));
+    it("hooks a method with an enum without payload, its case's index in one byte", async () => {
+      const { hooks } = await resolve(swiftHook("struct", "MastgTest", "passEnum"));
+
+      expect(hooks!.map((hook) => [hook.params[0].type, hook.argLocations, hook.returnLocation])).toEqual([
+        [`${STRUCT}.Direction`, [int(1, 0)], int(1, 0)],
+      ]);
+    });
+
+    it("skips a method with an argument of a type it doesn't know the layout of, e.g. a generic parameter", async () => {
+      const { hooks, warnings } = await resolve(swiftHook("enum", CATALOG, "passGeneric"));
 
       expect(hooks).toBeNull();
-      expect(warnings.join("\n")).toMatch("frooky doesn't know where a 'MASTestApp.MastgTest.Direction' argument is passed yet");
+      expect(warnings.join("\n")).toMatch("frooky doesn't know where a 'A' argument is passed yet");
     });
 
     it("skips a method with another number of params than it takes", async () => {
@@ -405,15 +469,179 @@ describe("SwiftHookManager", () => {
       expect(events[0].returnValue).toBeUndefined();
     });
 
-    it("decodes an Optional of a class instance as its reference, nil as 0x0", async () => {
+    it("decodes an Optional of a class instance as its reference, nil as null", async () => {
       const events = await eventsOf(swiftHook("enum", "MastgAbiCatalog", "passOptionalBox"), (address) =>
         new NativeFunction(address, "pointer", ["pointer"])(NULL),
       );
 
       expect([events[0].argsIn, events[0].returnValue]).toEqual([
-        [{ type: "Swift.Optional<MASTestApp.MastgBox>", value: "0x0" }],
-        { type: "Swift.Optional<MASTestApp.MastgBox>", value: "0x0" },
+        [{ type: "Swift.Optional<MASTestApp.MastgBox>", value: null }],
+        { type: "Swift.Optional<MASTestApp.MastgBox>", value: null },
       ]);
+    });
+
+    it("decodes a struct split into a d and an x register as an object of its fields", async () => {
+      const events = await eventsOfCallers(swiftHook("enum", SWIFT_APIS, "passMixed"), ["callPassMixed"], SWIFT_APIS);
+
+      expect(valuesOf(events)).toEqual([[[{ ratio: 0.5, count: "8" }], { ratio: 0.5, count: "8" }]]);
+      expect(events[0].argsIn![0].type).toBe(`${TARGET_APP}.MastgMixed`);
+    });
+
+    it("decodes a struct of two Int32, merged into one x register", async () => {
+      const events = await eventsOfCallers(swiftHook("enum", CATALOG, "passPair32"), ["callPair32"]);
+
+      expect(valuesOf(events)).toEqual([[[{ a: -3, b: 7 }], { a: -3, b: 7 }]]);
+    });
+
+    it("decodes a struct of a Bool and an Int8, merged into one x register, and a Float in an s register", async () => {
+      const events = await eventsOfCallers(swiftHook("enum", CATALOG, "passFlags"), ["callFlags"]);
+
+      expect(valuesOf(events)).toEqual([[[{ on: true, level: -2, ratio: 2.5 }], { on: true, level: -2, ratio: 2.5 }]]);
+    });
+
+    it("decodes a struct in a struct", async () => {
+      const value = { mixed: { ratio: 1.5, count: CATALOG_INT_1 }, name: "frooky" };
+
+      const events = await eventsOfCallers(swiftHook("enum", CATALOG, "passLabeled"), ["callLabeled"]);
+
+      expect(valuesOf(events)).toEqual([[[value], value]]);
+    });
+
+    it("decodes a struct of more than 4 parts, passed by address and returned at the address x8 held", async () => {
+      const value = Object.fromEntries(["a", "b", "c", "d", "e"].map((field, i) => [field, CATALOG_INTS[i]]));
+
+      const events = await eventsOfCallers(swiftHook("enum", CATALOG, "passFiveInts"), ["callFiveInts"]);
+
+      expect(valuesOf(events)).toEqual([[[value], value]]);
+    });
+
+    it("decodes a tuple as an array", async () => {
+      const events = await eventsOfCallers(swiftHook("enum", CATALOG, "passTuple"), ["callTuple"]);
+
+      expect(valuesOf(events)).toEqual([[[[CATALOG_INT_1, 1.5]], [CATALOG_INT_1, 1.5]]]);
+    });
+
+    it("decodes Optionals of numbers with a tag after the value, as their value or null", async () => {
+      const int = await eventsOfCallers(swiftHook("enum", CATALOG, "passOptionalInt"), ["callOptionalInt", "callOptionalIntNone"]);
+      const int32 = await eventsOfCallers(swiftHook("enum", CATALOG, "passOptionalInt32"), ["callOptionalInt32", "callOptionalInt32None"]);
+      const double = await eventsOfCallers(swiftHook("enum", CATALOG, "passOptionalDouble"), ["callOptionalDouble", "callOptionalDoubleNone"]);
+
+      expect([valuesOf(int), valuesOf(int32), valuesOf(double)]).toEqual([
+        [
+          [[CATALOG_INT_1], CATALOG_INT_1],
+          [[null], null],
+        ],
+        [
+          [[-3], -3],
+          [[null], null],
+        ],
+        [
+          [[1.5], 1.5],
+          [[null], null],
+        ],
+      ]);
+    });
+
+    it("decodes Optionals whose nil is a bit pattern the value doesn't use: of a String, Data, an enum", async () => {
+      const string = await eventsOfCallers(swiftHook("enum", CATALOG, "passOptionalString"), ["callOptionalString", "callOptionalStringNone"]);
+      const data = await eventsOfCallers(swiftHook("enum", CATALOG, "passOptionalData"), ["callOptionalData", "callOptionalDataNone"]);
+      const color = await eventsOfCallers(swiftHook("enum", CATALOG, "passOptionalColor"), ["callOptionalColor", "callOptionalColorNone"]);
+
+      expect([valuesOf(string), valuesOf(data), valuesOf(color)]).toEqual([
+        [
+          [["frooky"], "frooky"],
+          [[null], null],
+        ],
+        [
+          [["66726f6f6b79"], "66726f6f6b79"],
+          [[null], null],
+        ],
+        [
+          [["blue"], "blue"],
+          [[null], null],
+        ],
+      ]);
+    });
+
+    it("decodes an Optional of a struct, with a tag after the struct", async () => {
+      const value = { ratio: 1.5, count: CATALOG_INT_1 };
+
+      const events = await eventsOfCallers(swiftHook("enum", CATALOG, "passOptionalMixed"), ["callOptionalMixed", "callOptionalMixedNone"]);
+
+      expect(valuesOf(events)).toEqual([
+        [[value], value],
+        [[null], null],
+      ]);
+    });
+
+    it("decodes an enum as the name of its case, with its payload", async () => {
+      const color = await eventsOfCallers(swiftHook("enum", CATALOG, "passColor"), ["callColor"]);
+      const payload = await eventsOfCallers(swiftHook("enum", CATALOG, "passPayload"), ["callPayloadRatio", "callPayloadPair"]);
+
+      expect([valuesOf(color), valuesOf(payload)]).toEqual([
+        [[["blue"], "blue"]],
+        [
+          [[{ ratio: 1.5 }], { ratio: 1.5 }],
+          [[{ pair: CATALOG_INTS.slice(0, 2) }], { pair: CATALOG_INTS.slice(0, 2) }],
+        ],
+      ]);
+    });
+
+    it("decodes an Array element by element", async () => {
+      const strings = await eventsOfCallers(swiftHook("enum", CATALOG, "passStringArray"), ["callStringArray"]);
+      const ints = await eventsOfCallers(swiftHook("enum", CATALOG, "passArray"), ["callArray"]);
+
+      expect([valuesOf(strings), valuesOf(ints)]).toEqual([
+        [[[["a", "frooky"]], ["a", "frooky"]]],
+        [[[CATALOG_INTS.slice(0, 2)], CATALOG_INTS.slice(0, 2)]],
+      ]);
+    });
+
+    it("decodes Foundation's Data as hex, a Date as ISO 8601 and a URL, passed by address, as its absolute string", async () => {
+      const data = await eventsOfCallers(swiftHook("enum", CATALOG, "passData"), ["callData"]);
+      const date = await eventsOfCallers(swiftHook("enum", CATALOG, "passDate"), ["callPassDate"]);
+      const url = await eventsOfCallers(swiftHook("enum", CATALOG, "passURL"), ["callPassURL"]);
+
+      expect([valuesOf(data), valuesOf(date), valuesOf(url)]).toEqual([
+        [[["66726f6f6b79"], "66726f6f6b79"]],
+        [[["2001-01-01T00:00:01.500Z"], "2001-01-01T00:00:01.500Z"]],
+        [[["https://mas.owasp.org/MASTG/"], "https://mas.owasp.org/MASTG/"]],
+      ]);
+    });
+
+    it("decodes an inout argument on entry and on leave", async () => {
+      const events = await eventsOfCallers(swiftHook("enum", CATALOG, "passInoutIncrement"), ["callInoutIncrement"]);
+
+      expect([events[0].argsIn, events[0].argsOut]).toEqual([
+        [{ type: "Swift.Int", value: CATALOG_INT_1 }],
+        [{ type: "Swift.Int", value: CATALOG_INTS[1] }],
+      ]);
+    });
+
+    it("decodes the Optional<URL> Foundation.URL.init(string:) returns at x8", async () => {
+      const events = await eventsOfApi(
+        swiftHook("struct", "Foundation.URL", "init(string:)"),
+        "callURL",
+        (event) => event.argsIn![0].value === "https://mas.owasp.org/?token=abc",
+      );
+
+      // the system calls it too, with other values
+      expect(events.map((event) => [event.argsIn![0].value, event.returnValue?.value])).toContainEqual([
+        "https://mas.owasp.org/?token=abc",
+        "https://mas.owasp.org/?token=abc",
+      ]);
+    });
+
+    it("decodes the URL and the options of Foundation.Data.write(to:options:)", async () => {
+      const isWrite = (event: SwiftHookEvent) => String(event.argsIn![0].value).endsWith("/frooky-swift.txt");
+      const events = await eventsOfApi(swiftHook("struct", "Foundation.Data", "write(to:options:)"), "callDataWrite", isWrite);
+
+      const written = events.find(isWrite);
+      expect(written?.argsIn!.map((arg) => [arg.name, arg.type])).toEqual([
+        ["to", "Foundation.URL"],
+        ["options", "__C.NSDataWritingOptions"],
+      ]);
+      expect([String(written?.argsIn![0].value).startsWith("file:///"), written?.argsIn![1].value]).toEqual([true, "0"]);
     });
 
     it("records the hashCode of an instance method's self, in x20", async () => {

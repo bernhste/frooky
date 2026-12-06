@@ -21,6 +21,6 @@ hookCollections:
       - turnedRight()
 
 # Expected events (iOS beta, not yet fully tested):
-#   named:       argsIn [{type: Swift.String, value: SOUTH}], returnValue {type: MASTestApp.MastgDirection, value: <address>}
-#   turnedRight: argsIn [], returnValue {type: MASTestApp.MastgDirection, value: <address>}. frooky doesn't decode
-#                Swift enums: their value is the address of their bytes.
+#   named:       argsIn [{type: Swift.String, value: SOUTH}], returnValue {type: MASTestApp.MastgDirection, value: south}
+#   turnedRight: argsIn [], returnValue {type: MASTestApp.MastgDirection, value: west}. An enum is decoded as the name
+#                of its case; `self`, the enum turnedRight() is called on, isn't recorded.

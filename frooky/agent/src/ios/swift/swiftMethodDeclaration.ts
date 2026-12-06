@@ -12,6 +12,8 @@ export type SwiftMethodSignature = {
   retTypeName: string;
   // an `async` method, whose calling convention differs
   isAsync?: boolean;
+  // a method that `throws`: on leave, x21 holds the error it threw, or 0
+  throws?: boolean;
 };
 
 // e.g. `$s5MyApp9LoginViewC5loginyyF` or `_$s...` (Swift 5), `$S...` (Swift 4.2), `_T0...` (Swift 4)
@@ -55,7 +57,7 @@ export function matchesSwiftMethodName(demangledSymbol: string, declaration: str
 }
 
 // the end of the bracket group that starts at `open`, `(`, `[` or `<`, or -1; the `>` of a closure's `->` closes none
-function closingBracket(text: string, open: number): number {
+export function closingBracket(text: string, open: number): number {
   let depth = 0;
   for (let i = open; i < text.length; i++) {
     const c = text[i];
@@ -67,7 +69,7 @@ function closingBracket(text: string, open: number): number {
 }
 
 // `text` split at the `, ` outside of brackets, e.g. `a: Swift.Int, b: [Swift.String : Swift.Int]` in two
-function splitTopLevel(text: string): string[] {
+export function splitTopLevel(text: string): string[] {
   const parts: string[] = [];
   let start = 0;
   for (let i = 0; i < text.length; i++) {
@@ -85,7 +87,7 @@ function splitTopLevel(text: string): string[] {
 }
 
 // what follows a method's argument list: `async`, `throws` or `throws(MyError)`, then the return type
-const AFTER_ARGUMENTS = /^( async)?(?: throws(?:\([^)]*\))?)? -> (.+)$/;
+const AFTER_ARGUMENTS = /^( async)?( throws(?:\([^)]*\))?)? -> (.+)$/;
 
 // ownership and other modifiers that don't change where a value is passed, e.g. `__shared Swift.String`
 const OWNERSHIP = /^(?:__shared|__owned|borrowing|consuming) /;
@@ -121,8 +123,9 @@ export function parseSwiftMethodSignature(demangledSymbol: string): SwiftMethodS
       methodName,
       argLabels: args.map((arg) => arg.label),
       argTypeNames: args.map((arg) => arg.type),
-      retTypeName: after[2],
+      retTypeName: after[3],
       ...(after[1] && { isAsync: true }),
+      ...(after[2] && { throws: true }),
     };
   }
   return undefined;

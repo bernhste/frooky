@@ -1,8 +1,9 @@
 metadata:
   name: "Decoders (iOS, Swift, beta): Swift Types"
   description: |
-    frooky decodes String, Character, the integer and floating-point types and Bool of the standard
-    library. 64-bit integers are decimal strings. Any other type is the address of its value.
+    frooky decodes a Swift value by its type: String, Character, the integer and floating-point types
+    and Bool of the standard library, 64-bit integers as decimal strings; an Array element by element;
+    an enum as the name of its case. A type frooky doesn't know the layout of is the address of its value.
   version: 1
   author: frooky dev
   platform: iOS
@@ -22,6 +23,9 @@ hookCollections:
       # read from the floating-point registers, s0 and d0
       - passFloat
       - passDouble
+      - passInt8Array
+      - passCharArray
+      - passEnum
 
 # Expected events (iOS beta, not yet fully tested):
 #   passBool:          true
@@ -30,3 +34,6 @@ hookCollections:
 #   passChar:          "A"
 #   passFloat:         3.140000104904175 (the Float 3.14)
 #   passDouble:        3.141592653589793
+#   passInt8Array:     [1, 2, 3]
+#   passCharArray:     ["x", "y", "z"]
+#   passEnum:          "north"

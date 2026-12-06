@@ -2,7 +2,7 @@
 
 The iOS target app for frooky's Objective-C, Swift and native hooks (beta). `MastgTest.swift` replaces the file of the same name in [`mas-app-ios`](https://github.com/cpholguera/mas-app-ios), in the module `MASTestApp`. Pressing "Start" runs `MastgTest.mastgTest`, which calls every method below once, with the values in the tables. The examples in [`docs/examples/ios`](../../../../docs/examples/ios) hook them. It logs "mastgTest started" and "mastgTest finished" (subsystem `frooky-target`), which the integration tests wait for in the simulator's log.
 
-The app id is `value_passing.frooky.target.app`. The Makefile builds the Debug configuration, which keeps the symbols frooky finds Swift struct and enum methods and mangled symbols by, and doesn't inline the methods.
+The app id is `value_passing.frooky.target.app`. The Makefile builds the Debug configuration, which keeps the symbols frooky finds Swift struct and enum methods and mangled symbols by, and doesn't inline the methods. [`value-passing-release`](../value-passing-release/README.md) is the same app as a stripped Release build.
 
 ## `MastgTest` (Swift struct)
 
@@ -10,7 +10,7 @@ The app id is `value_passing.frooky.target.app`. The Makefile builds the Debug c
 | ------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------- |
 | `passString`, `passBool`, `passInt8`, `passInt16`, `passInt32`, `passInt64`, `passFloat`, `passDouble`, `passChar` | Standard library types, one unlabeled argument each; `passInt64` gets `Int64.max`         |
 | `passDecimalNumber`                                                                                                | An Objective-C class in Swift (`__C.NSDecimalNumber`)                                     |
-| `passList`, `passMap`, `passSet`, `passStringArray`, `passBoolArray`, `passInt8Array`, ..., `passCharArray`        | Collections, whose arguments the Swift bridge can't map: frooky skips them with a warning |
+| `passList`, `passMap`, `passSet`, `passStringArray`, `passBoolArray`, `passInt8Array`, ..., `passCharArray`        | Collections: an Array is decoded element by element, a Dictionary and a Set as an address |
 | `passEnum`                                                                                                         | A nested Swift enum (`MastgTest.Direction`) passed by value                               |
 
 ## `MastgSwiftService` (Swift class) and `MastgDirection` (Swift enum)
@@ -61,6 +61,12 @@ One `pass...` function per kind of value, which returns what it gets, for the ty
 | `passSet`, `passDictionary`                                    | `[int(1), int(2)]` as `Set<Int>`; `[int(1): int(2)]`                                                                                                  |
 | `MastgBox.echo(_:)`                                            | `int(1)`, on a `MastgBox` with `int(2)` as `self`                                                                                                     |
 | `passInout`                                                    | `int(1)` as `inout Int`                                                                                                                               |
+| `passInoutIncrement`                                           | `int(1)` as `inout Int`, which it changes to `int(2)`                                                                                                 |
+| `passPair32`, `passFlags`                                      | a struct of two `Int32` (`-3`, `7`), merged into one x register; of a `Bool`, an `Int8` and a `Float` (`true`, `-2`, `2.5`)                           |
+| `passLabeled`                                                  | a struct in a struct: a `MastgMixed` of `double(1)` and `int(1)`, and `"frooky"`                                                                      |
+| `passOptionalInt32`, `passOptionalMixed`, `passOptionalColor`  | `-3`, a `MastgMixed` of `double(1)` and `int(1)`, `MastgColor.blue`, each also `nil`                                                                  |
+| `passData`, `passDate`, `passURL`                              | `Data("frooky".utf8)` and `Date(timeIntervalSinceReferenceDate: double(1))`, `@frozen`; `https://mas.owasp.org/MASTG/`, a `URL`, passed by address    |
+| `passStringArray`                                              | `["a", "frooky"]`                                                                                                                                     |
 | `passClosure`, `passGeneric`                                   | `{ $0 + 1 }`, which it calls with 41; `int(1)` as `T`                                                                                                 |
 | `passHashable`, `passDataProtocol`                             | `int(1)` as `T: Hashable`; `Data("frooky".utf8)` as `D: DataProtocol`, the constraint of CryptoKit's functions                                        |
 | `passExistential`, `passClassExistential`                      | a `MastgSquare` with `int(1)` as `any MastgShape`; a `MastgBox` with `int(2)` as `any MastgNamed`, a class-only protocol                              |

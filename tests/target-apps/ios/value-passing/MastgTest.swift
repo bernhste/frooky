@@ -144,7 +144,7 @@ enum MastgCrypto {
 }
 
 // A struct of a floating-point and an integer field: the Swift calling convention passes it in a d and an x register
-struct MastgMixed {
+struct MastgMixed: Equatable {
     let ratio: Double
     let count: Int
 
@@ -213,6 +213,12 @@ final class MastgBox: MastgNamed {
     func echo(_ a: Int) -> Int { a }
 }
 struct MastgAbiError: Error {}
+// two Int32 in one 8-byte chunk, which the calling convention merges into one x register
+struct MastgPair32: Equatable { let a: Int32; let b: Int32 }
+// a Bool and an Int8 merged into one x register, a Float in an s register
+struct MastgFlags: Equatable { let on: Bool; let level: Int8; let ratio: Float }
+// a struct in a struct, and a String: four parts, a d and three x registers
+struct MastgLabeled: Equatable { let mixed: MastgMixed; let name: String }
 
 // The type catalog of the Swift ABI probe (frooky/agent/probes/ios, docs/swift-abi.md): one `pass...` function per
 // kind of value and order of parameters, which returns what it got. Each `call...` function calls one with markers,
@@ -258,6 +264,19 @@ enum MastgAbiCatalog {
     static func passExistential(_ a: any MastgShape) -> any MastgShape { a }
     static func passClassExistential(_ a: any MastgNamed) -> any MastgNamed { a }
     static func passInout(_ a: inout Int) -> Int { a }
+    // an inout argument the function changes: int(1) becomes int(2)
+    static func passInoutIncrement(_ a: inout Int) { a += 1 }
+    static func passPair32(_ a: MastgPair32) -> MastgPair32 { a }
+    static func passFlags(_ a: MastgFlags) -> MastgFlags { a }
+    static func passLabeled(_ a: MastgLabeled) -> MastgLabeled { a }
+    static func passOptionalInt32(_ a: Int32?) -> Int32? { a }
+    static func passOptionalMixed(_ a: MastgMixed?) -> MastgMixed? { a }
+    static func passOptionalColor(_ a: MastgColor?) -> MastgColor? { a }
+    // Foundation's Data and Date are @frozen, passed in registers; URL isn't, passed by address
+    static func passData(_ a: Data) -> Data { a }
+    static func passDate(_ a: Date) -> Date { a }
+    static func passURL(_ a: URL) -> URL { a }
+    static func passStringArray(_ a: [String]) -> [String] { a }
     static func passThrowing(_ a: Int, fail: Bool) throws -> Int {
         if fail { throw MastgAbiError() }
         return a
@@ -332,6 +351,37 @@ enum MastgAbiCatalog {
         var value = int(1)
         return passInout(&value) == int(1) ? 1 : 0
     }
+    static func callInoutIncrement() -> Int {
+        var value = int(1)
+        passInoutIncrement(&value)
+        return value == int(2) ? 1 : 0
+    }
+    static func callPair32() -> Int { passPair32(MastgPair32(a: -3, b: 7)) == MastgPair32(a: -3, b: 7) ? 1 : 0 }
+    static func callFlags() -> Int {
+        let value = MastgFlags(on: true, level: -2, ratio: 2.5)
+        return passFlags(value) == value ? 1 : 0
+    }
+    static func callLabeled() -> Int {
+        let value = MastgLabeled(mixed: MastgMixed(ratio: double(1), count: int(1)), name: "frooky")
+        return passLabeled(value) == value ? 1 : 0
+    }
+    static func callOptionalInt32() -> Int { passOptionalInt32(-3) == -3 ? 1 : 0 }
+    static func callOptionalInt32None() -> Int { passOptionalInt32(nil) == nil ? 1 : 0 }
+    static func callOptionalMixed() -> Int {
+        let value = MastgMixed(ratio: double(1), count: int(1))
+        return passOptionalMixed(value) == value ? 1 : 0
+    }
+    static func callOptionalMixedNone() -> Int { passOptionalMixed(nil) == nil ? 1 : 0 }
+    static func callOptionalColor() -> Int { passOptionalColor(.blue) == .blue ? 1 : 0 }
+    static func callOptionalColorNone() -> Int { passOptionalColor(nil) == nil ? 1 : 0 }
+    static func callData() -> Int { passData(Data("frooky".utf8)) == Data("frooky".utf8) ? 1 : 0 }
+    // 2001-01-01T00:00:01.5Z, double(1) seconds after the reference date of Date
+    static func callPassDate() -> Int { passDate(Date(timeIntervalSinceReferenceDate: double(1))) == Date(timeIntervalSinceReferenceDate: double(1)) ? 1 : 0 }
+    static func callPassURL() -> Int {
+        let url = URL(string: "https://mas.owasp.org/MASTG/")!
+        return passURL(url) == url ? 1 : 0
+    }
+    static func callStringArray() -> Int { passStringArray(["a", "frooky"]) == ["a", "frooky"] ? 1 : 0 }
     static func callBoxEcho() -> Int { MastgBox(value: int(2)).echo(int(1)) == int(1) ? 1 : 0 }
     static func callThrowingReturns() -> Int { (try? passThrowing(int(1), fail: false)) == int(1) ? 1 : 0 }
     static func callThrowingThrows() -> Int { (try? passThrowing(int(1), fail: true)) == nil ? 1 : 0 }

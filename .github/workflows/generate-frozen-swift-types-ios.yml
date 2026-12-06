@@ -1,0 +1,63 @@
+name: Generate frozen Swift types iOS
+
+# Checks that frooky/agent/src/ios/swift/frozenSwiftTypes.ts (iOS beta) lists the @frozen structs and enums of the iOS
+# SDK of the Xcode the iOS tests use: scripts/generate_frozen_swift_types.py reads them from the SDK's .swiftinterface
+# files, which only a Mac with Xcode has. Uploads the file it generates, which replaces the one in the repository when
+# they differ. Runs when the script, the table or this workflow changes, and by hand, e.g. after a new Xcode.
+on:
+  push:
+    paths: &paths
+      - scripts/generate_frozen_swift_types.py
+      - frooky/agent/src/ios/swift/frozenSwiftTypes.ts
+      - .github/workflows/generate-frozen-swift-types-ios.yml
+  # pull requests from forks, which push events of this repository don't cover; see `if:` of the job
+  pull_request:
+    paths: *paths
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# a newer push to the same branch or tag replaces the run of an older one
+concurrency:
+  group: generate-frozen-swift-types-ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  generate-frozen-swift-types-ios:
+    name: Generate frozen Swift types (iOS SDK)
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
+    runs-on: macos-15
+    # the Xcode of the iOS tests; macos-15 defaults to Xcode 16
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v10.4.1
+        with:
+          version: "0.13.12"
+          python-version: "3.14"
+
+      # the script needs no dependency of the project
+      - name: Generate the table from the iOS Simulator SDK
+        run: uv run --no-project scripts/generate_frozen_swift_types.py
+
+      - name: Upload the table
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: frozen-swift-types-ios
+          path: frooky/agent/src/ios/swift/frozenSwiftTypes.ts
+          if-no-files-found: ignore
+
+      - name: Check the table in the repository is up to date
+        run: |
+          git --no-pager diff --stat --exit-code -- frooky/agent/src/ios/swift/frozenSwiftTypes.ts || {
+            echo "::error::frozenSwiftTypes.ts differs from the iOS SDK's: replace it with the uploaded frozen-swift-types-ios artifact"
+            exit 1
+          }

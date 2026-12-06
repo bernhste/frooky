@@ -23,6 +23,18 @@ function moduleSymbols(module: Module): NamedAddress[] {
   return symbols;
 }
 
+// The address of the first symbol or export of a module whose name, without the Mach-O `_`, starts with `prefix`
+export function findSymbolWithPrefix(module: Module, prefix: string): NativePointer | undefined {
+  return moduleSymbols(module).find((symbol) => withoutSymbolPrefix(symbol.name).startsWith(prefix) && !symbol.address.isNull())?.address;
+}
+
+// Whether a module has Swift symbols: an app built for release has none in its symbol table, so its methods of structs
+// and enums aren't found, and its classes' methods have no names
+export function hasSwiftSymbols(module: Module): boolean {
+  // an imported symbol, e.g. of libswiftCore, is listed at address 0
+  return moduleSymbols(module).some((symbol) => !symbol.address.isNull() && isMangledSwiftSymbol(symbol.name));
+}
+
 // The methods of a struct or enum, named by their demangled symbol like the bridge names the methods of a class. The
 // bridge lists only class methods (from the vtable); struct and enum methods are dispatched statically, so they are
 // found by their symbols: every symbol or export of the type's module that demangles to `<typeName>.method(...) -> ...`,

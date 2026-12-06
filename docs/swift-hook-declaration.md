@@ -78,7 +78,7 @@ A method is written as in Swift's documentation:
 | `pass*`                        | Every overload of every method whose name starts with `pass` |
 
 - Class methods are those of the class's method table (vtable): methods, `class func` methods and initializers that can be overridden. Methods the compiler calls directly are not in it, e.g. `final` and `static` methods and those of a `final class`; declare them by their [mangled symbol](#mangled-symbols).
-- Struct and enum methods are found by the symbols and exports of their module. The public methods of a framework, e.g. Apple's `Foundation.Date` or `CryptoKit.Insecure.MD5`, are exported, so they are always found, though most are not hooked yet (see [Limitations](#limitations)). Those of an app are only found if its symbols are not stripped.
+- Struct and enum methods are found by the symbols and exports of their module. The public methods of a framework, e.g. Apple's `Foundation.Date` or `CryptoKit.Insecure.MD5`, are exported, so they are always found. Those of an app are only found if its symbols are not stripped (see [Limitations](#limitations)).
 - Events of class instance methods carry a `hashCode` of the instance (`self`).
 
 ## Mangled Symbols
@@ -114,9 +114,11 @@ hooks:
 
 ## Limitations
 
-- frooky reads the arguments and the return value where the Swift calling convention on arm64 puts them, for these types: the integer types, `Bool`, pointers, `Float`, `Double`, `CoreGraphics.CGFloat`, `String`, `Character`, instances of Swift classes and of Objective-C classes imported into Swift (e.g. `__C.NSData`), and an `Optional` of a class or a pointer. It skips a method with an argument of another type with a warning, e.g. an array (`passList(_: [String])`), a struct, an enum, a closure, a generic parameter or an `inout` parameter, and one with more arguments than fit into 8 integer or 8 floating-point registers. A method whose return value has another type is hooked without it, with a warning, e.g. `Foundation.URL.init(string:)`, which returns a `Swift.Optional<Foundation.URL>`.
+- frooky reads the arguments and the return value where the Swift calling convention on arm64 puts them, by the layout of their types, which it reads from the Swift runtime's metadata ([Swift calling convention](./swift-abi.md#abi-matrix)): numbers, `Bool`, pointers, `String`, class instances, structs, tuples, enums, `Optional`s, arrays, `Set`s, `Dictionary`s, closures and C types such as `CGPoint` or option sets, in registers or by address. An Apple struct or enum that isn't `@frozen`, e.g. `Foundation.URL`, is passed by address. It skips a method with an argument of a type whose layout it doesn't know, e.g. a generic parameter (`passGeneric<A>(_: A)`), an existential (`any P`) or a generic type of the app, and one with more arguments than fit into 8 integer or 8 floating-point registers. A method whose return value has such a type is hooked without it, with a warning.
+- An `inout` argument is decoded on entry into `argsIn` and on leave into `argsOut`. A method that throws has no `returnValue` when it threw; the error isn't recorded.
 - `async` methods are skipped with a warning.
 - A type nested in an extension (`extension Foo { struct Bar {} }`) and a `private` or `fileprivate` type are found by their module and own name only, e.g. `MyApp.Bar` or `Bar`. The methods of such a class's vtable are found, but not the methods of such a struct or enum, nor any of their methods by mangled symbol.
 - frooky finds the types of the modules that are loaded when the agent starts. Types of a module the app loads later are not found.
-- The event of a method that returns nothing is recorded when the method is entered, so its `out` parameters are decoded on entry too.
+- The event of a method that returns nothing and has no `out` or `inout` parameter is recorded when the method is entered.
+- In a stripped app, e.g. one built for release, the app's own Swift methods have no symbols: frooky finds no method of its structs and enums and no name of its classes' methods, and warns that the app's module has no Swift symbols. Apple's APIs, which their frameworks export, and Objective-C methods are found as in a debug build.
 - `javaStackTrace` is ignored. `callerFilter` matches the direct caller's module.

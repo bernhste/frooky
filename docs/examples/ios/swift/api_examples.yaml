@@ -14,10 +14,12 @@ metadata:
 #         frooky -f value_passing.frooky.target.app docs/examples/ios/swift/api_examples.yaml      (iOS Simulator on this Mac)
 # See:    docs/swift-hook-declaration.md
 #
-# frooky reads the arguments it knows where to find (docs/swift-hook-declaration.md#limitations): a String, a Double.
-# - Most of Apple's structs are passed by address, which frooky doesn't read yet: it skips a method with such an
-#   argument with a warning, e.g. `SymmetricKey.init(size:)` and `Data.write(to:options:)`.
-# - It hooks a method that returns such a struct without its return value, with a warning, e.g. `URL.init(string:)`.
+# frooky reads each value where the Swift calling convention puts it, by its type (docs/swift-abi.md):
+# - a String in two x registers, a Double and a Date in a d register, an option set imported from C in an x register
+# - Apple's structs that aren't @frozen, e.g. URL and SymmetricKeySize, by address; a method returns one at the
+#   address its caller put in x8
+# A URL is decoded as the NSURL it bridges to, a Date as ISO 8601. Structs whose layout is private to their framework
+# and that bridge to no Objective-C class, e.g. MD5 and SymmetricKey, are given as their address.
 #
 # The callerFilter keeps the calls the app makes itself: the system calls these APIs too.
 
@@ -65,16 +67,14 @@ hookCollections:
       - write(to:options:)
 
 # Expected events (iOS beta, not yet fully tested):
-#   URL init(string:):         argsIn [{type: Swift.String, name: string, value: "https://mas.owasp.org/?token=abc"}]
-#                              and one with "https://mas.owasp.org/MASTG/", the URL the app passes to -receiveURL:;
-#                              no returnValue, and the warning "Hooking 'Foundation.URL.init(string: __shared
-#                              Swift.String) -> Swift.Optional<Foundation.URL>' without its return value: frooky doesn't
-#                              know where a 'Swift.Optional<Foundation.URL>' is returned yet"
-#   MD5 init(), finalize():    one event each, without arguments or returnValue, and a warning each like the URL's
-#   Date init(timeIntervalSinceNow:): argsIn [{type: Swift.Double, name: timeIntervalSinceNow, value: 60}], no returnValue
-#   SymmetricKey init(size:):  none, the warning "Skipping 'CryptoKit.SymmetricKey.init(size: CryptoKit.SymmetricKeySize)
-#                              -> CryptoKit.SymmetricKey': frooky doesn't know where a 'CryptoKit.SymmetricKeySize'
-#                              argument is passed yet"
-#   Data write(to:options:):   none, the warning "Skipping 'Foundation.Data.write(to: Foundation.URL, options:
-#                              __C.NSDataWritingOptions) throws -> ()': frooky doesn't know where a 'Foundation.URL'
-#                              argument is passed yet"
+#   URL init(string:):         argsIn [{type: Swift.String, name: string, value: "https://mas.owasp.org/?token=abc"}],
+#                              returnValue {type: Swift.Optional<Foundation.URL>, value: "https://mas.owasp.org/?token=abc"};
+#                              and one with "https://mas.owasp.org/MASTG/", the URL the app passes to -receiveURL:
+#   MD5 init(), finalize():    one event each, returnValue {type: CryptoKit.Insecure.MD5, value: "0x..."} and
+#                              {type: CryptoKit.Insecure.MD5Digest, value: "0x..."}, their addresses
+#   Date init(timeIntervalSinceNow:): argsIn [{type: Swift.Double, name: timeIntervalSinceNow, value: 60}],
+#                              returnValue {type: Foundation.Date, value: "<now + 60 s as ISO 8601>"}
+#   SymmetricKey init(size:):  argsIn [{type: CryptoKit.SymmetricKeySize, name: size, value: "0x..."}],
+#                              returnValue {type: CryptoKit.SymmetricKey, value: "0x..."}
+#   Data write(to:options:):   argsIn [{type: Foundation.URL, name: to, value: "file:///.../tmp/frooky-swift.txt"},
+#                                      {type: __C.NSDataWritingOptions, name: options, value: "0"}]

@@ -25,8 +25,10 @@ class TestValuePassingSwift:
                   - passInt8
                   - passInt64
                   - passDouble
-                  # skipped with a warning: frooky doesn't locate an array argument yet
+                  # an Array: a reference to its storage, decoded element by element
                   - passStringArray
+                  # an enum without payload: its case's index in one byte, decoded as the case's name
+                  - passEnum
             """)
 
         run_frooky(hook_file, TARGET_APP)
@@ -44,7 +46,10 @@ class TestValuePassingSwift:
             assert event["argsIn"] == [{"type": swift_type, "value": value}], method
             assert event["returnValue"] == {"type": swift_type, "value": value}, method
             assert event["mangledSymbol"].startswith("$s")
-        assert find_matched_events({"method": "passStringArray"}) == []
+        [array] = find_matched_events({"method": "passStringArray"})
+        assert array["argsIn"] == [{"type": "Swift.Array<Swift.String>", "value": ["a", "b", "c"]}]
+        [direction] = find_matched_events({"method": "passEnum"})
+        assert direction["returnValue"] == {"type": f"{MODULE}.MastgTest.Direction", "value": "north"}
 
     def test_class_methods_with_labels_and_overloads(self, run_frooky, find_matched_events):
         hook_file = textwrap.dedent("""\
