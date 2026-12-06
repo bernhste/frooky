@@ -2,10 +2,11 @@ import ObjC from "frida-objc-bridge";
 import { TargetContextDescriptor, TargetModuleContextDescriptor, TargetTypeContextDescriptor } from "frida-swift-bridge/dist/abi/metadata.js";
 import { ContextDescriptorKind } from "frida-swift-bridge/dist/abi/metadatavalues.js";
 import { findSymbolWithPrefix } from "../swiftMethodSymbols";
+import { castToAnyObject } from "../swiftRuntimeTypes";
 
-// Values of Foundation's structs as the Objective-C objects they bridge to, e.g. a `Foundation.URL` as its `NSURL`, by
-// calling the struct's `_bridgeToObjectiveC()`, which every type that bridges to Objective-C has. Its result is retained
-// (+1): bridgedObject() hands it to `use`, then releases it.
+// Values of Apple's structs as the Objective-C objects they bridge to, e.g. a `Foundation.URL` as its `NSURL`: the Swift
+// runtime casts the value to AnyObject, which calls the type's `_bridgeToObjectiveC()`. A type without one would be
+// boxed instead, so only a type whose module has that method is cast.
 
 const KIND_LETTERS = new Map([
   [ContextDescriptorKind.Class, "C"],
@@ -39,56 +40,29 @@ export function mangledTypeName(descriptor: NativePointer): string | undefined {
   return undefined;
 }
 
-const bridgeFunctions = new Map<string, NativePointer | null>();
+const bridgingTypes = new Map<string, boolean>();
 
-// The `_bridgeToObjectiveC()` of a type, e.g. `$s10Foundation3URLV19_bridgeToObjectiveCSo5NSURLCyF`, an export of the
-// type's module
-function bridgeFunction(descriptor: NativePointer): NativePointer | null {
+// Whether a type has `_bridgeToObjectiveC()`, e.g. `$s10Foundation3URLV19_bridgeToObjectiveCSo5NSURLCyF`, an export of
+// the type's module
+function bridges(descriptor: NativePointer): boolean {
   const key = descriptor.toString();
-  if (!bridgeFunctions.has(key)) {
+  if (!bridgingTypes.has(key)) {
     const mangled = mangledTypeName(descriptor);
     const module = Process.findModuleByAddress(descriptor);
-    const address = mangled && module ? findSymbolWithPrefix(module, `$s${mangled}19_bridgeToObjectiveC`) : undefined;
-    bridgeFunctions.set(key, address ? address.strip() : null);
+    bridgingTypes.set(
+      key,
+      mangled !== undefined && module !== null && findSymbolWithPrefix(module, `$s${mangled}19_bridgeToObjectiveC`) !== undefined,
+    );
   }
-  return bridgeFunctions.get(key)!;
+  return bridgingTypes.get(key)!;
 }
 
-let selfCall: NativeFunction<NativePointer, [NativePointer, NativePointer]> | undefined;
-
-// Calls a Swift method without arguments that returns a reference, with `self` by address in x20, as a struct whose
-// layout is private to its library is passed: (function, self) -> x0. x20 is callee-saved, so it is restored.
-function callWithIndirectSelf(target: NativePointer, self: NativePointer): NativePointer {
-  if (!selfCall) {
-    const code = Memory.alloc(Process.pageSize);
-    Memory.patchCode(code, 64, (address) => {
-      const writer = new Arm64Writer(address, { pc: code });
-      writer.putPushRegReg("x20", "x30");
-      writer.putMovRegReg("x20", "x1");
-      writer.putBlrRegNoAuth("x0");
-      writer.putPopRegReg("x20", "x30");
-      writer.putRet();
-      writer.flush();
-    });
-    selfCall = new NativeFunction(code, "pointer", ["pointer", "pointer"]);
-  }
-  return selfCall(target, self);
-}
-
-// Calls a Swift method without arguments that returns a reference, with `self` passed directly in `words` x registers
-function callWithDirectSelf(target: NativePointer, self: NativePointer, words: number): NativePointer {
-  const argTypes: NativeFunctionArgumentType[] = Array(words).fill("uint64");
-  const call = new NativeFunction(target, "pointer", argTypes) as unknown as (...args: UInt64[]) => NativePointer;
-  return call(...Array.from({ length: words }, (_, i) => self.add(i * Process.pointerSize).readU64()));
-}
-
-// The object a value bridges to, given to `use`, or undefined if its type doesn't bridge. `words` passes the value
-// directly in x registers instead, e.g. both words of a `Foundation.Data`.
-export function bridgedObject<T>(descriptor: NativePointer, value: NativePointer, use: (object: ObjC.Object) => T, words?: number): T | undefined {
-  const target = bridgeFunction(descriptor);
-  if (!target || !ObjC.available) return undefined;
-  const handle = words === undefined ? callWithIndirectSelf(target, value) : callWithDirectSelf(target, value, words);
-  if (handle.isNull()) return undefined;
+// The object the value of the struct or enum of `metadata` at `value` bridges to, given to `use`, or undefined if its
+// type doesn't bridge. The value stays as it is; the object is released after `use`.
+export function bridgedObject<T>(metadata: NativePointer, value: NativePointer, use: (object: ObjC.Object) => T): T | undefined {
+  if (!ObjC.available || !bridges(metadata.add(Process.pointerSize).readPointer().strip())) return undefined;
+  const handle = castToAnyObject(value, metadata);
+  if (handle === null || handle.isNull()) return undefined;
   const object = new ObjC.Object(handle);
   try {
     return use(object);

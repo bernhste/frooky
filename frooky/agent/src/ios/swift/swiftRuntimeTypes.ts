@@ -104,6 +104,7 @@ export function typeEntryNamed(qualifiedName: string): TypeEntry | undefined {
 type Runtime = {
   getTypeByMangledNameInContext: NativeFunction<NativePointer, [NativePointer, number, NativePointer, NativePointer]>;
   getTypeName: NativeFunction<[NativePointer, UInt64], [NativePointer, number]>;
+  dynamicCast: NativeFunction<number, [NativePointer, NativePointer, NativePointer, NativePointer, number]>;
 };
 
 let runtime: Runtime | undefined;
@@ -120,6 +121,8 @@ function swiftRuntime(): Runtime {
       ]),
       // returns a TypeNamePair, the text and its length, in x0 and x1
       getTypeName: new NativeFunction(core.getExportByName("swift_getTypeName"), ["pointer", "uint64"], ["pointer", "bool"]),
+      // (dest, src, srcType, targetType, flags) -> whether it cast
+      dynamicCast: new NativeFunction(core.getExportByName("swift_dynamicCast"), "bool", ["pointer", "pointer", "pointer", "pointer", "size_t"]),
     };
   }
   return runtime;
@@ -219,6 +222,19 @@ export function projectEnumPayload(metadata: NativePointer, value: NativePointer
 }
 
 // Whether the Optional at `value`, whose wrapped type has extra inhabitants, is nil, asked from the wrapped type
+let anyObjectMetadata: NativePointer | null | undefined;
+
+// The value at `value` cast to `AnyObject`, as `value as AnyObject` in Swift: a type that bridges to Objective-C gives
+// its object, e.g. a URL its NSURL; any other value type is boxed. The source stays as it is (flags 0); the object is
+// retained (+1). null if the cast fails.
+export function castToAnyObject(value: NativePointer, metadata: NativePointer): NativePointer | null {
+  // `yXl`: the mangled name of AnyObject
+  if (anyObjectMetadata === undefined) anyObjectMetadata = metadataOfMangledName(Memory.allocUtf8String("yXl"), NULL, NULL);
+  if (!anyObjectMetadata) return null;
+  const object = Memory.alloc(Process.pointerSize);
+  return swiftRuntime().dynamicCast(object, value, metadata, anyObjectMetadata, 0) ? object.readPointer() : null;
+}
+
 export function isNilByWitness(wrappedMetadata: NativePointer, value: NativePointer): boolean {
   const address = valueWitnesses(wrappedMetadata).table.add(48).readPointer().strip();
   let getTag = singlePayloadTagFunctions.get(address.toString());
@@ -264,8 +280,20 @@ function isLibraryEvolution(descriptor: NativePointer): boolean {
   return result;
 }
 
+// A type's name without its generic arguments, e.g. `Swift.Dictionary.Index` for `Swift.Dictionary<Swift.Int, A>.Index`
+function withoutGenericArguments(qualifiedName: string): string {
+  let depth = 0;
+  let name = "";
+  for (const c of qualifiedName) {
+    if (c === "<") depth++;
+    else if (c === ">") depth--;
+    else if (depth === 0) name += c;
+  }
+  return name;
+}
+
 function isFrozen(qualifiedName: string): boolean {
-  const [module, ...names] = qualifiedName.split(".");
+  const [module, ...names] = withoutGenericArguments(qualifiedName).split(".");
   return FROZEN_SWIFT_TYPES[module]?.includes(names.join(".")) ?? false;
 }
 
@@ -374,7 +402,7 @@ function valueTypeLayout(metadata: NativePointer, kind: number, name: string, wi
   // a type imported from C has the layout of its C type, wherever its descriptor is
   const imported = qualifiedTypeName(new TargetTypeContextDescriptor(descriptor))?.startsWith("__C.") ?? false;
   if (!imported && isLibraryEvolution(descriptor) && !isFrozen(name)) {
-    return { typeName: name, ...pick(witnesses), parts: undefined, shape: { kind: "opaque", descriptor }, metadata };
+    return { typeName: name, ...pick(witnesses), parts: undefined, shape: { kind: "opaque" }, metadata };
   }
 
   const records = fieldRecords(descriptor);

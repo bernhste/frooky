@@ -57,6 +57,45 @@ class TestIosExamples:
         assert write["argsIn"][0]["value"].startswith("file:///") and write["argsIn"][0]["value"].endswith("/frooky-swift.txt")
         assert write["argsIn"][1] == {"type": "__C.NSDataWritingOptions", "name": "options", "value": "0"}
 
+    def test_swift_network_crypto_api_examples(self, run_frooky, find_matched_events):
+        run_frooky(_example("swift/api_examples_network_crypto.yaml"), TARGET_APP)
+
+        def only(swift_type, method):
+            # the callerFilter keeps the app's own calls: one of each
+            [event] = find_matched_events({"swiftType": swift_type, "method": method})
+            return event
+
+        # an API request, built in callURLRequest(); Apple's structs returned at x8, decoded as the objects they bridge to
+        components = only("Foundation.URLComponents", "init")
+        assert _values(components["argsIn"]) == ["https://mas.owasp.org/api"]
+        assert "mas.owasp.org" in components["returnValue"]["value"]
+        item = only("Foundation.URLQueryItem", "init")
+        assert _values(item["argsIn"]) == ["api_key", "s3cr3t"]
+        request = only("Foundation.URLRequest", "init")
+        assert _values(request["argsIn"]) == ["https://mas.owasp.org/api?api_key=s3cr3t", "1", 30]
+        assert "api_key=s3cr3t" in request["returnValue"]["value"]
+        header = only("Foundation.URLRequest", "setValue")
+        assert _values(header["argsIn"]) == ["Bearer frooky-token", "Authorization"]
+
+        path = only("Foundation.URL", "appendingPathComponent")
+        assert _values(path["argsIn"]) == ["frooky-secret.key"]
+        assert path["returnValue"]["value"].startswith("file:///") and path["returnValue"]["value"].endswith("/frooky-secret.key")
+
+        # the file's contents and the decoded Base64 as hex
+        data = {event["argsIn"][0]["value"].rsplit("/", 1)[-1]: event["returnValue"]["value"] for event in find_matched_events({"swiftType": "Foundation.Data", "method": "init"})}
+        assert data == {"frooky-read.txt": "0x66726f6f6b792066696c65", "ZnJvb2t5": "0x66726f6f6b79"}, data
+
+        uuid = only("Foundation.UUID", "init")
+        assert _values(uuid["argsIn"]) == ["E621E1F8-C36C-495A-93FC-0C247A3E6E5F"]
+
+        # the plaintext CryptoKit decrypted; the keys and AES.GCM's sealed box are given as their addresses, ChaChaPoly's
+        # @frozen sealed box as its field
+        aes, chacha = only("CryptoKit.AES.GCM", "open"), only("CryptoKit.ChaChaPoly", "open")
+        assert aes["returnValue"] == {"type": "Foundation.Data", "value": "0x66726f6f6b7920736563726574"}, aes
+        assert chacha["returnValue"] == {"type": "Foundation.Data", "value": "0x66726f6f6b7920636861636861"}, chacha
+        assert [aes["argsIn"][0]["value"][:2], aes["argsIn"][1]["value"][:2], chacha["argsIn"][1]["value"][:2]] == ["0x"] * 3, (aes, chacha)
+        assert list(chacha["argsIn"][0]["value"]) == ["combined"], chacha
+
     def test_native_api_examples(self, run_frooky, find_matched_events):
         run_frooky(_example("native/api_examples.yaml"), TARGET_APP)
 

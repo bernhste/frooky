@@ -51,7 +51,7 @@ hooks:
 
 The key tells the kind of the type: `swiftClass` for a class, `swiftStruct` for a struct, `swiftEnum` for an enum. Events name it in `swiftKind`.
 
-See [`docs/examples/ios/swift/api_examples.yaml`](./examples/ios/swift/api_examples.yaml).
+See [`docs/examples/ios/swift/api_examples.yaml`](./examples/ios/swift/api_examples.yaml) and, for API requests, files, Base64 and CryptoKit's decryption, [`api_examples_network_crypto.yaml`](./examples/ios/swift/api_examples_network_crypto.yaml).
 
 ## Type Names
 
