@@ -68,6 +68,34 @@ export function findSymbol(module: Module, identifier: string, demangledName: st
   return null;
 }
 
+// per module, the demangled names of its symbols and exports by address
+const symbolNames = new Map<string, Map<string, string>>();
+
+function symbolNamesOf(module: Module): Map<string, string> {
+  let names = symbolNames.get(module.path);
+  if (!names) {
+    names = new Map();
+    for (const { name, address } of [...module.enumerateSymbols(), ...module.enumerateExports()]) {
+      if (!names.has(address.toString())) names.set(address.toString(), tryDemangleSymbol(name) ?? name);
+    }
+    symbolNames.set(module.path, names);
+  }
+  return names;
+}
+
+// What a register points to if it points into a module, e.g. `Foundation: type metadata for Foundation.Data` or
+// `MASTestApp.debug.dylib+0x1a2b4`: tells type metadata and witness tables apart from the stack and the heap
+export function pointerNames(registers: Record<string, NativePointer>): Record<string, string> {
+  const named: Record<string, string> = {};
+  for (const [register, value] of Object.entries(registers)) {
+    const module = Process.findModuleByAddress(value);
+    if (!module) continue;
+    const symbol = symbolNamesOf(module).get(value.toString());
+    named[register] = symbol ? `${module.name}: ${symbol}` : `${module.name}+0x${value.sub(module.base).toString(16)}`;
+  }
+  return named;
+}
+
 // The type's own name as a mangled symbol has it, prefixed with its length, e.g. `3MD5` for `CryptoKit.Insecure.MD5`
 export function mangledIdentifier(qualifiedName: string): string {
   const name = qualifiedName.slice(qualifiedName.lastIndexOf(".") + 1);

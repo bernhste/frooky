@@ -1,7 +1,7 @@
 import type { TargetStructDescriptor } from "frida-swift-bridge/dist/abi/metadata.js";
 import { ContextDescriptorKind } from "frida-swift-bridge/dist/abi/metadatavalues.js";
 import { Struct } from "frida-swift-bridge/dist/lib/types.js";
-import { appCaller, appTypesLoaded, bytesAt, findFunctions, mangledIdentifier, moduleOfType, typeDescriptor } from "./probeSupport";
+import { appCaller, appTypesLoaded, bytesAt, findFunctions, mangledIdentifier, moduleOfType, pointerNames, typeDescriptor } from "./probeSupport";
 import { CATALOG, CatalogReport, catalogProbe } from "./swiftAbiCatalog";
 
 // The Swift ABI probe, a Frida script in the iOS target app: in which registers and memory the compiler passes Swift
@@ -36,8 +36,9 @@ function registersOf(context: CpuContext, xRegisters: string[], dRegisters: stri
 
 type Leave = { registersOnLeave: Record<string, string | number>; bytesAtX8OfEntry: string };
 
-// A function to look for: in the module that defines `type`, those whose demangled name starts with `prefix`
-type ProbeTarget = { type: string; prefix: string };
+// A function to look for: in the module that defines `type`, or `module` if given, those whose demangled name starts
+// with `prefix`. `module` is for a type whose descriptor the probe doesn't find by its name, e.g. the generic HMAC.
+type ProbeTarget = { type: string; prefix: string; module?: string };
 
 // What a probe measures: the functions of `targets`, called by the app's `caller`, which returns `expected`
 type Probe = { label: string; description: string; caller: string; targets: ProbeTarget[]; expected: number };
@@ -59,7 +60,10 @@ type ProbeReport = {
 // held on entry, where a function writes a result it returns indirectly.
 async function probe({ label, description, caller: callerName, targets, expected }: Probe): Promise<ProbeReport> {
   const caller = appCaller(APP_TYPE, callerName);
-  const functions = targets.flatMap(({ type, prefix }) => findFunctions(moduleOfType(type), mangledIdentifier(type), prefix));
+  const functions = targets.flatMap(({ type, prefix, module }) =>
+    findFunctions(module ? Process.getModuleByName(module) : moduleOfType(type), mangledIdentifier(type), prefix),
+  );
+  const pointersOnEntry = new Map<string, Record<string, string>>();
   const entries = new Map<string, Record<string, string | number>>();
   const leaves = new Map<string, Leave>();
   const threadId = Process.getCurrentThreadId();
@@ -68,6 +72,8 @@ async function probe({ label, description, caller: callerName, targets, expected
       onEnter() {
         if (this.threadId !== threadId || entries.has(fn.mangled)) return;
         entries.set(fn.mangled, registersOf(this.context, X_REGISTERS, D_REGISTERS));
+        const registers = this.context as unknown as Record<string, NativePointer>;
+        pointersOnEntry.set(fn.mangled, pointerNames(Object.fromEntries(X_REGISTERS.map((name) => [name, registers[name]]))));
         this.x8OfEntry = (this.context as Arm64CpuContext).x8;
       },
       onLeave() {
@@ -105,6 +111,7 @@ async function probe({ label, description, caller: callerName, targets, expected
       mangled,
       demangled,
       registersOnEntry: entries.get(mangled) ?? "not entered",
+      pointersOnEntry: pointersOnEntry.get(mangled),
       ...leaves.get(mangled),
     })),
   };
@@ -292,7 +299,7 @@ const SPECIAL_CASES: Probe[] = [
     label: "HMAC",
     description: "CryptoKit.HMAC<SHA256>.authenticationCode(for:using:), generic over its hash function and its data",
     caller: "callHMAC",
-    targets: [{ type: "CryptoKit.HMAC", prefix: "CryptoKit.HMAC.authenticationCode" }],
+    targets: [{ type: "CryptoKit.HMAC", module: "CryptoKit", prefix: "CryptoKit.HMAC.authenticationCode" }],
     expected: 202,
   },
 ];

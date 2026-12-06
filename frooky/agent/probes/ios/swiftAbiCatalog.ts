@@ -1,4 +1,4 @@
-import { appCaller, findFunctions, findSymbol, mangledIdentifier, moduleOfType } from "./probeSupport";
+import { appCaller, findFunctions, findSymbol, mangledIdentifier, moduleOfType, pointerNames } from "./probeSupport";
 
 // The type catalog of the Swift ABI probe: where the compiler puts each kind of Swift value, as argument and as return
 // value, see docs/swift-abi.md. Each entry hooks a `pass...` function of the app's MastgAbiCatalog, calls the `call...`
@@ -526,8 +526,10 @@ function readsAs(address: NativePointer, bits: string): boolean {
 function pointerHolds(value: NativePointer, part: Part): boolean {
   if ("objectBits" in part) return !value.isNull() && readsAs(value.add(part.objectOffset), part.objectBits);
   if ("code" in part) return !value.isNull() && isCode(value);
-  if ("symbol" in part) return value.equals(symbolAddress(part.module, part.symbol) ?? NULL);
-  if ("demangled" in part) return value.equals(demangledSymbolAddress(part.inModuleOf, part.demangled) ?? NULL);
+  // a symbol that isn't found matches no word, not one that holds 0
+  const address =
+    "symbol" in part ? symbolAddress(part.module, part.symbol) : "demangled" in part ? demangledSymbolAddress(part.inModuleOf, part.demangled) : null;
+  if (address) return value.equals(address);
   return false;
 }
 
@@ -588,6 +590,11 @@ function locate(value: Value, words: Word[], addressWords: Word[]): Located {
   return { type: value.type, parts, byAddress, summary };
 }
 
+function xRegistersOf(context: Arm64CpuContext, xRegisters: string[]): Record<string, NativePointer> {
+  const registers = context as unknown as Record<string, NativePointer>;
+  return Object.fromEntries(xRegisters.map((name) => [name, registers[name]]));
+}
+
 function rawRegisters(context: Arm64CpuContext, xRegisters: string[]): Record<string, string | number> {
   const registers = context as unknown as Record<string, NativePointer | number>;
   return Object.fromEntries([
@@ -608,6 +615,9 @@ export type CatalogReport = {
   returnValue?: Located;
   registersOnEntry?: Record<string, string | number>;
   registersOnLeave?: Record<string, string | number>;
+  // what the x registers that point into a module point to, e.g. type metadata or a witness table
+  pointersOnEntry?: Record<string, string>;
+  pointersOnLeave?: Record<string, string>;
 };
 
 // Hooks the entry's function, calls the app's caller once and locates the values of the first call on this thread
@@ -619,7 +629,9 @@ export function catalogProbe(entry: CatalogEntry): CatalogReport {
   const functions = findFunctions(moduleOfType(type), mangledIdentifier(type), `${type}.${entry.function}`);
   if (functions.length === 0) throw new Error(`No function ${type}.${entry.function}...) in the target app`);
   const threadId = Process.getCurrentThreadId();
-  let seen: Pick<CatalogReport, "function" | "arguments" | "returnValue" | "registersOnEntry" | "registersOnLeave"> | undefined;
+  let seen:
+    | Pick<CatalogReport, "function" | "arguments" | "returnValue" | "registersOnEntry" | "registersOnLeave" | "pointersOnEntry" | "pointersOnLeave">
+    | undefined;
   const listeners = functions.map((fn) =>
     Interceptor.attach(fn.address, {
       onEnter() {
@@ -630,6 +642,7 @@ export function catalogProbe(entry: CatalogEntry): CatalogReport {
           function: fn.demangled,
           arguments: entry.args.map((value) => locate(value, words, words)),
           registersOnEntry: { ...rawRegisters(context, ENTRY_X_REGISTERS), sp: context.sp.toString() },
+          pointersOnEntry: pointerNames(xRegistersOf(context, ENTRY_X_REGISTERS)),
         };
         this.probed = true;
         this.x8OfEntry = context.x8;
@@ -642,6 +655,7 @@ export function catalogProbe(entry: CatalogEntry): CatalogReport {
           seen.returnValue = locate(entry.returns, wordsOf(context, LEAVE_X_REGISTERS, false), [x8OfEntry]);
         }
         seen.registersOnLeave = rawRegisters(context, LEAVE_X_REGISTERS);
+        seen.pointersOnLeave = pointerNames(xRegistersOf(context, LEAVE_X_REGISTERS));
       },
     }),
   );
