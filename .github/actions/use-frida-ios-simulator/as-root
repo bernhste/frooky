@@ -1,0 +1,10 @@
+#!/usr/bin/env python3
+# as-root COMMAND [ARGS...]: runs COMMAND as root with the environment of the caller and bin/ first on the PATH (xcrun).
+# In a process group of its own: sudo without a pty, as on macOS, doesn't relay a signal sent from its own process
+# group, which is the caller's, e.g. the tests' SIGINT that stops frooky.
+import os
+import sys
+
+os.setpgid(0, 0)
+shims = os.path.join(os.path.dirname(os.path.abspath(__file__)), "bin")
+os.execvp("sudo", ["sudo", "-E", "env", f"PATH={shims}:{os.environ.get('PATH', '')}", *sys.argv[1:]])

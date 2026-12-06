@@ -1,9 +1,9 @@
 name: Use Frida for the iOS Simulator
 description: >-
   Temporary, until a Frida release has the fix, see build-frida-ios-simulator.yml: installs its Frida, built with the
-  fix for attaching to the iOS Simulator's apps, and runs what attaches with it as root, as macOS lets only root attach
-  with a Frida signed ad hoc. With binding python, frooky of the active venv runs as root and FRIDA_PYTHON names a
-  python that runs as root (check-frida-attach.sh); with binding node, frida-test of frooky/agent does. Their
+  fix for attaching to the iOS Simulator's apps, and runs what attaches with it as root (as-root), as macOS lets only
+  root attach with a Frida signed ad hoc. With binding python, frooky of the active venv runs as root and FRIDA_PYTHON
+  names a python that runs as root (check-frida-attach.sh); with binding node, frida-test of frooky/agent does. Their
   `xcrun simctl` calls run as the runner's user (bin/xcrun).
 inputs:
   cache-key:
@@ -27,7 +27,7 @@ runs:
       shell: bash
       env:
         BINDING: ${{ inputs.binding }}
-        SHIMS: ${{ github.action_path }}/bin
+        AS_ROOT: ${{ github.action_path }}/as-root
       run: |
         cat frida-ios-simulator/build-info.txt
         sudo -n true
@@ -37,9 +37,9 @@ runs:
             python -c 'import frida; print("frida", frida.__version__, frida.__file__)'
             bin="$(dirname "$(command -v python)")"
             mv "$bin/frooky" "$bin/frooky-as-user"
-            printf '#!/usr/bin/env bash\nexec sudo -E env "PATH=%s:$PATH" %q "$@"\n' "$SHIMS" "$bin/frooky-as-user" > "$bin/frooky"
+            printf '#!/usr/bin/env bash\nexec %q %q "$@"\n' "$AS_ROOT" "$bin/frooky-as-user" > "$bin/frooky"
             mkdir -p "$RUNNER_TEMP/frida-as-root"
-            printf '#!/usr/bin/env bash\nexec sudo -E env "PATH=%s:$PATH" %q "$@"\n' "$SHIMS" "$bin/python" > "$RUNNER_TEMP/frida-as-root/python"
+            printf '#!/usr/bin/env bash\nexec %q %q "$@"\n' "$AS_ROOT" "$bin/python" > "$RUNNER_TEMP/frida-as-root/python"
             chmod +x "$bin/frooky" "$RUNNER_TEMP/frida-as-root/python"
             echo "FRIDA_PYTHON=$RUNNER_TEMP/frida-as-root/python" >> "$GITHUB_ENV"
             cat "$bin/frooky"
@@ -49,7 +49,7 @@ runs:
             link=frooky/agent/node_modules/.bin/frida-test
             target="$(node -e 'console.log(require("fs").realpathSync(process.argv[1]))' "$link")"
             rm "$link"
-            printf '#!/usr/bin/env bash\nexec sudo -E env "PATH=%s:$PATH" %q %q "$@"\n' "$SHIMS" "$(command -v node)" "$target" > "$link"
+            printf '#!/usr/bin/env bash\nexec %q %q %q "$@"\n' "$AS_ROOT" "$(command -v node)" "$target" > "$link"
             chmod +x "$link"
             cat "$link"
             ;;
