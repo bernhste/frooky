@@ -6,7 +6,8 @@
 set -uo pipefail
 
 APP="${1:-value_passing.frooky.target.app}"
-PYTHON="$(command -v python)"
+# FRIDA_PYTHON: e.g. a python that runs as root, see .github/actions/use-frida-ios-simulator
+PYTHON="${FRIDA_PYTHON:-$(command -v python)}"
 here="$(cd "$(dirname "$0")" && pwd)"
 
 PROBE='
@@ -27,7 +28,7 @@ session.detach()
 # as the runner's user: root would launch it in root's own, empty simulator set
 # e.g. `value_passing.frooky.target.app: 12345`
 pid="$(xcrun simctl launch --terminate-running-process booted "$APP" | awk -F': ' '{print $2}')"
-echo "Launched $APP (PID $pid), attaching as $(whoami)"
+echo "Launched $APP (PID $pid), attaching with $PYTHON"
 if "$PYTHON" -c "$PROBE" "$pid"; then
   exit 0
 fi

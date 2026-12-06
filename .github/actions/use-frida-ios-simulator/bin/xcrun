@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# xcrun for the processes that use-frida-ios-simulator runs as root: as root, `xcrun simctl` would see root's own,
+# empty set of simulators, so xcrun runs as the user that sudo ran them for
+if [ "$(id -u)" -eq 0 ] && [ -n "${SUDO_USER:-}" ]; then
+  exec sudo -E -H -u "$SUDO_USER" /usr/bin/xcrun "$@"
+fi
+exec /usr/bin/xcrun "$@"

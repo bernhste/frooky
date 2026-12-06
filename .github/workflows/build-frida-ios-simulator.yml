@@ -1,20 +1,25 @@
 name: Build Frida for the iOS Simulator
 
-# Frida's Python and Node.js bindings, built from source with a frida-gum that fixes attaching to the iOS Simulator's
-# apps: Frida >= 17.15.0 resolves libSystem's exports without dlsym and follows only one level of re-exports, so it
-# misses e.g. pthread_exit and crashes the app as it attaches (frida/frida#3800). frida-core embeds the agent that runs
-# in the app, so frida-core and the bindings are rebuilt, not only frida-gum.
+# Temporary, until a Frida release has the fix: Frida >= 17.15.0 resolves libSystem's exports without dlsym and follows
+# only one level of re-exports, so it misses e.g. pthread_exit and crashes the iOS Simulator's apps as it attaches
+# (frida/frida#3800). This builds Frida's Python and Node.js bindings with a frida-gum that fixes it; frida-core embeds
+# the agent that runs in the app, so frida-core and the bindings are rebuilt, not only frida-gum. The build is signed
+# ad hoc, which macOS lets only root attach with, so the use-frida-ios-simulator action runs frooky and frida-test as
+# root.
+#
+# To go back to released Frida, remove this workflow, .github/actions/use-frida-ios-simulator/, the
+# build-frida-ios-simulator job and the use-frida-ios-simulator step of test-agent-ios.yml and test-host-ios.yml, the
+# FRIDA_PYTHON override of .github/scripts/ios/check-frida-attach.sh and the paragraph of docs/develop.md.
 #
 # The bindings are of the frida version of frooky/agent/package-lock.json, whose JavaScript the Node.js binding must
 # match, and go into the cache under the key in the cache-key output: frida-ios-simulator/ with the Python wheel,
-# frida_binding.node, the certificate they are signed with (frida-codesign.sh trust) and build-info.txt. A Linux job
-# looks them up first, and the build only runs when that version, the fix's commit, this workflow or the signing
-# script changed.
+# frida_binding.node and build-info.txt. A Linux job looks them up first, and the build only runs when that version,
+# the fix's commit or this workflow changed.
 on:
   workflow_call:
     outputs:
       cache-key:
-        description: "Cache key of frida-ios-simulator/, for actions/cache/restore"
+        description: "Cache key of frida-ios-simulator/, for the use-frida-ios-simulator action"
         value: ${{ jobs.look-up-frida-ios-simulator.outputs.key }}
 
 permissions:
@@ -48,7 +53,7 @@ jobs:
           [ -n "$commit" ] || { echo "::error::Cannot read the commit of $GUM_REPO@$GUM_REF"; exit 1; }
           echo "frida-version=$version" >> "$GITHUB_OUTPUT"
           echo "gum-commit=$commit" >> "$GITHUB_OUTPUT"
-          echo "key=frida-ios-simulator-$version-$commit-${{ hashFiles('.github/workflows/build-frida-ios-simulator.yml', '.github/scripts/ios/frida-codesign.sh') }}" >> "$GITHUB_OUTPUT"
+          echo "key=frida-ios-simulator-$version-$commit-${{ hashFiles('.github/workflows/build-frida-ios-simulator.yml') }}" >> "$GITHUB_OUTPUT"
 
       - name: Look up cached build
         id: lookup
@@ -66,8 +71,8 @@ jobs:
     env:
       FRIDA_VERSION: ${{ needs.look-up-frida-ios-simulator.outputs.frida-version }}
       GUM_COMMIT: ${{ needs.look-up-frida-ios-simulator.outputs.gum-commit }}
-      # frida-core's build signs its helper and agent with this identity, see frida-codesign.sh
-      MACOS_CERTID: frooky-frida-codesign
+      # frida-core's build signs its helper and agent with this identity; `-` signs them ad hoc
+      MACOS_CERTID: "-"
       OUT: ${{ github.workspace }}/frida-ios-simulator
     timeout-minutes: 60
 
@@ -86,9 +91,6 @@ jobs:
         uses: actions/setup-node@v7
         with:
           node-version: "26"
-
-      - name: Create the code signing identity
-        run: bash .github/scripts/ios/frida-codesign.sh create "$OUT"
 
       # frida-python's and frida-node's sources of the release, each with frida-core and the frida-gum of the fix in its
       # subprojects/: Meson uses a subproject's folder when it exists instead of fetching its wrap, also for
@@ -146,34 +148,11 @@ jobs:
           {
             echo "frida $FRIDA_VERSION"
             echo "frida-gum $GUM_REPO@$GUM_REF $GUM_COMMIT"
-            echo "signed by $MACOS_CERTID"
           } > "$OUT/build-info.txt"
           ls -l "$OUT"
 
-      # the bindings embed frida-core's frida-helper, which attaches to the apps, signed by the identity of
-      # frida-codesign.sh
-      - name: Check the signature of frida-helper
-        run: |
-          for binding in frida-python frida-node; do
-            helper="$(find "$RUNNER_TEMP/$binding/build/subprojects/frida-core/src" -name frida-helper -type f | head -1)"
-            [ -n "$helper" ] || { echo "::error::No frida-helper in the build of $binding"; exit 1; }
-            echo "$helper"
-            codesign -dvv "$helper" 2>&1 | grep -E "^(Identifier|Authority|Signature|TeamIdentifier)="
-            codesign -dvv "$helper" 2>&1 | grep -q "^Authority=$MACOS_CERTID$" || {
-              echo "::error::frida-helper of $binding isn't signed by $MACOS_CERTID"
-              exit 1
-            }
-            codesign -d --entitlements - "$helper" 2>/dev/null || true
-          done
-
-      - name: Allow debugging
-        run: |
-          sudo DevToolsSecurity -enable
-          sudo dseditgroup -o edit -a "$(whoami)" -t user _developer
-
-      # the Python binding loads and attaches as this runner's user with the build's frida-helper, as the tests do. To
-      # an arm64 program built here: Apple's own binaries can't be attached to, and macOS kills an arm64e one like
-      # /bin/sleep once it is signed by anyone else.
+      # the Python binding loads and attaches as root, as the tests do. To an arm64 program built here: Apple's own
+      # binaries can't be attached to, and macOS kills an arm64e one like /bin/sleep once it is signed by anyone else.
       - name: Check the Python binding
         run: |
           uv venv "$RUNNER_TEMP/check"
@@ -182,7 +161,7 @@ jobs:
             clang -x c -arch arm64 -o "$RUNNER_TEMP/target" -
           "$RUNNER_TEMP/target" &
           pid=$!
-          "$RUNNER_TEMP/check/bin/python" - "$pid" <<'EOF'
+          sudo "$RUNNER_TEMP/check/bin/python" - "$pid" <<'EOF'
           import sys
           import frida
           print("frida", frida.__version__, frida.__file__)

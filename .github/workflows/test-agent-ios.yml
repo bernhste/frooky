@@ -11,6 +11,7 @@ on:
       - .github/workflows/test-agent-ios.yml
       - .github/workflows/build-target-apps-ios.yml
       - .github/workflows/build-frida-ios-simulator.yml
+      - .github/actions/use-frida-ios-simulator/**
       - .github/scripts/ios/**
       - .github/scripts/summarize-test-results.py
       - "!**/*.md"
@@ -63,22 +64,13 @@ jobs:
         working-directory: frooky/agent
         run: npm ci
 
-      # Frida with the fix for attaching to the simulator's apps, see build-frida-ios-simulator.yml
-      - name: Restore Frida for the iOS Simulator
-        uses: actions/cache/restore@v6
+      # temporary: Frida with the fix for attaching to the simulator's apps, frida-test as root, see
+      # build-frida-ios-simulator.yml
+      - name: Use Frida for the iOS Simulator
+        uses: ./.github/actions/use-frida-ios-simulator
         with:
-          path: frida-ios-simulator
-          key: ${{ needs.build-frida-ios-simulator.outputs.cache-key }}
-          fail-on-cache-miss: true
-
-      # the binding of the frida of package-lock.json, built with the fix, in place of its release: frida-test attaches
-      # and frida-compile compiles with it
-      - name: Install Frida for the iOS Simulator
-        run: |
-          cat frida-ios-simulator/build-info.txt
-          bash .github/scripts/ios/frida-codesign.sh trust frida-ios-simulator
-          cp frida-ios-simulator/frida_binding.node frooky/agent/node_modules/frida/build/frida_binding.node
-          (cd frooky/agent && node --input-type=module -e 'import frida from "frida"; console.log("frida", (await frida.getLocalDevice()).name)')
+          cache-key: ${{ needs.build-frida-ios-simulator.outputs.cache-key }}
+          binding: node
 
       # the apps of build-target-apps-ios.yml, cached on macOS
       - name: Restore iOS target apps

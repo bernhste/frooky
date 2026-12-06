@@ -1,0 +1,60 @@
+name: Use Frida for the iOS Simulator
+description: >-
+  Temporary, until a Frida release has the fix, see build-frida-ios-simulator.yml: installs its Frida, built with the
+  fix for attaching to the iOS Simulator's apps, and runs what attaches with it as root, as macOS lets only root attach
+  with a Frida signed ad hoc. With binding python, frooky of the active venv runs as root and FRIDA_PYTHON names a
+  python that runs as root (check-frida-attach.sh); with binding node, frida-test of frooky/agent does. Their
+  `xcrun simctl` calls run as the runner's user (bin/xcrun).
+inputs:
+  cache-key:
+    description: "cache-key output of build-frida-ios-simulator.yml"
+    required: true
+  binding:
+    description: "python: into the active venv, after frooky is installed; node: into frooky/agent, after npm ci"
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Restore Frida for the iOS Simulator
+      uses: actions/cache/restore@v6
+      with:
+        path: frida-ios-simulator
+        key: ${{ inputs.cache-key }}
+        fail-on-cache-miss: true
+
+    - name: Install Frida for the iOS Simulator, to run as root
+      shell: bash
+      env:
+        BINDING: ${{ inputs.binding }}
+        SHIMS: ${{ github.action_path }}/bin
+      run: |
+        cat frida-ios-simulator/build-info.txt
+        sudo -n true
+        case "$BINDING" in
+          python)
+            uv pip install --reinstall-package frida frida-ios-simulator/frida-*.whl
+            python -c 'import frida; print("frida", frida.__version__, frida.__file__)'
+            bin="$(dirname "$(command -v python)")"
+            mv "$bin/frooky" "$bin/frooky-as-user"
+            printf '#!/usr/bin/env bash\nexec sudo -E env "PATH=%s:$PATH" %q "$@"\n' "$SHIMS" "$bin/frooky-as-user" > "$bin/frooky"
+            mkdir -p "$RUNNER_TEMP/frida-as-root"
+            printf '#!/usr/bin/env bash\nexec sudo -E env "PATH=%s:$PATH" %q "$@"\n' "$SHIMS" "$bin/python" > "$RUNNER_TEMP/frida-as-root/python"
+            chmod +x "$bin/frooky" "$RUNNER_TEMP/frida-as-root/python"
+            echo "FRIDA_PYTHON=$RUNNER_TEMP/frida-as-root/python" >> "$GITHUB_ENV"
+            cat "$bin/frooky"
+            ;;
+          node)
+            cp frida-ios-simulator/frida_binding.node frooky/agent/node_modules/frida/build/frida_binding.node
+            link=frooky/agent/node_modules/.bin/frida-test
+            target="$(node -e 'console.log(require("fs").realpathSync(process.argv[1]))' "$link")"
+            rm "$link"
+            printf '#!/usr/bin/env bash\nexec sudo -E env "PATH=%s:$PATH" %q %q "$@"\n' "$SHIMS" "$(command -v node)" "$target" > "$link"
+            chmod +x "$link"
+            cat "$link"
+            ;;
+          *)
+            echo "::error::binding must be python or node, not '$BINDING'"
+            exit 1
+            ;;
+        esac

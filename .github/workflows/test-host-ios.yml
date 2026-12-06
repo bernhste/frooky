@@ -20,6 +20,7 @@ on:
       - .github/workflows/build-host.yml
       - .github/workflows/build-target-apps-ios.yml
       - .github/workflows/build-frida-ios-simulator.yml
+      - .github/actions/use-frida-ios-simulator/**
       - .github/actions/setup-host-test-env/**
       - .github/scripts/ios/**
       - .github/scripts/summarize-test-results.py
@@ -100,21 +101,13 @@ jobs:
       - name: Setup Host Test Environment
         uses: ./.github/actions/setup-host-test-env
 
-      # Frida with the fix for attaching to the simulator's apps, see build-frida-ios-simulator.yml
-      - name: Restore Frida for the iOS Simulator
-        uses: actions/cache/restore@v6
+      # temporary: Frida with the fix for attaching to the simulator's apps, frooky as root, see
+      # build-frida-ios-simulator.yml
+      - name: Use Frida for the iOS Simulator
+        uses: ./.github/actions/use-frida-ios-simulator
         with:
-          path: frida-ios-simulator
-          key: ${{ needs.build-frida-ios-simulator.outputs.cache-key }}
-          fail-on-cache-miss: true
-
-      # into the venv of setup-host-test-env, over the frida of uv.lock
-      - name: Install Frida for the iOS Simulator
-        run: |
-          cat frida-ios-simulator/build-info.txt
-          bash .github/scripts/ios/frida-codesign.sh trust frida-ios-simulator
-          uv pip install --reinstall-package frida frida-ios-simulator/frida-*.whl
-          python -c 'import frida; print("frida", frida.__version__, frida.__file__)'
+          cache-key: ${{ needs.build-frida-ios-simulator.outputs.cache-key }}
+          binding: python
 
       - name: Boot simulator
         timeout-minutes: 15
