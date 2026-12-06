@@ -152,14 +152,26 @@ jobs:
             "https://github.com/$GUM_REPO.git" frida-gum
           git -C frida-gum --no-pager log --oneline -8
 
+      # V8 off: its C++ doesn't compile with the libc++ of Frida's SDK and Xcode 26.3's clang, and QuickJS is the
+      # default runtime. compat off: it builds the arm64e helper and agent in a nested build with its own, stock
+      # frida-gum; the simulator's apps are arm64. The newest Xcode of the runner builds it (Frida's CI uses 26.6); the
+      # simulator keeps the Xcode of the target apps.
       - name: Build Frida
         timeout-minutes: 100
         working-directory: ${{ runner.temp }}/frida-python
         run: |
-          ./configure
+          ls -d /Applications/Xcode*.app
+          DEVELOPER_DIR="$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)/Contents/Developer"
+          export DEVELOPER_DIR
+          echo "Building with $DEVELOPER_DIR"
+          ./configure -- -Dfrida-gum:v8=disabled -Dfrida-core:compat=disabled
           make
-          # only the frida-gum of the fix: Meson didn't fetch another one, e.g. into frida-core's subprojects
-          find . -type d -name frida-gum -path '*subprojects*' -not -path './build/*' -prune -print
+          # the frida-gum of the fix is the only one: Meson fetched none into frida-core's subprojects
+          if [ -e subprojects/frida-core/subprojects/frida-gum ]; then
+            echo "::error::Meson fetched another frida-gum into frida-core's subprojects"
+            exit 1
+          fi
+          git -C subprojects/frida-gum --no-pager log --oneline -1
           ls build/frida
 
       - name: Install the built Frida
