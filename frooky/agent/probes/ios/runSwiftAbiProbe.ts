@@ -52,10 +52,10 @@ function compileProbe(): string {
   return fs.readFileSync(PROBE_BUNDLE, "utf8");
 }
 
-function simctl(...args: string[]): string {
+// `xcrun simctl <command> [options] <simulator> <app>`: simctl takes options only before the simulator
+function simctl(command: string, options: string[], app: string): string {
   const simulator = process.env.DEVICE_UDID || "booted";
-  const [command, ...rest] = args;
-  const result = spawnSync("xcrun", ["simctl", command, simulator, ...rest], { encoding: "utf8" });
+  const result = spawnSync("xcrun", ["simctl", command, ...options, simulator, app], { encoding: "utf8" });
   if (result.status !== 0) throw new Error(`xcrun simctl ${command} failed: ${result.stderr || result.error}`);
   return result.stdout;
 }
@@ -67,9 +67,9 @@ async function startApp(
 ): Promise<{ session: frida.Session; resume: () => Promise<void>; stop: () => Promise<void>; device?: Record<string, unknown> }> {
   if (opts.simulator) {
     // e.g. `value_passing.frooky.target.app: 4242`
-    const pid = Number(simctl("launch", "--terminate-running-process", TARGET_APP).trim().split(" ").pop());
+    const pid = Number(simctl("launch", ["--terminate-running-process"], TARGET_APP).trim().split(" ").pop());
     const session = await (await frida.getLocalDevice()).attach(pid, { exitMonitor: false });
-    return { session, resume: async () => undefined, stop: async () => void simctl("terminate", TARGET_APP) };
+    return { session, resume: async () => undefined, stop: async () => void simctl("terminate", [], TARGET_APP) };
   }
   const device = opts.usb ? await frida.getUsbDevice() : await frida.getDevice(opts.device!);
   // without its name and identifiers

@@ -35,7 +35,7 @@ class TestIosExamples:
         assert policy["argsIn"][0]["value"] == "deviceOwnerAuthenticationWithBiometrics"
         assert policy["stackTrace"]["nativeStackTrace"]
 
-    @pytest.mark.skip(reason="hooks nothing yet: the Swift bridge skips the methods of Apple's frameworks or doesn't find their symbol to hook them, so frooky never reports a hook installed")
+    @pytest.mark.skip(reason="hooks nothing yet: frooky skips these methods of Apple's frameworks, whose types the Swift bridge can't map, so it never reports a hook installed")
     def test_swift_api_examples(self, run_frooky, find_matched_events):
         run_frooky(_example("swift/api_examples.yaml"), TARGET_APP)
 

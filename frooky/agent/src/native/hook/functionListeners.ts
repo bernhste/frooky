@@ -20,8 +20,9 @@ type HookedFunction<H> = { listener: InvocationListener; hooks: readonly H[]; wi
 export class FunctionListeners<A, R, H extends FunctionHook<A, R>> {
   private readonly functions = new Map<string, HookedFunction<H>>();
 
-  // `attach` attaches the callbacks to the function at an address, e.g. Interceptor.attach()
-  constructor(private readonly attach: (address: NativePointer, callbacks: FunctionCallbacks<A, R>) => InvocationListener) {}
+  // `attach` attaches the callbacks to the function at an address, e.g. Interceptor.attach(); `hook` is the one being
+  // added, which tells e.g. the function's symbol
+  constructor(private readonly attach: (address: NativePointer, callbacks: FunctionCallbacks<A, R>, hook: H) => InvocationListener) {}
 
   hooksAt(address: NativePointer): readonly H[] {
     return this.functions.get(address.toString())?.hooks ?? [];
@@ -38,7 +39,7 @@ export class FunctionListeners<A, R, H extends FunctionHook<A, R>> {
     }
     // a new function, or the first hook of one with a `leave`, which needs a listener with onLeave
     const hooked: HookedFunction<H> = { listener: undefined as unknown as InvocationListener, hooks: [...(current?.hooks ?? []), hook], withLeave };
-    hooked.listener = this.attach(address, this.callbacks(hooked));
+    hooked.listener = this.attach(address, this.callbacks(hooked), hook);
     current?.listener.detach();
     this.functions.set(key, hooked);
   }

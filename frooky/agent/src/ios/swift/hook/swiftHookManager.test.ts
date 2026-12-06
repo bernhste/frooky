@@ -10,7 +10,7 @@ import { IosStackTrace } from "../../iosStackTrace";
 import { HANG_TIMEOUT_MS, untilHooked, utf8Bytes } from "../../../shared/testSupport";
 import { describeSwiftHook, SwiftHook } from "./swiftHook";
 import { SwiftHookEvent } from "./swiftHookEvent";
-import { SwiftHookManager } from "./swiftHookManager";
+import { SwiftHookManager, typeNameSuffixes } from "./swiftHookManager";
 
 // The Swift types of the iOS target app (tests/target-apps/ios/value-passing), in its module MASTestApp
 const TARGET_APP = "MASTestApp";
@@ -236,13 +236,13 @@ describe("SwiftHookManager", () => {
 
     // The methods of Apple's frameworks are exported, so they are found without the framework's symbol table. These
     // are the APIs of docs/examples/ios/swift/api_examples.yaml.
-    it("finds CryptoKit.SymmetricKey.init(size:) of Apple's CryptoKit, with its types", async () => {
-      const { hooks } = await resolve(swiftHook("struct", "CryptoKit.SymmetricKey", "init(size:)"));
+    it("finds CryptoKit.SymmetricKey.init(size:) of Apple's CryptoKit, and skips it: CryptoKit passes its struct by address", async () => {
+      const { hooks, warnings } = await resolve(swiftHook("struct", "CryptoKit.SymmetricKey", "init(size:)"));
 
-      expect(hooks!.map((hook) => [describeSwiftHook(hook), hook.isStatic, hook.returns?.type])).toEqual([
-        ["CryptoKit.SymmetricKey.init(size:)", false, "CryptoKit.SymmetricKey"],
-      ]);
-      expect(hooks![0].params.map((param) => [param.type, param.name])).toEqual([["CryptoKit.SymmetricKeySize", "size"]]);
+      expect(hooks).toBeNull();
+      expect(warnings).toContain(
+        "Skipping 'CryptoKit.SymmetricKey.init(size: CryptoKit.SymmetricKeySize) -> CryptoKit.SymmetricKey': 'CryptoKit.SymmetricKeySize' is a struct or enum of a library, which passes it by address unless it is @frozen, and frooky can't tell that yet",
+      );
     });
 
     // the demangled names of Apple's methods have ownership (`__shared`) and generic types (`Swift.Optional<...>`)
@@ -345,6 +345,13 @@ describe("SwiftHookManager", () => {
   });
 
   // each test hooks another method: attaching to a method again after a detach can take a long time to be committed
+  describe("typeNameSuffixes()", () => {
+    it("lists the qualified name and each shorter one down to the type's own name", () => {
+      expect(typeNameSuffixes("CryptoKit.Insecure.MD5")).toEqual(["CryptoKit.Insecure.MD5", "Insecure.MD5", "MD5"]);
+      expect(typeNameSuffixes("MyApp.LoginViewModel")).toEqual(["MyApp.LoginViewModel", "LoginViewModel"]);
+    });
+  });
+
   describe("events", () => {
     it("decodes the argument and return value of a struct's static method, without hashCode", async () => {
       const events = await eventsOf(swiftHook("struct", "MastgTest", "passInt32"), (address) =>
@@ -377,27 +384,6 @@ describe("SwiftHookManager", () => {
       expect(event.argsIn!.map((arg) => [arg.type, arg.value])).toEqual([["Swift.String", "frooky"]]);
       // h = h * 31 + byte over the UTF-8 bytes of "frooky"
       expect(event.returnValue).toEqual({ type: "Swift.Int", value: "3028871706" });
-    });
-
-    // the bridge's Interceptor looks up the symbol of the address again, which it doesn't find for a framework's method
-    it("doesn't install a hook on CryptoKit.SymmetricKey.init(size:): the Swift bridge doesn't find the symbol of its address", async () => {
-      const manager = new SwiftHookManager(stackTrace, {} as FrookyAgent);
-      const [hooks] = await resultsOf(await manager.resolveHooks([swiftHook("struct", "CryptoKit.SymmetricKey", "init(size:)")]));
-      const warnSpy = spyOn(logger, "warn");
-      let installed: number;
-      let warnings: string[];
-      try {
-        installed = manager.registerHooks(hooks!);
-        warnings = warnSpy.mock.calls.map(([message]) => String(message));
-      } finally {
-        warnSpy.mockRestore();
-        manager.unregisterHooks(hooks!);
-      }
-
-      expect(installed).toBe(0);
-      expect(warnings).toEqual([
-        `Failed to hook CryptoKit.SymmetricKey.init(size:) (CryptoKit.SymmetricKey.init(size: CryptoKit.SymmetricKeySize) -> CryptoKit.SymmetricKey): Error: Can't find symbol at ${hooks![0].address}`,
-      ]);
     });
 
     it("records a class method without hashCode, with a 64-bit Int as a decimal string", async () => {

@@ -32,7 +32,7 @@ import {
   withoutStatic,
 } from "../swiftMethodDeclaration";
 import { findMethodBySymbol, findValueTypeMethods, mangledNameAt, SwiftMethodDetails } from "../swiftMethodSymbols";
-import { loadedTypeDescriptors, qualifiedTypeName, typeNameSuffixes } from "../swiftTypeDescriptors";
+import { attachSwiftHook, loadedTypeDescriptors, qualifiedTypeName, SwiftTypeDescriptor } from "../swiftBridgeWorkarounds";
 import { describeSwiftHook, SwiftHook } from "./swiftHook";
 import { SwiftHookEvent } from "./swiftHookEvent";
 
@@ -49,6 +49,13 @@ function qualifiedName(swiftType: SwiftType): string {
   return qualifiedNames.get(swiftType) ?? `${swiftType.$moduleName}.${swiftType.$name}`;
 }
 
+// The names a hook file can give a type: its qualified name and each shorter one down to its own name, e.g.
+// `CryptoKit.Insecure.MD5`, `Insecure.MD5` and `MD5`
+export function typeNameSuffixes(qualifiedName: string): string[] {
+  const parts = qualifiedName.split(".");
+  return parts.map((_, i) => parts.slice(i).join("."));
+}
+
 const KINDS_BY_DESCRIPTOR_KIND = new Map<ContextDescriptorKind, SwiftTypeKind>([
   [ContextDescriptorKind.Class, "class"],
   [ContextDescriptorKind.Struct, "struct"],
@@ -58,9 +65,11 @@ const KINDS_BY_DESCRIPTOR_KIND = new Map<ContextDescriptorKind, SwiftTypeKind>([
 // A type of a loaded module, by its descriptor: building its Class, Struct or Enum parses its vtable and fields, which
 // for every type of every module, as `Swift.modules` does, blocks the agent for many seconds. `names` are the names it
 // can be declared by, see typeNameSuffixes().
-type TypeEntry = { qualifiedName: string; names: string[]; build: () => SwiftType };
+type TypeEntry = { qualifiedName: string; names: string[]; descriptor: SwiftTypeDescriptor; build: () => SwiftType };
 
 let typeEntries: Map<SwiftTypeKind, TypeEntry[]> | undefined;
+// the entries of every kind by qualified name
+const typeEntriesByName = new Map<string, TypeEntry>();
 
 // The types of the modules loaded at the first lookup, read once
 function typeEntriesOf(kind: SwiftTypeKind): TypeEntry[] {
@@ -88,7 +97,9 @@ function typeEntriesOf(kind: SwiftTypeKind): TypeEntry[] {
         }
         return built;
       };
-      typeEntries.get(entryKind)!.push({ qualifiedName: fullName, names: typeNameSuffixes(fullName), build });
+      const entry = { qualifiedName: fullName, names: typeNameSuffixes(fullName), descriptor, build };
+      typeEntries.get(entryKind)!.push(entry);
+      typeEntriesByName.set(fullName, entry);
     }
   }
   return typeEntries.get(kind)!;
@@ -130,6 +141,29 @@ function unmappableType(signature: SwiftMethodSignature, withReturn: boolean): s
   return types.find((type) => !knownTypeNames!.has(type) && !type.includes("&") && !findProtocolDescriptor(type));
 }
 
+// the standard library, whose common value types (Int, String, Bool, Array, Optional, ...) are `@frozen`
+const STANDARD_LIBRARY = "libswiftCore.dylib";
+
+// whether a module is in the app's bundle, e.g. its main binary, `<App>.debug.dylib` or one of its frameworks
+function isAppModule(module: Module): boolean {
+  const mainPath = Process.mainModule.path;
+  return module.path.startsWith(mainPath.slice(0, mainPath.lastIndexOf("/") + 1));
+}
+
+// The first struct or enum of the arguments, or of the return value if `withReturn`, that a library outside the app
+// defines, e.g. `CryptoKit.SymmetricKeySize`. Apple's frameworks are built for library evolution: they pass such a
+// value by address unless its type is `@frozen`, which its metadata doesn't tell, and the bridge's Interceptor would
+// decode the address as the value. The app's own types and the standard library's are passed directly.
+function libraryValueType(signature: SwiftMethodSignature, withReturn: boolean): string | undefined {
+  const types = withReturn ? [...signature.argTypeNames, signature.retTypeName] : signature.argTypeNames;
+  return types.find((type) => {
+    const entry = typeEntriesByName.get(type);
+    if (!entry || entry.descriptor.getKind() === ContextDescriptorKind.Class) return false;
+    const module = Process.findModuleByAddress(entry.descriptor.handle);
+    return module !== null && module.name !== STANDARD_LIBRARY && !isAppModule(module);
+  });
+}
+
 // The signature the bridge's Interceptor maps the arguments by, or undefined for a symbol it can't parse
 function parseSignature(demangledSymbol: string | undefined): SwiftMethodSignature | undefined {
   const parsed = demangledSymbol ? tryParseSwiftMethodSignature(demangledSymbol) : undefined;
@@ -159,13 +193,14 @@ type SwiftHookCall = {
   decodeMs: number;
 };
 
-// Hooks Swift methods with the Swift bridge's Interceptor, which turns the raw arguments into Swift values by the types
-// in the method's demangled symbol. Methods whose symbol the bridge can't parse are skipped.
+// Hooks Swift methods with frooky's copy of the Swift bridge's Interceptor (attachSwiftHook()), which turns the raw
+// arguments into Swift values by the types in the method's demangled symbol. Methods whose symbol the bridge can't
+// parse, or whose values it would read from the wrong place, are skipped.
 export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHook, RuntimeInstance> {
   private readonly installedHooks = new Map<SwiftHook, InstalledSwiftHook>();
   // several declarations can hook the same method
-  private readonly listeners = new FunctionListeners<RuntimeInstance[], RuntimeInstance, InstalledSwiftHook>((address, callbacks) =>
-    Swift.Interceptor.attach(address, callbacks),
+  private readonly listeners = new FunctionListeners<RuntimeInstance[], RuntimeInstance, InstalledSwiftHook>((address, callbacks, installedHook) =>
+    attachSwiftHook(address, installedHook.hook.methodSymbol, callbacks),
   );
 
   constructor(platformStackTrace: PlatformStackTrace, frookyAgent: FrookyAgent) {
@@ -271,6 +306,13 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
       const unmappable = unmappableType(signature, !returnsVoid(signature));
       if (unmappable) {
         logger.warn(`Skipping '${method.name}': the Swift bridge can't map its type '${unmappable}', e.g. an Objective-C class imported into Swift`);
+        continue;
+      }
+      const libraryValue = libraryValueType(signature, !returnsVoid(signature));
+      if (libraryValue) {
+        logger.warn(
+          `Skipping '${method.name}': '${libraryValue}' is a struct or enum of a library, which passes it by address unless it is @frozen, and frooky can't tell that yet`,
+        );
         continue;
       }
 

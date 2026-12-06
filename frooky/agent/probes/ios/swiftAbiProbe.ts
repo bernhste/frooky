@@ -2,7 +2,7 @@ import type { TargetStructDescriptor } from "frida-swift-bridge/dist/abi/metadat
 import { ContextDescriptorKind } from "frida-swift-bridge/dist/abi/metadatavalues.js";
 import { tryDemangleSymbol } from "frida-swift-bridge/dist/lib/symbols.js";
 import { Struct } from "frida-swift-bridge/dist/lib/types.js";
-import { loadedTypeDescriptors, qualifiedTypeName, SwiftTypeDescriptor } from "../../src/ios/swift/swiftTypeDescriptors";
+import { loadedTypeDescriptors, qualifiedTypeName, SwiftTypeDescriptor } from "../../src/ios/swift/swiftBridgeWorkarounds";
 
 // The Swift ABI probe, a Frida script in the iOS target app: where Apple's Swift APIs are, and in which registers and
 // memory the compiler passes Swift values, see docs/swift-abi.md. Each probe hooks functions with a plain Interceptor,

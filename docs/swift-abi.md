@@ -19,7 +19,7 @@ Developer notes on what frooky needs to hook Swift functions without the Swift b
 | --------- | ------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------- |
 | Locate    | Where is the function?                     | frooky: the type descriptors of every loaded module (`__swift5_types`), a class's vtable, and a module's symbols and exported functions |
 | Signature | What are its types?                        | the demangled symbol                                                                                                                    |
-| ABI       | Which register or memory holds each value? | the bridge's `Interceptor`                                                                                                              |
+| ABI       | Which register or memory holds each value? | the bridge's argument mapping, in frooky's copy of its `Interceptor`                                                                    |
 | Decode    | What is the value?                         | frooky's Swift decoders on the bridge's values                                                                                          |
 
 The rules of the calling convention are spread over Arm's AAPCS64 and Apple's deviations from it ("Writing ARM64 code for Apple platforms"), the Swift registers of LLVM's AArch64 backend (`swiftself` in x20, `swifterror` in x21, `swiftasync` in x22), Clang's `SwiftCallingConv.cpp`, which splits a value into registers, and the Swift compiler's `lib/IRGen`. The Swift repository's `docs/ABI/` explains them, but not completely. The Swift 5 ABI is stable on Apple platforms: new Swift features add rules, existing rules don't change.
@@ -91,10 +91,16 @@ A type's name alone can match types of several modules, also of private framewor
 
 ## Where the Swift Bridge Falls Short
 
-- It keeps one type per module and name without the enclosing types, so of nested types with the same name only one, e.g. one of CryptoKit's `P256.Signing.PrivateKey` and `P256.KeyAgreement.PrivateKey`. frooky reads the type descriptors itself.
-- Its parser of demangled names fails on ownership, generic types and `throws`, so frooky skips most methods of Apple's frameworks.
-- Its `Interceptor` looks up the symbol of a function's address again with CoreSymbolication, which doesn't find it for a method of Apple's frameworks: `Can't find symbol at 0x...`. frooky knows the symbol already.
-- Its `Interceptor` reads every argument from x0, x1, ... in turn, a value as many registers as its size takes: not from the d registers, not by address, and not `self` of a struct.
+frooky works around three issues of frida-swift-bridge 3.0.2 in [`swiftBridgeWorkarounds.ts`](../frooky/agent/src/ios/swift/swiftBridgeWorkarounds.ts), each described there with how to reproduce it. Once a bridge release fixes an issue, its section goes and frooky calls the bridge again:
+
+1. Its `Interceptor` keeps the address of an indirect return value (x8) in one variable for all calls of a function, so a call that starts before another returns overwrites it. frooky's copy of `attach()` keeps it per call.
+2. It keeps one type per module and name without the enclosing types, so of nested types with the same name only one, e.g. one of CryptoKit's `P256.Signing.PrivateKey` and `P256.KeyAgreement.PrivateKey`. frooky reads the type descriptors itself.
+3. Its `Interceptor` looks up the symbol of a function's address again with CoreSymbolication, which doesn't find it for a method of Apple's frameworks in the simulator: `Can't find symbol at 0x...`. frooky's copy of `attach()` takes the symbol frooky found the method by.
+
+What frooky doesn't work around yet, as it needs its own calling convention layer:
+
+- The parser of demangled names fails on ownership, generic types and `throws`, so frooky skips most methods of Apple's frameworks.
+- The `Interceptor` reads every argument from x0, x1, ... in turn, a value as many registers as its size takes: not from the d registers, not by address, and not `self` of a struct. So frooky skips methods with floating-point values, and with a struct or enum of a library outside the app, which passes it by address unless it is `@frozen`.
 
 ## Open Questions
 

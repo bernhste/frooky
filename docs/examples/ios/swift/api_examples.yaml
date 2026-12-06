@@ -65,6 +65,8 @@ hookCollections:
 #   MD5 init(), finalize():    "Skipping 'CryptoKit.Insecure.MD5.finalize() -> CryptoKit.Insecure.MD5Digest': the Swift
 #                              bridge can't map its type 'CryptoKit.Insecure.MD5Digest', e.g. an Objective-C class
 #                              imported into Swift"
-#   SymmetricKey init(size:):  "Failed to hook CryptoKit.SymmetricKey.init(size:) (...): Error: Can't find symbol at 0x..."
+#   SymmetricKey init(size:):  "Skipping 'CryptoKit.SymmetricKey.init(size: CryptoKit.SymmetricKeySize) ->
+#                              CryptoKit.SymmetricKey': 'CryptoKit.SymmetricKeySize' is a struct or enum of a library,
+#                              which passes it by address unless it is @frozen, and frooky can't tell that yet"
 #   Data write(to:options:):   "Skipping 'Foundation.Data.write(to: Foundation.URL, options: __C.NSDataWritingOptions)
 #                              throws -> ()': the Swift bridge can't map the types of its arguments or return value, ..."
