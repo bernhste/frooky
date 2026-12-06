@@ -1,0 +1,200 @@
+name: Probe Frida in the iOS Simulator
+
+# Experiment for frida/frida#3800: which Frida versions can attach to an app of the iOS Simulator, and through which
+# re-exports libSystem.B.dylib reaches the symbols Frida's agent looks up. Frida >= 17.15.0 resolves exports without
+# dlsym and follows only one level of re-exports; 17.14.1 is the last release before that change. probe-patched-frida
+# builds Frida with a frida-gum branch that fixes this and probes it the same way.
+on:
+  push:
+    paths:
+      - .github/workflows/probe-frida-ios-simulator.yml
+      - .github/scripts/frida-simulator-probe/**
+  workflow_dispatch:
+    inputs:
+      frida-versions:
+        description: 'Frida versions to probe, as a JSON list, e.g. ["17.14.1", "17.31.0"]'
+        required: false
+        default: '["17.14.1", "17.15.0", "17.31.0"]'
+      frida-gum-repo:
+        description: "frida-gum repository of the fix to build Frida with, e.g. bernhste/frida-gum"
+        required: false
+        default: bernhste/frida-gum
+      frida-gum-ref:
+        description: "Branch of the fix, based on the frida-gum tag of FRIDA_BASE"
+        required: false
+        default: darwin-simulator-nested-reexports
+
+permissions:
+  contents: read
+
+jobs:
+  build-target-apps-ios:
+    uses: ./.github/workflows/build-target-apps-ios.yml
+
+  probe:
+    name: Frida ${{ matrix.frida }}
+    runs-on: macos-15
+    # the Xcode of the target app build, as in test-agent-ios.yml
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+      APP: value_passing.frooky.target.app
+    needs: build-target-apps-ios
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        frida: ${{ fromJSON(inputs.frida-versions || '["17.14.1", "17.15.0", "17.31.0"]') }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Restore iOS target apps
+        uses: actions/cache/restore@v6
+        with:
+          path: tests/target-apps/ios/dist
+          key: ${{ needs.build-target-apps-ios.outputs.cache-key }}
+          enableCrossOsArchive: true
+          fail-on-cache-miss: true
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v10.4.1
+        with:
+          version: "0.13.12"
+          python-version: "3.14"
+
+      - name: Install Frida ${{ matrix.frida }}
+        run: |
+          uv venv probe-venv
+          uv pip install --python probe-venv "frida==${{ matrix.frida }}"
+          echo "$PWD/probe-venv/bin" >> "$GITHUB_PATH"
+
+      - name: Boot simulator
+        timeout-minutes: 15
+        run: bash .github/scripts/ios/boot-simulator.sh
+
+      - name: Install target apps in the simulator
+        run: bash .github/scripts/ios/install-target-apps.sh
+
+      - name: Allow debugging
+        run: |
+          sudo DevToolsSecurity -enable
+          sudo dseditgroup -o edit -a "$(whoami)" -t user _developer
+
+      - name: Probe
+        timeout-minutes: 5
+        run: python .github/scripts/frida-simulator-probe/probe.py --app "$APP" --out "probe-${{ matrix.frida }}.json"
+
+      # where the app crashes when the agent loads, e.g. in gum_arm64_reader_find_next_bl_target (NULL)
+      - name: Debug the attach under lldb
+        if: failure()
+        timeout-minutes: 10
+        run: >-
+          bash .github/scripts/ios/debug-attach-crash.sh "$APP"
+          python .github/scripts/frida-simulator-probe/probe.py --pid {pid}
+          || true
+
+      - name: Upload report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: probe-frida-${{ matrix.frida }}
+          path: probe-${{ matrix.frida }}.json
+          if-no-files-found: ignore
+
+  # Frida's Python bindings of release FRIDA_BASE, built from source with the frida-gum of the fix: frida-core embeds
+  # the agent that runs in the app, so the fix needs frida-core and the bindings rebuilt, not only frida-gum
+  probe-patched-frida:
+    name: Frida ${{ inputs.frida-gum-repo || 'bernhste/frida-gum' }}@${{ inputs.frida-gum-ref || 'darwin-simulator-nested-reexports' }}
+    runs-on: macos-15
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+      APP: value_passing.frooky.target.app
+      FRIDA_BASE: "17.31.0"
+      GUM_REPO: ${{ inputs.frida-gum-repo || 'bernhste/frida-gum' }}
+      GUM_REF: ${{ inputs.frida-gum-ref || 'darwin-simulator-nested-reexports' }}
+      # frida-core's build signs its helper and agent with this identity; `-` signs them ad hoc
+      MACOS_CERTID: "-"
+    needs: build-target-apps-ios
+    timeout-minutes: 120
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Restore iOS target apps
+        uses: actions/cache/restore@v6
+        with:
+          path: tests/target-apps/ios/dist
+          key: ${{ needs.build-target-apps-ios.outputs.cache-key }}
+          enableCrossOsArchive: true
+          fail-on-cache-miss: true
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v10.4.1
+        with:
+          version: "0.13.12"
+          python-version: "3.14"
+
+      # Meson uses a subproject's folder when it exists instead of fetching its wrap, also for frida-core's frida-gum
+      - name: Check out frida-python, frida-core and the frida-gum of the fix
+        run: |
+          uv venv probe-venv
+          echo "$PWD/probe-venv/bin" >> "$GITHUB_PATH"
+          git clone -q --depth 1 --branch "$FRIDA_BASE" --recurse-submodules --shallow-submodules \
+            https://github.com/frida/frida-python.git "$RUNNER_TEMP/frida-python"
+          cd "$RUNNER_TEMP/frida-python/subprojects"
+          git clone -q --depth 1 --branch "$FRIDA_BASE" --recurse-submodules --shallow-submodules \
+            https://github.com/frida/frida-core.git frida-core
+          git clone -q --depth 20 --branch "$GUM_REF" --recurse-submodules --shallow-submodules \
+            "https://github.com/$GUM_REPO.git" frida-gum
+          git -C frida-gum --no-pager log --oneline -8
+
+      - name: Build Frida
+        timeout-minutes: 100
+        working-directory: ${{ runner.temp }}/frida-python
+        run: |
+          ./configure
+          make
+          # only the frida-gum of the fix: Meson didn't fetch another one, e.g. into frida-core's subprojects
+          find . -type d -name frida-gum -path '*subprojects*' -not -path './build/*' -prune -print
+          ls build/frida
+
+      - name: Install the built Frida
+        working-directory: ${{ runner.temp }}/frida-python
+        run: |
+          extension="$(ls build/frida/_frida.*.so build/frida/_frida.so 2>/dev/null | head -1)"
+          FRIDA_EXTENSION="$PWD/$extension" FRIDA_VERSION="$FRIDA_BASE" uv pip install --python "$GITHUB_WORKSPACE/probe-venv" .
+          python -c 'import frida; print("frida", frida.__version__, frida.__file__)'
+
+      - name: Boot simulator
+        timeout-minutes: 15
+        run: bash .github/scripts/ios/boot-simulator.sh
+
+      - name: Install target apps in the simulator
+        run: bash .github/scripts/ios/install-target-apps.sh
+
+      - name: Allow debugging
+        run: |
+          sudo DevToolsSecurity -enable
+          sudo dseditgroup -o edit -a "$(whoami)" -t user _developer
+
+      - name: Probe
+        timeout-minutes: 5
+        run: python .github/scripts/frida-simulator-probe/probe.py --app "$APP" --out probe-patched.json
+
+      - name: Debug the attach under lldb
+        if: failure()
+        timeout-minutes: 10
+        run: >-
+          bash .github/scripts/ios/debug-attach-crash.sh "$APP"
+          python .github/scripts/frida-simulator-probe/probe.py --pid {pid}
+          || true
+
+      - name: Upload report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: probe-frida-patched
+          path: probe-patched.json
+          if-no-files-found: ignore
