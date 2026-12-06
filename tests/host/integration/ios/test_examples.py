@@ -82,6 +82,16 @@ class TestIosExamples:
         data = {event["argsIn"][0]["value"].rsplit("/", 1)[-1]: event["returnValue"]["value"] for event in find_matched_events({"swiftType": "Foundation.Data", "method": "init"})}
         assert data == {"frooky-read.txt": "0x66726f6f6b792066696c65", "ZnJvb2t5": "0x66726f6f6b79"}, data
 
+        # types in no part of frooky and never measured by its ABI probe, laid out by their metadata alone: the enum by
+        # address, the Int and the Bool in x registers, the Date in d0, the Optional<Date> returned in x0 and x1
+        added = only("Foundation.Calendar", "date")
+        assert [arg["name"] for arg in added["argsIn"]] == ["byAdding", "value", "to", "wrappingComponents"]
+        assert _values(added["argsIn"])[1:] == ["7", "2001-01-01T00:00:00.000Z", False], added
+        assert added["returnValue"] == {"type": "Swift.Optional<Foundation.Date>", "value": "2001-01-08T00:00:00.000Z"}, added
+        zone = only("Foundation.TimeZone", "init")
+        assert _values(zone["argsIn"]) == ["Europe/Zurich"]
+        assert "Europe/Zurich" in zone["returnValue"]["value"], zone
+
         uuid = only("Foundation.UUID", "init")
         assert _values(uuid["argsIn"]) == ["E621E1F8-C36C-495A-93FC-0C247A3E6E5F"]
 

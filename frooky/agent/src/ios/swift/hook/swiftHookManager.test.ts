@@ -795,6 +795,44 @@ describe("SwiftHookManager", () => {
     );
 
     it(
+      "decodes Foundation.Calendar.date(byAdding:value:to:wrappingComponents:), whose types frooky knows from their metadata alone",
+      async () => {
+        const event = await apiEvent(
+          swiftHook("struct", "Foundation.Calendar", "date(byAdding:value:to:wrappingComponents:)"),
+          "callCalendarAdd",
+          (e) => e.argsIn?.[1]?.value === "7" && e.argsIn?.[2]?.value === "2001-01-01T00:00:00.000Z",
+        );
+
+        // Calendar.Component isn't @frozen: by address; the Int and the Bool in x registers, the Date in d0
+        expect(event?.argsIn?.map((arg) => [arg.type, arg.name])).toEqual([
+          ["Foundation.Calendar.Component", "byAdding"],
+          ["Swift.Int", "value"],
+          ["Foundation.Date", "to"],
+          ["Swift.Bool", "wrappingComponents"],
+        ]);
+        expect([String(event?.argsIn?.[0]?.value).slice(0, 2), event?.argsIn?.[3]?.value]).toEqual(["0x", false]);
+        // an Optional of a Date, which uses all its bit patterns: the Date and a tag, in x0 and x1
+        expect(event?.returnValue).toEqual({ type: "Swift.Optional<Foundation.Date>", value: "2001-01-08T00:00:00.000Z" });
+      },
+      RECORD_TEST_TIMEOUT_MS,
+    );
+
+    it(
+      "decodes Foundation.TimeZone.init(identifier:), its Optional<TimeZone> returned at x8 as the NSTimeZone it bridges to",
+      async () => {
+        const event = await apiEvent(
+          swiftHook("struct", "Foundation.TimeZone", "init(identifier:)"),
+          "callTimeZone",
+          (e) => firstArg(e) === "Europe/Zurich",
+        );
+
+        expect(event?.returnValue?.type).toBe("Swift.Optional<Foundation.TimeZone>");
+        expect(String(event?.returnValue?.value)).toMatch(/Europe\/Zurich/);
+      },
+      RECORD_TEST_TIMEOUT_MS,
+    );
+
+    it(
       "decodes the String Foundation.Data.base64EncodedString(options:) returns, its options imported from C",
       async () => {
         const event = await apiEvent(

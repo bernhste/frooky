@@ -82,6 +82,21 @@ hookCollections:
     hooks:
       - init(timeIntervalSinceNow:)
 
+  # Calendar and TimeZone are in no part of frooky and were never measured by its ABI probe: frooky lays their values
+  # out by their types' metadata alone.
+  # adds to a date, e.g. to compute when a token or license expires: a Calendar.Component, an enum of Foundation that
+  # isn't @frozen, by address, an Int, a Date in d0, a Bool; self, the Calendar, by address in x20
+  # Docs: https://developer.apple.com/documentation/foundation/calendar/date(byadding:value:to:wrappingcomponents:)
+  - swiftStruct: Foundation.Calendar
+    hooks:
+      - date(byAdding:value:to:wrappingComponents:)
+
+  # a time zone by its identifier, e.g. one the app reads from a server or the device
+  # Docs: https://developer.apple.com/documentation/foundation/timezone/init(identifier:)
+  - swiftStruct: Foundation.TimeZone
+    hooks:
+      - init(identifier:)
+
   # parses an identifier, e.g. of a device or session
   # Docs: https://developer.apple.com/documentation/foundation/uuid/init(uuidstring:)
   - swiftStruct: Foundation.UUID
@@ -141,6 +156,14 @@ hookCollections:
 #                              Base64 of other data the app encodes
 #   Date init(timeIntervalSinceNow:): argsIn [{type: Swift.Double, name: timeIntervalSinceNow, value: 60}],
 #                              returnValue {type: Foundation.Date, value: "<now + 60 s as ISO 8601>"}
+#   Calendar date(byAdding:value:to:wrappingComponents:):
+#                              argsIn [{type: Foundation.Calendar.Component, name: byAdding, value: "0x..."},
+#                                      {type: Swift.Int, name: value, value: "7"},
+#                                      {type: Foundation.Date, name: to, value: "2001-01-01T00:00:00.000Z"},
+#                                      {type: Swift.Bool, name: wrappingComponents, value: false}],
+#                              returnValue {type: Swift.Optional<Foundation.Date>, value: "2001-01-08T00:00:00.000Z"}
+#   TimeZone init(identifier:): argsIn [{type: Swift.String, name: identifier, value: "Europe/Zurich"}],
+#                              returnValue {type: Swift.Optional<Foundation.TimeZone>, value: the NSTimeZone's description, "Europe/Zurich ..."}
 #   UUID init(uuidString:):    argsIn [{type: Swift.String, name: uuidString, value: "E621E1F8-C36C-495A-93FC-0C247A3E6E5F"}],
 #                              returnValue {type: Swift.Optional<Foundation.UUID>, value: the UUID}
 #   MD5 init(), finalize():    one event each, returnValue {type: CryptoKit.Insecure.MD5, value: "0x..."} and

@@ -223,8 +223,22 @@ enum MastgSwiftApis {
     // Data.base64EncodedString(options:) of "frooky key", "ZnJvb2t5IGtleQ=="; returns the length of the string, 16
     static func callBase64Encode() -> Int { Data("frooky key".utf8).base64EncodedString().count }
 
+    // Calendar.date(byAdding: .day, value: 7, to: 2001-01-01) of the Gregorian calendar: a Swift enum of Foundation that
+    // isn't @frozen, an Int, a Date and a Bool, with self by address. Neither type is in frooky or its ABI probe: frooky
+    // lays them out by their metadata alone. Returns the days since 2001-01-01, 7
+    static func callCalendarAdd() -> Int {
+        let calendar = Calendar(identifier: .gregorian)
+        guard let date = calendar.date(byAdding: .day, value: 7, to: Date(timeIntervalSinceReferenceDate: 0)) else { return 0 }
+        return Int(date.timeIntervalSinceReferenceDate / 86_400)
+    }
+    // TimeZone.init(identifier: "Europe/Zurich"); returns its offset from GMT on 2001-01-01 in seconds, 3600
+    static func callTimeZone() -> Int {
+        TimeZone(identifier: "Europe/Zurich")?.secondsFromGMT(for: Date(timeIntervalSinceReferenceDate: 0)) ?? 0
+    }
+
     static func run() -> [String] {
         [
+            callCalendarAdd(), callTimeZone(),
             callPassMixed(), callScaled(), callDate(), callURL(), callMD5(), callSymmetricKey(), callDataWrite(), callChecksum(), callHMAC(),
             callURLRequest(), callAppendPath(), callReadFile(), callBase64(), callUUID(), callAESGCMOpen(), callBase64Encode(),
         ].map { String($0) }
