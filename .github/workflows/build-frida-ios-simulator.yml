@@ -148,23 +148,39 @@ jobs:
             echo "frida-gum $GUM_REPO@$GUM_REF $GUM_COMMIT"
             echo "signed by $MACOS_CERTID"
           } > "$OUT/build-info.txt"
-          codesign -dv "$OUT/frida_binding.node" 2>&1 || true
           ls -l "$OUT"
+
+      # the bindings embed frida-core's frida-helper, which attaches to the apps, signed by the identity of
+      # frida-codesign.sh
+      - name: Check the signature of frida-helper
+        run: |
+          for binding in frida-python frida-node; do
+            helper="$(find "$RUNNER_TEMP/$binding/build/subprojects/frida-core/src" -name frida-helper -type f | head -1)"
+            [ -n "$helper" ] || { echo "::error::No frida-helper in the build of $binding"; exit 1; }
+            echo "$helper"
+            codesign -dvv "$helper" 2>&1 | grep -E "^(Identifier|Authority|Signature|TeamIdentifier)="
+            codesign -dvv "$helper" 2>&1 | grep -q "^Authority=$MACOS_CERTID$" || {
+              echo "::error::frida-helper of $binding isn't signed by $MACOS_CERTID"
+              exit 1
+            }
+            codesign -d --entitlements - "$helper" 2>/dev/null || true
+          done
 
       - name: Allow debugging
         run: |
           sudo DevToolsSecurity -enable
           sudo dseditgroup -o edit -a "$(whoami)" -t user _developer
 
-      # the Python binding loads and attaches as this runner's user with the build's frida-helper, as the tests do. Not
-      # to /bin/sleep: nothing may attach to Apple's platform binaries, so to a copy signed ad hoc.
+      # the Python binding loads and attaches as this runner's user with the build's frida-helper, as the tests do. To
+      # an arm64 program built here: Apple's own binaries can't be attached to, and macOS kills an arm64e one like
+      # /bin/sleep once it is signed by anyone else.
       - name: Check the Python binding
         run: |
           uv venv "$RUNNER_TEMP/check"
           uv pip install --python "$RUNNER_TEMP/check" "$OUT"/frida-*.whl
-          cp /bin/sleep "$RUNNER_TEMP/sleep"
-          codesign -f -s - "$RUNNER_TEMP/sleep"
-          "$RUNNER_TEMP/sleep" 600 &
+          printf '#include <unistd.h>\nint main(void) { for (;;) pause(); }\n' |
+            clang -x c -arch arm64 -o "$RUNNER_TEMP/target" -
+          "$RUNNER_TEMP/target" &
           pid=$!
           "$RUNNER_TEMP/check/bin/python" - "$pid" <<'EOF'
           import sys
