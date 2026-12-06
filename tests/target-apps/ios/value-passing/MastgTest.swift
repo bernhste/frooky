@@ -188,9 +188,50 @@ enum MastgSwiftApis {
         let key = SymmetricKey(data: Data(repeating: 1, count: 32))
         return Int(Array(HMAC<SHA256>.authenticationCode(for: Data("frooky".utf8), using: key))[0])
     }
+    // An API request with a key in its query and a token in a header: URLComponents.init(string:)
+    // "https://mas.owasp.org/api", URLQueryItem.init(name: "api_key", value: "s3cr3t"),
+    // URLRequest.init(url:cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 30) and
+    // URLRequest.setValue("Bearer frooky-token", forHTTPHeaderField: "Authorization"); returns the timeout, 30
+    static func callURLRequest() -> Int {
+        guard var components = URLComponents(string: "https://mas.owasp.org/api") else { return 0 }
+        components.queryItems = [URLQueryItem(name: "api_key", value: "s3cr3t")]
+        guard let url = components.url else { return 0 }
+        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 30)
+        request.setValue("Bearer frooky-token", forHTTPHeaderField: "Authorization")
+        return Int(request.timeoutInterval)
+    }
+    // URL.appendingPathComponent("frooky-secret.key") of the temporary directory; returns the length of the name, 17
+    static func callAppendPath() -> Int {
+        URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("frooky-secret.key").lastPathComponent.count
+    }
+    // Data.init(contentsOf:options:) of <tmp>/frooky-read.txt, which holds "frooky file"; returns its length, 11
+    static func callReadFile() -> Int {
+        let path = NSTemporaryDirectory() + "frooky-read.txt"
+        FileManager.default.createFile(atPath: path, contents: Data("frooky file".utf8))
+        return (try? Data(contentsOf: URL(fileURLWithPath: path)))?.count ?? 0
+    }
+    // Data.init(base64Encoded: "ZnJvb2t5"), the bytes of "frooky"; returns their count, 6
+    static func callBase64() -> Int { Data(base64Encoded: "ZnJvb2t5")?.count ?? 0 }
+    // UUID.init(uuidString:); returns the length of its string, 36
+    static func callUUID() -> Int { UUID(uuidString: "E621E1F8-C36C-495A-93FC-0C247A3E6E5F")?.uuidString.count ?? 0 }
+    // AES.GCM.open(_:using:) of "frooky secret", sealed with a key of 32 bytes 0x02; returns the plaintext's length, 13
+    static func callAESGCMOpen() -> Int {
+        let key = SymmetricKey(data: Data(repeating: 2, count: 32))
+        guard let box = try? AES.GCM.seal(Data("frooky secret".utf8), using: key) else { return 0 }
+        return (try? AES.GCM.open(box, using: key))?.count ?? 0
+    }
+    // ChaChaPoly.open(_:using:) of "frooky chacha", sealed with a key of 32 bytes 0x03; returns the plaintext's length, 13
+    static func callChaChaPolyOpen() -> Int {
+        let key = SymmetricKey(data: Data(repeating: 3, count: 32))
+        guard let box = try? ChaChaPoly.seal(Data("frooky chacha".utf8), using: key) else { return 0 }
+        return (try? ChaChaPoly.open(box, using: key))?.count ?? 0
+    }
 
     static func run() -> [String] {
-        [callPassMixed(), callScaled(), callDate(), callURL(), callMD5(), callSymmetricKey(), callDataWrite(), callChecksum(), callHMAC()].map { String($0) }
+        [
+            callPassMixed(), callScaled(), callDate(), callURL(), callMD5(), callSymmetricKey(), callDataWrite(), callChecksum(), callHMAC(),
+            callURLRequest(), callAppendPath(), callReadFile(), callBase64(), callUUID(), callAESGCMOpen(), callChaChaPolyOpen(),
+        ].map { String($0) }
     }
 }
 

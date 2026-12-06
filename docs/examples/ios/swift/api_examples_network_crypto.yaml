@@ -1,0 +1,106 @@
+metadata:
+  name: "API Examples: Requests, Files and Decryption (Swift, beta)"
+  description: |
+    Swift hooks on public Swift APIs of Apple's Foundation and CryptoKit that an app uses to build API requests,
+    read files, decode Base64 and decrypt data. frooky finds each by the name in Apple's documentation and reads its
+    types from the method's demangled symbol; it lays the values out by their types' metadata at run time.
+  version: 1
+  author: frooky dev
+  platform: iOS
+
+# Target: tests/target-apps/ios/value-passing (MastgSwiftApis in MastgTest.swift), press "Start". The APIs are those of
+#         any iOS app.
+# Run:    frooky -U -f value_passing.frooky.target.app docs/examples/ios/swift/api_examples_network_crypto.yaml   (iOS device)
+#         frooky -f value_passing.frooky.target.app docs/examples/ios/swift/api_examples_network_crypto.yaml      (iOS Simulator on this Mac)
+# See:    docs/swift-hook-declaration.md, docs/decoders-swift.md
+#
+# Apple's structs that aren't @frozen, e.g. URLRequest and URLComponents, are passed by address and returned at the
+# address the caller put in x8. Those that bridge to an Objective-C class are decoded as that object: a URL as its
+# absolute string, others by their description. CryptoKit's SealedBox and SymmetricKey bridge to nothing and are
+# given as their address; the plaintext Data that open(_:using:) returns is decoded as hex.
+#
+# The callerFilter keeps the calls the app makes itself: the system calls these APIs too.
+
+hookSettings:
+  callerFilter: ["^MASTestApp"]
+
+hookCollections:
+  # builds a request, e.g. to an API endpoint, with its cache policy and timeout
+  # Docs: https://developer.apple.com/documentation/foundation/urlrequest/init(url:cachepolicy:timeoutinterval:)
+  - swiftStruct: Foundation.URLRequest
+    hooks:
+      - init(url:cachePolicy:timeoutInterval:)
+      # sets a header, e.g. Authorization with a bearer token
+      # Docs: https://developer.apple.com/documentation/foundation/urlrequest/setvalue(_:forhttpheaderfield:)
+      - setValue(_:forHTTPHeaderField:)
+
+  # parses a URL into its parts, e.g. to add query parameters
+  # Docs: https://developer.apple.com/documentation/foundation/urlcomponents/init(string:)
+  - swiftStruct: Foundation.URLComponents
+    hooks:
+      - init(string:)
+
+  # a query parameter, e.g. an API key
+  # Docs: https://developer.apple.com/documentation/foundation/urlqueryitem/init(name:value:)
+  - swiftStruct: Foundation.URLQueryItem
+    hooks:
+      - init(name:value:)
+
+  # builds a file path, e.g. of a key file
+  # Docs: https://developer.apple.com/documentation/foundation/url/appendingpathcomponent(_:)
+  - swiftStruct: Foundation.URL
+    hooks:
+      - appendingPathComponent(_:)
+
+  - swiftStruct: Foundation.Data
+    hooks:
+      # reads a file: its URL in, its contents out
+      # Docs: https://developer.apple.com/documentation/foundation/data/init(contentsof:options:)
+      - init(contentsOf:options:)
+      # decodes Base64, e.g. a stored key or token
+      # Docs: https://developer.apple.com/documentation/foundation/data/init(base64encoded:options:)
+      - init(base64Encoded:options:)
+
+  # parses an identifier, e.g. of a device or session
+  # Docs: https://developer.apple.com/documentation/foundation/uuid/init(uuidstring:)
+  - swiftStruct: Foundation.UUID
+    hooks:
+      - init(uuidString:)
+
+  # decrypts with AES-GCM. AES and GCM are enums used as namespaces. The overload with `authenticating:` is generic
+  # over its data, which frooky skips; `open(_:using:)` names the other one.
+  # Docs: https://developer.apple.com/documentation/cryptokit/aes/gcm/open(_:using:)
+  - swiftEnum: CryptoKit.AES.GCM
+    hooks:
+      - open(_:using:)
+
+  # decrypts with ChaCha20-Poly1305
+  # Docs: https://developer.apple.com/documentation/cryptokit/chachapoly/open(_:using:)
+  - swiftEnum: CryptoKit.ChaChaPoly
+    hooks:
+      - open(_:using:)
+
+# Expected events (iOS beta, not yet fully tested):
+#   URLComponents init(string:):  argsIn [{type: Swift.String, name: string, value: "https://mas.owasp.org/api"}],
+#                                 returnValue {type: Swift.Optional<Foundation.URLComponents>, value: "<NSURLComponents ...>"}
+#   URLQueryItem init(name:value:): argsIn [{type: Swift.String, name: name, value: "api_key"},
+#                                 {type: Swift.Optional<Swift.String>, name: value, value: "s3cr3t"}],
+#                                 returnValue {type: Foundation.URLQueryItem, value: "<NSURLQueryItem ...> {name = api_key, value = s3cr3t}"}
+#   URLRequest init(url:cachePolicy:timeoutInterval:): argsIn [{type: Foundation.URL, name: url, value: "https://mas.owasp.org/api?api_key=s3cr3t"},
+#                                 {type: __C.NSURLRequestCachePolicy, name: cachePolicy, value: "1"},
+#                                 {type: Swift.Double, name: timeoutInterval, value: 30}],
+#                                 returnValue {type: Foundation.URLRequest, value: "<NSURLRequest ...> { URL: https://mas.owasp.org/api?api_key=s3cr3t }"}
+#   URLRequest setValue(_:forHTTPHeaderField:): argsIn [{type: Swift.Optional<Swift.String>, value: "Bearer frooky-token"},
+#                                 {type: Swift.String, name: forHTTPHeaderField, value: "Authorization"}]
+#   URL appendingPathComponent(_:): argsIn [{type: Swift.String, value: "frooky-secret.key"}],
+#                                 returnValue {type: Foundation.URL, value: "file:///.../tmp/frooky-secret.key"}
+#   Data init(contentsOf:options:): argsIn [{type: Foundation.URL, name: contentsOf, value: "file:///.../tmp/frooky-read.txt"},
+#                                 {name: options, value: "0"}],
+#                                 returnValue {type: Foundation.Data, value: "66726f6f6b792066696c65"} ("frooky file")
+#   Data init(base64Encoded:options:): argsIn [{type: Swift.String, name: base64Encoded, value: "ZnJvb2t5"}, {name: options, ...}],
+#                                 returnValue {type: Swift.Optional<Foundation.Data>, value: "66726f6f6b79"} ("frooky")
+#   UUID init(uuidString:):       argsIn [{type: Swift.String, name: uuidString, value: "E621E1F8-C36C-495A-93FC-0C247A3E6E5F"}],
+#                                 returnValue {type: Swift.Optional<Foundation.UUID>, value: the UUID}
+#   AES.GCM open(_:using:):       argsIn [{type: CryptoKit.AES.GCM.SealedBox, value: "0x..."}, {type: CryptoKit.SymmetricKey, name: using, value: "0x..."}],
+#                                 returnValue {type: Foundation.Data, value: "66726f6f6b7920736563726574"} ("frooky secret")
+#   ChaChaPoly open(_:using:):    the same, returnValue {type: Foundation.Data, value: "66726f6f6b7920636861636861"} ("frooky chacha")

@@ -141,6 +141,17 @@ async function eventsOfApi(
   return eventsOf(declaration, caller, (events) => events.some(recorded));
 }
 
+// The event of the app's call of an API of Apple's frameworks, which `isCall` tells from the system's calls
+async function apiEvent(
+  declaration: SwiftHookDeclaration,
+  callerName: string,
+  isCall: (event: SwiftHookEvent) => boolean,
+): Promise<SwiftHookEvent | undefined> {
+  return (await eventsOfApi(declaration, callerName, isCall)).find(isCall);
+}
+
+const firstArg = (event: SwiftHookEvent) => event.argsIn?.[0]?.value;
+
 // [argument values, return value] of each event
 const valuesOf = (events: SwiftHookEvent[]) => events.map((event) => [(event.argsIn ?? []).map((arg) => arg.value), event.returnValue?.value]);
 
@@ -642,6 +653,99 @@ describe("SwiftHookManager", () => {
         ["options", "__C.NSDataWritingOptions"],
       ]);
       expect([String(written?.argsIn![0].value).startsWith("file:///"), written?.argsIn![1].value]).toEqual([true, "0"]);
+    });
+
+    it("decodes the parts of an API request: URLComponents, URLQueryItem, URLRequest and the header set on it", async () => {
+      const components = await apiEvent(
+        swiftHook("struct", "Foundation.URLComponents", "init(string:)"),
+        "callURLRequest",
+        (event) => firstArg(event) === "https://mas.owasp.org/api",
+      );
+      const item = await apiEvent(
+        swiftHook("struct", "Foundation.URLQueryItem", "init(name:value:)"),
+        "callURLRequest",
+        (event) => firstArg(event) === "api_key",
+      );
+      const request = await apiEvent(
+        swiftHook("struct", "Foundation.URLRequest", "init(url:cachePolicy:timeoutInterval:)"),
+        "callURLRequest",
+        (event) => String(firstArg(event)).startsWith("https://mas.owasp.org/api?"),
+      );
+      const header = await apiEvent(swiftHook("struct", "Foundation.URLRequest", "setValue(_:forHTTPHeaderField:)"), "callURLRequest", (event) =>
+        String(firstArg(event)).startsWith("Bearer "),
+      );
+
+      // the structs returned at x8, decoded as the Objective-C objects they bridge to
+      expect([components?.argsIn, components?.returnValue?.type]).toEqual([
+        [{ type: "Swift.String", name: "string", value: "https://mas.owasp.org/api" }],
+        "Swift.Optional<Foundation.URLComponents>",
+      ]);
+      expect(String(components?.returnValue?.value)).toMatch(/mas\.owasp\.org/);
+      expect(item?.argsIn?.map((arg) => arg.value)).toEqual(["api_key", "s3cr3t"]);
+      expect(String(item?.returnValue?.value)).toMatch(/s3cr3t/);
+      // the URL by address, the cache policy imported from C in an x register, the timeout in d0
+      expect(request?.argsIn?.map((arg) => [arg.name, arg.value])).toEqual([
+        ["url", "https://mas.owasp.org/api?api_key=s3cr3t"],
+        ["cachePolicy", "1"],
+        ["timeoutInterval", 30],
+      ]);
+      expect(String(request?.returnValue?.value)).toMatch(/api_key=s3cr3t/);
+      // a mutating method, self by address in x20; it returns nothing
+      expect(valuesOf(header ? [header] : [])).toEqual([[["Bearer frooky-token", "Authorization"], undefined]]);
+    });
+
+    it("decodes the path Foundation.URL.appendingPathComponent(_:) gets and the URL it returns at x8", async () => {
+      const event = await apiEvent(
+        swiftHook("struct", "Foundation.URL", "appendingPathComponent(_:)"),
+        "callAppendPath",
+        (e) => firstArg(e) === "frooky-secret.key",
+      );
+
+      expect(String(event?.returnValue?.value)).toMatch(/^file:\/\/\/.*\/frooky-secret\.key$/);
+    });
+
+    it("decodes the file Foundation.Data.init(contentsOf:options:) reads and its contents as hex", async () => {
+      const event = await apiEvent(swiftHook("struct", "Foundation.Data", "init(contentsOf:options:)"), "callReadFile", (e) =>
+        String(firstArg(e)).endsWith("/frooky-read.txt"),
+      );
+
+      expect([event?.argsIn?.[1]?.value, event?.returnValue]).toEqual(["0", { type: "Foundation.Data", value: "66726f6f6b792066696c65" }]);
+    });
+
+    it("decodes the bytes Foundation.Data.init(base64Encoded:options:) decodes", async () => {
+      const event = await apiEvent(
+        swiftHook("struct", "Foundation.Data", "init(base64Encoded:options:)"),
+        "callBase64",
+        (e) => firstArg(e) === "ZnJvb2t5",
+      );
+
+      expect(event?.returnValue).toEqual({ type: "Swift.Optional<Foundation.Data>", value: "66726f6f6b79" });
+    });
+
+    it("decodes the string Foundation.UUID.init(uuidString:) parses and the UUID it returns", async () => {
+      const uuid = "E621E1F8-C36C-495A-93FC-0C247A3E6E5F";
+      const event = await apiEvent(swiftHook("struct", "Foundation.UUID", "init(uuidString:)"), "callUUID", (e) => firstArg(e) === uuid);
+
+      // the NSUUID it bridges to, or its 16 bytes if frooky knows its layout
+      expect(event?.returnValue?.type).toBe("Swift.Optional<Foundation.UUID>");
+      expect(JSON.stringify(event?.returnValue?.value)).toMatch(new RegExp(`${uuid}|230,33,225,248`, "i"));
+    });
+
+    it("decodes the plaintext CryptoKit's AES.GCM.open(_:using:) and ChaChaPoly.open(_:using:) return", async () => {
+      const cases: [string, string, string][] = [
+        ["CryptoKit.AES.GCM", "callAESGCMOpen", "66726f6f6b7920736563726574"],
+        ["CryptoKit.ChaChaPoly", "callChaChaPolyOpen", "66726f6f6b7920636861636861"],
+      ];
+      for (const [type, caller, plaintext] of cases) {
+        const event = await apiEvent(swiftHook("enum", type, "open(_:using:)"), caller, (e) => e.returnValue?.value === plaintext);
+
+        // the sealed box and the key by address, their layouts private to CryptoKit
+        expect(event?.argsIn?.map((arg) => [arg.type, arg.name, String(arg.value).startsWith("0x")])).toEqual([
+          [`${type}.SealedBox`, undefined, true],
+          ["CryptoKit.SymmetricKey", "using", true],
+        ]);
+        expect(event?.returnValue?.type).toBe("Foundation.Data");
+      }
     });
 
     it("records the hashCode of an instance method's self, in x20", async () => {
