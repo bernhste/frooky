@@ -5,6 +5,7 @@ Developer notes on what frooky needs to hook Swift functions without the Swift b
 ## Contents
 
 - [Four Layers](#four-layers)
+- [Type Catalog, Measured](#type-catalog-measured)
 - [Registers on arm64, Measured](#registers-on-arm64-measured)
 - [Type Layouts](#type-layouts)
 - [Passed Directly or by Address](#passed-directly-or-by-address)
@@ -23,6 +24,39 @@ Developer notes on what frooky needs to hook Swift functions without the Swift b
 | Decode    | What is the value?                         | frooky's Swift decoders on the bridge's values                                                                                          |
 
 The rules of the calling convention are spread over Arm's AAPCS64 and Apple's deviations from it ("Writing ARM64 code for Apple platforms"), the Swift registers of LLVM's AArch64 backend (`swiftself` in x20, `swifterror` in x21, `swiftasync` in x22), Clang's `SwiftCallingConv.cpp`, which splits a value into registers, and the Swift compiler's `lib/IRGen`. The Swift repository's `docs/ABI/` explains them, but not completely. The Swift 5 ABI is stable on Apple platforms: new Swift features add rules, existing rules don't change.
+
+## Type Catalog, Measured
+
+Measured by the type catalog of the [Swift ABI probe](#running-the-probe): one function of the target app's `MastgAbiCatalog` per kind of value, which returns what it gets, called with markers, e.g. the Int `0x0A0A0A0A0A0A0A01` and the Double 1.5 (iOS 26.2 Simulator of Xcode 26.3, arm64, Debug build; report: [`ios-simulator-arm64.json`](swift-abi/ios-simulator-arm64.json)). The report also lists copies of a marker the caller left in scratch registers such as x8 and in its own stack frame; this table lists only where the function gets and returns the value.
+
+| Value                                      | Argument                                                         | Returned                             |
+| ------------------------------------------ | ---------------------------------------------------------------- | ------------------------------------ |
+| `Int`                                      | `x0`                                                             | `x0`                                 |
+| `Int8` -2, `Int32` -3                      | `x0` = `0xfffffffe`, `0xfffffffd`: only the low bits count       | `x0`, the same                       |
+| `Bool`, enum without payload (`.blue`)     | `x0` = 1, `x0` = 2 (the case's index)                            | `x0`                                 |
+| `Double`, `Float`                          | `d0`, `s0`                                                       | `d0`, `s0`                           |
+| `String` "frooky", `Character` "A"         | `x0`, `x1`                                                       | `x0`, `x1`                           |
+| `Int?` with a value, `nil`                 | `x0` = the Int, `x1` = 0; `x0` = 0, `x1` = 1                     | the same                             |
+| enum with payloads `.ratio(1.5)`           | `x0` = `0x3ff8000000000000`, `x1` = 0, `x2` = 1 (the tag)        | the same                             |
+| enum with payloads `.pair(Int, Int)`       | `x0`, `x1` = the Ints, `x2` = 2                                  | the same                             |
+| tuple `(Int, Double)`                      | `x0`, `d0`                                                       | `x0`, `d0`                           |
+| struct of 4 Ints                           | `x0` to `x3`                                                     | `x0` to `x3`                         |
+| struct of 5 Ints                           | the address of a copy in `x0`                                    | at the address x8 held               |
+| `Array<Int>`, class instance               | `x0`, a reference                                                | `x0`                                 |
+| closure `(Int) -> Int`                     | `x0` = its function, `x1` = its context, 0 without captures      | (returns an Int: `x0`)               |
+| generic `T` = `Int`                        | `x0` = the address of the Int, `x1` = Int's type metadata        | at the address x8 held               |
+| `throws`                                   | `x21` = 0                                                        | `x21` = 0, or the error and `x0` = 0 |
+| `(Int, Double, Int)`, `(Double, Int, Int)` | `x0`, `d0`, `x1`; `d0`, `x0`, `x1`                               |                                      |
+| `(Bool, String, Double)`                   | `x0`, `x1` and `x2`, `d0`                                        |                                      |
+| 9 Ints, 9 Doubles                          | `x0` to `x7`, the 9th at `sp`; `d0` to `d7`, the 9th at `sp`     |                                      |
+| 7 Ints and a struct of 2 Ints              | `x0` to `x6`, the struct's first Int in `x7`, its second at `sp` |                                      |
+
+So the registers of a value follow from its type and the parameters before it:
+
+- Each value is split into parts. A struct or tuple is split into its fields, a `String` into its two words, an `Optional` into its value and a tag. An enum with payloads is split into the words of its largest payload, as integers even for a `Double` payload, and a tag.
+- Each part takes the next free register: integer and pointer parts from x0 to x7, floating-point parts from d0 to d7. The two counters are independent, so the order of the parameters changes the registers by this rule alone.
+- Parts that find no free register go to the stack from `sp`, one by one: a struct can start in x7 and end on the stack, unlike a C struct, which AAPCS64 puts on the stack whole.
+- A value of more than 4 parts is passed by address, and returned at the address the caller puts in x8. A generic value is passed by address, and its type metadata follows the arguments, in x1 here.
 
 ## Registers on arm64, Measured
 
@@ -104,7 +138,8 @@ What frooky doesn't work around yet, as it needs its own calling convention laye
 
 ## Open Questions
 
-- `async` functions, generic functions (their type metadata follows the arguments), existentials and closures.
+- `async` functions, existentials (`any P`), generic functions with several parameters or protocol constraints (their witness tables), and closures that capture values.
+- A Release build, whose optimizer can change the parameters of functions it sees every call of.
 - Pointer authentication of arm64e on a device.
 
 ## Running the Probe

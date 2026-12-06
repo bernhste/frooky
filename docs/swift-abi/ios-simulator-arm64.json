@@ -1,6 +1,6 @@
 {
   "app": "value_passing.frooky.target.app",
-  "date": "2026-12-06T16:39:10.384Z",
+  "date": "2026-12-06T17:20:16.259Z",
   "mode": "simulator",
   "host": {
     "platform": "darwin",
@@ -84,6 +84,24 @@
       "inline": true
     },
     {
+      "type": "MASTestApp.MastgFourInts",
+      "module": "MASTestApp.debug.dylib",
+      "size": 32,
+      "stride": 32,
+      "pod": true,
+      "bitwiseTakable": true,
+      "inline": false
+    },
+    {
+      "type": "MASTestApp.MastgFiveInts",
+      "module": "MASTestApp.debug.dylib",
+      "size": 40,
+      "stride": 40,
+      "pod": true,
+      "bitwiseTakable": true,
+      "inline": false
+    },
+    {
       "type": "Foundation.Date",
       "module": "Foundation",
       "size": 8,
@@ -129,7 +147,2494 @@
       "inline": true
     }
   ],
-  "probes": [
+  "catalog": [
+    {
+      "label": "Int",
+      "caller": "callInt",
+      "ok": true,
+      "result": 1,
+      "function": "static MASTestApp.MastgAbiCatalog.passInt(Swift.Int) -> Swift.Int",
+      "arguments": [
+        {
+          "type": "Int",
+          "parts": [
+            {
+              "part": "Int 1",
+              "in": ["x0"]
+            }
+          ],
+          "byAddress": [],
+          "summary": "x0"
+        }
+      ],
+      "registersOnEntry": {
+        "x0": "0xa0a0a0a0a0a0a01",
+        "x1": "0x10c857070",
+        "x2": "0x3",
+        "x3": "0x0",
+        "x4": "0x1106c83a8",
+        "x5": "0xaeea1a2637430040",
+        "x6": "0xffffffffffffffff",
+        "x7": "0x110cbf110",
+        "x8": "0xa0a0a0a0a0a0a00",
+        "x20": "0x16b66cd10",
+        "x21": "0x10a2fb508",
+        "d0": 0,
+        "d1": -5.816221478276578e-110,
+        "d2": -3.635137925156493e-111,
+        "d3": -2.5462987741789757e89,
+        "d4": -2.5462987741789757e89,
+        "d5": 2.3763674677691713e-212,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200,
+        "sp": "0x16b66cbd0"
+      },
+      "returnValue": {
+        "type": "Int",
+        "parts": [
+          {
+            "part": "Int 1",
+            "in": ["x0"]
+          }
+        ],
+        "byAddress": [],
+        "summary": "x0"
+      },
+      "registersOnLeave": {
+        "x0": "0xa0a0a0a0a0a0a01",
+        "x1": "0x10c857070",
+        "x2": "0x3",
+        "x3": "0x0",
+        "x4": "0x1106c83a8",
+        "x5": "0xaeea1a2637430040",
+        "x6": "0xffffffffffffffff",
+        "x7": "0x110cbf110",
+        "x21": "0x10a2fb508",
+        "d0": 0,
+        "d1": -5.816221478276578e-110,
+        "d2": -3.635137925156493e-111,
+        "d3": -2.5462987741789757e89,
+        "d4": -2.5462987741789757e89,
+        "d5": 2.3763674677691713e-212,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200
+      }
+    },
+    {
+      "label": "Int8",
+      "caller": "callInt8",
+      "ok": true,
+      "result": 1,
+      "function": "static MASTestApp.MastgAbiCatalog.passInt8(Swift.Int8) -> Swift.Int8",
+      "arguments": [
+        {
+          "type": "Int8",
+          "parts": [
+            {
+              "part": "-2",
+              "in": ["x0"]
+            }
+          ],
+          "byAddress": [],
+          "summary": "x0"
+        }
+      ],
+      "registersOnEntry": {
+        "x0": "0xfffffffe",
+        "x1": "0x110cd2a0c",
+        "x2": "0x3",
+        "x3": "0x16b66cdd0",
+        "x4": "0x16b66cc10",
+        "x5": "0xaeea1a2637430040",
+        "x6": "0xffffffffffffffff",
+        "x7": "0x110cbf110",
+        "x8": "0x16b66cd10",
+        "x20": "0x16b66cd10",
+        "x21": "0x10a2fb508",
+        "d0": 0,
+        "d1": -5.816221478276578e-110,
+        "d2": -3.635137925156493e-111,
+        "d3": -2.5462987741789757e89,
+        "d4": -2.5462987741789757e89,
+        "d5": 2.3763674677691713e-212,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200,
+        "sp": "0x16b66cbe0"
+      },
+      "returnValue": {
+        "type": "Int8",
+        "parts": [
+          {
+            "part": "-2",
+            "in": ["x0"]
+          }
+        ],
+        "byAddress": [],
+        "summary": "x0"
+      },
+      "registersOnLeave": {
+        "x0": "0xfffffffe",
+        "x1": "0x110cd2a0c",
+        "x2": "0x3",
+        "x3": "0x16b66cdd0",
+        "x4": "0x16b66cc10",
+        "x5": "0xaeea1a2637430040",
+        "x6": "0xffffffffffffffff",
+        "x7": "0x110cbf110",
+        "x21": "0x10a2fb508",
+        "d0": 0,
+        "d1": -5.816221478276578e-110,
+        "d2": -3.635137925156493e-111,
+        "d3": -2.5462987741789757e89,
+        "d4": -2.5462987741789757e89,
+        "d5": 2.3763674677691713e-212,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200
+      }
+    },
+    {
+      "label": "Int32",
+      "caller": "callInt32",
+      "ok": true,
+      "result": 1,
+      "function": "static MASTestApp.MastgAbiCatalog.passInt32(Swift.Int32) -> Swift.Int32",
+      "arguments": [
+        {
+          "type": "Int32",
+          "parts": [
+            {
+              "part": "-3",
+              "in": ["x0"]
+            }
+          ],
+          "byAddress": [],
+          "summary": "x0"
+        }
+      ],
+      "registersOnEntry": {
+        "x0": "0xfffffffd",
+        "x1": "0x110cd2a0c",
+        "x2": "0x3",
+        "x3": "0x16b66cdd0",
+        "x4": "0x16b66cc10",
+        "x5": "0xaeea1a2637430040",
+        "x6": "0xffffffffffffffff",
+        "x7": "0x110cbf110",
+        "x8": "0x16b66cd10",
+        "x20": "0x16b66cd10",
+        "x21": "0x10a2fb508",
+        "d0": 0,
+        "d1": -5.816221478276578e-110,
+        "d2": -3.635137925156493e-111,
+        "d3": -2.5462987741789757e89,
+        "d4": -2.5462987741789757e89,
+        "d5": 2.3763674677691713e-212,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200,
+        "sp": "0x16b66cbe0"
+      },
+      "returnValue": {
+        "type": "Int32",
+        "parts": [
+          {
+            "part": "-3",
+            "in": ["x0"]
+          }
+        ],
+        "byAddress": [],
+        "summary": "x0"
+      },
+      "registersOnLeave": {
+        "x0": "0xfffffffd",
+        "x1": "0x110cd2a0c",
+        "x2": "0x3",
+        "x3": "0x16b66cdd0",
+        "x4": "0x16b66cc10",
+        "x5": "0xaeea1a2637430040",
+        "x6": "0xffffffffffffffff",
+        "x7": "0x110cbf110",
+        "x21": "0x10a2fb508",
+        "d0": 0,
+        "d1": -5.816221478276578e-110,
+        "d2": -3.635137925156493e-111,
+        "d3": -2.5462987741789757e89,
+        "d4": -2.5462987741789757e89,
+        "d5": 2.3763674677691713e-212,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200
+      }
+    },
+    {
+      "label": "Bool",
+      "caller": "callBool",
+      "ok": true,
+      "result": 1,
+      "function": "static MASTestApp.MastgAbiCatalog.passBool(Swift.Bool) -> Swift.Bool",
+      "arguments": [
+        {
+          "type": "Bool",
+          "parts": [
+            {
+              "part": "true",
+              "in": ["x0", "x8", "sp+0x38"]
+            }
+          ],
+          "byAddress": [],
+          "summary": "x0|x8|sp+0x38"
+        }
+      ],
+      "registersOnEntry": {
+        "x0": "0x1",
+        "x1": "0x110cd2a0c",
+        "x2": "0x3",
+        "x3": "0x16b66cdd0",
+        "x4": "0x16b66cc10",
+        "x5": "0xaeea1a2637430040",
+        "x6": "0xffffffffffffffff",
+        "x7": "0x110cbf110",
+        "x8": "0x1",
+        "x20": "0x16b66cd10",
+        "x21": "0x10a2fb508",
+        "d0": 0,
+        "d1": -5.816221478276578e-110,
+        "d2": -3.635137925156493e-111,
+        "d3": -2.5462987741789757e89,
+        "d4": -2.5462987741789757e89,
+        "d5": 2.3763674677691713e-212,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200,
+        "sp": "0x16b66cbe0"
+      },
+      "returnValue": {
+        "type": "Bool",
+        "parts": [
+          {
+            "part": "true",
+            "in": ["x0"]
+          }
+        ],
+        "byAddress": [],
+        "summary": "x0"
+      },
+      "registersOnLeave": {
+        "x0": "0x1",
+        "x1": "0x110cd2a0c",
+        "x2": "0x3",
+        "x3": "0x16b66cdd0",
+        "x4": "0x16b66cc10",
+        "x5": "0xaeea1a2637430040",
+        "x6": "0xffffffffffffffff",
+        "x7": "0x110cbf110",
+        "x21": "0x10a2fb508",
+        "d0": 0,
+        "d1": -5.816221478276578e-110,
+        "d2": -3.635137925156493e-111,
+        "d3": -2.5462987741789757e89,
+        "d4": -2.5462987741789757e89,
+        "d5": 2.3763674677691713e-212,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200
+      }
+    },
+    {
+      "label": "Double",
+      "caller": "callDouble",
+      "ok": true,
+      "result": 1,
+      "function": "static MASTestApp.MastgAbiCatalog.passDouble(Swift.Double) -> Swift.Double",
+      "arguments": [
+        {
+          "type": "Double",
+          "parts": [
+            {
+              "part": "Double 1.5",
+              "in": ["d0"]
+            }
+          ],
+          "byAddress": [],
+          "summary": "d0"
+        }
+      ],
+      "registersOnEntry": {
+        "x0": "0x1",
+        "x1": "0x110cd2a0c",
+        "x2": "0x3",
+        "x3": "0x16b66cdd0",
+        "x4": "0x16b66cc10",
+        "x5": "0xaeea1a2637430040",
+        "x6": "0xffffffffffffffff",
+        "x7": "0x110cbf110",
+        "x8": "0x1",
+        "x20": "0x16b66cd10",
+        "x21": "0x10a2fb508",
+        "d0": 1.5,
+        "d1": 0.5,
+        "d2": -3.635137925156493e-111,
+        "d3": -2.5462987741789757e89,
+        "d4": -2.5462987741789757e89,
+        "d5": 2.3763674677691713e-212,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200,
+        "sp": "0x16b66cbd0"
+      },
+      "returnValue": {
+        "type": "Double",
+        "parts": [
+          {
+            "part": "Double 1.5",
+            "in": ["d0"]
+          }
+        ],
+        "byAddress": [],
+        "summary": "d0"
+      },
+      "registersOnLeave": {
+        "x0": "0x1",
+        "x1": "0x110cd2a0c",
+        "x2": "0x3",
+        "x3": "0x16b66cdd0",
+        "x4": "0x16b66cc10",
+        "x5": "0xaeea1a2637430040",
+        "x6": "0xffffffffffffffff",
+        "x7": "0x110cbf110",
+        "x21": "0x10a2fb508",
+        "d0": 1.5,
+        "d1": 0.5,
+        "d2": -3.635137925156493e-111,
+        "d3": -2.5462987741789757e89,
+        "d4": -2.5462987741789757e89,
+        "d5": 2.3763674677691713e-212,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200
+      }
+    },
+    {
+      "label": "Float",
+      "caller": "callFloat",
+      "ok": true,
+      "result": 1,
+      "function": "static MASTestApp.MastgAbiCatalog.passFloat(Swift.Float) -> Swift.Float",
+      "arguments": [
+        {
+          "type": "Float",
+          "parts": [
+            {
+              "part": "2.5",
+              "in": ["s0"]
+            }
+          ],
+          "byAddress": [],
+          "summary": "s0"
+        }
+      ],
+      "registersOnEntry": {
+        "x0": "0x110cd2a0c",
+        "x1": "0x110cd2a0c",
+        "x2": "0x3",
+        "x3": "0x16b66cdd0",
+        "x4": "0x16b66cc10",
+        "x5": "0xaeea1a2637430040",
+        "x6": "0xffffffffffffffff",
+        "x7": "0x110cbf110",
+        "x8": "0x16b66cd10",
+        "x20": "0x16b66cd10",
+        "x21": "0x10a2fb508",
+        "d0": 5.315350785e-315,
+        "d1": -5.816221478276578e-110,
+        "d2": -3.635137925156493e-111,
+        "d3": -2.5462987741789757e89,
+        "d4": -2.5462987741789757e89,
+        "d5": 2.3763674677691713e-212,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200,
+        "sp": "0x16b66cbe0"
+      },
+      "returnValue": {
+        "type": "Float",
+        "parts": [
+          {
+            "part": "2.5",
+            "in": ["s0"]
+          }
+        ],
+        "byAddress": [],
+        "summary": "s0"
+      },
+      "registersOnLeave": {
+        "x0": "0x110cd2a0c",
+        "x1": "0x110cd2a0c",
+        "x2": "0x3",
+        "x3": "0x16b66cdd0",
+        "x4": "0x16b66cc10",
+        "x5": "0xaeea1a2637430040",
+        "x6": "0xffffffffffffffff",
+        "x7": "0x110cbf110",
+        "x21": "0x10a2fb508",
+        "d0": 5.315350785e-315,
+        "d1": -5.816221478276578e-110,
+        "d2": -3.635137925156493e-111,
+        "d3": -2.5462987741789757e89,
+        "d4": -2.5462987741789757e89,
+        "d5": 2.3763674677691713e-212,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200
+      }
+    },
+    {
+      "label": "String",
+      "caller": "callString",
+      "ok": true,
+      "result": 1,
+      "function": "static MASTestApp.MastgAbiCatalog.passString(Swift.String) -> Swift.String",
+      "arguments": [
+        {
+          "type": "String",
+          "parts": [
+            {
+              "part": "\"frooky\" bytes",
+              "in": ["x0"]
+            },
+            {
+              "part": "\"frooky\" count and flags",
+              "in": ["x1", "x8", "sp+0x10"]
+            }
+          ],
+          "byAddress": [],
+          "summary": "x0, x1|x8|sp+0x10"
+        }
+      ],
+      "registersOnEntry": {
+        "x0": "0x796b6f6f7266",
+        "x1": "0xe600000000000000",
+        "x2": "0x1",
+        "x3": "0x16b66cdd0",
+        "x4": "0x16b66cc10",
+        "x5": "0xaeea1a2637430040",
+        "x6": "0xffffffffffffffff",
+        "x7": "0x110cbf110",
+        "x8": "0xe600000000000000",
+        "x20": "0x16b66cd10",
+        "x21": "0x10a2fb508",
+        "d0": 0,
+        "d1": -5.816221478276578e-110,
+        "d2": -3.635137925156493e-111,
+        "d3": -2.5462987741789757e89,
+        "d4": -2.5462987741789757e89,
+        "d5": 2.3763674677691713e-212,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200,
+        "sp": "0x16b66cba0"
+      },
+      "returnValue": {
+        "type": "String",
+        "parts": [
+          {
+            "part": "\"frooky\" bytes",
+            "in": ["x0"]
+          },
+          {
+            "part": "\"frooky\" count and flags",
+            "in": ["x1"]
+          }
+        ],
+        "byAddress": [],
+        "summary": "x0, x1"
+      },
+      "registersOnLeave": {
+        "x0": "0x796b6f6f7266",
+        "x1": "0xe600000000000000",
+        "x2": "0x1",
+        "x3": "0x16b66cdd0",
+        "x4": "0x16b66cc10",
+        "x5": "0xaeea1a2637430040",
+        "x6": "0xffffffffffffffff",
+        "x7": "0x110cbf110",
+        "x21": "0x10a2fb508",
+        "d0": 0,
+        "d1": -5.816221478276578e-110,
+        "d2": -3.635137925156493e-111,
+        "d3": -2.5462987741789757e89,
+        "d4": -2.5462987741789757e89,
+        "d5": 2.3763674677691713e-212,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200
+      }
+    },
+    {
+      "label": "Character",
+      "caller": "callCharacter",
+      "ok": true,
+      "result": 1,
+      "function": "static MASTestApp.MastgAbiCatalog.passCharacter(Swift.Character) -> Swift.Character",
+      "arguments": [
+        {
+          "type": "Character",
+          "parts": [
+            {
+              "part": "\"A\" bytes",
+              "in": ["x0"]
+            },
+            {
+              "part": "\"A\" count and flags",
+              "in": ["x1", "x8", "sp+0x10"]
+            }
+          ],
+          "byAddress": [],
+          "summary": "x0, x1|x8|sp+0x10"
+        }
+      ],
+      "registersOnEntry": {
+        "x0": "0x41",
+        "x1": "0xe100000000000000",
+        "x2": "0x1",
+        "x3": "0x16b66cdd0",
+        "x4": "0x16b66cc10",
+        "x5": "0xaeea1a2637430040",
+        "x6": "0xffffffffffffffff",
+        "x7": "0x110cbf110",
+        "x8": "0xe100000000000000",
+        "x20": "0x16b66cd10",
+        "x21": "0x10a2fb508",
+        "d0": 0,
+        "d1": -5.816221478276578e-110,
+        "d2": -3.635137925156493e-111,
+        "d3": -2.5462987741789757e89,
+        "d4": -2.5462987741789757e89,
+        "d5": 2.3763674677691713e-212,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200,
+        "sp": "0x16b66cba0"
+      },
+      "returnValue": {
+        "type": "Character",
+        "parts": [
+          {
+            "part": "\"A\" bytes",
+            "in": ["x0"]
+          },
+          {
+            "part": "\"A\" count and flags",
+            "in": ["x1"]
+          }
+        ],
+        "byAddress": [],
+        "summary": "x0, x1"
+      },
+      "registersOnLeave": {
+        "x0": "0x41",
+        "x1": "0xe100000000000000",
+        "x2": "0x1",
+        "x3": "0x16b66cdd0",
+        "x4": "0x16b66cc10",
+        "x5": "0xaeea1a2637430040",
+        "x6": "0xffffffffffffffff",
+        "x7": "0x110cbf110",
+        "x21": "0x10a2fb508",
+        "d0": 0,
+        "d1": -5.816221478276578e-110,
+        "d2": -3.635137925156493e-111,
+        "d3": -2.5462987741789757e89,
+        "d4": -2.5462987741789757e89,
+        "d5": 2.3763674677691713e-212,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200
+      }
+    },
+    {
+      "label": "Optional<Int>.some",
+      "caller": "callOptionalInt",
+      "ok": true,
+      "result": 1,
+      "function": "static MASTestApp.MastgAbiCatalog.passOptionalInt(Swift.Optional<Swift.Int>) -> Swift.Optional<Swift.Int>",
+      "arguments": [
+        {
+          "type": "Int?",
+          "parts": [
+            {
+              "part": "Int 1",
+              "in": ["x0"]
+            },
+            {
+              "part": "tag .some",
+              "in": ["x1", "x8", "sp+0x60", "sp+0x70"]
+            }
+          ],
+          "byAddress": [],
+          "summary": "x0, x1|x8|sp+0x60|sp+0x70"
+        }
+      ],
+      "registersOnEntry": {
+        "x0": "0xa0a0a0a0a0a0a01",
+        "x1": "0x0",
+        "x2": "0x3",
+        "x3": "0x16b66cdd0",
+        "x4": "0x16b66cc10",
+        "x5": "0xaeea1a2637430040",
+        "x6": "0xffffffffffffffff",
+        "x7": "0x110cbf110",
+        "x8": "0xa0a0a0a0a0a0a00",
+        "x20": "0x16b66cd10",
+        "x21": "0x10a2fb508",
+        "d0": 0,
+        "d1": -5.816221478276578e-110,
+        "d2": -3.635137925156493e-111,
+        "d3": -2.5462987741789757e89,
+        "d4": -2.5462987741789757e89,
+        "d5": 2.3763674677691713e-212,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200,
+        "sp": "0x16b66cb90"
+      },
+      "returnValue": {
+        "type": "Int?",
+        "parts": [
+          {
+            "part": "Int 1",
+            "in": ["x0"]
+          },
+          {
+            "part": "tag .some",
+            "in": ["x1"]
+          }
+        ],
+        "byAddress": [],
+        "summary": "x0, x1"
+      },
+      "registersOnLeave": {
+        "x0": "0xa0a0a0a0a0a0a01",
+        "x1": "0x0",
+        "x2": "0x3",
+        "x3": "0x16b66cdd0",
+        "x4": "0x16b66cc10",
+        "x5": "0xaeea1a2637430040",
+        "x6": "0xffffffffffffffff",
+        "x7": "0x110cbf110",
+        "x21": "0x10a2fb508",
+        "d0": 0,
+        "d1": -5.816221478276578e-110,
+        "d2": -3.635137925156493e-111,
+        "d3": -2.5462987741789757e89,
+        "d4": -2.5462987741789757e89,
+        "d5": 2.3763674677691713e-212,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200
+      }
+    },
+    {
+      "label": "Optional<Int>.none",
+      "caller": "callOptionalIntNone",
+      "ok": true,
+      "result": 1,
+      "function": "static MASTestApp.MastgAbiCatalog.passOptionalInt(Swift.Optional<Swift.Int>) -> Swift.Optional<Swift.Int>",
+      "arguments": [
+        {
+          "type": "Int?",
+          "parts": [
+            {
+              "part": "no value",
+              "in": ["x0", "d0", "sp+0x58"]
+            },
+            {
+              "part": "tag .none",
+              "in": ["x1", "sp+0x48"]
+            }
+          ],
+          "byAddress": [],
+          "summary": "x0|d0|sp+0x58, x1|sp+0x48"
+        }
+      ],
+      "registersOnEntry": {
+        "x0": "0x0",
+        "x1": "0x1",
+        "x2": "0x3",
+        "x3": "0x16b66cdd0",
+        "x4": "0x16b66cc10",
+        "x5": "0xaeea1a2637430040",
+        "x6": "0xffffffffffffffff",
+        "x7": "0x110cbf110",
+        "x8": "0x16b66cd10",
+        "x20": "0x16b66cd10",
+        "x21": "0x10a2fb508",
+        "d0": 0,
+        "d1": -5.816221478276578e-110,
+        "d2": -3.635137925156493e-111,
+        "d3": -2.5462987741789757e89,
+        "d4": -2.5462987741789757e89,
+        "d5": 2.3763674677691713e-212,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200,
+        "sp": "0x16b66cbd0"
+      },
+      "returnValue": {
+        "type": "Int?",
+        "parts": [
+          {
+            "part": "no value",
+            "in": ["x0", "d0"]
+          },
+          {
+            "part": "tag .none",
+            "in": ["x1"]
+          }
+        ],
+        "byAddress": [],
+        "summary": "x0|d0, x1"
+      },
+      "registersOnLeave": {
+        "x0": "0x0",
+        "x1": "0x1",
+        "x2": "0x3",
+        "x3": "0x16b66cdd0",
+        "x4": "0x16b66cc10",
+        "x5": "0xaeea1a2637430040",
+        "x6": "0xffffffffffffffff",
+        "x7": "0x110cbf110",
+        "x21": "0x10a2fb508",
+        "d0": 0,
+        "d1": -5.816221478276578e-110,
+        "d2": -3.635137925156493e-111,
+        "d3": -2.5462987741789757e89,
+        "d4": -2.5462987741789757e89,
+        "d5": 2.3763674677691713e-212,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200
+      }
+    },
+    {
+      "label": "enum without payload",
+      "caller": "callColor",
+      "ok": true,
+      "result": 1,
+      "function": "static MASTestApp.MastgAbiCatalog.passColor(MASTestApp.MastgColor) -> MASTestApp.MastgColor",
+      "arguments": [
+        {
+          "type": "MastgColor",
+          "parts": [
+            {
+              "part": ".blue",
+              "in": ["x0"]
+            }
+          ],
+          "byAddress": [],
+          "summary": "x0"
+        }
+      ],
+      "registersOnEntry": {
+        "x0": "0x2",
+        "x1": "0x110cd2a0c",
+        "x2": "0x3",
+        "x3": "0x16b66cdd0",
+        "x4": "0x16b66cc10",
+        "x5": "0xaeea1a2637430040",
+        "x6": "0xffffffffffffffff",
+        "x7": "0x110cbf110",
+        "x8": "0x16b66cd10",
+        "x20": "0x16b66cd10",
+        "x21": "0x10a2fb508",
+        "d0": 0,
+        "d1": -5.816221478276578e-110,
+        "d2": -3.635137925156493e-111,
+        "d3": -2.5462987741789757e89,
+        "d4": -2.5462987741789757e89,
+        "d5": 2.3763674677691713e-212,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200,
+        "sp": "0x16b66cbe0"
+      },
+      "returnValue": {
+        "type": "MastgColor",
+        "parts": [
+          {
+            "part": ".blue",
+            "in": ["x0"]
+          }
+        ],
+        "byAddress": [],
+        "summary": "x0"
+      },
+      "registersOnLeave": {
+        "x0": "0x2",
+        "x1": "0x110cd2a0c",
+        "x2": "0x3",
+        "x3": "0x16b66cdd0",
+        "x4": "0x16b66cc10",
+        "x5": "0xaeea1a2637430040",
+        "x6": "0xffffffffffffffff",
+        "x7": "0x110cbf110",
+        "x21": "0x10a2fb508",
+        "d0": 0,
+        "d1": -5.816221478276578e-110,
+        "d2": -3.635137925156493e-111,
+        "d3": -2.5462987741789757e89,
+        "d4": -2.5462987741789757e89,
+        "d5": 2.3763674677691713e-212,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200
+      }
+    },
+    {
+      "label": "enum with a Double payload",
+      "caller": "callPayloadRatio",
+      "ok": true,
+      "result": 1,
+      "function": "static MASTestApp.MastgAbiCatalog.passPayload(MASTestApp.MastgPayload) -> MASTestApp.MastgPayload",
+      "arguments": [
+        {
+          "type": "MastgPayload",
+          "parts": [
+            {
+              "part": "Double 1.5",
+              "in": ["x0", "d0"]
+            },
+            {
+              "part": "tag .ratio",
+              "in": ["x2", "x8", "sp+0x10", "sp+0x68"]
+            }
+          ],
+          "byAddress": [],
+          "summary": "x0|d0, x2|x8|sp+0x10|sp+0x68"
+        }
+      ],
+      "registersOnEntry": {
+        "x0": "0x3ff8000000000000",
+        "x1": "0x0",
+        "x2": "0x1",
+        "x3": "0x16b66cdd0",
+        "x4": "0x16b66cc10",
+        "x5": "0xaeea1a2637430040",
+        "x6": "0xffffffffffffffff",
+        "x7": "0x110cbf110",
+        "x8": "0x1",
+        "x20": "0x16b66cd10",
+        "x21": "0x10a2fb508",
+        "d0": 1.5,
+        "d1": 0.5,
+        "d2": -3.635137925156493e-111,
+        "d3": -2.5462987741789757e89,
+        "d4": -2.5462987741789757e89,
+        "d5": 2.3763674677691713e-212,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200,
+        "sp": "0x16b66cbb0"
+      },
+      "returnValue": {
+        "type": "MastgPayload",
+        "parts": [
+          {
+            "part": "Double 1.5",
+            "in": ["x0", "d0"]
+          },
+          {
+            "part": "tag .ratio",
+            "in": ["x2"]
+          }
+        ],
+        "byAddress": [],
+        "summary": "x0|d0, x2"
+      },
+      "registersOnLeave": {
+        "x0": "0x3ff8000000000000",
+        "x1": "0x0",
+        "x2": "0x1",
+        "x3": "0x16b66cdd0",
+        "x4": "0x16b66cc10",
+        "x5": "0xaeea1a2637430040",
+        "x6": "0xffffffffffffffff",
+        "x7": "0x110cbf110",
+        "x21": "0x10a2fb508",
+        "d0": 1.5,
+        "d1": 0.5,
+        "d2": -3.635137925156493e-111,
+        "d3": -2.5462987741789757e89,
+        "d4": -2.5462987741789757e89,
+        "d5": 2.3763674677691713e-212,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200
+      }
+    },
+    {
+      "label": "enum with an (Int, Int) payload",
+      "caller": "callPayloadPair",
+      "ok": true,
+      "result": 1,
+      "function": "static MASTestApp.MastgAbiCatalog.passPayload(MASTestApp.MastgPayload) -> MASTestApp.MastgPayload",
+      "arguments": [
+        {
+          "type": "MastgPayload",
+          "parts": [
+            {
+              "part": "Int 1",
+              "in": ["x0", "sp+0x10"]
+            },
+            {
+              "part": "Int 2",
+              "in": ["x1"]
+            },
+            {
+              "part": "tag .pair",
+              "in": ["x1", "x2", "sp+0x20"]
+            }
+          ],
+          "byAddress": [],
+          "summary": "x0|sp+0x10, x1, x1|x2|sp+0x20"
+        }
+      ],
+      "registersOnEntry": {
+        "x0": "0xa0a0a0a0a0a0a01",
+        "x1": "0xa0a0a0a0a0a0a02",
+        "x2": "0x2",
+        "x3": "0x16b66cdd0",
+        "x4": "0x16b66cc10",
+        "x5": "0xaeea1a2637430040",
+        "x6": "0xffffffffffffffff",
+        "x7": "0x110cbf110",
+        "x8": "0xa0a0a0a0a0a0a00",
+        "x20": "0x16b66cd10",
+        "x21": "0x10a2fb508",
+        "d0": 0,
+        "d1": -5.816221478276578e-110,
+        "d2": -3.635137925156493e-111,
+        "d3": -2.5462987741789757e89,
+        "d4": -2.5462987741789757e89,
+        "d5": 2.3763674677691713e-212,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200,
+        "sp": "0x16b66cba0"
+      },
+      "returnValue": {
+        "type": "MastgPayload",
+        "parts": [
+          {
+            "part": "Int 1",
+            "in": ["x0"]
+          },
+          {
+            "part": "Int 2",
+            "in": ["x1"]
+          },
+          {
+            "part": "tag .pair",
+            "in": ["x1", "x2"]
+          }
+        ],
+        "byAddress": [],
+        "summary": "x0, x1, x1|x2"
+      },
+      "registersOnLeave": {
+        "x0": "0xa0a0a0a0a0a0a01",
+        "x1": "0xa0a0a0a0a0a0a02",
+        "x2": "0x2",
+        "x3": "0x16b66cdd0",
+        "x4": "0x16b66cc10",
+        "x5": "0xaeea1a2637430040",
+        "x6": "0xffffffffffffffff",
+        "x7": "0x110cbf110",
+        "x21": "0x10a2fb508",
+        "d0": 0,
+        "d1": -5.816221478276578e-110,
+        "d2": -3.635137925156493e-111,
+        "d3": -2.5462987741789757e89,
+        "d4": -2.5462987741789757e89,
+        "d5": 2.3763674677691713e-212,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200
+      }
+    },
+    {
+      "label": "tuple (Int, Double)",
+      "caller": "callTuple",
+      "ok": true,
+      "result": 1,
+      "function": "static MASTestApp.MastgAbiCatalog.passTuple((Swift.Int, Swift.Double)) -> (Swift.Int, Swift.Double)",
+      "arguments": [
+        {
+          "type": "(Int, Double)",
+          "parts": [
+            {
+              "part": "Int 1",
+              "in": ["x0", "x1", "sp+0x8"]
+            },
+            {
+              "part": "Double 1.5",
+              "in": ["d0"]
+            }
+          ],
+          "byAddress": [],
+          "summary": "x0|x1|sp+0x8, d0"
+        }
+      ],
+      "registersOnEntry": {
+        "x0": "0xa0a0a0a0a0a0a01",
+        "x1": "0xa0a0a0a0a0a0a01",
+        "x2": "0x3",
+        "x3": "0x16b66cdd0",
+        "x4": "0x16b66cc10",
+        "x5": "0xaeea1a2637430040",
+        "x6": "0xffffffffffffffff",
+        "x7": "0x110cbf110",
+        "x8": "0xa0a0a0a0a0a0a00",
+        "x20": "0x16b66cd10",
+        "x21": "0x10a2fb508",
+        "d0": 1.5,
+        "d1": 0.5,
+        "d2": -3.635137925156493e-111,
+        "d3": -2.5462987741789757e89,
+        "d4": -2.5462987741789757e89,
+        "d5": 2.3763674677691713e-212,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200,
+        "sp": "0x16b66cba0"
+      },
+      "returnValue": {
+        "type": "(Int, Double)",
+        "parts": [
+          {
+            "part": "Int 1",
+            "in": ["x0", "x1"]
+          },
+          {
+            "part": "Double 1.5",
+            "in": ["d0"]
+          }
+        ],
+        "byAddress": [],
+        "summary": "x0|x1, d0"
+      },
+      "registersOnLeave": {
+        "x0": "0xa0a0a0a0a0a0a01",
+        "x1": "0xa0a0a0a0a0a0a01",
+        "x2": "0x3",
+        "x3": "0x16b66cdd0",
+        "x4": "0x16b66cc10",
+        "x5": "0xaeea1a2637430040",
+        "x6": "0xffffffffffffffff",
+        "x7": "0x110cbf110",
+        "x21": "0x10a2fb508",
+        "d0": 1.5,
+        "d1": 0.5,
+        "d2": -3.635137925156493e-111,
+        "d3": -2.5462987741789757e89,
+        "d4": -2.5462987741789757e89,
+        "d5": 2.3763674677691713e-212,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200
+      }
+    },
+    {
+      "label": "struct of 4 Ints",
+      "caller": "callFourInts",
+      "ok": true,
+      "result": 1,
+      "function": "static MASTestApp.MastgAbiCatalog.passFourInts(MASTestApp.MastgFourInts) -> MASTestApp.MastgFourInts",
+      "arguments": [
+        {
+          "type": "MastgFourInts",
+          "parts": [
+            {
+              "part": "Int 1",
+              "in": ["x0", "sp+0x18", "sp+0x20", "sp+0x40"]
+            },
+            {
+              "part": "Int 2",
+              "in": ["x1", "sp+0x8", "sp+0x28", "sp+0x48"]
+            },
+            {
+              "part": "Int 3",
+              "in": ["x2", "sp+0x10", "sp+0x30", "sp+0x50"]
+            },
+            {
+              "part": "Int 4",
+              "in": ["x3", "sp+0x38", "sp+0x58"]
+            }
+          ],
+          "byAddress": [],
+          "summary": "x0|sp+0x18|sp+0x20|sp+0x40, x1|sp+0x8|sp+0x28|sp+0x48, x2|sp+0x10|sp+0x30|sp+0x50, x3|sp+0x38|sp+0x58"
+        }
+      ],
+      "registersOnEntry": {
+        "x0": "0xa0a0a0a0a0a0a01",
+        "x1": "0xa0a0a0a0a0a0a02",
+        "x2": "0xa0a0a0a0a0a0a03",
+        "x3": "0xa0a0a0a0a0a0a04",
+        "x4": "0x16b66cc10",
+        "x5": "0xaeea1a2637430040",
+        "x6": "0xffffffffffffffff",
+        "x7": "0x110cbf110",
+        "x8": "0xa0a0a0a0a0a0a00",
+        "x20": "0x16b66cd10",
+        "x21": "0x10a2fb508",
+        "d0": 0,
+        "d1": -5.816221478276578e-110,
+        "d2": -3.635137925156493e-111,
+        "d3": -2.5462987741789757e89,
+        "d4": -2.5462987741789757e89,
+        "d5": 2.3763674677691713e-212,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200,
+        "sp": "0x16b66cb90"
+      },
+      "returnValue": {
+        "type": "MastgFourInts",
+        "parts": [
+          {
+            "part": "Int 1",
+            "in": ["x0"]
+          },
+          {
+            "part": "Int 2",
+            "in": ["x1"]
+          },
+          {
+            "part": "Int 3",
+            "in": ["x2"]
+          },
+          {
+            "part": "Int 4",
+            "in": ["x3"]
+          }
+        ],
+        "byAddress": [],
+        "summary": "x0, x1, x2, x3"
+      },
+      "registersOnLeave": {
+        "x0": "0xa0a0a0a0a0a0a01",
+        "x1": "0xa0a0a0a0a0a0a02",
+        "x2": "0xa0a0a0a0a0a0a03",
+        "x3": "0xa0a0a0a0a0a0a04",
+        "x4": "0x16b66cc10",
+        "x5": "0xaeea1a2637430040",
+        "x6": "0xffffffffffffffff",
+        "x7": "0x110cbf110",
+        "x21": "0x10a2fb508",
+        "d0": 0,
+        "d1": -5.816221478276578e-110,
+        "d2": -3.635137925156493e-111,
+        "d3": -2.5462987741789757e89,
+        "d4": -2.5462987741789757e89,
+        "d5": 2.3763674677691713e-212,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200
+      }
+    },
+    {
+      "label": "struct of 5 Ints",
+      "caller": "callFiveInts",
+      "ok": true,
+      "result": 1,
+      "function": "static MASTestApp.MastgAbiCatalog.passFiveInts(MASTestApp.MastgFiveInts) -> MASTestApp.MastgFiveInts",
+      "arguments": [
+        {
+          "type": "MastgFiveInts",
+          "parts": [
+            {
+              "part": "Int 1",
+              "in": ["sp+0x28", "sp+0x40"]
+            },
+            {
+              "part": "Int 2",
+              "in": ["x1", "sp+0x10", "sp+0x48"]
+            },
+            {
+              "part": "Int 3",
+              "in": ["x2", "sp+0x18", "sp+0x50"]
+            },
+            {
+              "part": "Int 4",
+              "in": ["x3", "sp+0x20", "sp+0x58"]
+            },
+            {
+              "part": "Int 5",
+              "in": ["x4", "sp+0x60"]
+            }
+          ],
+          "byAddress": ["x0", "sp+0x38"],
+          "summary": "sp+0x28|sp+0x40, x1|sp+0x10|sp+0x48, x2|sp+0x18|sp+0x50, x3|sp+0x20|sp+0x58, x4|sp+0x60"
+        }
+      ],
+      "registersOnEntry": {
+        "x0": "0x16b66cba0",
+        "x1": "0xa0a0a0a0a0a0a02",
+        "x2": "0xa0a0a0a0a0a0a03",
+        "x3": "0xa0a0a0a0a0a0a04",
+        "x4": "0xa0a0a0a0a0a0a05",
+        "x5": "0xaeea1a2637430040",
+        "x6": "0xffffffffffffffff",
+        "x7": "0x110cbf110",
+        "x8": "0x16b66cbc8",
+        "x20": "0x16b66cd10",
+        "x21": "0x10a2fb508",
+        "d0": 0,
+        "d1": -5.816221478276578e-110,
+        "d2": -3.635137925156493e-111,
+        "d3": -2.5462987741789757e89,
+        "d4": -2.5462987741789757e89,
+        "d5": 2.3763674677691713e-212,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200,
+        "sp": "0x16b66cb60"
+      },
+      "returnValue": {
+        "type": "MastgFiveInts",
+        "parts": [
+          {
+            "part": "Int 1",
+            "in": []
+          },
+          {
+            "part": "Int 2",
+            "in": []
+          },
+          {
+            "part": "Int 3",
+            "in": []
+          },
+          {
+            "part": "Int 4",
+            "in": []
+          },
+          {
+            "part": "Int 5",
+            "in": ["x4", "x6"]
+          }
+        ],
+        "byAddress": ["x8 of entry"],
+        "summary": "address in x8 of entry"
+      },
+      "registersOnLeave": {
+        "x0": "0x16b66cbc8",
+        "x1": "0x16b66cbc8",
+        "x2": "0x0",
+        "x3": "0x16b66cbf0",
+        "x4": "0xa0a0a0a0a0a0a05",
+        "x5": "0xaeea1a2637430040",
+        "x6": "0xa0a0a0a0a0a0a05",
+        "x7": "0x110cbf110",
+        "x21": "0x10a2fb508",
+        "d0": 0,
+        "d1": -5.816221478276578e-110,
+        "d2": -3.635137925156493e-111,
+        "d3": -2.5462987741789757e89,
+        "d4": -2.5462987741789757e89,
+        "d5": 2.3763674677691713e-212,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200
+      }
+    },
+    {
+      "label": "Array<Int>",
+      "caller": "callArray",
+      "ok": true,
+      "result": 1,
+      "function": "static MASTestApp.MastgAbiCatalog.passArray(Swift.Array<Swift.Int>) -> Swift.Array<Swift.Int>",
+      "arguments": [
+        {
+          "type": "[Int]",
+          "parts": [
+            {
+              "part": "reference to an object with Int 1 at 32",
+              "in": ["x0", "x6", "x8", "sp+0x10", "sp+0x18"]
+            }
+          ],
+          "byAddress": [],
+          "summary": "x0|x6|x8|sp+0x10|sp+0x18"
+        }
+      ],
+      "registersOnEntry": {
+        "x0": "0x600000c1c2a0",
+        "x1": "0x0",
+        "x2": "0x0",
+        "x3": "0x0",
+        "x4": "0x1e8068060",
+        "x5": "0x1e8068060",
+        "x6": "0x600000c1c2a0",
+        "x7": "0x110cbf110",
+        "x8": "0x600000c1c2a0",
+        "x20": "0x16b66cd10",
+        "x21": "0x10a2fb508",
+        "d0": 5e-324,
+        "d1": 0,
+        "d2": -3.635137925156493e-111,
+        "d3": -2.5462987741789757e89,
+        "d4": -2.5462987741789757e89,
+        "d5": 2.3763674677691713e-212,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200,
+        "sp": "0x16b66cb90"
+      },
+      "returnValue": {
+        "type": "[Int]",
+        "parts": [
+          {
+            "part": "reference to an object with Int 1 at 32",
+            "in": ["x0", "x6"]
+          }
+        ],
+        "byAddress": [],
+        "summary": "x0|x6"
+      },
+      "registersOnLeave": {
+        "x0": "0x600000c1c2a0",
+        "x1": "0x3",
+        "x2": "0x0",
+        "x3": "0x0",
+        "x4": "0x1e8068060",
+        "x5": "0x1e8068060",
+        "x6": "0x600000c1c2a0",
+        "x7": "0x110cbf110",
+        "x21": "0x10a2fb508",
+        "d0": 5e-324,
+        "d1": 0,
+        "d2": -3.635137925156493e-111,
+        "d3": -2.5462987741789757e89,
+        "d4": -2.5462987741789757e89,
+        "d5": 2.3763674677691713e-212,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200
+      }
+    },
+    {
+      "label": "class instance",
+      "caller": "callBox",
+      "ok": true,
+      "result": 1,
+      "function": "static MASTestApp.MastgAbiCatalog.passBox(MASTestApp.MastgBox) -> MASTestApp.MastgBox",
+      "arguments": [
+        {
+          "type": "MastgBox",
+          "parts": [
+            {
+              "part": "reference to an object with Int 1 at 16",
+              "in": ["x0", "x6", "sp+0x10", "sp+0x28"]
+            }
+          ],
+          "byAddress": [],
+          "summary": "x0|x6|sp+0x10|sp+0x28"
+        }
+      ],
+      "registersOnEntry": {
+        "x0": "0x600000264100",
+        "x1": "0x2a00000",
+        "x2": "0xff87031d",
+        "x3": "0x18021d340",
+        "x4": "0x2",
+        "x5": "0x0",
+        "x6": "0x600000264100",
+        "x7": "0x110cbf110",
+        "x8": "0xa0a0a0a0a0a0a01",
+        "x20": "0x104e30920",
+        "x21": "0x10a2fb508",
+        "d0": 0,
+        "d1": -5.816221478276578e-110,
+        "d2": -3.635137925156493e-111,
+        "d3": -2.5462987741789757e89,
+        "d4": -2.5462987741789757e89,
+        "d5": 2.3763674677691713e-212,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200,
+        "sp": "0x16b66cbb0"
+      },
+      "returnValue": {
+        "type": "MastgBox",
+        "parts": [
+          {
+            "part": "reference to an object with Int 1 at 16",
+            "in": ["x0", "x6"]
+          }
+        ],
+        "byAddress": [],
+        "summary": "x0|x6"
+      },
+      "registersOnLeave": {
+        "x0": "0x600000264100",
+        "x1": "0x3",
+        "x2": "0xff87031d",
+        "x3": "0x18021d340",
+        "x4": "0x2",
+        "x5": "0x0",
+        "x6": "0x600000264100",
+        "x7": "0x110cbf110",
+        "x21": "0x10a2fb508",
+        "d0": 0,
+        "d1": -5.816221478276578e-110,
+        "d2": -3.635137925156493e-111,
+        "d3": -2.5462987741789757e89,
+        "d4": -2.5462987741789757e89,
+        "d5": 2.3763674677691713e-212,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200
+      }
+    },
+    {
+      "label": "closure",
+      "caller": "callClosure",
+      "ok": true,
+      "result": 1,
+      "function": "static MASTestApp.MastgAbiCatalog.passClosure((Swift.Int) -> Swift.Int) -> Swift.Int",
+      "arguments": [
+        {
+          "type": "(Int) -> Int",
+          "parts": [
+            {
+              "part": "function",
+              "in": ["x0", "sp+0x78"]
+            }
+          ],
+          "byAddress": [],
+          "summary": "x0|sp+0x78"
+        }
+      ],
+      "registersOnEntry": {
+        "x0": "0x104e10000",
+        "x1": "0x0",
+        "x2": "0x3",
+        "x3": "0x16b66cdd0",
+        "x4": "0x16b66cc10",
+        "x5": "0xaeea1a2637430040",
+        "x6": "0xffffffffffffffff",
+        "x7": "0x110cbf110",
+        "x8": "0x16b66cd10",
+        "x20": "0x16b66cd10",
+        "x21": "0x10a2fb508",
+        "d0": 0,
+        "d1": -5.816221478276578e-110,
+        "d2": -3.635137925156493e-111,
+        "d3": -2.5462987741789757e89,
+        "d4": -2.5462987741789757e89,
+        "d5": 2.3763674677691713e-212,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200,
+        "sp": "0x16b66cbe0"
+      },
+      "returnValue": {
+        "type": "Int",
+        "parts": [
+          {
+            "part": "42",
+            "in": ["x0"]
+          }
+        ],
+        "byAddress": [],
+        "summary": "x0"
+      },
+      "registersOnLeave": {
+        "x0": "0x2a",
+        "x1": "0x0",
+        "x2": "0x3",
+        "x3": "0x16b66cdd0",
+        "x4": "0x16b66cc10",
+        "x5": "0xaeea1a2637430040",
+        "x6": "0xffffffffffffffff",
+        "x7": "0x110cbf110",
+        "x21": "0x10a2fb508",
+        "d0": 0,
+        "d1": -5.816221478276578e-110,
+        "d2": -3.635137925156493e-111,
+        "d3": -2.5462987741789757e89,
+        "d4": -2.5462987741789757e89,
+        "d5": 2.3763674677691713e-212,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200
+      }
+    },
+    {
+      "label": "generic parameter T = Int",
+      "caller": "callGeneric",
+      "ok": true,
+      "result": 1,
+      "function": "static MASTestApp.MastgAbiCatalog.passGeneric<A>(A) -> A",
+      "arguments": [
+        {
+          "type": "Int",
+          "parts": [
+            {
+              "part": "Int 1",
+              "in": ["sp+0x20"]
+            }
+          ],
+          "byAddress": ["x0"],
+          "summary": "sp+0x20"
+        },
+        {
+          "type": "type metadata of T",
+          "parts": [
+            {
+              "part": "Swift.Int metadata",
+              "in": ["x1"]
+            }
+          ],
+          "byAddress": [],
+          "summary": "x1"
+        }
+      ],
+      "registersOnEntry": {
+        "x0": "0x16b66cbe0",
+        "x1": "0x1e8068060",
+        "x2": "0x3",
+        "x3": "0x16b66cdd0",
+        "x4": "0x16b66cc10",
+        "x5": "0xaeea1a2637430040",
+        "x6": "0xffffffffffffffff",
+        "x7": "0x110cbf110",
+        "x8": "0x16b66cbe8",
+        "x20": "0x16b66cd10",
+        "x21": "0x10a2fb508",
+        "d0": 0,
+        "d1": -5.816221478276578e-110,
+        "d2": -3.635137925156493e-111,
+        "d3": -2.5462987741789757e89,
+        "d4": -2.5462987741789757e89,
+        "d5": 2.3763674677691713e-212,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200,
+        "sp": "0x16b66cbc0"
+      },
+      "returnValue": {
+        "type": "Int",
+        "parts": [
+          {
+            "part": "Int 1",
+            "in": []
+          }
+        ],
+        "byAddress": ["x8 of entry"],
+        "summary": "address in x8 of entry"
+      },
+      "registersOnLeave": {
+        "x0": "0x16b66cbe8",
+        "x1": "0x16b66cbe0",
+        "x2": "0x1e8068060",
+        "x3": "0x16b66cdd0",
+        "x4": "0x16b66cc10",
+        "x5": "0xaeea1a2637430040",
+        "x6": "0xffffffffffffffff",
+        "x7": "0x110cbf110",
+        "x21": "0x10a2fb508",
+        "d0": 0,
+        "d1": -5.816221478276578e-110,
+        "d2": -3.635137925156493e-111,
+        "d3": -2.5462987741789757e89,
+        "d4": -2.5462987741789757e89,
+        "d5": 2.3763674677691713e-212,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200
+      }
+    },
+    {
+      "label": "throws, returning",
+      "caller": "callThrowingReturns",
+      "ok": true,
+      "result": 1,
+      "function": "static MASTestApp.MastgAbiCatalog.passThrowing(_: Swift.Int, fail: Swift.Bool) throws -> Swift.Int",
+      "arguments": [
+        {
+          "type": "Int",
+          "parts": [
+            {
+              "part": "Int 1",
+              "in": ["x0"]
+            }
+          ],
+          "byAddress": [],
+          "summary": "x0"
+        },
+        {
+          "type": "Bool",
+          "parts": [
+            {
+              "part": "false",
+              "in": ["x1", "x8", "x21", "sp+0x28", "sp+0x70"]
+            }
+          ],
+          "byAddress": ["sp+0x20"],
+          "summary": "x1|x8|x21|sp+0x28|sp+0x70"
+        }
+      ],
+      "registersOnEntry": {
+        "x0": "0xa0a0a0a0a0a0a01",
+        "x1": "0x0",
+        "x2": "0x3",
+        "x3": "0x16b66cdd0",
+        "x4": "0x16b66cc10",
+        "x5": "0xaeea1a2637430040",
+        "x6": "0xffffffffffffffff",
+        "x7": "0x110cbf110",
+        "x8": "0x0",
+        "x20": "0x16b66cd10",
+        "x21": "0x0",
+        "d0": 0,
+        "d1": -5.816221478276578e-110,
+        "d2": -3.635137925156493e-111,
+        "d3": -2.5462987741789757e89,
+        "d4": -2.5462987741789757e89,
+        "d5": 2.3763674677691713e-212,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200,
+        "sp": "0x16b66cb60"
+      },
+      "returnValue": {
+        "type": "Int",
+        "parts": [
+          {
+            "part": "Int 1",
+            "in": ["x0"]
+          }
+        ],
+        "byAddress": [],
+        "summary": "x0"
+      },
+      "registersOnLeave": {
+        "x0": "0xa0a0a0a0a0a0a01",
+        "x1": "0x0",
+        "x2": "0x3",
+        "x3": "0x16b66cdd0",
+        "x4": "0x16b66cc10",
+        "x5": "0xaeea1a2637430040",
+        "x6": "0xffffffffffffffff",
+        "x7": "0x110cbf110",
+        "x21": "0x0",
+        "d0": 0,
+        "d1": -5.816221478276578e-110,
+        "d2": -3.635137925156493e-111,
+        "d3": -2.5462987741789757e89,
+        "d4": -2.5462987741789757e89,
+        "d5": 2.3763674677691713e-212,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200
+      }
+    },
+    {
+      "label": "throws, throwing",
+      "caller": "callThrowingThrows",
+      "ok": true,
+      "result": 1,
+      "function": "static MASTestApp.MastgAbiCatalog.passThrowing(_: Swift.Int, fail: Swift.Bool) throws -> Swift.Int",
+      "arguments": [
+        {
+          "type": "Int",
+          "parts": [
+            {
+              "part": "Int 1",
+              "in": ["x0"]
+            }
+          ],
+          "byAddress": [],
+          "summary": "x0"
+        },
+        {
+          "type": "Bool",
+          "parts": [
+            {
+              "part": "true",
+              "in": ["x0", "x1", "x8", "sp+0x58"]
+            }
+          ],
+          "byAddress": [],
+          "summary": "x0|x1|x8|sp+0x58"
+        }
+      ],
+      "registersOnEntry": {
+        "x0": "0xa0a0a0a0a0a0a01",
+        "x1": "0x1",
+        "x2": "0x3",
+        "x3": "0x16b66cdd0",
+        "x4": "0x16b66cc10",
+        "x5": "0xaeea1a2637430040",
+        "x6": "0xffffffffffffffff",
+        "x7": "0x110cbf110",
+        "x8": "0x1",
+        "x20": "0x16b66cd10",
+        "x21": "0x0",
+        "d0": 0,
+        "d1": -5.816221478276578e-110,
+        "d2": -3.635137925156493e-111,
+        "d3": -2.5462987741789757e89,
+        "d4": -2.5462987741789757e89,
+        "d5": 2.3763674677691713e-212,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200,
+        "sp": "0x16b66cb90"
+      },
+      "registersOnLeave": {
+        "x0": "0x0",
+        "x1": "0x60000211a5c8",
+        "x2": "0x50",
+        "x3": "0x40000000000",
+        "x4": "0x2",
+        "x5": "0x0",
+        "x6": "0xffffffffffffffff",
+        "x7": "0x110cbf110",
+        "x21": "0x60000211a580",
+        "d0": 1.591496843e-314,
+        "d1": -5.816221478276578e-110,
+        "d2": -3.635137925156493e-111,
+        "d3": -2.5462987741789757e89,
+        "d4": -2.5462987741789757e89,
+        "d5": 2.3763674677691713e-212,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200
+      }
+    },
+    {
+      "label": "order (Int, Double, Int)",
+      "caller": "callIntDoubleInt",
+      "ok": true,
+      "result": 1,
+      "function": "static MASTestApp.MastgAbiCatalog.passIntDoubleInt(Swift.Int, Swift.Double, Swift.Int) -> Swift.Int",
+      "arguments": [
+        {
+          "type": "Int",
+          "parts": [
+            {
+              "part": "Int 1",
+              "in": ["x0", "sp+0x18"]
+            }
+          ],
+          "byAddress": [],
+          "summary": "x0|sp+0x18"
+        },
+        {
+          "type": "Double",
+          "parts": [
+            {
+              "part": "Double 1.5",
+              "in": ["d0", "sp+0x10"]
+            }
+          ],
+          "byAddress": [],
+          "summary": "d0|sp+0x10"
+        },
+        {
+          "type": "Int",
+          "parts": [
+            {
+              "part": "Int 2",
+              "in": ["x1"]
+            }
+          ],
+          "byAddress": [],
+          "summary": "x1"
+        }
+      ],
+      "registersOnEntry": {
+        "x0": "0xa0a0a0a0a0a0a01",
+        "x1": "0xa0a0a0a0a0a0a02",
+        "x2": "0x3",
+        "x3": "0x16b66cdd0",
+        "x4": "0x16b66cc10",
+        "x5": "0xaeea1a2637430040",
+        "x6": "0xffffffffffffffff",
+        "x7": "0x110cbf110",
+        "x8": "0xa0a0a0a0a0a0a00",
+        "x20": "0x16b66cd10",
+        "x21": "0x10a2fb508",
+        "d0": 1.5,
+        "d1": 0.5,
+        "d2": -3.635137925156493e-111,
+        "d3": -2.5462987741789757e89,
+        "d4": -2.5462987741789757e89,
+        "d5": 2.3763674677691713e-212,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200,
+        "sp": "0x16b66cbc0"
+      },
+      "returnValue": {
+        "type": "Int",
+        "parts": [
+          {
+            "part": "Int 2",
+            "in": ["x0", "x1"]
+          }
+        ],
+        "byAddress": [],
+        "summary": "x0|x1"
+      },
+      "registersOnLeave": {
+        "x0": "0xa0a0a0a0a0a0a02",
+        "x1": "0xa0a0a0a0a0a0a02",
+        "x2": "0x3",
+        "x3": "0x16b66cdd0",
+        "x4": "0x16b66cc10",
+        "x5": "0xaeea1a2637430040",
+        "x6": "0xffffffffffffffff",
+        "x7": "0x110cbf110",
+        "x21": "0x10a2fb508",
+        "d0": 1.5,
+        "d1": 0.5,
+        "d2": -3.635137925156493e-111,
+        "d3": -2.5462987741789757e89,
+        "d4": -2.5462987741789757e89,
+        "d5": 2.3763674677691713e-212,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200
+      }
+    },
+    {
+      "label": "order (Double, Int, Int)",
+      "caller": "callDoubleIntInt",
+      "ok": true,
+      "result": 1,
+      "function": "static MASTestApp.MastgAbiCatalog.passDoubleIntInt(Swift.Double, Swift.Int, Swift.Int) -> Swift.Int",
+      "arguments": [
+        {
+          "type": "Double",
+          "parts": [
+            {
+              "part": "Double 1.5",
+              "in": ["d0", "sp+0x10"]
+            }
+          ],
+          "byAddress": [],
+          "summary": "d0|sp+0x10"
+        },
+        {
+          "type": "Int",
+          "parts": [
+            {
+              "part": "Int 1",
+              "in": ["x0", "sp+0x18"]
+            }
+          ],
+          "byAddress": [],
+          "summary": "x0|sp+0x18"
+        },
+        {
+          "type": "Int",
+          "parts": [
+            {
+              "part": "Int 2",
+              "in": ["x1"]
+            }
+          ],
+          "byAddress": [],
+          "summary": "x1"
+        }
+      ],
+      "registersOnEntry": {
+        "x0": "0xa0a0a0a0a0a0a01",
+        "x1": "0xa0a0a0a0a0a0a02",
+        "x2": "0x3",
+        "x3": "0x16b66cdd0",
+        "x4": "0x16b66cc10",
+        "x5": "0xaeea1a2637430040",
+        "x6": "0xffffffffffffffff",
+        "x7": "0x110cbf110",
+        "x8": "0xa0a0a0a0a0a0a00",
+        "x20": "0x16b66cd10",
+        "x21": "0x10a2fb508",
+        "d0": 1.5,
+        "d1": 0.5,
+        "d2": -3.635137925156493e-111,
+        "d3": -2.5462987741789757e89,
+        "d4": -2.5462987741789757e89,
+        "d5": 2.3763674677691713e-212,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200,
+        "sp": "0x16b66cbc0"
+      },
+      "returnValue": {
+        "type": "Int",
+        "parts": [
+          {
+            "part": "Int 2",
+            "in": ["x0", "x1"]
+          }
+        ],
+        "byAddress": [],
+        "summary": "x0|x1"
+      },
+      "registersOnLeave": {
+        "x0": "0xa0a0a0a0a0a0a02",
+        "x1": "0xa0a0a0a0a0a0a02",
+        "x2": "0x3",
+        "x3": "0x16b66cdd0",
+        "x4": "0x16b66cc10",
+        "x5": "0xaeea1a2637430040",
+        "x6": "0xffffffffffffffff",
+        "x7": "0x110cbf110",
+        "x21": "0x10a2fb508",
+        "d0": 1.5,
+        "d1": 0.5,
+        "d2": -3.635137925156493e-111,
+        "d3": -2.5462987741789757e89,
+        "d4": -2.5462987741789757e89,
+        "d5": 2.3763674677691713e-212,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200
+      }
+    },
+    {
+      "label": "order (Bool, String, Double)",
+      "caller": "callBoolStringDouble",
+      "ok": true,
+      "result": 1,
+      "function": "static MASTestApp.MastgAbiCatalog.passBoolStringDouble(Swift.Bool, Swift.String, Swift.Double) -> Swift.Double",
+      "arguments": [
+        {
+          "type": "Bool",
+          "parts": [
+            {
+              "part": "true",
+              "in": ["x0", "x8", "sp+0x20", "sp+0x58"]
+            }
+          ],
+          "byAddress": [],
+          "summary": "x0|x8|sp+0x20|sp+0x58"
+        },
+        {
+          "type": "String",
+          "parts": [
+            {
+              "part": "\"frooky\" bytes",
+              "in": ["x1", "sp+0x10"]
+            },
+            {
+              "part": "\"frooky\" count and flags",
+              "in": ["x2", "sp+0x18"]
+            }
+          ],
+          "byAddress": [],
+          "summary": "x1|sp+0x10, x2|sp+0x18"
+        },
+        {
+          "type": "Double",
+          "parts": [
+            {
+              "part": "Double 1.5",
+              "in": ["d0"]
+            }
+          ],
+          "byAddress": [],
+          "summary": "d0"
+        }
+      ],
+      "registersOnEntry": {
+        "x0": "0x1",
+        "x1": "0x796b6f6f7266",
+        "x2": "0xe600000000000000",
+        "x3": "0x16b66cdd0",
+        "x4": "0x16b66cc10",
+        "x5": "0xaeea1a2637430040",
+        "x6": "0xffffffffffffffff",
+        "x7": "0x110cbf110",
+        "x8": "0x1",
+        "x20": "0x16b66cd10",
+        "x21": "0x10a2fb508",
+        "d0": 1.5,
+        "d1": 0.5,
+        "d2": -3.635137925156493e-111,
+        "d3": -2.5462987741789757e89,
+        "d4": -2.5462987741789757e89,
+        "d5": 2.3763674677691713e-212,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200,
+        "sp": "0x16b66cbc0"
+      },
+      "returnValue": {
+        "type": "Double",
+        "parts": [
+          {
+            "part": "Double 1.5",
+            "in": ["d0"]
+          }
+        ],
+        "byAddress": [],
+        "summary": "d0"
+      },
+      "registersOnLeave": {
+        "x0": "0x1",
+        "x1": "0x796b6f6f7266",
+        "x2": "0xe600000000000000",
+        "x3": "0x16b66cdd0",
+        "x4": "0x16b66cc10",
+        "x5": "0xaeea1a2637430040",
+        "x6": "0xffffffffffffffff",
+        "x7": "0x110cbf110",
+        "x21": "0x10a2fb508",
+        "d0": 1.5,
+        "d1": 0.5,
+        "d2": -3.635137925156493e-111,
+        "d3": -2.5462987741789757e89,
+        "d4": -2.5462987741789757e89,
+        "d5": 2.3763674677691713e-212,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200
+      }
+    },
+    {
+      "label": "9 Ints",
+      "caller": "callNineInts",
+      "ok": true,
+      "result": 1,
+      "function": "static MASTestApp.MastgAbiCatalog.passNineInts(Swift.Int, Swift.Int, Swift.Int, Swift.Int, Swift.Int, Swift.Int, Swift.Int, Swift.Int, Swift.Int) -> Swift.Int",
+      "arguments": [
+        {
+          "type": "Int",
+          "parts": [
+            {
+              "part": "Int 1",
+              "in": ["x0", "sp+0x48"]
+            }
+          ],
+          "byAddress": [],
+          "summary": "x0|sp+0x48"
+        },
+        {
+          "type": "Int",
+          "parts": [
+            {
+              "part": "Int 2",
+              "in": ["x1", "sp+0x10"]
+            }
+          ],
+          "byAddress": [],
+          "summary": "x1|sp+0x10"
+        },
+        {
+          "type": "Int",
+          "parts": [
+            {
+              "part": "Int 3",
+              "in": ["x2", "sp+0x18"]
+            }
+          ],
+          "byAddress": [],
+          "summary": "x2|sp+0x18"
+        },
+        {
+          "type": "Int",
+          "parts": [
+            {
+              "part": "Int 4",
+              "in": ["x3", "sp+0x20"]
+            }
+          ],
+          "byAddress": [],
+          "summary": "x3|sp+0x20"
+        },
+        {
+          "type": "Int",
+          "parts": [
+            {
+              "part": "Int 5",
+              "in": ["x4", "sp+0x28"]
+            }
+          ],
+          "byAddress": [],
+          "summary": "x4|sp+0x28"
+        },
+        {
+          "type": "Int",
+          "parts": [
+            {
+              "part": "Int 6",
+              "in": ["x5", "sp+0x30"]
+            }
+          ],
+          "byAddress": [],
+          "summary": "x5|sp+0x30"
+        },
+        {
+          "type": "Int",
+          "parts": [
+            {
+              "part": "Int 7",
+              "in": ["x6", "sp+0x38"]
+            }
+          ],
+          "byAddress": [],
+          "summary": "x6|sp+0x38"
+        },
+        {
+          "type": "Int",
+          "parts": [
+            {
+              "part": "Int 8",
+              "in": ["x7", "sp+0x40"]
+            }
+          ],
+          "byAddress": [],
+          "summary": "x7|sp+0x40"
+        },
+        {
+          "type": "Int",
+          "parts": [
+            {
+              "part": "Int 9",
+              "in": ["x8", "sp+0x0"]
+            }
+          ],
+          "byAddress": [],
+          "summary": "x8|sp+0x0"
+        }
+      ],
+      "registersOnEntry": {
+        "x0": "0xa0a0a0a0a0a0a01",
+        "x1": "0xa0a0a0a0a0a0a02",
+        "x2": "0xa0a0a0a0a0a0a03",
+        "x3": "0xa0a0a0a0a0a0a04",
+        "x4": "0xa0a0a0a0a0a0a05",
+        "x5": "0xa0a0a0a0a0a0a06",
+        "x6": "0xa0a0a0a0a0a0a07",
+        "x7": "0xa0a0a0a0a0a0a08",
+        "x8": "0xa0a0a0a0a0a0a09",
+        "x20": "0x16b66cd10",
+        "x21": "0x10a2fb508",
+        "d0": 0,
+        "d1": -5.816221478276578e-110,
+        "d2": -3.635137925156493e-111,
+        "d3": -2.5462987741789757e89,
+        "d4": -2.5462987741789757e89,
+        "d5": 2.3763674677691713e-212,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200,
+        "sp": "0x16b66cb90"
+      },
+      "returnValue": {
+        "type": "Int",
+        "parts": [
+          {
+            "part": "Int 9",
+            "in": ["x0"]
+          }
+        ],
+        "byAddress": [],
+        "summary": "x0"
+      },
+      "registersOnLeave": {
+        "x0": "0xa0a0a0a0a0a0a09",
+        "x1": "0xa0a0a0a0a0a0a02",
+        "x2": "0xa0a0a0a0a0a0a03",
+        "x3": "0xa0a0a0a0a0a0a04",
+        "x4": "0xa0a0a0a0a0a0a05",
+        "x5": "0xa0a0a0a0a0a0a06",
+        "x6": "0xa0a0a0a0a0a0a07",
+        "x7": "0xa0a0a0a0a0a0a08",
+        "x21": "0x10a2fb508",
+        "d0": 0,
+        "d1": -5.816221478276578e-110,
+        "d2": -3.635137925156493e-111,
+        "d3": -2.5462987741789757e89,
+        "d4": -2.5462987741789757e89,
+        "d5": 2.3763674677691713e-212,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200
+      }
+    },
+    {
+      "label": "9 Doubles",
+      "caller": "callNineDoubles",
+      "ok": true,
+      "result": 1,
+      "function": "static MASTestApp.MastgAbiCatalog.passNineDoubles(Swift.Double, Swift.Double, Swift.Double, Swift.Double, Swift.Double, Swift.Double, Swift.Double, Swift.Double, Swift.Double) -> Swift.Double",
+      "arguments": [
+        {
+          "type": "Double",
+          "parts": [
+            {
+              "part": "Double 1.5",
+              "in": ["d0", "sp+0x48"]
+            }
+          ],
+          "byAddress": [],
+          "summary": "d0|sp+0x48"
+        },
+        {
+          "type": "Double",
+          "parts": [
+            {
+              "part": "Double 2.5",
+              "in": ["d1", "sp+0x10"]
+            }
+          ],
+          "byAddress": [],
+          "summary": "d1|sp+0x10"
+        },
+        {
+          "type": "Double",
+          "parts": [
+            {
+              "part": "Double 3.5",
+              "in": ["d2", "sp+0x18"]
+            }
+          ],
+          "byAddress": [],
+          "summary": "d2|sp+0x18"
+        },
+        {
+          "type": "Double",
+          "parts": [
+            {
+              "part": "Double 4.5",
+              "in": ["d3", "sp+0x20"]
+            }
+          ],
+          "byAddress": [],
+          "summary": "d3|sp+0x20"
+        },
+        {
+          "type": "Double",
+          "parts": [
+            {
+              "part": "Double 5.5",
+              "in": ["d4", "sp+0x28"]
+            }
+          ],
+          "byAddress": [],
+          "summary": "d4|sp+0x28"
+        },
+        {
+          "type": "Double",
+          "parts": [
+            {
+              "part": "Double 6.5",
+              "in": ["d5", "sp+0x30"]
+            }
+          ],
+          "byAddress": [],
+          "summary": "d5|sp+0x30"
+        },
+        {
+          "type": "Double",
+          "parts": [
+            {
+              "part": "Double 7.5",
+              "in": ["d6", "sp+0x38"]
+            }
+          ],
+          "byAddress": [],
+          "summary": "d6|sp+0x38"
+        },
+        {
+          "type": "Double",
+          "parts": [
+            {
+              "part": "Double 8.5",
+              "in": ["d7", "sp+0x40"]
+            }
+          ],
+          "byAddress": [],
+          "summary": "d7|sp+0x40"
+        },
+        {
+          "type": "Double",
+          "parts": [
+            {
+              "part": "Double 9.5",
+              "in": ["sp+0x0"]
+            }
+          ],
+          "byAddress": ["x8"],
+          "summary": "sp+0x0"
+        }
+      ],
+      "registersOnEntry": {
+        "x0": "0x9",
+        "x1": "0x110cd2a0c",
+        "x2": "0x3",
+        "x3": "0x16b66cdd0",
+        "x4": "0x16b66cc10",
+        "x5": "0xaeea1a2637430040",
+        "x6": "0xffffffffffffffff",
+        "x7": "0x110cbf110",
+        "x8": "0x16b66cb90",
+        "x20": "0x16b66cd10",
+        "x21": "0x10a2fb508",
+        "d0": 1.5,
+        "d1": 2.5,
+        "d2": 3.5,
+        "d3": 4.5,
+        "d4": 5.5,
+        "d5": 6.5,
+        "d6": 7.5,
+        "d7": 8.5,
+        "sp": "0x16b66cb90"
+      },
+      "returnValue": {
+        "type": "Double",
+        "parts": [
+          {
+            "part": "Double 9.5",
+            "in": ["d0"]
+          }
+        ],
+        "byAddress": ["x8 of entry"],
+        "summary": "d0"
+      },
+      "registersOnLeave": {
+        "x0": "0x9",
+        "x1": "0x110cd2a0c",
+        "x2": "0x3",
+        "x3": "0x16b66cdd0",
+        "x4": "0x16b66cc10",
+        "x5": "0xaeea1a2637430040",
+        "x6": "0xffffffffffffffff",
+        "x7": "0x110cbf110",
+        "x21": "0x10a2fb508",
+        "d0": 9.5,
+        "d1": 2.5,
+        "d2": 3.5,
+        "d3": 4.5,
+        "d4": 5.5,
+        "d5": 6.5,
+        "d6": 7.5,
+        "d7": 8.5
+      }
+    },
+    {
+      "label": "7 Ints and a struct of 2 Ints",
+      "caller": "callSevenIntsAndPair",
+      "ok": true,
+      "result": 1,
+      "function": "static MASTestApp.MastgAbiCatalog.passSevenIntsAndPair(Swift.Int, Swift.Int, Swift.Int, Swift.Int, Swift.Int, Swift.Int, Swift.Int, MASTestApp.MastgTwoInts) -> Swift.Int",
+      "arguments": [
+        {
+          "type": "Int",
+          "parts": [
+            {
+              "part": "Int 1",
+              "in": ["x0", "sp+0x40"]
+            }
+          ],
+          "byAddress": [],
+          "summary": "x0|sp+0x40"
+        },
+        {
+          "type": "Int",
+          "parts": [
+            {
+              "part": "Int 2",
+              "in": ["x1", "sp+0x48"]
+            }
+          ],
+          "byAddress": [],
+          "summary": "x1|sp+0x48"
+        },
+        {
+          "type": "Int",
+          "parts": [
+            {
+              "part": "Int 3",
+              "in": ["x2", "sp+0x18"]
+            }
+          ],
+          "byAddress": [],
+          "summary": "x2|sp+0x18"
+        },
+        {
+          "type": "Int",
+          "parts": [
+            {
+              "part": "Int 4",
+              "in": ["x3", "sp+0x20"]
+            }
+          ],
+          "byAddress": [],
+          "summary": "x3|sp+0x20"
+        },
+        {
+          "type": "Int",
+          "parts": [
+            {
+              "part": "Int 5",
+              "in": ["x4", "sp+0x28"]
+            }
+          ],
+          "byAddress": [],
+          "summary": "x4|sp+0x28"
+        },
+        {
+          "type": "Int",
+          "parts": [
+            {
+              "part": "Int 6",
+              "in": ["x5", "sp+0x30"]
+            }
+          ],
+          "byAddress": [],
+          "summary": "x5|sp+0x30"
+        },
+        {
+          "type": "Int",
+          "parts": [
+            {
+              "part": "Int 7",
+              "in": ["x6", "sp+0x38"]
+            }
+          ],
+          "byAddress": [],
+          "summary": "x6|sp+0x38"
+        },
+        {
+          "type": "MastgTwoInts",
+          "parts": [
+            {
+              "part": "Int 8",
+              "in": ["x7", "sp+0x10"]
+            },
+            {
+              "part": "Int 9",
+              "in": ["x8", "sp+0x0"]
+            }
+          ],
+          "byAddress": [],
+          "summary": "x7|sp+0x10, x8|sp+0x0"
+        }
+      ],
+      "registersOnEntry": {
+        "x0": "0xa0a0a0a0a0a0a01",
+        "x1": "0xa0a0a0a0a0a0a02",
+        "x2": "0xa0a0a0a0a0a0a03",
+        "x3": "0xa0a0a0a0a0a0a04",
+        "x4": "0xa0a0a0a0a0a0a05",
+        "x5": "0xa0a0a0a0a0a0a06",
+        "x6": "0xa0a0a0a0a0a0a07",
+        "x7": "0xa0a0a0a0a0a0a08",
+        "x8": "0xa0a0a0a0a0a0a09",
+        "x20": "0x16b66cd10",
+        "x21": "0x10a2fb508",
+        "d0": 0,
+        "d1": -5.816221478276578e-110,
+        "d2": -3.635137925156493e-111,
+        "d3": -2.5462987741789757e89,
+        "d4": -2.5462987741789757e89,
+        "d5": 2.3763674677691713e-212,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200,
+        "sp": "0x16b66cb90"
+      },
+      "returnValue": {
+        "type": "Int",
+        "parts": [
+          {
+            "part": "Int 9",
+            "in": ["x0"]
+          }
+        ],
+        "byAddress": [],
+        "summary": "x0"
+      },
+      "registersOnLeave": {
+        "x0": "0xa0a0a0a0a0a0a09",
+        "x1": "0xa0a0a0a0a0a0a02",
+        "x2": "0xa0a0a0a0a0a0a03",
+        "x3": "0xa0a0a0a0a0a0a04",
+        "x4": "0xa0a0a0a0a0a0a05",
+        "x5": "0xa0a0a0a0a0a0a06",
+        "x6": "0xa0a0a0a0a0a0a07",
+        "x7": "0xa0a0a0a0a0a0a08",
+        "x21": "0x10a2fb508",
+        "d0": 0,
+        "d1": -5.816221478276578e-110,
+        "d2": -3.635137925156493e-111,
+        "d3": -2.5462987741789757e89,
+        "d4": -2.5462987741789757e89,
+        "d5": 2.3763674677691713e-212,
+        "d6": 3.6806986849164694e180,
+        "d7": 1.1158694430945094e200
+      }
+    }
+  ],
+  "specialCases": [
     {
       "label": "MastgMixed by value",
       "description": "a struct of a Double and an Int, as argument and return value",
@@ -145,26 +2650,26 @@
           "demangled": "static MASTestApp.MastgSwiftApis.passMixed(MASTestApp.MastgMixed) -> MASTestApp.MastgMixed",
           "registersOnEntry": {
             "x0": "0x8",
-            "x1": "0x1081db070",
+            "x1": "0x10c857070",
             "x2": "0x3",
-            "x3": "0x0",
-            "x4": "0x10bae6e20",
-            "x5": "0xfcc6b8b91bbc00be",
+            "x3": "0x10a2faf30",
+            "x4": "0x16b66cd20",
+            "x5": "0xaeea1a2637430040",
             "x6": "0xffffffffffffffff",
-            "x7": "0x108a1c310",
+            "x7": "0x110cbf310",
             "x8": "0x8",
-            "x20": "0x16f7c4e10",
-            "x21": "0x106103fd8",
+            "x20": "0x16b66ce10",
+            "x21": "0x10a2fb508",
             "d0": 0.5,
             "d1": 3000,
             "d2": 0,
-            "d3": 2.1722691957e-314
+            "d3": -5.003403815401752e-63
           },
           "registersOnLeave": {
             "x0": "0x8",
-            "x1": "0x1081db070",
+            "x1": "0x10c857070",
             "x2": "0x3",
-            "x3": "0x0",
+            "x3": "0x10a2faf30",
             "d0": 0.5,
             "d1": 3000
           },
@@ -189,24 +2694,24 @@
             "x0": "0x3",
             "x1": "0x8",
             "x2": "0x3",
-            "x3": "0x106103a00",
-            "x4": "0x16f7c53a0",
-            "x5": "0xfcc6b8b91bbc00be",
+            "x3": "0x10a2faf30",
+            "x4": "0x16b66d3a0",
+            "x5": "0xaeea1a2637430040",
             "x6": "0xffffffffffffffff",
-            "x7": "0x108a1c510",
+            "x7": "0x110cbf910",
             "x8": "0x3",
-            "x20": "0x16f7c5490",
-            "x21": "0x106103fd8",
+            "x20": "0x16b66d490",
+            "x21": "0x10a2fb508",
             "d0": 0.5,
             "d1": 3000,
-            "d2": -8.470394474849826e274,
-            "d3": -1.3563307827149804e276
+            "d2": -3.635137925156493e-111,
+            "d3": -2.5462987741789757e89
           },
           "registersOnLeave": {
             "x0": "0xc",
             "x1": "0x8",
             "x2": "0x3",
-            "x3": "0x106103a00",
+            "x3": "0x10a2faf30",
             "d0": 12,
             "d1": 9223372036854776000
           },
@@ -231,18 +2736,18 @@
             "x0": "0x796b6f6f7266",
             "x1": "0xe600000000000000",
             "x2": "0x1",
-            "x3": "0x106103a00",
-            "x4": "0x16f7c53a0",
-            "x5": "0xfcc6b8b91bbc00be",
+            "x3": "0x10a2faf30",
+            "x4": "0x16b66d3a0",
+            "x5": "0xaeea1a2637430040",
             "x6": "0xffffffffffffffff",
-            "x7": "0x108a1c510",
+            "x7": "0x110cbf910",
             "x8": "0xe600000000000000",
-            "x20": "0x16f7c5490",
-            "x21": "0x106103fd8",
+            "x20": "0x16b66d490",
+            "x21": "0x10a2fb508",
             "d0": 0,
             "d1": 3000,
-            "d2": -8.470394474849826e274,
-            "d3": -1.3563307827149804e276
+            "d2": -3.635137925156493e-111,
+            "d3": -2.5462987741789757e89
           },
           "registersOnLeave": {
             "x0": "0xb488ea1a",
@@ -273,14 +2778,14 @@
             "x0": "0x1e5b33f08",
             "x1": "0x0",
             "x2": "0x3",
-            "x3": "0x106103a00",
-            "x4": "0x16f7c53a0",
-            "x5": "0xfcc6b8b91bbc00be",
+            "x3": "0x10a2faf30",
+            "x4": "0x16b66d3a0",
+            "x5": "0xaeea1a2637430040",
             "x6": "0xffffffffffffffff",
-            "x7": "0x108a1c510",
-            "x8": "0x16f7c5290",
-            "x20": "0x16f7c5290",
-            "x21": "0x106103fd8",
+            "x7": "0x110cbf910",
+            "x8": "0x16b66d290",
+            "x20": "0x16b66d290",
+            "x21": "0x10a2fb508",
             "d0": 60,
             "d1": 3000,
             "d2": 4.382277952091642e-193,
@@ -291,10 +2796,10 @@
             "x1": "0x0",
             "x2": "0x0",
             "x3": "0xfffffc088",
-            "d0": 818268003.630577,
-            "d1": 0.630577
+            "d0": 818270469.602085,
+            "d1": 0.6020850000000001
           },
-          "bytesAtX8OfEntry": "bf b6 d0 b1 e3 62 c8 41 10 c5 a1 08 01 00 00 00"
+          "bytesAtX8OfEntry": "1f 11 cd 82 e8 62 c8 41 10 f9 cb 10 01 00 00 00"
         }
       ]
     },
@@ -327,30 +2832,30 @@
           "demangled": "Foundation.URL.init(string: __shared Swift.String) -> Swift.Optional<Foundation.URL>",
           "registersOnEntry": {
             "x0": "0xd000000000000020",
-            "x1": "0x8000000100db4490",
+            "x1": "0x8000000104e27ab0",
             "x2": "0x1",
             "x3": "0x0",
             "x4": "0x1e5b322a8",
             "x5": "0x1e5b322a8",
-            "x6": "0x16f7c3c00",
-            "x7": "0x16f7c3be0",
-            "x8": "0x16f7c52d0",
-            "x20": "0x16f7c5490",
-            "x21": "0x106103fd8",
+            "x6": "0x16b66bc00",
+            "x7": "0x16b66bbe0",
+            "x8": "0x16b66d2d0",
+            "x20": "0x16b66d490",
+            "x21": "0x10a2fb508",
             "d0": 5e-324,
             "d1": 0,
             "d2": 7.949928895127363e-275,
             "d3": -2.182184829663058e-106
           },
           "registersOnLeave": {
-            "x0": "0x6000021238e8",
+            "x0": "0x600002130c88",
             "x1": "0x200000003",
             "x2": "0xe500000000000000",
             "x3": "0x18021d340",
             "d0": 0,
             "d1": 9.283878303e-315
           },
-          "bytesAtX8OfEntry": "e0 38 12 02 00 60 00 00 28 29 b3 e5 01 00 00 00"
+          "bytesAtX8OfEntry": "80 0c 13 02 00 60 00 00 28 29 b3 e5 01 00 00 00"
         }
       ]
     },
@@ -375,16 +2880,16 @@
           "mangled": "$s9CryptoKit8InsecureO3MD5V6update13bufferPointerySW_tF",
           "demangled": "CryptoKit.Insecure.MD5.update(bufferPointer: Swift.UnsafeRawBufferPointer) -> ()",
           "registersOnEntry": {
-            "x0": "0x16f7c5038",
-            "x1": "0x16f7c503e",
+            "x0": "0x16b66d038",
+            "x1": "0x16b66d03e",
             "x2": "0x1ec663a80",
-            "x3": "0x10209a648",
+            "x3": "0x10609f7f8",
             "x4": "0x1e8059288",
-            "x5": "0x10209a908",
+            "x5": "0x10609fab8",
             "x6": "0x1",
-            "x7": "0x16f7c3970",
+            "x7": "0x16b66b970",
             "x8": "0x1c3161c44",
-            "x20": "0x16f7c52b0",
+            "x20": "0x16b66d2b0",
             "x21": "0x0",
             "d0": 6.5958918863234e-310,
             "d1": 0,
@@ -393,9 +2898,9 @@
           },
           "registersOnLeave": {
             "x0": "0x0",
-            "x1": "0x16f7c503e",
-            "x2": "0x600002616358",
-            "x3": "0x60000261635e",
+            "x1": "0x16b66d03e",
+            "x2": "0x600002614918",
+            "x3": "0x60000261491e",
             "d0": 6.5958918863234e-310,
             "d1": 0
           },
@@ -407,17 +2912,17 @@
           "mangled": "$s9CryptoKit8InsecureO3MD5V8finalizeAC0D6DigestVyF",
           "demangled": "CryptoKit.Insecure.MD5.finalize() -> CryptoKit.Insecure.MD5Digest",
           "registersOnEntry": {
-            "x0": "0x16f7c52c0",
+            "x0": "0x16b66d2c0",
             "x1": "0x3",
             "x2": "0x1ec663a80",
-            "x3": "0x16f7c5200",
+            "x3": "0x16b66d200",
             "x4": "0x180bc2e3c",
             "x5": "0x1e5b24f98",
             "x6": "0xf000000000000000",
-            "x7": "0x16f7c3970",
-            "x8": "0x16f7c52d0",
-            "x20": "0x16f7c52c0",
-            "x21": "0x106103fd8",
+            "x7": "0x16b66b970",
+            "x8": "0x16b66d2d0",
+            "x20": "0x16b66d2c0",
+            "x21": "0x10a2fb508",
             "d0": 5e-324,
             "d1": 0,
             "d2": 0,
@@ -427,7 +2932,7 @@
             "x0": "0x1",
             "x1": "0x0",
             "x2": "0x0",
-            "x3": "0x600000c2c840",
+            "x3": "0x600000c1fea0",
             "d0": -7.479610705929163e-288,
             "d1": 0
           },
@@ -446,17 +2951,17 @@
           "mangled": "$s9CryptoKit8InsecureO3MD5VAEycfC",
           "demangled": "CryptoKit.Insecure.MD5.init() -> CryptoKit.Insecure.MD5",
           "registersOnEntry": {
-            "x0": "0x16f7c52c0",
+            "x0": "0x16b66d2c0",
             "x1": "0x0",
             "x2": "0x3",
-            "x3": "0x106103a00",
-            "x4": "0x16f7c53e0",
-            "x5": "0xfcc6b8b91bbc00be",
+            "x3": "0x10a2faf30",
+            "x4": "0x16b66d3e0",
+            "x5": "0xaeea1a2637430040",
             "x6": "0xffffffffffffffff",
-            "x7": "0x108a1c510",
-            "x8": "0x16f7c52b0",
-            "x20": "0x16f7c52b0",
-            "x21": "0x106103fd8",
+            "x7": "0x110cbf910",
+            "x8": "0x16b66d2b0",
+            "x20": "0x16b66d2b0",
+            "x21": "0x10a2fb508",
             "d0": 0,
             "d1": 3000,
             "d2": -8.016980495995582e231,
@@ -466,11 +2971,11 @@
             "x0": "0x0",
             "x1": "0x1802dbbe0",
             "x2": "0x0",
-            "x3": "0x600002616358",
+            "x3": "0x600002614918",
             "d0": 5e-324,
             "d1": null
           },
-          "bytesAtX8OfEntry": "80 66 26 00 00 60 00 00 c0 3a 05 08 01 00 00 00"
+          "bytesAtX8OfEntry": "60 68 20 00 00 60 00 00 c0 fa 6c 0c 01 00 00 00"
         }
       ]
     },
@@ -488,17 +2993,17 @@
           "mangled": "$s9CryptoKit12SymmetricKeyV4sizeAcA0cD4SizeV_tcfC",
           "demangled": "CryptoKit.SymmetricKey.init(size: CryptoKit.SymmetricKeySize) -> CryptoKit.SymmetricKey",
           "registersOnEntry": {
-            "x0": "0x16f7c5360",
+            "x0": "0x16b66d360",
             "x1": "0x0",
             "x2": "0x3",
-            "x3": "0x106103a00",
-            "x4": "0x16f7c53e0",
-            "x5": "0xfcc6b8b91bbc00be",
+            "x3": "0x10a2faf30",
+            "x4": "0x16b66d3e0",
+            "x5": "0xaeea1a2637430040",
             "x6": "0xffffffffffffffff",
-            "x7": "0x108a1c510",
-            "x8": "0x16f7c5350",
-            "x20": "0x16f7c5350",
-            "x21": "0x106103fd8",
+            "x7": "0x110cbf910",
+            "x8": "0x16b66d350",
+            "x20": "0x16b66d350",
+            "x21": "0x10a2fb508",
             "d0": 0,
             "d1": 3000,
             "d2": -4.4092061557789124e-39,
@@ -506,13 +3011,13 @@
           },
           "registersOnLeave": {
             "x0": "0x0",
-            "x1": "0x16f7c52f0",
+            "x1": "0x16b66d2f0",
             "x2": "0x1c3152360",
-            "x3": "0x600001720510",
-            "d0": -1.5728710827113625e32,
+            "x3": "0x6000017253d0",
+            "d0": 3.1247837466989764e-64,
             "d1": 0
           },
-          "bytesAtX8OfEntry": "00 05 72 01 00 60 00 00 70 c4 a1 08 01 00 00 00"
+          "bytesAtX8OfEntry": "c0 53 72 01 00 60 00 00 70 f8 cb 10 01 00 00 00"
         }
       ]
     },
@@ -530,16 +3035,16 @@
           "mangled": "$s10Foundation4DataV5write2to7optionsyAA3URLV_So20NSDataWritingOptionsVtKF",
           "demangled": "Foundation.Data.write(to: Foundation.URL, options: __C.NSDataWritingOptions) throws -> ()",
           "registersOnEntry": {
-            "x0": "0x16f7c52b0",
+            "x0": "0x16b66d2b0",
             "x1": "0x0",
             "x2": "0x7320796b6f6f7266",
             "x3": "0xc000074666977",
             "x4": "0x1e5b251b0",
-            "x5": "0x100e99ee8",
+            "x5": "0x104f01ee8",
             "x6": "0x74",
             "x7": "0x0",
             "x8": "0xfffffffe00000000",
-            "x20": "0x16f7c54d0",
+            "x20": "0x16b66d4d0",
             "x21": "0x0",
             "d0": 0,
             "d1": null,
@@ -547,10 +3052,10 @@
             "d3": -5.327751897599311e-110
           },
           "registersOnLeave": {
-            "x0": "0x600002130e18",
+            "x0": "0x600002134d28",
             "x1": "0x200000003",
             "x2": "0x1",
-            "x3": "0x600003b03fa0",
+            "x3": "0x600003b30960",
             "d0": 0,
             "d1": 0
           },

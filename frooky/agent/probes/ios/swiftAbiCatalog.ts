@@ -348,7 +348,8 @@ function holdsAt(address: NativePointer, part: Part): boolean {
 
 type Located = {
   type: string;
-  // where each part is directly: registers or stack words, several if several hold the same bits
+  // where each part is directly: registers or stack words, several if several hold the same bits, e.g. an argument
+  // register and a copy the caller left in a scratch register or its stack frame
   parts: { part: string; in: string[] }[];
   // the words that hold the address of the whole value
   byAddress: string[];
@@ -362,9 +363,11 @@ function locate(value: Value, words: Word[], addressWords: Word[]): Located {
     in: words.map((word) => directLocation(word, part)).filter((location): location is string => location !== undefined),
   }));
   const byAddress = addressWords.filter((word) => !word.float && value.parts.every((part) => holdsAt(word.value, part))).map((word) => word.location);
-  const direct = parts.every((part) => part.in.length > 0);
+  // in a register: a part found only in stack words can be a copy in the caller's frame, e.g. of a struct whose address
+  // is in x0
+  const inRegisters = parts.every((part) => part.in.some((location) => !location.startsWith("sp")));
   const summary =
-    !direct && byAddress.length > 0
+    !inRegisters && byAddress.length > 0
       ? `address in ${byAddress.join(" or ")}`
       : parts.map((part) => (part.in.length > 0 ? part.in.join("|") : "?")).join(", ");
   return { type: value.type, parts, byAddress, summary };
