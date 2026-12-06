@@ -196,23 +196,43 @@ jobs:
       # This build's helper is signed ad hoc, which macOS doesn't let the runner's user attach with (PermissionDenied);
       # root may. The app is launched as the runner's user, as root would launch it in root's own, empty simulator set.
       - name: Probe
+        id: probe
         timeout-minutes: 5
         run: |
           pid="$(xcrun simctl launch --terminate-running-process booted "$APP" | awk -F': ' '{print $2}')"
           sudo "$(command -v python)" .github/scripts/frida-simulator-probe/probe.py --pid "$pid" --out probe-patched.json
 
       - name: Debug the attach under lldb
-        if: failure()
+        if: failure() && steps.probe.outcome == 'failure'
         timeout-minutes: 10
         run: >-
           bash .github/scripts/ios/debug-attach-crash.sh "$APP"
           sudo "$(command -v python)" .github/scripts/frida-simulator-probe/probe.py --pid {pid}
           || true
 
-      - name: Upload report
+      # the exit monitor hooks `_exit` as Frida attaches (frida/frida#3800), and delivers the agent's last messages
+      # when the app exits
+      - name: Probe with the exit monitor
+        id: probe-exit-monitor
+        if: ${{ !cancelled() }}
+        timeout-minutes: 5
+        run: |
+          pid="$(xcrun simctl launch --terminate-running-process booted "$APP" | awk -F': ' '{print $2}')"
+          sudo "$(command -v python)" .github/scripts/frida-simulator-probe/probe.py --pid "$pid" --exit-monitor \
+            --out probe-patched-exit-monitor.json
+
+      - name: Debug the attach with the exit monitor under lldb
+        if: failure() && steps.probe-exit-monitor.outcome == 'failure'
+        timeout-minutes: 10
+        run: >-
+          bash .github/scripts/ios/debug-attach-crash.sh "$APP"
+          sudo "$(command -v python)" .github/scripts/frida-simulator-probe/probe.py --pid {pid} --exit-monitor
+          || true
+
+      - name: Upload reports
         if: always()
         uses: actions/upload-artifact@v7
         with:
           name: probe-frida-patched
-          path: probe-patched.json
+          path: probe-patched*.json
           if-no-files-found: ignore

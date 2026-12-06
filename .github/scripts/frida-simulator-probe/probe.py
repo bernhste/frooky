@@ -5,6 +5,7 @@ deep resolves to NULL with Frida >= 17.15.0, where the lookup stopped using dlsy
 
     python probe.py --app value_passing.frooky.target.app --out probe.json
     python probe.py --pid 4858
+    python probe.py --pid 4858 --exit-monitor   # with Frida's exit monitor, which then has to see the app exit
 
 Exits with 1 when the attach or the script fails, e.g. when the app crashes as the agent loads.
 """
@@ -146,13 +147,45 @@ def launch(app: str) -> int:
     return int(out.rsplit(":", 1)[1])
 
 
-def attach(pid: int) -> frida.Session:
+# Makes the app send a message on its main thread and exit right after: Frida's exit monitor hooks `_exit` to deliver
+# the agent's pending messages before the process goes away. The main thread, as the exit monitor waits for the JS
+# thread; NativeFunction releases the JS lock while exit() runs.
+EXIT_AGENT = r"""
+const exit = new NativeFunction(Module.getGlobalExportByName("exit"), "void", ["int"]);
+const dispatchAsync = new NativeFunction(Module.getGlobalExportByName("dispatch_async_f"), "void",
+    ["pointer", "pointer", "pointer"]);
+const onMainThread = new NativeCallback(() => {
+  send("exiting");
+  exit(0);
+}, "void", ["pointer"]);
+dispatchAsync(Module.getGlobalExportByName("_dispatch_main_q"), NULL, onMainThread);
+"""
+
+
+def attach(pid: int, exit_monitor: bool) -> frida.Session:
     device = frida.get_local_device()
+    if exit_monitor:
+        return device.attach(pid)
     try:
         # the exit monitor hooks `_exit`, which Frida >= 17.15.0 resolves to NULL here (frida/frida#3800)
         return device.attach(pid, exit_monitor=False)
     except TypeError:
         return device.attach(pid)
+
+
+def check_exit_monitor(session: frida.Session, detached: list[str], timeout: float) -> dict:
+    """Whether the message the app sends right before exit() arrives, and why the session ended."""
+    arrived = threading.Event()
+    ended = threading.Event()
+    session.on("detached", lambda reason, crash: ended.set())
+    script = session.create_script(EXIT_AGENT)
+    script.on("message", lambda message, data: message.get("payload") == "exiting" and arrived.set())
+    script.load()
+    ended.wait(timeout)
+    return {
+        "messageBeforeExit": arrived.is_set(),
+        "detachReason": detached[0] if detached else None,
+    }
 
 
 def main() -> int:
@@ -162,16 +195,22 @@ def main() -> int:
     target.add_argument("--pid", type=int, help="PID of a running simulator app")
     parser.add_argument("--out", help="file to write the report to (JSON)")
     parser.add_argument("--timeout", type=float, default=30)
+    parser.add_argument(
+        "--exit-monitor",
+        action="store_true",
+        help="attach with Frida's exit monitor, then make the app exit and check the monitor delivers its last message",
+    )
     args = parser.parse_args()
 
     pid = args.pid if args.pid is not None else launch(args.app)
-    print(f"Frida {frida.__version__}: attaching to PID {pid}", flush=True)
+    monitor = "with" if args.exit_monitor else "without"
+    print(f"Frida {frida.__version__}: attaching to PID {pid} {monitor} the exit monitor", flush=True)
 
     done = threading.Event()
     result: dict = {}
     detached: list[str] = []
 
-    session = attach(pid)
+    session = attach(pid, args.exit_monitor)
     session.on("detached", lambda reason, crash: (detached.append(f"{reason} {crash or ''}".strip()), done.set()))
     script = session.create_script(AGENT.replace("__SYMBOLS__", json.dumps(SYMBOLS)))
     script.on("message", lambda message, data: (result.update(message), done.set()))
@@ -187,13 +226,19 @@ def main() -> int:
         return 1
 
     report = result["payload"]
+    status = 0
+    if args.exit_monitor:
+        report["exitMonitor"] = check_exit_monitor(session, detached, args.timeout)
+        if report["exitMonitor"] != {"messageBeforeExit": True, "detachReason": "process-terminated"}:
+            status = 1
     text = json.dumps(report, indent=2)
     print(text)
     if args.out:
         with open(args.out, "w") as f:
             f.write(text + "\n")
-    session.detach()
-    return 0
+    if not detached:
+        session.detach()
+    return status
 
 
 if __name__ == "__main__":
