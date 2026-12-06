@@ -79,14 +79,32 @@ async function startApp(
   return { session, resume: () => device.resume(pid), stop: () => device.kill(pid), device: { type: device.type, os, platform, arch } };
 }
 
-// Where the runner ran: the Mac's Xcode, which built the simulator, and the versions of Node and its Frida binding
+// The version of the Frida binding: its package.json isn't in its package's `exports`, so it is the first one above
+// its entry point, e.g. node_modules/frida/build/src/frida.js
+function fridaBindingVersion(): string | undefined {
+  let dir = path.dirname(createRequire(import.meta.url).resolve("frida"));
+  for (;;) {
+    const packageJsonPath = path.join(dir, "package.json");
+    if (fs.existsSync(packageJsonPath)) return JSON.parse(fs.readFileSync(packageJsonPath, "utf8")).version;
+    const parent = path.dirname(dir);
+    if (parent === dir) return undefined;
+    dir = parent;
+  }
+}
+
+// Where the runner ran: the Mac's Xcode, which built the simulator, and the versions of Node and its Frida binding.
+// Leaves out what it can't find rather than lose the report.
 function host(): Record<string, unknown> {
-  const require = createRequire(import.meta.url);
-  const fridaBinding: string = JSON.parse(fs.readFileSync(require.resolve("frida/package.json"), "utf8")).version;
+  let fridaBinding: string | undefined;
+  try {
+    fridaBinding = fridaBindingVersion();
+  } catch {
+    fridaBinding = undefined;
+  }
   // e.g. `Xcode 26.3\nBuild version 17C52`
   const xcodebuild = process.platform === "darwin" ? spawnSync("xcrun", ["xcodebuild", "-version"], { encoding: "utf8" }) : undefined;
   const xcode = xcodebuild?.status === 0 ? xcodebuild.stdout.trim().split("\n").join(", ") : undefined;
-  return { platform: process.platform, arch: process.arch, node: process.version, fridaBinding, ...(xcode && { xcode }) };
+  return { platform: process.platform, arch: process.arch, node: process.version, ...(fridaBinding && { fridaBinding }), ...(xcode && { xcode }) };
 }
 
 async function waitUntilReady(script: frida.Script): Promise<void> {
