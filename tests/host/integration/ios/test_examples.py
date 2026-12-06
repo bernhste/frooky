@@ -38,13 +38,13 @@ class TestIosExamples:
     def test_swift_api_examples(self, run_frooky, find_matched_events):
         run_frooky(_example("swift/api_examples.yaml"), TARGET_APP)
 
-        [string] = find_matched_events({"swiftType": "MASTestApp.MastgTest", "method": "passString"})
-        assert string["argsIn"] == [{"type": "Swift.String", "value": "Test String"}]
-        # from the hook without params and from the filtered one
-        assert len(find_matched_events({"method": "passInt64"})) == 2
-        assert find_matched_events({"method": "passStringArray"}) == []
-        int8 = find_matched_events({"method": "passInt8"})
-        assert int8 and int8[0]["stackTrace"]["nativeStackTrace"]
+        # found by CryptoKit's exports; the callerFilter keeps the app's own call only
+        [key] = find_matched_events({"swiftType": "CryptoKit.SymmetricKey", "method": "init"})
+        assert [(arg["type"], arg["name"]) for arg in key["argsIn"]] == [("CryptoKit.SymmetricKeySize", "size")]
+        assert key["returnValue"]["type"] == "CryptoKit.SymmetricKey"
+        # skipped with a warning, as the Swift bridge can't map their types
+        for swift_type in ["Foundation.URL", "CryptoKit.Insecure.MD5", "Foundation.Data"]:
+            assert find_matched_events({"swiftType": swift_type}) == [], swift_type
 
     def test_native_api_examples(self, run_frooky, find_matched_events):
         run_frooky(_example("native/api_examples.yaml"), TARGET_APP)

@@ -7,7 +7,7 @@ import { normalizeInputParams } from "../../../shared/inputParsing/inputDecodabl
 import { logger } from "../../../shared/logger";
 import { PlatformStackTrace } from "../../../shared/platformStackTrace";
 import { IosStackTrace } from "../../iosStackTrace";
-import { untilHooked, utf8Bytes } from "../../../shared/testSupport";
+import { HANG_TIMEOUT_MS, untilHooked, utf8Bytes } from "../../../shared/testSupport";
 import { describeSwiftHook, SwiftHook } from "./swiftHook";
 import { SwiftHookEvent } from "./swiftHookEvent";
 import { SwiftHookManager } from "./swiftHookManager";
@@ -17,6 +17,8 @@ const TARGET_APP = "MASTestApp";
 const SERVICE = `${TARGET_APP}.MastgSwiftService`;
 const STRUCT = `${TARGET_APP}.MastgTest`;
 const ENUM = `${TARGET_APP}.MastgDirection`;
+// a struct in an enum in an enum, as CryptoKit's `Insecure.MD5`
+const CHECKSUM = `${TARGET_APP}.MastgCrypto.Legacy.Checksum`;
 
 const stackTrace: PlatformStackTrace = { build: () => ({ javaStackTrace: [], nativeStackTrace: [] }) };
 
@@ -47,6 +49,15 @@ async function resolve(declaration: SwiftHookDeclaration): Promise<{ hooks: Swif
 }
 
 const targetsOf = (hooks: SwiftHook[] | null) => (hooks ?? []).map(describeSwiftHook).sort();
+
+// The target app's `static MastgSwiftApis.<name>() -> Int`, which calls a Swift API of Apple's frameworks: the compiler
+// passes its arguments, as frooky doesn't know yet where they go
+async function appCall(name: string): Promise<() => number> {
+  const { hooks } = await resolve(swiftHook("enum", "MastgSwiftApis", `${name}()`));
+  expect(hooks!).toHaveLength(1);
+  const call = new NativeFunction(hooks![0].address, "int64", []);
+  return () => call().toNumber();
+}
 
 // A `Swift.String` of up to 15 ASCII bytes, inline in its two words, as the Swift calling convention passes it in two
 // registers: the bytes, the count in bits 56-59 of the second word, and the flags immortal, ASCII and small
@@ -79,6 +90,49 @@ async function eventsOf(declaration: SwiftHookDeclaration, call: (address: Nativ
     manager.unregisterHooks(hooks!);
   }
   return events;
+}
+
+// above HANG_TIMEOUT_MS, so recordCalls() returns what it recorded instead of the test timing out
+const RECORD_TEST_TIMEOUT_MS = HANG_TIMEOUT_MS + 10_000;
+
+// An event as `<args> -> <return value>`, e.g. `value=127 -> 127`
+function describeEvent(event: SwiftHookEvent): string {
+  const args = (event.argsIn ?? []).map((arg) => `${arg.name ? `${arg.name}=` : ""}${JSON.stringify(arg.value)}`).join(", ");
+  const stack = event.stackTrace?.nativeStackTrace.length ? " with a native stack trace" : "";
+  return `${args} -> ${JSON.stringify(event.returnValue?.value)}${stack}`;
+}
+
+// Installs the hooks of `declarations` on `methodName`, with native stack traces as in the agent, and calls `call` with
+// its address until a call is recorded or HANG_TIMEOUT_MS passed. Every hook records that call, so there is one event
+// per hook. Returns the number of hooks, the events, sorted, and the errors and warnings logged meanwhile: compared as
+// a whole, a failure shows which hook recorded what.
+async function recordCalls(
+  declarations: SwiftHookDeclaration[],
+  methodName: string,
+  call: (address: NativePointer) => void,
+): Promise<{ hooks: number; events: string[]; logged: string[] }> {
+  const events: SwiftHookEvent[] = [];
+  const agent = { addEventToLog: (event: SwiftHookEvent) => events.push(event) } as unknown as FrookyAgent;
+  const manager = new SwiftHookManager(IosStackTrace, agent);
+  const hooks = (await resultsOf(await manager.resolveHooks(declarations)))
+    .flat()
+    .filter((hook): hook is SwiftHook => hook?.methodName === methodName);
+  const logged: string[] = [];
+  const errorSpy = spyOn(logger, "error");
+  const warnSpy = spyOn(logger, "warn");
+  try {
+    manager.registerHooks(hooks);
+    await untilHooked(
+      () => call(hooks[0].address),
+      () => events.length > 0,
+    ).catch(() => undefined);
+  } finally {
+    manager.unregisterHooks(hooks);
+    logged.push(...[...errorSpy.mock.calls, ...warnSpy.mock.calls].map(([message]) => String(message)));
+    errorSpy.mockRestore();
+    warnSpy.mockRestore();
+  }
+  return { hooks: hooks.length, events: events.map(describeEvent).sort(), logged };
 }
 
 describe("SwiftHookManager", () => {
@@ -171,6 +225,73 @@ describe("SwiftHookManager", () => {
       expect(bySymbol.hooks![0].address).toEqual(byName.hooks![0].address);
     });
 
+    it("finds a nested type by its qualified name or its end, and names it by its qualified name", async () => {
+      const declaredNames = [CHECKSUM, "MastgCrypto.Legacy.Checksum", "Legacy.Checksum", "Checksum"];
+
+      const resolved: string[][] = [];
+      for (const name of declaredNames) resolved.push(targetsOf((await resolve(swiftHook("struct", name, "of"))).hooks));
+
+      expect(resolved).toEqual(declaredNames.map(() => [`${CHECKSUM}.of(_:)`]));
+    });
+
+    it("finds a method of a nested type by its mangled symbol", async () => {
+      const byName = await resolve(swiftHook("struct", "Legacy.Checksum", "of"));
+
+      const bySymbol = await resolve(swiftHook("struct", "Legacy.Checksum", byName.hooks![0].mangledSymbol!));
+
+      expect(targetsOf(bySymbol.hooks)).toEqual([`${CHECKSUM}.of(_:)`]);
+      expect(bySymbol.hooks![0].address).toEqual(byName.hooks![0].address);
+    });
+
+    // The methods of Apple's frameworks are exported, so they are found without the framework's symbol table. These
+    // are the APIs of docs/examples/ios/swift/api_examples.yaml.
+    it("finds CryptoKit.SymmetricKey.init(size:) of Apple's CryptoKit, with its types", async () => {
+      const { hooks } = await resolve(swiftHook("struct", "CryptoKit.SymmetricKey", "init(size:)"));
+
+      expect(hooks!.map((hook) => [describeSwiftHook(hook), hook.isStatic, hook.returns?.type])).toEqual([
+        ["CryptoKit.SymmetricKey.init(size:)", false, "CryptoKit.SymmetricKey"],
+      ]);
+      expect(hooks![0].params.map((param) => [param.type, param.name])).toEqual([["CryptoKit.SymmetricKeySize", "size"]]);
+    });
+
+    it("finds Foundation.URL.init(string:), and skips it: the Swift bridge can't map its optional return value", async () => {
+      const { hooks, warnings } = await resolve(swiftHook("struct", "Foundation.URL", "init(string:)"));
+
+      expect(hooks).toBeNull();
+      expect(warnings.join("\n")).toMatch(
+        /Skipping 'Foundation\.URL\.init\(string: Swift\.String\) -> [^']+': the Swift bridge can't map the types of its arguments or return value/,
+      );
+    });
+
+    it("finds init() and finalize() of the nested struct CryptoKit.Insecure.MD5, and skips them: their types are nested", async () => {
+      const init = await resolve(swiftHook("struct", "Insecure.MD5", "init()"));
+      const finalize = await resolve(swiftHook("struct", "Insecure.MD5", "finalize"));
+
+      expect([init.hooks, finalize.hooks]).toEqual([null, null]);
+      expect(init.warnings).toContain(
+        "Skipping 'CryptoKit.Insecure.MD5.init() -> CryptoKit.Insecure.MD5': the Swift bridge can't map its type 'CryptoKit.Insecure.MD5', e.g. an Objective-C class imported into Swift",
+      );
+      expect(finalize.warnings).toContain(
+        "Skipping 'CryptoKit.Insecure.MD5.finalize() -> CryptoKit.Insecure.MD5Digest': the Swift bridge can't map its type 'CryptoKit.Insecure.MD5Digest', e.g. an Objective-C class imported into Swift",
+      );
+    });
+
+    it("finds Foundation.Data.write(to:options:), and skips it", async () => {
+      const { hooks, warnings } = await resolve(swiftHook("struct", "Foundation.Data", "write(to:options:)"));
+
+      expect(hooks).toBeNull();
+      expect(warnings.join("\n")).toMatch(/Skipping 'Foundation\.Data\.write\(to: Foundation\.URL, options: [^']+': the Swift bridge/);
+    });
+
+    it("finds Foundation.Date.init(timeIntervalSinceNow:), and skips it: the Swift bridge reads its Double from the wrong register", async () => {
+      const { hooks, warnings } = await resolve(swiftHook("struct", "Foundation.Date", "init(timeIntervalSinceNow:)"));
+
+      expect(hooks).toBeNull();
+      expect(warnings).toContain(
+        "Skipping 'Foundation.Date.init(timeIntervalSinceNow: Swift.Double) -> Foundation.Date': the Swift bridge reads its 'Swift.Double' from the wrong register, as it doesn't map floating-point types yet",
+      );
+    });
+
     it("skips a method whose arguments the Swift bridge can't map, e.g. an array", async () => {
       const { hooks, warnings } = await resolve(swiftHook("struct", "MastgTest", "passList"));
 
@@ -252,6 +373,29 @@ describe("SwiftHookManager", () => {
       expect(events[0].returnValue!.value).toBe("Welcome OWASP");
     });
 
+    it("decodes the argument and return value of a static method of a nested type", async () => {
+      const events = await eventsOf(swiftHook("struct", "Legacy.Checksum", "of"), (address) =>
+        new NativeFunction(address, "int64", ["uint64", "uint64"])(...smallString("frooky")),
+      );
+
+      const event = events[0];
+      expect([event.swiftType, event.swiftKind, event.method]).toEqual([CHECKSUM, "struct", "of"]);
+      expect(event.argsIn!.map((arg) => [arg.type, arg.value])).toEqual([["Swift.String", "frooky"]]);
+      // h = h * 31 + byte over the UTF-8 bytes of "frooky"
+      expect(event.returnValue).toEqual({ type: "Swift.Int", value: "3028871706" });
+    });
+
+    it("records the app's call of CryptoKit.SymmetricKey.init(size:), whose struct values are decoded as their address", async () => {
+      const callSymmetricKey = await appCall("callSymmetricKey");
+
+      const events = await eventsOf(swiftHook("struct", "SymmetricKey", "init(size:)"), () => expect(callSymmetricKey()).toBe(256));
+
+      const event = events[0];
+      expect([event.swiftType, event.swiftKind, event.method]).toEqual(["CryptoKit.SymmetricKey", "struct", "init"]);
+      expect(event.argsIn!.map((arg) => [arg.type, arg.name])).toEqual([["CryptoKit.SymmetricKeySize", "size"]]);
+      expect(event.returnValue!.type).toBe("CryptoKit.SymmetricKey");
+    });
+
     it("records a class method without hashCode, with a 64-bit Int as a decimal string", async () => {
       const events = await eventsOf(swiftHook("class", "MastgSwiftService", "version"), (address) => new NativeFunction(address, "int64", [])());
 
@@ -287,41 +431,58 @@ describe("SwiftHookManager", () => {
       expect(manager.describeInstalledHook(first)).toBeUndefined();
     });
 
-    // the hooks of docs/examples/ios/swift/api_examples.yaml on passInt64
-    it("records a call once per hook on the method: by name, by a pattern with native stack traces, and with an argFilter", async () => {
-      const events: SwiftHookEvent[] = [];
-      const agent = { addEventToLog: (event: SwiftHookEvent) => events.push(event) } as unknown as FrookyAgent;
-      const manager = new SwiftHookManager(IosStackTrace, agent);
-      const params = normalizeInputParams([{ type: "Int64", name: "value", argFilter: ["> 100"] }], DEFAULT_DECODER_SETTINGS);
-      const withStackTrace = { ...DEFAULT_HOOK_SETTINGS, nativeStackTrace: true, maxStackFrames: 4 };
-      const resolved = (await resultsOf(
-        await manager.resolveHooks([
-          swiftHook("struct", "MastgTest", "passInt64"),
-          swiftHook("struct", "MastgTest", "passInt*", { hookSettings: withStackTrace }),
-          swiftHook("struct", "MastgTest", "passInt64(_:)", { params }),
-        ]),
-      )) as SwiftHook[][];
-      const hooks = resolved.flat().filter((hook) => hook.methodName === "passInt64");
-      expect(hooks).toHaveLength(3);
-      const passInt64 = new NativeFunction(hooks[0].address, "int64", ["int64"]);
-
-      expect(manager.registerHooks(hooks)).toBe(3);
-      try {
-        await untilHooked(
-          () => passInt64(int64("9223372036854775807")),
-          () => events.length >= 3,
+    it(
+      "records a call once per hook when three hooks attach to the method",
+      async () => {
+        const recorded = await recordCalls(
+          [swiftHook("struct", "MastgTest", "passBool"), swiftHook("struct", "MastgTest", "passBool(_:)"), swiftHook("struct", STRUCT, "passBool")],
+          "passBool",
+          (address) => new NativeFunction(address, "bool", ["bool"])(1),
         );
-      } finally {
-        manager.unregisterHooks(hooks);
-      }
 
-      expect(events.map((event) => event.argsIn!.map((arg) => [arg.name, arg.value]))).toEqual([
-        [[undefined, "9223372036854775807"]],
-        [[undefined, "9223372036854775807"]],
-        [["value", "9223372036854775807"]],
-      ]);
-      expect(events.map((event) => event.returnValue!.value)).toEqual(Array(3).fill("9223372036854775807"));
-      expect(events[1].stackTrace?.nativeStackTrace.length).toBeGreaterThan(0);
-    });
+        expect(recorded).toEqual({ hooks: 3, events: Array(3).fill("true -> true"), logged: [] });
+      },
+      RECORD_TEST_TIMEOUT_MS,
+    );
+
+    it(
+      "records a call that matches the argFilter of a declared param",
+      async () => {
+        const params = normalizeInputParams([{ type: "Int8", name: "value", argFilter: ["> 100"] }], DEFAULT_DECODER_SETTINGS);
+
+        const recorded = await recordCalls([swiftHook("struct", "MastgTest", "passInt8(_:)", { params })], "passInt8", (address) =>
+          new NativeFunction(address, "int8", ["int8"])(127),
+        );
+
+        expect(recorded).toEqual({ hooks: 1, events: ["value=127 -> 127"], logged: [] });
+      },
+      RECORD_TEST_TIMEOUT_MS,
+    );
+
+    it(
+      "records a call once per hook: by name, by a pattern with native stack traces, and with an argFilter",
+      async () => {
+        const params = normalizeInputParams([{ type: "Int64", name: "value", argFilter: ["> 100"] }], DEFAULT_DECODER_SETTINGS);
+        const withStackTrace = { ...DEFAULT_HOOK_SETTINGS, nativeStackTrace: true, maxStackFrames: 4 };
+
+        const recorded = await recordCalls(
+          [
+            swiftHook("struct", "MastgTest", "passInt64"),
+            swiftHook("struct", "MastgTest", "passInt*", { hookSettings: withStackTrace }),
+            swiftHook("struct", "MastgTest", "passInt64(_:)", { params }),
+          ],
+          "passInt64",
+          (address) => new NativeFunction(address, "int64", ["int64"])(int64("9223372036854775807")),
+        );
+
+        const value = '"9223372036854775807"';
+        expect(recorded).toEqual({
+          hooks: 3,
+          events: [`${value} -> ${value}`, `${value} -> ${value} with a native stack trace`, `value=${value} -> ${value}`].sort(),
+          logged: [],
+        });
+      },
+      RECORD_TEST_TIMEOUT_MS,
+    );
   });
 });

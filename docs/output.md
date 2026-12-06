@@ -191,7 +191,7 @@ In addition to the [common fields](#common-event-fields), `hook-swift` events of
 
 | Field           | Type     | Description                                                                                                                                                  |
 | --------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `swiftType`     | `string` | The module-qualified name of the type, e.g. `MyApp.LoginViewModel`.                                                                                          |
+| `swiftType`     | `string` | The module-qualified name of the type, e.g. `MyApp.LoginViewModel`, with the types a nested type is in, e.g. `CryptoKit.Insecure.MD5`.                       |
 | `swiftKind`     | `string` | `class`, `struct` or `enum`.                                                                                                                                 |
 | `method`        | `string` | The method's name, e.g. `authenticate`.                                                                                                                      |
 | `symbol`        | `string` | The demangled symbol of the hooked overload, with the argument labels and types, without `static`.                                                           |

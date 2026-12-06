@@ -25,6 +25,23 @@ The app id is `value_passing.frooky.target.app`. The Makefile builds the Debug c
 | `version()`                                                | A class method (`class func`), returns `2`                            |
 | `MastgDirection.named(_:)`, `MastgDirection.turnedRight()` | A static and an instance method of an enum (`"SOUTH"`, then `.south`) |
 
+## Swift APIs, nested types and value types in registers (`MastgSwiftApis`)
+
+Each `call...` function takes no argument and returns an `Int`, so an agent test can call it and see the registers of the call it makes, as the compiler set them. `mastgTest` calls each once.
+
+| Function             | Calls                                                                                     | Returns       |
+| -------------------- | ----------------------------------------------------------------------------------------- | ------------- |
+| `callPassMixed()`    | `passMixed(_:)` with `MastgMixed(ratio: 0.5, count: 8)`, a struct of a `Double` and `Int` | `8`           |
+| `callScaled()`       | `MastgMixed.scaled(by: 3)`, an instance method of a struct, on the same value             | `12`          |
+| `callDate()`         | `Foundation.Date.init(timeIntervalSinceNow: 60)`, a `Double` argument                     | `60`          |
+| `callURL()`          | `Foundation.URL.init(string:)` with `https://mas.owasp.org/?token=abc`                    | `12`          |
+| `callMD5()`          | `CryptoKit.Insecure.MD5`: `init()`, `update(data:)` with `"frooky"`, `finalize()`         | `33` (`0x21`) |
+| `callSymmetricKey()` | `CryptoKit.SymmetricKey.init(size: .bits256)`                                             | `256`         |
+| `callDataWrite()`    | `Foundation.Data.write(to:options:)` of `"frooky swift"` into `<tmp>/frooky-swift.txt`    | `1`           |
+| `callChecksum()`     | `MastgCrypto.Legacy.Checksum.of(_:)` with `"frooky"`, a type nested two levels deep       | `3028871706`  |
+
+`MastgCrypto.Legacy.Checksum` is a struct in an enum used as a namespace, as CryptoKit's `Insecure.MD5`. Its `of(_:)` computes `h = h * 31 + byte` over the UTF-8 bytes, wrapping.
+
 ## `MastgObjcTest` and `MastgObjcChild` (Objective-C classes)
 
 Swift classes derived from `NSObject` with `@objc dynamic` methods: Swift calls them through `objc_msgSend`, so each call runs their Objective-C implementation as a call from Objective-C code would.

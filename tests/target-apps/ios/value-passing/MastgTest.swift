@@ -1,6 +1,7 @@
 import SwiftUI
 import Foundation
 import CommonCrypto
+import CryptoKit
 import LocalAuthentication
 import os
 
@@ -132,6 +133,61 @@ enum MastgSystemApis {
     }
 }
 
+// Types nested in other types, as CryptoKit's `Insecure.MD5`: an enum used as a namespace, with a struct in it
+enum MastgCrypto {
+    enum Legacy {
+        struct Checksum {
+            // a static method of a type nested two levels deep: h = h * 31 + byte over the UTF-8 bytes, wrapping
+            static func of(_ text: String) -> Int { text.utf8.reduce(0) { $0 &* 31 &+ Int($1) } }
+        }
+    }
+}
+
+// A struct of a floating-point and an integer field: the Swift calling convention passes it in a d and an x register
+struct MastgMixed {
+    let ratio: Double
+    let count: Int
+
+    // an instance method of a struct, which gets the struct as `self`
+    func scaled(by factor: Int) -> Int { Int(ratio * Double(count * factor)) }
+}
+
+// Calls of Swift APIs of Apple's frameworks and of value types the Swift calling convention splits into registers.
+// Each `call...` function takes no argument and returns an Int, so an agent test can call it and see the registers of
+// the call it makes, as the compiler set them.
+enum MastgSwiftApis {
+    // a struct with a Double and an Int, passed and returned by value
+    static func passMixed(_ arg: MastgMixed) -> MastgMixed { arg }
+
+    // passMixed(MastgMixed(ratio: 0.5, count: 8)), returns 8
+    static func callPassMixed() -> Int { passMixed(MastgMixed(ratio: 0.5, count: 8)).count }
+    // MastgMixed(ratio: 0.5, count: 8).scaled(by: 3), returns 12
+    static func callScaled() -> Int { MastgMixed(ratio: 0.5, count: 8).scaled(by: 3) }
+    // Foundation.Date.init(timeIntervalSinceNow: 60), returns 60
+    static func callDate() -> Int { Int(Date(timeIntervalSinceNow: 60).timeIntervalSinceNow.rounded()) }
+    // Foundation.URL.init(string:), returns the length of the host, 12
+    static func callURL() -> Int { URL(string: "https://mas.owasp.org/?token=abc")?.host?.count ?? 0 }
+    // CryptoKit.Insecure.MD5: init(), update(data:) with "frooky", finalize(); returns the first byte of the digest
+    static func callMD5() -> Int {
+        var md5 = Insecure.MD5()
+        md5.update(data: Data("frooky".utf8))
+        return Int(Array(md5.finalize())[0])
+    }
+    // CryptoKit.SymmetricKey.init(size: .bits256), returns its bit count, 256
+    static func callSymmetricKey() -> Int { SymmetricKey(size: .bits256).bitCount }
+    // Foundation.Data.write(to:options:) of "frooky swift" into <tmp>/frooky-swift.txt, returns 1 if written
+    static func callDataWrite() -> Int {
+        let url = URL(fileURLWithPath: NSTemporaryDirectory() + "frooky-swift.txt")
+        return (try? Data("frooky swift".utf8).write(to: url)) != nil ? 1 : 0
+    }
+    // MastgCrypto.Legacy.Checksum.of("frooky")
+    static func callChecksum() -> Int { MastgCrypto.Legacy.Checksum.of("frooky") }
+
+    static func run() -> [String] {
+        [callPassMixed(), callScaled(), callDate(), callURL(), callMD5(), callSymmetricKey(), callDataWrite(), callChecksum()].map { String($0) }
+    }
+}
+
 struct MastgTest {
 
     enum Direction: String {
@@ -235,6 +291,9 @@ struct MastgTest {
 
         // system APIs
         r.add(status: .pass, message: MastgSystemApis.run().joined(separator: ", "))
+
+        // Swift APIs of Apple's frameworks, nested types and value types split into registers
+        r.add(status: .pass, message: MastgSwiftApis.run().joined(separator: ", "))
 
         testLog.notice("mastgTest finished")
         completion(r.toJson())

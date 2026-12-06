@@ -1,55 +1,65 @@
 metadata:
   name: "API Examples (Swift, beta)"
   description: |
-    Swift hooks on the static methods of the `MastgTest` struct of the iOS target app. The parameter and
-    return types come from the method's demangled symbol. A method name alone hooks every overload; with its
-    argument labels, as in Swift (`_` for an unlabeled argument), only that overload.
+    Swift hooks on public Swift APIs of Apple's frameworks, which any app can call: Foundation and CryptoKit.
+    A framework exports its public methods, so frooky finds them by their exports, also in an app whose own
+    symbols are stripped. The parameter and return types come from the method's demangled symbol.
   version: 1
   author: frooky dev
   platform: iOS
 
-# Target: tests/target-apps/ios/value-passing (MastgTest.swift), press "Start".
+# Target: tests/target-apps/ios/value-passing (MastgSwiftApis in MastgTest.swift), press "Start". The APIs are those of
+#         any iOS app.
 # Run:    frooky -U -f value_passing.frooky.target.app docs/examples/ios/swift/api_examples.yaml   (iOS device)
 #         frooky -f value_passing.frooky.target.app docs/examples/ios/swift/api_examples.yaml      (iOS Simulator on this Mac)
 # See:    docs/swift-hook-declaration.md
 #
-# Struct and enum methods are found by their symbols, so the app's symbols must not be stripped (a Debug build
-# keeps them). The Swift bridge can't map the arguments of methods with array, dictionary, set or generic types,
-# e.g. `passList(_: [String])`, nor Objective-C classes in Swift (`__C.NSDecimalNumber`), nested types or
-# floating-point types: frooky skips those methods with a warning.
+# frooky finds each of these methods. Their arguments and return values still go through the Swift bridge, which can't
+# map most of them: an optional (`URL?`), a nested type (`Insecure.MD5`) or an Objective-C type (`Data.WritingOptions`).
+# frooky skips such a method with a warning. A struct the bridge maps but frooky has no decoder for is decoded as its
+# address.
+#
+# The callerFilter keeps the calls the app makes itself: the system calls these APIs too.
 
 hookCollections:
-  # Docs: https://docs.swift.org/swift-book/documentation/the-swift-programming-language/methods/#Type-Methods
-  - swiftStruct: MastgTest
-    hooks:
-      - passString(_:)
-      - passBool
-      - passInt32
-      - passInt64
-      # skipped with a warning: the Swift bridge can't map an array argument, nor a Double yet
-      - passStringArray
-      - passDouble
-
-  # A `*` in the name hooks every matching method: passInt8, passInt16, passInt32 and passInt64.
-  - swiftStruct: MastgTest
+  # init?(string:) parses a URL, e.g. a deep link or an endpoint with a token in its query
+  # Docs: https://developer.apple.com/documentation/foundation/url/init(string:)
+  - swiftStruct: Foundation.URL
     hookSettings:
-      nativeStackTrace: true
-      maxStackFrames: 4
+      callerFilter: ["^MASTestApp"]
     hooks:
-      - passInt*
+      - init(string:)
 
-  # A declared param names the argument and filters the calls by its value. Its type is the one the value is
-  # decoded as, so it must be the method's.
-  - swiftStruct: MastgTest
+  # MD5 is broken and must not protect anything. MD5 is a struct nested in the enum Insecure, so `Insecure.MD5`, as in
+  # Swift, or `CryptoKit.Insecure.MD5` names it.
+  # Docs: https://developer.apple.com/documentation/cryptokit/insecure/md5
+  - swiftStruct: Insecure.MD5
+    hookSettings:
+      callerFilter: ["^MASTestApp"]
     hooks:
-      - method: passInt64(_:)
-        params:
-          - { type: Int64, name: value, argFilter: ["> 100"] }
+      - init()
+      - finalize
+
+  # generates a symmetric key, e.g. for AES-GCM, of the given size
+  # Docs: https://developer.apple.com/documentation/cryptokit/symmetrickey/init(size:)
+  - swiftStruct: CryptoKit.SymmetricKey
+    hookSettings:
+      callerFilter: ["^MASTestApp"]
+    hooks:
+      - init(size:)
+
+  # writes data into a file, e.g. a token into the app's container
+  # Docs: https://developer.apple.com/documentation/foundation/data/write(to:options:)
+  - swiftStruct: Foundation.Data
+    hookSettings:
+      callerFilter: ["^MASTestApp"]
+    hooks:
+      - write(to:options:)
 
 # Expected events (iOS beta, not yet fully tested):
-#   passString:        argsIn [{type: Swift.String, value: "Test String"}], the same returnValue
-#   passBool:          true; passInt32: 2147483647
-#   passInt64:         "9223372036854775807", twice: from the first collection and from the filtered one
-#   passStringArray, passDouble: none, a warning each
-#   passInt*:          passInt8 127, passInt16 32767, passInt32 2147483647, passInt64 "9223372036854775807", each
-#                      with up to 4 native stack frames
+#   SymmetricKey init(size:): swiftType CryptoKit.SymmetricKey, method init,
+#                             argsIn [{type: CryptoKit.SymmetricKeySize, value: <address>}],
+#                             returnValue {type: CryptoKit.SymmetricKey, value: <address>}
+#   URL init(string:), MD5 init() and finalize(), Data write(to:options:): none, a warning each, e.g.
+#     "Skipping 'CryptoKit.Insecure.MD5.finalize() -> CryptoKit.Insecure.MD5Digest': the Swift bridge can't map its type
+#     'CryptoKit.Insecure.MD5Digest', e.g. an Objective-C class imported into Swift"

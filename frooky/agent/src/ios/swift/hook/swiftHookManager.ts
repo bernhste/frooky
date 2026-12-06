@@ -31,6 +31,7 @@ import {
   withoutStatic,
 } from "../swiftMethodDeclaration";
 import { findMethodBySymbol, findValueTypeMethods, mangledNameAt, SwiftMethodDetails } from "../swiftMethodSymbols";
+import { loadedTypeDescriptors, qualifiedTypeName, typeNameSuffixes } from "../swiftTypeDescriptors";
 import { describeSwiftHook, SwiftHook } from "./swiftHook";
 import { SwiftHookEvent } from "./swiftHookEvent";
 
@@ -39,9 +40,12 @@ type SwiftType = Class | Struct | Enum;
 // the Swift calling convention passes `self` in this register on arm64
 const SWIFT_SELF_REGISTER = "x20";
 
-// e.g. `MyApp.LoginViewModel`
+// the qualified names of the types findTypes() built, by type
+const qualifiedNames = new Map<SwiftType, string>();
+
+// e.g. `MyApp.LoginViewModel`, or `CryptoKit.Insecure.MD5` for a nested type
 function qualifiedName(swiftType: SwiftType): string {
-  return `${swiftType.$moduleName}.${swiftType.$name}`;
+  return qualifiedNames.get(swiftType) ?? `${swiftType.$moduleName}.${swiftType.$name}`;
 }
 
 const KINDS_BY_DESCRIPTOR_KIND = new Map<ContextDescriptorKind, SwiftTypeKind>([
@@ -50,42 +54,55 @@ const KINDS_BY_DESCRIPTOR_KIND = new Map<ContextDescriptorKind, SwiftTypeKind>([
   [ContextDescriptorKind.Enum, "enum"],
 ]);
 
-// A type the bridge found in a loaded module, by its descriptor: building its Class, Struct or Enum parses its vtable
-// and fields, which for every type of every module, as `Swift.modules` does, blocks the agent for many seconds
-type TypeEntry = { qualifiedName: string; name: string; build: () => SwiftType };
+// A type of a loaded module, by its descriptor: building its Class, Struct or Enum parses its vtable and fields, which
+// for every type of every module, as `Swift.modules` does, blocks the agent for many seconds. `names` are the names it
+// can be declared by, see typeNameSuffixes().
+type TypeEntry = { qualifiedName: string; names: string[]; build: () => SwiftType };
 
 let typeEntries: Map<SwiftTypeKind, TypeEntry[]> | undefined;
 
-// The bridge reads the type descriptors of the modules loaded when it is imported, once
+// The types of the modules loaded at the first lookup, read once
 function typeEntriesOf(kind: SwiftTypeKind): TypeEntry[] {
   if (!typeEntries) {
     typeEntries = new Map([...KINDS_BY_DESCRIPTOR_KIND.values()].map((k) => [k, []]));
-    for (const { descriptor, conformances } of getAllFullTypeData()) {
+    // the protocol conformances the bridge bound to the types it keeps, by descriptor
+    const conformancesByDescriptor = new Map(
+      getAllFullTypeData().map(({ descriptor, conformances }) => [descriptor.handle.toString(), conformances]),
+    );
+    for (const descriptor of loadedTypeDescriptors()) {
       const entryKind = KINDS_BY_DESCRIPTOR_KIND.get(descriptor.getKind());
       if (!entryKind) continue;
+      const conformances = conformancesByDescriptor.get(descriptor.handle.toString()) ?? {};
+      const fullName = qualifiedTypeName(descriptor) ?? descriptor.getFullTypeName();
       let built: SwiftType | undefined;
-      const build = (): SwiftType =>
-        (built ??=
-          entryKind === "class"
-            ? new Class(descriptor as TargetClassDescriptor, conformances)
-            : entryKind === "struct"
-              ? new Struct(descriptor as TargetStructDescriptor, conformances)
-              : new Enum(descriptor as TargetEnumDescriptor, conformances));
-      typeEntries.get(entryKind)!.push({ qualifiedName: descriptor.getFullTypeName(), name: descriptor.name, build });
+      const build = (): SwiftType => {
+        if (!built) {
+          built =
+            entryKind === "class"
+              ? new Class(descriptor as TargetClassDescriptor, conformances)
+              : entryKind === "struct"
+                ? new Struct(descriptor as TargetStructDescriptor, conformances)
+                : new Enum(descriptor as TargetEnumDescriptor, conformances);
+          qualifiedNames.set(built, fullName);
+        }
+        return built;
+      };
+      typeEntries.get(entryKind)!.push({ qualifiedName: fullName, names: typeNameSuffixes(fullName), build });
     }
   }
   return typeEntries.get(kind)!;
 }
 
-// The loaded types a declared name matches: `MyApp.LoginViewModel` its module-qualified name, `LoginViewModel` the type
-// of that name in any module, and a `*` pattern either. Only the matching types are built.
+// The loaded types a declared name matches: their qualified name or its end, so `CryptoKit.Insecure.MD5`,
+// `Insecure.MD5` and `MD5` all match that type, and `MD5` the types of that name in every module. A `*` pattern matches
+// any of these names. Only the matching types are built.
 function findTypes(kind: SwiftTypeKind, declaredName: string): Map<string, SwiftType> {
-  const qualified = declaredName.includes(".");
   const pattern = declaredName.includes("*") ? namePatternToRegExp(declaredName) : undefined;
   const found = new Map<string, SwiftType>();
   for (const entry of typeEntriesOf(kind)) {
-    const candidate = qualified ? entry.qualifiedName : entry.name;
-    if (pattern ? pattern.test(candidate) : candidate === declaredName) found.set(entry.qualifiedName, entry.build());
+    if (pattern ? entry.names.some((name) => pattern.test(name)) : entry.names.includes(declaredName)) {
+      found.set(entry.qualifiedName, entry.build());
+    }
   }
   return found;
 }
@@ -103,10 +120,11 @@ function floatingPointType(signature: SwiftMethodSignature, withReturn: boolean)
 }
 
 // The first type of the arguments, or of the return value if `withReturn`, that the bridge's Interceptor can't map: it
-// maps protocols and the Swift types of the modules it read, not e.g. an Objective-C class imported into Swift
-// (`__C.NSDecimalNumber`), whose calls would each throw
+// maps protocols and the Swift types of the modules it read, by a name without the enclosing types, so not a nested type
+// (`MyApp.MastgTest.Direction`), nor an Objective-C class imported into Swift (`__C.NSDecimalNumber`), whose calls would
+// each throw
 function unmappableType(signature: SwiftMethodSignature, withReturn: boolean): string | undefined {
-  knownTypeNames ??= new Set([...KINDS_BY_DESCRIPTOR_KIND.values()].flatMap((kind) => typeEntriesOf(kind).map((entry) => entry.qualifiedName)));
+  knownTypeNames ??= new Set(getAllFullTypeData().map(({ descriptor }) => descriptor.getFullTypeName()));
   const types = withReturn ? [...signature.argTypeNames, signature.retTypeName] : signature.argTypeNames;
   return types.find((type) => !knownTypeNames!.has(type) && !type.includes("&") && !findProtocolDescriptor(type));
 }
@@ -211,10 +229,10 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
   // (its vtable), or those of a struct or enum found by their symbols
   private candidateMethods(swiftType: SwiftType, inputHook: SwiftHookDeclaration): SwiftMethodDetails[] {
     if (isMangledSwiftSymbol(inputHook.method)) {
-      const method = findMethodBySymbol(swiftType, inputHook.method);
+      const method = findMethodBySymbol(swiftType, qualifiedName(swiftType), inputHook.method);
       return method ? [method] : [];
     }
-    if (inputHook.swiftKind !== "class") return findValueTypeMethods(swiftType as Struct | Enum);
+    if (inputHook.swiftKind !== "class") return findValueTypeMethods(swiftType as Struct | Enum, qualifiedName(swiftType));
     return (swiftType as Class).$methods
       .filter((method) => method.type === "Method" || method.type === "Init")
       .map((method) => ({ name: withoutStatic(method.name), address: method.address, isStatic: method.name.startsWith("static ") }));

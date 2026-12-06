@@ -1,0 +1,28 @@
+metadata:
+  name: "Basic Hooking (iOS, Swift, beta): Nested Types"
+  description: |
+    A type nested in other types is named as in Swift, with their names in front of its own, e.g.
+    `MastgCrypto.Legacy.Checksum`. The name can be shortened from the front, and the module put in front.
+    Events name the type by its full name, with its module.
+  version: 1
+  author: frooky dev
+  platform: iOS
+
+# Target: tests/target-apps/ios/value-passing (MastgTest.swift), press "Start".
+# Run:    frooky -U -f value_passing.frooky.target.app docs/examples/ios/swift/01_basic_hooking/08_nested_types.yaml   (iOS device)
+#         frooky -f value_passing.frooky.target.app docs/examples/ios/swift/01_basic_hooking/08_nested_types.yaml      (iOS Simulator on this Mac)
+# See:    docs/swift-hook-declaration.md#type-names
+#
+# Apple's frameworks nest types too, e.g. CryptoKit's `Insecure.MD5`: see ../api_examples.yaml.
+
+hookCollections:
+  # the struct Checksum in the enum Legacy in the enum MastgCrypto. `MASTestApp.MastgCrypto.Legacy.Checksum`,
+  # `MastgCrypto.Legacy.Checksum` and `Checksum` name it too; `Checksum` also every other type of that name.
+  - swiftStruct: Legacy.Checksum
+    hooks:
+      - of(_:)
+
+# Expected events (iOS beta, not yet fully tested):
+#   of: swiftType MASTestApp.MastgCrypto.Legacy.Checksum, swiftKind struct, method of,
+#       argsIn [{type: Swift.String, value: "frooky"}], returnValue {type: Swift.Int, value: "3028871706"}
+#       (h = h * 31 + byte over the UTF-8 bytes of "frooky")

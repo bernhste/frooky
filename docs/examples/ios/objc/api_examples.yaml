@@ -27,12 +27,13 @@ hookCollections:
       - "-stringForKey:"
 
   # Docs: https://developer.apple.com/documentation/foundation/nsdata/write(tofile:atomically:)?language=objc
+  # A path in an app's container is longer than the default maxItems of 100 characters.
   - objcClass: NSData
     includeSubclasses: true
     hooks:
       - method: "-writeToFile:atomically:"
         params:
-          - [NSString *, path]
+          - [NSString *, path, { maxItems: 1000 }]
           - [BOOL, useAuxiliaryFile]
 
   # An NSError ** out parameter, decoded when the method returns.
@@ -41,7 +42,7 @@ hookCollections:
     hooks:
       - method: "-writeToFile:atomically:encoding:error:"
         params:
-          - [NSString *, path]
+          - [NSString *, path, { maxItems: 1000 }]
           - [BOOL, useAuxiliaryFile]
           - [NSStringEncoding, enc]
           - [NSError **, error, { direction: out }]

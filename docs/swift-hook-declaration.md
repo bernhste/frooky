@@ -57,7 +57,11 @@ See [`docs/examples/ios/swift/api_examples.yaml`](./examples/ios/swift/api_examp
 
 - `MyApp.LoginViewModel` is the type `LoginViewModel` of the module `MyApp`.
 - `LoginViewModel`, without a module, is the type of that name in every module.
-- A `*` matches any characters, also none, e.g. `MyApp.*ViewModel`. frooky hooks every matching type.
+- A type nested in other types has their names in front of its own, e.g. `CryptoKit.Insecure.MD5`, the struct `MD5` in the enum `Insecure` of the module `CryptoKit`. Its name can be shortened from the front: `Insecure.MD5` and `MD5` name it too, the latter with every other type named `MD5`.
+- A `*` matches any characters, also none, e.g. `MyApp.*ViewModel`. frooky hooks every type whose name, or a name shortened from the front, matches.
+- Events name a type by its full name, with its module and the types it is nested in, e.g. `CryptoKit.Insecure.MD5`.
+
+See [`docs/examples/ios/swift/01_basic_hooking/08_nested_types.yaml`](./examples/ios/swift/01_basic_hooking/08_nested_types.yaml).
 
 frooky finds the types of the modules that are loaded when it starts. A type that isn't among them makes its hooks `waiting`, and frooky warns: it doesn't find the Swift types of modules the app loads later yet (see [Limitations](#limitations)).
 
@@ -74,7 +78,7 @@ A method is written as in Swift's documentation:
 | `pass*`                        | Every overload of every method whose name starts with `pass` |
 
 - Class methods are those of the class's method table (vtable): methods, `class func` methods and initializers that can be overridden. Methods the compiler calls directly are not in it, e.g. `final` and `static` methods and those of a `final class`; declare them by their [mangled symbol](#mangled-symbols).
-- Struct and enum methods are found by the symbols of their module, so they are only found in an app whose symbols are not stripped.
+- Struct and enum methods are found by the symbols and exports of their module. The public methods of a framework, e.g. Apple's `Foundation.Date` or `CryptoKit.Insecure.MD5`, are exported, so they are always found. Those of an app are only found if its symbols are not stripped.
 - Events of class instance methods carry a `hashCode` of the instance (`self`).
 
 ## Mangled Symbols
@@ -111,7 +115,8 @@ hooks:
 ## Limitations
 
 - The Swift bridge can't map the arguments of methods with array, dictionary, set or generic parameter types, e.g. `passList(_: [String])`. frooky skips them with a warning.
-- The Swift bridge can't map an Objective-C class imported into Swift, e.g. `__C.NSDecimalNumber`, or a type nested in another one, e.g. `MastgTest.Direction`. frooky skips a method with such an argument or return type with a warning.
+- The Swift bridge can't map an Objective-C class imported into Swift, e.g. `__C.NSDecimalNumber`, or a type nested in another one, e.g. `MastgTest.Direction` or `CryptoKit.Insecure.MD5Digest`. frooky skips a method with such an argument or return type with a warning. The methods of a nested type are found and hooked like those of any other.
+- A type nested in an extension (`extension Foo { struct Bar {} }`) and a `private` or `fileprivate` type are found by their module and own name only, e.g. `MyApp.Bar` or `Bar`. The methods of such a class's vtable are found, but not the methods of such a struct or enum, nor any of their methods by mangled symbol.
 - The Swift bridge reads every argument and return value from the integer registers, while arm64 passes floating-point values in their own registers. frooky skips a method with a `Float`, `Double` or `CoreGraphics.CGFloat` argument or return type with a warning. A struct of only floating-point fields, e.g. a point of two `Double`s, is passed in those registers too, and its value is wrong.
 - frooky finds the types of the modules that are loaded when the agent starts. Types of a module the app loads later are not found.
 - The event of a method that returns nothing is recorded when the method is entered, so its `out` parameters are decoded on entry too.
