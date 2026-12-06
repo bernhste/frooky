@@ -58,40 +58,66 @@ export function findFunctions(module: Module, identifier: string, prefix: string
   return [...found.values()];
 }
 
-// The address of the symbol of `module` with this demangled name, e.g. `type metadata for Foundation.Data` or
-// `protocol witness table for Foundation.Data : Foundation.DataProtocol in Foundation`, from its symbol table and its
-// exports. `identifier` is in its mangled name, as for findFunctions().
+// The address of the symbol of `module` with this demangled name, e.g. `type metadata for Foundation.Data`, from its
+// symbol table and its exports. `identifier` is in its mangled name, as for findFunctions(). An undefined symbol, whose
+// address is 0, doesn't count.
 export function findSymbol(module: Module, identifier: string, demangledName: string): NativePointer | null {
   for (const { name, address } of [...module.enumerateSymbols(), ...module.enumerateExports()]) {
-    if (name.includes(identifier) && tryDemangleSymbol(name) === demangledName) return address;
+    if (!address.isNull() && name.includes(identifier) && tryDemangleSymbol(name) === demangledName) return address;
   }
   return null;
 }
 
-// per module, the demangled names of its symbols and exports by address
-const symbolNames = new Map<string, Map<string, string>>();
+let conformsToProtocol: NativeFunction<NativePointer, [NativePointer, NativePointer]> | undefined;
 
-function symbolNamesOf(module: Module): Map<string, string> {
-  let names = symbolNames.get(module.path);
-  if (!names) {
-    names = new Map();
-    for (const { name, address } of [...module.enumerateSymbols(), ...module.enumerateExports()]) {
-      if (!names.has(address.toString())) names.set(address.toString(), tryDemangleSymbol(name) ?? name);
-    }
-    symbolNames.set(module.path, names);
-  }
-  return names;
+// The witness table of a type's conformance to a protocol, as the Swift runtime gives it to callers, e.g. of
+// `Foundation.Data : Foundation.DataProtocol`: a library built for library evolution instantiates it at run time, so it
+// has no symbol. Both are looked up in the module that defines `type`.
+export function witnessTable(type: string, protocol: string): NativePointer | null {
+  const module = moduleOfType(type);
+  const metadata = findSymbol(module, mangledIdentifier(type), `type metadata for ${type}`);
+  const descriptor = findSymbol(module, mangledIdentifier(protocol), `protocol descriptor for ${protocol}`);
+  if (!metadata || !descriptor) return null;
+  conformsToProtocol ??= new NativeFunction(Process.getModuleByName("libswiftCore.dylib").getExportByName("swift_conformsToProtocol"), "pointer", [
+    "pointer",
+    "pointer",
+  ]);
+  const table = conformsToProtocol(metadata, descriptor);
+  return table.isNull() ? null : table;
 }
 
-// What a register points to if it points into a module, e.g. `Foundation: type metadata for Foundation.Data` or
-// `MASTestApp.debug.dylib+0x1a2b4`: tells type metadata and witness tables apart from the stack and the heap
+// the modules whose symbols label the registers: the app's, the standard library's and those of the APIs it probes
+const LABELLED_MODULES = ["libswiftCore.dylib", "Foundation", "CryptoKit"];
+
+// the demangled names of the symbols and exports of LABELLED_MODULES and the app's modules, by address, with their module
+let symbolNames: Map<string, string> | undefined;
+
+function symbolNamesByAddress(): Map<string, string> {
+  if (!symbolNames) {
+    symbolNames = new Map();
+    const modules = [Process.mainModule, moduleOfType(APP_TYPE), ...LABELLED_MODULES.map((name) => Process.findModuleByName(name))];
+    for (const module of modules) {
+      if (!module) continue;
+      for (const { name, address } of [...module.enumerateSymbols(), ...module.enumerateExports()]) {
+        if (!address.isNull() && !symbolNames.has(address.toString()))
+          symbolNames.set(address.toString(), `${module.name}: ${tryDemangleSymbol(name) ?? name}`);
+      }
+    }
+  }
+  return symbolNames;
+}
+
+// What a register points to, if it is a symbol of the app or of LABELLED_MODULES, e.g.
+// `Foundation: type metadata for Foundation.Data`, or else code or data of a module, e.g. `CryptoKit+0x1a2b4`: tells
+// type metadata and witness tables apart from the stack and the heap. Process.findModuleByAddress() finds only a
+// module's code, not its data, in the iOS Simulator.
 export function pointerNames(registers: Record<string, NativePointer>): Record<string, string> {
   const named: Record<string, string> = {};
   for (const [register, value] of Object.entries(registers)) {
-    const module = Process.findModuleByAddress(value);
-    if (!module) continue;
-    const symbol = symbolNamesOf(module).get(value.toString());
-    named[register] = symbol ? `${module.name}: ${symbol}` : `${module.name}+0x${value.sub(module.base).toString(16)}`;
+    const symbol = symbolNamesByAddress().get(value.toString());
+    const module = symbol ? undefined : Process.findModuleByAddress(value);
+    if (symbol) named[register] = symbol;
+    else if (module) named[register] = `${module.name}+0x${value.sub(module.base).toString(16)}`;
   }
   return named;
 }

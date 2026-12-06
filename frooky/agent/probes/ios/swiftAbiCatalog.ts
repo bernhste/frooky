@@ -1,4 +1,4 @@
-import { appCaller, findFunctions, findSymbol, mangledIdentifier, moduleOfType, pointerNames } from "./probeSupport";
+import { appCaller, findFunctions, findSymbol, mangledIdentifier, moduleOfType, pointerNames, witnessTable } from "./probeSupport";
 
 // The type catalog of the Swift ABI probe: where the compiler puts each kind of Swift value, as argument and as return
 // value, see docs/swift-abi.md. Each entry hooks a `pass...` function of the app's MastgAbiCatalog, calls the `call...`
@@ -13,13 +13,15 @@ const CATALOG_TYPE = "MASTestApp.MastgAbiCatalog";
 // - `code`: a pointer to code, e.g. the function of a closure
 // - `symbol`: the address of an exported symbol of `module`, e.g. `$sSiN`, the type metadata of Swift.Int
 // - `demangled`: the address of a symbol with this demangled name in the module that defines the type `inModuleOf`,
-//   e.g. a protocol witness table
+//   e.g. type metadata
+// - `conformance`: the witness table of a type's conformance to a protocol, from the Swift runtime
 type Part = { name: string; offset: number } & (
   | { size: number; bits: string }
   | { objectOffset: number; objectBits: string }
   | { code: true }
   | { module: string; symbol: string }
   | { inModuleOf: string; demangled: string }
+  | { conformance: { type: string; protocol: string } }
 );
 
 // A value without parts is one whose bits the probe can't predict, e.g. a nil String?: the report's registers show it
@@ -285,14 +287,7 @@ export const CATALOG: CatalogEntry[] = [
       { type: "type metadata of D", parts: [symbolPart("Foundation.Data metadata", 0, "Foundation.Data", "type metadata for Foundation.Data")] },
       {
         type: "witness table of D: DataProtocol",
-        parts: [
-          symbolPart(
-            "Foundation.Data: Foundation.DataProtocol",
-            0,
-            "Foundation.Data",
-            "protocol witness table for Foundation.Data : Foundation.DataProtocol in Foundation",
-          ),
-        ],
+        parts: [conformancePart("Foundation.Data: Foundation.DataProtocol", 0, "Foundation.Data", "Foundation.DataProtocol")],
       },
     ],
     returns: dataFrooky(),
@@ -385,6 +380,11 @@ function symbolPart(name: string, offset: number, inModuleOf: string, demangled:
   return { name, offset, inModuleOf, demangled };
 }
 
+// the witness table of `type`'s conformance to `protocol`, e.g. `Foundation.Data` and `Foundation.DataProtocol`
+function conformancePart(name: string, offset: number, type: string, protocol: string): Part {
+  return { name, offset, conformance: { type, protocol } };
+}
+
 // An existential of a protocol: a 3-word buffer that holds a value of up to 3 words, the type metadata of the value's
 // type, then a witness table per protocol
 function shapeExistential(): Value {
@@ -393,12 +393,7 @@ function shapeExistential(): Value {
     parts: [
       { name: "MastgSquare side Int 1", offset: 0, size: 8, bits: intMarker(1) },
       symbolPart("MastgSquare metadata", 24, "MASTestApp.MastgSquare", "type metadata for MASTestApp.MastgSquare"),
-      symbolPart(
-        "MastgSquare: MastgShape",
-        32,
-        "MASTestApp.MastgSquare",
-        "protocol witness table for MASTestApp.MastgSquare : MASTestApp.MastgShape in MASTestApp",
-      ),
+      conformancePart("MastgSquare: MastgShape", 32, "MASTestApp.MastgSquare", "MASTestApp.MastgShape"),
     ],
   };
 }
@@ -409,12 +404,7 @@ function namedExistential(): Value {
     type: "any MastgNamed",
     parts: [
       { name: "reference to a MastgBox with Int 2 at 16", offset: 0, objectOffset: 16, objectBits: intMarker(2) },
-      symbolPart(
-        "MastgBox: MastgNamed",
-        8,
-        "MASTestApp.MastgBox",
-        "protocol witness table for MASTestApp.MastgBox : MASTestApp.MastgNamed in MASTestApp",
-      ),
+      conformancePart("MastgBox: MastgNamed", 8, "MASTestApp.MastgBox", "MASTestApp.MastgNamed"),
     ],
   };
 }
@@ -500,6 +490,12 @@ function symbolAddress(module: string, symbol: string): NativePointer | null {
   return symbolAddresses.get(key)!;
 }
 
+function conformanceAddress(type: string, protocol: string): NativePointer | null {
+  const key = `${type} : ${protocol}`;
+  if (!symbolAddresses.has(key)) symbolAddresses.set(key, witnessTable(type, protocol));
+  return symbolAddresses.get(key)!;
+}
+
 function demangledSymbolAddress(inModuleOf: string, demangled: string): NativePointer | null {
   const key = `${inModuleOf}!${demangled}`;
   if (!symbolAddresses.has(key)) symbolAddresses.set(key, findSymbol(moduleOfType(inModuleOf), mangledIdentifier(inModuleOf), demangled));
@@ -528,7 +524,13 @@ function pointerHolds(value: NativePointer, part: Part): boolean {
   if ("code" in part) return !value.isNull() && isCode(value);
   // a symbol that isn't found matches no word, not one that holds 0
   const address =
-    "symbol" in part ? symbolAddress(part.module, part.symbol) : "demangled" in part ? demangledSymbolAddress(part.inModuleOf, part.demangled) : null;
+    "symbol" in part
+      ? symbolAddress(part.module, part.symbol)
+      : "demangled" in part
+        ? demangledSymbolAddress(part.inModuleOf, part.demangled)
+        : "conformance" in part
+          ? conformanceAddress(part.conformance.type, part.conformance.protocol)
+          : null;
   if (address) return value.equals(address);
   return false;
 }

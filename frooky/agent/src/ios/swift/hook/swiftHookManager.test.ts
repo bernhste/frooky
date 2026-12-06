@@ -295,7 +295,7 @@ describe("SwiftHookManager", () => {
       const { hooks, warnings } = await resolve(swiftHook("struct", "MastgTest", "passList"));
 
       expect(hooks).toBeNull();
-      expect(warnings.join("\n")).toMatch("frooky doesn't know where a '[Swift.String]' argument is passed yet");
+      expect(warnings.join("\n")).toMatch("frooky doesn't know where a 'Swift.Array<Swift.String>' argument is passed yet");
     });
 
     it("hooks a method with an Objective-C class, passed as a reference", async () => {
