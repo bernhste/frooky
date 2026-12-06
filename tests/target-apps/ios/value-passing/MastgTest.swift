@@ -188,6 +188,101 @@ enum MastgSwiftApis {
     }
 }
 
+// The types of the type catalog of the Swift ABI probe, see MastgAbiCatalog
+struct MastgTwoInts: Equatable { let a: Int; let b: Int }
+struct MastgFourInts: Equatable { let a: Int; let b: Int; let c: Int; let d: Int }
+struct MastgFiveInts: Equatable { let a: Int; let b: Int; let c: Int; let d: Int; let e: Int }
+enum MastgColor { case red, green, blue }
+enum MastgPayload: Equatable { case number(Int), ratio(Double), pair(Int, Int) }
+final class MastgBox { let value: Int; init(value: Int) { self.value = value } }
+struct MastgAbiError: Error {}
+
+// The type catalog of the Swift ABI probe (frooky/agent/probes/ios, docs/swift-abi.md): one `pass...` function per
+// kind of value and order of parameters, which returns what it got. Each `call...` function calls one with markers,
+// values whose bits the probe looks for in the registers and memory of the call, and returns 1 if the values came back
+// unchanged. mastgTest() doesn't call them.
+enum MastgAbiCatalog {
+    // the markers: Ints 0x0A0A0A0A0A0A0A01 to ...09, Doubles 1.5 to 9.5
+    static func int(_ k: Int) -> Int { 0x0A0A_0A0A_0A0A_0A00 | k }
+    static func double(_ k: Int) -> Double { Double(k) + 0.5 }
+
+    static func passInt(_ a: Int) -> Int { a }
+    static func passInt8(_ a: Int8) -> Int8 { a }
+    static func passInt32(_ a: Int32) -> Int32 { a }
+    static func passBool(_ a: Bool) -> Bool { a }
+    static func passDouble(_ a: Double) -> Double { a }
+    static func passFloat(_ a: Float) -> Float { a }
+    static func passString(_ a: String) -> String { a }
+    static func passCharacter(_ a: Character) -> Character { a }
+    static func passOptionalInt(_ a: Int?) -> Int? { a }
+    static func passColor(_ a: MastgColor) -> MastgColor { a }
+    static func passPayload(_ a: MastgPayload) -> MastgPayload { a }
+    static func passTuple(_ a: (Int, Double)) -> (Int, Double) { a }
+    static func passFourInts(_ a: MastgFourInts) -> MastgFourInts { a }
+    static func passFiveInts(_ a: MastgFiveInts) -> MastgFiveInts { a }
+    static func passArray(_ a: [Int]) -> [Int] { a }
+    static func passBox(_ a: MastgBox) -> MastgBox { a }
+    static func passClosure(_ f: (Int) -> Int) -> Int { f(41) }
+    static func passGeneric<T>(_ a: T) -> T { a }
+    static func passThrowing(_ a: Int, fail: Bool) throws -> Int {
+        if fail { throw MastgAbiError() }
+        return a
+    }
+    // the same kinds of parameters in other orders
+    static func passIntDoubleInt(_ a: Int, _ b: Double, _ c: Int) -> Int { c }
+    static func passDoubleIntInt(_ a: Double, _ b: Int, _ c: Int) -> Int { c }
+    static func passBoolStringDouble(_ a: Bool, _ b: String, _ c: Double) -> Double { c }
+    // more parameters than argument registers
+    static func passNineInts(_ a: Int, _ b: Int, _ c: Int, _ d: Int, _ e: Int, _ f: Int, _ g: Int, _ h: Int, _ i: Int) -> Int { i }
+    static func passNineDoubles(_ a: Double, _ b: Double, _ c: Double, _ d: Double, _ e: Double, _ f: Double, _ g: Double, _ h: Double, _ i: Double) -> Double { i }
+    // a struct of two Ints after seven Ints, with one x register left
+    static func passSevenIntsAndPair(_ a: Int, _ b: Int, _ c: Int, _ d: Int, _ e: Int, _ f: Int, _ g: Int, _ p: MastgTwoInts) -> Int { p.b }
+
+    static func callInt() -> Int { passInt(int(1)) == int(1) ? 1 : 0 }
+    static func callInt8() -> Int { passInt8(-2) == -2 ? 1 : 0 }
+    static func callInt32() -> Int { passInt32(-3) == -3 ? 1 : 0 }
+    static func callBool() -> Int { passBool(true) ? 1 : 0 }
+    static func callDouble() -> Int { passDouble(double(1)) == double(1) ? 1 : 0 }
+    static func callFloat() -> Int { passFloat(2.5) == 2.5 ? 1 : 0 }
+    static func callString() -> Int { passString("frooky") == "frooky" ? 1 : 0 }
+    static func callCharacter() -> Int { passCharacter("A") == "A" ? 1 : 0 }
+    static func callOptionalInt() -> Int { passOptionalInt(int(1)) == int(1) ? 1 : 0 }
+    static func callOptionalIntNone() -> Int { passOptionalInt(nil) == nil ? 1 : 0 }
+    static func callColor() -> Int { passColor(.blue) == .blue ? 1 : 0 }
+    static func callPayloadRatio() -> Int { passPayload(.ratio(double(1))) == .ratio(double(1)) ? 1 : 0 }
+    static func callPayloadPair() -> Int { passPayload(.pair(int(1), int(2))) == .pair(int(1), int(2)) ? 1 : 0 }
+    static func callTuple() -> Int { passTuple((int(1), double(1))) == (int(1), double(1)) ? 1 : 0 }
+    static func callFourInts() -> Int {
+        let value = MastgFourInts(a: int(1), b: int(2), c: int(3), d: int(4))
+        return passFourInts(value) == value ? 1 : 0
+    }
+    static func callFiveInts() -> Int {
+        let value = MastgFiveInts(a: int(1), b: int(2), c: int(3), d: int(4), e: int(5))
+        return passFiveInts(value) == value ? 1 : 0
+    }
+    static func callArray() -> Int { passArray([int(1), int(2)]) == [int(1), int(2)] ? 1 : 0 }
+    static func callBox() -> Int {
+        let box = MastgBox(value: int(1))
+        return passBox(box) === box ? 1 : 0
+    }
+    static func callClosure() -> Int { passClosure({ $0 + 1 }) == 42 ? 1 : 0 }
+    static func callGeneric() -> Int { passGeneric(int(1)) == int(1) ? 1 : 0 }
+    static func callThrowingReturns() -> Int { (try? passThrowing(int(1), fail: false)) == int(1) ? 1 : 0 }
+    static func callThrowingThrows() -> Int { (try? passThrowing(int(1), fail: true)) == nil ? 1 : 0 }
+    static func callIntDoubleInt() -> Int { passIntDoubleInt(int(1), double(1), int(2)) == int(2) ? 1 : 0 }
+    static func callDoubleIntInt() -> Int { passDoubleIntInt(double(1), int(1), int(2)) == int(2) ? 1 : 0 }
+    static func callBoolStringDouble() -> Int { passBoolStringDouble(true, "frooky", double(1)) == double(1) ? 1 : 0 }
+    static func callNineInts() -> Int {
+        passNineInts(int(1), int(2), int(3), int(4), int(5), int(6), int(7), int(8), int(9)) == int(9) ? 1 : 0
+    }
+    static func callNineDoubles() -> Int {
+        passNineDoubles(double(1), double(2), double(3), double(4), double(5), double(6), double(7), double(8), double(9)) == double(9) ? 1 : 0
+    }
+    static func callSevenIntsAndPair() -> Int {
+        passSevenIntsAndPair(int(1), int(2), int(3), int(4), int(5), int(6), int(7), MastgTwoInts(a: int(8), b: int(9))) == int(9) ? 1 : 0
+    }
+}
+
 struct MastgTest {
 
     enum Direction: String {

@@ -1,6 +1,6 @@
-// Runs the Swift ABI probe (swiftAbiProbe.ts) in the iOS target app and writes its report as JSON, see
-// docs/swift-abi.md. A diagnostic, not a test: it exits with 1 only if a probe can't call the app's function or the
-// function returns another value.
+// Runs the Swift ABI probe (swiftAbiProbe.ts) in the iOS target app, prints where the type catalog found each value and
+// writes the report as JSON, see docs/swift-abi.md. A diagnostic, not a test: it exits with 1 only if it can't call an
+// app function or one returns another value.
 //
 //   tsx probes/ios/runSwiftAbiProbe.ts --simulator [-o <report>]   the app in the booted iOS Simulator, launched
 //   tsx probes/ios/runSwiftAbiProbe.ts -U [-o <report>]            the app on the USB device, spawned
@@ -24,6 +24,16 @@ const TARGET_APP = process.env.FRIDA_TEST_APP || "value_passing.frooky.target.ap
 const READY_TIMEOUT_MS = 30_000;
 
 type ProbeReport = { label: string; ok: boolean; result?: number; expected: number; error?: string };
+type Located = { summary: string };
+type CatalogReport = { label: string; ok: boolean; result?: number; error?: string; arguments?: Located[]; returnValue?: Located };
+
+// e.g. `ok     String: x0, x1 -> x0, x1`
+function catalogLine(entry: CatalogReport): string {
+  if (entry.error) return `FAILED ${entry.label}: ${entry.error}`;
+  const args = (entry.arguments ?? []).map((arg) => arg.summary).join("; ");
+  const outcome = `${args}${entry.returnValue ? ` -> ${entry.returnValue.summary}` : ""}`;
+  return `${entry.ok ? "ok    " : "FAILED"} ${entry.label}: ${outcome}${entry.ok ? "" : `, the app's function returned ${entry.result}`}`;
+}
 
 function options() {
   const { values } = parseArgs({
@@ -132,13 +142,17 @@ async function main(): Promise<number> {
     const meta = { app: TARGET_APP, date: new Date().toISOString(), mode, host: host(), ...(app.device && { device: app.device }) };
     fs.writeFileSync(opts.output, `${JSON.stringify({ ...meta, ...report }, null, 2)}\n`);
 
-    const probes = report.probes as ProbeReport[];
-    for (const probe of probes) {
+    const catalog = report.catalog as CatalogReport[];
+    console.log("Type catalog (arguments -> return value):");
+    for (const entry of catalog) console.log(catalogLine(entry));
+    const specialCases = report.specialCases as ProbeReport[];
+    console.log("Special cases:");
+    for (const probe of specialCases) {
       const outcome = probe.error ?? `returned ${probe.result}${probe.ok ? "" : `, expected ${probe.expected}`}`;
       console.log(`${probe.ok ? "ok    " : "FAILED"} ${probe.label}: ${outcome}`);
     }
     console.log(`Report: ${opts.output}`);
-    return probes.every((probe) => probe.ok) ? 0 : 1;
+    return [...catalog, ...specialCases].every((probe) => probe.ok) ? 0 : 1;
   } finally {
     await app.session.detach().catch(() => undefined);
     await app.stop().catch(() => undefined);

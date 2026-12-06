@@ -109,7 +109,12 @@ What frooky doesn't work around yet, as it needs its own calling convention laye
 
 ## Running the Probe
 
-The probe is a diagnostic, not a test: a Frida script ([`swiftAbiProbe.ts`](../frooky/agent/probes/ios/swiftAbiProbe.ts)) that a small Node script ([`runSwiftAbiProbe.ts`](../frooky/agent/probes/ios/runSwiftAbiProbe.ts)) loads into the iOS target app. It writes one JSON report: per probe, the functions it found, their registers on entry and leave, and the bytes at x8, and the layouts of the structs it passes. The report also says where it was measured:
+The probe is a diagnostic, not a test: a Frida script ([`swiftAbiProbe.ts`](../frooky/agent/probes/ios/swiftAbiProbe.ts)) that a small Node script ([`runSwiftAbiProbe.ts`](../frooky/agent/probes/ios/runSwiftAbiProbe.ts)) loads into the iOS target app. It has two parts:
+
+- The type catalog ([`swiftAbiCatalog.ts`](../frooky/agent/probes/ios/swiftAbiCatalog.ts)): one function of the app's `MastgAbiCatalog` per kind of value, which returns what it gets: integers of several sizes, `Bool`, `Double`, `Float`, `String`, `Character`, `Optional`, enums with and without payloads, a tuple, structs of 4 and 5 words, an `Array`, a class instance, a closure, a generic parameter and a throwing function, plus the same kinds in other orders and more parameters than argument registers. The app calls each with markers, values whose bits the probe looks for: each part of each value, e.g. both words of a `String`, in the registers (x0–x8, x20, x21, d0–d7 and s0–s7) and the stack words on entry and in the registers on leave, directly or at an address one of them holds. The runner prints one line per entry, e.g. `String: x0, x1 -> x0, x1`.
+- The special cases: `self` of a struct, a nested type, and Apple's APIs, whose structs a library passes by address unless they are `@frozen`. They report the registers on entry and leave and the bytes at x8 of the functions they hook.
+
+It writes one JSON report, with the layouts of the structs it passes, and where it was measured:
 
 - `environment`, read in the app: Frida's version and runtime, the iOS version, build and hardware model (`kern.osproductversion`, `kern.osversion`, `hw.machine`, `hw.model`), the simulated device and its runtime in the simulator (`SIMULATOR_*` variables; `kernel` is then the Mac's), and per module of the app, `libswiftCore`, Foundation and CryptoKit its architecture (arm64 or arm64e), platform, minimum OS and SDK, and library version, from its Mach-O header
 - `host`, `device` and `date`, from the runner: the Mac's Xcode, Node and Frida, and a device's OS
@@ -123,9 +128,9 @@ npm run probe:ios -- -U                      # the app on a USB device, spawned,
 npm run probe:ios -- -U -o device.json       # another report file than swift-abi-probe.json
 ```
 
-The app must be installed: the target app by default, another with `FRIDA_TEST_APP`. On a device, that needs a jailbreak with frida-server, as for `npm run test:ios`. The probe exits with 1 only if it can't call one of the app's functions or a function returns another value; what it measured is in the report either way.
+The app must be installed: the target app by default, another with `FRIDA_TEST_APP`. On a device, that needs a jailbreak with frida-server, as for `npm run test:ios`. The probe exits with 1 only if it can't call one of the app's functions or a function returns another value, e.g. a catalog function that didn't get its values back unchanged; what it measured is in the report either way.
 
-In CI, the workflow `probe-swift-abi-ios.yml` runs the probe in the simulator when it changes, and by hand (Actions, "Probe Swift ABI iOS", "Run workflow"). It uploads the report as the `swift-abi-probe-ios` artifact. No CI runner has an iOS device: run the device probe yourself and compare its report with the simulator's.
+In CI, the workflow `probe-swift-abi-ios.yml` runs the probe in the simulator when it or the target app changes, and by hand (Actions, "Probe Swift ABI iOS", "Run workflow"). It uploads the report as the `swift-abi-probe-ios` artifact. No CI runner has an iOS device: run the device probe yourself and compare its report with the simulator's.
 
 The reports this page is based on are in [`docs/swift-abi/`](swift-abi/), one per kind of device and architecture, e.g. `ios-simulator-arm64.json` or `ios-device-arm64e.json`. Replace one when a probe of the same kind measures something else, and update this page with it.
 

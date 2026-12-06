@@ -2,11 +2,13 @@ name: Probe Swift ABI iOS
 
 # Diagnostics, not tests (iOS beta): the Swift ABI probe of frooky/agent/probes/ios reports in which registers and
 # memory the iOS target app and Apple's frameworks pass Swift values, see docs/swift-abi.md. Started by hand, and when
-# the probe changes.
+# the probe, the target app whose functions it calls or the bridge workarounds it imports change.
 on:
   push:
     paths: &paths
       - frooky/agent/probes/ios/**
+      - frooky/agent/src/ios/swift/swiftBridgeWorkarounds.ts
+      - tests/target-apps/ios/**
       - .github/workflows/probe-swift-abi-ios.yml
       - .github/actions/use-frida-ios-simulator/**
   # pull requests from forks, which push events of this repository don't cover; see `if:` of the jobs

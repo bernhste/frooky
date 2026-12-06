@@ -42,6 +42,24 @@ Each `call...` function takes no argument and returns an `Int`, so an agent test
 
 `MastgCrypto.Legacy.Checksum` is a struct in an enum used as a namespace, as CryptoKit's `Insecure.MD5`. Its `of(_:)` computes `h = h * 31 + byte` over the UTF-8 bytes, wrapping.
 
+## Type catalog of the Swift ABI probe (`MastgAbiCatalog`)
+
+One `pass...` function per kind of value, which returns what it gets, for the type catalog of the Swift ABI probe ([`docs/swift-abi.md`](../../../../docs/swift-abi.md#running-the-probe)). Each `call...` function calls one with markers, values whose bits the probe looks for in the registers and memory of the call: the Ints `0x0A0A0A0A0A0A0A01` to `...09` (`int(1)` to `int(9)`) and the Doubles 1.5 to 9.5 (`double(1)` to `double(9)`). It returns `1` if the values came back unchanged. `mastgTest` doesn't call them.
+
+| Function                                                       | Values                                                                                                                                                |
+| -------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `passInt`, `passInt8`, `passInt32`, `passBool`                 | `int(1)`, `-2`, `-3`, `true`                                                                                                                          |
+| `passDouble`, `passFloat`                                      | `double(1)`, `2.5`                                                                                                                                    |
+| `passString`, `passCharacter`                                  | `"frooky"`, `"A"`: Strings of up to 15 bytes, which Swift keeps in the String's two words                                                             |
+| `passOptionalInt`                                              | `int(1)` and `nil`                                                                                                                                    |
+| `passColor`, `passPayload`                                     | `MastgColor.blue`, an enum without payload; `MastgPayload.ratio(double(1))` and `.pair(int(1), int(2))`                                               |
+| `passTuple`, `passFourInts`, `passFiveInts`                    | `(int(1), double(1))`; structs of `int(1)` to `int(4)` and `int(1)` to `int(5)`                                                                       |
+| `passArray`, `passBox`                                         | `[int(1), int(2)]`; a `MastgBox`, a class instance, with `int(1)`                                                                                     |
+| `passClosure`, `passGeneric`                                   | `{ $0 + 1 }`, which it calls with 41; `int(1)` as `T`                                                                                                 |
+| `passThrowing(_:fail:)`                                        | `int(1)`, returned with `fail: false`, thrown as `MastgAbiError` with `fail: true`                                                                    |
+| `passIntDoubleInt`, `passDoubleIntInt`, `passBoolStringDouble` | the same kinds of values in other orders                                                                                                              |
+| `passNineInts`, `passNineDoubles`, `passSevenIntsAndPair`      | more values than argument registers: `int(1)` to `int(9)`, `double(1)` to `double(9)`, and a `MastgTwoInts` of `int(8)` and `int(9)` after seven Ints |
+
 ## `MastgObjcTest` and `MastgObjcChild` (Objective-C classes)
 
 Swift classes derived from `NSObject` with `@objc dynamic` methods: Swift calls them through `objc_msgSend`, so each call runs their Objective-C implementation as a call from Objective-C code would.
