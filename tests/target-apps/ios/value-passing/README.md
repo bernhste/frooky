@@ -34,7 +34,7 @@ Each `call...` function takes no argument and returns an `Int`, so an agent test
 | `callPassMixed()`    | `passMixed(_:)` with `MastgMixed(ratio: 0.5, count: 8)`, a struct of a `Double` and `Int` | `8`           |
 | `callScaled()`       | `MastgMixed.scaled(by: 3)`, an instance method of a struct, on the same value             | `12`          |
 | `callDate()`         | `Foundation.Date.init(timeIntervalSinceNow: 60)`, a `Double` argument                     | `60`          |
-| `callURL()`          | `Foundation.URL.init(string:)` with `https://mas.owasp.org/?token=abc`                    | `12`          |
+| `callURL()`          | `Foundation.URL.init(string:)` with `https://mas.owasp.org/?token=abc`                    | `13`          |
 | `callMD5()`          | `CryptoKit.Insecure.MD5`: `init()`, `update(data:)` with `"frooky"`, `finalize()`         | `33` (`0x21`) |
 | `callSymmetricKey()` | `CryptoKit.SymmetricKey.init(size: .bits256)`                                             | `256`         |
 | `callDataWrite()`    | `Foundation.Data.write(to:options:)` of `"frooky swift"` into `<tmp>/frooky-swift.txt`    | `1`           |

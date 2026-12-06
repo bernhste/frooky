@@ -10,8 +10,17 @@ import { loadedTypeDescriptors, qualifiedTypeName, SwiftTypeDescriptor } from ".
 // the exports), whether each was entered, and its registers on entry. A probe only fails if the app's function can't
 // be called or returns another value; its findings are in the test's `output` of the test results.
 
-// how long a probe calls the app's function until every hooked function was entered
-const PROBE_MS = 5000;
+// how long a probe calls the app's function until every hooked function was entered and left: some of the functions a
+// probe hooks aren't called by the app's function, e.g. the other overloads of `URL.init(string:...)`
+const PROBE_MS = 3000;
+// the timeout of a probe's test, above PROBE_MS
+const PROBE_TEST_TIMEOUT_MS = PROBE_MS + 10_000;
+
+// the registers a function returns its result in, if it doesn't return it through the address in x8
+const RETURN_X_REGISTERS = ["x0", "x1", "x2", "x3"];
+const RETURN_D_REGISTERS = ["d0", "d1"];
+// how many bytes of an indirect result a probe logs, from the address x8 held on entry
+const INDIRECT_RESULT_BYTES = 16;
 
 const X_REGISTERS = ["x0", "x1", "x2", "x3", "x4", "x5", "x6", "x7", "x8", "x20", "x21"];
 const D_REGISTERS = ["d0", "d1", "d2", "d3"];
@@ -58,13 +67,22 @@ function findFunctions(module: Module, identifier: string, prefix: string): Foun
   return [...found.values()];
 }
 
-function registersOf(context: CpuContext): Record<string, string | number> {
+function registersOf(context: CpuContext, xRegisters: string[], dRegisters: string[]): Record<string, string | number> {
   const registers = context as unknown as Record<string, NativePointer | number>;
-  return Object.fromEntries([
-    ...X_REGISTERS.map((name) => [name, registers[name].toString()]),
-    ...D_REGISTERS.map((name) => [name, registers[name]]),
-  ]);
+  return Object.fromEntries([...xRegisters.map((name) => [name, registers[name].toString()]), ...dRegisters.map((name) => [name, registers[name]])]);
 }
+
+// The bytes at `address` as hex, e.g. of the result a function wrote to the address it got in x8, or why there are none
+function bytesAt(address: NativePointer, length: number): string {
+  if (!Process.findRangeByAddress(address)) return `${address} isn't mapped`;
+  try {
+    return [...new Uint8Array(address.readByteArray(length)!)].map((byte) => byte.toString(16).padStart(2, "0")).join(" ");
+  } catch (e) {
+    return String(e);
+  }
+}
+
+type Leave = { registersOnLeave: Record<string, string | number>; bytesAtX8OfEntry: string };
 
 // The function `static MASTestApp.MastgSwiftApis.<name>() -> Swift.Int` of the target app
 function appCaller(name: string): () => number {
@@ -85,17 +103,28 @@ function mangledIdentifier(qualifiedName: string): string {
 // A function to look for: in the module that defines `type`, those whose demangled name starts with `prefix`
 type ProbeTarget = { type: string; prefix: string };
 
-// Hooks the functions of `targets`, calls the app's `callerName` until each was entered on this thread or PROBE_MS
-// passed, logs what it found and returns what the app's function returned
+// Hooks the functions of `targets`, calls the app's `callerName` until each was entered and left on this thread or
+// PROBE_MS passed, logs what it found and returns what the app's function returned. On leave, it logs the result
+// registers and the bytes at the address x8 held on entry, where a function writes a result it returns indirectly.
 async function probe(label: string, callerName: string, targets: ProbeTarget[]): Promise<number> {
   const caller = appCaller(callerName);
   const functions = targets.flatMap(({ type, prefix }) => findFunctions(moduleOfType(type), mangledIdentifier(type), prefix));
   const entries = new Map<string, Record<string, string | number>>();
+  const leaves = new Map<string, Leave>();
   const threadId = Process.getCurrentThreadId();
   const listeners = functions.map((fn) =>
     Interceptor.attach(fn.address, {
       onEnter() {
-        if (this.threadId === threadId && !entries.has(fn.mangled)) entries.set(fn.mangled, registersOf(this.context));
+        if (this.threadId !== threadId || entries.has(fn.mangled)) return;
+        entries.set(fn.mangled, registersOf(this.context, X_REGISTERS, D_REGISTERS));
+        this.x8OfEntry = (this.context as Arm64CpuContext).x8;
+      },
+      onLeave() {
+        if (this.threadId !== threadId || !this.x8OfEntry || leaves.has(fn.mangled)) return;
+        leaves.set(fn.mangled, {
+          registersOnLeave: registersOf(this.context, RETURN_X_REGISTERS, RETURN_D_REGISTERS),
+          bytesAtX8OfEntry: bytesAt(this.x8OfEntry as NativePointer, INDIRECT_RESULT_BYTES),
+        });
       },
     }),
   );
@@ -105,7 +134,7 @@ async function probe(label: string, callerName: string, targets: ProbeTarget[]):
     const deadline = Date.now() + PROBE_MS;
     do {
       result = caller();
-      if (entries.size === functions.length) break;
+      if (leaves.size === functions.length) break;
       await new Promise((resolve) => setTimeout(resolve, 20));
     } while (Date.now() < deadline);
   } finally {
@@ -122,6 +151,7 @@ async function probe(label: string, callerName: string, targets: ProbeTarget[]):
       mangled,
       demangled,
       registersOnEntry: entries.get(mangled) ?? "not entered",
+      ...leaves.get(mangled),
     })),
   };
   console.log(`swift-abi-probe ${JSON.stringify(report, null, 2)}`);
@@ -171,43 +201,75 @@ describe("Swift ABI probe (diagnostics, see the test output)", () => {
     expect(layouts[0]).toMatchObject({ size: 16, pod: true });
   });
 
-  it("a struct of a Double and an Int, as argument and return value", async () => {
-    expect(
-      await probe("MastgMixed by value", "callPassMixed", [{ type: "MASTestApp.MastgSwiftApis", prefix: "MASTestApp.MastgSwiftApis.passMixed(" }]),
-    ).toBe(8);
-  });
+  it(
+    "a struct of a Double and an Int, as argument and return value",
+    async () => {
+      expect(
+        await probe("MastgMixed by value", "callPassMixed", [{ type: "MASTestApp.MastgSwiftApis", prefix: "MASTestApp.MastgSwiftApis.passMixed(" }]),
+      ).toBe(8);
+    },
+    PROBE_TEST_TIMEOUT_MS,
+  );
 
-  it("an instance method of a struct, whose struct is self", async () => {
-    expect(await probe("self of a struct", "callScaled", [{ type: "MASTestApp.MastgMixed", prefix: "MASTestApp.MastgMixed.scaled(" }])).toBe(12);
-  });
+  it(
+    "an instance method of a struct, whose struct is self",
+    async () => {
+      expect(await probe("self of a struct", "callScaled", [{ type: "MASTestApp.MastgMixed", prefix: "MASTestApp.MastgMixed.scaled(" }])).toBe(12);
+    },
+    PROBE_TEST_TIMEOUT_MS,
+  );
 
-  it("a static method of a type nested two levels deep", async () => {
-    expect(
-      await probe("nested type", "callChecksum", [
-        { type: "MASTestApp.MastgCrypto.Legacy.Checksum", prefix: "MASTestApp.MastgCrypto.Legacy.Checksum.of(" },
-      ]),
-    ).toBe(3028871706);
-  });
+  it(
+    "a static method of a type nested two levels deep",
+    async () => {
+      expect(
+        await probe("nested type", "callChecksum", [
+          { type: "MASTestApp.MastgCrypto.Legacy.Checksum", prefix: "MASTestApp.MastgCrypto.Legacy.Checksum.of(" },
+        ]),
+      ).toBe(3028871706);
+    },
+    PROBE_TEST_TIMEOUT_MS,
+  );
 
-  it("Foundation.Date.init(timeIntervalSinceNow:), a Double argument", async () => {
-    expect(await probe("Date", "callDate", [{ type: "Foundation.Date", prefix: "Foundation.Date.init(timeIntervalSinceNow:" }])).toBe(60);
-  });
+  it(
+    "Foundation.Date.init(timeIntervalSinceNow:), a Double argument",
+    async () => {
+      expect(await probe("Date", "callDate", [{ type: "Foundation.Date", prefix: "Foundation.Date.init(timeIntervalSinceNow:" }])).toBe(60);
+    },
+    PROBE_TEST_TIMEOUT_MS,
+  );
 
-  it("Foundation.URL.init(string:), a String argument", async () => {
-    expect(await probe("URL", "callURL", [{ type: "Foundation.URL", prefix: "Foundation.URL.init(string:" }])).toBe(12);
-  });
+  it(
+    "Foundation.URL.init(string:), a String argument",
+    async () => {
+      expect(await probe("URL", "callURL", [{ type: "Foundation.URL", prefix: "Foundation.URL.init(string:" }])).toBe(13);
+    },
+    PROBE_TEST_TIMEOUT_MS,
+  );
 
-  it("CryptoKit.Insecure.MD5: init(), update(data:), finalize()", async () => {
-    expect(await probe("MD5", "callMD5", [{ type: "CryptoKit.Insecure.MD5", prefix: "CryptoKit.Insecure.MD5." }])).toBe(0x21);
-  });
+  it(
+    "CryptoKit.Insecure.MD5: init(), update(data:), finalize()",
+    async () => {
+      expect(await probe("MD5", "callMD5", [{ type: "CryptoKit.Insecure.MD5", prefix: "CryptoKit.Insecure.MD5." }])).toBe(0x21);
+    },
+    PROBE_TEST_TIMEOUT_MS,
+  );
 
-  it("CryptoKit.SymmetricKey.init(size:)", async () => {
-    expect(await probe("SymmetricKey", "callSymmetricKey", [{ type: "CryptoKit.SymmetricKey", prefix: "CryptoKit.SymmetricKey.init(size:" }])).toBe(
-      256,
-    );
-  });
+  it(
+    "CryptoKit.SymmetricKey.init(size:)",
+    async () => {
+      expect(await probe("SymmetricKey", "callSymmetricKey", [{ type: "CryptoKit.SymmetricKey", prefix: "CryptoKit.SymmetricKey.init(size:" }])).toBe(
+        256,
+      );
+    },
+    PROBE_TEST_TIMEOUT_MS,
+  );
 
-  it("Foundation.Data.write(to:options:), which throws", async () => {
-    expect(await probe("Data.write", "callDataWrite", [{ type: "Foundation.Data", prefix: "Foundation.Data.write(to:" }])).toBe(1);
-  });
+  it(
+    "Foundation.Data.write(to:options:), which throws",
+    async () => {
+      expect(await probe("Data.write", "callDataWrite", [{ type: "Foundation.Data", prefix: "Foundation.Data.write(to:" }])).toBe(1);
+    },
+    PROBE_TEST_TIMEOUT_MS,
+  );
 });

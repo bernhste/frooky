@@ -165,7 +165,7 @@ enum MastgSwiftApis {
     static func callScaled() -> Int { MastgMixed(ratio: 0.5, count: 8).scaled(by: 3) }
     // Foundation.Date.init(timeIntervalSinceNow: 60), returns 60
     static func callDate() -> Int { Int(Date(timeIntervalSinceNow: 60).timeIntervalSinceNow.rounded()) }
-    // Foundation.URL.init(string:), returns the length of the host, 12
+    // Foundation.URL.init(string:), returns the length of the host "mas.owasp.org", 13
     static func callURL() -> Int { URL(string: "https://mas.owasp.org/?token=abc")?.host?.count ?? 0 }
     // CryptoKit.Insecure.MD5: init(), update(data:) with "frooky", finalize(); returns the first byte of the digest
     static func callMD5() -> Int {

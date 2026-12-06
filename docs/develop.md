@@ -187,6 +187,7 @@ uv run pytest tests/host/integration/ios                          # the integrat
 - The integration tests use the simulator through the local device. `IOS_FRIDA_DEVICE=<id>` runs them on another Frida device instead, e.g. a USB device; on Linux they run only with it and are skipped otherwise.
 - The first Appium session builds WebDriverAgent, which can outlast the XCUITest driver's start timeout. `WDA_DERIVED_DATA_PATH=<dir>` starts a WebDriverAgent built into that DerivedData folder beforehand instead, as CI does with `.github/scripts/ios/build-webdriveragent.sh <simulator UDID> <dir>`.
 - The `# Expected` events of `docs/examples/ios/` are derived from the target app's source and say `(iOS beta, not yet fully tested)`. Correct them against a real run and drop that note.
+- [Swift Calling Convention](./swift-abi.md) records where Swift functions get their values, as measured in the simulator, and where the Swift bridge falls short.
 
 ## Development Scripts
 
