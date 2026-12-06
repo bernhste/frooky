@@ -111,6 +111,7 @@ hooks:
 ## Limitations
 
 - The Swift bridge can't map the arguments of methods with array, dictionary, set or generic parameter types, e.g. `passList(_: [String])`. frooky skips them with a warning.
+- The Swift bridge can't map an Objective-C class imported into Swift, e.g. `__C.NSDecimalNumber`, or a type nested in another one, e.g. `MastgTest.Direction`. frooky skips a method with such an argument or return type with a warning.
 - frooky finds the types of the modules that are loaded when the agent starts. Types of a module the app loads later are not found.
 - The event of a method that returns nothing is recorded when the method is entered, so its `out` parameters are decoded on entry too.
 - `javaStackTrace` is ignored. `callerFilter` matches the direct caller's module.

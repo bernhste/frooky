@@ -20,7 +20,13 @@ const LIBRARIES = [
   "/usr/lib/libmecab.dylib",
   "/usr/lib/libbsm.0.dylib",
   "/usr/lib/libncurses.5.4.dylib",
+  "/usr/lib/libarchive.2.dylib",
+  "/usr/lib/libbz2.1.0.dylib",
+  "/usr/lib/liblzma.5.dylib",
 ];
+
+// more frameworks for loadAnotherModule(), which needs no class of theirs
+const MORE_FRAMEWORKS = ["NaturalLanguage", "SoundAnalysis", "GameplayKit", "Speech", "LinkPresentation", "ExternalAccessory"];
 
 // the paths that were loaded or failed to load
 const used = new Set<string>();
@@ -41,17 +47,22 @@ export function unloadedFramework(): { name: string; objcClass: string; load: ()
 
 // Loads a library (or else a framework) that wasn't loaded, which calls the module observers
 export function loadAnotherModule(): Module {
-  const candidates = [...LIBRARIES, ...FRAMEWORKS.map(({ name }) => frameworkPath(name))];
+  const candidates = [...LIBRARIES, ...[...FRAMEWORKS.map(({ name }) => name), ...MORE_FRAMEWORKS].map(frameworkPath)];
+  const reasons: string[] = [];
   for (const path of candidates) {
-    if (used.has(path) || Process.findModuleByName(fileName(path)) !== null) continue;
+    if (used.has(path) || Process.findModuleByName(fileName(path)) !== null) {
+      reasons.push(`${fileName(path)} ${used.has(path) ? "used" : "loaded"}`);
+      continue;
+    }
     used.add(path);
     try {
       return Module.load(path);
-    } catch (_) {
-      // not in this iOS version
+    } catch (e) {
+      // e.g. not in this iOS version
+      reasons.push(`${fileName(path)}: ${e}`);
     }
   }
-  throw new Error(`The test needs a module that isn't loaded, but ${candidates.map(fileName).join(", ")} are loaded or missing`);
+  throw new Error(`The test needs a module that isn't loaded, but none of the candidates is: ${reasons.join("; ")}`);
 }
 
 // `promise`, or a rejection after `ms`

@@ -50,7 +50,8 @@ describe("NativeConstantsDecoder", () => {
   });
 
   it("decodes socketDomain", () => {
-    expect(decode("int", { decoder: "socketDomain" }, ptr(10))).toBe("AF_INET6");
+    const inet6 = presetConstants("socketDomain", Process.platform, Process.arch)!.constants.AF_INET6;
+    expect(decode("int", { decoder: "socketDomain" }, ptr(inet6))).toBe("AF_INET6");
   });
 
   it("uses the preset, not decoderOptions.constants", () => {

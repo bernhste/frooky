@@ -45,6 +45,13 @@ export function matchesSwiftMethodDeclaration(signature: Pick<SwiftMethodSignatu
   );
 }
 
+// Whether the method of a demangled symbol has the name of a declaration, its argument labels left out: for a method
+// the bridge can't parse, e.g. `passList` of `MyApp.MastgTest.passList([Swift.String]) -> [Swift.String]`
+export function matchesSwiftMethodName(demangledSymbol: string, declaration: string): boolean {
+  const methodName = /\.([A-Za-z_]\w*)(?:<[^(]*>)?\(/.exec(demangledSymbol)?.[1];
+  return methodName !== undefined && matchesSwiftMethodDeclaration({ methodName, argLabels: [] }, declaration.replace(/\(.*\)\s*$/, ""));
+}
+
 // The number of arguments in a demangled method symbol, counted at the top level of its argument list, e.g. 2 for
 // `Foo.bar(a: Swift.Int, b: [Swift.String : Swift.Int]) -> ()`. undefined if the symbol has no argument list. The
 // bridge's own parser skips arguments of some types, e.g. arrays and generics, so its argument types are only used if

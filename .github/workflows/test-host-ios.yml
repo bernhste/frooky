@@ -136,14 +136,15 @@ jobs:
         run: bash .github/scripts/ios/build-webdriveragent.sh "${{ steps.simulator.outputs.udid }}" "${{ runner.temp }}/WebDriverAgent"
 
       # python and pytest of the venv with the frooky wheel (setup-host-test-env); `uv run` would replace the wheel
-      # with an editable install of the checkout
+      # with an editable install of the checkout. --maxfail: while iOS is in beta, a failing test usually waits for a
+      # timeout, and the ones after it mostly fail the same way
       - name: Run tests
         env:
           DEVICE_UDID: ${{ steps.simulator.outputs.udid }}
           WDA_DERIVED_DATA_PATH: ${{ runner.temp }}/WebDriverAgent
         run: |
           bash .github/scripts/ios/start-appium.sh
-          pytest tests/host/integration/ios --report-log=test-results-ios.json
+          pytest tests/host/integration/ios --maxfail=3 --report-log=test-results-ios.json
 
       # the simulator's crash reports land in the Mac's, e.g. of the target app when Frida's agent crashed it
       - name: Collect crash reports

@@ -64,15 +64,17 @@ describe("nativeAddressResolver", () => {
     });
 
     it("resolves every function the C library exports, none of them as a variable", () => {
-      const functions = Process.getModuleByName(LIBC)
+      const libc = Process.getModuleByName(LIBC);
+      // without the functions it re-exports from another library, e.g. on Darwin
+      const functions = libc
         .enumerateExports()
-        .filter((e) => e.type === "function")
+        .filter((e) => e.type === "function" && libc.base.compare(e.address) <= 0 && e.address.compare(libc.base.add(libc.size)) < 0)
         .map((e) => e.name);
 
       const { warnings, resolved } = resolveInLibc(functions);
 
       expect(warnings.filter((warning) => warning.includes("as a variable"))).toEqual([]);
-      expect(resolved).toHaveLength(functions.length);
+      expect(functions.filter((name) => !resolved.includes(name))).toEqual([]);
     });
 
     itOnAndroid("reads the imports of a library once for every lookup of a symbol it links", () => {

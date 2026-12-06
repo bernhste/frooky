@@ -177,6 +177,20 @@ describe("SwiftHookManager", () => {
       expect(warnings.join("\n")).toMatch("the Swift bridge can't map the types of its arguments");
     });
 
+    it("skips a method with a type the Swift bridge can't map, e.g. an Objective-C class", async () => {
+      const { hooks, warnings } = await resolve(swiftHook("struct", "MastgTest", "passDecimalNumber"));
+
+      expect(hooks).toBeNull();
+      expect(warnings.join("\n")).toMatch("the Swift bridge can't map its type '__C.NSDecimalNumber'");
+    });
+
+    it("skips a method with a nested type, which the Swift bridge knows by its module and name only", async () => {
+      const { hooks, warnings } = await resolve(swiftHook("struct", "MastgTest", "passEnum"));
+
+      expect(hooks).toBeNull();
+      expect(warnings.join("\n")).toMatch("the Swift bridge can't map its type 'MASTestApp.MastgTest.Direction'");
+    });
+
     it("skips a method with another number of params than it takes", async () => {
       const params = normalizeInputParams(
         [

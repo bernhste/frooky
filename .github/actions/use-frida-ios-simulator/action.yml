@@ -30,7 +30,20 @@ runs:
         AS_ROOT: ${{ github.action_path }}/as-root
       run: |
         cat frida-ios-simulator/build-info.txt
-        sudo -n true
+        sudo -V | head -1
+        # as-root passes a SIGINT from its caller on, as the tests stop frooky with one
+        python3 - "$AS_ROOT" <<'EOF'
+        import signal, subprocess, sys, time
+        child = "import time\ntry:\n    time.sleep(60)\nexcept KeyboardInterrupt:\n    print('stopped by SIGINT as root')"
+        process = subprocess.Popen([sys.argv[1], sys.executable, "-c", child])
+        time.sleep(3)
+        process.send_signal(signal.SIGINT)
+        try:
+            sys.exit(process.wait(timeout=20))
+        except subprocess.TimeoutExpired:
+            process.kill()
+            sys.exit("::error::as-root didn't pass SIGINT on")
+        EOF
         case "$BINDING" in
           python)
             uv pip install --reinstall-package frida frida-ios-simulator/frida-*.whl

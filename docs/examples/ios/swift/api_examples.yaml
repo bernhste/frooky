@@ -15,7 +15,8 @@ metadata:
 #
 # Struct and enum methods are found by their symbols, so the app's symbols must not be stripped (a Debug build
 # keeps them). The Swift bridge can't map the arguments of methods with array, dictionary, set or generic types,
-# e.g. `passList(_: [String])`: frooky skips those with a warning.
+# e.g. `passList(_: [String])`, nor Objective-C classes in Swift (`__C.NSDecimalNumber`) or nested types: frooky
+# skips those methods with a warning.
 
 hookCollections:
   # Docs: https://docs.swift.org/swift-book/documentation/the-swift-programming-language/methods/#Type-Methods
@@ -26,8 +27,6 @@ hookCollections:
       - passInt32
       - passInt64
       - passDouble
-      # an Objective-C class in Swift (`__C.NSDecimalNumber`), decoded by its class
-      - passDecimalNumber
       # skipped with a warning: the Swift bridge can't map an array argument
       - passStringArray
 
@@ -51,7 +50,6 @@ hookCollections:
 #   passString:        argsIn [{type: Swift.String, value: "Test String"}], the same returnValue
 #   passBool:          true; passInt32: 2147483647; passDouble: 3.141592653589793
 #   passInt64:         "9223372036854775807", twice: from the first collection and from the filtered one
-#   passDecimalNumber: decoded by its class as a number
 #   passStringArray:   none, a warning
 #   passInt*:          passInt8 127, passInt16 32767, passInt32 2147483647, passInt64 "9223372036854775807", each
 #                      with up to 4 native stack frames

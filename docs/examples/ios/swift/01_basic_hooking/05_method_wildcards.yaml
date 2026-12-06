@@ -14,11 +14,12 @@ metadata:
 hookCollections:
   - swiftStruct: MastgTest
     hooks:
-      # passString, passBool, passInt8, ..., passDecimalNumber and passEnum. The methods with collection arguments,
-      # e.g. passList and passStringArray, are skipped with a warning: the Swift bridge can't map their arguments.
+      # passString, passBool, passInt8, ..., passChar. Skipped with a warning, as the Swift bridge can't map their
+      # types: the methods with collection arguments, e.g. passList and passStringArray, passDecimalNumber (an
+      # Objective-C class) and passEnum (the nested type MastgTest.Direction).
       - pass*
 
 # Expected events (iOS beta, not yet fully tested): one per call of each hooked method, e.g.
 #   passInt8: argsIn [{type: Swift.Int8, value: 127}]
-# and a warning per skipped method, e.g. "Skipping 'MASTestApp.MastgTest.passList(...)': the Swift bridge can't map
-# the types of its arguments, e.g. arrays or generic types"
+# and a warning per skipped method, e.g. "Skipping 'MASTestApp.MastgTest.passDecimalNumber(...)': the Swift bridge
+# can't map its type '__C.NSDecimalNumber', e.g. an Objective-C class imported into Swift"

@@ -2,6 +2,7 @@ import {
   countSwiftArguments,
   isMangledSwiftSymbol,
   matchesSwiftMethodDeclaration,
+  matchesSwiftMethodName,
   returnsVoid,
   withoutStatic,
   withoutSymbolPrefix,
@@ -31,6 +32,24 @@ describe("swiftMethodDeclaration", () => {
     it("matches a `*` in the name against any characters", () => {
       expect(matchesSwiftMethodDeclaration({ methodName: "loadUser", argLabels: [] }, "load*")).toBe(true);
       expect(matchesSwiftMethodDeclaration({ methodName: "saveUser", argLabels: [] }, "load*")).toBe(false);
+    });
+  });
+
+  describe("matchesSwiftMethodName()", () => {
+    const passList = "MyApp.MastgTest.passList([Swift.String]) -> [Swift.String]";
+
+    it("matches the method name of a demangled symbol, with or without argument labels", () => {
+      expect(["passList", "passList(_:)", "pass*", "passString"].map((declaration) => matchesSwiftMethodName(passList, declaration))).toEqual([
+        true,
+        true,
+        true,
+        false,
+      ]);
+    });
+
+    it("takes the method, not the type, of a generic type's symbol", () => {
+      expect(matchesSwiftMethodName("MyApp.Box<Swift.Int>.get() -> Swift.Int", "get")).toBe(true);
+      expect(matchesSwiftMethodName("MyApp.Box<Swift.Int>.get() -> Swift.Int", "Box")).toBe(false);
     });
   });
 

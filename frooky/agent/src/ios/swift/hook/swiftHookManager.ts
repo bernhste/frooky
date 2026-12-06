@@ -2,7 +2,7 @@ import Swift from "frida-swift-bridge";
 import { tryParseSwiftMethodSignature } from "frida-swift-bridge/dist/lib/symbols.js";
 import { ContextDescriptorKind } from "frida-swift-bridge/dist/abi/metadatavalues.js";
 import type { TargetClassDescriptor, TargetEnumDescriptor, TargetStructDescriptor } from "frida-swift-bridge/dist/abi/metadata.js";
-import { getAllFullTypeData } from "frida-swift-bridge/dist/lib/macho.js";
+import { findProtocolDescriptor, getAllFullTypeData } from "frida-swift-bridge/dist/lib/macho.js";
 import type { RuntimeInstance } from "frida-swift-bridge/dist/lib/types.js";
 import { Class, Enum, Struct } from "frida-swift-bridge/dist/lib/types.js";
 import { FrookyAgent } from "../../../FrookyAgent";
@@ -25,6 +25,7 @@ import {
   countSwiftArguments,
   isMangledSwiftSymbol,
   matchesSwiftMethodDeclaration,
+  matchesSwiftMethodName,
   returnsVoid,
   SwiftMethodSignature,
   withoutStatic,
@@ -89,11 +90,24 @@ function findTypes(kind: SwiftTypeKind, declaredName: string): Map<string, Swift
   return found;
 }
 
+let knownTypeNames: Set<string> | undefined;
+
+// The first type of the arguments, or of the return value if `withReturn`, that the bridge's Interceptor can't map: it
+// maps protocols and the Swift types of the modules it read, not e.g. an Objective-C class imported into Swift
+// (`__C.NSDecimalNumber`), whose calls would each throw
+function unmappableType(signature: SwiftMethodSignature, withReturn: boolean): string | undefined {
+  knownTypeNames ??= new Set([...KINDS_BY_DESCRIPTOR_KIND.values()].flatMap((kind) => typeEntriesOf(kind).map((entry) => entry.qualifiedName)));
+  const types = withReturn ? [...signature.argTypeNames, signature.retTypeName] : signature.argTypeNames;
+  return types.find((type) => !knownTypeNames!.has(type) && !type.includes("&") && !findProtocolDescriptor(type));
+}
+
 // The signature the bridge's Interceptor maps the arguments by, or undefined for a symbol it can't parse
 function parseSignature(demangledSymbol: string | undefined): SwiftMethodSignature | undefined {
   const parsed = demangledSymbol ? tryParseSwiftMethodSignature(demangledSymbol) : undefined;
   if (!parsed) return undefined;
-  return { methodName: parsed.methodName, argLabels: parsed.argNames, argTypeNames: parsed.argTypeNames, retTypeName: parsed.retTypeName };
+  // the demangler writes an unlabeled argument as `_: Type` when another one has a label, e.g. `greet(_: Swift.String, times: Swift.Int)`
+  const argLabels = parsed.argNames.map((label) => (label === "_" ? "" : label));
+  return { methodName: parsed.methodName, argLabels, argTypeNames: parsed.argTypeNames, retTypeName: parsed.retTypeName };
 }
 
 // A registered hook with what it uses on every call, resolved once
@@ -199,12 +213,21 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
     for (const method of this.candidateMethods(swiftType, inputHook)) {
       const signature = parseSignature(method.name);
       if (!signature) {
-        if (bySymbol) logger.warn(`Skipping '${method.name}': the Swift bridge can't parse its signature`);
+        if (bySymbol || matchesSwiftMethodName(method.name, inputHook.method)) {
+          logger.warn(
+            `Skipping '${method.name}': the Swift bridge can't map the types of its arguments or return value, e.g. arrays or generic types`,
+          );
+        }
         continue;
       }
       if (!bySymbol && !matchesSwiftMethodDeclaration(signature, inputHook.method)) continue;
       if (countSwiftArguments(method.name) !== signature.argTypeNames.length) {
         logger.warn(`Skipping '${method.name}': the Swift bridge can't map the types of its arguments, e.g. arrays or generic types`);
+        continue;
+      }
+      const unmappable = unmappableType(signature, !returnsVoid(signature));
+      if (unmappable) {
+        logger.warn(`Skipping '${method.name}': the Swift bridge can't map its type '${unmappable}', e.g. an Objective-C class imported into Swift`);
         continue;
       }
 

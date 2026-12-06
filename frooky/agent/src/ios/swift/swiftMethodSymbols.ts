@@ -76,8 +76,22 @@ export function findMethodBySymbol(type: Class | Struct | Enum, mangledName: str
   return { name, address, mangledName: symbol, isStatic: demangled.startsWith("static ") };
 }
 
-// The mangled symbol of the function at `address`, e.g. of a class method the bridge lists by its demangled name
+// the mangled Swift symbols of a module by their address, built once per module
+const mangledNamesCache = new Map<string, Map<string, string>>();
+
+// The mangled symbol of the function at `address`, e.g. of a class method the bridge lists by its demangled name. From
+// the module's symbol table: DebugSymbol names Swift functions demangled on Darwin.
 export function mangledNameAt(address: NativePointer): string | undefined {
-  const name = DebugSymbol.fromAddress(address).name;
-  return name && isMangledSwiftSymbol(name) ? withoutSymbolPrefix(name) : undefined;
+  const module = Process.findModuleByAddress(address);
+  if (!module) return undefined;
+  let mangledNames = mangledNamesCache.get(module.path);
+  if (!mangledNames) {
+    mangledNames = new Map();
+    for (const symbol of moduleSymbols(module)) {
+      const key = symbol.address.toString();
+      if (!mangledNames.has(key) && isMangledSwiftSymbol(symbol.name)) mangledNames.set(key, withoutSymbolPrefix(symbol.name));
+    }
+    mangledNamesCache.set(module.path, mangledNames);
+  }
+  return mangledNames.get(address.toString());
 }

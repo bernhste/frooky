@@ -519,7 +519,8 @@ def _stop_frooky(process):
     """SIGINT, like Ctrl+C: frooky has the agent send its queued events, writes them and exits. True if it exited
     on its own, False if it had to be killed, e.g. because the app hangs."""
     if process.poll() is not None:
-        return True
+        # also when called again after killing it, e.g. by _finish_frooky after the `finally:` of run_frooky
+        return not getattr(process, "killed_by_stop", False)
     process.send_signal(signal.SIGINT)
     try:
         process.wait(timeout=FROOKY_STOP_TIMEOUT)
@@ -527,6 +528,7 @@ def _stop_frooky(process):
     except subprocess.TimeoutExpired:
         process.kill()
         process.wait()
+        process.killed_by_stop = True
         return False
 
 
