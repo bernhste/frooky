@@ -34,10 +34,14 @@ function smallString(text: string): NativePointer {
   return swiftString(first, second);
 }
 
+// Memory.alloc() frees its memory once its NativePointer is garbage collected, but a string only keeps the address
+const storages: NativePointer[] = [];
+
 // the UTF-8 bytes follow the 32 byte header of the storage object
 function nativeString(text: string): NativePointer {
   const bytes = utf8Bytes(text);
   const storage = Memory.alloc(32 + bytes.length);
+  storages.push(storage);
   storage.add(32).writeByteArray(bytes);
   return swiftString(BigInt(bytes.length), BigInt(storage.toString()));
 }

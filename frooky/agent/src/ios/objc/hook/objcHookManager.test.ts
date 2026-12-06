@@ -61,7 +61,13 @@ async function eventsOf(declaration: ObjcHookDeclaration, call: () => void): Pro
   const manager = new ObjcHookManager(stackTrace, agent);
   const [hooks] = await resultsOf(await manager.resolveHooks([declaration]));
   expect(hooks).not.toBeNull();
-  expect(manager.registerHooks(hooks!)).toBe(hooks!.length);
+  // registerHooks() logs why a hook failed to install
+  const warnSpy = spyOn(logger, "warn");
+  const installed = manager.registerHooks(hooks!);
+  const warnings = warnSpy.mock.calls.map(([message]) => message as string);
+  warnSpy.mockRestore();
+  expect(warnings).toEqual([]);
+  expect(installed).toBe(hooks!.length);
   try {
     await untilHooked(call, () => events.length > 0);
   } finally {
@@ -92,7 +98,8 @@ describe("ObjcHookManager", () => {
       expect([hook.objcClass, hook.selector, hook.methodType]).toEqual([CLASS_NAME, "add:to:", "instance"]);
       expect(hook.params.map((param) => param.type)).toEqual(["int", "int"]);
       expect(hook.returns?.type).toBe("int");
-      expect(hook.implementation).toEqual(TestClass["- add:to:"].implementation);
+      // the bridge's implementation is a NativeFunction, so compare the addresses
+      expect(hook.implementation.toString()).toBe(TestClass["- add:to:"].implementation.toString());
     });
 
     it("tells instance and class methods apart by - and +", async () => {

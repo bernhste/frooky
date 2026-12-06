@@ -69,7 +69,8 @@ class TestValuePassingObjc:
         assert [item["value"] for item in items["argsIn"][0]["value"]] == ["alpha", "beta", "gamma"]
         [secret] = find_matched_events({"method": "fillSecret:"})
         assert secret["argsIn"] == []
-        assert "Code=42" in secret["argsOut"][0]["value"]
+        assert secret["argsOut"][0]["value"]["type"] == "NSError"
+        assert "Code=42" in secret["argsOut"][0]["value"]["value"]
         assert secret["returnValue"] == {"type": "BOOL", "value": False}
         [flags] = find_matched_events({"method": "receiveFlags:"})
         assert flags["argsIn"][0]["value"] == ["READ", "SHARE"]

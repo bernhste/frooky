@@ -21,6 +21,6 @@ hookCollections:
           - [NSError **, error, { direction: out }]
 
 # Expected events (iOS beta, not yet fully tested):
-#   -fillSecret: argsIn [], argsOut [{type: NSError **, name: error,
-#                value: 'Error Domain=org.owasp.mastestapp Code=42 "no secret" UserInfo={NSLocalizedDescription=no secret}'}],
+#   -fillSecret: argsIn [], argsOut [{type: NSError **, name: error, value: {type: NSError,
+#                value: 'Error Domain=org.owasp.mastestapp Code=42 "no secret" UserInfo={NSLocalizedDescription=no secret}'}}],
 #                returnValue {type: BOOL, value: false}

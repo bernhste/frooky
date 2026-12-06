@@ -131,6 +131,13 @@ describe("ObjcDecoderResolver", () => {
       expect(decode("NSInteger", ptr(2147483647))).toBe("2147483647");
     });
 
+    it("outputs a C value under its Foundation name, not its C type", () => {
+      const bool = decoderFor("BOOL").decode(ptr(1));
+      expect([bool.type, bool.value]).toEqual(["BOOL", true]);
+      const integer = decoderFor("NSInteger").decode(ptr(7));
+      expect([integer.type, integer.value]).toEqual(["NSInteger", "7"]);
+    });
+
     it("decodes a selector and a class as their names", () => {
       expect(decode("SEL", ObjC.selector("setObject:forKey:"))).toBe("setObject:forKey:");
       expect(decode("Class", ObjC.classes.NSString)).toBe("NSString");

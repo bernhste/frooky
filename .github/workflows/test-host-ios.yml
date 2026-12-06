@@ -19,6 +19,7 @@ on:
       - .github/workflows/build-agent.yml
       - .github/workflows/build-host.yml
       - .github/workflows/build-target-apps-ios.yml
+      - .github/workflows/build-frida-ios-simulator.yml
       - .github/actions/setup-host-test-env/**
       - .github/scripts/ios/**
       - .github/scripts/summarize-test-results.py
@@ -50,17 +51,20 @@ jobs:
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
     uses: ./.github/workflows/build-target-apps-ios.yml
 
+  build-frida-ios-simulator:
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
+    uses: ./.github/workflows/build-frida-ios-simulator.yml
+
   test-host-ios:
     name: Test host iOS (Simulator)
     runs-on: macos-15
     # the Xcode of the build and of the tests, whose simulator runtimes must match; macos-15 defaults to Xcode 16
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
-      # Frida >= 17.15.0 crashes the simulator's apps as it attaches, see test-agent-ios.yml
-      FRIDA_IOS_VERSION: "17.14.1"
     needs:
       - build-host
       - build-target-apps-ios
+      - build-frida-ios-simulator
     timeout-minutes: 45
 
     steps:
@@ -96,11 +100,21 @@ jobs:
       - name: Setup Host Test Environment
         uses: ./.github/actions/setup-host-test-env
 
+      # Frida with the fix for attaching to the simulator's apps, see build-frida-ios-simulator.yml
+      - name: Restore Frida for the iOS Simulator
+        uses: actions/cache/restore@v6
+        with:
+          path: frida-ios-simulator
+          key: ${{ needs.build-frida-ios-simulator.outputs.cache-key }}
+          fail-on-cache-miss: true
+
       # into the venv of setup-host-test-env, over the frida of uv.lock
-      - name: Install Frida ${{ env.FRIDA_IOS_VERSION }}
+      - name: Install Frida for the iOS Simulator
         run: |
-          uv pip install "frida==$FRIDA_IOS_VERSION"
-          python -c 'import frida; print("frida", frida.__version__)'
+          cat frida-ios-simulator/build-info.txt
+          bash .github/scripts/ios/frida-codesign.sh trust frida-ios-simulator
+          uv pip install --reinstall-package frida frida-ios-simulator/frida-*.whl
+          python -c 'import frida; print("frida", frida.__version__, frida.__file__)'
 
       - name: Boot simulator
         timeout-minutes: 15
