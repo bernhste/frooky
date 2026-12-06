@@ -43,7 +43,20 @@ Measured by [`swiftAbiProbe.test.ts`](../frooky/agent/src/ios/swift/swiftAbiProb
 
 `self` of a class method is in x20, which frooky reads for the `hashCode` of an event. Static methods of structs and enums get no `self`.
 
-Not measured yet: results returned through the address in x8. `SymmetricKey.init(size:)`, `Insecure.MD5.init()` and `finalize()` get an address on the stack in x8, so they probably write their result there; the probe logs the registers on leave and the bytes at that address to confirm it.
+### Return Values
+
+A function returns a value passed directly in the registers it would pass it in as an argument, and writes one passed by address to the address its caller puts in x8. The probe logs the registers on leave and the bytes at the address x8 held on entry:
+
+| Call                                       | x8 on entry    | Returned                                                                                        |
+| ------------------------------------------ | -------------- | ----------------------------------------------------------------------------------------------- |
+| `MastgMixed(0.5, 8).scaled(by: 3)`         | not an address | `x0` = 12                                                                                       |
+| `Date(timeIntervalSinceNow: 60)`           | an address     | `d0` = the seconds since 2001: a `Date` is returned in a d register; x8 holds no result address |
+| `URL(string: "https://mas.owasp.org/...")` | an address     | the `Swift.Optional<Foundation.URL>`, 16 bytes, at x8                                           |
+| `Insecure.MD5()`                           | an address     | the `MD5`, 8 bytes, a reference to its state, at x8                                             |
+| `md5.finalize()`                           | an address     | the `Insecure.MD5Digest` at x8: its 16 bytes are the digest                                     |
+| `SymmetricKey(size: .bits256)`             | an address     | the `SymmetricKey`, 8 bytes, a reference to the key, at x8                                      |
+
+The caller passes the address it put in x8 for `Insecure.MD5()` in x20 as `self` to `update(bufferPointer:)`: the `MD5` stays in the caller's stack frame.
 
 ## Type Layouts
 
@@ -85,8 +98,7 @@ A type's name alone can match types of several modules, also of private framewor
 
 ## Open Questions
 
-- Results through x8, see above.
-- Three hooks on one Swift method record no call, two do. Whether Frida, the bridge or frooky causes it is not known yet.
+- Three hooks on one Swift method record no call, two do. Whether Frida, the bridge or frooky causes it is not known yet: the listener probe counts how often each of 1 to 4 listeners of Frida's `Interceptor` and of the bridge's sees a call.
 - `async` functions, generic functions (their type metadata follows the arguments), existentials and closures.
 - Pointer authentication of arm64e on a device.
 
@@ -99,4 +111,4 @@ cd frooky/agent
 npm run frida-test:ios:simulator -- ./src/ios/swift/swiftAbiProbe.test.ts
 ```
 
-It logs each finding as JSON on a line starting with `swift-abi-probe`, also in the `output` of its tests in the results of `-o <file>`, which CI uploads as the `test-results-agent-ios` artifact. A probe test only fails if the target app's function can't be called or returns another value.
+The file also holds the listener probes. Each probe logs its findings as JSON on a line starting with `swift-abi-probe`, also in the `output` of its tests in the results of `-o <file>`, which CI uploads as the `test-results-agent-ios` artifact. A probe test only fails if the target app's function can't be called or returns another value.
