@@ -3,10 +3,12 @@ import {
   TargetContextDescriptor,
   TargetEnumDescriptor,
   TargetModuleContextDescriptor,
+  TargetProtocolConformanceDescriptor,
   TargetStructDescriptor,
   TargetTypeContextDescriptor,
 } from "frida-swift-bridge/dist/abi/metadata.js";
 import { ContextDescriptorKind } from "frida-swift-bridge/dist/abi/metadatavalues.js";
+import { RelativeIndirectablePointer } from "frida-swift-bridge/dist/basic/relativepointer.js";
 
 // Workarounds for issues of frida-swift-bridge 3.0.2, one section each: the issue, how to reproduce it, why frooky runs
 // into it and the fix. Once a bridge release fixes an issue, remove its section and use the bridge's API again where
@@ -62,8 +64,10 @@ function descriptorOfRecord(record: NativePointer): NativePointer | null {
   switch (offset & 3) {
     case DIRECT_TYPE_DESCRIPTOR:
       return target;
-    case INDIRECT_TYPE_DESCRIPTOR:
-      return target.readPointer().strip();
+    case INDIRECT_TYPE_DESCRIPTOR: {
+      const descriptor = target.readPointer().strip();
+      return descriptor.isNull() ? null : descriptor;
+    }
     default:
       return null;
   }
@@ -129,3 +133,41 @@ export function qualifiedTypeName(descriptor: TargetTypeContextDescriptor): stri
   }
   return undefined;
 }
+
+// =====================================================================================================================
+// Issue 2 - weak-linked protocol conformances and arm64e indirect pointers crash the bridge on import
+// =====================================================================================================================
+
+// Issue: `lib/macho.js` binds the protocol conformances of every loaded module as soon as it is imported. For a
+// conformance of kind `IndirectTypeDescriptor`, `TargetProtocolConformanceDescriptor.getTypeDescriptor()` reads the
+// indirect slot with `readPointer()`, which returns Frida's `NULL` (`0x0`), not JS `null`, when a weak-linked external
+// type descriptor is absent at run time (e.g. in Apple's `CloudAttestation.framework` on an iOS device). `macho.js`
+// checks `typeDescPtr === null` and reads flags at `0x0`. Indirect pointers in `TargetTypeReference` and
+// `RelativeIndirectablePointer` also aren't stripped of arm64e pointer authentication bits.
+//
+// Repro: `import "frida-swift-bridge"` on an iOS device throws `Error: access violation accessing 0x0` in
+// `TargetContextDescriptor.flags` from `bindProtocolConformances`.
+//
+// frooky runs into it whenever the iOS agent, its tests or the Swift ABI probe imports `frida-swift-bridge`,
+// `lib/macho.js` or `lib/types.js`.
+//
+// Fix: patch both methods on `abi/metadata.js` and `basic/relativepointer.js`, neither of which imports `lib/macho.js`,
+// and import this file before `frida-swift-bridge`, `lib/macho.js` or `lib/types.js`. Remove this once the bridge skips
+// `0x0` indirect type descriptors and strips arm64e pointers.
+
+const rawIndirectGet = RelativeIndirectablePointer.prototype.get;
+RelativeIndirectablePointer.prototype.get = function (): NativePointer {
+  const pointer = rawIndirectGet.call(this) as NativePointer;
+  return pointer.isNull() ? pointer : pointer.strip();
+};
+
+// the bridge's .d.ts types getTypeDescriptor() without null (built without strictNullChecks), though it returns null
+const conformancePrototype = TargetProtocolConformanceDescriptor.prototype as {
+  getTypeDescriptor(): NativePointer | null;
+};
+const rawGetTypeDescriptor = conformancePrototype.getTypeDescriptor;
+conformancePrototype.getTypeDescriptor = function (): NativePointer | null {
+  const descriptor = rawGetTypeDescriptor.call(this);
+  if (descriptor === null || descriptor.isNull()) return null;
+  return descriptor.strip();
+};

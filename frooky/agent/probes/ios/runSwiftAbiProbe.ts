@@ -2,11 +2,13 @@
 // writes the report as JSON, see docs/swift-abi.md. A diagnostic, not a test: it exits with 1 only if it can't call an
 // app function or one returns another value.
 //
-//   tsx probes/ios/runSwiftAbiProbe.ts --simulator [-o <report>]   the app in the booted iOS Simulator, launched
-//   tsx probes/ios/runSwiftAbiProbe.ts -U [-o <report>]            the app on the USB device, spawned
-//   tsx probes/ios/runSwiftAbiProbe.ts -D <id> [-o <report>]       the app on the device with this id, spawned
+//   tsx probes/ios/runSwiftAbiProbe.ts --simulator [-o <report>]            the app in the booted iOS Simulator, launched
+//   tsx probes/ios/runSwiftAbiProbe.ts -U [-o <report>]                     the app on the USB device, spawned
+//   tsx probes/ios/runSwiftAbiProbe.ts -D <id> [-o <report>]                the app on the device with this id, spawned
+//   tsx probes/ios/runSwiftAbiProbe.ts -H <host> -n <name> [-o <report>]    an already-running app (e.g. FridaGadget), attached
 //
-// FRIDA_TEST_APP names another app than the target app, DEVICE_UDID another simulator than the booted one.
+// -n <name> or -p <pid> attaches instead of spawning on -U, -D or -H. FRIDA_TEST_APP names another app to spawn than
+// the target app, DEVICE_UDID another simulator than the booted one.
 
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
@@ -41,14 +43,25 @@ function options() {
       simulator: { type: "boolean", default: false },
       usb: { type: "boolean", short: "U", default: false },
       device: { type: "string", short: "D" },
+      host: { type: "string", short: "H" },
+      "attach-name": { type: "string", short: "n" },
+      "attach-pid": { type: "string", short: "p" },
       output: { type: "string", short: "o", default: "swift-abi-probe.json" },
     },
   });
-  if ([values.simulator, values.usb, values.device !== undefined].filter(Boolean).length !== 1) {
-    throw new Error("Pass one of --simulator, -U or -D <id>");
+  if ([values.simulator, values.usb, values.device !== undefined, values.host !== undefined].filter(Boolean).length !== 1) {
+    throw new Error("Pass one of --simulator, -U, -D <id> or -H <host>");
+  }
+  const attachName = values["attach-name"];
+  const attachPid = values["attach-pid"];
+  if (attachName !== undefined && attachPid !== undefined) {
+    throw new Error("Pass at most one of -n <name> and -p <pid>");
+  }
+  if (values.simulator && (attachName !== undefined || attachPid !== undefined)) {
+    throw new Error("-n and -p are for -U, -D or -H, not --simulator");
   }
   // npm runs scripts in frooky/agent: a relative path is the caller's
-  return { ...values, output: path.resolve(process.env.INIT_CWD ?? process.cwd(), values.output) };
+  return { ...values, attachName, attachPid, output: path.resolve(process.env.INIT_CWD ?? process.cwd(), values.output) };
 }
 
 // Bundles the probe with this package's frida-compile, as build.js does for the agents
@@ -72,21 +85,56 @@ function simctl(command: string, options: string[], app: string): string {
 
 // The app's process and how to end it. Frida can't spawn the simulator's apps, and its exit monitor crashes them (see
 // docs/develop.md), so a simulator app is launched with simctl and attached without it.
-async function startApp(
-  opts: ReturnType<typeof options>,
-): Promise<{ session: frida.Session; resume: () => Promise<void>; stop: () => Promise<void>; device?: Record<string, unknown> }> {
+async function startApp(opts: ReturnType<typeof options>): Promise<{
+  session: frida.Session;
+  attached: boolean;
+  appName: string;
+  resume: () => Promise<void>;
+  stop: () => Promise<void>;
+  device?: Record<string, unknown>;
+}> {
   if (opts.simulator) {
     // e.g. `value_passing.frooky.target.app: 4242`
     const pid = Number(simctl("launch", ["--terminate-running-process"], TARGET_APP).trim().split(" ").pop());
     const session = await (await frida.getLocalDevice()).attach(pid, { exitMonitor: false });
-    return { session, resume: async () => undefined, stop: async () => void simctl("terminate", [], TARGET_APP) };
+    return {
+      session,
+      attached: false,
+      appName: TARGET_APP,
+      resume: async () => undefined,
+      stop: async () => void simctl("terminate", [], TARGET_APP),
+    };
   }
-  const device = opts.usb ? await frida.getUsbDevice() : await frida.getDevice(opts.device!);
+  const device = opts.usb
+    ? await frida.getUsbDevice()
+    : opts.host !== undefined
+      ? await frida.getDeviceManager().addRemoteDevice(opts.host)
+      : await frida.getDevice(opts.device!);
   // without its name and identifiers
   const { os, platform, arch } = await device.querySystemParameters();
+  const deviceMeta = { type: device.type, os, platform, arch };
+  if (opts.attachName !== undefined || opts.attachPid !== undefined) {
+    const target = opts.attachName ?? Number(opts.attachPid);
+    const session = await device.attach(target);
+    return {
+      session,
+      attached: true,
+      appName: opts.attachName ?? `pid:${opts.attachPid}`,
+      resume: async () => undefined,
+      stop: async () => undefined,
+      device: deviceMeta,
+    };
+  }
   const pid = await device.spawn(TARGET_APP);
   const session = await device.attach(pid);
-  return { session, resume: () => device.resume(pid), stop: () => device.kill(pid), device: { type: device.type, os, platform, arch } };
+  return {
+    session,
+    attached: false,
+    appName: TARGET_APP,
+    resume: () => device.resume(pid),
+    stop: () => device.kill(pid),
+    device: deviceMeta,
+  };
 }
 
 // The version of the Frida binding: its package.json isn't in its package's `exports`, so it is the first one above
@@ -136,10 +184,18 @@ async function main(): Promise<number> {
     });
     await script.load();
     await app.resume();
-    await waitUntilReady(script);
+    if (app.attached) {
+      if (!(await script.exports.ready())) {
+        console.warn(
+          `Warning: MASTestApp.MastgSwiftApis isn't loaded in '${app.appName}' (install tests/target-apps/ios/value-passing for the app probes); collecting environment and framework layouts.`,
+        );
+      }
+    } else {
+      await waitUntilReady(script);
+    }
     const report = await script.exports.run();
     const mode = opts.simulator ? "simulator" : "device";
-    const meta = { app: TARGET_APP, date: new Date().toISOString(), mode, host: host(), ...(app.device && { device: app.device }) };
+    const meta = { app: app.appName, date: new Date().toISOString(), mode, host: host(), ...(app.device && { device: app.device }) };
     fs.writeFileSync(opts.output, `${JSON.stringify({ ...meta, ...report }, null, 2)}\n`);
 
     const catalog = report.catalog as CatalogReport[];

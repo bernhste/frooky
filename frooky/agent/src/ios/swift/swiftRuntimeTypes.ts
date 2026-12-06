@@ -2,11 +2,12 @@ import ObjC from "frida-objc-bridge";
 import { ContextDescriptorKind } from "frida-swift-bridge/dist/abi/metadatavalues.js";
 import { TargetTypeContextDescriptor } from "frida-swift-bridge/dist/abi/metadata.js";
 import type { TargetClassDescriptor, TargetEnumDescriptor, TargetStructDescriptor } from "frida-swift-bridge/dist/abi/metadata.js";
+// before frida-swift-bridge's lib/macho.js and lib/types.js, which run macho.js at import time
+import { loadedTypeDescriptors, qualifiedTypeName, SwiftTypeDescriptor } from "./swiftBridgeWorkarounds";
 import { getAllFullTypeData } from "frida-swift-bridge/dist/lib/macho.js";
 import { Class, Enum, Struct } from "frida-swift-bridge/dist/lib/types.js";
 import { SwiftTypeKind } from "../../shared/hook/hookDeclaration";
 import { FROZEN_SWIFT_TYPES } from "./frozenSwiftTypes";
-import { loadedTypeDescriptors, qualifiedTypeName, SwiftTypeDescriptor } from "./swiftBridgeWorkarounds";
 import {
   aggregate,
   arrayLayout,

@@ -1,3 +1,5 @@
+// before frida-swift-bridge, whose lib/macho.js runs at import time
+import "./swift/swiftBridgeWorkarounds";
 import ObjC from "frida-objc-bridge";
 import Swift from "frida-swift-bridge";
 import { FrookyAgent } from "../FrookyAgent";

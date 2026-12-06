@@ -1,7 +1,8 @@
 import type { TargetStructDescriptor } from "frida-swift-bridge/dist/abi/metadata.js";
 import { ContextDescriptorKind } from "frida-swift-bridge/dist/abi/metadatavalues.js";
-import { Struct } from "frida-swift-bridge/dist/lib/types.js";
+// before frida-swift-bridge's lib/types.js, which runs lib/macho.js at import time
 import { appCaller, appTypesLoaded, bytesAt, findFunctions, mangledIdentifier, moduleOfType, pointerNames, typeDescriptor } from "./probeSupport";
+import { Struct } from "frida-swift-bridge/dist/lib/types.js";
 import { CATALOG, CatalogReport, catalogProbe } from "./swiftAbiCatalog";
 
 // The Swift ABI probe, a Frida script in the iOS target app: in which registers and memory the compiler passes Swift

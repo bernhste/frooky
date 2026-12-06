@@ -1,3 +1,5 @@
+// before frida-swift-bridge, whose lib/macho.js runs at import time
+import "../swiftBridgeWorkarounds";
 import Swift from "frida-swift-bridge";
 import { Class, Enum, Struct } from "frida-swift-bridge/dist/lib/types.js";
 import { FrookyAgent } from "../../../FrookyAgent";

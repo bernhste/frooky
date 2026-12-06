@@ -179,7 +179,12 @@ A type's name alone can match types of several modules, also of private framewor
 
 frooky doesn't use the bridge's `Interceptor` and parser of demangled names: the `Interceptor` reads every argument from x0, x1, ... in turn, a value as many registers as its size takes, not from the d registers, not by address and not `self` of a struct; and the parser fails on ownership, generic types and `throws`. In their place, frooky parses demangled names itself (`parseSwiftMethodSignature()`) and locates the values with `swiftArgLocator.ts`.
 
-frooky works around one more issue of frida-swift-bridge 3.0.2 in [`swiftBridgeWorkarounds.ts`](../frooky/agent/src/ios/swift/swiftBridgeWorkarounds.ts), described there with how to reproduce it: the bridge keeps one type per module and name without the enclosing types, so of nested types with the same name only one, e.g. one of CryptoKit's `P256.Signing.PrivateKey` and `P256.KeyAgreement.PrivateKey`. frooky reads the type descriptors itself. Once a bridge release fixes it, the section goes and frooky calls the bridge again.
+frooky works around two more issues of frida-swift-bridge 3.0.2 in [`swiftBridgeWorkarounds.ts`](../frooky/agent/src/ios/swift/swiftBridgeWorkarounds.ts), described there with how to reproduce them:
+
+- The bridge keeps one type per module and name without the enclosing types, so of nested types with the same name only one, e.g. one of CryptoKit's `P256.Signing.PrivateKey` and `P256.KeyAgreement.PrivateKey`. frooky reads the type descriptors itself.
+- On an iOS device, `lib/macho.js` crashes on import when a protocol conformance has an unbound (`0x0`) indirect type descriptor (`readPointer()` returns Frida's `NULL`, not JS `null`), and indirect pointers aren't stripped of arm64e pointer authentication bits. frooky patches `TargetProtocolConformanceDescriptor.prototype.getTypeDescriptor` and `RelativeIndirectablePointer.prototype.get` before `lib/macho.js` runs.
+
+Once a bridge release fixes an issue, its section goes and frooky calls the bridge again.
 
 ## Open Questions
 
@@ -205,10 +210,11 @@ It has no device names, identifiers or paths, so a report can be added to the re
 cd frooky/agent
 npm run probe:ios:simulator                  # the app in the booted simulator on a Mac, launched with simctl
 npm run probe:ios -- -U                      # the app on a USB device, spawned, e.g. to measure arm64e
+npm run probe:ios -- -H 192.168.1.10:27042 -n Gadget  # an app with FridaGadget on a device, attached
 npm run probe:ios -- -U -o device.json       # another report file than swift-abi-probe.json
 ```
 
-The app must be installed: the target app by default, another with `FRIDA_TEST_APP`. On a device, that needs a jailbreak with frida-server, as for `npm run test:ios`. The probe exits with 1 only if it can't call one of the app's functions or a function returns another value, e.g. a catalog function that didn't get its values back unchanged; what it measured is in the report either way.
+The app must be installed: the target app by default, another with `FRIDA_TEST_APP`. On a device, spawning needs a jailbreak with frida-server, as for `npm run test:ios`; without a jailbreak, `-n` or `-p` (with `-U`, `-D` or `-H`) attaches to a running app, e.g. with `FridaGadget`. The probe exits with 1 only if it can't call one of the app's functions or a function returns another value, e.g. a catalog function that didn't get its values back unchanged; what it measured is in the report either way.
 
 In CI, the workflow `probe-swift-abi-ios.yml` runs the probe in the simulator when it or the target app changes, and by hand (Actions, "Probe Swift ABI iOS", "Run workflow"). It uploads the report as the `swift-abi-probe-ios` artifact. No CI runner has an iOS device: run the device probe yourself and compare its report with the simulator's.
 

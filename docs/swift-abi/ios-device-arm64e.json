@@ -1,0 +1,577 @@
+{
+  "app": "Gadget",
+  "date": "2026-12-06T22:25:53.951Z",
+  "mode": "device",
+  "host": {
+    "platform": "linux",
+    "arch": "arm64",
+    "node": "v26.14.0",
+    "fridaBinding": "17.31.0"
+  },
+  "device": {
+    "type": "remote",
+    "os": {
+      "version": "27.2.1",
+      "id": "ios",
+      "name": "iPhone OS"
+    },
+    "platform": "darwin",
+    "arch": "arm64"
+  },
+  "environment": {
+    "arch": "arm64",
+    "platform": "darwin",
+    "frida": "17.31.0",
+    "scriptRuntime": "QJS",
+    "kernel": {
+      "osProductVersion": "27.2.1",
+      "osBuild": "24B156",
+      "machine": "iPhone12,8",
+      "model": "D79AP"
+    },
+    "modules": [
+      {
+        "module": "MASTestApp",
+        "arch": "arm64",
+        "cpuSubtype": 0,
+        "platform": "iOS",
+        "minOS": "27.2.0",
+        "sdk": "27.2.0"
+      },
+      {
+        "module": "libswiftCore.dylib",
+        "arch": "arm64e",
+        "cpuSubtype": 2147483650,
+        "version": "0.0.0",
+        "platform": "iOS",
+        "minOS": "27.2.0",
+        "sdk": "27.2.0"
+      },
+      {
+        "module": "Foundation",
+        "arch": "arm64e",
+        "cpuSubtype": 2147483650,
+        "version": "5027.1.8",
+        "platform": "iOS",
+        "minOS": "27.2.0",
+        "sdk": "27.2.0"
+      },
+      {
+        "module": "CryptoKit",
+        "arch": "arm64e",
+        "cpuSubtype": 2147483650,
+        "version": "1.0.0",
+        "platform": "iOS",
+        "minOS": "27.2.0",
+        "sdk": "27.2.0"
+      }
+    ]
+  },
+  "layouts": [
+    {
+      "type": "MASTestApp.MastgMixed",
+      "found": false
+    },
+    {
+      "type": "MASTestApp.MastgFourInts",
+      "found": false
+    },
+    {
+      "type": "MASTestApp.MastgFiveInts",
+      "found": false
+    },
+    {
+      "type": "Foundation.Date",
+      "module": "Foundation",
+      "size": 8,
+      "stride": 8,
+      "pod": true,
+      "bitwiseTakable": true,
+      "inline": true
+    },
+    {
+      "type": "Foundation.URL",
+      "module": "Foundation",
+      "size": 16,
+      "stride": 16,
+      "pod": false,
+      "bitwiseTakable": true,
+      "inline": true
+    },
+    {
+      "type": "Foundation.Data",
+      "module": "Foundation",
+      "size": 16,
+      "stride": 16,
+      "pod": false,
+      "bitwiseTakable": true,
+      "inline": true
+    },
+    {
+      "type": "CryptoKit.Insecure.MD5",
+      "module": "CryptoKit",
+      "size": 8,
+      "stride": 8,
+      "pod": false,
+      "bitwiseTakable": true,
+      "inline": true
+    },
+    {
+      "type": "CryptoKit.SymmetricKey",
+      "module": "CryptoKit",
+      "size": 8,
+      "stride": 8,
+      "pod": false,
+      "bitwiseTakable": true,
+      "inline": true
+    }
+  ],
+  "catalog": [
+    {
+      "label": "Int",
+      "caller": "callInt",
+      "ok": false,
+      "error": "Error: No loaded Swift type MASTestApp.MastgAbiCatalog"
+    },
+    {
+      "label": "Int8",
+      "caller": "callInt8",
+      "ok": false,
+      "error": "Error: No loaded Swift type MASTestApp.MastgAbiCatalog"
+    },
+    {
+      "label": "Int32",
+      "caller": "callInt32",
+      "ok": false,
+      "error": "Error: No loaded Swift type MASTestApp.MastgAbiCatalog"
+    },
+    {
+      "label": "Int16",
+      "caller": "callInt16",
+      "ok": false,
+      "error": "Error: No loaded Swift type MASTestApp.MastgAbiCatalog"
+    },
+    {
+      "label": "Int64",
+      "caller": "callInt64",
+      "ok": false,
+      "error": "Error: No loaded Swift type MASTestApp.MastgAbiCatalog"
+    },
+    {
+      "label": "UInt",
+      "caller": "callUInt",
+      "ok": false,
+      "error": "Error: No loaded Swift type MASTestApp.MastgAbiCatalog"
+    },
+    {
+      "label": "UInt8",
+      "caller": "callUInt8",
+      "ok": false,
+      "error": "Error: No loaded Swift type MASTestApp.MastgAbiCatalog"
+    },
+    {
+      "label": "Bool",
+      "caller": "callBool",
+      "ok": false,
+      "error": "Error: No loaded Swift type MASTestApp.MastgAbiCatalog"
+    },
+    {
+      "label": "Double",
+      "caller": "callDouble",
+      "ok": false,
+      "error": "Error: No loaded Swift type MASTestApp.MastgAbiCatalog"
+    },
+    {
+      "label": "Float",
+      "caller": "callFloat",
+      "ok": false,
+      "error": "Error: No loaded Swift type MASTestApp.MastgAbiCatalog"
+    },
+    {
+      "label": "String",
+      "caller": "callString",
+      "ok": false,
+      "error": "Error: No loaded Swift type MASTestApp.MastgAbiCatalog"
+    },
+    {
+      "label": "Character",
+      "caller": "callCharacter",
+      "ok": false,
+      "error": "Error: No loaded Swift type MASTestApp.MastgAbiCatalog"
+    },
+    {
+      "label": "Optional<Int>.some",
+      "caller": "callOptionalInt",
+      "ok": false,
+      "error": "Error: No loaded Swift type MASTestApp.MastgAbiCatalog"
+    },
+    {
+      "label": "Optional<Int>.none",
+      "caller": "callOptionalIntNone",
+      "ok": false,
+      "error": "Error: No loaded Swift type MASTestApp.MastgAbiCatalog"
+    },
+    {
+      "label": "Optional<Double>.some",
+      "caller": "callOptionalDouble",
+      "ok": false,
+      "error": "Error: No loaded Swift type MASTestApp.MastgAbiCatalog"
+    },
+    {
+      "label": "Optional<Double>.none",
+      "caller": "callOptionalDoubleNone",
+      "ok": false,
+      "error": "Error: No loaded Swift type MASTestApp.MastgAbiCatalog"
+    },
+    {
+      "label": "Optional<String>.some",
+      "caller": "callOptionalString",
+      "ok": false,
+      "error": "Error: No loaded Swift type MASTestApp.MastgAbiCatalog"
+    },
+    {
+      "label": "Optional<String>.none",
+      "caller": "callOptionalStringNone",
+      "ok": false,
+      "error": "Error: No loaded Swift type MASTestApp.MastgAbiCatalog"
+    },
+    {
+      "label": "Optional<class instance>.some",
+      "caller": "callOptionalBox",
+      "ok": false,
+      "error": "Error: No loaded Swift type MASTestApp.MastgAbiCatalog"
+    },
+    {
+      "label": "Optional<class instance>.none",
+      "caller": "callOptionalBoxNone",
+      "ok": false,
+      "error": "Error: No loaded Swift type MASTestApp.MastgAbiCatalog"
+    },
+    {
+      "label": "Optional<Data>.some",
+      "caller": "callOptionalData",
+      "ok": false,
+      "error": "Error: No loaded Swift type MASTestApp.MastgAbiCatalog"
+    },
+    {
+      "label": "Optional<Data>.none",
+      "caller": "callOptionalDataNone",
+      "ok": false,
+      "error": "Error: No loaded Swift type MASTestApp.MastgAbiCatalog"
+    },
+    {
+      "label": "enum without payload",
+      "caller": "callColor",
+      "ok": false,
+      "error": "Error: No loaded Swift type MASTestApp.MastgAbiCatalog"
+    },
+    {
+      "label": "enum with a Double payload",
+      "caller": "callPayloadRatio",
+      "ok": false,
+      "error": "Error: No loaded Swift type MASTestApp.MastgAbiCatalog"
+    },
+    {
+      "label": "enum with an (Int, Int) payload",
+      "caller": "callPayloadPair",
+      "ok": false,
+      "error": "Error: No loaded Swift type MASTestApp.MastgAbiCatalog"
+    },
+    {
+      "label": "tuple (Int, Double)",
+      "caller": "callTuple",
+      "ok": false,
+      "error": "Error: No loaded Swift type MASTestApp.MastgAbiCatalog"
+    },
+    {
+      "label": "struct of 4 Ints",
+      "caller": "callFourInts",
+      "ok": false,
+      "error": "Error: No loaded Swift type MASTestApp.MastgAbiCatalog"
+    },
+    {
+      "label": "struct of 5 Ints",
+      "caller": "callFiveInts",
+      "ok": false,
+      "error": "Error: No loaded Swift type MASTestApp.MastgAbiCatalog"
+    },
+    {
+      "label": "Array<Int>",
+      "caller": "callArray",
+      "ok": false,
+      "error": "Error: No loaded Swift type MASTestApp.MastgAbiCatalog"
+    },
+    {
+      "label": "Set<Int>",
+      "caller": "callSet",
+      "ok": false,
+      "error": "Error: No loaded Swift type MASTestApp.MastgAbiCatalog"
+    },
+    {
+      "label": "Dictionary<Int, Int>",
+      "caller": "callDictionary",
+      "ok": false,
+      "error": "Error: No loaded Swift type MASTestApp.MastgAbiCatalog"
+    },
+    {
+      "label": "class instance",
+      "caller": "callBox",
+      "ok": false,
+      "error": "Error: No loaded Swift type MASTestApp.MastgAbiCatalog"
+    },
+    {
+      "label": "self of a class",
+      "caller": "callBoxEcho",
+      "ok": false,
+      "error": "Error: No loaded Swift type MASTestApp.MastgAbiCatalog"
+    },
+    {
+      "label": "inout Int",
+      "caller": "callInout",
+      "ok": false,
+      "error": "Error: No loaded Swift type MASTestApp.MastgAbiCatalog"
+    },
+    {
+      "label": "inout Int, changed",
+      "caller": "callInoutIncrement",
+      "ok": false,
+      "error": "Error: No loaded Swift type MASTestApp.MastgAbiCatalog"
+    },
+    {
+      "label": "struct of two Int32",
+      "caller": "callPair32",
+      "ok": false,
+      "error": "Error: No loaded Swift type MASTestApp.MastgAbiCatalog"
+    },
+    {
+      "label": "struct of a Bool, an Int8 and a Float",
+      "caller": "callFlags",
+      "ok": false,
+      "error": "Error: No loaded Swift type MASTestApp.MastgAbiCatalog"
+    },
+    {
+      "label": "struct in a struct",
+      "caller": "callLabeled",
+      "ok": false,
+      "error": "Error: No loaded Swift type MASTestApp.MastgAbiCatalog"
+    },
+    {
+      "label": "Optional<Int32>.some",
+      "caller": "callOptionalInt32",
+      "ok": false,
+      "error": "Error: No loaded Swift type MASTestApp.MastgAbiCatalog"
+    },
+    {
+      "label": "Optional<Int32>.none",
+      "caller": "callOptionalInt32None",
+      "ok": false,
+      "error": "Error: No loaded Swift type MASTestApp.MastgAbiCatalog"
+    },
+    {
+      "label": "Optional<struct>.some",
+      "caller": "callOptionalMixed",
+      "ok": false,
+      "error": "Error: No loaded Swift type MASTestApp.MastgAbiCatalog"
+    },
+    {
+      "label": "Optional<struct>.none",
+      "caller": "callOptionalMixedNone",
+      "ok": false,
+      "error": "Error: No loaded Swift type MASTestApp.MastgAbiCatalog"
+    },
+    {
+      "label": "Optional<enum>.some",
+      "caller": "callOptionalColor",
+      "ok": false,
+      "error": "Error: No loaded Swift type MASTestApp.MastgAbiCatalog"
+    },
+    {
+      "label": "Optional<enum>.none",
+      "caller": "callOptionalColorNone",
+      "ok": false,
+      "error": "Error: No loaded Swift type MASTestApp.MastgAbiCatalog"
+    },
+    {
+      "label": "Data",
+      "caller": "callData",
+      "ok": false,
+      "error": "Error: No loaded Swift type MASTestApp.MastgAbiCatalog"
+    },
+    {
+      "label": "Date",
+      "caller": "callPassDate",
+      "ok": false,
+      "error": "Error: No loaded Swift type MASTestApp.MastgAbiCatalog"
+    },
+    {
+      "label": "URL",
+      "caller": "callPassURL",
+      "ok": false,
+      "error": "Error: No loaded Swift type MASTestApp.MastgAbiCatalog"
+    },
+    {
+      "label": "Array<String>",
+      "caller": "callStringArray",
+      "ok": false,
+      "error": "Error: No loaded Swift type MASTestApp.MastgAbiCatalog"
+    },
+    {
+      "label": "closure",
+      "caller": "callClosure",
+      "ok": false,
+      "error": "Error: No loaded Swift type MASTestApp.MastgAbiCatalog"
+    },
+    {
+      "label": "generic parameter T = Int",
+      "caller": "callGeneric",
+      "ok": false,
+      "error": "Error: No loaded Swift type MASTestApp.MastgAbiCatalog"
+    },
+    {
+      "label": "generic parameter T: Hashable = Int",
+      "caller": "callHashable",
+      "ok": false,
+      "error": "Error: No loaded Swift type MASTestApp.MastgAbiCatalog"
+    },
+    {
+      "label": "generic parameter D: DataProtocol = Data",
+      "caller": "callDataProtocol",
+      "ok": false,
+      "error": "Error: No loaded Swift type MASTestApp.MastgAbiCatalog"
+    },
+    {
+      "label": "existential any MastgShape",
+      "caller": "callExistential",
+      "ok": false,
+      "error": "Error: No loaded Swift type MASTestApp.MastgAbiCatalog"
+    },
+    {
+      "label": "existential of a class-only protocol, any MastgNamed",
+      "caller": "callClassExistential",
+      "ok": false,
+      "error": "Error: No loaded Swift type MASTestApp.MastgAbiCatalog"
+    },
+    {
+      "label": "throws, returning",
+      "caller": "callThrowingReturns",
+      "ok": false,
+      "error": "Error: No loaded Swift type MASTestApp.MastgAbiCatalog"
+    },
+    {
+      "label": "throws, throwing",
+      "caller": "callThrowingThrows",
+      "ok": false,
+      "error": "Error: No loaded Swift type MASTestApp.MastgAbiCatalog"
+    },
+    {
+      "label": "order (Int, Double, Int)",
+      "caller": "callIntDoubleInt",
+      "ok": false,
+      "error": "Error: No loaded Swift type MASTestApp.MastgAbiCatalog"
+    },
+    {
+      "label": "order (Double, Int, Int)",
+      "caller": "callDoubleIntInt",
+      "ok": false,
+      "error": "Error: No loaded Swift type MASTestApp.MastgAbiCatalog"
+    },
+    {
+      "label": "order (Bool, String, Double)",
+      "caller": "callBoolStringDouble",
+      "ok": false,
+      "error": "Error: No loaded Swift type MASTestApp.MastgAbiCatalog"
+    },
+    {
+      "label": "9 Ints",
+      "caller": "callNineInts",
+      "ok": false,
+      "error": "Error: No loaded Swift type MASTestApp.MastgAbiCatalog"
+    },
+    {
+      "label": "9 Doubles",
+      "caller": "callNineDoubles",
+      "ok": false,
+      "error": "Error: No loaded Swift type MASTestApp.MastgAbiCatalog"
+    },
+    {
+      "label": "7 Ints and a struct of 2 Ints",
+      "caller": "callSevenIntsAndPair",
+      "ok": false,
+      "error": "Error: No loaded Swift type MASTestApp.MastgAbiCatalog"
+    }
+  ],
+  "specialCases": [
+    {
+      "label": "MastgMixed by value",
+      "description": "a struct of a Double and an Int, as argument and return value",
+      "caller": "callPassMixed",
+      "expected": 8,
+      "ok": false,
+      "error": "Error: No loaded Swift type MASTestApp.MastgSwiftApis"
+    },
+    {
+      "label": "self of a struct",
+      "description": "an instance method of a struct, whose struct is self",
+      "caller": "callScaled",
+      "expected": 12,
+      "ok": false,
+      "error": "Error: No loaded Swift type MASTestApp.MastgSwiftApis"
+    },
+    {
+      "label": "nested type",
+      "description": "a static method of a type nested two levels deep",
+      "caller": "callChecksum",
+      "expected": 3028871706,
+      "ok": false,
+      "error": "Error: No loaded Swift type MASTestApp.MastgSwiftApis"
+    },
+    {
+      "label": "Date",
+      "description": "Foundation.Date.init(timeIntervalSinceNow:), a Double argument",
+      "caller": "callDate",
+      "expected": 60,
+      "ok": false,
+      "error": "Error: No loaded Swift type MASTestApp.MastgSwiftApis"
+    },
+    {
+      "label": "URL",
+      "description": "Foundation.URL.init(string:), a String argument",
+      "caller": "callURL",
+      "expected": 13,
+      "ok": false,
+      "error": "Error: No loaded Swift type MASTestApp.MastgSwiftApis"
+    },
+    {
+      "label": "MD5",
+      "description": "CryptoKit.Insecure.MD5: init(), update(data:), finalize()",
+      "caller": "callMD5",
+      "expected": 33,
+      "ok": false,
+      "error": "Error: No loaded Swift type MASTestApp.MastgSwiftApis"
+    },
+    {
+      "label": "SymmetricKey",
+      "description": "CryptoKit.SymmetricKey.init(size:)",
+      "caller": "callSymmetricKey",
+      "expected": 256,
+      "ok": false,
+      "error": "Error: No loaded Swift type MASTestApp.MastgSwiftApis"
+    },
+    {
+      "label": "Data.write",
+      "description": "Foundation.Data.write(to:options:), which throws",
+      "caller": "callDataWrite",
+      "expected": 1,
+      "ok": false,
+      "error": "Error: No loaded Swift type MASTestApp.MastgSwiftApis"
+    },
+    {
+      "label": "HMAC",
+      "description": "CryptoKit.HMAC<SHA256>.authenticationCode(for:using:), generic over its hash function and its data",
+      "caller": "callHMAC",
+      "expected": 202,
+      "ok": false,
+      "error": "Error: No loaded Swift type MASTestApp.MastgSwiftApis"
+    }
+  ]
+}

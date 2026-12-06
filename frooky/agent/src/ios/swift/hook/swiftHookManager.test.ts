@@ -1,3 +1,5 @@
+// before frida-swift-bridge, whose lib/macho.js runs at import time
+import "../swiftBridgeWorkarounds";
 import Swift from "frida-swift-bridge";
 import { FrookyAgent } from "../../../FrookyAgent";
 import { DEFAULT_BASE_DECODER_SETTINGS, DEFAULT_DECODER_SETTINGS, DEFAULT_HOOK_SETTINGS } from "../../../shared/defaultValues";
