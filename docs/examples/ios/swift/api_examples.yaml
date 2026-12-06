@@ -18,12 +18,14 @@ metadata:
 #
 # frooky reads each value where the Swift calling convention puts it, by its type (docs/swift-abi.md):
 # - a String in two x registers, a Double and a Date in a d register, an option set imported from C in an x register
-# - Apple's structs that aren't @frozen, e.g. URL, URLRequest and SymmetricKeySize, by address; a method returns one
-#   at the address its caller put in x8
+# - Apple's structs and enums that aren't @frozen, e.g. URL, URLRequest, SymmetricKeySize and Calendar.Component, by
+#   address; a method returns one at the address its caller put in x8
+# - those that are @frozen, e.g. the standard library's Range, in registers, by their fields
 # Apple's structs that bridge to an Objective-C class are decoded as that object: a URL as its absolute string, others,
-# e.g. URLRequest, by their description. A Date is decoded as ISO 8601, Data as hex. Structs whose layout is private to
-# their framework and that bridge to no Objective-C class, e.g. MD5, SymmetricKey and AES.GCM.SealedBox, are given as
-# their address.
+# e.g. URLRequest, by their description. A Date is decoded as ISO 8601, Data as hex. Other structs are decoded as an
+# object of their fields, enums as the name of their case, by their metadata: for one that isn't @frozen, e.g. MD5,
+# SymmetricKey and AES.GCM.SealedBox, the fields are private to its framework and may differ between iOS versions. A
+# framework without reflection metadata gives its values' addresses instead.
 #
 # The callerFilter keeps the calls the app makes itself: the system calls these APIs too.
 
@@ -84,12 +86,16 @@ hookCollections:
 
   # Calendar and TimeZone are in no part of frooky and were never measured by its ABI probe: frooky lays their values
   # out by their types' metadata alone.
-  # adds to a date, e.g. to compute when a token or license expires: a Calendar.Component, an enum of Foundation that
-  # isn't @frozen, by address, an Int, a Date in d0, a Bool; self, the Calendar, by address in x20
-  # Docs: https://developer.apple.com/documentation/foundation/calendar/date(byadding:value:to:wrappingcomponents:)
   - swiftStruct: Foundation.Calendar
     hooks:
+      # adds to a date, e.g. to compute when a token or license expires: a Calendar.Component, an enum of Foundation
+      # that isn't @frozen, by address, an Int, a Date in d0, a Bool; self, the Calendar, by address in x20
+      # Docs: https://developer.apple.com/documentation/foundation/calendar/date(byadding:value:to:wrappingcomponents:)
       - date(byAdding:value:to:wrappingComponents:)
+      # the range of a component in a larger one, e.g. the days of a month: an Optional<Range<Int>>, Range a @frozen
+      # struct of the standard library, returned in x0 to x2
+      # Docs: https://developer.apple.com/documentation/foundation/calendar/range(of:in:for:)
+      - range(of:in:for:)
 
   # a time zone by its identifier, e.g. one the app reads from a server or the device
   # Docs: https://developer.apple.com/documentation/foundation/timezone/init(identifier:)
@@ -157,19 +163,23 @@ hookCollections:
 #   Date init(timeIntervalSinceNow:): argsIn [{type: Swift.Double, name: timeIntervalSinceNow, value: 60}],
 #                              returnValue {type: Foundation.Date, value: "<now + 60 s as ISO 8601>"}
 #   Calendar date(byAdding:value:to:wrappingComponents:):
-#                              argsIn [{type: Foundation.Calendar.Component, name: byAdding, value: "0x..."},
+#                              argsIn [{type: Foundation.Calendar.Component, name: byAdding, value: "day"},
 #                                      {type: Swift.Int, name: value, value: "7"},
 #                                      {type: Foundation.Date, name: to, value: "2001-01-01T00:00:00.000Z"},
 #                                      {type: Swift.Bool, name: wrappingComponents, value: false}],
 #                              returnValue {type: Swift.Optional<Foundation.Date>, value: "2001-01-08T00:00:00.000Z"}
+#   Calendar range(of:in:for:): argsIn [{type: Foundation.Calendar.Component, name: of, value: "day"},
+#                                      {type: Foundation.Calendar.Component, name: in, value: "month"},
+#                                      {type: Foundation.Date, name: for, value: "2001-01-01T00:00:00.000Z"}],
+#                              returnValue {type: Swift.Optional<Swift.Range<Swift.Int>>, value: {lowerBound: "1", upperBound: "32"}}
 #   TimeZone init(identifier:): argsIn [{type: Swift.String, name: identifier, value: "Europe/Zurich"}],
 #                              returnValue {type: Swift.Optional<Foundation.TimeZone>, value: the NSTimeZone's description, "Europe/Zurich ..."}
 #   UUID init(uuidString:):    argsIn [{type: Swift.String, name: uuidString, value: "E621E1F8-C36C-495A-93FC-0C247A3E6E5F"}],
 #                              returnValue {type: Swift.Optional<Foundation.UUID>, value: the UUID}
-#   MD5 init(), finalize():    one event each, returnValue {type: CryptoKit.Insecure.MD5, value: "0x..."} and
-#                              {type: CryptoKit.Insecure.MD5Digest, value: "0x..."}, their addresses
-#   SymmetricKey init(size:):  argsIn [{type: CryptoKit.SymmetricKeySize, name: size, value: "0x..."}],
-#                              returnValue {type: CryptoKit.SymmetricKey, value: "0x..."}
-#   AES.GCM open(_:using:):    argsIn [{type: CryptoKit.AES.GCM.SealedBox, value: "0x..."},
-#                                      {type: CryptoKit.SymmetricKey, name: using, value: "0x..."}],
+#   MD5 init(), finalize():    one event each, returnValue {type: CryptoKit.Insecure.MD5, value: {...}} and
+#                              {type: CryptoKit.Insecure.MD5Digest, value: {...}}, objects of their private fields
+#   SymmetricKey init(size:):  argsIn [{type: CryptoKit.SymmetricKeySize, name: size, value: {bitCount: "256"}}],
+#                              returnValue {type: CryptoKit.SymmetricKey, value: {...}}, its private fields
+#   AES.GCM open(_:using:):    argsIn [{type: CryptoKit.AES.GCM.SealedBox, value: {...}},
+#                                      {type: CryptoKit.SymmetricKey, name: using, value: {...}}], their private fields
 #                              returnValue {type: Foundation.Data, value: "0x66726f6f6b7920736563726574"} ("frooky secret")

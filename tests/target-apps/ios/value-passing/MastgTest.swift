@@ -231,6 +231,11 @@ enum MastgSwiftApis {
         guard let date = calendar.date(byAdding: .day, value: 7, to: Date(timeIntervalSinceReferenceDate: 0)) else { return 0 }
         return Int(date.timeIntervalSinceReferenceDate / 86_400)
     }
+    // Calendar.range(of: .day, in: .month, for: 2001-01-01) of the Gregorian calendar: the days of January, 1..<32, a
+    // Range<Int>, a struct of the standard library that is @frozen, returned as an Optional. Returns its count, 31
+    static func callCalendarRange() -> Int {
+        Calendar(identifier: .gregorian).range(of: .day, in: .month, for: Date(timeIntervalSinceReferenceDate: 0))?.count ?? 0
+    }
     // TimeZone.init(identifier: "Europe/Zurich"); returns its offset from GMT on 2001-01-01 in seconds, 3600
     static func callTimeZone() -> Int {
         TimeZone(identifier: "Europe/Zurich")?.secondsFromGMT(for: Date(timeIntervalSinceReferenceDate: 0)) ?? 0
@@ -238,7 +243,7 @@ enum MastgSwiftApis {
 
     static func run() -> [String] {
         [
-            callCalendarAdd(), callTimeZone(),
+            callCalendarAdd(), callCalendarRange(), callTimeZone(),
             callPassMixed(), callScaled(), callDate(), callURL(), callMD5(), callSymmetricKey(), callDataWrite(), callChecksum(), callHMAC(),
             callURLRequest(), callAppendPath(), callReadFile(), callBase64(), callUUID(), callAESGCMOpen(), callBase64Encode(),
         ].map { String($0) }

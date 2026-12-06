@@ -784,10 +784,11 @@ describe("SwiftHookManager", () => {
           (e) => e.returnValue?.value === "0x66726f6f6b7920736563726574",
         );
 
-        // their layouts are private to CryptoKit and they bridge to nothing: their addresses
-        expect(event?.argsIn?.map((arg) => [arg.type, arg.name, String(arg.value).slice(0, 2)])).toEqual([
-          ["CryptoKit.AES.GCM.SealedBox", undefined, "0x"],
-          ["CryptoKit.SymmetricKey", "using", "0x"],
+        // their layouts are private to CryptoKit and they bridge to nothing: objects of their fields as they are in this
+        // version of CryptoKit
+        expect(event?.argsIn?.map((arg) => [arg.type, arg.name, typeof arg.value])).toEqual([
+          ["CryptoKit.AES.GCM.SealedBox", undefined, "object"],
+          ["CryptoKit.SymmetricKey", "using", "object"],
         ]);
         expect(event?.returnValue?.type).toBe("Foundation.Data");
       },
@@ -803,16 +804,36 @@ describe("SwiftHookManager", () => {
           (e) => e.argsIn?.[1]?.value === "7" && e.argsIn?.[2]?.value === "2001-01-01T00:00:00.000Z",
         );
 
-        // Calendar.Component isn't @frozen: by address; the Int and the Bool in x registers, the Date in d0
-        expect(event?.argsIn?.map((arg) => [arg.type, arg.name])).toEqual([
-          ["Foundation.Calendar.Component", "byAdding"],
-          ["Swift.Int", "value"],
-          ["Foundation.Date", "to"],
-          ["Swift.Bool", "wrappingComponents"],
+        // Calendar.Component isn't @frozen: by address, its case named by its metadata; the Int and the Bool in x
+        // registers, the Date in d0
+        expect(event?.argsIn?.map((arg) => [arg.type, arg.name, arg.value])).toEqual([
+          ["Foundation.Calendar.Component", "byAdding", "day"],
+          ["Swift.Int", "value", "7"],
+          ["Foundation.Date", "to", "2001-01-01T00:00:00.000Z"],
+          ["Swift.Bool", "wrappingComponents", false],
         ]);
-        expect([String(event?.argsIn?.[0]?.value).slice(0, 2), event?.argsIn?.[3]?.value]).toEqual(["0x", false]);
         // an Optional of a Date, which uses all its bit patterns: the Date and a tag, in x0 and x1
         expect(event?.returnValue).toEqual({ type: "Swift.Optional<Foundation.Date>", value: "2001-01-08T00:00:00.000Z" });
+      },
+      RECORD_TEST_TIMEOUT_MS,
+    );
+
+    it(
+      "decodes the Range<Int>, a @frozen struct of the standard library, Foundation.Calendar.range(of:in:for:) returns",
+      async () => {
+        const event = await apiEvent(
+          swiftHook("struct", "Foundation.Calendar", "range(of:in:for:)"),
+          "callCalendarRange",
+          (e) => e.argsIn?.[2]?.value === "2001-01-01T00:00:00.000Z",
+        );
+
+        expect(event?.argsIn?.map((arg) => [arg.name, arg.value])).toEqual([
+          ["of", "day"],
+          ["in", "month"],
+          ["for", "2001-01-01T00:00:00.000Z"],
+        ]);
+        // the days of January: the Range's two Ints and the Optional's tag in x0 to x2
+        expect(event?.returnValue).toEqual({ type: "Swift.Optional<Swift.Range<Swift.Int>>", value: { lowerBound: "1", upperBound: "32" } });
       },
       RECORD_TEST_TIMEOUT_MS,
     );

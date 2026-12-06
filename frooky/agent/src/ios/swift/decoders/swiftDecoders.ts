@@ -161,7 +161,8 @@ function dataValue(layout: SwiftLayout, handle: NativePointer, settings: Decoder
 }
 
 // The value of the type of `layout` at `handle`, as JSON: e.g. a struct as an object of its fields, an enum as the name
-// of its case, an Optional as null or its value. Bytes whose meaning frooky doesn't know are given as their address.
+// of its case, an Optional as null or its value, also those of a library that aren't `@frozen`. Bytes whose meaning
+// frooky doesn't know are given as their address.
 export function decodeSwiftValue(layout: SwiftLayout, handle: NativePointer, settings: DecoderSettings): unknown {
   const { shape } = layout;
   switch (shape.kind) {
@@ -208,8 +209,12 @@ export function decodeSwiftValue(layout: SwiftLayout, handle: NativePointer, set
     }
     case "enum":
       return enumValue(layout as SwiftLayout & { shape: { kind: "enum" } }, handle, settings);
-    case "opaque":
-      return (layout.metadata && bridgedObject(layout.metadata, handle, (object) => decodeObject(object, settings).value)) ?? handle.toString();
+    case "opaque": {
+      // a library's struct or enum that isn't `@frozen`: the Objective-C object it bridges to, else its fields or case
+      const bridged = layout.metadata && bridgedObject(layout.metadata, handle, (object) => decodeObject(object, settings).value);
+      if (bridged !== undefined && bridged !== null) return bridged;
+      return shape.resilient ? decodeSwiftValue({ ...layout, shape: shape.resilient }, handle, settings) : handle.toString();
+    }
   }
 }
 

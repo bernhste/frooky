@@ -1,44 +1,10 @@
 import ObjC from "frida-objc-bridge";
-import { TargetContextDescriptor, TargetModuleContextDescriptor, TargetTypeContextDescriptor } from "frida-swift-bridge/dist/abi/metadata.js";
-import { ContextDescriptorKind } from "frida-swift-bridge/dist/abi/metadatavalues.js";
 import { findSymbolWithPrefix } from "../swiftMethodSymbols";
-import { castToAnyObject } from "../swiftRuntimeTypes";
+import { castToAnyObject, mangledTypeName } from "../swiftRuntimeTypes";
 
 // Values of Apple's structs as the Objective-C objects they bridge to, e.g. a `Foundation.URL` as its `NSURL`: the Swift
 // runtime casts the value to AnyObject, which calls the type's `_bridgeToObjectiveC()`. A type without one would be
 // boxed instead, so only a type whose module has that method is cast.
-
-const KIND_LETTERS = new Map([
-  [ContextDescriptorKind.Class, "C"],
-  [ContextDescriptorKind.Struct, "V"],
-  [ContextDescriptorKind.Enum, "O"],
-]);
-
-// guards against a corrupt parent chain; types are nested a few levels deep
-const MAX_NESTING = 32;
-
-// A type's mangled name from its descriptor, e.g. `10Foundation3URLV`, or undefined for a type in an extension or a
-// private one, whose descriptor chain has other contexts
-export function mangledTypeName(descriptor: NativePointer): string | undefined {
-  const parts: string[] = [];
-  let context: NativePointer | null = descriptor;
-  for (let depth = 0; context && depth < MAX_NESTING; depth++) {
-    const kind = new TargetContextDescriptor(context).getKind();
-    if (kind === ContextDescriptorKind.Module) {
-      const module = new TargetModuleContextDescriptor(context).name;
-      const prefix = module === "Swift" ? "s" : module === "__C" ? "So" : `${module.length}${module}`;
-      return [prefix, ...parts].join("");
-    }
-    const letter = KIND_LETTERS.get(kind);
-    if (!letter) return undefined;
-    const name = new TargetTypeContextDescriptor(context).name;
-    if (!/^\w+$/.test(name)) return undefined;
-    parts.unshift(`${name.length}${name}${letter}`);
-    const parent: NativePointer | undefined = (new TargetContextDescriptor(context).parent as TargetContextDescriptor["parent"] | null)?.get();
-    context = parent && !parent.isNull() ? parent.strip() : null;
-  }
-  return undefined;
-}
 
 const bridgingTypes = new Map<string, boolean>();
 

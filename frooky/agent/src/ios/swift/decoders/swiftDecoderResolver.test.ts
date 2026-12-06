@@ -186,6 +186,37 @@ describe("SwiftDecoderResolver", () => {
     ).toBeNull();
   });
 
+  it("decodes a @frozen generic struct of the standard library by its fields, its metadata from the Swift runtime", () => {
+    const range = Memory.alloc(17);
+    range.writeS64(1);
+    range.add(8).writeS64(32);
+    const none = Memory.alloc(17);
+    none.add(16).writeU8(1);
+
+    expect(decode("Swift.Range<Swift.Int>", range).value).toEqual({ lowerBound: "1", upperBound: "32" });
+    // an Int uses all its bit patterns: a tag byte follows the Range, 1 for nil
+    expect([decode("Swift.Optional<Swift.Range<Swift.Int>>", range).value, decode("Swift.Optional<Swift.Range<Swift.Int>>", none).value]).toEqual([
+      { lowerBound: "1", upperBound: "32" },
+      null,
+    ]);
+  });
+
+  it("decodes an enum and a struct of Apple's frameworks that aren't @frozen by their case and fields", () => {
+    // Calendar.Component: era, year, month, ...
+    expect(
+      decode(
+        "Foundation.Calendar.Component",
+        pointerOf((p) => p.writeU8(2)),
+      ).value,
+    ).toBe("month");
+    expect(
+      decode(
+        "CryptoKit.SymmetricKeySize",
+        pointerOf((p) => p.writeS64(256)),
+      ).value,
+    ).toEqual({ bitCount: "256" });
+  });
+
   it("outputs the address of a type it doesn't know the layout of", () => {
     const handle = pointerOf((p) => p.writeU8(2));
     expect(decode("MASTestApp.FrookyTypeThatIsNeverLoaded", handle).value).toBe(handle.toString());

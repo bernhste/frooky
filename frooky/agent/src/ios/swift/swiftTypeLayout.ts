@@ -33,8 +33,10 @@ export type SwiftShape =
   | { kind: "enum"; cases: SwiftEnumCase[] }
   // a closure, its function first
   | { kind: "function" }
-  // bytes frooky doesn't know the meaning of, e.g. a struct of a library whose layout is private (`descriptor` set)
-  | { kind: "opaque" };
+  // bytes frooky doesn't know the meaning of, e.g. a builtin type, or a struct or enum of a library whose layout is
+  // private to it: `resilient` has its fields or cases as its metadata gives them at run time, if the library has
+  // reflection metadata
+  | { kind: "opaque"; resilient?: { kind: "struct"; fields: SwiftField[] } | { kind: "enum"; cases: SwiftEnumCase[] } };
 
 export type SwiftLayout = {
   // as demangled names write it, e.g. `Swift.Optional<Swift.Int>`
@@ -242,15 +244,15 @@ function isFunctionType(typeName: string): boolean {
 }
 
 // `name<A, B>` as its name and arguments, if the brackets enclose the rest
-function genericArguments(typeName: string): [string, string[]] | undefined {
+export function genericArguments(typeName: string): [string, string[]] | undefined {
   const open = typeName.indexOf("<");
   if (open <= 0 || closingBracket(typeName, open) !== typeName.length - 1) return undefined;
   return [typeName.slice(0, open), splitTopLevel(typeName.slice(open + 1, -1))];
 }
 
 // The layout of the type a demangled name writes, e.g. `Swift.Optional<MyApp.Point>`, `(Swift.Int, Swift.Double)` or
-// `[Swift.String]`, or undefined for a type frooky doesn't know the layout of, e.g. a generic parameter `A`, a protocol
-// or a generic struct of the app. `nominal` looks up the types of the modules.
+// `[Swift.String]`, or undefined for a type frooky doesn't know the layout of, e.g. a generic parameter `A` or a
+// protocol. `nominal` looks up the types of the modules, also generic ones, e.g. `Swift.Range<Swift.Int>`.
 export function layoutOfTypeName(typeName: string, nominal: NominalLayoutLookup): SwiftLayout | undefined {
   const name = typeName.trim();
   // a type of the standard library can be declared without its module, e.g. `Int?`
@@ -286,7 +288,6 @@ export function layoutOfTypeName(typeName: string, nominal: NominalLayoutLookup)
     if (ARRAYS.has(base) && args.length === 1) return arrayLayout(name, layoutOfTypeName(args[0], nominal));
     if (HASHED_COLLECTIONS.has(base)) return reference(name, false);
     if (TYPED_POINTERS.has(base)) return pointer(name);
-    return undefined;
   }
   return nominal(name);
 }

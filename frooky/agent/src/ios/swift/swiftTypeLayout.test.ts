@@ -6,6 +6,7 @@ const APP_TYPES: Record<string, () => SwiftLayout> = {
   "MyApp.Pair32": () => struct("MyApp.Pair32", "Swift.Int32", "Swift.Int32"),
   "MyApp.Mixed": () => struct("MyApp.Mixed", "Swift.Double", "Swift.Int"),
   "MyApp.Five": () => struct("MyApp.Five", ...Array(5).fill("Swift.Int")),
+  "MyApp.Box<Swift.Int>": () => struct("MyApp.Box<Swift.Int>", "Swift.Int"),
   // a library's struct that isn't @frozen: its layout is private
   "Foundation.URL": () => ({ typeName: "Foundation.URL", size: 16, alignment: 8, extraInhabitants: 1, shape: { kind: "opaque" } }),
 };
@@ -65,10 +66,11 @@ describe("swiftTypeLayout", () => {
       ).toEqual(Array(3).fill([int(0, 8)]));
     });
 
-    it("looks up the types of the modules, and knows no generic parameter, protocol or generic type of an app", () => {
+    it("looks up the types of the modules, also generic ones, and knows no generic parameter or protocol", () => {
       expect(layout("MyApp.Optional<MyApp.Session>")).toBeUndefined();
       expect(layout("Swift.Optional<MyApp.Session>").parts).toEqual([int(0, 8)]);
-      for (const type of ["A", "A.Element", "MyApp.Unknown", "MyApp.Box<Swift.Int>", "Swift.Optional<A>", "(Swift.Int, A)"]) {
+      expect(layout("Swift.Optional<MyApp.Box<Swift.Int>>").parts).toEqual([int(0, 8), int(8, 1)]);
+      for (const type of ["A", "A.Element", "MyApp.Unknown", "MyApp.Box<A>", "Swift.Optional<A>", "(Swift.Int, A)"]) {
         expect(layoutOfTypeName(type, nominal)).toBeUndefined();
       }
     });
