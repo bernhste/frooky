@@ -1,6 +1,10 @@
 import Swift from "frida-swift-bridge";
 import { tryParseSwiftMethodSignature } from "frida-swift-bridge/dist/lib/symbols.js";
-import type { Class, Enum, RuntimeInstance, Struct } from "frida-swift-bridge/dist/lib/types.js";
+import { ContextDescriptorKind } from "frida-swift-bridge/dist/abi/metadatavalues.js";
+import type { TargetClassDescriptor, TargetEnumDescriptor, TargetStructDescriptor } from "frida-swift-bridge/dist/abi/metadata.js";
+import { getAllFullTypeData } from "frida-swift-bridge/dist/lib/macho.js";
+import type { RuntimeInstance } from "frida-swift-bridge/dist/lib/types.js";
+import { Class, Enum, Struct } from "frida-swift-bridge/dist/lib/types.js";
 import { FrookyAgent } from "../../../FrookyAgent";
 import { addressHashCode } from "../../../native/hook/nativeHookEvent";
 import { NativeCallerFilter } from "../../../native/nativeCallerFilter";
@@ -39,26 +43,48 @@ function qualifiedName(swiftType: SwiftType): string {
   return `${swiftType.$moduleName}.${swiftType.$name}`;
 }
 
-// The types of one kind the bridge found, by their module-qualified name. The bridge's global registries are keyed by
-// the unqualified name, where types of different modules hide each other, so the modules' registries are searched.
-function loadedTypes(kind: SwiftTypeKind): Map<string, SwiftType> {
-  const types = new Map<string, SwiftType>();
-  for (const module of Object.values(Swift.modules)) {
-    const registry: Record<string, SwiftType> = kind === "class" ? module.classes : kind === "struct" ? module.structs : module.enums;
-    for (const swiftType of Object.values(registry)) types.set(qualifiedName(swiftType), swiftType);
+const KINDS_BY_DESCRIPTOR_KIND = new Map<ContextDescriptorKind, SwiftTypeKind>([
+  [ContextDescriptorKind.Class, "class"],
+  [ContextDescriptorKind.Struct, "struct"],
+  [ContextDescriptorKind.Enum, "enum"],
+]);
+
+// A type the bridge found in a loaded module, by its descriptor: building its Class, Struct or Enum parses its vtable
+// and fields, which for every type of every module, as `Swift.modules` does, blocks the agent for many seconds
+type TypeEntry = { qualifiedName: string; name: string; build: () => SwiftType };
+
+let typeEntries: Map<SwiftTypeKind, TypeEntry[]> | undefined;
+
+// The bridge reads the type descriptors of the modules loaded when it is imported, once
+function typeEntriesOf(kind: SwiftTypeKind): TypeEntry[] {
+  if (!typeEntries) {
+    typeEntries = new Map([...KINDS_BY_DESCRIPTOR_KIND.values()].map((k) => [k, []]));
+    for (const { descriptor, conformances } of getAllFullTypeData()) {
+      const entryKind = KINDS_BY_DESCRIPTOR_KIND.get(descriptor.getKind());
+      if (!entryKind) continue;
+      let built: SwiftType | undefined;
+      const build = (): SwiftType =>
+        (built ??=
+          entryKind === "class"
+            ? new Class(descriptor as TargetClassDescriptor, conformances)
+            : entryKind === "struct"
+              ? new Struct(descriptor as TargetStructDescriptor, conformances)
+              : new Enum(descriptor as TargetEnumDescriptor, conformances));
+      typeEntries.get(entryKind)!.push({ qualifiedName: descriptor.getFullTypeName(), name: descriptor.name, build });
+    }
   }
-  return types;
+  return typeEntries.get(kind)!;
 }
 
 // The loaded types a declared name matches: `MyApp.LoginViewModel` its module-qualified name, `LoginViewModel` the type
-// of that name in any module, and a `*` pattern either
+// of that name in any module, and a `*` pattern either. Only the matching types are built.
 function findTypes(kind: SwiftTypeKind, declaredName: string): Map<string, SwiftType> {
   const qualified = declaredName.includes(".");
   const pattern = declaredName.includes("*") ? namePatternToRegExp(declaredName) : undefined;
   const found = new Map<string, SwiftType>();
-  for (const [name, swiftType] of loadedTypes(kind)) {
-    const candidate = qualified ? name : swiftType.$name;
-    if (pattern ? pattern.test(candidate) : candidate === declaredName) found.set(name, swiftType);
+  for (const entry of typeEntriesOf(kind)) {
+    const candidate = qualified ? entry.qualifiedName : entry.name;
+    if (pattern ? pattern.test(candidate) : candidate === declaredName) found.set(entry.qualifiedName, entry.build());
   }
   return found;
 }
