@@ -288,6 +288,13 @@ const SPECIAL_CASES: Probe[] = [
     targets: [{ type: "Foundation.Data", prefix: "Foundation.Data.write(to:" }],
     expected: 1,
   },
+  {
+    label: "HMAC",
+    description: "CryptoKit.HMAC<SHA256>.authenticationCode(for:using:), generic over its hash function and its data",
+    caller: "callHMAC",
+    targets: [{ type: "CryptoKit.HMAC", prefix: "CryptoKit.HMAC.authenticationCode" }],
+    expected: 202,
+  },
 ];
 
 rpc.exports = {

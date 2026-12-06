@@ -182,9 +182,15 @@ enum MastgSwiftApis {
     }
     // MastgCrypto.Legacy.Checksum.of("frooky")
     static func callChecksum() -> Int { MastgCrypto.Legacy.Checksum.of("frooky") }
+    // CryptoKit.HMAC<SHA256>.authenticationCode(for:using:) of "frooky" with a key of 32 bytes 0x01, generic over its
+    // hash function and its data; returns the first byte of the code, 202 (0xCA)
+    static func callHMAC() -> Int {
+        let key = SymmetricKey(data: Data(repeating: 1, count: 32))
+        return Int(Array(HMAC<SHA256>.authenticationCode(for: Data("frooky".utf8), using: key))[0])
+    }
 
     static func run() -> [String] {
-        [callPassMixed(), callScaled(), callDate(), callURL(), callMD5(), callSymmetricKey(), callDataWrite(), callChecksum()].map { String($0) }
+        [callPassMixed(), callScaled(), callDate(), callURL(), callMD5(), callSymmetricKey(), callDataWrite(), callChecksum(), callHMAC()].map { String($0) }
     }
 }
 
@@ -194,7 +200,18 @@ struct MastgFourInts: Equatable { let a: Int; let b: Int; let c: Int; let d: Int
 struct MastgFiveInts: Equatable { let a: Int; let b: Int; let c: Int; let d: Int; let e: Int }
 enum MastgColor { case red, green, blue }
 enum MastgPayload: Equatable { case number(Int), ratio(Double), pair(Int, Int) }
-final class MastgBox { let value: Int; init(value: Int) { self.value = value } }
+protocol MastgShape { func area() -> Int }
+struct MastgSquare: MastgShape, Equatable {
+    let side: Int
+    func area() -> Int { side &* side }
+}
+protocol MastgNamed: AnyObject { var value: Int { get } }
+final class MastgBox: MastgNamed {
+    let value: Int
+    init(value: Int) { self.value = value }
+    // an instance method of a class, whose instance is self
+    func echo(_ a: Int) -> Int { a }
+}
 struct MastgAbiError: Error {}
 
 // The type catalog of the Swift ABI probe (frooky/agent/probes/ios, docs/swift-abi.md): one `pass...` function per
@@ -209,21 +226,38 @@ enum MastgAbiCatalog {
     static func passInt(_ a: Int) -> Int { a }
     static func passInt8(_ a: Int8) -> Int8 { a }
     static func passInt32(_ a: Int32) -> Int32 { a }
+    static func passInt16(_ a: Int16) -> Int16 { a }
+    static func passInt64(_ a: Int64) -> Int64 { a }
+    static func passUInt(_ a: UInt) -> UInt { a }
+    static func passUInt8(_ a: UInt8) -> UInt8 { a }
     static func passBool(_ a: Bool) -> Bool { a }
     static func passDouble(_ a: Double) -> Double { a }
     static func passFloat(_ a: Float) -> Float { a }
     static func passString(_ a: String) -> String { a }
     static func passCharacter(_ a: Character) -> Character { a }
     static func passOptionalInt(_ a: Int?) -> Int? { a }
+    static func passOptionalDouble(_ a: Double?) -> Double? { a }
+    static func passOptionalString(_ a: String?) -> String? { a }
+    static func passOptionalBox(_ a: MastgBox?) -> MastgBox? { a }
+    static func passOptionalData(_ a: Data?) -> Data? { a }
     static func passColor(_ a: MastgColor) -> MastgColor { a }
     static func passPayload(_ a: MastgPayload) -> MastgPayload { a }
     static func passTuple(_ a: (Int, Double)) -> (Int, Double) { a }
     static func passFourInts(_ a: MastgFourInts) -> MastgFourInts { a }
     static func passFiveInts(_ a: MastgFiveInts) -> MastgFiveInts { a }
     static func passArray(_ a: [Int]) -> [Int] { a }
+    static func passSet(_ a: Set<Int>) -> Set<Int> { a }
+    static func passDictionary(_ a: [Int: Int]) -> [Int: Int] { a }
     static func passBox(_ a: MastgBox) -> MastgBox { a }
     static func passClosure(_ f: (Int) -> Int) -> Int { f(41) }
     static func passGeneric<T>(_ a: T) -> T { a }
+    // generic parameters with a protocol constraint, as CryptoKit's `<D: DataProtocol>`
+    static func passHashable<T: Hashable>(_ a: T) -> T { a }
+    static func passDataProtocol<D: DataProtocol>(_ a: D) -> D { a }
+    // existentials: of a protocol, and of a class-only protocol
+    static func passExistential(_ a: any MastgShape) -> any MastgShape { a }
+    static func passClassExistential(_ a: any MastgNamed) -> any MastgNamed { a }
+    static func passInout(_ a: inout Int) -> Int { a }
     static func passThrowing(_ a: Int, fail: Bool) throws -> Int {
         if fail { throw MastgAbiError() }
         return a
@@ -241,6 +275,10 @@ enum MastgAbiCatalog {
     static func callInt() -> Int { passInt(int(1)) == int(1) ? 1 : 0 }
     static func callInt8() -> Int { passInt8(-2) == -2 ? 1 : 0 }
     static func callInt32() -> Int { passInt32(-3) == -3 ? 1 : 0 }
+    static func callInt16() -> Int { passInt16(-4) == -4 ? 1 : 0 }
+    static func callInt64() -> Int { passInt64(Int64(int(1))) == Int64(int(1)) ? 1 : 0 }
+    static func callUInt() -> Int { passUInt(0x8A0A_0A0A_0A0A_0A01) == 0x8A0A_0A0A_0A0A_0A01 ? 1 : 0 }
+    static func callUInt8() -> Int { passUInt8(250) == 250 ? 1 : 0 }
     static func callBool() -> Int { passBool(true) ? 1 : 0 }
     static func callDouble() -> Int { passDouble(double(1)) == double(1) ? 1 : 0 }
     static func callFloat() -> Int { passFloat(2.5) == 2.5 ? 1 : 0 }
@@ -248,6 +286,17 @@ enum MastgAbiCatalog {
     static func callCharacter() -> Int { passCharacter("A") == "A" ? 1 : 0 }
     static func callOptionalInt() -> Int { passOptionalInt(int(1)) == int(1) ? 1 : 0 }
     static func callOptionalIntNone() -> Int { passOptionalInt(nil) == nil ? 1 : 0 }
+    static func callOptionalDouble() -> Int { passOptionalDouble(double(1)) == double(1) ? 1 : 0 }
+    static func callOptionalDoubleNone() -> Int { passOptionalDouble(nil) == nil ? 1 : 0 }
+    static func callOptionalString() -> Int { passOptionalString("frooky") == "frooky" ? 1 : 0 }
+    static func callOptionalStringNone() -> Int { passOptionalString(nil) == nil ? 1 : 0 }
+    static func callOptionalBox() -> Int {
+        let box = MastgBox(value: int(1))
+        return passOptionalBox(box) === box ? 1 : 0
+    }
+    static func callOptionalBoxNone() -> Int { passOptionalBox(nil) == nil ? 1 : 0 }
+    static func callOptionalData() -> Int { passOptionalData(Data("frooky".utf8)) == Data("frooky".utf8) ? 1 : 0 }
+    static func callOptionalDataNone() -> Int { passOptionalData(nil) == nil ? 1 : 0 }
     static func callColor() -> Int { passColor(.blue) == .blue ? 1 : 0 }
     static func callPayloadRatio() -> Int { passPayload(.ratio(double(1))) == .ratio(double(1)) ? 1 : 0 }
     static func callPayloadPair() -> Int { passPayload(.pair(int(1), int(2))) == .pair(int(1), int(2)) ? 1 : 0 }
@@ -261,12 +310,29 @@ enum MastgAbiCatalog {
         return passFiveInts(value) == value ? 1 : 0
     }
     static func callArray() -> Int { passArray([int(1), int(2)]) == [int(1), int(2)] ? 1 : 0 }
+    static func callSet() -> Int { passSet([int(1), int(2)]) == [int(1), int(2)] ? 1 : 0 }
+    static func callDictionary() -> Int { passDictionary([int(1): int(2)]) == [int(1): int(2)] ? 1 : 0 }
     static func callBox() -> Int {
         let box = MastgBox(value: int(1))
         return passBox(box) === box ? 1 : 0
     }
     static func callClosure() -> Int { passClosure({ $0 + 1 }) == 42 ? 1 : 0 }
     static func callGeneric() -> Int { passGeneric(int(1)) == int(1) ? 1 : 0 }
+    static func callHashable() -> Int { passHashable(int(1)) == int(1) ? 1 : 0 }
+    static func callDataProtocol() -> Int { passDataProtocol(Data("frooky".utf8)) == Data("frooky".utf8) ? 1 : 0 }
+    static func callExistential() -> Int {
+        let square = MastgSquare(side: int(1))
+        return (passExistential(square) as? MastgSquare) == square ? 1 : 0
+    }
+    static func callClassExistential() -> Int {
+        let box = MastgBox(value: int(2))
+        return passClassExistential(box) === box ? 1 : 0
+    }
+    static func callInout() -> Int {
+        var value = int(1)
+        return passInout(&value) == int(1) ? 1 : 0
+    }
+    static func callBoxEcho() -> Int { MastgBox(value: int(2)).echo(int(1)) == int(1) ? 1 : 0 }
     static func callThrowingReturns() -> Int { (try? passThrowing(int(1), fail: false)) == int(1) ? 1 : 0 }
     static func callThrowingThrows() -> Int { (try? passThrowing(int(1), fail: true)) == nil ? 1 : 0 }
     static func callIntDoubleInt() -> Int { passIntDoubleInt(int(1), double(1), int(2)) == int(2) ? 1 : 0 }

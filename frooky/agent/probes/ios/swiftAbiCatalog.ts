@@ -1,4 +1,4 @@
-import { appCaller, findFunctions, mangledIdentifier, moduleOfType } from "./probeSupport";
+import { appCaller, findFunctions, findSymbol, mangledIdentifier, moduleOfType } from "./probeSupport";
 
 // The type catalog of the Swift ABI probe: where the compiler puts each kind of Swift value, as argument and as return
 // value, see docs/swift-abi.md. Each entry hooks a `pass...` function of the app's MastgAbiCatalog, calls the `call...`
@@ -11,15 +11,23 @@ const CATALOG_TYPE = "MASTestApp.MastgAbiCatalog";
 // - `bits`: its `size` bytes as a hex number, e.g. `3ff8000000000000` for the Double 1.5
 // - `objectBits`: a reference to an object with these 8 bytes at `objectOffset`, e.g. an Array's first element
 // - `code`: a pointer to code, e.g. the function of a closure
-// - `symbol`: the address of a symbol of `module`, e.g. the type metadata of Swift.Int
+// - `symbol`: the address of an exported symbol of `module`, e.g. `$sSiN`, the type metadata of Swift.Int
+// - `demangled`: the address of a symbol with this demangled name in the module that defines the type `inModuleOf`,
+//   e.g. a protocol witness table
 type Part = { name: string; offset: number } & (
-  { size: number; bits: string } | { objectOffset: number; objectBits: string } | { code: true } | { module: string; symbol: string }
+  | { size: number; bits: string }
+  | { objectOffset: number; objectBits: string }
+  | { code: true }
+  | { module: string; symbol: string }
+  | { inModuleOf: string; demangled: string }
 );
 
+// A value without parts is one whose bits the probe can't predict, e.g. a nil String?: the report's registers show it
 type Value = { type: string; parts: Part[] };
 
-// `function` is the name the demangled symbol continues with after `MASTestApp.MastgAbiCatalog.`, e.g. `passInt(`
-type CatalogEntry = { label: string; caller: string; function: string; args: Value[]; returns?: Value };
+// `function` is the name the demangled symbol continues with after `<type>.`, e.g. `passInt(`; `type` is
+// MastgAbiCatalog unless it is given. The caller is a function of MastgAbiCatalog.
+type CatalogEntry = { label: string; caller: string; type?: string; function: string; args: Value[]; returns?: Value };
 
 // The markers of MastgAbiCatalog: Ints 0x0A0A0A0A0A0A0A01 to ...09, Doubles 1.5 to 9.5
 function intMarker(k: number): string {
@@ -53,6 +61,15 @@ function intBits(value: number, size: 1 | 2 | 4): string {
 
 // The two words of an ASCII String of up to 15 bytes, which Swift keeps in the String itself: the bytes, then 0xE0 plus
 // the count in the last byte, e.g. `0000796b6f6f7266` and `e600000000000000` for "frooky"
+function sizedInt(type: string, value: number, size: 1 | 2 | 4): Value {
+  return { type, parts: [{ name: String(value), offset: 0, size, bits: intBits(value, size) }] };
+}
+
+// "frooky" as Data: up to 14 bytes, Data keeps them in its own words
+function dataFrooky(type = "Data"): Value {
+  return { type, parts: [{ name: '"frooky" bytes', offset: 0, size: 6, bits: hexOf([..."frooky"].map((char) => char.charCodeAt(0))) }] };
+}
+
 function smallStringWords(text: string): [string, string] {
   const bytes = new Array<number>(16).fill(0);
   [...text].forEach((char, i) => (bytes[i] = char.charCodeAt(0)));
@@ -76,6 +93,7 @@ const string = (text: string, type = "String"): Value => {
     ],
   };
 };
+const unpredictable = (type: string): Value => ({ type, parts: [] });
 const ints = (type: string, ks: number[]): Value => ({
   type,
   parts: ks.map((k, i) => ({ name: `Int ${k}`, offset: 8 * i, size: 8, bits: intMarker(k) })),
@@ -97,6 +115,10 @@ export const CATALOG: CatalogEntry[] = [
     args: [{ type: "Int32", parts: [{ name: "-3", offset: 0, size: 4, bits: intBits(-3, 4) }] }],
     returns: { type: "Int32", parts: [{ name: "-3", offset: 0, size: 4, bits: intBits(-3, 4) }] },
   },
+  { label: "Int16", caller: "callInt16", function: "passInt16(", args: [sizedInt("Int16", -4, 2)], returns: sizedInt("Int16", -4, 2) },
+  { label: "Int64", caller: "callInt64", function: "passInt64(", args: [{ ...int(1), type: "Int64" }], returns: { ...int(1), type: "Int64" } },
+  { label: "UInt", caller: "callUInt", function: "passUInt(", args: [uintMarker()], returns: uintMarker() },
+  { label: "UInt8", caller: "callUInt8", function: "passUInt8(", args: [sizedInt("UInt8", 250, 1)], returns: sizedInt("UInt8", 250, 1) },
   { label: "Bool", caller: "callBool", function: "passBool(", args: [bool(true)], returns: bool(true) },
   { label: "Double", caller: "callDouble", function: "passDouble(", args: [double(1)], returns: double(1) },
   {
@@ -123,6 +145,63 @@ export const CATALOG: CatalogEntry[] = [
     returns: optionalInt(false),
   },
   {
+    label: "Optional<Double>.some",
+    caller: "callOptionalDouble",
+    function: "passOptionalDouble(",
+    args: [optionalDouble(true)],
+    returns: optionalDouble(true),
+  },
+  {
+    label: "Optional<Double>.none",
+    caller: "callOptionalDoubleNone",
+    function: "passOptionalDouble(",
+    args: [optionalDouble(false)],
+    returns: optionalDouble(false),
+  },
+  {
+    label: "Optional<String>.some",
+    caller: "callOptionalString",
+    function: "passOptionalString(",
+    args: [string("frooky", "String?")],
+    returns: string("frooky", "String?"),
+  },
+  // nil of a String? is in bits a String doesn't use
+  {
+    label: "Optional<String>.none",
+    caller: "callOptionalStringNone",
+    function: "passOptionalString(",
+    args: [unpredictable("String?")],
+    returns: unpredictable("String?"),
+  },
+  {
+    label: "Optional<class instance>.some",
+    caller: "callOptionalBox",
+    function: "passOptionalBox(",
+    args: [reference("MastgBox?", 16, 1)],
+    returns: reference("MastgBox?", 16, 1),
+  },
+  {
+    label: "Optional<class instance>.none",
+    caller: "callOptionalBoxNone",
+    function: "passOptionalBox(",
+    args: [{ type: "MastgBox?", parts: [{ name: "null", offset: 0, size: 8, bits: "0".repeat(16) }] }],
+    returns: { type: "MastgBox?", parts: [{ name: "null", offset: 0, size: 8, bits: "0".repeat(16) }] },
+  },
+  {
+    label: "Optional<Data>.some",
+    caller: "callOptionalData",
+    function: "passOptionalData(",
+    args: [dataFrooky("Data?")],
+    returns: dataFrooky("Data?"),
+  },
+  {
+    label: "Optional<Data>.none",
+    caller: "callOptionalDataNone",
+    function: "passOptionalData(",
+    args: [unpredictable("Data?")],
+    returns: unpredictable("Data?"),
+  },
+  {
     label: "enum without payload",
     caller: "callColor",
     function: "passColor(",
@@ -147,9 +226,28 @@ export const CATALOG: CatalogEntry[] = [
     returns: ints("MastgFiveInts", [1, 2, 3, 4, 5]),
   },
   // an Array is a reference to its buffer, whose elements start after a 32-byte header
-  { label: "Array<Int>", caller: "callArray", function: "passArray(", args: [reference("[Int]", 32)], returns: reference("[Int]", 32) },
+  { label: "Array<Int>", caller: "callArray", function: "passArray(", args: [reference("[Int]", 32, 1)], returns: reference("[Int]", 32, 1) },
+  // a Set and a Dictionary are references to their storage, whose count follows the isa and reference counts
+  { label: "Set<Int>", caller: "callSet", function: "passSet(", args: [storage("Set<Int>", 2)], returns: storage("Set<Int>", 2) },
+  {
+    label: "Dictionary<Int, Int>",
+    caller: "callDictionary",
+    function: "passDictionary(",
+    args: [storage("[Int: Int]", 1)],
+    returns: storage("[Int: Int]", 1),
+  },
   // an instance of a class, whose stored properties start after its isa and reference counts
-  { label: "class instance", caller: "callBox", function: "passBox(", args: [reference("MastgBox", 16)], returns: reference("MastgBox", 16) },
+  { label: "class instance", caller: "callBox", function: "passBox(", args: [reference("MastgBox", 16, 1)], returns: reference("MastgBox", 16, 1) },
+  // self of a class's instance method, a MastgBox with int(2)
+  {
+    label: "self of a class",
+    caller: "callBoxEcho",
+    type: "MASTestApp.MastgBox",
+    function: "echo(",
+    args: [int(1), { ...reference("MastgBox", 16, 2), type: "self: MastgBox" }],
+    returns: int(1),
+  },
+  { label: "inout Int", caller: "callInout", function: "passInout(", args: [int(1)], returns: int(1) },
   {
     label: "closure",
     caller: "callClosure",
@@ -163,6 +261,55 @@ export const CATALOG: CatalogEntry[] = [
     function: "passGeneric<",
     args: [int(1), { type: "type metadata of T", parts: [{ name: "Swift.Int metadata", offset: 0, module: "libswiftCore.dylib", symbol: "$sSiN" }] }],
     returns: int(1),
+  },
+  {
+    label: "generic parameter T: Hashable = Int",
+    caller: "callHashable",
+    function: "passHashable<",
+    args: [
+      int(1),
+      { type: "type metadata of T", parts: [{ name: "Swift.Int metadata", offset: 0, module: "libswiftCore.dylib", symbol: "$sSiN" }] },
+      {
+        type: "witness table of T: Hashable",
+        parts: [{ name: "Swift.Int: Swift.Hashable", offset: 0, module: "libswiftCore.dylib", symbol: "$sSiSHsWP" }],
+      },
+    ],
+    returns: int(1),
+  },
+  {
+    label: "generic parameter D: DataProtocol = Data",
+    caller: "callDataProtocol",
+    function: "passDataProtocol<",
+    args: [
+      dataFrooky(),
+      { type: "type metadata of D", parts: [symbolPart("Foundation.Data metadata", 0, "Foundation.Data", "type metadata for Foundation.Data")] },
+      {
+        type: "witness table of D: DataProtocol",
+        parts: [
+          symbolPart(
+            "Foundation.Data: Foundation.DataProtocol",
+            0,
+            "Foundation.Data",
+            "protocol witness table for Foundation.Data : Foundation.DataProtocol in Foundation",
+          ),
+        ],
+      },
+    ],
+    returns: dataFrooky(),
+  },
+  {
+    label: "existential any MastgShape",
+    caller: "callExistential",
+    function: "passExistential(",
+    args: [shapeExistential()],
+    returns: shapeExistential(),
+  },
+  {
+    label: "existential of a class-only protocol, any MastgNamed",
+    caller: "callClassExistential",
+    function: "passClassExistential(",
+    args: [namedExistential()],
+    returns: namedExistential(),
   },
   { label: "throws, returning", caller: "callThrowingReturns", function: "passThrowing(", args: [int(1), bool(false)], returns: int(1) },
   // the error, in x21 on leave, is in registersOnLeave
@@ -211,12 +358,63 @@ export const CATALOG: CatalogEntry[] = [
   },
 ];
 
-function optionalInt(some: boolean): Value {
+function uintMarker(): Value {
+  return { type: "UInt", parts: [{ name: "UInt 0x8A0A0A0A0A0A0A01", offset: 0, size: 8, bits: "8a0a0a0a0a0a0a01" }] };
+}
+
+// An Optional of a type without bits to spare for nil: the value, or zeros for nil, then a tag byte, 1 for nil
+function taggedOptional(type: string, value: Part | undefined): Value {
   return {
-    type: "Int?",
+    type,
     parts: [
-      some ? { name: "Int 1", offset: 0, size: 8, bits: intMarker(1) } : { name: "no value", offset: 0, size: 8, bits: "0".repeat(16) },
-      { name: some ? "tag .some" : "tag .none", offset: 8, size: 1, bits: some ? "00" : "01" },
+      value ?? { name: "no value", offset: 0, size: 8, bits: "0".repeat(16) },
+      { name: value ? "tag .some" : "tag .none", offset: 8, size: 1, bits: value ? "00" : "01" },
+    ],
+  };
+}
+
+function optionalInt(some: boolean): Value {
+  return taggedOptional("Int?", some ? { name: "Int 1", offset: 0, size: 8, bits: intMarker(1) } : undefined);
+}
+
+function optionalDouble(some: boolean): Value {
+  return taggedOptional("Double?", some ? { name: "Double 1.5", offset: 0, size: 8, bits: floatBits(doubleMarker(1), 8) } : undefined);
+}
+
+function symbolPart(name: string, offset: number, inModuleOf: string, demangled: string): Part {
+  return { name, offset, inModuleOf, demangled };
+}
+
+// An existential of a protocol: a 3-word buffer that holds a value of up to 3 words, the type metadata of the value's
+// type, then a witness table per protocol
+function shapeExistential(): Value {
+  return {
+    type: "any MastgShape",
+    parts: [
+      { name: "MastgSquare side Int 1", offset: 0, size: 8, bits: intMarker(1) },
+      symbolPart("MastgSquare metadata", 24, "MASTestApp.MastgSquare", "type metadata for MASTestApp.MastgSquare"),
+      symbolPart(
+        "MastgSquare: MastgShape",
+        32,
+        "MASTestApp.MastgSquare",
+        "protocol witness table for MASTestApp.MastgSquare : MASTestApp.MastgShape in MASTestApp",
+      ),
+    ],
+  };
+}
+
+// An existential of a class-only protocol: the reference, then a witness table per protocol
+function namedExistential(): Value {
+  return {
+    type: "any MastgNamed",
+    parts: [
+      { name: "reference to a MastgBox with Int 2 at 16", offset: 0, objectOffset: 16, objectBits: intMarker(2) },
+      symbolPart(
+        "MastgBox: MastgNamed",
+        8,
+        "MASTestApp.MastgBox",
+        "protocol witness table for MASTestApp.MastgBox : MASTestApp.MastgNamed in MASTestApp",
+      ),
     ],
   };
 }
@@ -253,8 +451,13 @@ function tupleIntDouble(): Value {
   };
 }
 
-function reference(type: string, objectOffset: number): Value {
-  return { type, parts: [{ name: `reference to an object with Int 1 at ${objectOffset}`, offset: 0, objectOffset, objectBits: intMarker(1) }] };
+function reference(type: string, objectOffset: number, k: number): Value {
+  return { type, parts: [{ name: `reference to an object with Int ${k} at ${objectOffset}`, offset: 0, objectOffset, objectBits: intMarker(k) }] };
+}
+
+function storage(type: string, count: number): Value {
+  const objectBits = count.toString(16).padStart(16, "0");
+  return { type, parts: [{ name: `reference to a storage with the count ${count} at 16`, offset: 0, objectOffset: 16, objectBits }] };
 }
 
 // A word the probe looks for parts in: a register, a stack slot or, for `float`, the low bytes of a SIMD register
@@ -297,6 +500,12 @@ function symbolAddress(module: string, symbol: string): NativePointer | null {
   return symbolAddresses.get(key)!;
 }
 
+function demangledSymbolAddress(inModuleOf: string, demangled: string): NativePointer | null {
+  const key = `${inModuleOf}!${demangled}`;
+  if (!symbolAddresses.has(key)) symbolAddresses.set(key, findSymbol(moduleOfType(inModuleOf), mangledIdentifier(inModuleOf), demangled));
+  return symbolAddresses.get(key)!;
+}
+
 function isCode(address: NativePointer): boolean {
   try {
     return Process.findRangeByAddress(address)?.protection.includes("x") ?? false;
@@ -318,6 +527,7 @@ function pointerHolds(value: NativePointer, part: Part): boolean {
   if ("objectBits" in part) return !value.isNull() && readsAs(value.add(part.objectOffset), part.objectBits);
   if ("code" in part) return !value.isNull() && isCode(value);
   if ("symbol" in part) return value.equals(symbolAddress(part.module, part.symbol) ?? NULL);
+  if ("demangled" in part) return value.equals(demangledSymbolAddress(part.inModuleOf, part.demangled) ?? NULL);
   return false;
 }
 
@@ -362,14 +572,19 @@ function locate(value: Value, words: Word[], addressWords: Word[]): Located {
     part: part.name,
     in: words.map((word) => directLocation(word, part)).filter((location): location is string => location !== undefined),
   }));
-  const byAddress = addressWords.filter((word) => !word.float && value.parts.every((part) => holdsAt(word.value, part))).map((word) => word.location);
+  const byAddress =
+    value.parts.length === 0
+      ? []
+      : addressWords.filter((word) => !word.float && value.parts.every((part) => holdsAt(word.value, part))).map((word) => word.location);
   // in a register: a part found only in stack words can be a copy in the caller's frame, e.g. of a struct whose address
   // is in x0
   const inRegisters = parts.every((part) => part.in.some((location) => !location.startsWith("sp")));
   const summary =
-    !inRegisters && byAddress.length > 0
-      ? `address in ${byAddress.join(" or ")}`
-      : parts.map((part) => (part.in.length > 0 ? part.in.join("|") : "?")).join(", ");
+    value.parts.length === 0
+      ? "see the registers"
+      : !inRegisters && byAddress.length > 0
+        ? `address in ${byAddress.join(" or ")}`
+        : parts.map((part) => (part.in.length > 0 ? part.in.join("|") : "?")).join(", ");
   return { type: value.type, parts, byAddress, summary };
 }
 
@@ -399,9 +614,10 @@ export type CatalogReport = {
 export function catalogProbe(entry: CatalogEntry): CatalogReport {
   const { label, caller: callerName } = entry;
   const caller = appCaller(CATALOG_TYPE, callerName);
+  const type = entry.type ?? CATALOG_TYPE;
   // the type's name, which a mangled name has in full; a function's name can have words of the type's replaced
-  const functions = findFunctions(moduleOfType(CATALOG_TYPE), mangledIdentifier(CATALOG_TYPE), `${CATALOG_TYPE}.${entry.function}`);
-  if (functions.length === 0) throw new Error(`No function ${CATALOG_TYPE}.${entry.function}...) in the target app`);
+  const functions = findFunctions(moduleOfType(type), mangledIdentifier(type), `${type}.${entry.function}`);
+  if (functions.length === 0) throw new Error(`No function ${type}.${entry.function}...) in the target app`);
   const threadId = Process.getCurrentThreadId();
   let seen: Pick<CatalogReport, "function" | "arguments" | "returnValue" | "registersOnEntry" | "registersOnLeave"> | undefined;
   const listeners = functions.map((fn) =>

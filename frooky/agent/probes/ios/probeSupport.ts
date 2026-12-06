@@ -58,6 +58,16 @@ export function findFunctions(module: Module, identifier: string, prefix: string
   return [...found.values()];
 }
 
+// The address of the symbol of `module` with this demangled name, e.g. `type metadata for Foundation.Data` or
+// `protocol witness table for Foundation.Data : Foundation.DataProtocol in Foundation`, from its symbol table and its
+// exports. `identifier` is in its mangled name, as for findFunctions().
+export function findSymbol(module: Module, identifier: string, demangledName: string): NativePointer | null {
+  for (const { name, address } of [...module.enumerateSymbols(), ...module.enumerateExports()]) {
+    if (name.includes(identifier) && tryDemangleSymbol(name) === demangledName) return address;
+  }
+  return null;
+}
+
 // The type's own name as a mangled symbol has it, prefixed with its length, e.g. `3MD5` for `CryptoKit.Insecure.MD5`
 export function mangledIdentifier(qualifiedName: string): string {
   const name = qualifiedName.slice(qualifiedName.lastIndexOf(".") + 1);

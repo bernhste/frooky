@@ -29,16 +29,17 @@ The app id is `value_passing.frooky.target.app`. The Makefile builds the Debug c
 
 Each `call...` function takes no argument and returns an `Int`, so an agent test can call it and see the registers of the call it makes, as the compiler set them. `mastgTest` calls each once.
 
-| Function             | Calls                                                                                     | Returns       |
-| -------------------- | ----------------------------------------------------------------------------------------- | ------------- |
-| `callPassMixed()`    | `passMixed(_:)` with `MastgMixed(ratio: 0.5, count: 8)`, a struct of a `Double` and `Int` | `8`           |
-| `callScaled()`       | `MastgMixed.scaled(by: 3)`, an instance method of a struct, on the same value             | `12`          |
-| `callDate()`         | `Foundation.Date.init(timeIntervalSinceNow: 60)`, a `Double` argument                     | `60`          |
-| `callURL()`          | `Foundation.URL.init(string:)` with `https://mas.owasp.org/?token=abc`                    | `13`          |
-| `callMD5()`          | `CryptoKit.Insecure.MD5`: `init()`, `update(data:)` with `"frooky"`, `finalize()`         | `33` (`0x21`) |
-| `callSymmetricKey()` | `CryptoKit.SymmetricKey.init(size: .bits256)`                                             | `256`         |
-| `callDataWrite()`    | `Foundation.Data.write(to:options:)` of `"frooky swift"` into `<tmp>/frooky-swift.txt`    | `1`           |
-| `callChecksum()`     | `MastgCrypto.Legacy.Checksum.of(_:)` with `"frooky"`, a type nested two levels deep       | `3028871706`  |
+| Function             | Calls                                                                                      | Returns        |
+| -------------------- | ------------------------------------------------------------------------------------------ | -------------- |
+| `callPassMixed()`    | `passMixed(_:)` with `MastgMixed(ratio: 0.5, count: 8)`, a struct of a `Double` and `Int`  | `8`            |
+| `callScaled()`       | `MastgMixed.scaled(by: 3)`, an instance method of a struct, on the same value              | `12`           |
+| `callDate()`         | `Foundation.Date.init(timeIntervalSinceNow: 60)`, a `Double` argument                      | `60`           |
+| `callURL()`          | `Foundation.URL.init(string:)` with `https://mas.owasp.org/?token=abc`                     | `13`           |
+| `callMD5()`          | `CryptoKit.Insecure.MD5`: `init()`, `update(data:)` with `"frooky"`, `finalize()`          | `33` (`0x21`)  |
+| `callSymmetricKey()` | `CryptoKit.SymmetricKey.init(size: .bits256)`                                              | `256`          |
+| `callDataWrite()`    | `Foundation.Data.write(to:options:)` of `"frooky swift"` into `<tmp>/frooky-swift.txt`     | `1`            |
+| `callChecksum()`     | `MastgCrypto.Legacy.Checksum.of(_:)` with `"frooky"`, a type nested two levels deep        | `3028871706`   |
+| `callHMAC()`         | `CryptoKit.HMAC<SHA256>.authenticationCode(for:using:)` of `"frooky"`, key 32 bytes `0x01` | `202` (`0xCA`) |
 
 `MastgCrypto.Legacy.Checksum` is a struct in an enum used as a namespace, as CryptoKit's `Insecure.MD5`. Its `of(_:)` computes `h = h * 31 + byte` over the UTF-8 bytes, wrapping.
 
@@ -49,13 +50,20 @@ One `pass...` function per kind of value, which returns what it gets, for the ty
 | Function                                                       | Values                                                                                                                                                |
 | -------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `passInt`, `passInt8`, `passInt32`, `passBool`                 | `int(1)`, `-2`, `-3`, `true`                                                                                                                          |
+| `passInt16`, `passInt64`, `passUInt`, `passUInt8`              | `-4`, `int(1)`, `0x8A0A0A0A0A0A0A01`, `250`                                                                                                           |
 | `passDouble`, `passFloat`                                      | `double(1)`, `2.5`                                                                                                                                    |
 | `passString`, `passCharacter`                                  | `"frooky"`, `"A"`: Strings of up to 15 bytes, which Swift keeps in the String's two words                                                             |
-| `passOptionalInt`                                              | `int(1)` and `nil`                                                                                                                                    |
+| `passOptionalInt`, `passOptionalDouble`                        | `int(1)` and `nil`; `double(1)` and `nil`                                                                                                             |
+| `passOptionalString`, `passOptionalBox`, `passOptionalData`    | `"frooky"`, a `MastgBox` with `int(1)`, `Data("frooky".utf8)`, each also `nil`                                                                        |
 | `passColor`, `passPayload`                                     | `MastgColor.blue`, an enum without payload; `MastgPayload.ratio(double(1))` and `.pair(int(1), int(2))`                                               |
 | `passTuple`, `passFourInts`, `passFiveInts`                    | `(int(1), double(1))`; structs of `int(1)` to `int(4)` and `int(1)` to `int(5)`                                                                       |
 | `passArray`, `passBox`                                         | `[int(1), int(2)]`; a `MastgBox`, a class instance, with `int(1)`                                                                                     |
+| `passSet`, `passDictionary`                                    | `[int(1), int(2)]` as `Set<Int>`; `[int(1): int(2)]`                                                                                                  |
+| `MastgBox.echo(_:)`                                            | `int(1)`, on a `MastgBox` with `int(2)` as `self`                                                                                                     |
+| `passInout`                                                    | `int(1)` as `inout Int`                                                                                                                               |
 | `passClosure`, `passGeneric`                                   | `{ $0 + 1 }`, which it calls with 41; `int(1)` as `T`                                                                                                 |
+| `passHashable`, `passDataProtocol`                             | `int(1)` as `T: Hashable`; `Data("frooky".utf8)` as `D: DataProtocol`, the constraint of CryptoKit's functions                                        |
+| `passExistential`, `passClassExistential`                      | a `MastgSquare` with `int(1)` as `any MastgShape`; a `MastgBox` with `int(2)` as `any MastgNamed`, a class-only protocol                              |
 | `passThrowing(_:fail:)`                                        | `int(1)`, returned with `fail: false`, thrown as `MastgAbiError` with `fail: true`                                                                    |
 | `passIntDoubleInt`, `passDoubleIntInt`, `passBoolStringDouble` | the same kinds of values in other orders                                                                                                              |
 | `passNineInts`, `passNineDoubles`, `passSevenIntsAndPair`      | more values than argument registers: `int(1)` to `int(9)`, `double(1)` to `double(9)`, and a `MastgTwoInts` of `int(8)` and `int(9)` after seven Ints |
