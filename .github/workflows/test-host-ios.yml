@@ -189,4 +189,5 @@ jobs:
             test-results-ios.json
             appium.log
             crash-reports/
+            test-failures/
           if-no-files-found: ignore

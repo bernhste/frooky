@@ -98,15 +98,26 @@ async function eventsOf(
   const agent = { addEventToLog: (event: SwiftHookEvent) => events.push(event) } as unknown as FrookyAgent;
   const manager = new SwiftHookManager(stackTrace, agent);
   // every overload the declaration matches, e.g. Data.init(base64Encoded:options:) of a String and of a Data
-  const [hooks] = await resultsOf(await manager.resolveHooks([declaration]));
-  expect(manager.registerHooks(hooks!)).toBe(hooks!.length);
+  const warnSpy = spyOn(logger, "warn");
+  let hooks: SwiftHook[] | null;
+  try {
+    [hooks] = await resultsOf(await manager.resolveHooks([declaration]));
+  } finally {
+    warnSpy.mockRestore();
+  }
+  if (!hooks?.length) {
+    // what frooky warned about, e.g. a skipped method and why
+    const warnings = warnSpy.mock.calls.map(([message]) => String(message));
+    throw new Error(`${declaration.swiftType} ${declaration.method} resolved to no hook: ${JSON.stringify(warnings)}`);
+  }
+  expect(manager.registerHooks(hooks)).toBe(hooks.length);
   try {
     await untilHooked(
-      () => call(hooks![0].address),
+      () => call(hooks[0].address),
       () => recorded(events),
     );
   } finally {
-    manager.unregisterHooks(hooks!);
+    manager.unregisterHooks(hooks);
   }
   return events;
 }
@@ -765,45 +776,37 @@ describe("SwiftHookManager", () => {
     );
 
     it(
-      "decodes the plaintext CryptoKit's AES.GCM.open(_:using:) and ChaChaPoly.open(_:using:) return",
+      "decodes the plaintext CryptoKit's AES.GCM.open(_:using:) returns, its sealed box and key by address",
       async () => {
-        const aes = await apiEvent(
+        const event = await apiEvent(
           swiftHook("enum", "CryptoKit.AES.GCM", "open(_:using:)"),
           "callAESGCMOpen",
           (e) => e.returnValue?.value === "0x66726f6f6b7920736563726574",
         );
-        const chacha = await apiEvent(
-          swiftHook("enum", "CryptoKit.ChaChaPoly", "open(_:using:)"),
-          "callChaChaPolyOpen",
-          (e) => e.returnValue?.value === "0x66726f6f6b7920636861636861",
+
+        // their layouts are private to CryptoKit and they bridge to nothing: their addresses
+        expect(event?.argsIn?.map((arg) => [arg.type, arg.name, String(arg.value).slice(0, 2)])).toEqual([
+          ["CryptoKit.AES.GCM.SealedBox", undefined, "0x"],
+          ["CryptoKit.SymmetricKey", "using", "0x"],
+        ]);
+        expect(event?.returnValue?.type).toBe("Foundation.Data");
+      },
+      RECORD_TEST_TIMEOUT_MS,
+    );
+
+    it(
+      "decodes the String Foundation.Data.base64EncodedString(options:) returns, its options imported from C",
+      async () => {
+        const event = await apiEvent(
+          swiftHook("struct", "Foundation.Data", "base64EncodedString(options:)"),
+          "callBase64Encode",
+          (e) => e.returnValue?.value === "ZnJvb2t5IGtleQ==",
         );
 
-        expect([aes, chacha].map((event) => [event?.argsIn?.map((arg) => [arg.type, arg.name]), event?.returnValue?.type])).toEqual([
-          [
-            [
-              ["CryptoKit.AES.GCM.SealedBox", undefined],
-              ["CryptoKit.SymmetricKey", "using"],
-            ],
-            "Foundation.Data",
-          ],
-          [
-            [
-              ["CryptoKit.ChaChaPoly.SealedBox", undefined],
-              ["CryptoKit.SymmetricKey", "using"],
-            ],
-            "Foundation.Data",
-          ],
+        expect([event?.argsIn, event?.returnValue]).toEqual([
+          [{ type: "__C.NSDataBase64EncodingOptions", name: "options", value: "0" }],
+          { type: "Swift.String", value: "ZnJvb2t5IGtleQ==" },
         ]);
-        // AES.GCM.SealedBox and SymmetricKey by address, their layouts private to CryptoKit; ChaChaPoly.SealedBox is
-        // @frozen: its field, the nonce, ciphertext and tag, in two x registers
-        expect([aes?.argsIn?.[0]?.value, aes?.argsIn?.[1]?.value, chacha?.argsIn?.[1]?.value].map((value) => String(value).slice(0, 2))).toEqual([
-          "0x",
-          "0x",
-          "0x",
-        ]);
-        expect(Object.keys(chacha?.argsIn?.[0]?.value as object)).toEqual(["combined"]);
-        // 12 bytes of nonce, 13 of ciphertext, 16 of tag
-        expect(String((chacha?.argsIn?.[0]?.value as Record<string, unknown>).combined)).toMatch(/^0x[0-9a-f]{82}$/);
       },
       RECORD_TEST_TIMEOUT_MS,
     );

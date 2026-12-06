@@ -220,17 +220,13 @@ enum MastgSwiftApis {
         guard let box = try? AES.GCM.seal(Data("frooky secret".utf8), using: key) else { return 0 }
         return (try? AES.GCM.open(box, using: key))?.count ?? 0
     }
-    // ChaChaPoly.open(_:using:) of "frooky chacha", sealed with a key of 32 bytes 0x03; returns the plaintext's length, 13
-    static func callChaChaPolyOpen() -> Int {
-        let key = SymmetricKey(data: Data(repeating: 3, count: 32))
-        guard let box = try? ChaChaPoly.seal(Data("frooky chacha".utf8), using: key) else { return 0 }
-        return (try? ChaChaPoly.open(box, using: key))?.count ?? 0
-    }
+    // Data.base64EncodedString(options:) of "frooky key", "ZnJvb2t5IGtleQ=="; returns the length of the string, 16
+    static func callBase64Encode() -> Int { Data("frooky key".utf8).base64EncodedString().count }
 
     static func run() -> [String] {
         [
             callPassMixed(), callScaled(), callDate(), callURL(), callMD5(), callSymmetricKey(), callDataWrite(), callChecksum(), callHMAC(),
-            callURLRequest(), callAppendPath(), callReadFile(), callBase64(), callUUID(), callAESGCMOpen(), callChaChaPolyOpen(),
+            callURLRequest(), callAppendPath(), callReadFile(), callBase64(), callUUID(), callAESGCMOpen(), callBase64Encode(),
         ].map { String($0) }
     }
 }

@@ -1,9 +1,11 @@
 metadata:
   name: "API Examples (Swift, beta)"
   description: |
-    Swift hooks on public Swift APIs of Apple's frameworks, which any app can call: Foundation and CryptoKit.
-    A framework exports its public methods, so frooky finds them by their exports, also in an app whose own
-    symbols are stripped. The parameter and return types come from the method's demangled symbol.
+    Swift hooks on public Swift APIs of Apple's frameworks, which any app can call: Foundation and CryptoKit, to
+    parse URLs, build API requests, read and write files, encode Base64, create keys and decrypt data. frooky finds
+    each by the name in Apple's documentation, by the framework's exports, also in an app whose own symbols are
+    stripped. The parameter and return types come from the method's demangled symbol; frooky lays the values out by
+    their types' metadata at run time.
   version: 1
   author: frooky dev
   platform: iOS
@@ -12,32 +14,84 @@ metadata:
 #         any iOS app.
 # Run:    frooky -U -f value_passing.frooky.target.app docs/examples/ios/swift/api_examples.yaml   (iOS device)
 #         frooky -f value_passing.frooky.target.app docs/examples/ios/swift/api_examples.yaml      (iOS Simulator on this Mac)
-# See:    docs/swift-hook-declaration.md
+# See:    docs/swift-hook-declaration.md, docs/decoders-swift.md
 #
 # frooky reads each value where the Swift calling convention puts it, by its type (docs/swift-abi.md):
 # - a String in two x registers, a Double and a Date in a d register, an option set imported from C in an x register
-# - Apple's structs that aren't @frozen, e.g. URL and SymmetricKeySize, by address; a method returns one at the
-#   address its caller put in x8
-# A URL is decoded as the NSURL it bridges to, a Date as ISO 8601. Structs whose layout is private to their framework
-# and that bridge to no Objective-C class, e.g. MD5 and SymmetricKey, are given as their address.
+# - Apple's structs that aren't @frozen, e.g. URL, URLRequest and SymmetricKeySize, by address; a method returns one
+#   at the address its caller put in x8
+# Apple's structs that bridge to an Objective-C class are decoded as that object: a URL as its absolute string, others,
+# e.g. URLRequest, by their description. A Date is decoded as ISO 8601, Data as hex. Structs whose layout is private to
+# their framework and that bridge to no Objective-C class, e.g. MD5, SymmetricKey and AES.GCM.SealedBox, are given as
+# their address.
 #
 # The callerFilter keeps the calls the app makes itself: the system calls these APIs too.
 
+hookSettings:
+  callerFilter: ["^MASTestApp"]
+
 hookCollections:
-  # init?(string:) parses a URL, e.g. a deep link or an endpoint with a token in its query
-  # Docs: https://developer.apple.com/documentation/foundation/url/init(string:)
   - swiftStruct: Foundation.URL
-    hookSettings:
-      callerFilter: ["^MASTestApp"]
+    hooks:
+      # parses a URL, e.g. a deep link or an endpoint with a token in its query
+      # Docs: https://developer.apple.com/documentation/foundation/url/init(string:)
+      - init(string:)
+      # builds a file path, e.g. of a key file
+      # Docs: https://developer.apple.com/documentation/foundation/url/appendingpathcomponent(_:)
+      - appendingPathComponent(_:)
+
+  # parses a URL into its parts, e.g. to add query parameters
+  # Docs: https://developer.apple.com/documentation/foundation/urlcomponents/init(string:)
+  - swiftStruct: Foundation.URLComponents
     hooks:
       - init(string:)
+
+  # a query parameter, e.g. an API key
+  # Docs: https://developer.apple.com/documentation/foundation/urlqueryitem/init(name:value:)
+  - swiftStruct: Foundation.URLQueryItem
+    hooks:
+      - init(name:value:)
+
+  - swiftStruct: Foundation.URLRequest
+    hooks:
+      # builds a request, e.g. to an API endpoint, with its cache policy and timeout
+      # Docs: https://developer.apple.com/documentation/foundation/urlrequest/init(url:cachepolicy:timeoutinterval:)
+      - init(url:cachePolicy:timeoutInterval:)
+      # sets a header, e.g. Authorization with a bearer token
+      # Docs: https://developer.apple.com/documentation/foundation/urlrequest/setvalue(_:forhttpheaderfield:)
+      - setValue(_:forHTTPHeaderField:)
+
+  - swiftStruct: Foundation.Data
+    hooks:
+      # writes data into a file, e.g. a token into the app's container
+      # Docs: https://developer.apple.com/documentation/foundation/data/write(to:options:)
+      - write(to:options:)
+      # reads a file: its URL in, its contents out
+      # Docs: https://developer.apple.com/documentation/foundation/data/init(contentsof:options:)
+      - init(contentsOf:options:)
+      # decodes Base64, e.g. a stored key or token; hooks both overloads, of a String and of a Data
+      # Docs: https://developer.apple.com/documentation/foundation/data/init(base64encoded:options:)
+      - init(base64Encoded:options:)
+      # encodes Base64, e.g. a token or key before it is stored or sent
+      # Docs: https://developer.apple.com/documentation/foundation/data/base64encodedstring(options:)
+      - base64EncodedString(options:)
+
+  # a date relative to now, e.g. the expiry of a token; its Double argument is in d0
+  # Docs: https://developer.apple.com/documentation/foundation/date/init(timeintervalsincenow:)
+  - swiftStruct: Foundation.Date
+    hooks:
+      - init(timeIntervalSinceNow:)
+
+  # parses an identifier, e.g. of a device or session
+  # Docs: https://developer.apple.com/documentation/foundation/uuid/init(uuidstring:)
+  - swiftStruct: Foundation.UUID
+    hooks:
+      - init(uuidString:)
 
   # MD5 is broken and must not protect anything. MD5 is a struct nested in the enum Insecure, so `Insecure.MD5`, as in
   # Swift, or `CryptoKit.Insecure.MD5` names it.
   # Docs: https://developer.apple.com/documentation/cryptokit/insecure/md5
   - swiftStruct: Insecure.MD5
-    hookSettings:
-      callerFilter: ["^MASTestApp"]
     hooks:
       - init()
       - finalize
@@ -45,36 +99,54 @@ hookCollections:
   # generates a symmetric key, e.g. for AES-GCM, of the given size
   # Docs: https://developer.apple.com/documentation/cryptokit/symmetrickey/init(size:)
   - swiftStruct: CryptoKit.SymmetricKey
-    hookSettings:
-      callerFilter: ["^MASTestApp"]
     hooks:
       - init(size:)
 
-  # a date relative to now, e.g. the expiry of a token; its Double argument is in d0
-  # Docs: https://developer.apple.com/documentation/foundation/date/init(timeintervalsincenow:)
-  - swiftStruct: Foundation.Date
-    hookSettings:
-      callerFilter: ["^MASTestApp"]
+  # decrypts with AES-GCM. AES and GCM are enums used as namespaces. The overload with `authenticating:` is generic
+  # over its data, which frooky skips; `open(_:using:)` names the other one.
+  # Docs: https://developer.apple.com/documentation/cryptokit/aes/gcm/open(_:using:)
+  - swiftEnum: CryptoKit.AES.GCM
     hooks:
-      - init(timeIntervalSinceNow:)
-
-  # writes data into a file, e.g. a token into the app's container
-  # Docs: https://developer.apple.com/documentation/foundation/data/write(to:options:)
-  - swiftStruct: Foundation.Data
-    hookSettings:
-      callerFilter: ["^MASTestApp"]
-    hooks:
-      - write(to:options:)
+      - open(_:using:)
 
 # Expected events (iOS beta, not yet fully tested):
 #   URL init(string:):         argsIn [{type: Swift.String, name: string, value: "https://mas.owasp.org/?token=abc"}],
 #                              returnValue {type: Swift.Optional<Foundation.URL>, value: "https://mas.owasp.org/?token=abc"};
 #                              and one with "https://mas.owasp.org/MASTG/", the URL the app passes to -receiveURL:
-#   MD5 init(), finalize():    one event each, returnValue {type: CryptoKit.Insecure.MD5, value: "0x..."} and
-#                              {type: CryptoKit.Insecure.MD5Digest, value: "0x..."}, their addresses
-#   Date init(timeIntervalSinceNow:): argsIn [{type: Swift.Double, name: timeIntervalSinceNow, value: 60}],
-#                              returnValue {type: Foundation.Date, value: "<now + 60 s as ISO 8601>"}
-#   SymmetricKey init(size:):  argsIn [{type: CryptoKit.SymmetricKeySize, name: size, value: "0x..."}],
-#                              returnValue {type: CryptoKit.SymmetricKey, value: "0x..."}
+#   URL appendingPathComponent(_:): argsIn [{type: Swift.String, value: "frooky-secret.key"}],
+#                              returnValue {type: Foundation.URL, value: "file:///.../tmp/frooky-secret.key"}
+#   URLComponents init(string:): argsIn [{type: Swift.String, name: string, value: "https://mas.owasp.org/api"}],
+#                              returnValue {type: Swift.Optional<Foundation.URLComponents>, value: "<NSURLComponents ...>"}
+#   URLQueryItem init(name:value:): argsIn [{type: Swift.String, name: name, value: "api_key"},
+#                                      {type: Swift.Optional<Swift.String>, name: value, value: "s3cr3t"}],
+#                              returnValue {type: Foundation.URLQueryItem, value: "<NSURLQueryItem ...> {name = api_key, value = s3cr3t}"}
+#   URLRequest init(url:cachePolicy:timeoutInterval:):
+#                              argsIn [{type: Foundation.URL, name: url, value: "https://mas.owasp.org/api?api_key=s3cr3t"},
+#                                      {type: __C.NSURLRequestCachePolicy, name: cachePolicy, value: "1"},
+#                                      {type: Swift.Double, name: timeoutInterval, value: 30}],
+#                              returnValue {type: Foundation.URLRequest, value: "<NSURLRequest ...> { URL: https://mas.owasp.org/api?api_key=s3cr3t }"}
+#   URLRequest setValue(_:forHTTPHeaderField:):
+#                              argsIn [{type: Swift.Optional<Swift.String>, value: "Bearer frooky-token"},
+#                                      {type: Swift.String, name: forHTTPHeaderField, value: "Authorization"}]
 #   Data write(to:options:):   argsIn [{type: Foundation.URL, name: to, value: "file:///.../tmp/frooky-swift.txt"},
 #                                      {type: __C.NSDataWritingOptions, name: options, value: "0"}]
+#   Data init(contentsOf:options:): argsIn [{type: Foundation.URL, name: contentsOf, value: "file:///.../tmp/frooky-read.txt"},
+#                                      {type: __C.NSDataReadingOptions, name: options, value: "0"}],
+#                              returnValue {type: Foundation.Data, value: "0x66726f6f6b792066696c65"} ("frooky file")
+#   Data init(base64Encoded:options:): argsIn [{type: Swift.String, name: base64Encoded, value: "ZnJvb2t5"},
+#                                      {type: __C.NSDataBase64DecodingOptions, name: options, value: "0"}],
+#                              returnValue {type: Swift.Optional<Foundation.Data>, value: "0x66726f6f6b79"} ("frooky")
+#   Data base64EncodedString(options:): argsIn [{type: __C.NSDataBase64EncodingOptions, name: options, value: "0"}],
+#                              returnValue {type: Swift.String, value: "ZnJvb2t5IGtleQ=="} ("frooky key"), and the
+#                              Base64 of other data the app encodes
+#   Date init(timeIntervalSinceNow:): argsIn [{type: Swift.Double, name: timeIntervalSinceNow, value: 60}],
+#                              returnValue {type: Foundation.Date, value: "<now + 60 s as ISO 8601>"}
+#   UUID init(uuidString:):    argsIn [{type: Swift.String, name: uuidString, value: "E621E1F8-C36C-495A-93FC-0C247A3E6E5F"}],
+#                              returnValue {type: Swift.Optional<Foundation.UUID>, value: the UUID}
+#   MD5 init(), finalize():    one event each, returnValue {type: CryptoKit.Insecure.MD5, value: "0x..."} and
+#                              {type: CryptoKit.Insecure.MD5Digest, value: "0x..."}, their addresses
+#   SymmetricKey init(size:):  argsIn [{type: CryptoKit.SymmetricKeySize, name: size, value: "0x..."}],
+#                              returnValue {type: CryptoKit.SymmetricKey, value: "0x..."}
+#   AES.GCM open(_:using:):    argsIn [{type: CryptoKit.AES.GCM.SealedBox, value: "0x..."},
+#                                      {type: CryptoKit.SymmetricKey, name: using, value: "0x..."}],
+#                              returnValue {type: Foundation.Data, value: "0x66726f6f6b7920736563726574"} ("frooky secret")

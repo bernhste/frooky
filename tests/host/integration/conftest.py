@@ -210,6 +210,42 @@ def _record_failure(item, report):
         (directory / f"{name}.logcat.txt").write_text("\n\n".join(sections))
 
 
+def _record_ios_failure(item, report):
+    """Saves what the simulator shows and, for a hung app, where its threads wait (`sample`) and what it logged."""
+    directory = item.config.rootpath / FAILURE_DIR
+    directory.mkdir(exist_ok=True)
+    name = re.sub(r"[^\w.-]+", "_", item.name)
+
+    driver = item.funcargs.get("appium_drivers", {}).get("ios")
+    pid = None
+    if driver is not None:
+        try:
+            driver.get_screenshot_as_file(str(directory / f"{name}.png"))
+            pid = driver.execute_script("mobile: activeAppInfo").get("pid")
+        except (WebDriverException, urllib3.exceptions.HTTPError):
+            pass
+    if IOS_FRIDA_DEVICE:
+        return
+
+    # the apps of the simulator are processes of this Mac
+    if pid:
+        sample = directory / f"{name}.sample.txt"
+        subprocess.run(["sample", str(pid), "2", "-file", str(sample)], capture_output=True, timeout=60, check=False)
+        if sample.is_file():
+            # the main thread's stack comes first
+            report.sections.append(("app threads (sample)", "\n".join(sample.read_text(errors="replace").splitlines()[:80])))
+    simulator = os.environ.get("DEVICE_UDID") or "booted"
+    log = subprocess.run(
+        ["xcrun", "simctl", "spawn", simulator, "log", "show", "--last", "5m", "--style", "compact", "--predicate", 'process == "MASTestApp"'],
+        capture_output=True,
+        text=True,
+        timeout=120,
+        check=False,
+    ).stdout
+    if log.strip():
+        (directory / f"{name}.app-log.txt").write_text(log)
+
+
 def _frooky_log_tail(tmp_path):
     """The last lines frooky wrote in the test, e.g. its warnings about skipped hooks, each redrawn line of its status
     screen only as it was last drawn."""
@@ -227,6 +263,8 @@ def pytest_runtest_makereport(item, call):
     if report.failed and report.when in ("setup", "call"):
         if item.funcargs.get("platform") == "android":
             _record_failure(item, report)
+        elif item.funcargs.get("platform") == "ios":
+            _record_ios_failure(item, report)
         tmp_path = item.funcargs.get("tmp_path")
         frooky_log = _frooky_log_tail(tmp_path) if tmp_path is not None else ""
         if frooky_log:

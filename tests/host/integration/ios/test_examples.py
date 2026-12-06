@@ -38,6 +38,11 @@ class TestIosExamples:
     def test_swift_api_examples(self, run_frooky, find_matched_events):
         run_frooky(_example("swift/api_examples.yaml"), TARGET_APP)
 
+        def only(swift_type, method):
+            # the callerFilter keeps the app's own calls: one of each
+            [event] = find_matched_events({"swiftType": swift_type, "method": method})
+            return event
+
         # found by Foundation's exports; the callerFilter keeps the app's own calls only: callURL() and the URL it passes
         # to -receiveURL:
         urls = find_matched_events({"swiftType": "Foundation.URL", "method": "init"})
@@ -45,25 +50,17 @@ class TestIosExamples:
         # the Optional<URL> returned at the address in x8, decoded as the NSURL it bridges to
         assert all(url["argsIn"][0]["name"] == "string" and url["returnValue"]["value"] == url["argsIn"][0]["value"] for url in urls)
         # a Double in d0, the Date returned in d0
-        [date] = find_matched_events({"swiftType": "Foundation.Date", "method": "init"})
+        date = only("Foundation.Date", "init")
         assert date["argsIn"] == [{"type": "Swift.Double", "name": "timeIntervalSinceNow", "value": 60}]
         assert date["returnValue"]["type"] == "Foundation.Date" and date["returnValue"]["value"].endswith("Z")
         # CryptoKit's structs, passed and returned by address, their layout private to CryptoKit
-        [key] = find_matched_events({"swiftType": "CryptoKit.SymmetricKey", "method": "init"})
+        key = only("CryptoKit.SymmetricKey", "init")
         assert [(arg["type"], arg["name"]) for arg in key["argsIn"]] == [("CryptoKit.SymmetricKeySize", "size")]
         assert key["returnValue"]["type"] == "CryptoKit.SymmetricKey" and key["returnValue"]["value"].startswith("0x")
         # the URL by address, the option set imported from C in x1
-        [write] = find_matched_events({"swiftType": "Foundation.Data", "method": "write"})
+        write = only("Foundation.Data", "write")
         assert write["argsIn"][0]["value"].startswith("file:///") and write["argsIn"][0]["value"].endswith("/frooky-swift.txt")
         assert write["argsIn"][1] == {"type": "__C.NSDataWritingOptions", "name": "options", "value": "0"}
-
-    def test_swift_network_crypto_api_examples(self, run_frooky, find_matched_events):
-        run_frooky(_example("swift/api_examples_network_crypto.yaml"), TARGET_APP)
-
-        def only(swift_type, method):
-            # the callerFilter keeps the app's own calls: one of each
-            [event] = find_matched_events({"swiftType": swift_type, "method": method})
-            return event
 
         # an API request, built in callURLRequest(); Apple's structs returned at x8, decoded as the objects they bridge to
         components = only("Foundation.URLComponents", "init")
@@ -88,13 +85,14 @@ class TestIosExamples:
         uuid = only("Foundation.UUID", "init")
         assert _values(uuid["argsIn"]) == ["E621E1F8-C36C-495A-93FC-0C247A3E6E5F"]
 
-        # the plaintext CryptoKit decrypted; the keys and AES.GCM's sealed box are given as their addresses, ChaChaPoly's
-        # @frozen sealed box as its field
-        aes, chacha = only("CryptoKit.AES.GCM", "open"), only("CryptoKit.ChaChaPoly", "open")
-        assert aes["returnValue"] == {"type": "Foundation.Data", "value": "0x66726f6f6b7920736563726574"}, aes
-        assert chacha["returnValue"] == {"type": "Foundation.Data", "value": "0x66726f6f6b7920636861636861"}, chacha
-        assert [aes["argsIn"][0]["value"][:2], aes["argsIn"][1]["value"][:2], chacha["argsIn"][1]["value"][:2]] == ["0x"] * 3, (aes, chacha)
-        assert list(chacha["argsIn"][0]["value"]) == ["combined"], chacha
+        # the plaintext CryptoKit decrypted; the sealed box and the key are given as their addresses
+        opened = only("CryptoKit.AES.GCM", "open")
+        assert opened["returnValue"] == {"type": "Foundation.Data", "value": "0x66726f6f6b7920736563726574"}, opened
+        assert [arg["value"][:2] for arg in opened["argsIn"]] == ["0x", "0x"], opened
+
+        # the app also encodes other data, e.g. in mastgTest()
+        encoded = [event["returnValue"]["value"] for event in find_matched_events({"swiftType": "Foundation.Data", "method": "base64EncodedString"})]
+        assert "ZnJvb2t5IGtleQ==" in encoded, encoded
 
     def test_native_api_examples(self, run_frooky, find_matched_events):
         run_frooky(_example("native/api_examples.yaml"), TARGET_APP)

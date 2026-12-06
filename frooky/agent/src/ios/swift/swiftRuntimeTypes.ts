@@ -406,7 +406,13 @@ function valueTypeLayout(metadata: NativePointer, kind: number, name: string, wi
   }
 
   const records = fieldRecords(descriptor);
-  if (!records) return imported && witnesses.size <= 8 ? withMetadata(importedIntegerLayout(name, witnesses.size), metadata) : undefined;
+  // a C enum or option set, e.g. `__C.NSURLRequestCachePolicy` or `__C.NSDataWritingOptions` (a struct of its
+  // `rawValue`), is its integer
+  const rawValueOnly = records?.length === 1 && records[0].name === "rawValue";
+  if (imported && witnesses.size <= 8 && (!records || kind === KIND.enum || rawValueOnly)) {
+    return withMetadata(importedIntegerLayout(name, witnesses.size), metadata);
+  }
+  if (!records) return undefined;
   return kind === KIND.struct
     ? structLayout(metadata, descriptor, name, witnesses, records, depth)
     : enumCasesLayout(metadata, descriptor, name, witnesses, records, depth);
