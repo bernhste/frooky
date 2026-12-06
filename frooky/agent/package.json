@@ -17,6 +17,8 @@
     "test:android": "npm run --silent frida-test:android -- ./src/android ./src/shared ./src/native ./src/FrookyAgent.test.ts",
     "test:ios": "npm run --silent frida-test:ios -- ./src/ios ./src/shared ./src/native ./src/FrookyAgent.test.ts",
     "test:ios:simulator": "npm run --silent frida-test:ios:simulator -- ./src/ios ./src/shared ./src/native ./src/FrookyAgent.test.ts",
+    "probe:ios": "npm run --silent frida-test:ios -- ./probes/ios",
+    "probe:ios:simulator": "npm run --silent frida-test:ios:simulator -- ./probes/ios",
     "typecheck": "tsc --noEmit",
     "format": "cd ../.. && prettier --write \"**/*.{ts,js,mjs,cjs,json,md}\"",
     "format:check": "cd ../.. && prettier --check \"**/*.{ts,js,mjs,cjs,json,md}\"",

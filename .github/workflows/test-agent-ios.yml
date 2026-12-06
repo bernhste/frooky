@@ -7,6 +7,8 @@ on:
     paths: &paths
       - frooky/agent/**
       - "!frooky/agent/src/android/**"
+      # the probes run in probe-swift-abi-ios.yml
+      - "!frooky/agent/probes/**"
       - tests/target-apps/ios/**
       - .github/workflows/test-agent-ios.yml
       - .github/workflows/build-target-apps-ios.yml

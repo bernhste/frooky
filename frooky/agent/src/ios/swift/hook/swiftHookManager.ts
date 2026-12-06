@@ -6,6 +6,7 @@ import { findProtocolDescriptor, getAllFullTypeData } from "frida-swift-bridge/d
 import type { RuntimeInstance } from "frida-swift-bridge/dist/lib/types.js";
 import { Class, Enum, Struct } from "frida-swift-bridge/dist/lib/types.js";
 import { FrookyAgent } from "../../../FrookyAgent";
+import { FunctionHook, FunctionListeners } from "../../../native/hook/functionListeners";
 import { addressHashCode } from "../../../native/hook/nativeHookEvent";
 import { NativeCallerFilter } from "../../../native/nativeCallerFilter";
 import { detectUnsafeContext } from "../../../native/unsafeContext";
@@ -139,10 +140,9 @@ function parseSignature(demangledSymbol: string | undefined): SwiftMethodSignatu
 }
 
 // A registered hook with what it uses on every call, resolved once
-type InstalledSwiftHook = {
+type InstalledSwiftHook = FunctionHook<RuntimeInstance[], RuntimeInstance, SwiftHookCall> & {
   hook: SwiftHook;
   target: string;
-  listener: InvocationListener;
   inArgDecoders: ParamDecoder<RuntimeInstance>[];
   outArgDecoders: ParamDecoder<RuntimeInstance>[];
   retTypeDecoder?: Decoder<RuntimeInstance>;
@@ -163,8 +163,10 @@ type SwiftHookCall = {
 // in the method's demangled symbol. Methods whose symbol the bridge can't parse are skipped.
 export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHook, RuntimeInstance> {
   private readonly installedHooks = new Map<SwiftHook, InstalledSwiftHook>();
-  // the hooks installed on a method, by its address; several declarations can hook the same one
-  private readonly hooksByAddress = new Map<string, Set<SwiftHook>>();
+  // several declarations can hook the same method
+  private readonly listeners = new FunctionListeners<RuntimeInstance[], RuntimeInstance, InstalledSwiftHook>((address, callbacks) =>
+    Swift.Interceptor.attach(address, callbacks),
+  );
 
   constructor(platformStackTrace: PlatformStackTrace, frookyAgent: FrookyAgent) {
     super(SwiftDecoderResolver, platformStackTrace, frookyAgent);
@@ -335,10 +337,9 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
     for (const hook of hooks) {
       const installedHook = this.installedHooks.get(hook);
       if (!installedHook) continue;
-      installedHook.listener.detach();
+      this.listeners.remove(hook.address, installedHook);
       installedHook.callerFilter?.dispose();
       this.installedHooks.delete(hook);
-      this.hooksByAddress.get(hook.address.toString())?.delete(hook);
     }
   }
 
@@ -347,56 +348,64 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
   }
 
   otherHooksOnSameFunction(hook: SwiftHook): SwiftHook[] {
-    return [...(this.hooksByAddress.get(hook.address.toString()) ?? [])].filter((other) => other !== hook);
+    return this.listeners
+      .hooksAt(hook.address)
+      .map((installedHook) => installedHook.hook)
+      .filter((other) => other !== hook);
   }
 
   private install(hook: SwiftHook, target: string): void {
     const argDecoders = this.resolveArgDecoders(hook.params);
     const { callerFilter } = hook.hookSettings;
-    const installedHook: InstalledSwiftHook = {
+    const installedHook = this.createCallbacks({
       hook,
       target,
-      listener: undefined as unknown as InvocationListener,
       inArgDecoders: argDecoders.in,
       outArgDecoders: argDecoders.out,
       retTypeDecoder: hook.returns ? this.resolveRetTypeDecoder(hook.returns) : undefined,
       callerFilter: callerFilter.length > 0 ? new NativeCallerFilter(callerFilter, target) : undefined,
-    };
-    installedHook.listener = this.attach(installedHook);
+    });
+    try {
+      this.listeners.add(hook.address, installedHook);
+    } catch (e) {
+      installedHook.callerFilter?.dispose();
+      throw e;
+    }
     this.installedHooks.set(hook, installedHook);
-    const key = hook.address.toString();
-    this.hooksByAddress.set(key, new Set([...(this.hooksByAddress.get(key) ?? []), hook]));
     if (installedHook.callerFilter) logger.debug(installedHook.callerFilter.describe());
   }
 
-  private attach(installedHook: InstalledSwiftHook): InvocationListener {
+  // The hook's part of its method's listener. The bridge calls onLeave only when the method returns a value, so the
+  // event of one that doesn't is recorded on enter.
+  private createCallbacks(installedHook: Omit<InstalledSwiftHook, "enter" | "leave">): InstalledSwiftHook {
     const hookManager = this;
     const { hook, target } = installedHook;
     const recordsStackTrace = needsStackTrace(hook.hookSettings);
 
-    const onEnter = function (this: InvocationContext & { frooky?: SwiftHookCall }, args: RuntimeInstance[]) {
-      this.frooky = undefined;
-      if (installedHook.callerFilter && !installedHook.callerFilter.matches(this.returnAddress)) {
+    const enter = (context: InvocationContext, args: RuntimeInstance[]): SwiftHookCall | undefined => {
+      if (installedHook.callerFilter && !installedHook.callerFilter.matches(context.returnAddress)) {
         countFilteredCall(hook);
-        return;
+        return undefined;
       }
       const tid = enterHookCode();
-      if (tid === undefined) return;
+      if (tid === undefined) return undefined;
       try {
         // only the methods of classes get `self` in that register; for structs and enums it holds no instance
         const self =
-          hook.swiftKind === "class" && !hook.isStatic ? (this.context as unknown as Record<string, NativePointer>)[SWIFT_SELF_REGISTER] : undefined;
+          hook.swiftKind === "class" && !hook.isStatic
+            ? (context.context as unknown as Record<string, NativePointer>)[SWIFT_SELF_REGISTER]
+            : undefined;
         const stackTrace = recordsStackTrace
           ? hookManager.stackTrace.build(hook.hookSettings, {
-              ctx: this.context,
-              unsafeContext: detectUnsafeContext(this.context),
+              ctx: context.context,
+              unsafeContext: detectUnsafeContext(context.context),
               filterCallers: false,
             })
           : EMPTY_STACK_TRACE;
         const logTarget = hookManager.callLogTarget(target);
         const decodeStart = Date.now();
         const argsIn = installedHook.inArgDecoders.length > 0 ? hookManager.decodeArgs(args, installedHook.inArgDecoders, logTarget) : [];
-        this.frooky = {
+        const call: SwiftHookCall = {
           logTarget,
           hashCode: self && !self.isNull() ? addressHashCode(self) : undefined,
           args,
@@ -404,18 +413,17 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
           stackTrace,
           decodeMs: Date.now() - decodeStart,
         };
-        // the bridge calls onLeave only when the method returns a value, so the event of one that doesn't is recorded now
-        if (!hook.returns) hookManager.leave(installedHook, this.frooky, undefined);
+        if (hook.returns) return call;
+        hookManager.leave(installedHook, call, undefined);
       } catch (e) {
         hookManager.reportHookError(hook, e, `Decoder error during 'onEnter' argument decoding of ${target}`);
       } finally {
         leaveHookCode(tid);
       }
+      return undefined;
     };
 
-    const onLeave = function (this: InvocationContext & { frooky?: SwiftHookCall }, returnValue: RuntimeInstance) {
-      const call = this.frooky;
-      if (!call) return;
+    const leave = (_context: InvocationContext, returnValue: RuntimeInstance, call: SwiftHookCall) => {
       const tid = enterHookCode();
       if (tid === undefined) return;
       try {
@@ -425,10 +433,10 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
       }
     };
 
-    return Swift.Interceptor.attach(hook.address, { onEnter, ...(hook.returns && { onLeave }) });
+    return { ...installedHook, enter, ...(hook.returns && { leave }) };
   }
 
-  private leave(installedHook: InstalledSwiftHook, call: SwiftHookCall, returnValue: RuntimeInstance | undefined): void {
+  private leave(installedHook: Omit<InstalledSwiftHook, "enter" | "leave">, call: SwiftHookCall, returnValue: RuntimeInstance | undefined): void {
     const { hook, target, outArgDecoders, retTypeDecoder } = installedHook;
     const decodeStart = Date.now();
     let decodedRetValue: DecodedValue | undefined;

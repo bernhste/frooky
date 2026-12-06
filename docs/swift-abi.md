@@ -26,7 +26,7 @@ The rules of the calling convention are spread over Arm's AAPCS64 and Apple's de
 
 ## Registers on arm64, Measured
 
-Measured by [`swiftAbiProbe.test.ts`](../frooky/agent/src/ios/swift/swiftAbiProbe.test.ts) in the iOS target app's `MastgSwiftApis` (iOS 26 Simulator of Xcode 26.3, arm64), with the registers on entry of each function as the app's compiled code calls it.
+Measured by [`swiftAbiProbe.test.ts`](../frooky/agent/probes/ios/swiftAbiProbe.test.ts) in the iOS target app's `MastgSwiftApis` (iOS 26 Simulator of Xcode 26.3, arm64), with the registers on entry of each function as the app's compiled code calls it.
 
 | Call                                                  | Registers on entry                                                                                   | Rule                                                                                           |
 | ----------------------------------------------------- | ---------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
@@ -98,17 +98,22 @@ A type's name alone can match types of several modules, also of private framewor
 
 ## Open Questions
 
-- Three hooks on one Swift method record no call, two do. Whether Frida, the bridge or frooky causes it is not known yet: the listener probe counts how often each of 1 to 4 listeners of Frida's `Interceptor` and of the bridge's sees a call.
 - `async` functions, generic functions (their type metadata follows the arguments), existentials and closures.
 - Pointer authentication of arm64e on a device.
 
 ## Running the Probe
 
-The probe runs with the other iOS agent tests (`npm run test:ios:simulator`, see [Testing on iOS](./develop.md#testing-on-ios-beta)), or alone:
+The probe is a diagnostic, not a test: it asserts nothing about the registers, and it doesn't run with the agent tests. It runs in the iOS target app in the booted simulator, as the agent tests do (see [Testing on iOS](./develop.md#testing-on-ios-beta)):
 
 ```bash
 cd frooky/agent
-npm run frida-test:ios:simulator -- ./src/ios/swift/swiftAbiProbe.test.ts
+npm run probe:ios:simulator                                      # in the simulator on a Mac
+npm run probe:ios -- -U                                          # on a USB device, e.g. to measure arm64e
+python3 ../../.github/scripts/ios/swift-abi-probe-report.py <results> swift-abi-probe.json   # after `-- -o <results>`
 ```
 
-The file also holds the listener probes. Each probe logs its findings as JSON on a line starting with `swift-abi-probe`, also in the `output` of its tests in the results of `-o <file>`, which CI uploads as the `test-results-agent-ios` artifact. A probe test only fails if the target app's function can't be called or returns another value.
+Each probe logs its findings as JSON on a line starting with `swift-abi-probe`, also in the `output` of its tests in the results of `-o <results>`. `swift-abi-probe-report.py` collects them by test. A probe test only fails if the target app's function can't be called or returns another value.
+
+In CI, the workflow `probe-swift-abi-ios.yml` runs the probe when it changes, and by hand (Actions, "Probe Swift ABI iOS", "Run workflow"). It uploads the findings as the `swift-abi-probe-ios` artifact.
+
+Facts that frooky's hooks rely on belong in agent tests that check them through frooky's hooks, so that a change fails a test, not only the probe.

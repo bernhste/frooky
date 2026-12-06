@@ -66,24 +66,25 @@ async function resultsOf<T>(resolutions: Resolution<T>[]): Promise<T[]> {
 }
 
 // Interceptor changes are only committed once no thread runs a JS callback, so call until the hook fires
-// Resolves and installs the hooks of `declaration`, calls `call` until one fires, and returns the events
-async function eventsOf(declaration: ObjcHookDeclaration, call: () => void): Promise<ObjcHookEvent[]> {
+// Resolves and installs the hooks of `declarations`, calls `call` until one fires, and returns the events
+async function eventsOf(declarations: ObjcHookDeclaration | ObjcHookDeclaration[], call: () => void): Promise<ObjcHookEvent[]> {
   const events: ObjcHookEvent[] = [];
   const agent = { addEventToLog: (event: ObjcHookEvent) => events.push(event) } as unknown as FrookyAgent;
   const manager = new ObjcHookManager(stackTrace, agent);
-  const [hooks] = await resultsOf(await manager.resolveHooks([declaration]));
-  expect(hooks).not.toBeNull();
+  const resolved = await resultsOf(await manager.resolveHooks([declarations].flat()));
+  expect(resolved).not.toContain(null);
+  const hooks = resolved.flat() as ObjcHook[];
   // registerHooks() logs why a hook failed to install
   const warnSpy = spyOn(logger, "warn");
-  const installed = manager.registerHooks(hooks!);
+  const installed = manager.registerHooks(hooks);
   const warnings = warnSpy.mock.calls.map(([message]) => message as string);
   warnSpy.mockRestore();
   expect(warnings).toEqual([]);
-  expect(installed).toBe(hooks!.length);
+  expect(installed).toBe(hooks.length);
   try {
     await untilHooked(call, () => events.length > 0);
   } finally {
-    manager.unregisterHooks(hooks!);
+    manager.unregisterHooks(hooks);
   }
   return events;
 }
@@ -221,6 +222,12 @@ describe("ObjcHookManager", () => {
       expect(event.argsIn!.map((arg) => arg.value)).toEqual([2, 3]);
       expect(event.returnValue!.value).toBe(5);
       expect(event.hashCode).toBeDefined();
+    });
+
+    it("records a call once per hook when three hooks with return values hook the method", async () => {
+      const events = await eventsOf([objcHook("-add:to:"), objcHook("-add:*"), objcHook("-*:to:")], () => instance.add_to_(2, 3));
+
+      expect(events.map((event) => [event.method, event.returnValue!.value])).toEqual(Array(3).fill(["add:to:", 5]));
     });
 
     it("reads double arguments and return values from the FP registers", async () => {

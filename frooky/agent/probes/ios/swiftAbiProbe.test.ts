@@ -1,17 +1,15 @@
-import Swift from "frida-swift-bridge";
 import type { TargetStructDescriptor } from "frida-swift-bridge/dist/abi/metadata.js";
 import { ContextDescriptorKind } from "frida-swift-bridge/dist/abi/metadatavalues.js";
 import { tryDemangleSymbol } from "frida-swift-bridge/dist/lib/symbols.js";
 import { Struct } from "frida-swift-bridge/dist/lib/types.js";
-import { loadedTypeDescriptors, qualifiedTypeName, SwiftTypeDescriptor } from "./swiftTypeDescriptors";
+import { loadedTypeDescriptors, qualifiedTypeName, SwiftTypeDescriptor } from "../../src/ios/swift/swiftTypeDescriptors";
 
 // Diagnostics for frooky's mapping of the Swift calling convention: where Apple's Swift APIs are, and in which registers
 // the compiler passes Swift values. Each probe hooks functions with a plain Interceptor, calls a `call...` function of
 // the target app's MastgSwiftApis that calls them, and logs, as JSON, the functions it found (in the symbol table or
 // the exports), whether each was entered, and its registers on entry. A probe only fails if the app's function can't
-// be called or returns another value; its findings are in the test's `output` of the test results.
-// The listener probes count how often each of several listeners on one function sees a call, with Frida's Interceptor
-// and with the Swift bridge's.
+// be called or returns another value; its findings are in the test's `output` of the test results. Runs with
+// `npm run probe:ios:simulator`, not with the agent tests, see docs/swift-abi.md.
 
 // how long a probe calls the app's function until every hooked function was entered and left: some of the functions a
 // probe hooks aren't called by the app's function, e.g. the other overloads of `URL.init(string:...)`
@@ -188,142 +186,6 @@ function structLayout(qualifiedName: string): Record<string, unknown> {
   }
 }
 
-// how long a listener probe calls a function until each listener saw a call
-const LISTENER_PROBE_MS = 1000;
-// how many listeners the listener probes attach to one function
-const LISTENER_COUNTS = [1, 2, 3, 4];
-// the timeout of a listener probe's test: each count, attached in one transaction and with a flush after each listener
-const LISTENER_TEST_TIMEOUT_MS = LISTENER_COUNTS.length * 2 * LISTENER_PROBE_MS + 10_000;
-
-type ListenerKind = "Interceptor" | "Swift.Interceptor";
-type ListenerCallback = (this: InvocationContext, arg: never) => void;
-type ListenerCallbacks = { onEnter?: ListenerCallback; onLeave?: ListenerCallback };
-
-// A function a listener probe hooks, how it calls the function and what the call returns
-type ListenerTarget = { label: string; address: NativePointer; call: () => number; expected: number };
-
-type ListenerRun = {
-  listeners: number;
-  attached: "in one transaction" | "with a flush after each";
-  calls: number;
-  // per listener, how many calls on this thread it saw
-  enters: number[];
-  leaves: number[];
-  // whether a listener found the property another listener set on `this` in the same call
-  sharedThis: boolean;
-  // what the callbacks the Swift bridge passes to Interceptor.attach() threw; not rethrown
-  errors: string[];
-  results: number[];
-};
-
-function swiftFunction(type: string, identifier: string, prefix: string): NativePointer {
-  const [fn] = findFunctions(moduleOfType(type), identifier, prefix);
-  if (!fn) throw new Error(`No function ${prefix}...) of ${type}`);
-  return fn.address;
-}
-
-// `MastgTest.passBool(true)` called with a NativeFunction from the test's thread, as the tests of SwiftHookManager call it
-function passBoolTarget(): ListenerTarget {
-  const address = swiftFunction("MASTestApp.MastgTest", "8passBool", "MASTestApp.MastgTest.passBool(");
-  const passBool = new NativeFunction(address, "bool", ["bool"]);
-  return { label: "MastgTest.passBool(true), called from the test's thread", address, call: () => Number(passBool(1)), expected: 1 };
-}
-
-// `MastgSwiftApis.passMixed(_:)` called by the app's compiled code, `callPassMixed()`
-function passMixedTarget(): ListenerTarget {
-  const address = swiftFunction("MASTestApp.MastgSwiftApis", "9passMixed", "MASTestApp.MastgSwiftApis.passMixed(");
-  return { label: "MastgSwiftApis.passMixed(_:), called by the app's callPassMixed()", address, call: appCaller("callPassMixed"), expected: 8 };
-}
-
-function recordingErrors(callback: ListenerCallback | undefined, errors: string[]): ListenerCallback | undefined {
-  if (!callback) return undefined;
-  return function (this: InvocationContext, arg: never) {
-    try {
-      callback.call(this, arg);
-    } catch (e) {
-      errors.push(String(e));
-    }
-  };
-}
-
-// Records what the callbacks throw that the Swift bridge passes to Interceptor.attach() until the returned function
-// restores Interceptor.attach()
-function recordBridgeErrors(errors: string[]): () => void {
-  const interceptor = Interceptor as unknown as { attach: (target: NativePointer, callbacks: ListenerCallbacks) => InvocationListener };
-  const attach = interceptor.attach;
-  interceptor.attach = (target, callbacks) =>
-    attach.call(Interceptor, target, { onEnter: recordingErrors(callbacks.onEnter, errors), onLeave: recordingErrors(callbacks.onLeave, errors) });
-  if (interceptor.attach === attach) errors.push("Interceptor.attach() can't be replaced, so errors aren't recorded");
-  return () => (interceptor.attach = attach);
-}
-
-// Attaches `count` listeners of `kind` to the function of `target` and calls it until each listener saw a call on this
-// thread or LISTENER_PROBE_MS passed
-async function probeListeners(target: ListenerTarget, kind: ListenerKind, count: number, flushEach: boolean): Promise<ListenerRun> {
-  const threadId = Process.getCurrentThreadId();
-  const enters: number[] = Array(count).fill(0);
-  const leaves: number[] = Array(count).fill(0);
-  const errors: string[] = [];
-  let sharedThis = false;
-  const listeners: InvocationListener[] = [];
-  const restoreAttach = kind === "Swift.Interceptor" ? recordBridgeErrors(errors) : () => undefined;
-  try {
-    for (let i = 0; i < count; i++) {
-      const callbacks = {
-        onEnter(this: InvocationContext) {
-          if (this.threadId !== threadId) return;
-          if (this.probeListener !== undefined) sharedThis = true;
-          this.probeListener = i;
-          enters[i]++;
-        },
-        onLeave(this: InvocationContext) {
-          if (this.threadId === threadId) leaves[i]++;
-        },
-      };
-      listeners.push(kind === "Interceptor" ? Interceptor.attach(target.address, callbacks) : Swift.Interceptor.attach(target.address, callbacks));
-      if (flushEach) Interceptor.flush();
-    }
-  } finally {
-    restoreAttach();
-  }
-  Interceptor.flush();
-  const results = new Set<number>();
-  let calls = 0;
-  try {
-    const deadline = Date.now() + LISTENER_PROBE_MS;
-    do {
-      results.add(target.call());
-      calls++;
-      if ([...enters, ...leaves].every((seen) => seen > 0)) break;
-      await new Promise((resolve) => setTimeout(resolve, 20));
-    } while (Date.now() < deadline);
-  } finally {
-    listeners.forEach((listener) => listener.detach());
-    Interceptor.flush();
-  }
-  return {
-    listeners: count,
-    attached: flushEach ? "with a flush after each" : "in one transaction",
-    calls,
-    enters,
-    leaves,
-    sharedThis,
-    errors,
-    results: [...results],
-  };
-}
-
-// Runs probeListeners() for each of LISTENER_COUNTS, attached in one transaction and with a flush after each, logs the
-// runs and returns them
-async function probeListenerCounts(target: ListenerTarget, kind: ListenerKind): Promise<ListenerRun[]> {
-  const runs: ListenerRun[] = [];
-  for (const count of LISTENER_COUNTS) {
-    for (const flushEach of [false, true]) runs.push(await probeListeners(target, kind, count, flushEach));
-  }
-  console.log(`swift-abi-probe ${JSON.stringify({ label: "listeners", target: target.label, kind, runs })}`);
-  return runs;
-}
-
 describe("Swift ABI probe (diagnostics, see the test output)", () => {
   it("logs the layout and module of the structs the probes pass", () => {
     const structs = [
@@ -411,24 +273,4 @@ describe("Swift ABI probe (diagnostics, see the test output)", () => {
     },
     PROBE_TEST_TIMEOUT_MS,
   );
-});
-
-describe("Swift listener probe (diagnostics, see the test output)", () => {
-  for (const kind of ["Interceptor", "Swift.Interceptor"] as const) {
-    for (const [name, target] of [
-      ["MastgTest.passBool(_:) from the test's thread", passBoolTarget],
-      ["MastgSwiftApis.passMixed(_:) from the app's code", passMixedTarget],
-    ] as const) {
-      it(
-        `${kind}.attach(): 1 to 4 listeners on ${name}`,
-        async () => {
-          const probed = target();
-          const runs = await probeListenerCounts(probed, kind);
-
-          expect(runs.map((run) => run.results)).toEqual(runs.map(() => [probed.expected]));
-        },
-        LISTENER_TEST_TIMEOUT_MS,
-      );
-    }
-  }
 });

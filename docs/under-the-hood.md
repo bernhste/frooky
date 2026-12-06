@@ -621,6 +621,8 @@ A function can have several hooks, e.g. from two hook files, with different filt
 
 Between `onEnter` and `onLeave`, the JS listener keeps a call's state on Frida's invocation context (`this`). The `NativeFilteredListener` stores a call ID in the Interceptor's per-call data instead, and JavaScript keeps the state in a map by that ID. A call with an ID of 0 never calls into JavaScript on leave.
 
+One listener per function is also what makes several hooks on it work at all: Frida's Interceptor keeps per-call data for only two listeners with both `onEnter` and `onLeave` on one function, and with a third, it calls none of their `onLeave`. Objective-C and Swift hooks (iOS, beta) share one JS listener per method implementation for the same reason ([`functionListeners.ts`](../frooky/agent/src/native/hook/functionListeners.ts)). A script loaded with `-l` adds listeners of its own, so two of them with both callbacks on a function frooky hooks reach the limit again.
+
 ### Which Listener a Function Gets
 
 A call that the `NativeFilteredListener` passes on reaches JavaScript through a `NativeCallback`, not through the Interceptor. Inside it, `this.context` is the callback's own frame, not the hooked call's: the CPU registers of the call are gone. So a function only gets a `NativeFilteredListener` if none of its hooks needs them:

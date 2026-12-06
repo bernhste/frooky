@@ -1,6 +1,7 @@
 import ObjC from "frida-objc-bridge";
 import { FrookyAgent } from "../../../FrookyAgent";
 import { NativeCallerFilter } from "../../../native/nativeCallerFilter";
+import { FunctionHook, FunctionListeners } from "../../../native/hook/functionListeners";
 import { addressHashCode } from "../../../native/hook/nativeHookEvent";
 import { collectArgs, planArgSlots, planFloatRetTypeSlot, readFloatArgBits } from "../../../native/hook/nativeFloatArgs";
 import { detectUnsafeContext } from "../../../native/unsafeContext";
@@ -27,10 +28,9 @@ import { ObjcHookEvent } from "./objcHookEvent";
 const IMPLICIT_ARG_COUNT = 2;
 
 // A registered hook with what it uses on every call, resolved once
-type InstalledObjcHook = {
+type InstalledObjcHook = FunctionHook<InvocationArguments, InvocationReturnValue, ObjcHookCall> & {
   hook: ObjcHook;
   target: string;
-  listener: InvocationListener;
   inArgDecoders: ParamDecoder<NativePointer>[];
   outArgDecoders: ParamDecoder<NativePointer>[];
   retTypeDecoder?: Decoder<NativePointer>;
@@ -65,8 +65,10 @@ function loadedClassesMatching(pattern: RegExp): Map<string, ObjC.Object> {
 // methods and reads objects; the decoders work on the raw argument registers.
 export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, NativePointer> {
   private readonly installedHooks = new Map<ObjcHook, InstalledObjcHook>();
-  // the hooks installed on an implementation, by its address; several declarations can hook the same one
-  private readonly hooksByImplementation = new Map<string, Set<ObjcHook>>();
+  // several declarations can hook the same implementation
+  private readonly listeners = new FunctionListeners<InvocationArguments, InvocationReturnValue, InstalledObjcHook>((address, callbacks) =>
+    Interceptor.attach(address, callbacks),
+  );
 
   constructor(platformStackTrace: PlatformStackTrace, frookyAgent: FrookyAgent) {
     super(ObjcDecoderResolver, platformStackTrace, frookyAgent);
@@ -219,10 +221,9 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
     for (const hook of hooks) {
       const installedHook = this.installedHooks.get(hook);
       if (!installedHook) continue;
-      installedHook.listener.detach();
+      this.listeners.remove(hook.implementation, installedHook);
       installedHook.callerFilter?.dispose();
       this.installedHooks.delete(hook);
-      this.hooksByImplementation.get(hook.implementation.toString())?.delete(hook);
     }
   }
 
@@ -231,30 +232,36 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
   }
 
   otherHooksOnSameFunction(hook: ObjcHook): ObjcHook[] {
-    return [...(this.hooksByImplementation.get(hook.implementation.toString()) ?? [])].filter((other) => other !== hook);
+    return this.listeners
+      .hooksAt(hook.implementation)
+      .map((installedHook) => installedHook.hook)
+      .filter((other) => other !== hook);
   }
 
   private install(hook: ObjcHook, target: string): void {
     const argDecoders = this.resolveArgDecoders(hook.params);
     const retTypeDecoder = hook.returns ? this.resolveRetTypeDecoder(hook.returns) : undefined;
     const { callerFilter } = hook.hookSettings;
-    const installedHook: InstalledObjcHook = {
+    const installedHook = this.createCallbacks({
       hook,
       target,
-      listener: undefined as unknown as InvocationListener,
       inArgDecoders: argDecoders.in,
       outArgDecoders: argDecoders.out,
       retTypeDecoder,
       callerFilter: callerFilter.length > 0 ? new NativeCallerFilter(callerFilter, target) : undefined,
-    };
-    installedHook.listener = Interceptor.attach(hook.implementation, this.createCallbacks(installedHook));
+    });
+    try {
+      this.listeners.add(hook.implementation, installedHook);
+    } catch (e) {
+      installedHook.callerFilter?.dispose();
+      throw e;
+    }
     this.installedHooks.set(hook, installedHook);
-    const key = hook.implementation.toString();
-    this.hooksByImplementation.set(key, new Set([...(this.hooksByImplementation.get(key) ?? []), hook]));
     if (installedHook.callerFilter) logger.debug(installedHook.callerFilter.describe());
   }
 
-  private createCallbacks(installedHook: InstalledObjcHook): InvocationListenerCallbacks {
+  // The hook's part of its implementation's listener
+  private createCallbacks(installedHook: Omit<InstalledObjcHook, "enter" | "leave">): InstalledObjcHook {
     const hookManager = this;
     const { hook, target } = installedHook;
     // After a struct passed by value, the registers of the arguments can't be told from the type encoding, so those
@@ -267,46 +274,44 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
     const recordsStackTrace = needsStackTrace(hook.hookSettings);
 
     return {
-      onEnter(args) {
-        const call = this as InvocationContext & { frooky?: ObjcHookCall };
-        call.frooky = undefined;
-        if (installedHook.callerFilter && !installedHook.callerFilter.matches(this.returnAddress)) {
+      ...installedHook,
+      enter(context, args) {
+        if (installedHook.callerFilter && !installedHook.callerFilter.matches(context.returnAddress)) {
           countFilteredCall(hook);
-          return;
+          return undefined;
         }
         const tid = enterHookCode();
-        if (tid === undefined) return;
+        if (tid === undefined) return undefined;
         try {
           const intArgs: NativePointer[] = new Array(intArgCount);
           for (let i = 0; i < intArgCount; i++) intArgs[i] = args[IMPLICIT_ARG_COUNT + i];
-          const methodArgs = collectArgs(intArgs, this.context, argSlots);
+          const methodArgs = collectArgs(intArgs, context.context, argSlots);
           // the undecoded arguments behind a struct, so their decoders get a value
           for (let i = decodedParamCount; i < hook.params.length; i++) methodArgs.push(ptr(0));
 
           const stackTrace = recordsStackTrace
             ? hookManager.stackTrace.build(hook.hookSettings, {
-                ctx: this.context,
-                unsafeContext: detectUnsafeContext(this.context),
+                ctx: context.context,
+                unsafeContext: detectUnsafeContext(context.context),
                 filterCallers: false,
               })
             : EMPTY_STACK_TRACE;
           const logTarget = hookManager.callLogTarget(target);
           const decodeStart = Date.now();
           const argsIn = installedHook.inArgDecoders.length > 0 ? hookManager.decodeArgs(methodArgs, installedHook.inArgDecoders, logTarget) : [];
-          call.frooky = { logTarget, self: args[0], args: methodArgs, argsIn, stackTrace, decodeMs: Date.now() - decodeStart };
+          return { logTarget, self: args[0], args: methodArgs, argsIn, stackTrace, decodeMs: Date.now() - decodeStart };
         } catch (e) {
           hookManager.reportHookError(hook, e, `Decoder error during 'onEnter' argument decoding of ${target}`);
         } finally {
           leaveHookCode(tid);
         }
+        return undefined;
       },
-      onLeave(returnValue) {
-        const call = (this as InvocationContext & { frooky?: ObjcHookCall }).frooky;
-        if (!call) return;
+      leave(context, returnValue, call) {
         const tid = enterHookCode();
         if (tid === undefined) return;
         try {
-          hookManager.leave(installedHook, call, floatRetSlot ? (readFloatArgBits(this.context, floatRetSlot) ?? ptr(0)) : returnValue);
+          hookManager.leave(installedHook, call, floatRetSlot ? (readFloatArgBits(context.context, floatRetSlot) ?? ptr(0)) : returnValue);
         } finally {
           leaveHookCode(tid);
         }
@@ -314,7 +319,7 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
     };
   }
 
-  private leave(installedHook: InstalledObjcHook, call: ObjcHookCall, returnValue: NativePointer): void {
+  private leave(installedHook: Omit<InstalledObjcHook, "enter" | "leave">, call: ObjcHookCall, returnValue: NativePointer): void {
     const { hook, target, outArgDecoders, retTypeDecoder } = installedHook;
     const decodeStart = Date.now();
     // first, as `out` parameters with `length: $ret` need it
