@@ -150,18 +150,13 @@ function enumValue(layout: SwiftLayout & { shape: { kind: "enum" } }, handle: Na
 
 // A `Foundation.Data` as hex, by the NSData it bridges to
 function dataValue(layout: SwiftLayout, handle: NativePointer, settings: DecoderSettings): unknown {
-  const descriptor = layout.metadata?.add(8).readPointer().strip() ?? metadataOfTypeName(layout.typeName)?.add(8).readPointer().strip();
+  const metadata = layout.metadata ?? metadataOfTypeName(layout.typeName);
   const hex =
-    descriptor &&
-    bridgedObject(
-      descriptor,
-      handle,
-      (nsData) => {
-        const [bytes, truncated] = nsDataBytes(nsData, settings.maxItems);
-        return toHex(bytes) + (truncated ? "..." : "");
-      },
-      2,
-    );
+    metadata &&
+    bridgedObject(metadata, handle, (nsData) => {
+      const [bytes, truncated] = nsDataBytes(nsData, settings.maxItems);
+      return toHex(bytes) + (truncated ? "..." : "");
+    });
   return hex ?? handle.toString();
 }
 
@@ -214,7 +209,7 @@ export function decodeSwiftValue(layout: SwiftLayout, handle: NativePointer, set
     case "enum":
       return enumValue(layout as SwiftLayout & { shape: { kind: "enum" } }, handle, settings);
     case "opaque":
-      return (shape.descriptor && bridgedObject(shape.descriptor, handle, (object) => decodeObject(object, settings).value)) ?? handle.toString();
+      return (layout.metadata && bridgedObject(layout.metadata, handle, (object) => decodeObject(object, settings).value)) ?? handle.toString();
   }
 }
 

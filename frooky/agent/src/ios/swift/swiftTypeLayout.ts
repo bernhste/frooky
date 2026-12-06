@@ -34,7 +34,7 @@ export type SwiftShape =
   // a closure, its function first
   | { kind: "function" }
   // bytes frooky doesn't know the meaning of, e.g. a struct of a library whose layout is private (`descriptor` set)
-  | { kind: "opaque"; descriptor?: NativePointer };
+  | { kind: "opaque" };
 
 export type SwiftLayout = {
   // as demangled names write it, e.g. `Swift.Optional<Swift.Int>`

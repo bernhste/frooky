@@ -16,8 +16,9 @@ metadata:
 #
 # Apple's structs that aren't @frozen, e.g. URLRequest and URLComponents, are passed by address and returned at the
 # address the caller put in x8. Those that bridge to an Objective-C class are decoded as that object: a URL as its
-# absolute string, others by their description. CryptoKit's SealedBox and SymmetricKey bridge to nothing and are
-# given as their address; the plaintext Data that open(_:using:) returns is decoded as hex.
+# absolute string, others by their description. CryptoKit's SymmetricKey and AES.GCM.SealedBox bridge to nothing and
+# are given as their address; ChaChaPoly.SealedBox is @frozen and decoded as its field. The plaintext Data that
+# open(_:using:) returns is decoded as hex.
 #
 # The callerFilter keeps the calls the app makes itself: the system calls these APIs too.
 
@@ -57,7 +58,7 @@ hookCollections:
       # reads a file: its URL in, its contents out
       # Docs: https://developer.apple.com/documentation/foundation/data/init(contentsof:options:)
       - init(contentsOf:options:)
-      # decodes Base64, e.g. a stored key or token
+      # decodes Base64, e.g. a stored key or token; hooks both overloads, of a String and of a Data
       # Docs: https://developer.apple.com/documentation/foundation/data/init(base64encoded:options:)
       - init(base64Encoded:options:)
 
@@ -96,11 +97,12 @@ hookCollections:
 #                                 returnValue {type: Foundation.URL, value: "file:///.../tmp/frooky-secret.key"}
 #   Data init(contentsOf:options:): argsIn [{type: Foundation.URL, name: contentsOf, value: "file:///.../tmp/frooky-read.txt"},
 #                                 {name: options, value: "0"}],
-#                                 returnValue {type: Foundation.Data, value: "66726f6f6b792066696c65"} ("frooky file")
+#                                 returnValue {type: Foundation.Data, value: "0x66726f6f6b792066696c65"} ("frooky file")
 #   Data init(base64Encoded:options:): argsIn [{type: Swift.String, name: base64Encoded, value: "ZnJvb2t5"}, {name: options, ...}],
-#                                 returnValue {type: Swift.Optional<Foundation.Data>, value: "66726f6f6b79"} ("frooky")
+#                                 returnValue {type: Swift.Optional<Foundation.Data>, value: "0x66726f6f6b79"} ("frooky")
 #   UUID init(uuidString:):       argsIn [{type: Swift.String, name: uuidString, value: "E621E1F8-C36C-495A-93FC-0C247A3E6E5F"}],
 #                                 returnValue {type: Swift.Optional<Foundation.UUID>, value: the UUID}
 #   AES.GCM open(_:using:):       argsIn [{type: CryptoKit.AES.GCM.SealedBox, value: "0x..."}, {type: CryptoKit.SymmetricKey, name: using, value: "0x..."}],
-#                                 returnValue {type: Foundation.Data, value: "66726f6f6b7920736563726574"} ("frooky secret")
-#   ChaChaPoly open(_:using:):    the same, returnValue {type: Foundation.Data, value: "66726f6f6b7920636861636861"} ("frooky chacha")
+#                                 returnValue {type: Foundation.Data, value: "0x66726f6f6b7920736563726574"} ("frooky secret")
+#   ChaChaPoly open(_:using:):    argsIn [{type: CryptoKit.ChaChaPoly.SealedBox, value: {combined: "0x<nonce, ciphertext, tag>"}}, {..., value: "0x..."}],
+#                                 returnValue {type: Foundation.Data, value: "0x66726f6f6b7920636861636861"} ("frooky chacha")

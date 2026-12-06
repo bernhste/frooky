@@ -34,6 +34,8 @@ HEADER = """\
 INTERFACE = re.compile(r"^arm64(e)?-apple-ios(-simulator)?\.swiftinterface$")
 
 DECLARATION = re.compile(r"\b(struct|enum|class|actor|protocol|extension)\s+([A-Za-z_][\w.]*)")
+# `@_fixed_layout` is the attribute `@frozen` replaced; the compiler treats both alike
+FROZEN_ATTRIBUTE = re.compile(r"@(frozen|_fixed_layout)\b")
 MEMBER_KEYWORDS = {"func", "var", "let", "subscript", "init", "deinit", "final", "override", "public", "open", "static"}
 
 
@@ -103,7 +105,7 @@ def frozen_types(module: str, text: str) -> list[str]:
                 kind, name = match.groups()
                 prefix = text[start:i]
                 pending = (kind, name)
-                if kind in ("struct", "enum") and re.search(r"@frozen\b", prefix):
+                if kind in ("struct", "enum") and FROZEN_ATTRIBUTE.search(prefix):
                     qualified = scope_name(pending, scopes, module)
                     if qualified:
                         found.append(qualified)
