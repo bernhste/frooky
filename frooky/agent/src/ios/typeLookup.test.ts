@@ -95,6 +95,24 @@ describe("lookUpTypes()", () => {
     later.remove();
   });
 
+  it("runs afterModuleLoad after the lookups of a module load that found types, not after one that found none", async () => {
+    const types = new Map([["MyApp.FirstViewModel", "FirstViewModel"]]);
+    const later = collectingLaterHooks();
+    let afterLoads = 0;
+    const lookup = lookupOf(types, { isPattern: true, afterModuleLoad: () => afterLoads++ });
+
+    lookUpTypes({ ...lookup, laterHooks: later });
+    loadAnotherModule();
+    await until(() => lookup.finds === 2);
+    const afterLoadWithoutTypes = afterLoads;
+    types.set("MyApp.SecondViewModel", "SecondViewModel");
+    loadAnotherModule();
+    await until(() => later.added.length === 2);
+
+    expect([afterLoadWithoutTypes, afterLoads]).toEqual([0, 1]);
+    later.remove();
+  });
+
   it("stops looking once every declaration of a pattern is removed", async () => {
     const types = new Map<string, string>();
     const lookup = lookupOf(types, { isPattern: true });

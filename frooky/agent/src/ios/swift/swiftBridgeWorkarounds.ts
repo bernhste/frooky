@@ -103,16 +103,28 @@ function collectModuleTypeDescriptors(module: Module, nonGeneric: SwiftTypeDescr
   }
 }
 
-// Non-generic and generic Swift type descriptors of every loaded module, collected in a single pass
-export function loadedAllTypeDescriptors(): { nonGeneric: SwiftTypeDescriptor[]; generic: SwiftTypeDescriptor[] } {
+export type ModuleTypeDescriptors = { nonGeneric: SwiftTypeDescriptor[]; generic: SwiftTypeDescriptor[] };
+
+// Non-generic and generic Swift type descriptors of one module, collected in a single pass
+export function moduleTypeDescriptors(module: Module): ModuleTypeDescriptors {
+  const nonGeneric: SwiftTypeDescriptor[] = [];
+  const generic: SwiftTypeDescriptor[] = [];
+  try {
+    collectModuleTypeDescriptors(module, nonGeneric, generic);
+  } catch {
+    // e.g. a module that was unloaded meanwhile
+  }
+  return { nonGeneric, generic };
+}
+
+// Non-generic and generic Swift type descriptors of every loaded module
+export function loadedAllTypeDescriptors(): ModuleTypeDescriptors {
   const nonGeneric: SwiftTypeDescriptor[] = [];
   const generic: SwiftTypeDescriptor[] = [];
   for (const module of Process.enumerateModules()) {
-    try {
-      collectModuleTypeDescriptors(module, nonGeneric, generic);
-    } catch {
-      // e.g. a module that was unloaded meanwhile
-    }
+    const descriptors = moduleTypeDescriptors(module);
+    nonGeneric.push(...descriptors.nonGeneric);
+    generic.push(...descriptors.generic);
   }
   return { nonGeneric, generic };
 }

@@ -14,7 +14,7 @@ import { DecodedValue } from "../../../shared/decoders/decodedValue";
 import { countFilteredCall } from "../../../shared/hook/hook";
 import { enterHookCode, leaveHookCode } from "../../../shared/hook/hookCodeGuard";
 import { SwiftHookDeclaration, SwiftTypeKind } from "../../../shared/hook/hookDeclaration";
-import { DecodedArgs, HookManager, LaterHooks, ParamDecoder, Resolution, Waiting } from "../../../shared/hook/hookManager";
+import { DecodedArgs, HookManager, LaterHooks, ParamDecoder, Resolution } from "../../../shared/hook/hookManager";
 import { logger } from "../../../shared/logger";
 import { EMPTY_STACK_TRACE, HookStackTrace, needsStackTrace, PlatformStackTrace } from "../../../shared/platformStackTrace";
 import { fromSource, namePatternToRegExp, plural } from "../../../shared/utils";
@@ -36,7 +36,16 @@ import {
   mangledNameAt,
   SwiftMethodDetails,
 } from "../swiftMethodSymbols";
-import { ensureSwiftBridgeTypes, qualifiedName, swiftLayoutOf, SwiftType, typeEntriesMatchingName, typeEntriesOf } from "../swiftRuntimeTypes";
+import { lookUpTypes } from "../../typeLookup";
+import {
+  ensureSwiftBridgeTypes,
+  qualifiedName,
+  refreshTypeIndex,
+  swiftLayoutOf,
+  SwiftType,
+  typeEntriesMatchingName,
+  typeEntriesOf,
+} from "../swiftRuntimeTypes";
 import { describeSwiftHook, SwiftHook } from "./swiftHook";
 
 export { typeNameSuffixes } from "../swiftRuntimeTypes";
@@ -57,19 +66,20 @@ function describeSwiftError(errorPtr: NativePointer): string {
   }
 }
 
-// The loaded types a declared name matches: their qualified name or its end, so `CryptoKit.Insecure.MD5`,
-// `Insecure.MD5` and `MD5` all match that type, and `MD5` the types of that name in every module. A `*` pattern matches
-// any of these names. Only the matching types are built.
-function findTypes(kind: SwiftTypeKind, declaredName: string): Map<string, SwiftType> {
+// The loaded types a declared name matches, or only those of `addedModules`: their qualified name or its end, so
+// `CryptoKit.Insecure.MD5`, `Insecure.MD5` and `MD5` all match that type, and `MD5` the types of that name in every
+// module. A `*` pattern matches any of these names. Only the matching types are built.
+function findTypes(kind: SwiftTypeKind, declaredName: string, addedModules?: readonly Module[]): Map<string, SwiftType> {
   const found = new Map<string, SwiftType>();
   if (!declaredName.includes("*")) {
-    for (const entry of typeEntriesMatchingName(kind, declaredName)) {
-      found.set(entry.qualifiedName, entry.build());
-    }
+    const entries = addedModules
+      ? typeEntriesOf(kind, addedModules).filter((entry) => entry.names.includes(declaredName))
+      : typeEntriesMatchingName(kind, declaredName);
+    for (const entry of entries) found.set(entry.qualifiedName, entry.build());
     return found;
   }
   const pattern = namePatternToRegExp(declaredName);
-  for (const entry of typeEntriesOf(kind)) {
+  for (const entry of typeEntriesOf(kind, addedModules)) {
     if (entry.names.some((name) => pattern.test(name))) {
       found.set(entry.qualifiedName, entry.build());
     }
@@ -135,8 +145,8 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
     super(SwiftDecoderResolver, platformStackTrace, frookyAgent);
   }
 
-  // A type that isn't found is looked up again whenever a module loads. A `*` pattern keeps matching types found
-  // later: their hooks go to `laterHooks`.
+  // A type that isn't loaded is Waiting until a module that has it loads. A `*` pattern keeps matching the types of
+  // modules that load later: their hooks go to `laterHooks`. See lookUpTypes().
   async resolveHooks(
     inputHooks: SwiftHookDeclaration[],
     source?: string,
@@ -167,30 +177,37 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
 
     const results: Resolution<SwiftHook[] | null>[] = new Array(inputHooks.length);
     try {
+      // the types of the modules loaded since the last resolution, also those no waiting lookup has seen
+      refreshTypeIndex();
       for (const indices of indicesByType.values()) {
         const { swiftKind, swiftType } = inputHooks[indices[0]];
-        const found = findTypes(swiftKind, swiftType);
-        // Swift types are indexed from the modules loaded when frooky starts, so no later module load adds new ones
-        if (found.size === 0) {
-          logger.warn(
-            `No loaded Swift ${swiftKind} matches '${swiftType}'${fromSource(source)}: check its name. frooky finds the Swift types of the modules loaded when it starts, not yet those of modules the app loads later, so its hooks stay waiting.`,
-          );
-          const pending = new Promise<SwiftHook[] | null>(() => {});
-          for (const index of indices) {
-            results[index] = Promise.resolve<Waiting<SwiftHook[] | null>>({ waiting: pending });
-          }
-          continue;
-        }
-        const types = [...found.values()];
-        for (const index of indices) {
-          const hooks = types.flatMap((type) => this.resolveMethods(type, inputHooks[index]));
-          if (hooks.length === 0) {
-            const { method } = inputHooks[index];
-            const reason = isMangledSwiftSymbol(method) ? ": the symbol isn't loaded or is no method of it" : strippedReason(types);
-            logger.warn(`No hookable method of Swift ${swiftKind} '${swiftType}' matches ${method}${reason}${fromSource(source)}`);
-          }
-          results[index] = hooks.length > 0 ? hooks : null;
-        }
+        const resolutions = lookUpTypes<SwiftType, SwiftHook>({
+          indices,
+          isPattern: swiftType.includes("*"),
+          find: (addedModules) => {
+            const found = findTypes(swiftKind, swiftType, addedModules);
+            if (!addedModules && found.size === 0) {
+              logger.warn(
+                `No loaded Swift ${swiftKind} matches '${swiftType}'${fromSource(source)}: its hooks wait until a module that has it loads. Check its name if the app has loaded it already.`,
+              );
+            }
+            return found;
+          },
+          hooksFor: (index, types) => {
+            const hooks = types.flatMap((type) => this.resolveMethods(type, inputHooks[index]));
+            if (hooks.length === 0) {
+              const { method } = inputHooks[index];
+              const reason = isMangledSwiftSymbol(method) ? ": the symbol isn't loaded or is no method of it" : strippedReason(types);
+              logger.warn(`No hookable method of Swift ${swiftKind} '${swiftType}' matches ${method}${reason}${fromSource(source)}`);
+            }
+            return hooks.length > 0 ? hooks : null;
+          },
+          install: (hooks) => this.registerHooks(hooks, source),
+          laterHooks,
+          // the symbol tables of large frameworks aren't kept between lookups
+          afterModuleLoad: clearSymbolCaches,
+        });
+        indices.forEach((index, i) => (results[index] = resolutions[i]));
       }
     } finally {
       clearSymbolCaches();

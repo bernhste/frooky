@@ -10,6 +10,7 @@ import { logger } from "../../../shared/logger";
 import { PlatformStackTrace } from "../../../shared/platformStackTrace";
 import { IosStackTrace } from "../../iosStackTrace";
 import { HANG_TIMEOUT_MS, untilHooked, utf8Bytes } from "../../../shared/testSupport";
+import { unloadedSwiftFramework, within } from "../../testModules";
 import { SwiftValueLocation } from "../swiftArgLocator";
 import { describeSwiftHook, SwiftHook } from "./swiftHook";
 import { SwiftHookEvent } from "./swiftHookEvent";
@@ -420,7 +421,7 @@ describe("SwiftHookManager", () => {
       expect(warnings[0]).toContain("2 params declared, but the method takes 1 (without self)");
     });
 
-    it("waits for a type that isn't loaded, and warns that types of modules loaded later aren't found", async () => {
+    it("waits for a type that isn't loaded, and warns that it does", async () => {
       const manager = new SwiftHookManager(stackTrace, {} as FrookyAgent);
       const warnSpy = spyOn(logger, "warn");
 
@@ -430,8 +431,45 @@ describe("SwiftHookManager", () => {
 
       expect(isWaiting(await resolution)).toBeTruthy();
       expect(messages).toEqual([
-        "No loaded Swift class matches 'FrookyTypeThatIsNeverLoaded': check its name. frooky finds the Swift types of the modules loaded when it starts, not yet those of modules the app loads later, so its hooks stay waiting.",
+        "No loaded Swift class matches 'FrookyTypeThatIsNeverLoaded': its hooks wait until a module that has it loads. Check its name if the app has loaded it already.",
       ]);
+    });
+
+    // A method the type doesn't have: the declaration resolves to null once its type is found, and the warning says
+    // which type was found. The framework's methods are no concern of these tests.
+    const MISSING_METHOD = "frookyMethodThatDoesNotExist";
+
+    it("resolves a type once the module that has it loads", async () => {
+      const framework = unloadedSwiftFramework();
+      const manager = new SwiftHookManager(stackTrace, {} as FrookyAgent);
+      const warnSpy = spyOn(logger, "warn");
+      let messages: string[];
+      try {
+        const [resolution] = await manager.resolveHooks([swiftHook(framework.swiftKind, framework.swiftType, MISSING_METHOD)]);
+        const result = await resolution;
+        if (!isWaiting(result)) throw new Error(`expected the hook to wait for ${framework.swiftType}`);
+        framework.load();
+
+        expect(await within(result.waiting, 5000, `Waiting for ${framework.swiftType}`)).toBeNull();
+      } finally {
+        messages = warnSpy.mock.calls.map(([message]) => String(message));
+        warnSpy.mockRestore();
+      }
+      expect(messages[messages.length - 1]).toContain(
+        `No hookable method of Swift ${framework.swiftKind} '${framework.swiftType}' matches ${MISSING_METHOD}`,
+      );
+    });
+
+    it("finds the types of a module that loaded after the types were indexed, with no hook waiting for it", async () => {
+      expect((await resolve(swiftHook("struct", "MastgTest", "passInt32"))).hooks).not.toBeNull();
+      const framework = unloadedSwiftFramework();
+      framework.load();
+
+      const { hooks, warnings } = await resolve(swiftHook(framework.swiftKind, framework.swiftType, MISSING_METHOD));
+
+      expect(hooks).toBeNull();
+      expect(warnings).toHaveLength(1);
+      expect(warnings[0]).toContain(`No hookable method of Swift ${framework.swiftKind} '${framework.swiftType}' matches ${MISSING_METHOD}`);
     });
   });
 

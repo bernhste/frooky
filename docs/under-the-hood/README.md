@@ -150,7 +150,7 @@ iOS has no `targetReady` point yet: the iOS agent passes no promise, so `targetR
 - Native hooks don't wait: `early: true` changes nothing, and frooky doesn't hold back any thread of the app.
 - Stack traces are never skipped as `before-ready`; iOS stack traces have no Java frames anyway.
 
-Without a point at which to look again, a class or type that isn't loaded yet is looked up whenever a module loads. `ModuleLoads` attaches one module observer (`Process.attachModuleObserver()`) while anything waits, and calls its listeners on Frida's JS thread 50ms after the last module load, with the modules that loaded meanwhile. The observer calls back while dyld maps a module, before the Objective-C and Swift runtimes have registered its classes, so the lookups wait until loading settles. They therefore run after the module's code may already have run: unlike a native hook on Android, an Objective-C hook on a class of a framework that loads later can miss the framework's first calls. Native hooks on iOS don't use `ModuleLoads`: they are installed inside the module observer's callback, see [Native Hooks](./native.md#resolve-the-module).
+Without a point at which to look again, a class or type that isn't loaded yet is looked up whenever a module loads. `ModuleLoads` attaches one module observer (`Process.attachModuleObserver()`) while anything waits, and calls its listeners on Frida's JS thread 50ms after the last module load, with the modules that loaded meanwhile. The observer calls back while dyld maps a module, before the Objective-C and Swift runtimes have registered its classes, so the lookups wait until loading settles. They therefore run after the module's code may already have run: unlike a native hook on Android, an Objective-C or Swift hook on a class or type of a framework that loads later can miss the framework's first calls. Native hooks on iOS don't use `ModuleLoads`: they are installed inside the module observer's callback, see [Native Hooks](./native.md#resolve-the-module).
 
 **Sources:**
 
@@ -272,7 +272,7 @@ A hook declaration is in one of these states, shown in the status bar and the [h
 | `hooked`    | The hook is installed and ready to be called.                                                                                                                                      |
 | `not found` | Its class, type or module is there, but the method, symbol or offset isn't, or resolving it failed. frooky doesn't look for it again until the hook file changes or you press `r`. |
 
-A Swift declaration whose type isn't found stays `waiting` for good, as Swift types are only read from the modules loaded when frooky starts, see [Swift Hooks](./swift.md#resolve-the-type).
+A Swift declaration whose type isn't found is `waiting` until a module that has it loads, like an Objective-C one, see [Swift Hooks](./swift.md#resolve-the-type).
 
 **Source:**
 
@@ -288,7 +288,7 @@ Every hook manager implements `resolveHooks()`, which returns one **`Resolution`
 
 **`LaterHooks`** takes the hooks a declaration gets after its resolution settled, e.g. the classes a wildcard matches in a class loader the app creates later, or a module a module pattern matches that loads later. `wanted()` tells a hook manager whether the declaration still exists; `onRemoved()` takes what stops its lookup, see [Keeping Hooks Current](#keeping-hooks-current).
 
-Each hook manager groups the declarations by their class, type or module and looks each one up once, no matter how many declarations target it. frooky doesn't poll for classes, types or modules and doesn't wait a fixed time for them: on Android, a class or module that isn't loaded yet is found while the app loads it; on iOS, when a module load brings it (see [iOS](#ios-beta)). On iOS, the Objective-C hook manager uses `lookUpTypes()`, which implements this for a class name or pattern on top of `ModuleLoads`.
+Each hook manager groups the declarations by their class, type or module and looks each one up once, no matter how many declarations target it. frooky doesn't poll for classes, types or modules and doesn't wait a fixed time for them: on Android, a class or module that isn't loaded yet is found while the app loads it; on iOS, when a module load brings it (see [iOS](#ios-beta)). On iOS, the Objective-C and Swift hook managers use `lookUpTypes()`, which implements this for a class or type name or pattern on top of `ModuleLoads`.
 
 **Sources:**
 

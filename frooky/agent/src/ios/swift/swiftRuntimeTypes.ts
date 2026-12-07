@@ -4,7 +4,7 @@ import { TargetContextDescriptor, TargetModuleContextDescriptor, TargetTypeConte
 import type { TargetClassDescriptor, TargetEnumDescriptor, TargetStructDescriptor } from "frida-swift-bridge/dist/abi/metadata.js";
 import type { Class, Enum, Struct } from "frida-swift-bridge/dist/lib/types.js";
 // before any lazy import of frida-swift-bridge's lib/macho.js and lib/types.js, which run macho.js at import time
-import { loadedAllTypeDescriptors, qualifiedTypeName, SwiftTypeDescriptor } from "./swiftBridgeWorkarounds";
+import { moduleTypeDescriptors, qualifiedTypeName, SwiftTypeDescriptor } from "./swiftBridgeWorkarounds";
 import { findCachedModuleByAddress } from "../../native/cachedModuleMap";
 import { SwiftTypeKind } from "../../shared/hook/hookDeclaration";
 import { FROZEN_SWIFT_TYPES } from "./frozenSwiftTypes";
@@ -53,15 +53,21 @@ const KINDS_BY_DESCRIPTOR_KIND = new Map<ContextDescriptorKind, SwiftTypeKind>([
 // A type of a loaded module, by its descriptor: building its Class, Struct or Enum parses its vtable and fields, which
 // for every type of every module, as `Swift.modules` does, blocks the agent for many seconds. `names` are the names it
 // can be declared by, see typeNameSuffixes().
-export type TypeEntry = { qualifiedName: string; names: string[]; descriptor: SwiftTypeDescriptor; build: () => SwiftType };
+export type TypeEntry = { kind: SwiftTypeKind; qualifiedName: string; names: string[]; descriptor: SwiftTypeDescriptor; build: () => SwiftType };
 
-let typeEntries: Map<SwiftTypeKind, TypeEntry[]> | undefined;
+const KINDS = [...KINDS_BY_DESCRIPTOR_KIND.values()];
+
+// the entries of each kind, of every indexed module
+const typeEntries = new Map<SwiftTypeKind, TypeEntry[]>(KINDS.map((k) => [k, []]));
 // the entries of each kind indexed by every suffix name they can be declared by, for O(1) exact lookups
-let typeEntriesBySuffix: Map<SwiftTypeKind, Map<string, TypeEntry[]>> | undefined;
+const typeEntriesBySuffix = new Map<SwiftTypeKind, Map<string, TypeEntry[]>>(KINDS.map((k) => [k, new Map()]));
 // the entries of every kind by qualified name
 const typeEntriesByName = new Map<string, TypeEntry>();
-// the descriptors of the generic types of the modules loaded at the first lookup, by qualified name
-let genericDescriptorsByName: Map<string, NativePointer> | undefined;
+// the descriptors of the generic types of the indexed modules, by qualified name
+const genericDescriptorsByName = new Map<string, NativePointer>();
+// the entries of each indexed module, by its path; a module without Swift types has none
+const typeEntriesByModule = new Map<string, TypeEntry[]>();
+let typeIndexBuilt = false;
 
 type SwiftBridgeTypes = { Class: typeof Class; Struct: typeof Struct; Enum: typeof Enum };
 let bridgeTypes: SwiftBridgeTypes | undefined;
@@ -74,60 +80,77 @@ export async function ensureSwiftBridgeTypes(): Promise<void> {
   }
 }
 
-function ensureTypeIndex(): void {
-  if (typeEntries) return;
-  typeEntries = new Map([...KINDS_BY_DESCRIPTOR_KIND.values()].map((k) => [k, []]));
-  typeEntriesBySuffix = new Map([...KINDS_BY_DESCRIPTOR_KIND.values()].map((k) => [k, new Map()]));
-  const { nonGeneric, generic } = loadedAllTypeDescriptors();
-  for (const descriptor of nonGeneric) {
-    const entryKind = KINDS_BY_DESCRIPTOR_KIND.get(descriptor.getKind());
-    if (!entryKind) continue;
-    const fullName = qualifiedTypeName(descriptor) ?? descriptor.getFullTypeName();
-    let built: SwiftType | undefined;
-    const build = (): SwiftType => {
-      if (!built) {
-        if (!bridgeTypes) throw new Error("Swift bridge types not initialized; call ensureSwiftBridgeTypes() first");
-        built =
-          entryKind === "class"
-            ? new bridgeTypes.Class(descriptor as TargetClassDescriptor, {})
-            : entryKind === "struct"
-              ? new bridgeTypes.Struct(descriptor as TargetStructDescriptor, {})
-              : new bridgeTypes.Enum(descriptor as TargetEnumDescriptor, {});
-        qualifiedNames.set(built, fullName);
-      }
-      return built;
-    };
-    const names = typeNameSuffixes(fullName);
-    const entry = { qualifiedName: fullName, names, descriptor, build };
-    typeEntries.get(entryKind)!.push(entry);
-    typeEntriesByName.set(fullName, entry);
-    const suffixMap = typeEntriesBySuffix.get(entryKind)!;
-    for (const name of names) {
-      let list = suffixMap.get(name);
-      if (!list) {
-        list = [];
-        suffixMap.set(name, list);
-      }
-      list.push(entry);
+function addTypeEntry(descriptor: SwiftTypeDescriptor, moduleEntries: TypeEntry[]): void {
+  const entryKind = KINDS_BY_DESCRIPTOR_KIND.get(descriptor.getKind());
+  if (!entryKind) return;
+  const fullName = qualifiedTypeName(descriptor) ?? descriptor.getFullTypeName();
+  let built: SwiftType | undefined;
+  const build = (): SwiftType => {
+    if (!built) {
+      if (!bridgeTypes) throw new Error("Swift bridge types not initialized; call ensureSwiftBridgeTypes() first");
+      built =
+        entryKind === "class"
+          ? new bridgeTypes.Class(descriptor as TargetClassDescriptor, {})
+          : entryKind === "struct"
+            ? new bridgeTypes.Struct(descriptor as TargetStructDescriptor, {})
+            : new bridgeTypes.Enum(descriptor as TargetEnumDescriptor, {});
+      qualifiedNames.set(built, fullName);
+    }
+    return built;
+  };
+  const names = typeNameSuffixes(fullName);
+  const entry: TypeEntry = { kind: entryKind, qualifiedName: fullName, names, descriptor, build };
+  typeEntries.get(entryKind)!.push(entry);
+  typeEntriesByName.set(fullName, entry);
+  moduleEntries.push(entry);
+  const suffixMap = typeEntriesBySuffix.get(entryKind)!;
+  for (const name of names) {
+    let list = suffixMap.get(name);
+    if (!list) {
+      list = [];
+      suffixMap.set(name, list);
+    }
+    list.push(entry);
+  }
+}
+
+// Adds the Swift types of the modules the index doesn't have yet; each module is read once
+export function indexModules(modules: readonly Module[]): void {
+  for (const module of modules) {
+    if (typeEntriesByModule.has(module.path)) continue;
+    const moduleEntries: TypeEntry[] = [];
+    typeEntriesByModule.set(module.path, moduleEntries);
+    const { nonGeneric, generic } = moduleTypeDescriptors(module);
+    for (const descriptor of nonGeneric) addTypeEntry(descriptor, moduleEntries);
+    for (const descriptor of generic) {
+      const name = qualifiedTypeName(descriptor);
+      if (name) genericDescriptorsByName.set(name, descriptor.handle);
     }
   }
-  genericDescriptorsByName = new Map();
-  for (const descriptor of generic) {
-    const name = qualifiedTypeName(descriptor);
-    if (name) genericDescriptorsByName.set(name, descriptor.handle);
-  }
 }
 
-// The types of the modules loaded at the first lookup, read once
-export function typeEntriesOf(kind: SwiftTypeKind): TypeEntry[] {
+// Adds the Swift types of every module loaded since the last call, e.g. at each resolution pass
+export function refreshTypeIndex(): void {
+  typeIndexBuilt = true;
+  indexModules(Process.enumerateModules());
+}
+
+function ensureTypeIndex(): void {
+  if (!typeIndexBuilt) refreshTypeIndex();
+}
+
+// The types of the indexed modules, or only those of `modules`, which are indexed first
+export function typeEntriesOf(kind: SwiftTypeKind, modules?: readonly Module[]): readonly TypeEntry[] {
   ensureTypeIndex();
-  return typeEntries!.get(kind)!;
+  if (!modules) return typeEntries.get(kind)!;
+  indexModules(modules);
+  return modules.flatMap((module) => (typeEntriesByModule.get(module.path) ?? []).filter((entry) => entry.kind === kind));
 }
 
-// O(1) exact lookup of loaded types of `kind` matching a qualified or suffix name
+// O(1) exact lookup of indexed types of `kind` matching a qualified or suffix name
 export function typeEntriesMatchingName(kind: SwiftTypeKind, declaredName: string): readonly TypeEntry[] {
   ensureTypeIndex();
-  return typeEntriesBySuffix!.get(kind)!.get(declaredName) ?? [];
+  return typeEntriesBySuffix.get(kind)!.get(declaredName) ?? [];
 }
 
 export function typeEntryNamed(qualifiedName: string): TypeEntry | undefined {
@@ -137,7 +160,7 @@ export function typeEntryNamed(qualifiedName: string): TypeEntry | undefined {
 
 function genericTypeDescriptorNamed(qualifiedName: string): NativePointer | undefined {
   ensureTypeIndex();
-  return genericDescriptorsByName!.get(qualifiedName);
+  return genericDescriptorsByName.get(qualifiedName);
 }
 
 // =====================================================================================================================

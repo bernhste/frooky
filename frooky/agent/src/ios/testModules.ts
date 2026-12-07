@@ -1,4 +1,5 @@
 import ObjC from "frida-objc-bridge";
+import { SwiftTypeKind } from "../shared/hook/hookDeclaration";
 
 // Modules for the iOS agent tests that need one to load: system libraries and frameworks an app rarely loads by itself.
 // Each loads once per process, so every call takes the next one that isn't loaded yet.
@@ -80,6 +81,25 @@ export function unloadedFramework(): { name: string; objcClass: string; load: ()
     ({ name, objcClass }) => !used.has(frameworkPath(name)) && Process.findModuleByName(name) === null && !(objcClass in ObjC.classes),
   );
   if (!framework) throw new Error(`The test needs a framework that isn't loaded, but ${FRAMEWORKS.map(({ name }) => name).join(", ")} are`);
+  const path = frameworkPath(framework.name);
+  used.add(path);
+  return { ...framework, load: () => Module.load(path) };
+}
+
+// Swift-only frameworks with a public Swift type each, which the target app doesn't link, oldest iOS first
+const SWIFT_FRAMEWORKS: { name: string; swiftKind: SwiftTypeKind; swiftType: string }[] = [
+  { name: "MusicKit", swiftKind: "struct", swiftType: "MusicKit.MusicAuthorization" },
+  { name: "Charts", swiftKind: "struct", swiftType: "Charts.BarMark" },
+  { name: "WeatherKit", swiftKind: "class", swiftType: "WeatherKit.WeatherService" },
+  { name: "TipKit", swiftKind: "enum", swiftType: "TipKit.Tips" },
+];
+
+// A Swift framework that isn't loaded, and one of its Swift types. `load()` loads it.
+export function unloadedSwiftFramework(): { name: string; swiftKind: SwiftTypeKind; swiftType: string; load: () => Module } {
+  const framework = SWIFT_FRAMEWORKS.find(({ name }) => !used.has(frameworkPath(name)) && Process.findModuleByName(name) === null);
+  if (!framework) {
+    throw new Error(`The test needs a Swift framework that isn't loaded, but ${SWIFT_FRAMEWORKS.map(({ name }) => name).join(", ")} are`);
+  }
   const path = frameworkPath(framework.name);
   used.add(path);
   return { ...framework, load: () => Module.load(path) };

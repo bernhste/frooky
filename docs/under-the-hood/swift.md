@@ -47,9 +47,10 @@ frooky hooks the method's code with Frida's Interceptor, with one listener per m
 
 ```mermaid
 flowchart LR
-    decl(( )) -->|"type name<br/>or pattern"| idx["type index of the modules<br/>loaded at the first lookup"]
+    decl(( )) -->|"type name<br/>or pattern"| idx["type index of the<br/>loaded modules"]
     idx -->|match| found(["found"])
-    idx -->|no match| wait(["waiting, for good"])
+    idx -->|no match| wait(["waiting"])
+    wait -->|"a module loads<br/>that has it"| found
     found --> m["methods: by mangled symbol,<br/>vtable (class) or symbols<br/>(struct, enum)"]
     m --> sig["parse the demangled symbol,<br/>match name and labels"]
     sig --> loc["locate the arguments<br/>and the return value"]
@@ -74,20 +75,27 @@ The iOS agent imports frida-swift-bridge only when a hook file has Swift hooks (
 
 ### Resolve the Type
 
-`SwiftHookManager.resolveHooks()` groups the declarations by their kind and type and looks each one up once. The lookup uses a **type index**, built at the first lookup (`ensureTypeIndex()`) from the type descriptors of the modules loaded at that moment (`loadedAllTypeDescriptors()`):
+`SwiftHookManager.resolveHooks()` groups the declarations by their kind and type and looks each one up once. The lookup uses a **type index** of the type descriptors of the loaded modules (`moduleTypeDescriptors()`), which reads each module once (`indexModules()`): every resolution pass first adds the modules loaded since the last one (`refreshTypeIndex()`), and a lookup that waits adds the modules each module load brings.
 
 - Each type is indexed under its qualified name and each shorter name down to its own (`typeNameSuffixes()`): `CryptoKit.Insecure.MD5`, `Insecure.MD5` and `MD5`. A name finds the types of its kind that have it, e.g. `MD5` the types of that name in every module.
 - A pattern, e.g. `MyApp.*ViewModel`, is matched against all these names of every type of the kind.
 - The bridge's `Class`, `Struct` or `Enum` of a type is built only when a declaration matches it (`build()`): building one parses its vtable and fields, which for every type of every module would block the agent for many seconds.
 - A type in an extension or a private one has no descriptor chain that names what encloses it, so it is indexed by its module and own name only, e.g. `MyApp.Bar`.
 
-The index isn't rebuilt: a type of a module that loads after the first lookup isn't found. A declaration whose type isn't found logs a warning and stays `waiting` for good; a pattern doesn't match types that load later. Swift declarations don't use `ModuleLoads` or `LaterHooks`.
+The lookup goes through `lookUpTypes()`, as for [Objective-C classes](./objc.md#resolve-the-class), which looks the type up right away and, if needed, again whenever a module loads (see [iOS](./README.md#ios-beta)):
+
+- **A type name** that matches no indexed type logs a warning, and its declarations are `waiting` until a module load brings a type of that name. The lookup then searches the types of the newly loaded modules only.
+- **A pattern** keeps matching for the rest of the session: on each module load, against the types of the newly loaded modules only. The hooks of later matches are installed and added to the same declaration (`LaterHooks`). A removed declaration stops looking (`wanted()`, `onRemoved()`).
+- A lookup that found its type and has no pattern stops: it doesn't listen to module loads any more.
+
+The symbol caches of `swiftMethodSymbols.ts` are cleared after each resolution pass and after the lookups of each module load (`clearSymbolCaches()`).
 
 **Sources:**
 
 - [`swiftHookManager.ts`](../../frooky/agent/src/ios/swift/hook/swiftHookManager.ts) (`resolveHooks()`, `findTypes()`)
-- [`swiftRuntimeTypes.ts`](../../frooky/agent/src/ios/swift/swiftRuntimeTypes.ts) (`ensureTypeIndex()`, `typeEntriesMatchingName()`, `typeEntriesOf()`)
-- [`swiftBridgeWorkarounds.ts`](../../frooky/agent/src/ios/swift/swiftBridgeWorkarounds.ts) (`loadedAllTypeDescriptors()`, `qualifiedTypeName()`)
+- [`typeLookup.ts`](../../frooky/agent/src/ios/typeLookup.ts) (`lookUpTypes()`), [`moduleLoads.ts`](../../frooky/agent/src/ios/moduleLoads.ts)
+- [`swiftRuntimeTypes.ts`](../../frooky/agent/src/ios/swift/swiftRuntimeTypes.ts) (`indexModules()`, `refreshTypeIndex()`, `typeEntriesMatchingName()`, `typeEntriesOf()`)
+- [`swiftBridgeWorkarounds.ts`](../../frooky/agent/src/ios/swift/swiftBridgeWorkarounds.ts) (`moduleTypeDescriptors()`, `qualifiedTypeName()`)
 
 ### Resolve the Method
 
@@ -141,7 +149,10 @@ Swift hooks are never swizzled: Swift methods have no `Method` to swizzle, and a
 
 ### Timing
 
-iOS has no `targetReady` point (see [iOS](./README.md#ios-beta)). A Swift hook is installed as soon as its hook file is loaded, i.e. before a spawned app is resumed, as its type is either in the index of the modules loaded at the first lookup or not found at all.
+iOS has no `targetReady` point (see [iOS](./README.md#ios-beta)):
+
+- A type of a module that is loaded when the hook file loads is hooked right away, before `loadFrookyConfigs` returns, i.e. before a spawned app is resumed. That covers the types of the app's main executable and of the frameworks it links.
+- A type of a module that loads later is hooked on the JS thread, 50ms after the last module load settled. Its first calls, e.g. from the module's initializers, can happen before that and are missed.
 
 ## Filters
 
@@ -241,11 +252,11 @@ Besides the [shared caches](./README.md#caching):
 
 | What                                                               | Cached per                                               | Where                                |
 | ------------------------------------------------------------------ | -------------------------------------------------------- | ------------------------------------ |
-| Type index: every type of the loaded modules by each of its names  | agent: built once, at the first lookup                   | `swiftRuntimeTypes.ts`               |
+| Type index: every type of the loaded modules by each of its names  | module, read once: at a resolution pass or a module load | `swiftRuntimeTypes.ts`               |
 | The bridge's `Class`, `Struct` or `Enum` of a type                 | type, built when a declaration first matches it          | `swiftRuntimeTypes.ts` (`build()`)   |
 | Layout of a type                                                   | demangled type name                                      | `swiftLayoutOf()`                    |
-| Symbols and exports of a module, value type methods, mangled names | module, up to 8; cleared after each resolution pass      | `swiftMethodSymbols.ts`              |
-| Demangled symbols                                                  | symbol, up to 10,000; cleared after each resolution pass | `swiftMethodSymbols.ts`              |
+| Symbols and exports of a module, value type methods, mangled names | module, up to 8; cleared after each lookup pass          | `swiftMethodSymbols.ts`              |
+| Demangled symbols                                                  | symbol, up to 10,000; cleared after each lookup pass     | `swiftMethodSymbols.ts`              |
 | Argument locations, decoders, scratch buffers                      | hook, when it is installed                               | `SwiftHookManager.createCallbacks()` |
 | Whether a type bridges to Objective-C                              | type metadata                                            | `swiftBridging.ts`                   |
 

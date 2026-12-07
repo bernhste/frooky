@@ -14,13 +14,15 @@ export type TypeLookup<TType, THook> = {
   // installs hooks found after resolveHooks() resolved
   install: (hooks: THook[]) => void;
   laterHooks?: LaterHooks<THook[]>;
+  // runs after the lookups of each module load that found types, e.g. to release what hooksFor() cached
+  afterModuleLoad?: () => void;
 };
 
 // One Resolution per declaration of `lookup`, index-aligned with `lookup.indices`. A type that is loaded resolves right
 // away. One that isn't is Waiting until a module load brings it, as iOS has no targetReady to look up again at. A
 // pattern keeps matching the types of modules that load later; their hooks go to `laterHooks`.
 export function lookUpTypes<TType, THook>(lookup: TypeLookup<TType, THook>): Resolution<THook[] | null>[] {
-  const { indices, isPattern, find, hooksFor, install, laterHooks } = lookup;
+  const { indices, isPattern, find, hooksFor, install, laterHooks, afterModuleLoad } = lookup;
   const seen = new Set<string>();
   const takeNewTypes = (addedModules?: readonly Module[]): TType[] => {
     const types: TType[] = [];
@@ -58,7 +60,12 @@ export function lookUpTypes<TType, THook>(lookup: TypeLookup<TType, THook>): Res
   if (first.length > 0) {
     stop = moduleLoads.onLoad((addedModules) => {
       const types = takeNewTypes(addedModules);
-      if (types.length > 0) addLater(types);
+      if (types.length === 0) return;
+      try {
+        addLater(types);
+      } finally {
+        afterModuleLoad?.();
+      }
     });
     return indices.map((index) => hooksFor(index, first));
   }
@@ -69,13 +76,17 @@ export function lookUpTypes<TType, THook>(lookup: TypeLookup<TType, THook>): Res
   stop = moduleLoads.onLoad((addedModules) => {
     const types = takeNewTypes(addedModules);
     if (types.length === 0) return;
-    if (settled) {
-      addLater(types);
-      return;
+    try {
+      if (settled) {
+        addLater(types);
+        return;
+      }
+      settled = true;
+      if (!isPattern || !laterHooks) stop();
+      indices.forEach((index, i) => settles[i](wanted(index) ? hooksFor(index, types) : null));
+    } finally {
+      afterModuleLoad?.();
     }
-    settled = true;
-    if (!isPattern || !laterHooks) stop();
-    indices.forEach((index, i) => settles[i](wanted(index) ? hooksFor(index, types) : null));
   });
   return waiting.map((promise) => Promise.resolve<Waiting<THook[] | null>>({ waiting: promise }));
 }

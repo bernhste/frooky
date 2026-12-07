@@ -65,7 +65,7 @@ See [`docs/examples/ios/swift/api_examples.yaml`](./examples/ios/swift/api_examp
 
 See [`docs/examples/ios/swift/01_basic_hooking/08_nested_types.yaml`](./examples/ios/swift/01_basic_hooking/08_nested_types.yaml).
 
-frooky finds the types of the modules that are loaded when it starts. A type that isn't among them makes its hooks `waiting`, and frooky warns: it doesn't find the Swift types of modules the app loads later yet (see [Limitations](#limitations)).
+A type that isn't loaded yet makes its hooks `waiting`, with a warning, until the app loads a module that has it; frooky then hooks it. A pattern also hooks the matching types of modules the app loads later. A type of a module that loads later is hooked shortly after it loads, so its first calls can be missed (see [Limitations](#limitations)).
 
 ## Methods and Overloads
 
@@ -120,7 +120,7 @@ hooks:
 - An `inout` argument is decoded on entry into `argsIn` and on leave into `argsOut`. A method that throws has no `returnValue` when it threw; the error isn't recorded.
 - `async` methods are skipped with a warning.
 - A type nested in an extension (`extension Foo { struct Bar {} }`) and a `private` or `fileprivate` type are found by their module and own name only, e.g. `MyApp.Bar` or `Bar`. The methods of such a class's vtable are found, but not the methods of such a struct or enum, nor any of their methods by mangled symbol.
-- frooky finds the types of the modules that are loaded when the agent starts. Types of a module the app loads later are not found.
+- A type of a module the app loads later is hooked about 50ms after the module load settled: calls before that, e.g. from the module's initializers, are missed.
 - The event of a method that returns nothing and has no `out` or `inout` parameter is recorded when the method is entered.
 - In a stripped app, e.g. one built for release, the app's own Swift methods have no symbols: frooky finds no method of its structs and enums and no name of its classes' methods, and warns that the app's module has no Swift symbols. Apple's APIs, which their frameworks export, and Objective-C methods are found as in a debug build.
 - `javaStackTrace` is ignored. `callerFilter` matches the direct caller's module.
