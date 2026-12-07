@@ -4,6 +4,7 @@ import json
 import os
 import re
 import signal
+import socket
 import subprocess
 import threading
 import time
@@ -31,6 +32,12 @@ ANDROID_SERIAL = os.environ.get("ANDROID_SERIAL")
 # the iOS device under test as Frida names it (its UDID); unset means an app of the iOS Simulator, which runs on the
 # local device of this Mac
 IOS_FRIDA_DEVICE = os.environ.get("IOS_FRIDA_DEVICE")
+# remote Frida host for iOS, e.g. `192.168.86.209:27042` or `host.docker.internal:27042` (network Frida Gadget)
+IOS_FRIDA_HOST = os.environ.get("IOS_FRIDA_HOST")
+# process name to attach to on iOS instead of `-p <pid>` (e.g. `Gadget` for a non-rooted app with embedded Gadget)
+IOS_FRIDA_TARGET = os.environ.get("IOS_FRIDA_TARGET")
+# optional bundle ID override when the installed iOS app uses a different bundle ID than `value_passing.frooky.target.app`
+IOS_APP_BUNDLE_ID = os.environ.get("IOS_APP_BUNDLE_ID")
 # DerivedData of a WebDriverAgent built before the tests, e.g. by .github/scripts/ios/build-webdriveragent.sh, which
 # the iOS sessions start without building; unset means the first session builds it, which can take minutes
 WDA_DERIVED_DATA_PATH = os.environ.get("WDA_DERIVED_DATA_PATH")
@@ -223,7 +230,7 @@ def _record_ios_failure(item, report):
             pid = driver.execute_script("mobile: activeAppInfo").get("pid")
         except (WebDriverException, urllib3.exceptions.HTTPError):
             pass
-    if IOS_FRIDA_DEVICE:
+    if IOS_FRIDA_DEVICE or IOS_FRIDA_HOST:
         return
 
     # the apps of the simulator are processes of this Mac
@@ -330,15 +337,39 @@ def platform(request):
     return request.param
 
 
-def _app_bundle_id(target_app):
+def _app_bundle_id(target_app, platform=None):
     """e.g. `value-passing-java` -> `value_passing_java.frooky.target.app`"""
+    if platform == "ios" and IOS_APP_BUNDLE_ID and target_app == "value-passing":
+        return IOS_APP_BUNDLE_ID
     return f"{target_app.replace('-', '_')}.frooky.target.app"
 
 
 def _frooky_device_args(platform):
     if platform == "ios":
+        if IOS_FRIDA_HOST:
+            return ["-H", IOS_FRIDA_HOST]
         return ["-D", IOS_FRIDA_DEVICE] if IOS_FRIDA_DEVICE else []
     return ["-D", ANDROID_SERIAL] if ANDROID_SERIAL else ["-U"]
+
+
+def _frooky_attach_args(platform, pid):
+    if platform == "ios" and IOS_FRIDA_TARGET:
+        return ["-n", IOS_FRIDA_TARGET]
+    return ["-p", str(pid)]
+
+
+def _wait_for_frida_host(address, timeout=APP_START_TIMEOUT):
+    host, port_s = address.rsplit(":", 1) if ":" in address else (address, "27042")
+    port = int(port_s)
+
+    def reachable():
+        try:
+            with socket.create_connection((host, port), timeout=1):
+                return True
+        except OSError:
+            return False
+
+    _wait_for(reachable, f"Frida Gadget at {host}:{port} to accept connections", timeout)
 
 
 @pytest.fixture
@@ -368,7 +399,7 @@ def _build_options(platform, app_bundle_id):
         options.bundle_id = app_bundle_id
         # Appium restarts a simulator booted without a window (`simctl boot`, as in CI) to show it, which can outlast its
         # boot timeout; headless, it uses the simulator as it is. Headless would close an open window.
-        if not IOS_FRIDA_DEVICE and not _simulator_window_open():
+        if not IOS_FRIDA_DEVICE and not IOS_FRIDA_HOST and not _simulator_window_open():
             options.set_capability("appium:isHeadless", True)
         if WDA_DERIVED_DATA_PATH:
             options.set_capability("appium:usePrebuiltWDA", True)
@@ -468,7 +499,11 @@ def app_session(platform, appium_drivers, active_apps):
             pid = str(_start_android_app(app_bundle_id))
         else:
             driver.activate_app(app_bundle_id)
-            pid = _wait_for_ios_pid(driver, app_bundle_id)
+            if IOS_FRIDA_HOST:
+                _wait_for_frida_host(IOS_FRIDA_HOST)
+                pid = ""
+            else:
+                pid = _wait_for_ios_pid(driver, app_bundle_id)
         # the start screen of this process, so attaching doesn't hit the app's start-up
         WebDriverWait(driver, UI_TIMEOUT).until(lambda d: bool(d.find_elements(*_start_button(platform, app_bundle_id))))
         return driver, pid
@@ -535,7 +570,7 @@ def _run_mastg_test(driver, platform, app_bundle_id, process=None, chunks=None):
     MASTG_RESULT_FALLBACK_WAIT seconds instead."""
     if platform != "android":
         start = _start_button(platform, app_bundle_id)
-        if IOS_FRIDA_DEVICE:
+        if IOS_FRIDA_DEVICE or IOS_FRIDA_HOST:
             WebDriverWait(driver, UI_TIMEOUT).until(EC.element_to_be_clickable(start)).click()
             time.sleep(MASTG_RESULT_FALLBACK_WAIT)
             return
@@ -695,7 +730,7 @@ def run_frooky(platform, output_file_path, app_session, tmp_path):
 
         expect_events=False is for a hook file that legitimately records nothing, e.g. a callerFilter that matches
         nothing."""
-        app_bundle_id = _app_bundle_id(target_app)
+        app_bundle_id = _app_bundle_id(target_app, platform)
         driver, target_app_pid = app_session(app_bundle_id)
 
         # written as real YAML text (not json.dumps'd) so frooky's own yaml.safe_load path is
@@ -703,7 +738,7 @@ def run_frooky(platform, output_file_path, app_session, tmp_path):
         hook_path = tmp_path / "hooks.yaml"
         hook_path.write_text(hook_file_yaml, encoding="utf8")
 
-        process, chunks, pump = _start_frooky([*_frooky_device_args(platform), "-p", str(target_app_pid), "-o", str(output_file_path), str(hook_path)], tmp_path)
+        process, chunks, pump = _start_frooky([*_frooky_device_args(platform), *_frooky_attach_args(platform, target_app_pid), "-o", str(output_file_path), str(hook_path)], tmp_path)
         try:
             _wait_for_frooky(process, chunks)
             _run_mastg_test(driver, platform, app_bundle_id, process, chunks)
@@ -727,7 +762,9 @@ def run_frooky_spawn(platform, output_file_path, appium_drivers, active_apps, tm
         Without `press_start`, no UI is triggered: this is for hooks on code that runs while the app starts. With it,
         "Start" is pressed and mastgTest() runs, as in run_frooky. `user_scripts` are paths of Frida scripts loaded
         with -l before the agent."""
-        app_bundle_id = _app_bundle_id(target_app)
+        if platform == "ios" and IOS_FRIDA_TARGET:
+            pytest.skip(f"spawn (-f) is not supported with a Frida Gadget target (-n {IOS_FRIDA_TARGET})")
+        app_bundle_id = _app_bundle_id(target_app, platform)
         # frooky starts the app, so it must not run yet
         driver = _driver_with_app_stopped(platform, appium_drivers, active_apps, app_bundle_id)
 

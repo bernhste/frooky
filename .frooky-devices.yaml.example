@@ -1,0 +1,64 @@
+# Local device configuration for `uv run scripts/devices.py`.
+# Copy this file to `.frooky-devices.yaml` (gitignored) and uncomment/edit the targets you use.
+#
+# Android devices/emulators (via adb) and booted macOS iOS Simulators (via xcrun simctl) are
+# auto-discovered, so you only need entries here for remote Frida Gadget targets or custom overrides.
+#
+# Field choices:
+#   id:          <string>                    Short name used with `devices.py -d <id>`
+#   platform:    <ios|android>               Target OS
+#   kind:        <device|simulator|emulator> Target form factor
+#   fridaMode:   <gadget|server|local>       How Frida attaches:
+#                                              - gadget: remote Frida Gadget (`-H <fridaHost> -n <fridaTarget>`)
+#                                              - server: frida-server (`-D <fridaDevice>`)
+#                                              - local:  macOS host local process for iOS Simulator (`-D local`)
+#   fridaHost:   <host:port>                 Remote Frida address (for gadget mode)
+#   fridaTarget: <process-name>              Process name to attach to (for gadget mode, default: Gadget)
+#   fridaDevice: <adb-serial|ios-udid>       Frida device ID (for server mode)
+#   appiumUdid:  <udid|adb-serial>           Device UDID passed to Appium (XCUITest / UiAutomator2)
+#   bundleId:    <bundle-id>                 Optional iOS target app override (default: value_passing.frooky.target.app)
+
+devices:
+  # 1. Non-rooted iOS physical device with embedded Frida Gadget over the network
+  - id: ios-device
+    platform: ios           # <ios|android>
+    kind: device            # <device|simulator|emulator>
+    fridaMode: gadget       # <gadget|server|local>
+    fridaHost: 192.168.86.209:27042
+    fridaTarget: Gadget
+    appiumUdid: <IOS_DEVICE_UDID>
+    bundleId: value_passing.frooky.target.app
+
+  # 2. iOS Simulator with embedded Frida Gadget (use 127.0.0.1:27042 on macOS host, host.docker.internal:27042 in devcontainer)
+  - id: ios-simulator
+    platform: ios           # <ios|android>
+    kind: simulator         # <device|simulator|emulator>
+    fridaMode: gadget       # <gadget|server|local>
+    fridaHost: host.docker.internal:27042
+    fridaTarget: Gadget
+    appiumUdid: <IOS_SIMULATOR_UDID>
+    bundleId: value_passing.frooky.target.app
+
+  # 3. iOS Simulator attached directly on a macOS host (without Gadget)
+  - id: ios-simulator-local
+    platform: ios           # <ios|android>
+    kind: simulator         # <device|simulator|emulator>
+    fridaMode: local        # <gadget|server|local>
+    appiumUdid: <IOS_SIMULATOR_UDID>
+    bundleId: value_passing.frooky.target.app
+
+  # 4. Android Emulator (auto-discovered via adb; only needed here for custom aliases/overrides)
+  - id: android-emulator
+    platform: android       # <ios|android>
+    kind: emulator          # <device|simulator|emulator>
+    fridaMode: server       # <gadget|server|local>
+    fridaDevice: emulator-5554
+    appiumUdid: emulator-5554
+
+  # 5. Android Physical Device (auto-discovered via adb; only needed here for custom aliases/overrides)
+  - id: android-device
+    platform: android       # <ios|android>
+    kind: device            # <device|simulator|emulator>
+    fridaMode: server       # <gadget|server|local>
+    fridaDevice: <ADB_SERIAL>
+    appiumUdid: <ADB_SERIAL>

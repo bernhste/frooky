@@ -19,13 +19,13 @@ Each app's `README.md` lists what its methods or functions are for.
 From the repository root:
 
 ```sh
-uv run scripts/sync_target_apps.py                         # all apps, on every attached device
-uv run scripts/sync_target_apps.py value-passing-native    # one app
-uv run scripts/sync_target_apps.py -s emulator-5554        # one device
-uv run scripts/sync_target_apps.py -c                      # clean build
+uv run scripts/devices.py sync                         # all apps, on every attached Android device
+uv run scripts/devices.py sync value-passing-native    # one app
+uv run scripts/devices.py sync -d emulator-5554        # one device
+uv run scripts/devices.py sync -c                      # clean build
 ```
 
-It builds the apps, compares the installed APK on each device with `android/dist/<app>.apk`, and reinstalls the apps that are missing or differ. Use `-c` after changing an app's `build.gradle.kts.*` or `AndroidManifest.xml` or removing a source file. See [`sync_target_apps.py`](../../docs/develop.md#sync_target_appspy) in the developer docs.
+It builds the apps, compares the installed APK on each device with `android/dist/<app>.apk`, and reinstalls the apps that are missing or differ. Use `-c` after changing an app's `build.gradle.kts.*` or `AndroidManifest.xml` or removing a source file. See [`devices.py`](../../docs/develop.md#devicespy) in the developer docs.
 
 Building needs a JDK and the Android SDK and NDK, e.g. from [Android Studio](https://developer.android.com/studio). The tests also need a running frida-server on the device, which `uv run scripts/prepare_android_devices.py` sets up.
 
@@ -35,7 +35,7 @@ The apps are [MASTG demo apps](https://mas.owasp.org/MASTG/demos/) based on [`ma
 
 The build clones the base app into `<app>/build/`, copies the app's files into it, sets the package id and runs Gradle. It checks the upstream repository on every build: when upstream has a newer commit, the clone is reset to it and the app is built from scratch, so a local build uses the same base app and toolchain (Gradle plugin, NDK) as CI. Without network access, the build warns and uses the existing clone. `<app>/build/` and `dist/` are generated; don't edit them.
 
-`sync_target_apps.py` calls the Makefile in `tests/target-apps/android`, which you can also use directly. `make install` installs the last built APK, so build first, and uninstall the old app so nothing of the old build remains (`ANDROID_SERIAL` picks the device):
+`devices.py sync` calls the Makefile in `tests/target-apps/android`, which you can also use directly. `make install` installs the last built APK, so build first, and uninstall the old app so nothing of the old build remains (`ANDROID_SERIAL` picks the device):
 
 ```sh
 cd tests/target-apps/android

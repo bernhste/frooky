@@ -61,10 +61,10 @@ You find them in the folder `tests/target-apps`, together with [instructions](..
 
 ### Installing the Target App
 
-[`sync_target_apps.py`](#sync_target_appspy) builds the Android apps and installs the latest build on every attached device:
+[`devices.py sync`](#devicespy) builds the Android apps and installs the latest build on every attached Android device:
 
 ```bash
-uv run scripts/sync_target_apps.py
+uv run scripts/devices.py sync
 ```
 
 To build and install one app with the Makefile instead, see [Target Apps](../tests/target-apps/README.md):
@@ -94,7 +94,7 @@ Then run the tests from `frooky/agent`:
 
 ```bash
 npm run test:android -- -U                 # the USB device or emulator
-npm run test:android -- -D emulator-5554   # one of several devices (serials: scripts/list_android_devices.py)
+npm run test:android -- -D emulator-5554   # one of several devices (serials: scripts/devices.py list)
 FRIDA_TEST_APP=com.android.dialer npm run test:android -- -U   # an image without the Google dialer, e.g. Android 12
 ```
 
@@ -102,7 +102,7 @@ FRIDA_TEST_APP=com.android.dialer npm run test:android -- -U   # an image withou
 - The tests run in `$FRIDA_TEST_APP`, default `com.google.android.dialer`. frida-test spawns the app, so it doesn't have to be running.
 - frida-test takes the device like frida does: `-U`, `-D <serial>`, or `$FRIDA_DEVICE`. Without any of them it uses `$FRIDA_HOST`, else the local device, so pass `-U` or `-D`.
 - Other arguments go to frida-test, e.g. `npm run test:android -- -U -t 300 -o out.json` lowers the timeout from 600 to 300 seconds and writes a JSON report.
-- To run the tests on every attached device, use [`platform_check.py`](#checking-a-new-platform) with `--skip unit,integration`. It picks the dialer per device.
+- To run the tests on every attached device, use `uv run scripts/devices.py test-agent -a` (or [`devices.py check`](#checking-a-new-platform) with `--skip unit,integration`). It picks the dialer per device on Android and restarts Gadget apps via Appium on iOS.
 
 `npm run test:android` is `npm run frida-test:android` (`frida-test -f ${FRIDA_TEST_APP:-com.google.android.dialer}`, see `package.json`) with every test file under `src/android`, `src/shared` and `src/native` and the tests of `src/FrookyAgent.ts`, none of `src/ios`; the iOS scripts run the same ones but those of `src/ios` instead of `src/android`. To run only some files while iterating, pass the paths to `frida-test:android`, and to run only some tests of them, a regex for their names with `-g`. It matches the titles of a test's `describe()` blocks and its own, joined by spaces, case-insensitively; frida-test reports the other tests as skipped:
 
@@ -193,39 +193,33 @@ uv run pytest tests/host/integration/ios                          # the integrat
 
 ## Development Scripts
 
-The scripts in `scripts/` set up Android devices and run the tests on one or several of them. Run them with `uv run` from the repository root. Each one prints its options with `--help`. What several of them need, such as reading `adb devices`, checking Appium and the target apps' package ids, is in `scripts/_android.py`.
+`scripts/devices.py` is the unified CLI for local device discovery, Android setup, target-app syncing, and running agent/integration tests across Android (emulators and devices) and iOS (Simulators and non-rooted devices with Frida Gadget). Run it with `uv run` from the repository root (`--help` on the CLI or any subcommand). Shared discovery and Appium helpers live in `scripts/_devices.py`.
 
-They reach the devices through adb and honor `ADB_SERVER_SOCKET`, so they also work from the devcontainer, where adb runs on the host. Most of them choose devices like adb does:
+Android devices are discovered through `adb` (honoring `ADB_SERVER_SOCKET`, so it works from the devcontainer) and booted iOS Simulators through `xcrun simctl` on macOS. For network Frida Gadget targets (e.g. a non-rooted iOS device on `192.168.x.x:27042` or an iOS Simulator Gadget on `host.docker.internal:27042`), copy `.frooky-devices.yaml.example` to `.frooky-devices.yaml` (gitignored) or pass `--frida-host <host:port>` ad-hoc.
 
-- `-s <serial>` picks a device. For `prepare_android_devices.py`, `sync_target_apps.py` and `platform_check.py` you can repeat it.
-- Without `-s`, the setup scripts and `platform_check.py` work on every attached device. `run_integration_tests.py` uses `$ANDROID_SERIAL`, else the only attached device, and needs `-a` to run on all of them.
-
-A typical session with several emulators:
+A typical session:
 
 ```bash
-uv run scripts/list_android_devices.py       # which serial is which Android version
-uv run scripts/prepare_android_devices.py    # root and frida-server on every device
-uv run scripts/sync_target_apps.py           # build and install the target apps everywhere
-uv run scripts/run_integration_tests.py -s emulator-5556 -k early_hooking
+uv run scripts/devices.py list                                   # Android + iOS targets
+uv run scripts/devices.py prepare                                # root and frida-server on Android devices
+uv run scripts/devices.py sync                                   # build and install Android target apps
+uv run scripts/devices.py test-agent -d ios-device -g "toHex"    # agent tests (restarts Gadget app via Appium)
+uv run scripts/devices.py test-integration -d emulator-5554 -k early_hooking
+uv run scripts/devices.py check                                  # full platform check & report
 ```
 
-### list_android_devices.py
+### devices.py
 
-Prints the serial, state, Android version, API level, ABI and model of every device that `adb devices` lists, sorted by API level. Use it to find the serial for `-s`:
-
-```console
-$ uv run scripts/list_android_devices.py
-SERIAL         STATE   ANDROID  API  ABI        MODEL
-emulator-5562  device  12       31   arm64-v8a  sdk_gphone64_arm64
-emulator-5554  device  15       35   arm64-v8a  sdk_gphone16k_arm64
-emulator-5558  device  17       37   arm64-v8a  sdk_gphone16k_arm64
-```
-
-Offline or unauthorized devices are listed with their state but without properties.
+- `list [--platform android|ios]`: lists discovered Android devices, booted macOS iOS Simulators, and configured `.frooky-devices.yaml` targets with their OS, arch, Frida mode/target, and model.
+- `prepare [-d <id> ...] [--frida-version <version>]`: prepares Android devices (delegates to [`prepare_android_devices.py`](#prepare_android_devicespy), which also stays standalone for CI). Skips iOS targets.
+- `sync [<app> ...] [-d <id> ...] [-c]`: builds Android target apps with the Makefile in `tests/target-apps/android`, compares the SHA-256 of the installed `base.apk` with `dist/<app>.apk`, and reinstalls missing or outdated apps. Use `-c` for a clean build after changing `build.gradle.kts.*` or `AndroidManifest.xml` or removing a source file. Skips iOS targets (assumed already installed).
+- `test-agent [-d <id> ...] [--platform android|ios] [-a] [-g <regex>] [--no-restart]`: runs `frida-test` on selected devices. On Android it picks the Google or AOSP dialer; on iOS Gadget targets it restarts the app via Appium (`--no-restart` to skip), waits for the Gadget port, and runs `frida-test -H <host:port> -n Gadget` (adding `--disable-exit-monitor` for simulators).
+- `test-integration [-d <id> ...] [--platform android|ios] [-a] [<pytest args>...]`: checks Appium reachability (`--appium`, else `$APPIUM_URL`, else `127.0.0.1:4723`) and runs `pytest tests/host/integration/<platform>` with `ANDROID_SERIAL` / `DEVICE_UDID` / `IOS_FRIDA_HOST` / `IOS_FRIDA_TARGET` set per device. Failed tests save screenshots and logs to `test-failures/`.
+- `check [-d <id> ...] [--platform android|ios] [--skip unit,agent,integration] [-k <pattern>] [--out <dir>]`: runs the full platform check and writes `.platform-check/<timestamp>/report.md`. See [Checking a New Platform](#checking-a-new-platform).
 
 ### prepare_android_devices.py
 
-Sets up each device for frooky:
+Sets up each Android device for frooky (also invoked by CI and by `scripts/devices.py prepare`):
 
 1. Gets root, with `adb root` or else `su`.
 2. Sets SELinux to permissive.
@@ -235,94 +229,27 @@ Sets up each device for frooky:
 
 Within a major version, client and server are compatible, and newer servers carry fixes for newer Android versions. Downloads are cached in `~/.cache/frooky/frida-server/`. The script is safe to rerun. Run it again after restarting an emulator, because frida-server doesn't survive a restart.
 
-CI prepares its emulators with this script too. It passes `--frida-version` with the host frida's version, so the script doesn't need to ask the GitHub API for the newest release, and it keeps the download cache between runs.
-
 ```bash
 uv run scripts/prepare_android_devices.py                            # every attached device
 uv run scripts/prepare_android_devices.py -s emulator-5554           # one device
 uv run scripts/prepare_android_devices.py --frida-version 17.19.0    # a specific frida-server
 ```
 
-```console
-===== emulator-5554 =====
-  ok    connected, Android 15, arm64-v8a
-  ok    adbd runs as root
-  ok    SELinux Permissive
-  ok    /data/local/tmp/frida-server-17.22.0 installed
-  ok    frida-server 17.22.0 running
-  ok    frida connects (access: full)
-===== Summary =====
-ready   emulator-5554
-```
-
 Run it when frida reports `unable to connect to remote frida-server` or `Need Gadget to attach on jailed Android`, or when the app crashes right after spawn with `Agent connection closed unexpectedly`.
-
-### sync_target_apps.py
-
-Builds the Android [target apps](../tests/target-apps/README.md) with the Makefile in `tests/target-apps/android`. Then, on each device, it compares the SHA-256 of the installed APK with `dist/<app>.apk`. An app that is missing or differs is uninstalled, so nothing of the old build remains, and installed again. Apps that are up to date are left alone.
-
-```bash
-uv run scripts/sync_target_apps.py                                # all apps, all devices
-uv run scripts/sync_target_apps.py value-passing-native           # one app
-uv run scripts/sync_target_apps.py -s emulator-5554 -s emulator-5556
-uv run scripts/sync_target_apps.py -c                             # clean build
-```
-
-Builds are incremental: they copy the sources over the previous build. Use `-c` after changing an app's `build.gradle.kts.*` or `AndroidManifest.xml` or removing a source file.
-
-### run_integration_tests.py
-
-Runs the Android integration tests in `tests/host/integration/android` with pytest. It passes the device to the tests as `ANDROID_SERIAL`, so frooky, frida, adb and Appium all use the same device. Arguments it doesn't know go to pytest. Without a test path, it runs the whole folder.
-
-The integration tests only cover what needs the host, the agent and a real app together: the CLI and Frida options, `--watch`, the events of one run end to end, timing while the app starts or loads libraries, and the examples on framework and system APIs. A single hook-file feature or decoder is tested by the agent tests (see [Running Agent Tests](#running-agent-tests)), and the host unit tests check that every file in `docs/examples/` is a valid hook file.
-
-```bash
-uv run scripts/run_integration_tests.py -k early_hooking                    # the only attached device or $ANDROID_SERIAL
-uv run scripts/run_integration_tests.py -s emulator-5554 -k early_hooking   # one of several devices
-uv run scripts/run_integration_tests.py -a -x                             # every device, stop each run at the first failure
-uv run scripts/run_integration_tests.py tests/host/integration/android/test_frida_flags.py
-uv run scripts/run_integration_tests.py --appium 192.168.1.10             # another Appium server (default port 4723)
-```
-
-- With `-a`, the tests run once per device, one after another. The script then prints a summary and fails if any device failed.
-- The Appium server is `--appium <ip>[:<port>]`, else `$APPIUM_URL`, else `127.0.0.1:4723`. The script stops right away if Appium isn't reachable.
-- The tests need the target apps (`sync_target_apps.py`), a running frida-server (`prepare_android_devices.py`) and a current agent (`uv run scripts/compile_agent.py --dev && uv sync`).
-- A failed test saves a screenshot of the device to `test-failures/<test>.png` and, if an app crashed, the crash log to `test-failures/<test>.crash.txt`. The test's output also shows the crash log and the focused window. In CI, the folder is part of the `test-results-android-api<level>` artifact.
-
-Plain pytest works too. With several devices attached, set `ANDROID_SERIAL`:
-
-```bash
-ANDROID_SERIAL=emulator-5554 uv run pytest tests/host/integration/android -k early_hooking
-```
-
-### platform_check.py
-
-Runs every test suite on the host and on every device and writes a report. See [Checking a New Platform](#checking-a-new-platform).
-
-```bash
-uv run scripts/platform_check.py                                   # host and every attached device
-uv run scripts/platform_check.py -s emulator-5554 --skip unit      # one device, without the host unit tests
-uv run scripts/platform_check.py --skip agent -k early_hooking       # only some integration tests
-uv run scripts/platform_check.py --adb-host 192.168.1.20 --appium 192.168.1.20   # adb and Appium on another machine
-```
-
-The agent tests aren't in `scripts/`: run them with `npm run test:android -- -D <serial>` in `frooky/agent`, or on every device with `platform_check.py --skip unit,integration`.
 
 ## Checking a New Platform
 
-To check frooky on a host OS, Android version or device it hasn't been tested on, run:
+To check frooky on a host OS, Android version, or iOS target, run:
 
 ```bash
-uv run scripts/platform_check.py
+uv run scripts/devices.py check
 ```
 
-It records the host (OS, architecture, Python, Node, Frida) and each device (Android version, API level, architecture), builds the agent, runs the host unit tests, and then runs the agent tests and the Android integration tests on every attached device, one after another. `-s <serial>` checks only that device and can be repeated; `uv run scripts/list_android_devices.py` shows which serial belongs to which Android version and model. The report is written to `.platform-check/<timestamp>/report.md` with a section per device, together with the test results (`<serial>/`) and the full logs. Attach the folder to an issue or PR.
+It records the host (OS, architecture, Python, Node, Frida) and each selected device, builds the agent, runs the host unit tests, and then runs the agent tests and integration tests on each device, one after another. `-d <id>` checks only that device and can be repeated; `uv run scripts/devices.py list` shows available IDs. The report is written to `.platform-check/<timestamp>/report.md` with a section per device, together with the test results and full logs.
 
-- Requires a running `frida-server` on each device: `uv run scripts/prepare_android_devices.py` installs and starts it.
-- The integration tests also need Appium (`APPIUM_URL`) and the target apps: `uv run scripts/sync_target_apps.py` builds and installs them. Without them, the step is skipped and the report says why.
-- On a device without the Google dialer, the agent tests run in `com.android.dialer` (`FRIDA_TEST_APP`).
-- `--skip unit,agent,integration` skips steps, `-k <pattern>` runs only the matching integration tests.
-- `--adb-host <ip>[:<port>]` uses the adb server on another machine (default port 5037), `--appium <ip>[:<port>]` the Appium server (default: `$APPIUM_URL`, else `127.0.0.1:4723`), and `--out <dir>` writes the report elsewhere.
+- Android devices need a running `frida-server` (`uv run scripts/devices.py prepare`) and the target apps (`uv run scripts/devices.py sync`).
+- Integration tests and iOS Gadget restarts need Appium (`--appium <ip>[:<port>]`, default `$APPIUM_URL`, else `127.0.0.1:4723`).
+- `--skip unit,agent,integration` skips steps, `-k <pattern>` narrows integration tests, `--adb-host <ip>[:<port>]` picks a remote adb server, and `--out <dir>` writes the report elsewhere.
 
 frooky only supports 64-bit app processes (`arm64`, `x86_64`). The agent refuses to start in a 32-bit process.
 

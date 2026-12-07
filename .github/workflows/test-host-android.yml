@@ -16,7 +16,7 @@ on:
       - uv.lock
       - MANIFEST.in
       - scripts/prepare_android_devices.py
-      - scripts/_android.py
+      - scripts/_devices.py
       - .github/workflows/test-host-android.yml
       - .github/workflows/build-agent.yml
       - .github/workflows/build-host.yml

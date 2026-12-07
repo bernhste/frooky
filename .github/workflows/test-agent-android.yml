@@ -11,7 +11,7 @@ on:
       - pyproject.toml
       - uv.lock
       - scripts/prepare_android_devices.py
-      - scripts/_android.py
+      - scripts/_devices.py
       - .github/workflows/test-agent-android.yml
       - .github/actions/setup-android-emulator/**
       - .github/scripts/android/**

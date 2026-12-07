@@ -5,7 +5,7 @@ Each folder shows one topic, for Java hooks in [`android/`](./android/) and for 
 To run an example, install the target app and press "Start" in it once frooky reports `Hooks ready`: in the status bar at the bottom of the terminal, or as a log line when the output isn't a terminal, e.g. piped to a file.
 
 ```sh
-uv run scripts/sync_target_apps.py value-passing-java
+uv run scripts/devices.py sync value-passing-java
 frooky -U -f value_passing_java.frooky.target.app docs/examples/android/01_basic_hooking/01_hook_by_name.yaml -e
 ```
 
