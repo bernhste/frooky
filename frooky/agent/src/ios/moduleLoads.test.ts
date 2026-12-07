@@ -42,4 +42,27 @@ describe("ModuleLoads", () => {
       errorSpy.mockRestore();
     }
   });
+
+  it("passes no module that was loaded before a listener is added again after the last one was removed", async () => {
+    const moduleLoads = new ModuleLoads();
+    let firstCalls = 0;
+    const removeFirst = moduleLoads.onLoad(() => firstCalls++);
+    // attaching the module observer reports the loaded modules
+    await until(() => firstCalls > 0);
+    removeFirst();
+
+    const loadedBefore = new Set(Process.enumerateModules().map(({ path }) => path));
+    const calls: string[][] = [];
+    moduleLoads.onLoad((addedModules) => calls.push(addedModules.map(({ path }) => path)));
+    // the time a call with the loaded modules would come
+    await sleepMilliseconds(200);
+    expect(calls).toEqual([]);
+
+    const loaded = loadAnotherModule();
+    await until(() => calls.length > 0);
+
+    expect(calls).toHaveLength(1);
+    expect(calls[0]).toContain(loaded.path);
+    expect(calls[0].filter((path) => loadedBefore.has(path))).toEqual([]);
+  });
 });

@@ -16,14 +16,13 @@ export class ModuleLoads {
   // Returns what removes `listener` again
   onLoad(listener: (addedModules: readonly Module[]) => void): () => void {
     this.listeners.add(listener);
+    // Attached once and kept, like NativeModuleWatcher's: attaching calls onAdded() for every loaded module, which
+    // would make each listener enumerate the classes of all of them again. Ignoring the calls during attach instead
+    // would drop a module that dyld mapped between a listener's own full lookup and the attach.
     this.observer ??= Process.attachModuleObserver({ onAdded: (module) => this.schedule(module) });
     return () => {
       this.listeners.delete(listener);
-      if (this.listeners.size === 0 && this.observer) {
-        this.observer.detach();
-        this.observer = undefined;
-        this.pendingModules.clear();
-      }
+      if (this.listeners.size === 0) this.pendingModules.clear();
     };
   }
 
