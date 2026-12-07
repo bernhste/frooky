@@ -519,14 +519,13 @@ Frida runs the agent and the user scripts in QuickJS (default) or V8 (`--runtime
 
 ## Detaching
 
-When frooky exits, the host calls `prepareDetach` before it unloads the agent. Each hook manager prepares its own unload (`HookManager.prepareDetach()`): the Java hook manager reverts every hooked overload and waits up to 3s until no thread is inside a replacement, as unloading the agent would free them all at once (see [Java Hooks: Unhooking](./java.md#unhooking)). The native, Objective-C and Swift hook managers do nothing there: Frida detaches the Interceptor listeners when the script unloads. Then `FrookyAgent` flushes the pending logs and the queued events and stops the event sender.
-
-A swizzled Objective-C method is the exception: the Objective-C hook manager has no `prepareDetach()`, so its implementation still points to frooky's `NativeCallback` when the script, and with it the callback, is unloaded, see [Objective-C Hooks: Swizzling](./objc.md#swizzling).
+When frooky exits, the host calls `prepareDetach` before it unloads the agent. Each hook manager prepares its own unload (`HookManager.prepareDetach()`): the Java hook manager reverts every hooked overload and waits up to 3s until no thread is inside a replacement, as unloading the agent would free them all at once (see [Java Hooks: Unhooking](./java.md#unhooking)). The Objective-C hook manager does the same for swizzled methods: it points each one at its original implementation again and waits up to 3s until no thread is inside frooky's `NativeCallback` of it, as unloading the agent frees the callbacks (see [Objective-C Hooks: Swizzling](./objc.md#swizzling)). Afterwards, neither hooks an overload or swizzles a method. Otherwise the native, Objective-C and Swift hook managers do nothing there: Frida detaches the Interceptor listeners when the script unloads. Then `FrookyAgent` flushes the pending logs and the queued events and stops the event sender.
 
 **Sources:**
 
 - [`FrookyAgent.ts`](../../frooky/agent/src/FrookyAgent.ts) (`prepareDetach()`)
 - [`androidHookManager.ts`](../../frooky/agent/src/android/hook/androidHookManager.ts) (`prepareDetach()`)
+- [`objcHookManager.ts`](../../frooky/agent/src/ios/objc/hook/objcHookManager.ts) (`prepareDetach()`), [`objcSwizzle.ts`](../../frooky/agent/src/ios/objc/hook/objcSwizzle.ts) (`restoreAll()`)
 
 ## Caching
 

@@ -260,6 +260,51 @@ describe("ObjcHookManager", () => {
     });
   });
 
+  describe("prepareDetach()", () => {
+    // a method of Foundation, in the dyld shared cache, which frooky swizzles
+    const systemHook = objcHook("+stringWithUTF8String:", { objcClass: "NSString" });
+    // the address the method points to, and that of its original implementation, which the bridge gives as a NativeFunction
+    const implementationOf = (hook: ObjcHook): string => ObjC.api.method_getImplementation(hook.methodHandle!).strip().toString();
+    const originalOf = (hook: ObjcHook): string => hook.implementation.strip().toString();
+
+    it("points a swizzled system method at its original implementation again", async () => {
+      const events: ObjcHookEvent[] = [];
+      const manager = new ObjcHookManager(stackTrace, { addEventToLog: (event: ObjcHookEvent) => events.push(event) } as unknown as FrookyAgent);
+      const [hooks] = await resultsOf(await manager.resolveHooks([systemHook]));
+      const hook = hooks![0];
+      expect(manager.registerHooks(hooks!)).toBe(1);
+      expect(implementationOf(hook)).not.toBe(originalOf(hook));
+      await untilHooked(
+        () => nsString("swizzled"),
+        () => events.length > 0,
+      );
+
+      await manager.prepareDetach();
+
+      expect(implementationOf(hook)).toBe(originalOf(hook));
+      const recorded = events.length;
+      nsString("restored");
+      expect(events).toHaveLength(recorded);
+      manager.unregisterHooks(hooks!);
+      expect(implementationOf(hook)).toBe(originalOf(hook));
+    });
+
+    it("swizzles no method afterwards", async () => {
+      const manager = new ObjcHookManager(stackTrace, {} as FrookyAgent);
+      const [hooks] = await resultsOf(await manager.resolveHooks([systemHook]));
+      await manager.prepareDetach();
+      const warnSpy = spyOn(logger, "warn");
+
+      const installed = manager.registerHooks(hooks!);
+      const messages = warnSpy.mock.calls.map(([message]) => message as string);
+      warnSpy.mockRestore();
+
+      expect(installed).toBe(0);
+      expect(messages).toEqual(["Failed to hook +[NSString stringWithUTF8String:]: Error: frooky is detaching"]);
+      expect(implementationOf(hooks![0])).toBe(originalOf(hooks![0]));
+    });
+  });
+
   describe("events", () => {
     it("decodes C arguments and the return value of an instance method, with the receiver's hashCode", async () => {
       const events = await eventsOf(objcHook("-add:to:"), () => instance.add_to_(2, 3));

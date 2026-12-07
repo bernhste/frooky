@@ -5,7 +5,9 @@ import { NativeCallerFilter } from "../../../native/nativeCallerFilter";
 import { swizzledCaller, symbolizeSwizzledFrames } from "../../../native/nativeStackTrace";
 import { countFilteredCall } from "../../../shared/hook/hook";
 import { enterHookCode, leaveHookCode } from "../../../shared/hook/hookCodeGuard";
+import { setTimeoutOnJsThread } from "../../../shared/jsThread";
 import { EMPTY_STACK_TRACE, HookStackTrace } from "../../../shared/platformStackTrace";
+import { sleepMilliseconds } from "../../../shared/utils";
 import { argSlotType, objcValueKind } from "../objcTypes";
 import { ObjcHook } from "./objcHook";
 
@@ -18,15 +20,24 @@ export type SwizzledObjcHook<C = unknown> = {
   leaveSwizzled(returnValue: NativePointer, call: C): void;
 };
 
+// How long a restored swizzle's callback must see no call before it is released
+const RETIRED_SWIZZLE_IDLE_MS = 1000;
+
+// `inFlight`: calls currently in the callback, `finished`: calls that left it
 type SwizzledMethod<C> = {
   methodHandle: NativePointer;
   origImp: NativePointer;
-  // kept alive for the lifetime of the swizzle so Frida doesn't GC the callback
+  // kept alive while the method points to it, and after the restore until no thread can be inside it
   callback: NativeCallback<NativeCallbackReturnType, NativeCallbackArgumentType[]>;
   hooks: readonly SwizzledObjcHook<C>[];
   needsCaller: boolean;
   maxFrames: number;
+  inFlight: number;
+  finished: number;
 };
+
+// `finished`: the entry's `finished` count at the last check
+type RetiredSwizzle = { entry: SwizzledMethod<unknown>; finished: number };
 
 function updateSwizzledFlags<C>(entry: SwizzledMethod<C>): void {
   let needsCaller = false;
@@ -67,8 +78,23 @@ export function shouldSwizzleObjcMethod(implementation: NativePointer, paramType
 }
 
 // Manages Objective-C IMP swizzles via method_setImplementation, one NativeCallback per swizzled Method.
+// A restored method's callback is kept until no thread can be inside it: a thread that objc_msgSend already sent to
+// the callback, one in the original implementation (which can block for any time) or one returning through the
+// callback still runs its code, which is freed with the script or by a GC. Released once no call is in flight and
+// none finished for `idleMs`, which covers the short paths into the callback and back.
 export class ObjcSwizzler<C = unknown> {
   private readonly methods = new Map<string, SwizzledMethod<C>>();
+  private retired: RetiredSwizzle[] = [];
+  private releaseScheduled = false;
+  // set by restoreAll(), after which nothing is swizzled
+  private restored = false;
+
+  constructor(private readonly idleMs = RETIRED_SWIZZLE_IDLE_MS) {}
+
+  // the restored swizzles whose callbacks are still kept
+  get retiredCount(): number {
+    return this.retired.length;
+  }
 
   hooksAt(methodHandle: NativePointer): readonly SwizzledObjcHook<C>[] {
     return this.methods.get(methodHandle.toString())?.hooks ?? [];
@@ -82,6 +108,7 @@ export class ObjcSwizzler<C = unknown> {
       updateSwizzledFlags(existing);
       return;
     }
+    if (this.restored) throw new Error("frooky is detaching");
 
     const slotTypes = paramTypes.map((t) => toCallbackType(argSlotType(t)));
     const argFridaTypes: NativeCallbackArgumentType[] = ["pointer", "pointer", ...slotTypes];
@@ -100,6 +127,8 @@ export class ObjcSwizzler<C = unknown> {
       hooks: [hook],
       needsCaller: false,
       maxFrames: 0,
+      inFlight: 0,
+      finished: 0,
     };
     updateSwizzledFlags(entry);
 
@@ -111,68 +140,76 @@ export class ObjcSwizzler<C = unknown> {
 
     entry.callback = new NativeCbCtor(
       (selfArg: unknown, cmdArg: unknown, ...rawArgs: unknown[]) => {
-        const self = selfArg as NativePointer;
-        const _cmd = cmdArg as NativePointer;
-        const activeHooks = entry.hooks;
-        const tid = enterHookCode();
-        if (tid === undefined) {
-          return origFn(self, _cmd, ...rawArgs);
-        }
-
-        const calls: [SwizzledObjcHook<C>, C][] = [];
+        entry.inFlight++;
         try {
-          const backtrace = entry.needsCaller || entry.maxFrames > 0 ? swizzledCaller(entry.maxFrames) : undefined;
-          let methodArgs: NativePointer[] | undefined;
-          let symbolizedFrames: string[] | undefined;
-
-          for (let i = 0; i < activeHooks.length; i++) {
-            const h = activeHooks[i];
-            if (h.callerFilter && (!backtrace?.returnAddress || !h.callerFilter.matches(backtrace.returnAddress))) {
-              countFilteredCall(h.hook);
-              continue;
-            }
-            if (methodArgs === undefined) {
-              methodArgs = new Array(rawArgs.length);
-              for (let j = 0; j < rawArgs.length; j++) {
-                methodArgs[j] = rawToPointer(rawArgs[j] as NativePointer | number, slotTypes[j]);
-              }
-            }
-            let stackTrace: HookStackTrace = EMPTY_STACK_TRACE;
-            if (h.needsStackTrace && backtrace) {
-              symbolizedFrames ??= symbolizeSwizzledFrames(backtrace.rawFrames, entry.maxFrames);
-              stackTrace = {
-                javaStackTrace: [],
-                nativeStackTrace: h.maxStackFrames >= symbolizedFrames.length ? symbolizedFrames : symbolizedFrames.slice(0, h.maxStackFrames),
-              };
-            }
-            const call = h.enterSwizzled(self, methodArgs, stackTrace);
-            if (call !== undefined) calls.push([h, call]);
-          }
+          return swizzled(selfArg as NativePointer, cmdArg as NativePointer, rawArgs);
         } finally {
-          leaveHookCode(tid);
+          entry.inFlight--;
+          entry.finished++;
         }
-
-        const retVal = origFn(self, _cmd, ...rawArgs);
-
-        if (calls.length > 0) {
-          const leaveTid = enterHookCode();
-          if (leaveTid !== undefined) {
-            try {
-              const retPtr = rawToPointer(retVal as NativePointer | number, retFridaType);
-              for (let i = 0; i < calls.length; i++) {
-                const [h, call] = calls[i];
-                if (entry.hooks.includes(h)) h.leaveSwizzled(retPtr, call);
-              }
-            } finally {
-              leaveHookCode(leaveTid);
-            }
-          }
-        }
-        return retVal;
       },
       retFridaType,
       argFridaTypes,
     );
+
+    function swizzled(self: NativePointer, _cmd: NativePointer, rawArgs: unknown[]): unknown {
+      const activeHooks = entry.hooks;
+      const tid = enterHookCode();
+      if (tid === undefined) {
+        return origFn(self, _cmd, ...rawArgs);
+      }
+
+      const calls: [SwizzledObjcHook<C>, C][] = [];
+      try {
+        const backtrace = entry.needsCaller || entry.maxFrames > 0 ? swizzledCaller(entry.maxFrames) : undefined;
+        let methodArgs: NativePointer[] | undefined;
+        let symbolizedFrames: string[] | undefined;
+
+        for (let i = 0; i < activeHooks.length; i++) {
+          const h = activeHooks[i];
+          if (h.callerFilter && (!backtrace?.returnAddress || !h.callerFilter.matches(backtrace.returnAddress))) {
+            countFilteredCall(h.hook);
+            continue;
+          }
+          if (methodArgs === undefined) {
+            methodArgs = new Array(rawArgs.length);
+            for (let j = 0; j < rawArgs.length; j++) {
+              methodArgs[j] = rawToPointer(rawArgs[j] as NativePointer | number, slotTypes[j]);
+            }
+          }
+          let stackTrace: HookStackTrace = EMPTY_STACK_TRACE;
+          if (h.needsStackTrace && backtrace) {
+            symbolizedFrames ??= symbolizeSwizzledFrames(backtrace.rawFrames, entry.maxFrames);
+            stackTrace = {
+              javaStackTrace: [],
+              nativeStackTrace: h.maxStackFrames >= symbolizedFrames.length ? symbolizedFrames : symbolizedFrames.slice(0, h.maxStackFrames),
+            };
+          }
+          const call = h.enterSwizzled(self, methodArgs, stackTrace);
+          if (call !== undefined) calls.push([h, call]);
+        }
+      } finally {
+        leaveHookCode(tid);
+      }
+
+      const retVal = origFn(self, _cmd, ...rawArgs);
+
+      if (calls.length > 0) {
+        const leaveTid = enterHookCode();
+        if (leaveTid !== undefined) {
+          try {
+            const retPtr = rawToPointer(retVal as NativePointer | number, retFridaType);
+            for (let i = 0; i < calls.length; i++) {
+              const [h, call] = calls[i];
+              if (entry.hooks.includes(h)) h.leaveSwizzled(retPtr, call);
+            }
+          } finally {
+            leaveHookCode(leaveTid);
+          }
+        }
+      }
+      return retVal;
+    }
 
     ObjC.api.method_setImplementation(methodHandle, entry.callback);
     this.methods.set(key, entry);
@@ -187,7 +224,42 @@ export class ObjcSwizzler<C = unknown> {
       updateSwizzledFlags(entry);
       return;
     }
-    ObjC.api.method_setImplementation(entry.methodHandle, entry.origImp);
     this.methods.delete(key);
+    this.restore(entry);
+  }
+
+  // Restores the original implementation of every swizzled method and resolves once no thread can be inside their
+  // callbacks, with false if one still can after `timeoutMs`. Nothing is swizzled afterwards.
+  async restoreAll(timeoutMs: number): Promise<boolean> {
+    this.restored = true;
+    for (const entry of this.methods.values()) this.restore(entry);
+    this.methods.clear();
+    const deadline = Date.now() + timeoutMs;
+    while (this.retired.length > 0) {
+      if (Date.now() >= deadline) return false;
+      await sleepMilliseconds(Math.min(50, this.idleMs));
+    }
+    return true;
+  }
+
+  private restore(entry: SwizzledMethod<C>): void {
+    ObjC.api.method_setImplementation(entry.methodHandle, entry.origImp);
+    this.retired.push({ entry: entry as SwizzledMethod<unknown>, finished: entry.finished });
+    this.scheduleRelease();
+  }
+
+  private scheduleRelease(): void {
+    if (this.releaseScheduled) return;
+    this.releaseScheduled = true;
+    setTimeoutOnJsThread(() => {
+      this.releaseScheduled = false;
+      this.retired = this.retired.filter((retired) => {
+        const { inFlight, finished } = retired.entry;
+        const idle = inFlight === 0 && finished === retired.finished;
+        retired.finished = finished;
+        return !idle;
+      });
+      if (this.retired.length > 0) this.scheduleRelease();
+    }, this.idleMs);
   }
 }

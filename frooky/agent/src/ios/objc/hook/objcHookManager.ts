@@ -26,6 +26,9 @@ import { describeObjcHook, ObjcHook } from "./objcHook";
 import { ObjcHookEvent } from "./objcHookEvent";
 import { ObjcSwizzler, shouldSwizzleObjcMethod, SwizzledObjcHook } from "./objcSwizzle";
 
+// How long prepareDetach() waits for the threads inside the callbacks of restored swizzles
+const DETACH_RELEASE_TIMEOUT_MS = 3000;
+
 // `self` and `_cmd` take the first two argument registers of every method implementation
 const IMPLICIT_ARG_COUNT = 2;
 
@@ -319,6 +322,17 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
       }
       installedHook.callerFilter?.dispose();
       this.installedHooks.delete(hook);
+    }
+  }
+
+  // Restores the original implementation of every swizzled method and resolves once no thread can be inside their
+  // callbacks, or after DETACH_RELEASE_TIMEOUT_MS: unloading the agent frees the callbacks a swizzled method points
+  // to. Methods aren't swizzled afterwards. Frida detaches the Interceptor listeners itself when the agent unloads.
+  async prepareDetach(): Promise<void> {
+    if (!(await this.swizzler.restoreAll(DETACH_RELEASE_TIMEOUT_MS))) {
+      logger.warn(
+        `${plural(this.swizzler.retiredCount, "restored Objective-C method")} still in use after ${DETACH_RELEASE_TIMEOUT_MS} ms, the app may crash when frooky detaches`,
+      );
     }
   }
 

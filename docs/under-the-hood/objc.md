@@ -119,13 +119,16 @@ The implementations of Apple's frameworks are in the dyld shared cache. On a dev
 1. It builds a `NativeCallback` with the method's signature: `self` and `_cmd` as pointers, then one slot per parameter, `float`, `double` or a pointer-sized integer (`argSlotType()`), and the return type the same way. The signature comes from the parameter types of the first hook on the method.
 2. It builds a `NativeFunction` for the original implementation with the same signature, and points the method at the callback (`method_setImplementation()`).
 3. On each call, the callback enters the re-entry guard, and while it holds it: if any hook has a `callerFilter` or a stack trace, it takes one stack walk for all of them (`swizzledCaller()`), checks each hook's filter against the first frame that is in a module (the caller, behind Frida's detour frames), and lets each hook that passes decode its `in` arguments. Then it calls the original implementation, and lets each hook decode its return value and `out` arguments.
-4. The last hook removed restores the original implementation.
+4. The last hook removed restores the original implementation. Before frooky detaches, `prepareDetach()` restores every swizzled method (`restoreAll()`), and nothing is swizzled afterwards.
 
-A swizzle hooks the method of one class: a subclass that inherits the method runs the swizzled one, but a method of another class that shares the implementation isn't recorded, unlike with the Interceptor. The callback runs inside frooky's script: it isn't restored when frooky detaches, see [Detaching](./README.md#detaching).
+A restored method's callback is kept until no thread can be inside it: a thread that `objc_msgSend` already sent to it, or that is in the original implementation, still returns through the callback, whose code is freed when the script unloads. It is released once no call is in it and none has left it for 1s; `prepareDetach()` waits up to 3s for that, see [Detaching](./README.md#detaching).
+
+A swizzle hooks the method of one class: a subclass that inherits the method runs the swizzled one, but a method of another class that shares the implementation isn't recorded, unlike with the Interceptor.
 
 **Sources:**
 
-- [`objcSwizzle.ts`](../../frooky/agent/src/ios/objc/hook/objcSwizzle.ts) (`shouldSwizzleObjcMethod()`, `ObjcSwizzler`)
+- [`objcSwizzle.ts`](../../frooky/agent/src/ios/objc/hook/objcSwizzle.ts) (`shouldSwizzleObjcMethod()`, `ObjcSwizzler`, `restoreAll()`)
+- [`objcHookManager.ts`](../../frooky/agent/src/ios/objc/hook/objcHookManager.ts) (`prepareDetach()`)
 - [`nativeStackTrace.ts`](../../frooky/agent/src/native/nativeStackTrace.ts) (`swizzledCaller()`, `symbolizeSwizzledFrames()`)
 
 ### Timing
