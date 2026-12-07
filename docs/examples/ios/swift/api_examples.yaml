@@ -17,9 +17,9 @@ metadata:
 # See:    docs/swift-hook-declaration.md, docs/decoders-swift.md
 #
 # frooky reads each value where the Swift calling convention puts it, by its type (docs/swift-abi.md):
-# - a String in two x registers, a Double and a Date in a d register, an option set imported from C in an x register
-# - Apple's structs and enums that aren't @frozen, e.g. URL, URLRequest, SymmetricKeySize and Calendar.Component, by
-#   address; a method returns one at the address its caller put in x8
+# - a String in two x registers, a Double in a d register, an option set imported from C in an x register
+# - Apple's structs and enums that aren't @frozen, e.g. Date, URL, URLRequest, SymmetricKeySize and Calendar.Component,
+#   by address; a method returns one at the address its caller put in x8
 # - those that are @frozen, e.g. the standard library's Range, in registers, by their fields
 # Apple's structs that bridge to an Objective-C class are decoded as that object: a URL as its absolute string, others,
 # e.g. URLRequest, by their description. A Date is decoded as ISO 8601, Data as hex. Other structs are decoded as an
@@ -89,7 +89,8 @@ hookCollections:
   - swiftStruct: Foundation.Calendar
     hooks:
       # adds to a date, e.g. to compute when a token or license expires: a Calendar.Component, an enum of Foundation
-      # that isn't @frozen, by address, an Int, a Date in d0, a Bool; self, the Calendar, by address in x20
+      # that isn't @frozen, by address, an Int, a Date by address, a Bool; returns an Optional<Date> at x8; self, the
+      # Calendar, by address in x20
       # Docs: https://developer.apple.com/documentation/foundation/calendar/date(byadding:value:to:wrappingcomponents:)
       - date(byAdding:value:to:wrappingComponents:)
       # the range of a component in a larger one, e.g. the days of a month: an Optional<Range<Int>>, Range a @frozen

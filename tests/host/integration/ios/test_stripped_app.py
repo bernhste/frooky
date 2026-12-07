@@ -39,8 +39,10 @@ class TestStrippedApp:
         urls = {url["argsIn"][0]["value"] for url in find_matched_events({"swiftType": "Foundation.URL", "method": "init"})}
         assert {"https://mas.owasp.org/?token=abc", "https://mas.owasp.org/MASTG/"} <= urls, urls
         received = find_matched_events({"objcClass": "MastgObjcTest", "method": "receiveString:"})
+        # the linker of a release build folds methods of the same machine code into one implementation, e.g. -receiveString:,
+        # -receiveNumber:, -receiveArray: and -receiveBase64:, which return their argument: the hook records their calls too
         received_args = [event.get("argsIn") for event in received]
-        assert received_args and all(args == [{"type": "id", "value": {"type": "NSString", "value": "Welcome OWASP MASCon"}}] for args in received_args), received_args
+        assert [{"type": "id", "value": {"type": "NSString", "value": "Welcome OWASP MASCon"}}] in received_args, received_args
         assert not find_matched_events({"swiftType": f"{MODULE}.MastgDirection"})
 
         # the output wraps lines at the terminal's width

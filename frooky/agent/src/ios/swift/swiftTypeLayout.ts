@@ -95,8 +95,9 @@ const LEAF_LAYOUTS = new Map<string, SwiftLayout>(
     reference("Swift.AnyObject", false),
     // Foundation's `Data`, `@frozen`: two words, its bytes inline or a reference to its storage
     leaf("Foundation.Data", 16, MANY, [integer(0, 8), integer(8, 8)], { kind: "data" }),
-    // Foundation's `Date`, `@frozen`: the seconds since 2001 as a Double
-    leaf("Foundation.Date", 8, 0, [{ offset: 0, byteLength: 8, float: true }], { kind: "date" }),
+    // Foundation's `Date`, the seconds since 2001 as a Double. Not `@frozen`: passed by address, returned at x8; a
+    // callee may leave a copy in d0 too
+    { ...leaf("Foundation.Date", 8, 0, [], { kind: "date" }), parts: undefined },
   ].map((layout) => [layout.typeName, layout]),
 );
 

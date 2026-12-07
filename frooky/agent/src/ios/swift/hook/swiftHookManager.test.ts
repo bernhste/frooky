@@ -366,11 +366,11 @@ describe("SwiftHookManager", () => {
       ]);
     });
 
-    it("hooks Foundation.Date.init(timeIntervalSinceNow:), its Double in d0, the Date returned in d0", async () => {
+    it("hooks Foundation.Date.init(timeIntervalSinceNow:), its Double in d0, the Date, which isn't @frozen, returned at x8", async () => {
       const { hooks } = await resolve(swiftHook("struct", "Foundation.Date", "init(timeIntervalSinceNow:)"));
 
       expect(hooks!.map((hook) => [describeSwiftHook(hook), hook.argLocations, hook.returnLocation])).toEqual([
-        ["Foundation.Date.init(timeIntervalSinceNow:)", [d(0)], d(0)],
+        ["Foundation.Date.init(timeIntervalSinceNow:)", [d(0)], { kind: "returnBuffer" }],
       ]);
     });
 
@@ -487,18 +487,24 @@ describe("SwiftHookManager", () => {
       expect([float[0].argsIn, float[0].returnValue]).toEqual([[{ type: "Swift.Float", value: 2.5 }], { type: "Swift.Float", value: 2.5 }]);
     });
 
-    it("decodes the Double of Foundation.Date.init(timeIntervalSinceNow:), an API of Apple's Foundation", async () => {
-      const events = await eventsOf(swiftHook("struct", "Foundation.Date", "init(timeIntervalSinceNow:)"), (address) =>
-        new NativeFunction(address, "double", ["double"])(4242.5),
-      );
+    it(
+      "decodes the Double of Foundation.Date.init(timeIntervalSinceNow:), an API of Apple's Foundation, and the Date it returns at x8",
+      async () => {
+        // the app's call, which gives the Date a buffer at x8; the system calls it too, with other values
+        const call = await apiEvent(
+          swiftHook("struct", "Foundation.Date", "init(timeIntervalSinceNow:)"),
+          "callDate",
+          (e) => e.argsIn?.[0]?.value === 60,
+        );
 
-      // the system calls it too, with other values
-      const call = events.find((event) => event.argsIn?.[0]?.value === 4242.5);
-      expect(call?.argsIn).toEqual([{ type: "Swift.Double", name: "timeIntervalSinceNow", value: 4242.5 }]);
-      // the Date returned in d0, as ISO 8601
-      expect(call?.returnValue?.type).toBe("Foundation.Date");
-      expect(String(call?.returnValue?.value)).toMatch(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/);
-    });
+        expect(call?.argsIn).toEqual([{ type: "Swift.Double", name: "timeIntervalSinceNow", value: 60 }]);
+        // a minute after the call, as ISO 8601
+        expect(call?.returnValue?.type).toBe("Foundation.Date");
+        const secondsAhead = (Date.parse(String(call?.returnValue?.value)) - Date.now()) / 1000;
+        expect(secondsAhead > 30 && secondsAhead <= 60).toBe(true);
+      },
+      RECORD_TEST_TIMEOUT_MS,
+    );
 
     it("decodes an Optional of a class instance as its reference, nil as null", async () => {
       const events = await eventsOf(swiftHook("enum", "MastgAbiCatalog", "passOptionalBox"), (address) =>
@@ -808,15 +814,15 @@ describe("SwiftHookManager", () => {
           (e) => e.argsIn?.[1]?.value === "7" && e.argsIn?.[2]?.value === "2001-01-01T00:00:00.000Z",
         );
 
-        // Calendar.Component isn't @frozen: by address, its case named by its metadata; the Int and the Bool in x
-        // registers, the Date in d0
+        // Calendar.Component and Date aren't @frozen: by address in x0 and x2, the Component's case named by its
+        // metadata; the Int in x1, the Bool in x3
         expect(event?.argsIn?.map((arg) => [arg.type, arg.name, arg.value])).toEqual([
           ["Foundation.Calendar.Component", "byAdding", "day"],
           ["Swift.Int", "value", "7"],
           ["Foundation.Date", "to", "2001-01-01T00:00:00.000Z"],
           ["Swift.Bool", "wrappingComponents", false],
         ]);
-        // an Optional of a Date, which uses all its bit patterns: the Date and a tag, in x0 and x1
+        // an Optional of a Date, which uses all its bit patterns: the Date and a tag byte, at x8
         expect(event?.returnValue).toEqual({ type: "Swift.Optional<Foundation.Date>", value: "2001-01-08T00:00:00.000Z" });
       },
       RECORD_TEST_TIMEOUT_MS,
