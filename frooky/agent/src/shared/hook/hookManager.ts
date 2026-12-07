@@ -21,7 +21,6 @@ export type NumberFilter = {
 
 export type ArgFilter = RegExp | NumberFilter;
 
-// Compiles an argFilter pattern into a numeric comparison or a regular expression
 export function compileArgFilter(pattern: string | RegExp | ArgFilter): ArgFilter {
   if (pattern instanceof RegExp || (typeof pattern === "object" && pattern !== null && "operator" in pattern)) {
     return pattern;

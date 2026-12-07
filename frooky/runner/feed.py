@@ -430,7 +430,6 @@ class Feed:
         return ACCENT_STYLES[int(match.group(1)) % len(ACCENT_STYLES)]
 
     def hook_statistics(self, statistics: list[dict]) -> None:
-        """Print the hook statistics table, see format_hook_statistics()."""
         self.console.print(format_hook_statistics(statistics))
 
     def event(self, event: dict | str) -> None:

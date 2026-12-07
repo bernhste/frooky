@@ -35,7 +35,6 @@ export class HookRegistry {
     this.decodeTimes.set(hook, (this.decodeTimes.get(hook) ?? 0) + decodeMs);
   }
 
-  // HookProgress across all loaded configs
   progress(): HookProgress {
     let hooked = 0;
     let notFound = 0;

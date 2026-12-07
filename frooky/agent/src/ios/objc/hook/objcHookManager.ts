@@ -29,7 +29,6 @@ import { describeObjcHook, ObjcHook } from "./objcHook";
 import { ObjcHookEvent } from "./objcHookEvent";
 import { canSwizzleObjcMethod, ObjcSwizzler, SwizzledObjcHook } from "./objcSwizzle";
 
-// How long prepareDetach() waits for the threads inside the callbacks of restored swizzles
 const DETACH_RELEASE_TIMEOUT_MS = 3000;
 
 // How a method is hooked. `auto`: with the Interceptor where it can patch the implementation, else swizzled;
@@ -52,7 +51,6 @@ const IMPLICIT_ARG_COUNT = 2;
 // callback that was released faults there
 const SWIZZLE_CALLBACK_ENTRY_BYTES = 16;
 
-// A registered hook with what it uses on every call, resolved once
 type InstalledObjcHook = FunctionHook<InvocationArguments, InvocationReturnValue, ObjcHookCall> &
   SwizzledObjcHook<ObjcHookCall> & {
     hook: ObjcHook;
@@ -88,7 +86,6 @@ type ObjcHookCall = {
   decodeMs: number;
 };
 
-// Whether a value of `type` is passed in an FP register (float, double) rather than a general-purpose one
 function inFloatRegister(type: string): boolean {
   return argSlotType(type) !== "void *";
 }
@@ -116,7 +113,6 @@ function loadedClassesMatching(pattern: RegExp, loadedClassNames?: string[], add
   return classes;
 }
 
-// Whether `cls` implements `sel` itself (not inherited from a superclass)
 function implementsOwnSelector(cls: NativePointer, sel: NativePointer): boolean {
   const api = ObjC.api;
   const method: NativePointer = api.class_getInstanceMethod(cls, sel);
@@ -163,7 +159,7 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
       `Resolving ${plural(inputHooks.length, "Objective-C hook")} in ${plural(new Set(inputHooks.map((h) => h.objcClass)).size, "class", "classes")}${fromSource(source)}`,
     );
 
-    // each class is looked up once, no matter how many hooks target it, and once more with its subclasses
+    // once per class, and once more with its subclasses
     const indicesByLookup = new Map<string, number[]>();
     inputHooks.forEach((inputHook, i) => {
       const key = `${inputHook.objcClass}${inputHook.includeSubclasses ? " with subclasses" : ""}`;

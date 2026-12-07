@@ -32,7 +32,6 @@ _LABEL_STACK = "stack trace"
 _KEY_WIDTH = 14
 _TAB_SIZE = 4
 
-# Values use the terminal's default foreground, i.e. no style.
 _VALUE_STYLE = ""
 
 # A run of text and its Rich style.

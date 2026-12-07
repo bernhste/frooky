@@ -222,7 +222,6 @@ export class JavaClassResolver {
     }
   }
 
-  // Passes the classes of `classes` that the wildcard lookup hasn't found yet to it
   private foundMatches(lookup: Lookup, classes: Java.Wrapper[]): void {
     const javaSystem = useJavaClass("java.lang.System");
     const newClasses = classes.filter((javaClass) => {

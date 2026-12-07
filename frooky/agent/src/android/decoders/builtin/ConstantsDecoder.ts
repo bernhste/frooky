@@ -3,10 +3,9 @@ import { Decoder } from "../../../shared/decoders/baseDecoder";
 import { DecodedValue } from "../../../shared/decoders/decodedValue";
 import { configClassConstants } from "../utils/decodeConstants";
 
-// Decodes a value to the name of the matching constant, e.g. `1` -> `ENCRYPT_MODE` for `Cipher.init(int, Key)`.
-// The constants are the map in `decoderOptions.constants`, or else the `static final` fields of `decoderOptions.class` or of the
-// hooked class that match `decoderOptions.fields`. Falls back to the raw value if no constant matches. Throws for a value
-// that is no primitive, e.g. an `int[]` or a `List`, so OverrideDecoder decodes it with the default decoder of its type.
+// `decoder: constants`, e.g. `1` -> `ENCRYPT_MODE` for `Cipher.init(int, Key)`. The constants: the map in
+// `decoderOptions.constants`, else configClassConstants(). The raw value if none matches. Throws for a value that is
+// no primitive, e.g. an `int[]`, so OverrideDecoder falls back to the default decoder of its type.
 export class ConstantsDecoder extends Decoder<Java.Wrapper> {
   readonly decoderName = "ConstantsDecoder";
   readonly description =

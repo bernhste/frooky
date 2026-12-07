@@ -96,8 +96,7 @@ export function symbolizeSwizzledFrames(rawFrames: NativePointer[], limit: numbe
   return frames;
 }
 
-// Unwinds from inside a NativeCallback, skipping Frida's internal detour frames (addresses not in any loaded module),
-// and returns the direct caller's return address plus up to `limit` native stack frames.
+// swizzledCaller() with up to `limit` symbolized frames
 export function swizzledCallerAndFrames(limit: number): { returnAddress?: NativePointer; frames: string[] } {
   const { returnAddress, rawFrames } = swizzledCaller(limit);
   return { returnAddress, frames: limit > 0 ? symbolizeSwizzledFrames(rawFrames, limit) : [] };

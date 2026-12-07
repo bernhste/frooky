@@ -104,7 +104,7 @@ export class NativeModuleWatcher {
         logger.warn(`Hooks on ${moduleName} may miss calls while it loads: another thread delayed them by over ${COMMIT_TIMEOUT_MS}ms`);
         return;
       }
-      // releases Frida's JS lock so another thread inside a hook callback can finish and let Gum commit the patch
+      // gives up the JS lock
       Thread.sleep(0.001);
     }
   }

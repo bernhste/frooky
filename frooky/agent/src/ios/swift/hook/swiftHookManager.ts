@@ -111,7 +111,6 @@ async function ensureSwiftAvailable(): Promise<boolean> {
   return swiftAvailable;
 }
 
-// A registered hook with what it uses on every call, resolved once
 type InstalledSwiftHook = FunctionHook<InvocationArguments, InvocationReturnValue, SwiftHookCall> & {
   hook: SwiftHook;
   target: string;
@@ -177,7 +176,6 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
       return inputHooks.map(() => null);
     }
 
-    // each type is looked up once, no matter how many hooks target it
     const indicesByType = new Map<string, number[]>();
     inputHooks.forEach((inputHook, i) => {
       const key = `${inputHook.swiftKind} ${inputHook.swiftType}`;
@@ -243,7 +241,6 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
       .map((method) => ({ name: withoutStatic(method.name), address: method.address, isStatic: method.name.startsWith("static ") }));
   }
 
-  // Every overload of `swiftType` that matches the declaration
   private resolveMethods(swiftType: SwiftType, inputHook: SwiftHookDeclaration): SwiftHook[] {
     const typeName = qualifiedName(swiftType);
     const { decoderSettings } = inputHook;
@@ -457,7 +454,6 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
       if (tid === undefined) return;
       try {
         const registers = context.context as unknown as Record<string, NativePointer>;
-        // a method that throws has the error it threw in x21 on leave, else 0
         const errorPtr = hook.throws ? registers[ERROR_REGISTER] : NULL;
         const threw = !errorPtr.isNull();
         const returnValue =

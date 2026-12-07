@@ -40,12 +40,10 @@ export function resolveMethodHooks(javaClasses: Java.Wrapper[], inputHook: JavaH
   return hooks.length > 0 ? hooks : null;
 }
 
-// `javaClass` if it inherits `method`: frida-java-bridge finds a method by its name in the superclasses too, as one
-// method of the class that declares it, e.g. `put` of `java.util.HashMap` for a subclass. A hook on it runs for the
-// calls on every object of the declaring class, so its hooks only record those on instances of `javaClass`.
-// Undefined for a method `javaClass` declares itself. Null if there is nothing to hook: the declaring class is hooked
-// by the same class pattern (`classNames`), whose hook records these calls already, or the method is static, see
-// warnInheritedStatic().
+// `javaClass` if it inherits `method`, e.g. `put` of `java.util.HashMap`: frida-java-bridge hooks it on the declaring
+// class, so it runs for every object of that class and the hooks must only record calls on instances of `javaClass`.
+// Undefined if `javaClass` declares it. Null if there is nothing to hook: the same class pattern (`classNames`) hooks
+// the declaring class already, or the method is static, see warnInheritedStatic().
 function inheritingClass(
   javaClass: Java.Wrapper,
   method: Java.MethodDispatcher,

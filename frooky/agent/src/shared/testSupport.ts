@@ -11,7 +11,6 @@ type TestFn = Parameters<typeof it>[1];
 // How long waitUntil() and within() wait before they fail. Only a hang detector: a passing test waits milliseconds,
 // and a slow device only makes it wait longer, never fail.
 export const HANG_TIMEOUT_MS = 30000;
-// how often waitUntil() checks its condition
 const POLL_MS = 5;
 
 // Waits until `condition` holds, failing with `what` if it doesn't within HANG_TIMEOUT_MS. `attempt` runs before each

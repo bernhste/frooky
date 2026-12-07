@@ -14,7 +14,6 @@ type NativeArgSlot = { kind: "float"; fpIndex: number; byteLength: 4 | 8 } | { k
 // FP argument registers on SysV x86-64, Windows x64 and AAPCS64; further float args are on the stack (not supported)
 const MAX_FP_ARG_REGISTERS = 8;
 
-// NativeArgSlot of every declared param
 export function planArgSlots(params: readonly Pick<Param, "type">[] | undefined): NativeArgSlot[] {
   if (!params) return [];
 

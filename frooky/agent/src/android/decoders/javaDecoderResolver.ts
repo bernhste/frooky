@@ -33,7 +33,6 @@ function getCustomDecoderRegistry(): Record<JavaDecoderName, DecoderConstructor>
 
 export const JAVA_PRIMITIVE_TYPES = new Set(["int", "long", "short", "byte", "char", "boolean", "float", "double"]);
 
-// The default decoder of a declared type.
 function resolveTypeDecoder(decodable: Decodable): Decoder<Java.Wrapper> {
   if (decodable.type === "[B") {
     return new HexDecoder(decodable);

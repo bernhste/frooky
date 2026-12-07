@@ -83,7 +83,6 @@ export function isOnSignalStack(ctx?: CpuContext): boolean {
 const linkerDepth = new Map<number, number>();
 let watchingLinker = false;
 
-// Counts a dlopen()/dlclose() call of thread `tid` until leaveLinker(), see watchLinker()
 export function enterLinker(tid: number): void {
   linkerDepth.set(tid, (linkerDepth.get(tid) ?? 0) + 1);
 }
@@ -96,10 +95,8 @@ export function leaveLinker(tid: number): void {
 
 // Tracks which threads are inside dlopen()/dlclose(). Hooks the linker's entry points, which run before it takes
 // its lock, so the callbacks never wait for the JS lock while holding the linker's.
-// iOS needs no watch: dyld's dlopen()/dlclose() keep its API lock while they run the add-image callbacks (Frida's
-// module observer) and initializers, but no stack trace waits for that lock while holding the JS lock. Gum's Darwin
-// accurate backtracer only follows frame pointers (gumdarwinbacktracer.c), and DebugSymbol.fromAddress(), whose
-// CoreSymbolication symbolicator can call dlopen(), releases the JS lock while it runs (gumquicksymbol.c).
+// iOS needs no watch: no stack trace waits for dyld's API lock while holding the JS lock. Gum's Darwin backtracer
+// only follows frame pointers, and DebugSymbol.fromAddress(), which can call dlopen(), releases the JS lock.
 export function watchLinker(): void {
   if (watchingLinker || Process.platform !== "linux") return;
   watchingLinker = true;
@@ -125,10 +122,9 @@ export function watchLinker(): void {
 
 type StackBounds = { low: NativePointer; high: NativePointer };
 
-// stack bounds by thread id, see stackBounds()
 const MAX_CACHED_THREADS = 4096;
+// by thread id
 const stackBoundsCache = new Map<number, StackBounds | null>();
-// reads the current thread's stack from the C library, see threadStackReader()
 let readThreadStack: (() => StackBounds | null) | null | undefined;
 
 function hasLowStack(tid: number, sp: NativePointer): boolean {

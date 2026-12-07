@@ -25,7 +25,6 @@ const nullTerminatedArray: NativeDecoderFactory = (decodable) => {
   return new NativeNullTerminatedArrayDecoder(decodable, typeof fridaType === "object" ? fridaType : { pointee: "void", depth });
 };
 
-// The default decoder of a declared type
 function resolveTypeDecoder(decodable: Decodable): Decoder<NativePointer> {
   if (isUtf16PointerType(decodable.type)) {
     return new NativeUtf16Decoder(decodable);

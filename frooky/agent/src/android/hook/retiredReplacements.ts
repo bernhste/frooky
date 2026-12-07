@@ -35,14 +35,11 @@ function releaseSafely(retired: RetiredReplacement): void {
   }
 }
 
-// The replacements of reverted methods, each kept until no thread can be inside it. Setting `implementation = null`
-// drops frida-java-bridge's only reference to the replacement's cloned ArtMethod and NativeCallback, but a thread
-// that ART already routed to the replacement, one in the original method (which can block for any time), waiting
-// for the JS lock, or returning through ART's JNI trampoline still uses both. A GC in between crashes it, e.g. with
-// a null dereference in the NativeCallback. Hot methods such as StringBuilder.append() are called by many threads at
-// once, so unhooking them hits this. Released once no call is in flight and none finished for `idleMs`, which
-// covers the short paths into the replacement and back through ART. The JIT never holds a replacement, see
-// repairAccessFlags().
+// The replacements of reverted methods, each kept until no thread can be inside it. `implementation = null` drops
+// frida-java-bridge's only reference to the replacement's cloned ArtMethod and NativeCallback, but a thread already
+// routed to it (inside the original method, waiting for the JS lock, or returning through ART's JNI trampoline) still
+// uses both, and a GC in between crashes it. Unhooking hot methods such as StringBuilder.append() hits this. Released
+// once no call is in flight and none finished for `idleMs`. The JIT never holds a replacement, see repairAccessFlags().
 export class RetiredReplacements {
   private retired: RetiredReplacement[] = [];
   private releaseScheduled = false;
@@ -54,11 +51,9 @@ export class RetiredReplacements {
     return this.retired.length;
   }
 
-  // Reverts `method` to its original implementation. `calls` counts the calls of its replacement, see countCalls().
-  // Throws if frida-java-bridge can't revert it.
+  // `calls` counts the calls of its replacement, see countCalls(). Throws if frida-java-bridge can't revert it.
   revert(method: Java.Method, calls: ReplacementCalls): void {
     const replacement = method.implementation;
-    // null reverts the method to its original implementation
     revertJavaHook(method);
     this.retired.push({ calls, replacement, finished: calls.finished });
     this.scheduleRelease();

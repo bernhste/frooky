@@ -51,7 +51,6 @@ export class NativeCallerFilter {
     return `Caller filter on ${this.target}: records calls from ${this.ranges.map((range) => range.name).join(", ")}`;
   }
 
-  // the address ranges of the matching modules
   get moduleRanges(): readonly ModuleRange[] {
     return this.ranges;
   }

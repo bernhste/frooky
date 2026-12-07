@@ -51,7 +51,6 @@ type HookedFunction<H> = {
 // the hooks a call entered and what each `enter` returned
 type HookCalls<H> = [H, unknown][];
 
-// the modules of all callerFilters of `hooks`
 function callerRanges<H extends { callerFilter?: NativeCallerFilter }>(hooks: readonly H[]): ModuleRange[] {
   return hooks.flatMap((hook) => hook.callerFilter?.moduleRanges ?? []);
 }

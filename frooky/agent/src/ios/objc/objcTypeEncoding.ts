@@ -37,7 +37,6 @@ export type ObjcMethodSignature = {
   argTypes: string[];
 };
 
-// reads one complete type at `pos` and returns it together with the position behind it
 function readType(encoding: string, pos: number): [type: string, next: number] {
   while (pos < encoding.length && TYPE_QUALIFIERS.has(encoding[pos])) pos++;
 

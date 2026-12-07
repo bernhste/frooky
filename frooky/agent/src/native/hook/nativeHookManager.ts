@@ -36,7 +36,6 @@ type ModulePatternHook = {
   stopped: boolean;
 };
 
-// A registered hook with what it uses on every call, resolved once
 type InstalledNativeHook = {
   hook: NativeHook;
   target: string; // e.g. `libfoo.so!open` or `libfoo.so+0x1a2b4`
@@ -48,15 +47,13 @@ type InstalledNativeHook = {
   floatRetSlot: ReturnType<typeof planFloatRetTypeSlot>;
   needsStackTrace: boolean;
   callerFilter?: NativeCallerFilter;
-  // the same for every call
   hashCode: string;
 };
 
 // `native` is set while the function's callerFilters run in native code, see updateListener()
 type HookedFunction = { address: NativePointer; listener?: InvocationListener; native?: NativeFilteredListener; hooks: InstalledNativeHook[] };
 
-// Why `hooks` need the JS listener instead of a NativeFilteredListener, which passes calls on without the CPU
-// context, or undefined if they don't
+// Why `hooks` need the JS listener (a NativeFilteredListener passes no CPU context), or undefined if they don't
 function jsListenerReason(hooks: InstalledNativeHook[]): string | undefined {
   for (const { hook, callerFilter, hasFloatArgs, floatRetSlot } of hooks) {
     if (!callerFilter) return "a hook has no callerFilter";
@@ -67,7 +64,6 @@ function jsListenerReason(hooks: InstalledNativeHook[]): string | undefined {
   return undefined;
 }
 
-// the modules of all callerFilters of `hooks`
 function callerRanges(hooks: InstalledNativeHook[]): ModuleRange[] {
   return hooks.flatMap((installedHook) => installedHook.callerFilter?.moduleRanges ?? []);
 }
@@ -82,7 +78,6 @@ function passesAnyCallerFilter(hooks: InstalledNativeHook[], returnAddress: Nati
   return false;
 }
 
-// what a hook captured in onEnter
 type NativeHookCall = {
   installedHook: InstalledNativeHook;
   logTarget: string; // see callLogTarget()
@@ -124,7 +119,6 @@ export class NativeHookManager extends HookManager<NativeHookDeclaration, Native
       logger.info(`Early hooking: installing ${plural(earlyCount, "native hook")} with 'early: true' before targetReady${fromSource(source)}`);
     }
 
-    // each module is looked up once, no matter how many hooks target it
     const hookIndicesByModule = new Map<string, number[]>();
     const patternIndices: number[] = [];
     inputHooks.forEach((inputHook, i) => {
@@ -472,7 +466,6 @@ export class NativeHookManager extends HookManager<NativeHookDeclaration, Native
     hookedFunction.listener = undefined;
   }
 
-  // resolves the decoders and argument slots once per hook, not per call
   private prepareHook(hook: NativeHook, target: string): InstalledNativeHook {
     const argDecoders = this.resolveArgDecoders(hook.params);
     // float/double params and return values are in FP registers, not in args[]/returnValue
@@ -584,8 +577,6 @@ export class NativeHookManager extends HookManager<NativeHookDeclaration, Native
         }
 
         if (outArgDecoders.length > 0) {
-          // Frida's InvocationArgs proxy is only valid during onEnter.
-          // For `out` params decoded onLeave, snapshot the arguments into a JS array.
           if (hasFloatArgs) {
             call.savedArgs = effectiveArgs;
           } else {

@@ -80,7 +80,6 @@ function descriptorOfRecord(record: NativePointer): NativePointer | null {
   }
 }
 
-// Reads both non-generic and generic Swift type descriptors from a module's `__swift5_types` section in one pass
 function collectModuleTypeDescriptors(module: Module, nonGeneric: SwiftTypeDescriptor[], generic: SwiftTypeDescriptor[]): void {
   const section = textSection(module, "__swift5_types");
   if (!section) return;
@@ -105,7 +104,6 @@ function collectModuleTypeDescriptors(module: Module, nonGeneric: SwiftTypeDescr
 
 export type ModuleTypeDescriptors = { nonGeneric: SwiftTypeDescriptor[]; generic: SwiftTypeDescriptor[] };
 
-// Non-generic and generic Swift type descriptors of one module, collected in a single pass
 export function moduleTypeDescriptors(module: Module): ModuleTypeDescriptors {
   const nonGeneric: SwiftTypeDescriptor[] = [];
   const generic: SwiftTypeDescriptor[] = [];
@@ -117,7 +115,6 @@ export function moduleTypeDescriptors(module: Module): ModuleTypeDescriptors {
   return { nonGeneric, generic };
 }
 
-// Non-generic and generic Swift type descriptors of every loaded module
 export function loadedAllTypeDescriptors(): ModuleTypeDescriptors {
   const nonGeneric: SwiftTypeDescriptor[] = [];
   const generic: SwiftTypeDescriptor[] = [];

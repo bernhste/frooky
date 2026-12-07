@@ -7,8 +7,6 @@ from typing import Optional
 
 @dataclass
 class RunnerOptions:
-    """Options for the FrookyRunner."""
-
     hook_paths: list[Path]
     output_path: Path
     device_id: Optional[str] = None

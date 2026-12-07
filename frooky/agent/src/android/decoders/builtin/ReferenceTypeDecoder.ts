@@ -86,10 +86,9 @@ export interface DecoderResolution {
   ambiguousWith?: string[];
 }
 
-// the decoder per runtime class
 const resolvedDecoderCache = new Map<string, DecoderConstructor>();
 
-// java.lang.Class of each interface name, looked up once
+// java.lang.Class of each interface name
 const interfaceClassCache = new Map<string, Java.Wrapper | null>();
 function getInterfaceClass(name: string): Java.Wrapper | null {
   let javaClass = interfaceClassCache.get(name);

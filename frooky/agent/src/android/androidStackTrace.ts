@@ -19,8 +19,7 @@ function formatStackTraceElement(element: Java.Wrapper): string {
   return `${className}.${methodName} (${fileName}:${lineNumber})`;
 }
 
-// The current thread's Java stack frames as StackTraceElement wrappers, innermost first.
-// The thread must be attached to the VM (Java.vm.tryGetEnv()).
+// Innermost first. The thread must be attached to the VM (Java.vm.tryGetEnv()).
 function captureJavaStack(): Java.Wrapper[] {
   let elements: Java.Wrapper[] = [];
   try {

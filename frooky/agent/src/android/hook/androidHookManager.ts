@@ -35,12 +35,10 @@ function describeException(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
 }
 
-// How long prepareDetach() waits for the threads inside reverted replacements
 const DETACH_RELEASE_TIMEOUT_MS = 3000;
 
 export type MethodType = "static" | "instance";
 
-// A registered hook with the decoders it uses on every call
 type InstalledJavaHook = {
   hook: JavaHook;
   target: string; // e.g. `java.lang.Integer.reverse`
@@ -64,12 +62,10 @@ type HookedOverload = ReplacementCalls & {
   barriers: (() => void)[];
 };
 
-// what a hook captured before the original method ran
 // `logTarget`: see callLogTarget()
 // `decodeMs`: time spent decoding the `in` args, see FrookyAgent.addEventToLog()
 type JavaHookCall = { installedHook: InstalledJavaHook; logTarget: string; stackTrace: HookStackTrace; decodedArgs: DecodedArgs; decodeMs: number };
 
-// Resolves and installs hooks on Java methods.
 export class AndroidHookManager extends HookManager<JavaHookDeclaration, JavaHook, Java.Wrapper> {
   private readonly classResolver: JavaClassResolver;
 
@@ -104,7 +100,6 @@ export class AndroidHookManager extends HookManager<JavaHookDeclaration, JavaHoo
       `Resolving ${plural(inputHooks.length, "Java hook")} in ${plural(new Set(inputHooks.map((h) => h.javaClass)).size, "class", "classes")}${fromSource(source)}`,
     );
 
-    // each class is looked up once, no matter how many hooks target it
     const hookIndicesByClass = new Map<string, number[]>();
     inputHooks.forEach((inputHook, i) => {
       const key = `${inputHook.javaClass} ${inputHook.classLoader ?? ""}`;
@@ -291,7 +286,7 @@ export class AndroidHookManager extends HookManager<JavaHookDeclaration, JavaHoo
   // see RetiredReplacements. Hooks resolved afterwards aren't installed.
   async prepareDetach(): Promise<void> {
     this.detaching = true;
-    // Revert in reverse installation order (LIFO) so methods sharing an ART trampoline unwind cleanly.
+    // LIFO, see revertUnused()
     for (const overload of [...this.hookedOverloads.values()].reverse()) {
       try {
         this.retiredReplacements.revert(overload.method, overload);
@@ -308,7 +303,6 @@ export class AndroidHookManager extends HookManager<JavaHookDeclaration, JavaHoo
     }
   }
 
-  // resolves the decoders once per hook, not per call
   private prepareHook(hook: JavaHook, target: string): InstalledJavaHook {
     const argDecoders = this.resolveArgDecoders(hook.params);
     let retTypeDecoder: Decoder<Java.Wrapper> | undefined;

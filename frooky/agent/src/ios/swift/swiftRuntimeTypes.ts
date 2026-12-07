@@ -57,15 +57,12 @@ export type TypeEntry = { kind: SwiftTypeKind; qualifiedName: string; names: str
 
 const KINDS = [...KINDS_BY_DESCRIPTOR_KIND.values()];
 
-// the entries of each kind, of every indexed module
 const typeEntries = new Map<SwiftTypeKind, TypeEntry[]>(KINDS.map((k) => [k, []]));
-// the entries of each kind indexed by every suffix name they can be declared by, for O(1) exact lookups
+// by every name they can be declared by, see typeNameSuffixes()
 const typeEntriesBySuffix = new Map<SwiftTypeKind, Map<string, TypeEntry[]>>(KINDS.map((k) => [k, new Map()]));
-// the entries of every kind by qualified name
 const typeEntriesByName = new Map<string, TypeEntry>();
-// the descriptors of the generic types of the indexed modules, by qualified name
 const genericDescriptorsByName = new Map<string, NativePointer>();
-// the entries of each indexed module, by its path; a module without Swift types has none
+// by module path
 const typeEntriesByModule = new Map<string, TypeEntry[]>();
 let typeIndexBuilt = false;
 
@@ -147,7 +144,6 @@ export function typeEntriesOf(kind: SwiftTypeKind, modules?: readonly Module[]):
   return modules.flatMap((module) => (typeEntriesByModule.get(module.path) ?? []).filter((entry) => entry.kind === kind));
 }
 
-// O(1) exact lookup of indexed types of `kind` matching a qualified or suffix name
 export function typeEntriesMatchingName(kind: SwiftTypeKind, declaredName: string): readonly TypeEntry[] {
   ensureTypeIndex();
   return typeEntriesBySuffix.get(kind)!.get(declaredName) ?? [];
@@ -298,7 +294,6 @@ export function projectEnumPayload(metadata: NativePointer, value: NativePointer
   return copy;
 }
 
-// Whether the Optional at `value`, whose wrapped type has extra inhabitants, is nil, asked from the wrapped type
 let anyObjectMetadata: NativePointer | null | undefined;
 let castResultScratch: NativePointer | undefined;
 

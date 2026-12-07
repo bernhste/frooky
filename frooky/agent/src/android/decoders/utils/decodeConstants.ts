@@ -102,8 +102,8 @@ export function classConstants(className: string, pattern: string, type: string,
 }
 
 // The constants of `decoder: constants` and `decoder: bitmask` in a Java hook: the `static final` fields of
-// `decoderOptions.class`, or else of the hooked class, that match `decoderOptions.fields`. None with a map in `decoderOptions.constants`, or
-// without a class.
+// `decoderOptions.class`, or else of the hooked class, that match `decoderOptions.fields`. None with a map in
+// `decoderOptions.constants`, or without a class.
 export function configClassConstants(decodable: Decodable): DecodedValue[] {
   const options = decodable.settings.decoderOptions;
   const className = options?.class ?? decodable.declaringClass;

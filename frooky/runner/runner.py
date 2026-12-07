@@ -36,8 +36,6 @@ DETACH_TIMEOUT_SECONDS = 13.0
 
 
 class FrookyRunner:
-    """Runs Frooky hooks using Frida."""
-
     def __init__(self, options: RunnerOptions):
         self.options = options
         self.session: Optional[frida.Session] = None
@@ -325,7 +323,6 @@ class FrookyRunner:
             self.feed.log("warn", f"Failed to kill the suspended process {self.spawned_pid}: {e}")
 
     def run(self) -> int:
-        """Run the Frooky hooks."""
         try:
             self.feed.start()
             watcher = HookFileWatcher(self.options.hook_paths, self._on_reload_error) if self.options.watch else None

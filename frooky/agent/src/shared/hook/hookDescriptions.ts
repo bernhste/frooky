@@ -9,30 +9,29 @@ import { plural } from "../utils";
 // whose method, symbol or offset wasn't found.
 export type HookProgress = { hooked: number; resolving: number; waiting: number; notFound: number };
 
-// One row of the host's hook statistics (`s` key): a hook declaration, or for an installed one each method or function
-// it hooks. `target` is e.g. `com.example.Foo.bar` or `libfoo.so!open`, `declaration` the declared target, e.g. the
-// wildcard pattern `com.example.*.get*` that matched `target`, `waitsFor` the class or module it waits for,
-// `overloads` how many overloads of `target` a method hook declaration hooks (null for native hooks), `events` how many
-// events these recorded, `filtered` how many calls their callerFilter or argFilters dropped, and `decodeMs` the
-// milliseconds spent decoding the values of the recorded events. `alsoHookedBy` are the other hook declarations that
-// hook `target` too, see AlsoHookedBy.
+// One row of the host's hook statistics (`s` key): a hook declaration, or one per method or function an installed
+// declaration hooks
 export type HookStatistic = {
   config: string;
+  // e.g. `com.example.Foo.bar` or `libfoo.so!open`
   target: string;
+  // e.g. the wildcard pattern `com.example.*.get*` that matched `target`
   declaration: string;
   state: "resolving" | "waiting" | "installed" | "notFound";
+  // the class or module it waits for
   waitsFor: string;
+  // how many overloads of `target` a Java method hook hooks, null for native hooks
   overloads: number | null;
   events: number;
+  // calls the callerFilter or argFilters dropped
   filtered: number;
+  // spent decoding the values of the recorded events
   decodeMs: number;
   alsoHookedBy: AlsoHookedBy[];
 };
 
-// Another hook declaration that hooks the same function or overloads, each call of which it records as an event of its
-// own: its config, its declared target and the target it hooks them under, e.g. `libc.so!memmove` for `libc.so!memcpy`,
-// which are one function in some libcs. `overloads` is how many overloads of the Java method it hooks too (null for
-// native hooks).
+// Another hook declaration on the same function or overloads, which records each call as its own event. `target` is
+// what it hooks them under, e.g. `libc.so!memmove` for `libc.so!memcpy`, which are one function in some libcs.
 export type AlsoHookedBy = { config: string; declaration: string; target: string; overloads: number | null };
 
 // Installed hooks (one per overload or function), declarations waiting for their class or module, and

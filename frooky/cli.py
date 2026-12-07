@@ -18,7 +18,6 @@ def __getattr__(name: str):
 
 
 def _add_common_args(parser: argparse.ArgumentParser) -> None:
-    # Device selection group
     device_group = parser.add_argument_group("device selection")
     device_group.add_argument("-D", "-s", "--device", metavar="ID", help="Connect to device with the given ID, e.g. the adb serial `emulator-5554`")
     device_group.add_argument("-U", "--usb", action="store_true", help="Connect to USB device; asks which one if several are attached")
@@ -26,7 +25,6 @@ def _add_common_args(parser: argparse.ArgumentParser) -> None:
     device_group.add_argument("-H", "--host", metavar="HOST", help="Connect to remote frida-server on HOST")
     device_group.add_argument("--certificate", metavar="CERTIFICATE", help="Certificate used for secure communication with frida-server")
 
-    # frooky agent options group
     agent_options = parser.add_argument_group("frooky agent options")
     agent_options.add_argument("-v", action="store_true", help="also show info logs from the frooky agent: its phases, hook file parsing and hook resolving (warnings and errors are always shown).")
     agent_options.add_argument("-vv", action="store_true", help="also show info and debug logs from the frooky agent, e.g. hook file contents and resolved decoders.")
@@ -36,7 +34,6 @@ def _add_common_args(parser: argparse.ArgumentParser) -> None:
         help="JavaScript runtime for the frooky agent and the -l scripts (default: qjs)",
     )
 
-    # Script loading options
     script_options = parser.add_argument_group("script options")
     script_options.add_argument(
         "-l",
@@ -48,7 +45,6 @@ def _add_common_args(parser: argparse.ArgumentParser) -> None:
         help="Load SCRIPT before the frooky agent is run (can be specified multiple times)",
     )
 
-    # Target selection group (mutually exclusive)
     target_group = parser.add_mutually_exclusive_group(required=True)
     target_group.add_argument("-F", "--attach-frontmost", action="store_true", help="Attach to frontmost application")
     target_group.add_argument("-n", "--attach-name", metavar="NAME", help="Attach to NAME")

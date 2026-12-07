@@ -74,11 +74,9 @@ export function canSwizzleObjcMethod(encodedArgTypes: string[], encodedReturnTyp
   return !encodedArgTypes.some((t) => objcValueKind(t).kind === "unsupported") && objcValueKind(encodedReturnType).kind !== "unsupported";
 }
 
-// Manages Objective-C IMP swizzles via method_setImplementation, one NativeCallback per swizzled Method.
-// A restored method's callback is kept until no thread can be inside it: a thread that objc_msgSend already sent to
-// the callback, one in the original implementation (which can block for any time) or one returning through the
-// callback still runs its code, which is freed with the script or by a GC. Released once no call is in flight and
-// none finished for `idleMs`, which covers the short paths into the callback and back.
+// Swizzles with method_setImplementation, one NativeCallback per Method. A restored method's callback is kept until
+// no thread can be inside it (sent there by objc_msgSend, inside the original implementation, or returning through
+// it): released once no call is in flight and none finished for `idleMs`.
 export class ObjcSwizzler<C = unknown> {
   private readonly methods = new Map<string, SwizzledMethod<C>>();
   private retired: RetiredSwizzle[] = [];

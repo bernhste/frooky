@@ -5,7 +5,6 @@ import { ObjcHookNormalizer } from "./objc/hook/objcHookNormalizer";
 import { SwiftHookManager } from "./swift/hook/swiftHookManager";
 import { SwiftHookNormalizer } from "./swift/hook/swiftHookNormalizer";
 
-// Objective-C and Swift hooks
 export function iosHookKinds(): PlatformHookKind[] {
   return [
     {

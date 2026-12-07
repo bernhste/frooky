@@ -32,14 +32,12 @@ export const DEFAULT_FROOKY_SETTINGS: FrookySettings = {
 
 export const DEFAULT_SETTING_LOG_LEVEL = "info";
 export const DEFAULT_SETTING_LOG_TO = "console";
-// interval for sending cached events to the host
 export const SEND_INTERVAL_MS = 100;
 
-// number of events sent per batch; reaching it schedules an immediate flush on the JS thread
+// reaching it schedules an immediate flush on the JS thread
 export const SEND_BATCH_SIZE = 200;
 
-// maximum number of events buffered in the event sender before new events are dropped
+// events buffered in the event sender before new events are dropped
 export const MAX_EVENT_QUEUE_SIZE = 10000;
 
-// minimum interval between two progress reports to the host
 export const PROGRESS_INTERVAL_MS = 250;

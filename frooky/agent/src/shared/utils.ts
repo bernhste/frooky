@@ -91,8 +91,8 @@ function getDecodeBounds(availableLength: number, length: number): [number, stri
   return [availableLength, ""];
 }
 
-// Reads only up to `limit` elements, e.g. of a Java array proxy where every access calls into Java.
-// The bytes `[start, end)` of a Java byte[] or array, at most `limit` of them.
+// The bytes `[start, end)` of a Java byte[] or array, at most `limit`. Reads no more, as every access of a Java
+// array proxy calls into Java.
 export function readBytesLimited(
   array: ArrayLike<number>,
   limit: number,

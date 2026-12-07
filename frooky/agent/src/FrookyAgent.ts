@@ -46,10 +46,8 @@ export type PlatformHookKind = {
 
 const KIND_NAMES: Record<HookKind, string> = { java: "Java", objc: "Objective-C", swift: "Swift", native: "native" };
 
-// A hook kind with its manager, see FrookyAgent.hookKinds
 type LoadedHookKind = { kind: HookKind; label: string; normalizer: HookNormalizer<any, any>; manager: HookManager<any, any, any> };
 
-// Loads hook configs, installs their hooks and collects the events.
 export class FrookyAgent {
   private readonly eventSender: EventSender;
   private platform: Platform;
@@ -161,11 +159,10 @@ export class FrookyAgent {
     return Promise.all(initializing).then(() => undefined);
   }
 
-  // Loads a config and logs what changed, e.g. `Updated hooks.yaml: 1 new, 3 unchanged; hooked 2 methods`.
-  // A config with a known `configId` (the host uses the hook file path) replaces the previous version
-  // incrementally: unchanged hooks stay installed, removed ones are unhooked, new and changed ones are resolved.
-  // Declarations that were not found are retried if `retryNotFound` is set or their declaration changed. An invalid config keeps the
-  // previous version. The diff runs before the first `await`, so consecutive calls apply in order.
+  // Loads a config and logs what changed, e.g. `Updated hooks.yaml: 1 new, 3 unchanged; hooked 2 methods`. A known
+  // `configId` (the hook file path) replaces the previous version incrementally: unchanged hooks stay installed.
+  // Not-found declarations are retried with `retryNotFound` or when changed; an invalid config keeps the previous
+  // version. The diff runs before the first `await`, so consecutive calls apply in order.
   public async loadFrookyConfig(inputFrookyConfig: InputFrookyConfig, configId?: string, retryNotFound = false) {
     const isReload = configId !== undefined && this.registry.has(configId);
     const summary = await this.applyFrookyConfig(inputFrookyConfig, configId, retryNotFound);
@@ -234,7 +231,6 @@ export class FrookyAgent {
     logger.info(`Parsed ${label}: ${parsed.join(" and ")}, ${allToResolve.length} to resolve`);
     this.scheduleProgressReport();
 
-    // resolve and install the new, changed and retried hooks
     const hookedCounts = await Promise.all(
       this.hookKinds.map(({ kind, manager }) => this.resolveAndRegisterHooks(manager, toResolve.get(kind) ?? [], kind, label, initializing)),
     );
@@ -250,11 +246,9 @@ export class FrookyAgent {
     };
   }
 
-  // Resolves and installs hooks and returns how many were installed once each hook is installed, not found, or waiting
-  // for its class or module after the lookups at targetReady. A waiting hook is installed whenever that loads. A hook
-  // whose entry was removed while it resolved (the config was reloaded) is not installed, or unhooked again. `source`
-  // names the hook file in log messages. Adds a promise to `initializing`, before the first `await`, that resolves once
-  // the hooks the first lookup decided are installed or not found.
+  // Returns how many hooks were installed once each is installed, not found, or waiting for its class or module
+  // after the lookups at targetReady. A hook whose entry was removed (config reloaded) while it resolved is dropped.
+  // Adds a promise to `initializing` before the first `await`, resolved once the first lookup's hooks are settled.
   private async resolveAndRegisterHooks(
     manager: HookManager<any, any, any>,
     hooksToResolve: HookToResolve[],
@@ -383,13 +377,11 @@ export class FrookyAgent {
     this.scheduleProgressReport();
   }
 
-  // HookProgress across all loaded configs
   public hookProgress(): HookProgress {
     return this.registry.progress();
   }
 
-  // Reports HookProgress to the host at most once per PROGRESS_INTERVAL_MS. The progress is read when the
-  // report is sent, so it is always current.
+  // At most once per PROGRESS_INTERVAL_MS; the progress is read when the report is sent
   private scheduleProgressReport(): void {
     const reportProgress = this.reportProgress;
     if (!reportProgress || this.progressReportScheduled) return;

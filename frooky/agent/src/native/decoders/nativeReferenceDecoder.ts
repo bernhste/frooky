@@ -122,7 +122,6 @@ export class NativeReferenceDecoder extends Decoder<NativePointer> {
     return referenceDecoders[pointee](pointer, this.settings, length);
   }
 
-  // The elements of a pointer to `count` elements, at most `maxItems` of them.
   private decodeArray(pointer: NativePointer, depth: number, count: number): unknown[] {
     const maxItems = this.settings.maxItems;
     const decodeLen = Math.min(count, maxItems);
