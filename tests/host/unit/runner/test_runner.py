@@ -314,7 +314,7 @@ class TestRunSessionLoss:
         monkeypatch.setattr("frooky.runner.runner.detect_platform", lambda d, pid=None: "android")
         monkeypatch.setattr("frooky.runner.runner.attach_or_spawn", lambda d, o: (session, None))
         monkeypatch.setattr("frooky.runner.runner.get_device_frida_version", lambda s: "16.0.0")
-        monkeypatch.setattr("frooky.runner.runner.load_user_scripts", lambda session, agent, paths, feed, runtime: [])
+        monkeypatch.setattr("frooky.runner.runner.load_user_scripts", lambda session, agent, paths, feed, platform, runtime: [])
         monkeypatch.setattr("frooky.runner.runner.load_hook_configs", lambda paths: [])
 
         defaults = {"hook_paths": [hook_file], "output_path": tmp_path / "out.json", "attach_pid": 1234}
@@ -448,7 +448,7 @@ class TestRunWatch:
         monkeypatch.setattr("frooky.runner.runner.detect_platform", lambda d, pid=None: "android")
         monkeypatch.setattr("frooky.runner.runner.attach_or_spawn", lambda d, o: (session, None))
         monkeypatch.setattr("frooky.runner.runner.get_device_frida_version", lambda s: "16.0.0")
-        monkeypatch.setattr("frooky.runner.runner.load_user_scripts", lambda session, agent, paths, feed, runtime: [])
+        monkeypatch.setattr("frooky.runner.runner.load_user_scripts", lambda session, agent, paths, feed, platform, runtime: [])
 
         runner = FrookyRunner(
             RunnerOptions(

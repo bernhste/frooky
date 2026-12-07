@@ -30,7 +30,8 @@ How to work with a running frooky, the settings that apply to every hook (stack 
   - [Script Types](#script-types)
     - [1. Java Bridge Scripts](#1-java-bridge-scripts)
     - [2. Native Frida Scripts](#2-native-frida-scripts)
-    - [3. Hybrid Scripts](#3-hybrid-scripts)
+    - [3. Objective-C and Swift Bridge Scripts (iOS, beta)](#3-objective-c-and-swift-bridge-scripts-ios-beta)
+    - [4. Hybrid Scripts](#4-hybrid-scripts)
 - [JavaScript Runtime: QuickJS vs. V8](#javascript-runtime-quickjs-vs-v8)
 - [Native Crash Reporter](#native-crash-reporter)
 
@@ -562,9 +563,25 @@ Interceptor.attach(Process.getModuleByName("libc.so").getExportByName("open"), {
 });
 ```
 
-#### 3. Hybrid Scripts
+#### 3. Objective-C and Swift Bridge Scripts (iOS, beta)
 
-Scripts can freely mix native Frida APIs with `frida-java-bridge`. When `frida-java-bridge` or `Java` is referenced, the script runs in the agent's context where all Frida globals (`Interceptor`, `Memory`, `Process`, `ptr`) remain fully accessible:
+On iOS, a script that imports `frida-objc-bridge` or `frida-swift-bridge`, or uses the global `ObjC` or `Swift`, runs inside the frooky agent's script like a Java bridge script on Android: it shares the agent's bridges, prints its output with its name and has no `rpc.exports`. The same import styles work, e.g. `import ObjC from "frida-objc-bridge"`, `import { classes } from "frida-objc-bridge"` or the global `ObjC`:
+
+```javascript
+// jailbreak.js
+import ObjC from "frida-objc-bridge";
+
+const isJailbroken = ObjC.classes.JailbreakDetector["- isJailbroken"];
+isJailbroken.implementation = ObjC.implement(isJailbroken, () => 0);
+```
+
+frooky installs its hooks after the scripts have run, so if a hook file hooks a method that a script replaced, frooky hooks the script's replacement and both run.
+
+The bridges a script can use depend on the platform: on Android only `frida-java-bridge`, on iOS only `frida-objc-bridge` and `frida-swift-bridge`. A script that imports a bridge of the other platform is loaded as its own script and fails with `Dynamic require of "<bridge>" is not supported`.
+
+#### 4. Hybrid Scripts
+
+Scripts can freely mix native Frida APIs with a bridge. When a bridge of the platform is referenced, e.g. `frida-java-bridge` or `Java` on Android, the script runs in the agent's context where all Frida globals (`Interceptor`, `Memory`, `Process`, `ptr`) remain fully accessible:
 
 ```javascript
 // hybrid.js

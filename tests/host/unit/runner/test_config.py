@@ -12,7 +12,7 @@ from frooky.runner.config import (
     load_hook_configs,
     load_user_scripts,
     parse_hook_config,
-    uses_java_bridge,
+    uses_agent_bridge,
     validate_hook_config,
 )
 
@@ -183,7 +183,7 @@ class TestCompileUserScript:
             compile_user_script(ts_file)
 
 
-class TestUsesJavaBridge:
+class TestUsesAgentBridge:
     @pytest.mark.parametrize(
         "source",
         [
@@ -193,12 +193,34 @@ class TestUsesJavaBridge:
             "Java.perform(() => {});",
         ],
     )
-    def test_detects_the_bridge(self, source):
-        assert uses_java_bridge(source)
+    def test_detects_the_java_bridge_on_android(self, source):
+        assert uses_agent_bridge(source, "android")
+        assert not uses_agent_bridge(source, "ios")
 
-    @pytest.mark.parametrize("source", ["Interceptor.attach(ptr(1), {});", "const JavaScript = 1;", "var java = 1;"])
-    def test_ignores_scripts_without_the_bridge(self, source):
-        assert not uses_java_bridge(source)
+    @pytest.mark.parametrize(
+        "source",
+        [
+            'var import_frida_objc_bridge = __toESM(__require("frida-objc-bridge"));',
+            'const { classes } = require("frida-objc-bridge");',
+            "ObjC.classes.NSString.alloc();",
+            'var import_frida_swift_bridge = __toESM(__require("frida-swift-bridge"));',
+            "Swift.available;",
+        ],
+    )
+    def test_detects_the_objc_and_swift_bridges_on_ios(self, source):
+        assert uses_agent_bridge(source, "ios")
+        assert not uses_agent_bridge(source, "android")
+
+    @pytest.mark.parametrize(
+        "source",
+        ["Interceptor.attach(ptr(1), {});", "const JavaScript = 1;", "var java = 1;", "var ObjCount = 1;", "const SwiftUI = 1;"],
+    )
+    @pytest.mark.parametrize("platform", ["android", "ios"])
+    def test_ignores_scripts_without_a_bridge(self, source, platform):
+        assert not uses_agent_bridge(source, platform)
+
+    def test_ignores_a_platform_without_bridges(self):
+        assert not uses_agent_bridge("Java.perform(() => {});", "linux")
 
 
 class TestLoadUserScripts:
@@ -207,7 +229,7 @@ class TestLoadUserScripts:
         script_path.write_text("Java.perform(() => {});")
         session, agent = MagicMock(), MagicMock()
 
-        scripts = load_user_scripts(session, agent, [script_path], MagicMock())
+        scripts = load_user_scripts(session, agent, [script_path], MagicMock(), "android")
 
         name, source = agent.exports_sync.load_user_script.call_args[0]
         assert name == "unlock.js"
@@ -221,7 +243,7 @@ class TestLoadUserScripts:
         session, agent = MagicMock(), MagicMock()
         script_mock = session.create_script.return_value
 
-        scripts = load_user_scripts(session, agent, [script_path], MagicMock(), "v8")
+        scripts = load_user_scripts(session, agent, [script_path], MagicMock(), "android", "v8")
 
         assert "console.log(" in session.create_script.call_args[0][0]
         assert session.create_script.call_args[1]["runtime"] == "v8"
@@ -240,7 +262,7 @@ class TestLoadUserScripts:
         agent.exports_sync.load_user_script.side_effect = lambda name, source: order.append(name)
         session.create_script.return_value.load.side_effect = lambda: order.append("b.ts")
 
-        load_user_scripts(session, agent, paths, MagicMock())
+        load_user_scripts(session, agent, paths, MagicMock(), "android")
 
         assert order == ["a.js", "b.ts", "c.js"]
 
@@ -251,7 +273,7 @@ class TestLoadUserScripts:
         b.write_text('import Java from "frida-java-bridge";\nJava.perform(() => {});')
         feed = MagicMock()
 
-        load_user_scripts(MagicMock(), MagicMock(), [a, b], feed)
+        load_user_scripts(MagicMock(), MagicMock(), [a, b], feed, "android")
 
         warn_calls = [call for call in feed.log.call_args_list if call.args[0] == "warn"]
         assert len(warn_calls) == 1
@@ -262,7 +284,7 @@ class TestLoadUserScripts:
         script_path.write_text("console.log('hi')")
         feed = MagicMock()
 
-        load_user_scripts(MagicMock(), MagicMock(), [script_path], feed)
+        load_user_scripts(MagicMock(), MagicMock(), [script_path], feed, "android")
 
         feed.log.assert_not_called()
 
@@ -273,4 +295,61 @@ class TestLoadUserScripts:
         agent.exports_sync.load_user_script.side_effect = Exception("ReferenceError: foo is not defined")
 
         with pytest.raises(RuntimeError, match="Failed to load unlock.js: ReferenceError: foo is not defined"):
-            load_user_scripts(MagicMock(), agent, [script_path], MagicMock())
+            load_user_scripts(MagicMock(), agent, [script_path], MagicMock(), "android")
+
+    @pytest.mark.parametrize(
+        "content",
+        [
+            'import ObjC from "frida-objc-bridge";\nconsole.log(ObjC.available);',
+            'import { classes } from "frida-objc-bridge";\nconsole.log(classes.NSString);',
+            "console.log(ObjC.classes.NSString);",
+            'import Swift from "frida-swift-bridge";\nconsole.log(Swift.available);',
+        ],
+    )
+    def test_runs_a_script_using_the_objc_or_swift_bridge_in_the_ios_agent(self, tmp_path, content):
+        script_path = tmp_path / "unpin.js"
+        script_path.write_text(content)
+        session, agent, feed = MagicMock(), MagicMock(), MagicMock()
+
+        scripts = load_user_scripts(session, agent, [script_path], feed, "ios")
+
+        name, source = agent.exports_sync.load_user_script.call_args[0]
+        assert name == "unpin.js"
+        assert "console.log(" in source
+        session.create_script.assert_not_called()
+        feed.log.assert_not_called()
+        assert scripts == []
+
+    def test_loads_a_script_using_the_objc_bridge_on_android_as_its_own_script(self, tmp_path):
+        script_path = tmp_path / "unpin.js"
+        script_path.write_text('import ObjC from "frida-objc-bridge";\nconsole.log(ObjC.available);')
+        session, agent = MagicMock(), MagicMock()
+
+        scripts = load_user_scripts(session, agent, [script_path], MagicMock(), "android")
+
+        agent.exports_sync.load_user_script.assert_not_called()
+        assert scripts == [session.create_script.return_value]
+
+    def test_loads_a_script_using_the_java_bridge_on_ios_as_its_own_script(self, tmp_path):
+        script_path = tmp_path / "unlock.js"
+        script_path.write_text("Java.perform(() => {});")
+        session, agent = MagicMock(), MagicMock()
+
+        scripts = load_user_scripts(session, agent, [script_path], MagicMock(), "ios")
+
+        agent.exports_sync.load_user_script.assert_not_called()
+        assert scripts == [session.create_script.return_value]
+
+    def test_keeps_the_order_of_the_scripts_on_ios(self, tmp_path):
+        paths = [tmp_path / "a.js", tmp_path / "b.ts", tmp_path / "c.js"]
+        paths[0].write_text('import ObjC from "frida-objc-bridge";\nconsole.log(ObjC.available);')
+        paths[1].write_text("send('b');")
+        paths[2].write_text("console.log(Swift.available);")
+        session, agent = MagicMock(), MagicMock()
+        order = []
+        agent.exports_sync.load_user_script.side_effect = lambda name, source: order.append(name)
+        session.create_script.return_value.load.side_effect = lambda: order.append("b.ts")
+
+        load_user_scripts(session, agent, paths, MagicMock(), "ios")
+
+        assert order == ["a.js", "b.ts", "c.js"]

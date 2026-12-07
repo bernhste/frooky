@@ -364,7 +364,7 @@ class FrookyRunner:
             self.script.set_log_handler(create_log_handler(self.feed))
             self.script.load()
 
-            self.user_scripts = load_user_scripts(self.session, self.script, self.options.user_scripts, self.feed, self.options.runtime)
+            self.user_scripts = load_user_scripts(self.session, self.script, self.options.user_scripts, self.feed, self.platform, self.options.runtime)
 
             self.script.exports_sync.init_frooky_agent(self.options.agent_log_level, "console", self.options.keep_empty_fields)
 

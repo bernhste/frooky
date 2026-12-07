@@ -38,9 +38,22 @@ def compile_user_script(script_path: Path) -> str:
         raise ValueError(f"Failed to compile {script_path.name}: {errors or err}") from err
 
 
-def uses_java_bridge(source: str) -> bool:
-    """Whether a compiled user script imports frida-java-bridge or uses the global `Java`."""
-    return '"frida-java-bridge"' in source or re.search(r"\bJava\b", source) is not None
+# The bridges that each platform's agent shares with -l scripts, by module and global name: see loadUserScript() in
+# agent/src/<platform>/index.frooky.ts
+AGENT_BRIDGES = {
+    "android": {"frida-java-bridge": "Java"},
+    "ios": {"frida-objc-bridge": "ObjC", "frida-swift-bridge": "Swift"},
+}
+
+
+def uses_bridge(source: str, module: str, global_name: str) -> bool:
+    """Whether a compiled user script imports the bridge `module` or uses its global, e.g. `Java`."""
+    return f'"{module}"' in source or re.search(rf"\b{global_name}\b", source) is not None
+
+
+def uses_agent_bridge(source: str, platform: str) -> bool:
+    """Whether a compiled user script uses a bridge that the agent of `platform` shares with it."""
+    return any(uses_bridge(source, module, global_name) for module, global_name in AGENT_BRIDGES.get(platform, {}).items())
 
 
 _YAML_TAG = "tag:yaml.org,2002:"
@@ -158,19 +171,22 @@ def load_user_scripts(
     agent: frida.Script,
     script_paths: list[Path],
     feed: Feed,
+    platform: str,
     runtime: Optional[str] = None,
 ) -> list[frida.Script]:
-    """Load the user scripts (-l/--load) in order, before the frooky agent is initialized. A script that uses
-    frida-java-bridge runs in the agent's script and shares its bridge: two bridges in one process recurse into each
-    other's replacement of a method, which Java.perform() makes in a spawned app. Any other script is loaded as its own
-    script, which is returned."""
+    """Load the user scripts (-l/--load) in order, before the frooky agent is initialized. A script that uses a bridge
+    of the agent of `platform` (AGENT_BRIDGES) runs in the agent's script and shares its bridges: a script of its own
+    can't import them, and two Java bridges in one process recurse into each other's replacement of a method, which
+    Java.perform() makes in a spawned app. Any other script is loaded as its own script, which is returned."""
     scripts = []
     warned_java_bridge = False
     for path in script_paths:
         source = compile_user_script(path)
         try:
-            if uses_java_bridge(source):
-                if not warned_java_bridge:
+            if uses_agent_bridge(source, platform):
+                # The iOS agent hooks the IMP an ObjC method has once the -l scripts have run, so it hooks a script's
+                # replacement and both run
+                if platform == "android" and not warned_java_bridge:
                     feed.log(
                         "warn",
                         "A -l script uses frida-java-bridge: if it hooks a Java method also declared in your hook files, the later hook replaces the earlier one.",
