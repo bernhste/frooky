@@ -51,6 +51,27 @@ const OverridingClass: ObjC.Object =
   });
 const InheritingClass: ObjC.Object = ObjC.classes[INHERITING_NAME] ?? ObjC.registerClass({ name: INHERITING_NAME, super: TestClass });
 
+// a class whose -first:, -second: and +third: share one implementation, as a release build folds methods of the same
+// machine code into one; -other: has its own
+const FOLDED_NAME = `${CLASS_NAME}Folded`;
+const FoldedClass: ObjC.Object = ObjC.classes[FOLDED_NAME] ?? registerFoldedClass();
+
+function registerFoldedClass(): ObjC.Object {
+  const folded = ObjC.registerClass({
+    name: FOLDED_NAME,
+    methods: {
+      "- first:": { retType: "object", argTypes: ["object"], implementation: (value: ObjC.Object) => value },
+      "- other:": { retType: "object", argTypes: ["object"], implementation: (value: ObjC.Object) => value },
+    },
+  });
+  const first = folded["- first:"];
+  const types = Memory.allocUtf8String(first.types);
+  const add = (cls: NativePointer, selector: string) => ObjC.api.class_addMethod(cls, ObjC.selector(selector), first.implementation, types);
+  add(folded.handle, "second:");
+  add(ObjC.api.object_getClass(folded.handle), "third:");
+  return folded;
+}
+
 function objcHook(method: string, overrides: Partial<ObjcHookDeclaration> = {}): ObjcHookDeclaration {
   return { objcClass: CLASS_NAME, method, hookSettings: DEFAULT_HOOK_SETTINGS, decoderSettings: DEFAULT_BASE_DECODER_SETTINGS, ...overrides };
 }
@@ -188,6 +209,32 @@ describe("ObjcHookManager", () => {
         OverridingClass["- add:to:"].implementation.toString(),
       );
       expect(messages).toEqual([]);
+    });
+
+    it("tells once which methods of the class share a hooked method's implementation, whose calls the hook records too", async () => {
+      const manager = new ObjcHookManager(stackTrace, {} as FrookyAgent);
+      const warnSpy = spyOn(logger, "warn");
+
+      const [one, pattern] = await resultsOf(
+        await manager.resolveHooks([objcHook("-first:", { objcClass: FOLDED_NAME }), objcHook("-*:", { objcClass: FOLDED_NAME })]),
+      );
+      const messages = warnSpy.mock.calls.map(([message]) => message as string);
+      warnSpy.mockRestore();
+
+      expect([one!.length, pattern!.map((hook) => hook.selector).sort()]).toEqual([1, ["first:", "other:", "second:"]]);
+      expect(FoldedClass["- second:"].implementation.toString()).toBe(FoldedClass["- first:"].implementation.toString());
+      // in the order of the class's method lists, which the runtime doesn't fix
+      const shared = /^3 methods of \S+ share one implementation \((.+)\), as a release build folds methods of the same machine code into one: (.+)$/;
+      const [first, both] = messages.map((message) => message.match(shared));
+      expect([first?.[1].split(", ").sort(), first?.[2]]).toEqual([
+        ["+third:", "-first:", "-second:"],
+        "the hook of -first: records the calls of all of them as its own",
+      ]);
+      expect([both?.[1].split(", ").sort(), both?.[2].replace(/-first:, -second:|-second:, -first:/, "<hooked>")]).toEqual([
+        ["+third:", "-first:", "-second:"],
+        "the hooks of <hooked> each record the calls of all of them as their own",
+      ]);
+      expect(messages).toHaveLength(2);
     });
 
     it("waits for a class that isn't loaded", async () => {

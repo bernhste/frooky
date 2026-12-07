@@ -40,7 +40,8 @@ class TestStrippedApp:
         assert {"https://mas.owasp.org/?token=abc", "https://mas.owasp.org/MASTG/"} <= urls, urls
         received = find_matched_events({"objcClass": "MastgObjcTest", "method": "receiveString:"})
         # the linker of a release build folds methods of the same machine code into one implementation, e.g. -receiveString:,
-        # -receiveNumber:, -receiveArray: and -receiveBase64:, which return their argument: the hook records their calls too
+        # -receiveNumber:, -receiveArray: and -receiveBase64:, which return their argument: the hook records their calls too,
+        # and frooky warns about it
         received_args = [event.get("argsIn") for event in received]
         assert [{"type": "id", "value": {"type": "NSString", "value": "Welcome OWASP MASCon"}}] in received_args, received_args
         assert not find_matched_events({"swiftType": f"{MODULE}.MastgDirection"})
@@ -50,3 +51,6 @@ class TestStrippedApp:
         # e.g. `...: MASTestApp has no Swift symbols, ...`, named after the app's executable
         assert "No hookable method of Swift enum 'MastgDirection' matches turnedRight: " in output, output
         assert "has no Swift symbols, as a build for release strips them" in output, output
+        # the folded implementation of -receiveString:, e.g. `4 methods of MastgObjcTest share one implementation (...)`
+        assert "methods of MastgObjcTest share one implementation (" in output, output
+        assert "the hook of -receiveString: records the calls of all of them as its own" in output, output

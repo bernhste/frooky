@@ -127,6 +127,7 @@ iOS has no point like Android's "app ready" at which frooky looks up classes aga
 ## Limitations
 
 - frooky hooks the methods a class implements itself, not the ones it inherits. For the subclasses that implement a method again, e.g. those of class clusters, see [Subclasses and Class Clusters](#subclasses-and-class-clusters).
+- frooky hooks a method's implementation (IMP), its code. Methods that share one implementation, e.g. because the linker of a release build folds methods of the same machine code into one, are all recorded by its hook, as calls of the hooked method. frooky warns about the methods of the same class that share a hooked implementation.
 - Arguments after a struct passed by value (e.g. `CGRect`) are not decoded, and a struct passed or returned by value is output as `[struct ... not decoded]`.
 - Variadic methods (e.g. `+stringWithFormat:`) only have their fixed arguments decoded.
 - `javaStackTrace` is ignored; `nativeStackTrace` names Objective-C frames by their symbols, e.g. `-[NSURLSession dataTaskWithRequest:]`.

@@ -19,6 +19,7 @@ import { fromSource, namePatternToRegExp, plural } from "../../../shared/utils";
 import { lookUpTypes } from "../../typeLookup";
 import { ObjcDecoderResolver } from "../decoders/objcDecoderResolver";
 import { parseObjcMethodEncoding } from "../objcTypeEncoding";
+import { ownMethodsByImplementation } from "../objcMethodImplementations";
 import { loadedSubclasses, subclassesOverriding } from "../objcSubclasses";
 import { argSlotType, objcValueKind } from "../objcTypes";
 import { describeObjcHook, ObjcHook } from "./objcHook";
@@ -118,6 +119,7 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
           const hooks = classes.flatMap((objcClass) => this.resolveMethods(objcClass, inputHooks[index]));
           if (hooks.length === 0) logger.warn(`No class matching '${className}' implements ${inputHooks[index].method}${fromSource(source)}`);
           if (!pattern && !includeSubclasses) this.warnAboutOverridingSubclasses(classes, hooks, source);
+          this.warnAboutSharedImplementations(classes, hooks, source);
           return hooks.length > 0 ? hooks : null;
         },
         install: (hooks) => this.registerHooks(hooks, source),
@@ -139,6 +141,35 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
         const examples = overriding.slice(0, 3).join(", ") + (overriding.length > 3 ? ", ..." : "");
         logger.warn(
           `${plural(overriding.length, "loaded subclass", "loaded subclasses")} of ${hook.objcClass} ${overriding.length === 1 ? "implements" : "implement"} ${describeObjcHook(hook)} themselves (${examples}), so their calls aren't recorded: set 'includeSubclasses: true' on the collection to hook them too${fromSource(source)}`,
+        );
+      }
+    }
+  }
+
+  // Tells, once per hooked implementation, that other methods of its class share it, e.g. as the linker of a release
+  // build folds methods of the same machine code into one: the Interceptor hooks the code, so a hook records their
+  // calls too, as calls of its own method. Methods of other classes may share it too; frooky doesn't look for them.
+  private warnAboutSharedImplementations(classes: ObjC.Object[], hooks: ObjcHook[], source?: string): void {
+    for (const objcClass of classes) {
+      const classHooks = hooks.filter((h) => h.objcClass === objcClass.$className);
+      if (classHooks.length === 0) continue;
+      const hookedByImplementation = new Map<string, string[]>();
+      for (const hook of classHooks) {
+        const address = hook.implementation.strip().toString();
+        const method = `${hook.methodType === "class" ? "+" : "-"}${hook.selector}`;
+        hookedByImplementation.set(address, [...(hookedByImplementation.get(address) ?? []), method]);
+      }
+      const methodsByImplementation = ownMethodsByImplementation(objcClass);
+      for (const [address, hooked] of hookedByImplementation) {
+        const sharing = methodsByImplementation.get(address) ?? [];
+        if (sharing.length < 2) continue;
+        const examples = sharing.slice(0, 5).join(", ") + (sharing.length > 5 ? ", ..." : "");
+        const recording =
+          hooked.length === 1
+            ? `the hook of ${hooked[0]} records the calls of all of them as its own`
+            : `the hooks of ${hooked.join(", ")} each record the calls of all of them as their own`;
+        logger.warn(
+          `${sharing.length} methods of ${objcClass.$className} share one implementation (${examples}), as a release build folds methods of the same machine code into one: ${recording}${fromSource(source)}`,
         );
       }
     }
