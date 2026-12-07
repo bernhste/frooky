@@ -7,7 +7,7 @@ description: Use when running or debugging frooky tests that need an Android emu
 
 ## 1. Check the environment
 
-In the devcontainer, adb and Appium run on the **host machine**, managed on the host via `.devcontainer/host-services.sh {status|start|stop|restart}` (run automatically with `start` on container startup). The container reaches them via environment variables:
+In the devcontainer, adb and Appium run on the **host machine**, managed on the host via `.devcontainer/host-services.sh {status|start|stop|restart|check}` (run automatically with `start` on container startup, which checks host requirements and warns if `adb`, `appium`, its drivers, or `socat` on Linux are missing). Appium 4 (`npm install -g "appium@4"`) needs `uiautomator2` (`appium driver install "uiautomator2@^10"`) and, on macOS for iOS, `xcuitest` (`appium driver install "xcuitest@^13"`), checked via `appium driver list --installed`. The container reaches them via environment variables:
 
 - `ADB_SERVER_SOCKET=tcp:host.docker.internal:5037`
 - `APPIUM_URL=http://host.docker.internal:4723`
@@ -86,4 +86,4 @@ uv run frooky -U -f <package> -e -vv hooks.yaml   # -e prints events, -vv adds a
 
 - `(N waiting)` in the status bar (`Hooks ready: …` when output is piped): the class or module isn't loaded yet, or its name is wrong. Waiting hooks are installed when it loads, e.g. after pressing "Start". Check the name with `frida -U <app>` → `Java.use("...")`. `(N not found)` means the class or module was found but the method or symbol wasn't.
 - `unable to connect to remote frida-server`, a version-mismatch error, or the app crashing with `Agent connection closed unexpectedly` right after spawn: run `uv run scripts/prepare_android_devices.py` to install a current frida-server.
-- Appium session errors in integration tests: the host relay can drop connections, and the tests retry a few times. Check that Appium is running on the host (`curl $APPIUM_URL/status`).
+- Appium session errors in integration tests: the host relay can drop connections, and the tests retry a few times. Check that Appium is running on the host (`curl $APPIUM_URL/status`) and that the required driver (`uiautomator2` or `xcuitest`) is installed on the host (`appium driver list --installed`).

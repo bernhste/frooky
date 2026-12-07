@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Manage host-side adb and Appium (plus Linux Docker bridge relays) for the devcontainer.
-# Always run on the host: .devcontainer/host-services.sh {status|start|stop|restart}
+# Always run on the host: .devcontainer/host-services.sh {status|start|stop|restart|check}
 set -uo pipefail
 
 if [ -f /.dockerenv ]; then
@@ -12,20 +12,108 @@ ADB_PORT="${ADB_PORT:-5037}"
 APPIUM_PORT="${APPIUM_PORT:-4723}"
 PORTS=("$ADB_PORT" "$APPIUM_PORT")
 
+# Match the major versions pinned in .github/scripts/{android,ios}/install-appium.sh
+APPIUM_VERSION="4"
+UIAUTOMATOR2_VERSION="^10"
+XCUITEST_VERSION="^13"
+
 TMP_BASE="${TMPDIR:-/tmp}"
 LOG_DIR="${TMP_BASE%/}/frooky"
 PID_DIR="$LOG_DIR/pid"
 
+HOST_OS="$(uname -s)"
 IS_LINUX=false
+IS_MACOS=false
 GATEWAY=""
-if [ "$(uname -s)" = "Linux" ]; then
+if [ "$HOST_OS" = "Linux" ]; then
   IS_LINUX=true
   GATEWAY=$(docker network inspect bridge -f '{{(index .IPAM.Config 0).Gateway}}' 2>/dev/null || true)
   GATEWAY="${GATEWAY:-172.17.0.1}"
+elif [ "$HOST_OS" = "Darwin" ]; then
+  IS_MACOS=true
 fi
 
 listening() {
   (exec 3<>"/dev/tcp/$1/$2") 2>/dev/null
+}
+
+warn_missing_adb() {
+  echo "WARNING: adb not found on PATH." >&2
+  if [ "$IS_MACOS" = true ]; then
+    echo "  Install Android platform-tools on the host (e.g. Android Studio or: brew install android-platform-tools)." >&2
+  else
+    echo "  Install Android platform-tools on the host (e.g. Android Studio or: sudo apt install adb)." >&2
+  fi
+}
+
+warn_missing_socat() {
+  echo "WARNING: socat not found on PATH." >&2
+  echo "  Install socat on the host (e.g.: sudo apt install socat)." >&2
+}
+
+warn_missing_appium() {
+  echo "WARNING: appium not found on PATH." >&2
+  echo "  Install Appium and its drivers on the host (requires Node.js ^22.22.2, ^24.15.0 or >=26):" >&2
+  echo "    npm install -g \"appium@${APPIUM_VERSION}\"" >&2
+  echo "    appium driver install \"uiautomator2@${UIAUTOMATOR2_VERSION}\"" >&2
+  if [ "$IS_MACOS" = true ]; then
+    echo "    appium driver install \"xcuitest@${XCUITEST_VERSION}\"" >&2
+  fi
+}
+
+driver_installed() {
+  local driver=$1 list=$2
+  [[ "$list" == *"\"$driver\":"* ]] || [[ "$list" == *"$driver@"* ]]
+}
+
+check_appium_drivers() {
+  command -v appium >/dev/null 2>&1 || return 1
+
+  local installed err
+  if ! installed=$(appium driver list --installed --json 2>/dev/null); then
+    if ! err=$(appium driver list --installed 2>&1); then
+      echo "WARNING: 'appium driver list --installed' failed (Appium ${APPIUM_VERSION} requires Node.js ^22.22.2, ^24.15.0 or >=26):" >&2
+      printf '  %s\n' "$err" >&2
+      return 1
+    fi
+    installed="$err"
+  fi
+
+  local missing="" present=""
+  local need_uiautomator2=false need_xcuitest=false
+
+  if driver_installed uiautomator2 "$installed"; then
+    present="${present:+$present, }uiautomator2"
+  else
+    missing="${missing:+$missing, }uiautomator2"
+    need_uiautomator2=true
+  fi
+
+  if [ "$IS_MACOS" = true ]; then
+    if driver_installed xcuitest "$installed"; then
+      present="${present:+$present, }xcuitest"
+    else
+      missing="${missing:+$missing, }xcuitest"
+      need_xcuitest=true
+    fi
+  fi
+
+  if [ -n "$present" ]; then
+    echo "appium drivers: $present"
+  fi
+
+  if [ -n "$missing" ]; then
+    echo "WARNING: Missing Appium driver(s): $missing (checked via 'appium driver list --installed')." >&2
+    echo "  Install on the host:" >&2
+    [ "$need_uiautomator2" = true ] && echo "    appium driver install \"uiautomator2@${UIAUTOMATOR2_VERSION}\"" >&2
+    [ "$need_xcuitest" = true ] && echo "    appium driver install \"xcuitest@${XCUITEST_VERSION}\"" >&2
+    if listening 127.0.0.1 "$APPIUM_PORT"; then
+      echo "  Then restart Appium so it loads the new driver(s):" >&2
+      echo "    .devcontainer/host-services.sh restart" >&2
+    fi
+    return 1
+  fi
+  return 0
 }
 
 spawn() {
@@ -98,17 +186,43 @@ stop_proc() {
   echo "$name: stopped"
 }
 
+do_check() {
+  local ok=true
+  if ! command -v adb >/dev/null 2>&1; then
+    warn_missing_adb
+    ok=false
+  fi
+  if ! command -v appium >/dev/null 2>&1; then
+    warn_missing_appium
+    ok=false
+  elif ! check_appium_drivers; then
+    ok=false
+  fi
+  if [ "$IS_LINUX" = true ] && ! command -v socat >/dev/null 2>&1; then
+    warn_missing_socat
+    ok=false
+  fi
+  [ "$ok" = true ]
+}
+
 do_status() {
   if listening 127.0.0.1 "$ADB_PORT"; then
     echo "adb: running (127.0.0.1:$ADB_PORT)"
   else
     echo "adb: stopped (127.0.0.1:$ADB_PORT)"
+    command -v adb >/dev/null 2>&1 || warn_missing_adb
   fi
 
   if listening 127.0.0.1 "$APPIUM_PORT"; then
     echo "appium: running (127.0.0.1:$APPIUM_PORT)"
   else
     echo "appium: stopped (127.0.0.1:$APPIUM_PORT)"
+  fi
+
+  if ! command -v appium >/dev/null 2>&1; then
+    warn_missing_appium
+  else
+    check_appium_drivers || true
   fi
 
   if [ "$IS_LINUX" = true ]; then
@@ -119,6 +233,7 @@ do_status() {
         echo "relay-$port: stopped ($GATEWAY:$port -> 127.0.0.1:$port)"
       fi
     done
+    command -v socat >/dev/null 2>&1 || warn_missing_socat
   fi
 }
 
@@ -126,7 +241,7 @@ do_start() {
   if listening 127.0.0.1 "$ADB_PORT"; then
     echo "adb: already running (127.0.0.1:$ADB_PORT)"
   elif ! command -v adb >/dev/null 2>&1; then
-    echo "WARNING: adb not found on PATH; adb not started" >&2
+    warn_missing_adb
   elif env -u ADB_SERVER_SOCKET adb -P "$ADB_PORT" start-server </dev/null >/dev/null 2>&1 \
        && listening 127.0.0.1 "$ADB_PORT"; then
     echo "adb: started (127.0.0.1:$ADB_PORT)"
@@ -134,12 +249,21 @@ do_start() {
     echo "WARNING: failed to start adb on 127.0.0.1:$ADB_PORT" >&2
   fi
 
-  spawn appium 127.0.0.1 "$APPIUM_PORT" \
-    appium --address 127.0.0.1 --port "$APPIUM_PORT" --allow-insecure=uiautomator2:adb_shell
+  if ! listening 127.0.0.1 "$APPIUM_PORT" && ! command -v appium >/dev/null 2>&1; then
+    warn_missing_appium
+  else
+    spawn appium 127.0.0.1 "$APPIUM_PORT" \
+      appium --address 127.0.0.1 --port "$APPIUM_PORT" --allow-insecure=uiautomator2:adb_shell
+    if ! command -v appium >/dev/null 2>&1; then
+      warn_missing_appium
+    else
+      check_appium_drivers || true
+    fi
+  fi
 
   if [ "$IS_LINUX" = true ]; then
     if ! command -v socat >/dev/null 2>&1; then
-      echo "WARNING: socat not found on PATH; Docker bridge relays not started" >&2
+      warn_missing_socat
     else
       for port in "${PORTS[@]}"; do
         spawn "relay-$port" "$GATEWAY" "$port" \
@@ -170,7 +294,7 @@ do_stop() {
 }
 
 usage() {
-  echo "Usage: $0 {status|start|stop|restart}" >&2
+  echo "Usage: $0 {status|start|stop|restart|check}" >&2
   exit 1
 }
 
@@ -181,5 +305,6 @@ case "${1#--}" in
   start)   do_start ;;
   stop)    do_stop ;;
   restart) do_stop; do_start ;;
+  check)   do_check ;;
   *)       usage ;;
 esac

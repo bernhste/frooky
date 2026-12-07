@@ -1,12 +1,12 @@
 # Development / Local Testing
 
-This document describes how to set up a local development environment for the repository on Linux or macOS. The [devcontainer](../.devcontainer/) comes with the tools installed; the host unit tests also run on Windows.
+This document describes how to set up a local development environment for the repository on Linux or macOS. The [devcontainer](../.devcontainer/) comes with the build and test tools installed, except for `adb` and Appium, which run on the host (managed by `.devcontainer/host-services.sh`); the host unit tests also run on Windows.
 
 ## Prerequisites
 
 - Python 3.12 or later and [uv](https://docs.astral.sh/uv/), which manages the virtual environment and the dependencies
 - Node.js 26 (LTS) with `npm`, to compile the agent (`scripts/compile_agent.py` runs `npm ci`) and run its tests
-- For the integration tests: Appium with the UiAutomator2 driver (`npm install -g appium`, `appium driver install uiautomator2`), started with `--allow-insecure=uiautomator2:adb_shell`.
+- For the integration tests: Appium 4 (`npm install -g "appium@4"`) with the `uiautomator2` driver for Android (`appium driver install "uiautomator2@^10"`, started with `--allow-insecure=uiautomator2:adb_shell`) and, on macOS, the `xcuitest` driver for iOS (`appium driver install "xcuitest@^13"`). Check installed drivers with `appium driver list --installed` (see `.github/scripts/android/install-appium.sh` and `.github/scripts/ios/install-appium.sh`). With the devcontainer, install `adb` and Appium with its drivers (plus `socat` on Linux) on the host: VS Code runs `.devcontainer/host-services.sh start` on startup, which checks these requirements and warns if any are missing.
 - A physical device or emulator with `frida-server` for rooted testing (common for Android)
 - Frida Gadget only for jailed/non-root scenarios
 
@@ -186,7 +186,7 @@ uv run pytest tests/host/integration/ios                          # the integrat
 ```
 
 - `npm run test:ios:simulator` runs the tests of `src/ios`, and those of `src/shared`, `src/native` and `src/FrookyAgent.ts` that `npm run test:android` runs too: the native and shared code is the same on both platforms. Tests of what only one platform has, e.g. bionic, the Android linker or ELF sections, are registered on that platform only (`itOnAndroid()`, `itOnIos()` in `src/shared/testSupport.ts`). It launches `$FRIDA_TEST_APP` in the booted simulator with `xcrun simctl launch` and runs frida-test on its PID on the local device (`-D local --disable-exit-monitor -p <pid>`), as frida-test can't spawn simulator apps. With several booted simulators, `booted` is one of them; boot only one. `npm run test:ios -- -U` spawns the app on a USB device instead, which needs a jailbroken device with frida-server. `FRIDA_TEST_APP` defaults to the target app, `value_passing.frooky.target.app`, whose Swift types the Swift hook tests hook; in another app they fail.
-- The integration tests use the simulator through the local device. `IOS_FRIDA_DEVICE=<id>` runs them on another Frida device instead, e.g. a USB device; on Linux they run only with it and are skipped otherwise.
+- The integration tests use the simulator through the local device and Appium with the `xcuitest` driver (`appium driver install "xcuitest@^13"`). `IOS_FRIDA_DEVICE=<id>` runs them on another Frida device instead, e.g. a USB device; on Linux they run only with it and are skipped otherwise.
 - The first Appium session builds WebDriverAgent, which can outlast the XCUITest driver's start timeout. `WDA_DERIVED_DATA_PATH=<dir>` starts a WebDriverAgent built into that DerivedData folder beforehand instead, as CI does with `.github/scripts/ios/build-webdriveragent.sh <simulator UDID> <dir>`. CI caches the build under the key of `webdriveragent-cache-key.sh` and only builds again when the driver's WebDriverAgent, Xcode, the simulator's iOS version or the build script change.
 - The `# Expected` events of `docs/examples/ios/` are derived from the target app's source and say `(iOS beta, not yet fully tested)`. Correct them against a real run and drop that note.
 - [Swift Calling Convention](./swift-abi.md) has the rules by which frooky finds where a Swift function gets its values, for any type, the measurements in the simulator and on a device that checked them, and where the Swift bridge falls short. `npm run probe:ios:simulator` measures again with the Frida script in `frooky/agent/probes/ios/`, a diagnostic for new rules and platforms, not a test and not needed to hook anything.
