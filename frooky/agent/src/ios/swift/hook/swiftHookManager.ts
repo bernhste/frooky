@@ -4,7 +4,7 @@ import ObjC from "frida-objc-bridge";
 import type { Class, Enum, Struct } from "frida-swift-bridge/dist/lib/types.js";
 import { FrookyAgent } from "../../../FrookyAgent";
 import { findCachedModuleByAddress } from "../../../native/cachedModuleMap";
-import { FunctionHook, FunctionListeners } from "../../../native/hook/functionListeners";
+import { FunctionHook, FunctionListeners, NativeFiltering } from "../../../native/hook/functionListeners";
 import { HookedCodeIndex } from "../../../native/hook/hookedCodeIndex";
 import { INTERCEPTOR_PATCH_BYTES } from "../../../native/hook/nativeHook";
 import { addressHashCode } from "../../../native/hook/nativeHookEvent";
@@ -121,6 +121,16 @@ type InstalledSwiftHook = FunctionHook<InvocationArguments, InvocationReturnValu
   callerFilter?: NativeCallerFilter;
 };
 
+// The hooks whose callerFilters can be checked in native code, see FunctionListeners: a Swift hook reads its values from
+// the registers, also `self` (x20), the return buffer (x8) and the error (x21), never from `args`
+const SWIFT_NATIVE_FILTERING: NativeFiltering<InstalledSwiftHook> = {
+  jsListenerReason: (installedHook) => (needsStackTrace(installedHook.hook.hookSettings) ? "a hook records stack traces" : undefined),
+  argCount: () => 0,
+  readsRegisters: () => true,
+  statsHook: (installedHook) => installedHook.hook,
+  describe: (installedHook) => installedHook.target,
+};
+
 // What a hook captured in onEnter, kept on Frida's per-call InvocationContext
 type SwiftHookCall = {
   logTarget: string;
@@ -140,8 +150,9 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
   private readonly installedHooks = new Map<SwiftHook, InstalledSwiftHook>();
   private readonly hookIndex = new HookedCodeIndex<SwiftHook>();
   // several declarations can hook the same method
-  private readonly listeners = new FunctionListeners<InvocationArguments, InvocationReturnValue, InstalledSwiftHook>((address, callbacks) =>
-    Interceptor.attach(address, callbacks),
+  private readonly listeners = new FunctionListeners<InvocationArguments, InvocationReturnValue, InstalledSwiftHook>(
+    (address, callbacks) => Interceptor.attach(address, callbacks),
+    SWIFT_NATIVE_FILTERING,
   );
 
   constructor(platformStackTrace: PlatformStackTrace, frookyAgent: FrookyAgent) {

@@ -32,6 +32,12 @@ export function filteredCallCount(hook: Hook): number {
   return (hook.filteredCalls ?? 0) + (hook.nativeFilteredCalls?.() ?? 0);
 }
 
+// Moves the calls a NativeFilteredListener dropped for `hook` into its own count, before that listener goes
+export function keepNativeFilteredCalls(hook: Hook): void {
+  hook.filteredCalls = filteredCallCount(hook);
+  hook.nativeFilteredCalls = undefined;
+}
+
 // a field on the hook, as it runs for most calls of a hot function
 export function countFilteredCall(hook: Hook): void {
   hook.filteredCalls = (hook.filteredCalls ?? 0) + 1;

@@ -2,8 +2,9 @@ import { logger } from "../../shared/logger";
 
 // Drops the calls of a hooked function whose return address is outside the callerFilter's modules in native
 // code, before Frida enters the JS runtime: on a hot function like malloc that is ~0.2 µs per call instead of
-// ~2 µs per JS callback. Calls from inside the modules are passed on to JS, without the CPU context: no native
-// stack traces and no float/double values, see NativeHookManager.
+// ~2 µs per JS callback. Calls from inside the modules are passed on to JS with the address of the call's
+// registers (GumCpuContext), which cpuContextAt() reads by name on arm64. Frida's own CpuContext isn't there:
+// no native stack traces, see NativeHookManager and FunctionListeners.
 const SOURCE = `
 #include <glib.h>
 #include <gum/guminterceptor.h>
@@ -15,8 +16,26 @@ typedef struct {
   guint n_args;
 } Filter;
 
-extern guint frooky_enter (guint id, gpointer * args, guint n_args, gpointer return_address, gpointer sp);
-extern void frooky_leave (guint call_id, gpointer return_value, gint system_error);
+extern guint frooky_enter (guint id, gpointer * args, guint n_args, gpointer return_address, gpointer sp, GumCpuContext * cpu);
+extern void frooky_leave (guint call_id, gpointer return_value, gint system_error, GumCpuContext * cpu);
+
+#define FROOKY_OFFSET(member) ((guint32) (gsize) &((GumCpuContext *) 0)->member)
+
+/* where cpuContextAt() finds the registers: sp, pc, x0, fp, lr, the first vector register and their count;
+   the vector registers follow lr, which spares naming them (q or v, depending on the Frida version) */
+void get_cpu_layout (guint32 * out) {
+#if defined (__aarch64__)
+  out[0] = FROOKY_OFFSET (sp);
+  out[1] = FROOKY_OFFSET (pc);
+  out[2] = FROOKY_OFFSET (x);
+  out[3] = FROOKY_OFFSET (fp);
+  out[4] = FROOKY_OFFSET (lr);
+  out[5] = FROOKY_OFFSET (lr) + sizeof (guint64);
+  out[6] = (guint32) ((sizeof (GumCpuContext) - out[5]) / 16);
+#else
+  out[6] = 0;
+#endif
+}
 
 static gpointer * load_ranges (Filter * f) {
 #if !defined (__TINYC__)
@@ -109,7 +128,7 @@ void on_enter (GumInvocationContext * ic) {
       for (guint j = 0; j != n_args; j++)
         args[j] = gum_invocation_context_get_nth_argument (ic, j);
       /* args is on this thread's stack, just below the call's */
-      *call_id = frooky_enter (f->id, args, n_args, ra, args);
+      *call_id = frooky_enter (f->id, args, n_args, ra, args, ic->cpu_context);
       return;
     }
   }
@@ -119,7 +138,7 @@ void on_enter (GumInvocationContext * ic) {
 void on_leave (GumInvocationContext * ic) {
   guint call_id = *GUM_IC_GET_INVOCATION_DATA (ic, guint);
   if (call_id != 0)
-    frooky_leave (call_id, gum_invocation_context_get_return_value (ic), ic->system_error);
+    frooky_leave (call_id, gum_invocation_context_get_return_value (ic), ic->system_error, ic->cpu_context);
 }
 `;
 
@@ -133,9 +152,10 @@ const FILTER_SIZE = 16 + Process.pointerSize;
 export type ModuleRange = { base: NativePointer; end: NativePointer };
 
 // Called for a call that passed the native filter: the state to pass to onLeave, or undefined to skip it.
-// `sp` is a stack address of the calling thread, for the unsafe context checks.
-type EnterHandler = (args: NativePointer[], returnAddress: NativePointer, sp: NativePointer) => unknown;
-type LeaveHandler = (state: unknown, returnValue: NativePointer, errno: number) => void;
+// `sp` is a stack address of the calling thread, for the unsafe context checks. `cpu` is the call's
+// GumCpuContext, valid only during the handler, see cpuContextAt().
+type EnterHandler = (args: NativePointer[], returnAddress: NativePointer, sp: NativePointer, cpu: NativePointer) => unknown;
+type LeaveHandler = (state: unknown, returnValue: NativePointer, errno: number, cpu: NativePointer) => void;
 
 type CompiledModule = {
   cm: CModule;
@@ -143,6 +163,8 @@ type CompiledModule = {
   setRanges: NativeFunction<void, [NativePointer, NativePointer]>;
   setArgCount: NativeFunction<void, [NativePointer, number]>;
   getFiltered: NativeFunction<UInt64, [NativePointer]>;
+  // the prototype of cpuContextAt()'s objects, null where frooky can't read the registers
+  cpuContextPrototype: object | null;
 };
 
 const handlers = new Map<number, { enter: EnterHandler; leave: LeaveHandler }>();
@@ -161,13 +183,13 @@ function compile(): CompiledModule {
   if (compiled) return compiled;
   if (compileError !== undefined) throw compileError;
   const enter = new NativeCallback(
-    (id: number, args: NativePointer, argCount: number, returnAddress: NativePointer, sp: NativePointer): number => {
+    (id: number, args: NativePointer, argCount: number, returnAddress: NativePointer, sp: NativePointer, cpu: NativePointer): number => {
       const handler = handlers.get(id);
       if (!handler) return 0;
       try {
         const argValues: NativePointer[] = [];
         for (let i = 0; i < argCount; i++) argValues.push(args.add(i * Process.pointerSize).readPointer());
-        const state = handler.enter(argValues, returnAddress, sp);
+        const state = handler.enter(argValues, returnAddress, sp, cpu);
         if (state === undefined) return 0;
         const callId = nextCallId;
         // 0 means "no call" in the CModule
@@ -180,21 +202,21 @@ function compile(): CompiledModule {
       }
     },
     "uint",
-    ["uint", "pointer", "uint", "pointer", "pointer"],
+    ["uint", "pointer", "uint", "pointer", "pointer", "pointer"],
   );
   const leave = new NativeCallback(
-    (callId: number, returnValue: NativePointer, errno: number): void => {
+    (callId: number, returnValue: NativePointer, errno: number, cpu: NativePointer): void => {
       const call = callStates.get(callId);
       if (!call) return;
       callStates.delete(callId);
       try {
-        call.leave(call.state, returnValue, errno);
+        call.leave(call.state, returnValue, errno, cpu);
       } catch (e) {
         logger.error(`Error in a native caller filter's onLeave: ${e}`);
       }
     },
     "void",
-    ["uint", "pointer", "int"],
+    ["uint", "pointer", "int", "pointer"],
   );
   let cm: CModule;
   try {
@@ -210,8 +232,68 @@ function compile(): CompiledModule {
     setRanges: new NativeFunction(cm.set_ranges, "void", ["pointer", "pointer"]),
     setArgCount: new NativeFunction(cm.set_n_args, "void", ["pointer", "uint"]),
     getFiltered: new NativeFunction(cm.get_filtered, "uint64", ["pointer"]),
+    cpuContextPrototype: cpuContextPrototype(new NativeFunction(cm.get_cpu_layout, "void", ["pointer"])),
   };
   return compiled;
+}
+
+// arm64 passes 8 float/double arguments in v0-v7
+const MIN_VECTOR_REGISTERS = 8;
+const VECTOR_REGISTER_SIZE = 16;
+
+// The getters of the registers Frida's Arm64CpuContext has, reading `this.handle`, a GumCpuContext: x0-x28, fp, lr,
+// sp and pc as NativePointers, and of each vector register q<n> as an ArrayBuffer, d<n> and s<n> as numbers, like
+// Frida's. Null on other architectures, or if the layout has fewer vector registers than arm64 passes arguments in.
+function cpuContextPrototype(getLayout: NativeFunction<void, [NativePointer]>): object | null {
+  if (Process.arch !== "arm64") return null;
+  const layout = Memory.alloc(7 * 4);
+  getLayout(layout);
+  const [sp, pc, x0, fp, lr, v0, vectorCount] = [0, 1, 2, 3, 4, 5, 6].map((i) => layout.add(i * 4).readU32());
+  if (vectorCount < MIN_VECTOR_REGISTERS) return null;
+  const prototype = {};
+  const define = (name: string, read: (handle: NativePointer) => unknown) =>
+    Object.defineProperty(prototype, name, {
+      get(this: { handle: NativePointer }) {
+        return read(this.handle);
+      },
+    });
+  const pointerAt = (offset: number) => (handle: NativePointer) => handle.add(offset).readPointer();
+  define("sp", pointerAt(sp));
+  define("pc", pointerAt(pc));
+  define("fp", pointerAt(fp));
+  define("lr", pointerAt(lr));
+  for (let i = 0; i < 29; i++) define(`x${i}`, pointerAt(x0 + i * 8));
+  for (let i = 0; i < vectorCount; i++) {
+    const offset = v0 + i * VECTOR_REGISTER_SIZE;
+    define(`q${i}`, (handle) => handle.add(offset).readByteArray(VECTOR_REGISTER_SIZE));
+    define(`d${i}`, (handle) => handle.add(offset).readDouble());
+    define(`s${i}`, (handle) => handle.add(offset).readFloat());
+  }
+  return prototype;
+}
+
+// Why cpuContextAt() can't read the registers of a call, or undefined if it can or the CModule doesn't compile,
+// which the NativeFilteredListener reports itself
+export function cpuContextUnavailableReason(): string | undefined {
+  if (Process.arch !== "arm64") return `the native caller filter passes them on only on arm64, not on ${Process.arch}`;
+  let prototype: object | null;
+  try {
+    prototype = compile().cpuContextPrototype;
+  } catch {
+    return undefined;
+  }
+  return prototype === null ? "the native caller filter doesn't know where Frida keeps them" : undefined;
+}
+
+// The registers of a call at `cpu`, the GumCpuContext a NativeFilteredListener's handler gets, by the names of
+// Frida's CpuContext, or undefined where cpuContextUnavailableReason() tells why not. Read them during the handler:
+// the GumCpuContext is on the stack of the call.
+export function cpuContextAt(cpu: NativePointer): CpuContext | undefined {
+  const prototype = compiled?.cpuContextPrototype;
+  if (!prototype || cpu.isNull()) return undefined;
+  const context = Object.create(prototype) as { handle: NativePointer };
+  context.handle = cpu;
+  return context as unknown as CpuContext;
 }
 
 // Compiles the CModule, if it isn't compiled yet. The compiler maps and unmaps memory for the code, so it must run

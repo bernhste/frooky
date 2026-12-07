@@ -1,7 +1,7 @@
 import ObjC from "frida-objc-bridge";
 import { FrookyAgent } from "../../../FrookyAgent";
 import { findCachedModuleByAddress } from "../../../native/cachedModuleMap";
-import { FunctionHook, FunctionListeners } from "../../../native/hook/functionListeners";
+import { FunctionHook, FunctionListeners, NativeFiltering } from "../../../native/hook/functionListeners";
 import { collectArgs, planArgSlots, planFloatRetTypeSlot, readFloatArgBits } from "../../../native/hook/nativeFloatArgs";
 import { HookedCodeIndex, HookedCodeRange } from "../../../native/hook/hookedCodeIndex";
 import { INTERCEPTOR_PATCH_BYTES } from "../../../native/hook/nativeHook";
@@ -40,7 +40,8 @@ export type ObjcHookOptions = {
   mechanism?: ObjcHookMechanism;
   // Process.codeSigningPolicy by default
   codeSigningPolicy?: CodeSigningPolicy;
-  // Interceptor.attach() by default
+  // Interceptor.attach() by default. With another, callerFilters are checked in JavaScript: a NativeFilteredListener
+  // attaches with the Interceptor itself.
   attach?: (address: NativePointer, callbacks: InvocationListenerCallbacks) => InvocationListener;
 };
 
@@ -61,7 +62,20 @@ type InstalledObjcHook = FunctionHook<InvocationArguments, InvocationReturnValue
     retTypeDecoder?: Decoder<NativePointer>;
     callerFilter?: NativeCallerFilter;
     swizzled: boolean;
+    // the arguments `enter` reads from `args`: self, _cmd and those in general-purpose registers
+    argCount: number;
+    // whether `enter` or `leave` reads a float or double from the FP registers of the CPU context
+    readsFpRegisters: boolean;
   };
+
+// The Interceptor hooks whose callerFilters can be checked in native code, see FunctionListeners
+const OBJC_NATIVE_FILTERING: NativeFiltering<InstalledObjcHook> = {
+  jsListenerReason: (installedHook) => (installedHook.needsStackTrace ? "a hook records stack traces" : undefined),
+  argCount: (installedHook) => installedHook.argCount,
+  readsRegisters: (installedHook) => installedHook.readsFpRegisters,
+  statsHook: (installedHook) => installedHook.hook,
+  describe: (installedHook) => installedHook.target,
+};
 
 // What a hook captured in onEnter, kept on Frida's per-call InvocationContext
 type ObjcHookCall = {
@@ -132,7 +146,10 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
     this.mechanism = options.mechanism ?? "auto";
     this.codeSigningPolicy = options.codeSigningPolicy ?? Process.codeSigningPolicy;
     const attach = options.attach ?? ((address, callbacks) => Interceptor.attach(address, callbacks));
-    this.listeners = new FunctionListeners((address, callbacks) => attach(address, callbacks as InvocationListenerCallbacks));
+    this.listeners = new FunctionListeners(
+      (address, callbacks) => attach(address, callbacks as InvocationListenerCallbacks),
+      options.attach ? undefined : OBJC_NATIVE_FILTERING,
+    );
   }
 
   // A class that isn't loaded yet is looked up again whenever a module loads. A class name pattern keeps matching
@@ -474,7 +491,9 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
   }
 
   // The hook's part of its implementation's listener. A void method without `out` parameters records on enter.
-  private createCallbacks(installedHook: Omit<InstalledObjcHook, "enter" | "leave" | "enterSwizzled" | "leaveSwizzled">): InstalledObjcHook {
+  private createCallbacks(
+    installedHook: Omit<InstalledObjcHook, "enter" | "leave" | "enterSwizzled" | "leaveSwizzled" | "argCount" | "readsFpRegisters">,
+  ): InstalledObjcHook {
     const hookManager = this;
     const { hook, target } = installedHook;
     // The registers come from the type encoding, the decoders from the declared params. After a struct passed by value,
@@ -538,6 +557,8 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
 
     return {
       ...installedHook,
+      argCount: needsArgs ? IMPLICIT_ARG_COUNT + intArgCount : 1,
+      readsFpRegisters: (needsArgs && intArgCount < argSlots.length) || (recordsOnLeave && floatRetSlot !== undefined),
       enter,
       ...(recordsOnLeave && { leave }),
       enterSwizzled(self, methodArgs, stackTrace) {
@@ -560,7 +581,7 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
   }
 
   private leave(
-    installedHook: Omit<InstalledObjcHook, "enter" | "leave" | "enterSwizzled" | "leaveSwizzled">,
+    installedHook: Omit<InstalledObjcHook, "enter" | "leave" | "enterSwizzled" | "leaveSwizzled" | "argCount" | "readsFpRegisters">,
     call: ObjcHookCall,
     returnValue: NativePointer,
   ): void {

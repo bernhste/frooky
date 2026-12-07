@@ -308,7 +308,7 @@ flowchart TD
 
     kind -->|NativeFilteredListener| cmod["CModule on_enter:<br/>return address inside a<br/>matching module?"]
     cmod -->|no| cdrop["filtered++<br/>no JavaScript runs"]
-    cmod -->|yes| cb["NativeCallback into JavaScript<br/>with the arguments, return address<br/>and a stack address, no CPU context"]
+    cmod -->|yes| cb["NativeCallback into JavaScript<br/>with the arguments, return address,<br/>a stack address and the address<br/>of the call's registers"]
 
     kind -->|JS listener| jsenter["JS onEnter:<br/>this.returnAddress, then<br/>passesAnyCallerFilter()"]
     jsenter -->|no| jsdrop["countFilteredCall()<br/>for every hook"]
@@ -326,13 +326,13 @@ Between `onEnter` and `onLeave`, the JS listener keeps a call's state on Frida's
 
 ### Which Listener a Function Gets
 
-A call that the `NativeFilteredListener` passes on reaches JavaScript through a `NativeCallback`, not through the Interceptor. Inside it, `this.context` is the callback's own frame, not the hooked call's: the CPU registers of the call are gone. So a function only gets a `NativeFilteredListener` if none of its hooks needs them:
+A call that the `NativeFilteredListener` passes on reaches JavaScript through a `NativeCallback`, not through the Interceptor. Inside it, `this.context` is the callback's own frame, not the hooked call's. The CModule passes the address of the call's registers (the Interceptor's `GumCpuContext`, on the stack until the callback returns), on enter and on leave, and on arm64 `cpuContextAt()` reads them by the names of Frida's `CpuContext` (`x0`-`x28`, `fp`, `lr`, `sp`, `pc`, `q`/`d`/`s` of each vector register), from offsets the CModule computes. That is enough for the [Objective-C](./objc.md#caller-filters) and [Swift](./swift.md#filters) hooks, but not for a stack walk, which needs Frida's own `CpuContext`. Native hooks don't read the passed registers yet, so a function only gets a `NativeFilteredListener` if none of its hooks needs Frida's `CpuContext`:
 
 | All hooks of the function...            | Why                                                                                                 |
 | --------------------------------------- | --------------------------------------------------------------------------------------------------- |
 | have a `callerFilter`                   | a hook without one records every call, which has to enter JavaScript anyway                         |
 | don't record native stack traces        | the stack walk starts at the call's registers; from the callback, Frida's own frames are in the way |
-| don't decode `float` or `double` values | on x86_64 and arm64 they are in the FP registers, which are part of the CPU context                 |
+| don't decode `float` or `double` values | on x86_64 and arm64 they are in the FP registers, which native hooks read from Frida's `CpuContext` |
 | have at most 16 params                  | the CModule passes up to 16 arguments on                                                            |
 
 Java stack traces (`javaStackTrace`), `argFilter`, `out` params, `errno` and the [checks for unsafe calls](#unsafe-calls) work on both listeners. For the stack checks, the CModule passes an address on the calling thread's stack.
@@ -371,7 +371,7 @@ sequenceDiagram
 
 Threads in the CModule read the table without a lock. `setRanges()` therefore never changes a table: it writes a new one and then replaces the pointer, so a thread sees either the old or the new table. The old tables stay allocated, as a thread may still be reading one. Before a matching module is loaded, the table is empty and every call is dropped.
 
-The Objective-C and Swift hooks use the same `NativeCallerFilter` and its ranges, but compare in JavaScript.
+The Objective-C and Swift hooks use the same `NativeCallerFilter` and its ranges. `FunctionListeners`, which runs their hooks, gives a method a `NativeFilteredListener` by the same rules and updates its table the same way.
 
 ### Danger Zone: Blocked Native Functions
 

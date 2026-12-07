@@ -199,12 +199,39 @@ iOS has no `targetReady` point (see [iOS](./README.md#ios-beta)):
 
 ### Caller Filters
 
-An Objective-C hook's `callerFilter` matches the module of the **direct caller**, like a native hook's, with the same `NativeCallerFilter` and its address ranges (see [Native Hooks: Caller Filters](./native.md#caller-filters)). Objective-C hooks always check it in JavaScript: there is no CModule listener for them.
+An Objective-C hook's `callerFilter` matches the module of the **direct caller**, like a native hook's, with the same `NativeCallerFilter` and its address ranges (see [Native Hooks: Caller Filters](./native.md#caller-filters)).
 
-- **Interceptor:** the filter compares the call's return address (`context.returnAddress`) with the ranges, before the re-entry guard and before anything is decoded.
+- **Interceptor:** the filter compares the call's return address with the ranges, before the re-entry guard and before anything is decoded. Where it can, frooky does this in native code, with the CModule listener of native hooks: a call of a hot method like `-[NSString length]` that no filter matches then never enters JavaScript. See [Which Listener a Method Gets](#which-listener-a-method-gets).
 - **Swizzled:** the callback runs inside `objc_msgSend`'s call, without Interceptor's return address. frooky walks the stack (`swizzledCaller()`, accurate backtracer, else fuzzy) and takes the first frame that is in a loaded module as the caller. So a swizzled hook with a `callerFilter` costs a stack walk per call, which is why frooky swizzles only where the Interceptor can't patch the method. On a signal stack or with little stack left, frooky doesn't walk (see [Stack Traces](#stack-traces)): the caller is unknown then, as the callback's own return address is in Frida's trampoline, so the hook drops the call and counts it as filtered. A filter records only calls whose caller matches, and such calls are rare.
 
 Messages sent through `objc_msgSend` have their sender's code as the direct caller, e.g. `MyApp` for `[defaults setObject:forKey:]` in the app's code; a call through a framework method has that framework as the caller. See [Caller Filters](../additional-features.md#caller-filters) for examples.
+
+#### Which Listener a Method Gets
+
+A method hooked with the Interceptor gets one listener for all of its hooks (`FunctionListeners`). That is a `NativeFilteredListener`, the CModule listener of [native hooks](./native.md#the-path-of-a-native-call), if all of its hooks allow it, else a JS listener that checks each hook's filter in `enter`:
+
+| All hooks of the method...                          | Why                                                                                                                                                                                                |
+| --------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| have a `callerFilter`                               | a hook without one records every call, which has to enter JavaScript anyway                                                                                                                        |
+| don't record stack traces                           | the stack walk needs Frida's own `CpuContext` of the call, which only the JS listener has                                                                                                          |
+| read no `float` or `double` values, or run on arm64 | they are in the FP registers: the CModule passes the address of the call's registers on, which frooky reads only on arm64 (`cpuContextAt()`), as on every iOS device and Simulator frooky supports |
+| read at most 16 arguments                           | the CModule passes up to 16 arguments on: `self`, `_cmd` and the arguments in general-purpose registers                                                                                            |
+
+Swizzled methods aren't affected: they check the filter in their callback, see above. With a custom `attach` (`ObjcHookOptions`, in the agent tests), frooky checks the filters in JavaScript, as the `NativeFilteredListener` attaches with Frida's Interceptor itself.
+
+As for native hooks, frooky checks the rules again when hooks are added or removed, and swaps the listener, e.g. to the JS listener while a second hook file adds a hook with `nativeStackTrace: true` to the same method, and back once it's removed. The calls the CModule drops are counted in the `Filtered` column of the hook statistics, and with `-vv` frooky logs which listener a method got and why:
+
+```text
+DEBUG  Caller filter on -[NSString length]: checked in native code
+DEBUG  Caller filter on -[NSUserDefaults setObject:forKey:]: checked in JS, as a hook records stack traces
+```
+
+If the CModule can't be compiled, every method gets the JS listener.
+
+**Sources:**
+
+- [`functionListeners.ts`](../../frooky/agent/src/native/hook/functionListeners.ts) (which listener a method gets)
+- [`nativeFilteredListener.ts`](../../frooky/agent/src/native/hook/nativeFilteredListener.ts) (the CModule, `cpuContextAt()`)
 
 ### Argument Filters
 

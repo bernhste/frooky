@@ -2,12 +2,13 @@ import ObjC from "frida-objc-bridge";
 import { FrookyAgent } from "../../../FrookyAgent";
 import { findCachedModuleByAddress } from "../../../native/cachedModuleMap";
 import { DEFAULT_BASE_DECODER_SETTINGS, DEFAULT_DECODER_SETTINGS, DEFAULT_HOOK_SETTINGS } from "../../../shared/defaultValues";
+import { filteredCallCount } from "../../../shared/hook/hook";
 import { ObjcHookDeclaration } from "../../../shared/hook/hookDeclaration";
 import { isWaiting, Resolution } from "../../../shared/hook/hookManager";
 import { normalizeInputParams } from "../../../shared/inputParsing/inputDecodableTypes";
 import { logger } from "../../../shared/logger";
 import { PlatformStackTrace } from "../../../shared/platformStackTrace";
-import { untilHooked } from "../../../shared/testSupport";
+import { exactName, untilHooked } from "../../../shared/testSupport";
 import { ObjcHook } from "./objcHook";
 import { ObjcHookEvent } from "./objcHookEvent";
 import { ObjcHookManager, ObjcHookOptions } from "./objcHookManager";
@@ -618,6 +619,91 @@ describe("ObjcHookManager", () => {
         manager.unregisterHooks(hooks);
       }
       expect(lookup.isInHookedCode(module.base)).toBe(false);
+    });
+  });
+
+  describe("caller filters", () => {
+    // NSInvocation's -invoke sends the message from its framework's code, so that module is the caller of -scale:
+    const invokingModule = (): string => findCachedModuleByAddress(ObjC.classes.NSInvocation["- invoke"].implementation.strip())!.name;
+
+    function invokeScale(value: number): number {
+      const selector = ObjC.selector("scale:");
+      const invocation = ObjC.classes.NSInvocation.invocationWithMethodSignature_(instance.methodSignatureForSelector_(selector));
+      invocation.setSelector_(selector);
+      invocation.setTarget_(instance);
+      const arg = Memory.alloc(8);
+      arg.writeDouble(value);
+      invocation.setArgument_atIndex_(arg, 2);
+      invocation.invoke();
+      const result = Memory.alloc(8);
+      invocation.getReturnValue_(result);
+      return result.readDouble();
+    }
+
+    // Installs the hooks of `declarations` with Frida's Interceptor and returns the manager, its hooks, the events they
+    // record and the debug messages logged since
+    async function installFiltered(declarations: ObjcHookDeclaration[]) {
+      const events: ObjcHookEvent[] = [];
+      const manager = new ObjcHookManager(stackTrace, { addEventToLog: (event: ObjcHookEvent) => events.push(event) } as unknown as FrookyAgent);
+      const hooks = (await resultsOf(await manager.resolveHooks(declarations))).flat() as ObjcHook[];
+      const debugSpy = spyOn(logger, "debug");
+      const debug = () => debugSpy.mock.calls.map(([message]) => String(message));
+      return { manager, hooks, events, debug, restore: () => debugSpy.mockRestore() };
+    }
+
+    const filtered = (overrides: Partial<ObjcHookDeclaration["hookSettings"]> = {}) =>
+      objcHook("-scale:", { hookSettings: { ...DEFAULT_HOOK_SETTINGS, callerFilter: [exactName(invokingModule())], ...overrides } });
+    const valuesOf = (events: ObjcHookEvent[]) => events.map((event) => [event.argsIn!.map((arg) => arg.value), event.returnValue!.value]);
+
+    it("checks the callerFilter in native code, with the double argument and return value of the calls from its module", async () => {
+      const { manager, hooks, events, debug, restore } = await installFiltered([filtered()]);
+      try {
+        expect(manager.registerHooks(hooks)).toBe(1);
+        expect(debug()).toContain(`Caller filter on -[${CLASS_NAME} scale:]: checked in native code`);
+        await untilHooked(
+          () => invokeScale(1.5),
+          () => events.length > 0,
+        );
+        events.length = 0;
+        const filteredBefore = filteredCallCount(hooks[0]);
+
+        instance.scale_(1.5);
+        instance.scale_(1.5);
+        expect(invokeScale(2.5)).toBe(5);
+
+        expect(valuesOf(events)).toEqual([[[2.5], 5]]);
+        expect(filteredCallCount(hooks[0]) - filteredBefore).toBe(2);
+      } finally {
+        restore();
+        manager.unregisterHooks(hooks);
+      }
+    });
+
+    it("switches to the JS listener while a hook on the same method records stack traces, and back", async () => {
+      const { manager, hooks, events, debug, restore } = await installFiltered([filtered(), filtered({ nativeStackTrace: true })]);
+      const [plain, tracing] = hooks;
+      try {
+        expect(manager.registerHooks([plain])).toBe(1);
+        expect(manager.registerHooks([tracing])).toBe(1);
+        expect(debug()).toContain(`Caller filter on -[${CLASS_NAME} scale:]: checked in JS, as a hook records stack traces`);
+        await untilHooked(
+          () => invokeScale(1.5),
+          () => events.length > 1,
+        );
+
+        manager.unregisterHooks([tracing]);
+        // once for the first hook, once when the tracing hook is gone
+        expect(debug().filter((message) => message === `Caller filter on -[${CLASS_NAME} scale:]: checked in native code`)).toHaveLength(2);
+        events.length = 0;
+        await untilHooked(
+          () => invokeScale(1.5),
+          () => events.length > 0,
+        );
+        expect(valuesOf(events)).toContainEqual([[1.5], 3]);
+      } finally {
+        restore();
+        manager.unregisterHooks(hooks);
+      }
     });
   });
 });

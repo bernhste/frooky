@@ -333,6 +333,8 @@ The figures below are orders of magnitude on an arm64 device, not measurements:
 
 On a native hook, a call that `callerFilter` drops is never decoded, gets no stack walk and no event. It is cheapest, without entering the JavaScript engine at all, if every hook of the function has a `callerFilter`, none records native stack traces and none decodes `float` or `double` values. This makes hooks on functions that run millions of times, such as `malloc` or `free`, affordable. Otherwise every call still costs a few µs, which is fine for functions such as `open` or `strstr` but takes seconds of CPU time per second on `malloc`.
 
+On iOS (beta), the same holds for Objective-C and Swift methods that frooky hooks with Frida's Interceptor, e.g. a hot method like `-[NSString length]`: if every hook of the method has a `callerFilter` and none records stack traces, the dropped calls never enter JavaScript. A swizzled Objective-C method walks the stack to find its caller instead, see [Objective-C Hooks](./under-the-hood/objc.md#caller-filters).
+
 `frooky -vv` logs which case applies to a function. See [Caller Filters in Under the Hood](./under-the-hood/README.md#caller-filters) for how it works.
 
 ### Pitfalls

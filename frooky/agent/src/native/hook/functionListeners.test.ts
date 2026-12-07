@@ -1,4 +1,9 @@
-import { FunctionCallbacks, FunctionHook, FunctionListeners } from "./functionListeners";
+import { DEFAULT_BASE_DECODER_SETTINGS, DEFAULT_HOOK_SETTINGS } from "../../shared/defaultValues";
+import { countFilteredCall, filteredCallCount, Hook as FrookyHook } from "../../shared/hook/hook";
+import { logger } from "../../shared/logger";
+import { exactName, LIBC, untilHooked } from "../../shared/testSupport";
+import { NativeCallerFilter } from "../nativeCallerFilter";
+import { FunctionCallbacks, FunctionHook, FunctionListeners, NativeFiltering } from "./functionListeners";
 
 // Module level: its code must outlive the hooks on it
 const cm = new CModule(`
@@ -7,6 +12,28 @@ const cm = new CModule(`
   }
 `);
 const addOne = new NativeFunction(cm.add_one, "int", ["int"]);
+
+// qsort() calls compare_ints() from the C library, a NativeFunction call comes from Frida's agent. Returns 1 for
+// different values in either order, as the order in which qsort() passes them differs between C libraries.
+const compareCm = new CModule(`
+  int compare_ints (const int *a, const int *b) {
+    return *a != *b;
+  }
+`);
+const compareInts = new NativeFunction(compareCm.compare_ints, "int", ["pointer", "pointer"]);
+const qsort = new NativeFunction(Process.getModuleByName(LIBC).getExportByName("qsort"), "void", ["pointer", "size_t", "size_t", "pointer"]);
+
+function sortTwo(): void {
+  const values = Memory.alloc(8);
+  values.writeS32(2);
+  values.add(4).writeS32(1);
+  qsort(values, 2, 4, compareCm.compare_ints);
+}
+
+function compareDirectly(): void {
+  const values = Memory.alloc(8);
+  compareInts(values, values.add(4));
+}
 
 type Hook = FunctionHook<InvocationArguments, InvocationReturnValue, number>;
 type Seen = { enters: number[]; leaves: string[] };
@@ -48,6 +75,67 @@ function interceptorListeners(): { listeners: FunctionListeners<InvocationArgume
 
 function removeAll(listeners: FunctionListeners<InvocationArguments, InvocationReturnValue, Hook>, hooks: Hook[]): void {
   for (const hook of hooks) listeners.remove(cm.add_one, hook);
+  Interceptor.flush();
+}
+
+// A hook whose callerFilter matches the C library, as frooky's Objective-C and Swift hooks: `enter` checks it itself
+type FilteredHook = FunctionHook<InvocationArguments, InvocationReturnValue, string> & {
+  name: string;
+  stats: FrookyHook;
+  callerFilter: NativeCallerFilter;
+  // what the hook saw: `<caller module>` on enter, `<return value>` on leave
+  seen: string[];
+  // the registers of each call, `x0` on enter and on leave, if the hook reads them
+  registers?: string[];
+  needsInvocationContext?: boolean;
+};
+
+const FILTERING: NativeFiltering<FilteredHook> = {
+  jsListenerReason: (hook) => (hook.needsInvocationContext ? "a hook needs Frida's invocation context" : undefined),
+  argCount: () => 2,
+  readsRegisters: (hook) => hook.registers !== undefined,
+  statsHook: (hook) => hook.stats,
+  describe: (hook) => hook.name,
+};
+
+function filteredHook(name: string, options: { needsInvocationContext?: boolean; readsRegisters?: boolean } = {}): FilteredHook {
+  const hook: FilteredHook = {
+    name,
+    stats: { hookSettings: DEFAULT_HOOK_SETTINGS, decoderSettings: DEFAULT_BASE_DECODER_SETTINGS },
+    callerFilter: new NativeCallerFilter([exactName(LIBC)], name),
+    seen: [],
+    ...(options.readsRegisters && { registers: [] }),
+    needsInvocationContext: options.needsInvocationContext,
+    enter(context, args) {
+      if (!hook.callerFilter.matches(context.returnAddress)) {
+        countFilteredCall(hook.stats);
+        return undefined;
+      }
+      hook.seen.push(Process.findModuleByAddress(context.returnAddress)?.name ?? "?");
+      const x0 = (context.context as Arm64CpuContext).x0;
+      hook.registers?.push(`enter x0 ${x0.equals(args[0]) ? "= args[0]" : `${x0} != ${args[0]}`}`);
+      return name;
+    },
+    leave(context, returnValue) {
+      hook.seen.push(String(returnValue.toInt32()));
+      hook.registers?.push(`leave x0 ${(context.context as Arm64CpuContext).x0.toInt32()}`);
+    },
+  };
+  return hook;
+}
+
+function nativeFilteringListeners(): FunctionListeners<InvocationArguments, InvocationReturnValue, FilteredHook> {
+  return new FunctionListeners<InvocationArguments, InvocationReturnValue, FilteredHook>(
+    (address, callbacks) => Interceptor.attach(address, callbacks),
+    FILTERING,
+  );
+}
+
+function removeFiltered(listeners: FunctionListeners<InvocationArguments, InvocationReturnValue, FilteredHook>, hooks: FilteredHook[]): void {
+  for (const hook of hooks) {
+    listeners.remove(compareCm.compare_ints, hook);
+    hook.callerFilter.dispose();
+  }
   Interceptor.flush();
 }
 
@@ -131,5 +219,112 @@ describe("FunctionListeners", () => {
 
     expect(() => listeners.add(cm.add_one, recordingHook(newSeen()))).toThrow("Can't attach");
     expect(listeners.hooksAt(cm.add_one)).toEqual([]);
+  });
+
+  describe("with native filtering", () => {
+    it("checks the callerFilters in native code and passes the calls from their modules on", async () => {
+      const listeners = nativeFilteringListeners();
+      const hook = filteredHook("compare_ints");
+      const debugSpy = spyOn(logger, "debug");
+      try {
+        listeners.add(compareCm.compare_ints, hook);
+        await untilHooked(sortTwo, () => hook.seen.length > 0);
+        hook.seen.length = 0;
+        const filteredBefore = filteredCallCount(hook.stats);
+
+        compareDirectly();
+        compareDirectly();
+        sortTwo();
+
+        expect(debugSpy.mock.calls.map(([message]) => String(message))).toContain("Caller filter on compare_ints: checked in native code");
+        expect(hook.seen).toEqual([LIBC, "1"]);
+        expect(filteredCallCount(hook.stats) - filteredBefore).toBe(2);
+        // dropped in native code, so `enter` never counted them itself
+        expect(hook.stats.filteredCalls ?? 0).toBe(0);
+      } finally {
+        debugSpy.mockRestore();
+        removeFiltered(listeners, [hook]);
+      }
+      // the native count stays with the hook once its listener is gone
+      expect(hook.stats.nativeFilteredCalls).toBeUndefined();
+      expect(hook.stats.filteredCalls).toBeGreaterThanOrEqual(2);
+    });
+
+    it("switches to the JS listener while a hook needs Frida's invocation context, and back", async () => {
+      const listeners = nativeFilteringListeners();
+      const hook = filteredHook("compare_ints");
+      const contextHook = filteredHook("compare_ints_with_context", { needsInvocationContext: true });
+      const debugSpy = spyOn(logger, "debug");
+      const debugMessages = () => debugSpy.mock.calls.map(([message]) => String(message));
+      try {
+        listeners.add(compareCm.compare_ints, hook);
+        listeners.add(compareCm.compare_ints, contextHook);
+        expect(debugMessages()).toContain("Caller filter on compare_ints_with_context: checked in JS, as a hook needs Frida's invocation context");
+        await untilHooked(sortTwo, () => contextHook.seen.length > 0);
+        expect(hook.seen).toContain(LIBC);
+
+        listeners.remove(compareCm.compare_ints, contextHook);
+        expect(debugMessages()[debugMessages().length - 1]).toBe("Caller filter on compare_ints: checked in native code");
+        hook.seen.length = 0;
+        contextHook.seen.length = 0;
+        await untilHooked(sortTwo, () => hook.seen.length > 0);
+        expect(contextHook.seen).toEqual([]);
+        expect(listeners.hooksAt(compareCm.compare_ints)).toEqual([hook]);
+      } finally {
+        debugSpy.mockRestore();
+        removeFiltered(listeners, [hook, contextHook]);
+      }
+    });
+
+    it("keeps the JS listener for a function with a hook without callerFilter", () => {
+      const listeners = nativeFilteringListeners();
+      const hook = filteredHook("compare_ints");
+      const all = filteredHook("compare_ints_all");
+      all.callerFilter.dispose();
+      const unfiltered = { ...all, callerFilter: undefined } as unknown as FilteredHook;
+      const debugSpy = spyOn(logger, "debug");
+      try {
+        listeners.add(compareCm.compare_ints, hook);
+        listeners.add(compareCm.compare_ints, unfiltered);
+        expect(debugSpy.mock.calls.map(([message]) => String(message))).toContain(
+          "Caller filter on compare_ints_all: checked in JS, as a hook has no callerFilter",
+        );
+      } finally {
+        debugSpy.mockRestore();
+        listeners.remove(compareCm.compare_ints, unfiltered);
+        removeFiltered(listeners, [hook]);
+      }
+    });
+
+    (Process.arch === "arm64" ? it : it.skip)("passes the registers of each call on, on enter and on leave", async () => {
+      const listeners = nativeFilteringListeners();
+      const hook = filteredHook("compare_ints", { readsRegisters: true });
+      const debugSpy = spyOn(logger, "debug");
+      try {
+        listeners.add(compareCm.compare_ints, hook);
+        expect(debugSpy.mock.calls.map(([message]) => String(message))).toContain("Caller filter on compare_ints: checked in native code");
+        await untilHooked(sortTwo, () => hook.seen.length > 1);
+
+        expect(hook.registers!.slice(0, 2)).toEqual(["enter x0 = args[0]", "leave x0 1"]);
+      } finally {
+        debugSpy.mockRestore();
+        removeFiltered(listeners, [hook]);
+      }
+    });
+
+    (Process.arch === "arm64" ? it.skip : it)("keeps the JS listener for a hook that reads registers where they aren't passed on", () => {
+      const listeners = nativeFilteringListeners();
+      const hook = filteredHook("compare_ints", { readsRegisters: true });
+      const debugSpy = spyOn(logger, "debug");
+      try {
+        listeners.add(compareCm.compare_ints, hook);
+        expect(debugSpy.mock.calls.map(([message]) => String(message))).toContain(
+          `Caller filter on compare_ints: checked in JS, as a hook reads CPU registers, and the native caller filter passes them on only on arm64, not on ${Process.arch}`,
+        );
+      } finally {
+        debugSpy.mockRestore();
+        removeFiltered(listeners, [hook]);
+      }
+    });
   });
 });

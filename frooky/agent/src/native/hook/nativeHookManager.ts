@@ -2,7 +2,7 @@ import { FrookyAgent } from "../../FrookyAgent";
 import { Decoder } from "../../shared/decoders/baseDecoder";
 import { DecodedValue } from "../../shared/decoders/decodedValue";
 import { enterHookCode, leaveHookCode } from "../../shared/hook/hookCodeGuard";
-import { countFilteredCall, filteredCallCount } from "../../shared/hook/hook";
+import { countFilteredCall, keepNativeFilteredCalls } from "../../shared/hook/hook";
 import { DecodedArgs, HookManager, LaterHooks, ParamDecoder, Resolution, Waiting } from "../../shared/hook/hookManager";
 import { NativeHookDeclaration, NativeSymbolHookDeclaration } from "../../shared/hook/hookDeclaration";
 import { describeNativeTarget } from "../../shared/inputParsing/inputNativeHookCollection";
@@ -70,12 +70,6 @@ function jsListenerReason(hooks: InstalledNativeHook[]): string | undefined {
 // the modules of all callerFilters of `hooks`
 function callerRanges(hooks: InstalledNativeHook[]): ModuleRange[] {
   return hooks.flatMap((installedHook) => installedHook.callerFilter?.moduleRanges ?? []);
-}
-
-// Moves the calls a NativeFilteredListener dropped for `hook` into its own count, before that listener goes
-function keepNativeFilteredCalls(hook: NativeHook): void {
-  hook.filteredCalls = filteredCallCount(hook);
-  hook.nativeFilteredCalls = undefined;
 }
 
 // Whether a call from `returnAddress` passes the callerFilter of any of `hooks` (a hook without one passes).

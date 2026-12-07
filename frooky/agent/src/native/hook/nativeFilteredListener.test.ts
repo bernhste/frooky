@@ -1,6 +1,6 @@
 import { ERRNO_LOCATION, LIBC, untilHooked, waitUntil } from "../../shared/testSupport";
 import { sleepMilliseconds } from "../../shared/utils";
-import { NativeFilteredListener } from "./nativeFilteredListener";
+import { cpuContextAt, cpuContextUnavailableReason, NativeFilteredListener } from "./nativeFilteredListener";
 
 // qsort() calls compare_ints() from the C library, a NativeFunction call comes from Frida's agent. Module level: its
 // code must outlive the hooks on it. Returns 1 for different values in either order, as the order in which bionic's
@@ -64,6 +64,16 @@ const cm = new CModule(
 
   void call_sink_four_end (void) {}
 
+  double scale_mixed (int count, double ratio, float offset) {
+    return ratio * count + offset;
+  }
+
+  double call_scale_mixed (void) {
+    return scale_mixed (3, 1.5, 0.25f);
+  }
+
+  void call_scale_mixed_end (void) {}
+
   static void *continuous_worker (void *raw) {
     LoopArgs *args = (LoopArgs *) raw;
     g_atomic_int_add (args->ready, 1);
@@ -107,6 +117,8 @@ const callSinkFour = new NativeFunction(cm.call_sink_four, "size_t", []);
 const startContinuousWorker = new NativeFunction(cm.start_continuous_worker, "ulong", ["pointer", "pointer"]);
 const joinWorker = new NativeFunction(cm.join_worker, "void", ["ulong"]);
 const callSinkRange = { base: cm.call_sink_four, end: cm.call_sink_four_end };
+const callScaleMixed = new NativeFunction(cm.call_scale_mixed, "double", []);
+const callScaleMixedRange = { base: cm.call_scale_mixed, end: cm.call_scale_mixed_end };
 
 function sortTwo(): void {
   const values = Memory.alloc(8);
@@ -271,6 +283,35 @@ describe("NativeFilteredListener", () => {
     }
     expect(entered).toBeGreaterThan(0);
     expect(badArgs).toEqual([]);
+  });
+
+  (Process.arch === "arm64" ? it : it.skip)("passes the registers of the call on, by the names of Frida's CpuContext", async () => {
+    const seen: unknown[][] = [];
+    const listener = new NativeFilteredListener(
+      cm.scale_mixed,
+      [callScaleMixedRange],
+      0,
+      (_args, _returnAddress, sp, cpu) => {
+        const context = cpuContextAt(cpu) as Arm64CpuContext;
+        // the call's sp is above the stack address the CModule passes, which is in its own frame
+        seen.push([context.x0.toInt32(), context.d0, context.s1, context.q0.byteLength, context.sp.compare(sp) > 0]);
+        return "call";
+      },
+      (_state, _returnValue, _errno, cpu) => seen.push([(cpuContextAt(cpu) as Arm64CpuContext).d0]),
+    );
+    try {
+      await untilHooked(callScaleMixed, () => seen.length > 1);
+
+      expect(seen.slice(0, 2)).toEqual([[3, 1.5, 0.25, 16, true], [4.75]]);
+      expect(cpuContextUnavailableReason()).toBeUndefined();
+    } finally {
+      listener.detach();
+    }
+  });
+
+  (Process.arch === "arm64" ? it.skip : it)("reads no registers on other architectures", () => {
+    expect(cpuContextUnavailableReason()).toBe(`the native caller filter passes them on only on arm64, not on ${Process.arch}`);
+    expect(cpuContextAt(Memory.alloc(Process.pageSize))).toBeUndefined();
   });
 });
 

@@ -156,7 +156,18 @@ iOS has no `targetReady` point (see [iOS](./README.md#ios-beta)):
 
 ## Filters
 
-A Swift hook's `callerFilter` matches the module of the **direct caller** by the call's return address, with the same `NativeCallerFilter` and address ranges as a native hook (see [Native Hooks: Caller Filters](./native.md#caller-filters)). It is checked in JavaScript at the start of `enter`, before the re-entry guard and before anything is read or decoded; there is no CModule listener for Swift hooks.
+A Swift hook's `callerFilter` matches the module of the **direct caller** by the call's return address, with the same `NativeCallerFilter` and address ranges as a native hook (see [Native Hooks: Caller Filters](./native.md#caller-filters)). Each hook checks it at the start of `enter`, before the re-entry guard and before anything is read or decoded.
+
+A method gets one listener for all of its hooks (`FunctionListeners`). If every hook of the method has a `callerFilter` and none records stack traces, that is the CModule listener of native hooks (`NativeFilteredListener`), which checks the filters in native code: a call that no filter matches never enters JavaScript. A Swift hook reads all of its values from registers, also `self` (x20), the return buffer (x8) and the thrown error (x21). The CModule passes the address of the call's registers on, on enter and on leave, and `cpuContextAt()` reads them by the names of Frida's `CpuContext` (see [Which Listener a Function Gets](./native.md#which-listener-a-function-gets)). A stack walk needs Frida's own `CpuContext`, so a method with a hook that records stack traces gets the JS listener, which checks each hook's filter in `enter`.
+
+frooky swaps the listener when hooks are added or removed, as for [Objective-C hooks](./objc.md#which-listener-a-method-gets), and logs the choice with `-vv`:
+
+```text
+DEBUG  Caller filter on MyApp.Vault.store(_:): checked in native code
+DEBUG  Caller filter on MyApp.Vault.load(): checked in JS, as a hook records stack traces
+```
+
+If the CModule can't be compiled, every method gets the JS listener.
 
 `argFilter` works as for every hook kind, see [Argument Filters](./README.md#argument-filters). There are no blocked Swift methods.
 

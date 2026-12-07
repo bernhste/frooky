@@ -9,7 +9,7 @@ import { normalizeInputParams } from "../../../shared/inputParsing/inputDecodabl
 import { logger } from "../../../shared/logger";
 import { PlatformStackTrace } from "../../../shared/platformStackTrace";
 import { IosStackTrace } from "../../iosStackTrace";
-import { HANG_TIMEOUT_MS, untilHooked, utf8Bytes } from "../../../shared/testSupport";
+import { exactName, HANG_TIMEOUT_MS, untilHooked, utf8Bytes } from "../../../shared/testSupport";
 import { unloadedSwiftFramework, within } from "../../testModules";
 import { SwiftValueLocation } from "../swiftArgLocator";
 import { describeSwiftHook, SwiftHook } from "./swiftHook";
@@ -1042,5 +1042,37 @@ describe("SwiftHookManager", () => {
       },
       RECORD_TEST_TIMEOUT_MS,
     );
+  });
+
+  describe("caller filters", () => {
+    // The events of `method` of `type` with a callerFilter on the module of the app's caller `callerName`, and the debug
+    // messages logged meanwhile
+    async function filteredEventsOfCaller(type: string, method: string, callerName: string): Promise<{ events: SwiftHookEvent[]; debug: string[] }> {
+      const [caller] = (await resolve(swiftHook("enum", type, callerName))).hooks!;
+      const hookSettings = { ...DEFAULT_HOOK_SETTINGS, callerFilter: [exactName(Process.getModuleByAddress(caller.address).name)] };
+      const debugSpy = spyOn(logger, "debug");
+      try {
+        const events = await eventsOfCallers(swiftHook("enum", type, method, { hookSettings }), [callerName], type);
+        return { events, debug: debugSpy.mock.calls.map(([message]) => String(message)) };
+      } finally {
+        debugSpy.mockRestore();
+      }
+    }
+
+    it("checks the callerFilter in native code, with a struct in a d and an x register of a call from its module", async () => {
+      const { events, debug } = await filteredEventsOfCaller(SWIFT_APIS, "passMixed", "callPassMixed");
+
+      expect(debug).toContain(`Caller filter on ${SWIFT_APIS}.passMixed(_:): checked in native code`);
+      expect(valuesOf(events)).toEqual([[[{ ratio: 0.5, count: "8" }], { ratio: 0.5, count: "8" }]]);
+    });
+
+    it("checks the callerFilter in native code, with a struct passed by address and returned at the address x8 held", async () => {
+      const value = Object.fromEntries(["a", "b", "c", "d", "e"].map((field, i) => [field, CATALOG_INTS[i]]));
+
+      const { events, debug } = await filteredEventsOfCaller(CATALOG, "passFiveInts", "callFiveInts");
+
+      expect(debug).toContain(`Caller filter on ${CATALOG}.passFiveInts(_:): checked in native code`);
+      expect(valuesOf(events)).toEqual([[[value], value]]);
+    });
   });
 });

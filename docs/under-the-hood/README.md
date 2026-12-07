@@ -352,18 +352,20 @@ A high-frequency function, e.g. `malloc`, is called mostly by code you aren't in
 
 `callerFilter` is a list of regular expressions, compiled once per hook (`new RegExp(pattern)`, not anchored). What the expressions are matched against depends on the hook:
 
-| Hook kind   | Matched against                                                    | Costs                                                                  | Details                                       |
-| ----------- | ------------------------------------------------------------------ | ---------------------------------------------------------------------- | --------------------------------------------- |
-| Native      | the name of the module of the direct caller, by its return address | an address comparison, in native code (CModule) if possible            | [Native Hooks](./native.md#caller-filters)    |
-| Java        | each frame of the Java stack as `<class>.<method>`                 | a walk of the Java stack per call                                      | [Java Hooks](./java.md#caller-filters)        |
-| Objective-C | the name of the module of the direct caller, by its return address | an address comparison in JavaScript; a stack walk for swizzled methods | [Objective-C Hooks](./objc.md#caller-filters) |
-| Swift       | the name of the module of the direct caller, by its return address | an address comparison in JavaScript                                    | [Swift Hooks](./swift.md#filters)             |
+| Hook kind   | Matched against                                                    | Costs                                                                                          | Details                                       |
+| ----------- | ------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------- | --------------------------------------------- |
+| Native      | the name of the module of the direct caller, by its return address | an address comparison, in native code (CModule) if possible                                    | [Native Hooks](./native.md#caller-filters)    |
+| Java        | each frame of the Java stack as `<class>.<method>`                 | a walk of the Java stack per call                                                              | [Java Hooks](./java.md#caller-filters)        |
+| Objective-C | the name of the module of the direct caller, by its return address | an address comparison, in native code (CModule) if possible; a stack walk for swizzled methods | [Objective-C Hooks](./objc.md#caller-filters) |
+| Swift       | the name of the module of the direct caller, by its return address | an address comparison, in native code (CModule) if possible                                    | [Swift Hooks](./swift.md#filters)             |
 
-The native, Objective-C and Swift filters share `NativeCallerFilter`, which turns the matching modules into address ranges and keeps them current while modules load and unload. See [Caller Filters](../additional-features.md#caller-filters) for how to write them, examples and pitfalls.
+The native, Objective-C and Swift filters share `NativeCallerFilter`, which turns the matching modules into address ranges and keeps them current while modules load and unload. They also share the CModule listener (`NativeFilteredListener`) that compares the return address in native code, so a call no filter matches never enters JavaScript. A function or method only gets it if all of its hooks have a `callerFilter` and none needs Frida's own `CpuContext`, e.g. for a native stack trace; see [Native Hooks](./native.md#which-listener-a-function-gets), [Objective-C Hooks](./objc.md#which-listener-a-method-gets) and [Swift Hooks](./swift.md#filters). See [Caller Filters](../additional-features.md#caller-filters) for how to write them, examples and pitfalls.
 
 **Sources:**
 
 - [`nativeCallerFilter.ts`](../../frooky/agent/src/native/nativeCallerFilter.ts) (native, Objective-C and Swift `callerFilter`)
+- [`nativeFilteredListener.ts`](../../frooky/agent/src/native/hook/nativeFilteredListener.ts) (`callerFilter` in native code)
+- [`functionListeners.ts`](../../frooky/agent/src/native/hook/functionListeners.ts) (which listener an Objective-C or Swift method gets)
 - [`platformStackTrace.ts`](../../frooky/agent/src/shared/platformStackTrace.ts) (`compileCallerFilter()`)
 
 ### Argument Filters
