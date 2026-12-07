@@ -1,5 +1,6 @@
 import ObjC from "frida-objc-bridge";
 import { FrookyAgent } from "../../../FrookyAgent";
+import { findCachedModuleByAddress } from "../../../native/cachedModuleMap";
 import { DEFAULT_BASE_DECODER_SETTINGS, DEFAULT_DECODER_SETTINGS, DEFAULT_HOOK_SETTINGS } from "../../../shared/defaultValues";
 import { ObjcHookDeclaration } from "../../../shared/hook/hookDeclaration";
 import { isWaiting, Resolution } from "../../../shared/hook/hookManager";
@@ -9,10 +10,12 @@ import { PlatformStackTrace } from "../../../shared/platformStackTrace";
 import { untilHooked } from "../../../shared/testSupport";
 import { ObjcHook } from "./objcHook";
 import { ObjcHookEvent } from "./objcHookEvent";
-import { ObjcHookManager } from "./objcHookManager";
+import { ObjcHookManager, ObjcHookOptions } from "./objcHookManager";
 import { unloadedFramework, within } from "../../testModules";
 
 const CLASS_NAME = "FrookyObjcHookManagerTest";
+// swizzles every method that can be, also where the Interceptor works, e.g. in the iOS Simulator
+const SWIZZLE: ObjcHookOptions = { mechanism: "swizzle" };
 const stackTrace: PlatformStackTrace = { build: () => ({ javaStackTrace: [], nativeStackTrace: [] }) };
 
 const nsString = (text: string): ObjC.Object => ObjC.classes.NSString.stringWithUTF8String_(Memory.allocUtf8String(text));
@@ -311,7 +314,7 @@ describe("ObjcHookManager", () => {
   });
 
   describe("prepareDetach()", () => {
-    // a method of Foundation, in the dyld shared cache, which frooky swizzles
+    // a method of Foundation, in the dyld shared cache, swizzled as the tests force it
     const systemHook = objcHook("+stringWithUTF8String:", { objcClass: "NSString" });
     // the address the method points to, and that of its original implementation, which the bridge gives as a NativeFunction
     const implementationOf = (hook: ObjcHook): string => ObjC.api.method_getImplementation(hook.methodHandle!).strip().toString();
@@ -319,7 +322,11 @@ describe("ObjcHookManager", () => {
 
     it("points a swizzled system method at its original implementation again", async () => {
       const events: ObjcHookEvent[] = [];
-      const manager = new ObjcHookManager(stackTrace, { addEventToLog: (event: ObjcHookEvent) => events.push(event) } as unknown as FrookyAgent);
+      const manager = new ObjcHookManager(
+        stackTrace,
+        { addEventToLog: (event: ObjcHookEvent) => events.push(event) } as unknown as FrookyAgent,
+        SWIZZLE,
+      );
       const [hooks] = await resultsOf(await manager.resolveHooks([systemHook]));
       const hook = hooks![0];
       expect(manager.registerHooks(hooks!)).toBe(1);
@@ -340,7 +347,7 @@ describe("ObjcHookManager", () => {
     });
 
     it("swizzles no method afterwards", async () => {
-      const manager = new ObjcHookManager(stackTrace, {} as FrookyAgent);
+      const manager = new ObjcHookManager(stackTrace, {} as FrookyAgent, SWIZZLE);
       const [hooks] = await resultsOf(await manager.resolveHooks([systemHook]));
       await manager.prepareDetach();
       const warnSpy = spyOn(logger, "warn");
@@ -355,14 +362,18 @@ describe("ObjcHookManager", () => {
     });
   });
 
-  // a method of Foundation, in the dyld shared cache, which frooky swizzles, with a double argument
+  // a method of Foundation, in the dyld shared cache, with a double argument, swizzled as the test forces it
   describe("a swizzled method", () => {
     const VALUE = 0.1;
     const implementationOf = (hook: ObjcHook): string => ObjC.api.method_getImplementation(hook.methodHandle!).strip().toString();
 
     it("calls the original implementation with the type encoding's signature when params declare another type", async () => {
       const events: ObjcHookEvent[] = [];
-      const manager = new ObjcHookManager(stackTrace, { addEventToLog: (event: ObjcHookEvent) => events.push(event) } as unknown as FrookyAgent);
+      const manager = new ObjcHookManager(
+        stackTrace,
+        { addEventToLog: (event: ObjcHookEvent) => events.push(event) } as unknown as FrookyAgent,
+        SWIZZLE,
+      );
       const params = normalizeInputParams([["int", "value"]], DEFAULT_DECODER_SETTINGS);
       const [hooks, messages] = await resolveWithWarnings(manager, [objcHook("+numberWithDouble:", { objcClass: "NSNumber", params })]);
       const hook = hooks.find((h) => h.objcClass === "NSNumber")!;
@@ -390,6 +401,95 @@ describe("ObjcHookManager", () => {
       for (const result of results) expect(result).toBe(VALUE);
       expect(ownEvent()!.returnValue!.value).toEqual({ type: "NSNumber", value: VALUE });
       expect(implementationOf(hook)).toBe(hook.implementation.strip().toString());
+    });
+  });
+
+  describe("hook mechanism", () => {
+    const implementationOf = (hook: ObjcHook): string => ObjC.api.method_getImplementation(hook.methodHandle!).strip().toString();
+    const originalOf = (hook: ObjcHook): string => hook.implementation.strip().toString();
+
+    // Installs `declarations` with `options`, calls `call` until a hook fires, and returns, for each hook, whether its
+    // method was swizzled while installed, and the debug messages the install logged
+    async function install(
+      options: ObjcHookOptions,
+      declarations: ObjcHookDeclaration[],
+      call: () => void,
+    ): Promise<{ swizzled: boolean[]; debug: string[]; events: ObjcHookEvent[] }> {
+      const events: ObjcHookEvent[] = [];
+      const manager = new ObjcHookManager(
+        stackTrace,
+        { addEventToLog: (event: ObjcHookEvent) => events.push(event) } as unknown as FrookyAgent,
+        options,
+      );
+      const hooks = (await resultsOf(await manager.resolveHooks(declarations))).flat() as ObjcHook[];
+      const debugSpy = spyOn(logger, "debug");
+      const installed = manager.registerHooks(hooks);
+      const debug = debugSpy.mock.calls.map(([message]) => message as string);
+      debugSpy.mockRestore();
+      expect(installed).toBe(hooks.length);
+      try {
+        const swizzled = hooks.map((hook) => implementationOf(hook) !== originalOf(hook));
+        await untilHooked(call, () => events.length > 0);
+        return { swizzled, debug, events };
+      } finally {
+        manager.unregisterHooks(hooks);
+        for (const hook of hooks) expect(implementationOf(hook)).toBe(originalOf(hook));
+      }
+    }
+
+    it("hooks a method with the Interceptor where it can patch the implementation", async () => {
+      const { swizzled, debug, events } = await install({}, [objcHook("-add:to:")], () => instance.add_to_(2, 3));
+
+      expect(swizzled).toEqual([false]);
+      expect(debug).toEqual([`-[${CLASS_NAME} add:to:]: hooked with the Interceptor`]);
+      expect(events[0].returnValue!.value).toBe(5);
+    });
+
+    // frida-test attaches through frida-server, on a jailbroken device or in the Simulator, where the Interceptor
+    // patches the dyld shared cache
+    it("hooks a method of Foundation with the Interceptor where it can patch the implementation", async () => {
+      const { swizzled, debug } = await install({}, [objcHook("+stringWithUTF8String:", { objcClass: "NSString" })], () => nsString("interceptor"));
+
+      expect(swizzled).toEqual([false]);
+      expect(debug).toEqual(["+[NSString stringWithUTF8String:]: hooked with the Interceptor"]);
+    });
+
+    it("swizzles every method when code signing is required", async () => {
+      const { swizzled, debug, events } = await install({ codeSigningPolicy: "required" }, [objcHook("-add:to:")], () => instance.add_to_(2, 3));
+
+      expect(swizzled).toEqual([true]);
+      expect(debug).toEqual([`-[${CLASS_NAME} add:to:]: swizzled, as code signing is required, where the Interceptor is unavailable`]);
+      expect(events[0].returnValue!.value).toBe(5);
+    });
+
+    it("swizzles a method when the Interceptor fails, and the module's other methods without trying it again", async () => {
+      const attached: string[] = [];
+      const attach = (address: NativePointer): InvocationListener => {
+        attached.push(address.strip().toString());
+        throw new Error("unable to intercept function");
+      };
+      const declarations = [objcHook("+stringWithUTF8String:", { objcClass: "NSString" }), objcHook("+stringWithString:", { objcClass: "NSString" })];
+
+      const { swizzled, debug } = await install({ attach }, declarations, () => ObjC.classes.NSString.stringWithString_(nsString("fallback")));
+
+      const modules = [ObjC.classes.NSString["+ stringWithUTF8String:"], ObjC.classes.NSString["+ stringWithString:"]].map(
+        (method: ObjC.ObjectMethod) => findCachedModuleByAddress(method.implementation.strip())?.name,
+      );
+      expect(modules[1]).toBe(modules[0]);
+      expect(swizzled).toEqual([true, true]);
+      expect(attached).toHaveLength(1);
+      expect(debug).toEqual([
+        "+[NSString stringWithUTF8String:]: swizzled, as the Interceptor can't patch its implementation: unable to intercept function",
+        `+[NSString stringWithString:]: swizzled, as the Interceptor failed to patch an implementation in ${modules[0]}`,
+      ]);
+    });
+
+    it("swizzles every method that can be swizzled when swizzling is forced", async () => {
+      const { swizzled, debug, events } = await install(SWIZZLE, [objcHook("-add:to:")], () => instance.add_to_(2, 3));
+
+      expect(swizzled).toEqual([true]);
+      expect(debug).toEqual([`-[${CLASS_NAME} add:to:]: swizzled, as swizzling is forced`]);
+      expect(events[0].returnValue!.value).toBe(5);
     });
   });
 

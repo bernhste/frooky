@@ -28,8 +28,10 @@ How frooky hooks methods of Objective-C classes (`objcClass:` collections) on iO
 
 frooky hooks an implementation in one of two ways:
 
-- **Interceptor:** Frida's Interceptor patches the implementation's code, with one listener per implementation for all its hooks (`FunctionListeners`, see [Several Hooks on One Method or Function](./README.md#several-hooks-on-one-method-or-function)). Used for the app's own classes.
-- **Swizzling:** frooky points the method at a `NativeCallback` of its own, which calls the original implementation (`method_setImplementation()`). Used for the classes of Apple's frameworks, whose code is in the dyld shared cache, see [Swizzling](#swizzling).
+- **Interceptor:** Frida's Interceptor patches the implementation's code, with one listener per implementation for all its hooks (`FunctionListeners`, see [Several Hooks on One Method or Function](./README.md#several-hooks-on-one-method-or-function)). Used wherever it can patch the implementation: the app's own classes, and on a jailbroken device or in the iOS Simulator also Apple's frameworks.
+- **Swizzling:** frooky points the method at a `NativeCallback` of its own, which calls the original implementation (`method_setImplementation()`). Used where the Interceptor can't patch the code, e.g. Apple's frameworks in the dyld shared cache with Frida Gadget on a device that isn't jailbroken, see [Swizzling](#swizzling).
+
+The Interceptor records more: a stack trace is checked for [unsafe calls](#stack-traces), a `callerFilter` costs no stack walk, and methods of other classes that share the implementation are recorded too. frooky logs at debug level which one each implementation got and why (`frooky -vv`), e.g. `+[NSString stringWithUTF8String:]: swizzled, as the Interceptor can't patch its implementation: ...`.
 
 The types of a method's arguments come from its **type encoding**, e.g. `v32@0:8@16q24`, which the runtime keeps for every method. The decoders read the argument registers themselves, by these types, see [Decoders](#decoders).
 
@@ -101,8 +103,8 @@ A class without the method logs `No class matching '...' implements ...`, and th
 
 `registerHooks()` installs each hook (`install()`): it resolves the decoders of the parameters and the return value once (see [Decoders](#decoders)), creates its `NativeCallerFilter` if it has a `callerFilter`, and builds the hook's `enter` and `leave` callbacks (`createCallbacks()`), which plan once where each argument is from the encoded types (`planArgSlots()`) and whether the event is recorded on enter or on leave. Then it decides how to hook:
 
-- If the method should be swizzled (`shouldSwizzleObjcMethod()`), it adds the hook to the method's swizzle, see [Swizzling](#swizzling).
-- Otherwise it adds the hook to the Interceptor listener of the implementation's address.
+- If the method is swizzled already, it adds the hook to the method's swizzle; if the implementation has an Interceptor listener already, to the listener. The first hook of an implementation decides for the later ones.
+- Otherwise it picks the mechanism (`addHook()`, see [When frooky Swizzles](#when-frooky-swizzles)), adds the hook and logs the choice at debug level.
 
 A hook is described as `-[Class selector]` or `+[Class selector]` in logs and the hook statistics. Unhooking removes the hook from its listener or swizzle; the last hook of a method detaches the listener or restores the original implementation.
 
@@ -114,7 +116,60 @@ A hook is described as `-[Class selector]` or `+[Class selector]` in logs and th
 
 The implementations of Apple's frameworks are in the dyld shared cache. On a device that isn't jailbroken, with Frida Gadget, the Interceptor can't patch that code. Swizzling changes the `Method` in the Objective-C runtime's writable metadata instead, which works there.
 
-`shouldSwizzleObjcMethod()` swizzles a method if its implementation is in a module under `/System/Library/` or `/usr/lib/` and none of the arguments or the return value of its type encoding is a struct, union or array passed by value. It decides by the module's path only, so system methods are swizzled on every device, also where the Interceptor would work.
+Every method is a `Method` in the runtime, `{ selector, type encoding, IMP }`, where the IMP points to its code. A message such as `[NSString stringWithUTF8String:s]` is a call of `objc_msgSend()`, which looks the selector's `Method` up in the receiver's class and jumps to its IMP. The Interceptor patches the code the IMP points to; a swizzle changes the IMP of the `Method` and leaves the code as it is:
+
+**Interceptor:**
+
+```mermaid
+sequenceDiagram
+    participant app as App code
+    participant rt as objc_msgSend()
+    participant frida as Frida trampoline
+    participant code as Original code (IMP)
+    app->>rt: [NSString stringWithUTF8String:s]
+    rt->>rt: look up the Method (IMP unchanged)
+    rt->>code: jump to the IMP
+    code->>frida: patched first instructions jump away
+    frida->>frida: onEnter: callerFilter on the return address,<br/>unsafe-context check, stack trace, decode arguments
+    frida->>code: relocated first instructions, then the rest
+    code-->>frida: return
+    frida->>frida: onLeave: decode return value and out arguments
+    frida-->>app: return
+```
+
+**Swizzle:**
+
+```mermaid
+sequenceDiagram
+    participant app as App code
+    participant rt as objc_msgSend()
+    participant cb as frooky's NativeCallback
+    participant code as Original code (IMP)
+    app->>rt: [NSString stringWithUTF8String:s]
+    rt->>rt: look up the Method (IMP = NativeCallback)
+    rt->>cb: jump to the NativeCallback
+    cb->>cb: stack walk for callerFilter and stack trace,<br/>decode arguments
+    cb->>code: call the original IMP (NativeFunction)
+    code-->>cb: return (code unchanged)
+    cb->>cb: decode return value and out arguments
+    cb-->>app: return
+```
+
+- **Interceptor:** every call of the code runs the hook, also through another `Method` with the same IMP. Frida passes the call's CPU context and return address, so the caller filter needs no stack walk and the stack trace is checked for unsafe calls.
+- **Swizzle:** only the calls through this `Method` run the hook, also those of subclasses that inherit it; a `Method` of another class with the same IMP still jumps to the original code. `objc_msgSend()` jumps into the `NativeCallback` without an Interceptor context, so frooky walks the stack for the caller and the stack trace. Unhooking points the `Method` at the original IMP again.
+
+#### When frooky Swizzles
+
+Frida has no API that tells whether the Interceptor can patch an address: Gadget's `Process.codeSigningPolicy` comes from its config (`code_signing`, default `optional`) and is `optional` on a jailbroken device and on a jailed one with a debugger attached alike, and nothing tells Gadget from frida-server. So frooky tries the Interceptor and swizzles where it fails. A method can be swizzled if none of the arguments or the return value of its type encoding is a struct, union or array passed by value (`canSwizzleObjcMethod()`); one that can't always gets the Interceptor. A method that can is swizzled without trying the Interceptor:
+
+- if `Process.codeSigningPolicy` is `required`, as the Interceptor isn't available then, also for the app's own methods;
+- if the Interceptor failed to patch another implementation of the same module before, e.g. of the dyld shared cache's `Foundation`.
+
+Otherwise frooky attaches the Interceptor and swizzles the method if `Interceptor.attach()` throws, and remembers the module. A patch that succeeds but makes the app crash when the code runs, e.g. with Gadget on a jailed device without a debugger and `code_signing: optional`, can't be detected.
+
+The agent tests force swizzling with `new ObjcHookManager(..., { mechanism: "swizzle" })`, so the swizzled path is tested in the iOS Simulator, where the Interceptor works.
+
+#### The Swizzle
 
 `ObjcSwizzler` keeps one swizzle per `Method`, for all its hooks:
 
@@ -129,8 +184,8 @@ A swizzle hooks the method of one class: a subclass that inherits the method run
 
 **Sources:**
 
-- [`objcSwizzle.ts`](../../frooky/agent/src/ios/objc/hook/objcSwizzle.ts) (`shouldSwizzleObjcMethod()`, `ObjcSwizzler`, `restoreAll()`)
-- [`objcHookManager.ts`](../../frooky/agent/src/ios/objc/hook/objcHookManager.ts) (`prepareDetach()`)
+- [`objcSwizzle.ts`](../../frooky/agent/src/ios/objc/hook/objcSwizzle.ts) (`canSwizzleObjcMethod()`, `ObjcSwizzler`, `restoreAll()`)
+- [`objcHookManager.ts`](../../frooky/agent/src/ios/objc/hook/objcHookManager.ts) (`addHook()`, `swizzleReason()`, `prepareDetach()`)
 - [`nativeStackTrace.ts`](../../frooky/agent/src/native/nativeStackTrace.ts) (`swizzledCaller()`, `symbolizeSwizzledFrames()`)
 
 ### Timing
@@ -147,7 +202,7 @@ iOS has no `targetReady` point (see [iOS](./README.md#ios-beta)):
 An Objective-C hook's `callerFilter` matches the module of the **direct caller**, like a native hook's, with the same `NativeCallerFilter` and its address ranges (see [Native Hooks: Caller Filters](./native.md#caller-filters)). Objective-C hooks always check it in JavaScript: there is no CModule listener for them.
 
 - **Interceptor:** the filter compares the call's return address (`context.returnAddress`) with the ranges, before the re-entry guard and before anything is decoded.
-- **Swizzled:** the callback runs inside `objc_msgSend`'s call, without Interceptor's return address. frooky walks the stack (`swizzledCaller()`, accurate backtracer, else fuzzy) and takes the first frame that is in a loaded module as the caller. So a swizzled hook with a `callerFilter` costs a stack walk per call.
+- **Swizzled:** the callback runs inside `objc_msgSend`'s call, without Interceptor's return address. frooky walks the stack (`swizzledCaller()`, accurate backtracer, else fuzzy) and takes the first frame that is in a loaded module as the caller. So a swizzled hook with a `callerFilter` costs a stack walk per call, which is why frooky swizzles only where the Interceptor can't patch the method.
 
 Messages sent through `objc_msgSend` have their sender's code as the direct caller, e.g. `MyApp` for `[defaults setObject:forKey:]` in the app's code; a call through a framework method has that framework as the caller. See [Caller Filters](../additional-features.md#caller-filters) for examples.
 
@@ -226,7 +281,7 @@ A method returning `void` without `out` parameters records its event on enter an
 An Objective-C hook captures native frames only, with `nativeStackTrace: true`; `javaStackTrace` is ignored. `IosStackTrace` symbolizes the frames, so Objective-C methods show up by their names, e.g. `-[NSURLSession dataTaskWithRequest:] (CFNetwork:0x1a2b3c)`.
 
 - **Interceptor:** the stack is walked from the call's CPU context (`nativeStackFrames()`), after `detectUnsafeContext()`. On `signal-stack` or `low-stack`, the stack trace is skipped with that reason; `linker-busy` and `before-ready` don't occur on iOS (see [Native Hooks: Unsafe Calls](./native.md#unsafe-calls)).
-- **Swizzled:** there is no CPU context of the call, so the stack is walked from inside the `NativeCallback` (`swizzledCaller()`), and the frames before the first one in a loaded module (Frida's detour) are dropped. One walk serves all hooks of the call, symbolized once up to the largest `maxStackFrames` of them. There is no check for unsafe calls on this path.
+- **Swizzled:** there is no CPU context of the call, so the stack is walked from inside the `NativeCallback` (`swizzledCaller()`), and the frames before the first one in a loaded module (Frida's detour) are dropped. One walk serves all hooks of the call, symbolized once up to the largest `maxStackFrames` of them. There is no check for unsafe calls on this path; frooky swizzles only where the Interceptor can't patch the method.
 
 **Sources:**
 

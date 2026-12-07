@@ -1,5 +1,6 @@
 import ObjC from "frida-objc-bridge";
 import { FrookyAgent } from "../../../FrookyAgent";
+import { findCachedModuleByAddress } from "../../../native/cachedModuleMap";
 import { FunctionHook, FunctionListeners } from "../../../native/hook/functionListeners";
 import { collectArgs, planArgSlots, planFloatRetTypeSlot, readFloatArgBits } from "../../../native/hook/nativeFloatArgs";
 import { addressHashCode } from "../../../native/hook/nativeHookEvent";
@@ -24,10 +25,22 @@ import { parseObjcMethodEncoding } from "../objcTypeEncoding";
 import { argSlotType, objcValueKind } from "../objcTypes";
 import { describeObjcHook, ObjcHook } from "./objcHook";
 import { ObjcHookEvent } from "./objcHookEvent";
-import { ObjcSwizzler, shouldSwizzleObjcMethod, SwizzledObjcHook } from "./objcSwizzle";
+import { canSwizzleObjcMethod, ObjcSwizzler, SwizzledObjcHook } from "./objcSwizzle";
 
 // How long prepareDetach() waits for the threads inside the callbacks of restored swizzles
 const DETACH_RELEASE_TIMEOUT_MS = 3000;
+
+// How a method is hooked. `auto`: with the Interceptor where it can patch the implementation, else swizzled;
+// `swizzle`: every method that can be swizzled is, e.g. to test the swizzled path where the Interceptor works.
+export type ObjcHookMechanism = "auto" | "swizzle";
+
+export type ObjcHookOptions = {
+  mechanism?: ObjcHookMechanism;
+  // Process.codeSigningPolicy by default
+  codeSigningPolicy?: CodeSigningPolicy;
+  // Interceptor.attach() by default
+  attach?: (address: NativePointer, callbacks: InvocationListenerCallbacks) => InvocationListener;
+};
 
 // `self` and `_cmd` take the first two argument registers of every method implementation
 const IMPLICIT_ARG_COUNT = 2;
@@ -93,18 +106,26 @@ function implementsOwnSelector(cls: NativePointer, sel: NativePointer): boolean 
   return !method.equals(api.class_getInstanceMethod(superCls, sel));
 }
 
-// Hooks the implementations (IMP) of Objective-C methods with the Interceptor. The ObjC bridge looks up classes and
-// methods and reads objects; the decoders work on the raw argument registers.
+// Hooks the implementations (IMP) of Objective-C methods with the Interceptor, or swizzles the method where the
+// Interceptor can't patch its implementation. The ObjC bridge looks up classes and methods and reads objects; the
+// decoders work on the raw argument registers.
 export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, NativePointer> {
   private readonly installedHooks = new Map<ObjcHook, InstalledObjcHook>();
   // several declarations can hook the same implementation
-  private readonly listeners = new FunctionListeners<InvocationArguments, InvocationReturnValue, InstalledObjcHook>((address, callbacks) =>
-    Interceptor.attach(address, callbacks),
-  );
+  private readonly listeners: FunctionListeners<InvocationArguments, InvocationReturnValue, InstalledObjcHook>;
   private readonly swizzler = new ObjcSwizzler<ObjcHookCall>();
+  private readonly mechanism: ObjcHookMechanism;
+  private readonly codeSigningPolicy: CodeSigningPolicy;
+  // paths of the modules where the Interceptor failed to patch an implementation, e.g. the dyld shared cache with
+  // Frida Gadget on a jailed device: their other methods are swizzled without trying it again
+  private readonly unpatchableModules = new Set<string>();
 
-  constructor(platformStackTrace: PlatformStackTrace, frookyAgent: FrookyAgent) {
+  constructor(platformStackTrace: PlatformStackTrace, frookyAgent: FrookyAgent, options: ObjcHookOptions = {}) {
     super(ObjcDecoderResolver, platformStackTrace, frookyAgent);
+    this.mechanism = options.mechanism ?? "auto";
+    this.codeSigningPolicy = options.codeSigningPolicy ?? Process.codeSigningPolicy;
+    const attach = options.attach ?? ((address, callbacks) => Interceptor.attach(address, callbacks));
+    this.listeners = new FunctionListeners((address, callbacks) => attach(address, callbacks as InvocationListenerCallbacks));
   }
 
   // A class that isn't loaded yet is looked up again whenever a module loads. A class name pattern keeps matching
@@ -367,7 +388,6 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
     const argDecoders = this.resolveArgDecoders(hook.params);
     const retTypeDecoder = hook.returns ? this.resolveRetTypeDecoder(hook.returns) : undefined;
     const { callerFilter } = hook.hookSettings;
-    const swizzled = hook.methodHandle !== undefined && shouldSwizzleObjcMethod(hook.implementation, hook.encodedArgTypes, hook.encodedReturnType);
     const installedHook = this.createCallbacks({
       hook,
       target,
@@ -375,22 +395,63 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
       outArgDecoders: argDecoders.out,
       retTypeDecoder,
       callerFilter: callerFilter.length > 0 ? new NativeCallerFilter(callerFilter, target) : undefined,
-      swizzled,
+      swizzled: false,
       needsStackTrace: needsStackTrace(hook.hookSettings),
       maxStackFrames: hook.hookSettings.maxStackFrames,
     });
     try {
-      if (swizzled && hook.methodHandle) {
-        this.swizzler.add(hook.methodHandle, hook.implementation, hook.encodedArgTypes, hook.encodedReturnType, installedHook);
-      } else {
-        this.listeners.add(hook.implementation, installedHook);
-      }
+      installedHook.swizzled = this.addHook(installedHook, target);
     } catch (e) {
       installedHook.callerFilter?.dispose();
       throw e;
     }
     this.installedHooks.set(hook, installedHook);
     if (installedHook.callerFilter) logger.debug(installedHook.callerFilter.describe());
+  }
+
+  // Adds the hook to its method's swizzle or to its implementation's Interceptor listener and returns whether it is
+  // swizzled: the Interceptor where it can patch the implementation, a swizzle where it can't. The first hook of an
+  // implementation decides for the later ones and logs the choice. Throws if neither works.
+  private addHook(installedHook: InstalledObjcHook, target: string): boolean {
+    const { hook } = installedHook;
+    const { methodHandle, implementation } = hook;
+    if (methodHandle !== undefined && this.swizzler.hooksAt(methodHandle).length > 0) {
+      this.swizzler.add(methodHandle, implementation, hook.encodedArgTypes, hook.encodedReturnType, installedHook);
+      return true;
+    }
+    const first = this.listeners.hooksAt(implementation).length === 0;
+    const swizzle = (reason: string): true => {
+      this.swizzler.add(methodHandle!, implementation, hook.encodedArgTypes, hook.encodedReturnType, installedHook);
+      logger.debug(`${target}: swizzled, as ${reason}`);
+      return true;
+    };
+    const swizzlable = first && methodHandle !== undefined && canSwizzleObjcMethod(hook.encodedArgTypes, hook.encodedReturnType);
+    if (swizzlable) {
+      const reason = this.swizzleReason(implementation);
+      if (reason !== undefined) return swizzle(reason);
+    }
+    try {
+      this.listeners.add(implementation, installedHook);
+    } catch (e) {
+      if (!swizzlable) throw e;
+      const module = findCachedModuleByAddress(implementation.strip());
+      if (module) this.unpatchableModules.add(module.path);
+      return swizzle(`the Interceptor can't patch its implementation: ${e instanceof Error ? e.message : e}`);
+    }
+    if (first) {
+      const why = methodHandle === undefined || swizzlable ? "" : ", as a swizzle can't pass on a struct, union or array by value";
+      logger.debug(`${target}: hooked with the Interceptor${why}`);
+    }
+    return false;
+  }
+
+  // Why a method is swizzled without trying the Interceptor, or undefined to try it first
+  private swizzleReason(implementation: NativePointer): string | undefined {
+    if (this.mechanism === "swizzle") return "swizzling is forced";
+    if (this.codeSigningPolicy === "required") return "code signing is required, where the Interceptor is unavailable";
+    const module = findCachedModuleByAddress(implementation.strip());
+    if (module && this.unpatchableModules.has(module.path)) return `the Interceptor failed to patch an implementation in ${module.name}`;
+    return undefined;
   }
 
   // The hook's part of its implementation's listener. A void method without `out` parameters records on enter.

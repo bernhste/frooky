@@ -111,12 +111,12 @@ A hook collection of a kind the platform doesn't have, e.g. an `objcClass` colle
 
 Every hook manager extends `HookManager`, which resolves the decoders, the `length` and `offset` sources and the `argFilter`s of a hook, and decodes its values. Each hook manager adds how it finds what a declaration names and how it installs the hooks:
 
-| Hook manager         | Finds                                                                                               | Installs with                                                           |
-| -------------------- | --------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
-| `NativeHookManager`  | the module, then the symbol in its exports or `base + offset`                                       | Frida's Interceptor, with a CModule listener for filtered functions     |
-| `AndroidHookManager` | the class in the app's class loaders, then the method's overloads                                   | frida-java-bridge: a replaced implementation per overload               |
-| `ObjcHookManager`    | the class in the Objective-C runtime, then the method's implementation (IMP)                        | Frida's Interceptor on the IMP, or a swizzled IMP for system frameworks |
-| `SwiftHookManager`   | the type in the Swift metadata of the loaded modules, then the method by its symbol or vtable entry | Frida's Interceptor on the method's code                                |
+| Hook manager         | Finds                                                                                               | Installs with                                                             |
+| -------------------- | --------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| `NativeHookManager`  | the module, then the symbol in its exports or `base + offset`                                       | Frida's Interceptor, with a CModule listener for filtered functions       |
+| `AndroidHookManager` | the class in the app's class loaders, then the method's overloads                                   | frida-java-bridge: a replaced implementation per overload                 |
+| `ObjcHookManager`    | the class in the Objective-C runtime, then the method's implementation (IMP)                        | Frida's Interceptor on the IMP, or a swizzled IMP where it can't patch it |
+| `SwiftHookManager`   | the type in the Swift metadata of the loaded modules, then the method by its symbol or vtable entry | Frida's Interceptor on the method's code                                  |
 
 **Sources:**
 
@@ -501,7 +501,7 @@ Each script passed with `-l` is compiled with Frida's compiler (`frida.Compiler`
 
 Scripts that use Java share the agent's bridge because frida-java-bridge doesn't support two copies of itself replacing the same method: each copy only knows its own replacements, so a call of the original from one copy's replacement runs the other copy's, and back, until the stack overflows. `Java.perform()` in a spawned app replaces `ActivityThread.handleBindApplication()`, so with a second bridge, a script calling `Java.perform()` would crash every spawned app. With one bridge, a method has one replacement: the one installed later replaces the other. frooky warns when loading a `-l` script that uses `frida-java-bridge`, and warns when it installs a hook on a method that is already hooked (`method.implementation !== null`).
 
-The iOS agent's `loadUserScript` (beta) does the same for `frida-objc-bridge` (always) and `frida-swift-bridge` (if the script mentions `Swift`, which loads the agent's Swift bridge), so a script and the agent share the classes and replaced methods. A script of its own couldn't import the bridges at all. frooky doesn't warn on iOS: the agent reads the implementation (IMP) of an Objective-C method when it installs the hook, after the `-l` scripts have run, so it hooks a script's replacement (`method.implementation = ...`) and both run. A script that replaces a method later, e.g. in a `setTimeout()`, replaces a hook frooky swizzled (system framework methods) and bypasses one it attached to with the Interceptor unless the replacement calls the original.
+The iOS agent's `loadUserScript` (beta) does the same for `frida-objc-bridge` (always) and `frida-swift-bridge` (if the script mentions `Swift`, which loads the agent's Swift bridge), so a script and the agent share the classes and replaced methods. A script of its own couldn't import the bridges at all. frooky doesn't warn on iOS: the agent reads the implementation (IMP) of an Objective-C method when it installs the hook, after the `-l` scripts have run, so it hooks a script's replacement (`method.implementation = ...`) and both run. A script that replaces a method later, e.g. in a `setTimeout()`, replaces a hook frooky swizzled (where the Interceptor can't patch the method) and bypasses one it attached to with the Interceptor unless the replacement calls the original.
 
 **Sources:**
 

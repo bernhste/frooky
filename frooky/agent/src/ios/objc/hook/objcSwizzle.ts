@@ -1,5 +1,4 @@
 import ObjC from "frida-objc-bridge";
-import { findCachedModuleByAddress } from "../../../native/cachedModuleMap";
 import { bitsFromNumber } from "../../../native/hook/nativeFloatArgs";
 import { NativeCallerFilter } from "../../../native/nativeCallerFilter";
 import { swizzledCaller, symbolizeSwizzledFrames } from "../../../native/nativeStackTrace";
@@ -68,14 +67,10 @@ function rawToPointer(value: NativePointer | number, fridaType: NativeCallbackAr
   return value;
 }
 
-// System framework IMPs live in the dyld shared cache, where Frida Gadget on non-jailbroken iOS cannot patch code
-// in-place with Interceptor.attach. Swizzling the Method's IMP in writable ObjC runtime metadata works there.
+// Whether a swizzle can pass the method's arguments and return value on: not a struct, union or array by value.
 // `encodedArgTypes` and `encodedReturnType` come from the method's type encoding, never from declared params.
-export function shouldSwizzleObjcMethod(implementation: NativePointer, encodedArgTypes: string[], encodedReturnType: string): boolean {
-  if (encodedArgTypes.some((t) => objcValueKind(t).kind === "unsupported")) return false;
-  if (objcValueKind(encodedReturnType).kind === "unsupported") return false;
-  const mod = findCachedModuleByAddress(implementation.strip());
-  return mod !== null && (mod.path.includes("/System/Library/") || mod.path.includes("/usr/lib/"));
+export function canSwizzleObjcMethod(encodedArgTypes: string[], encodedReturnType: string): boolean {
+  return !encodedArgTypes.some((t) => objcValueKind(t).kind === "unsupported") && objcValueKind(encodedReturnType).kind !== "unsupported";
 }
 
 // Manages Objective-C IMP swizzles via method_setImplementation, one NativeCallback per swizzled Method.
