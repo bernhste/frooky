@@ -3,6 +3,8 @@ import { FrookyAgent } from "../../../FrookyAgent";
 import { findCachedModuleByAddress } from "../../../native/cachedModuleMap";
 import { FunctionHook, FunctionListeners } from "../../../native/hook/functionListeners";
 import { collectArgs, planArgSlots, planFloatRetTypeSlot, readFloatArgBits } from "../../../native/hook/nativeFloatArgs";
+import { HookedCodeIndex, HookedCodeRange } from "../../../native/hook/hookedCodeIndex";
+import { INTERCEPTOR_PATCH_BYTES } from "../../../native/hook/nativeHook";
 import { addressHashCode } from "../../../native/hook/nativeHookEvent";
 import { NativeCallerFilter } from "../../../native/nativeCallerFilter";
 import { detectUnsafeContext } from "../../../native/unsafeContext";
@@ -44,6 +46,10 @@ export type ObjcHookOptions = {
 
 // `self` and `_cmd` take the first two argument registers of every method implementation
 const IMPLICIT_ARG_COUNT = 2;
+
+// The bytes at the start of a swizzle's NativeCallback that count as the hook for the crash reporter: a jump into a
+// callback that was released faults there
+const SWIZZLE_CALLBACK_ENTRY_BYTES = 16;
 
 // A registered hook with what it uses on every call, resolved once
 type InstalledObjcHook = FunctionHook<InvocationArguments, InvocationReturnValue, ObjcHookCall> &
@@ -111,6 +117,7 @@ function implementsOwnSelector(cls: NativePointer, sel: NativePointer): boolean 
 // decoders work on the raw argument registers.
 export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, NativePointer> {
   private readonly installedHooks = new Map<ObjcHook, InstalledObjcHook>();
+  private readonly hookIndex = new HookedCodeIndex<ObjcHook>();
   // several declarations can hook the same implementation
   private readonly listeners: FunctionListeners<InvocationArguments, InvocationReturnValue, InstalledObjcHook>;
   private readonly swizzler = new ObjcSwizzler<ObjcHookCall>();
@@ -359,7 +366,14 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
       }
       installedHook.callerFilter?.dispose();
       this.installedHooks.delete(hook);
+      this.hookIndex.delete(hook);
     }
+  }
+
+  // The implementation's module, and the bytes the Interceptor patched or the entry of the swizzle's callback. The
+  // original implementation of a swizzled method runs below its callback, in the module.
+  crashHookLookup(): HookedCodeIndex<ObjcHook> {
+    return this.hookIndex;
   }
 
   // Restores the original implementation of every swizzled method and resolves once no thread can be inside their
@@ -406,6 +420,11 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
       throw e;
     }
     this.installedHooks.set(hook, installedHook);
+    const callback = installedHook.swizzled && hook.methodHandle ? this.swizzler.callbackAt(hook.methodHandle) : undefined;
+    const range: HookedCodeRange = callback
+      ? { start: callback, size: SWIZZLE_CALLBACK_ENTRY_BYTES }
+      : { start: hook.implementation, size: INTERCEPTOR_PATCH_BYTES };
+    this.hookIndex.add(hook, { description: target, address: hook.implementation, ranges: [range] });
     if (installedHook.callerFilter) logger.debug(installedHook.callerFilter.describe());
   }
 

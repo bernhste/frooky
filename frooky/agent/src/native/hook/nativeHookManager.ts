@@ -16,8 +16,8 @@ import { NativeModuleWatcher } from "../nativeModuleWatcher";
 import { NativeErrnoDecoder } from "../decoders/nativeErrnoDecoder";
 import { collectArgs, planArgSlots, planFloatRetTypeSlot, readFloatArgBits, usesSeparateFloatRegisterFile } from "./nativeFloatArgs";
 import { ModuleExports, moduleExports, resolveNativeHook, resolveNativeHookInMatchingModule } from "./nativeAddressResolver";
-import { NativeHook } from "./nativeHook";
-import { NativeHookIndex } from "./nativeHookIndex";
+import { INTERCEPTOR_PATCH_BYTES, NativeHook } from "./nativeHook";
+import { HookedCodeIndex } from "./hookedCodeIndex";
 import { addressHashCode, NativeHookEvent } from "./nativeHookEvent";
 import { compileFilteredListener, MAX_FILTERED_ARGS, ModuleRange, NativeFilteredListener } from "./nativeFilteredListener";
 
@@ -102,7 +102,7 @@ type NativeHookCall = {
 
 export class NativeHookManager extends HookManager<NativeHookDeclaration, NativeHook, NativePointer> {
   // the installed hooks, for the crash reporter, see installCrashReporter()
-  public readonly hookIndex = new NativeHookIndex();
+  public readonly hookIndex = new HookedCodeIndex<NativeHook>();
   // the hooks installed on a function, keyed by its address. Several configs can hook the same function and each
   // records its own event per call.
   private readonly hookedFunctions = new Map<string, HookedFunction>();
@@ -363,12 +363,21 @@ export class NativeHookManager extends HookManager<NativeHookDeclaration, Native
       if (alias) {
         logger.warn(`${target} is the same function as ${alias.target} (${hook.symbolAddress}): each call is recorded once per hook.`);
       }
-      this.hookIndex.add(hook);
+      this.hookIndex.add(hook, {
+        description: target,
+        address: hook.symbolAddress,
+        module: hook.module,
+        ranges: [{ start: hook.symbolAddress, size: INTERCEPTOR_PATCH_BYTES }],
+      });
       logger.info(`Hooked ${target} at ${hook.symbolAddress}${fromSource(source)}`);
       if (installedHook.callerFilter) logger.debug(installedHook.callerFilter.describe());
       countSuccessfulHooks++;
     }
     return countSuccessfulHooks;
+  }
+
+  public crashHookLookup(): HookedCodeIndex<NativeHook> {
+    return this.hookIndex;
   }
 
   public describeInstalledHook(hook: NativeHook): string | undefined {

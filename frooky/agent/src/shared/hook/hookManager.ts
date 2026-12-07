@@ -3,6 +3,7 @@ import { Decoder } from "../decoders/baseDecoder";
 import { Direction, Param, RetType } from "../decoders/decodable";
 import { DecodedValue } from "../decoders/decodedValue";
 import { DecoderResolver } from "../decoders/decoderResolver";
+import { CrashHookLookup } from "../crashReporter";
 import { DecoderArgRole, decoderArgsOf, DecoderArgValues, RETURN_VALUE_DECODER_ARG } from "../decoders/decoderArgs";
 import { logger } from "../logger";
 import { PlatformStackTrace } from "../platformStackTrace";
@@ -175,6 +176,10 @@ export abstract class HookManager<TInputHook, THooks extends Hook, TValue> {
   public abstract otherHooksOnSameFunction(hook: THooks): THooks[];
   // Prepares the agent's unload, see FrookyAgent.prepareDetach(). Nothing to do for hooks the unload removes safely.
   public async prepareDetach(): Promise<void> {}
+  // The installed hooks' native code for the crash reporter, undefined for hooks without any, e.g. Java hooks
+  public crashHookLookup(): CrashHookLookup | undefined {
+    return undefined;
+  }
 
   // `length` and `offset` were checked when the hook file was validated (see validateDecoderArgs())
   protected resolveParamDecoders(params: Param[]): ParamDecoder<TValue>[] {

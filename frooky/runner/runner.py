@@ -138,17 +138,17 @@ class FrookyRunner:
         if crash:
             backtrace = crash.get("backtrace") or []
             crashed_in = list(dict.fromkeys(frame["hook"] for frame in backtrace if frame.get("hook")))
-            native_hooks = crash.get("nativeHooks") or []
+            hooks = crash.get("hooks") or []
             if crashed_in:
                 lines.append(Text.assemble("  Crashed in hooked function: ", (", ".join(crashed_in), f"bold {LEVEL_STYLES['error']}")))
-            elif native_hooks:
+            elif hooks:
                 lines.append(
                     Text.assemble(
                         "  No hooked function on the crashing stack, but hooks in its modules: ",
-                        (", ".join(native_hooks), f"bold {LEVEL_STYLES['warn']}"),
+                        (", ".join(hooks), f"bold {LEVEL_STYLES['warn']}"),
                     )
                 )
-            if crashed_in or native_hooks:
+            if crashed_in or hooks:
                 lines.append(Text("    A hook at a wrong offset or with wrong params can corrupt the app's code or data.", style="dim"))
             if backtrace:
                 lines.append(Text("  Backtrace:"))

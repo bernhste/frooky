@@ -1,7 +1,7 @@
 import { NativeHookManager } from "./native/hook/nativeHookManager";
 import { NativeHookNormalizer } from "./native/hook/nativeHookNormalizer";
 import { markTargetReady, watchLinker } from "./native/unsafeContext";
-import { CrashReport, installCrashReporter } from "./shared/crashReporter";
+import { combineCrashHookLookups, CrashHookLookup, CrashReport, installCrashReporter } from "./shared/crashReporter";
 import {
   DEFAULT_BASE_DECODER_SETTINGS,
   DEFAULT_HOOK_SETTINGS,
@@ -130,9 +130,13 @@ export class FrookyAgent {
     return this.targetReadyMarked.then(() => Promise.all(this.targetReadyLookups)).then(() => undefined);
   }
 
-  // Sends a CrashReport when the process is about to die from a native exception, see installCrashReporter().
+  // Sends a CrashReport when the process is about to die from a native exception, see installCrashReporter(). It
+  // knows the hooks of every hook manager with native code: native, Objective-C and Swift hooks.
   public reportCrashes(report: (crash: CrashReport) => void): void {
-    installCrashReporter(this.nativeHookManager.hookIndex, report);
+    const lookups = this.hookKinds
+      .map(({ manager }) => manager.crashHookLookup())
+      .filter((lookup): lookup is CrashHookLookup => lookup !== undefined);
+    installCrashReporter(combineCrashHookLookups(lookups), report);
   }
 
   // Loads configs concurrently. `configIds` are index-aligned with `inputFrookyConfigs`, see loadFrookyConfig().

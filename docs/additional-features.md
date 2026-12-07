@@ -635,10 +635,11 @@ When hooking native functions or memory buffers, invalid pointers or hook side-e
 
 **Fault Attribution:**
 
-When a crash occurs, frooky captures the native thread backtrace and matches the faulting instruction pointer and caller addresses against all installed native hooks:
+When a crash occurs, frooky captures the native thread backtrace and matches the faulting instruction pointer and caller addresses against all installed native, Objective-C and Swift hooks (iOS beta):
 
-- If the crash occurred inside or directly following an installed hook, frooky highlights the matching hook symbol, module, and offset in the terminal and logs.
-- Access violations are only reported if the faulting instruction is in a module with a native hook, as ART raises and handles them itself all the time (e.g. implicit null checks). An access violation in code a hooked function calls, outside a hooked module, is not reported.
+- If the crash occurred inside an installed hook's function or method, frooky highlights the matching hook, e.g. `libfoo.so+0x1a2b4`, `-[NSUserDefaults setObject:forKey:]` or `MyApp.LoginViewModel.authenticate(user:password:)`, in the terminal and logs. Otherwise it names the hooks in the modules on the crashing stack.
+- Access violations are only reported if the faulting instruction is in a module with a native, Objective-C or Swift hook, or in the code frooky runs for a [swizzled](./under-the-hood/objc.md#swizzling) Objective-C method, as ART raises and handles them itself all the time (e.g. implicit null checks). An access violation in code a hooked function calls, outside a hooked module, is not reported. On iOS, a hooked method is often in a system framework, e.g. Foundation, so an access violation that is handled there is reported too.
+- Java hooks are not named: they have no native code of their own, and a Java exception isn't a native crash. On Android, frooky points to `adb logcat -d -b crash` for the full crash report.
 - Safe termination: frooky reports the crash reason and faulting context before allowing the OS process to terminate.
 
 The crash reporter is disabled under V8 (`--runtime v8`), see [Crash Reporter](./under-the-hood/README.md#crash-reporter) in Under the Hood for why. Frida still reports the crash signal, e.g. `process crashed (SIGTRAP SI_KERNEL)`, but without the backtrace and the hooked functions involved.

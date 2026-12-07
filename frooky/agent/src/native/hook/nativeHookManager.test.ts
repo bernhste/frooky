@@ -336,8 +336,8 @@ describe("NativeHookManager", () => {
 
       // no await since Module.load(): the hook was installed while the linker loaded the module
       expect(manager.hookIndex.describeHooksInModulesOf([module.base])).toEqual([`${moduleName}!${symbol}`]);
-      expect(manager.hookIndex.isInHookedModule(module.base)).toBe(true);
-      expect(manager.hookIndex.isInHookedModule(module.base.add(module.size))).toBe(false);
+      expect(manager.hookIndex.isInHookedCode(module.base)).toBe(true);
+      expect(manager.hookIndex.isInHookedCode(module.base.add(module.size))).toBe(false);
       const hooks = await eventually(pending[0]);
       expect(hooks![0].symbolAddress).toEqual(module.getExportByName(symbol));
       expect(manager.registerHooks(hooks!)).toBe(1);
@@ -367,12 +367,12 @@ describe("NativeHookManager", () => {
         expect(warnSpy.mock.calls.map((call) => String(call[0]))).toEqual([
           `Module '${waitingModule}' loads before targetReady: 1 hook on it is installed at targetReady, after its constructors and JNI_OnLoad ran. Set 'early: true' to record their calls (hooks.yaml)`,
         ]);
-        expect(manager.hookIndex.isInHookedModule(waiting.base)).toBe(false);
-        expect(manager.hookIndex.isInHookedModule(hookedEarly.base)).toBe(true);
+        expect(manager.hookIndex.isInHookedCode(waiting.base)).toBe(false);
+        expect(manager.hookIndex.isInHookedCode(hookedEarly.base)).toBe(true);
 
         markReady();
         const hooks = (await Promise.all(pending.map(eventually))).flatMap((moduleHooks) => moduleHooks ?? []);
-        expect(manager.hookIndex.isInHookedModule(waiting.base)).toBe(true);
+        expect(manager.hookIndex.isInHookedCode(waiting.base)).toBe(true);
         manager.unregisterHooks(hooks);
       } finally {
         warnSpy.mockRestore();
@@ -410,7 +410,7 @@ describe("NativeHookManager", () => {
       const module = Module.load(`/system/lib64/${moduleName}`);
 
       expect(later.cancelled).toBe(1);
-      expect(manager.hookIndex.isInHookedModule(module.base)).toBe(false);
+      expect(manager.hookIndex.isInHookedCode(module.base)).toBe(false);
       expect(await isPending(waiting)).toBe(true);
     });
 
@@ -507,7 +507,7 @@ describe("NativeHookManager", () => {
       expect(later.cancelled).toBe(1);
       // the module watcher no longer asks about the declaration
       expect(later.wantedCalls).toBe(wantedCallsBeforeLoad);
-      expect(manager.hookIndex.isInHookedModule(module.base)).toBe(false);
+      expect(manager.hookIndex.isInHookedCode(module.base)).toBe(false);
       expect(await isPending(waiting)).toBe(true);
     });
 
@@ -523,7 +523,7 @@ describe("NativeHookManager", () => {
       const module = Module.load("/system/lib64/libnetlink.so");
 
       expect(later.wantedCalls).toBe(1);
-      expect(manager.hookIndex.isInHookedModule(module.base)).toBe(false);
+      expect(manager.hookIndex.isInHookedCode(module.base)).toBe(false);
       expect(await isPending(waiting)).toBe(true);
     });
   });

@@ -101,6 +101,11 @@ export class ObjcSwizzler<C = unknown> {
     return this.methods.get(methodHandle.toString())?.hooks ?? [];
   }
 
+  // The NativeCallback a swizzled method points to, undefined if it isn't swizzled
+  callbackAt(methodHandle: NativePointer): NativePointer | undefined {
+    return this.methods.get(methodHandle.toString())?.callback;
+  }
+
   // The callback and the call of the original implementation take the method's `encodedArgTypes` and
   // `encodedReturnType` from its type encoding: a declared type of another register class would corrupt the call.
   // Every hook of the Method shares them, and gets the arguments as raw register bits for its own decoders.

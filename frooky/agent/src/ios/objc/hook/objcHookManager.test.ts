@@ -576,6 +576,50 @@ describe("ObjcHookManager", () => {
       expect(events[0].returnValue!.value).toBe(2);
     });
   });
+
+  describe("crashHookLookup()", () => {
+    const currentImplementation = (hook: ObjcHook): NativePointer => ObjC.api.method_getImplementation(hook.methodHandle!).strip();
+
+    async function installed(options: ObjcHookOptions, declaration: ObjcHookDeclaration): Promise<{ manager: ObjcHookManager; hooks: ObjcHook[] }> {
+      const manager = new ObjcHookManager(stackTrace, {} as FrookyAgent, options);
+      const [hooks] = await resultsOf(await manager.resolveHooks([declaration]));
+      expect(manager.registerHooks(hooks!)).toBe(hooks!.length);
+      return { manager, hooks: hooks! };
+    }
+
+    it("knows the callback a swizzled method points to", async () => {
+      const { manager, hooks } = await installed(SWIZZLE, objcHook("-add:to:"));
+      const lookup = manager.crashHookLookup();
+      const callback = currentImplementation(hooks[0]);
+      try {
+        expect(callback.toString()).not.toBe(hooks[0].implementation.strip().toString());
+        expect([lookup.isInHookedCode(callback), lookup.describeHookedFunctionAt(callback), lookup.describeHooksInModulesOf([callback])]).toEqual([
+          true,
+          `-[${CLASS_NAME} add:to:]`,
+          [`-[${CLASS_NAME} add:to:]`],
+        ]);
+      } finally {
+        manager.unregisterHooks(hooks);
+      }
+      expect(lookup.isInHookedCode(callback)).toBe(false);
+    });
+
+    it("knows the module of a hooked method's implementation, also when the Interceptor hooks it", async () => {
+      const { manager, hooks } = await installed({}, objcHook("+stringWithUTF8String:", { objcClass: "NSString" }));
+      const lookup = manager.crashHookLookup();
+      const module = Process.getModuleByAddress(hooks[0].implementation.strip());
+      try {
+        expect([lookup.isInHookedCode(module.base), lookup.describeHooksInModulesOf([module.base])]).toEqual([
+          true,
+          ["+[NSString stringWithUTF8String:]"],
+        ]);
+        expect(lookup.describeHookedFunctionAt(currentImplementation(hooks[0]))).toBe("+[NSString stringWithUTF8String:]");
+      } finally {
+        manager.unregisterHooks(hooks);
+      }
+      expect(lookup.isInHookedCode(module.base)).toBe(false);
+    });
+  });
 });
 
 export {};

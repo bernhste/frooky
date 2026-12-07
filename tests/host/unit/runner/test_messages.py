@@ -183,7 +183,7 @@ class TestCreateMessageHandler:
         feed = MagicMock()
         on_crash = MagicMock()
         on_message = create_message_handler(output, feed, print_events=lambda: True, on_crash=on_crash)
-        crash = {"frooky": "crash", "type": "abort", "address": "libc.so!abort+0xc0", "backtrace": [], "nativeHooks": []}
+        crash = {"frooky": "crash", "type": "abort", "address": "libc.so!abort+0xc0", "backtrace": [], "hooks": []}
 
         on_message({"type": "send", "payload": crash}, None)
 

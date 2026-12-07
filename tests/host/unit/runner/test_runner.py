@@ -241,7 +241,7 @@ class TestPrintSummary:
                     "type": "abort",
                     "address": "0x7ea98d302b90 libc.so!abort+0xc0",
                     "backtrace": [{"frame": "0x7ea6c9c7cae5 libart.so!JniAbort+0xa55"}, {"frame": "0x7ea6c527c803 libfoo.so!Java_Foo_bar+0x42"}],
-                    "nativeHooks": ["libfoo.so+0x7a0"],
+                    "hooks": ["libfoo.so+0x7a0"],
                 }
             )
             runner._stop_reason = "process-terminated"
@@ -266,7 +266,7 @@ class TestPrintSummary:
                     "type": "access-violation",
                     "address": "0x7ea6c52477b4 libfoo.so!receive_utf8+0x4",
                     "backtrace": [{"frame": "0x7ea6c52477b4 libfoo.so!receive_utf8+0x4", "hook": "libfoo.so+0x7b3"}],
-                    "nativeHooks": ["libfoo.so+0x7a0", "libfoo.so+0x7b3"],
+                    "hooks": ["libfoo.so+0x7a0", "libfoo.so+0x7b3"],
                 }
             )
             runner._stop_reason = "process-terminated"

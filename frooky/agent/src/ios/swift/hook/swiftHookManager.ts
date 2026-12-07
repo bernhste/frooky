@@ -5,6 +5,8 @@ import type { Class, Enum, Struct } from "frida-swift-bridge/dist/lib/types.js";
 import { FrookyAgent } from "../../../FrookyAgent";
 import { findCachedModuleByAddress } from "../../../native/cachedModuleMap";
 import { FunctionHook, FunctionListeners } from "../../../native/hook/functionListeners";
+import { HookedCodeIndex } from "../../../native/hook/hookedCodeIndex";
+import { INTERCEPTOR_PATCH_BYTES } from "../../../native/hook/nativeHook";
 import { addressHashCode } from "../../../native/hook/nativeHookEvent";
 import { NativeCallerFilter } from "../../../native/nativeCallerFilter";
 import { detectUnsafeContext } from "../../../native/unsafeContext";
@@ -136,6 +138,7 @@ type SwiftHookCall = {
 // an argument of a type whose layout frooky doesn't know are skipped; such a return value isn't recorded.
 export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHook, SwiftValue> {
   private readonly installedHooks = new Map<SwiftHook, InstalledSwiftHook>();
+  private readonly hookIndex = new HookedCodeIndex<SwiftHook>();
   // several declarations can hook the same method
   private readonly listeners = new FunctionListeners<InvocationArguments, InvocationReturnValue, InstalledSwiftHook>((address, callbacks) =>
     Interceptor.attach(address, callbacks),
@@ -324,7 +327,12 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
       this.listeners.remove(hook.address, installedHook);
       installedHook.callerFilter?.dispose();
       this.installedHooks.delete(hook);
+      this.hookIndex.delete(hook);
     }
+  }
+
+  crashHookLookup(): HookedCodeIndex<SwiftHook> {
+    return this.hookIndex;
   }
 
   describeInstalledHook(hook: SwiftHook): string | undefined {
@@ -356,6 +364,7 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
       throw e;
     }
     this.installedHooks.set(hook, installedHook);
+    this.hookIndex.add(hook, { description: target, address: hook.address, ranges: [{ start: hook.address, size: INTERCEPTOR_PATCH_BYTES }] });
     if (installedHook.callerFilter) logger.debug(installedHook.callerFilter.describe());
   }
 
