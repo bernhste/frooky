@@ -5,6 +5,8 @@
 
 An Objective-C hook collection hooks methods of one Objective-C class, or of every class matching a pattern.
 
+How frooky finds the classes and methods, swizzles or intercepts them and decodes their values is in [Under the Hood: Objective-C Hooks](./under-the-hood/objc.md).
+
 <!-- TOC -->
 
 - [Structure](#structure)
@@ -122,7 +124,7 @@ The parameter declaration is described in [Parameter Declaration](./parameter-de
 
 ## Classes That Load Later
 
-iOS has no point like Android's "app ready" at which frooky looks up classes again. A class that isn't loaded when the hook file is loaded makes its hooks `waiting`; frooky looks it up again whenever the app loads a module (a framework or dynamic library) and hooks it then. A class registered at run time without a module load is not found until the next one.
+iOS has no point like Android's "app ready" at which frooky looks up classes again. A class that isn't loaded when the hook file is loaded makes its hooks `waiting`; frooky looks it up again whenever the app loads a module (a framework or dynamic library) and hooks it then. A class registered at run time without a module load is not found until the next one. See [Timing](./under-the-hood/objc.md#timing) in Under the Hood.
 
 ## Limitations
 

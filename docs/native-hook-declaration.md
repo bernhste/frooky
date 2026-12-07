@@ -3,7 +3,7 @@
 A native hook collection hooks functions of one native module, e.g. a shared library such as `libssl.so`. `module` is the file name of the module, not its path, and a symbol is written without whitespace.
 
 > [!NOTE]
-> Native hooks also work on iOS (beta), where modules are e.g. `libsystem_c.dylib`, a framework binary such as `Security`, or the app's main binary. The examples below use Android's libraries. On iOS, the checks that skip a stack trace in a call where walking the stack is unsafe (see [Stack Traces During Early Hooking](./under-the-hood.md#stack-traces-during-early-hooking)) look for Android's `libc.so` and are inactive, so be careful with `nativeStackTrace` on low-level functions.
+> Native hooks also work on iOS (beta), where modules are e.g. `libsystem_c.dylib`, a framework binary such as `Security`, or the app's main binary. The examples below use Android's libraries. On iOS, of the checks that skip a stack trace in a call where walking the stack is unsafe (see [Native Hooks: Stack Traces](./under-the-hood/native.md#stack-traces)), only those for the signal stack and the end of the thread's stack are active: dyld's lock isn't watched, so be careful with `nativeStackTrace` on low-level functions.
 
 <!-- TOC -->
 

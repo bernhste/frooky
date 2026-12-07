@@ -16,7 +16,7 @@ metadata:
 #   libraries never enters the JS runtime. frooky -vv logs "checked in native code" per function.
 # - `callerFilter` in JS (malloc): its native stack traces need the call's CPU context, so every call enters
 #   the JS runtime twice before the filter drops it. This alone takes ~3 s of the app's startup under QuickJS;
-#   remove its hookSettings to see the difference. See docs/under-the-hood.md#caller-filters.
+#   remove its hookSettings to see the difference. See docs/under-the-hood/native.md#caller-filters.
 # - The high-frequency warning for `malloc`, whose stack traces are only built for calls that pass the filter.
 #
 # Level 5's memcpy, memmove, memset and strlen are left out: they run even more often, and V8 skips memset.

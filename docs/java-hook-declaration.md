@@ -168,7 +168,7 @@ frooky looks a class up in every class loader of the app, not only in the app's 
 
 - **Classes of the app and of Android** are found right away.
 - **Classes in a class loader the app creates later**, such as a plugin, downloaded code loaded with `DexClassLoader`, or the WebView implementation, are hooked while that class loader is created, before any of its code runs.
-- **A class that no class loader has yet** is reported as waiting once the app has started, and hooked as soon as a class loader has it. See [Resolve the Module or Class](./under-the-hood.md#resolve-the-module-or-class).
+- **A class that no class loader has yet** is reported as waiting once the app has started, and hooked as soon as a class loader has it. See [Java Hooks: Resolve the Class](./under-the-hood/java.md#resolve-the-class) in Under the Hood.
 
 ### Classes of Custom Class Loaders
 

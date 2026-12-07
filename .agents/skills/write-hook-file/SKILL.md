@@ -89,5 +89,5 @@ This validates the files against `frooky/frooky-config.schema.json` with the sam
 - [ ] Output buffers use `direction: out` or `inout`; native buffers without a terminator have a `length`, and Java slices have `offset` and `length`.
 - [ ] `decoder:` names come from the registered list.
 - [ ] Hot methods (e.g. `String` methods, `HashMap.put`) are filtered or avoided; hooking them can make the app crawl.
-- [ ] No blocked function or method (e.g. `String.$init`, `Class.forName(String)`, `dlopen`): frooky skips them, see `docs/under-the-hood.md` (Danger Zone sections).
+- [ ] No blocked function or method (e.g. `String.$init`, `Class.forName(String)`, `dlopen`): frooky skips them, see the Danger Zone sections of `docs/under-the-hood/native.md` and `docs/under-the-hood/java.md`.
 - [ ] The file validates.

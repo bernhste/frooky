@@ -11,7 +11,7 @@ metadata:
 # Target: tests/target-apps/android/value-passing-native (cpp/loadTime.c, cpp/loadStage.c), which loads
 #         libloadStage.so and then libloadTime.so at startup. libloadTime.so calls report_load_stage while it loads.
 # Run:    frooky -U -f value_passing_native.frooky.target.app docs/examples/native/08_early_hooking/03_stack_traces_while_loading.yaml
-# See:    docs/under-the-hood.md#stack-traces-during-early-hooking
+# See:    docs/under-the-hood/native.md#stack-traces
 #
 # The library loads after targetReady, from the app's first screen, so the Java frames are captured too. A
 # native hook's calls before targetReady, which it only records with `early: true`, get native frames only

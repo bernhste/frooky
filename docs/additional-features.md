@@ -65,7 +65,7 @@ While frooky is running in the terminal, pressing `r` or `R` triggers an immedia
 
 ### Hook Statistics (`s` / `S` Key)
 
-While frooky is running in the terminal, pressing `s` or `S` prints one row per hooked method or function, and one per hook declaration that is waiting for its class or module or not found: its state, how many overloads it hooks (Java hooks only, `-` for native hooks), how many events these recorded so far, how many calls their `callerFilter` or `argFilter`s dropped, how much time went into decoding the values of the recorded events, and the target. Below a waiting target is what it waits for. The states are explained in [Hook Initialization](./under-the-hood.md#hook-initialization) in Under the Hood. The decode time is summed from millisecond timestamps, so it is only accurate over many events. A hook with many filtered calls and few events still costs time on every call, see [Caller Filters](#caller-filters).
+While frooky is running in the terminal, pressing `s` or `S` prints one row per hooked method or function, and one per hook declaration that is waiting for its class or module or not found: its state, how many overloads it hooks (Java hooks only, `-` for native hooks), how many events these recorded so far, how many calls their `callerFilter` or `argFilter`s dropped, how much time went into decoding the values of the recorded events, and the target. Below a waiting target is what it waits for. The states are explained in [Hook Initialization](./under-the-hood/README.md#hook-initialization) in Under the Hood. The decode time is summed from millisecond timestamps, so it is only accurate over many events. A hook with many filtered calls and few events still costs time on every call, see [Caller Filters](#caller-filters).
 
 A declaration with a [class](./java-hook-declaration.md#class-wildcards), [method](./java-hook-declaration.md#method-wildcards), [symbol](./native-hook-declaration.md#symbol-wildcards) or [module](./native-hook-declaration.md#module-wildcards) wildcard gets one row per method or function it matched, with `via` and the pattern below the target; only the method or symbol pattern if the class or module is the same. A target too long for the terminal wraps, with its further lines indented. A function or overload that another declaration hooks too, in the same or another hook file, gets an `also hooked` line for each of them, e.g. `also hooked via SSL_*`, `also hooked in other.yaml` or `also hooked: 2 of 3 overloads via com.example.*.b*`. Each declaration records its own event per call, so these calls show up more than once in the output. `also hooked as libc.so!memmove` is the same function under another name, e.g. `memcpy` and `memmove` in some libcs.
 
@@ -210,7 +210,7 @@ Some calls happen where walking the stack can crash or hang the app. frooky dete
 | `low-stack`    | Less than 64KB are left on the thread's stack. Native hooks only.                                     | none                                                                  |
 | `before-ready` | The call happens before [`targetReady`](#targetready), while a spawned app starts.                    | native hooks: native frames only; Java hooks: everything              |
 
-At `linker-busy`, the `skipped` field is only set if the Java frames are missing. The native frames are approximate and can include addresses that aren't return addresses. Calls from a library's constructor, inside `dlopen()` on their own thread, get full stack traces. See [Stack Traces During Early Hooking](./under-the-hood.md#stack-traces-during-early-hooking) for how frooky detects these calls and why a stack walk in them is unsafe.
+At `linker-busy`, the `skipped` field is only set if the Java frames are missing. The native frames are approximate and can include addresses that aren't return addresses. Calls from a library's constructor, inside `dlopen()` on their own thread, get full stack traces. See [Native Hooks: Stack Traces](./under-the-hood/native.md#stack-traces) for how frooky detects these calls and why a stack walk in them is unsafe.
 
 ```json
 "stackTrace": {
@@ -332,7 +332,7 @@ The figures below are orders of magnitude on an arm64 device, not measurements:
 
 On a native hook, a call that `callerFilter` drops is never decoded, gets no stack walk and no event. It is cheapest, without entering the JavaScript engine at all, if every hook of the function has a `callerFilter`, none records native stack traces and none decodes `float` or `double` values. This makes hooks on functions that run millions of times, such as `malloc` or `free`, affordable. Otherwise every call still costs a few µs, which is fine for functions such as `open` or `strstr` but takes seconds of CPU time per second on `malloc`.
 
-`frooky -vv` logs which case applies to a function. See [Caller Filters in Under the Hood](./under-the-hood.md#caller-filters) for how it works.
+`frooky -vv` logs which case applies to a function. See [Caller Filters in Under the Hood](./under-the-hood/README.md#caller-filters) for how it works.
 
 ### Pitfalls
 
@@ -369,7 +369,7 @@ By default, frooky waits for `targetReady` with everything that isn't possible o
 
 Java hooks on framework classes, e.g. `javax.crypto.Cipher`, don't wait: they are installed before the app is resumed.
 
-When attaching, the app is already past `targetReady` and nothing waits. In Under the Hood, the [Overview](./under-the-hood.md#overview) explains how frooky detects it and [Timing](./under-the-hood.md#timing) shows what can be hooked before and after.
+When attaching, the app is already past `targetReady` and nothing waits. In Under the Hood, the [Platforms and `targetReady`](./under-the-hood/README.md#platforms-and-targetready) explains how frooky detects it and [Native Hooks: Timing](./under-the-hood/native.md#timing) shows what can be hooked before and after.
 
 ### `early: true`
 
@@ -401,7 +401,7 @@ When using `early: true`:
 - **Expect fewer stack frames before `targetReady`.** A native hook's calls before `targetReady` get native frames only (`skipped: before-ready`), see [Skipped Stack Traces](#skipped-stack-traces).
 - **Hook the loader with care.** Hooking `android_dlopen_ext` in `libdl.so` shows which libraries the app loads, but intercepting the dynamic linker can break loads across Android linker namespaces.
 
-See [`04_before_target_ready.yaml`](./examples/native/08_early_hooking/04_before_target_ready.yaml) for an app whose component factory loads a library, with and without `early: true`. [`01_spawn_vs_attach.yaml`](./examples/native/08_early_hooking/01_spawn_vs_attach.yaml), [`02_calls_while_loading.yaml`](./examples/native/08_early_hooking/02_calls_while_loading.yaml) and [`03_stack_traces_while_loading.yaml`](./examples/native/08_early_hooking/03_stack_traces_while_loading.yaml) record an app's startup without it. [Timing](./under-the-hood.md#timing) in Under the Hood shows what can be hooked in each stage of the startup.
+See [`04_before_target_ready.yaml`](./examples/native/08_early_hooking/04_before_target_ready.yaml) for an app whose component factory loads a library, with and without `early: true`. [`01_spawn_vs_attach.yaml`](./examples/native/08_early_hooking/01_spawn_vs_attach.yaml), [`02_calls_while_loading.yaml`](./examples/native/08_early_hooking/02_calls_while_loading.yaml) and [`03_stack_traces_while_loading.yaml`](./examples/native/08_early_hooking/03_stack_traces_while_loading.yaml) record an app's startup without it. [Timing](./under-the-hood/native.md#timing) in Under the Hood shows what can be hooked in each stage of the startup.
 
 ## Dangerous Low-Level and High-Frequency Hooks
 
@@ -445,7 +445,7 @@ A function is matched by its symbol and module. A hook by `offset:` on one of th
 
 A hook that declares `overloads` loses the blocked ones; a hook on every overload, e.g. `- forName`, skips them. Whether a hook breaks the app can also depend on whether it's installed before the app's first call, e.g. during start-up. Android 17 isn't among the API levels CI tests (see [CI](./develop.md#ci)); on its emulator, Frida 17.22.1 couldn't hook Java methods in a spawned app at all. To check it with a newer Frida, see [Checking a New Platform](./develop.md#checking-a-new-platform).
 
-Why each one is blocked is explained in [Blocked Native Functions](./under-the-hood.md#danger-zone-blocked-native-functions) and [Blocked Java Methods](./under-the-hood.md#danger-zone-blocked-java-methods) in Under the Hood.
+Why each one is blocked is explained in [Blocked Native Functions](./under-the-hood/native.md#danger-zone-blocked-native-functions) and [Blocked Java Methods](./under-the-hood/java.md#danger-zone-blocked-java-methods) in Under the Hood.
 
 See [`03_low_level_functions.yaml`](./examples/native/05_hook_settings/03_low_level_functions.yaml).
 
@@ -582,7 +582,7 @@ perform(() => {
 });
 ```
 
-See [User Scripts](./under-the-hood.md#user-scripts) in Under the Hood for how frooky loads them.
+See [User Scripts](./under-the-hood/README.md#user-scripts) in Under the Hood for how frooky loads them.
 
 See [`examples/native/09_custom_scripts/`](./examples/native/09_custom_scripts/) for an example using custom scripts.
 
@@ -594,7 +594,7 @@ Frida supports two JavaScript runtimes: **QuickJS** and **Google V8**. By defaul
 frooky -U -f com.example.app --runtime v8 hooks.yaml
 ```
 
-QuickJS starts faster and needs less memory. V8 uses less of the hooked thread's stack, so low-level hooks crash less often, at the cost of more memory and a slower start. See [JavaScript Runtimes](./under-the-hood.md#javascript-runtimes) in Under the Hood.
+QuickJS starts faster and needs less memory. V8 uses less of the hooked thread's stack, so low-level hooks crash less often, at the cost of more memory and a slower start. See [JavaScript Runtimes](./under-the-hood/README.md#javascript-runtimes) in Under the Hood.
 
 **When to switch to V8:**
 
@@ -624,4 +624,4 @@ When a crash occurs, frooky captures the native thread backtrace and matches the
 - Access violations are only reported if the faulting instruction is in a module with a native hook, as ART raises and handles them itself all the time (e.g. implicit null checks). An access violation in code a hooked function calls, outside a hooked module, is not reported.
 - Safe termination: frooky reports the crash reason and faulting context before allowing the OS process to terminate.
 
-The crash reporter is disabled under V8 (`--runtime v8`), see [Crash Reporter](./under-the-hood.md#crash-reporter) in Under the Hood for why. Frida still reports the crash signal, e.g. `process crashed (SIGTRAP SI_KERNEL)`, but without the backtrace and the hooked functions involved.
+The crash reporter is disabled under V8 (`--runtime v8`), see [Crash Reporter](./under-the-hood/README.md#crash-reporter) in Under the Hood for why. Frida still reports the crash signal, e.g. `process crashed (SIGTRAP SI_KERNEL)`, but without the backtrace and the hooked functions involved.
