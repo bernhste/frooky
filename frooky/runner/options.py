@@ -14,6 +14,7 @@ class RunnerOptions:
     remote: bool = False
     host: Optional[str] = None
     certificate: Optional[str] = None
+    token: Optional[str] = None
     attach_frontmost: bool = False
     attach_name: Optional[str] = None
     attach_identifier: Optional[str] = None

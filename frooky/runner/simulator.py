@@ -53,13 +53,22 @@ def _simctl(*args: str, timeout: float = 60) -> Optional[str]:
     return result.stdout if result.returncode == 0 else None
 
 
+def _is_bundle_id(bundle_id: str) -> bool:
+    """Whether `bundle_id` can be passed to simctl: a value starting with `-` would be read as an option."""
+    return bool(bundle_id) and not bundle_id.startswith("-")
+
+
 def is_installed(bundle_id: str) -> bool:
     """Whether the app is installed in the booted simulator."""
+    if not _is_bundle_id(bundle_id):
+        return False
     return _simctl("get_app_container", "booted", bundle_id) is not None
 
 
 def launch(bundle_id: str) -> int:
     """Launch the app in the booted simulator, ending a running instance first, and return its PID."""
+    if not _is_bundle_id(bundle_id):
+        raise RuntimeError(f"Not a bundle ID: {bundle_id}")
     output = _simctl("launch", "--terminate-running-process", "booted", bundle_id)
     # e.g. `org.example.app: 12345`
     match = re.search(r":\s*(\d+)\s*$", (output or "").strip())

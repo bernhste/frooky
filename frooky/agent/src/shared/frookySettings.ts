@@ -123,7 +123,7 @@ export interface DecoderOptions {
    * Java hooks: the class whose `static final` fields are the constants of `decoder: constants` and `decoder: bitmask`,
    * e.g. `javax.crypto.Cipher`. Only the fields of the type of the value are used. Default: the hooked class.
    *
-   * @pattern ^[^\s./;\[\]<>():,]+(\.[^\s./;\[\]<>():,]+)*$
+   * @pattern ^[^\s./;\[\]<>():,\x00-\x1f\x7f-\x9f]+(\.[^\s./;\[\]<>():,\x00-\x1f\x7f-\x9f]+)*$
    */
   class?: string;
 

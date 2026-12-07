@@ -3,6 +3,8 @@
 import json
 import threading
 
+import pytest
+
 from frooky.runner.output import OutputWriter, describe_event
 
 
@@ -220,3 +222,39 @@ class TestOutputWriter:
         assert output_path.read_text(encoding="utf-8") == content_at_close
         lines = content_at_close.splitlines()
         assert lines and all(json.loads(line)["padding"] == "x" * 200 for line in lines)
+
+
+class TestOutputFileSafety:
+    def test_does_not_follow_a_symbolic_link(self, tmp_path):
+        target = tmp_path / "bashrc"
+        target.write_text("keep me\n")
+        link = tmp_path / "output.json"
+        link.symlink_to(target)
+        writer = OutputWriter(link)
+
+        with pytest.raises(OSError, match="symbolic link"):
+            writer.truncate()
+
+        assert target.read_text() == "keep me\n"
+
+    def test_refuses_a_directory(self, tmp_path):
+        with pytest.raises(OSError):
+            OutputWriter(tmp_path).truncate()
+
+    def test_truncates_a_regular_file(self, tmp_path):
+        path = tmp_path / "output.json"
+        path.write_text("old\n")
+        writer = OutputWriter(path)
+
+        writer.truncate()
+        writer.append([{"a": 1}])
+
+        assert path.read_text() == '{"a": 1}\n'
+
+
+class TestDescribeEventEscapes:
+    def test_escapes_control_characters_of_the_app(self):
+        assert describe_event({"module": "lib\x1b]52;c;x\x07.so", "symbol": "open"}) == "lib\\x1b]52;c;x\\x07.so: open"
+
+    def test_ignores_what_is_no_event(self):
+        assert describe_event(["no", "event"]) is None

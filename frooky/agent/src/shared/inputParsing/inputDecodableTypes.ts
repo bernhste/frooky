@@ -7,7 +7,7 @@ import { InputParamSettings, InputReturnSettings } from "./inputSettings";
  * A Java type descriptor: a primitive or a class by its name with dots, or an array by its JVM descriptor, e.g. `int`,
  * `java.lang.String`, `[B` or `[Ljava.lang.String;`.
  *
- * @pattern ^(?:\[+(?:[ZBCSIJFD]|L[^\s./;\[\]<>():,]+(?:\.[^\s./;\[\]<>():,]+)*;)|[^\s./;\[\]<>():,]+(?:\.[^\s./;\[\]<>():,]+)*)$
+ * @pattern ^(?:\[+(?:[ZBCSIJFD]|L[^\s./;\[\]<>():,\x00-\x1f\x7f-\x9f]+(?:\.[^\s./;\[\]<>():,\x00-\x1f\x7f-\x9f]+)*;)|[^\s./;\[\]<>():,\x00-\x1f\x7f-\x9f]+(?:\.[^\s./;\[\]<>():,\x00-\x1f\x7f-\x9f]+)*)$
  * @public
  */
 export type JavaValueType = string;
@@ -32,7 +32,7 @@ export type ObjcValueType = string;
 /**
  * A Swift type, e.g. `Swift.String`, `String`, `[Int]` or `MyApp.Credentials`.
  *
- * @pattern ^\S(?:.*\S)?$
+ * @pattern ^[^\s\x00-\x1f\x7f-\x9f](?:[^\x00-\x1f\x7f-\x9f]*[^\s\x00-\x1f\x7f-\x9f])?$
  * @public
  */
 export type SwiftValueType = string;

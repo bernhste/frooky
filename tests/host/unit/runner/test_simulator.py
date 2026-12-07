@@ -73,3 +73,16 @@ def test_no_xcode_means_no_simulator():
     with patch("shutil.which", return_value=None):
         assert not simulator.is_installed("value_passing.frooky.target.app")
         assert simulator.find_running_app("value_passing.frooky.target.app") is None
+
+
+class TestBundleIdIsNoOption:
+    def test_is_installed_does_not_run_simctl(self):
+        with patch("subprocess.run") as run:
+            assert not simulator.is_installed("--help")
+        run.assert_not_called()
+
+    def test_launch_raises(self):
+        with patch("subprocess.run") as run:
+            with pytest.raises(RuntimeError, match="Not a bundle ID"):
+                simulator.launch("-x")
+        run.assert_not_called()

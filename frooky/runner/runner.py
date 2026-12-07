@@ -12,6 +12,7 @@ from rich.text import Text
 
 from .. import __version__ as frooky_version
 from ..palette import LEVEL_STYLES
+from ..sanitize import escape_controls, escape_strings
 from .config import load_hook_config, load_hook_configs, load_user_scripts
 from .device import (
     BETA_PLATFORMS,
@@ -92,24 +93,42 @@ class FrookyRunner:
         except Exception as e:
             self.feed.log("error", f"Failed to read the hook statistics: {e}")
             return
-        self.feed.hook_statistics(statistics)
+        try:
+            self.feed.hook_statistics(statistics)
+        except Exception as e:
+            # the agent runs in the app, which can send anything
+            self.feed.log("error", f"Failed to print the hook statistics: {type(e).__name__}: {e}")
 
     def _on_progress(self, progress: dict) -> None:
         """Called on Frida's thread with the agent's hook resolving progress, shown in the status bar."""
+        try:
+            counts = [int(progress.get(key, 0)) for key in ("hooked", "resolving", "notFound", "waiting")]
+        except (TypeError, ValueError):
+            return
         was_busy = self._hook_status.busy
-        self._hook_status.update(int(progress.get("hooked", 0)), int(progress.get("resolving", 0)), int(progress.get("notFound", 0)), int(progress.get("waiting", 0)))
+        self._hook_status.update(*counts)
         # without a terminal there is no status bar, so say it once in the feed; the integration tests wait for it
         if was_busy and not self._hook_status.busy and not self.feed.console.is_terminal:
             self.feed.log("info", self._hook_status.describe())
 
     def _on_agent_crash(self, crash: dict) -> None:
         """Called on Frida's thread when the agent reports a native exception it expects to be fatal."""
+        # printed in the summary, and the agent runs in the app, which can send anything
+        crash = escape_strings(crash)
+        backtrace = crash.get("backtrace")
+        hooks = crash.get("hooks")
+        crash["backtrace"] = [frame for frame in backtrace if isinstance(frame, dict)] if isinstance(backtrace, list) else []
+        crash["hooks"] = [str(hook) for hook in hooks] if isinstance(hooks, list) else []
         self._agent_crash = crash
 
     def _on_reload_error(self, path: Path, error: Exception) -> None:
         self.feed.log("warn", describe_reload_error(path, error))
 
     def _describe_stop_reason(self) -> str:
+        # e.g. a crash summary with the name of the app's module
+        return escape_controls(self._stop_reason_text())
+
+    def _stop_reason_text(self) -> str:
         if self._crash is not None:
             return f"process crashed ({self._crash.summary})"
         # only trusted once the process is gone: the agent cannot know whether the app survives the exception
@@ -135,7 +154,7 @@ class FrookyRunner:
         crash = self._agent_crash
         if crash:
             backtrace = crash.get("backtrace") or []
-            crashed_in = list(dict.fromkeys(frame["hook"] for frame in backtrace if frame.get("hook")))
+            crashed_in = list(dict.fromkeys(str(frame["hook"]) for frame in backtrace if frame.get("hook")))
             hooks = crash.get("hooks") or []
             if crashed_in:
                 lines.append(Text.assemble("  Crashed in hooked function: ", (", ".join(crashed_in), f"bold {LEVEL_STYLES['error']}")))
@@ -210,9 +229,10 @@ class FrookyRunner:
             "Frida agent": fmt_version(agent_frida_version),
         }
         session_info = {
-            "Device": self.device.name + (f" ({self.device.id})" if self.device.id else ""),
-            "Target": describe_target(self.device, self.options),
-            "Output": str(self.options.output_path),
+            "Device": escape_controls(self.device.name + (f" ({self.device.id})" if self.device.id else "")),
+            # e.g. the name of the frontmost app
+            "Target": escape_controls(describe_target(self.device, self.options)),
+            "Output": escape_controls(str(self.options.output_path)),
             # no runtime means Frida's default, QuickJS
             "Runtime": {"qjs": "QuickJS", "v8": "V8"}[self.options.runtime or "qjs"],
             "Keys": "R reload  S stats  E events  ^C stop" if self._key_listener.active else "^C stop",

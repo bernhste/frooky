@@ -9,7 +9,7 @@ import { InputDecoderSettings, InputHookSettings, InputReturnSettings } from "./
  * selector are hooked. A `*` matches any characters of the selector, e.g. `-init*`. Quote it in YAML, as a selector
  * that ends with `:` is YAML syntax.
  *
- * @pattern ^\s*[-+]?\s*[A-Za-z_*][A-Za-z0-9_:*]*$
+ * @pattern ^\s*(?:[-+]\s*)?[A-Za-z_*][A-Za-z0-9_:*]*$
  * @public
  */
 export type ObjcMethodName = string;

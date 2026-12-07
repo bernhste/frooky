@@ -17,6 +17,7 @@ from .palette import (
     EVENT_PARAM_STYLES,
     EVENT_SWIFT_STYLE,
 )
+from .sanitize import escape_controls
 
 _DEFAULT_WIDTH = 120
 _MIN_WIDTH = 60
@@ -49,17 +50,9 @@ _INTEGER_STRING_TYPES = {
 }  # fmt: skip
 _INTEGER_STRING = _re.compile(r"-?\d+")
 
-# C0 and C1 control characters: printed escaped, e.g. `\x1b`, so app data can't move the cursor or
-# inject terminal escape sequences. Line breaks and tabs are handled before where a value may span lines.
-_CONTROL = _re.compile(r"[\x00-\x1f\x7f-\x9f]")
-
 # A decoder's output is an envelope of exactly these keys (see DecodedValue in the TS agent);
 # "name" is optional. Anything matching this shape gets unwrapped down to its leaf value below.
 _DECODED_VALUE_KEYS = {"type", "value", "name"}
-
-
-def _escape_controls(text: str) -> str:
-    return _CONTROL.sub(lambda m: f"\\x{ord(m.group()):02x}", text)
 
 
 def _text_lines(value: object) -> list[str]:
@@ -124,7 +117,8 @@ class _Box:
         `continuation_indent`.
         """
         raw = [(text, _VALUE_STYLE)] if isinstance(text, str) else text
-        spans = [(_escape_controls(piece), style) for piece, style in raw]
+        # line breaks and tabs are handled before, where a value may span lines
+        spans = [(escape_controls(piece), style) for piece, style in raw]
         plain = "".join(piece for piece, _ in spans)
         if not plain:
             self.add([(head.rstrip(), head_style)] if head.strip() else None)

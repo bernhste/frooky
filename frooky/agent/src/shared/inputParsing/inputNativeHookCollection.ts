@@ -26,7 +26,7 @@ export interface InputNativeHookBase {
  * The exported symbol name of a function, e.g. `open` or `_ZN7android6Parcel13writeString16EPKDsm`, without
  * whitespace. A `*` or `**` matches any characters.
  *
- * @pattern ^\S+$
+ * @pattern ^[^\s\x00-\x1f\x7f-\x9f]+$
  * @public
  */
 export type NativeSymbolName = string;
@@ -106,7 +106,7 @@ export interface InputNativeHookCollection {
    * characters, e.g. `libssl*.so` hooks the functions in every module whose name matches, also in modules that load
    * later.
    *
-   * @pattern ^[^/\s]+$
+   * @pattern ^[^/\s\x00-\x1f\x7f-\x9f]+$
    */
   module: string;
 

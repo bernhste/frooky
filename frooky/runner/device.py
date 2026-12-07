@@ -20,7 +20,7 @@ def get_device(options: RunnerOptions, choose: Callable[[list[frida.Device]], fr
     if options.device_id:
         return frida.get_device(options.device_id, timeout=5)
     elif options.host:
-        return frida.get_device_manager().add_remote_device(options.host, certificate=options.certificate)
+        return frida.get_device_manager().add_remote_device(options.host, certificate=options.certificate, token=options.token)
     elif options.remote:
         return frida.get_remote_device()
     elif options.use_usb:

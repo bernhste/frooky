@@ -339,3 +339,80 @@ class TestCommandLineErrors:
         assert code != 0
         assert "Invalid hook file invalid.yaml" in output
         assert "javaClass" in output
+
+
+class TestOutputPathValidation:
+    """The output file is truncated, so main() refuses files it must not overwrite."""
+
+    @pytest.fixture
+    def hooks_file(self, tmp_path):
+        hooks_file = tmp_path / "hooks.yaml"
+        hooks_file.write_text("category: TEST\nhooks: []\n")
+        return hooks_file
+
+    def run_main(self, monkeypatch, *args):
+        monkeypatch.setattr("sys.argv", ["frooky", "-F", *args])
+        with pytest.raises(SystemExit) as exc_info:
+            main()
+        return exc_info.value.code
+
+    def test_rejects_a_symbolic_link(self, monkeypatch, tmp_path, hooks_file, capsys, stub_runner):
+        target = tmp_path / "bashrc"
+        target.write_text("keep me\n")
+        (tmp_path / "output.json").symlink_to(target)
+        monkeypatch.chdir(tmp_path)
+
+        assert self.run_main(monkeypatch, str(hooks_file)) == 2
+
+        assert "symbolic link" in capsys.readouterr().err
+        assert target.read_text() == "keep me\n"
+        stub_runner.assert_not_called()
+
+    @pytest.mark.skipif(not hasattr(os, "mkfifo"), reason="needs named pipes")
+    def test_rejects_anything_but_a_regular_file(self, monkeypatch, tmp_path, hooks_file, capsys):
+        fifo = tmp_path / "pipe"
+        os.mkfifo(fifo)
+
+        assert self.run_main(monkeypatch, "-o", str(fifo), str(hooks_file)) == 2
+
+        assert "not a regular file" in capsys.readouterr().err
+
+    def test_rejects_a_hook_file(self, monkeypatch, hooks_file, capsys):
+        assert self.run_main(monkeypatch, "-o", str(hooks_file), str(hooks_file)) == 2
+
+        assert "one of the hook files or scripts" in capsys.readouterr().err
+
+    def test_accepts_an_existing_regular_file(self, monkeypatch, tmp_path, hooks_file, stub_runner):
+        output = tmp_path / "out.json"
+        output.write_text("old\n")
+        monkeypatch.setattr("sys.argv", ["frooky", "-F", "-o", str(output), str(hooks_file)])
+
+        main()
+
+        stub_runner.assert_called_once()
+
+
+class TestRemoteOptions:
+    @pytest.fixture
+    def hooks_file(self, tmp_path):
+        hooks_file = tmp_path / "hooks.yaml"
+        hooks_file.write_text("category: TEST\nhooks: []\n")
+        return hooks_file
+
+    @pytest.mark.parametrize("option", ["--token", "--certificate"])
+    def test_needs_host(self, monkeypatch, hooks_file, capsys, option):
+        monkeypatch.setattr("sys.argv", ["frooky", "-F", "-U", option, "x", str(hooks_file)])
+
+        with pytest.raises(SystemExit) as exc_info:
+            main()
+
+        assert exc_info.value.code == 2
+        assert f"{option} only works with -H/--host" in capsys.readouterr().err
+
+    def test_token_is_passed_to_the_runner(self, monkeypatch, hooks_file, stub_runner):
+        monkeypatch.setattr("sys.argv", ["frooky", "-F", "-H", "10.0.0.2", "--token", "secret", str(hooks_file)])
+
+        main()
+
+        options = stub_runner.call_args.args[0]
+        assert (options.host, options.token) == ("10.0.0.2", "secret")

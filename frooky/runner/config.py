@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import io
 import json
 import logging
 import re
@@ -84,7 +85,12 @@ def _hook_file_loader() -> type:
     replaced = {_YAML_TAG + name for name in (*_YAML_SCALARS, "timestamp")}
 
     class HookFileLoader(base):
-        pass
+        def construct_object(self, node, deep=False):
+            # A node constructed before is an alias (`*name`): an alias can repeat a value exponentially often in a few
+            # bytes, which the schema validator and the agent then walk through, or contain itself
+            if node in self.constructed_objects or node in self.recursive_objects:
+                raise yaml.constructor.ConstructorError(None, None, "this value is repeated with an alias (*name), which hook files can't use: quote a value that starts with `*`", node.start_mark)
+            return super().construct_object(node, deep)
 
     HookFileLoader.yaml_implicit_resolvers = {first: [(tag, pattern) for tag, pattern in resolvers if tag not in replaced] for first, resolvers in base.yaml_implicit_resolvers.items()}
     # in this order: every int also matches the pattern of a float
@@ -95,6 +101,9 @@ def _hook_file_loader() -> type:
 
 
 _HOOK_FILE_LOADER = _hook_file_loader()
+
+# far more than any real hook file, e.g. 13 KB for docs/examples/android/api_examples.yaml
+MAX_HOOK_FILE_CHARS = 4 * 1024 * 1024
 
 
 @cache
@@ -144,13 +153,27 @@ def validate_hook_config(config: Any) -> dict[str, Any]:
     raise ValueError("; ".join(lines))
 
 
+class _NamedText(io.StringIO):
+    """Text that PyYAML names by its file in error messages, e.g. `in "hooks.yaml", line 2, column 1`."""
+
+    def __init__(self, text: str, name: str):
+        super().__init__(text)
+        self.name = name
+
+
 def parse_hook_config(hook_path: Path) -> Any:
     """Parse a single hook YAML (or deprecated JSON) file without validating its schema."""
     with open(hook_path, "r", encoding="utf-8") as f:
-        if Path(hook_path).suffix in (".yaml", ".yml"):
-            return yaml.load(f, Loader=_HOOK_FILE_LOADER)
-        logger.warning("%s is in JSON format, which is deprecated. Please migrate to YAML.", Path(hook_path).name)
-        return json.load(f)
+        text = f.read(MAX_HOOK_FILE_CHARS + 1)
+    if len(text) > MAX_HOOK_FILE_CHARS:
+        raise ValueError(f"larger than {MAX_HOOK_FILE_CHARS // (1024 * 1024)} MiB")
+    if Path(hook_path).suffix in (".yaml", ".yml"):
+        try:
+            return yaml.load(_NamedText(text, str(hook_path)), Loader=_HOOK_FILE_LOADER)
+        except yaml.YAMLError as err:
+            raise ValueError(str(err)) from err
+    logger.warning("%s is in JSON format, which is deprecated. Please migrate to YAML.", Path(hook_path).name)
+    return json.loads(text)
 
 
 def load_hook_config(hook_path: Path) -> dict:

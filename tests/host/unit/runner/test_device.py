@@ -11,6 +11,7 @@ from frooky.runner.device import (
     describe_device,
     describe_target,
     detect_platform,
+    get_device,
     get_usb_device,
     session_pid,
 )
@@ -347,3 +348,10 @@ class TestChooseDevice:
         with pytest.raises(RuntimeError, match="-s/-D") as exc_info:
             choose_device([make_device("emulator-5554"), make_device("emulator-5556")], prompt=lambda _: pytest.fail("must not ask"))
         assert "emulator-5556" in str(exc_info.value)
+
+
+class TestGetRemoteDevice:
+    def test_passes_certificate_and_token(self):
+        with patch("frida.get_device_manager") as manager:
+            get_device(make_options(host="10.0.0.2", certificate="server.pem", token="secret"))
+        manager.return_value.add_remote_device.assert_called_once_with("10.0.0.2", certificate="server.pem", token="secret")

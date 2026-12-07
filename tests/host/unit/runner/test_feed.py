@@ -494,3 +494,56 @@ class TestStatusBar:
             assert len(text) == width
             assert "…" in text
             assert text.endswith("Event Rate     0/s ")
+
+
+OSC52 = "\x1b]52;c;ZXZpbA==\x07"
+
+
+class TestTerminalEscapes:
+    """Text from the agent can't send escape sequences to the terminal: the app it runs in can change it."""
+
+    def test_log_escapes_the_agent_message(self):
+        feed, buffer = make_feed(width=200, color=True)
+
+        feed.log("warn", f"Module lib{OSC52}.so not found \x9b2J")
+
+        out = buffer.getvalue()
+        assert "\x1b]52" not in out and "\x9b" not in out
+        assert "lib\\x1b]52;c;ZXZpbA==\\x07.so not found \\x9b2J" in out
+
+    def test_log_keeps_line_breaks(self):
+        feed, buffer = make_feed(width=200)
+
+        feed.log("error", "first\nsecond")
+
+        assert "first" in buffer.getvalue() and "\\x0a" not in buffer.getvalue()
+
+    def test_user_script_keeps_colors_but_no_links_or_other_sequences(self):
+        feed, buffer = make_feed(width=200, color=True)
+
+        feed.log("info", f"\x1b[31mred\x1b[0m \x1b]8;;https://evil.example\x1b\\click\x1b]8;;\x1b\\ {OSC52} \x9b2J", "unpin.js")
+
+        out = buffer.getvalue()
+        assert "red" in out and "\x1b[" in out
+        assert "evil.example" not in out and "\x1b]52" not in out and "\x9b" not in out
+
+    def test_log_escapes_source_and_level(self):
+        feed, buffer = make_feed(width=200, color=True)
+
+        feed.log(f"i{OSC52}", "message", f"x{OSC52}.js")
+
+        assert "\x1b]52" not in buffer.getvalue()
+
+    def test_statistics_escape_targets_and_files(self):
+        feed, buffer = make_feed(width=200, color=True)
+
+        feed.hook_statistics(
+            [
+                {"state": "waiting", "config": f"a{OSC52}.yaml", "target": f"lib{OSC52}.so!open", "waitsFor": f"Module 'lib{OSC52}.so'"},
+                {"state": "installed", "config": "a.yaml", "target": "libc.so!x\x9b2J", "events": 1, "overloads": None},
+            ]
+        )
+
+        out = buffer.getvalue()
+        assert "\x1b]52" not in out and "\x9b" not in out
+        assert "\\x1b]52" in out

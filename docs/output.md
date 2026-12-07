@@ -1,6 +1,6 @@
 # Output Format
 
-frooky writes captured events to the file given via `-o`/`--output` (default `output.json`).
+frooky writes captured events to the file given via `-o`/`--output` (default `output.json`). It truncates the file first, and refuses a symbolic link or anything but a regular file (see [Security](./security.md#the-output-file)).
 
 <!-- TOC -->
 

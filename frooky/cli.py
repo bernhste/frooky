@@ -23,7 +23,8 @@ def _add_common_args(parser: argparse.ArgumentParser) -> None:
     device_group.add_argument("-U", "--usb", action="store_true", help="Connect to USB device; asks which one if several are attached")
     device_group.add_argument("-R", "--remote", action="store_true", help="Connect to remote frida-server")
     device_group.add_argument("-H", "--host", metavar="HOST", help="Connect to remote frida-server on HOST")
-    device_group.add_argument("--certificate", metavar="CERTIFICATE", help="Certificate used for secure communication with frida-server")
+    device_group.add_argument("--certificate", metavar="CERTIFICATE", help="Certificate used for secure communication with frida-server (with -H)")
+    device_group.add_argument("--token", metavar="TOKEN", help="Authentication token for the frida-server on HOST (with -H), see frida-server's --token")
 
     agent_options = parser.add_argument_group("frooky agent options")
     agent_options.add_argument("-v", action="store_true", help="also show info logs from the frooky agent: its phases, hook file parsing and hook resolving (warnings and errors are always shown).")
@@ -103,6 +104,20 @@ def _validate_device_selection(parser: argparse.ArgumentParser, args: argparse.N
     device_count = sum([args.usb, args.device is not None, args.remote, args.host is not None])
     if device_count > 1:
         parser.error("Use only one of -D/-s/--device, -U/--usb, -R/--remote, or -H/--host.")
+    for option, value in (("--certificate", args.certificate), ("--token", args.token)):
+        if value is not None and args.host is None:
+            parser.error(f"{option} only works with -H/--host.")
+
+
+def _validate_output_path(parser: argparse.ArgumentParser, output: Path, input_paths: list[Path]) -> None:
+    """The output file is truncated: refuse a symbolic link, e.g. an `output.json` in a cloned repository that links to
+    `~/.bashrc`, anything but a regular file, and the hook files and scripts frooky reads."""
+    if output.is_symlink():
+        parser.error(f"The output file {output} is a symbolic link; give the file it links to with -o instead.")
+    if output.exists() and not output.is_file():
+        parser.error(f"The output file {output} is not a regular file.")
+    if output.resolve() in input_paths:
+        parser.error(f"The output file {output} is one of the hook files or scripts; give another file with -o.")
 
 
 def _resolve_paths(parser: argparse.ArgumentParser, paths: list[str], not_found_label: str) -> list[Path]:
@@ -124,6 +139,7 @@ def _build_runner_options(args: argparse.Namespace, hook_paths: list[Path], scri
         remote=args.remote,
         host=args.host,
         certificate=args.certificate,
+        token=args.token,
         attach_frontmost=args.attach_frontmost,
         attach_name=args.attach_name,
         attach_identifier=args.attach_identifier,
@@ -152,6 +168,7 @@ def main() -> int:
 
     hook_paths = _resolve_paths(parser, args.hooks, "Hooks file")
     script_paths = _resolve_paths(parser, args.user_scripts, "Script file")
+    _validate_output_path(parser, Path(args.output), hook_paths + script_paths)
 
     options = _build_runner_options(args, hook_paths, script_paths)
 

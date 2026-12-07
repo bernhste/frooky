@@ -13,24 +13,40 @@ from rich.console import Console, ConsoleOptions, RenderResult
 from rich.live import Live
 from rich.measure import Measurement
 from rich.spinner import Spinner
+from rich.style import Style
 from rich.table import Table
-from rich.text import Text
+from rich.text import Span, Text
 
 from ..palette import ACCENT_STYLES, LEVEL_STYLES
 from ..pp_hook_event import format_hook_event
+from ..sanitize import escape_controls, escape_strings
 
 # Captures the hook call number, e.g. `42` in
 # `Decoded [call 42] com.example.Foo.bar param #0 'key' (java.lang.String, PrimitiveDecoder): "abc"` or
 # `Decoded 'length: count' of [call 42] libc.so!write param #1 'buf' (size_t, NativeValueDecoder): 8`
 _DECODED_LOG_PATTERN = re.compile(r"^Decoded .*?\[call (\d+)\] ")
 
+# the control characters but ESC, tab and line feed, see _log_message_text()
+_CONTROL_EXCEPT_ESC = re.compile(r"[\x00-\x08\x0b-\x1a\x1c-\x1f\x7f-\x9f]")
+
 # Frida reports console.warn() as "warning"
 _LEVEL_ALIASES = {"warning": "warn"}
 
 
 def normalize_level(level: str) -> str:
-    level = level.lower()
+    level = str(level).lower()
     return _LEVEL_ALIASES.get(level, level)
+
+
+def _log_message_text(message: str, style: str, colored: bool) -> Text:
+    """A log message as text without terminal escape sequences: it may hold values of the app. Only a user script's
+    message (`colored`) keeps its colors, the SGR sequences that Text.from_ansi() reads, without links."""
+    if not colored or "\x1b" not in message:
+        return Text(escape_controls(message, keep_lines=True), style=style)
+    # ESC goes to from_ansi(), which drops every other sequence than colors and links
+    text = Text.from_ansi(_CONTROL_EXCEPT_ESC.sub(lambda m: f"\\x{ord(m.group()):02x}", message), style=style)
+    text.spans = [Span(span.start, span.end, span.style.clear_meta_and_links() if isinstance(span.style, Style) else span.style) for span in text.spans]
+    return text
 
 
 class HookStatus:
@@ -135,6 +151,8 @@ def format_hook_statistics(statistics: list[dict]) -> Table:
     table.add_column("Target")
     table.add_column("File", overflow="fold")
     order = list(_STATISTIC_STATES)
+    # the names come from hook files and the app, e.g. the classes or symbols a wildcard matched
+    statistics = escape_strings(statistics)
     # the targets of one declaration next to each other
     rows = sorted(
         statistics,
@@ -403,16 +421,15 @@ class Feed:
 
         text = Text()
         if source:
-            text.append(f"[{source}] ", style="dim")
+            text.append(f"[{escape_controls(str(source))}] ", style="dim")
         message = message.rstrip("\n")
         message_style = self._decoder_style(message) or style
-        # user scripts may still color their console output themselves
-        text.append_text(Text.from_ansi(message, style=message_style) if "\x1b" in message else Text(message, style=message_style))
+        text.append_text(_log_message_text(message, message_style, colored=source is not None))
 
         line = Text.assemble(
             (datetime.now().strftime("%H:%M:%S"), "dim"),
             "  ",
-            (level.upper()[: self.LOG_LEVEL_WIDTH].ljust(self.LOG_LEVEL_WIDTH), f"bold {style}"),
+            (escape_controls(level.upper()[: self.LOG_LEVEL_WIDTH]).ljust(self.LOG_LEVEL_WIDTH), f"bold {style}"),
             "  ",
         )
         indent = "\n" + " " * self.LOG_INDENT

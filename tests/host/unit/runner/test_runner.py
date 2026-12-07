@@ -734,3 +734,56 @@ def _rewrite(path, content):
     path.write_text(content)
     st = path.stat()
     os.utime(path, ns=(st.st_atime_ns, st.st_mtime_ns + 1_000_000_000))
+
+
+class TestCrashFromTheApp:
+    """The agent runs in the app, which can send any crash report."""
+
+    def test_summary_escapes_control_characters(self, tmp_path, capsys):
+        runner = make_runner(tmp_path)
+        try:
+            runner.platform = "android"
+            evil = "\x1b]52;c;ZXZpbA==\x07"
+            runner._on_agent_crash({"type": f"abort{evil}", "address": "0x1", "backtrace": [{"frame": f"0x1 lib{evil}.so!f+0x1", "hook": f"h{evil}"}], "hooks": [evil]})
+            runner._stop_reason = "process-terminated"
+
+            runner._print_summary()
+
+            out = capsys.readouterr().out
+            assert "\x1b]52" not in out
+            assert "\\x1b]52" in out
+        finally:
+            runner._stop_live_terminal()
+
+    def test_malformed_report_does_not_break_the_summary(self, tmp_path, capsys):
+        runner = make_runner(tmp_path)
+        try:
+            runner.platform = "android"
+            runner._on_agent_crash({"type": "abort", "backtrace": ["no frame", 3], "hooks": "no list"})
+            runner._stop_reason = "process-terminated"
+
+            runner._print_summary()
+
+            assert "process crashed (abort" in capsys.readouterr().out
+        finally:
+            runner._stop_live_terminal()
+
+    def test_malformed_progress_is_ignored(self, tmp_path):
+        runner = make_runner(tmp_path)
+        try:
+            runner._on_progress({"hooked": "many"})
+        finally:
+            runner._stop_live_terminal()
+
+    def test_malformed_statistics_are_logged(self, tmp_path):
+        runner = make_runner(tmp_path)
+        try:
+            runner.script = MagicMock()
+            runner.script.exports_sync.hook_statistics.return_value = [{"no": "state"}]
+            runner.feed.log = MagicMock()
+
+            runner._print_hook_statistics()
+
+            assert "Failed to print the hook statistics" in runner.feed.log.call_args.args[1]
+        finally:
+            runner._stop_live_terminal()

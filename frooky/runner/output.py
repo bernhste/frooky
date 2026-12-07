@@ -1,13 +1,25 @@
 from __future__ import annotations
 
 import json
+import os
+import stat
 import threading
 from pathlib import Path
 from typing import Optional, TextIO
 
+from ..sanitize import escape_controls
+
 
 def describe_event(event: dict) -> Optional[str]:
     """Build a short human-readable label for a hook event, for the live status line."""
+    if not isinstance(event, dict):
+        return None
+    description = _describe_event(event)
+    # the names come from the app, e.g. a module's file name
+    return escape_controls(description) if description else None
+
+
+def _describe_event(event: dict) -> Optional[str]:
     if event.get("objcClass"):
         kind = "+" if event.get("methodType") == "class" else "-"
         return f"{kind}[{event.get('objcClass')} {event.get('method')}]"
@@ -20,6 +32,22 @@ def describe_event(event: dict) -> Optional[str]:
     if event.get("method"):
         return f"{event.get('javaClass')}.{event.get('method')}"
     return None
+
+
+def _open_output(path: Path, truncate: bool = False) -> TextIO:
+    """Open the output file for appending. It must be a regular file, and a symbolic link is not followed: the default
+    `output.json` is in the working directory, e.g. a cloned repository, where it could link to `~/.bashrc`."""
+    flags = os.O_WRONLY | os.O_CREAT | os.O_APPEND | getattr(os, "O_NOFOLLOW", 0)
+    # checked before too, as Windows has no O_NOFOLLOW, and for a clearer error than ELOOP
+    if os.path.islink(path):
+        raise OSError(f"The output file {path} is a symbolic link, give the file it links to instead")
+    fd = os.open(path, flags, 0o644)
+    if not stat.S_ISREG(os.fstat(fd).st_mode):
+        os.close(fd)
+        raise OSError(f"The output file {path} is not a regular file")
+    if truncate:
+        os.ftruncate(fd, 0)
+    return os.fdopen(fd, "a", encoding="utf-8")
 
 
 class OutputWriter:
@@ -40,7 +68,7 @@ class OutputWriter:
         with self._lock:
             self._closed = False
             if self._file is None:
-                self._file = open(self.output_path, "a", encoding="utf-8")
+                self._file = _open_output(self.output_path)
 
     def close(self) -> None:
         with self._lock:
@@ -63,10 +91,9 @@ class OutputWriter:
         with self._lock:
             was_open = self._file is not None
             self._close_file()
-            with open(self.output_path, "w", encoding="utf-8"):
-                pass
+            _open_output(self.output_path, truncate=True).close()
             if was_open:
-                self._file = open(self.output_path, "a", encoding="utf-8")
+                self._file = _open_output(self.output_path)
 
     def append(self, payload: str | list[dict] | dict) -> bool:
         """Write events as ndjson lines. False if the writer was closed and the events were dropped."""
@@ -84,7 +111,7 @@ class OutputWriter:
                 self._file.write(text)
                 self._file.flush()
             else:
-                with open(self.output_path, "a", encoding="utf-8") as f:
+                with _open_output(self.output_path) as f:
                     f.write(text)
         return True
 

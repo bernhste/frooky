@@ -124,12 +124,12 @@
               "javaClass": {
                 "type": "string",
                 "description": "Fully qualified name of the class to hook, e.g. `android.content.Intent`. A `*` matches within a single package segment, while `**` matches across package segments (e.g. `android.**` hooks all matching classes in `android` and its subpackages). Written with dots, not as a JVM descriptor such as `Landroid/content/Intent;`.",
-                "pattern": "^[^\\s./;\\[\\]<>():,]+(\\.[^\\s./;\\[\\]<>():,]+)*$"
+                "pattern": "^[^\\s./;\\[\\]<>():,\\x00-\\x1f\\x7f-\\x9f]+(\\.[^\\s./;\\[\\]<>():,\\x00-\\x1f\\x7f-\\x9f]+)*$"
               },
               "classLoader": {
                 "type": "string",
                 "description": "Fully qualified name of a custom `ClassLoader` subclass, e.g. `com.example.PluginLoader`. The class is then only hooked as loaded by instances of this class loader, also when one of them loads it later. Only needed for a class loader that doesn't extend `BaseDexClassLoader` (e.g. one that defines classes with `DexFile.loadClass()`), or to hook a class that also exists in another class loader.",
-                "pattern": "^[^\\s./;\\[\\]<>():,]+(\\.[^\\s./;\\[\\]<>():,]+)*$"
+                "pattern": "^[^\\s./;\\[\\]<>():,\\x00-\\x1f\\x7f-\\x9f]+(\\.[^\\s./;\\[\\]<>():,\\x00-\\x1f\\x7f-\\x9f]+)*$"
               },
               "hooks": {
                 "type": "array",
@@ -138,7 +138,7 @@
                     {
                       "type": "string",
                       "description": "The name of a Java method, e.g. `doFinal`, or `$init` for constructors: only the name, without parameter types. A `*` or `**` matches any characters.",
-                      "pattern": "^[^\\s./;\\[\\]<>():,]+$"
+                      "pattern": "^[^\\s./;\\[\\]<>():,\\x00-\\x1f\\x7f-\\x9f]+$"
                     },
                     {
                       "type": "array",
@@ -147,7 +147,7 @@
                         {
                           "type": "string",
                           "description": "The name of a Java method, e.g. `doFinal`, or `$init` for constructors: only the name, without parameter types. A `*` or `**` matches any characters.",
-                          "pattern": "^[^\\s./;\\[\\]<>():,]+$"
+                          "pattern": "^[^\\s./;\\[\\]<>():,\\x00-\\x1f\\x7f-\\x9f]+$"
                         },
                         {
                           "type": "object",
@@ -188,7 +188,7 @@
                         "method": {
                           "type": "string",
                           "description": "Method name. Use `$init` for constructors. A `*` or `**` matches any characters, e.g. `get*` hooks every method of the class whose name starts with `get`, but no inherited method and no constructor.",
-                          "pattern": "^[^\\s./;\\[\\]<>():,]+$"
+                          "pattern": "^[^\\s./;\\[\\]<>():,\\x00-\\x1f\\x7f-\\x9f]+$"
                         },
                         "overloads": {
                           "type": "array",
@@ -202,7 +202,7 @@
                                     {
                                       "type": "string",
                                       "description": "A Java type descriptor: a primitive or a class by its name with dots, or an array by its JVM descriptor, e.g. `int`, `java.lang.String`, `[B` or `[Ljava.lang.String;`.",
-                                      "pattern": "^(?:\\[+(?:[ZBCSIJFD]|L[^\\s./;\\[\\]<>():,]+(?:\\.[^\\s./;\\[\\]<>():,]+)*;)|[^\\s./;\\[\\]<>():,]+(?:\\.[^\\s./;\\[\\]<>():,]+)*)$"
+                                      "pattern": "^(?:\\[+(?:[ZBCSIJFD]|L[^\\s./;\\[\\]<>():,\\x00-\\x1f\\x7f-\\x9f]+(?:\\.[^\\s./;\\[\\]<>():,\\x00-\\x1f\\x7f-\\x9f]+)*;)|[^\\s./;\\[\\]<>():,\\x00-\\x1f\\x7f-\\x9f]+(?:\\.[^\\s./;\\[\\]<>():,\\x00-\\x1f\\x7f-\\x9f]+)*)$"
                                     },
                                     {
                                       "type": "array",
@@ -211,7 +211,7 @@
                                         {
                                           "type": "string",
                                           "description": "A Java type descriptor: a primitive or a class by its name with dots, or an array by its JVM descriptor, e.g. `int`, `java.lang.String`, `[B` or `[Ljava.lang.String;`.",
-                                          "pattern": "^(?:\\[+(?:[ZBCSIJFD]|L[^\\s./;\\[\\]<>():,]+(?:\\.[^\\s./;\\[\\]<>():,]+)*;)|[^\\s./;\\[\\]<>():,]+(?:\\.[^\\s./;\\[\\]<>():,]+)*)$"
+                                          "pattern": "^(?:\\[+(?:[ZBCSIJFD]|L[^\\s./;\\[\\]<>():,\\x00-\\x1f\\x7f-\\x9f]+(?:\\.[^\\s./;\\[\\]<>():,\\x00-\\x1f\\x7f-\\x9f]+)*;)|[^\\s./;\\[\\]<>():,\\x00-\\x1f\\x7f-\\x9f]+(?:\\.[^\\s./;\\[\\]<>():,\\x00-\\x1f\\x7f-\\x9f]+)*)$"
                                         },
                                         {
                                           "type": "string",
@@ -228,7 +228,7 @@
                                         {
                                           "type": "string",
                                           "description": "A Java type descriptor: a primitive or a class by its name with dots, or an array by its JVM descriptor, e.g. `int`, `java.lang.String`, `[B` or `[Ljava.lang.String;`.",
-                                          "pattern": "^(?:\\[+(?:[ZBCSIJFD]|L[^\\s./;\\[\\]<>():,]+(?:\\.[^\\s./;\\[\\]<>():,]+)*;)|[^\\s./;\\[\\]<>():,]+(?:\\.[^\\s./;\\[\\]<>():,]+)*)$"
+                                          "pattern": "^(?:\\[+(?:[ZBCSIJFD]|L[^\\s./;\\[\\]<>():,\\x00-\\x1f\\x7f-\\x9f]+(?:\\.[^\\s./;\\[\\]<>():,\\x00-\\x1f\\x7f-\\x9f]+)*;)|[^\\s./;\\[\\]<>():,\\x00-\\x1f\\x7f-\\x9f]+(?:\\.[^\\s./;\\[\\]<>():,\\x00-\\x1f\\x7f-\\x9f]+)*)$"
                                         },
                                         {
                                           "type": "object",
@@ -269,7 +269,7 @@
                                                 "class": {
                                                   "type": "string",
                                                   "description": "Java hooks: the class whose `static final` fields are the constants of `decoder: constants` and `decoder: bitmask`, e.g. `javax.crypto.Cipher`. Only the fields of the type of the value are used. Default: the hooked class.",
-                                                  "pattern": "^[^\\s./;\\[\\]<>():,]+(\\.[^\\s./;\\[\\]<>():,]+)*$"
+                                                  "pattern": "^[^\\s./;\\[\\]<>():,\\x00-\\x1f\\x7f-\\x9f]+(\\.[^\\s./;\\[\\]<>():,\\x00-\\x1f\\x7f-\\x9f]+)*$"
                                                 },
                                                 "fields": {
                                                   "type": "string",
@@ -342,7 +342,7 @@
                                         {
                                           "type": "string",
                                           "description": "A Java type descriptor: a primitive or a class by its name with dots, or an array by its JVM descriptor, e.g. `int`, `java.lang.String`, `[B` or `[Ljava.lang.String;`.",
-                                          "pattern": "^(?:\\[+(?:[ZBCSIJFD]|L[^\\s./;\\[\\]<>():,]+(?:\\.[^\\s./;\\[\\]<>():,]+)*;)|[^\\s./;\\[\\]<>():,]+(?:\\.[^\\s./;\\[\\]<>():,]+)*)$"
+                                          "pattern": "^(?:\\[+(?:[ZBCSIJFD]|L[^\\s./;\\[\\]<>():,\\x00-\\x1f\\x7f-\\x9f]+(?:\\.[^\\s./;\\[\\]<>():,\\x00-\\x1f\\x7f-\\x9f]+)*;)|[^\\s./;\\[\\]<>():,\\x00-\\x1f\\x7f-\\x9f]+(?:\\.[^\\s./;\\[\\]<>():,\\x00-\\x1f\\x7f-\\x9f]+)*)$"
                                         },
                                         {
                                           "type": "string",
@@ -388,7 +388,7 @@
                                                 "class": {
                                                   "type": "string",
                                                   "description": "Java hooks: the class whose `static final` fields are the constants of `decoder: constants` and `decoder: bitmask`, e.g. `javax.crypto.Cipher`. Only the fields of the type of the value are used. Default: the hooked class.",
-                                                  "pattern": "^[^\\s./;\\[\\]<>():,]+(\\.[^\\s./;\\[\\]<>():,]+)*$"
+                                                  "pattern": "^[^\\s./;\\[\\]<>():,\\x00-\\x1f\\x7f-\\x9f]+(\\.[^\\s./;\\[\\]<>():,\\x00-\\x1f\\x7f-\\x9f]+)*$"
                                                 },
                                                 "fields": {
                                                   "type": "string",
@@ -493,7 +493,7 @@
                                             "class": {
                                               "type": "string",
                                               "description": "Java hooks: the class whose `static final` fields are the constants of `decoder: constants` and `decoder: bitmask`, e.g. `javax.crypto.Cipher`. Only the fields of the type of the value are used. Default: the hooked class.",
-                                              "pattern": "^[^\\s./;\\[\\]<>():,]+(\\.[^\\s./;\\[\\]<>():,]+)*$"
+                                              "pattern": "^[^\\s./;\\[\\]<>():,\\x00-\\x1f\\x7f-\\x9f]+(\\.[^\\s./;\\[\\]<>():,\\x00-\\x1f\\x7f-\\x9f]+)*$"
                                             },
                                             "fields": {
                                               "type": "string",
@@ -555,7 +555,7 @@
                                         "type": {
                                           "type": "string",
                                           "description": "Declared type, e.g. `int`, `java.lang.String`, `[B` or `char *`.",
-                                          "pattern": "^(?:\\[+(?:[ZBCSIJFD]|L[^\\s./;\\[\\]<>():,]+(?:\\.[^\\s./;\\[\\]<>():,]+)*;)|[^\\s./;\\[\\]<>():,]+(?:\\.[^\\s./;\\[\\]<>():,]+)*)$"
+                                          "pattern": "^(?:\\[+(?:[ZBCSIJFD]|L[^\\s./;\\[\\]<>():,\\x00-\\x1f\\x7f-\\x9f]+(?:\\.[^\\s./;\\[\\]<>():,\\x00-\\x1f\\x7f-\\x9f]+)*;)|[^\\s./;\\[\\]<>():,\\x00-\\x1f\\x7f-\\x9f]+(?:\\.[^\\s./;\\[\\]<>():,\\x00-\\x1f\\x7f-\\x9f]+)*)$"
                                         },
                                         "name": {
                                           "type": "string",
@@ -613,7 +613,7 @@
                                       "class": {
                                         "type": "string",
                                         "description": "Java hooks: the class whose `static final` fields are the constants of `decoder: constants` and `decoder: bitmask`, e.g. `javax.crypto.Cipher`. Only the fields of the type of the value are used. Default: the hooked class.",
-                                        "pattern": "^[^\\s./;\\[\\]<>():,]+(\\.[^\\s./;\\[\\]<>():,]+)*$"
+                                        "pattern": "^[^\\s./;\\[\\]<>():,\\x00-\\x1f\\x7f-\\x9f]+(\\.[^\\s./;\\[\\]<>():,\\x00-\\x1f\\x7f-\\x9f]+)*$"
                                       },
                                       "fields": {
                                         "type": "string",
@@ -789,7 +789,7 @@
               "module": {
                 "type": "string",
                 "description": "File name of the module that exports the functions, e.g. `libssl.so`, without its path. A `*` or `**` matches any characters, e.g. `libssl*.so` hooks the functions in every module whose name matches, also in modules that load later.",
-                "pattern": "^[^/\\s]+$"
+                "pattern": "^[^/\\s\\x00-\\x1f\\x7f-\\x9f]+$"
               },
               "hooks": {
                 "type": "array",
@@ -798,7 +798,7 @@
                     {
                       "type": "string",
                       "description": "The exported symbol name of a function, e.g. `open` or `_ZN7android6Parcel13writeString16EPKDsm`, without whitespace. A `*` or `**` matches any characters.",
-                      "pattern": "^\\S+$"
+                      "pattern": "^[^\\s\\x00-\\x1f\\x7f-\\x9f]+$"
                     },
                     {
                       "type": "array",
@@ -807,7 +807,7 @@
                         {
                           "type": "string",
                           "description": "The exported symbol name of a function, e.g. `open` or `_ZN7android6Parcel13writeString16EPKDsm`, without whitespace. A `*` or `**` matches any characters.",
-                          "pattern": "^\\S+$"
+                          "pattern": "^[^\\s\\x00-\\x1f\\x7f-\\x9f]+$"
                         },
                         {
                           "type": "object",
@@ -1438,7 +1438,7 @@
                             "symbol": {
                               "type": "string",
                               "description": "Exported symbol name of the function. A `*` or `**` matches any characters, e.g. `SSL_*` hooks every exported function of the module whose name starts with `SSL_`.",
-                              "pattern": "^\\S+$"
+                              "pattern": "^[^\\s\\x00-\\x1f\\x7f-\\x9f]+$"
                             }
                           },
                           "required": [
@@ -2158,7 +2158,7 @@
                     {
                       "type": "string",
                       "description": "An Objective-C method: `-` for an instance method or `+` for a class method, then its selector, e.g. `-setObject:forKey:` or `+URLWithString:`. Without `-` or `+`, both the instance and the class method with the selector are hooked. A `*` matches any characters of the selector, e.g. `-init*`. Quote it in YAML, as a selector that ends with `:` is YAML syntax.",
-                      "pattern": "^\\s*[-+]?\\s*[A-Za-z_*][A-Za-z0-9_:*]*$"
+                      "pattern": "^\\s*(?:[-+]\\s*)?[A-Za-z_*][A-Za-z0-9_:*]*$"
                     },
                     {
                       "type": "array",
@@ -2167,7 +2167,7 @@
                         {
                           "type": "string",
                           "description": "An Objective-C method: `-` for an instance method or `+` for a class method, then its selector, e.g. `-setObject:forKey:` or `+URLWithString:`. Without `-` or `+`, both the instance and the class method with the selector are hooked. A `*` matches any characters of the selector, e.g. `-init*`. Quote it in YAML, as a selector that ends with `:` is YAML syntax.",
-                          "pattern": "^\\s*[-+]?\\s*[A-Za-z_*][A-Za-z0-9_:*]*$"
+                          "pattern": "^\\s*(?:[-+]\\s*)?[A-Za-z_*][A-Za-z0-9_:*]*$"
                         },
                         {
                           "type": "object",
@@ -2216,7 +2216,7 @@
                         "method": {
                           "type": "string",
                           "description": "The method, e.g. `-setObject:forKey:` or `+URLWithString:`.",
-                          "pattern": "^\\s*[-+]?\\s*[A-Za-z_*][A-Za-z0-9_:*]*$"
+                          "pattern": "^\\s*(?:[-+]\\s*)?[A-Za-z_*][A-Za-z0-9_:*]*$"
                         },
                         "params": {
                           "type": "array",
@@ -2869,7 +2869,7 @@
                               {
                                 "type": "string",
                                 "description": "A Swift type, e.g. `Swift.String`, `String`, `[Int]` or `MyApp.Credentials`.",
-                                "pattern": "^\\S(?:.*\\S)?$"
+                                "pattern": "^[^\\s\\x00-\\x1f\\x7f-\\x9f](?:[^\\x00-\\x1f\\x7f-\\x9f]*[^\\s\\x00-\\x1f\\x7f-\\x9f])?$"
                               },
                               {
                                 "type": "array",
@@ -2878,7 +2878,7 @@
                                   {
                                     "type": "string",
                                     "description": "A Swift type, e.g. `Swift.String`, `String`, `[Int]` or `MyApp.Credentials`.",
-                                    "pattern": "^\\S(?:.*\\S)?$"
+                                    "pattern": "^[^\\s\\x00-\\x1f\\x7f-\\x9f](?:[^\\x00-\\x1f\\x7f-\\x9f]*[^\\s\\x00-\\x1f\\x7f-\\x9f])?$"
                                   },
                                   {
                                     "type": "string",
@@ -2895,7 +2895,7 @@
                                   {
                                     "type": "string",
                                     "description": "A Swift type, e.g. `Swift.String`, `String`, `[Int]` or `MyApp.Credentials`.",
-                                    "pattern": "^\\S(?:.*\\S)?$"
+                                    "pattern": "^[^\\s\\x00-\\x1f\\x7f-\\x9f](?:[^\\x00-\\x1f\\x7f-\\x9f]*[^\\s\\x00-\\x1f\\x7f-\\x9f])?$"
                                   },
                                   {
                                     "type": "object",
@@ -2997,7 +2997,7 @@
                                   {
                                     "type": "string",
                                     "description": "A Swift type, e.g. `Swift.String`, `String`, `[Int]` or `MyApp.Credentials`.",
-                                    "pattern": "^\\S(?:.*\\S)?$"
+                                    "pattern": "^[^\\s\\x00-\\x1f\\x7f-\\x9f](?:[^\\x00-\\x1f\\x7f-\\x9f]*[^\\s\\x00-\\x1f\\x7f-\\x9f])?$"
                                   },
                                   {
                                     "type": "string",
@@ -3186,7 +3186,7 @@
                                   "type": {
                                     "type": "string",
                                     "description": "Declared type, e.g. `int`, `java.lang.String`, `[B` or `char *`.",
-                                    "pattern": "^\\S(?:.*\\S)?$"
+                                    "pattern": "^[^\\s\\x00-\\x1f\\x7f-\\x9f](?:[^\\x00-\\x1f\\x7f-\\x9f]*[^\\s\\x00-\\x1f\\x7f-\\x9f])?$"
                                   },
                                   "name": {
                                     "type": "string",
@@ -3461,7 +3461,7 @@
                               {
                                 "type": "string",
                                 "description": "A Swift type, e.g. `Swift.String`, `String`, `[Int]` or `MyApp.Credentials`.",
-                                "pattern": "^\\S(?:.*\\S)?$"
+                                "pattern": "^[^\\s\\x00-\\x1f\\x7f-\\x9f](?:[^\\x00-\\x1f\\x7f-\\x9f]*[^\\s\\x00-\\x1f\\x7f-\\x9f])?$"
                               },
                               {
                                 "type": "array",
@@ -3470,7 +3470,7 @@
                                   {
                                     "type": "string",
                                     "description": "A Swift type, e.g. `Swift.String`, `String`, `[Int]` or `MyApp.Credentials`.",
-                                    "pattern": "^\\S(?:.*\\S)?$"
+                                    "pattern": "^[^\\s\\x00-\\x1f\\x7f-\\x9f](?:[^\\x00-\\x1f\\x7f-\\x9f]*[^\\s\\x00-\\x1f\\x7f-\\x9f])?$"
                                   },
                                   {
                                     "type": "string",
@@ -3487,7 +3487,7 @@
                                   {
                                     "type": "string",
                                     "description": "A Swift type, e.g. `Swift.String`, `String`, `[Int]` or `MyApp.Credentials`.",
-                                    "pattern": "^\\S(?:.*\\S)?$"
+                                    "pattern": "^[^\\s\\x00-\\x1f\\x7f-\\x9f](?:[^\\x00-\\x1f\\x7f-\\x9f]*[^\\s\\x00-\\x1f\\x7f-\\x9f])?$"
                                   },
                                   {
                                     "type": "object",
@@ -3589,7 +3589,7 @@
                                   {
                                     "type": "string",
                                     "description": "A Swift type, e.g. `Swift.String`, `String`, `[Int]` or `MyApp.Credentials`.",
-                                    "pattern": "^\\S(?:.*\\S)?$"
+                                    "pattern": "^[^\\s\\x00-\\x1f\\x7f-\\x9f](?:[^\\x00-\\x1f\\x7f-\\x9f]*[^\\s\\x00-\\x1f\\x7f-\\x9f])?$"
                                   },
                                   {
                                     "type": "string",
@@ -3778,7 +3778,7 @@
                                   "type": {
                                     "type": "string",
                                     "description": "Declared type, e.g. `int`, `java.lang.String`, `[B` or `char *`.",
-                                    "pattern": "^\\S(?:.*\\S)?$"
+                                    "pattern": "^[^\\s\\x00-\\x1f\\x7f-\\x9f](?:[^\\x00-\\x1f\\x7f-\\x9f]*[^\\s\\x00-\\x1f\\x7f-\\x9f])?$"
                                   },
                                   "name": {
                                     "type": "string",
@@ -4053,7 +4053,7 @@
                               {
                                 "type": "string",
                                 "description": "A Swift type, e.g. `Swift.String`, `String`, `[Int]` or `MyApp.Credentials`.",
-                                "pattern": "^\\S(?:.*\\S)?$"
+                                "pattern": "^[^\\s\\x00-\\x1f\\x7f-\\x9f](?:[^\\x00-\\x1f\\x7f-\\x9f]*[^\\s\\x00-\\x1f\\x7f-\\x9f])?$"
                               },
                               {
                                 "type": "array",
@@ -4062,7 +4062,7 @@
                                   {
                                     "type": "string",
                                     "description": "A Swift type, e.g. `Swift.String`, `String`, `[Int]` or `MyApp.Credentials`.",
-                                    "pattern": "^\\S(?:.*\\S)?$"
+                                    "pattern": "^[^\\s\\x00-\\x1f\\x7f-\\x9f](?:[^\\x00-\\x1f\\x7f-\\x9f]*[^\\s\\x00-\\x1f\\x7f-\\x9f])?$"
                                   },
                                   {
                                     "type": "string",
@@ -4079,7 +4079,7 @@
                                   {
                                     "type": "string",
                                     "description": "A Swift type, e.g. `Swift.String`, `String`, `[Int]` or `MyApp.Credentials`.",
-                                    "pattern": "^\\S(?:.*\\S)?$"
+                                    "pattern": "^[^\\s\\x00-\\x1f\\x7f-\\x9f](?:[^\\x00-\\x1f\\x7f-\\x9f]*[^\\s\\x00-\\x1f\\x7f-\\x9f])?$"
                                   },
                                   {
                                     "type": "object",
@@ -4181,7 +4181,7 @@
                                   {
                                     "type": "string",
                                     "description": "A Swift type, e.g. `Swift.String`, `String`, `[Int]` or `MyApp.Credentials`.",
-                                    "pattern": "^\\S(?:.*\\S)?$"
+                                    "pattern": "^[^\\s\\x00-\\x1f\\x7f-\\x9f](?:[^\\x00-\\x1f\\x7f-\\x9f]*[^\\s\\x00-\\x1f\\x7f-\\x9f])?$"
                                   },
                                   {
                                     "type": "string",
@@ -4370,7 +4370,7 @@
                                   "type": {
                                     "type": "string",
                                     "description": "Declared type, e.g. `int`, `java.lang.String`, `[B` or `char *`.",
-                                    "pattern": "^\\S(?:.*\\S)?$"
+                                    "pattern": "^[^\\s\\x00-\\x1f\\x7f-\\x9f](?:[^\\x00-\\x1f\\x7f-\\x9f]*[^\\s\\x00-\\x1f\\x7f-\\x9f])?$"
                                   },
                                   "name": {
                                     "type": "string",

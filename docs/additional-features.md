@@ -462,6 +462,8 @@ frooky -U -f com.example.app -l unpin.js -l bypass_root.js hooks.yaml
 
 The `-l` (or `--load`) option can be specified multiple times to execute several scripts in the order provided on the command line.
 
+A script is code that runs inside the app: only load scripts you have read or trust (see [Security](./security.md)).
+
 **Common use cases:**
 
 - **SSL/TLS Certificate Unpinning:** Injecting standard universal Android SSL pinning bypass scripts before any network connections are initiated.

@@ -24,7 +24,7 @@ export interface InputOverload {
  * The name of a Java method, e.g. `doFinal`, or `$init` for constructors: only the name, without parameter types. A
  * `*` or `**` matches any characters.
  *
- * @pattern ^[^\s./;\[\]<>():,]+$
+ * @pattern ^[^\s./;\[\]<>():,\x00-\x1f\x7f-\x9f]+$
  * @public
  */
 export type JavaMethodName = string;
@@ -70,7 +70,7 @@ export interface InputJavaHookCollection {
    * segment, while `**` matches across package segments (e.g. `android.**` hooks all matching classes in `android`
    * and its subpackages). Written with dots, not as a JVM descriptor such as `Landroid/content/Intent;`.
    *
-   * @pattern ^[^\s./;\[\]<>():,]+(\.[^\s./;\[\]<>():,]+)*$
+   * @pattern ^[^\s./;\[\]<>():,\x00-\x1f\x7f-\x9f]+(\.[^\s./;\[\]<>():,\x00-\x1f\x7f-\x9f]+)*$
    */
   javaClass: string;
 
@@ -80,7 +80,7 @@ export interface InputJavaHookCollection {
    * loader that doesn't extend `BaseDexClassLoader` (e.g. one that defines classes with `DexFile.loadClass()`), or to
    * hook a class that also exists in another class loader.
    *
-   * @pattern ^[^\s./;\[\]<>():,]+(\.[^\s./;\[\]<>():,]+)*$
+   * @pattern ^[^\s./;\[\]<>():,\x00-\x1f\x7f-\x9f]+(\.[^\s./;\[\]<>():,\x00-\x1f\x7f-\x9f]+)*$
    */
   classLoader?: string;
 

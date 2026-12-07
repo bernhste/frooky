@@ -353,3 +353,66 @@ class TestLoadUserScripts:
         load_user_scripts(session, agent, paths, MagicMock(), "ios")
 
         assert order == ["a.js", "b.ts", "c.js"]
+
+
+class TestHookFileLimits:
+    """A hook file is data: it can't make frooky repeat values, recurse or read without end."""
+
+    VALID = "hookCollections:\n  - javaClass: a.B\n    hooks: [m]\n"
+
+    def test_rejects_an_alias(self, tmp_path):
+        hook_file = tmp_path / "hooks.yaml"
+        lines = ["metadata:", "  name: n", '  x0: &x0 ["a", "a", "a", "a", "a", "a", "a", "a", "a", "a"]']
+        lines += [f"  x{i}: &x{i} [{', '.join([f'*x{i - 1}'] * 10)}]" for i in range(1, 9)]
+        hook_file.write_text("\n".join(lines) + "\n" + self.VALID)
+
+        with pytest.raises(ValueError, match=r"repeated with an alias \(\*name\)"):
+            load_hook_config(hook_file)
+
+    def test_rejects_an_alias_of_itself(self, tmp_path):
+        hook_file = tmp_path / "hooks.yaml"
+        hook_file.write_text("metadata: &a\n  name: n\n  self: *a\n" + self.VALID)
+
+        with pytest.raises(ValueError, match="alias"):
+            load_hook_config(hook_file)
+
+    def test_rejects_a_merge_key(self, tmp_path):
+        hook_file = tmp_path / "hooks.yaml"
+        hook_file.write_text("metadata:\n  a: &a {name: n}\n  b:\n    <<: *a\n" + self.VALID)
+
+        with pytest.raises(ValueError, match="alias"):
+            load_hook_config(hook_file)
+
+    def test_reads_an_anchor_without_alias(self, tmp_path):
+        hook_file = tmp_path / "hooks.yaml"
+        hook_file.write_text("metadata: &m\n  name: n\n" + self.VALID)
+
+        assert load_hook_config(hook_file)["metadata"] == {"name": "n"}
+
+    def test_rejects_a_file_larger_than_the_limit(self, tmp_path, monkeypatch):
+        monkeypatch.setattr("frooky.runner.config.MAX_HOOK_FILE_CHARS", len(self.VALID) - 1)
+        hook_file = tmp_path / "hooks.yaml"
+        hook_file.write_text(self.VALID)
+
+        with pytest.raises(ValueError, match="larger than"):
+            load_hook_config(hook_file)
+
+    @pytest.mark.parametrize(
+        "collection",
+        [
+            {"javaClass": "a.B\x1bc", "hooks": ["m"]},
+            {"module": "lib\x1b]52;c;ZXZpbA==\x07.so", "hooks": ["open"]},
+            {"module": "libc.so", "hooks": [{"symbol": "open\x9b2J"}]},
+        ],
+    )
+    def test_rejects_control_characters_in_names(self, collection):
+        with pytest.raises(ValueError):
+            validate_hook_config({"hookCollections": [collection]})
+
+    def test_objc_method_pattern_is_linear(self):
+        import time
+
+        start = time.monotonic()
+        with pytest.raises(ValueError):
+            validate_hook_config({"hookCollections": [{"objcClass": "NSObject", "hooks": [" " * 100_000 + "!"]}]})
+        assert time.monotonic() - start < 2
