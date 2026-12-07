@@ -81,6 +81,8 @@ For each class found, `resolveMethods()` finds the methods the class **implement
 3. **A selector pattern**, e.g. `set*`, is matched against the class's own methods (`$ownMethods`).
 4. For each method, `resolveMethod()` reads its type encoding (`method.types`) and parses it (`parseObjcMethodEncoding()`) into a return type and the types of the explicit arguments, without `self` and `_cmd`. Without `params`, the parameters are built from these types, with the declaration's `decoderSettings`. With `params`, there must be one per argument, else the method is skipped with a warning. The declared types are then the ones the values are decoded as. A method returning `void` gets no return value.
 
+The hook keeps the encoded types as well (`encodedArgTypes`, `encodedReturnType`). They, not the declared ones, decide where each value is: in a floating-point register (`float`, `double`) or a general-purpose one (`argSlotType()`). If a declared type would be in the other kind of register, e.g. `int` for a `double`, frooky warns, reads the value from the register the encoding gives and decodes its bits as the declared type.
+
 The hook keeps the method's implementation (its IMP, the code) and its handle (the `Method` of the class). Two warnings tell what a hook won't or will also record:
 
 - **Overriding subclasses:** without a pattern and without `includeSubclasses`, frooky warns once per hook if loaded subclasses implement the method again (`subclassesOverriding()`), e.g. the private subclasses of a class cluster like `NSData`: their calls run another implementation and aren't recorded.
@@ -97,7 +99,7 @@ A class without the method logs `No class matching '...' implements ...`, and th
 
 ### Install the Hook
 
-`registerHooks()` installs each hook (`install()`): it resolves the decoders of the parameters and the return value once (see [Decoders](#decoders)), creates its `NativeCallerFilter` if it has a `callerFilter`, and builds the hook's `enter` and `leave` callbacks (`createCallbacks()`), which plan once where each argument is (`planArgSlots()`) and whether the event is recorded on enter or on leave. Then it decides how to hook:
+`registerHooks()` installs each hook (`install()`): it resolves the decoders of the parameters and the return value once (see [Decoders](#decoders)), creates its `NativeCallerFilter` if it has a `callerFilter`, and builds the hook's `enter` and `leave` callbacks (`createCallbacks()`), which plan once where each argument is from the encoded types (`planArgSlots()`) and whether the event is recorded on enter or on leave. Then it decides how to hook:
 
 - If the method should be swizzled (`shouldSwizzleObjcMethod()`), it adds the hook to the method's swizzle, see [Swizzling](#swizzling).
 - Otherwise it adds the hook to the Interceptor listener of the implementation's address.
@@ -112,13 +114,13 @@ A hook is described as `-[Class selector]` or `+[Class selector]` in logs and th
 
 The implementations of Apple's frameworks are in the dyld shared cache. On a device that isn't jailbroken, with Frida Gadget, the Interceptor can't patch that code. Swizzling changes the `Method` in the Objective-C runtime's writable metadata instead, which works there.
 
-`shouldSwizzleObjcMethod()` swizzles a method if its implementation is in a module under `/System/Library/` or `/usr/lib/` and none of its parameters or its return value is a struct, union or array passed by value. It decides by the module's path only, so system methods are swizzled on every device, also where the Interceptor would work.
+`shouldSwizzleObjcMethod()` swizzles a method if its implementation is in a module under `/System/Library/` or `/usr/lib/` and none of the arguments or the return value of its type encoding is a struct, union or array passed by value. It decides by the module's path only, so system methods are swizzled on every device, also where the Interceptor would work.
 
 `ObjcSwizzler` keeps one swizzle per `Method`, for all its hooks:
 
-1. It builds a `NativeCallback` with the method's signature: `self` and `_cmd` as pointers, then one slot per parameter, `float`, `double` or a pointer-sized integer (`argSlotType()`), and the return type the same way. The signature comes from the parameter types of the first hook on the method.
+1. It builds a `NativeCallback` with the method's signature: `self` and `_cmd` as pointers, then one slot per argument, `float`, `double` or a pointer-sized integer (`argSlotType()`), and the return type the same way. The signature comes from the method's type encoding, never from declared `params`: a declared type in another register than the real one would make the callback and the call of the original implementation pass the arguments in the wrong registers. So every hook on the method shares it, whatever its `params` declare.
 2. It builds a `NativeFunction` for the original implementation with the same signature, and points the method at the callback (`method_setImplementation()`).
-3. On each call, the callback enters the re-entry guard, and while it holds it: if any hook has a `callerFilter` or a stack trace, it takes one stack walk for all of them (`swizzledCaller()`), checks each hook's filter against the first frame that is in a module (the caller, behind Frida's detour frames), and lets each hook that passes decode its `in` arguments. Then it calls the original implementation, and lets each hook decode its return value and `out` arguments.
+3. On each call, the callback enters the re-entry guard, and while it holds it: if any hook has a `callerFilter` or a stack trace, it takes one stack walk for all of them (`swizzledCaller()`), checks each hook's filter against the first frame that is in a module (the caller, behind Frida's detour frames), and lets each hook that passes decode its `in` arguments, each from the raw bits of its register, by the hook's declared types. Then it calls the original implementation, and lets each hook decode its return value and `out` arguments.
 4. The last hook removed restores the original implementation. Before frooky detaches, `prepareDetach()` restores every swizzled method (`restoreAll()`), and nothing is swizzled afterwards.
 
 A restored method's callback is kept until no thread can be inside it: a thread that `objc_msgSend` already sent to it, or that is in the original implementation, still returns through the callback, whose code is freed when the script unloads. It is released once no call is in it and none has left it for 1s; `prepareDetach()` waits up to 3s for that, see [Detaching](./README.md#detaching).

@@ -72,6 +72,24 @@ function registerFoldedClass(): ObjC.Object {
   return folded;
 }
 
+// `value` declared as `int`: the low 32 bits of its IEEE 754 bits, as the int decoder reads the FP register
+function doubleBitsAsInt(value: number): number {
+  const bits = Memory.alloc(8);
+  bits.writeDouble(value);
+  return bits.readS32();
+}
+
+// the warnings resolveHooks() logs while it resolves `declarations`, and its hooks
+async function resolveWithWarnings(manager: ObjcHookManager, declarations: ObjcHookDeclaration[]): Promise<[ObjcHook[], string[]]> {
+  const warnSpy = spyOn(logger, "warn");
+  try {
+    const [hooks] = await resultsOf(await manager.resolveHooks(declarations));
+    return [hooks!, warnSpy.mock.calls.map(([message]) => message as string)];
+  } finally {
+    warnSpy.mockRestore();
+  }
+}
+
 function objcHook(method: string, overrides: Partial<ObjcHookDeclaration> = {}): ObjcHookDeclaration {
   return { objcClass: CLASS_NAME, method, hookSettings: DEFAULT_HOOK_SETTINGS, decoderSettings: DEFAULT_BASE_DECODER_SETTINGS, ...overrides };
 }
@@ -180,6 +198,38 @@ describe("ObjcHookManager", () => {
       expect(messages[0]).toBe(
         `Skipping hook for '- add:to:' of class '${CLASS_NAME}': 1 param declared, but the method takes 2 (without self and _cmd)`,
       );
+    });
+
+    it("keeps the type encoding's types beside declared params and warns about one of another register class", async () => {
+      const manager = new ObjcHookManager(stackTrace, {} as FrookyAgent);
+      const params = normalizeInputParams([["int", "value"]], DEFAULT_DECODER_SETTINGS);
+
+      const [hooks, messages] = await resolveWithWarnings(manager, [objcHook("-scale:", { params })]);
+
+      expect([hooks[0].params.map((param) => param.type), hooks[0].encodedArgTypes, hooks[0].encodedReturnType]).toEqual([
+        ["int"],
+        ["double"],
+        "double",
+      ]);
+      expect(messages).toEqual([
+        `Param 1 'value' of -[${CLASS_NAME} scale:] is declared as 'int', but the method takes 'double', which is passed in a floating-point register: frooky reads it from there and decodes it as 'int'`,
+      ]);
+    });
+
+    it("doesn't warn about a declared type of the same register class", async () => {
+      const manager = new ObjcHookManager(stackTrace, {} as FrookyAgent);
+      const params = normalizeInputParams(
+        [
+          ["long", "a"],
+          ["NSInteger", "b"],
+        ],
+        DEFAULT_DECODER_SETTINGS,
+      );
+
+      const [hooks, messages] = await resolveWithWarnings(manager, [objcHook("-add:to:", { params })]);
+
+      expect(hooks.map((hook) => hook.encodedArgTypes)).toEqual([["int", "int"]]);
+      expect(messages).toEqual([]);
     });
 
     it("tells which subclasses implement a hooked method themselves", async () => {
@@ -305,6 +355,44 @@ describe("ObjcHookManager", () => {
     });
   });
 
+  // a method of Foundation, in the dyld shared cache, which frooky swizzles, with a double argument
+  describe("a swizzled method", () => {
+    const VALUE = 0.1;
+    const implementationOf = (hook: ObjcHook): string => ObjC.api.method_getImplementation(hook.methodHandle!).strip().toString();
+
+    it("calls the original implementation with the type encoding's signature when params declare another type", async () => {
+      const events: ObjcHookEvent[] = [];
+      const manager = new ObjcHookManager(stackTrace, { addEventToLog: (event: ObjcHookEvent) => events.push(event) } as unknown as FrookyAgent);
+      const params = normalizeInputParams([["int", "value"]], DEFAULT_DECODER_SETTINGS);
+      const [hooks, messages] = await resolveWithWarnings(manager, [objcHook("+numberWithDouble:", { objcClass: "NSNumber", params })]);
+      const hook = hooks.find((h) => h.objcClass === "NSNumber")!;
+      expect([hook.encodedArgTypes, messages.filter((message) => message.startsWith("Param 1"))]).toEqual([
+        ["double"],
+        [
+          `Param 1 'value' of +[NSNumber numberWithDouble:] is declared as 'int', but the method takes 'double', which is passed in a floating-point register: frooky reads it from there and decodes it as 'int'`,
+        ],
+      ]);
+      expect(manager.registerHooks([hook])).toBe(1);
+      const results: number[] = [];
+      // other threads of the app may call it too, so wait for the event of the test's value
+      const ownEvent = () => events.find((event) => event.argsIn?.[0]?.value === doubleBitsAsInt(VALUE));
+      try {
+        expect(implementationOf(hook)).not.toBe(hook.implementation.strip().toString());
+        await untilHooked(
+          () => results.push(ObjC.classes.NSNumber.numberWithDouble_(VALUE).doubleValue()),
+          () => ownEvent() !== undefined,
+        );
+      } finally {
+        manager.unregisterHooks([hook]);
+      }
+
+      expect(results.length).toBeGreaterThan(0);
+      for (const result of results) expect(result).toBe(VALUE);
+      expect(ownEvent()!.returnValue!.value).toEqual({ type: "NSNumber", value: VALUE });
+      expect(implementationOf(hook)).toBe(hook.implementation.strip().toString());
+    });
+  });
+
   describe("events", () => {
     it("decodes C arguments and the return value of an instance method, with the receiver's hashCode", async () => {
       const events = await eventsOf(objcHook("-add:to:"), () => instance.add_to_(2, 3));
@@ -327,6 +415,17 @@ describe("ObjcHookManager", () => {
 
       expect(events[0].argsIn!.map((arg) => arg.value)).toEqual([1.5]);
       expect(events[0].returnValue!.value).toBe(3);
+    });
+
+    it("reads a double argument declared as int from its FP register and decodes it as int", async () => {
+      const params = normalizeInputParams([["int", "value"]], DEFAULT_DECODER_SETTINGS);
+      let result: number | undefined;
+
+      const events = await eventsOf(objcHook("-scale:", { params }), () => (result = instance.scale_(0.1)));
+
+      expect(result).toBe(0.2);
+      expect(events[0].argsIn!.map((arg) => arg.value)).toEqual([doubleBitsAsInt(0.1)]);
+      expect(events[0].returnValue!.value).toBe(0.2);
     });
 
     it("decodes an id by its runtime class", async () => {

@@ -15,7 +15,7 @@ type NativeArgSlot = { kind: "float"; fpIndex: number; byteLength: 4 | 8 } | { k
 const MAX_FP_ARG_REGISTERS = 8;
 
 // NativeArgSlot of every declared param
-export function planArgSlots(params: Param[] | undefined): NativeArgSlot[] {
+export function planArgSlots(params: readonly Pick<Param, "type">[] | undefined): NativeArgSlot[] {
   if (!params) return [];
 
   let fpIndex = 0;

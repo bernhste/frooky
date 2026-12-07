@@ -55,6 +55,11 @@ type ObjcHookCall = {
   decodeMs: number;
 };
 
+// Whether a value of `type` is passed in an FP register (float, double) rather than a general-purpose one
+function inFloatRegister(type: string): boolean {
+  return argSlotType(type) !== "void *";
+}
+
 // Every loaded class whose name `pattern` matches, by name. When `addedModules` is given, only classes owned by those
 // modules are enumerated; otherwise `loadedClassNames` (shared across patterns in one pass) is used.
 function loadedClassesMatching(pattern: RegExp, loadedClassNames?: string[], addedModules?: readonly Module[]): Map<string, ObjC.Object> {
@@ -272,6 +277,15 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
         );
       }
       params = inputHook.params.map((param) => ({ ...param, declaringClass: objcClassName }));
+      const kind = methodName[0] === "+" ? "+" : "-";
+      params.forEach((param, i) => {
+        const encodedType = signature.argTypes[i];
+        if (inFloatRegister(param.type) === inFloatRegister(encodedType)) return;
+        const register = inFloatRegister(encodedType) ? "a floating-point" : "a general-purpose";
+        logger.warn(
+          `Param ${i + 1}${param.name ? ` '${param.name}'` : ""} of ${kind}[${objcClassName} ${methodName.slice(2)}] is declared as '${param.type}', but the method takes '${encodedType}', which is passed in ${register} register: frooky reads it from there and decodes it as '${param.type}'`,
+        );
+      });
     } else {
       params = signature.argTypes.map((type) => ({ type, direction: "in", declaringClass: objcClassName, settings: decoderSettings }));
     }
@@ -283,6 +297,8 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
       implementation: method.implementation,
       methodHandle: method.handle,
       params,
+      encodedArgTypes: signature.argTypes,
+      encodedReturnType: signature.returnType,
       ...(signature.returnType !== "void" && {
         returns: { type: signature.returnType, declaringClass: objcClassName, settings: inputHook.returns ?? decoderSettings },
       }),
@@ -351,8 +367,7 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
     const argDecoders = this.resolveArgDecoders(hook.params);
     const retTypeDecoder = hook.returns ? this.resolveRetTypeDecoder(hook.returns) : undefined;
     const { callerFilter } = hook.hookSettings;
-    const paramTypes = hook.params.map((p) => p.type);
-    const swizzled = hook.methodHandle !== undefined && shouldSwizzleObjcMethod(hook.implementation, paramTypes, hook.returns?.type);
+    const swizzled = hook.methodHandle !== undefined && shouldSwizzleObjcMethod(hook.implementation, hook.encodedArgTypes, hook.encodedReturnType);
     const installedHook = this.createCallbacks({
       hook,
       target,
@@ -366,7 +381,7 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
     });
     try {
       if (swizzled && hook.methodHandle) {
-        this.swizzler.add(hook.methodHandle, hook.implementation, paramTypes, hook.returns?.type, installedHook);
+        this.swizzler.add(hook.methodHandle, hook.implementation, hook.encodedArgTypes, hook.encodedReturnType, installedHook);
       } else {
         this.listeners.add(hook.implementation, installedHook);
       }
@@ -382,13 +397,13 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
   private createCallbacks(installedHook: Omit<InstalledObjcHook, "enter" | "leave" | "enterSwizzled" | "leaveSwizzled">): InstalledObjcHook {
     const hookManager = this;
     const { hook, target } = installedHook;
-    // After a struct passed by value, the registers of the arguments can't be told from the type encoding, so those
-    // arguments are left undecoded
-    const firstStruct = hook.params.findIndex((param) => objcValueKind(param.type).kind === "unsupported");
-    const decodedParamCount = firstStruct === -1 ? hook.params.length : firstStruct;
-    const argSlots = planArgSlots(hook.params.slice(0, decodedParamCount).map((param) => ({ ...param, type: argSlotType(param.type) })));
+    // The registers come from the type encoding, the decoders from the declared params. After a struct passed by value,
+    // the registers of the arguments can't be told from the type encoding, so those arguments are left undecoded.
+    const firstStruct = hook.encodedArgTypes.findIndex((type) => objcValueKind(type).kind === "unsupported");
+    const decodedParamCount = firstStruct === -1 ? hook.encodedArgTypes.length : firstStruct;
+    const argSlots = planArgSlots(hook.encodedArgTypes.slice(0, decodedParamCount).map((type) => ({ type: argSlotType(type) })));
     const intArgCount = argSlots.filter((slot) => slot.kind === "int").length;
-    const floatRetSlot = hook.returns ? planFloatRetTypeSlot({ type: argSlotType(hook.returns.type) }) : undefined;
+    const floatRetSlot = planFloatRetTypeSlot({ type: argSlotType(hook.encodedReturnType) });
     const recordsStackTrace = needsStackTrace(hook.hookSettings);
     const needsArgs = installedHook.inArgDecoders.length > 0 || installedHook.outArgDecoders.length > 0;
     const recordsOnLeave = installedHook.retTypeDecoder !== undefined || installedHook.outArgDecoders.length > 0;

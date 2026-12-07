@@ -116,6 +116,7 @@ hooks:
 ```
 
 - The declared type is the one the value is decoded as. Use the method's types.
+- Where an argument is passed, in a floating-point or a general-purpose register, always comes from the method's type encoding, and so does how frooky calls a swizzled system method. If a declared type would be passed in the other kind of register, e.g. `int` for a `double`, frooky warns and decodes the bits of the real register as the declared type, which gives a wrong value but doesn't change the app's call.
 - C types (`int`, `BOOL`, `NSInteger`, `CGFloat`, `char *`, ...) are decoded like native values, so `length`, `offset` and the native decoders work as in [Native Hook Declaration](./native-hook-declaration.md).
 - Objects are decoded by their runtime class, see [Decoders for Objective-C Hooks](./decoders-objc.md).
 - `returns` takes only decoder settings. A method returning `void` has no `returnValue`.

@@ -12,8 +12,12 @@ export interface ObjcHook extends Hook {
   methodType: ObjcMethodType;
   implementation: NativePointer;
   methodHandle?: NativePointer;
-  // the explicit arguments, without `self` and `_cmd`
+  // the explicit arguments, without `self` and `_cmd`; their types pick the decoders
   params: Param[];
+  // the argument and return types of the method's type encoding, e.g. `["double"]` and `NSNumber *`: they decide the
+  // registers the values are in and the signature of a swizzled method, whatever `params` declares
+  encodedArgTypes: string[];
+  encodedReturnType: string;
   // undefined for a method that returns `void`
   returns?: RetType;
 }

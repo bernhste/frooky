@@ -57,8 +57,8 @@ function toCallbackType(slotType: string): NativeCallbackArgumentType {
   return "pointer";
 }
 
-function toReturnType(type: string | undefined): NativeFunctionReturnType {
-  if (!type || type === "void") return "void";
+function toReturnType(type: string): NativeFunctionReturnType {
+  if (type === "void") return "void";
   return toCallbackType(argSlotType(type));
 }
 
@@ -70,9 +70,10 @@ function rawToPointer(value: NativePointer | number, fridaType: NativeCallbackAr
 
 // System framework IMPs live in the dyld shared cache, where Frida Gadget on non-jailbroken iOS cannot patch code
 // in-place with Interceptor.attach. Swizzling the Method's IMP in writable ObjC runtime metadata works there.
-export function shouldSwizzleObjcMethod(implementation: NativePointer, paramTypes: string[], returnType?: string): boolean {
-  if (paramTypes.some((t) => objcValueKind(t).kind === "unsupported")) return false;
-  if (returnType && objcValueKind(returnType).kind === "unsupported") return false;
+// `encodedArgTypes` and `encodedReturnType` come from the method's type encoding, never from declared params.
+export function shouldSwizzleObjcMethod(implementation: NativePointer, encodedArgTypes: string[], encodedReturnType: string): boolean {
+  if (encodedArgTypes.some((t) => objcValueKind(t).kind === "unsupported")) return false;
+  if (objcValueKind(encodedReturnType).kind === "unsupported") return false;
   const mod = findCachedModuleByAddress(implementation.strip());
   return mod !== null && (mod.path.includes("/System/Library/") || mod.path.includes("/usr/lib/"));
 }
@@ -100,7 +101,10 @@ export class ObjcSwizzler<C = unknown> {
     return this.methods.get(methodHandle.toString())?.hooks ?? [];
   }
 
-  add(methodHandle: NativePointer, origImp: NativePointer, paramTypes: string[], returnType: string | undefined, hook: SwizzledObjcHook<C>): void {
+  // The callback and the call of the original implementation take the method's `encodedArgTypes` and
+  // `encodedReturnType` from its type encoding: a declared type of another register class would corrupt the call.
+  // Every hook of the Method shares them, and gets the arguments as raw register bits for its own decoders.
+  add(methodHandle: NativePointer, origImp: NativePointer, encodedArgTypes: string[], encodedReturnType: string, hook: SwizzledObjcHook<C>): void {
     const key = methodHandle.toString();
     const existing = this.methods.get(key);
     if (existing) {
@@ -110,9 +114,9 @@ export class ObjcSwizzler<C = unknown> {
     }
     if (this.restored) throw new Error("frooky is detaching");
 
-    const slotTypes = paramTypes.map((t) => toCallbackType(argSlotType(t)));
+    const slotTypes = encodedArgTypes.map((t) => toCallbackType(argSlotType(t)));
     const argFridaTypes: NativeCallbackArgumentType[] = ["pointer", "pointer", ...slotTypes];
-    const retFridaType = toReturnType(returnType);
+    const retFridaType = toReturnType(encodedReturnType);
     const NativeFnCtor = NativeFunction as unknown as new (
       addr: NativePointer,
       ret: NativeFunctionReturnType,
