@@ -1,3 +1,5 @@
+import { cachedModuleMap } from "./cachedModuleMap";
+
 // Native (C/C++) stack frames, the platform-independent part of a stack trace: each platform's
 // PlatformStackTrace adds the frames of its managed runtime (e.g. Java on Android) to these.
 
@@ -56,32 +58,6 @@ export function nativeStackFrames(ctx: CpuContext, limit: number, fuzzyOnly = fa
 // Maximum Frida/libffi detour frames above the real caller inside a NativeCallback
 const SWIZZLE_DETOUR_FRAMES = 16;
 
-// Cached module map for fast O(log M) detour-frame filtering; invalidated when modules load or unload
-let swizzleModuleMap: ModuleMap | undefined;
-let swizzleModuleMapDirty = false;
-let swizzleModuleObserver: ModuleObserver | undefined;
-
-function getSwizzleModuleMap(): ModuleMap {
-  if (!swizzleModuleMap) {
-    swizzleModuleMap = new ModuleMap();
-    swizzleModuleObserver = Process.attachModuleObserver({
-      onAdded: () => {
-        swizzleModuleMapDirty = true;
-      },
-      onRemoved: () => {
-        swizzleModuleMapDirty = true;
-      },
-    });
-    // attaching reports already-loaded modules, which the freshly created ModuleMap already has
-    swizzleModuleMapDirty = false;
-    void swizzleModuleObserver;
-  } else if (swizzleModuleMapDirty) {
-    swizzleModuleMap.update();
-    swizzleModuleMapDirty = false;
-  }
-  return swizzleModuleMap;
-}
-
 export type SwizzledBacktrace = {
   returnAddress?: NativePointer;
   // raw frames starting at `returnAddress`, symbolized on demand via symbolizeSwizzledFrames()
@@ -95,7 +71,7 @@ export function swizzledCaller(limit: number): SwizzledBacktrace {
     const fetchLimit = Math.max(limit, 1) + SWIZZLE_DETOUR_FRAMES;
     let raw = forceFuzzyBacktracer ? [] : backtrace(undefined, { backtracer: Backtracer.ACCURATE, limit: fetchLimit });
     if (raw.length === 0) raw = backtrace(undefined, { backtracer: Backtracer.FUZZY, limit: fetchLimit });
-    const modules = getSwizzleModuleMap();
+    const modules = cachedModuleMap();
     let firstCaller = -1;
     for (let i = 0; i < raw.length; i++) {
       if (modules.has(raw[i])) {

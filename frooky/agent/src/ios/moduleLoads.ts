@@ -5,34 +5,38 @@ import { logger } from "../shared/logger";
 // before the Objective-C and Swift runtimes have registered its classes, so the lookups run once loading settles.
 const SETTLE_MS = 50;
 
-// Calls listeners on the JS thread after modules have loaded, e.g. to look for classes that weren't loaded before
+// Calls listeners on the JS thread after modules have loaded, passing the newly loaded modules
 export class ModuleLoads {
-  private readonly listeners = new Set<() => void>();
+  private readonly listeners = new Set<(addedModules: readonly Module[]) => void>();
   private observer?: ModuleObserver;
   private scheduled = false;
   private lastLoad = 0;
+  private pendingModules = new Map<string, Module>();
 
   // Returns what removes `listener` again
-  onLoad(listener: () => void): () => void {
+  onLoad(listener: (addedModules: readonly Module[]) => void): () => void {
     this.listeners.add(listener);
-    this.observer ??= Process.attachModuleObserver({ onAdded: () => this.schedule() });
+    this.observer ??= Process.attachModuleObserver({ onAdded: (module) => this.schedule(module) });
     return () => {
       this.listeners.delete(listener);
       if (this.listeners.size === 0 && this.observer) {
         this.observer.detach();
         this.observer = undefined;
+        this.pendingModules.clear();
       }
     };
   }
 
-  private schedule(): void {
+  private schedule(module: Module): void {
     if (this.listeners.size === 0) return;
+    this.pendingModules.set(module.path, module);
     this.lastLoad = Date.now();
     if (this.scheduled) return;
     this.scheduled = true;
     const run = () => {
       if (this.listeners.size === 0) {
         this.scheduled = false;
+        this.pendingModules.clear();
         return;
       }
       const wait = this.lastLoad + SETTLE_MS - Date.now();
@@ -41,9 +45,11 @@ export class ModuleLoads {
         return;
       }
       this.scheduled = false;
+      const added = [...this.pendingModules.values()];
+      this.pendingModules.clear();
       for (const listener of [...this.listeners]) {
         try {
-          listener();
+          listener(added);
         } catch (e) {
           logger.error(`Failed to look up classes after a module loaded: ${e}`);
         }

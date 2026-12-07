@@ -52,17 +52,37 @@ type ObjcHookCall = {
   decodeMs: number;
 };
 
-// Every loaded class whose name `pattern` matches, by name
-function loadedClassesMatching(pattern: RegExp): Map<string, ObjC.Object> {
+// Every loaded class whose name `pattern` matches, by name. When `addedModules` is given, only classes owned by those
+// modules are enumerated; otherwise `loadedClassNames` (shared across patterns in one pass) is used.
+function loadedClassesMatching(pattern: RegExp, loadedClassNames?: string[], addedModules?: readonly Module[]): Map<string, ObjC.Object> {
   const classes = new Map<string, ObjC.Object>();
-  for (const names of Object.values(ObjC.enumerateLoadedClassesSync())) {
-    for (const name of names) {
-      if (!pattern.test(name)) continue;
-      const objcClass = ObjC.classes[name];
-      if (objcClass) classes.set(name, objcClass);
-    }
+  let names: string[];
+  if (addedModules && addedModules.length > 0) {
+    const addedPaths = new Set(addedModules.map((m) => m.path));
+    const owned = ObjC.enumerateLoadedClassesSync({ ownedBy: new ModuleMap((m) => addedPaths.has(m.path)) });
+    names = Object.values(owned).flat();
+  } else if (loadedClassNames) {
+    names = loadedClassNames;
+  } else {
+    names = Object.values(ObjC.enumerateLoadedClassesSync()).flat();
+  }
+  for (let i = 0; i < names.length; i++) {
+    const name = names[i];
+    if (!pattern.test(name)) continue;
+    const objcClass = ObjC.classes[name];
+    if (objcClass) classes.set(name, objcClass);
   }
   return classes;
+}
+
+// Whether `cls` implements `sel` itself (not inherited from a superclass)
+function implementsOwnSelector(cls: NativePointer, sel: NativePointer): boolean {
+  const api = ObjC.api;
+  const method: NativePointer = api.class_getInstanceMethod(cls, sel);
+  if (method.isNull()) return false;
+  const superCls: NativePointer = api.class_getSuperclass(cls);
+  if (superCls.isNull()) return true;
+  return !method.equals(api.class_getInstanceMethod(superCls, sel));
 }
 
 // Hooks the implementations (IMP) of Objective-C methods with the Interceptor. The ObjC bridge looks up classes and
@@ -102,15 +122,19 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
       list.push(i);
     });
 
-    // shared per-class method map across declarations resolved in this pass
+    // shared per-class method map and loaded class name snapshot across declarations resolved in this pass
     const ownMethodsCache = new Map<string, Map<string, string[]>>();
+    let loadedClassNames: string[] | undefined;
 
     const results: Resolution<ObjcHook[] | null>[] = new Array(inputHooks.length);
     for (const indices of indicesByLookup.values()) {
       const { objcClass: className, includeSubclasses = false } = inputHooks[indices[0]];
       const pattern = className.includes("*") ? namePatternToRegExp(className) : undefined;
-      const findClasses = (): Map<string, ObjC.Object> => {
-        if (pattern) return loadedClassesMatching(pattern);
+      const findClasses = (addedModules?: readonly Module[]): Map<string, ObjC.Object> => {
+        if (pattern) {
+          if (!addedModules) loadedClassNames ??= Object.values(ObjC.enumerateLoadedClassesSync()).flat();
+          return loadedClassesMatching(pattern, loadedClassNames, addedModules);
+        }
         const objcClass = ObjC.classes[className];
         return objcClass ? new Map([[className, objcClass]]) : new Map();
       };
@@ -118,8 +142,8 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
         indices,
         // subclasses that load later are hooked like the classes of a pattern
         isPattern: pattern !== undefined || includeSubclasses,
-        find: () => {
-          const classes = findClasses();
+        find: (addedModules) => {
+          const classes = findClasses(addedModules);
           if (!includeSubclasses) return classes;
           const withSubclasses = new Map(classes);
           for (const objcClass of classes.values()) {
@@ -206,10 +230,18 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
   private resolveMethods(objcClass: ObjC.Object, inputHook: ObjcHookDeclaration): ObjcHook[] {
     const { kind, selector } = parseObjcMethodName(inputHook.method);
     const pattern = selector.includes("*") ? namePatternToRegExp(selector) : undefined;
-    const methodNames = objcClass.$ownMethods.filter((name: string) => {
-      const ownSelector = name.slice(2);
-      return (!kind || name[0] === kind) && (pattern ? pattern.test(ownSelector) : ownSelector === selector);
-    });
+    let methodNames: string[];
+    if (pattern) {
+      methodNames = objcClass.$ownMethods.filter((name: string) => {
+        const ownSelector = name.slice(2);
+        return (!kind || name[0] === kind) && pattern.test(ownSelector);
+      });
+    } else {
+      const sel = ObjC.api.sel_registerName(Memory.allocUtf8String(selector));
+      methodNames = [];
+      if ((!kind || kind === "-") && implementsOwnSelector(objcClass.handle, sel)) methodNames.push(`- ${selector}`);
+      if ((!kind || kind === "+") && implementsOwnSelector(ObjC.api.object_getClass(objcClass.handle), sel)) methodNames.push(`+ ${selector}`);
+    }
 
     const hooks: ObjcHook[] = [];
     for (const methodName of methodNames) {

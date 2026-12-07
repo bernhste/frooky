@@ -1,4 +1,5 @@
 import ObjC from "frida-objc-bridge";
+import { findCachedModuleByAddress } from "../../../native/cachedModuleMap";
 import { findSymbolWithPrefix } from "../swiftMethodSymbols";
 import { castToAnyObject, mangledTypeName } from "../swiftRuntimeTypes";
 
@@ -16,7 +17,7 @@ function bridges(metadata: NativePointer): boolean {
   if (result === undefined) {
     const descriptor = metadata.add(Process.pointerSize).readPointer().strip();
     const mangled = mangledTypeName(descriptor);
-    const module = Process.findModuleByAddress(descriptor);
+    const module = findCachedModuleByAddress(descriptor);
     result = mangled !== undefined && module !== null && findSymbolWithPrefix(module, `$s${mangled}19_bridgeToObjectiveC`) !== undefined;
     bridgingByMetadata.set(key, result);
   }

@@ -7,8 +7,8 @@ export type TypeLookup<TType, THook> = {
   indices: number[];
   // a `*` pattern: matching types that load later are hooked too
   isPattern: boolean;
-  // the loaded types the name matches, by a unique key, e.g. the class name
-  find: () => Map<string, TType>;
+  // the loaded types the name matches, by a unique key, e.g. the class name; `addedModules` is set on incremental loads
+  find: (addedModules?: readonly Module[]) => Map<string, TType>;
   // the hooks of declaration `index` on `types`, or null if none of them has its method
   hooksFor: (index: number, types: TType[]) => THook[] | null;
   // installs hooks found after resolveHooks() resolved
@@ -22,9 +22,9 @@ export type TypeLookup<TType, THook> = {
 export function lookUpTypes<TType, THook>(lookup: TypeLookup<TType, THook>): Resolution<THook[] | null>[] {
   const { indices, isPattern, find, hooksFor, install, laterHooks } = lookup;
   const seen = new Set<string>();
-  const takeNewTypes = (): TType[] => {
+  const takeNewTypes = (addedModules?: readonly Module[]): TType[] => {
     const types: TType[] = [];
-    for (const [key, type] of find()) {
+    for (const [key, type] of find(addedModules)) {
       if (seen.has(key)) continue;
       seen.add(key);
       types.push(type);
@@ -56,8 +56,8 @@ export function lookUpTypes<TType, THook>(lookup: TypeLookup<TType, THook>): Res
   }
 
   if (first.length > 0) {
-    stop = moduleLoads.onLoad(() => {
-      const types = takeNewTypes();
+    stop = moduleLoads.onLoad((addedModules) => {
+      const types = takeNewTypes(addedModules);
       if (types.length > 0) addLater(types);
     });
     return indices.map((index) => hooksFor(index, first));
@@ -66,8 +66,8 @@ export function lookUpTypes<TType, THook>(lookup: TypeLookup<TType, THook>): Res
   const settles: ((hooks: THook[] | null) => void)[] = [];
   const waiting = indices.map(() => new Promise<THook[] | null>((resolve) => settles.push(resolve)));
   let settled = false;
-  stop = moduleLoads.onLoad(() => {
-    const types = takeNewTypes();
+  stop = moduleLoads.onLoad((addedModules) => {
+    const types = takeNewTypes(addedModules);
     if (types.length === 0) return;
     if (settled) {
       addLater(types);

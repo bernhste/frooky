@@ -2,10 +2,10 @@ import ObjC from "frida-objc-bridge";
 import { ContextDescriptorKind } from "frida-swift-bridge/dist/abi/metadatavalues.js";
 import { TargetContextDescriptor, TargetModuleContextDescriptor, TargetTypeContextDescriptor } from "frida-swift-bridge/dist/abi/metadata.js";
 import type { TargetClassDescriptor, TargetEnumDescriptor, TargetStructDescriptor } from "frida-swift-bridge/dist/abi/metadata.js";
-// before frida-swift-bridge's lib/macho.js and lib/types.js, which run macho.js at import time
+import type { Class, Enum, Struct } from "frida-swift-bridge/dist/lib/types.js";
+// before any lazy import of frida-swift-bridge's lib/macho.js and lib/types.js, which run macho.js at import time
 import { loadedAllTypeDescriptors, qualifiedTypeName, SwiftTypeDescriptor } from "./swiftBridgeWorkarounds";
-import { getAllFullTypeData } from "frida-swift-bridge/dist/lib/macho.js";
-import { Class, Enum, Struct } from "frida-swift-bridge/dist/lib/types.js";
+import { findCachedModuleByAddress } from "../../native/cachedModuleMap";
 import { SwiftTypeKind } from "../../shared/hook/hookDeclaration";
 import { FROZEN_SWIFT_TYPES } from "./frozenSwiftTypes";
 import {
@@ -63,27 +63,36 @@ const typeEntriesByName = new Map<string, TypeEntry>();
 // the descriptors of the generic types of the modules loaded at the first lookup, by qualified name
 let genericDescriptorsByName: Map<string, NativePointer> | undefined;
 
+type SwiftBridgeTypes = { Class: typeof Class; Struct: typeof Struct; Enum: typeof Enum };
+let bridgeTypes: SwiftBridgeTypes | undefined;
+
+// Lazily loads frida-swift-bridge's type wrappers so non-Swift sessions never trigger lib/macho.js at import time
+export async function ensureSwiftBridgeTypes(): Promise<void> {
+  if (!bridgeTypes) {
+    const mod = await import("frida-swift-bridge/dist/lib/types.js");
+    bridgeTypes = { Class: mod.Class, Struct: mod.Struct, Enum: mod.Enum };
+  }
+}
+
 function ensureTypeIndex(): void {
   if (typeEntries) return;
   typeEntries = new Map([...KINDS_BY_DESCRIPTOR_KIND.values()].map((k) => [k, []]));
   typeEntriesBySuffix = new Map([...KINDS_BY_DESCRIPTOR_KIND.values()].map((k) => [k, new Map()]));
-  // the protocol conformances the bridge bound to the types it keeps, by descriptor
-  const conformancesByDescriptor = new Map(getAllFullTypeData().map(({ descriptor, conformances }) => [descriptor.handle.toString(), conformances]));
   const { nonGeneric, generic } = loadedAllTypeDescriptors();
   for (const descriptor of nonGeneric) {
     const entryKind = KINDS_BY_DESCRIPTOR_KIND.get(descriptor.getKind());
     if (!entryKind) continue;
-    const conformances = conformancesByDescriptor.get(descriptor.handle.toString()) ?? {};
     const fullName = qualifiedTypeName(descriptor) ?? descriptor.getFullTypeName();
     let built: SwiftType | undefined;
     const build = (): SwiftType => {
       if (!built) {
+        if (!bridgeTypes) throw new Error("Swift bridge types not initialized; call ensureSwiftBridgeTypes() first");
         built =
           entryKind === "class"
-            ? new Class(descriptor as TargetClassDescriptor, conformances)
+            ? new bridgeTypes.Class(descriptor as TargetClassDescriptor, {})
             : entryKind === "struct"
-              ? new Struct(descriptor as TargetStructDescriptor, conformances)
-              : new Enum(descriptor as TargetEnumDescriptor, conformances);
+              ? new bridgeTypes.Struct(descriptor as TargetStructDescriptor, {})
+              : new bridgeTypes.Enum(descriptor as TargetEnumDescriptor, {});
         qualifiedNames.set(built, fullName);
       }
       return built;
@@ -323,7 +332,7 @@ const SPECIAL_PROTOCOL_ERROR = 1;
 const libraryEvolutionByModule = new Map<string, boolean>();
 
 function isLibraryEvolution(descriptor: NativePointer): boolean {
-  const module = Process.findModuleByAddress(descriptor);
+  const module = findCachedModuleByAddress(descriptor);
   if (!module) return true;
   let result = libraryEvolutionByModule.get(module.path);
   if (result === undefined) libraryEvolutionByModule.set(module.path, (result = !module.path.includes(".app/")));

@@ -1,4 +1,5 @@
 import ObjC from "frida-objc-bridge";
+import { findCachedModuleByAddress } from "../../../native/cachedModuleMap";
 import { bitsFromNumber } from "../../../native/hook/nativeFloatArgs";
 import { NativeCallerFilter } from "../../../native/nativeCallerFilter";
 import { swizzledCaller, symbolizeSwizzledFrames } from "../../../native/nativeStackTrace";
@@ -61,7 +62,7 @@ function rawToPointer(value: NativePointer | number, fridaType: NativeCallbackAr
 export function shouldSwizzleObjcMethod(implementation: NativePointer, paramTypes: string[], returnType?: string): boolean {
   if (paramTypes.some((t) => objcValueKind(t).kind === "unsupported")) return false;
   if (returnType && objcValueKind(returnType).kind === "unsupported") return false;
-  const mod = Process.findModuleByAddress(implementation.strip());
+  const mod = findCachedModuleByAddress(implementation.strip());
   return mod !== null && (mod.path.includes("/System/Library/") || mod.path.includes("/usr/lib/"));
 }
 

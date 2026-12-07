@@ -1,7 +1,6 @@
-// before frida-swift-bridge, whose lib/macho.js runs at import time
+// before any lazy import of frida-swift-bridge, whose lib/macho.js runs at import time
 import "./swift/swiftBridgeWorkarounds";
 import ObjC from "frida-objc-bridge";
-import Swift from "frida-swift-bridge";
 import { FrookyAgent } from "../FrookyAgent";
 import { DEFAULT_SETTING_LOG_LEVEL, DEFAULT_SETTING_LOG_TO } from "../shared/defaultValues";
 import { InputFrookyConfig } from "../shared/frookyConfig";
@@ -30,12 +29,14 @@ function initializedFrookyAgent(): FrookyAgent {
 rpc.exports = {
   // Runs a -l script that uses frida-objc-bridge or frida-swift-bridge, before initFrookyAgent(). It shares the
   // agent's bridges, so both see the same classes and replaced methods.
-  loadUserScript(name: string, source: string) {
+  async loadUserScript(name: string, source: string) {
     assertIos();
-    runUserScript(name, source, [
-      { module: "frida-objc-bridge", global: "ObjC", value: ObjC },
-      { module: "frida-swift-bridge", global: "Swift", value: Swift },
-    ]);
+    const globals: { module: string; global: string; value: unknown }[] = [{ module: "frida-objc-bridge", global: "ObjC", value: ObjC }];
+    if (source.includes("Swift") || source.includes("frida-swift-bridge")) {
+      const { default: Swift } = await import("frida-swift-bridge");
+      globals.push({ module: "frida-swift-bridge", global: "Swift", value: Swift });
+    }
+    runUserScript(name, source, globals);
   },
   initFrookyAgent(logLevel?: LogLevel, logTo?: LogTo, keepEmptyFields?: boolean) {
     assertIos();

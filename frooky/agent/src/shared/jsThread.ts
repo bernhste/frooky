@@ -11,12 +11,12 @@ export function isJsThread(): boolean {
   return Process.getCurrentThreadId() === jsThreadId;
 }
 
-// setTimeout() for code that can run on an app thread: there, the JS thread starts the timer, up to JS_THREAD_POLL_MS
-// later. An app thread that calls setTimeout() itself makes Frida wake the JS thread with libc's write() on that app
-// thread. A hook on write() that walks the Java stack inside this call waits for a lock of Frida's main loop forever,
-// e.g. at targetReady, which hangs the app's start-up.
+// On Android/Linux, an app thread calling setTimeout() wakes Frida's main loop via libc write(); a hook on write()
+// walking the Java stack deadlocks on Frida's main-loop lock. Darwin has no Java stack walk, so setTimeout() is direct.
+const needsPollingQueue = Process.platform !== "darwin";
+
 export function setTimeoutOnJsThread(callback: () => void, delayMs: number): void {
-  if (isJsThread()) setTimeout(callback, delayMs);
+  if (!needsPollingQueue || isJsThread()) setTimeout(callback, delayMs);
   else queuedTimers.push({ callback, delayMs });
 }
 
@@ -25,6 +25,8 @@ export function runOnJsThread(callback: () => void): void {
   setTimeoutOnJsThread(callback, 0);
 }
 
-setInterval(() => {
-  for (const { callback, delayMs } of queuedTimers.splice(0)) setTimeout(callback, delayMs);
-}, JS_THREAD_POLL_MS);
+if (needsPollingQueue) {
+  setInterval(() => {
+    for (const { callback, delayMs } of queuedTimers.splice(0)) setTimeout(callback, delayMs);
+  }, JS_THREAD_POLL_MS);
+}

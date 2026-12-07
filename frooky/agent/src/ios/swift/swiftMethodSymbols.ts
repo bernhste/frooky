@@ -1,5 +1,5 @@
 import type { Class, Enum, Struct } from "frida-swift-bridge/dist/lib/types.js";
-import { tryDemangleSymbol } from "frida-swift-bridge/dist/lib/symbols.js";
+import { findCachedModuleByAddress } from "../../native/cachedModuleMap";
 import { isMangledSwiftSymbol, withoutStatic, withoutSymbolPrefix } from "./swiftMethodDeclaration";
 
 // A method by its demangled symbol, e.g. `MyApp.LoginViewModel.authenticate(user: Swift.String) -> Swift.Bool`, and
@@ -10,16 +10,53 @@ type NamedAddress = { name: string; address: NativePointer };
 
 // enumerating the symbols and exports of a module is expensive, so it is cached with a cap to bound memory
 const MAX_CACHED_MODULES = 8;
+const MAX_CACHED_DEMANGLES = 10_000;
 const moduleSymbolsCache = new Map<string, NamedAddress[]>();
 const valueTypeMethodsCache = new Map<string, SwiftMethodDetails[]>();
 // the mangled Swift symbols of a module by their address, built once per module
 const mangledNamesCache = new Map<string, Map<string, string>>();
+const demangleCache = new Map<string, string | null>();
+
+let swiftDemangleFn: NativeFunction<NativePointer, [NativePointer, number, NativePointer, NativePointer, number]> | undefined;
+let freeFn: NativeFunction<void, [NativePointer]> | undefined;
+
+// Demangles a Swift symbol via libswiftCore's `swift_demangle`, freeing the returned malloc'd buffer
+function tryDemangleSymbol(name: string): string | undefined {
+  if (!isMangledSwiftSymbol(name)) return undefined;
+  const cached = demangleCache.get(name);
+  if (cached !== undefined) return cached ?? undefined;
+  try {
+    if (!swiftDemangleFn) {
+      const core = Process.getModuleByName("libswiftCore.dylib");
+      swiftDemangleFn = new NativeFunction(core.getExportByName("swift_demangle"), "pointer", ["pointer", "size_t", "pointer", "pointer", "uint32"]);
+      freeFn = new NativeFunction(Module.getGlobalExportByName("free"), "void", ["pointer"]);
+    }
+    const namePtr = Memory.allocUtf8String(name);
+    const outPtr = swiftDemangleFn(namePtr, name.length, NULL, NULL, 0);
+    if (outPtr.isNull()) {
+      if (demangleCache.size >= MAX_CACHED_DEMANGLES) demangleCache.clear();
+      demangleCache.set(name, null);
+      return undefined;
+    }
+    try {
+      const demangled = outPtr.readUtf8String() ?? undefined;
+      if (demangleCache.size >= MAX_CACHED_DEMANGLES) demangleCache.clear();
+      demangleCache.set(name, demangled ?? null);
+      return demangled;
+    } finally {
+      freeFn!(outPtr);
+    }
+  } catch {
+    return undefined;
+  }
+}
 
 // Releases symbol-table caches after a hook resolution pass so large framework symbol tables are not retained
 export function clearSymbolCaches(): void {
   moduleSymbolsCache.clear();
   valueTypeMethodsCache.clear();
   mangledNamesCache.clear();
+  demangleCache.clear();
 }
 
 // The symbols of a module, then its exported functions not already listed. A framework's public methods are exported,
@@ -74,7 +111,7 @@ export function findValueTypeMethods(type: Struct | Enum, typeName: string): Swi
   const cached = valueTypeMethodsCache.get(cacheKey);
   if (cached) return cached;
 
-  const module = Process.findModuleByAddress(type.descriptor.handle);
+  const module = findCachedModuleByAddress(type.descriptor.handle);
   if (!module) return [];
 
   // in a mangled symbol, an identifier is prefixed with its length: a cheap check before demangling
@@ -110,7 +147,7 @@ export function findMethodBySymbol(type: Class | Struct | Enum, typeName: string
   const symbol = withoutSymbolPrefix(mangledName);
   // Frida names Mach-O symbols with or without their `_`, depending on how they are found
   const names = [symbol, `_${symbol}`];
-  const module = Process.findModuleByAddress(type.descriptor.handle);
+  const module = findCachedModuleByAddress(type.descriptor.handle);
   let address: NativePointer | null = null;
   for (const name of names) {
     address = module?.findSymbolByName(name) ?? module?.findExportByName(name) ?? null;
@@ -132,7 +169,7 @@ export function findMethodBySymbol(type: Class | Struct | Enum, typeName: string
 // The mangled symbol of the function at `address`, e.g. of a class method the bridge lists by its demangled name. From
 // the module's symbol table: DebugSymbol names Swift functions demangled on Darwin.
 export function mangledNameAt(address: NativePointer): string | undefined {
-  const module = Process.findModuleByAddress(address);
+  const module = findCachedModuleByAddress(address);
   if (!module) return undefined;
   let mangledNames = mangledNamesCache.get(module.path);
   if (!mangledNames) {

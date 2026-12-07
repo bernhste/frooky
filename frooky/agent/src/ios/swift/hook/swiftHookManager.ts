@@ -1,9 +1,9 @@
-// before frida-swift-bridge, whose lib/macho.js runs at import time
+// before any lazy import of frida-swift-bridge, whose lib/macho.js runs at import time
 import "../swiftBridgeWorkarounds";
 import ObjC from "frida-objc-bridge";
-import Swift from "frida-swift-bridge";
-import { Class, Enum, Struct } from "frida-swift-bridge/dist/lib/types.js";
+import type { Class, Enum, Struct } from "frida-swift-bridge/dist/lib/types.js";
 import { FrookyAgent } from "../../../FrookyAgent";
+import { findCachedModuleByAddress } from "../../../native/cachedModuleMap";
 import { FunctionHook, FunctionListeners } from "../../../native/hook/functionListeners";
 import { addressHashCode } from "../../../native/hook/nativeHookEvent";
 import { NativeCallerFilter } from "../../../native/nativeCallerFilter";
@@ -14,11 +14,10 @@ import { DecodedValue } from "../../../shared/decoders/decodedValue";
 import { countFilteredCall } from "../../../shared/hook/hook";
 import { enterHookCode, leaveHookCode } from "../../../shared/hook/hookCodeGuard";
 import { SwiftHookDeclaration, SwiftTypeKind } from "../../../shared/hook/hookDeclaration";
-import { DecodedArgs, HookManager, LaterHooks, ParamDecoder, Resolution } from "../../../shared/hook/hookManager";
+import { DecodedArgs, HookManager, LaterHooks, ParamDecoder, Resolution, Waiting } from "../../../shared/hook/hookManager";
 import { logger } from "../../../shared/logger";
 import { EMPTY_STACK_TRACE, HookStackTrace, needsStackTrace, PlatformStackTrace } from "../../../shared/platformStackTrace";
 import { fromSource, namePatternToRegExp, plural } from "../../../shared/utils";
-import { lookUpTypes } from "../../typeLookup";
 import { SwiftDecoderResolver } from "../decoders/swiftDecoderResolver";
 import { isInout, locateSwiftReturnValue, planSwiftArgs, readSwiftValue, SwiftValue, swiftValueBufferSize, withoutInout } from "../swiftArgLocator";
 import {
@@ -37,7 +36,7 @@ import {
   mangledNameAt,
   SwiftMethodDetails,
 } from "../swiftMethodSymbols";
-import { qualifiedName, swiftLayoutOf, SwiftType, typeEntriesMatchingName, typeEntriesOf } from "../swiftRuntimeTypes";
+import { ensureSwiftBridgeTypes, qualifiedName, swiftLayoutOf, SwiftType, typeEntriesMatchingName, typeEntriesOf } from "../swiftRuntimeTypes";
 import { describeSwiftHook, SwiftHook } from "./swiftHook";
 
 export { typeNameSuffixes } from "../swiftRuntimeTypes";
@@ -82,11 +81,22 @@ function findTypes(kind: SwiftTypeKind, declaredName: string): Map<string, Swift
 function strippedReason(types: SwiftType[]): string {
   const stripped = new Set<string>();
   for (const type of types) {
-    const module = Process.findModuleByAddress(type.descriptor.handle);
+    const module = findCachedModuleByAddress(type.descriptor.handle);
     if (module && !hasSwiftSymbols(module)) stripped.add(module.name);
   }
   if (stripped.size === 0) return "";
   return `: ${[...stripped].join(", ")} has no Swift symbols, as a build for release strips them, so frooky finds no methods of its structs and enums and no names of its classes' methods`;
+}
+
+let swiftAvailable: boolean | undefined;
+
+async function ensureSwiftAvailable(): Promise<boolean> {
+  if (swiftAvailable === undefined) {
+    const { default: Swift } = await import("frida-swift-bridge");
+    swiftAvailable = Swift.available;
+    if (swiftAvailable) await ensureSwiftBridgeTypes();
+  }
+  return swiftAvailable;
 }
 
 // A registered hook with what it uses on every call, resolved once
@@ -136,7 +146,7 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
       `Resolving ${plural(inputHooks.length, "Swift hook")} in ${plural(new Set(inputHooks.map((h) => `${h.swiftKind} ${h.swiftType}`)).size, "type")}${fromSource(source)}`,
     );
 
-    if (!Swift.available) {
+    if (!(await ensureSwiftAvailable())) {
       logger.warn(
         `The Swift runtime isn't available (the Swift bridge supports arm64 only): ${plural(inputHooks.length, "Swift hook")} not installed`,
       );
@@ -159,37 +169,28 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
     try {
       for (const indices of indicesByType.values()) {
         const { swiftKind, swiftType } = inputHooks[indices[0]];
-        let initial: Map<string, SwiftType> | undefined = findTypes(swiftKind, swiftType);
-        // the bridge reads the types of the modules loaded when it starts, once, so a later lookup finds no new ones
-        if (initial.size === 0) {
+        const found = findTypes(swiftKind, swiftType);
+        // Swift types are indexed from the modules loaded when frooky starts, so no later module load adds new ones
+        if (found.size === 0) {
           logger.warn(
             `No loaded Swift ${swiftKind} matches '${swiftType}'${fromSource(source)}: check its name. frooky finds the Swift types of the modules loaded when it starts, not yet those of modules the app loads later, so its hooks stay waiting.`,
           );
+          const pending = new Promise<SwiftHook[] | null>(() => {});
+          for (const index of indices) {
+            results[index] = Promise.resolve<Waiting<SwiftHook[] | null>>({ waiting: pending });
+          }
+          continue;
         }
-        const resolutions = lookUpTypes<SwiftType, SwiftHook>({
-          indices,
-          isPattern: swiftType.includes("*"),
-          find: () => {
-            if (initial !== undefined) {
-              const first = initial;
-              initial = undefined;
-              return first;
-            }
-            return findTypes(swiftKind, swiftType);
-          },
-          hooksFor: (index, types) => {
-            const hooks = types.flatMap((type) => this.resolveMethods(type, inputHooks[index]));
-            if (hooks.length === 0) {
-              const { method } = inputHooks[index];
-              const reason = isMangledSwiftSymbol(method) ? ": the symbol isn't loaded or is no method of it" : strippedReason(types);
-              logger.warn(`No hookable method of Swift ${swiftKind} '${swiftType}' matches ${method}${reason}${fromSource(source)}`);
-            }
-            return hooks.length > 0 ? hooks : null;
-          },
-          install: (hooks) => this.registerHooks(hooks, source),
-          laterHooks,
-        });
-        indices.forEach((index, i) => (results[index] = resolutions[i]));
+        const types = [...found.values()];
+        for (const index of indices) {
+          const hooks = types.flatMap((type) => this.resolveMethods(type, inputHooks[index]));
+          if (hooks.length === 0) {
+            const { method } = inputHooks[index];
+            const reason = isMangledSwiftSymbol(method) ? ": the symbol isn't loaded or is no method of it" : strippedReason(types);
+            logger.warn(`No hookable method of Swift ${swiftKind} '${swiftType}' matches ${method}${reason}${fromSource(source)}`);
+          }
+          results[index] = hooks.length > 0 ? hooks : null;
+        }
       }
     } finally {
       clearSymbolCaches();

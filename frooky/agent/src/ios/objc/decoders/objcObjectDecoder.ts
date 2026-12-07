@@ -70,9 +70,28 @@ function description(object: ObjC.Object, maxItems: number): string {
 
 function numberValue(number: ObjC.Object): boolean | number | string {
   if (number.$className === "__NSCFBoolean") return Boolean(number.boolValue());
+  const enc = (number.objCType() as NativePointer).readUtf8String();
+  if (enc === "B") return Boolean(number.boolValue());
+  if (enc === "f" || enc === "d") {
+    const value = Number(number.doubleValue());
+    return Number.isFinite(value) ? value : String(number.stringValue());
+  }
+  if (enc === "c" || enc === "C" || enc === "s" || enc === "S" || enc === "i" || enc === "I") {
+    return Number(number.longLongValue());
+  }
+  if (enc === "q" || enc === "l") {
+    const raw = number.longLongValue() as Int64;
+    const value = raw.toNumber();
+    // 64-bit integers beyond 2^53 stay decimal strings, like the 64-bit values of the other decoders
+    return Number.isSafeInteger(value) ? value : raw.toString();
+  }
+  if (enc === "Q" || enc === "L") {
+    const raw = number.unsignedLongLongValue() as UInt64;
+    const value = raw.toNumber();
+    return Number.isSafeInteger(value) ? value : raw.toString();
+  }
   const text = String(number.stringValue());
   const value = Number(text);
-  // 64-bit integers beyond 2^53 stay decimal strings, like the 64-bit values of the other decoders
   return Number.isFinite(value) && (!Number.isInteger(value) || Number.isSafeInteger(value)) ? value : text;
 }
 
@@ -97,26 +116,41 @@ export function decodeObject(object: ObjC.Object, settings: DecoderSettings): De
     }
     case "null":
       return { type: publicName, value: null };
-    case "array":
-    case "set": {
+    case "array": {
       if (isMaxDepthReached(settings)) return { type: publicName, value: MAX_DEPTH_MARKER };
-      const elements = family === "set" ? object.allObjects() : object;
-      const count = Number(elements.count());
+      const count = Number(object.count());
       const elementSettings = childSettings(settings);
       const values: unknown[] = [];
-      for (let i = 0; i < Math.min(count, maxItems); i++) values.push(decodeObjectOrNull(elements.objectAtIndex_(i), elementSettings));
+      for (let i = 0; i < Math.min(count, maxItems); i++) values.push(decodeObjectOrNull(object.objectAtIndex_(i), elementSettings));
+      if (count > maxItems) values.push(`[truncated at ${maxItems}]`);
+      return { type: publicName, value: values };
+    }
+    case "set": {
+      if (isMaxDepthReached(settings)) return { type: publicName, value: MAX_DEPTH_MARKER };
+      const count = Number(object.count());
+      const enumerator = object.objectEnumerator();
+      const elementSettings = childSettings(settings);
+      const values: unknown[] = [];
+      const limit = Math.min(count, maxItems);
+      for (let i = 0; i < limit; i++) {
+        const element: ObjC.Object | null = enumerator.nextObject();
+        if (element === null) break;
+        values.push(decodeObject(element, elementSettings));
+      }
       if (count > maxItems) values.push(`[truncated at ${maxItems}]`);
       return { type: publicName, value: values };
     }
     case "dictionary": {
       if (isMaxDepthReached(settings)) return { type: publicName, value: MAX_DEPTH_MARKER };
-      const keys = object.allKeys();
-      const count = Number(keys.count());
+      const count = Number(object.count());
+      const enumerator = object.keyEnumerator();
       const entrySettings = childSettings(settings);
       // JSON objects only have string keys, so a key is its -description
       const entries: Record<string, unknown> = {};
-      for (let i = 0; i < Math.min(count, maxItems); i++) {
-        const key = keys.objectAtIndex_(i);
+      const limit = Math.min(count, maxItems);
+      for (let i = 0; i < limit; i++) {
+        const key: ObjC.Object | null = enumerator.nextObject();
+        if (key === null) break;
         entries[description(key, maxItems)] = decodeObjectOrNull(object.objectForKey_(key), entrySettings);
       }
       if (count > maxItems) entries["..."] = `[truncated at ${maxItems}]`;
