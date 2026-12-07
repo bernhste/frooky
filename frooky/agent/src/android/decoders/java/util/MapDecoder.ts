@@ -3,7 +3,7 @@ import { Decoder } from "../../../../shared/decoders/baseDecoder";
 import { RecursiveDecoder } from "../../../../shared/decoders/recursiveDecoder";
 import { DecoderSettings } from "../../../../shared/frookySettings";
 import { DecodedValue } from "../../../../shared/decoders/decodedValue";
-import { truncateString } from "../../../../shared/utils";
+import { addEntry, truncateString } from "../../../../shared/utils";
 import { JavaDecoderResolver } from "../../javaDecoderResolver";
 import { useJavaClass } from "../../utils/javaValues";
 
@@ -31,7 +31,7 @@ export class MapDecoder extends RecursiveDecoder<Java.Wrapper> {
       const key = k === null ? "null" : truncateString(String(k), maxItems);
 
       if (v === null) {
-        entries[key] = { type: "null", value: null };
+        addEntry(entries, key, { type: "null", value: null });
       } else {
         const vClassName = v.$className;
         let vDecoder = valDecoderCache.get(vClassName);
@@ -42,14 +42,14 @@ export class MapDecoder extends RecursiveDecoder<Java.Wrapper> {
           });
           valDecoderCache.set(vClassName, vDecoder);
         }
-        entries[key] = vDecoder.decode(v);
+        addEntry(entries, key, vDecoder.decode(v));
       }
 
       count++;
     }
 
     if (iterator.hasNext()) {
-      entries["..."] = `[truncated at ${maxItems}]`;
+      addEntry(entries, "...", `[truncated at ${maxItems}]`);
     }
 
     return {

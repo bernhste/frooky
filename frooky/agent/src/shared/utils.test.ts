@@ -3,7 +3,7 @@ import {
   decodeBase64Value,
   FilterMismatchError,
   formatHashCode,
-  namePatternToRegExp,
+  compileNamePattern,
   sleepMilliseconds,
   sleepSeconds,
   toAscii,
@@ -12,118 +12,164 @@ import {
   trimIncompleteUtf8Tail,
   truncateString,
   uuidv4,
-  wildcardPatternToRegExp,
+  addEntry,
+  compileClassPattern,
+  NamePattern,
 } from "./utils";
 
-describe("Utils", () => {
-  describe("namePatternToRegExp()", () => {
-    it("matches '*' against any characters, also none", () => {
-      const pattern = namePatternToRegExp("receive*Ref");
+// `name` if `pattern` matches it, so a failing test shows the name
+function matchOf(pattern: NamePattern, name: string): string | null {
+  return pattern.test(name) ? name : null;
+}
 
-      expect("receiveRef").toMatch(pattern);
-      expect("receiveIntRef").toMatch(pattern);
-      expect("receive_uint_Ref").toMatch(pattern);
-      expect("receiveRefs").not.toMatch(pattern);
-      expect("xreceiveRef").not.toMatch(pattern);
+describe("Utils", () => {
+  describe("compileNamePattern()", () => {
+    it("matches '*' against any characters, also none", () => {
+      const pattern = compileNamePattern("receive*Ref");
+
+      expect(matchOf(pattern, "receiveRef")).toBe("receiveRef");
+      expect(matchOf(pattern, "receiveIntRef")).toBe("receiveIntRef");
+      expect(matchOf(pattern, "receive_uint_Ref")).toBe("receive_uint_Ref");
+      expect(matchOf(pattern, "receiveRefs")).toBeNull();
+      expect(matchOf(pattern, "xreceiveRef")).toBeNull();
     });
 
     it("matches other characters literally", () => {
-      const pattern = namePatternToRegExp("lambda$on*$0");
+      const pattern = compileNamePattern("lambda$on*$0");
 
-      expect("lambda$onCreate$0").toMatch(pattern);
-      expect("lambda$onCreate$01").not.toMatch(pattern);
-      expect(namePatternToRegExp("foo.cold*").test("fooXcold")).toBeFalsy();
+      expect(matchOf(pattern, "lambda$onCreate$0")).toBe("lambda$onCreate$0");
+      expect(matchOf(pattern, "lambda$onCreate$01")).toBeNull();
+      expect(matchOf(compileNamePattern("foo.cold*"), "fooXcold")).toBeNull();
     });
 
     it("treats consecutive wildcards '**' the same as '*'", () => {
-      const pattern = namePatternToRegExp("SSL_**");
+      const pattern = compileNamePattern("SSL_**");
 
-      expect("SSL_read").toMatch(pattern);
-      expect("SSL_write").toMatch(pattern);
-      expect("SSL_").toMatch(pattern);
-      expect("other_SSL_read").not.toMatch(pattern);
+      expect(matchOf(pattern, "SSL_read")).toBe("SSL_read");
+      expect(matchOf(pattern, "SSL_write")).toBe("SSL_write");
+      expect(matchOf(pattern, "SSL_")).toBe("SSL_");
+      expect(matchOf(pattern, "other_SSL_read")).toBeNull();
+    });
+
+    it("takes no longer with many wildcards", () => {
+      const pattern = compileNamePattern("*a".repeat(12) + "*b");
+      const name = "a".repeat(200);
+
+      const start = Date.now();
+      expect(matchOf(pattern, name)).toBeNull();
+      expect(Date.now() - start).toBeLessThan(100);
     });
   });
 
-  describe("wildcardPatternToRegExp()", () => {
+  describe("compileClassPattern()", () => {
     it("matches a pattern without wildcards only against the exact string", () => {
-      const pattern = wildcardPatternToRegExp("org.owasp.mastestapp.MainActivity");
+      const pattern = compileClassPattern("org.owasp.mastestapp.MainActivity");
 
-      expect("org.owasp.mastestapp.MainActivity").toMatch(pattern);
-      expect("org.owasp.mastestapp.MainActivityOther").not.toMatch(pattern);
-      expect("org.owasp.mastestapp.sub.MainActivity").not.toMatch(pattern);
+      expect(matchOf(pattern, "org.owasp.mastestapp.MainActivity")).toBe("org.owasp.mastestapp.MainActivity");
+      expect(matchOf(pattern, "org.owasp.mastestapp.MainActivityOther")).toBeNull();
+      expect(matchOf(pattern, "org.owasp.mastestapp.sub.MainActivity")).toBeNull();
     });
 
     it("matches '*' against exactly one dot-separated segment", () => {
-      const pattern = wildcardPatternToRegExp("org.owasp.*.HttpClient");
+      const pattern = compileClassPattern("org.owasp.*.HttpClient");
 
-      expect("org.owasp.network.HttpClient").toMatch(pattern);
-      expect("org.owasp.HttpClient").not.toMatch(pattern);
-      expect("org.owasp.network.extra.HttpClient").not.toMatch(pattern);
+      expect(matchOf(pattern, "org.owasp.network.HttpClient")).toBe("org.owasp.network.HttpClient");
+      expect(matchOf(pattern, "org.owasp.HttpClient")).toBeNull();
+      expect(matchOf(pattern, "org.owasp.network.extra.HttpClient")).toBeNull();
     });
 
     it("does not let '*' cross package boundaries", () => {
-      const pattern = wildcardPatternToRegExp("org.*.HttpClient");
+      const pattern = compileClassPattern("org.*.HttpClient");
 
-      expect("org.owasp.network.HttpClient").not.toMatch(pattern);
+      expect(matchOf(pattern, "org.owasp.network.HttpClient")).toBeNull();
     });
 
     it("supports multiple wildcards in one pattern", () => {
-      const pattern = wildcardPatternToRegExp("org.*.*.HttpClient");
+      const pattern = compileClassPattern("org.*.*.HttpClient");
 
-      expect("org.owasp.network.HttpClient").toMatch(pattern);
-      expect("org.owasp.HttpClient").not.toMatch(pattern);
+      expect(matchOf(pattern, "org.owasp.network.HttpClient")).toBe("org.owasp.network.HttpClient");
+      expect(matchOf(pattern, "org.owasp.HttpClient")).toBeNull();
     });
 
     it("matches '**' across package boundaries", () => {
-      const pattern = wildcardPatternToRegExp("android.**");
+      const pattern = compileClassPattern("android.**");
 
-      expect("android.R$attr").toMatch(pattern);
-      expect("android.content.Intent").toMatch(pattern);
-      expect("android.app.Activity").toMatch(pattern);
-      expect("android.os.storage.VolumeInfo").toMatch(pattern);
-      expect("com.android.Foo").not.toMatch(pattern);
+      expect(matchOf(pattern, "android.R$attr")).toBe("android.R$attr");
+      expect(matchOf(pattern, "android.content.Intent")).toBe("android.content.Intent");
+      expect(matchOf(pattern, "android.app.Activity")).toBe("android.app.Activity");
+      expect(matchOf(pattern, "android.os.storage.VolumeInfo")).toBe("android.os.storage.VolumeInfo");
+      expect(matchOf(pattern, "com.android.Foo")).toBeNull();
     });
 
     it("matches '**' with zero or more intermediate package levels", () => {
-      const pattern = wildcardPatternToRegExp("org.owasp.**.HttpClient");
+      const pattern = compileClassPattern("org.owasp.**.HttpClient");
 
-      expect("org.owasp.HttpClient").toMatch(pattern);
-      expect("org.owasp.network.HttpClient").toMatch(pattern);
-      expect("org.owasp.network.extra.HttpClient").toMatch(pattern);
-      expect("org.owasp.network.HttpClientOther").not.toMatch(pattern);
-      expect("com.owasp.HttpClient").not.toMatch(pattern);
+      expect(matchOf(pattern, "org.owasp.HttpClient")).toBe("org.owasp.HttpClient");
+      expect(matchOf(pattern, "org.owasp.network.HttpClient")).toBe("org.owasp.network.HttpClient");
+      expect(matchOf(pattern, "org.owasp.network.extra.HttpClient")).toBe("org.owasp.network.extra.HttpClient");
+      expect(matchOf(pattern, "org.owasp.network.HttpClientOther")).toBeNull();
+      expect(matchOf(pattern, "com.owasp.HttpClient")).toBeNull();
     });
 
     it("matches leading '**' with or without a package", () => {
-      const pattern = wildcardPatternToRegExp("**.HttpClient");
+      const pattern = compileClassPattern("**.HttpClient");
 
-      expect("HttpClient").toMatch(pattern);
-      expect("org.owasp.HttpClient").toMatch(pattern);
-      expect("com.example.sub.HttpClient").toMatch(pattern);
-      expect("HttpClientOther").not.toMatch(pattern);
+      expect(matchOf(pattern, "HttpClient")).toBe("HttpClient");
+      expect(matchOf(pattern, "org.owasp.HttpClient")).toBe("org.owasp.HttpClient");
+      expect(matchOf(pattern, "com.example.sub.HttpClient")).toBe("com.example.sub.HttpClient");
+      expect(matchOf(pattern, "HttpClientOther")).toBeNull();
     });
 
     it("matches '**' alone against any class name", () => {
-      const pattern = wildcardPatternToRegExp("**");
+      const pattern = compileClassPattern("**");
 
-      expect("MainActivity").toMatch(pattern);
-      expect("android.content.Intent").toMatch(pattern);
+      expect(matchOf(pattern, "MainActivity")).toBe("MainActivity");
+      expect(matchOf(pattern, "android.content.Intent")).toBe("android.content.Intent");
     });
 
     it("supports combining '**' and '*'", () => {
-      const pattern = wildcardPatternToRegExp("android.**.Test*");
+      const pattern = compileClassPattern("android.**.Test*");
 
-      expect("android.TestOne").toMatch(pattern);
-      expect("android.app.TestTwo").toMatch(pattern);
-      expect("android.app.Test.Other").not.toMatch(pattern);
+      expect(matchOf(pattern, "android.TestOne")).toBe("android.TestOne");
+      expect(matchOf(pattern, "android.app.TestTwo")).toBe("android.app.TestTwo");
+      expect(matchOf(pattern, "android.app.Test.Other")).toBeNull();
     });
 
-    it("escapes regex-special characters in the literal segments", () => {
-      const pattern = wildcardPatternToRegExp("Outer$Inner");
+    it("matches the characters of regular expressions literally", () => {
+      const pattern = compileClassPattern("Outer$Inner");
 
-      expect("Outer$Inner").toMatch(pattern);
-      expect("OuterXInner").not.toMatch(pattern);
+      expect(matchOf(pattern, "Outer$Inner")).toBe("Outer$Inner");
+      expect(matchOf(pattern, "OuterXInner")).toBeNull();
+    });
+
+    it("takes no longer with many wildcards", () => {
+      const pattern = compileClassPattern("a**".repeat(12) + "b");
+      const name = "a.".repeat(100);
+
+      const start = Date.now();
+      expect(matchOf(pattern, name)).toBeNull();
+      expect(Date.now() - start).toBeLessThan(100);
+    });
+  });
+
+  describe("addEntry()", () => {
+    it("adds `__proto__` as an entry, not as the prototype", () => {
+      const entries: Record<string, unknown> = {};
+
+      addEntry(entries, "__proto__", "hidden");
+
+      expect(JSON.stringify(entries)).toBe('{"__proto__":"hidden"}');
+      expect(Object.getPrototypeOf(entries)).toBe(Object.prototype);
+    });
+
+    it("keeps both entries of equal keys", () => {
+      const entries: Record<string, unknown> = {};
+
+      addEntry(entries, "null", 1);
+      addEntry(entries, "null", 2);
+      addEntry(entries, "null", 3);
+
+      expect(entries).toEqual({ null: 1, "null #2": 2, "null #3": 3 });
     });
   });
 

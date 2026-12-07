@@ -1,5 +1,6 @@
 import Java from "frida-java-bridge";
-import { childSettings, isMaxDepthReached, MAX_DEPTH_MARKER, RecursiveDecoder } from "../../../../shared/decoders/recursiveDecoder";
+import { addEntry } from "../../../../shared/utils";
+import { childSettings, expansionLimit, RecursiveDecoder } from "../../../../shared/decoders/recursiveDecoder";
 import { DecodedValue } from "../../../../shared/decoders/decodedValue";
 import { DecoderSettings } from "../../../../shared/frookySettings";
 import { ArrayDecoder, decodePrimitiveArray } from "../../builtin/ArrayDecoder";
@@ -62,10 +63,10 @@ export class BundleDecoder extends RecursiveDecoder<Java.Wrapper> {
 
     for (let i = 0; i < decodeLen; i++) {
       const key = keys[i].toString();
-      values[key] = this.decodeEntry(bundle, key, bundle.get(key), true, entrySettings);
+      addEntry(values, key, this.decodeEntry(bundle, key, bundle.get(key), true, entrySettings));
     }
     if (keys.length > decodeLen) {
-      values["..."] = `[truncated at ${maxItems}]`;
+      addEntry(values, "...", `[truncated at ${maxItems}]`);
     }
 
     return {
@@ -114,8 +115,9 @@ export class BundleDecoder extends RecursiveDecoder<Java.Wrapper> {
     isBundleValue: boolean,
     settings: DecoderSettings,
   ): DecodedValue {
-    if (isMaxDepthReached(settings)) {
-      return { type: className, value: MAX_DEPTH_MARKER };
+    const marker = expansionLimit(settings);
+    if (marker !== null) {
+      return { type: className, value: marker };
     }
 
     const maxItems = settings.maxItems;

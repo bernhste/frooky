@@ -1,6 +1,6 @@
 import Java from "frida-java-bridge";
 import { DecodedValue } from "../../../../shared/decoders/decodedValue";
-import { MAX_DEPTH_MARKER } from "../../../../shared/decoders/recursiveDecoder";
+import { MAX_ITEMS_PER_VALUE_MARKER, MAX_DEPTH_MARKER, withItemBudget } from "../../../../shared/decoders/recursiveDecoder";
 import { DEFAULT_DECODER_SETTINGS } from "../../../../shared/defaultValues";
 import { JavaDecoderResolver } from "../../javaDecoderResolver";
 import { IterableDecoder } from "./IterableDecoder";
@@ -160,6 +160,20 @@ describe("IterableDecoder", () => {
         type: "java.util.List",
         value: [{ type: "null", value: null }],
       });
+    });
+
+    it("should stop expanding a list that holds itself once the value's items are used up", () => {
+      const list = Java.use("java.util.ArrayList").$new();
+      for (let i = 0; i < DEFAULT_DECODER_SETTINGS.maxItems; i++) list.add(list);
+      const decoder = new IterableDecoder({ type: "java.util.List", settings: DEFAULT_DECODER_SETTINGS });
+
+      const start = Date.now();
+      const json = JSON.stringify(withItemBudget(() => decoder.decode(list)));
+      const milliseconds = Date.now() - start;
+      console.log(`decoded a list that holds itself ${DEFAULT_DECODER_SETTINGS.maxItems} times in ${milliseconds} ms`);
+
+      expect(json).toContain(MAX_ITEMS_PER_VALUE_MARKER);
+      expect(milliseconds).toBeLessThan(10_000);
     });
   });
 });

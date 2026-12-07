@@ -1,4 +1,4 @@
-import { namePatternToRegExp } from "../../shared/utils";
+import { compileNamePattern } from "../../shared/utils";
 
 // A Swift method as parseSwiftMethodSignature() parses its demangled symbol, e.g.
 // `MyApp.LoginViewModel.authenticate(user: Swift.String, password: Swift.String) -> Swift.Bool`
@@ -39,7 +39,7 @@ export function matchesSwiftMethodDeclaration(signature: Pick<SwiftMethodSignatu
   const match = /^\s*([A-Za-z_*][\w*]*)\s*(?:\((.*)\))?\s*$/.exec(declaration);
   if (!match) return false;
   const [, name, labelList] = match;
-  if (!(name.includes("*") ? namePatternToRegExp(name).test(signature.methodName) : name === signature.methodName)) return false;
+  if (!(name.includes("*") ? compileNamePattern(name).test(signature.methodName) : name === signature.methodName)) return false;
   if (labelList === undefined) return true;
   if (labelList !== "" && !labelList.endsWith(":")) return false;
   const declaredLabels = labelList === "" ? [] : labelList.split(":").slice(0, -1);

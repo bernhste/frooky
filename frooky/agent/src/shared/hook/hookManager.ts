@@ -3,6 +3,7 @@ import { Decoder } from "../decoders/baseDecoder";
 import { Direction, Param, RetType } from "../decoders/decodable";
 import { DecodedValue } from "../decoders/decodedValue";
 import { DecoderResolver } from "../decoders/decoderResolver";
+import { withItemBudget } from "../decoders/recursiveDecoder";
 import { CrashHookLookup } from "../crashReporter";
 import { DecoderArgRole, decoderArgsOf, DecoderArgValues, RETURN_VALUE_DECODER_ARG } from "../decoders/decoderArgs";
 import { logger } from "../logger";
@@ -270,7 +271,7 @@ export abstract class HookManager<TInputHook, THooks extends Hook, TValue> {
   // At debug level logs e.g. `Decoded [call 42] com.example.Foo.bar param #0 'key' (java.lang.String, PrimitiveDecoder): "abc"`,
   // where `what` is `[call 42] com.example.Foo.bar param #0 'key'`.
   protected decodeValue(decoder: Decoder<TValue>, value: TValue, what: string, args?: DecoderArgValues): DecodedValue {
-    const decodedValue = decoder.decode(value, args);
+    const decodedValue = withItemBudget(() => decoder.decode(value, args));
     // previewValue() serializes the whole decoded value
     if (logger.isEnabled("debug")) {
       logger.debug(`Decoded ${what} (${decoder.declaredType}, ${decoder.decoderName}): ${previewValue(decodedValue.value)}`);

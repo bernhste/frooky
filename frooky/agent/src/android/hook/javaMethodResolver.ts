@@ -3,7 +3,7 @@ import { Param } from "../../shared/decoders/decodable";
 import { BaseDecoderSettings } from "../../shared/frookySettings";
 import { JavaHookDeclaration } from "../../shared/hook/hookDeclaration";
 import { logger } from "../../shared/logger";
-import { namePatternToRegExp } from "../../shared/utils";
+import { compileNamePattern } from "../../shared/utils";
 import { classFactoryOf } from "../javaClassFactories";
 import { findBlockedMethod, warnBlockedMethod } from "./androidHookNormalizer";
 import { JavaHook } from "./javaHook";
@@ -12,7 +12,7 @@ import { JavaHook } from "./javaHook";
 // matches the methods a class declares itself, not inherited methods or constructors. A method name also finds a
 // method the class inherits: its hooks get `inheritedBy`, see inheritingClass().
 export function resolveMethodHooks(javaClasses: Java.Wrapper[], inputHook: JavaHookDeclaration): JavaHook[] | null {
-  const pattern = inputHook.method.includes("*") ? namePatternToRegExp(inputHook.method) : undefined;
+  const pattern = inputHook.method.includes("*") ? compileNamePattern(inputHook.method) : undefined;
   const classNames = new Set(javaClasses.map((javaClass) => String(javaClass.$className)));
   const hooks: JavaHook[] = [];
   for (const javaClass of javaClasses) {

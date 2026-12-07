@@ -268,6 +268,8 @@ The elements of a container are decoded with the same `maxItems`, so `maxItems: 
 
 `maxDepth` limits how many nested levels are decoded. The hooked value itself is level 1, and each container (array, collection, map, bundle, object decoded through its getters) decodes its elements one level deeper. A container found below `maxDepth` is not expanded; its value is replaced by `"[max depth reached]"`. Leaf values, such as primitives and strings, are always decoded. With `maxDepth: 1`, a `List<List<String>>` shows the outer list, but each inner list is replaced by the marker.
 
+All containers of one decoded value together expand at most 20,000 elements, each container counting as `maxItems` elements: 200 containers with the default `maxItems: 100`. A container beyond that is replaced by `"[max items per value reached]"`. Without this limit, `maxItems` and `maxDepth` alone would allow `maxItems` to the power of `maxDepth` elements, e.g. for a list that contains itself 100 times, which would hang the app or, on Android, crash it.
+
 What each decoder counts is listed for [Java](#limits-of-java-decoders) and [native](#limits-of-native-decoders) decoders below. For `string`, `base64` and `hex`, see their chapters in [Shared Decoders](#shared-decoders).
 
 #### Limits of Java Decoders

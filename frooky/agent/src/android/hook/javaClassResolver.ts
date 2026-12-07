@@ -2,7 +2,7 @@ import Java from "frida-java-bridge";
 import { Resolution, Waiting } from "../../shared/hook/hookManager";
 import { setTimeoutOnJsThread } from "../../shared/jsThread";
 import { logger } from "../../shared/logger";
-import { plural, wildcardPatternToRegExp } from "../../shared/utils";
+import { compileClassPattern, NamePattern, plural } from "../../shared/utils";
 import { useJavaClass } from "../decoders/utils/javaValues";
 import { enumerateLoadedClassNames } from "../javaBridgeWorkarounds";
 import { classFactoryOf } from "../javaClassFactories";
@@ -25,7 +25,7 @@ export type ClassLookup<T> = { resolution: Resolution<T>; cancel: () => void };
 
 type Lookup = {
   javaClass: string; // a class name or a wildcard pattern, e.g. `org.owasp.*.HttpClient`
-  pattern?: RegExp;
+  pattern?: NamePattern;
   classLoader?: string;
   found: (classes: Java.Wrapper[], installNow: boolean) => void;
   // the classes a wildcard lookup found, as `<name>@<identityHashCode() of the class>`, so a class that several
@@ -88,7 +88,7 @@ export class JavaClassResolver {
       }
     }
 
-    const pattern = javaClass.includes("*") ? wildcardPatternToRegExp(javaClass) : undefined;
+    const pattern = javaClass.includes("*") ? compileClassPattern(javaClass) : undefined;
     // the Resolution's own, then the ones of its Waiting, see settleWaiting()
     let settle: { resolve: (result: T | Waiting<T>) => void; reject: (reason: unknown) => void } | undefined;
     let settleLater: { resolve: (result: T) => void; reject: (reason: unknown) => void } | undefined;

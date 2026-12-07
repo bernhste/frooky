@@ -18,7 +18,7 @@ import { DecodedArgs, HookManager, LaterHooks, ParamDecoder, Resolution } from "
 import { parseObjcMethodName } from "../../../shared/inputParsing/inputObjcHookCollection";
 import { logger } from "../../../shared/logger";
 import { EMPTY_STACK_TRACE, HookStackTrace, needsStackTrace, PlatformStackTrace } from "../../../shared/platformStackTrace";
-import { fromSource, namePatternToRegExp, plural } from "../../../shared/utils";
+import { compileNamePattern, fromSource, NamePattern, plural } from "../../../shared/utils";
 import { lookUpTypes } from "../../typeLookup";
 import { ObjcDecoderResolver } from "../decoders/objcDecoderResolver";
 import { ownMethodsByImplementation } from "../objcMethodImplementations";
@@ -92,7 +92,7 @@ function inFloatRegister(type: string): boolean {
 
 // Every loaded class whose name `pattern` matches, by name. When `addedModules` is given, only classes owned by those
 // modules are enumerated; otherwise `loadedClassNames` (shared across patterns in one pass) is used.
-function loadedClassesMatching(pattern: RegExp, loadedClassNames?: string[], addedModules?: readonly Module[]): Map<string, ObjC.Object> {
+function loadedClassesMatching(pattern: NamePattern, loadedClassNames?: string[], addedModules?: readonly Module[]): Map<string, ObjC.Object> {
   const classes = new Map<string, ObjC.Object>();
   let names: string[];
   if (addedModules && addedModules.length > 0) {
@@ -178,7 +178,7 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
     const results: Resolution<ObjcHook[] | null>[] = new Array(inputHooks.length);
     for (const indices of indicesByLookup.values()) {
       const { objcClass: className, includeSubclasses = false } = inputHooks[indices[0]];
-      const pattern = className.includes("*") ? namePatternToRegExp(className) : undefined;
+      const pattern = className.includes("*") ? compileNamePattern(className) : undefined;
       const findClasses = (addedModules?: readonly Module[]): Map<string, ObjC.Object> => {
         if (pattern) {
           if (!addedModules) loadedClassNames ??= Object.values(ObjC.enumerateLoadedClassesSync()).flat();
@@ -278,7 +278,7 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
   // The methods `objcClass` implements itself for a declaration, e.g. both `-init` and `+init` for `init`
   private resolveMethods(objcClass: ObjC.Object, inputHook: ObjcHookDeclaration): ObjcHook[] {
     const { kind, selector } = parseObjcMethodName(inputHook.method);
-    const pattern = selector.includes("*") ? namePatternToRegExp(selector) : undefined;
+    const pattern = selector.includes("*") ? compileNamePattern(selector) : undefined;
     let methodNames: string[];
     if (pattern) {
       methodNames = objcClass.$ownMethods.filter((name: string) => {

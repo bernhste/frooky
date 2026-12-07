@@ -8,6 +8,7 @@ A hook file only declares what to hook and how to decode values. frooky never ru
 
 - YAML is read with a safe loader: tags such as `!!python/object` are rejected, and so are aliases (`*name`), which could repeat a value exponentially often in a few bytes. Quote a value that starts with `*`, e.g. `"*Session"`.
 - Every hook file is checked against the [JSON schema](./schema/frooky-config.schema.json) before frooky connects to the device, and is at most 4 MiB. Names of classes, methods, modules and symbols can't contain control characters.
+- The agent doesn't run anything from a hook file as code either: names and wildcard patterns are matched as text, and its native code for `callerFilter` is the same for every hook file.
 
 A hook file from someone else can still hook and slow down any function of the app it runs in. Read it before you run it against an app with data you care about.
 
@@ -17,7 +18,17 @@ A [user script](./additional-features.md#custom-user-scripts) runs inside the ap
 
 ## The App Is Not Trusted
 
-The analyzed app shares its process with the frooky agent, so it can change what the agent sends. frooky treats everything it receives as untrusted:
+The analyzed app shares its process with the frooky agent, so it can detect frooky, change what the agent records or sends, and run code that frooky doesn't record: methods and functions that frooky's decoders call, e.g. a `toString()` of the app, run without their hooks. frooky can show you what an app does, not prove what it doesn't do.
+
+The agent limits what values of the app can make it do:
+
+- A decoded value expands at most 20,000 elements in all (see [`maxItems` and `maxDepth`](./decoders.md#maxitems-and-maxdepth-limit-large-and-nested-values)), so a collection that contains itself can't hang or crash the app.
+- Keys of maps and dictionaries are kept as they are, also `__proto__`. Keys whose text is equal get a number, e.g. `null #2`, instead of replacing each other.
+- Names are matched against wildcard patterns in time proportional to the pattern's length times the name's.
+
+The regular expressions you write in `callerFilter` and `argFilter` run on the app's data. Avoid nested quantifiers such as `(a+)+`: a value of the app can make them backtrack for a very long time.
+
+The host treats everything it receives as untrusted:
 
 - Text from the agent is printed with control characters escaped, e.g. `\x1b`, so it can't move the cursor, change the window title or write to the clipboard (OSC 52). Only the console output of `-l` scripts keeps its colors.
 - The events are written to the output file as JSON. Treat the file as untrusted input in the tools that read it.

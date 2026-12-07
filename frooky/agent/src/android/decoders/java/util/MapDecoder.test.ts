@@ -82,5 +82,18 @@ describe("MapDecoder", () => {
 
       expect(decoder.decode(map)).toEqual({ type: "java.util.Map", value: MAX_DEPTH_MARKER });
     });
+
+    it("should keep a `__proto__` key and keys whose text is equal", () => {
+      const map = Java.use("java.util.LinkedHashMap").$new();
+      map.put("__proto__", "secret");
+      map.put(null, "a");
+      map.put("null", "b");
+
+      const result = new MapDecoder({ type: "java.util.Map", settings: DEFAULT_DECODER_SETTINGS }).decode(map);
+
+      expect(JSON.stringify(result.value)).toBe(
+        '{"__proto__":{"type":"java.lang.String","value":"secret"},"null":{"type":"java.lang.String","value":"a"},"null #2":{"type":"java.lang.String","value":"b"}}',
+      );
+    });
   });
 });

@@ -19,7 +19,7 @@ import { SwiftHookDeclaration, SwiftTypeKind } from "../../../shared/hook/hookDe
 import { DecodedArgs, HookManager, LaterHooks, ParamDecoder, Resolution } from "../../../shared/hook/hookManager";
 import { logger } from "../../../shared/logger";
 import { EMPTY_STACK_TRACE, HookStackTrace, needsStackTrace, PlatformStackTrace } from "../../../shared/platformStackTrace";
-import { fromSource, namePatternToRegExp, plural } from "../../../shared/utils";
+import { fromSource, compileNamePattern, plural } from "../../../shared/utils";
 import { SwiftDecoderResolver } from "../decoders/swiftDecoderResolver";
 import { isInout, locateSwiftReturnValue, planSwiftArgs, readSwiftValue, SwiftValue, swiftValueBufferSize, withoutInout } from "../swiftArgLocator";
 import {
@@ -80,7 +80,7 @@ function findTypes(kind: SwiftTypeKind, declaredName: string, addedModules?: rea
     for (const entry of entries) found.set(entry.qualifiedName, entry.build());
     return found;
   }
-  const pattern = namePatternToRegExp(declaredName);
+  const pattern = compileNamePattern(declaredName);
   for (const entry of typeEntriesOf(kind, addedModules)) {
     if (entry.names.some((name) => pattern.test(name))) {
       found.set(entry.qualifiedName, entry.build());

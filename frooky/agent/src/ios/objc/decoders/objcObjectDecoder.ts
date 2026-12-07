@@ -1,9 +1,18 @@
 import ObjC from "frida-objc-bridge";
 import { Decoder } from "../../../shared/decoders/baseDecoder";
 import { DecodedValue } from "../../../shared/decoders/decodedValue";
-import { childSettings, isMaxDepthReached, MAX_DEPTH_MARKER } from "../../../shared/decoders/recursiveDecoder";
+import { childSettings, expansionLimit } from "../../../shared/decoders/recursiveDecoder";
 import { DecoderSettings } from "../../../shared/frookySettings";
-import { base64ReadLimit, bytesToString, decodeBase64Value, toHex, toUtf8, trimIncompleteUtf8Tail, truncateString } from "../../../shared/utils";
+import {
+  addEntry,
+  base64ReadLimit,
+  bytesToString,
+  decodeBase64Value,
+  toHex,
+  toUtf8,
+  trimIncompleteUtf8Tail,
+  truncateString,
+} from "../../../shared/utils";
 
 // Foundation's `NSUTF8StringEncoding`
 const NS_UTF8_STRING_ENCODING = 4;
@@ -117,7 +126,8 @@ export function decodeObject(object: ObjC.Object, settings: DecoderSettings): De
     case "null":
       return { type: publicName, value: null };
     case "array": {
-      if (isMaxDepthReached(settings)) return { type: publicName, value: MAX_DEPTH_MARKER };
+      const marker = expansionLimit(settings);
+      if (marker !== null) return { type: publicName, value: marker };
       const count = Number(object.count());
       const elementSettings = childSettings(settings);
       const values: unknown[] = [];
@@ -126,7 +136,8 @@ export function decodeObject(object: ObjC.Object, settings: DecoderSettings): De
       return { type: publicName, value: values };
     }
     case "set": {
-      if (isMaxDepthReached(settings)) return { type: publicName, value: MAX_DEPTH_MARKER };
+      const marker = expansionLimit(settings);
+      if (marker !== null) return { type: publicName, value: marker };
       const count = Number(object.count());
       const enumerator = object.objectEnumerator();
       const elementSettings = childSettings(settings);
@@ -141,7 +152,8 @@ export function decodeObject(object: ObjC.Object, settings: DecoderSettings): De
       return { type: publicName, value: values };
     }
     case "dictionary": {
-      if (isMaxDepthReached(settings)) return { type: publicName, value: MAX_DEPTH_MARKER };
+      const marker = expansionLimit(settings);
+      if (marker !== null) return { type: publicName, value: marker };
       const count = Number(object.count());
       const enumerator = object.keyEnumerator();
       const entrySettings = childSettings(settings);
@@ -151,9 +163,9 @@ export function decodeObject(object: ObjC.Object, settings: DecoderSettings): De
       for (let i = 0; i < limit; i++) {
         const key: ObjC.Object | null = enumerator.nextObject();
         if (key === null) break;
-        entries[description(key, maxItems)] = decodeObjectOrNull(object.objectForKey_(key), entrySettings);
+        addEntry(entries, description(key, maxItems), decodeObjectOrNull(object.objectForKey_(key), entrySettings));
       }
-      if (count > maxItems) entries["..."] = `[truncated at ${maxItems}]`;
+      if (count > maxItems) addEntry(entries, "...", `[truncated at ${maxItems}]`);
       return { type: publicName, value: entries };
     }
     default:

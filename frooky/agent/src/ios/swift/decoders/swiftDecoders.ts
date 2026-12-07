@@ -4,9 +4,9 @@ import { Decoder } from "../../../shared/decoders/baseDecoder";
 import { decodeBitmask, decodeConstant } from "../../../shared/decoders/constantNames";
 import { Decodable } from "../../../shared/decoders/decodable";
 import { DecodedValue } from "../../../shared/decoders/decodedValue";
-import { childSettings, isMaxDepthReached, MAX_DEPTH_MARKER } from "../../../shared/decoders/recursiveDecoder";
+import { childSettings, expansionLimit } from "../../../shared/decoders/recursiveDecoder";
 import { DecoderSettings } from "../../../shared/frookySettings";
-import { base64ReadLimit, bytesToString, decodeBase64Value, toHex, trimIncompleteUtf8Tail } from "../../../shared/utils";
+import { addEntry, base64ReadLimit, bytesToString, decodeBase64Value, toHex, trimIncompleteUtf8Tail } from "../../../shared/utils";
 import { decodeObject, nsDataBytes, nsStringValue } from "../../objc/decoders/objcObjectDecoder";
 import { enumTag, isNilByWitness, metadataOfTypeName, projectEnumPayload } from "../swiftRuntimeTypes";
 import { SwiftLayout } from "../swiftTypeLayout";
@@ -157,7 +157,8 @@ function enumValue(layout: SwiftLayout & { shape: { kind: "enum" } }, handle: Na
   const enumCase = layout.shape.cases[tag];
   if (!enumCase) return `[case ${tag}]`;
   if (!enumCase.payload) return enumCase.name;
-  if (isMaxDepthReached(settings)) return { [enumCase.name]: MAX_DEPTH_MARKER };
+  const marker = expansionLimit(settings);
+  if (marker !== null) return { [enumCase.name]: marker };
   const payload = projectEnumPayload(layout.metadata, handle, layout.size);
   const value = enumCase.indirect ? payload.readPointer().toString() : decodeSwiftValue(enumCase.payload, payload, childSettings(settings));
   return { [enumCase.name]: value };
@@ -215,20 +216,22 @@ export function decodeSwiftValue(layout: SwiftLayout, handle: NativePointer, set
     case "date":
       return dateValue(handle);
     case "array":
-      return isMaxDepthReached(settings) ? MAX_DEPTH_MARKER : arrayValue(shape.element, handle, settings);
+      return expansionLimit(settings) ?? arrayValue(shape.element, handle, settings);
     case "struct": {
-      if (isMaxDepthReached(settings)) return MAX_DEPTH_MARKER;
+      const marker = expansionLimit(settings);
+      if (marker !== null) return marker;
       const fieldSettings = childSettings(settings);
       const result: Record<string, unknown> = {};
       const fields = shape.fields;
       for (let i = 0; i < fields.length; i++) {
         const field = fields[i];
-        result[field.name ?? String(i)] = decodeSwiftValue(field.layout, handle.add(field.offset), fieldSettings);
+        addEntry(result, field.name ?? String(i), decodeSwiftValue(field.layout, handle.add(field.offset), fieldSettings));
       }
       return result;
     }
     case "tuple": {
-      if (isMaxDepthReached(settings)) return MAX_DEPTH_MARKER;
+      const marker = expansionLimit(settings);
+      if (marker !== null) return marker;
       const elementSettings = childSettings(settings);
       const elements = shape.elements;
       let allNamed = elements.length > 0;
@@ -243,7 +246,7 @@ export function decodeSwiftValue(layout: SwiftLayout, handle: NativePointer, set
         const result: Record<string, unknown> = {};
         for (let i = 0; i < elements.length; i++) {
           const element = elements[i];
-          result[element.name!] = decodeSwiftValue(element.layout, handle.add(element.offset), elementSettings);
+          addEntry(result, element.name!, decodeSwiftValue(element.layout, handle.add(element.offset), elementSettings));
         }
         return result;
       }

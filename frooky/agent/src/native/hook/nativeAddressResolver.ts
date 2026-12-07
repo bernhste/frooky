@@ -1,7 +1,7 @@
 import { NativeHookDeclaration, NativeSymbolHookDeclaration } from "../../shared/hook/hookDeclaration";
 import { describeNativeTarget } from "../../shared/inputParsing/inputNativeHookCollection";
 import { logger } from "../../shared/logger";
-import { namePatternToRegExp, plural } from "../../shared/utils";
+import { compileNamePattern, plural } from "../../shared/utils";
 import { NativeHook } from "./nativeHook";
 import { applyBlockedFunctions, warnOnHighFrequencyLibcHook } from "./nativeHookNormalizer";
 
@@ -119,7 +119,7 @@ function toNativeHook(inputHook: NativeHookDeclaration, module: Module, symbolAd
 // memmove in some libcs), only the first, so a call is recorded once.
 function resolveSymbolPattern(inputHook: NativeSymbolHookDeclaration, module: Module, exports: ModuleExports): NativeHook[] {
   const pattern = inputHook.symbol;
-  const regExp = namePatternToRegExp(pattern);
+  const regExp = compileNamePattern(pattern);
   const addresses = new Set<string>();
   const hooks: NativeHook[] = [];
   for (const { name, address } of exports.functions()) {

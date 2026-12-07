@@ -2,7 +2,7 @@ import Java from "frida-java-bridge";
 import { Decodable } from "../../../shared/decoders/decodable";
 import { DecodedValue } from "../../../shared/decoders/decodedValue";
 import { logger } from "../../../shared/logger";
-import { namePatternToRegExp } from "../../../shared/utils";
+import { compileNamePattern } from "../../../shared/utils";
 import { classFactoryOf } from "../../javaClassFactories";
 
 // constants per `${className}#${pattern}`
@@ -67,7 +67,7 @@ export function decodeConstantValues(className: string, pattern = "*", visibleTo
   }
 
   const JavaClass = useClassVisibleTo(className, visibleTo);
-  const namePattern = namePatternToRegExp(pattern);
+  const namePattern = compileNamePattern(pattern);
   const fields = JavaClass.class.getDeclaredFields();
   const constants: DecodedValue[] = [];
   for (let i = 0; i < fields.length; i++) {

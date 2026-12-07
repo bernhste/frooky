@@ -8,7 +8,7 @@ import { NativeHookDeclaration, NativeSymbolHookDeclaration } from "../../shared
 import { describeNativeTarget } from "../../shared/inputParsing/inputNativeHookCollection";
 import { logger } from "../../shared/logger";
 import { EMPTY_STACK_TRACE, HookStackTrace, needsStackTrace, PlatformStackTrace, UnsafeContext } from "../../shared/platformStackTrace";
-import { fromSource, namePatternToRegExp, plural } from "../../shared/utils";
+import { compileNamePattern, fromSource, NamePattern, plural } from "../../shared/utils";
 import { NativeDecoderResolver } from "../decoders/nativeDecoderResolver";
 import { detectUnsafeContext } from "../unsafeContext";
 import { NativeCallerFilter } from "../nativeCallerFilter";
@@ -25,7 +25,7 @@ import { compileFilteredListener, MAX_FILTERED_ARGS, ModuleRange, NativeFiltered
 type ModulePatternHook = {
   index: number;
   inputHook: NativeSymbolHookDeclaration;
-  pattern: RegExp;
+  pattern: NamePattern;
   // a matching module had hooks, so its Resolution isn't Waiting
   found: boolean;
   // its Resolution has its first hooks, later ones go to LaterHooks
@@ -189,7 +189,7 @@ export class NativeHookManager extends HookManager<NativeHookDeclaration, Native
       patternHooks.push({
         index,
         inputHook,
-        pattern: namePatternToRegExp(inputHook.module),
+        pattern: compileNamePattern(inputHook.module),
         found: false,
         settled: false,
         settle,

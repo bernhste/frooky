@@ -2,36 +2,126 @@ export class FilterMismatchError extends Error {
   static readonly INSTANCE = new FilterMismatchError();
 }
 
+// A name pattern of a hook file, compiled. It matches in time proportional to the pattern's length times the name's:
+// a RegExp of `.*`s backtracks exponentially in the number of wildcards, e.g. `*a*a*a*a*a*a*a*a*a*a*b` takes seconds
+// on a 40-character name, for every class or symbol name of the app.
+export interface NamePattern {
+  test(name: string): boolean;
+}
+
+// a literal character, or a part of a pattern as the RegExp it stands for
+type PatternToken =
+  | { kind: "char"; char: string }
+  | { kind: "any" } // .*
+  | { kind: "segment" } // [^.]+
+  | { kind: "optionalPackages" } // (?:.*\.)?
+  | { kind: "packages" } // \.(?:.*\.)?
+  | { kind: "dotAny" }; // \..*
+
+function compilePattern(tokens: PatternToken[]): NamePattern {
+  return {
+    // The positions of `name` that the tokens so far can end at, one token at a time
+    test(name: string): boolean {
+      const n = name.length;
+      let reach = new Uint8Array(n + 1);
+      reach[0] = 1;
+      for (const token of tokens) {
+        const next = new Uint8Array(n + 1);
+        let first = -1;
+        for (let p = 0; p <= n; p++) {
+          if (reach[p]) {
+            first = p;
+            break;
+          }
+        }
+        if (first === -1) return false;
+        switch (token.kind) {
+          case "char":
+            for (let p = first; p < n; p++) if (reach[p] && name[p] === token.char) next[p + 1] = 1;
+            break;
+          case "any":
+            next.fill(1, first);
+            break;
+          case "segment":
+            // one or more characters up to the next dot, from every position reached
+            for (let p = first, open = false; p < n; p++) {
+              if (name[p] === ".") open = false;
+              else {
+                open ||= reach[p] === 1;
+                if (open) next[p + 1] = 1;
+              }
+            }
+            break;
+          case "packages":
+          case "optionalPackages": {
+            // `packages` starts with a dot of its own
+            const from = new Uint8Array(n + 1);
+            if (token.kind === "packages") {
+              for (let p = first; p < n; p++) if (reach[p] && name[p] === ".") from[p + 1] = 1;
+            } else from.set(reach);
+            let start = -1;
+            for (let p = 0; p <= n; p++) {
+              if (from[p]) {
+                next[p] = 1;
+                if (start === -1) start = p;
+              }
+              // `.*\.` from any position reached before
+              if (start !== -1 && p < n && name[p] === ".") next[p + 1] = 1;
+            }
+            break;
+          }
+          case "dotAny":
+            for (let p = first; p < n; p++) {
+              if (reach[p] && name[p] === ".") {
+                next.fill(1, p + 1);
+                break;
+              }
+            }
+            break;
+        }
+        reach = next;
+      }
+      return reach[n] === 1;
+    },
+  };
+}
+
 // `*` matches exactly one dot-separated segment, e.g. `org.owasp.*.HttpClient` matches
 // `org.owasp.net.HttpClient` but not `org.owasp.net.http.HttpClient`.
 // `**` matches across package segments, e.g. `android.**` matches `android.content.Intent`,
 // and `org.owasp.**.HttpClient` matches any package depth including none (`org.owasp.HttpClient`).
-export function wildcardPatternToRegExp(pattern: string): RegExp {
+export function compileClassPattern(pattern: string): NamePattern {
   const marked = pattern
-    .replace(/\.\*{2,}\./g, "\0SEG\0")
-    .replace(/^\*{2,}\./g, "\0PREFIX\0")
-    .replace(/\.\*{2,}$/g, "\0SUFFIX\0")
-    .replace(/\*{2,}/g, "\0ANY\0")
-    .replace(/\*/g, "\0SINGLE\0");
-
-  const escaped = marked.replace(/[.+?^${}()|[\]\\]/g, "\\$&");
-
-  const regex = escaped
-    .replace(/\0SEG\0/g, "\\.(?:.*\\.)?")
-    .replace(/\0PREFIX\0/g, "(?:.*\\.)?")
-    .replace(/\0SUFFIX\0/g, "\\..*")
-    .replace(/\0ANY\0/g, ".*")
-    .replace(/\0SINGLE\0/g, "[^.]+");
-
-  return new RegExp(`^${regex}$`);
+    .replace(/\.\*{2,}\./g, "\0packages\0")
+    .replace(/^\*{2,}\./g, "\0optionalPackages\0")
+    .replace(/\.\*{2,}$/g, "\0dotAny\0")
+    .replace(/\*{2,}/g, "\0any\0")
+    .replace(/\*/g, "\0segment\0");
+  const tokens: PatternToken[] = [];
+  marked.split("\0").forEach((part, i) => {
+    // the marks are at odd indexes
+    if (i % 2 === 1) tokens.push({ kind: part as Exclude<PatternToken["kind"], "char"> });
+    else for (const char of part) tokens.push({ kind: "char", char });
+  });
+  return compilePattern(tokens);
 }
 
 // For method and symbol names: `*` matches any characters, also none, e.g. `get*Key` matches `getKey` and
 // `getPublicKey`. Consecutive wildcards (e.g. `**`) are treated the same as `*`.
-export function namePatternToRegExp(pattern: string): RegExp {
-  const normalized = pattern.replace(/\*+/g, "*");
-  const segments = normalized.split("*").map((segment) => segment.replace(/[.+?^${}()|[\]\\]/g, "\\$&"));
-  return new RegExp(`^${segments.join(".*")}$`);
+export function compileNamePattern(pattern: string): NamePattern {
+  const tokens: PatternToken[] = [];
+  for (const char of pattern.replace(/\*+/g, "*")) tokens.push(char === "*" ? { kind: "any" } : { kind: "char", char });
+  return compilePattern(tokens);
+}
+
+// Adds an entry of a map, dictionary or struct of the app to `target` as an own property. Keys come from the app: an
+// assignment to `__proto__` would replace the object's prototype instead, and an equal key, e.g. `null` and "null" or
+// two keys whose toString() is the same, would replace the earlier entry; both would leave an entry out of the event.
+// An equal key gets a number, e.g. `null #2`.
+export function addEntry(target: Record<string, unknown>, key: string, value: unknown): void {
+  let unique = key;
+  for (let n = 2; Object.prototype.hasOwnProperty.call(target, unique); n++) unique = `${key} #${n}`;
+  Object.defineProperty(target, unique, { value, writable: true, enumerable: true, configurable: true });
 }
 
 // JSON.stringify() with sorted object keys, so equal values give the same string
