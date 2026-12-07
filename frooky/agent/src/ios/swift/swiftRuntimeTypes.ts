@@ -420,7 +420,12 @@ function valueTypeLayout(metadata: NativePointer, kind: number, name: string, wi
 
   const descriptor = metadata.add(8).readPointer().strip();
   // a type imported from C has the layout of its C type, wherever its descriptor is
-  const imported = qualifiedTypeName(new TargetTypeContextDescriptor(descriptor))?.startsWith("__C.") ?? false;
+  const cName = qualifiedTypeName(new TargetTypeContextDescriptor(descriptor));
+  const imported = cName?.startsWith("__C.") ?? false;
+  if (imported && cName) {
+    const knownImported = knownLayout(cName);
+    if (knownImported) return knownImported.size === witnesses.size ? withMetadata({ ...knownImported, typeName: name }, metadata) : undefined;
+  }
   const records = fieldRecords(descriptor);
   if (!imported && isLibraryEvolution(descriptor) && !isFrozen(name)) {
     // by address; its fields or cases as they are in this version of the library, for the decoders

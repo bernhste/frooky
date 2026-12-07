@@ -1,3 +1,4 @@
+import { IMPORTED_C_TYPES } from "./importedCTypes";
 import { closingBracket, splitTopLevel } from "./swiftMethodDeclaration";
 
 // The layout of a Swift type as the calling convention and the decoders need it: its size, the parts it is split into
@@ -17,8 +18,10 @@ export type SwiftEnumCase = { name: string; payload?: SwiftLayout; indirect?: bo
 export type SwiftShape =
   // an integer, `Bool` or floating-point type of the standard library, read by its type name
   | { kind: "primitive" }
-  // an unsigned integer of the layout's size, e.g. an option set imported from C
-  | { kind: "integer" }
+  // an integer of the layout's size, e.g. an enum or option set imported from C
+  | { kind: "integer"; signed?: boolean }
+  // a 32- or 64-bit IEEE 754 float, e.g. a typed constant imported from C
+  | { kind: "float" }
   | { kind: "string" }
   | { kind: "pointer" }
   // a class instance, of an Objective-C class or not
@@ -132,8 +135,49 @@ function cStructLayout(typeName: string): SwiftLayout | undefined {
 
 // A type imported from C without reflection metadata, e.g. an option set like `__C.NSDataWritingOptions` or an
 // `NS_ENUM`: an integer of its size
-export function importedIntegerLayout(typeName: string, size: number): SwiftLayout {
-  return { typeName, size, alignment: size || 1, extraInhabitants: 0, parts: opaqueParts(size), shape: { kind: "integer" } };
+export function importedIntegerLayout(typeName: string, size: number, signed = false): SwiftLayout {
+  return {
+    typeName,
+    size,
+    alignment: size || 1,
+    extraInhabitants: 0,
+    parts: opaqueParts(size),
+    shape: { kind: "integer", ...(signed && { signed: true }) },
+  };
+}
+
+type ImportedCKind = "int8" | "uint8" | "int16" | "uint16" | "int32" | "uint32" | "int64" | "uint64" | "float" | "double" | "object";
+
+const IMPORTED_C_LAYOUTS: Record<ImportedCKind, (typeName: string) => SwiftLayout> = {
+  int8: (name) => importedIntegerLayout(name, 1, true),
+  uint8: (name) => importedIntegerLayout(name, 1),
+  int16: (name) => importedIntegerLayout(name, 2, true),
+  uint16: (name) => importedIntegerLayout(name, 2),
+  int32: (name) => importedIntegerLayout(name, 4, true),
+  uint32: (name) => importedIntegerLayout(name, 4),
+  int64: (name) => importedIntegerLayout(name, 8, true),
+  uint64: (name) => importedIntegerLayout(name, 8),
+  float: (name) => leaf(name, 4, 0, [{ offset: 0, byteLength: 4, float: true }], { kind: "float" }),
+  double: (name) => leaf(name, 8, 0, [{ offset: 0, byteLength: 8, float: true }], { kind: "float" }),
+  object: (name) => reference(name, true),
+};
+
+let importedCTypesByName: Map<string, ImportedCKind> | undefined;
+
+// C enums, option sets and typed constants of the iOS SDK (`__C.<name>`), which have no Swift metadata in the
+// framework that declares them
+function importedCTypeLayout(typeName: string): SwiftLayout | undefined {
+  if (!typeName.startsWith("__C.")) return undefined;
+  if (!importedCTypesByName) {
+    importedCTypesByName = new Map();
+    for (const [kind, names] of Object.entries(IMPORTED_C_TYPES)) {
+      for (const name of names.split(" ")) {
+        if (name) importedCTypesByName.set(name, kind as ImportedCKind);
+      }
+    }
+  }
+  const kind = importedCTypesByName.get(typeName.slice(4));
+  return kind && IMPORTED_C_LAYOUTS[kind](typeName);
 }
 
 // generic types of the standard library frooky knows the layout of, by their arguments
@@ -260,7 +304,7 @@ export function layoutOfTypeName(typeName: string, nominal: NominalLayoutLookup)
   if (known) return known;
 
   if (isFunctionType(name)) return functionLayout(name);
-  const imported = cStructLayout(name);
+  const imported = cStructLayout(name) ?? importedCTypeLayout(name);
   if (imported) return imported;
   // sugar, which `swift_demangle` doesn't write, but a hook file may: `T?`, `[T]`, `[K : V]`
   if (name.endsWith("?")) return withLayout(layoutOfTypeName(name.slice(0, -1), nominal), optionalLayout);
@@ -306,7 +350,7 @@ export function referenceLayout(typeName: string, objc: boolean): SwiftLayout {
 }
 
 export function knownLayout(typeName: string): SwiftLayout | undefined {
-  return LEAF_LAYOUTS.get(typeName) ?? cStructLayout(typeName);
+  return LEAF_LAYOUTS.get(typeName) ?? cStructLayout(typeName) ?? importedCTypeLayout(typeName);
 }
 
 // the integer parts of a value of `size` bytes whose meaning frooky doesn't know, e.g. a builtin integer

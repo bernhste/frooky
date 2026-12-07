@@ -74,12 +74,12 @@ export const SWIFT_PRIMITIVE_READERS: Record<string, PrimitiveReader> = {
   "Foundation.CGFloat": (p) => p.readDouble(),
 };
 
-// An unsigned integer of 1, 2, 4 or 8 bytes, a 64-bit one as a decimal string
-function integerValue(handle: NativePointer, size: number): number | string {
-  if (size === 1) return handle.readU8();
-  if (size === 2) return handle.readU16();
-  if (size === 4) return handle.readU32();
-  return handle.readU64().toString();
+// An integer of 1, 2, 4 or 8 bytes, signed or unsigned, a 64-bit one as a decimal string
+function integerValue(handle: NativePointer, size: number, signed = false): number | string {
+  if (size === 1) return signed ? handle.readS8() : handle.readU8();
+  if (size === 2) return signed ? handle.readS16() : handle.readU16();
+  if (size === 4) return signed ? handle.readS32() : handle.readU32();
+  return (signed ? handle.readS64() : handle.readU64()).toString();
 }
 
 // seconds between 1970 and 2001, the reference date of Foundation's `Date`
@@ -170,7 +170,9 @@ export function decodeSwiftValue(layout: SwiftLayout, handle: NativePointer, set
     case "primitive":
       return SWIFT_PRIMITIVE_READERS[layout.typeName]?.(handle) ?? handle.toString();
     case "integer":
-      return integerValue(handle, layout.size);
+      return integerValue(handle, layout.size, shape.signed);
+    case "float":
+      return layout.size === 4 ? handle.readFloat() : handle.readDouble();
     case "string":
       return readSwiftString(handle, settings.maxItems);
     case "pointer":
@@ -179,7 +181,7 @@ export function decodeSwiftValue(layout: SwiftLayout, handle: NativePointer, set
     case "reference": {
       const reference = handle.readPointer();
       if (reference.isNull()) return null;
-      return shape.objc ? decodeObject(new ObjC.Object(reference), settings) : reference.toString();
+      return shape.objc ? decodeObject(new ObjC.Object(reference), settings).value : reference.toString();
     }
     case "data":
       return dataValue(layout, handle, settings);

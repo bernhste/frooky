@@ -66,6 +66,20 @@ describe("swiftTypeLayout", () => {
       ).toEqual(Array(3).fill([int(0, 8)]));
     });
 
+    it("lays out C structs, enums, option sets and typed constants of the iOS SDK without runtime metadata", () => {
+      expect(layout("__C.CGPoint").parts).toEqual([float(0, 8), float(8, 8)]);
+      expect([layout("__C.NSURLRequestCachePolicy").parts, layout("__C.NSURLRequestCachePolicy").shape]).toEqual([[int(0, 8)], { kind: "integer" }]);
+      expect([layout("__C.CLAuthorizationStatus").parts, layout("__C.CLAuthorizationStatus").shape]).toEqual([
+        [int(0, 4)],
+        { kind: "integer", signed: true },
+      ]);
+      expect([layout("__C.UILayoutPriority").parts, layout("__C.UILayoutPriority").shape]).toEqual([[float(0, 4)], { kind: "float" }]);
+      expect([layout("__C.UIFontWeight").parts, layout("__C.UIFontWeight").shape]).toEqual([[float(0, 8)], { kind: "float" }]);
+      expect(layout("__C.NSURLResourceKey").shape).toEqual({ kind: "reference", objc: true });
+      // an object constant uses null for nil; an integer enum needs a tag byte
+      expect([layout("Swift.Optional<__C.NSURLResourceKey>").size, layout("Swift.Optional<__C.NSURLRequestCachePolicy>").size]).toEqual([8, 9]);
+    });
+
     it("looks up the types of the modules, also generic ones, and knows no generic parameter or protocol", () => {
       expect(layout("MyApp.Optional<MyApp.Session>")).toBeUndefined();
       expect(layout("Swift.Optional<MyApp.Session>").parts).toEqual([int(0, 8)]);

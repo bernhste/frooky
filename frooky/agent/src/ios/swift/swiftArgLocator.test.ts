@@ -63,6 +63,14 @@ describe("swiftArgLocator", () => {
       });
     });
 
+    it("places SDK C enums, option sets and typed constants in x or floating-point registers by their C type", () => {
+      expect(
+        plan("__C.NSURLRequestCachePolicy", "__C.UILayoutPriority", "__C.CLAuthorizationStatus", "__C.UIFontWeight", "__C.NSURLResourceKey"),
+      ).toEqual({
+        args: [int(8, 0), s(0), int(4, 1), inRegisters(8, d(1)), int(8, 2)],
+      });
+    });
+
     it("splits a small struct into its fields, an Optional of a number into the value and its tag", () => {
       expect(plan("Swift.Int", "MyApp.Mixed", "Swift.Optional<Swift.Double>")).toEqual({
         args: [
