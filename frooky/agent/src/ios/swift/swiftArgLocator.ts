@@ -3,7 +3,7 @@ import { SwiftMethodSignature } from "./swiftMethodDeclaration";
 import { lowerParts, MAX_DIRECT_PARTS, SwiftLayout } from "./swiftTypeLayout";
 
 // Where the Swift calling convention on arm64 puts the arguments and the return value of a method, by the layouts of
-// their types (swiftTypeLayout.ts), as measured by the Swift ABI probe (docs/swift-abi.md). A method with an argument
+// their types (swiftTypeLayout.ts), by the rules in docs/swift-abi.md, for any type. A method with an argument
 // of a type frooky doesn't know the layout of is skipped, as that argument would shift where the ones after it are.
 
 // A value for the Swift decoders: `handle` points to the value's bytes

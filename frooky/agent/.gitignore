@@ -6,4 +6,4 @@ build/
 dist/
 
 # the report of the Swift ABI probe, `npm run probe:ios*`
-swift-abi-probe.json
+swift-abi-probe*.json

@@ -1,19 +1,25 @@
 # Swift Calling Convention (iOS, Beta)
 
-Developer notes on what frooky needs to hook Swift functions: where a Swift function is, what its types are, in which registers or memory its values are, and how to decode them. frooky hooks Swift methods with Frida's `Interceptor` and reads their values itself ([`swiftArgLocator.ts`](../frooky/agent/src/ios/swift/swiftArgLocator.ts)); it uses [frida-swift-bridge](https://github.com/frida/frida-swift-bridge) for the types' metadata. This page records the facts measured so far.
+Developer notes on what frooky needs to hook Swift functions: where a Swift function is, what its types are, in which registers or memory its values are, and how to decode them. frooky hooks Swift methods with Frida's `Interceptor` and reads their values itself ([`swiftArgLocator.ts`](../frooky/agent/src/ios/swift/swiftArgLocator.ts)); it uses [frida-swift-bridge](https://github.com/frida/frida-swift-bridge) for the types' metadata.
+
+> [!IMPORTANT]
+> frooky hooks and decodes Swift by rules, not by a list of known functions or types. For a method it finds, it reads the parameter and return types from the method's demangled symbol, the layout of each type from the Swift runtime's metadata in the running app, and applies the rules of the calling convention to that layout. This works for types frooky has never seen: the app's own, and those of any Apple framework, e.g. `Calendar.range(of:in:for:)`, which no part of frooky names.
+>
+> The functions and types this page names are examples that check a rule: one per rule, measured by the [Swift ABI probe](#the-swift-abi-probe) or tested by an agent test. They aren't what frooky is limited to. What frooky can't hook or decode yet is in the "skipped" and "open" rows of the [ABI matrix](#abi-matrix) and in [Open Questions](#open-questions).
 
 ## Contents
 
 - [Four Layers](#four-layers)
+- [The Rules](#the-rules)
 - [ABI Matrix](#abi-matrix)
-- [Type Catalog, Measured](#type-catalog-measured)
-- [Registers on arm64, Measured](#registers-on-arm64-measured)
-- [Type Layouts](#type-layouts)
 - [Passed Directly or by Address](#passed-directly-or-by-address)
+- [Measured: Type Catalog](#measured-type-catalog)
+- [Measured: Apple's APIs](#measured-apples-apis)
+- [Measured: Type Layouts](#measured-type-layouts)
 - [Demangled Names of Apple's APIs](#demangled-names-of-apples-apis)
 - [Where the Swift Bridge Falls Short](#where-the-swift-bridge-falls-short)
 - [Open Questions](#open-questions)
-- [Running the Probe](#running-the-probe)
+- [The Swift ABI Probe](#the-swift-abi-probe)
 
 ## Four Layers
 
@@ -24,15 +30,29 @@ Developer notes on what frooky needs to hook Swift functions: where a Swift func
 | ABI       | Which register or memory holds each value? | frooky: the layout of each type (`swiftTypeLayout.ts`, from the runtime's metadata in `swiftRuntimeTypes.ts`), split into registers by `swiftArgLocator.ts` |
 | Decode    | What is the value?                         | frooky's Swift decoders on the bytes the locator copies out of the registers                                                                                |
 
+## The Rules
+
 The rules of the calling convention are spread over Arm's AAPCS64 and Apple's deviations from it ("Writing ARM64 code for Apple platforms"), the Swift registers of LLVM's AArch64 backend (`swiftself` in x20, `swifterror` in x21, `swiftasync` in x22), Clang's `SwiftCallingConv.cpp`, which splits a value into registers, and the Swift compiler's `lib/IRGen`. The Swift repository's `docs/ABI/` explains them, but not completely. The Swift 5 ABI is stable on Apple platforms: new Swift features add rules, existing rules don't change.
+
+The registers of a value follow from its type's layout and the parameters before it, whatever the type is:
+
+- Each value is split into parts. A struct or tuple is split into its fields, a `String` into its two words, an `Optional` into its value and a tag. An enum with payloads is split into the words of its largest payload, as integers even for a `Double` payload, and a tag. Integer parts in the same 8 bytes are merged into one ([Passed Directly or by Address](#passed-directly-or-by-address)).
+- Each part takes the next free register: integer and pointer parts from x0 to x7, floating-point parts from d0 to d7. The two counters are independent, so the order of the parameters changes the registers by this rule alone. A part narrower than its register is in its low bits; of a `Bool`, only bit 0 counts.
+- Parts that find no free register go to the stack from `sp`, one by one: a struct can start in x7 and end on the stack, unlike a C struct, which AAPCS64 puts on the stack whole.
+- A value of more than 4 parts is passed by address, and returned at the address the caller puts in x8; so is a struct or enum of a library that isn't `@frozen`, whatever its size. A return value passed directly is in the registers of a first argument.
+- `self` of a class method is in x20, as is `self` of a struct passed by address; `self` of a struct passed directly follows the arguments. A throwing function gets x21 = 0 and returns the error in it.
+- A generic value is passed by address; after the arguments come the type metadata of each generic parameter, then a witness table per protocol constraint. A library built for library evolution, as Apple's frameworks are, instantiates the witness tables of its conformances at run time, e.g. `Data : DataProtocol`: they have no symbol, the Swift runtime gives them (`swift_conformsToProtocol`).
+- An existential (`any P`) is a 3-word buffer for the value, its type's metadata and a witness table per protocol: 5 words, so passed by address. One of a class-only protocol is the reference and the witness tables.
+
+frooky implements them in [`swiftTypeLayout.ts`](../frooky/agent/src/ios/swift/swiftTypeLayout.ts) (a type's parts, and how they are merged), [`swiftRuntimeTypes.ts`](../frooky/agent/src/ios/swift/swiftRuntimeTypes.ts) (a type's layout from its metadata) and [`swiftArgLocator.ts`](../frooky/agent/src/ios/swift/swiftArgLocator.ts) (the registers of each argument and the return value). They have no list of functions, and no list of types but the `@frozen` table of Apple's SDK. The measurements below checked these rules; frooky's agent tests keep checking them.
 
 ## ABI Matrix
 
-What frooky's Swift hooks read where, and what is still open. Measured: in the [type catalog](#type-catalog-measured) or the [registers](#registers-on-arm64-measured) below. frooky: done in `swiftArgLocator.ts`, skipped (the method is skipped with a warning, or for a return value, hooked without it), or open. Tests: agent tests in `swiftArgLocator.test.ts` (locator) and `swiftHookManager.test.ts` (events), integration tests in `tests/host/integration/ios/`. Update a row with each step.
+What frooky's Swift hooks read where, and what is still open: one row per kind of value. A row holds for every type of its kind, of the app or of a framework; the types in parentheses are examples. Measured: in the [type catalog](#measured-type-catalog) or [Apple's APIs](#measured-apples-apis) below. frooky: done in `swiftArgLocator.ts`, skipped (the method is skipped with a warning, or for a return value, hooked without it), or open. Tests: agent tests in `swiftArgLocator.test.ts` (locator) and `swiftHookManager.test.ts` (events), integration tests in `tests/host/integration/ios/`. Update a row with each step.
 
 | Value                                                                  | Where (arm64)                                                            | frooky                                                                                   | Tested by                                                                                                                                             |
 | ---------------------------------------------------------------------- | ------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Integers, `Bool`                                                       | the next x register, a narrow one in its low bits                        | done                                                                                     | locator; events of `passInt8`, `passInt16`, `passInt32`, `passInt64`, `passBool`                                                                      |
+| Integers, `Bool`                                                       | the next x register, a narrow one in its low bits, a `Bool` in bit 0     | done                                                                                     | locator; events of `passInt8`, `passInt16`, `passInt32`, `passInt64`, `passBool`                                                                      |
 | Pointers (`Unsafe(Mutable)(Raw)Pointer`, `OpaquePointer`)              | the next x register                                                      | done                                                                                     | locator                                                                                                                                               |
 | `Float`, `Double`, `CGFloat`                                           | the next s or d register, counted apart from the x registers             | done                                                                                     | locator; events of `passFloat`, `passDouble`, `Date.init(timeIntervalSinceNow:)`; integration (`passDouble`, `Date`)                                  |
 | `String`, `Character`                                                  | the next two x registers                                                 | done                                                                                     | locator; events of `passString`, `Checksum.of(_:)`; integration                                                                                       |
@@ -60,9 +80,21 @@ What frooky's Swift hooks read where, and what is still open. Measured: in the [
 | `async`                                                                | not measured                                                             | skipped                                                                                  | locator                                                                                                                                               |
 | arm64e (Apple's frameworks on a device)                                | the same registers and layouts as arm64; user apps run as arm64          | done, pointers stripped (`strip()`)                                                      | device probe ([`ios-device-arm64e.json`](swift-abi/ios-device-arm64e.json)); `swiftBridgeWorkarounds`                                                 |
 
-## Type Catalog, Measured
+## Passed Directly or by Address
 
-Measured by the type catalog of the [Swift ABI probe](#running-the-probe): one function of the target app's `MastgAbiCatalog` per kind of value, which returns what it gets, called with markers, e.g. the Int `0x0A0A0A0A0A0A0A01` and the Double 1.5 (iOS 26.2 Simulator of Xcode 26.3, arm64, [`ios-simulator-arm64.json`](swift-abi/ios-simulator-arm64.json); and iPhone12,8, iOS 27.2.1, arm64 app with arm64e frameworks, [`ios-device-arm64e.json`](swift-abi/ios-device-arm64e.json)). The reports also list copies of a marker the caller left in scratch registers such as x8 and in its own stack frame; this table lists only where the function gets and returns the value.
+The layout doesn't tell whether a value is passed in registers or by address: `SymmetricKeySize` (8 bytes, POD) is passed by address, `Data` (16 bytes) in two registers. A public struct or enum of a framework built for library evolution, as Apple's are, is passed by address unless it is `@frozen`; the frameworks' `.swiftinterface` files in the Xcode SDK say which are.
+
+frooky reads them from a table, [`frozenSwiftTypes.ts`](../frooky/agent/src/ios/swift/frozenSwiftTypes.ts), generated by `scripts/generate_frozen_swift_types.py` from the `.swiftinterface` files of the iOS SDK, with the types they are nested in. The workflow `generate-frozen-swift-types-ios.yml` generates it with the Xcode of the iOS tests, uploads it as the `frozen-swift-types-ios` artifact and fails if the table in the repository differs; run it by hand after a new Xcode. A module counts as a library if its file isn't in an app bundle (`.app/`); the types of the app itself are laid out as their metadata says. Types imported from C (`__C.`, e.g. `CGPoint` or `NSDataWritingOptions`) follow the C layout and are never passed by address for this reason.
+
+frooky splits a value passed directly by the rule of Clang's `SwiftCallingConv.cpp`: integer parts in the same 8-byte chunk are merged into one, the smallest aligned unit that covers them (two `Int32` into one x register), floating-point parts are never merged, and a value of more than 4 parts after merging is passed by address. A value's layout comes from its type's metadata: its size, alignment and extra inhabitants from the value witness table, its fields from the field descriptor of its type descriptor. frooky checks the fields' offsets and the cases' count against the size and the descriptor, and skips a method whose types it can't lay out. The metadata of a generic type, e.g. `Swift.Range<Swift.Int>`, comes from `swift_getTypeByMangledNameInContext` by a mangled name frooky builds from the demangled one (`s5RangeVys3IntVG`): the runtime finds the protocol conformances its generic arguments need.
+
+A struct or enum that isn't `@frozen` is passed by address whatever its fields are, but its metadata still describes its layout in the version of the library that is loaded: the offsets of its fields and the names of its cases, if the library was built with reflection metadata. frooky decodes such a value as the Objective-C object it bridges to, else as an object of its fields or the name of its case, else as its address. Its fields are private to the library and may differ between iOS versions.
+
+## Measured: Type Catalog
+
+The evidence for [the rules](#the-rules), not a list of what frooky supports: each row is the one value the [Swift ABI probe](#the-swift-abi-probe) passes to check one rule, and the rule holds for every type of that kind. `struct of 4 Ints` checks that a struct of up to 4 parts is passed in registers, for any struct; `Int?` checks the tag register of an `Optional` of a type that uses all its bit patterns.
+
+Measured by the type catalog of the probe: one function of the target app's `MastgAbiCatalog` per kind of value, which returns what it gets, called with markers, e.g. the Int `0x0A0A0A0A0A0A0A01` and the Double 1.5 (iOS 26.2 Simulator of Xcode 26.3, arm64, [`ios-simulator-arm64.json`](swift-abi/ios-simulator-arm64.json); and iPhone12,8, iOS 27.2.1, arm64 app with arm64e frameworks, [`ios-device-arm64e.json`](swift-abi/ios-device-arm64e.json)). The reports also list copies of a marker the caller left in scratch registers such as x8 and in its own stack frame; this table lists only where the function gets and returns the value.
 
 | Value                                      | Argument                                                         | Returned                             |
 | ------------------------------------------ | ---------------------------------------------------------------- | ------------------------------------ |
@@ -98,17 +130,11 @@ Measured by the type catalog of the [Swift ABI probe](#running-the-probe): one f
 | 9 Ints, 9 Doubles                          | `x0` to `x7`, the 9th at `sp`; `d0` to `d7`, the 9th at `sp`     |                                      |
 | 7 Ints and a struct of 2 Ints              | `x0` to `x6`, the struct's first Int in `x7`, its second at `sp` |                                      |
 
-So the registers of a value follow from its type and the parameters before it:
+## Measured: Apple's APIs
 
-- Each value is split into parts. A struct or tuple is split into its fields, a `String` into its two words, an `Optional` into its value and a tag. An enum with payloads is split into the words of its largest payload, as integers even for a `Double` payload, and a tag.
-- Each part takes the next free register: integer and pointer parts from x0 to x7, floating-point parts from d0 to d7. The two counters are independent, so the order of the parameters changes the registers by this rule alone.
-- Parts that find no free register go to the stack from `sp`, one by one: a struct can start in x7 and end on the stack, unlike a C struct, which AAPCS64 puts on the stack whole.
-- A value of more than 4 parts is passed by address, and returned at the address the caller puts in x8. A generic value is passed by address; after the arguments come the type metadata of each generic parameter, then a witness table per protocol constraint. A library built for library evolution, as Apple's frameworks are, instantiates the witness tables of its conformances at run time, e.g. `Data : DataProtocol`: they have no symbol, the Swift runtime gives them (`swift_conformsToProtocol`).
-- An existential (`any P`) is a 3-word buffer for the value, its type's metadata and a witness table per protocol: 5 words, so passed by address. One of a class-only protocol is the reference and the witness tables.
+The same rules, checked on calls of Apple's frameworks as the app's compiled code makes them, e.g. that a struct of a library that isn't `@frozen` is passed by address even if it is 8 bytes. frooky hooks other APIs of these frameworks the same way: the hooks of `docs/examples/ios/swift/api_examples.yaml` and their agent tests are on APIs the probe never measured.
 
-## Registers on arm64, Measured
-
-Measured by the [Swift ABI probe](#running-the-probe) in the iOS target app's `MastgSwiftApis`, with the registers on entry of each function as the app's compiled code calls it. Reports: [`ios-simulator-arm64.json`](swift-abi/ios-simulator-arm64.json) (iOS 26.2 Simulator of Xcode 26.3, arm64, Frida 17.31.0) and [`ios-device-arm64e.json`](swift-abi/ios-device-arm64e.json) (iPhone12,8, iOS 27.2.1, arm64 app with arm64e frameworks, Frida 17.31.0).
+Measured by the [Swift ABI probe](#the-swift-abi-probe) in the iOS target app's `MastgSwiftApis`, with the registers on entry of each function. Reports: [`ios-simulator-arm64.json`](swift-abi/ios-simulator-arm64.json) (iOS 26.2 Simulator of Xcode 26.3, arm64, Frida 17.31.0) and [`ios-device-arm64e.json`](swift-abi/ios-device-arm64e.json) (iPhone12,8, iOS 27.2.1, arm64 app with arm64e frameworks, Frida 17.31.0).
 
 | Call                                                     | Registers on entry                                                                                                                                      | Rule                                                                                                                                                                                       |
 | -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -141,9 +167,9 @@ A function returns a value passed directly in the registers it would pass it in 
 
 The caller passes the address it put in x8 for `Insecure.MD5()` in x20 as `self` to `update(bufferPointer:)`: the `MD5` stays in the caller's stack frame.
 
-## Type Layouts
+## Measured: Type Layouts
 
-From the value witness tables, measured by the probe:
+From the value witness tables, measured by the probe for the structs it passes. frooky reads the layout of every other type from its metadata the same way, at run time:
 
 | Type                     | Defined in                        | Size | POD | Bitwise takable |
 | ------------------------ | --------------------------------- | ---- | --- | --------------- |
@@ -156,16 +182,6 @@ From the value witness tables, measured by the probe:
 
 - With Xcode's debug dylib setting, a Debug build of the target app has its code in `MASTestApp.debug.dylib`, otherwise in `MASTestApp`.
 - In the simulator, the app and Apple's frameworks are arm64 (CPU subtype 0). On a device, user apps are arm64 while Apple's frameworks in the dyld shared cache are arm64e (CPU subtype `0x80000002`): every layout and register location in [`ios-device-arm64e.json`](swift-abi/ios-device-arm64e.json) matches the simulator's. frooky strips pointer authentication bits (`strip()`) when reading metadata, value witness tables and indirect descriptors.
-
-## Passed Directly or by Address
-
-The layout doesn't tell whether a value is passed in registers or by address: `SymmetricKeySize` (8 bytes, POD) is passed by address, `Data` (16 bytes) in two registers. A public struct or enum of a framework built for library evolution, as Apple's are, is passed by address unless it is `@frozen`; the frameworks' `.swiftinterface` files in the Xcode SDK say which are.
-
-frooky reads them from a table, [`frozenSwiftTypes.ts`](../frooky/agent/src/ios/swift/frozenSwiftTypes.ts), generated by `scripts/generate_frozen_swift_types.py` from the `.swiftinterface` files of the iOS SDK, with the types they are nested in. The workflow `generate-frozen-swift-types-ios.yml` generates it with the Xcode of the iOS tests, uploads it as the `frozen-swift-types-ios` artifact and fails if the table in the repository differs; run it by hand after a new Xcode. A module counts as a library if its file isn't in an app bundle (`.app/`); the types of the app itself are laid out as their metadata says. Types imported from C (`__C.`, e.g. `CGPoint` or `NSDataWritingOptions`) follow the C layout and are never passed by address for this reason.
-
-frooky splits a value passed directly by the rule of Clang's `SwiftCallingConv.cpp`: integer parts in the same 8-byte chunk are merged into one, the smallest aligned unit that covers them (two `Int32` into one x register), floating-point parts are never merged, and a value of more than 4 parts after merging is passed by address. A value's layout comes from its type's metadata: its size, alignment and extra inhabitants from the value witness table, its fields from the field descriptor of its type descriptor. frooky checks the fields' offsets and the cases' count against the size and the descriptor, and skips a method whose types it can't lay out. The metadata of a generic type, e.g. `Swift.Range<Swift.Int>`, comes from `swift_getTypeByMangledNameInContext` by a mangled name frooky builds from the demangled one (`s5RangeVys3IntVG`): the runtime finds the protocol conformances its generic arguments need.
-
-A struct or enum that isn't `@frozen` is passed by address whatever its fields are, but its metadata still describes its layout in the version of the library that is loaded: the offsets of its fields and the names of its cases, if the library was built with reflection metadata. frooky decodes such a value as the Objective-C object it bridges to, else as an object of its fields or the name of its case, else as its address. Its fields are private to the library and may differ between iOS versions.
 
 ## Demangled Names of Apple's APIs
 
@@ -195,9 +211,17 @@ Once a bridge release fixes an issue, its section goes and frooky calls the brid
 - A Release build, whose optimizer can change the parameters of functions it sees every call of. A stripped build (the target app `value-passing-release`) has no symbols of the app's own Swift methods: frooky finds no method of its structs and enums and no name of its classes' methods, and warns that the module has no Swift symbols. Hooks of Apple's APIs and of Objective-C methods work as in a Debug build (`tests/host/integration/ios/test_stripped_app.py`).
 - An arm64e process binary (system daemons): user apps on iOS run as arm64 against arm64e frameworks, measured in [`ios-device-arm64e.json`](swift-abi/ios-device-arm64e.json).
 
-## Running the Probe
+## The Swift ABI Probe
 
-The probe is a diagnostic, not a test: a Frida script ([`swiftAbiProbe.ts`](../frooky/agent/probes/ios/swiftAbiProbe.ts)) that a small Node script ([`runSwiftAbiProbe.ts`](../frooky/agent/probes/ios/runSwiftAbiProbe.ts)) loads into the iOS target app. It has two parts:
+The probe finds out where a function's values really are, without frooky's rules: it calls functions with markers, values with bit patterns it can recognize, and searches the registers and the stack for them. It is how the rules were checked, and it is for:
+
+- checking a rule before frooky implements it, e.g. for existentials or `async` functions, which are still open
+- measuring a new platform or toolchain, e.g. a device's arm64e frameworks or a new iOS version
+- finding the cause when an agent test of a Swift hook fails and it isn't clear whether frooky reads the wrong register or decodes the right one wrongly
+
+It isn't needed to hook anything: frooky never reads its reports, and a function or type that isn't in them is hooked by the same rules. Neither is it a test: frooky's agent tests check its hooks (`swiftHookManager.test.ts`, `swiftArgLocator.test.ts`), also on a device (`npm run test:ios -- -U`).
+
+It is a Frida script ([`swiftAbiProbe.ts`](../frooky/agent/probes/ios/swiftAbiProbe.ts)) that a small Node script ([`runSwiftAbiProbe.ts`](../frooky/agent/probes/ios/runSwiftAbiProbe.ts)) loads into the iOS target app. It has two parts:
 
 - The type catalog ([`swiftAbiCatalog.ts`](../frooky/agent/probes/ios/swiftAbiCatalog.ts)): one function of the app's `MastgAbiCatalog` per kind of value, which returns what it gets: signed and unsigned integers of several sizes, `Bool`, `Double`, `Float`, `String`, `Character`, `Optional`s of `Int`, `Double`, `String`, `Data` and a class, enums with and without payloads, a tuple, structs of 4 and 5 words, an `Array`, a `Set`, a `Dictionary`, a class instance and `self` of its method, an `inout` parameter, a closure, generic parameters without and with a protocol constraint (`Hashable`, `DataProtocol`), existentials of a protocol and of a class-only protocol, and a throwing function, plus the same kinds in other orders and more parameters than argument registers. A value whose bits it can't predict, e.g. `nil` of a `String?`, it reports as "see the registers". The app calls each with markers, values whose bits the probe looks for: each part of each value, e.g. both words of a `String`, in the registers (x0–x8, x20, x21, d0–d7 and s0–s7) and the stack words on entry and in the registers on leave, directly or at an address one of them holds. The runner prints one line per entry, e.g. `String: x0, x1 -> x0, x1`.
 - The special cases: `self` of a struct, a nested type, and Apple's APIs, whose structs a library passes by address unless they are `@frozen`, among them CryptoKit's `HMAC<SHA256>.authenticationCode(for:using:)`, generic over its hash function and its data. They report the registers on entry and leave and the bytes at x8 of the functions they hook.
@@ -219,8 +243,8 @@ npm run probe:ios -- -U -o device.json       # another report file than swift-ab
 
 The app must be installed: the target app by default, another with `FRIDA_TEST_APP`. On a device, spawning needs a jailbreak with frida-server, as for `npm run test:ios`; without a jailbreak, `-n` or `-p` (with `-U`, `-D` or `-H`) attaches to a running app, e.g. with `FridaGadget`. The probe exits with 1 only if it can't call one of the app's functions or a function returns another value, e.g. a catalog function that didn't get its values back unchanged; what it measured is in the report either way.
 
-In CI, the workflow `probe-swift-abi-ios.yml` runs the probe in the simulator when it or the target app changes, and by hand (Actions, "Probe Swift ABI iOS", "Run workflow"). It uploads the report as the `swift-abi-probe-ios` artifact. No CI runner has an iOS device: run the device probe yourself and compare its report with the simulator's.
+No CI workflow runs the probe: it is run by hand, on a Mac for the simulator and on a device, when a new iOS, Xcode or Swift version comes out or frooky is to support a new kind of value. The [`update-swift-abi-probe`](../.agents/skills/update-swift-abi-probe/SKILL.md) skill describes the steps: run it, compare the reports, and update the rules, the tests and this page.
 
 The reports this page is based on are in [`docs/swift-abi/`](swift-abi/), one per kind of device and architecture, e.g. `ios-simulator-arm64.json` or `ios-device-arm64e.json`. Replace one when a probe of the same kind measures something else, and update this page with it.
 
-Facts that frooky's hooks rely on belong in agent tests that check them through frooky's hooks, so that a change fails a test, not only the probe.
+Facts that frooky's hooks rely on belong in agent tests that check them through frooky's hooks, so that a change fails a test, not only the probe. Add a catalog entry only for a rule the catalog doesn't check yet, not for another type of a kind it has.

@@ -7,7 +7,7 @@ on:
     paths: &paths
       - frooky/agent/**
       - "!frooky/agent/src/android/**"
-      # the probes run in probe-swift-abi-ios.yml
+      # the Swift ABI probe isn't a test: it runs by hand (update-swift-abi-probe skill)
       - "!frooky/agent/probes/**"
       - tests/target-apps/ios/**
       - .github/workflows/test-agent-ios.yml

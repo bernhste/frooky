@@ -55,7 +55,7 @@ Each `call...` function takes no argument and returns an `Int`, so an agent test
 
 ## Type catalog of the Swift ABI probe (`MastgAbiCatalog`)
 
-One `pass...` function per kind of value, which returns what it gets, for the type catalog of the Swift ABI probe ([`docs/swift-abi.md`](../../../../docs/swift-abi.md#running-the-probe)). Each `call...` function calls one with markers, values whose bits the probe looks for in the registers and memory of the call: the Ints `0x0A0A0A0A0A0A0A01` to `...09` (`int(1)` to `int(9)`) and the Doubles 1.5 to 9.5 (`double(1)` to `double(9)`). It returns `1` if the values came back unchanged. `mastgTest` doesn't call them.
+One `pass...` function per kind of value, which returns what it gets, for frooky's Swift agent tests and the type catalog of the Swift ABI probe ([`docs/swift-abi.md`](../../../../docs/swift-abi.md#the-swift-abi-probe)): one per rule of the calling convention, not a list of the types frooky supports. Each `call...` function calls one with markers, values whose bits the probe looks for in the registers and memory of the call: the Ints `0x0A0A0A0A0A0A0A01` to `...09` (`int(1)` to `int(9)`) and the Doubles 1.5 to 9.5 (`double(1)` to `double(9)`). It returns `1` if the values came back unchanged. `mastgTest` doesn't call them.
 
 | Function                                                       | Values                                                                                                                                                |
 | -------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
