@@ -150,16 +150,27 @@ function enumValue(layout: SwiftLayout & { shape: { kind: "enum" } }, handle: Na
   return { [enumCase.name]: value };
 }
 
-// A `Foundation.Data` as hex, by the NSData it bridges to
-function dataValue(layout: SwiftLayout, handle: NativePointer, settings: DecoderSettings): unknown {
+// A `Foundation.Data` as hex or UTF-8 text, by the NSData it bridges to
+function dataValue(layout: SwiftLayout, handle: NativePointer, settings: DecoderSettings, asString = false): unknown {
   const metadata = layout.metadata ?? metadataOfTypeName(layout.typeName);
-  const hex =
+  const decoded =
     metadata &&
     bridgedObject(metadata, handle, (nsData) => {
       const [bytes, truncated] = nsDataBytes(nsData, settings.maxItems);
-      return toHex(bytes) + (truncated ? "..." : "");
+      if (!asString) return toHex(bytes) + (truncated ? "..." : "");
+      return (truncated ? bytesToString(trimIncompleteUtf8Tail(bytes)) : bytesToString(bytes)) + (truncated ? "..." : "");
     });
-  return hex ?? handle.toString();
+  return decoded ?? handle.toString();
+}
+
+// A `Foundation.Data` (or `Optional` of one) decoded as UTF-8 text
+function decodeDataAsString(layout: SwiftLayout, handle: NativePointer, settings: DecoderSettings): unknown {
+  if (layout.shape.kind === "optional") {
+    const nil = isNil(layout.shape.wrapped, handle);
+    if (nil === undefined) return handle.toString();
+    return nil ? null : decodeDataAsString(layout.shape.wrapped, handle, settings);
+  }
+  return dataValue(layout, handle, settings, true);
 }
 
 // The value of the type of `layout` at `handle`, as JSON: e.g. a struct as an object of its fields, an enum as the name
@@ -230,6 +241,22 @@ export class SwiftStringDecoder extends Decoder<SwiftValue> {
 
   decode(value: SwiftValue): DecodedValue {
     return { type: this.type, name: this.name, value: readSwiftString(value.handle, this.settings.maxItems) };
+  }
+}
+
+export class SwiftDataStringDecoder extends Decoder<SwiftValue> {
+  readonly decoderName = "SwiftDataStringDecoder";
+  readonly description = "Decodes a `Foundation.Data` (or `Optional<Foundation.Data>`) as UTF-8 text, up to `maxItems` bytes.";
+
+  constructor(
+    decodable: Decodable,
+    private readonly layout: SwiftLayout,
+  ) {
+    super(decodable);
+  }
+
+  decode(value: SwiftValue): DecodedValue {
+    return { type: this.type, name: this.name, value: decodeDataAsString(this.layout, value.handle, this.settings) };
   }
 }
 

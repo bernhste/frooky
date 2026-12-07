@@ -4,10 +4,26 @@ import { Decodable } from "../../../shared/decoders/decodable";
 import { DecoderResolver } from "../../../shared/decoders/decoderResolver";
 import { SwiftDecoderName } from "../../../shared/frookySettings";
 import { swiftLayoutOf } from "../swiftRuntimeTypes";
-import { SWIFT_PRIMITIVE_READERS, SwiftFallbackDecoder, SwiftPrimitiveDecoder, SwiftStringDecoder, SwiftValueDecoder } from "./swiftDecoders";
+import { SwiftLayout } from "../swiftTypeLayout";
+import {
+  SWIFT_PRIMITIVE_READERS,
+  SwiftDataStringDecoder,
+  SwiftFallbackDecoder,
+  SwiftPrimitiveDecoder,
+  SwiftStringDecoder,
+  SwiftValueDecoder,
+} from "./swiftDecoders";
 
-const CUSTOM_DECODERS: Record<SwiftDecoderName, new (decodable: Decodable) => Decoder<SwiftValue>> = {
-  string: SwiftStringDecoder,
+function isDataLayout(layout: SwiftLayout): boolean {
+  if (layout.shape.kind === "data") return true;
+  return layout.shape.kind === "optional" && isDataLayout(layout.shape.wrapped);
+}
+
+const CUSTOM_DECODERS: Record<SwiftDecoderName, (decodable: Decodable, type: string) => Decoder<SwiftValue>> = {
+  string: (decodable, type) => {
+    const layout = swiftLayoutOf(type);
+    return layout && isDataLayout(layout) ? new SwiftDataStringDecoder(decodable, layout) : new SwiftStringDecoder(decodable);
+  },
 };
 
 // e.g. `String` -> `Swift.String`: types of the standard library can be declared without their module
@@ -19,13 +35,13 @@ function qualifySwiftType(type: string): string {
 // Picks the decoder of a value: the one of its `decoder:`, else by its declared type or the type in the method's symbol
 export const SwiftDecoderResolver: DecoderResolver<SwiftValue> = {
   resolveDecoder(decodable: Decodable): Decoder<SwiftValue> {
+    const type = qualifySwiftType(decodable.type);
     const decoder = decodable.settings.decoder;
     if (decoder !== undefined) {
-      const CustomDecoder = CUSTOM_DECODERS[decoder as SwiftDecoderName];
-      if (!CustomDecoder) throw new Error(`Unknown decoder of Swift hooks: "${decoder}"`);
-      return new CustomDecoder(decodable);
+      const factory = CUSTOM_DECODERS[decoder as SwiftDecoderName];
+      if (!factory) throw new Error(`Unknown decoder of Swift hooks: "${decoder}"`);
+      return factory(decodable, type);
     }
-    const type = qualifySwiftType(decodable.type);
     // a Character is a String
     if (type === "Swift.String" || type === "Swift.Character") return new SwiftStringDecoder(decodable);
     if (type in SWIFT_PRIMITIVE_READERS) return new SwiftPrimitiveDecoder({ ...decodable, type });

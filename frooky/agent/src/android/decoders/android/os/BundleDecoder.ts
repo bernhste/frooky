@@ -6,7 +6,7 @@ import { ArrayDecoder, decodePrimitiveArray } from "../../builtin/ArrayDecoder";
 import { ReferenceTypeDecoder } from "../../builtin/ReferenceTypeDecoder";
 import { JavaDecoderResolver } from "../../javaDecoderResolver";
 import { logger } from "../../../../shared/logger";
-import { useClassOf, useJavaClass } from "../../utils/javaValues";
+import { javaBytesToHex, useClassOf, useJavaClass } from "../../utils/javaValues";
 
 // primitive type per class name, null for classes that aren't boxed primitives
 const boxedPrimitiveTypeCache = new Map<string, string | null>();
@@ -126,6 +126,9 @@ export class BundleDecoder extends RecursiveDecoder<Java.Wrapper> {
     if (typedGetter) {
       const getter: Java.MethodDispatcher = bundle[typedGetter];
       const typedArray = getter.call(bundle, key) as ArrayLike<unknown> | null;
+      if (className === "[B") {
+        return { type: className, name: key, value: javaBytesToHex(typedArray as Java.Wrapper | null, maxItems) };
+      }
       const items = typedArray == null ? [] : this.takeLimited(typedArray, typedArray.length, maxItems, className);
       return { type: className, name: key, value: items };
     }

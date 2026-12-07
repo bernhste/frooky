@@ -178,17 +178,17 @@ export type NativeDecoderName =
   | NativeConstantsPresetName;
 
 /**
- * Decoders of Objective-C hooks, selected with `decoder:`: `string` decodes an object as its `-description`, `hex` and
- * `base64` the bytes of an `NSData`, and `constants` and `bitmask` an integer. Values of C types (e.g. `int`,
- * `char *`) also take the decoders of native hooks. See docs/decoders-objc.md.
+ * Decoders of Objective-C hooks, selected with `decoder:`: `string` decodes an `NSData` as UTF-8 text and any other
+ * object as its `-description`, `hex` and `base64` the bytes of an `NSData`, and `constants` and `bitmask` an integer.
+ * Values of C types (e.g. `int`, `char *`) also take the decoders of native hooks. See docs/decoders-objc.md.
  *
  * @public
  */
 export type ObjcDecoderName = "string" | "base64" | "hex" | "constants" | "bitmask";
 
 /**
- * Decoders of Swift hooks, selected with `decoder:`: `string` decodes a value as a `Swift.String`, e.g. one declared
- * with a type alias. See docs/decoders-swift.md.
+ * Decoders of Swift hooks, selected with `decoder:`: `string` decodes a `Foundation.Data` (or `Optional<Foundation.Data>`)
+ * as UTF-8 text, and any other value as a `Swift.String`, e.g. one declared with a type alias. See docs/decoders-swift.md.
  *
  * @public
  */

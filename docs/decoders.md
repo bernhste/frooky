@@ -193,7 +193,7 @@ These native decoders accept `length` and `offset`:
 
 | Decoder of the parameter                                                                          | `length`                                                                                   | `offset`                         |
 | ------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ | -------------------------------- |
-| `void *`, `unsigned char *`                                                                       | Bytes of the buffer, decoded as hex                                                        | Bytes to skip                    |
+| `void *`, `unsigned char *`, `uint8_t *`                                                          | Bytes of the buffer, decoded as hex                                                        | Bytes to skip                    |
 | `char *`, and `decoder: string` on any pointer                                                    | Bytes of the string. NUL bytes in it don't end it.                                         | Bytes to skip                    |
 | `decoder: base64`                                                                                 | Bytes of the base64 text                                                                   | Bytes to skip                    |
 | `decoder: hex` on a pointer                                                                       | Bytes to decode as hex. NUL bytes in it don't end it.                                      | Bytes to skip                    |
@@ -305,12 +305,12 @@ hooks:
 
 What `maxItems` limits for each native decoder. Native decoders don't nest, so `maxDepth` doesn't apply.
 
-| Decoder                               | `maxItems` limits          |
-| ------------------------------------- | -------------------------- |
-| `char *`, `unsigned char *`, `void *` | Bytes read from the buffer |
-| Other pointers with `length`          | Elements of the array      |
-| `nullTerminatedArray`                 | Elements of the array      |
-| UTF-16 pointers, `utf16`              | Code units of the string   |
+| Decoder                                            | `maxItems` limits          |
+| -------------------------------------------------- | -------------------------- |
+| `char *`, `unsigned char *`, `uint8_t *`, `void *` | Bytes read from the buffer |
+| Other pointers with `length`                       | Elements of the array      |
+| `nullTerminatedArray`                              | Elements of the array      |
+| UTF-16 pointers, `utf16`                           | Code units of the string   |
 
 Strings and buffers decoded as hex end with `...` when they're cut, arrays end with a `"[truncated at N]"` marker.
 
@@ -369,7 +369,7 @@ These decoders can be selected with `decoder`, on a parameter and on a return va
 
 `decoder: string` decodes bytes as text: as UTF-8, or as ASCII if the bytes aren't valid UTF-8.
 
-**In Java hooks**, it decodes a `byte[]` or a `char[]` as text, which are otherwise lists of numbers or characters. It calls `toString()` on any other reference type. `offset` and `length` can select a slice of a `[B` or `[C` (see [`length` and `offset` of Java decoders](#length-and-offset-of-java-decoders)).
+**In Java hooks**, it decodes a `byte[]` or a `char[]` as text (otherwise hex or a list of characters). It calls `toString()` on any other reference type. `offset` and `length` can select a slice of a `[B` or `[C` (see [`length` and `offset` of Java decoders](#length-and-offset-of-java-decoders)).
 
 ```yaml
 javaClass: org.owasp.mastestapp.MastgTest
@@ -380,7 +380,7 @@ hooks:
           - ["[B", text, { decoder: string }]
 ```
 
-This decodes `text` as `"Hello frooky"` instead of `[72, 101, 108, ...]`.
+This decodes `text` as `"Hello frooky"` instead of `"0x48656c6c6f2066726f6f6b79"`.
 
 **In native hooks**, it decodes the memory a pointer (`void *`, ...) points to. Without `length`, the string ends at its NUL terminator. With it, NUL bytes inside the buffer don't end the string; they are decoded like any other byte (as `.` when decoded as ASCII). `char *` is always decoded this way, and so is `unsigned char *` without `length`, so they don't need `decoder: string`. See [`length` and `offset` of native decoders](#length-and-offset-of-native-decoders).
 
@@ -433,7 +433,7 @@ At most `maxItems` decoded bytes are shown, and longer output ends with `...`. S
 
 `decoder: hex` decodes a value as hexadecimal, e.g. `"0x48656c6c6f"`. A number is shown with the bits of its type: `-1` is `"0xffffffff"` as an `int` and `"0xff"` as a `byte`, and a `float` or `double` is shown as its IEEE 754 bits, e.g. `1.5` as a `float` is `"0x3fc00000"`.
 
-**In Java hooks**, it decodes a `byte[]` as one hex string, which is otherwise a list of numbers, a number (`byte`, `short`, `char`, `int`, `long`, `float`, `double`) as hex, and an array of other numbers (`short[]`, `char[]`, `int[]`, `long[]`, `float[]`, `double[]`) as a list of them in hex, e.g. `["0x48", "0xffffffff"]`. `offset` and `length` can select a slice of an array. Any other value is decoded as if no `decoder` were set.
+**In Java hooks**, it decodes a `byte[]` as one hex string (which is also its default), a number (`byte`, `short`, `char`, `int`, `long`, `float`, `double`) as hex, and an array of other numbers (`short[]`, `char[]`, `int[]`, `long[]`, `float[]`, `double[]`) as a list of them in hex, e.g. `["0x48", "0xffffffff"]`. `offset` and `length` can select a slice of an array. Any other value is decoded as if no `decoder` were set.
 
 ```yaml
 javaClass: org.owasp.mastestapp.MastgTest
@@ -444,7 +444,7 @@ hooks:
           - ["[B", bytes, { decoder: hex }]
 ```
 
-This decodes `bytes` as `"0x010203"` instead of `[1, 2, 3]`.
+This decodes `bytes` as `"0x010203"`.
 
 **In native hooks**, it decodes the bytes a pointer points to as one hex string, also for a `char *`, which is otherwise decoded as text. Without `length`, the bytes end at a NUL byte, so binary data needs its length. A number passed by value is decoded as hex, also a `float` or `double` return value; a type frooky doesn't know, e.g. `mode_t`, is read as 32 bits.
 

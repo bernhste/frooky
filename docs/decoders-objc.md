@@ -48,7 +48,7 @@ The declared type of an object says little (`id`, or `NSArray *` for any array),
 
 | Decoder  | Decodes an object as                                                                                                            |
 | -------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| `string` | Its `-description`, e.g. the text of an `NSString` or the URL of an `NSURL`                                                     |
+| `string` | The bytes of an `NSData` as UTF-8 text (or ASCII with `.`), or any other object's `-description`                                |
 | `hex`    | The bytes of an `NSData`, or the UTF-8 bytes of another object's `-description`, as hex                                         |
 | `base64` | The base64 text of an `NSString` or the bytes of an `NSData`, decoded as in [`base64`](./decoders.md#base64-decode-base64-text) |
 

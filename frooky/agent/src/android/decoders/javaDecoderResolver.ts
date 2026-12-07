@@ -35,7 +35,9 @@ export const JAVA_PRIMITIVE_TYPES = new Set(["int", "long", "short", "byte", "ch
 
 // The default decoder of a declared type.
 function resolveTypeDecoder(decodable: Decodable): Decoder<Java.Wrapper> {
-  if (decodable.type.startsWith("[")) {
+  if (decodable.type === "[B") {
+    return new HexDecoder(decodable);
+  } else if (decodable.type.startsWith("[")) {
     return new ArrayDecoder(decodable);
   } else if (JAVA_PRIMITIVE_TYPES.has(decodable.type) || decodable.type === "void" || decodable.type === "java.lang.String") {
     // Frida unwraps java.lang.String to a JS string

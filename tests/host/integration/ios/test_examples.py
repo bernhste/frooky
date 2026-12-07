@@ -78,9 +78,9 @@ class TestIosExamples:
         assert _values(path["argsIn"]) == ["frooky-secret.key"]
         assert path["returnValue"]["value"].startswith("file:///") and path["returnValue"]["value"].endswith("/frooky-secret.key")
 
-        # the file's contents and the decoded Base64 as hex
+        # the file's contents as hex (default) and the decoded Base64 as UTF-8 text (decoder: string)
         data = {event["argsIn"][0]["value"].rsplit("/", 1)[-1]: event["returnValue"]["value"] for event in find_matched_events({"swiftType": "Foundation.Data", "method": "init"})}
-        assert data == {"frooky-read.txt": "0x66726f6f6b792066696c65", "ZnJvb2t5": "0x66726f6f6b79"}, data
+        assert data == {"frooky-read.txt": "0x66726f6f6b792066696c65", "ZnJvb2t5": "frooky"}, data
 
         # types in no part of frooky and never measured by its ABI probe, laid out by their metadata alone: the enum that
         # isn't @frozen by address, named by its case, the Int and the Bool in x registers, the Date in d0, the
@@ -100,9 +100,9 @@ class TestIosExamples:
         uuid = only("Foundation.UUID", "init")
         assert _values(uuid["argsIn"]) == ["E621E1F8-C36C-495A-93FC-0C247A3E6E5F"]
 
-        # the plaintext CryptoKit decrypted; the sealed box and the key by their private fields
+        # the plaintext CryptoKit decrypted as UTF-8 text (decoder: string); the sealed box and the key by their private fields
         opened = only("CryptoKit.AES.GCM", "open")
-        assert opened["returnValue"] == {"type": "Foundation.Data", "value": "0x66726f6f6b7920736563726574"}, opened
+        assert opened["returnValue"] == {"type": "Foundation.Data", "value": "frooky secret"}, opened
         assert [type(arg["value"]) for arg in opened["argsIn"]] == [dict, dict], opened
 
         # the app also encodes other data, e.g. in mastgTest()

@@ -30,7 +30,7 @@ A native value has no runtime type, so frooky decodes it by the type declared in
 
 A pointer is read as its declared type: `int *` as one `int`, `char *` as a NUL-terminated string, `char **` by following both pointers to the string, and so on for every `*`. A NULL pointer on any level is `null`, as is memory that can't be read. A `void *` without `length` is shown as its address, since its contents are unknown.
 
-With `length`, a pointer is an array with that many elements: `int *` with a length of 3 is `[3, 1, 4]`, and `char **` with a length of 2 is `["alpha", "beta"]`. At most `maxItems` elements are decoded. For `void *`, `char *` and `unsigned char *`, the length is in bytes instead, see [`length` and `offset` of native decoders](./decoders.md#length-and-offset-of-native-decoders).
+With `length`, a pointer is an array with that many elements: `int *` with a length of 3 is `[3, 1, 4]`, and `char **` with a length of 2 is `["alpha", "beta"]`. At most `maxItems` elements are decoded. For `void *`, `char *`, `unsigned char *` and `uint8_t *`, the length is in bytes instead, see [`length` and `offset` of native decoders](./decoders.md#length-and-offset-of-native-decoders).
 
 ```yaml
 module: libreceiveFundamentalReference.so

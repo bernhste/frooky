@@ -88,7 +88,7 @@ describe("BundleDecoder", () => {
     const bundle = Bundle.$new();
     bundle.putByteArray("key", Java.array("byte", [0x41, 0x42, 0x43]));
 
-    expect(decodeSingleEntry(bundle)).toEqual({ type: "[B", name: "key", value: [0x41, 0x42, 0x43] });
+    expect(decodeSingleEntry(bundle)).toEqual({ type: "[B", name: "key", value: "0x414243" });
   });
 
   it("should decode a boolean array extra via the typed getter fast path", () => {

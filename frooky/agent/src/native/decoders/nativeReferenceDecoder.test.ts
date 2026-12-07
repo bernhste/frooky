@@ -176,6 +176,13 @@ describe("NativeReferenceDecoder", () => {
       expect(result).toEqual({ type: "uchar*", value: "0x58595a" });
     });
 
+    it("should decode uint8* to hex using a numeric length", () => {
+      const scratch = Memory.alloc(3);
+      scratch.writeByteArray([0x58, 0x59, 0x5a]);
+      const result = makeDecoder("uint8").decode(scratch, lengthArg(3));
+      expect(result).toEqual({ type: "uint8*", value: "0x58595a" });
+    });
+
     it("should cache the value decoder on second call", () => {
       const decoder = makeDecoder("int32");
       const first = Memory.alloc(4);

@@ -26,6 +26,6 @@ A value's type is the one declared in `params`, else the one from the method's d
 | An option set, enum or typed constant imported from C, e.g. `__C.NSDataWritingOptions` or `__C.NSURLResourceKey`         | Its raw value: a 64-bit integer as a decimal string, an object constant as by the Objective-C decoders                                                                                                                                                                           |
 | Any other type                                                                                                           | The address of the value, e.g. of a class instance, the storage of a `Set` or `Dictionary`, or a closure's code                                                                                                                                                                  |
 
-Nested values count against `maxDepth`. `decoder: string` decodes a value as a `String`. Swift hooks have no other decoders.
+Nested values count against `maxDepth`. `decoder: string` decodes a `Foundation.Data` (or `Optional<Foundation.Data>`) as UTF-8 text, up to `maxItems` bytes, and any other value as a `Swift.String`. Swift hooks have no other decoders.
 
 frooky skips a method with an argument of a type whose layout it doesn't know, e.g. a generic parameter, and hooks one with such a return value without it (see [Limitations](./swift-hook-declaration.md#limitations)).

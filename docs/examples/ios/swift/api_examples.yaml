@@ -71,9 +71,11 @@ hookCollections:
       # reads a file: its URL in, its contents out
       # Docs: https://developer.apple.com/documentation/foundation/data/init(contentsof:options:)
       - init(contentsOf:options:)
-      # decodes Base64, e.g. a stored key or token; hooks both overloads, of a String and of a Data
+      # decodes Base64, e.g. a stored key or token; hooks both overloads, of a String and of a Data.
+      # `decoder: string` decodes the returned Optional<Foundation.Data> as UTF-8 text instead of hex.
       # Docs: https://developer.apple.com/documentation/foundation/data/init(base64encoded:options:)
-      - init(base64Encoded:options:)
+      - method: init(base64Encoded:options:)
+        returns: { decoder: string }
       # encodes Base64, e.g. a token or key before it is stored or sent
       # Docs: https://developer.apple.com/documentation/foundation/data/base64encodedstring(options:)
       - base64EncodedString(options:)
@@ -125,11 +127,13 @@ hookCollections:
       - init(size:)
 
   # decrypts with AES-GCM. AES and GCM are enums used as namespaces. The overload with `authenticating:` is generic
-  # over its data, which frooky skips; `open(_:using:)` names the other one.
+  # over its data, which frooky skips; `open(_:using:)` names the other one. `decoder: string` decodes the decrypted
+  # Foundation.Data as UTF-8 text instead of hex.
   # Docs: https://developer.apple.com/documentation/cryptokit/aes/gcm/open(_:using:)
   - swiftEnum: CryptoKit.AES.GCM
     hooks:
-      - open(_:using:)
+      - method: open(_:using:)
+        returns: { decoder: string }
 
 # Expected events (iOS beta, not yet fully tested):
 #   URL init(string:):         argsIn [{type: Swift.String, name: string, value: "https://mas.owasp.org/?token=abc"}],
@@ -157,7 +161,7 @@ hookCollections:
 #                              returnValue {type: Foundation.Data, value: "0x66726f6f6b792066696c65"} ("frooky file")
 #   Data init(base64Encoded:options:): argsIn [{type: Swift.String, name: base64Encoded, value: "ZnJvb2t5"},
 #                                      {type: __C.NSDataBase64DecodingOptions, name: options, value: "0"}],
-#                              returnValue {type: Swift.Optional<Foundation.Data>, value: "0x66726f6f6b79"} ("frooky")
+#                              returnValue {type: Swift.Optional<Foundation.Data>, value: "frooky"}
 #   Data base64EncodedString(options:): argsIn [{type: __C.NSDataBase64EncodingOptions, name: options, value: "0"}],
 #                              returnValue {type: Swift.String, value: "ZnJvb2t5IGtleQ=="} ("frooky key"), and the
 #                              Base64 of other data the app encodes
@@ -183,4 +187,4 @@ hookCollections:
 #                              returnValue {type: CryptoKit.SymmetricKey, value: {...}}, its private fields
 #   AES.GCM open(_:using:):    argsIn [{type: CryptoKit.AES.GCM.SealedBox, value: {...}},
 #                                      {type: CryptoKit.SymmetricKey, name: using, value: {...}}], their private fields
-#                              returnValue {type: Foundation.Data, value: "0x66726f6f6b7920736563726574"} ("frooky secret")
+#                              returnValue {type: Foundation.Data, value: "frooky secret"}

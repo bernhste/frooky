@@ -7,7 +7,7 @@ import { countArg, DecoderArgValues, logDecodeFailure } from "../../shared/decod
 import { FridaFundamentalType, FridaReferenceType } from "./nativeFridaType";
 import { decodeNativeString } from "./nativeStringDecoder";
 
-// `length` is the role `length` in bytes, only passed for `void *`, `char *` and `unsigned char *`
+// `length` is the role `length` in bytes, only passed for `void *`, `char *`, `unsigned char *` and `uint8_t *`
 type ReferenceDecoder = (input: NativePointer, setting: DecoderSettings, length?: number) => any;
 
 // Up to `maxItems` of `length` bytes as hex, ending with "..." if truncated.
@@ -25,7 +25,7 @@ const referenceDecoders: Record<FridaFundamentalType, ReferenceDecoder> = {
   int8: (input) => input.readS8(),
   uchar: (input, setting, length) =>
     length === undefined ? decodeNativeString(input, setting, undefined, "unsigned char *") : readHex(input, length, setting.maxItems),
-  uint8: (input) => input.readU8(),
+  uint8: (input, setting, length) => (length === undefined ? input.readU8() : readHex(input, length, setting.maxItems)),
   int16: (input) => input.readS16(),
   uint16: (input) => input.readU16(),
   int: (input) => input.readS32(),
@@ -69,7 +69,7 @@ const POINTEE_SIZES: Record<FridaFundamentalType, () => number> = {
 };
 
 // For these, the role `length` is the length of a buffer in bytes, not a number of elements
-const BUFFER_POINTEES = new Set<FridaFundamentalType>(["void", "char", "uchar"]);
+const BUFFER_POINTEES = new Set<FridaFundamentalType>(["void", "char", "uchar", "uint8"]);
 
 // A `T *` is read as one T, a `T **` follows the pointer and reads the `T *` it points to, and so on. With the
 // role `length`, the outermost pointer is an array of that many elements, e.g. `int *` with 3 is [1, 2, 3] and

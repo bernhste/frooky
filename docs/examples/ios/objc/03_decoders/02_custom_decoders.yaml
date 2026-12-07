@@ -23,6 +23,10 @@ hookCollections:
       - method: "-receiveString:"
         params:
           - [NSString *, text, { decoder: hex }]
+      # the NSData bytes as UTF-8 text instead of hex
+      - method: "-receiveData:"
+        params:
+          - [NSData *, data, { decoder: string }]
       # the -description of the NSURL
       - method: "-receiveURL:"
         params:
@@ -34,6 +38,7 @@ hookCollections:
 
 # Expected events (iOS beta, not yet fully tested):
 #   -receiveBase64: value "frooky"
-#   -receiveString: value "57656c636f6d65204f57415350204d4153436f6e"
+#   -receiveString: value "0x57656c636f6d65204f57415350204d4153436f6e"
+#   -receiveData:   value "frooky"
 #   -receiveURL:    value "https://mas.owasp.org/MASTG/"
 #   -receiveFlags:  value ["READ", "SHARE"]

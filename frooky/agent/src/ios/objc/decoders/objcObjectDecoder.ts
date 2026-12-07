@@ -3,7 +3,7 @@ import { Decoder } from "../../../shared/decoders/baseDecoder";
 import { DecodedValue } from "../../../shared/decoders/decodedValue";
 import { childSettings, isMaxDepthReached, MAX_DEPTH_MARKER } from "../../../shared/decoders/recursiveDecoder";
 import { DecoderSettings } from "../../../shared/frookySettings";
-import { base64ReadLimit, decodeBase64Value, toHex, toUtf8, truncateString } from "../../../shared/utils";
+import { base64ReadLimit, bytesToString, decodeBase64Value, toHex, toUtf8, trimIncompleteUtf8Tail, truncateString } from "../../../shared/utils";
 
 // Foundation's `NSUTF8StringEncoding`
 const NS_UTF8_STRING_ENCODING = 4;
@@ -145,14 +145,20 @@ export class ObjcObjectDecoder extends Decoder<NativePointer> {
   }
 }
 
-// `decoder: string`: any object as its `-description`
+// `decoder: string`: an NSData as UTF-8 text (or ASCII with "."), any other object as its `-description`
 export class ObjcDescriptionDecoder extends Decoder<NativePointer> {
   readonly decoderName = "ObjcDescriptionDecoder";
-  readonly description = "Decodes an object as its `-description`, up to `maxItems` characters.";
+  readonly description = "Decodes an `NSData` as UTF-8 text and any other object as its `-description`, up to `maxItems` bytes or characters.";
 
   decode(value: NativePointer): DecodedValue {
-    const text = value.isNull() ? null : description(new ObjC.Object(value), this.settings.maxItems);
-    return { type: this.type, name: this.name, value: text };
+    if (value.isNull()) return { type: this.type, name: this.name, value: null };
+    const object = new ObjC.Object(value);
+    if (classInfo(object).family === "data") {
+      const [bytes, truncated] = nsDataBytes(object, this.settings.maxItems);
+      const text = (truncated ? bytesToString(trimIncompleteUtf8Tail(bytes)) : bytesToString(bytes)) + (truncated ? "..." : "");
+      return { type: this.type, name: this.name, value: text };
+    }
+    return { type: this.type, name: this.name, value: description(object, this.settings.maxItems) };
   }
 }
 

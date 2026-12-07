@@ -806,6 +806,28 @@ describe("SwiftHookManager", () => {
     );
 
     it(
+      "decodes Foundation.Data and Optional<Foundation.Data> as UTF-8 text with decoder: string",
+      async () => {
+        const openEvent = await apiEvent(
+          swiftHook("enum", "CryptoKit.AES.GCM", "open(_:using:)", { returns: { ...DEFAULT_DECODER_SETTINGS, decoder: "string" } }),
+          "callAESGCMOpen",
+          (e) => e.returnValue?.value === "frooky secret",
+        );
+        expect(openEvent?.returnValue).toEqual({ type: "Foundation.Data", value: "frooky secret" });
+
+        const base64Event = await apiEvent(
+          swiftHook("struct", "Foundation.Data", "init(base64Encoded:options:)", {
+            returns: { ...DEFAULT_DECODER_SETTINGS, decoder: "string" },
+          }),
+          "callBase64",
+          (e) => firstArg(e) === "ZnJvb2t5",
+        );
+        expect(base64Event?.returnValue).toEqual({ type: "Swift.Optional<Foundation.Data>", value: "frooky" });
+      },
+      RECORD_TEST_TIMEOUT_MS,
+    );
+
+    it(
       "decodes Foundation.Calendar.date(byAdding:value:to:wrappingComponents:), whose types frooky knows from their metadata alone",
       async () => {
         const event = await apiEvent(

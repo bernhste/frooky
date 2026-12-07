@@ -116,7 +116,10 @@ describe("ObjcDecoderResolver", () => {
       expect(decode("NSString *", nsString("ZnJvb2t5"), { decoder: "base64" })).toBe("frooky");
     });
 
-    it("string decodes any object as its description", () => {
+    it("string decodes an NSData as UTF-8 text and any other object as its description", () => {
+      const bytes = Memory.allocUtf8String("frooky");
+      const data = ObjC.classes.NSData.dataWithBytes_length_(bytes, 6);
+      expect(decode("NSData *", data, { decoder: "string" })).toBe("frooky");
       expect(decode("NSNumber *", nsNumber(42), { decoder: "string" })).toBe("42");
     });
 

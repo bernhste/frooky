@@ -27,5 +27,5 @@ hookCollections:
             returns: { decoder: hashCode }
 
 # Expected events:
-#   toggleCase:        returnValue {type: "[B", value: "FROOKY"} (without the decoder: [70, 82, 79, 79, 75, 89])
+#   toggleCase:        returnValue {type: "[B", value: "FROOKY"} (without the decoder: "0x46524f4f4b59")
 #   receiveBigInteger: returnValue {type: java.math.BigInteger, value: "java.math.BigInteger@<hashCode>"}

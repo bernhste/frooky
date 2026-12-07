@@ -224,6 +224,9 @@ describe("SwiftDecoderResolver", () => {
 
   it("decodes with decoder: string and throws for a decoder Swift hooks don't have", () => {
     expect(decode("MASTestApp.Token", smallString("tkn-42"), { decoder: "string" }).value).toBe("tkn-42");
+    expect(decoderFor("Foundation.Data", { decoder: "string" }).decoderName).toBe("SwiftDataStringDecoder");
+    expect(decoderFor("Swift.Optional<Foundation.Data>", { decoder: "string" }).decoderName).toBe("SwiftDataStringDecoder");
+    expect(decoderFor("Foundation.Data?", { decoder: "string" }).decoderName).toBe("SwiftDataStringDecoder");
     expect(() => decoderFor("Swift.String", { decoder: "hex" })).toThrow();
   });
 });
