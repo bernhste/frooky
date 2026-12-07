@@ -187,7 +187,7 @@ class TestValuePassingNative:
         traces = [event["stackTrace"] for event in find_matched_events({"module": "libc.so", "symbol": "write"})]
         # no Java frames before targetReady; the Java frames of later calls show that the app went on from there
         assert any(trace.get("skipped") == "before-ready" for trace in traces)
-        assert any(trace["javaStackTrace"] for trace in traces)
+        assert any(trace.get("javaStackTrace") for trace in traces)
 
     @pytest.mark.parametrize("function", ["mmap", "munmap"])
     def test_caller_filter_next_to_a_hook_on_mmap_when_spawning(self, run_frooky_spawn, find_matched_events, function):

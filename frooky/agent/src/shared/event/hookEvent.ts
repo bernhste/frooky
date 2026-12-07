@@ -30,19 +30,49 @@ export abstract class HookEvent extends BaseEvent {
   // the fields naming the hooked method or function, e.g. `javaClass` and `method`
   protected abstract targetFields(): Record<string, unknown>;
 
-  // sets the order of the fields in the output
-  toJSON(): Record<string, unknown> {
+  // sets the order of the fields in the output; omits empty structural fields unless `keepEmptyFields` is true
+  toRecord(keepEmptyFields = false): Record<string, unknown> {
+    if (keepEmptyFields) {
+      return {
+        id: this.id,
+        timestamp: this.timestamp,
+        type: this.type,
+        ...this.targetFields(),
+        hashCode: this.hashCode,
+        argsIn: this.argsIn,
+        argsOut: this.argsOut,
+        returnValue: this.returnValue,
+        exception: this.exception,
+        stackTrace: this.stackTrace,
+      };
+    }
     return {
       id: this.id,
       timestamp: this.timestamp,
       type: this.type,
       ...this.targetFields(),
       hashCode: this.hashCode,
-      argsIn: this.argsIn,
-      argsOut: this.argsOut,
-      returnValue: this.returnValue,
+      argsIn: this.argsIn && this.argsIn.length > 0 ? this.argsIn : undefined,
+      argsOut: this.argsOut && this.argsOut.length > 0 ? this.argsOut : undefined,
+      returnValue: this.returnValue && this.returnValue.type !== "void" ? this.returnValue : undefined,
       exception: this.exception,
-      stackTrace: this.stackTrace,
+      stackTrace: compactStackTrace(this.stackTrace),
     };
   }
+
+  toJSON(): Record<string, unknown> {
+    return this.toRecord(false);
+  }
+}
+
+function compactStackTrace(stackTrace?: HookStackTrace): Partial<HookStackTrace> | undefined {
+  if (!stackTrace) return undefined;
+  const javaStackTrace = stackTrace.javaStackTrace.length > 0 ? stackTrace.javaStackTrace : undefined;
+  const nativeStackTrace = stackTrace.nativeStackTrace.length > 0 ? stackTrace.nativeStackTrace : undefined;
+  if (!javaStackTrace && !nativeStackTrace && !stackTrace.skipped) return undefined;
+  return {
+    javaStackTrace,
+    nativeStackTrace,
+    skipped: stackTrace.skipped,
+  };
 }

@@ -47,6 +47,7 @@ class TestArgumentParsing:
         assert args.hooks == ["hooks.yaml"]
         assert args.output == "output.json"
         assert args.print_events is False
+        assert args.keep_empty_fields is False
         assert args.user_scripts == []
         assert args.v is False
         assert args.vv is False
@@ -120,6 +121,12 @@ class TestArgumentParsing:
         args = parser.parse_args(["-F", "-e", "hooks.yaml"])
 
         assert args.print_events is True
+
+    def test_keep_empty_fields_flag(self):
+        parser = build_parser()
+        args = parser.parse_args(["-F", "--keep-empty-fields", "hooks.yaml"])
+
+        assert args.keep_empty_fields is True
 
     def test_watch_flag(self):
         parser = build_parser()
@@ -253,6 +260,7 @@ class TestMain:
                 "-o",
                 str(output_path),
                 "-e",
+                "--keep-empty-fields",
                 str(hooks_file),
             ],
         )
@@ -267,6 +275,7 @@ class TestMain:
         assert options.output_path == Path(str(output_path))
         assert options.attach_pid == 4321
         assert options.print_events is True
+        assert options.keep_empty_fields is True
         stub_runner.return_value.run.assert_called_once()
 
 

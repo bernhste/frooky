@@ -18,5 +18,5 @@ hookCollections:
       - receive_*int_ref
 
 # Expected events:
-#   receive_int_ref:  argsIn [], no returnValue
-#   receive_uint_ref: argsIn [], no returnValue
+#   receive_int_ref:  no argsIn, no returnValue
+#   receive_uint_ref: no argsIn, no returnValue

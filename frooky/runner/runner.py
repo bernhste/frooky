@@ -366,7 +366,7 @@ class FrookyRunner:
 
             self.user_scripts = load_user_scripts(self.session, self.script, self.options.user_scripts, self.feed, self.options.runtime)
 
-            self.script.exports_sync.init_frooky_agent(self.options.agent_log_level, "console")
+            self.script.exports_sync.init_frooky_agent(self.options.agent_log_level, "console", self.options.keep_empty_fields)
 
             # the file paths identify the configs, so the agent can replace them when a file changes
             config_ids = [str(path) for path in self.options.hook_paths]

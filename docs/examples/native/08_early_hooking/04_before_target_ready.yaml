@@ -57,7 +57,7 @@ hookCollections:
 # The stack traces of startup_step. Before targetReady, a native hook gets no Java frames:
 #   "factory":     nativeStackTrace   starts with "startup_constructor+0x... (libstartupFactory.so:0x...)" or
 #                                     "JNI_OnLoad+0x... (libstartupFactory.so:0x...)"
-#                  javaStackTrace [], with skipped: "before-ready"
+#                  no javaStackTrace, with skipped: "before-ready"
 #   "application": nativeStackTrace   as above, in libstartupApplication.so
 #                  javaStackTrace contains "org.owasp.mastestapp.StartupApplication.<clinit> (MastgTest.kt:...)"
 #   "provider":    nativeStackTrace   as above, in libstartupProvider.so

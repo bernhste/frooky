@@ -193,8 +193,7 @@ In the output events, captured stack traces appear in the `stackTrace` object wi
   "javaStackTrace": [
     "org.owasp.mastestapp.MastgTest.receiveString (MastgTest.kt:-1)",
     "org.owasp.mastestapp.MastgTest.mastgTest (MastgTest.kt:98)"
-  ],
-  "nativeStackTrace": []
+  ]
 }
 ```
 
@@ -215,8 +214,6 @@ At `linker-busy`, the `skipped` field is only set if the Java frames are missing
 
 ```json
 "stackTrace": {
-  "javaStackTrace": [],
-  "nativeStackTrace": [],
   "skipped": "signal-stack"
 }
 ```
@@ -232,14 +229,14 @@ frooky distinguishes between Java frames and native C/C++ frames:
   - Frame format: `<class>.<method> (<file>:<line>)`, for example:
     `org.owasp.mastestapp.MastgTest.receiveString (MastgTest.kt:-1)`
   - **Java hooks:** Captures the Java caller hierarchy that called the hooked method.
-  - **Native hooks:** If the native function was invoked from Java via JNI, captures the Java frames that led to the native call. If the native function was called from a native thread without Java on its stack, `javaStackTrace` is `[]`.
+  - **Native hooks:** If the native function was invoked from Java via JNI, captures the Java frames that led to the native call. If the native function was called from a native thread without Java on its stack, `javaStackTrace` is omitted (or `[]` with `--keep-empty-fields`).
 
 - **`nativeStackTrace` (C / C++ Native Context):**
   - Captures the C/C++ return addresses of the call, resolved to their module and symbol.
   - Frame format: `<symbol>+<offset> (<module>:<address>)`, for example:
     `Java_org_owasp_mastestapp_MastgTest_receiveStringsJNI+0x42 (libreceiveString.so:0x763e4c3a33b4)`
   - **Native hooks:** Starts with the direct caller of the hooked function (the hooked function itself is at the hook point and not in the backtrace).
-  - **Java hooks:** `nativeStackTrace` is always `[]`.
+  - **Java hooks:** `nativeStackTrace` is omitted (or `[]` with `--keep-empty-fields`).
 
 - **Independent Limits:**
   - `maxStackFrames` applies to `javaStackTrace` and `nativeStackTrace` independently. If both are enabled and `maxStackFrames: 2`, the event contains up to 2 Java frames and up to 2 native frames (4 frames total).

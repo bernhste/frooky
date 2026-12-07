@@ -60,6 +60,12 @@ def _add_common_args(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("-o", "--output", metavar="PATH", default="output.json", help="File PATH for the frooky event log ndjson (default: output.json)")
     parser.add_argument("-e", "--print-events", action="store_true", default=False, help="Print the captured events to the terminal")
     parser.add_argument(
+        "--keep-empty-fields",
+        action="store_true",
+        default=False,
+        help="Keep empty fields (argsIn, argsOut, void returnValue, empty stackTrace) in the JSON output",
+    )
+    parser.add_argument(
         "-w",
         "--watch",
         action="store_true",
@@ -131,6 +137,7 @@ def _build_runner_options(args: argparse.Namespace, hook_paths: list[Path], scri
         agent_option_verbose=args.v,
         agent_option_very_verbose=args.vv,
         print_events=args.print_events,
+        keep_empty_fields=args.keep_empty_fields,
         watch=args.watch,
         runtime=args.runtime,
     )

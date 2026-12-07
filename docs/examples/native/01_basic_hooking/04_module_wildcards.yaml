@@ -19,5 +19,5 @@ hookCollections:
       - receive_uint*
 
 # Expected events:
-#   receive_uint     (libreceiveFundamentalValue.so):     argsIn [], no returnValue
-#   receive_uint_ref (libreceiveFundamentalReference.so): argsIn [], no returnValue
+#   receive_uint     (libreceiveFundamentalValue.so):     no argsIn, no returnValue
+#   receive_uint_ref (libreceiveFundamentalReference.so): no argsIn, no returnValue

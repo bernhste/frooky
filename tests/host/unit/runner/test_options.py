@@ -23,6 +23,7 @@ class TestRunnerOptions:
         assert options.agent_option_verbose is False
         assert options.agent_option_very_verbose is False
         assert options.print_events is False
+        assert options.keep_empty_fields is False
         assert options.runtime is None
 
     def test_agent_log_level(self, tmp_path):

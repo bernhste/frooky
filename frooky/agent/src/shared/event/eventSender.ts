@@ -2,6 +2,7 @@ import { MAX_EVENT_QUEUE_SIZE, SEND_BATCH_SIZE, SEND_INTERVAL_MS } from "../defa
 import { runOnJsThread } from "../jsThread";
 import { plural } from "../utils";
 import { BaseEvent } from "./baseEvent";
+import { HookEvent } from "./hookEvent";
 
 const COMPACT_THRESHOLD = 1024;
 
@@ -10,15 +11,17 @@ export type EventSenderOptions = {
   sendFn?: (events: BaseEvent[]) => void;
   batchSize?: number;
   maxQueueSize?: number;
+  keepEmptyFields?: boolean;
 };
 
 // One NDJSON line per event. An event that can't be serialized, e.g. with the wrapper of a Java object as a value, is
 // dropped with an error, so it doesn't cost the other events.
-export function serializeEvents(events: BaseEvent[]): string {
+export function serializeEvents(events: BaseEvent[], keepEmptyFields = false): string {
   let ndjson = "";
   for (const event of events) {
     try {
-      ndjson += JSON.stringify(event) + "\n";
+      const value = event instanceof HookEvent ? event.toRecord(keepEmptyFields) : event;
+      ndjson += JSON.stringify(value) + "\n";
     } catch (error) {
       console.error(`Dropping an event that can't be serialized (${describeEvent(event)}): ${error}`);
     }
@@ -33,8 +36,8 @@ function describeEvent(event: BaseEvent): string {
   return target ? `${event.type} ${target}` : String(event.type);
 }
 
-function defaultSendEvents(events: BaseEvent[]): void {
-  const ndjson = serializeEvents(events);
+function defaultSendEvents(events: BaseEvent[], keepEmptyFields = false): void {
+  const ndjson = serializeEvents(events, keepEmptyFields);
   if (ndjson) send(ndjson);
 }
 
@@ -59,12 +62,13 @@ export class EventSender {
 
   constructor({
     sendIntervalMs = SEND_INTERVAL_MS,
-    sendFn = defaultSendEvents,
+    sendFn,
     batchSize = SEND_BATCH_SIZE,
     maxQueueSize = MAX_EVENT_QUEUE_SIZE,
+    keepEmptyFields = false,
   }: EventSenderOptions = {}) {
     this.sendIntervalMs = sendIntervalMs;
-    this.sendFn = sendFn;
+    this.sendFn = sendFn ?? ((events) => defaultSendEvents(events, keepEmptyFields));
     this.maxQueueSize = Math.max(1, maxQueueSize);
     this.batchSize = Math.min(Math.max(1, batchSize), this.maxQueueSize);
   }

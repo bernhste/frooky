@@ -25,6 +25,7 @@ class RunnerOptions:
     agent_option_verbose: bool = False
     agent_option_very_verbose: bool = False
     print_events: bool = False
+    keep_empty_fields: bool = False
     watch: bool = False
     # Frida script runtime ("qjs" or "v8") for the frooky agent and user scripts, None uses Frida's default (QuickJS)
     runtime: Optional[str] = None

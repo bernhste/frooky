@@ -23,4 +23,4 @@ hookCollections:
       - authenticate
 
 # Expected events (iOS beta, not yet fully tested):
-#   authenticate: stackTrace {javaStackTrace: [], nativeStackTrace: up to 3 frames, the first in the app's binary}
+#   authenticate: stackTrace {nativeStackTrace: up to 3 frames, the first in the app's binary}

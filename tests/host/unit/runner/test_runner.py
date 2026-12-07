@@ -433,7 +433,7 @@ class TestRunRuntime:
 class TestRunWatch:
     """run() with --watch: changed hook files are sent to the agent while running."""
 
-    def _make_wired_runner(self, monkeypatch, tmp_path, watch):
+    def _make_wired_runner(self, monkeypatch, tmp_path, watch, keep_empty_fields=False):
         hook_file = tmp_path / "hooks.yaml"
         hook_file.write_text("hookCollections: []\n")
 
@@ -450,7 +450,15 @@ class TestRunWatch:
         monkeypatch.setattr("frooky.runner.runner.get_device_frida_version", lambda s: "16.0.0")
         monkeypatch.setattr("frooky.runner.runner.load_user_scripts", lambda session, agent, paths, feed, runtime: [])
 
-        runner = FrookyRunner(RunnerOptions(hook_paths=[hook_file], output_path=tmp_path / "out.json", attach_pid=1234, watch=watch))
+        runner = FrookyRunner(
+            RunnerOptions(
+                hook_paths=[hook_file],
+                output_path=tmp_path / "out.json",
+                attach_pid=1234,
+                watch=watch,
+                keep_empty_fields=keep_empty_fields,
+            )
+        )
         return runner, script, hook_file
 
     def _run_editing(self, monkeypatch, runner, edits):
@@ -470,7 +478,15 @@ class TestRunWatch:
 
         self._run_editing(monkeypatch, runner, [])
 
+        script.exports_sync.init_frooky_agent.assert_called_once_with("warn", "console", False)
         script.exports_sync.load_frooky_configs.assert_called_once_with([{"hookCollections": []}], [str(hook_file)])
+
+    def test_passes_keep_empty_fields_to_agent(self, monkeypatch, tmp_path):
+        runner, script, _ = self._make_wired_runner(monkeypatch, tmp_path, watch=False, keep_empty_fields=True)
+
+        self._run_editing(monkeypatch, runner, [])
+
+        script.exports_sync.init_frooky_agent.assert_called_once_with("warn", "console", True)
 
     def test_sends_changed_hook_file_to_agent(self, monkeypatch, tmp_path, capsys):
         runner, script, hook_file = self._make_wired_runner(monkeypatch, tmp_path, watch=True)

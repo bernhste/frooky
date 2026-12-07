@@ -37,7 +37,7 @@ rpc.exports = {
       { module: "frida-swift-bridge", global: "Swift", value: Swift },
     ]);
   },
-  initFrookyAgent(logLevel?: LogLevel, logTo?: LogTo) {
+  initFrookyAgent(logLevel?: LogLevel, logTo?: LogTo, keepEmptyFields?: boolean) {
     assertIos();
     if (frookyAgent) {
       throw new Error("[!] frookyAgent is already initialized.");
@@ -50,6 +50,9 @@ rpc.exports = {
       logTo ?? DEFAULT_SETTING_LOG_TO,
       // objects, unlike event batches (arrays)
       (progress) => send({ frooky: "progress", ...progress }),
+      undefined,
+      undefined,
+      keepEmptyFields ?? false,
     );
     frookyAgent.reportCrashes((crash) => send({ frooky: "crash", ...crash }));
   },

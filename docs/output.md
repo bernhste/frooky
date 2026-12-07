@@ -38,6 +38,8 @@ Hook events additionally carry:
 
 The fields of an event are written in a fixed order: `id`, `timestamp`, `type`, the fields naming the hooked method or function (see below), then `hashCode`, `argsIn`, `argsOut`, `returnValue`, `exception` and `stackTrace`.
 
+By default, empty structural fields (`argsIn: []`, `argsOut: []`, `void` `returnValue`, and empty `stackTrace` / `javaStackTrace` / `nativeStackTrace`) are omitted from the JSON output; decoded runtime values (such as `""`, `[]`, `{}` or `null`) are always kept. Pass `--keep-empty-fields` to `frooky` to include empty structural fields in every event.
+
 A `DecodedValue` (used for each `argsIn`/`argsOut` entry and for `returnValue`) has the shape:
 
 ```json
@@ -78,17 +80,11 @@ In addition to the [common fields](#common-event-fields), `hook-java` events car
       "value": "Welcome OWASP MASCon 📱❤️"
     }
   ],
-  "argsOut": [],
-  "returnValue": {
-    "type": "void",
-    "value": "void"
-  },
   "stackTrace": {
     "javaStackTrace": [
       "org.owasp.mastestapp.MastgTest.receiveString (MastgTest.kt:-1)",
       "org.owasp.mastestapp.MastgTest.mastgTest (MastgTest.kt:98)"
-    ],
-    "nativeStackTrace": []
+    ]
   }
 }
 ```
@@ -164,7 +160,7 @@ In addition to the [common fields](#common-event-fields), `hook-objc` events of 
 | `method`     | `string` | The selector, e.g. `setObject:forKey:`.          |
 | `methodType` | `string` | `instance` (`-` method) or `class` (`+` method). |
 
-The stack trace only has native frames (`javaStackTrace` is always empty).
+The stack trace only has native frames.
 
 **Example** (iOS beta, of the documented format):
 
@@ -180,8 +176,7 @@ The stack trace only has native frames (`javaStackTrace` is always empty).
   "argsIn": [
     { "type": "id", "value": { "type": "NSString", "value": "secret-token" } },
     { "type": "NSString *", "value": "authToken" }
-  ],
-  "argsOut": []
+  ]
 }
 ```
 
@@ -212,7 +207,6 @@ The arguments are named by their argument labels. The stack trace only has nativ
   "symbol": "MASTestApp.MastgTest.passString(Swift.String) -> Swift.String",
   "mangledSymbol": "$s10MASTestApp9MastgTestV10passStringyS2SFZ",
   "argsIn": [{ "type": "Swift.String", "value": "Hello" }],
-  "argsOut": [],
   "returnValue": { "type": "Swift.String", "value": "Hello" }
 }
 ```

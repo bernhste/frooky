@@ -23,5 +23,5 @@ hookCollections:
         params: [int, int]
 
 # Expected events:
-#   receive_bool: argsIn [], no returnValue
+#   receive_bool: no argsIn, no returnValue
 #   receive_int:  argsIn [{type: int, value: -2147483648}, {type: int, value: 2147483647}], returnValue -2147483648

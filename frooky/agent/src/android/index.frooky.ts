@@ -37,7 +37,7 @@ rpc.exports = {
     awaitGcInstrumentation();
     runUserScript(name, source, [{ module: "frida-java-bridge", global: "Java", value: Java }]);
   },
-  initFrookyAgent(logLevel?: LogLevel, logTo?: LogTo) {
+  initFrookyAgent(logLevel?: LogLevel, logTo?: LogTo, keepEmptyFields?: boolean) {
     assertAndroid();
     if (frookyAgent) {
       throw new Error("[!] frookyAgent is already initialized.");
@@ -52,6 +52,8 @@ rpc.exports = {
       // objects, unlike event batches (arrays)
       (progress) => send({ frooky: "progress", ...progress }),
       targetReady.promise,
+      undefined,
+      keepEmptyFields ?? false,
     );
     frookyAgent.reportCrashes((crash) => send({ frooky: "crash", ...crash }));
   },

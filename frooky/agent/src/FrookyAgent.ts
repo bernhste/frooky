@@ -81,13 +81,14 @@ export class FrookyAgent {
     reportProgress?: (progress: HookProgress) => void,
     targetReady: Promise<void> = Promise.resolve(),
     sendEvents?: (events: BaseEvent[]) => void,
+    keepEmptyFields = false,
   ) {
     if (Process.pointerSize !== 8) {
       throw new Error(
         `[!] frooky supports only 64-bit processes (arm64, x86_64), but this process is ${Process.arch} (${Process.pointerSize * 8}-bit). An app that ships only 32-bit native libraries runs as a 32-bit process.`,
       );
     }
-    this.eventSender = new EventSender(sendEvents ? { sendFn: sendEvents } : undefined);
+    this.eventSender = new EventSender({ ...(sendEvents ? { sendFn: sendEvents } : {}), keepEmptyFields });
     logger.setAgent(this);
     logger.setVerbosity(logLevel);
     logger.setLogTo(logTo);

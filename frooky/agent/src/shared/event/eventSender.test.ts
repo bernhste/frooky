@@ -2,6 +2,7 @@ import { SEND_INTERVAL_MS } from "../defaultValues";
 import { isJsThread } from "../jsThread";
 import { BaseEvent } from "./baseEvent";
 import { EventSender, EventSenderOptions, serializeEvents } from "./eventSender";
+import { HookEvent } from "./hookEvent";
 import { runOnNewThread, waitUntil } from "../testSupport";
 
 class TestEvent extends BaseEvent {
@@ -372,6 +373,77 @@ describe("EventSender", () => {
 
       expect(serializeEvents([Object.assign(new TestEvent("bad"), { circular })])).toBe("");
       errorSpy.mockRestore();
+    });
+
+    class SampleHookEvent extends HookEvent {
+      protected targetFields(): Record<string, unknown> {
+        return { javaClass: "com.example.Foo", method: "bar" };
+      }
+    }
+
+    it("strips empty structural fields from hook events by default", () => {
+      const event = new SampleHookEvent({ in: [], out: [] }, { type: "void", value: "void" }, { javaStackTrace: [], nativeStackTrace: [] });
+
+      const serialized = JSON.parse(serializeEvents([event]).trim());
+
+      expect(serialized).not.toHaveProperty("argsIn");
+      expect(serialized).not.toHaveProperty("argsOut");
+      expect(serialized).not.toHaveProperty("returnValue");
+      expect(serialized).not.toHaveProperty("stackTrace");
+      expect(serialized.javaClass).toBe("com.example.Foo");
+      expect(serialized.method).toBe("bar");
+    });
+
+    it("strips only empty arrays inside stackTrace while keeping non-empty traces and skipped reasons", () => {
+      const javaOnly = new SampleHookEvent({ in: [], out: [] }, undefined, {
+        javaStackTrace: ["com.example.Foo.bar (Foo.java:10)"],
+        nativeStackTrace: [],
+      });
+      const skippedOnly = new SampleHookEvent({ in: [], out: [] }, undefined, { javaStackTrace: [], nativeStackTrace: [], skipped: "signal-stack" });
+
+      const [first, second] = serializeEvents([javaOnly, skippedOnly])
+        .trim()
+        .split("\n")
+        .map((line) => JSON.parse(line));
+
+      expect(first.stackTrace).toEqual({ javaStackTrace: ["com.example.Foo.bar (Foo.java:10)"] });
+      expect(second.stackTrace).toEqual({ skipped: "signal-stack" });
+    });
+
+    it("preserves empty runtime values inside decoded args and returnValue", () => {
+      const event = new SampleHookEvent(
+        {
+          in: [
+            { type: "java.lang.String", value: "" },
+            { type: "java.util.List", value: [] },
+            { type: "java.util.Map", value: {} },
+            { type: "java.lang.Object", value: null },
+            { type: "int", value: 0 },
+            { type: "boolean", value: false },
+          ],
+          out: [],
+        },
+        { type: "java.lang.String", value: "" },
+        { javaStackTrace: [], nativeStackTrace: [] },
+      );
+
+      const serialized = JSON.parse(serializeEvents([event]).trim());
+
+      expect(serialized.argsIn).toHaveLength(6);
+      expect(serialized.returnValue).toEqual({ type: "java.lang.String", value: "" });
+      expect(serialized).not.toHaveProperty("argsOut");
+      expect(serialized).not.toHaveProperty("stackTrace");
+    });
+
+    it("keeps empty structural fields when keepEmptyFields is true", () => {
+      const event = new SampleHookEvent({ in: [], out: [] }, { type: "void", value: "void" }, { javaStackTrace: [], nativeStackTrace: [] });
+
+      const serialized = JSON.parse(serializeEvents([event], true).trim());
+
+      expect(serialized.argsIn).toEqual([]);
+      expect(serialized.argsOut).toEqual([]);
+      expect(serialized.returnValue).toEqual({ type: "void", value: "void" });
+      expect(serialized.stackTrace).toEqual({ javaStackTrace: [], nativeStackTrace: [] });
     });
   });
 });

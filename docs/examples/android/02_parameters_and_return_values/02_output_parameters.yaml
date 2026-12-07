@@ -28,5 +28,5 @@ hookCollections:
               - ["[B", data, { direction: inout, decoder: string }]
 
 # Expected events:
-#   fillSecret: argsIn [], argsOut [{type: "[B", name: out, value: "s3cr3t"}], returnValue {type: int, value: 6}
+#   fillSecret: argsOut [{type: "[B", name: out, value: "s3cr3t"}], returnValue {type: int, value: 6}
 #   toggleCase: argsIn [{..., value: "frooky"}], argsOut [{..., value: "FROOKY"}]

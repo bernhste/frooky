@@ -75,7 +75,7 @@ class TestNativeExamples:
         for event in events:
             assert _values(event["argsIn"]) == ["/proc/self/status", 0]
             assert event["returnValue"]["value"] >= 0
-            assert event["stackTrace"] == {"javaStackTrace": [], "nativeStackTrace": []}
+            assert "stackTrace" not in event
 
     def test_early_hooking_with_spawn(self, run_frooky_spawn, find_matched_events):
         run_frooky_spawn(_example("native/08_early_hooking/01_spawn_vs_attach.yaml"), NATIVE_APP)
@@ -154,7 +154,7 @@ class TestNativeExamples:
             assert trace["nativeStackTrace"][0].startswith("startup_constructor+0x" if step == "constructor" else "JNI_OnLoad+0x")
             if stage == "factory":
                 assert trace["skipped"] == "before-ready"
-                assert trace["javaStackTrace"] == []
+                assert "javaStackTrace" not in trace
             else:
                 assert "skipped" not in trace
                 assert any(frame.startswith(java_frames[stage]) for frame in trace["javaStackTrace"])
