@@ -1,9 +1,9 @@
 import ObjC from "frida-objc-bridge";
 import { FrookyAgent } from "../../../FrookyAgent";
-import { NativeCallerFilter } from "../../../native/nativeCallerFilter";
 import { FunctionHook, FunctionListeners } from "../../../native/hook/functionListeners";
-import { addressHashCode } from "../../../native/hook/nativeHookEvent";
 import { collectArgs, planArgSlots, planFloatRetTypeSlot, readFloatArgBits } from "../../../native/hook/nativeFloatArgs";
+import { addressHashCode } from "../../../native/hook/nativeHookEvent";
+import { NativeCallerFilter } from "../../../native/nativeCallerFilter";
 import { detectUnsafeContext } from "../../../native/unsafeContext";
 import { Decoder } from "../../../shared/decoders/baseDecoder";
 import { Param } from "../../../shared/decoders/decodable";
@@ -18,9 +18,9 @@ import { EMPTY_STACK_TRACE, HookStackTrace, needsStackTrace, PlatformStackTrace 
 import { fromSource, namePatternToRegExp, plural } from "../../../shared/utils";
 import { lookUpTypes } from "../../typeLookup";
 import { ObjcDecoderResolver } from "../decoders/objcDecoderResolver";
-import { parseObjcMethodEncoding } from "../objcTypeEncoding";
 import { ownMethodsByImplementation } from "../objcMethodImplementations";
 import { loadedSubclasses, subclassesOverriding } from "../objcSubclasses";
+import { parseObjcMethodEncoding } from "../objcTypeEncoding";
 import { argSlotType, objcValueKind } from "../objcTypes";
 import { describeObjcHook, ObjcHook } from "./objcHook";
 import { ObjcHookEvent } from "./objcHookEvent";
@@ -273,7 +273,8 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
 
   otherHooksOnSameFunction(hook: ObjcHook): ObjcHook[] {
     const installedHook = this.installedHooks.get(hook);
-    const same = installedHook?.swizzled && hook.methodHandle ? this.swizzler.hooksAt(hook.methodHandle) : this.listeners.hooksAt(hook.implementation);
+    const same =
+      installedHook?.swizzled && hook.methodHandle ? this.swizzler.hooksAt(hook.methodHandle) : this.listeners.hooksAt(hook.implementation);
     return same.map((other) => other.hook).filter((other) => other !== hook);
   }
 
@@ -309,9 +310,7 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
   }
 
   // The hook's part of its implementation's listener
-  private createCallbacks(
-    installedHook: Omit<InstalledObjcHook, "enter" | "leave" | "enterSwizzled" | "leaveSwizzled">,
-  ): InstalledObjcHook {
+  private createCallbacks(installedHook: Omit<InstalledObjcHook, "enter" | "leave" | "enterSwizzled" | "leaveSwizzled">): InstalledObjcHook {
     const hookManager = this;
     const { hook, target } = installedHook;
     // After a struct passed by value, the registers of the arguments can't be told from the type encoding, so those

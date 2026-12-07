@@ -12,10 +12,26 @@ if [ ${#pidfiles[@]} -eq 0 ]; then
   exit 0
 fi
 
+matches_service() {
+  local name=$1 pid=$2 cmd
+  cmd=$(ps -p "$pid" -o args= 2>/dev/null || true)
+  case "$name" in
+    relay-*)      [[ "$cmd" =~ socat ]] ;;
+    frida-server) [[ "$cmd" =~ frida ]] ;;
+    *)            [[ "$cmd" =~ $name ]] ;;
+  esac
+}
+
 for f in "${pidfiles[@]}"; do
   name=$(basename "$f" .pid)
   pid=$(cat "$f")
   if kill -0 "$pid" 2>/dev/null; then
+    if ! matches_service "$name" "$pid"; then
+      holder=$(ps -p "$pid" -o comm= 2>/dev/null || echo "unknown")
+      echo "skipping $name (pid $pid is $holder, not $name), removed stale pidfile"
+      rm -f "$f"
+      continue
+    fi
     kill "$pid" 2>/dev/null || true
     for _ in {1..20}; do
       kill -0 "$pid" 2>/dev/null || break

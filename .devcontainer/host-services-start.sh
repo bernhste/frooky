@@ -24,18 +24,25 @@ EOF
 
 listening() { (exec 3<>"/dev/tcp/$1/$2") 2>/dev/null; }
 
+# true if pid's command line looks like the named service (avoids claiming unrelated listeners)
+matches_service() {
+  local name=$1 pid=$2 cmd
+  cmd=$(ps -p "$pid" -o args= 2>/dev/null || true)
+  case "$name" in
+    relay-*)      [[ "$cmd" =~ socat ]] ;;
+    frida-server) [[ "$cmd" =~ frida ]] ;;
+    *)            [[ "$cmd" =~ $name ]] ;;
+  esac
+}
+
 # echoes the pid if the recorded process is alive and matches the service, else clears the stale file
 running() {
   local name=$1 pidfile="$PID_DIR/$1.pid" pid
   [ -f "$pidfile" ] || return 1
   pid=$(cat "$pidfile")
-  if kill -0 "$pid" 2>/dev/null; then
-    local cmd
-    cmd=$(ps -p "$pid" -o args= 2>/dev/null || true)
-    if [[ "$cmd" =~ ($name|appium|frida|socat) ]]; then
-      echo "$pid"
-      return 0
-    fi
+  if kill -0 "$pid" 2>/dev/null && matches_service "$name" "$pid"; then
+    echo "$pid"
+    return 0
   fi
   rm -f "$pidfile"
   return 1
@@ -53,10 +60,17 @@ spawn() {
 
   if listening "$host" "$port"; then
     if pid=$(lsof -t -i :"$port" -sTCP:LISTEN 2>/dev/null | head -n1) && [ -n "$pid" ]; then
-      echo "$pid" >"$PID_DIR/$name.pid"
-      echo "$name (pid $pid) already running on $endpoint"
+      if matches_service "$name" "$pid"; then
+        echo "$pid" >"$PID_DIR/$name.pid"
+        echo "$name (pid $pid) already running on $endpoint"
+      else
+        local holder
+        holder=$(ps -p "$pid" -o comm= 2>/dev/null || echo "unknown")
+        echo "ERROR: $endpoint is in use by $holder (pid $pid), not $name - $name not started" >&2
+        echo "       If this is VS Code port forwarding, remove port $port in the Ports panel." >&2
+      fi
     else
-      echo "$name already running on $endpoint (started outside this script)"
+      echo "WARNING: $endpoint is already in use by an unknown process - $name not started" >&2
     fi
     return 0
   fi

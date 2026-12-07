@@ -12,6 +12,11 @@
     "ADB_SERVER_SOCKET": "tcp:host.docker.internal:5037",
     "UV_LINK_MODE": "copy"
   },
+  "portsAttributes": {
+    "4723": { "onAutoForward": "ignore" },
+    "5037": { "onAutoForward": "ignore" },
+    "27042": { "onAutoForward": "ignore" }
+  },
   "remoteEnv": {
     "VIRTUAL_ENV": "${containerWorkspaceFolder}/.venv",
     "PATH": "${containerWorkspaceFolder}/.venv/bin:${containerEnv:PATH}"
