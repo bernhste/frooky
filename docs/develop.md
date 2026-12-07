@@ -100,7 +100,7 @@ FRIDA_TEST_APP=com.android.dialer npm run test:android -- -U   # an image withou
 
 - The device needs a running frida-server, which [`prepare_android_devices.py`](#prepare_android_devicespy) sets up.
 - The tests run in `$FRIDA_TEST_APP`, default `com.google.android.dialer`. frida-test spawns the app, so it doesn't have to be running.
-- frida-test takes the device like frida does: `-U`, `-D <serial>`, or `$FRIDA_DEVICE`. Without any of them it uses `$FRIDA_HOST`, else the local device. The devcontainer sets `FRIDA_HOST`, but it doesn't reach the emulator's frida-server, so pass `-U` or `-D`.
+- frida-test takes the device like frida does: `-U`, `-D <serial>`, or `$FRIDA_DEVICE`. Without any of them it uses `$FRIDA_HOST`, else the local device, so pass `-U` or `-D`.
 - Other arguments go to frida-test, e.g. `npm run test:android -- -U -t 300 -o out.json` lowers the timeout from 600 to 300 seconds and writes a JSON report.
 - To run the tests on every attached device, use [`platform_check.py`](#checking-a-new-platform) with `--skip unit,integration`. It picks the dialer per device.
 

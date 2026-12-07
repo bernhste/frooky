@@ -22,11 +22,10 @@ from selenium.webdriver.support.ui import WebDriverWait
 APPIUM_URL = os.environ.get("APPIUM_URL", "http://127.0.0.1:4723")
 
 # on Linux devcontainers, APPIUM_URL is typically reached through a socat relay on the host
-# (see .devcontainer/host-services-start.sh) rather than a direct loopback connection, so a
+# (see .devcontainer/host-services.sh) rather than a direct loopback connection, so a
 # session request can occasionally hit a transient connection drop under repeated test churn.
 NEW_SESSION_RETRIES = 3
 NEW_SESSION_RETRY_DELAY = 2
-FRIDA_HOST = os.environ.get("FRIDA_HOST", "127.0.0.1:27042")
 # the Android device under test, as adb and frida name it; unset means the only USB device (`-U`)
 ANDROID_SERIAL = os.environ.get("ANDROID_SERIAL")
 # the iOS device under test as Frida names it (its UDID); unset means an app of the iOS Simulator, which runs on the

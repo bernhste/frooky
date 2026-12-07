@@ -5,17 +5,15 @@
   },
   "remoteUser": "vscode",
   "runArgs": ["--add-host=host.docker.internal:host-gateway"],
-  "initializeCommand": "bash .devcontainer/host-services-start.sh",
+  "initializeCommand": "bash .devcontainer/host-services.sh start",
   "containerEnv": {
     "APPIUM_URL": "http://host.docker.internal:4723",
-    "FRIDA_HOST": "host.docker.internal:27042",
     "ADB_SERVER_SOCKET": "tcp:host.docker.internal:5037",
     "UV_LINK_MODE": "copy"
   },
   "portsAttributes": {
     "4723": { "onAutoForward": "ignore" },
-    "5037": { "onAutoForward": "ignore" },
-    "27042": { "onAutoForward": "ignore" }
+    "5037": { "onAutoForward": "ignore" }
   },
   "remoteEnv": {
     "VIRTUAL_ENV": "${containerWorkspaceFolder}/.venv",
@@ -36,7 +34,9 @@
   "customizations": {
     "vscode": {
       "settings": {
-        "python.defaultInterpreterPath": "${containerWorkspaceFolder}/.venv/bin/python"
+        "python.defaultInterpreterPath": "${containerWorkspaceFolder}/.venv/bin/python",
+        "remote.autoForwardPorts": false,
+        "remote.restoreForwardedPorts": false
       },
       "extensions": [
         "esbenp.prettier-vscode",

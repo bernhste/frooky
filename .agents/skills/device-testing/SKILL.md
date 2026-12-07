@@ -7,11 +7,10 @@ description: Use when running or debugging frooky tests that need an Android emu
 
 ## 1. Check the environment
 
-In the devcontainer, adb, Appium and frida-server run on the **host machine**, started by `.devcontainer/host-services-start.sh`. The container reaches them via environment variables:
+In the devcontainer, adb and Appium run on the **host machine**, managed on the host via `.devcontainer/host-services.sh {status|start|stop|restart}` (run automatically with `start` on container startup). The container reaches them via environment variables:
 
 - `ADB_SERVER_SOCKET=tcp:host.docker.internal:5037`
 - `APPIUM_URL=http://host.docker.internal:4723`
-- `FRIDA_HOST=host.docker.internal:27042`
 
 ```bash
 timeout 10 adb devices                                  # expect e.g. "emulator-5554  device"
@@ -41,7 +40,7 @@ FRIDA_TEST_APP=com.android.dialer npm run test:android -- -U       # images with
 
 This spawns `com.google.android.dialer` and runs every `*.test.ts` under `src/` except `src/ios/` inside it with `frida-test`. The iOS tests run with `npm run test:ios:simulator`, which runs those of `src/ios` and the shared and native ones again on iOS, and needs a Mac with Xcode and a booted iOS Simulator (or a jailbroken USB device), not this devcontainer; see `docs/develop.md#testing-on-ios-beta`. `FRIDA_TEST_APP=<package>` picks another app; check with `adb shell pm list packages | grep dialer` which dialer the image has.
 
-frida-test takes the device like frida does: `-U`, `-D <serial>`, or `$FRIDA_DEVICE`. Without any of them it uses `$FRIDA_HOST`, which the devcontainer sets but which doesn't reach the emulator's frida-server, else the local device, so always pass one. To run on every device, use `uv run scripts/platform_check.py --skip unit,integration`. To run a subset while iterating, pass explicit paths to `frida-test:android`, which spawns the same app, and `-g <regex>` to run only the tests whose `describe()` and `it()` titles, joined by spaces, match it (case-insensitively; the others are reported as skipped):
+frida-test takes the device like frida does: `-U`, `-D <serial>`, or `$FRIDA_DEVICE`. Without any of them it uses `$FRIDA_HOST`, else the local device, so pass `-U` or `-D`. To run on every device, use `uv run scripts/platform_check.py --skip unit,integration`. To run a subset while iterating, pass explicit paths to `frida-test:android`, which spawns the same app, and `-g <regex>` to run only the tests whose `describe()` and `it()` titles, joined by spaces, match it (case-insensitively; the others are reported as skipped):
 
 ```bash
 npm run frida-test:android -- -U ./src/android/decoders/android/os
