@@ -290,7 +290,7 @@ What `maxItems` limits for each Java decoder, and whether it counts as a `maxDep
 | `X509Certificate`                                 | Subject alternative names            | No                           |
 | `java.lang.String`, other values via `toString()` | Characters                           | No                           |
 
-For `ContentValues`, whose output is a key/value object, the `"[truncated at N]"` marker is added as a key with the value `null`. Java strings and other values decoded with their `toString()` end with `...` when they're cut.
+For key/value objects (`Map`, `Bundle`, `ContentValues`, `NSDictionary`), the truncation marker is added under the key `"..."` (`"...": "[truncated at N]"`). Java strings and other values decoded with their `toString()` end with `...` when they're cut.
 
 ```yaml
 javaClass: android.content.Intent

@@ -62,7 +62,7 @@ describe("IterableDecoder", () => {
       const values = result.value as DecodedValue[];
       expect(values[0]).toEqual({ type: "java.lang.String", value: "a" });
       expect(values[1].type).toBe("java.lang.Object");
-      expect((values[1].value as DecodedValue).type).toBe("java.lang.Object");
+      expect(values[1].value).toBe(objectElement.toString());
     });
 
     it("should resolve the decoder only once for elements sharing the same runtime class (decoderCache)", () => {
@@ -113,11 +113,7 @@ describe("IterableDecoder", () => {
 
       expect(result).toEqual({
         type: "java.util.List",
-        value: [
-          { type: "java.lang.String", value: "a" },
-          { type: "java.lang.String", value: "b" },
-          { type: "java.lang.String", value: "[truncated at 2]" },
-        ],
+        value: [{ type: "java.lang.String", value: "a" }, { type: "java.lang.String", value: "b" }, "[truncated at 2]"],
       });
     });
 
@@ -133,7 +129,7 @@ describe("IterableDecoder", () => {
 
       expect(result).toEqual({
         type: "java.util.List",
-        value: [{ type: "java.util.ArrayList", value: { type: "java.util.ArrayList", value: MAX_DEPTH_MARKER } }],
+        value: [{ type: "java.util.ArrayList", value: MAX_DEPTH_MARKER }],
       });
     });
 
@@ -148,7 +144,7 @@ describe("IterableDecoder", () => {
       const result = decoder.decode(outer);
       expect(result).toEqual({
         type: "java.util.List",
-        value: [{ type: "java.util.ArrayList", value: { type: "java.util.ArrayList", value: [{ type: "java.lang.String", value: "a" }] } }],
+        value: [{ type: "java.util.ArrayList", value: [{ type: "java.lang.String", value: "a" }] }],
       });
     });
 

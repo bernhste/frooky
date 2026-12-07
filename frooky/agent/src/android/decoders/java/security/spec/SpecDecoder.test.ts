@@ -35,8 +35,8 @@ describe("SpecDecoder", () => {
 
     const result = properties(decoder.decode(spec));
 
-    expect(result.modulus).toEqual({ type: "java.math.BigInteger", value: "3233" });
-    expect(result.publicExponent).toEqual({ type: "java.math.BigInteger", value: "17" });
+    expect(result.modulus).toBe("3233");
+    expect(result.publicExponent).toBe("17");
   });
 
   it("is chosen for an IvParameterSpec declared as AlgorithmParameterSpec", () => {

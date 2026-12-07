@@ -1,5 +1,6 @@
 // before frida-swift-bridge, whose lib/macho.js runs at import time
 import "../swiftBridgeWorkarounds";
+import ObjC from "frida-objc-bridge";
 import Swift from "frida-swift-bridge";
 import { Class, Enum, Struct } from "frida-swift-bridge/dist/lib/types.js";
 import { FrookyAgent } from "../../../FrookyAgent";
@@ -40,6 +41,15 @@ import { SwiftHookEvent } from "./swiftHookEvent";
 const SWIFT_SELF_REGISTER = "x20";
 const RETURN_BUFFER_REGISTER = "x8";
 const ERROR_REGISTER = "x21";
+
+// A Swift Error in x21 bridges to NSError on Apple platforms; fall back to its address if ObjC isn't available
+function describeSwiftError(errorPtr: NativePointer): string {
+  try {
+    return ObjC.available ? String(new ObjC.Object(errorPtr)) : errorPtr.toString();
+  } catch {
+    return errorPtr.toString();
+  }
+}
 
 // The loaded types a declared name matches: their qualified name or its end, so `CryptoKit.Insecure.MD5`,
 // `Insecure.MD5` and `MD5` all match that type, and `MD5` the types of that name in every module. A `*` pattern matches
@@ -307,7 +317,7 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
     const hookManager = this;
     const { hook, target } = installedHook;
     const recordsStackTrace = needsStackTrace(hook.hookSettings);
-    const recordsOnLeave = hook.returnLocation !== undefined || installedHook.outArgDecoders.length > 0;
+    const recordsOnLeave = hook.returnLocation !== undefined || hook.throws === true || installedHook.outArgDecoders.length > 0;
 
     const enter = (context: InvocationContext): SwiftHookCall | undefined => {
       if (installedHook.callerFilter && !installedHook.callerFilter.matches(context.returnAddress)) {
@@ -355,10 +365,12 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
       if (tid === undefined) return;
       try {
         const registers = context.context as unknown as Record<string, NativePointer>;
-        // a method that threw returned no value
-        const threw = hook.throws && !registers[ERROR_REGISTER].isNull();
+        // a method that throws has the error it threw in x21 on leave, else 0
+        const errorPtr = hook.throws ? registers[ERROR_REGISTER] : NULL;
+        const threw = !errorPtr.isNull();
         const returnValue = hook.returnLocation && !threw ? readSwiftValue(context.context, hook.returnLocation, call.returnBuffer) : undefined;
-        hookManager.leave(installedHook, call, returnValue);
+        const exception = threw ? describeSwiftError(errorPtr) : undefined;
+        hookManager.leave(installedHook, call, returnValue, exception);
       } finally {
         leaveHookCode(tid);
       }
@@ -367,7 +379,12 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
     return { ...installedHook, enter, ...(recordsOnLeave && { leave }) };
   }
 
-  private leave(installedHook: Omit<InstalledSwiftHook, "enter" | "leave">, call: SwiftHookCall, returnValue: SwiftValue | undefined): void {
+  private leave(
+    installedHook: Omit<InstalledSwiftHook, "enter" | "leave">,
+    call: SwiftHookCall,
+    returnValue: SwiftValue | undefined,
+    exception?: string,
+  ): void {
     const { hook, target, outArgDecoders, retTypeDecoder } = installedHook;
     const decodeStart = Date.now();
     let decodedRetValue: DecodedValue | undefined;
@@ -388,7 +405,7 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
         return;
       }
     }
-    const event = new SwiftHookEvent(hook, call.hashCode, decodedArgs, decodedRetValue, call.stackTrace);
+    const event = new SwiftHookEvent(hook, call.hashCode, decodedArgs, decodedRetValue, call.stackTrace, exception);
     this.frookyAgent.addEventToLog(event, hook, call.decodeMs + Date.now() - decodeStart);
   }
 }

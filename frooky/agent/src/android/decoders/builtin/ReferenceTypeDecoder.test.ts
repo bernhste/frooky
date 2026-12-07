@@ -23,7 +23,7 @@ describe("ReferenceTypeDecoder", () => {
 
       expect(result).toEqual({
         type: "android.content.ContentValues",
-        value: { type: "android.content.ContentValues", value: { key: "value" } },
+        value: { key: "value" },
       });
     });
 
@@ -73,10 +73,10 @@ describe("ReferenceTypeDecoder", () => {
       const decoder = new ReferenceTypeDecoder({ type: "java.lang.Object", settings: DEFAULT_DECODER_SETTINGS });
       const result = decoder.decode(javaObject);
 
-      expect(result.type).toBe("java.lang.Object");
-      const inner = result.value as DecodedValue;
-      expect(inner.type).toBe("java.lang.Object");
-      expect(inner.value).toBe(javaObject.toString());
+      expect(result).toEqual({
+        type: "java.lang.Object",
+        value: javaObject.toString(),
+      });
     });
 
     it("decodes java.lang.String via the StringDecoder fallback", () => {
@@ -88,7 +88,7 @@ describe("ReferenceTypeDecoder", () => {
 
       expect(result).toEqual({
         type: "java.lang.String",
-        value: { type: "java.lang.String", value: "hello world" },
+        value: "hello world",
       });
     });
 
@@ -102,7 +102,7 @@ describe("ReferenceTypeDecoder", () => {
 
       expect(result).toEqual({
         type: "java.lang.Class",
-        value: { type: "java.lang.Class", value: classValue.toString() },
+        value: classValue.toString(),
       });
     });
 
@@ -117,7 +117,7 @@ describe("ReferenceTypeDecoder", () => {
 
       expect(result).toEqual({
         type: "java.math.BigInteger",
-        value: { type: "java.math.BigInteger", value: value.toString() },
+        value: value.toString(),
       });
     });
 

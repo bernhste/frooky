@@ -188,11 +188,13 @@ export type ObjcDecoderName = "string" | "base64" | "hex" | "constants" | "bitma
 
 /**
  * Decoders of Swift hooks, selected with `decoder:`: `string` decodes a `Foundation.Data` (or `Optional<Foundation.Data>`)
- * as UTF-8 text, and any other value as a `Swift.String`, e.g. one declared with a type alias. See docs/decoders-swift.md.
+ * as UTF-8 text and any other value as a `Swift.String`, `hex` and `base64` decode a `Foundation.Data` or `Swift.String`
+ * (and `hex` numbers as their bits), and `constants` and `bitmask` decode an integer or imported C enum/option set.
+ * See docs/decoders-swift.md.
  *
  * @public
  */
-export type SwiftDecoderName = "string";
+export type SwiftDecoderName = "string" | "base64" | "hex" | "constants" | "bitmask";
 
 /**
  * Name of a decoder of any platform. Settings outside a hook collection, e.g. the top-level `decoderSettings`, accept

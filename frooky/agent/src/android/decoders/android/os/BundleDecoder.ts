@@ -55,17 +55,17 @@ export class BundleDecoder extends RecursiveDecoder<Java.Wrapper> {
   protected decodeRecursive(value: Java.Wrapper, entrySettings: DecoderSettings): DecodedValue {
     // the wrapper can be typed as a supertype (e.g. Parcelable), and the typed array getters differ per class
     const bundle = Java.cast(value, useClassOf(value, value.$className));
-    const values: DecodedValue[] = [];
+    const values: Record<string, unknown> = {};
     const keys = bundle.keySet().toArray();
     const maxItems = this.settings.maxItems;
     const decodeLen = Math.min(keys.length, maxItems);
 
     for (let i = 0; i < decodeLen; i++) {
       const key = keys[i].toString();
-      values.push(this.decodeEntry(bundle, key, bundle.get(key), true, entrySettings));
+      values[key] = this.decodeEntry(bundle, key, bundle.get(key), true, entrySettings);
     }
     if (keys.length > decodeLen) {
-      values.push({ type: "java.lang.String", value: `[truncated at ${maxItems}]` });
+      values["..."] = `[truncated at ${maxItems}]`;
     }
 
     return {
@@ -82,7 +82,7 @@ export class BundleDecoder extends RecursiveDecoder<Java.Wrapper> {
     settings: DecoderSettings,
   ): DecodedValue {
     if (entry == null) {
-      return { type: "null", name: key, value: null };
+      return { type: "null", value: null };
     }
 
     const className: string = entry.$className;
@@ -97,13 +97,13 @@ export class BundleDecoder extends RecursiveDecoder<Java.Wrapper> {
     const primitiveType = getBoxedPrimitiveType(entry, className);
     if (primitiveType) {
       const unboxed = castEntry[`${primitiveType}Value`]();
-      const decodable = { type: primitiveType, name: key, settings };
+      const decodable = { type: primitiveType, settings };
       const decoded = JavaDecoderResolver.resolveDecoder(decodable).decode(unboxed);
-      return { type: decoded.type, name: key, value: decoded.value };
+      return { type: decoded.type, value: decoded.value };
     }
 
-    const decoded = new ReferenceTypeDecoder({ type: className, name: key, settings }).decode(castEntry);
-    return { type: decoded.type, name: key, value: (decoded.value as DecodedValue).value };
+    const decoded = new ReferenceTypeDecoder({ type: className, settings }).decode(castEntry);
+    return { type: decoded.type, value: decoded.value };
   }
 
   private decodeArray(
@@ -115,7 +115,7 @@ export class BundleDecoder extends RecursiveDecoder<Java.Wrapper> {
     settings: DecoderSettings,
   ): DecodedValue {
     if (isMaxDepthReached(settings)) {
-      return { type: className, name: key, value: MAX_DEPTH_MARKER };
+      return { type: className, value: MAX_DEPTH_MARKER };
     }
 
     const maxItems = settings.maxItems;
@@ -127,10 +127,10 @@ export class BundleDecoder extends RecursiveDecoder<Java.Wrapper> {
       const getter: Java.MethodDispatcher = bundle[typedGetter];
       const typedArray = getter.call(bundle, key) as ArrayLike<unknown> | null;
       if (className === "[B") {
-        return { type: className, name: key, value: javaBytesToHex(typedArray as Java.Wrapper | null, maxItems) };
+        return { type: className, value: javaBytesToHex(typedArray as Java.Wrapper | null, maxItems) };
       }
       const items = typedArray == null ? [] : this.takeLimited(typedArray, typedArray.length, maxItems, className);
-      return { type: className, name: key, value: items };
+      return { type: className, value: items };
     }
 
     const reflectArray = useJavaClass("java.lang.reflect.Array");
@@ -144,7 +144,7 @@ export class BundleDecoder extends RecursiveDecoder<Java.Wrapper> {
     if (length > decodeLen) {
       items.push(`[truncated at ${maxItems}]`);
     }
-    return { type: className, name: key, value: items };
+    return { type: className, value: items };
   }
 
   private takeLimited(arrayLike: ArrayLike<unknown>, total: number, limit: number, className?: string): unknown[] {

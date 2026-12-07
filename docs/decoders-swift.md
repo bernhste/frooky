@@ -26,6 +26,14 @@ A value's type is the one declared in `params`, else the one from the method's d
 | An option set, enum or typed constant imported from C, e.g. `__C.NSDataWritingOptions` or `__C.NSURLResourceKey`         | Its raw value: a 64-bit integer as a decimal string, an object constant as by the Objective-C decoders                                                                                                                                                                           |
 | Any other type                                                                                                           | The address of the value, e.g. of a class instance, the storage of a `Set` or `Dictionary`, or a closure's code                                                                                                                                                                  |
 
-Nested values count against `maxDepth`. `decoder: string` decodes a `Foundation.Data` (or `Optional<Foundation.Data>`) as UTF-8 text, up to `maxItems` bytes, and any other value as a `Swift.String`. Swift hooks have no other decoders.
+Nested values count against `maxDepth`. Swift hooks support the shared decoders:
+
+| Decoder     | Decodes a value as                                                                                                                 |
+| ----------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `string`    | A `Foundation.Data` (or `Optional<Foundation.Data>`) as UTF-8 text (up to `maxItems` bytes), and any other value as `Swift.String` |
+| `hex`       | A `Foundation.Data` or `Swift.String` as hex bytes, or a number as hex of its bits                                                 |
+| `base64`    | Base64 text in a `Swift.String` or `Foundation.Data`, decoded as in [`base64`](./decoders.md#base64-decode-base64-text)            |
+| `constants` | A Swift integer or imported C enum as the name of its constant (`decoderOptions.constants`)                                        |
+| `bitmask`   | A Swift integer or imported C option set as the names of the constants whose bits are set (`decoderOptions.constants`)             |
 
 frooky skips a method with an argument of a type whose layout it doesn't know, e.g. a generic parameter, and hooks one with such a return value without it (see [Limitations](./swift-hook-declaration.md#limitations)).

@@ -79,15 +79,9 @@ export function javaDateToIso(date: Java.Wrapper | null): string | null {
   return new Date(Number(date.getTime())).toISOString();
 }
 
-// Decodes a nested object by its runtime class, e.g. the Cipher of a CryptoObject. Unwraps the result of
-// ReferenceTypeDecoder, whose outer type would only repeat the runtime class.
+// Decodes a nested object by its runtime class, e.g. the Cipher of a CryptoObject.
 export function decodeNested(value: Java.Wrapper | null, name: string, settings: DecoderSettings): DecodedValue {
   if (value == null) return { type: "null", name, value: null };
   const decoder = JavaDecoderResolver.resolveDecoder({ type: value.$className, name, settings });
-  const decoded = decoder.decode(value);
-  if (decoder.decoderName === "ReferenceTypeDecoder") {
-    const inner = decoded.value as DecodedValue;
-    return { type: inner.type, name, value: inner.value };
-  }
-  return { ...decoded, name };
+  return { ...decoder.decode(value), name };
 }

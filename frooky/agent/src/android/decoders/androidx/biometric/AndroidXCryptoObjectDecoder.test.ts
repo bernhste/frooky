@@ -35,8 +35,8 @@ describe("AndroidXCryptoObjectDecoder", () => {
 
     const properties = decoder.decode(fakeCryptoObject(cipher)).value as DecodedValue[];
 
-    const decodedCipher = properties.find((property) => property.name === "cipher")?.value as DecodedValue;
-    expect((decodedCipher.value as Record<string, unknown>).algorithm).toBe("AES/GCM/NoPadding");
+    const cipherProp = properties.find((property) => property.name === "cipher");
+    expect((cipherProp?.value as Record<string, unknown>).algorithm).toBe("AES/GCM/NoPadding");
     expect(properties.find((property) => property.name === "signature")).toEqual({ type: "java.security.Signature", name: "signature", value: null });
     expect(properties.find((property) => property.name === "mac")).toEqual({ type: "javax.crypto.Mac", name: "mac", value: null });
   });

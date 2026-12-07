@@ -222,12 +222,36 @@ describe("SwiftDecoderResolver", () => {
     expect(decode("MASTestApp.FrookyTypeThatIsNeverLoaded", handle).value).toBe(handle.toString());
   });
 
-  it("decodes with decoder: string and throws for a decoder Swift hooks don't have", () => {
+  it("decodes with decoder: string, hex, base64, constants, bitmask and throws for an unknown decoder", () => {
     expect(decode("MASTestApp.Token", smallString("tkn-42"), { decoder: "string" }).value).toBe("tkn-42");
     expect(decoderFor("Foundation.Data", { decoder: "string" }).decoderName).toBe("SwiftDataStringDecoder");
     expect(decoderFor("Swift.Optional<Foundation.Data>", { decoder: "string" }).decoderName).toBe("SwiftDataStringDecoder");
     expect(decoderFor("Foundation.Data?", { decoder: "string" }).decoderName).toBe("SwiftDataStringDecoder");
-    expect(() => decoderFor("Swift.String", { decoder: "hex" })).toThrow();
+
+    expect(decode("Swift.String", smallString("frooky"), { decoder: "hex" }).value).toBe("0x66726f6f6b79");
+    expect(
+      decode(
+        "Swift.Int32",
+        pointerOf((p) => p.writeS32(-1)),
+        { decoder: "hex" },
+      ).value,
+    ).toBe("0xffffffff");
+    expect(decode("Swift.String", smallString("ZnJvb2t5"), { decoder: "base64" }).value).toBe("frooky");
+    expect(
+      decode(
+        "Swift.Int",
+        pointerOf((p) => p.writeS64(2)),
+        { decoder: "constants", decoderOptions: { constants: { ENCRYPT: 1, DECRYPT: 2 } } },
+      ).value,
+    ).toBe("DECRYPT");
+    expect(
+      decode(
+        "__C.NSDataWritingOptions",
+        pointerOf((p) => p.writeU64(uint64("5"))),
+        { decoder: "bitmask", decoderOptions: { constants: { ATOMIC: 1, WITHOUT_OVERWRITING: 2, COMPLETE_PROTECTION: 4 } } },
+      ).value,
+    ).toEqual(["ATOMIC", "COMPLETE_PROTECTION"]);
+    expect(() => decoderFor("Swift.String", { decoder: "getters" as any })).toThrow();
   });
 });
 

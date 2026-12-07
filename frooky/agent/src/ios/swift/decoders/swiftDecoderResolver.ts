@@ -7,8 +7,12 @@ import { swiftLayoutOf } from "../swiftRuntimeTypes";
 import { SwiftLayout } from "../swiftTypeLayout";
 import {
   SWIFT_PRIMITIVE_READERS,
+  SwiftBase64Decoder,
+  SwiftBitmaskDecoder,
+  SwiftConstantsDecoder,
   SwiftDataStringDecoder,
   SwiftFallbackDecoder,
+  SwiftHexDecoder,
   SwiftPrimitiveDecoder,
   SwiftStringDecoder,
   SwiftValueDecoder,
@@ -19,11 +23,21 @@ function isDataLayout(layout: SwiftLayout): boolean {
   return layout.shape.kind === "optional" && isDataLayout(layout.shape.wrapped);
 }
 
+function requireLayout(type: string, decoder: SwiftDecoderName): SwiftLayout {
+  const layout = swiftLayoutOf(type);
+  if (!layout) throw new Error(`decoder '${decoder}' doesn't decode a value of type '${type}'`);
+  return layout;
+}
+
 const CUSTOM_DECODERS: Record<SwiftDecoderName, (decodable: Decodable, type: string) => Decoder<SwiftValue>> = {
   string: (decodable, type) => {
     const layout = swiftLayoutOf(type);
     return layout && isDataLayout(layout) ? new SwiftDataStringDecoder(decodable, layout) : new SwiftStringDecoder(decodable);
   },
+  hex: (decodable, type) => new SwiftHexDecoder(decodable, requireLayout(type, "hex")),
+  base64: (decodable, type) => new SwiftBase64Decoder(decodable, requireLayout(type, "base64")),
+  constants: (decodable, type) => new SwiftConstantsDecoder(decodable, requireLayout(type, "constants")),
+  bitmask: (decodable, type) => new SwiftBitmaskDecoder(decodable, requireLayout(type, "bitmask")),
 };
 
 // e.g. `String` -> `Swift.String`: types of the standard library can be declared without their module

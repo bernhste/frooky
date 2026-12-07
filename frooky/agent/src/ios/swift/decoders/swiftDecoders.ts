@@ -1,11 +1,12 @@
 import ObjC from "frida-objc-bridge";
 import type { SwiftValue } from "../swiftArgLocator";
 import { Decoder } from "../../../shared/decoders/baseDecoder";
+import { decodeBitmask, decodeConstant } from "../../../shared/decoders/constantNames";
 import { Decodable } from "../../../shared/decoders/decodable";
 import { DecodedValue } from "../../../shared/decoders/decodedValue";
 import { childSettings, isMaxDepthReached, MAX_DEPTH_MARKER } from "../../../shared/decoders/recursiveDecoder";
 import { DecoderSettings } from "../../../shared/frookySettings";
-import { bytesToString, toHex, trimIncompleteUtf8Tail } from "../../../shared/utils";
+import { base64ReadLimit, bytesToString, decodeBase64Value, toHex, trimIncompleteUtf8Tail } from "../../../shared/utils";
 import { decodeObject, nsDataBytes, nsStringValue } from "../../objc/decoders/objcObjectDecoder";
 import { enumTag, isNilByWitness, metadataOfTypeName, projectEnumPayload } from "../swiftRuntimeTypes";
 import { SwiftLayout } from "../swiftTypeLayout";
@@ -24,31 +25,43 @@ const ADDRESS_MASK = 0x0fffffffffffffffn;
 const COUNT_MASK = 0x0000ffffffffffffn;
 const NATIVE_HEADER_SIZE = 32;
 
-// The text of the `Swift.String` at `handle`, at most `maxItems` bytes
-export function readSwiftString(handle: NativePointer, maxItems: number): string {
+// The UTF-8 bytes of the `Swift.String` at `handle`, at most `maxItems` bytes, or a string for bridged/foreign cases
+function readSwiftStringBytes(
+  handle: NativePointer,
+  maxItems: number,
+): { bytes: Uint8Array; truncated: boolean } | { bridged: ObjC.Object } | { foreign: true } {
   const countAndFlags = BigInt(handle.readU64().toString());
   const object = BigInt(handle.add(8).readU64().toString());
 
   if (object & SMALL_FLAG) {
     const count = Number((object >> 56n) & 0xfn);
-    const bytes = new Uint8Array(count);
-    for (let i = 0; i < count; i++) {
+    const readLength = Math.min(count, maxItems);
+    const bytes = new Uint8Array(readLength);
+    for (let i = 0; i < readLength; i++) {
       const word = i < 8 ? countAndFlags : object;
       bytes[i] = Number((word >> BigInt((i % 8) * 8)) & 0xffn);
     }
-    return bytesToString(bytes);
+    return { bytes, truncated: count > readLength };
   }
 
   const address = ptr((object & ADDRESS_MASK).toString());
-  if (object & BRIDGED_FLAG) return nsStringValue(new ObjC.Object(address), maxItems);
-  if (object & FOREIGN_FLAG) return "[foreign Swift string not decoded]";
+  if (object & BRIDGED_FLAG) return { bridged: new ObjC.Object(address) };
+  if (object & FOREIGN_FLAG) return { foreign: true };
 
   const count = Number(countAndFlags & COUNT_MASK);
   const readLength = Math.min(count, maxItems);
   const raw = readLength > 0 ? address.add(NATIVE_HEADER_SIZE).readByteArray(readLength) : null;
   const bytes = raw === null ? new Uint8Array(0) : new Uint8Array(raw);
+  return { bytes, truncated: count > readLength };
+}
+
+// The text of the `Swift.String` at `handle`, at most `maxItems` bytes
+export function readSwiftString(handle: NativePointer, maxItems: number): string {
+  const result = readSwiftStringBytes(handle, maxItems);
+  if ("bridged" in result) return nsStringValue(result.bridged, maxItems);
+  if ("foreign" in result) return "[foreign Swift string not decoded]";
   // a cut multi-byte character would make the whole string decode as ASCII
-  return count > readLength ? bytesToString(trimIncompleteUtf8Tail(bytes)) + "..." : bytesToString(bytes);
+  return result.truncated ? bytesToString(trimIncompleteUtf8Tail(result.bytes)) + "..." : bytesToString(result.bytes);
 }
 
 type PrimitiveReader = (handle: NativePointer) => number | boolean | string;
@@ -257,6 +270,179 @@ export class SwiftDataStringDecoder extends Decoder<SwiftValue> {
 
   decode(value: SwiftValue): DecodedValue {
     return { type: this.type, name: this.name, value: decodeDataAsString(this.layout, value.handle, this.settings) };
+  }
+}
+
+// Unwraps Optional layers around `layout`, returning `null` for `nil` or calling `decodeInner` on the non-nil layout
+function unwrapOptional(layout: SwiftLayout, handle: NativePointer, decodeInner: (inner: SwiftLayout) => unknown): unknown {
+  if (layout.shape.kind === "optional") {
+    const nil = isNil(layout.shape.wrapped, handle);
+    if (nil === undefined) return handle.toString();
+    return nil ? null : unwrapOptional(layout.shape.wrapped, handle, decodeInner);
+  }
+  return decodeInner(layout);
+}
+
+// Raw unsigned bits of a 1, 2, 4 or 8 byte integer or float at `handle`
+function unsignedBits(handle: NativePointer, size: number): UInt64 {
+  if (size === 1) return uint64(handle.readU8());
+  if (size === 2) return uint64(handle.readU16());
+  if (size === 4) return uint64(handle.readU32());
+  return handle.readU64();
+}
+
+const PRIMITIVE_INT_INFO: Record<string, { size: number; signed: boolean }> = {
+  "Swift.Int": { size: 8, signed: true },
+  "Swift.Int64": { size: 8, signed: true },
+  "Swift.UInt": { size: 8, signed: false },
+  "Swift.UInt64": { size: 8, signed: false },
+  "Swift.Int32": { size: 4, signed: true },
+  "Swift.UInt32": { size: 4, signed: false },
+  "Swift.Int16": { size: 2, signed: true },
+  "Swift.UInt16": { size: 2, signed: false },
+  "Swift.Int8": { size: 1, signed: true },
+  "Swift.UInt8": { size: 1, signed: false },
+};
+
+const PRIMITIVE_FLOAT_SIZES: Record<string, number> = {
+  "Swift.Float": 4,
+  "Swift.Double": 8,
+  "CoreGraphics.CGFloat": 8,
+  "CoreFoundation.CGFloat": 8,
+  "Foundation.CGFloat": 8,
+};
+
+// `Foundation.Data` bytes, or UTF-8 bytes of a `Swift.String`, up to `limit` bytes
+function swiftValueBytes(layout: SwiftLayout, handle: NativePointer, limit: number): [bytes: Uint8Array, truncated: boolean] | undefined {
+  if (layout.shape.kind === "data") {
+    const metadata = layout.metadata ?? metadataOfTypeName(layout.typeName);
+    return (metadata && bridgedObject(metadata, handle, (nsData) => nsDataBytes(nsData, limit))) || undefined;
+  }
+  if (layout.shape.kind === "string") {
+    const result = readSwiftStringBytes(handle, limit);
+    if ("bytes" in result) return [result.bytes, result.truncated];
+    if ("bridged" in result) {
+      const cut = Number(result.bridged.length()) > limit;
+      const utf8 = (cut ? result.bridged.substringToIndex_(limit) : result.bridged).dataUsingEncoding_allowLossyConversion_(4, true);
+      const [bytes, truncated] = nsDataBytes(utf8, limit);
+      return [bytes, cut || truncated];
+    }
+  }
+  return undefined;
+}
+
+export class SwiftHexDecoder extends Decoder<SwiftValue> {
+  readonly decoderName = "SwiftHexDecoder";
+  readonly description = "Decodes a `Foundation.Data`, `Swift.String` or number as hex, up to `maxItems` bytes.";
+
+  constructor(
+    decodable: Decodable,
+    private readonly layout: SwiftLayout,
+  ) {
+    super(decodable);
+  }
+
+  decode(value: SwiftValue): DecodedValue {
+    const decoded = unwrapOptional(this.layout, value.handle, (inner) => {
+      const byteResult = swiftValueBytes(inner, value.handle, this.settings.maxItems);
+      if (byteResult) {
+        const [bytes, truncated] = byteResult;
+        return toHex(bytes) + (truncated ? "..." : "");
+      }
+      if (inner.shape.kind === "integer" || inner.shape.kind === "float") {
+        return "0x" + unsignedBits(value.handle, inner.size).toString(16);
+      }
+      const intInfo = PRIMITIVE_INT_INFO[inner.typeName];
+      if (intInfo) return "0x" + unsignedBits(value.handle, intInfo.size).toString(16);
+      const floatSize = PRIMITIVE_FLOAT_SIZES[inner.typeName];
+      if (floatSize) return "0x" + unsignedBits(value.handle, floatSize).toString(16);
+      return value.handle.toString();
+    });
+    return { type: this.type, name: this.name, value: decoded };
+  }
+}
+
+export class SwiftBase64Decoder extends Decoder<SwiftValue> {
+  readonly decoderName = "SwiftBase64Decoder";
+  readonly description = "Base64-decodes a `Swift.String` or `Foundation.Data`, as text if printable, otherwise as hex, up to `maxItems` bytes.";
+
+  constructor(
+    decodable: Decodable,
+    private readonly layout: SwiftLayout,
+  ) {
+    super(decodable);
+  }
+
+  decode(value: SwiftValue): DecodedValue {
+    const { maxItems } = this.settings;
+    const decoded = unwrapOptional(this.layout, value.handle, (inner) => {
+      const byteResult = swiftValueBytes(inner, value.handle, base64ReadLimit(maxItems));
+      if (!byteResult) return value.handle.toString();
+      const [bytes, truncated] = byteResult;
+      return decodeBase64Value(bytesToString(bytes), maxItems, truncated);
+    });
+    return { type: this.type, name: this.name, value: decoded };
+  }
+}
+
+function readIntegerForConstants(layout: SwiftLayout, handle: NativePointer): { value: number | string; bits: UInt64 } | undefined {
+  if (layout.shape.kind === "integer") {
+    return { value: integerValue(handle, layout.size, layout.shape.signed), bits: unsignedBits(handle, layout.size) };
+  }
+  const intInfo = PRIMITIVE_INT_INFO[layout.typeName];
+  if (intInfo) {
+    return { value: integerValue(handle, intInfo.size, intInfo.signed), bits: unsignedBits(handle, intInfo.size) };
+  }
+  return undefined;
+}
+
+export class SwiftConstantsDecoder extends Decoder<SwiftValue> {
+  readonly decoderName = "SwiftConstantsDecoder";
+  readonly description = "Decodes a Swift integer or imported C enum as the name of its constant.";
+
+  private readonly constants: Record<string, number>;
+
+  constructor(
+    decodable: Decodable,
+    private readonly layout: SwiftLayout,
+  ) {
+    super(decodable);
+    const constants = decodable.settings.decoderOptions?.constants;
+    if (!constants) throw new Error("decoder 'constants' requires decoderOptions.constants");
+    this.constants = constants;
+  }
+
+  decode(value: SwiftValue): DecodedValue {
+    const decoded = unwrapOptional(this.layout, value.handle, (inner) => {
+      const int = readIntegerForConstants(inner, value.handle);
+      return int ? decodeConstant(int.value, this.constants) : value.handle.toString();
+    });
+    return { type: this.type, name: this.name, value: decoded };
+  }
+}
+
+export class SwiftBitmaskDecoder extends Decoder<SwiftValue> {
+  readonly decoderName = "SwiftBitmaskDecoder";
+  readonly description = "Decodes a Swift integer or imported C option set as the names of the constants whose bits are set.";
+
+  private readonly constantSet: { constants: Record<string, number> };
+
+  constructor(
+    decodable: Decodable,
+    private readonly layout: SwiftLayout,
+  ) {
+    super(decodable);
+    const constants = decodable.settings.decoderOptions?.constants;
+    if (!constants) throw new Error("decoder 'bitmask' requires decoderOptions.constants");
+    this.constantSet = { constants };
+  }
+
+  decode(value: SwiftValue): DecodedValue {
+    const decoded = unwrapOptional(this.layout, value.handle, (inner) => {
+      const int = readIntegerForConstants(inner, value.handle);
+      return int ? decodeBitmask(int.bits, this.constantSet) : value.handle.toString();
+    });
+    return { type: this.type, name: this.name, value: decoded };
   }
 }
 

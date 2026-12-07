@@ -173,10 +173,11 @@ export class ReferenceTypeDecoder extends Decoder<Java.Wrapper> {
 
     const runtimeClass: string = value.$className;
     const decoder = this.decoders.get(runtimeClass) ?? this.createDecoder(value, runtimeClass);
+    const decoded = decoder.decode(value);
     return {
       type: this.type,
       name: this.name,
-      value: decoder.decode(value),
+      value: runtimeClass === this.type ? decoded.value : decoded,
     };
   }
 

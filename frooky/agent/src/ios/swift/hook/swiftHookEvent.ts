@@ -14,7 +14,14 @@ export class SwiftHookEvent extends HookEvent {
   // its mangled symbol, e.g. to declare the hook by it, if known
   readonly mangledSymbol?: string;
 
-  constructor(hook: SwiftHook, hashCode: string | undefined, decodedArgs?: DecodedArgs, returnValue?: DecodedValue, stackTrace?: HookStackTrace) {
+  constructor(
+    hook: SwiftHook,
+    hashCode: string | undefined,
+    decodedArgs?: DecodedArgs,
+    returnValue?: DecodedValue,
+    stackTrace?: HookStackTrace,
+    exception?: string,
+  ) {
     super(decodedArgs, returnValue, stackTrace);
     this.type += "-swift";
     this.swiftType = hook.swiftType;
@@ -23,6 +30,7 @@ export class SwiftHookEvent extends HookEvent {
     this.symbol = hook.methodSymbol;
     this.mangledSymbol = hook.mangledSymbol;
     this.hashCode = hashCode;
+    this.exception = exception;
   }
 
   protected targetFields(): Record<string, unknown> {

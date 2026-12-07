@@ -54,8 +54,8 @@ hookCollections:
 #   receiveBigDecimal:            {type: java.math.BigDecimal, value: "3.141592653589793238462643383"}
 #   receiveList:                  {type: java.util.Arrays$ArrayList, value: [{type: java.lang.String, value: "a"}, ... "b", "c"]}
 #   receiveSet:                   {type: java.util.LinkedHashSet, value: [... "a", "b", "c"]}
-#   receiveMap:                   {type: java.util.Collections$SingletonMap, value: [{name: key, value: [... "key"]}, {name: value, value: [... "value"]}]}
+#   receiveMap:                   {type: java.util.Collections$SingletonMap, value: {key: {type: java.lang.String, value: "value"}}}
 #   receiveMapEntry:              {type: java.util.AbstractMap$SimpleImmutableEntry, value: [{name: key, value: "token"}, {name: value, value: "abc123"}]}
 #
-# A value of a reference type (not a primitive or String) is wrapped in {type: <runtime class>, value: ...},
-# since the declared type (e.g. java.util.List) can be an interface.
+# A value whose runtime class differs from its declared type (e.g. a java.util.List interface or a subclass)
+# is wrapped in {type: <runtime class>, value: ...}.

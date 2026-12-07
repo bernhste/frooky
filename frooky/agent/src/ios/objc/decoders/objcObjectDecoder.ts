@@ -127,7 +127,7 @@ export function decodeObject(object: ObjC.Object, settings: DecoderSettings): De
 }
 
 function decodeObjectOrNull(object: ObjC.Object | null, settings: DecoderSettings): DecodedValue {
-  return object === null ? { type: "nil", value: null } : decodeObject(object, settings);
+  return object === null ? { type: "null", value: null } : decodeObject(object, settings);
 }
 
 // The declared type of an object (`id`, `NSString *`, ...) says little, so it is decoded by its runtime class. A

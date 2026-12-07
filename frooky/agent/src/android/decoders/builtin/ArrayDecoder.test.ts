@@ -119,11 +119,7 @@ describe("ArrayDecoder", () => {
       const result = decoder.decode(array as unknown as Java.Wrapper);
 
       expect(result.type).toBe("[Ljava.lang.Object;");
-      const values = result.value as DecodedValue[];
-      expect(values).toEqual([
-        { type: "java.lang.Object", value: objA.toString() },
-        { type: "java.lang.Object", value: objB.toString() },
-      ]);
+      expect(result.value).toEqual([objA.toString(), objB.toString()]);
     });
 
     it("decodes a nested array by resolving another ArrayDecoder for the element type", () => {

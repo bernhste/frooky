@@ -2839,7 +2839,11 @@
                             "decoder": {
                               "type": "string",
                               "enum": [
-                                "string"
+                                "string",
+                                "base64",
+                                "hex",
+                                "constants",
+                                "bitmask"
                               ],
                               "description": "Name of the decoder to use instead of the one chosen from the declared type. Java, native, Objective-C and Swift hooks each have their own decoders, see  {@link  JavaDecoderName } ,  {@link  NativeDecoderName } ,  {@link  ObjcDecoderName }  and  {@link  SwiftDecoderName } ."
                             }
@@ -2909,7 +2913,11 @@
                                       "decoder": {
                                         "type": "string",
                                         "enum": [
-                                          "string"
+                                          "string",
+                                          "base64",
+                                          "hex",
+                                          "constants",
+                                          "bitmask"
                                         ],
                                         "description": "Name of the decoder to use instead of the one chosen from the declared type. Java, native, Objective-C and Swift hooks each have their own decoders, see  {@link  JavaDecoderName } ,  {@link  NativeDecoderName } ,  {@link  ObjcDecoderName }  and  {@link  SwiftDecoderName } ."
                                       },
@@ -3012,7 +3020,11 @@
                                       "decoder": {
                                         "type": "string",
                                         "enum": [
-                                          "string"
+                                          "string",
+                                          "base64",
+                                          "hex",
+                                          "constants",
+                                          "bitmask"
                                         ],
                                         "description": "Name of the decoder to use instead of the one chosen from the declared type. Java, native, Objective-C and Swift hooks each have their own decoders, see  {@link  JavaDecoderName } ,  {@link  NativeDecoderName } ,  {@link  ObjcDecoderName }  and  {@link  SwiftDecoderName } ."
                                       },
@@ -3101,7 +3113,11 @@
                                   "decoder": {
                                     "type": "string",
                                     "enum": [
-                                      "string"
+                                      "string",
+                                      "base64",
+                                      "hex",
+                                      "constants",
+                                      "bitmask"
                                     ],
                                     "description": "Name of the decoder to use instead of the one chosen from the declared type. Java, native, Objective-C and Swift hooks each have their own decoders, see  {@link  JavaDecoderName } ,  {@link  NativeDecoderName } ,  {@link  ObjcDecoderName }  and  {@link  SwiftDecoderName } ."
                                   },
@@ -3205,7 +3221,11 @@
                             "decoder": {
                               "type": "string",
                               "enum": [
-                                "string"
+                                "string",
+                                "base64",
+                                "hex",
+                                "constants",
+                                "bitmask"
                               ],
                               "description": "Name of the decoder to use instead of the one chosen from the declared type. Java, native, Objective-C and Swift hooks each have their own decoders, see  {@link  JavaDecoderName } ,  {@link  NativeDecoderName } ,  {@link  ObjcDecoderName }  and  {@link  SwiftDecoderName } ."
                             },
@@ -3276,7 +3296,11 @@
                             "decoder": {
                               "type": "string",
                               "enum": [
-                                "string"
+                                "string",
+                                "base64",
+                                "hex",
+                                "constants",
+                                "bitmask"
                               ],
                               "description": "Name of the decoder to use instead of the one chosen from the declared type. Java, native, Objective-C and Swift hooks each have their own decoders, see  {@link  JavaDecoderName } ,  {@link  NativeDecoderName } ,  {@link  ObjcDecoderName }  and  {@link  SwiftDecoderName } ."
                             }
@@ -3345,7 +3369,11 @@
                   "decoder": {
                     "type": "string",
                     "enum": [
-                      "string"
+                      "string",
+                      "base64",
+                      "hex",
+                      "constants",
+                      "bitmask"
                     ],
                     "description": "Name of the decoder to use instead of the one chosen from the declared type. Java, native, Objective-C and Swift hooks each have their own decoders, see  {@link  JavaDecoderName } ,  {@link  NativeDecoderName } ,  {@link  ObjcDecoderName }  and  {@link  SwiftDecoderName } ."
                   }
@@ -3403,7 +3431,11 @@
                             "decoder": {
                               "type": "string",
                               "enum": [
-                                "string"
+                                "string",
+                                "base64",
+                                "hex",
+                                "constants",
+                                "bitmask"
                               ],
                               "description": "Name of the decoder to use instead of the one chosen from the declared type. Java, native, Objective-C and Swift hooks each have their own decoders, see  {@link  JavaDecoderName } ,  {@link  NativeDecoderName } ,  {@link  ObjcDecoderName }  and  {@link  SwiftDecoderName } ."
                             }
@@ -3473,7 +3505,11 @@
                                       "decoder": {
                                         "type": "string",
                                         "enum": [
-                                          "string"
+                                          "string",
+                                          "base64",
+                                          "hex",
+                                          "constants",
+                                          "bitmask"
                                         ],
                                         "description": "Name of the decoder to use instead of the one chosen from the declared type. Java, native, Objective-C and Swift hooks each have their own decoders, see  {@link  JavaDecoderName } ,  {@link  NativeDecoderName } ,  {@link  ObjcDecoderName }  and  {@link  SwiftDecoderName } ."
                                       },
@@ -3576,7 +3612,11 @@
                                       "decoder": {
                                         "type": "string",
                                         "enum": [
-                                          "string"
+                                          "string",
+                                          "base64",
+                                          "hex",
+                                          "constants",
+                                          "bitmask"
                                         ],
                                         "description": "Name of the decoder to use instead of the one chosen from the declared type. Java, native, Objective-C and Swift hooks each have their own decoders, see  {@link  JavaDecoderName } ,  {@link  NativeDecoderName } ,  {@link  ObjcDecoderName }  and  {@link  SwiftDecoderName } ."
                                       },
@@ -3665,7 +3705,11 @@
                                   "decoder": {
                                     "type": "string",
                                     "enum": [
-                                      "string"
+                                      "string",
+                                      "base64",
+                                      "hex",
+                                      "constants",
+                                      "bitmask"
                                     ],
                                     "description": "Name of the decoder to use instead of the one chosen from the declared type. Java, native, Objective-C and Swift hooks each have their own decoders, see  {@link  JavaDecoderName } ,  {@link  NativeDecoderName } ,  {@link  ObjcDecoderName }  and  {@link  SwiftDecoderName } ."
                                   },
@@ -3769,7 +3813,11 @@
                             "decoder": {
                               "type": "string",
                               "enum": [
-                                "string"
+                                "string",
+                                "base64",
+                                "hex",
+                                "constants",
+                                "bitmask"
                               ],
                               "description": "Name of the decoder to use instead of the one chosen from the declared type. Java, native, Objective-C and Swift hooks each have their own decoders, see  {@link  JavaDecoderName } ,  {@link  NativeDecoderName } ,  {@link  ObjcDecoderName }  and  {@link  SwiftDecoderName } ."
                             },
@@ -3840,7 +3888,11 @@
                             "decoder": {
                               "type": "string",
                               "enum": [
-                                "string"
+                                "string",
+                                "base64",
+                                "hex",
+                                "constants",
+                                "bitmask"
                               ],
                               "description": "Name of the decoder to use instead of the one chosen from the declared type. Java, native, Objective-C and Swift hooks each have their own decoders, see  {@link  JavaDecoderName } ,  {@link  NativeDecoderName } ,  {@link  ObjcDecoderName }  and  {@link  SwiftDecoderName } ."
                             }
@@ -3909,7 +3961,11 @@
                   "decoder": {
                     "type": "string",
                     "enum": [
-                      "string"
+                      "string",
+                      "base64",
+                      "hex",
+                      "constants",
+                      "bitmask"
                     ],
                     "description": "Name of the decoder to use instead of the one chosen from the declared type. Java, native, Objective-C and Swift hooks each have their own decoders, see  {@link  JavaDecoderName } ,  {@link  NativeDecoderName } ,  {@link  ObjcDecoderName }  and  {@link  SwiftDecoderName } ."
                   }
@@ -3967,7 +4023,11 @@
                             "decoder": {
                               "type": "string",
                               "enum": [
-                                "string"
+                                "string",
+                                "base64",
+                                "hex",
+                                "constants",
+                                "bitmask"
                               ],
                               "description": "Name of the decoder to use instead of the one chosen from the declared type. Java, native, Objective-C and Swift hooks each have their own decoders, see  {@link  JavaDecoderName } ,  {@link  NativeDecoderName } ,  {@link  ObjcDecoderName }  and  {@link  SwiftDecoderName } ."
                             }
@@ -4037,7 +4097,11 @@
                                       "decoder": {
                                         "type": "string",
                                         "enum": [
-                                          "string"
+                                          "string",
+                                          "base64",
+                                          "hex",
+                                          "constants",
+                                          "bitmask"
                                         ],
                                         "description": "Name of the decoder to use instead of the one chosen from the declared type. Java, native, Objective-C and Swift hooks each have their own decoders, see  {@link  JavaDecoderName } ,  {@link  NativeDecoderName } ,  {@link  ObjcDecoderName }  and  {@link  SwiftDecoderName } ."
                                       },
@@ -4140,7 +4204,11 @@
                                       "decoder": {
                                         "type": "string",
                                         "enum": [
-                                          "string"
+                                          "string",
+                                          "base64",
+                                          "hex",
+                                          "constants",
+                                          "bitmask"
                                         ],
                                         "description": "Name of the decoder to use instead of the one chosen from the declared type. Java, native, Objective-C and Swift hooks each have their own decoders, see  {@link  JavaDecoderName } ,  {@link  NativeDecoderName } ,  {@link  ObjcDecoderName }  and  {@link  SwiftDecoderName } ."
                                       },
@@ -4229,7 +4297,11 @@
                                   "decoder": {
                                     "type": "string",
                                     "enum": [
-                                      "string"
+                                      "string",
+                                      "base64",
+                                      "hex",
+                                      "constants",
+                                      "bitmask"
                                     ],
                                     "description": "Name of the decoder to use instead of the one chosen from the declared type. Java, native, Objective-C and Swift hooks each have their own decoders, see  {@link  JavaDecoderName } ,  {@link  NativeDecoderName } ,  {@link  ObjcDecoderName }  and  {@link  SwiftDecoderName } ."
                                   },
@@ -4333,7 +4405,11 @@
                             "decoder": {
                               "type": "string",
                               "enum": [
-                                "string"
+                                "string",
+                                "base64",
+                                "hex",
+                                "constants",
+                                "bitmask"
                               ],
                               "description": "Name of the decoder to use instead of the one chosen from the declared type. Java, native, Objective-C and Swift hooks each have their own decoders, see  {@link  JavaDecoderName } ,  {@link  NativeDecoderName } ,  {@link  ObjcDecoderName }  and  {@link  SwiftDecoderName } ."
                             },
@@ -4404,7 +4480,11 @@
                             "decoder": {
                               "type": "string",
                               "enum": [
-                                "string"
+                                "string",
+                                "base64",
+                                "hex",
+                                "constants",
+                                "bitmask"
                               ],
                               "description": "Name of the decoder to use instead of the one chosen from the declared type. Java, native, Objective-C and Swift hooks each have their own decoders, see  {@link  JavaDecoderName } ,  {@link  NativeDecoderName } ,  {@link  ObjcDecoderName }  and  {@link  SwiftDecoderName } ."
                             }
@@ -4473,7 +4553,11 @@
                   "decoder": {
                     "type": "string",
                     "enum": [
-                      "string"
+                      "string",
+                      "base64",
+                      "hex",
+                      "constants",
+                      "bitmask"
                     ],
                     "description": "Name of the decoder to use instead of the one chosen from the declared type. Java, native, Objective-C and Swift hooks each have their own decoders, see  {@link  JavaDecoderName } ,  {@link  NativeDecoderName } ,  {@link  ObjcDecoderName }  and  {@link  SwiftDecoderName } ."
                   }

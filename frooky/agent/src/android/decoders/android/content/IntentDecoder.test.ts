@@ -53,7 +53,7 @@ describe("IntentDecoder", () => {
 
     const component = findProperty(result, "component");
     expect(component?.type).toBe("android.content.ComponentName");
-    expect((component?.value as DecodedValue).value).toBe("ComponentInfo{com.example.target/com.example.target.MainActivity}");
+    expect(component?.value).toBe("ComponentInfo{com.example.target/com.example.target.MainActivity}");
   });
 
   it("should decode every category added to the intent", () => {
@@ -121,7 +121,7 @@ describe("IntentDecoder", () => {
 
     const extras = findProperty(result, "extras");
     expect(extras?.type).toBe("android.os.Bundle");
-    expect((extras?.value as DecodedValue).value).toEqual([{ type: "java.lang.String", name: "greeting", value: "hello world" }]);
+    expect(extras?.value).toEqual({ greeting: { type: "java.lang.String", value: "hello world" } });
   });
 });
 

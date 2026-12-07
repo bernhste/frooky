@@ -6,28 +6,23 @@ import { MapDecoder } from "./MapDecoder";
 
 describe("MapDecoder", () => {
   describe("decode()", () => {
-    it("should decode the key set and value collection of a java.util.Map", () => {
+    it("should decode a java.util.Map into a key/value object", () => {
       const HashMap = Java.use("java.util.HashMap");
       const map = HashMap.$new();
       map.put("a", "1");
-
-      // the view classes of keySet()/values() (e.g. HashMap$KeySet) depend on the ART version
-      const keySetClassName = map.keySet().$className;
-      const valuesClassName = map.values().$className;
 
       const decoder = new MapDecoder({ type: "java.util.Map", settings: DEFAULT_DECODER_SETTINGS });
       const result = decoder.decode(map);
 
       expect(result).toEqual({
         type: "java.util.Map",
-        value: [
-          { type: keySetClassName, name: "key", value: [{ type: "java.lang.String", value: "a" }] },
-          { type: valuesClassName, name: "value", value: [{ type: "java.lang.String", value: "1" }] },
-        ],
+        value: {
+          a: { type: "java.lang.String", value: "1" },
+        },
       });
     });
 
-    it("should name the map, not its keys and values", () => {
+    it("should name the map, not its entries", () => {
       const map = Java.use("java.util.HashMap").$new();
       map.put("Authorization", "Bearer abc");
       map.put("Empty", null);
@@ -35,42 +30,48 @@ describe("MapDecoder", () => {
       const result = new MapDecoder({ type: "java.util.Map", name: "headers", settings: DEFAULT_DECODER_SETTINGS }).decode(map);
 
       expect(result.name).toBe("headers");
-      // the map, and its "key" and "value" collections
-      expect(JSON.stringify(result).match(/"name":"headers"/g)).toHaveLength(1);
-      expect(JSON.stringify(result).match(/"name"/g)).toHaveLength(3);
+      expect(result.value).toEqual({
+        Authorization: { type: "java.lang.String", value: "Bearer abc" },
+        Empty: { type: "null", value: null },
+      });
     });
 
-    it("should decode an empty map to empty key and value collections", () => {
+    it("should decode an empty map to an empty object", () => {
       const HashMap = Java.use("java.util.HashMap");
       const map = HashMap.$new();
-
-      const keySetClassName = map.keySet().$className;
-      const valuesClassName = map.values().$className;
 
       const decoder = new MapDecoder({ type: "java.util.Map", settings: DEFAULT_DECODER_SETTINGS });
       const result = decoder.decode(map);
 
       expect(result).toEqual({
         type: "java.util.Map",
-        value: [
-          { type: keySetClassName, name: "key", value: [] },
-          { type: valuesClassName, name: "value", value: [] },
-        ],
+        value: {},
       });
     });
 
-    it("should decode the keys and values one level below the map (maxDepth)", () => {
+    it("should truncate at maxItems and add a truncation marker under '...'", () => {
+      const map = Java.use("java.util.HashMap").$new();
+      map.put("a", "1");
+      map.put("b", "2");
+      map.put("c", "3");
+
+      const decoder = new MapDecoder({ type: "java.util.Map", settings: { ...DEFAULT_DECODER_SETTINGS, maxItems: 2 } });
+      const result = decoder.decode(map).value as Record<string, unknown>;
+
+      expect(Object.keys(result)).toHaveLength(3);
+      expect(result["..."]).toBe("[truncated at 2]");
+    });
+
+    it("should decode the values one level below the map (maxDepth)", () => {
       const HashMap = Java.use("java.util.HashMap");
       const ArrayList = Java.use("java.util.ArrayList");
       const map = HashMap.$new();
       map.put("a", ArrayList.$new());
 
       const decoder = new MapDecoder({ type: "java.util.Map", settings: { ...DEFAULT_DECODER_SETTINGS, maxDepth: 1 } });
-      const [keys, values] = decoder.decode(map).value as DecodedValue[];
+      const entries = decoder.decode(map).value as Record<string, DecodedValue>;
 
-      // keys are leaves and always decoded, the list value is a container one level too deep
-      expect(keys.value).toEqual([{ type: "java.lang.String", value: "a" }]);
-      expect(values.value).toEqual([{ type: "java.util.ArrayList", value: { type: "java.util.ArrayList", value: MAX_DEPTH_MARKER } }]);
+      expect(entries.a).toEqual({ type: "java.util.ArrayList", value: MAX_DEPTH_MARKER });
     });
 
     it("should return a max depth marker instead of the map when maxDepth is used up", () => {

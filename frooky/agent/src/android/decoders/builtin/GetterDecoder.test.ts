@@ -28,10 +28,8 @@ describe("GetterDecoder", () => {
 
       const properties = result.value as DecodedValue[];
       const classProperty = properties.find((p) => p.name === "class");
-      // ReferenceTypeDecoder wraps the result of the StringDecoder fallback
-      const nestedValue = classProperty?.value as DecodedValue;
-      expect(nestedValue.type).toBe("java.lang.Class");
-      expect(typeof nestedValue.value).toBe("string");
+      expect(classProperty?.type).toBe("java.lang.Class");
+      expect(typeof classProperty?.value).toBe("string");
     });
 
     it("should include the decodable name in the result", () => {
@@ -67,7 +65,7 @@ describe("GetterDecoder", () => {
       {
         type: "java.lang.Class",
         name: "declaringClass",
-        value: { type: "java.lang.Class", value: "class java.util.concurrent.TimeUnit" },
+        value: "class java.util.concurrent.TimeUnit",
       },
     ]);
   });

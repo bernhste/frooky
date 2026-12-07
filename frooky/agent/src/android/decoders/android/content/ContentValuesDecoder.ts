@@ -18,9 +18,8 @@ export class ContentValuesDecoder extends RecursiveDecoder<Java.Wrapper> {
       const val = value.get(key);
       result[key] = val != null ? val.toString() : null;
     }
-    // the value is a key/value object, so the truncation marker becomes a key of its own
     if (keys.length > decodeLen) {
-      result[`[truncated at ${maxItems}]`] = null;
+      result["..."] = `[truncated at ${maxItems}]`;
     }
 
     return {

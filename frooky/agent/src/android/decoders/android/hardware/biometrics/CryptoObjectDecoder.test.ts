@@ -11,9 +11,9 @@ describe("CryptoObjectDecoder", () => {
 
     const properties = decoder.decode(cryptoObject).value as DecodedValue[];
 
-    const decodedCipher = properties.find((property) => property.name === "cipher")?.value as DecodedValue;
-    expect(decodedCipher.type).toBe("javax.crypto.Cipher");
-    expect((decodedCipher.value as Record<string, unknown>).algorithm).toBe("AES/GCM/NoPadding");
+    const cipherProp = properties.find((property) => property.name === "cipher");
+    expect(cipherProp?.type).toBe("javax.crypto.Cipher");
+    expect((cipherProp?.value as Record<string, unknown>).algorithm).toBe("AES/GCM/NoPadding");
     expect(properties.find((property) => property.name === "mac")).toEqual({ type: "javax.crypto.Mac", name: "mac", value: null });
   });
 });
