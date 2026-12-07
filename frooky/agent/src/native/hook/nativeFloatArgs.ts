@@ -52,21 +52,29 @@ export function usesSeparateFloatRegisterFile(context?: CpuContext): boolean {
   return Process.arch === "arm64" || Process.arch === "x64";
 }
 
+const XMM_REGISTERS = ["xmm0", "xmm1", "xmm2", "xmm3", "xmm4", "xmm5", "xmm6", "xmm7"];
+const S_REGISTERS = ["s0", "s1", "s2", "s3", "s4", "s5", "s6", "s7"];
+const D_REGISTERS = ["d0", "d1", "d2", "d3", "d4", "d5", "d6", "d7"];
+
+let floatScratch: NativePointer | undefined;
+
 function bitsFromArrayBuffer(buffer: ArrayBuffer, byteLength: 4 | 8): NativePointer {
   // XMM registers are little-endian, a float/double lives in the low bytes
   const view = new DataView(buffer);
-  return byteLength === 4 ? ptr(view.getUint32(0, true)) : ptr(view.getBigUint64(0, true).toString());
+  if (byteLength === 4) return ptr(view.getUint32(0, true));
+  const lo = view.getUint32(0, true);
+  const hi = view.getUint32(4, true);
+  return new NativePointer(uint64(hi).shl(32).or(lo));
 }
 
 export function bitsFromNumber(value: number, byteLength: 4 | 8): NativePointer {
-  const buffer = new ArrayBuffer(8);
-  const view = new DataView(buffer);
+  floatScratch ??= Memory.alloc(8);
   if (byteLength === 4) {
-    view.setFloat32(0, value, true);
-  } else {
-    view.setFloat64(0, value, true);
+    floatScratch.writeFloat(value);
+    return ptr(floatScratch.readU32());
   }
-  return bitsFromArrayBuffer(buffer, byteLength);
+  floatScratch.writeDouble(value);
+  return new NativePointer(floatScratch.readU64());
 }
 
 // The raw bits of an FP register as a NativePointer, for NativeValueDecoder. Only valid if
@@ -76,14 +84,14 @@ export function readFloatArgBits(context: CpuContext, slot: FloatArgSlot): Nativ
 
   const registers = context as unknown as Record<string, ArrayBuffer | number | undefined>;
 
-  const xmm = registers[`xmm${slot.fpIndex}`];
+  const xmm = registers[XMM_REGISTERS[slot.fpIndex]];
   if (xmm instanceof ArrayBuffer) {
     // x86-64
     return bitsFromArrayBuffer(xmm, slot.byteLength);
   }
 
   // arm64: Frida returns d<n>/s<n> as numbers, so they are converted back to bits
-  const armRegister = registers[slot.byteLength === 4 ? `s${slot.fpIndex}` : `d${slot.fpIndex}`];
+  const armRegister = registers[slot.byteLength === 4 ? S_REGISTERS[slot.fpIndex] : D_REGISTERS[slot.fpIndex]];
   if (typeof armRegister === "number") {
     return bitsFromNumber(armRegister, slot.byteLength);
   }

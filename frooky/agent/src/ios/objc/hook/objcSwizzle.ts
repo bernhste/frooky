@@ -1,7 +1,7 @@
 import ObjC from "frida-objc-bridge";
 import { bitsFromNumber } from "../../../native/hook/nativeFloatArgs";
 import { NativeCallerFilter } from "../../../native/nativeCallerFilter";
-import { swizzledCallerAndFrames } from "../../../native/nativeStackTrace";
+import { swizzledCaller, symbolizeSwizzledFrames } from "../../../native/nativeStackTrace";
 import { countFilteredCall } from "../../../shared/hook/hook";
 import { enterHookCode, leaveHookCode } from "../../../shared/hook/hookCodeGuard";
 import { EMPTY_STACK_TRACE, HookStackTrace } from "../../../shared/platformStackTrace";
@@ -23,7 +23,21 @@ type SwizzledMethod<C> = {
   // kept alive for the lifetime of the swizzle so Frida doesn't GC the callback
   callback: NativeCallback<NativeCallbackReturnType, NativeCallbackArgumentType[]>;
   hooks: readonly SwizzledObjcHook<C>[];
+  needsCaller: boolean;
+  maxFrames: number;
 };
+
+function updateSwizzledFlags<C>(entry: SwizzledMethod<C>): void {
+  let needsCaller = false;
+  let maxFrames = 0;
+  for (let i = 0; i < entry.hooks.length; i++) {
+    const h = entry.hooks[i];
+    if (h.callerFilter !== undefined) needsCaller = true;
+    if (h.needsStackTrace && h.maxStackFrames > maxFrames) maxFrames = h.maxStackFrames;
+  }
+  entry.needsCaller = needsCaller;
+  entry.maxFrames = maxFrames;
+}
 
 function toCallbackType(slotType: string): NativeCallbackArgumentType {
   if (slotType === "float") return "float";
@@ -64,6 +78,7 @@ export class ObjcSwizzler<C = unknown> {
     const existing = this.methods.get(key);
     if (existing) {
       existing.hooks = [...existing.hooks, hook];
+      updateSwizzledFlags(existing);
       return;
     }
 
@@ -82,7 +97,10 @@ export class ObjcSwizzler<C = unknown> {
       origImp,
       callback: undefined as unknown as NativeCallback<NativeCallbackReturnType, NativeCallbackArgumentType[]>,
       hooks: [hook],
+      needsCaller: false,
+      maxFrames: 0,
     };
+    updateSwizzledFlags(entry);
 
     const NativeCbCtor = NativeCallback as unknown as new (
       fn: (...args: unknown[]) => unknown,
@@ -102,22 +120,30 @@ export class ObjcSwizzler<C = unknown> {
 
         const calls: [SwizzledObjcHook<C>, C][] = [];
         try {
-          const needsCaller = activeHooks.some((h) => h.callerFilter !== undefined);
-          let maxFrames = 0;
-          for (const h of activeHooks) {
-            if (h.needsStackTrace && h.maxStackFrames > maxFrames) maxFrames = h.maxStackFrames;
-          }
-          const callerInfo = needsCaller || maxFrames > 0 ? swizzledCallerAndFrames(maxFrames) : undefined;
-          const methodArgs = rawArgs.map((arg, i) => rawToPointer(arg as NativePointer | number, slotTypes[i]));
+          const backtrace = entry.needsCaller || entry.maxFrames > 0 ? swizzledCaller(entry.maxFrames) : undefined;
+          let methodArgs: NativePointer[] | undefined;
+          let symbolizedFrames: string[] | undefined;
 
-          for (const h of activeHooks) {
-            if (h.callerFilter && (!callerInfo?.returnAddress || !h.callerFilter.matches(callerInfo.returnAddress))) {
+          for (let i = 0; i < activeHooks.length; i++) {
+            const h = activeHooks[i];
+            if (h.callerFilter && (!backtrace?.returnAddress || !h.callerFilter.matches(backtrace.returnAddress))) {
               countFilteredCall(h.hook);
               continue;
             }
-            const stackTrace: HookStackTrace = h.needsStackTrace
-              ? { javaStackTrace: [], nativeStackTrace: callerInfo?.frames.slice(0, h.maxStackFrames) ?? [] }
-              : EMPTY_STACK_TRACE;
+            if (methodArgs === undefined) {
+              methodArgs = new Array(rawArgs.length);
+              for (let j = 0; j < rawArgs.length; j++) {
+                methodArgs[j] = rawToPointer(rawArgs[j] as NativePointer | number, slotTypes[j]);
+              }
+            }
+            let stackTrace: HookStackTrace = EMPTY_STACK_TRACE;
+            if (h.needsStackTrace && backtrace) {
+              symbolizedFrames ??= symbolizeSwizzledFrames(backtrace.rawFrames, entry.maxFrames);
+              stackTrace = {
+                javaStackTrace: [],
+                nativeStackTrace: h.maxStackFrames >= symbolizedFrames.length ? symbolizedFrames : symbolizedFrames.slice(0, h.maxStackFrames),
+              };
+            }
             const call = h.enterSwizzled(self, methodArgs, stackTrace);
             if (call !== undefined) calls.push([h, call]);
           }
@@ -132,7 +158,8 @@ export class ObjcSwizzler<C = unknown> {
           if (leaveTid !== undefined) {
             try {
               const retPtr = rawToPointer(retVal as NativePointer | number, retFridaType);
-              for (const [h, call] of calls) {
+              for (let i = 0; i < calls.length; i++) {
+                const [h, call] = calls[i];
                 if (entry.hooks.includes(h)) h.leaveSwizzled(retPtr, call);
               }
             } finally {
@@ -155,7 +182,10 @@ export class ObjcSwizzler<C = unknown> {
     const entry = this.methods.get(key);
     if (!entry) return;
     entry.hooks = entry.hooks.filter((other) => other !== hook);
-    if (entry.hooks.length > 0) return;
+    if (entry.hooks.length > 0) {
+      updateSwizzledFlags(entry);
+      return;
+    }
     ObjC.api.method_setImplementation(entry.methodHandle, entry.origImp);
     this.methods.delete(key);
   }

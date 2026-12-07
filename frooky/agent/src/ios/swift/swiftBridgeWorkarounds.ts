@@ -46,15 +46,22 @@ const INDIRECT_TYPE_DESCRIPTOR = 1;
 const RECORD_SIZE = 4;
 
 let getSectionData: NativeFunction<NativePointer, [NativePointer, NativePointer, NativePointer, NativePointer]> | undefined;
+let textSegmentName: NativePointer | undefined;
+let sectionSizeBuf: NativePointer | undefined;
+const sectionNameBufs = new Map<string, NativePointer>();
 
 // The start and size of a section of the `__TEXT` segment of a loaded Mach-O image, e.g. `__swift5_types`
 function textSection(module: Module, sectionName: string): { start: NativePointer; size: number } | undefined {
   getSectionData ??= new NativeFunction(Module.getGlobalExportByName("getsectiondata"), "pointer", ["pointer", "pointer", "pointer", "pointer"]);
-  const segment = Memory.allocUtf8String("__TEXT");
-  const section = Memory.allocUtf8String(sectionName);
-  const size = Memory.alloc(Process.pointerSize);
-  const start = getSectionData(module.base, segment, section, size);
-  return start.isNull() ? undefined : { start, size: size.readU64().toNumber() };
+  textSegmentName ??= Memory.allocUtf8String("__TEXT");
+  sectionSizeBuf ??= Memory.alloc(Process.pointerSize);
+  let section = sectionNameBufs.get(sectionName);
+  if (!section) {
+    section = Memory.allocUtf8String(sectionName);
+    sectionNameBufs.set(sectionName, section);
+  }
+  const start = getSectionData(module.base, textSegmentName, section, sectionSizeBuf);
+  return start.isNull() ? undefined : { start, size: sectionSizeBuf.readU64().toNumber() };
 }
 
 // The descriptor a record of `__swift5_types` points to, or null for an Objective-C class name or class
@@ -73,42 +80,48 @@ function descriptorOfRecord(record: NativePointer): NativePointer | null {
   }
 }
 
-// The non-generic classes, structs and enums of a module, or its generic ones, from its `__swift5_types` section
-function moduleTypeDescriptors(module: Module, generic: boolean): SwiftTypeDescriptor[] {
+// Reads both non-generic and generic Swift type descriptors from a module's `__swift5_types` section in one pass
+function collectModuleTypeDescriptors(module: Module, nonGeneric: SwiftTypeDescriptor[], generic: SwiftTypeDescriptor[]): void {
   const section = textSection(module, "__swift5_types");
-  if (!section) return [];
-  const descriptors: SwiftTypeDescriptor[] = [];
+  if (!section) return;
   for (let offset = 0; offset + RECORD_SIZE <= section.size; offset += RECORD_SIZE) {
     const handle = descriptorOfRecord(section.start.add(offset));
     if (!handle) continue;
     const context = new TargetContextDescriptor(handle);
-    if (context.isGeneric() !== generic) continue;
+    const target = context.isGeneric() ? generic : nonGeneric;
     switch (context.getKind()) {
       case ContextDescriptorKind.Class:
-        descriptors.push(new TargetClassDescriptor(handle));
+        target.push(new TargetClassDescriptor(handle));
         break;
       case ContextDescriptorKind.Struct:
-        descriptors.push(new TargetStructDescriptor(handle));
+        target.push(new TargetStructDescriptor(handle));
         break;
       case ContextDescriptorKind.Enum:
-        descriptors.push(new TargetEnumDescriptor(handle));
+        target.push(new TargetEnumDescriptor(handle));
         break;
     }
   }
-  return descriptors;
+}
+
+// Non-generic and generic Swift type descriptors of every loaded module, collected in a single pass
+export function loadedAllTypeDescriptors(): { nonGeneric: SwiftTypeDescriptor[]; generic: SwiftTypeDescriptor[] } {
+  const nonGeneric: SwiftTypeDescriptor[] = [];
+  const generic: SwiftTypeDescriptor[] = [];
+  for (const module of Process.enumerateModules()) {
+    try {
+      collectModuleTypeDescriptors(module, nonGeneric, generic);
+    } catch {
+      // e.g. a module that was unloaded meanwhile
+    }
+  }
+  return { nonGeneric, generic };
 }
 
 // The descriptors of the non-generic Swift types of every loaded module, or of the generic ones, e.g. `Swift.Range`,
 // which the bridge can't build
 export function loadedTypeDescriptors(generic = false): SwiftTypeDescriptor[] {
-  return Process.enumerateModules().flatMap((module) => {
-    try {
-      return moduleTypeDescriptors(module, generic);
-    } catch {
-      // e.g. a module that was unloaded meanwhile
-      return [];
-    }
-  });
+  const all = loadedAllTypeDescriptors();
+  return generic ? all.generic : all.nonGeneric;
 }
 
 // The descriptor of a context's parent, or null for a module, which has none. A parent in another image is reached

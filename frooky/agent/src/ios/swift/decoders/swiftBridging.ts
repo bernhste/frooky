@@ -6,27 +6,27 @@ import { castToAnyObject, mangledTypeName } from "../swiftRuntimeTypes";
 // runtime casts the value to AnyObject, which calls the type's `_bridgeToObjectiveC()`. A type without one would be
 // boxed instead, so only a type whose module has that method is cast.
 
-const bridgingTypes = new Map<string, boolean>();
+const bridgingByMetadata = new Map<string, boolean>();
 
-// Whether a type has `_bridgeToObjectiveC()`, e.g. `$s10Foundation3URLV19_bridgeToObjectiveCSo5NSURLCyF`, an export of
-// the type's module
-function bridges(descriptor: NativePointer): boolean {
-  const key = descriptor.toString();
-  if (!bridgingTypes.has(key)) {
+// Whether the type of `metadata` has `_bridgeToObjectiveC()`, e.g. `$s10Foundation3URLV19_bridgeToObjectiveCSo5NSURLCyF`,
+// an export of the type's module
+function bridges(metadata: NativePointer): boolean {
+  const key = metadata.toString();
+  let result = bridgingByMetadata.get(key);
+  if (result === undefined) {
+    const descriptor = metadata.add(Process.pointerSize).readPointer().strip();
     const mangled = mangledTypeName(descriptor);
     const module = Process.findModuleByAddress(descriptor);
-    bridgingTypes.set(
-      key,
-      mangled !== undefined && module !== null && findSymbolWithPrefix(module, `$s${mangled}19_bridgeToObjectiveC`) !== undefined,
-    );
+    result = mangled !== undefined && module !== null && findSymbolWithPrefix(module, `$s${mangled}19_bridgeToObjectiveC`) !== undefined;
+    bridgingByMetadata.set(key, result);
   }
-  return bridgingTypes.get(key)!;
+  return result;
 }
 
 // The object the value of the struct or enum of `metadata` at `value` bridges to, given to `use`, or undefined if its
 // type doesn't bridge. The value stays as it is; the object is released after `use`.
 export function bridgedObject<T>(metadata: NativePointer, value: NativePointer, use: (object: ObjC.Object) => T): T | undefined {
-  if (!ObjC.available || !bridges(metadata.add(Process.pointerSize).readPointer().strip())) return undefined;
+  if (!ObjC.available || !bridges(metadata)) return undefined;
   const handle = castToAnyObject(value, metadata);
   if (handle === null || handle.isNull()) return undefined;
   const object = new ObjC.Object(handle);

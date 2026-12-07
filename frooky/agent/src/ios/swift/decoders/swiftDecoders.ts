@@ -18,11 +18,12 @@ import { bridgedObject } from "./swiftBridging";
 // - native large: the count in the low 48 bits of the first word; the second word holds the address of the storage
 //   object, whose UTF-8 code units follow a 32 byte header
 // - bridged: the second word holds the address of an NSString
-const SMALL_FLAG = 1n << 61n;
-const BRIDGED_FLAG = 1n << 62n;
-const FOREIGN_FLAG = 1n << 60n;
-const ADDRESS_MASK = 0x0fffffffffffffffn;
-const COUNT_MASK = 0x0000ffffffffffffn;
+// Flags in the top byte (byte 15, little-endian) of the second word: bit 5 small, bit 6 bridged, bit 4 foreign
+const SMALL_FLAG_BYTE = 0x20;
+const BRIDGED_FLAG_BYTE = 0x40;
+const FOREIGN_FLAG_BYTE = 0x10;
+const ADDRESS_MASK_PTR = ptr("0x0fffffffffffffff");
+const COUNT_MASK_U64 = uint64("0x0000ffffffffffff");
 const NATIVE_HEADER_SIZE = 32;
 
 // The UTF-8 bytes of the `Swift.String` at `handle`, at most `maxItems` bytes, or a string for bridged/foreign cases
@@ -30,25 +31,21 @@ function readSwiftStringBytes(
   handle: NativePointer,
   maxItems: number,
 ): { bytes: Uint8Array; truncated: boolean } | { bridged: ObjC.Object } | { foreign: true } {
-  const countAndFlags = BigInt(handle.readU64().toString());
-  const object = BigInt(handle.add(8).readU64().toString());
+  const topByte = handle.add(15).readU8();
 
-  if (object & SMALL_FLAG) {
-    const count = Number((object >> 56n) & 0xfn);
+  if (topByte & SMALL_FLAG_BYTE) {
+    const count = topByte & 0x0f;
     const readLength = Math.min(count, maxItems);
-    const bytes = new Uint8Array(readLength);
-    for (let i = 0; i < readLength; i++) {
-      const word = i < 8 ? countAndFlags : object;
-      bytes[i] = Number((word >> BigInt((i % 8) * 8)) & 0xffn);
-    }
+    const raw = readLength > 0 ? handle.readByteArray(readLength) : null;
+    const bytes = raw === null ? new Uint8Array(0) : new Uint8Array(raw);
     return { bytes, truncated: count > readLength };
   }
 
-  const address = ptr((object & ADDRESS_MASK).toString());
-  if (object & BRIDGED_FLAG) return { bridged: new ObjC.Object(address) };
-  if (object & FOREIGN_FLAG) return { foreign: true };
+  const address = handle.add(8).readPointer().and(ADDRESS_MASK_PTR);
+  if (topByte & BRIDGED_FLAG_BYTE) return { bridged: new ObjC.Object(address) };
+  if (topByte & FOREIGN_FLAG_BYTE) return { foreign: true };
 
-  const count = Number(countAndFlags & COUNT_MASK);
+  const count = handle.readU64().and(COUNT_MASK_U64).toNumber();
   const readLength = Math.min(count, maxItems);
   const raw = readLength > 0 ? address.add(NATIVE_HEADER_SIZE).readByteArray(readLength) : null;
   const bytes = raw === null ? new Uint8Array(0) : new Uint8Array(raw);
@@ -140,12 +137,15 @@ function arrayValue(element: SwiftLayout | undefined, handle: NativePointer, set
   return values;
 }
 
+const NULL_OPTIONAL_KINDS = new Set(["reference", "pointer", "array", "function"]);
+const resilientLayouts = new WeakMap<SwiftLayout, SwiftLayout>();
+
 // Whether the Optional at `handle` is nil, or undefined if frooky can't tell: by its tag byte, by a null reference, or
 // by asking the wrapped type for one of its unused bit patterns
 function isNil(wrapped: SwiftLayout, handle: NativePointer): boolean | undefined {
   // the tag is an i1, like a Bool: in a register only bit 0 counts, the callee may leave the others set
   if (wrapped.extraInhabitants === 0) return (handle.add(wrapped.size).readU8() & 1) !== 0;
-  if (["reference", "pointer", "array", "function"].includes(wrapped.shape.kind)) return handle.readPointer().isNull();
+  if (NULL_OPTIONAL_KINDS.has(wrapped.shape.kind)) return handle.readPointer().isNull();
   const metadata = wrapped.metadata ?? metadataOfTypeName(wrapped.typeName);
   return metadata ? isNilByWitness(metadata, handle) : undefined;
 }
@@ -219,18 +219,40 @@ export function decodeSwiftValue(layout: SwiftLayout, handle: NativePointer, set
     case "struct": {
       if (isMaxDepthReached(settings)) return MAX_DEPTH_MARKER;
       const fieldSettings = childSettings(settings);
-      return Object.fromEntries(
-        shape.fields.map((field, i) => [field.name ?? String(i), decodeSwiftValue(field.layout, handle.add(field.offset), fieldSettings)]),
-      );
+      const result: Record<string, unknown> = {};
+      const fields = shape.fields;
+      for (let i = 0; i < fields.length; i++) {
+        const field = fields[i];
+        result[field.name ?? String(i)] = decodeSwiftValue(field.layout, handle.add(field.offset), fieldSettings);
+      }
+      return result;
     }
     case "tuple": {
       if (isMaxDepthReached(settings)) return MAX_DEPTH_MARKER;
       const elementSettings = childSettings(settings);
-      const values = shape.elements.map((element) => decodeSwiftValue(element.layout, handle.add(element.offset), elementSettings));
+      const elements = shape.elements;
+      let allNamed = elements.length > 0;
+      for (let i = 0; i < elements.length; i++) {
+        if (!elements[i].name) {
+          allNamed = false;
+          break;
+        }
+      }
       // a tuple with labels, e.g. `(code: Swift.Int, message: Swift.String)`, as an object
-      return shape.elements.every((element) => element.name)
-        ? Object.fromEntries(shape.elements.map((element, i) => [element.name, values[i]]))
-        : values;
+      if (allNamed) {
+        const result: Record<string, unknown> = {};
+        for (let i = 0; i < elements.length; i++) {
+          const element = elements[i];
+          result[element.name!] = decodeSwiftValue(element.layout, handle.add(element.offset), elementSettings);
+        }
+        return result;
+      }
+      const values: unknown[] = new Array(elements.length);
+      for (let i = 0; i < elements.length; i++) {
+        const element = elements[i];
+        values[i] = decodeSwiftValue(element.layout, handle.add(element.offset), elementSettings);
+      }
+      return values;
     }
     case "optional": {
       const nil = isNil(shape.wrapped, handle);
@@ -243,7 +265,13 @@ export function decodeSwiftValue(layout: SwiftLayout, handle: NativePointer, set
       // a library's struct or enum that isn't `@frozen`: the Objective-C object it bridges to, else its fields or case
       const bridged = layout.metadata && bridgedObject(layout.metadata, handle, (object) => decodeObject(object, settings).value);
       if (bridged !== undefined && bridged !== null) return bridged;
-      return shape.resilient ? decodeSwiftValue({ ...layout, shape: shape.resilient }, handle, settings) : handle.toString();
+      if (!shape.resilient) return handle.toString();
+      let resilientLayout = resilientLayouts.get(layout);
+      if (!resilientLayout) {
+        resilientLayout = { ...layout, shape: shape.resilient };
+        resilientLayouts.set(layout, resilientLayout);
+      }
+      return decodeSwiftValue(resilientLayout, handle, settings);
     }
   }
 }

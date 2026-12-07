@@ -14,11 +14,17 @@ export function ownMethodsByImplementation(objcClass: ObjC.Object): Map<string, 
     const methods: NativePointer = api.class_copyMethodList(cls, count);
     if (methods.isNull()) continue;
     try {
-      for (let i = 0; i < count.readU32(); i++) {
+      const n = count.readU32();
+      for (let i = 0; i < n; i++) {
         const method = methods.add(i * Process.pointerSize).readPointer();
         const address = (api.method_getImplementation(method) as NativePointer).strip().toString();
         const name = kind + api.sel_getName(api.method_getName(method)).readUtf8String();
-        byImplementation.set(address, [...(byImplementation.get(address) ?? []), name]);
+        let list = byImplementation.get(address);
+        if (!list) {
+          list = [];
+          byImplementation.set(address, list);
+        }
+        list.push(name);
       }
     } finally {
       api.free(methods);

@@ -28,7 +28,7 @@ type ClassInfo = { family: ObjectFamily; publicName: string };
 const classInfoCache = new Map<string, ClassInfo>();
 
 function classInfo(object: ObjC.Object): ClassInfo {
-  const key = object.$class.handle.toString();
+  const key = (ObjC.api.object_getClass(object.handle) as NativePointer).toString();
   let info = classInfoCache.get(key);
   if (info === undefined) {
     let family: ObjectFamily = "other";
@@ -80,35 +80,36 @@ function numberValue(number: ObjC.Object): boolean | number | string {
 export function decodeObject(object: ObjC.Object, settings: DecoderSettings): DecodedValue {
   if (object.$kind !== "instance") return { type: "Class", value: object.$className };
   const { family, publicName } = classInfo(object);
-  const decoded = (value: unknown): DecodedValue => ({ type: publicName, value });
   const { maxItems } = settings;
 
   switch (family) {
     case "string":
-      return decoded(nsStringValue(object, maxItems));
+      return { type: publicName, value: nsStringValue(object, maxItems) };
     case "data": {
       const [bytes, truncated] = nsDataBytes(object, maxItems);
-      return decoded(toHex(bytes) + (truncated ? "..." : ""));
+      return { type: publicName, value: toHex(bytes) + (truncated ? "..." : "") };
     }
     case "number":
-      return decoded(numberValue(object));
-    case "url":
-      return decoded(object.absoluteString() === null ? null : String(object.absoluteString()));
+      return { type: publicName, value: numberValue(object) };
+    case "url": {
+      const url = object.absoluteString();
+      return { type: publicName, value: url === null ? null : String(url) };
+    }
     case "null":
-      return decoded(null);
+      return { type: publicName, value: null };
     case "array":
     case "set": {
-      if (isMaxDepthReached(settings)) return decoded(MAX_DEPTH_MARKER);
+      if (isMaxDepthReached(settings)) return { type: publicName, value: MAX_DEPTH_MARKER };
       const elements = family === "set" ? object.allObjects() : object;
       const count = Number(elements.count());
       const elementSettings = childSettings(settings);
       const values: unknown[] = [];
       for (let i = 0; i < Math.min(count, maxItems); i++) values.push(decodeObjectOrNull(elements.objectAtIndex_(i), elementSettings));
       if (count > maxItems) values.push(`[truncated at ${maxItems}]`);
-      return decoded(values);
+      return { type: publicName, value: values };
     }
     case "dictionary": {
-      if (isMaxDepthReached(settings)) return decoded(MAX_DEPTH_MARKER);
+      if (isMaxDepthReached(settings)) return { type: publicName, value: MAX_DEPTH_MARKER };
       const keys = object.allKeys();
       const count = Number(keys.count());
       const entrySettings = childSettings(settings);
@@ -119,10 +120,10 @@ export function decodeObject(object: ObjC.Object, settings: DecoderSettings): De
         entries[description(key, maxItems)] = decodeObjectOrNull(object.objectForKey_(key), entrySettings);
       }
       if (count > maxItems) entries["..."] = `[truncated at ${maxItems}]`;
-      return decoded(entries);
+      return { type: publicName, value: entries };
     }
     default:
-      return decoded(description(object, maxItems));
+      return { type: publicName, value: description(object, maxItems) };
   }
 }
 
@@ -137,11 +138,12 @@ export class ObjcObjectDecoder extends Decoder<NativePointer> {
   readonly description =
     "Decodes an object by its class: NSString as a string, NSData as hex, NSNumber as a number, NSArray, NSSet and NSDictionary element by element, NSURL as its absolute string, anything else as its `-description`.";
 
+  private readonly isUntyped = /^(id|instancetype)\b/.test(this.type.trim());
+
   decode(value: NativePointer): DecodedValue {
     if (value.isNull()) return { type: this.type, name: this.name, value: null };
     const decoded = decodeObject(new ObjC.Object(value), this.settings);
-    const isUntyped = /^(id|instancetype)\b/.test(this.type.trim());
-    return { type: this.type, name: this.name, value: isUntyped ? decoded : decoded.value };
+    return { type: this.type, name: this.name, value: this.isUntyped ? decoded : decoded.value };
   }
 }
 
@@ -164,8 +166,9 @@ export class ObjcDescriptionDecoder extends Decoder<NativePointer> {
 
 // The bytes of an NSData, or the UTF-8 bytes of another object's -description, at most `limit` of them
 function objectBytes(object: ObjC.Object, limit: number): [bytes: Uint8Array, truncated: boolean] {
-  if (classInfo(object).family === "data") return nsDataBytes(object, limit);
-  const text: ObjC.Object | null = classInfo(object).family === "string" ? object : object.description();
+  const { family } = classInfo(object);
+  if (family === "data") return nsDataBytes(object, limit);
+  const text: ObjC.Object | null = family === "string" ? object : object.description();
   if (text === null) return [new Uint8Array(0), false];
   // a UTF-16 code unit takes at least one UTF-8 byte, so `limit` of them cover `limit` bytes
   const cut = Number(text.length()) > limit;
@@ -228,7 +231,7 @@ export class ObjcClassDecoder extends Decoder<NativePointer> {
   readonly description = "Decodes a class (`Class`) as its name.";
 
   decode(value: NativePointer): DecodedValue {
-    return { type: this.type, name: this.name, value: value.isNull() ? null : new ObjC.Object(value).$className };
+    return { type: this.type, name: this.name, value: value.isNull() ? null : ObjC.api.class_getName(value).readUtf8String() };
   }
 }
 

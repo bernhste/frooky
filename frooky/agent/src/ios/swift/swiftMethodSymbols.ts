@@ -8,16 +8,45 @@ export type SwiftMethodDetails = { name: string; address: NativePointer; mangled
 
 type NamedAddress = { name: string; address: NativePointer };
 
-// enumerating the symbols and exports of a module is expensive, so it is done once per module
+// enumerating the symbols and exports of a module is expensive, so it is cached with a cap to bound memory
+const MAX_CACHED_MODULES = 8;
 const moduleSymbolsCache = new Map<string, NamedAddress[]>();
+const valueTypeMethodsCache = new Map<string, SwiftMethodDetails[]>();
+// the mangled Swift symbols of a module by their address, built once per module
+const mangledNamesCache = new Map<string, Map<string, string>>();
 
-// The symbols of a module, then its exported functions. A framework's public methods are exported, also when its symbol
-// table doesn't list them, e.g. Apple's frameworks in the dyld shared cache. Exports are named without the `_` prefix.
+// Releases symbol-table caches after a hook resolution pass so large framework symbol tables are not retained
+export function clearSymbolCaches(): void {
+  moduleSymbolsCache.clear();
+  valueTypeMethodsCache.clear();
+  mangledNamesCache.clear();
+}
+
+// The symbols of a module, then its exported functions not already listed. A framework's public methods are exported,
+// also when its symbol table doesn't list them, e.g. Apple's frameworks in the dyld shared cache. Exports are named
+// without the `_` prefix.
 function moduleSymbols(module: Module): NamedAddress[] {
   let symbols = moduleSymbolsCache.get(module.path);
   if (!symbols) {
-    const exports = module.enumerateExports().filter((exported) => exported.type === "function");
-    symbols = [...module.enumerateSymbols(), ...exports];
+    const rawSymbols = module.enumerateSymbols();
+    const seen = new Set<string>();
+    symbols = [];
+    for (let i = 0; i < rawSymbols.length; i++) {
+      const sym = rawSymbols[i];
+      symbols.push(sym);
+      if (!sym.address.isNull()) seen.add(`${sym.address}:${withoutSymbolPrefix(sym.name)}`);
+    }
+    const rawExports = module.enumerateExports();
+    for (let i = 0; i < rawExports.length; i++) {
+      const exp = rawExports[i];
+      if (exp.type !== "function") continue;
+      if (!exp.address.isNull() && seen.has(`${exp.address}:${exp.name}`)) continue;
+      symbols.push(exp);
+    }
+    if (moduleSymbolsCache.size >= MAX_CACHED_MODULES) {
+      const oldest = moduleSymbolsCache.keys().next().value;
+      if (oldest !== undefined) moduleSymbolsCache.delete(oldest);
+    }
     moduleSymbolsCache.set(module.path, symbols);
   }
   return symbols;
@@ -41,6 +70,10 @@ export function hasSwiftSymbols(module: Module): boolean {
 // with `typeName` the type's qualified name, e.g. `CryptoKit.Insecure.MD5`. An app's own methods are only found if its
 // symbols are not stripped.
 export function findValueTypeMethods(type: Struct | Enum, typeName: string): SwiftMethodDetails[] {
+  const cacheKey = type.descriptor.handle.toString();
+  const cached = valueTypeMethodsCache.get(cacheKey);
+  if (cached) return cached;
+
   const module = Process.findModuleByAddress(type.descriptor.handle);
   if (!module) return [];
 
@@ -65,7 +98,9 @@ export function findValueTypeMethods(type: Struct | Enum, typeName: string): Swi
       isStatic: demangled.startsWith("static "),
     });
   }
-  return [...methods.values()];
+  const result = [...methods.values()];
+  valueTypeMethodsCache.set(cacheKey, result);
+  return result;
 }
 
 // The method with the mangled symbol `mangledName`, if it is one of `type`, whose qualified name is `typeName`: looked
@@ -93,9 +128,6 @@ export function findMethodBySymbol(type: Class | Struct | Enum, typeName: string
   if (!name.startsWith(`${typeName}.`)) return undefined;
   return { name, address, mangledName: symbol, isStatic: demangled.startsWith("static ") };
 }
-
-// the mangled Swift symbols of a module by their address, built once per module
-const mangledNamesCache = new Map<string, Map<string, string>>();
 
 // The mangled symbol of the function at `address`, e.g. of a class method the bridge lists by its demangled name. From
 // the module's symbol table: DebugSymbol names Swift functions demangled on Darwin.

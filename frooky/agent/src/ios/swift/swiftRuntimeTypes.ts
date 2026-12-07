@@ -3,7 +3,7 @@ import { ContextDescriptorKind } from "frida-swift-bridge/dist/abi/metadatavalue
 import { TargetContextDescriptor, TargetModuleContextDescriptor, TargetTypeContextDescriptor } from "frida-swift-bridge/dist/abi/metadata.js";
 import type { TargetClassDescriptor, TargetEnumDescriptor, TargetStructDescriptor } from "frida-swift-bridge/dist/abi/metadata.js";
 // before frida-swift-bridge's lib/macho.js and lib/types.js, which run macho.js at import time
-import { loadedTypeDescriptors, qualifiedTypeName, SwiftTypeDescriptor } from "./swiftBridgeWorkarounds";
+import { loadedAllTypeDescriptors, qualifiedTypeName, SwiftTypeDescriptor } from "./swiftBridgeWorkarounds";
 import { getAllFullTypeData } from "frida-swift-bridge/dist/lib/macho.js";
 import { Class, Enum, Struct } from "frida-swift-bridge/dist/lib/types.js";
 import { SwiftTypeKind } from "../../shared/hook/hookDeclaration";
@@ -56,60 +56,79 @@ const KINDS_BY_DESCRIPTOR_KIND = new Map<ContextDescriptorKind, SwiftTypeKind>([
 export type TypeEntry = { qualifiedName: string; names: string[]; descriptor: SwiftTypeDescriptor; build: () => SwiftType };
 
 let typeEntries: Map<SwiftTypeKind, TypeEntry[]> | undefined;
+// the entries of each kind indexed by every suffix name they can be declared by, for O(1) exact lookups
+let typeEntriesBySuffix: Map<SwiftTypeKind, Map<string, TypeEntry[]>> | undefined;
 // the entries of every kind by qualified name
 const typeEntriesByName = new Map<string, TypeEntry>();
-
-// The types of the modules loaded at the first lookup, read once
-export function typeEntriesOf(kind: SwiftTypeKind): TypeEntry[] {
-  if (!typeEntries) {
-    typeEntries = new Map([...KINDS_BY_DESCRIPTOR_KIND.values()].map((k) => [k, []]));
-    // the protocol conformances the bridge bound to the types it keeps, by descriptor
-    const conformancesByDescriptor = new Map(
-      getAllFullTypeData().map(({ descriptor, conformances }) => [descriptor.handle.toString(), conformances]),
-    );
-    for (const descriptor of loadedTypeDescriptors()) {
-      const entryKind = KINDS_BY_DESCRIPTOR_KIND.get(descriptor.getKind());
-      if (!entryKind) continue;
-      const conformances = conformancesByDescriptor.get(descriptor.handle.toString()) ?? {};
-      const fullName = qualifiedTypeName(descriptor) ?? descriptor.getFullTypeName();
-      let built: SwiftType | undefined;
-      const build = (): SwiftType => {
-        if (!built) {
-          built =
-            entryKind === "class"
-              ? new Class(descriptor as TargetClassDescriptor, conformances)
-              : entryKind === "struct"
-                ? new Struct(descriptor as TargetStructDescriptor, conformances)
-                : new Enum(descriptor as TargetEnumDescriptor, conformances);
-          qualifiedNames.set(built, fullName);
-        }
-        return built;
-      };
-      const entry = { qualifiedName: fullName, names: typeNameSuffixes(fullName), descriptor, build };
-      typeEntries.get(entryKind)!.push(entry);
-      typeEntriesByName.set(fullName, entry);
-    }
-  }
-  return typeEntries.get(kind)!;
-}
-
-export function typeEntryNamed(qualifiedName: string): TypeEntry | undefined {
-  typeEntriesOf("class");
-  return typeEntriesByName.get(qualifiedName);
-}
-
 // the descriptors of the generic types of the modules loaded at the first lookup, by qualified name
 let genericDescriptorsByName: Map<string, NativePointer> | undefined;
 
-function genericTypeDescriptorNamed(qualifiedName: string): NativePointer | undefined {
-  if (!genericDescriptorsByName) {
-    genericDescriptorsByName = new Map();
-    for (const descriptor of loadedTypeDescriptors(true)) {
-      const name = qualifiedTypeName(descriptor);
-      if (name) genericDescriptorsByName.set(name, descriptor.handle);
+function ensureTypeIndex(): void {
+  if (typeEntries) return;
+  typeEntries = new Map([...KINDS_BY_DESCRIPTOR_KIND.values()].map((k) => [k, []]));
+  typeEntriesBySuffix = new Map([...KINDS_BY_DESCRIPTOR_KIND.values()].map((k) => [k, new Map()]));
+  // the protocol conformances the bridge bound to the types it keeps, by descriptor
+  const conformancesByDescriptor = new Map(getAllFullTypeData().map(({ descriptor, conformances }) => [descriptor.handle.toString(), conformances]));
+  const { nonGeneric, generic } = loadedAllTypeDescriptors();
+  for (const descriptor of nonGeneric) {
+    const entryKind = KINDS_BY_DESCRIPTOR_KIND.get(descriptor.getKind());
+    if (!entryKind) continue;
+    const conformances = conformancesByDescriptor.get(descriptor.handle.toString()) ?? {};
+    const fullName = qualifiedTypeName(descriptor) ?? descriptor.getFullTypeName();
+    let built: SwiftType | undefined;
+    const build = (): SwiftType => {
+      if (!built) {
+        built =
+          entryKind === "class"
+            ? new Class(descriptor as TargetClassDescriptor, conformances)
+            : entryKind === "struct"
+              ? new Struct(descriptor as TargetStructDescriptor, conformances)
+              : new Enum(descriptor as TargetEnumDescriptor, conformances);
+        qualifiedNames.set(built, fullName);
+      }
+      return built;
+    };
+    const names = typeNameSuffixes(fullName);
+    const entry = { qualifiedName: fullName, names, descriptor, build };
+    typeEntries.get(entryKind)!.push(entry);
+    typeEntriesByName.set(fullName, entry);
+    const suffixMap = typeEntriesBySuffix.get(entryKind)!;
+    for (const name of names) {
+      let list = suffixMap.get(name);
+      if (!list) {
+        list = [];
+        suffixMap.set(name, list);
+      }
+      list.push(entry);
     }
   }
-  return genericDescriptorsByName.get(qualifiedName);
+  genericDescriptorsByName = new Map();
+  for (const descriptor of generic) {
+    const name = qualifiedTypeName(descriptor);
+    if (name) genericDescriptorsByName.set(name, descriptor.handle);
+  }
+}
+
+// The types of the modules loaded at the first lookup, read once
+export function typeEntriesOf(kind: SwiftTypeKind): TypeEntry[] {
+  ensureTypeIndex();
+  return typeEntries!.get(kind)!;
+}
+
+// O(1) exact lookup of loaded types of `kind` matching a qualified or suffix name
+export function typeEntriesMatchingName(kind: SwiftTypeKind, declaredName: string): readonly TypeEntry[] {
+  ensureTypeIndex();
+  return typeEntriesBySuffix!.get(kind)!.get(declaredName) ?? [];
+}
+
+export function typeEntryNamed(qualifiedName: string): TypeEntry | undefined {
+  ensureTypeIndex();
+  return typeEntriesByName.get(qualifiedName);
+}
+
+function genericTypeDescriptorNamed(qualifiedName: string): NativePointer | undefined {
+  ensureTypeIndex();
+  return genericDescriptorsByName!.get(qualifiedName);
 }
 
 // =====================================================================================================================
@@ -211,33 +230,45 @@ function valueWitnesses(metadata: NativePointer): ValueWitnesses {
   };
 }
 
-const enumTagFunctions = new Map<string, NativeFunction<number, [NativePointer, NativePointer]>>();
-const singlePayloadTagFunctions = new Map<string, NativeFunction<number, [NativePointer, number, NativePointer]>>();
+const enumTagByMetadata = new Map<string, NativeFunction<number, [NativePointer, NativePointer]>>();
+const singlePayloadTagByMetadata = new Map<string, NativeFunction<number, [NativePointer, number, NativePointer]>>();
+const projectByMetadata = new Map<string, NativeFunction<void, [NativePointer, NativePointer]>>();
+
+function vwtOf(metadata: NativePointer): NativePointer {
+  return metadata.sub(Process.pointerSize).readPointer().strip();
+}
 
 // The case of the enum value at `value`: an index into the cases in the order of their tags (see SwiftShape)
 export function enumTag(metadata: NativePointer, value: NativePointer): number {
-  const address = valueWitnesses(metadata).table.add(88).readPointer().strip();
-  let getEnumTag = enumTagFunctions.get(address.toString());
-  if (!getEnumTag) enumTagFunctions.set(address.toString(), (getEnumTag = new NativeFunction(address, "uint32", ["pointer", "pointer"])));
+  const key = metadata.toString();
+  let getEnumTag = enumTagByMetadata.get(key);
+  if (!getEnumTag) {
+    const address = vwtOf(metadata).add(88).readPointer().strip();
+    getEnumTag = new NativeFunction(address, "uint32", ["pointer", "pointer"]);
+    enumTagByMetadata.set(key, getEnumTag);
+  }
   return getEnumTag(value, metadata);
 }
-
-const projectFunctions = new Map<string, NativeFunction<void, [NativePointer, NativePointer]>>();
 
 // A copy of the enum value at `value` with only its payload, without the bits of its case that an enum keeps in bits
 // its payloads don't use, e.g. Foundation's `Data._Representation`
 export function projectEnumPayload(metadata: NativePointer, value: NativePointer, size: number): NativePointer {
   const copy = Memory.alloc(Math.max(size, Process.pointerSize));
   Memory.copy(copy, value, size);
-  const address = valueWitnesses(metadata).table.add(96).readPointer().strip();
-  let project = projectFunctions.get(address.toString());
-  if (!project) projectFunctions.set(address.toString(), (project = new NativeFunction(address, "void", ["pointer", "pointer"])));
+  const key = metadata.toString();
+  let project = projectByMetadata.get(key);
+  if (!project) {
+    const address = vwtOf(metadata).add(96).readPointer().strip();
+    project = new NativeFunction(address, "void", ["pointer", "pointer"]);
+    projectByMetadata.set(key, project);
+  }
   project(copy, metadata);
   return copy;
 }
 
 // Whether the Optional at `value`, whose wrapped type has extra inhabitants, is nil, asked from the wrapped type
 let anyObjectMetadata: NativePointer | null | undefined;
+let castResultScratch: NativePointer | undefined;
 
 // The value at `value` cast to `AnyObject`, as `value as AnyObject` in Swift: a type that bridges to Objective-C gives
 // its object, e.g. a URL its NSURL; any other value type is boxed. The source stays as it is (flags 0); the object is
@@ -246,14 +277,18 @@ export function castToAnyObject(value: NativePointer, metadata: NativePointer): 
   // `yXl`: the mangled name of AnyObject
   if (anyObjectMetadata === undefined) anyObjectMetadata = metadataOfMangledName(Memory.allocUtf8String("yXl"), NULL, NULL);
   if (!anyObjectMetadata) return null;
-  const object = Memory.alloc(Process.pointerSize);
-  return swiftRuntime().dynamicCast(object, value, metadata, anyObjectMetadata, 0) ? object.readPointer() : null;
+  castResultScratch ??= Memory.alloc(Process.pointerSize);
+  return swiftRuntime().dynamicCast(castResultScratch, value, metadata, anyObjectMetadata, 0) ? castResultScratch.readPointer() : null;
 }
 
 export function isNilByWitness(wrappedMetadata: NativePointer, value: NativePointer): boolean {
-  const address = valueWitnesses(wrappedMetadata).table.add(48).readPointer().strip();
-  let getTag = singlePayloadTagFunctions.get(address.toString());
-  if (!getTag) singlePayloadTagFunctions.set(address.toString(), (getTag = new NativeFunction(address, "uint32", ["pointer", "uint32", "pointer"])));
+  const key = wrappedMetadata.toString();
+  let getTag = singlePayloadTagByMetadata.get(key);
+  if (!getTag) {
+    const address = vwtOf(wrappedMetadata).add(48).readPointer().strip();
+    getTag = new NativeFunction(address, "uint32", ["pointer", "uint32", "pointer"]);
+    singlePayloadTagByMetadata.set(key, getTag);
+  }
   return getTag(value, 1, wrappedMetadata) !== 0;
 }
 
@@ -307,9 +342,17 @@ function withoutGenericArguments(qualifiedName: string): string {
   return name;
 }
 
+const frozenTypesByModule = new Map<string, Set<string>>();
+
 function isFrozen(qualifiedName: string): boolean {
   const [module, ...names] = withoutGenericArguments(qualifiedName).split(".");
-  return FROZEN_SWIFT_TYPES[module]?.includes(names.join(".")) ?? false;
+  let set = frozenTypesByModule.get(module);
+  if (set === undefined) {
+    const list = FROZEN_SWIFT_TYPES[module];
+    set = new Set(list ?? []);
+    frozenTypesByModule.set(module, set);
+  }
+  return set.has(names.join("."));
 }
 
 // types of these generic standard library structs, by their name without arguments

@@ -96,20 +96,37 @@ export function isInout(typeName: string): boolean {
   return INOUT.test(typeName);
 }
 
+const X_REGISTERS = ["x0", "x1", "x2", "x3", "x4", "x5", "x6", "x7"];
+let scratchWord: NativePointer | undefined;
+
+// Byte size of the buffer needed for a register-passed Swift value (rounded up to a whole number of words)
+export function swiftValueBufferSize(size: number): number {
+  return Math.max(Process.pointerSize, Math.ceil(size / Process.pointerSize) * Process.pointerSize);
+}
+
 // The value at a location. Registers are copied into memory at their parts' offsets, a floating-point register's 4 or
-// 8 low bytes. `returnBuffer` is the address x8 held on entry.
-export function readSwiftValue(context: CpuContext, location: SwiftValueLocation, returnBuffer?: NativePointer): SwiftValue {
+// 8 low bytes. `returnBuffer` is the address x8 held on entry. When `scratch` is provided for a register value, it is
+// written in place instead of allocating a new buffer.
+export function readSwiftValue(context: CpuContext, location: SwiftValueLocation, returnBuffer?: NativePointer, scratch?: NativePointer): SwiftValue {
   const registers = context as unknown as Record<string, NativePointer>;
-  if (location.kind === "address") return { handle: registers[`x${location.register}`] };
+  if (location.kind === "address") return { handle: registers[X_REGISTERS[location.register]] };
   if (location.kind === "returnBuffer") return { handle: returnBuffer ?? NULL };
-  const word = Memory.alloc(Process.pointerSize);
-  // a whole number of words, so a part's bytes always fit
-  const buffer = Memory.alloc(Math.max(Process.pointerSize, Math.ceil(location.size / Process.pointerSize) * Process.pointerSize));
-  for (const part of location.parts) {
+  const buffer = scratch ?? Memory.alloc(swiftValueBufferSize(location.size));
+  const parts = location.parts;
+  for (let i = 0; i < parts.length; i++) {
+    const part = parts[i];
     const { register } = part;
-    if ("x" in register) word.writePointer(registers[`x${register.x}`]);
-    else word.writePointer(readFloatArgBits(context, { fpIndex: register.fp, byteLength: register.byteLength }) ?? ptr(0));
-    Memory.copy(buffer.add(part.offset), word, part.byteLength);
+    const val =
+      "x" in register
+        ? registers[X_REGISTERS[register.x]]
+        : (readFloatArgBits(context, { fpIndex: register.fp, byteLength: register.byteLength }) ?? ptr(0));
+    if (part.byteLength === Process.pointerSize) {
+      buffer.add(part.offset).writePointer(val);
+    } else {
+      scratchWord ??= Memory.alloc(Process.pointerSize);
+      scratchWord.writePointer(val);
+      Memory.copy(buffer.add(part.offset), scratchWord, part.byteLength);
+    }
   }
   return { handle: buffer };
 }

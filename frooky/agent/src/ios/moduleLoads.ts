@@ -16,14 +16,25 @@ export class ModuleLoads {
   onLoad(listener: () => void): () => void {
     this.listeners.add(listener);
     this.observer ??= Process.attachModuleObserver({ onAdded: () => this.schedule() });
-    return () => this.listeners.delete(listener);
+    return () => {
+      this.listeners.delete(listener);
+      if (this.listeners.size === 0 && this.observer) {
+        this.observer.detach();
+        this.observer = undefined;
+      }
+    };
   }
 
   private schedule(): void {
+    if (this.listeners.size === 0) return;
     this.lastLoad = Date.now();
     if (this.scheduled) return;
     this.scheduled = true;
     const run = () => {
+      if (this.listeners.size === 0) {
+        this.scheduled = false;
+        return;
+      }
       const wait = this.lastLoad + SETTLE_MS - Date.now();
       if (wait > 0) {
         setTimeoutOnJsThread(run, wait);

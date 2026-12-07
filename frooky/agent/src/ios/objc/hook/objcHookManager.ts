@@ -94,8 +94,16 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
     const indicesByLookup = new Map<string, number[]>();
     inputHooks.forEach((inputHook, i) => {
       const key = `${inputHook.objcClass}${inputHook.includeSubclasses ? " with subclasses" : ""}`;
-      indicesByLookup.set(key, [...(indicesByLookup.get(key) ?? []), i]);
+      let list = indicesByLookup.get(key);
+      if (!list) {
+        list = [];
+        indicesByLookup.set(key, list);
+      }
+      list.push(i);
     });
+
+    // shared per-class method map across declarations resolved in this pass
+    const ownMethodsCache = new Map<string, Map<string, string[]>>();
 
     const results: Resolution<ObjcHook[] | null>[] = new Array(inputHooks.length);
     for (const indices of indicesByLookup.values()) {
@@ -123,7 +131,7 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
           const hooks = classes.flatMap((objcClass) => this.resolveMethods(objcClass, inputHooks[index]));
           if (hooks.length === 0) logger.warn(`No class matching '${className}' implements ${inputHooks[index].method}${fromSource(source)}`);
           if (!pattern && !includeSubclasses) this.warnAboutOverridingSubclasses(classes, hooks, source);
-          this.warnAboutSharedImplementations(classes, hooks, source);
+          this.warnAboutSharedImplementations(classes, hooks, ownMethodsCache, source);
           return hooks.length > 0 ? hooks : null;
         },
         install: (hooks) => this.registerHooks(hooks, source),
@@ -153,7 +161,12 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
   // Tells, once per hooked implementation, that other methods of its class share it, e.g. as the linker of a release
   // build folds methods of the same machine code into one: the Interceptor hooks the code, so a hook records their
   // calls too, as calls of its own method. Methods of other classes may share it too; frooky doesn't look for them.
-  private warnAboutSharedImplementations(classes: ObjC.Object[], hooks: ObjcHook[], source?: string): void {
+  private warnAboutSharedImplementations(
+    classes: ObjC.Object[],
+    hooks: ObjcHook[],
+    ownMethodsCache: Map<string, Map<string, string[]>>,
+    source?: string,
+  ): void {
     for (const objcClass of classes) {
       const classHooks = hooks.filter((h) => h.objcClass === objcClass.$className);
       if (classHooks.length === 0) continue;
@@ -161,9 +174,19 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
       for (const hook of classHooks) {
         const address = hook.implementation.strip().toString();
         const method = `${hook.methodType === "class" ? "+" : "-"}${hook.selector}`;
-        hookedByImplementation.set(address, [...(hookedByImplementation.get(address) ?? []), method]);
+        let list = hookedByImplementation.get(address);
+        if (!list) {
+          list = [];
+          hookedByImplementation.set(address, list);
+        }
+        list.push(method);
       }
-      const methodsByImplementation = ownMethodsByImplementation(objcClass);
+      const classKey = objcClass.handle.toString();
+      let methodsByImplementation = ownMethodsCache.get(classKey);
+      if (!methodsByImplementation) {
+        methodsByImplementation = ownMethodsByImplementation(objcClass);
+        ownMethodsCache.set(classKey, methodsByImplementation);
+      }
       for (const [address, hooked] of hookedByImplementation) {
         const sharing = methodsByImplementation.get(address) ?? [];
         if (sharing.length < 2) continue;
@@ -309,7 +332,7 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
     if (installedHook.callerFilter) logger.debug(installedHook.callerFilter.describe());
   }
 
-  // The hook's part of its implementation's listener
+  // The hook's part of its implementation's listener. A void method without `out` parameters records on enter.
   private createCallbacks(installedHook: Omit<InstalledObjcHook, "enter" | "leave" | "enterSwizzled" | "leaveSwizzled">): InstalledObjcHook {
     const hookManager = this;
     const { hook, target } = installedHook;
@@ -321,56 +344,69 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
     const intArgCount = argSlots.filter((slot) => slot.kind === "int").length;
     const floatRetSlot = hook.returns ? planFloatRetTypeSlot({ type: argSlotType(hook.returns.type) }) : undefined;
     const recordsStackTrace = needsStackTrace(hook.hookSettings);
+    const needsArgs = installedHook.inArgDecoders.length > 0 || installedHook.outArgDecoders.length > 0;
+    const recordsOnLeave = installedHook.retTypeDecoder !== undefined || installedHook.outArgDecoders.length > 0;
+
+    const enter = (context: InvocationContext, args: InvocationArguments): ObjcHookCall | undefined => {
+      if (installedHook.callerFilter && !installedHook.callerFilter.matches(context.returnAddress)) {
+        countFilteredCall(hook);
+        return undefined;
+      }
+      const tid = enterHookCode();
+      if (tid === undefined) return undefined;
+      try {
+        let methodArgs: NativePointer[] = [];
+        if (needsArgs) {
+          const intArgs: NativePointer[] = new Array(intArgCount);
+          for (let i = 0; i < intArgCount; i++) intArgs[i] = args[IMPLICIT_ARG_COUNT + i];
+          methodArgs = collectArgs(intArgs, context.context, argSlots);
+          // the undecoded arguments behind a struct, so their decoders get a value
+          for (let i = decodedParamCount; i < hook.params.length; i++) methodArgs.push(ptr(0));
+        }
+
+        const stackTrace = recordsStackTrace
+          ? hookManager.stackTrace.build(hook.hookSettings, {
+              ctx: context.context,
+              unsafeContext: detectUnsafeContext(context.context),
+              filterCallers: false,
+            })
+          : EMPTY_STACK_TRACE;
+        const logTarget = hookManager.callLogTarget(target);
+        const decodeStart = Date.now();
+        const argsIn = installedHook.inArgDecoders.length > 0 ? hookManager.decodeArgs(methodArgs, installedHook.inArgDecoders, logTarget) : [];
+        const call: ObjcHookCall = { logTarget, self: args[0], args: methodArgs, argsIn, stackTrace, decodeMs: Date.now() - decodeStart };
+        if (recordsOnLeave) return call;
+        hookManager.leave(installedHook, call, NULL);
+      } catch (e) {
+        hookManager.reportHookError(hook, e, `Decoder error during 'onEnter' argument decoding of ${target}`);
+      } finally {
+        leaveHookCode(tid);
+      }
+      return undefined;
+    };
+
+    const leave = (context: InvocationContext, returnValue: InvocationReturnValue, call: ObjcHookCall) => {
+      const tid = enterHookCode();
+      if (tid === undefined) return;
+      try {
+        hookManager.leave(installedHook, call, floatRetSlot ? (readFloatArgBits(context.context, floatRetSlot) ?? ptr(0)) : returnValue);
+      } finally {
+        leaveHookCode(tid);
+      }
+    };
 
     return {
       ...installedHook,
-      enter(context, args) {
-        if (installedHook.callerFilter && !installedHook.callerFilter.matches(context.returnAddress)) {
-          countFilteredCall(hook);
-          return undefined;
-        }
-        const tid = enterHookCode();
-        if (tid === undefined) return undefined;
-        try {
-          const intArgs: NativePointer[] = new Array(intArgCount);
-          for (let i = 0; i < intArgCount; i++) intArgs[i] = args[IMPLICIT_ARG_COUNT + i];
-          const methodArgs = collectArgs(intArgs, context.context, argSlots);
-          // the undecoded arguments behind a struct, so their decoders get a value
-          for (let i = decodedParamCount; i < hook.params.length; i++) methodArgs.push(ptr(0));
-
-          const stackTrace = recordsStackTrace
-            ? hookManager.stackTrace.build(hook.hookSettings, {
-                ctx: context.context,
-                unsafeContext: detectUnsafeContext(context.context),
-                filterCallers: false,
-              })
-            : EMPTY_STACK_TRACE;
-          const logTarget = hookManager.callLogTarget(target);
-          const decodeStart = Date.now();
-          const argsIn = installedHook.inArgDecoders.length > 0 ? hookManager.decodeArgs(methodArgs, installedHook.inArgDecoders, logTarget) : [];
-          return { logTarget, self: args[0], args: methodArgs, argsIn, stackTrace, decodeMs: Date.now() - decodeStart };
-        } catch (e) {
-          hookManager.reportHookError(hook, e, `Decoder error during 'onEnter' argument decoding of ${target}`);
-        } finally {
-          leaveHookCode(tid);
-        }
-        return undefined;
-      },
-      leave(context, returnValue, call) {
-        const tid = enterHookCode();
-        if (tid === undefined) return;
-        try {
-          hookManager.leave(installedHook, call, floatRetSlot ? (readFloatArgBits(context.context, floatRetSlot) ?? ptr(0)) : returnValue);
-        } finally {
-          leaveHookCode(tid);
-        }
-      },
+      enter,
+      ...(recordsOnLeave && { leave }),
       enterSwizzled(self, methodArgs, stackTrace) {
         try {
           const logTarget = hookManager.callLogTarget(target);
           const decodeStart = Date.now();
           const argsIn = installedHook.inArgDecoders.length > 0 ? hookManager.decodeArgs(methodArgs, installedHook.inArgDecoders, logTarget) : [];
-          return { logTarget, self, args: methodArgs, argsIn, stackTrace, decodeMs: Date.now() - decodeStart };
+          const call: ObjcHookCall = { logTarget, self, args: methodArgs, argsIn, stackTrace, decodeMs: Date.now() - decodeStart };
+          if (recordsOnLeave) return call;
+          hookManager.leave(installedHook, call, NULL);
         } catch (e) {
           hookManager.reportHookError(hook, e, `Decoder error during 'onEnter' argument decoding of ${target}`);
         }

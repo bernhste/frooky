@@ -20,7 +20,7 @@ import { EMPTY_STACK_TRACE, HookStackTrace, needsStackTrace, PlatformStackTrace 
 import { fromSource, namePatternToRegExp, plural } from "../../../shared/utils";
 import { lookUpTypes } from "../../typeLookup";
 import { SwiftDecoderResolver } from "../decoders/swiftDecoderResolver";
-import { isInout, locateSwiftReturnValue, planSwiftArgs, readSwiftValue, SwiftValue, withoutInout } from "../swiftArgLocator";
+import { isInout, locateSwiftReturnValue, planSwiftArgs, readSwiftValue, SwiftValue, swiftValueBufferSize, withoutInout } from "../swiftArgLocator";
 import {
   isMangledSwiftSymbol,
   matchesSwiftMethodDeclaration,
@@ -29,8 +29,15 @@ import {
   returnsVoid,
   withoutStatic,
 } from "../swiftMethodDeclaration";
-import { findMethodBySymbol, findValueTypeMethods, hasSwiftSymbols, mangledNameAt, SwiftMethodDetails } from "../swiftMethodSymbols";
-import { qualifiedName, swiftLayoutOf, SwiftType, typeEntriesOf } from "../swiftRuntimeTypes";
+import {
+  clearSymbolCaches,
+  findMethodBySymbol,
+  findValueTypeMethods,
+  hasSwiftSymbols,
+  mangledNameAt,
+  SwiftMethodDetails,
+} from "../swiftMethodSymbols";
+import { qualifiedName, swiftLayoutOf, SwiftType, typeEntriesMatchingName, typeEntriesOf } from "../swiftRuntimeTypes";
 import { describeSwiftHook, SwiftHook } from "./swiftHook";
 
 export { typeNameSuffixes } from "../swiftRuntimeTypes";
@@ -55,10 +62,16 @@ function describeSwiftError(errorPtr: NativePointer): string {
 // `Insecure.MD5` and `MD5` all match that type, and `MD5` the types of that name in every module. A `*` pattern matches
 // any of these names. Only the matching types are built.
 function findTypes(kind: SwiftTypeKind, declaredName: string): Map<string, SwiftType> {
-  const pattern = declaredName.includes("*") ? namePatternToRegExp(declaredName) : undefined;
   const found = new Map<string, SwiftType>();
+  if (!declaredName.includes("*")) {
+    for (const entry of typeEntriesMatchingName(kind, declaredName)) {
+      found.set(entry.qualifiedName, entry.build());
+    }
+    return found;
+  }
+  const pattern = namePatternToRegExp(declaredName);
   for (const entry of typeEntriesOf(kind)) {
-    if (pattern ? entry.names.some((name) => pattern.test(name)) : entry.names.includes(declaredName)) {
+    if (entry.names.some((name) => pattern.test(name))) {
       found.set(entry.qualifiedName, entry.build());
     }
   }
@@ -134,35 +147,52 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
     const indicesByType = new Map<string, number[]>();
     inputHooks.forEach((inputHook, i) => {
       const key = `${inputHook.swiftKind} ${inputHook.swiftType}`;
-      indicesByType.set(key, [...(indicesByType.get(key) ?? []), i]);
+      let list = indicesByType.get(key);
+      if (!list) {
+        list = [];
+        indicesByType.set(key, list);
+      }
+      list.push(i);
     });
 
     const results: Resolution<SwiftHook[] | null>[] = new Array(inputHooks.length);
-    for (const indices of indicesByType.values()) {
-      const { swiftKind, swiftType } = inputHooks[indices[0]];
-      // the bridge reads the types of the modules loaded when it starts, once, so a later lookup finds no new ones
-      if (findTypes(swiftKind, swiftType).size === 0) {
-        logger.warn(
-          `No loaded Swift ${swiftKind} matches '${swiftType}'${fromSource(source)}: check its name. frooky finds the Swift types of the modules loaded when it starts, not yet those of modules the app loads later, so its hooks stay waiting.`,
-        );
+    try {
+      for (const indices of indicesByType.values()) {
+        const { swiftKind, swiftType } = inputHooks[indices[0]];
+        let initial: Map<string, SwiftType> | undefined = findTypes(swiftKind, swiftType);
+        // the bridge reads the types of the modules loaded when it starts, once, so a later lookup finds no new ones
+        if (initial.size === 0) {
+          logger.warn(
+            `No loaded Swift ${swiftKind} matches '${swiftType}'${fromSource(source)}: check its name. frooky finds the Swift types of the modules loaded when it starts, not yet those of modules the app loads later, so its hooks stay waiting.`,
+          );
+        }
+        const resolutions = lookUpTypes<SwiftType, SwiftHook>({
+          indices,
+          isPattern: swiftType.includes("*"),
+          find: () => {
+            if (initial !== undefined) {
+              const first = initial;
+              initial = undefined;
+              return first;
+            }
+            return findTypes(swiftKind, swiftType);
+          },
+          hooksFor: (index, types) => {
+            const hooks = types.flatMap((type) => this.resolveMethods(type, inputHooks[index]));
+            if (hooks.length === 0) {
+              const { method } = inputHooks[index];
+              const reason = isMangledSwiftSymbol(method) ? ": the symbol isn't loaded or is no method of it" : strippedReason(types);
+              logger.warn(`No hookable method of Swift ${swiftKind} '${swiftType}' matches ${method}${reason}${fromSource(source)}`);
+            }
+            return hooks.length > 0 ? hooks : null;
+          },
+          install: (hooks) => this.registerHooks(hooks, source),
+          laterHooks,
+        });
+        indices.forEach((index, i) => (results[index] = resolutions[i]));
       }
-      const resolutions = lookUpTypes<SwiftType, SwiftHook>({
-        indices,
-        isPattern: swiftType.includes("*"),
-        find: () => findTypes(swiftKind, swiftType),
-        hooksFor: (index, types) => {
-          const hooks = types.flatMap((type) => this.resolveMethods(type, inputHooks[index]));
-          if (hooks.length === 0) {
-            const { method } = inputHooks[index];
-            const reason = isMangledSwiftSymbol(method) ? ": the symbol isn't loaded or is no method of it" : strippedReason(types);
-            logger.warn(`No hookable method of Swift ${swiftKind} '${swiftType}' matches ${method}${reason}${fromSource(source)}`);
-          }
-          return hooks.length > 0 ? hooks : null;
-        },
-        install: (hooks) => this.registerHooks(hooks, source),
-        laterHooks,
-      });
-      indices.forEach((index, i) => (results[index] = resolutions[i]));
+    } finally {
+      clearSymbolCaches();
     }
     return results;
   }
@@ -318,6 +348,26 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
     const { hook, target } = installedHook;
     const recordsStackTrace = needsStackTrace(hook.hookSettings);
     const recordsOnLeave = hook.returnLocation !== undefined || hook.throws === true || installedHook.outArgDecoders.length > 0;
+    const hasOutDecoder = new Set<number>();
+    const hasAnyDecoder = new Set<number>();
+    const collectParamIndices = (decoders: ParamDecoder<SwiftValue>[], targetSet: Set<number>) => {
+      for (const d of decoders) {
+        targetSet.add(d.argIndex);
+        if (!d.decoderArgs) continue;
+        for (const source of Object.values(d.decoderArgs)) {
+          if (source?.kind === "param") targetSet.add(source.index);
+        }
+      }
+    };
+    collectParamIndices(installedHook.outArgDecoders, hasOutDecoder);
+    collectParamIndices(installedHook.inArgDecoders, hasAnyDecoder);
+    for (const index of hasOutDecoder) hasAnyDecoder.add(index);
+    // reusable scratch buffers for register-passed `in`-only args and return values, decoded synchronously under the JS lock
+    const argScratch: (NativePointer | undefined)[] = hook.argLocations.map((location, i) =>
+      location.kind === "registers" && hasAnyDecoder.has(i) && !hasOutDecoder.has(i) ? Memory.alloc(swiftValueBufferSize(location.size)) : undefined,
+    );
+    const retScratch = hook.returnLocation?.kind === "registers" ? Memory.alloc(swiftValueBufferSize(hook.returnLocation.size)) : undefined;
+    const nullValue: SwiftValue = { handle: NULL };
 
     const enter = (context: InvocationContext): SwiftHookCall | undefined => {
       if (installedHook.callerFilter && !installedHook.callerFilter.matches(context.returnAddress)) {
@@ -339,7 +389,11 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
           : EMPTY_STACK_TRACE;
         const logTarget = hookManager.callLogTarget(target);
         const decodeStart = Date.now();
-        const args = hook.argLocations.map((location) => readSwiftValue(context.context, location));
+        const argLocations = hook.argLocations;
+        const args: SwiftValue[] = new Array(argLocations.length);
+        for (let i = 0; i < argLocations.length; i++) {
+          args[i] = hasAnyDecoder.has(i) ? readSwiftValue(context.context, argLocations[i], undefined, argScratch[i]) : nullValue;
+        }
         const argsIn = installedHook.inArgDecoders.length > 0 ? hookManager.decodeArgs(args, installedHook.inArgDecoders, logTarget) : [];
         const call: SwiftHookCall = {
           logTarget,
@@ -368,7 +422,8 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
         // a method that throws has the error it threw in x21 on leave, else 0
         const errorPtr = hook.throws ? registers[ERROR_REGISTER] : NULL;
         const threw = !errorPtr.isNull();
-        const returnValue = hook.returnLocation && !threw ? readSwiftValue(context.context, hook.returnLocation, call.returnBuffer) : undefined;
+        const returnValue =
+          hook.returnLocation && !threw ? readSwiftValue(context.context, hook.returnLocation, call.returnBuffer, retScratch) : undefined;
         const exception = threw ? describeSwiftError(errorPtr) : undefined;
         hookManager.leave(installedHook, call, returnValue, exception);
       } finally {

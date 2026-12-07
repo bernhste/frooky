@@ -10,41 +10,56 @@ export function loadedSubclasses(base: ObjC.Object): Map<string, ObjC.Object> {
   return subclasses;
 }
 
-// the subclasses of a class by its address, valid while the number of loaded classes stays the same
-const cache = new Map<string, { classCount: number; subclasses: NativePointer[] }>();
+// Direct subclasses by superclass address, rebuilt only when the number of loaded classes changes
+let indexedClassCount = -1;
+let directSubclasses = new Map<string, NativePointer[]>();
+const subclassesCache = new Map<string, NativePointer[]>();
 
-// The subclass pointers of `base`. The class list is walked once per base class and number of loaded classes; each
-// class's superclass chain is followed until it reaches `base`, a class already decided, or the root.
-function subclassPointers(base: NativePointer): NativePointer[] {
+function ensureSubclassIndex(): void {
   const api = ObjC.api;
   const count: number = api.objc_getClassList(NULL, 0);
-  const cached = cache.get(base.toString());
-  if (cached?.classCount === count) return cached.subclasses;
+  if (count === indexedClassCount) return;
+
   const buffer = Memory.alloc(count * Process.pointerSize);
   // classes registered in between are left out, as the buffer only has room for `count`
   const filled = Math.min(count, api.objc_getClassList(buffer, count) as number);
-
-  const inherits = new Map<string, boolean>([[base.toString(), true]]);
-  const subclasses: NativePointer[] = [];
+  const children = new Map<string, NativePointer[]>();
   for (let i = 0; i < filled; i++) {
     const objcClass = buffer.add(i * Process.pointerSize).readPointer();
-    if (objcClass.equals(base)) continue;
-    const chain: string[] = [];
-    let current: NativePointer = objcClass;
-    let found = false;
-    while (!current.isNull()) {
-      const known = inherits.get(current.toString());
-      if (known !== undefined) {
-        found = known;
-        break;
-      }
-      chain.push(current.toString());
-      current = api.class_getSuperclass(current);
+    const superClass: NativePointer = api.class_getSuperclass(objcClass);
+    if (superClass.isNull()) continue;
+    const superKey = superClass.toString();
+    let list = children.get(superKey);
+    if (!list) {
+      list = [];
+      children.set(superKey, list);
     }
-    for (const key of chain) inherits.set(key, found);
-    if (found) subclasses.push(objcClass);
+    list.push(objcClass);
   }
-  cache.set(base.toString(), { classCount: count, subclasses });
+  indexedClassCount = count;
+  directSubclasses = children;
+  subclassesCache.clear();
+}
+
+// The subclass pointers of `base`. Built by traversing the inverted superclass index once per base class and class count.
+function subclassPointers(base: NativePointer): NativePointer[] {
+  ensureSubclassIndex();
+  const baseKey = base.toString();
+  const cached = subclassesCache.get(baseKey);
+  if (cached) return cached;
+
+  const subclasses: NativePointer[] = [];
+  const queue = directSubclasses.get(baseKey);
+  if (queue) {
+    for (let i = 0; i < queue.length; i++) subclasses.push(queue[i]);
+    for (let i = 0; i < subclasses.length; i++) {
+      const next = directSubclasses.get(subclasses[i].toString());
+      if (next) {
+        for (let j = 0; j < next.length; j++) subclasses.push(next[j]);
+      }
+    }
+  }
+  subclassesCache.set(baseKey, subclasses);
   return subclasses;
 }
 
