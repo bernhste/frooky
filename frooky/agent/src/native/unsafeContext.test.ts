@@ -24,6 +24,24 @@ describe("detectUnsafeContext()", () => {
     expect(protection).toBe("rw-");
   });
 
+  it("takes the context of a NativeCallback, whose sp is on the calling thread's stack", () => {
+    // as the callback of a swizzled Objective-C method passes it
+    let sp: NativePointer | undefined;
+    let detected: string | undefined = "not called";
+    const callback = new NativeCallback(
+      function (this: CallbackContext) {
+        sp = this.context.sp;
+        detected = detectUnsafeContext(this.context);
+      },
+      "void",
+      [],
+    );
+    new NativeFunction(callback, "void", [])();
+    const bounds = stackBounds()!;
+    expect(sp!.compare(bounds.low) >= 0 && sp!.compare(bounds.high) < 0).toBe(true);
+    expect(detected).toBeUndefined();
+  });
+
   it("returns low-stack near the end of the thread's stack", () => {
     const bounds = stackBounds()!;
     expect(detectUnsafeContext({ sp: bounds.low.add(1024) } as CpuContext)).toBe("low-stack");

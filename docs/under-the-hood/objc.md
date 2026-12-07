@@ -31,7 +31,7 @@ frooky hooks an implementation in one of two ways:
 - **Interceptor:** Frida's Interceptor patches the implementation's code, with one listener per implementation for all its hooks (`FunctionListeners`, see [Several Hooks on One Method or Function](./README.md#several-hooks-on-one-method-or-function)). Used wherever it can patch the implementation: the app's own classes, and on a jailbroken device or in the iOS Simulator also Apple's frameworks.
 - **Swizzling:** frooky points the method at a `NativeCallback` of its own, which calls the original implementation (`method_setImplementation()`). Used where the Interceptor can't patch the code, e.g. Apple's frameworks in the dyld shared cache with Frida Gadget on a device that isn't jailbroken, see [Swizzling](#swizzling).
 
-The Interceptor records more: a stack trace is checked for [unsafe calls](#stack-traces), a `callerFilter` costs no stack walk, and methods of other classes that share the implementation are recorded too. frooky logs at debug level which one each implementation got and why (`frooky -vv`), e.g. `+[NSString stringWithUTF8String:]: swizzled, as the Interceptor can't patch its implementation: ...`.
+The Interceptor records more: a `callerFilter` costs no stack walk, so it can be checked in [unsafe calls](#stack-traces) too, and methods of other classes that share the implementation are recorded too. frooky logs at debug level which one each implementation got and why (`frooky -vv`), e.g. `+[NSString stringWithUTF8String:]: swizzled, as the Interceptor can't patch its implementation: ...`.
 
 The types of a method's arguments come from its **type encoding**, e.g. `v32@0:8@16q24`, which the runtime keeps for every method. The decoders read the argument registers themselves, by these types, see [Decoders](#decoders).
 
@@ -148,15 +148,15 @@ sequenceDiagram
     app->>rt: [NSString stringWithUTF8String:s]
     rt->>rt: look up the Method (IMP = NativeCallback)
     rt->>cb: jump to the NativeCallback
-    cb->>cb: stack walk for callerFilter and stack trace,<br/>decode arguments
+    cb->>cb: unsafe-context check, stack walk for callerFilter<br/>and stack trace, decode arguments
     cb->>code: call the original IMP (NativeFunction)
     code-->>cb: return (code unchanged)
     cb->>cb: decode return value and out arguments
     cb-->>app: return
 ```
 
-- **Interceptor:** every call of the code runs the hook, also through another `Method` with the same IMP. Frida passes the call's CPU context and return address, so the caller filter needs no stack walk and the stack trace is checked for unsafe calls.
-- **Swizzle:** only the calls through this `Method` run the hook, also those of subclasses that inherit it; a `Method` of another class with the same IMP still jumps to the original code. `objc_msgSend()` jumps into the `NativeCallback` without an Interceptor context, so frooky walks the stack for the caller and the stack trace. Unhooking points the `Method` at the original IMP again.
+- **Interceptor:** every call of the code runs the hook, also through another `Method` with the same IMP. Frida passes the call's CPU context and return address, so the caller filter needs no stack walk.
+- **Swizzle:** only the calls through this `Method` run the hook, also those of subclasses that inherit it; a `Method` of another class with the same IMP still jumps to the original code. `objc_msgSend()` jumps into the `NativeCallback` without an Interceptor context, so frooky walks the stack for the caller and the stack trace, and drops a call with a `callerFilter` where the walk is unsafe. Unhooking points the `Method` at the original IMP again.
 
 #### When frooky Swizzles
 
@@ -175,7 +175,7 @@ The agent tests force swizzling with `new ObjcHookManager(..., { mechanism: "swi
 
 1. It builds a `NativeCallback` with the method's signature: `self` and `_cmd` as pointers, then one slot per argument, `float`, `double` or a pointer-sized integer (`argSlotType()`), and the return type the same way. The signature comes from the method's type encoding, never from declared `params`: a declared type in another register than the real one would make the callback and the call of the original implementation pass the arguments in the wrong registers. So every hook on the method shares it, whatever its `params` declare.
 2. It builds a `NativeFunction` for the original implementation with the same signature, and points the method at the callback (`method_setImplementation()`).
-3. On each call, the callback enters the re-entry guard, and while it holds it: if any hook has a `callerFilter` or a stack trace, it takes one stack walk for all of them (`swizzledCaller()`), checks each hook's filter against the first frame that is in a module (the caller, behind Frida's detour frames), and lets each hook that passes decode its `in` arguments, each from the raw bits of its register, by the hook's declared types. Then it calls the original implementation, and lets each hook decode its return value and `out` arguments.
+3. On each call, the callback enters the re-entry guard, and while it holds it: if any hook has a `callerFilter` or a stack trace, it checks the call for [unsafe calls](#stack-traces) and, if the walk is safe, takes one stack walk for all of them (`swizzledCaller()`), checks each hook's filter against the first frame that is in a module (the caller, behind Frida's detour frames), and lets each hook that passes decode its `in` arguments, each from the raw bits of its register, by the hook's declared types. Then it calls the original implementation, and lets each hook decode its return value and `out` arguments.
 4. The last hook removed restores the original implementation. Before frooky detaches, `prepareDetach()` restores every swizzled method (`restoreAll()`), and nothing is swizzled afterwards.
 
 A restored method's callback is kept until no thread can be inside it: a thread that `objc_msgSend` already sent to it, or that is in the original implementation, still returns through the callback, whose code is freed when the script unloads. It is released once no call is in it and none has left it for 1s; `prepareDetach()` waits up to 3s for that, see [Detaching](./README.md#detaching).
@@ -202,7 +202,7 @@ iOS has no `targetReady` point (see [iOS](./README.md#ios-beta)):
 An Objective-C hook's `callerFilter` matches the module of the **direct caller**, like a native hook's, with the same `NativeCallerFilter` and its address ranges (see [Native Hooks: Caller Filters](./native.md#caller-filters)). Objective-C hooks always check it in JavaScript: there is no CModule listener for them.
 
 - **Interceptor:** the filter compares the call's return address (`context.returnAddress`) with the ranges, before the re-entry guard and before anything is decoded.
-- **Swizzled:** the callback runs inside `objc_msgSend`'s call, without Interceptor's return address. frooky walks the stack (`swizzledCaller()`, accurate backtracer, else fuzzy) and takes the first frame that is in a loaded module as the caller. So a swizzled hook with a `callerFilter` costs a stack walk per call, which is why frooky swizzles only where the Interceptor can't patch the method.
+- **Swizzled:** the callback runs inside `objc_msgSend`'s call, without Interceptor's return address. frooky walks the stack (`swizzledCaller()`, accurate backtracer, else fuzzy) and takes the first frame that is in a loaded module as the caller. So a swizzled hook with a `callerFilter` costs a stack walk per call, which is why frooky swizzles only where the Interceptor can't patch the method. On a signal stack or with little stack left, frooky doesn't walk (see [Stack Traces](#stack-traces)): the caller is unknown then, as the callback's own return address is in Frida's trampoline, so the hook drops the call and counts it as filtered. A filter records only calls whose caller matches, and such calls are rare.
 
 Messages sent through `objc_msgSend` have their sender's code as the direct caller, e.g. `MyApp` for `[defaults setObject:forKey:]` in the app's code; a call through a framework method has that framework as the caller. See [Caller Filters](../additional-features.md#caller-filters) for examples.
 
@@ -281,12 +281,13 @@ A method returning `void` without `out` parameters records its event on enter an
 An Objective-C hook captures native frames only, with `nativeStackTrace: true`; `javaStackTrace` is ignored. `IosStackTrace` symbolizes the frames, so Objective-C methods show up by their names, e.g. `-[NSURLSession dataTaskWithRequest:] (CFNetwork:0x1a2b3c)`.
 
 - **Interceptor:** the stack is walked from the call's CPU context (`nativeStackFrames()`), after `detectUnsafeContext()`. On `signal-stack` or `low-stack`, the stack trace is skipped with that reason; `linker-busy` and `before-ready` don't occur on iOS (see [Native Hooks: Unsafe Calls](./native.md#unsafe-calls)).
-- **Swizzled:** there is no CPU context of the call, so the stack is walked from inside the `NativeCallback` (`swizzledCaller()`), and the frames before the first one in a loaded module (Frida's detour) are dropped. One walk serves all hooks of the call, symbolized once up to the largest `maxStackFrames` of them. There is no check for unsafe calls on this path; frooky swizzles only where the Interceptor can't patch the method.
+- **Swizzled:** there is no CPU context of the call, so the stack is walked from inside the `NativeCallback` (`swizzledCaller()`), and the frames before the first one in a loaded module (Frida's detour) are dropped. One walk serves all hooks of the call, symbolized once up to the largest `maxStackFrames` of them. Before it, `detectUnsafeContext()` checks the call once, with the callback's context (Frida's `CallbackContext`), whose `sp` is on the calling thread's stack. On `signal-stack` or `low-stack` nothing is walked: the stack trace is skipped with that reason, as on the Interceptor path, and a hook with a `callerFilter` drops the call (see [Caller Filters](#caller-filters)).
 
 **Sources:**
 
 - [`iosStackTrace.ts`](../../frooky/agent/src/ios/iosStackTrace.ts)
 - [`nativeStackTrace.ts`](../../frooky/agent/src/native/nativeStackTrace.ts) (`swizzledCaller()`)
+- [`objcSwizzle.ts`](../../frooky/agent/src/ios/objc/hook/objcSwizzle.ts), [`unsafeContext.ts`](../../frooky/agent/src/native/unsafeContext.ts) (`detectUnsafeContext()`)
 
 ## Caching
 

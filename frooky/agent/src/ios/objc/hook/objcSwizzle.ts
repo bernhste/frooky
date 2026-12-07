@@ -1,11 +1,12 @@
 import ObjC from "frida-objc-bridge";
 import { bitsFromNumber } from "../../../native/hook/nativeFloatArgs";
 import { NativeCallerFilter } from "../../../native/nativeCallerFilter";
-import { swizzledCaller, symbolizeSwizzledFrames } from "../../../native/nativeStackTrace";
+import { SwizzledBacktrace, swizzledCaller, symbolizeSwizzledFrames } from "../../../native/nativeStackTrace";
+import { detectUnsafeContext } from "../../../native/unsafeContext";
 import { countFilteredCall } from "../../../shared/hook/hook";
 import { enterHookCode, leaveHookCode } from "../../../shared/hook/hookCodeGuard";
 import { setTimeoutOnJsThread } from "../../../shared/jsThread";
-import { EMPTY_STACK_TRACE, HookStackTrace } from "../../../shared/platformStackTrace";
+import { EMPTY_STACK_TRACE, HookStackTrace, UnsafeContext } from "../../../shared/platformStackTrace";
 import { sleepMilliseconds } from "../../../shared/utils";
 import { argSlotType, objcValueKind } from "../objcTypes";
 import { ObjcHook } from "./objcHook";
@@ -85,7 +86,11 @@ export class ObjcSwizzler<C = unknown> {
   // set by restoreAll(), after which nothing is swizzled
   private restored = false;
 
-  constructor(private readonly idleMs = RETIRED_SWIZZLE_IDLE_MS) {}
+  // `detectUnsafe` is replaced by tests
+  constructor(
+    private readonly idleMs = RETIRED_SWIZZLE_IDLE_MS,
+    private readonly detectUnsafe: (ctx?: CpuContext) => UnsafeContext | undefined = detectUnsafeContext,
+  ) {}
 
   // the restored swizzles whose callbacks are still kept
   get retiredCount(): number {
@@ -137,11 +142,12 @@ export class ObjcSwizzler<C = unknown> {
       args: NativeCallbackArgumentType[],
     ) => NativeCallback<NativeCallbackReturnType, NativeCallbackArgumentType[]>;
 
+    const detectUnsafe = this.detectUnsafe;
     entry.callback = new NativeCbCtor(
-      (selfArg: unknown, cmdArg: unknown, ...rawArgs: unknown[]) => {
+      function (this: CallbackContext, selfArg: unknown, cmdArg: unknown, ...rawArgs: unknown[]) {
         entry.inFlight++;
         try {
-          return swizzled(selfArg as NativePointer, cmdArg as NativePointer, rawArgs);
+          return swizzled(this.context, selfArg as NativePointer, cmdArg as NativePointer, rawArgs);
         } finally {
           entry.inFlight--;
           entry.finished++;
@@ -151,7 +157,8 @@ export class ObjcSwizzler<C = unknown> {
       argFridaTypes,
     );
 
-    function swizzled(self: NativePointer, _cmd: NativePointer, rawArgs: unknown[]): unknown {
+    // `ctx` holds only the registers a stack walk needs; its `sp` is an address on the calling thread's stack
+    function swizzled(ctx: CpuContext, self: NativePointer, _cmd: NativePointer, rawArgs: unknown[]): unknown {
       const activeHooks = entry.hooks;
       const tid = enterHookCode();
       if (tid === undefined) {
@@ -160,12 +167,21 @@ export class ObjcSwizzler<C = unknown> {
 
       const calls: [SwizzledObjcHook<C>, C][] = [];
       try {
-        const backtrace = entry.needsCaller || entry.maxFrames > 0 ? swizzledCaller(entry.maxFrames) : undefined;
+        let backtrace: SwizzledBacktrace | undefined;
+        // set when the stack is too small for a stack walk and symbolizing, as in IosStackTrace
+        let skipped: UnsafeContext | undefined;
+        if (entry.needsCaller || entry.maxFrames > 0) {
+          const unsafeContext = detectUnsafe(ctx);
+          if (unsafeContext === "signal-stack" || unsafeContext === "low-stack") skipped = unsafeContext;
+          else backtrace = swizzledCaller(entry.maxFrames);
+        }
         let methodArgs: NativePointer[] | undefined;
         let symbolizedFrames: string[] | undefined;
 
         for (let i = 0; i < activeHooks.length; i++) {
           const h = activeHooks[i];
+          // Without a walk the caller is unknown: the callback's own return address is in Frida's trampoline. A hook
+          // with a callerFilter records only calls whose caller matches, so it drops those.
           if (h.callerFilter && (!backtrace?.returnAddress || !h.callerFilter.matches(backtrace.returnAddress))) {
             countFilteredCall(h.hook);
             continue;
@@ -177,7 +193,9 @@ export class ObjcSwizzler<C = unknown> {
             }
           }
           let stackTrace: HookStackTrace = EMPTY_STACK_TRACE;
-          if (h.needsStackTrace && backtrace) {
+          if (h.needsStackTrace && skipped !== undefined && h.maxStackFrames > 0) {
+            stackTrace = { javaStackTrace: [], nativeStackTrace: [], skipped };
+          } else if (h.needsStackTrace && backtrace) {
             symbolizedFrames ??= symbolizeSwizzledFrames(backtrace.rawFrames, entry.maxFrames);
             stackTrace = {
               javaStackTrace: [],
