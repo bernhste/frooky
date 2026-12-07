@@ -58,7 +58,7 @@ function bitsFromArrayBuffer(buffer: ArrayBuffer, byteLength: 4 | 8): NativePoin
   return byteLength === 4 ? ptr(view.getUint32(0, true)) : ptr(view.getBigUint64(0, true).toString());
 }
 
-function bitsFromNumber(value: number, byteLength: 4 | 8): NativePointer {
+export function bitsFromNumber(value: number, byteLength: 4 | 8): NativePointer {
   const buffer = new ArrayBuffer(8);
   const view = new DataView(buffer);
   if (byteLength === 4) {

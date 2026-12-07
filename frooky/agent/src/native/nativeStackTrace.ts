@@ -2,7 +2,7 @@
 // PlatformStackTrace adds the frames of its managed runtime (e.g. Java on Android) to these.
 
 // Frida 17 takes an options object with a limit, which stops the stack walk early (not in @types/frida-gum yet)
-type BacktraceWithOptions = (context: CpuContext, options: { backtracer: Backtracer; limit: number }) => NativePointer[];
+type BacktraceWithOptions = (context: CpuContext | undefined, options: { backtracer: Backtracer; limit: number }) => NativePointer[];
 const backtrace = Thread.backtrace as unknown as BacktraceWithOptions;
 
 // DebugSymbol.fromAddress() takes ~35 us per frame, and the same return addresses recur
@@ -50,5 +50,25 @@ export function nativeStackFrames(ctx: CpuContext, limit: number, fuzzyOnly = fa
     return frames.map(formatNativeFrame);
   } catch (_) {
     return [];
+  }
+}
+
+// Maximum Frida/libffi detour frames above the real caller inside a NativeCallback
+const SWIZZLE_DETOUR_FRAMES = 16;
+
+// Unwinds from inside a NativeCallback, skipping Frida's internal detour frames (addresses not in any loaded module),
+// and returns the direct caller's return address plus up to `limit` native stack frames.
+export function swizzledCallerAndFrames(limit: number): { returnAddress?: NativePointer; frames: string[] } {
+  try {
+    const fetchLimit = Math.max(limit, 1) + SWIZZLE_DETOUR_FRAMES;
+    let raw = forceFuzzyBacktracer ? [] : backtrace(undefined, { backtracer: Backtracer.ACCURATE, limit: fetchLimit });
+    if (raw.length === 0) raw = backtrace(undefined, { backtracer: Backtracer.FUZZY, limit: fetchLimit });
+    const firstCaller = raw.findIndex((addr) => Process.findModuleByAddress(addr) !== null);
+    if (firstCaller === -1) return { frames: [] };
+    const returnAddress = raw[firstCaller];
+    const frames = limit > 0 ? raw.slice(firstCaller, firstCaller + limit).map(formatNativeFrame) : [];
+    return { returnAddress, frames };
+  } catch (_) {
+    return { frames: [] };
   }
 }

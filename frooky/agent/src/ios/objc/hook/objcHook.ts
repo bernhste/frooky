@@ -11,6 +11,7 @@ export interface ObjcHook extends Hook {
   selector: string;
   methodType: ObjcMethodType;
   implementation: NativePointer;
+  methodHandle?: NativePointer;
   // the explicit arguments, without `self` and `_cmd`
   params: Param[];
   // undefined for a method that returns `void`

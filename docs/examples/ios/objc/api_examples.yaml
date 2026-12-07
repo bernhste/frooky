@@ -20,6 +20,7 @@ hookCollections:
   # Docs: https://developer.apple.com/documentation/foundation/userdefaults/set(_:forkey:)-8ab6d?language=objc
   # Docs: https://developer.apple.com/documentation/foundation/nsuserdefaults/stringforkey:?language=objc
   - objcClass: NSUserDefaults
+    includeSubclasses: true
     hookSettings:
       callerFilter: ["^MASTestApp"]
     hooks:
@@ -39,6 +40,7 @@ hookCollections:
   # An NSError ** out parameter, decoded when the method returns.
   # Docs: https://developer.apple.com/documentation/foundation/nsstring/writetofile:atomically:encoding:error:?language=objc
   - objcClass: NSString
+    includeSubclasses: true
     hooks:
       - method: "-writeToFile:atomically:encoding:error:"
         params:
@@ -49,6 +51,7 @@ hookCollections:
 
   # Docs: https://developer.apple.com/documentation/foundation/nsurl/initwithstring:?language=objc
   - objcClass: NSURL
+    includeSubclasses: true
     hooks:
       - method: "-initWithString:"
         params:
