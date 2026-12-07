@@ -6,7 +6,7 @@ on:
     paths: &paths
       - frooky/agent/**
       - "!frooky/agent/src/ios/**"
-      # the Swift ABI probe isn't a test: it runs by hand (update-swift-abi-probe skill)
+      # the Swift ABI probe isn't a test: it runs by hand (update-swift-abi skill)
       - "!frooky/agent/probes/**"
       - pyproject.toml
       - uv.lock
