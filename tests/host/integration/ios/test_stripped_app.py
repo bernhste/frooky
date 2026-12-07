@@ -39,7 +39,8 @@ class TestStrippedApp:
         urls = {url["argsIn"][0]["value"] for url in find_matched_events({"swiftType": "Foundation.URL", "method": "init"})}
         assert {"https://mas.owasp.org/?token=abc", "https://mas.owasp.org/MASTG/"} <= urls, urls
         received = find_matched_events({"objcClass": "MastgObjcTest", "method": "receiveString:"})
-        assert received and all(event["argsIn"] == [{"type": "id", "value": {"type": "NSString", "value": "Welcome OWASP MASCon"}}] for event in received), received
+        received_args = [event.get("argsIn") for event in received]
+        assert received_args and all(args == [{"type": "id", "value": {"type": "NSString", "value": "Welcome OWASP MASCon"}}] for args in received_args), received_args
         assert not find_matched_events({"swiftType": f"{MODULE}.MastgDirection"})
 
         # the output wraps lines at the terminal's width

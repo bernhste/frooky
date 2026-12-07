@@ -75,7 +75,7 @@ describe("swiftTypeLayout", () => {
       ]);
       expect([layout("__C.UILayoutPriority").parts, layout("__C.UILayoutPriority").shape]).toEqual([[float(0, 4)], { kind: "float" }]);
       expect([layout("__C.UIFontWeight").parts, layout("__C.UIFontWeight").shape]).toEqual([[float(0, 8)], { kind: "float" }]);
-      expect(layout("__C.NSURLResourceKey").shape).toEqual({ kind: "reference", objc: true });
+      expect(layout("__C.NSURLResourceKey").shape).toEqual({ kind: "reference", objc: true, constant: true });
       // an object constant uses null for nil; an integer enum needs a tag byte
       expect([layout("Swift.Optional<__C.NSURLResourceKey>").size, layout("Swift.Optional<__C.NSURLRequestCachePolicy>").size]).toEqual([8, 9]);
     });

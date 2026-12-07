@@ -24,8 +24,9 @@ export type SwiftShape =
   | { kind: "float" }
   | { kind: "string" }
   | { kind: "pointer" }
-  // a class instance, of an Objective-C class or not
-  | { kind: "reference"; objc: boolean }
+  // a class instance, of an Objective-C class or not; `constant`: an object typed constant imported from C, e.g.
+  // `__C.NSURLResourceKey`, decoded as its raw value
+  | { kind: "reference"; objc: boolean; constant?: boolean }
   | { kind: "data" }
   | { kind: "date" }
   | { kind: "array"; element?: SwiftLayout }
@@ -159,7 +160,7 @@ const IMPORTED_C_LAYOUTS: Record<ImportedCKind, (typeName: string) => SwiftLayou
   uint64: (name) => importedIntegerLayout(name, 8),
   float: (name) => leaf(name, 4, 0, [{ offset: 0, byteLength: 4, float: true }], { kind: "float" }),
   double: (name) => leaf(name, 8, 0, [{ offset: 0, byteLength: 8, float: true }], { kind: "float" }),
-  object: (name) => reference(name, true),
+  object: (name) => ({ ...reference(name, true), shape: { kind: "reference", objc: true, constant: true } }),
 };
 
 let importedCTypesByName: Map<string, ImportedCKind> | undefined;

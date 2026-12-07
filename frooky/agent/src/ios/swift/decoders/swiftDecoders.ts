@@ -130,7 +130,8 @@ function arrayValue(element: SwiftLayout | undefined, handle: NativePointer, set
 // Whether the Optional at `handle` is nil, or undefined if frooky can't tell: by its tag byte, by a null reference, or
 // by asking the wrapped type for one of its unused bit patterns
 function isNil(wrapped: SwiftLayout, handle: NativePointer): boolean | undefined {
-  if (wrapped.extraInhabitants === 0) return handle.add(wrapped.size).readU8() !== 0;
+  // the tag is an i1, like a Bool: in a register only bit 0 counts, the callee may leave the others set
+  if (wrapped.extraInhabitants === 0) return (handle.add(wrapped.size).readU8() & 1) !== 0;
   if (["reference", "pointer", "array", "function"].includes(wrapped.shape.kind)) return handle.readPointer().isNull();
   const metadata = wrapped.metadata ?? metadataOfTypeName(wrapped.typeName);
   return metadata ? isNilByWitness(metadata, handle) : undefined;
@@ -181,7 +182,9 @@ export function decodeSwiftValue(layout: SwiftLayout, handle: NativePointer, set
     case "reference": {
       const reference = handle.readPointer();
       if (reference.isNull()) return null;
-      return shape.objc ? decodeObject(new ObjC.Object(reference), settings).value : reference.toString();
+      if (!shape.objc) return reference.toString();
+      const decoded = decodeObject(new ObjC.Object(reference), settings);
+      return shape.constant ? decoded.value : decoded;
     }
     case "data":
       return dataValue(layout, handle, settings);

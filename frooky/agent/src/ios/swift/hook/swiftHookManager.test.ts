@@ -134,7 +134,10 @@ async function appCaller(type: string, name: string): Promise<() => void> {
 // The events of `declaration` when the app's callers of `callerType` call the hooked function, one event per caller,
 // in their order
 async function eventsOfCallers(declaration: SwiftHookDeclaration, callerNames: string[], callerType = CATALOG): Promise<SwiftHookEvent[]> {
-  const callers = await Promise.all(callerNames.map((name) => appCaller(callerType, name)));
+  // one after the other: resolve() spies on logger.warn, and overlapping spies restored out of order leave a no-op
+  // mock in its place for the rest of the run
+  const callers: (() => void)[] = [];
+  for (const name of callerNames) callers.push(await appCaller(callerType, name));
   const events = await eventsOf(
     declaration,
     () => callers.forEach((call) => call()),
