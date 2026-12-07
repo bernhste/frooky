@@ -4,15 +4,29 @@ import { FrookySettings } from "../../shared/frookySettings";
 import { InputJavaHookCollection } from "../../shared/inputParsing/inputJavaHookCollection";
 import { InputNativeHookCollection } from "../../shared/inputParsing/inputNativeHookCollection";
 import { logger } from "../../shared/logger";
-import { NativeHookNormalizer } from "./nativeHookNormalizer";
+import { moduleDefining } from "../../shared/testSupport";
+import { isLibcModule, NativeHookNormalizer } from "./nativeHookNormalizer";
 
 const defaultSettings: FrookySettings = {
   hookSettings: { ...DEFAULT_HOOK_SETTINGS },
   decoderSettings: { ...DEFAULT_BASE_DECODER_SETTINGS },
 };
 
+// Script.runtime set to `runtime` while `fn` runs
+function underRuntime(runtime: string, fn: () => void): void {
+  const script = globalThis as unknown as { Script: { runtime: string } };
+  const originalScript = script.Script;
+  script.Script = { runtime };
+  try {
+    fn();
+  } finally {
+    script.Script = originalScript;
+  }
+}
+
 describe("NativeHookNormalizer", () => {
-  const normalizer = new NativeHookNormalizer();
+  // the tests name Android's libraries, so they run as on Android on both platforms
+  const normalizer = new NativeHookNormalizer("linux");
 
   describe("getPlatformHookCollections()", () => {
     it("returns an empty array for an empty hookCollection list", () => {
@@ -183,14 +197,7 @@ describe("NativeHookNormalizer", () => {
         it("skips a function only under the runtime it breaks", () => {
           expect(hooksOf("libc.so", ["memset", "clock_gettime"]).map((hook) => hook.symbol)).toEqual(["memset", "clock_gettime"]);
 
-          const script = globalThis as unknown as { Script: { runtime: string } };
-          const originalScript = script.Script;
-          script.Script = { runtime: "V8" };
-          try {
-            expect(hooksOf("libc.so", ["memset", "clock_gettime"])).toEqual([]);
-          } finally {
-            script.Script = originalScript;
-          }
+          underRuntime("V8", () => expect(hooksOf("libc.so", ["memset", "clock_gettime"])).toEqual([]));
           expect(warnings()[0]).toBe(
             "Skipping hook for native function 'memset' from module 'libc.so': V8 calls it itself while it runs a hook, which re-enters V8 and crashes the app. Use the default QuickJS runtime to hook it.",
           );
@@ -208,18 +215,13 @@ describe("NativeHookNormalizer", () => {
 
         it("keeps a hook without stack traces only under the runtime and with the early setting they break in", () => {
           const stackTraces = { nativeStackTrace: true, javaStackTrace: true };
-          const script = globalThis as unknown as { Script: { runtime: string } };
-          const originalScript = script.Script;
-          script.Script = { runtime: "V8" };
-          try {
+          underRuntime("V8", () => {
             const [early] = hooksOf("libc.so", ["mmap"], { ...stackTraces, early: true, callerFilter: ["^libapp\\.so$"] });
             const [late] = hooksOf("libc.so", ["mmap"], stackTraces);
             expect(early.hookSettings!.nativeStackTrace).toBe(false);
             expect(early.hookSettings!.javaStackTrace).toBe(false);
             expect(late.hookSettings!.nativeStackTrace).toBe(true);
-          } finally {
-            script.Script = originalScript;
-          }
+          });
           expect(
             hooksOf("libc.so", ["mmap"], { ...stackTraces, early: true, callerFilter: ["^libapp\\.so$"] })[0].hookSettings!.nativeStackTrace,
           ).toBe(true);
@@ -320,6 +322,118 @@ describe("NativeHookNormalizer", () => {
         expect(warnSpy).not.toHaveBeenCalled();
       });
     });
+  });
+});
+
+describe("isLibcModule()", () => {
+  it("matches libc.so on Android", () => {
+    expect(["libc.so", "libc", "LIBC.SO"].filter((name) => isLibcModule(name, "linux"))).toEqual(["libc.so", "libc", "LIBC.SO"]);
+    expect(["libcustom.so", "libdl.so", "libsystem_c.dylib", "libSystem.B.dylib"].filter((name) => isLibcModule(name, "linux"))).toEqual([]);
+  });
+
+  it("matches libSystem.B.dylib and the libsystem_*.dylib libraries on iOS", () => {
+    const libSystem = ["libSystem.B.dylib", "libsystem_c.dylib", "libsystem_pthread.dylib", "libsystem_malloc.dylib", "libsystem_kernel.dylib"];
+    expect(libSystem.filter((name) => isLibcModule(name, "darwin"))).toEqual(libSystem);
+    expect(["libc.so", "libdyld.dylib", "libsqlite3.dylib", "Foundation"].filter((name) => isLibcModule(name, "darwin"))).toEqual([]);
+  });
+
+  it("matches the module that defines a C function in this process", () => {
+    expect(["pthread_getspecific", "malloc", "read", "atoi"].map((name) => isLibcModule(moduleDefining(name).name))).toEqual([
+      true,
+      true,
+      true,
+      true,
+    ]);
+  });
+});
+
+describe("NativeHookNormalizer on iOS", () => {
+  const normalizer = new NativeHookNormalizer("darwin");
+  let warnSpy: Mock;
+
+  beforeEach(() => {
+    warnSpy = spyOn(logger, "warn");
+  });
+
+  afterEach(() => {
+    warnSpy.mockRestore();
+  });
+
+  const warnings = () => warnSpy.mock.calls.map((call) => String(call[0]));
+  const hooksOf = (module: string, hooks: InputNativeHookCollection["hooks"], hookSettings?: InputNativeHookCollection["hookSettings"]) =>
+    normalizer.normalizeHooks({ hookCollections: [{ module, hooks, hookSettings }] }, defaultSettings).map((hook) => hook.symbol);
+
+  it("skips the pthread functions Frida's Interceptor uses in libsystem_pthread.dylib and libSystem.B.dylib", () => {
+    expect(hooksOf("libsystem_pthread.dylib", ["pthread_getspecific", "pthread_setspecific", "pthread_mutex_lock"])).toEqual(["pthread_mutex_lock"]);
+    expect(hooksOf("libSystem.B.dylib", ["pthread_getspecific"])).toEqual([]);
+    expect(warnings()[0]).toBe(
+      "Skipping hook for native function 'pthread_getspecific' from module 'libsystem_pthread.dylib': Frida's Interceptor uses it itself, so installing the hook hangs the app. This was measured on Android; on iOS the hook is skipped as a precaution.",
+    );
+  });
+
+  it("doesn't match Android's libraries", () => {
+    expect(hooksOf("libc.so", ["pthread_getspecific"])).toEqual(["pthread_getspecific"]);
+    expect(warnings()).toEqual([]);
+  });
+
+  it("skips memset and clock_gettime under V8 only", () => {
+    expect(hooksOf("libsystem_c.dylib", ["memset", "clock_gettime"])).toEqual(["memset", "clock_gettime"]);
+    underRuntime("V8", () => {
+      expect(hooksOf("libsystem_platform.dylib", ["memset"])).toEqual([]);
+      expect(hooksOf("libsystem_c.dylib", ["clock_gettime"])).toEqual([]);
+    });
+  });
+
+  it("blocks none of the Android-only functions", () => {
+    const stackTraces = { nativeStackTrace: true, javaStackTrace: true };
+    expect(hooksOf("libdyld.dylib", ["dlopen"])).toEqual(["dlopen"]);
+    expect(hooksOf("libsystem_c.dylib", ["dlopen"])).toEqual(["dlopen"]);
+    const [sigprocmask] = normalizer.normalizeHooks(
+      { hookCollections: [{ module: "libsystem_kernel.dylib", hooks: ["sigprocmask"], hookSettings: stackTraces }] },
+      defaultSettings,
+    );
+    expect(sigprocmask.hookSettings.nativeStackTrace).toBe(true);
+    underRuntime("V8", () => {
+      const [mmap] = normalizer.normalizeHooks(
+        {
+          hookCollections: [
+            { module: "libsystem_kernel.dylib", hooks: ["mmap"], hookSettings: { ...stackTraces, early: true, callerFilter: ["^libapp\\.dylib$"] } },
+          ],
+        },
+        defaultSettings,
+      );
+      expect(mmap.hookSettings.nativeStackTrace).toBe(true);
+    });
+    expect(warnings().filter((warning) => !warning.startsWith("Capturing stack traces"))).toEqual([]);
+  });
+
+  it("warns about stack traces and early hooks on high-frequency functions of libSystem", () => {
+    hooksOf("libsystem_malloc.dylib", ["malloc"], { nativeStackTrace: true });
+    hooksOf("libsystem_kernel.dylib", ["read"], { early: true });
+    hooksOf("libsqlite3.dylib", ["read"], { early: true, nativeStackTrace: true });
+    expect(warnings()).toEqual([
+      "Capturing stack traces on high-frequency libc function 'malloc' in 'libsystem_malloc.dylib' can cause recursive stack unwinding or crashes. Keep stack traces disabled for low-level functions.",
+      "Early hooking enabled for high-frequency libc function 'read' in 'libsystem_kernel.dylib' without a callerFilter. This can cause deadlocks or ANRs (Application Not Responding) during app bootstrap. Specify a callerFilter to restrict callers.",
+    ]);
+  });
+});
+
+describe("NativeHookNormalizer on this process's platform", () => {
+  it("skips pthread_getspecific in the module that defines it", () => {
+    const warnSpy = spyOn(logger, "warn");
+    try {
+      const module = moduleDefining("pthread_getspecific").name;
+      const hooks = new NativeHookNormalizer().normalizeHooks(
+        { hookCollections: [{ module, hooks: ["pthread_getspecific", "pthread_mutex_lock"] }] },
+        defaultSettings,
+      );
+      expect(hooks.map((hook) => hook.symbol)).toEqual(["pthread_mutex_lock"]);
+      expect(warnSpy.mock.calls.map((call) => String(call[0]))[0]).toMatch(
+        `Skipping hook for native function 'pthread_getspecific' from module '${module}'`,
+      );
+    } finally {
+      warnSpy.mockRestore();
+    }
   });
 });
 
