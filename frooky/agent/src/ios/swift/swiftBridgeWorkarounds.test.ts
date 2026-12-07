@@ -34,6 +34,14 @@ describe("swiftBridgeWorkarounds", () => {
       expect(privateKeys).toContain("CryptoKit.P256.Signing.PrivateKey");
       expect(privateKeys).toContain("CryptoKit.P256.KeyAgreement.PrivateKey");
     });
+
+    it("lists the generic types apart, which the bridge can't build", () => {
+      const generic = loadedTypeDescriptors(true).map((descriptor) => qualifiedTypeName(descriptor));
+
+      expect(generic).toContain("Swift.Range");
+      expect(generic).toContain("Swift.Optional");
+      expect(loadedTypeNames()).not.toContain("Swift.Range");
+    });
   });
 
   describe("TargetProtocolConformanceDescriptor.getTypeDescriptor()", () => {

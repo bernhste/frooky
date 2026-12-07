@@ -73,8 +73,8 @@ function descriptorOfRecord(record: NativePointer): NativePointer | null {
   }
 }
 
-// The non-generic classes, structs and enums of a module, from its `__swift5_types` section
-function moduleTypeDescriptors(module: Module): SwiftTypeDescriptor[] {
+// The non-generic classes, structs and enums of a module, or its generic ones, from its `__swift5_types` section
+function moduleTypeDescriptors(module: Module, generic: boolean): SwiftTypeDescriptor[] {
   const section = textSection(module, "__swift5_types");
   if (!section) return [];
   const descriptors: SwiftTypeDescriptor[] = [];
@@ -82,7 +82,7 @@ function moduleTypeDescriptors(module: Module): SwiftTypeDescriptor[] {
     const handle = descriptorOfRecord(section.start.add(offset));
     if (!handle) continue;
     const context = new TargetContextDescriptor(handle);
-    if (context.isGeneric()) continue;
+    if (context.isGeneric() !== generic) continue;
     switch (context.getKind()) {
       case ContextDescriptorKind.Class:
         descriptors.push(new TargetClassDescriptor(handle));
@@ -98,11 +98,12 @@ function moduleTypeDescriptors(module: Module): SwiftTypeDescriptor[] {
   return descriptors;
 }
 
-// The descriptors of the non-generic Swift types of every loaded module
-export function loadedTypeDescriptors(): SwiftTypeDescriptor[] {
+// The descriptors of the non-generic Swift types of every loaded module, or of the generic ones, e.g. `Swift.Range`,
+// which the bridge can't build
+export function loadedTypeDescriptors(generic = false): SwiftTypeDescriptor[] {
   return Process.enumerateModules().flatMap((module) => {
     try {
-      return moduleTypeDescriptors(module);
+      return moduleTypeDescriptors(module, generic);
     } catch {
       // e.g. a module that was unloaded meanwhile
       return [];

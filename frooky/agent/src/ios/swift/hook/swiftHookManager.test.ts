@@ -100,14 +100,15 @@ async function eventsOf(
   // every overload the declaration matches, e.g. Data.init(base64Encoded:options:) of a String and of a Data
   const warnSpy = spyOn(logger, "warn");
   let hooks: SwiftHook[] | null;
+  // what frooky warned about, e.g. a skipped method and why; read before mockRestore() clears it
+  let warnings: string[];
   try {
     [hooks] = await resultsOf(await manager.resolveHooks([declaration]));
   } finally {
+    warnings = warnSpy.mock.calls.map(([message]) => String(message));
     warnSpy.mockRestore();
   }
   if (!hooks?.length) {
-    // what frooky warned about, e.g. a skipped method and why
-    const warnings = warnSpy.mock.calls.map(([message]) => String(message));
     throw new Error(`${declaration.swiftType} ${declaration.method} resolved to no hook: ${JSON.stringify(warnings)}`);
   }
   expect(manager.registerHooks(hooks)).toBe(hooks.length);

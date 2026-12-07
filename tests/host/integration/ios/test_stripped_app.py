@@ -26,10 +26,11 @@ class TestStrippedApp:
               - objcClass: MastgObjcTest
                 hooks:
                   - "-receiveString:"
-              # the app's own Swift struct: found by its type metadata, but its methods have no symbols
-              - swiftStruct: MastgTest
+              # the app's own Swift enum: found by its type metadata, which its conformance to RawRepresentable keeps in a
+              # release build, but its methods have no symbols
+              - swiftEnum: MastgDirection
                 hooks:
-                  - passString
+                  - turnedRight
             """)
 
         run_frooky(hook_file, TARGET_APP)
@@ -37,12 +38,12 @@ class TestStrippedApp:
         # no callerFilter, as the system parses URLs too: the app's own URLs are those of callURL() and of -receiveURL:
         urls = {url["argsIn"][0]["value"] for url in find_matched_events({"swiftType": "Foundation.URL", "method": "init"})}
         assert {"https://mas.owasp.org/?token=abc", "https://mas.owasp.org/MASTG/"} <= urls, urls
-        [received] = find_matched_events({"objcClass": "MastgObjcTest", "method": "receiveString:"})
-        assert received["argsIn"] == [{"type": "id", "value": {"type": "NSString", "value": "Welcome OWASP MASCon"}}]
-        assert not find_matched_events({"swiftType": f"{MODULE}.MastgTest"})
+        received = find_matched_events({"objcClass": "MastgObjcTest", "method": "receiveString:"})
+        assert received and all(event["argsIn"] == [{"type": "id", "value": {"type": "NSString", "value": "Welcome OWASP MASCon"}}] for event in received), received
+        assert not find_matched_events({"swiftType": f"{MODULE}.MastgDirection"})
 
         # the output wraps lines at the terminal's width
         output = " ".join((tmp_path / FROOKY_LOG).read_text(encoding="utf8", errors="replace").split())
         # e.g. `...: MASTestApp has no Swift symbols, ...`, named after the app's executable
-        assert "No hookable method of Swift struct 'MastgTest' matches passString: " in output, output
+        assert "No hookable method of Swift enum 'MastgDirection' matches turnedRight: " in output, output
         assert "has no Swift symbols, as a build for release strips them" in output, output

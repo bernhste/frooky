@@ -65,7 +65,8 @@ export const SWIFT_PRIMITIVE_READERS: Record<string, PrimitiveReader> = {
   "Swift.UInt16": (p) => p.readU16(),
   "Swift.Int8": (p) => p.readS8(),
   "Swift.UInt8": (p) => p.readU8(),
-  "Swift.Bool": (p) => p.readU8() !== 0,
+  // passed as an i1: only bit 0 of its register counts, the caller may leave the others set
+  "Swift.Bool": (p) => (p.readU8() & 1) !== 0,
   "Swift.Float": (p) => p.readFloat(),
   "Swift.Double": (p) => p.readDouble(),
   "CoreGraphics.CGFloat": (p) => p.readDouble(),

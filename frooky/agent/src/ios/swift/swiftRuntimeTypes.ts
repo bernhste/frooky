@@ -98,6 +98,20 @@ export function typeEntryNamed(qualifiedName: string): TypeEntry | undefined {
   return typeEntriesByName.get(qualifiedName);
 }
 
+// the descriptors of the generic types of the modules loaded at the first lookup, by qualified name
+let genericDescriptorsByName: Map<string, NativePointer> | undefined;
+
+function genericTypeDescriptorNamed(qualifiedName: string): NativePointer | undefined {
+  if (!genericDescriptorsByName) {
+    genericDescriptorsByName = new Map();
+    for (const descriptor of loadedTypeDescriptors(true)) {
+      const name = qualifiedTypeName(descriptor);
+      if (name) genericDescriptorsByName.set(name, descriptor.handle);
+    }
+  }
+  return genericDescriptorsByName.get(qualifiedName);
+}
+
 // =====================================================================================================================
 // The Swift runtime
 // =====================================================================================================================
@@ -572,8 +586,8 @@ export function mangledTypeName(descriptor: NativePointer): string | undefined {
 // e.g. `s5RangeVys3IntVG` for `Swift.Range<Swift.Int>`, or undefined for another type, e.g. a tuple or a protocol
 function mangledNameOf(typeName: string): string | undefined {
   const [base, args] = genericArguments(typeName) ?? [typeName, []];
-  const entry = typeEntryNamed(base);
-  const mangled = entry && mangledTypeName(entry.descriptor.handle);
+  const descriptor = args.length > 0 ? genericTypeDescriptorNamed(base) : typeEntryNamed(base)?.descriptor.handle;
+  const mangled = descriptor && mangledTypeName(descriptor);
   if (!mangled || args.length === 0) return mangled;
   const mangledArgs = args.map((arg) => mangledNameOf(arg.trim()));
   return mangledArgs.every((arg) => arg !== undefined) ? `${mangled}y${mangledArgs.join("")}G` : undefined;
