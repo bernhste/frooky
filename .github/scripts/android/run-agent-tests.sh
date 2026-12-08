@@ -8,13 +8,8 @@ set -uo pipefail
 # from a hung app, so the logs below are still saved within the job's time limit
 RUN_TIMEOUT=720
 
-# the tests run in the Google dialer (frooky/agent/package.json), else in the AOSP one
-if ! adb shell pm path com.google.android.dialer | grep -q '^package:'; then
-  export FRIDA_TEST_APP="${FRIDA_TEST_APP:-com.android.dialer}"
-fi
-
-cd frooky/agent
-timeout --kill-after=30 "$RUN_TIMEOUT" npm run test:android -- -U -o test-results-agent-android.json
+python scripts/devices.py list
+timeout --kill-after=30 "$RUN_TIMEOUT" python scripts/devices.py test-agent --platform android -- -o test-results-agent-android.json
 status=$?
 
 if [ "$status" -ne 0 ]; then
@@ -34,7 +29,7 @@ if [ "$status" -ne 0 ]; then
     adb shell 'ls -l /data/tombstones/ 2>/dev/null; for f in $(ls -t /data/tombstones/tombstone_* 2>/dev/null | head -1); do cat "$f"; done'
     echo "===== main, system and events buffers ====="
     adb logcat -d -b main,system,events
-  } > logcat-agent-android.txt 2>&1
+  } > frooky/agent/logcat-agent-android.txt 2>&1
 fi
 
 exit "$status"

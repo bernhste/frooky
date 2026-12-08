@@ -10,6 +10,7 @@ on:
       - "!frooky/agent/probes/**"
       - pyproject.toml
       - uv.lock
+      - scripts/devices.py
       - scripts/prepare_android_devices.py
       - scripts/_devices.py
       - .github/workflows/test-agent-android.yml
@@ -105,7 +106,7 @@ jobs:
           disable-animations: true
           script: |
             # the read-only token, for the GitHub API call that reads the SHA-256 of a frida-server it downloads
-            GITHUB_TOKEN="${{ github.token }}" python scripts/prepare_android_devices.py --frida-version "${{ steps.frida.outputs.version }}"
+            GITHUB_TOKEN="${{ github.token }}" python scripts/devices.py prepare --platform android --frida-version "${{ steps.frida.outputs.version }}"
             bash .github/scripts/android/settle-emulator.sh
             bash .github/scripts/android/run-agent-tests.sh
 

@@ -15,6 +15,7 @@ on:
       - pyproject.toml
       - uv.lock
       - MANIFEST.in
+      - scripts/devices.py
       - scripts/prepare_android_devices.py
       - scripts/_devices.py
       - .github/workflows/test-host-android.yml
@@ -134,11 +135,12 @@ jobs:
           script: |
             bash .github/scripts/android/start-appium.sh
             # the read-only token, for the GitHub API call that reads the SHA-256 of a frida-server it downloads
-            GITHUB_TOKEN="${{ github.token }}" python scripts/prepare_android_devices.py --frida-version "${{ steps.frida.outputs.version }}"
+            GITHUB_TOKEN="${{ github.token }}" python scripts/devices.py prepare --platform android --frida-version "${{ steps.frida.outputs.version }}"
             bash .github/scripts/android/settle-emulator.sh
+            python scripts/devices.py list
             # the emulator runner runs each line on its own, so the loop stays on one line; a failed install fails the step
             set -e; for apk in target-apps-android/*.apk; do adb install -r "$apk"; done
-            pytest tests/host/integration/android --report-log=test-results-android.json
+            python scripts/devices.py test-integration --platform android -- --report-log=test-results-android.json
 
       - name: Summarize test results
         if: always()

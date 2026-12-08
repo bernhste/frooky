@@ -15,6 +15,8 @@ on:
       - pyproject.toml
       - uv.lock
       - MANIFEST.in
+      - scripts/devices.py
+      - scripts/_devices.py
       - .github/workflows/test-host-ios.yml
       - .github/workflows/build-agent.yml
       - .github/workflows/build-host.yml
@@ -150,11 +152,11 @@ jobs:
       # timeout, and the ones after it mostly fail the same way
       - name: Run tests
         env:
-          DEVICE_UDID: ${{ steps.simulator.outputs.udid }}
           WDA_DERIVED_DATA_PATH: ${{ runner.temp }}/WebDriverAgent
         run: |
           bash .github/scripts/ios/start-appium.sh
-          pytest tests/host/integration/ios --maxfail=3 --report-log=test-results-ios.json
+          python scripts/devices.py list
+          python scripts/devices.py test-integration -d "${{ steps.simulator.outputs.udid }}" -- --maxfail=3 --report-log=test-results-ios.json
 
       # the simulator's crash reports land in the Mac's, e.g. of the target app when Frida's agent crashed it
       - name: Collect crash reports

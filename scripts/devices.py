@@ -45,6 +45,41 @@ DEVICE_TIMEOUT = 10
 GOOGLE_DIALER = "com.google.android.dialer"
 AOSP_DIALER = "com.android.dialer"
 IOS_AGENT_TEST_PATHS = ["./src/ios", "./src/shared", "./src/native", "./src/FrookyAgent.test.ts"]
+FRIDA_TEST_VALUE_FLAGS = {
+    "-D",
+    "--device",
+    "-H",
+    "--host",
+    "--certificate",
+    "--origin",
+    "--token",
+    "--keepalive-interval",
+    "--device-option",
+    "-f",
+    "--file",
+    "-n",
+    "--attach-name",
+    "-N",
+    "--attach-identifier",
+    "-p",
+    "--attach-pid",
+    "--stdio",
+    "--env",
+    "--aux",
+    "--realm",
+    "--exceptor",
+    "--linker-notifier-offset",
+    "--runtime",
+    "-o",
+    "--out",
+    "-g",
+    "--test-name-pattern",
+    "--reporter",
+    "-t",
+    "--timeout",
+    "-d",
+    "--delay",
+}
 CHECK_STEPS = ("unit", "agent", "integration")
 ICONS = {"passed": "✅", "failed": "❌", "skipped": "⏭️"}
 
@@ -363,6 +398,20 @@ def _android_installed_apps(serial: str) -> set[str]:
         return set()
 
 
+def _has_frida_test_paths(args: list[str] | None) -> bool:
+    items = args or []
+    i = 0
+    while i < len(items):
+        arg = items[i]
+        if arg in FRIDA_TEST_VALUE_FLAGS:
+            i += 2
+            continue
+        if not arg.startswith("-"):
+            return True
+        i += 1
+    return False
+
+
 def _agent_test_command(device: Device, appium_url: str, *, pattern: str | None = None, report: Path | None = None, extra_args: list[str] | None = None, restart_gadget: bool = True) -> tuple[list[str], dict[str, str], str]:
     env = dict(os.environ)
     extra = list(extra_args or [])
@@ -371,7 +420,7 @@ def _agent_test_command(device: Device, appium_url: str, *, pattern: str | None 
     if report:
         extra += ["-o", str(report)]
 
-    has_paths = any(not arg.startswith("-") for arg in (extra_args or []))
+    has_paths = _has_frida_test_paths(extra_args)
     if device.platform == "android":
         note = ""
         if "FRIDA_TEST_APP" not in env:

@@ -120,3 +120,28 @@ class TestSyncIosDevices:
             ("build", "value-passing", ["PLATFORM=simulator", "GADGET=1", "GADGET_ADDRESS=127.0.0.1", "GADGET_PORT=27042"]),
             ("install", "value-passing", ["PLATFORM=simulator", "SIM_UDID=SIM-UDID-1234"]),
         ]
+
+
+class TestAgentTestCommand:
+    def test_keeps_default_suite_paths_when_only_option_flags_are_passed(self):
+        android = _devices.Device(id="emulator-5554", platform="android", kind="emulator", frida_mode="server")
+        ios_local = _devices.Device(id="SIM-UDID", platform="ios", kind="simulator", frida_mode="local", bundle_id="value_passing.frooky.target.app")
+        ios_gadget = _devices.Device(id="ios-sim", platform="ios", kind="simulator", frida_mode="gadget", frida_host="127.0.0.1:27042")
+
+        with patch.object(devices_cli, "_android_installed_apps", return_value={devices_cli.AOSP_DIALER}):
+            cmd_a, env_a, _ = devices_cli._agent_test_command(android, "http://127.0.0.1:4723", extra_args=["-o", "test-results-agent-android.json"])
+        cmd_l, _, _ = devices_cli._agent_test_command(ios_local, "http://127.0.0.1:4723", extra_args=["-o", "test-results-agent-ios.json"])
+        cmd_g, _, _ = devices_cli._agent_test_command(ios_gadget, "http://127.0.0.1:4723", extra_args=["-o", "report.json"], restart_gadget=False)
+
+        assert cmd_a == ["npm", "run", "test:android", "--", "-D", "emulator-5554", "-o", "test-results-agent-android.json"]
+        assert env_a["FRIDA_TEST_APP"] == devices_cli.AOSP_DIALER
+        assert cmd_l == ["npm", "run", "test:ios:simulator", "--", "-o", "test-results-agent-ios.json"]
+        assert cmd_g == ["npx", "frida-test", "-H", "127.0.0.1:27042", "-n", "Gadget", "-o", "report.json", *devices_cli.IOS_AGENT_TEST_PATHS]
+
+    def test_switches_to_explicit_paths_when_positional_test_paths_are_passed(self):
+        android = _devices.Device(id="emulator-5554", platform="android", kind="emulator", frida_mode="server")
+
+        with patch.object(devices_cli, "_android_installed_apps", return_value={devices_cli.GOOGLE_DIALER}):
+            cmd, _, _ = devices_cli._agent_test_command(android, "http://127.0.0.1:4723", extra_args=["-o", "report.json", "./src/shared"])
+
+        assert cmd == ["npm", "run", "frida-test:android", "--", "-D", "emulator-5554", "-o", "report.json", "./src/shared"]
