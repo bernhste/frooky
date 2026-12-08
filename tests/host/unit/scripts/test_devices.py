@@ -57,7 +57,7 @@ class TestConfiguredDevices:
 
 
 class TestAppiumRestartGadget:
-    def test_passes_xcode_org_id_and_waits_for_gadget_port_transition(self):
+    def test_stops_all_ios_target_apps_passes_xcode_org_id_and_waits_for_gadget(self):
         device = _devices.Device(
             id="ios-phone",
             platform="ios",
@@ -68,25 +68,78 @@ class TestAppiumRestartGadget:
             team_id="AB12CD34EF",
         )
         calls: list[tuple[str, str, object]] = []
+        active_bundle = {"bundleId": "value_passing.frooky.target.app"}
 
         def fake_request(url, method, path, body=None, timeout=60.0):
             calls.append((method, path, body))
             if method == "POST" and path == "/session":
                 return 200, {"value": {"sessionId": "sess-1"}}
+            if method == "POST" and path.endswith("/appium/device/activate_app"):
+                active_bundle["bundleId"] = body["bundleId"]
+                return 200, {"value": None}
+            if method == "POST" and path.endswith("/execute/sync"):
+                return 200, {"value": dict(active_bundle)}
             return 200, {"value": None}
 
         with (
             patch.object(_devices, "_appium_request", side_effect=fake_request),
             patch.object(_devices, "wait_for_tcp_closed", return_value=True) as wait_closed,
-            patch.object(_devices, "wait_for_tcp", return_value=True) as wait_open,
+            patch.object(_devices, "wait_for_frida_gadget", return_value=True) as wait_gadget,
+            patch.object(_devices, "frida_gadget_bundle_id", return_value="value_passing_release.frooky.target.app") as gadget_id,
         ):
-            _devices.appium_restart_app("http://host.docker.internal:4723", device, "value_passing.frooky.target.app")
+            _devices.appium_restart_app(
+                "http://host.docker.internal:4723",
+                device,
+                "value_passing_release.frooky.target.app",
+            )
 
         session_caps = calls[0][2]["capabilities"]["alwaysMatch"]
         assert session_caps["appium:xcodeOrgId"] == "AB12CD34EF"
         assert session_caps["appium:xcodeSigningId"] == "Apple Development"
+        terminated = [body["bundleId"] for _, path, body in calls if path.endswith("/appium/device/terminate_app")]
+        assert "value_passing.frooky.target.app" in terminated
+        assert "value_passing_release.frooky.target.app" in terminated
+        activated = [body["bundleId"] for _, path, body in calls if path.endswith("/appium/device/activate_app")]
+        assert activated == ["value_passing_release.frooky.target.app"]
         wait_closed.assert_called_once_with("192.168.1.50:27042")
-        wait_open.assert_called_once_with("192.168.1.50:27042", timeout=_devices.GADGET_PORT_TIMEOUT)
+        wait_gadget.assert_called_once_with("192.168.1.50:27042", target="Gadget", timeout=_devices.GADGET_PORT_TIMEOUT)
+        gadget_id.assert_called_once_with("192.168.1.50:27042", target="Gadget")
+
+    def test_retries_when_first_launch_leaves_gadget_unresponsive_or_wrong_bundle(self):
+        device = _devices.Device(
+            id="ios-sim",
+            platform="ios",
+            kind="simulator",
+            frida_mode="gadget",
+            frida_host="host.docker.internal:27042",
+        )
+        activate_count = 0
+
+        def fake_request(url, method, path, body=None, timeout=60.0):
+            nonlocal activate_count
+            if method == "POST" and path == "/session":
+                return 200, {"value": {"sessionId": "sess-1"}}
+            if method == "POST" and path.endswith("/appium/device/activate_app"):
+                activate_count += 1
+                return 200, {"value": None}
+            if method == "POST" and path.endswith("/execute/sync"):
+                return 200, {"value": {"bundleId": "value_passing.frooky.target.app"}}
+            return 200, {"value": None}
+
+        with (
+            patch.object(_devices, "_appium_request", side_effect=fake_request),
+            patch.object(_devices, "wait_for_tcp_closed", return_value=True),
+            patch.object(_devices, "wait_for_frida_gadget", return_value=True),
+            patch.object(
+                _devices,
+                "frida_gadget_bundle_id",
+                side_effect=["value_passing_release.frooky.target.app", "value_passing.frooky.target.app"],
+            ) as gadget_id,
+        ):
+            _devices.appium_restart_app("http://host.docker.internal:4723", device, "value_passing.frooky.target.app")
+
+        assert activate_count == 2
+        assert gadget_id.call_count == 2
 
 
 class TestSyncIosDevices:
@@ -131,7 +184,8 @@ class TestAgentTestCommand:
         with patch.object(devices_cli, "_android_installed_apps", return_value={devices_cli.AOSP_DIALER}):
             cmd_a, env_a, _ = devices_cli._agent_test_command(android, "http://127.0.0.1:4723", extra_args=["-o", "test-results-agent-android.json"])
         cmd_l, _, _ = devices_cli._agent_test_command(ios_local, "http://127.0.0.1:4723", extra_args=["-o", "test-results-agent-ios.json"])
-        cmd_g, _, _ = devices_cli._agent_test_command(ios_gadget, "http://127.0.0.1:4723", extra_args=["-o", "report.json"], restart_gadget=False)
+        with patch.object(devices_cli, "frida_gadget_bundle_id", return_value="value_passing.frooky.target.app"):
+            cmd_g, _, _ = devices_cli._agent_test_command(ios_gadget, "http://127.0.0.1:4723", extra_args=["-o", "report.json"], restart_gadget=False)
 
         assert cmd_a == ["npm", "run", "test:android", "--", "-D", "emulator-5554", "-o", "test-results-agent-android.json"]
         assert env_a["FRIDA_TEST_APP"] == devices_cli.AOSP_DIALER

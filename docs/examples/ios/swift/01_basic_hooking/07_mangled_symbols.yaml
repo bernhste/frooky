@@ -2,8 +2,7 @@ metadata:
   name: "Basic Hooking (iOS, Swift, beta): Mangled Symbols"
   description: |
     A method can be declared by its mangled symbol, e.g. from a disassembler or the `mangledSymbol`
-    field of an event. It hooks exactly that method, also one that isn't in a class's vtable, e.g. a
-    `final` method.
+    field of an event. It hooks that exact method without matching other overloads.
   version: 1
   author: frooky dev
   platform: iOS
@@ -14,7 +13,7 @@ metadata:
 # See:    docs/swift-hook-declaration.md#mangled-symbols
 
 hookCollections:
-  # final func token() -> String: not in the vtable, so the name `token` doesn't find it
+  # final func token() -> String
   - swiftClass: MastgSwiftService
     hooks:
       - $s10MASTestApp17MastgSwiftServiceC5tokenSSyF

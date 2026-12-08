@@ -12,7 +12,7 @@ import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, Iterable
 
 import yaml
 
@@ -150,6 +150,95 @@ def wait_for_tcp_closed(address: str, timeout: float = 15.0, default_port: int =
     return False
 
 
+READ_IOS_BUNDLE_ID_JS = """
+rpc.exports.bundleId = () => {
+  if (Process.platform !== "darwin") return null;
+  const getMain = new NativeFunction(Module.getGlobalExportByName("CFBundleGetMainBundle"), "pointer", []);
+  const getId = new NativeFunction(Module.getGlobalExportByName("CFBundleGetIdentifier"), "pointer", ["pointer"]);
+  const getCStr = new NativeFunction(Module.getGlobalExportByName("CFStringGetCString"), "bool", ["pointer", "pointer", "long", "uint32"]);
+  const main = getMain();
+  if (main.isNull()) return null;
+  const cfId = getId(main);
+  if (cfId.isNull()) return null;
+  const buf = Memory.alloc(256);
+  return getCStr(cfId, buf, 256, 0x08000100) ? buf.readUtf8String() : null;
+};
+"""
+
+
+def frida_gadget_ready(address: str, target: str = "Gadget", default_port: int = 27042) -> bool:
+    if not tcp_reachable(address, default_port=default_port, timeout=1.0):
+        return False
+    try:
+        import frida
+
+        remote = frida.get_device_manager().add_remote_device(address)
+        return target in {proc.name for proc in remote.enumerate_processes()}
+    except Exception:
+        return False
+
+
+def frida_gadget_bundle_id(address: str, target: str = "Gadget", default_port: int = 27042) -> str | None:
+    if not tcp_reachable(address, default_port=default_port, timeout=1.0):
+        return None
+    session = None
+    try:
+        import frida
+
+        remote = frida.get_device_manager().add_remote_device(address)
+        session = remote.attach(target)
+        script = session.create_script(READ_IOS_BUNDLE_ID_JS)
+        script.load()
+        return script.exports_sync.bundle_id()
+    except Exception:
+        return None
+    finally:
+        if session is not None:
+            try:
+                session.detach()
+            except Exception:
+                pass
+
+
+def wait_for_frida_gadget(address: str, target: str = "Gadget", timeout: float = GADGET_PORT_TIMEOUT, default_port: int = 27042) -> bool:
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if frida_gadget_ready(address, target=target, default_port=default_port):
+            return True
+        time.sleep(0.25)
+    return False
+
+
+def ios_target_bundle_ids(extra: Iterable[str | None] = ()) -> list[str]:
+    bundles = [package_id(app) for app in target_apps("ios")]
+    bundles.extend(b for b in extra if b)
+    return list(dict.fromkeys(bundles))
+
+
+def _ios_active_bundle_id(appium_url: str, session_id: str) -> str | None:
+    code, res = _appium_request(
+        appium_url,
+        "POST",
+        f"/session/{session_id}/execute/sync",
+        {"script": "mobile: activeAppInfo", "args": []},
+        timeout=15.0,
+    )
+    if code != 200 or not isinstance(res, dict):
+        return None
+    value = res.get("value")
+    return value.get("bundleId") if isinstance(value, dict) else None
+
+
+def _wait_for_ios_active_bundle(appium_url: str, session_id: str, bundle_id: str, timeout: float = 15.0) -> bool:
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        active = _ios_active_bundle_id(appium_url, session_id)
+        if active is None or active == bundle_id:
+            return True
+        time.sleep(0.25)
+    return False
+
+
 def appium_server_url(address: str | None) -> str:
     if not address:
         return APPIUM_DEFAULT_URL
@@ -185,7 +274,7 @@ def _appium_request(appium_url: str, method: str, path: str, body: dict[str, Any
             return err.code, raw
 
 
-def appium_restart_app(appium_url: str, device: Device, bundle_id: str) -> None:
+def appium_restart_app(appium_url: str, device: Device, bundle_id: str, retries: int = 2) -> None:
     caps: dict[str, Any] = {
         "platformName": "iOS" if device.platform == "ios" else "Android",
         "appium:automationName": "XCUITest" if device.platform == "ios" else "UiAutomator2",
@@ -207,24 +296,57 @@ def appium_restart_app(appium_url: str, device: Device, bundle_id: str) -> None:
         raise RuntimeError(f"Appium could not start session for {device.id}: HTTP {code} {msg}")
 
     session_id = res["value"]["sessionId"]
+    gadget_target = device.frida_target or "Gadget"
+    last_error = ""
     try:
-        payload = {"bundleId": bundle_id} if device.platform == "ios" else {"appId": bundle_id}
-        _appium_request(appium_url, "POST", f"/session/{session_id}/appium/device/terminate_app", payload, timeout=30.0)
-        if device.frida_mode == "gadget" and device.frida_host:
-            wait_for_tcp_closed(device.frida_host)
-        act_code, act_res = _appium_request(appium_url, "POST", f"/session/{session_id}/appium/device/activate_app", payload, timeout=30.0)
-        if act_code != 200:
-            msg = act_res.get("value", {}).get("message") if isinstance(act_res, dict) else act_res
-            raise RuntimeError(f"Appium could not activate {bundle_id} on {device.id}: HTTP {act_code} {msg}")
+        for _attempt in range(1, max(1, retries) + 1):
+            if device.platform == "ios":
+                active = _ios_active_bundle_id(appium_url, session_id)
+                extra_active = active if active and active.endswith(".frooky.target.app") else None
+                bundles_to_stop = ios_target_bundle_ids([device.bundle_id, bundle_id, extra_active])
+                for candidate in bundles_to_stop:
+                    _appium_request(appium_url, "POST", f"/session/{session_id}/appium/device/terminate_app", {"bundleId": candidate}, timeout=30.0)
+            else:
+                bundles_to_stop = [bundle_id]
+                _appium_request(appium_url, "POST", f"/session/{session_id}/appium/device/terminate_app", {"appId": bundle_id}, timeout=30.0)
+
+            if device.frida_mode == "gadget" and device.frida_host:
+                if not wait_for_tcp_closed(device.frida_host):
+                    last_error = f"Frida Gadget port {device.frida_host} stayed open after terminating {', '.join(bundles_to_stop)}"
+                    continue
+
+            payload = {"bundleId": bundle_id} if device.platform == "ios" else {"appId": bundle_id}
+            act_code, act_res = _appium_request(appium_url, "POST", f"/session/{session_id}/appium/device/activate_app", payload, timeout=30.0)
+            if act_code != 200:
+                msg = act_res.get("value", {}).get("message") if isinstance(act_res, dict) else act_res
+                last_error = f"Appium could not activate {bundle_id} on {device.id}: HTTP {act_code} {msg}"
+                continue
+
+            if device.platform == "ios" and not _wait_for_ios_active_bundle(appium_url, session_id, bundle_id):
+                last_error = f"{bundle_id} did not become the active foreground app on {device.id}"
+                continue
+
+            if device.frida_mode == "gadget" and device.frida_host:
+                if not wait_for_frida_gadget(device.frida_host, target=gadget_target, timeout=GADGET_PORT_TIMEOUT):
+                    last_error = f"Frida Gadget ({gadget_target}) did not respond on {device.frida_host} within {GADGET_PORT_TIMEOUT}s after launching {bundle_id}"
+                    continue
+                if device.platform == "ios":
+                    active_after = _ios_active_bundle_id(appium_url, session_id)
+                    if active_after is not None and active_after != bundle_id:
+                        last_error = f"Expected {bundle_id} in foreground on {device.id}, found {active_after}"
+                        continue
+                    on_device_id = frida_gadget_bundle_id(device.frida_host, target=gadget_target)
+                    if on_device_id != bundle_id:
+                        last_error = f"On-device Gadget bundle ID mismatch on {device.id}: expected {bundle_id}, got {on_device_id}"
+                        continue
+
+            return
+        raise RuntimeError(last_error or f"Failed to restart {bundle_id} on {device.id}")
     finally:
         try:
             _appium_request(appium_url, "DELETE", f"/session/{session_id}", timeout=15.0)
         except OSError:
             pass
-
-    if device.frida_mode == "gadget" and device.frida_host:
-        if not wait_for_tcp(device.frida_host, timeout=GADGET_PORT_TIMEOUT):
-            raise RuntimeError(f"Frida Gadget did not start listening on {device.frida_host} within {GADGET_PORT_TIMEOUT}s after launching {bundle_id}")
 
 
 def adb_devices() -> list[tuple[str, str]]:

@@ -6,6 +6,7 @@ import socket
 import subprocess
 import threading
 import time
+from pathlib import Path
 
 import frida
 import pytest
@@ -14,7 +15,7 @@ from appium import webdriver
 from appium.options.android import UiAutomator2Options
 from appium.options.ios import XCUITestOptions
 from appium.webdriver.common.appiumby import AppiumBy
-from selenium.common.exceptions import WebDriverException
+from selenium.common.exceptions import StaleElementReferenceException, TimeoutException, WebDriverException
 from selenium.webdriver.support import expected_conditions as EC
 from selenium.webdriver.support.ui import WebDriverWait
 
@@ -34,8 +35,13 @@ IOS_TEAM_ID = os.environ.get("IOS_TEAM_ID")
 WDA_DERIVED_DATA_PATH = os.environ.get("WDA_DERIVED_DATA_PATH")
 
 APP_START_TIMEOUT = 120
+APP_LAUNCH_ATTEMPT_TIMEOUT = 45
+APP_LAUNCH_RETRIES = 2
+GADGET_CLOSE_TIMEOUT = 20
 UI_TIMEOUT = 60
 NEW_COMMAND_TIMEOUT = 600
+
+IOS_TARGET_APPS_DIR = Path(__file__).resolve().parents[2] / "target-apps" / "ios"
 
 FROOKY_READY_TIMEOUT = 120
 MASTG_TEST_TIMEOUT = 120
@@ -59,6 +65,21 @@ FROOKY_LOG_LINES = 300
 FAILURE_DIR = "test-failures"
 
 FROOKY_READY_PATTERN = re.compile(r"Hooks ready:\s*(\d+) hooked(?:, (\d+) waiting)?")
+
+READ_IOS_BUNDLE_ID_JS = """
+rpc.exports.bundleId = () => {
+  if (Process.platform !== "darwin") return null;
+  const getMain = new NativeFunction(Module.getGlobalExportByName("CFBundleGetMainBundle"), "pointer", []);
+  const getId = new NativeFunction(Module.getGlobalExportByName("CFBundleGetIdentifier"), "pointer", ["pointer"]);
+  const getCStr = new NativeFunction(Module.getGlobalExportByName("CFStringGetCString"), "bool", ["pointer", "pointer", "long", "uint32"]);
+  const main = getMain();
+  if (main.isNull()) return null;
+  const cfId = getId(main);
+  if (cfId.isNull()) return null;
+  const buf = Memory.alloc(256);
+  return getCStr(cfId, buf, 256, 0x08000100) ? buf.readUtf8String() : null;
+};
+"""
 
 
 def _adb(*args):
@@ -229,6 +250,9 @@ def _frooky_log_tail(tmp_path):
 def pytest_runtest_makereport(item, call):
     report = yield
     if report.failed and report.when in ("setup", "call"):
+        verified_apps = getattr(item, "verified_apps", None)
+        if verified_apps:
+            report.sections.append(("target app (verified on device)", ", ".join(verified_apps)))
         if item.funcargs.get("platform") == "android":
             _record_failure(item, report)
         elif item.funcargs.get("platform") == "ios":
@@ -289,6 +313,21 @@ def _app_bundle_id(target_app, platform=None):
     return f"{target_app.replace('-', '_')}.frooky.target.app"
 
 
+def _ios_target_bundle_ids(*extra):
+    bundles = [f"{path.name.replace('-', '_')}.frooky.target.app" for path in sorted(IOS_TARGET_APPS_DIR.iterdir()) if path.is_dir() and path.name not in ("dist", "__pycache__") and not path.name.startswith(".")]
+    if IOS_APP_BUNDLE_ID:
+        bundles.append(IOS_APP_BUNDLE_ID)
+    bundles.extend(app for app in extra if app)
+    return list(dict.fromkeys(bundles))
+
+
+def _ios_active_app_info(driver):
+    try:
+        return driver.execute_script("mobile: activeAppInfo") or {}
+    except (WebDriverException, urllib3.exceptions.HTTPError):
+        return {}
+
+
 def _frooky_device_args(platform):
     if platform == "ios":
         if IOS_FRIDA_HOST:
@@ -312,8 +351,30 @@ def _frida_host_reachable(address):
         return False
 
 
+def _frida_gadget_ready(address, target=None):
+    if not _frida_host_reachable(address):
+        return False
+    expected = target or IOS_FRIDA_TARGET or "Gadget"
+    try:
+        remote = frida.get_device_manager().add_remote_device(address)
+        return expected in {proc.name for proc in remote.enumerate_processes()}
+    except Exception:
+        return False
+
+
+def _poll_until(condition, timeout):
+    deadline = time.monotonic() + timeout
+    while time.monotonic() <= deadline:
+        result = condition()
+        if result:
+            return result
+        time.sleep(POLL_INTERVAL)
+    return None
+
+
 def _wait_for_frida_host(address, timeout=APP_START_TIMEOUT):
-    _wait_for(lambda: _frida_host_reachable(address), f"Frida Gadget at {address} to accept connections", timeout)
+    target = IOS_FRIDA_TARGET or "Gadget"
+    _wait_for(lambda: _frida_gadget_ready(address, target), f"Frida Gadget ({target}) at {address} to respond", timeout)
 
 
 @pytest.fixture
@@ -379,19 +440,10 @@ def _new_session(options):
     for attempt in range(1, NEW_SESSION_RETRIES + 1):
         try:
             return webdriver.Remote(APPIUM_URL, options=options)
-        except urllib3.exceptions.MaxRetryError:
+        except (urllib3.exceptions.MaxRetryError, WebDriverException):
             if attempt == NEW_SESSION_RETRIES:
                 raise
             time.sleep(NEW_SESSION_RETRY_DELAY)
-
-
-@pytest.fixture(scope="session")
-def appium_drivers():
-    # Share one Appium session per platform because starting UiAutomator2 per test is slow.
-    drivers = {}
-    yield drivers
-    for driver in drivers.values():
-        driver.quit()
 
 
 @pytest.fixture(scope="session")
@@ -399,14 +451,41 @@ def active_apps():
     return {}
 
 
+@pytest.fixture(scope="session")
+def appium_drivers(active_apps):
+    # Share one Appium session per platform because starting UiAutomator2 per test is slow.
+    drivers = {}
+    yield drivers
+    for plat, driver in drivers.items():
+        try:
+            _stop_apps(driver, plat, active_apps.get(plat), None)
+        except Exception:
+            pass
+        try:
+            driver.quit()
+        except Exception:
+            pass
+
+
 def _stop_apps(driver, platform, previous_app, app_bundle_id):
-    apps = [app for app in (previous_app, app_bundle_id) if app]
-    for app in dict.fromkeys(apps):
+    if platform == "ios":
+        # Both iOS target apps embed Frida Gadget on the same port, so stop every target app before launching one.
+        active_bundle = _ios_active_app_info(driver).get("bundleId")
+        extra_active = active_bundle if active_bundle and active_bundle.endswith(".frooky.target.app") else None
+        apps = _ios_target_bundle_ids(previous_app, app_bundle_id, extra_active)
+    else:
+        apps = list(dict.fromkeys(app for app in (previous_app, app_bundle_id) if app))
+
+    for app in apps:
         driver.terminate_app(app)
         if platform == "android":
             _wait_for(lambda app=app: _android_pid(app) is None, f"{app} to stop", APP_START_TIMEOUT)
+
     if platform == "ios" and IOS_FRIDA_HOST and apps:
-        _wait_for(lambda: not _frida_host_reachable(IOS_FRIDA_HOST), f"Frida Gadget at {IOS_FRIDA_HOST} to close", APP_START_TIMEOUT)
+        if not _poll_until(lambda: not _frida_host_reachable(IOS_FRIDA_HOST), GADGET_CLOSE_TIMEOUT):
+            for app in apps:
+                driver.terminate_app(app)
+            _wait_for(lambda: not _frida_host_reachable(IOS_FRIDA_HOST), f"Frida Gadget at {IOS_FRIDA_HOST} to close", GADGET_CLOSE_TIMEOUT)
 
 
 def _driver_with_app_stopped(platform, appium_drivers, active_apps, app_bundle_id):
@@ -416,9 +495,9 @@ def _driver_with_app_stopped(platform, appium_drivers, active_apps, app_bundle_i
     if driver is not None:
         try:
             _stop_apps(driver, platform, previous_app, app_bundle_id)
-        except WebDriverException:
-            # Session is gone (e.g. after a UiAutomator2 crash); recreate it below.
-            appium_drivers.pop(platform)
+        except (WebDriverException, urllib3.exceptions.HTTPError):
+            # Session is gone (e.g. after a UiAutomator2/WDA crash); recreate it below.
+            appium_drivers.pop(platform, None)
             driver = None
     if driver is None:
         driver = appium_drivers[platform] = _new_session(_build_options(platform, app_bundle_id))
@@ -427,22 +506,106 @@ def _driver_with_app_stopped(platform, appium_drivers, active_apps, app_bundle_i
     return driver
 
 
-@pytest.fixture
-def app_session(platform, appium_drivers, active_apps):
-    def _launch(app_bundle_id):
-        driver = _driver_with_app_stopped(platform, appium_drivers, active_apps, app_bundle_id)
-        if platform == "android":
-            pid = str(_start_android_app(app_bundle_id))
+def _launch_ios_app_once(driver, app_bundle_id, timeout):
+    driver.activate_app(app_bundle_id)
+    if not _poll_until(lambda: _ios_active_app_info(driver).get("bundleId") == app_bundle_id, timeout):
+        active = _ios_active_app_info(driver).get("bundleId")
+        raise TimeoutException(f"{app_bundle_id} did not become foreground app (active: {active})")
+    if IOS_FRIDA_HOST:
+        target = IOS_FRIDA_TARGET or "Gadget"
+        if not _poll_until(lambda: _frida_gadget_ready(IOS_FRIDA_HOST, target), timeout):
+            raise TimeoutException(f"Frida Gadget ({target}) at {IOS_FRIDA_HOST} did not respond after launching {app_bundle_id}")
+        active_after = _ios_active_app_info(driver).get("bundleId")
+        if active_after and active_after != app_bundle_id:
+            raise TimeoutException(f"Expected {app_bundle_id} in foreground, found {active_after}")
+        pid = ""
+    else:
+        pid = _poll_until(
+            lambda: str(info["pid"]) if (info := _ios_active_app_info(driver)).get("bundleId") == app_bundle_id and "pid" in info else "",
+            timeout,
+        )
+        if not pid:
+            raise TimeoutException(f"Timed out waiting for PID of {app_bundle_id}")
+    WebDriverWait(driver, timeout).until(lambda d: bool(d.find_elements(*_start_button("ios", app_bundle_id))))
+    return pid
+
+
+def _on_device_app_id(platform, pid):
+    if platform == "android":
+        if not pid:
+            return None
+        cmdline = _adb("shell", f"tr '\\0' ' ' < /proc/{pid}/cmdline").strip()
+        return cmdline.split(" ")[0] if cmdline else None
+
+    session = None
+    try:
+        if IOS_FRIDA_HOST:
+            device = frida.get_device_manager().add_remote_device(IOS_FRIDA_HOST)
+            session = device.attach(IOS_FRIDA_TARGET or "Gadget")
+        elif IOS_FRIDA_DEVICE:
+            device = frida.get_device(IOS_FRIDA_DEVICE, timeout=10)
+            session = device.attach(int(pid))
         else:
-            driver.activate_app(app_bundle_id)
-            if IOS_FRIDA_HOST:
-                _wait_for_frida_host(IOS_FRIDA_HOST)
-                pid = ""
-            else:
-                pid = _wait_for_ios_pid(driver, app_bundle_id)
-        # Wait for the start screen so attaching does not race with app startup.
-        WebDriverWait(driver, UI_TIMEOUT).until(lambda d: bool(d.find_elements(*_start_button(platform, app_bundle_id))))
-        return driver, pid
+            session = frida.get_local_device().attach(int(pid))
+        script = session.create_script(READ_IOS_BUNDLE_ID_JS)
+        script.load()
+        return script.exports_sync.bundle_id()
+    except Exception:
+        return None
+    finally:
+        if session is not None:
+            try:
+                session.detach()
+            except Exception:
+                pass
+
+
+def _confirm_and_report_device_app(request, platform, expected_bundle_id, pid):
+    actual_id = _on_device_app_id(platform, pid)
+    if actual_id != expected_bundle_id:
+        raise TimeoutException(f"On-device app ID mismatch: test declared '{expected_bundle_id}', but device process reported '{actual_id}'")
+    apps = getattr(request.node, "verified_apps", None)
+    if apps is None:
+        apps = []
+        request.node.verified_apps = apps
+    if actual_id not in apps:
+        apps.append(actual_id)
+        capmanager = request.config.pluginmanager.getplugin("capturemanager")
+        if capmanager is not None:
+            with capmanager.global_and_fixture_disabled():
+                print(f"[app={actual_id}] ", end="", flush=True)
+        else:
+            print(f"[app={actual_id}]", flush=True)
+
+
+@pytest.fixture
+def app_session(request, platform, appium_drivers, active_apps):
+    def _launch(app_bundle_id):
+        last_error = None
+        for attempt in range(1, APP_LAUNCH_RETRIES + 1):
+            driver = _driver_with_app_stopped(platform, appium_drivers, active_apps, app_bundle_id)
+            try:
+                if platform == "android":
+                    pid = str(_start_android_app(app_bundle_id))
+                    WebDriverWait(driver, APP_LAUNCH_ATTEMPT_TIMEOUT).until(lambda d: bool(d.find_elements(*_start_button(platform, app_bundle_id))))
+                else:
+                    pid = _launch_ios_app_once(driver, app_bundle_id, APP_LAUNCH_ATTEMPT_TIMEOUT)
+                _confirm_and_report_device_app(request, platform, app_bundle_id, pid)
+                return driver, pid
+            except (TimeoutException, WebDriverException, urllib3.exceptions.HTTPError) as err:
+                last_error = err
+                if attempt == APP_LAUNCH_RETRIES:
+                    break
+                # Drop potentially stale driver if Appium/WDA lost responsiveness and retry cleanly.
+                try:
+                    _stop_apps(driver, platform, app_bundle_id, app_bundle_id)
+                except Exception:
+                    try:
+                        driver.quit()
+                    except Exception:
+                        pass
+                    appium_drivers.pop(platform, None)
+        pytest.fail(f"Failed to start responsive {app_bundle_id} after {APP_LAUNCH_RETRIES} attempts: {last_error}")
 
     return _launch
 
@@ -497,17 +660,26 @@ class _IosSimulatorMastgLog:
             self._process.kill()
 
 
+def _click_start(driver, locator):
+    for attempt in (1, 2):
+        try:
+            WebDriverWait(driver, UI_TIMEOUT).until(EC.element_to_be_clickable(locator)).click()
+            return
+        except StaleElementReferenceException:
+            if attempt == 2:
+                raise
+
+
 def _run_mastg_test(driver, platform, app_bundle_id, process=None, chunks=None):
     if platform != "android":
         start = _start_button(platform, app_bundle_id)
         if IOS_FRIDA_DEVICE or IOS_FRIDA_HOST:
-            WebDriverWait(driver, UI_TIMEOUT).until(EC.element_to_be_clickable(start)).click()
+            _click_start(driver, start)
             time.sleep(MASTG_RESULT_FALLBACK_WAIT)
             return
-        button = WebDriverWait(driver, UI_TIMEOUT).until(EC.element_to_be_clickable(start))
+        _click_start(driver, start)
         log = _IosSimulatorMastgLog()
         try:
-            button.click()
             _wait_for(lambda: log.logged(MASTG_STARTED), "the tap on Start to arrive: mastgTest() didn't start", UI_TIMEOUT, process, chunks)
             _wait_for(lambda: log.logged(MASTG_FINISHED), "mastgTest() to finish", MASTG_TEST_TIMEOUT, process, chunks)
         finally:
@@ -662,7 +834,7 @@ def run_frooky(platform, output_file_path, app_session, tmp_path):
 
 
 @pytest.fixture
-def run_frooky_spawn(platform, output_file_path, appium_drivers, active_apps, tmp_path):
+def run_frooky_spawn(request, platform, output_file_path, appium_drivers, active_apps, tmp_path):
     def _run_frooky_spawn(hook_file_yaml, target_app, user_scripts=(), press_start=False):
         if platform == "ios" and IOS_FRIDA_TARGET:
             pytest.skip(f"spawn (-f) is not supported with a Frida Gadget target (-n {IOS_FRIDA_TARGET})")
@@ -677,6 +849,8 @@ def run_frooky_spawn(platform, output_file_path, appium_drivers, active_apps, tm
         try:
             _wait_for_frooky(process, chunks)
             _wait_for_spawned_app(driver, platform, app_bundle_id, process, chunks)
+            spawned_pid = str(_android_pid(app_bundle_id) or "") if platform == "android" else _wait_for_ios_pid(driver, app_bundle_id)
+            _confirm_and_report_device_app(request, platform, app_bundle_id, spawned_pid)
             if press_start:
                 _run_mastg_test(driver, platform, app_bundle_id, process, chunks)
         finally:

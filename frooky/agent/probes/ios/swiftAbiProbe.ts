@@ -1,8 +1,5 @@
-import type { TargetStructDescriptor } from "frida-swift-bridge/dist/abi/metadata.js";
-import { ContextDescriptorKind } from "frida-swift-bridge/dist/abi/metadatavalues.js";
-// before frida-swift-bridge's lib/types.js, which runs lib/macho.js at import time
+import { ContextDescriptorKind, getMetadata } from "frida-swift-bridge/abi";
 import { appCaller, appTypesLoaded, bytesAt, findFunctions, mangledIdentifier, moduleOfType, pointerNames, typeDescriptor } from "./probeSupport";
-import { Struct } from "frida-swift-bridge/dist/lib/types.js";
 import { CATALOG, CatalogReport, catalogProbe } from "./swiftAbiCatalog";
 
 // The Swift ABI probe, a Frida script in the iOS target app: in which registers and memory the compiler passes Swift
@@ -124,18 +121,18 @@ function structLayout(qualifiedName: string): Record<string, unknown> {
   if (!descriptor) return { type: qualifiedName, found: false };
   const module = Process.findModuleByAddress(descriptor.handle)?.name;
   try {
-    if (descriptor.getKind() !== ContextDescriptorKind.Struct) return { type: qualifiedName, kind: descriptor.getKind() };
-    const metadata = new Struct(descriptor as TargetStructDescriptor, {}).$metadata;
-    const { size, stride } = metadata.getTypeLayout();
-    const { flags } = metadata.getValueWitnesses();
+    if (descriptor.kind !== ContextDescriptorKind.Struct) return { type: qualifiedName, kind: descriptor.kind };
+    const metadata = getMetadata(descriptor);
+    const { size, stride } = metadata.typeLayout;
+    const witnesses = metadata.valueWitnesses;
     return {
       type: qualifiedName,
       module,
       size,
       stride,
-      pod: flags.isPOD,
-      bitwiseTakable: flags.isBitwiseTakable,
-      inline: flags.isInlineStorage,
+      pod: witnesses.isPOD,
+      bitwiseTakable: witnesses.isBitwiseTakable,
+      inline: witnesses.isInlineStorage,
     };
   } catch (e) {
     return { type: qualifiedName, module, error: String(e) };

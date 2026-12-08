@@ -3,7 +3,7 @@
 > [!WARNING]
 > iOS support is in **beta** and not yet fully tested: expect hooks that don't install, missing or wrong events, and changes to the format below.
 
-A Swift hook collection hooks methods of one Swift class, struct or enum, or of every one matching a pattern. frooky uses Frida's [Swift bridge](https://github.com/frida/frida-swift-bridge), which supports arm64 only: on other architectures, Swift hooks are not installed and frooky logs a warning.
+A Swift hook collection hooks methods of one Swift class, struct or enum, or of every one matching a pattern. frooky uses Frida's [Swift bridge](https://github.com/frida/frida-swift-bridge); when the Swift runtime isn't available in the process, Swift hooks are not installed and frooky logs a warning.
 
 How frooky finds the types and methods, where it reads their values and how it decodes them is in [Under the Hood: Swift Hooks](./under-the-hood/swift.md).
 
@@ -79,8 +79,7 @@ A method is written as in Swift's documentation:
 | `logout()`                     | The overload without arguments                               |
 | `pass*`                        | Every overload of every method whose name starts with `pass` |
 
-- Class methods are those of the class's method table (vtable): methods, `class func` methods and initializers that can be overridden. Methods the compiler calls directly are not in it, e.g. `final` and `static` methods and those of a `final class`; declare them by their [mangled symbol](#mangled-symbols).
-- Struct and enum methods are found by the symbols and exports of their module. The public methods of a framework, e.g. Apple's `Foundation.Date` or `CryptoKit.Insecure.MD5`, are exported, so they are always found. Those of an app are only found if its symbols are not stripped (see [Limitations](#limitations)).
+- Class, struct and enum methods are found by the symbols and exports of their module: instance methods, `class` and `static` methods, `final` methods, and initializers. The public methods of a framework, e.g. Apple's `Foundation.Date` or `CryptoKit.Insecure.MD5`, are exported, so they are always found. Those of an app are only found if its symbols are not stripped (see [Limitations](#limitations)).
 - Events of class instance methods carry a `hashCode` of the instance (`self`).
 
 ## Mangled Symbols
@@ -95,7 +94,7 @@ hooks:
 
 - Swift 5 symbols start with `$s`, those of Swift 4.2 with `$S`, those of Swift 4 with `_T0`. The `_` that Mach-O symbol tables put in front (`_$s...`) may be left out.
 - frooky looks the symbol up in the module of the declared type, else in every loaded module, e.g. for a method of an extension in another module. It must demangle to a method of the declared type; otherwise frooky warns that no method matches.
-- A symbol also finds methods that aren't in a class's vtable, e.g. `final` and `static` methods and those of a `final class`.
+- A symbol hooks that exact overload without matching other methods of the same name.
 - The app's symbols must name the method, so this doesn't work for a stripped app either. `swift demangle <symbol>` on a Mac shows what a symbol stands for.
 
 ## Parameters and Return Values
@@ -116,11 +115,10 @@ hooks:
 
 ## Limitations
 
-- frooky reads the arguments and the return value where the Swift calling convention on arm64 puts them, by the layout of their types, which it reads from the Swift runtime's metadata, for any type of the app or of a framework, also one frooky has never seen ([Swift calling convention](./swift-abi.md#the-rules)): numbers, `Bool`, pointers, `String`, class instances, structs, tuples, enums, `Optional`s, arrays, `Set`s, `Dictionary`s, closures and C types such as `CGPoint` or option sets, in registers or by address. An Apple struct or enum that isn't `@frozen`, e.g. `Foundation.URL`, is passed by address. It skips a method with an argument of a type whose layout it doesn't know, e.g. a generic parameter (`passGeneric<A>(_: A)`), or an existential (`any P`), and one with more arguments than fit into 8 integer or 8 floating-point registers. A method whose return value has such a type is hooked without it, with a warning.
-- An `inout` argument is decoded on entry into `argsIn` and on leave into `argsOut`. A method that throws has no `returnValue` when it threw; the event's [`exception`](./output.md#common-event-fields) has the error it threw, bridged to `NSError` and described as Objective-C describes it.
-- `async` methods are skipped with a warning.
-- A type nested in an extension (`extension Foo { struct Bar {} }`) and a `private` or `fileprivate` type are found by their module and own name only, e.g. `MyApp.Bar` or `Bar`. The methods of such a class's vtable are found, but not the methods of such a struct or enum, nor any of their methods by mangled symbol.
+- frooky reads the arguments and the return value where the Swift calling convention puts them, via `frida-swift-bridge`, by the layout of their types from the Swift runtime's metadata ([Swift calling convention](./swift-abi.md#the-rules)): numbers, `Bool`, pointers, `String`, class instances, structs, tuples, enums, `Optional`s, `Array`s, `Set`s, `Dictionary`s, generic parameters, existentials (`any P`), closures, arguments passed on the stack, and C types such as `CGPoint` or option sets, in registers or by address. An Apple struct or enum that isn't `@frozen`, e.g. `Foundation.URL`, is passed by address. A method whose signature or type layout the bridge cannot lower (e.g. generic signatures with same-type `where` clauses or unindexed C types) is skipped with a warning when installed.
+- An `inout` argument is decoded on entry into `argsIn` and on leave into `argsOut`. A method that throws has no `returnValue` when it threw; the event's [`exception`](./output.md#common-event-fields) has the error it threw, bridged to `NSError` and described as Objective-C describes it. `async` methods record their event when the call completes (`Swift.Interceptor.attachAsync`).
+- A type nested in an extension (`extension Foo { struct Bar {} }`) and a `private` or `fileprivate` type are found by their module and own name only, e.g. `MyApp.Bar` or `Bar`.
 - A type of a module the app loads later is hooked about 50ms after the module load settled: calls before that, e.g. from the module's initializers, are missed.
-- The event of a method that returns nothing and has no `out` or `inout` parameter is recorded when the method is entered.
-- In a stripped app, e.g. one built for release, the app's own Swift methods have no symbols: frooky finds no method of its structs and enums and no name of its classes' methods, and warns that the app's module has no Swift symbols. Apple's APIs, which their frameworks export, and Objective-C methods are found as in a debug build.
+- The event of a synchronous method that returns nothing, cannot throw, and has no `out` or `inout` parameter is recorded when the method is entered.
+- In a stripped app, e.g. one built for release, the app's own Swift methods have no symbols: frooky finds no method of its structs, enums and classes by name or symbol, and warns that the app's module has no Swift symbols. Apple's APIs, which their frameworks export, and Objective-C methods are found as in a debug build.
 - `javaStackTrace` is ignored. `callerFilter` matches the direct caller's module.

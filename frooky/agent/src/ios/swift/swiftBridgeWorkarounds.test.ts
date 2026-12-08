@@ -1,55 +1,37 @@
-import { TargetProtocolConformanceDescriptor } from "frida-swift-bridge/dist/abi/metadata.js";
-import { TypeReferenceKind } from "frida-swift-bridge/dist/abi/metadatavalues.js";
-import { loadedTypeDescriptors, qualifiedTypeName } from "./swiftBridgeWorkarounds";
-
-// the qualified names of the loaded types, read once: listing every module's types takes a moment
-let loadedNames: string[] | undefined;
-const loadedTypeNames = (): string[] =>
-  (loadedNames ??= loadedTypeDescriptors().map((descriptor) => qualifiedTypeName(descriptor) ?? descriptor.getFullTypeName()));
-
-// A synthetic TargetProtocolConformanceDescriptor of kind IndirectTypeDescriptor whose indirect slot holds `target`
-function indirectConformanceDescriptor(target: NativePointer): TargetProtocolConformanceDescriptor {
-  const buffer = Memory.alloc(24);
-  // typeRef at +4: relative offset +12 -> indirect pointer slot at +16
-  buffer.add(4).writeS32(12);
-  // flags at +12: TypeReferenceKind in bits 3..5
-  buffer.add(12).writeU32(TypeReferenceKind.IndirectTypeDescriptor << 3);
-  buffer.add(16).writePointer(target);
-  return new TargetProtocolConformanceDescriptor(buffer);
-}
+import Swift from "frida-swift-bridge";
+import { decodeImportedCMemory, importedCKindOf, seedFrozenSdkTypes, unwrapInterceptorValue } from "./swiftBridgeWorkarounds";
 
 describe("swiftBridgeWorkarounds", () => {
-  describe("loadedTypeDescriptors(), qualifiedTypeName()", () => {
-    it("names a top-level type by its module and name, and a nested one with the types it is nested in", () => {
-      const names = loadedTypeNames();
-
-      expect(names).toContain("MASTestApp.MastgTest");
-      expect(names).toContain("MASTestApp.MastgTest.Direction");
-      expect(names).toContain("MASTestApp.MastgCrypto.Legacy.Checksum");
+  describe("unwrapInterceptorValue()", () => {
+    it("unwraps POD Optional payloads and maps 'none' to null", () => {
+      expect(unwrapInterceptorValue("none", "Swift.Optional<Swift.Int>")).toBeNull();
+      expect(unwrapInterceptorValue({ some: int64(42) }, "Swift.Optional<Swift.Int>")).toEqual(int64(42));
+      expect(unwrapInterceptorValue({ some: "frooky" }, "String?")).toBe("frooky");
+      // Non-Optional enum cases named 'none' are preserved.
+      expect(unwrapInterceptorValue("none", "MASTestApp.Mode")).toBe("none");
     });
 
-    it("lists each of the nested types of a module that have the same name, which the bridge keeps one of", () => {
-      const privateKeys = loadedTypeNames().filter((name) => /^CryptoKit\.P256\.\w+\.PrivateKey$/.test(name));
+    it("unwraps a non-POD Optional<Foundation.URL> SwiftValueObject", () => {
+      seedFrozenSdkTypes();
+      const urlOpt = Swift.struct("Foundation.URL")!.init({ string: "https://mas.owasp.org/" });
+      expect(urlOpt).not.toBeNull();
+      const optionalType = Swift.enum("Swift.Optional<Foundation.URL>")!;
+      const noneInstance = optionalType.$case("none");
 
-      expect(privateKeys).toContain("CryptoKit.P256.Signing.PrivateKey");
-      expect(privateKeys).toContain("CryptoKit.P256.KeyAgreement.PrivateKey");
-    });
-
-    it("lists the generic types apart, which the bridge can't build", () => {
-      const generic = loadedTypeDescriptors(true).map((descriptor) => qualifiedTypeName(descriptor));
-
-      expect(generic).toContain("Swift.Range");
-      expect(generic).toContain("Swift.Optional");
-      expect(loadedTypeNames()).not.toContain("Swift.Range");
+      expect(unwrapInterceptorValue(noneInstance, "Swift.Optional<Foundation.URL>")).toBeNull();
     });
   });
 
-  describe("TargetProtocolConformanceDescriptor.getTypeDescriptor()", () => {
-    it("returns null for an unbound 0x0 indirect type descriptor, and the descriptor address otherwise", () => {
-      const target = Memory.alloc(16);
+  describe("importedCKindOf() / decodeImportedCMemory()", () => {
+    it("identifies SDK C enums, option sets, and typed constants and decodes their underlying C values", () => {
+      expect(importedCKindOf("__C.NSDataWritingOptions")).toBe("uint64");
+      expect(importedCKindOf("__C.CLAuthorizationStatus")).toBe("int32");
+      expect(importedCKindOf("__C.NSURLResourceKey")).toBe("object");
 
-      expect(indirectConformanceDescriptor(NULL).getTypeDescriptor() as NativePointer | null).toBeNull();
-      expect(indirectConformanceDescriptor(target).getTypeDescriptor()).toEqual(target);
+      const i32 = Memory.alloc(4).writeS32(-25300);
+      const u64 = Memory.alloc(8).writeU64(uint64("18446744073709551615"));
+      expect(decodeImportedCMemory("int32", i32)).toBe(-25300);
+      expect(decodeImportedCMemory("uint64", u64)).toEqual(uint64("18446744073709551615"));
     });
   });
 });

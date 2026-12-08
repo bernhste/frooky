@@ -21,6 +21,5 @@ hookCollections:
 # Expected events (iOS beta, not yet fully tested): one per call of each hooked method, e.g.
 #   passInt8:        argsIn [{type: Swift.Int8, value: 127}]
 #   passStringArray: argsIn [{type: Swift.Array<Swift.String>, value: ["a", "b", "c"]}]
-#   passMap:         argsIn [{type: Swift.Dictionary<Swift.String, Swift.String>, value: "0x..."}], the address of its
-#                    storage: frooky doesn't decode a Dictionary or a Set yet
+#   passMap:         argsIn [{type: Swift.Dictionary<Swift.String, Swift.String>, value: {key: value}}]
 #   passEnum:        argsIn [{type: MASTestApp.MastgTest.Direction, value: north}]

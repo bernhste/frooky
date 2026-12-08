@@ -1,5 +1,3 @@
-// Must run before any lazy import of frida-swift-bridge, whose lib/macho.js runs at import time.
-import "./swift/swiftBridgeWorkarounds";
 import ObjC from "frida-objc-bridge";
 import { FrookyAgent } from "../FrookyAgent";
 import { DEFAULT_SETTING_LOG_LEVEL, DEFAULT_SETTING_LOG_TO } from "../shared/defaultValues";

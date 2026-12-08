@@ -126,9 +126,9 @@ hookCollections:
     hooks:
       - init(size:)
 
-  # decrypts with AES-GCM. AES and GCM are enums used as namespaces. The overload with `authenticating:` is generic
-  # over its data, which frooky skips; `open(_:using:)` names the other one. `decoder: string` decodes the decrypted
-  # Foundation.Data as UTF-8 text instead of hex.
+  # decrypts with AES-GCM. AES and GCM are enums used as namespaces. `open(_:using:)` selects the Data overload rather
+  # than `open(_:using:authenticating:)`. `decoder: string` decodes the decrypted Foundation.Data as UTF-8 text instead
+  # of hex.
   # Docs: https://developer.apple.com/documentation/cryptokit/aes/gcm/open(_:using:)
   - swiftEnum: CryptoKit.AES.GCM
     hooks:

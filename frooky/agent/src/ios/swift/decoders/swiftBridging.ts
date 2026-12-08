@@ -1,33 +1,43 @@
 import ObjC from "frida-objc-bridge";
-import { findCachedModuleByAddress } from "../../../native/cachedModuleMap";
-import { findSymbolWithPrefix } from "../swiftMethodSymbols";
-import { castToAnyObject, mangledTypeName } from "../swiftRuntimeTypes";
+import Swift, { SwiftValueObject } from "frida-swift-bridge";
+import { isSwiftBridgeObject, withReconstructedSwiftStruct } from "../swiftBridgeWorkarounds";
 
-// Bridges Apple value types to Objective-C via swift_bridgeObject casting; only types exporting _bridgeToObjectiveC() are cast so others aren't boxed.
+const CONTAINER_PREFIXES = ["Swift.Array", "Swift.ContiguousArray", "Swift.Set", "Swift.Dictionary", "Swift.String"];
+const bridgingByType = new Map<string, boolean>();
 
-const bridgingByMetadata = new Map<string, boolean>();
-
-function bridges(metadata: NativePointer): boolean {
-  const key = metadata.toString();
-  let result = bridgingByMetadata.get(key);
+export function typeBridgesToObjc(typeName: string): boolean {
+  if (!typeName || CONTAINER_PREFIXES.some((prefix) => typeName === prefix || typeName.startsWith(`${prefix}<`))) return false;
+  let result = bridgingByType.get(typeName);
   if (result === undefined) {
-    const descriptor = metadata.add(Process.pointerSize).readPointer().strip();
-    const mangled = mangledTypeName(descriptor);
-    const module = findCachedModuleByAddress(descriptor);
-    result = mangled !== undefined && module !== null && findSymbolWithPrefix(module, `$s${mangled}19_bridgeToObjectiveC`) !== undefined;
-    bridgingByMetadata.set(key, result);
+    try {
+      result = Swift.type(typeName)?.$type.instanceMethods().includes("_bridgeToObjectiveC()") ?? false;
+    } catch {
+      result = false;
+    }
+    bridgingByType.set(typeName, result);
   }
   return result;
 }
 
-export function bridgedObject<T>(metadata: NativePointer, value: NativePointer, use: (object: ObjC.Object) => T): T | undefined {
-  if (!ObjC.available || !bridges(metadata)) return undefined;
-  const handle = castToAnyObject(value, metadata);
-  if (handle === null || handle.isNull()) return undefined;
-  const object = new ObjC.Object(handle);
+// Calls _bridgeToObjectiveC() (+1 return) only on types that declare it so non-bridged structs aren't boxed into _SwiftValue.
+export function bridgedObject<T>(value: SwiftValueObject, use: (object: ObjC.Object) => T): T | undefined {
+  if (!ObjC.available || !typeBridgesToObjc(value.$type.name)) return undefined;
   try {
-    return use(object);
-  } finally {
-    object.release();
+    const bridged = value.$call("_bridgeToObjectiveC");
+    const handle = bridged instanceof NativePointer ? bridged : isSwiftBridgeObject(bridged) ? bridged.$handle : null;
+    if (handle === null || handle.isNull()) return undefined;
+    const object = new ObjC.Object(handle);
+    try {
+      return use(object);
+    } finally {
+      object.release();
+    }
+  } catch {
+    return undefined;
   }
+}
+
+export function bridgedSnapshotFields<T>(typeName: string, fields: Record<string, unknown>, use: (object: ObjC.Object) => T): T | undefined {
+  if (!ObjC.available || !typeBridgesToObjc(typeName)) return undefined;
+  return withReconstructedSwiftStruct(typeName, fields, (value) => bridgedObject(value, use));
 }

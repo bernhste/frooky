@@ -30,6 +30,7 @@ from _devices import (
     appium_restart_app,
     appium_server_url,
     discover_devices,
+    frida_gadget_bundle_id,
     package_id,
     probe_remote_frida,
     target_apps,
@@ -435,13 +436,18 @@ def _agent_test_command(device: Device, appium_url: str, *, pattern: str | None 
         if not device.frida_host:
             raise RuntimeError(f"iOS Gadget target {device.id} has no fridaHost configured")
         bundle_id = device.bundle_id or DEFAULT_IOS_BUNDLE_ID
+        target_name = device.frida_target or "Gadget"
         if restart_gadget:
             if not appium_reachable(appium_url):
                 raise RuntimeError(f"Appium not reachable at {appium_url}/status (needed to launch/restart {bundle_id} for Gadget)")
             appium_restart_app(appium_url, device, bundle_id)
-        cmd = ["npx", "frida-test", "-H", device.frida_host, "-n", device.frida_target or "Gadget"]
+        elif device.platform == "ios":
+            actual_id = frida_gadget_bundle_id(device.frida_host, target=target_name)
+            if actual_id != bundle_id:
+                raise RuntimeError(f"On-device Gadget bundle ID mismatch on {device.id}: expected {bundle_id}, got {actual_id}")
+        cmd = ["npx", "frida-test", "-H", device.frida_host, "-n", target_name]
         cmd += extra if has_paths else [*extra, *IOS_AGENT_TEST_PATHS]
-        return cmd, env, f"gadget {device.frida_host}"
+        return cmd, env, f"app {bundle_id} (gadget {device.frida_host})"
 
     if device.frida_mode == "local":
         if device.bundle_id:
@@ -470,11 +476,13 @@ def cmd_test_agent(args: argparse.Namespace, extra_args: list[str]) -> int:
         if len(selected) > 1:
             print(f"===== {title} =====", flush=True)
         try:
-            cmd, env, _ = _agent_test_command(device, appium_url, pattern=args.pattern, extra_args=extra_args, restart_gadget=not args.no_restart)
+            cmd, env, note = _agent_test_command(device, appium_url, pattern=args.pattern, extra_args=extra_args, restart_gadget=not args.no_restart)
         except RuntimeError as err:
             print(f"ERROR ({title}): {err}", file=sys.stderr)
             results[title] = 1
             continue
+        target_app_id = env.get("FRIDA_TEST_APP") or device.bundle_id or (GOOGLE_DIALER if device.platform == "android" else DEFAULT_IOS_BUNDLE_ID)
+        print(f"Target app: {target_app_id}" + (f" ({note})" if note else ""), flush=True)
         results[title] = subprocess.run(cmd, cwd=AGENT_DIR, env=env).returncode
 
     if len(results) > 1:

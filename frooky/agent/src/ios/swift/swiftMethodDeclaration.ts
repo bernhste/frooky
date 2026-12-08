@@ -11,6 +11,7 @@ export type SwiftMethodSignature = {
 
 // Swift 5 ($s/_$s), Swift 4.2 ($S), and Swift 4 (_T0) mangled symbols.
 const MANGLED_SYMBOL = /^_?(\$[sS]|_T0)[A-Za-z0-9_$]+$/;
+const INOUT = /^inout /;
 
 export function isMangledSwiftSymbol(name: string): boolean {
   return MANGLED_SYMBOL.test(name.trim());
@@ -19,6 +20,14 @@ export function isMangledSwiftSymbol(name: string): boolean {
 export function withoutSymbolPrefix(symbol: string): string {
   const trimmed = symbol.trim();
   return trimmed.startsWith("_$") ? trimmed.slice(1) : trimmed;
+}
+
+export function isInout(typeName: string): boolean {
+  return INOUT.test(typeName);
+}
+
+export function withoutInout(typeName: string): string {
+  return typeName.replace(INOUT, "");
 }
 
 export function returnsVoid(signature: SwiftMethodSignature): boolean {
@@ -77,7 +86,7 @@ export function splitTopLevel(text: string): string[] {
 const AFTER_ARGUMENTS = /^( async)?( throws(?:\([^)]*\))?)? -> (.+)$/;
 
 // Ownership modifiers do not affect argument register placement.
-const OWNERSHIP = /^(?:__shared|__owned|borrowing|consuming) /;
+const OWNERSHIP = /^(?:__shared|__owned|borrowing|consuming|sending|isolated) /;
 
 export function parseSwiftMethodSignature(demangledSymbol: string): SwiftMethodSignature | undefined {
   const symbol = withoutStatic(demangledSymbol.trim());
@@ -114,5 +123,5 @@ export function parseSwiftMethodSignature(demangledSymbol: string): SwiftMethodS
 }
 
 export function withoutStatic(demangledSymbol: string): string {
-  return demangledSymbol.replace(/^static /, "");
+  return demangledSymbol.replace(/^(?:static|class) /, "");
 }

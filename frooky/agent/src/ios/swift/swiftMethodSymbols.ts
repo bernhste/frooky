@@ -1,56 +1,25 @@
-import type { Class, Enum, Struct } from "frida-swift-bridge/dist/lib/types.js";
+import Swift, { isSwiftSymbol } from "frida-swift-bridge";
 import { findCachedModuleByAddress } from "../../native/cachedModuleMap";
-import { isMangledSwiftSymbol, withoutStatic, withoutSymbolPrefix } from "./swiftMethodDeclaration";
+import { closingBracket, withoutStatic, withoutSymbolPrefix } from "./swiftMethodDeclaration";
 
-export type SwiftMethodDetails = { name: string; address: NativePointer; mangledName?: string; isStatic?: boolean };
+export type SwiftMethodDetails = {
+  name: string;
+  address: NativePointer;
+  mangledName?: string;
+  isStatic?: boolean;
+};
 
 type NamedAddress = { name: string; address: NativePointer };
 
 const MAX_CACHED_MODULES = 8;
-const MAX_CACHED_DEMANGLES = 10_000;
 const moduleSymbolsCache = new Map<string, NamedAddress[]>();
-const valueTypeMethodsCache = new Map<string, SwiftMethodDetails[]>();
+const typeMethodsCache = new Map<string, SwiftMethodDetails[]>();
 const mangledNamesCache = new Map<string, Map<string, string>>();
-const demangleCache = new Map<string, string | null>();
-
-let swiftDemangleFn: NativeFunction<NativePointer, [NativePointer, number, NativePointer, NativePointer, number]> | undefined;
-let freeFn: NativeFunction<void, [NativePointer]> | undefined;
-
-function tryDemangleSymbol(name: string): string | undefined {
-  if (!isMangledSwiftSymbol(name)) return undefined;
-  const cached = demangleCache.get(name);
-  if (cached !== undefined) return cached ?? undefined;
-  try {
-    if (!swiftDemangleFn) {
-      const core = Process.getModuleByName("libswiftCore.dylib");
-      swiftDemangleFn = new NativeFunction(core.getExportByName("swift_demangle"), "pointer", ["pointer", "size_t", "pointer", "pointer", "uint32"]);
-      freeFn = new NativeFunction(Module.getGlobalExportByName("free"), "void", ["pointer"]);
-    }
-    const namePtr = Memory.allocUtf8String(name);
-    const outPtr = swiftDemangleFn(namePtr, name.length, NULL, NULL, 0);
-    if (outPtr.isNull()) {
-      if (demangleCache.size >= MAX_CACHED_DEMANGLES) demangleCache.clear();
-      demangleCache.set(name, null);
-      return undefined;
-    }
-    try {
-      const demangled = outPtr.readUtf8String() ?? undefined;
-      if (demangleCache.size >= MAX_CACHED_DEMANGLES) demangleCache.clear();
-      demangleCache.set(name, demangled ?? null);
-      return demangled;
-    } finally {
-      freeFn!(outPtr);
-    }
-  } catch {
-    return undefined;
-  }
-}
 
 export function clearSymbolCaches(): void {
   moduleSymbolsCache.clear();
-  valueTypeMethodsCache.clear();
+  typeMethodsCache.clear();
   mangledNamesCache.clear();
-  demangleCache.clear();
 }
 
 // Includes function exports because dyld shared cache frameworks omit public methods from their symbol tables.
@@ -63,13 +32,13 @@ function moduleSymbols(module: Module): NamedAddress[] {
     for (let i = 0; i < rawSymbols.length; i++) {
       const sym = rawSymbols[i];
       symbols.push(sym);
-      if (!sym.address.isNull()) seen.add(`${sym.address}:${withoutSymbolPrefix(sym.name)}`);
+      if (!sym.address.isNull()) seen.add(`${sym.address.strip()}:${withoutSymbolPrefix(sym.name)}`);
     }
     const rawExports = module.enumerateExports();
     for (let i = 0; i < rawExports.length; i++) {
       const exp = rawExports[i];
       if (exp.type !== "function") continue;
-      if (!exp.address.isNull() && seen.has(`${exp.address}:${exp.name}`)) continue;
+      if (!exp.address.isNull() && seen.has(`${exp.address.strip()}:${exp.name}`)) continue;
       symbols.push(exp);
     }
     if (moduleSymbolsCache.size >= MAX_CACHED_MODULES) {
@@ -81,59 +50,82 @@ function moduleSymbols(module: Module): NamedAddress[] {
   return symbols;
 }
 
-export function findSymbolWithPrefix(module: Module, prefix: string): NativePointer | undefined {
-  return moduleSymbols(module).find((symbol) => withoutSymbolPrefix(symbol.name).startsWith(prefix) && !symbol.address.isNull())?.address;
-}
-
 export function hasSwiftSymbols(module: Module): boolean {
   // Imported symbols (e.g. from libswiftCore) have address 0.
-  return moduleSymbols(module).some((symbol) => !symbol.address.isNull() && isMangledSwiftSymbol(symbol.name));
+  return moduleSymbols(module).some((symbol) => !symbol.address.isNull() && isSwiftSymbol(symbol.name));
 }
 
-// Struct and enum methods are statically dispatched and absent from vtables, so they are discovered via module symbols.
-export function findValueTypeMethods(type: Struct | Enum, typeName: string): SwiftMethodDetails[] {
-  const cacheKey = type.descriptor.handle.toString();
-  const cached = valueTypeMethodsCache.get(cacheKey);
+function memberTailOf(demangledWithoutStatic: string, typeName: string): string | undefined {
+  if (demangledWithoutStatic.startsWith(`${typeName}.`)) {
+    return demangledWithoutStatic.slice(typeName.length + 1);
+  }
+  if (demangledWithoutStatic.startsWith(`${typeName}<`)) {
+    const close = closingBracket(demangledWithoutStatic, typeName.length);
+    if (close !== -1 && demangledWithoutStatic[close + 1] === ".") {
+      return demangledWithoutStatic.slice(close + 2);
+    }
+  }
+  return undefined;
+}
+
+// Workaround for frida-swift-bridge 4.0.0-preview.1 (method.ts / symbol-index.ts): upstream enumerateMethods()
+// only scans Mach-O exports plus fC/fc initializers, missing internal/private methods in app binaries (LC_SYMTAB).
+export function findTypeMethods(module: Module, typeName: string, leafName: string): SwiftMethodDetails[] {
+  const cacheKey = `${module.path}:${typeName}`;
+  const cached = typeMethodsCache.get(cacheKey);
   if (cached) return cached;
 
-  const module = findCachedModuleByAddress(type.descriptor.handle);
-  if (!module) return [];
-
   // Mangled identifiers are length-prefixed; pre-filter before calling swift_demangle.
-  const mangledIdentifier = `${type.$name.length}${type.$name}`;
-  const prefix = `${typeName}.`;
+  const mangledIdentifier = `${leafName.length}${leafName}`;
   // Exclude nested types and property accessors.
   const methodStart = /^[A-Za-z_]\w*(<.*>)?\(/;
 
   const methods = new Map<string, SwiftMethodDetails>();
+  const allocatingInits: SwiftMethodDetails[] = [];
+  const initSignatures = new Set<string>();
+
   for (const symbol of moduleSymbols(module)) {
-    if (!symbol.name.includes(mangledIdentifier)) continue;
-    const demangled = tryDemangleSymbol(symbol.name);
+    if (symbol.address.isNull() || !symbol.name.includes(mangledIdentifier)) continue;
+    const demangled = Swift.demangle(symbol.name);
     if (!demangled) continue;
-    const name = withoutStatic(demangled);
-    if (!name.startsWith(prefix) || !methodStart.test(name.slice(prefix.length))) continue;
-    // Deduplicate multiple symbols aliasing the same implementation.
-    methods.set(symbol.address.toString(), {
-      name,
-      address: symbol.address,
-      mangledName: withoutSymbolPrefix(symbol.name),
-      isStatic: demangled.startsWith("static "),
+    const stripped = withoutStatic(demangled);
+    const tail = memberTailOf(stripped, typeName);
+    if (!tail || !methodStart.test(tail)) continue;
+    const address = symbol.address.strip();
+    const mangledName = withoutSymbolPrefix(symbol.name);
+    if (tail.startsWith("__allocating_init(")) {
+      const normalized = `${typeName}.${tail.replace(/^__allocating_/, "")}`;
+      allocatingInits.push({ name: normalized, address, mangledName, isStatic: true });
+      continue;
+    }
+    if (tail.startsWith("init(")) initSignatures.add(`${typeName}.${tail}`);
+    methods.set(address.toString(), {
+      name: stripped,
+      address,
+      mangledName,
+      isStatic: /^(?:static|class) /.test(demangled),
     });
   }
+
+  for (const init of allocatingInits) {
+    if (!initSignatures.has(init.name) && !methods.has(init.address.toString())) {
+      methods.set(init.address.toString(), init);
+    }
+  }
+
   const result = [...methods.values()];
-  valueTypeMethodsCache.set(cacheKey, result);
+  typeMethodsCache.set(cacheKey, result);
   return result;
 }
 
-// Falls back to global lookup for cross-module extensions and finds final class methods absent from vtables.
-export function findMethodBySymbol(type: Class | Struct | Enum, typeName: string, mangledName: string): SwiftMethodDetails | undefined {
+// Falls back to global lookup for cross-module extensions.
+export function findMethodBySymbol(module: Module, typeName: string, mangledName: string): SwiftMethodDetails | undefined {
   const symbol = withoutSymbolPrefix(mangledName);
   // Frida may include or omit the leading Mach-O '_' depending on the lookup API.
   const names = [symbol, `_${symbol}`];
-  const module = findCachedModuleByAddress(type.descriptor.handle);
   let address: NativePointer | null = null;
   for (const name of names) {
-    address = module?.findSymbolByName(name) ?? module?.findExportByName(name) ?? null;
+    address = module.findSymbolByName(name) ?? module.findExportByName(name) ?? null;
     if (address) break;
   }
   for (const name of names) {
@@ -142,25 +134,27 @@ export function findMethodBySymbol(type: Class | Struct | Enum, typeName: string
   }
   if (!address) return undefined;
 
-  const demangled = tryDemangleSymbol(symbol);
+  const demangled = Swift.demangle(symbol);
   if (!demangled) return undefined;
   const name = withoutStatic(demangled);
-  if (!name.startsWith(`${typeName}.`)) return undefined;
-  return { name, address, mangledName: symbol, isStatic: demangled.startsWith("static ") };
+  if (memberTailOf(name, typeName) === undefined) return undefined;
+  return { name, address: address.strip(), mangledName: symbol, isStatic: /^(?:static|class) /.test(demangled) };
 }
 
 // Uses the module symbol table because DebugSymbol returns demangled names on Darwin.
 export function mangledNameAt(address: NativePointer): string | undefined {
-  const module = findCachedModuleByAddress(address);
+  const stripped = address.strip();
+  const module = findCachedModuleByAddress(stripped);
   if (!module) return undefined;
   let mangledNames = mangledNamesCache.get(module.path);
   if (!mangledNames) {
     mangledNames = new Map();
     for (const symbol of moduleSymbols(module)) {
-      const key = symbol.address.toString();
-      if (!mangledNames.has(key) && isMangledSwiftSymbol(symbol.name)) mangledNames.set(key, withoutSymbolPrefix(symbol.name));
+      if (symbol.address.isNull() || !isSwiftSymbol(symbol.name)) continue;
+      const key = symbol.address.strip().toString();
+      if (!mangledNames.has(key)) mangledNames.set(key, withoutSymbolPrefix(symbol.name));
     }
     mangledNamesCache.set(module.path, mangledNames);
   }
-  return mangledNames.get(address.toString());
+  return mangledNames.get(stripped.toString());
 }

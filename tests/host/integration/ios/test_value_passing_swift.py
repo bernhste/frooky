@@ -18,8 +18,10 @@ class TestValuePassingSwift:
                   - passInt8
                   - passInt64
                   - passDouble
-                  # an Array: a reference to its storage, decoded element by element
+                  # an Array, a Dictionary and a Set: references to their storage, decoded up to maxItems
                   - passStringArray
+                  - passMap
+                  - passSet
                   # an enum without payload: its case's index in one byte, decoded as the case's name
                   - passEnum
             """)
@@ -41,6 +43,10 @@ class TestValuePassingSwift:
             assert event["mangledSymbol"].startswith("$s")
         [array] = find_matched_events({"method": "passStringArray"})
         assert array["argsIn"] == [{"type": "Swift.Array<Swift.String>", "value": ["a", "b", "c"]}]
+        [dictionary] = find_matched_events({"method": "passMap"})
+        assert dictionary["argsIn"] == [{"type": "Swift.Dictionary<Swift.String, Swift.String>", "value": {"key": "value"}}]
+        [set_event] = find_matched_events({"method": "passSet"})
+        assert sorted(set_event["argsIn"][0]["value"]) == ["a", "b", "c"]
         [direction] = find_matched_events({"method": "passEnum"})
         assert direction["returnValue"] == {"type": f"{MODULE}.MastgTest.Direction", "value": "north"}
 
@@ -52,6 +58,7 @@ class TestValuePassingSwift:
                   - greet(_:times:)
                   - authenticate(user:password:)
                   - log
+                  - token
             """)
 
         run_frooky(hook_file, TARGET_APP)
@@ -68,15 +75,18 @@ class TestValuePassingSwift:
         [log] = find_matched_events({"method": "log"})
         assert log["argsIn"] == [{"type": "Swift.String", "value": "logged in"}]
         assert "returnValue" not in log
+        [token] = find_matched_events({"method": "token"})
+        assert token["returnValue"] == {"type": "Swift.String", "value": "tkn-42"}
 
     def test_mangled_symbol_finds_a_final_method(self, run_frooky, find_matched_events):
         hook_file = textwrap.dedent("""\
             hookCollections:
               - swiftClass: MastgSwiftService
                 hooks:
-                  # final: not in the vtable, so not found by its name
-                  - token
                   - $s10MASTestApp17MastgSwiftServiceC5tokenSSyF
+              - swiftStruct: MastgTest
+                hooks:
+                  - _$s10MASTestApp9MastgTestV10passStringyS2SFZ
             """)
 
         run_frooky(hook_file, TARGET_APP)
@@ -84,3 +94,6 @@ class TestValuePassingSwift:
         [token] = find_matched_events({"method": "token"})
         assert token["mangledSymbol"] == "$s10MASTestApp17MastgSwiftServiceC5tokenSSyF"
         assert token["returnValue"] == {"type": "Swift.String", "value": "tkn-42"}
+        [passed] = find_matched_events({"method": "passString"})
+        assert passed["mangledSymbol"] == "$s10MASTestApp9MastgTestV10passStringyS2SFZ"
+        assert passed["argsIn"] == [{"type": "Swift.String", "value": "Test String"}]

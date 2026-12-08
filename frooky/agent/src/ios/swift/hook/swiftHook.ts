@@ -1,7 +1,7 @@
 import { Param, RetType } from "../../../shared/decoders/decodable";
 import { Hook } from "../../../shared/hook/hook";
 import { SwiftTypeKind } from "../../../shared/hook/hookDeclaration";
-import { SwiftValueLocation } from "../swiftArgLocator";
+import { SwiftMethodSignature } from "../swiftMethodDeclaration";
 
 export interface SwiftHook extends Hook {
   swiftType: string;
@@ -13,11 +13,11 @@ export interface SwiftHook extends Hook {
   isStatic: boolean;
   address: NativePointer;
   argLabels: string[];
+  signature: SwiftMethodSignature;
   params: Param[];
-  argLocations: SwiftValueLocation[];
   returns?: RetType;
-  returnLocation?: SwiftValueLocation;
   throws?: boolean;
+  isAsync?: boolean;
 }
 
 export function describeSwiftHook(hook: SwiftHook): string {

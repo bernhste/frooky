@@ -1,8 +1,8 @@
 metadata:
   name: "Basic Hooking (iOS, Swift, beta): Classes"
   description: |
-    `swiftClass` hooks the methods of a class's vtable: the methods, class methods and initializers a
-    subclass can override. Events of instance methods carry a hashCode of the instance.
+    `swiftClass` hooks the methods of a class: its instance methods, class and static methods,
+    final methods and initializers. Events of instance methods carry a hashCode of the instance.
   version: 1
   author: frooky dev
   platform: iOS
