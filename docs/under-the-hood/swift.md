@@ -62,7 +62,7 @@ flowchart LR
 
 The iOS agent checks `Swift.available` only when a hook file has Swift hooks (`ensureSwiftAvailable()`). If the Swift runtime is unavailable in the process, every Swift declaration is `not found` with a warning.
 
-[`swiftBridgeWorkarounds.ts`](../../frooky/agent/src/ios/swift/swiftBridgeWorkarounds.ts) isolates temporary workarounds for `frida-swift-bridge` (`4.0.0-preview.1`):
+[`swiftBridgeWorkarounds.ts`](../../frooky/agent/src/ios/swift/swiftBridgeWorkarounds.ts) isolates temporary workarounds for `frida-swift-bridge` (`4.0.0-preview.1`); see [Where the Swift Bridge Falls Short](../swift-abi.md#where-the-swift-bridge-falls-short) for the full list of upstream preview bugs and gaps (both worked-around and open):
 
 - **`@frozen` SDK types:** seeds `Swift.markFrozen()` from the generated [`frozenSwiftTypes.ts`](../../frooky/agent/src/ios/swift/frozenSwiftTypes.ts) table so generic and `@inlinable`-only `@frozen` structs in Apple's library-evolution frameworks are lowered directly in registers rather than treated as resilient.
 - **`Optional<T>` interceptor values:** unwraps `MetadataKind.Optional` values (`"none"` / `{ some: value }` and non-POD `SwiftValueObject`s of `Swift.Optional<T>`) that `Swift.Interceptor` leaves wrapped.
