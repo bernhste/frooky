@@ -25,11 +25,25 @@ import { FROZEN_SWIFT_TYPES } from "./frozenSwiftTypes";
 import { IMPORTED_C_TYPES } from "./importedCTypes";
 import { isInout, returnsVoid, SwiftMethodSignature, withoutInout } from "./swiftMethodDeclaration";
 
-// Temporary workarounds for frida-swift-bridge 4.0.0-preview.1 issues; remove each section once fixed upstream.
+// Numbered workarounds for upstream frida-swift-bridge 4.0.0-preview.1 issues; remove each section once fixed upstream.
+// Keep each `Issue N` block self-contained (upstream file/function, root cause, and fix) for upstream PRs:
+//   - Issue 1: `@frozen` SDK structs with only `@inlinable` members and non-stdlib generic structs treated as indirect
+//   - Issue 2: `isSwiftObject()` parameter typed too narrowly (`CallResult` instead of `unknown`)
+//   - Issue 3: `Swift.Interceptor` `decodeBorrowedValue()` omits `MetadataKind.Optional` unwrapping
+//   - Issue 4: `resolveObjCType()` fails on metadata-less `__C.*` C enums, option sets, and typed constants
+//   - Issue 5: `embedsManagedReference()` treats `Swift.String`-backed non-POD structs as plain field objects
+//   - Issue 6: `Swift.Interceptor.attachAsync()` does not preserve `this` invocation state from `onEnter` to `onComplete`
+//   - Issue 7: `decodeThrownError()` returns bare `NativePointer`s for ObjC-bridged Darwin error boxes
+//   - Issue 8 (in `swiftMethodSymbols.ts`): `enumerateMethods()` only scans Mach-O exports, missing `LC_SYMTAB` methods
 
-// Issue 1 (runtime/calling-convention.ts): isResilientNominal() treats every generic struct outside Swift and
-// Synchronization as resilient without probing, and defaults @frozen SDK structs whose getters/initializers are all
-// @inlinable (no exported symbols to disassemble) to resilient (indirect). Seed Apple's @frozen SDK types explicitly.
+// Issue 1 (frida-swift-bridge `runtime/calling-convention.ts`: `isResilientNominal()`):
+//   Symptom: Hooking functions that pass or return `@frozen` Apple SDK structs whose members are all `@inlinable` (e.g.
+//     `CoreGraphics.CGPoint`, `UIKit.UIEdgeInsets`) or `@frozen` non-stdlib generic structs reads the wrong registers.
+//   Root cause: `isResilientNominal()` treats every generic struct outside `Swift` and `Synchronization` as resilient
+//     without probing, and when a struct exports no non-inlined getter/initializer symbols to disassemble, defaults to
+//     resilient (indirect) instead of direct register lowering.
+//   Upstream PR: Check nominal descriptor / module evolution flags where present, probe generic instantiations rather
+//     than assuming non-stdlib generics are resilient, or ship a compact `@frozen` Apple SDK allowlist.
 let frozenTypesSeeded = false;
 
 export function seedFrozenSdkTypes(): void {
@@ -42,14 +56,25 @@ export function seedFrozenSdkTypes(): void {
   }
 }
 
-// Issue 2 (runtime/method.ts): isSwiftObject() takes CallResult instead of unknown, rejecting unknown and $call() return unions.
+// Issue 2 (frida-swift-bridge `runtime/method.ts`: `isSwiftObject()`):
+//   Symptom: Passing an `unknown` callback value (e.g. from `Swift.Interceptor` `onEnter`/`onLeave`) to `isSwiftObject()`
+//     fails TypeScript typechecking.
+//   Root cause: `isSwiftObject(value: CallResult): value is SwiftObject` restricts its input parameter to `CallResult`
+//     instead of `unknown`.
+//   Upstream PR: Widen the type guard signature in `runtime/method.ts` to `export function isSwiftObject(value: unknown): value is SwiftObject`.
 export function isSwiftBridgeObject(value: unknown): value is SwiftObject {
   return isSwiftObject(value as CallResult);
 }
 
-// Issue 3 (runtime/interceptor.ts): unlike decodeReturn() in runtime/method.ts, decodeBorrowedValue() in
-// Swift.Interceptor omits MetadataKind.Optional unwrapping. POD optionals arrive from readEnum() as "none" or
-// { some: value }, and non-POD optionals (e.g. Optional<Foundation.URL>) arrive as a SwiftValueObject of Optional<T>.
+// Issue 3 (frida-swift-bridge `runtime/interceptor.ts`: `decodeBorrowedValue()`):
+//   Symptom: `Swift.Interceptor` delivers `Optional<T>` arguments and return values as `"none"` / `{ some: value }` for
+//     POD payloads and as an un-unwrapped `SwiftValueObject` of `Swift.Optional<T>` for non-POD payloads (e.g. `URL?`),
+//     inconsistent with `decodeReturn()` in `runtime/method.ts` (which returns `null` or the unwrapped `T`).
+//   Root cause: `decodeBorrowedValue()` handles `Tuple`, `Class`, `ObjCClassWrapper`, `embedsManagedReference()`, and
+//     `readValue()`, but omits a `MetadataKind.Optional` branch.
+//   Upstream PR: Add a `MetadataKind.Optional` branch to `decodeBorrowedValue()` in `runtime/interceptor.ts` using
+//     `readEnumCase()` (plus `projectEnumData()`/`projectBox()` on a scratch copy for indirect payloads) to return `null`
+//     for `.none` and recursively `decodeBorrowedValue(payloadType, payloadAddr)` for `.some`.
 function embedsReference(metadata: Metadata): boolean {
   if (metadata.kind === MetadataKind.Class) return true;
   if (metadata.valueWitnesses.isPOD) return false;
@@ -122,10 +147,16 @@ export function unwrapInterceptorValue(raw: unknown, declaredType: string): unkn
   return raw;
 }
 
-// Issue 4 (runtime/symbolication.ts): resolveObjCType() / resolveType() only resolves __C.<Name> when it is an ObjC
-// class, ObjC protocol, or present in __swift5_types. Apple SDK frameworks emit no Swift descriptors for imported C
-// enums, option sets, and typed constants (e.g. __C.NSDataWritingOptions, __C.NSURLRequestCachePolicy), causing
-// Swift.Interceptor.attach() to throw `could not resolve type: __C.<Name>`.
+// Issue 4 (frida-swift-bridge `runtime/symbolication.ts`: `resolveObjCType()` / `resolveType()`, `runtime/interceptor.ts`):
+//   Symptom: `Swift.Interceptor.attach()` throws `Error: could not resolve type: __C.<Name>` on any Swift function whose
+//     demangled signature mentions an imported C enum, `NS_OPTIONS` option set, or `NS_STRING_ENUM` / typed C constant
+//     (e.g. `__C.NSDataWritingOptions`, `__C.NSURLRequestCachePolicy`, `__C.SecTrustResultType`).
+//   Root cause: `resolveObjCType()` only resolves `__C.<Name>` when it is a registered ObjC class, ObjC protocol, or has
+//     a Swift nominal descriptor in `__swift5_types`. Apple SDK frameworks emit no Swift descriptors for plain C enums,
+//     option sets, or bridged C typedefs unless reflected in metadata.
+//   Upstream PR: Add a `Swift.registerCType(name, scalarKind)` API (or built-in Darwin SDK C-type table) consulted by
+//     `resolveObjCType()` / `planType()` in `runtime/symbolication.ts` and `runtime/interceptor.ts` so `__C.*` scalars
+//     and bridged object pointers lower directly through `ArgumentAllocator` without aborting `attach()`.
 export type ImportedCKind = "int8" | "uint8" | "int16" | "uint16" | "int32" | "uint32" | "int64" | "uint64" | "float" | "double" | "object";
 
 let importedCTypesByName: Map<string, ImportedCKind> | undefined;
@@ -423,9 +454,17 @@ function attachWithImportedCFallback(address: NativePointer, signature: SwiftMet
   });
 }
 
-// Issue 5 (abi/instance.ts): embedsManagedReference() returns false for Swift.String, so non-POD structs whose stored
-// fields are only Strings/primitives (e.g. Foundation.URLQueryItem) are decoded by Swift.Interceptor via readValue()
-// into plain field objects instead of SwiftValueObject facades, preventing _bridgeToObjectiveC() calls.
+// Issue 5 (frida-swift-bridge `abi/instance.ts`: `embedsManagedReference()`, `runtime/interceptor.ts`: `decodeBorrowedValue()`):
+//   Symptom: Non-POD structs whose stored fields are only `Swift.String`s and primitives (e.g. `Foundation.URLQueryItem`)
+//     arrive in `Swift.Interceptor` callbacks as plain `{ name, value }` JS objects instead of `SwiftValueObject` facades,
+//     so instance methods such as `_bridgeToObjectiveC()` cannot be invoked on them.
+//   Root cause: `embedsManagedReference()` explicitly returns `false` for `Swift.String` (so `readValue()` turns `String`
+//     into a JS `string`), which causes composite structs containing only `String`/primitive fields to also return `false`
+//     from `embedsManagedReference()` even though `!metadata.valueWitnesses.isPOD` (because `String`'s `_guts` holds a
+//     managed `_StringObject` reference).
+//   Upstream PR: In `decodeBorrowedValue()` (`runtime/interceptor.ts`), wrap nominal structs/enums with
+//     `!metadata.valueWitnesses.isPOD` (or types conforming to `_ObjectiveCBridgeable` / declaring methods) as
+//     `asSwiftObject(ValueInstance.borrow(metadata, address))`, or attach non-enumerable `$value` / method facades.
 export function withReconstructedSwiftStruct<T>(
   typeName: string,
   fields: Record<string, unknown>,
@@ -448,6 +487,13 @@ export function withReconstructedSwiftStruct<T>(
 export function attachSwiftHook(address: NativePointer, signature: SwiftMethodSignature, callbacks: SwiftAttachCallbacks): InvocationListener {
   seedFrozenSdkTypes();
   if (signature.isAsync) {
+    // Issue 6 (frida-swift-bridge `runtime/interceptor.ts`: `attachAsync()` / `getCompletionTrampoline()`):
+    //   Symptom: Properties stored on `this` inside `attachAsync({ onEnter })` are `undefined` inside `onComplete`.
+    //   Root cause: Sync `Interceptor.attach()` / `Swift.Interceptor.attach()` bind `onEnter` and `onLeave` to the same
+    //     per-invocation `this` object, whereas `attachAsync()` invokes `onEnter` with Gum's `InvocationContext` and
+    //     `onComplete` with a fresh `{ context, returnAddress, threadId }` object literal in `completionBridge`.
+    //   Upstream PR: Store a shared per-call state object on the `pending` entry (keyed by `asyncContext`) in
+    //     `runtime/interceptor.ts`, bind `onEnter` to it, update `context`/`threadId` on resume, and bind `onComplete` to it.
     const pendingByAsyncCtx = new Map<string, Record<string, unknown>>();
     return Swift.Interceptor.attachAsync(address, {
       onEnter: callbacks.onEnter
@@ -478,6 +524,15 @@ export function attachSwiftHook(address: NativePointer, signature: SwiftMethodSi
       onLeave: callbacks.onLeave
         ? function (retval: unknown, error?: unknown) {
             if (error !== undefined) {
+              // Issue 7 (frida-swift-bridge `runtime/thrown-error.ts`: `decodeThrownError()`, `runtime/interceptor.ts`):
+              //   Symptom: When a hooked throwing function throws an `NSError` or bridged Swift `Error`, `onLeave`'s
+              //     `error` argument arrives as a bare `NativePointer` (e.g. `"0x600001234560"`) or raw payload without
+              //     its `NSError` domain/code/description.
+              //   Root cause: `decodeThrownError()` projects the error existential box (`swifterror` `x21`) and calls
+              //     `readValue(type, value)`, which returns a raw `NativePointer` for `MetadataKind.ObjCClassWrapper`.
+              //     On Darwin, every untyped `Error` existential box in `x21` is Toll-Free Bridged to `NSError` (`_SwiftNativeNSError`).
+              //   Upstream PR: In `decodeThrownError()`, return an ObjC/Swift facade (or `SwiftError` exposing both the
+              //     bridged `NSError` pointer and projected Swift value) instead of a raw `NativePointer`.
               const x21 = (this.context as unknown as Record<string, NativePointer | undefined>).x21;
               const described =
                 x21 && !x21.isNull() ? describeObjcBridgedError(x21) : error instanceof SwiftError ? String(error.value ?? error.message) : error;

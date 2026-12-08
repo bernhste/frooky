@@ -9,6 +9,16 @@ declare module "frida-java-bridge/lib/android.js" {
   export function makeArtClassVisitor(visit: (klass: NativePointer) => boolean): unknown;
 }
 
+// Numbered workarounds for upstream frida-java-bridge and frida-gum issues on Android ART.
+// Keep each `Issue N` block self-contained (upstream file/function, root cause, and fix) for upstream PRs:
+//   - Issue 1: LinearAlloc UFFD SIGBUS stolen by GumExceptor on Android 15+ MarkCompact GC
+//   - Issue 2: Dangling `method.implementation` (`this._r`) when `ArtMethodMangler.replace()` throws
+//   - Issue 3: Stack overflow / corrupted intrinsic ordinal when hooking intrinsics or precompiled methods on Android 16+
+//   - Issue 4: Hooks installed before class initialization (`<clinit>`) missed on Android 12-13
+//   - Issue 5: Crash when first hook attaches GC listeners mid-`ConcurrentCopying` cycle
+//   - Issue 6: Corrupted prologue when multiple methods share one AOT `quickCode` trampoline (frida/frida-java-bridge#426)
+//   - Issue 7: Deadlock in `Java.enumerateLoadedClassesSync()` with `DefineClass()` and MarkCompact GC on Android 15+
+
 const kAccNative = 0x0100;
 // Above these bits, an intrinsic's access flags store its intrinsic ordinal.
 const ACCESS_FLAGS_MASK = 0xffff;
@@ -23,42 +33,147 @@ const SIGNATURE_POLYMORPHIC_CLASSES = new Set(["java.lang.invoke.MethodHandle", 
 type ArtQuickCodeInterceptor = { quickCodeAddress: NativePointer };
 type ArtMethodMangler = {
   hookedMethodId?: NativePointer;
-  replacementMethodId?: NativePointer;
-  originalMethod?: { accessFlags: number; quickCode?: NativePointer };
+  replacementMethodId?: NativePointer | null;
+  originalMethod?: { accessFlags?: number; quickCode?: NativePointer } | null;
   interceptor?: ArtQuickCodeInterceptor | null;
 };
+type ArtHookApi = {
+  flavor?: string;
+  isUserfaultfdGcActive?: boolean;
+  artClassLinker?: ArtClassLinkerTrampolines;
+};
+type KnownMethodPointers = { hookedMethodId: NativePointer; replacementMethodId?: NativePointer };
 
-// Android 16 ART ignores kAccCompileDontBother on intrinsics and kAccPreCompiled replacements, JIT-compiling a stub
-// that recurses into the hook until stack overflow; hooking also corrupts intrinsic ordinals in the high flag bits.
-// Strip kAccPreCompiled/intrinsic bits on the replacement and mark hooked intrinsics as plain public API methods.
+const UFFD_ART_METHOD_RETRIES = 3;
+const knownMethodPointers = new Map<string, KnownMethodPointers>();
+
+// Retained for the process lifetime so GC never unmaps the executable page behind cachedFaultInRange.
+let faultInModule: CModule | undefined;
+let cachedFaultInRange: NativeFunction<void, [NativePointer, number]> | undefined;
+
+// Issue 1 (frida-java-bridge `lib/android.js`: `fetchArtMethod()`, `patchArtMethod()`, `cloneArtMethodInLinearAlloc()`;
+// frida-gum `gumexceptor-posix.c`: `GumExceptor`):
+//   Symptom: On Android 15+ (API 35+, `api.isUserfaultfdGcActive === true`), installing or reverting a Java hook while
+//     a background Concurrent Mark-Compact (`MarkCompact`) GC compacts memory intermittently throws
+//     `Error: access violation accessing 0x...` inside `patchArtMethod()` / `fetchArtMethod()`.
+//   Root cause: Under `UFFD_FEATURE_SIGBUS`, `MarkCompact::CompactionPause()` remaps `LinearAlloc` arenas via
+//     `mremap(..., MREMAP_DONTUNMAP)` so the first touch raises `SIGBUS` (`BUS_ADRERR`) for ART's `libsigchain` handler
+//     (`MarkCompact::SigbusHandler` -> `ConcurrentlyProcessLinearAllocPage`) to compact and map the page on demand.
+//     Both non-boot `ArtMethod`s and `CreateCalleeSaveMethod` clones cached in `linearAllocClones` live in `LinearAlloc`.
+//     Because `fetchArtMethod()`, `patchArtMethod()`, and `Memory.copy()` in `cloneArtMethodInLinearAlloc()` (as well as
+//     our own `ArtMethod` reads/writes) use GumJS `NativePointer` / `Memory.copy`, `GumExceptor` (`gum_exceptor_try`,
+//     installed above `libsigchain`) intercepts `SIGBUS` before `libsigchain` and throws a JS access-violation error.
+//   Upstream PR: In `frida-java-bridge/lib/android.js`, perform `ArtMethod` reads, writes, and copies inside
+//     `artController`'s `CModule` invoked via `NativeFunction` with `{ exceptions: "propagate" }` (or inside
+//     `withRunnableArtThread`, which holds shared `mutator_lock_` so `CompactionPause` cannot remap mid-patch).
+function getFaultInRange(): NativeFunction<void, [NativePointer, number]> | null {
+  const api = getApi() as ArtHookApi | null;
+  if (!api?.isUserfaultfdGcActive) return null;
+  if (cachedFaultInRange !== undefined) return cachedFaultInRange;
+  faultInModule = new CModule(`
+#include <stddef.h>
+#include <stdint.h>
+
+void
+fault_in_range (const volatile uint8_t * base,
+                unsigned int size)
+{
+  if (base == NULL || size == 0)
+    return;
+  (void) base[0];
+  (void) base[size - 1];
+}
+`);
+  cachedFaultInRange = new NativeFunction(faultInModule.fault_in_range, "void", ["pointer", "uint"], {
+    exceptions: "propagate",
+    scheduling: "exclusive",
+  });
+  return cachedFaultInRange;
+}
+
+function recordMethodPointers(method: Java.Method, mangler: ArtMethodMangler | undefined): void {
+  const { hookedMethodId, replacementMethodId } = mangler ?? {};
+  if (!hookedMethodId || hookedMethodId.isNull()) return;
+  const key = method.handle.toString();
+  const previous = knownMethodPointers.get(key);
+  knownMethodPointers.set(key, {
+    hookedMethodId,
+    replacementMethodId: replacementMethodId && !replacementMethodId.isNull() ? replacementMethodId : previous?.replacementMethodId,
+  });
+}
+
+function faultInMethodPointers(method: Java.Method, size: number): void {
+  if (size <= 0) return;
+  const faultIn = getFaultInRange();
+  if (!faultIn) return;
+  const known = knownMethodPointers.get(method.handle.toString());
+  if (known) {
+    faultIn(known.hookedMethodId, size);
+    if (known.replacementMethodId) faultIn(known.replacementMethodId, size);
+  } else if (!method.handle.isNull() && method.handle.and(1).isNull()) {
+    faultIn(method.handle, size);
+  }
+}
+
+function isAccessViolation(error: unknown): boolean {
+  return error instanceof Error && error.message.startsWith("access violation accessing ");
+}
+
+// Retry if `CompactionPause` remaps `LinearAlloc` between `fault_in_range` and the JS read/write (`withRunnableArtThread`
+// cannot wrap `method.implementation = ...` from outside because `cloneArtMethodInLinearAlloc()` enters it internally).
+function withFaultedInMethod<T>(method: Java.Method, size: number, fn: () => T): T {
+  for (let attempt = 0; ; attempt++) {
+    faultInMethodPointers(method, size);
+    try {
+      return fn();
+    } catch (e) {
+      if (attempt + 1 >= UFFD_ART_METHOD_RETRIES || !getFaultInRange() || !isAccessViolation(e)) throw e;
+    }
+  }
+}
+
+// Issue 3 (frida-java-bridge `lib/android.js`: `ArtMethodMangler.replace()`):
+//   Symptom: On Android 16+ (API 36+), hooking an ART intrinsic (e.g. `String.equals`, `Integer.bitCount`) or a
+//     `kAccPreCompiled` boot-image method JIT-compiles a recursive stub that overflows the stack on call.
+//   Root cause: `ArtMethodMangler.replace()` copies `originalFlags` onto `replacementMethodId` with `kAccIntrinsic`
+//     (whose upper 16 bits `0xffff0000` encode the intrinsic ordinal) and `kAccPreCompiled` intact, and leaves
+//     `kAccIntrinsic` set on `hookedMethodId`. Android 16 ART ignores `kAccCompileDontBother` when those bits are set.
+//   Upstream PR: In `ArtMethodMangler.replace()`, mask `replacementMethodId`'s `accessFlags` to `0xffff` when
+//     `originalFlags & kAccIntrinsic` (else clear `kAccPreCompiled`) before adding `kAccNative | kAccCompileDontBother`,
+//     and on `hookedMethodId` replace `kAccIntrinsic` + ordinal bits with `kAccPublicApi | kAccCompileDontBother`
+//     (except signature-polymorphic native methods on `MethodHandle`/`VarHandle`); `revert()` already restores `originalMethod`.
 export function repairAccessFlags(method: Java.Method, target: string): void {
-  const mangler = (method.implementation as { _m?: ArtMethodMangler } | null)?._m;
+  const mangler = manglerOf(method);
   const { hookedMethodId, replacementMethodId, originalMethod } = mangler ?? {};
-  if (!hookedMethodId || !replacementMethodId || !originalMethod) return;
+  if (!hookedMethodId || !replacementMethodId || !originalMethod || originalMethod.accessFlags === undefined) return;
+  recordMethodPointers(method, mangler);
   const originalFlags = originalMethod.accessFlags >>> 0;
   if ((originalFlags & kAccNative) !== 0 && SIGNATURE_POLYMORPHIC_CLASSES.has(method.holder.$className)) {
     logger.debug(`Kept the access flags of ${target}: signature polymorphic`);
     return;
   }
-  const accessFlagsOffset = getArtMethodSpec(Java.vm).offset.accessFlags;
-  const replacementFlags = replacementMethodId.add(accessFlagsOffset);
-  const flags = replacementFlags.readU32() >>> 0;
-  if ((flags & kAccNative) === 0) {
-    logger.debug(`Unexpected ArtMethod layout of the replacement of ${target}`);
-    return;
-  }
-  const isIntrinsic = (originalFlags & kAccIntrinsic) !== 0;
-  const runtimeFlags = isIntrinsic ? flags & ACCESS_FLAGS_MASK : flags & ~kAccPreCompiled;
-  const repairedFlags = (runtimeFlags | kAccCompileDontBother) >>> 0;
-  if (repairedFlags !== flags) {
-    replacementFlags.writeU32(repairedFlags);
-    logger.debug(`Access flags of the replacement of ${target}: 0x${flags.toString(16)} -> 0x${repairedFlags.toString(16)}`);
-  }
-  if (isIntrinsic) {
-    const hookedFlags = ((originalFlags & ACCESS_FLAGS_MASK) | kAccPublicApi | kAccCompileDontBother) >>> 0;
-    hookedMethodId.add(accessFlagsOffset).writeU32(hookedFlags);
-    logger.debug(`Access flags of the intrinsic ${target}: 0x${originalFlags.toString(16)} -> 0x${hookedFlags.toString(16)}`);
-  }
+  const spec = getArtMethodSpec(Java.vm);
+  const accessFlagsOffset = spec.offset.accessFlags;
+  withFaultedInMethod(method, spec.size, () => {
+    const replacementFlags = replacementMethodId.add(accessFlagsOffset);
+    const flags = replacementFlags.readU32() >>> 0;
+    if ((flags & kAccNative) === 0) {
+      logger.debug(`Unexpected ArtMethod layout of the replacement of ${target}`);
+      return;
+    }
+    const isIntrinsic = (originalFlags & kAccIntrinsic) !== 0;
+    const runtimeFlags = isIntrinsic ? flags & ACCESS_FLAGS_MASK : flags & ~kAccPreCompiled;
+    const repairedFlags = (runtimeFlags | kAccCompileDontBother) >>> 0;
+    if (repairedFlags !== flags) {
+      replacementFlags.writeU32(repairedFlags);
+      logger.debug(`Access flags of the replacement of ${target}: 0x${flags.toString(16)} -> 0x${repairedFlags.toString(16)}`);
+    }
+    if (isIntrinsic) {
+      const hookedFlags = ((originalFlags & ACCESS_FLAGS_MASK) | kAccPublicApi | kAccCompileDontBother) >>> 0;
+      hookedMethodId.add(accessFlagsOffset).writeU32(hookedFlags);
+      logger.debug(`Access flags of the intrinsic ${target}: 0x${originalFlags.toString(16)} -> 0x${hookedFlags.toString(16)}`);
+    }
+  });
 }
 
 // Android 12, 12L, and 13.
@@ -71,8 +186,12 @@ function getAndroidApiLevel(): number {
   return (androidApiLevel ??= Java.use("android.os.Build$VERSION").SDK_INT.value as number);
 }
 
-// On Android 12-13, hooks installed before a class's first active use miss calls once ART initializes the class.
-// Eagerly initialize the class before setting `implementation`.
+// Issue 4 (frida-java-bridge `lib/android.js`: `ArtMethodMangler.replace()`):
+//   Symptom: On Android 12, 12L, and 13 (API 31-33), hooks installed on a class before its first active use never fire.
+//   Root cause: When ART runs `ClassLinker::InitializeClass()` (`<clinit>`) on API 31-33, it resets the class's
+//     `ArtMethod` entrypoints (`quickCode`) after `ArtMethodMangler.replace()` already patched `hookedMethodId`.
+//   Upstream PR: Before patching `hookedMethodId` on API 31-33 in `lib/class-factory.js` or `ArtMethodMangler.replace()`,
+//     ensure the declaring class is initialized via `Class.forName(name, true, loader)` or `ClassLinker::EnsureInitialized`.
 export function initializeClass(method: Java.Method): void {
   const apiLevel = getAndroidApiLevel();
   if (apiLevel < UNINITIALIZED_CLASS_API_LEVELS.min || apiLevel > UNINITIALIZED_CLASS_API_LEVELS.max) return;
@@ -94,16 +213,23 @@ const UNUSED_METHOD = { className: "java.lang.Compiler", name: "disable" };
 
 let gcInstrumentationAwaited = false;
 
-// frida-java-bridge attaches GC copy listeners on the first hook. If a copying GC is already running then, it moves
-// the hooked class without updating the bridge's ArtMethod copy, crashing on the first call. Trigger listener setup
-// on an unused method and wait for any active GC to finish before installing real hooks.
+// Issue 5 (frida-java-bridge `lib/android.js`: `ensureArtKnowsHowToHandleMethodInstrumentation()`):
+//   Symptom: Installing the process's very first Java hook while a copying GC cycle is in progress crashes the app on
+//     the first call to the hooked method.
+//   Root cause: `instrumentArtGarbageCollection()` attaches its `ConcurrentCopying::CopyingPhase` listener lazily during
+//     the first `ArtMethodMangler.replace()` call (`notifyArtMethodHooked()`), after `cloneArtMethod()` already copied
+//     the `ArtMethod`'s 32-bit `declaring_class_` GcRoot. An already-running copying GC moves the `Class` object without
+//     firing the listener or updating `replacementMethodId`'s `declaring_class_`.
+//   Upstream PR: In `ensureArtKnowsHowToHandleMethodInstrumentation()`, after `instrumentArtGarbageCollection()`, call
+//     `art::gc::Heap::WaitForGcToComplete(artHeap, kGcCauseBackground, self)` before `cloneArtMethod()` runs (or attach
+//     GC instrumentation before cloning the first `ArtMethod`).
 export function awaitGcInstrumentation(): void {
   if (gcInstrumentationAwaited) return;
   gcInstrumentationAwaited = true;
   try {
     const method: Java.Method = Java.use(UNUSED_METHOD.className)[UNUSED_METHOD.name].overload();
-    method.implementation = function () {};
-    method.implementation = null;
+    installJavaHook(method, function () {});
+    revertJavaHook(method);
     if (!waitForRunningGc()) {
       logger.debug("Heap::WaitForGcToComplete() of libart.so not found: a hook installed while a GC runs can crash the app");
     }
@@ -132,42 +258,86 @@ function manglerOf(method: Java.Method): ArtMethodMangler | undefined {
   return (method.implementation as { _m?: ArtMethodMangler } | null)?._m;
 }
 
-// Workaround for frida-packages/frida-java-bridge#426: refcount ArtQuickCodeInterceptor per shared AOT quickCode
-// address so hooking/reverting methods that share a trampoline does not double-patch or corrupt its prologue.
-// Temporarily swap to ART's generic entrypoint while installing so the bridge skips creating a duplicate interceptor.
+// Issue 2 (frida-java-bridge `lib/class-factory.js`: `methodPrototype.implementation` setter;
+// `lib/android.js`: `ArtMethodMangler.revert()`):
+//   Symptom: If `method.implementation = fn` throws inside `mangler.replace()`, `method.implementation` remains non-null
+//     pointing to a half-installed `NativeCallback`, and later setting `method.implementation = null` can throw
+//     `TypeError` if `fetchArtMethod()` failed before setting `mangler.originalMethod`.
+//   Root cause: `set implementation(fn)` assigns `this._r = replacement` before calling `mangler.replace(...)` without
+//     rolling back on error, leaving `this._r` set outside `holder.$f._patchedMethods` and `artController.replacedMethods`;
+//     `ArtMethodMangler.revert()` calls `patchArtMethod(hookedMethodId, this.originalMethod, vm)` -> `Object.keys(null)`.
+//   Upstream PR: In `lib/class-factory.js`, assign `this._r` and `_patchedMethods.add(this)` only after `mangler.replace()`
+//     succeeds (reverting any partial `hookedMethodId`/`interceptor` changes in `catch`), and null-check `this.originalMethod`
+//     in `ArtMethodMangler.revert()`.
+function cleanupFailedImplementation(method: Java.Method, size: number): void {
+  const failedMangler = manglerOf(method);
+  recordMethodPointers(method, failedMangler);
+  if (method.implementation === null) return;
+  if (failedMangler && !failedMangler.originalMethod) failedMangler.originalMethod = {};
+  try {
+    faultInMethodPointers(method, size);
+    method.implementation = null;
+  } catch (_) {}
+}
+
+function setMethodImplementation(method: Java.Method, implementation: Java.MethodImplementation, size: number): void {
+  withFaultedInMethod(method, size, () => {
+    try {
+      method.implementation = implementation;
+    } catch (e) {
+      cleanupFailedImplementation(method, size);
+      throw e;
+    }
+    recordMethodPointers(method, manglerOf(method));
+  });
+}
+
+// Issue 6 (frida-java-bridge `lib/android.js`: `ArtMethodMangler.replace()` / `revert()`, frida/frida-java-bridge#426):
+//   Symptom: Hooking two methods that share the same AOT `quickCode` entrypoint (e.g. deduplicated `art_jni_trampoline`
+//     stubs on `StrictMath`) and reverting them in FIFO order corrupts the prologue or unhooks the still-active method.
+//   Root cause: `ArtMethodMangler.replace()` instantiates a new `ArtQuickCodeInterceptor` whenever `!isArtQuickEntrypoint(quickCode)`,
+//     double-patching `quickCodeAddress` so the second interceptor's `overwrittenPrologue` records the first interceptor's
+//     jump bytes instead of the original instructions; `revert()` unconditionally restores `overwrittenPrologue`.
+//   Upstream PR: Reference-count `ArtQuickCodeInterceptor` instances in a module-level `Map<string, { interceptor, count }>`
+//     keyed by `quickCodeAddress` inside `lib/android.js`, calling `activate()` on `0 -> 1` and `deactivate()` on `1 -> 0`.
 export function installJavaHook(method: Java.Method, implementation: Java.MethodImplementation): void {
   if (method.implementation !== null) revertJavaHook(method);
 
-  const api = getApi() as ({ flavor?: string; artClassLinker?: ArtClassLinkerTrampolines } & Record<string, unknown>) | null;
+  const api = getApi() as (ArtHookApi & Record<string, unknown>) | null;
+  if (!api || api.flavor !== "art") {
+    method.implementation = implementation;
+    return;
+  }
   const spec = getArtMethodSpec(Java.vm);
   const quickCodeOffset = spec.offset.quickCode;
   const artMethod = method.handle;
-  // Skip Dalvik, missing offsets, or opaque jmethodIDs (odd pointers).
-  if (!api || api.flavor !== "art" || quickCodeOffset === undefined || !artMethod.and(1).isNull()) {
-    method.implementation = implementation;
+  if (quickCodeOffset === undefined || !artMethod.and(1).isNull()) {
+    setMethodImplementation(method, implementation, spec.size);
     return;
   }
 
   const quickCodeSlot = artMethod.add(quickCodeOffset);
-  const realQuickCode = quickCodeSlot.readPointer();
+  const { realQuickCode, flags } = withFaultedInMethod(method, spec.size, () => ({
+    realQuickCode: quickCodeSlot.readPointer(),
+    flags: artMethod.add(spec.offset.accessFlags).readU32() >>> 0,
+  }));
   const key = realQuickCode.toString();
   const existing = sharedQuickCodeInterceptors.get(key);
 
   if (existing) {
-    const flags = artMethod.add(spec.offset.accessFlags).readU32() >>> 0;
     const tempEntrypoint =
       (flags & kAccNative) !== 0 ? api.artClassLinker?.quickGenericJniTrampoline : api.artClassLinker?.quickToInterpreterBridgeTrampoline;
     if (tempEntrypoint && !tempEntrypoint.isNull()) {
-      quickCodeSlot.writePointer(tempEntrypoint);
+      withFaultedInMethod(method, spec.size, () => quickCodeSlot.writePointer(tempEntrypoint));
       try {
-        method.implementation = implementation;
+        setMethodImplementation(method, implementation, spec.size);
       } catch (e) {
-        quickCodeSlot.writePointer(realQuickCode);
+        withFaultedInMethod(method, spec.size, () => quickCodeSlot.writePointer(realQuickCode));
         throw e;
       }
       const mangler = manglerOf(method);
       if (mangler?.originalMethod) mangler.originalMethod.quickCode = realQuickCode;
-      quickCodeSlot.writePointer(realQuickCode);
+      withFaultedInMethod(method, spec.size, () => quickCodeSlot.writePointer(realQuickCode));
       if (mangler) {
         existing.refCount++;
         sharedQuickCodeKeys.set(mangler, key);
@@ -176,7 +346,7 @@ export function installJavaHook(method: Java.Method, implementation: Java.Method
     }
   }
 
-  method.implementation = implementation;
+  setMethodImplementation(method, implementation, spec.size);
   const mangler = manglerOf(method);
   const interceptor = mangler?.interceptor;
   if (mangler && interceptor) {
@@ -193,6 +363,7 @@ export function installJavaHook(method: Java.Method, implementation: Java.Method
 
 export function revertJavaHook(method: Java.Method): void {
   const mangler = manglerOf(method);
+  recordMethodPointers(method, mangler);
   const key = mangler ? sharedQuickCodeKeys.get(mangler) : undefined;
   if (mangler && key !== undefined) {
     sharedQuickCodeKeys.delete(mangler);
@@ -207,7 +378,11 @@ export function revertJavaHook(method: Java.Method): void {
       }
     }
   }
-  method.implementation = null;
+  const api = getApi() as ArtHookApi | null;
+  const size = api?.flavor === "art" ? getArtMethodSpec(Java.vm).size : 0;
+  withFaultedInMethod(method, size, () => {
+    method.implementation = null;
+  });
 }
 
 const STD_STRING_SIZE = 3 * Process.pointerSize;
@@ -256,9 +431,15 @@ type ArtClassEnumApi = {
   $delete?: (ptr: NativePointer) => void;
 };
 
-// Java.enumerateLoadedClassesSync() calls Class.getName() inside VisitClasses() while holding
-// classloader_classes_lock_, which can deadlock with DefineClass() and MarkCompact GC SuspendAll on Android 15.
-// Read descriptors natively via Class::GetDescriptor() instead, avoiding Java calls and JNI global refs.
+// Issue 7 (frida-java-bridge `index.js`: `_enumerateLoadedClasses()`):
+//   Symptom: `Java.enumerateLoadedClassesSync()` deadlocks on Android 15 when another thread runs `DefineClass()` or
+//     `MarkCompact` GC requests `SuspendAll`.
+//   Root cause: `_enumerateLoadedClasses()` calls `Class.getName()` via JNI inside `ClassLinker::VisitClasses()` while
+//     holding `classloader_classes_lock_`. Allocating Java `String`s inside that lock can trigger GC / lock-order
+//     inversion with `DefineClass()` and `SuspendAll`.
+//   Upstream PR: Inside the ART `VisitClasses` callback in `lib/android.js`, read descriptors natively via
+//     `art::mirror::Class::GetDescriptor(klass, &tempStdString)` without JNI calls or Java heap allocations, and convert
+//     JNI descriptors to `Class.getName()` format in JS.
 export function enumerateLoadedClassNames(): string[] {
   const api = getApi() as ArtClassEnumApi | null;
   const visitClasses = api?.["art::ClassLinker::VisitClasses"];

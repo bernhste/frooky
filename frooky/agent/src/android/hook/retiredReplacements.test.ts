@@ -1,5 +1,6 @@
 import Java from "frida-java-bridge";
 import { waitUntil } from "../../shared/testSupport";
+import { installJavaHook } from "../javaBridgeWorkarounds";
 import { countCalls, ReplacementCalls, RetiredReplacements } from "./retiredReplacements";
 
 const IDLE_MS = 50;
@@ -12,9 +13,12 @@ function toBinaryString(): Java.Method {
 // hooks `method` with a replacement that counts its calls in the returned ReplacementCalls
 function hook(method: Java.Method): ReplacementCalls {
   const calls: ReplacementCalls = { inFlight: 0, finished: 0 };
-  method.implementation = countCalls(calls, function (value: number): string {
-    return method.call(this, value);
-  });
+  installJavaHook(
+    method,
+    countCalls(calls, function (value: number): string {
+      return method.call(this, value);
+    }),
+  );
   return calls;
 }
 

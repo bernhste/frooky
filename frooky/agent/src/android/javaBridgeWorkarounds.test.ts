@@ -1,5 +1,6 @@
 import Java from "frida-java-bridge";
-import { getArtMethodSpec } from "frida-java-bridge/lib/android.js";
+import { getApi, getArtMethodSpec } from "frida-java-bridge/lib/android.js";
+import { registerTestClass } from "./decoders/utils/registerTestClass";
 import { countCalls, ReplacementCalls, RetiredReplacements } from "./hook/retiredReplacements";
 import { sleepMilliseconds } from "../shared/utils";
 import {
@@ -37,10 +38,13 @@ describe("repairAccessFlags()", () => {
     expect((flagsBefore & kAccIntrinsic) >>> 0).toBe(kAccIntrinsic);
     const replacementCalls: ReplacementCalls = { inFlight: 0, finished: 0 };
     let calls = 0;
-    bitCount.implementation = countCalls(replacementCalls, function (value: number): number {
-      calls++;
-      return bitCount.call(this, value);
-    });
+    installJavaHook(
+      bitCount,
+      countCalls(replacementCalls, function (value: number): number {
+        calls++;
+        return bitCount.call(this, value);
+      }),
+    );
     try {
       repairAccessFlags(bitCount, "java.lang.Integer.bitCount");
       const { hookedMethodId, replacementMethodId } = (bitCount.implementation as unknown as Mangled)._m;
@@ -213,6 +217,144 @@ describe("installJavaHook() / revertJavaHook()", () => {
       if (second.method.implementation !== null) revertJavaHook(second.method);
     }
   });
+
+  it("cleans up a half-installed replacement when setting implementation throws", () => {
+    const method = Java.use("java.lang.Long").reverseBytes.overload("long").clone();
+    const internal = method as Java.Method & { _r?: unknown };
+    let failNextSet = true;
+    Object.defineProperty(method, "implementation", {
+      configurable: true,
+      get() {
+        return internal._r ?? null;
+      },
+      set(fn: Java.MethodImplementation | null) {
+        if (fn !== null && failNextSet) {
+          failNextSet = false;
+          // Simulate frida-java-bridge setting `this._r` before `mangler.replace()` throws.
+          internal._r = { _m: { hookedMethodId: method.handle, originalMethod: null, revert: () => {} } };
+          throw new Error("patch failed");
+        }
+        delete (method as { implementation?: unknown }).implementation;
+        method.implementation = fn;
+      },
+    });
+
+    try {
+      expect(() =>
+        installJavaHook(method, function (x: unknown) {
+          return method.call(this, x);
+        }),
+      ).toThrow("patch failed");
+      expect(method.implementation).toBeNull();
+
+      let hookedCalls = 0;
+      installJavaHook(method, function (x: unknown) {
+        hookedCalls++;
+        return method.call(this, x);
+      });
+      expect(Java.use("java.lang.Long").reverseBytes(1).toString()).toBe("72057594037927936");
+      expect(hookedCalls).toBe(1);
+    } finally {
+      delete (method as { implementation?: unknown }).implementation;
+      if (method.implementation !== null) revertJavaHook(method);
+    }
+  });
+
+  it("retries after faulting in ArtMethod pointers when userfaultfd GC triggers a transient access violation", () => {
+    const api = getApi() as ({ isUserfaultfdGcActive?: boolean } & Record<string, unknown>) | null;
+    expect(api).not.toBeNull();
+    if (!api) return;
+    const originalUffd = api.isUserfaultfdGcActive;
+    const method = Java.use("java.lang.Long").reverseBytes.overload("long").clone();
+    const internal = method as Java.Method & { _r?: unknown };
+    let attempts = 0;
+    Object.defineProperty(method, "implementation", {
+      configurable: true,
+      get() {
+        return internal._r ?? null;
+      },
+      set(fn: Java.MethodImplementation | null) {
+        if (fn === null) {
+          internal._r = undefined;
+          return;
+        }
+        if (++attempts === 1) {
+          internal._r = {
+            _m: { hookedMethodId: method.handle, replacementMethodId: method.handle, originalMethod: null, revert: () => {} },
+          };
+          throw new Error(`access violation accessing ${method.handle}`);
+        }
+        delete (method as { implementation?: unknown }).implementation;
+        method.implementation = fn;
+      },
+    });
+
+    api.isUserfaultfdGcActive = true;
+    try {
+      let hookedCalls = 0;
+      installJavaHook(method, function (x: unknown) {
+        hookedCalls++;
+        return method.call(this, x);
+      });
+      repairAccessFlags(method, "java.lang.Long.reverseBytes");
+      expect(attempts).toBe(2);
+      expect(Java.use("java.lang.Long").reverseBytes(1).toString()).toBe("72057594037927936");
+      expect(hookedCalls).toBe(1);
+
+      revertJavaHook(method);
+      expect(method.implementation).toBeNull();
+    } finally {
+      api.isUserfaultfdGcActive = originalUffd;
+      delete (method as { implementation?: unknown }).implementation;
+      if (method.implementation !== null) revertJavaHook(method);
+    }
+  });
+
+  it("re-hooks boot and dynamically loaded methods while concurrent GCs run", async () => {
+    const DynamicTarget = registerTestClass({
+      name: `com.frooky.test.LinearAllocHookTarget${Date.now()}`,
+      methods: {
+        doubleValue: { returnType: "int", argumentTypes: ["int"], implementation: (x: number) => x * 2 },
+      },
+    });
+    const dynamicInstance = DynamicTarget.$new();
+    const dynamicMethod = DynamicTarget.doubleValue.overload("int") as Java.Method;
+    const bootMethod = Java.use("java.lang.Long").reverseBytes.overload("long") as Java.Method;
+    const kill = new NativeFunction(Process.getModuleByName("libc.so").getExportByName("kill"), "int", ["int", "int"]);
+    const SIGUSR1 = 10;
+
+    try {
+      for (let round = 0; round < 8; round++) {
+        kill(Process.id, SIGUSR1);
+        let bootCalls = 0;
+        let dynamicCalls = 0;
+        installJavaHook(bootMethod, function (x: unknown) {
+          bootCalls++;
+          return bootMethod.call(this, x);
+        });
+        repairAccessFlags(bootMethod, "java.lang.Long.reverseBytes");
+        installJavaHook(dynamicMethod, function (x: number) {
+          dynamicCalls++;
+          return dynamicMethod.call(this, x);
+        });
+        repairAccessFlags(dynamicMethod, `${DynamicTarget.$className}.doubleValue`);
+
+        expect(Java.use("java.lang.Long").reverseBytes(1).toString()).toBe("72057594037927936");
+        expect(dynamicInstance.doubleValue(21)).toBe(42);
+        expect(bootCalls).toBe(1);
+        expect(dynamicCalls).toBe(1);
+
+        revertJavaHook(dynamicMethod);
+        revertJavaHook(bootMethod);
+        expect(bootMethod.implementation).toBeNull();
+        expect(dynamicMethod.implementation).toBeNull();
+        await sleepMilliseconds(5);
+      }
+    } finally {
+      if (dynamicMethod.implementation !== null) revertJavaHook(dynamicMethod);
+      if (bootMethod.implementation !== null) revertJavaHook(bootMethod);
+    }
+  }, 15_000);
 });
 
 describe("descriptorToClassName()", () => {

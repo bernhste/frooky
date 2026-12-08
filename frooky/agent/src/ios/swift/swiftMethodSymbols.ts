@@ -68,8 +68,15 @@ function memberTailOf(demangledWithoutStatic: string, typeName: string): string 
   return undefined;
 }
 
-// Workaround for frida-swift-bridge 4.0.0-preview.1 (method.ts / symbol-index.ts): upstream enumerateMethods()
-// only scans Mach-O exports plus fC/fc initializers, missing internal/private methods in app binaries (LC_SYMTAB).
+// Issue 8 of swiftBridgeWorkarounds.ts (frida-swift-bridge `runtime/method.ts`: `enumerateMethods()`,
+// `runtime/symbol-index.ts`):
+//   Symptom: `Swift.modules.<Module>.<Type>` / `enumerateMethods()` misses `internal` and `private` Swift methods on
+//     structs, enums, and `final`/`static` class methods in non-stripped app binaries.
+//   Root cause: `symbol-index.ts` indexes only `module.enumerateExports()` (Mach-O export trie), skipping local symbols
+//     in `LC_SYMTAB` (`module.enumerateSymbols()`), and `enumerateMethods()` only scans vtable slots plus exported
+//     `fC`/`fc` initializers.
+//   Upstream PR: Index `module.enumerateSymbols()` alongside `module.enumerateExports()` in `runtime/symbol-index.ts`
+//     so `enumerateMethods()` discovers non-exported Swift method symbols in unstripped Mach-O images.
 export function findTypeMethods(module: Module, typeName: string, leafName: string): SwiftMethodDetails[] {
   const cacheKey = `${module.path}:${typeName}`;
   const cached = typeMethodsCache.get(cacheKey);
