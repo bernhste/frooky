@@ -1,26 +1,17 @@
 import { LaterHooks, Resolution, Waiting } from "../shared/hook/hookManager";
 import { moduleLoads } from "./moduleLoads";
 
-// The hook declarations on one class or type name, e.g. `NSURL` or the pattern `MyApp.*ViewModel`, see lookUpTypes()
 export type TypeLookup<TType, THook> = {
-  // the indices of the declarations in HookManager.resolveHooks()
   indices: number[];
-  // a `*` pattern: matching types that load later are hooked too
   isPattern: boolean;
-  // the loaded types the name matches, by a unique key, e.g. the class name; `addedModules` is set on incremental loads
   find: (addedModules?: readonly Module[]) => Map<string, TType>;
-  // the hooks of declaration `index` on `types`, or null if none of them has its method
   hooksFor: (index: number, types: TType[]) => THook[] | null;
-  // installs hooks found after resolveHooks() resolved
   install: (hooks: THook[]) => void;
   laterHooks?: LaterHooks<THook[]>;
-  // runs after the lookups of each module load that found types, e.g. to release what hooksFor() cached
   afterModuleLoad?: () => void;
 };
 
-// One Resolution per declaration of `lookup`, index-aligned with `lookup.indices`. A type that is loaded resolves right
-// away. One that isn't is Waiting until a module load brings it, as iOS has no targetReady to look up again at. A
-// pattern keeps matching the types of modules that load later; their hooks go to `laterHooks`.
+// Unloaded types stay Waiting until a module load brings them; patterns keep matching later loads via laterHooks.
 export function lookUpTypes<TType, THook>(lookup: TypeLookup<TType, THook>): Resolution<THook[] | null>[] {
   const { indices, isPattern, find, hooksFor, install, laterHooks, afterModuleLoad } = lookup;
   const seen = new Set<string>();

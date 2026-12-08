@@ -11,14 +11,11 @@ TARGET_APP = "value_passing_java.frooky.target.app"
 
 @pytest.fixture(params=["android"])
 def platform(request):
-    """Override conftest platform fixture to only test android."""
     return request.param
 
 
 @pytest.fixture
 def running_app(frida_device, start_android_app):
-    """Start a fresh instance of TARGET_APP, wait until its main activity has the focus and return its Frida
-    Application."""
     pid = start_android_app(TARGET_APP)
     apps = frida_device.enumerate_applications(identifiers=[TARGET_APP])
     if not apps or apps[0].pid != pid:
@@ -28,7 +25,6 @@ def running_app(frida_device, start_android_app):
 
 @pytest.fixture
 def hook_file(tmp_path):
-    """Provide a minimal valid hook file targeting a standard runtime class."""
     hook_yaml = textwrap.dedent("""\
         hookCollections:
           - javaClass: java.security.MessageDigest

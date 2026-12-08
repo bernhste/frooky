@@ -97,10 +97,12 @@ The integration tests and the examples in `docs/examples/` run against our own t
 - Docs: Markdown in `docs/` with markdownlint (`.markdownlint.json`, `npm run lint:md`). Every hook-file feature has an example in `docs/examples/` with a `# Docs:` link to the upstream API.
 - Examples in `docs/examples/<platform>/<topic>/` run against the target apps and document their events in `# Expected` comments. The host unit tests check that every example is a valid hook file; `tests/host/integration/android/test_examples.py` runs only the examples that need a real app run (see Testing Guide) and checks their `# Expected` events, so change those together. Keep the `# Expected` comments of the other examples true when the output changes, and add methods or functions to the target apps when an example needs them. Changing a native target app moves its functions, so update the examples' `offset:` hooks afterwards (`update-native-offsets` skill).
 - Code comments:
-  - Only comment what the code doesn't say itself: why, non-obvious constraints, units, formats. No comments that restate the next line (`// decode the return value`) and no commented-out code.
-  - Describe the current behavior. Never reference old behavior, fixed bugs or how the code got there ("used to", "regression", "previously", "instead of the old ..."), and leave that out of test names too. Bugfix context belongs in the commit message.
-  - Keep it short and technical, usually one or two lines. Give an example when it's clearer than prose, e.g. `` // e.g. `libfoo.so!open` or `libfoo.so+0x1a2b4` ``.
-  - TypeScript: use plain `//` comments above functions, types and fields. JSDoc (`/** */`) only for the public hook-file input types (`frookyConfig.ts`, `frookyMetadata.ts`, `frookySettings.ts`, `decoders/decodable.ts`, `inputParsing/input*.ts`), which document the YAML format. There, no `@param`/`@returns` blocks either.
+  - **Default to no comment.** Do NOT add a comment or docstring to every function, method, class, type, or field. Most functions and types should have no comment at all.
+  - **Comments vs. naming:** Prefer meaningful variable/function names and small helpers over explanatory comments. Never write a comment that duplicates or paraphrases the code, its signature, or its type.
+  - **Only comment what the code cannot say itself:** _why_ unidiomatic code or a workaround is needed, non-obvious invariants, platform/ABI/Frida quirks, concurrency or re-entrancy constraints, external references/source links, or incomplete implementations (`TODO`).
+  - **Keep comments short and clear:** Usually 1-2 lines, never multi-paragraph essays. If a comment feels hard to write, simplify the code instead. Capitalize sentences and end them with a full stop.
+  - **Describe current behavior only:** Never reference old behavior, fixed bugs, or history ("used to", "regression", "previously", "instead of the old ..."), and leave that out of test names too. Bugfix context belongs in the commit message; in code, state the invariant or platform constraint. No commented-out code.
+  - **JSDoc (`/** */`) vs. `//`:** In TypeScript, when a comment is actually needed, use plain `//`. Reserve JSDoc (`/** */`) strictly for the public hook-file input types (`frookyConfig.ts`, `frookyMetadata.ts`, `frookySettings.ts`, `decoders/decodable.ts`, `inputParsing/input*.ts`), which `generateJsonSchema.ts` turns into the JSON schema (no `@param`/`@returns` blocks). In Python, skip docstrings unless the function/class has a non-obvious contract or constraint that its name and types don't convey.
 - Output events are NDJSON; each line is a JSON object (one event per line). See `docs/output.md`.
 
 ## Debugging
@@ -125,7 +127,7 @@ The integration tests and the examples in `docs/examples/` run against our own t
 
 ## Skills
 
-Task-specific instructions live in `.agents/skills/<name>/SKILL.md` (the [Agent Skills](https://agentskills.io) format; `.claude/skills` is a symlink to the same folder). **Before starting a task that matches one of these, read its `SKILL.md` in full and follow it**, even if your tool doesn't load skills automatically:
+Task-specific instructions live in `.agents/skills/<name>/SKILL.md` (the Agent Skills format; `.claude/skills` is a symlink to the same folder). **Before starting a task that matches one of these, read its `SKILL.md` in full and follow it**, even if your tool doesn't load skills automatically:
 
 - [`change-hook-schema`](.agents/skills/change-hook-schema/SKILL.md): add or change a field in the hook-file format.
 - [`add-decoder`](.agents/skills/add-decoder/SKILL.md): add a Java or native value decoder.

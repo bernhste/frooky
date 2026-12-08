@@ -87,20 +87,17 @@ export function isObjcHookCollection(hookScopeInput: object): hookScopeInput is 
   return "objcClass" in hookScopeInput;
 }
 
-// e.g. `- setObject:forKey:` -> `{ kind: "-", selector: "setObject:forKey:" }`, `init` -> `{ selector: "init" }`
 export function parseObjcMethodName(method: string): { kind?: "-" | "+"; selector: string } {
   const [, kind, selector] = /^\s*([-+])?\s*(.*?)\s*$/.exec(method)!;
   return kind ? { kind: kind as "-" | "+", selector } : { selector };
 }
 
-// e.g. `-[NSUserDefaults setObject:forKey:]`, or `±[NSURL URLWithString:]` for a method without `-` or `+`
 export function describeObjcTarget(objcClass: string, method: string): string {
   const { kind, selector } = parseObjcMethodName(method);
   return `${kind ?? "±"}[${objcClass} ${selector}]`;
 }
 
-// Normalizes one hook with the merged collection settings. The method is written as `-sel:` or `+sel:`, without
-// whitespace, so the same method gives the same fingerprint however it is spaced.
+// Strips whitespace from the method name so spacing differences produce the same fingerprint.
 export function normalizeObjcHook(
   objcClass: string,
   inputHook: InputObjcHook,
@@ -112,7 +109,7 @@ export function normalizeObjcHook(
     const { kind, selector } = parseObjcMethodName(method);
     return `${kind ?? ""}${selector}`;
   };
-  // only when set, so declarations without it keep their fingerprint
+  // Omit when false so declarations without includeSubclasses keep the same fingerprint.
   const target = { objcClass, ...(includeSubclasses && { includeSubclasses: true }) };
   if (typeof inputHook === "string") {
     return { ...target, method: normalizeMethod(inputHook), hookSettings, decoderSettings };
@@ -135,7 +132,6 @@ export function normalizeObjcHook(
   };
 }
 
-// Merges the file's settings and the collection's.
 export function mergeObjcHookCollectionSettings(
   hookCollection: InputObjcHookCollection,
   settings: FrookySettings,

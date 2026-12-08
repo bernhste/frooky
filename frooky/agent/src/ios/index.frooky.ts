@@ -1,4 +1,4 @@
-// before any lazy import of frida-swift-bridge, whose lib/macho.js runs at import time
+// Must run before any lazy import of frida-swift-bridge, whose lib/macho.js runs at import time.
 import "./swift/swiftBridgeWorkarounds";
 import ObjC from "frida-objc-bridge";
 import { FrookyAgent } from "../FrookyAgent";
@@ -22,13 +22,9 @@ function initializedFrookyAgent(): FrookyAgent {
   return frookyAgent;
 }
 
-// RPC calls run on Frida's JS thread. In spawn mode the host resumes the app once loadFrookyConfigs() has replied. iOS
-// has no targetReady point yet: FrookyAgent.targetReady resolves right away, every hook is installed as soon as its
-// class or module is found, and classes that aren't registered yet are looked up again when modules load (see
-// typeLookup.ts).
+// RPC calls run on Frida's JS thread. iOS has no targetReady point, so unloaded classes are looked up again when modules load (see typeLookup.ts).
 rpc.exports = {
-  // Runs a -l script that uses frida-objc-bridge or frida-swift-bridge, before initFrookyAgent(). It shares the
-  // agent's bridges, so both see the same classes and replaced methods.
+  // Shares the agent's bridges with -l scripts so both see the same classes and replaced methods.
   async loadUserScript(name: string, source: string) {
     assertIos();
     const globals: { module: string; global: string; value: unknown }[] = [{ module: "frida-objc-bridge", global: "ObjC", value: ObjC }];
@@ -49,7 +45,7 @@ rpc.exports = {
       IosStackTrace,
       logLevel ?? DEFAULT_SETTING_LOG_LEVEL,
       logTo ?? DEFAULT_SETTING_LOG_TO,
-      // objects, unlike event batches (arrays)
+      // Progress messages are objects, unlike event batches (arrays).
       (progress) => send({ frooky: "progress", ...progress }),
       undefined,
       undefined,
@@ -57,23 +53,18 @@ rpc.exports = {
     );
     frookyAgent.reportCrashes((crash) => send({ frooky: "crash", ...crash }));
   },
-  // configIds (index-aligned hook file paths) identify the configs for updateFrookyConfig(). Frida replies once the
-  // returned promise resolves: in spawn mode, the host resumes the app then.
+  // In spawn mode, the host resumes the app once this promise resolves.
   loadFrookyConfigs(frookyConfigs: InputFrookyConfig[], configIds?: string[]) {
     return initializedFrookyAgent()
       .loadFrookyConfigs(frookyConfigs, configIds)
       .catch((e) => console.error(`Error loading frooky configs: ${String(e)}`));
   },
-  // every hook declaration with its state and event count, for the host's `s` key
   hookStatistics() {
     return initializedFrookyAgent().hookStatistics();
   },
-  // called by the host before it unloads the agent, see FrookyAgent.prepareDetach()
   prepareDetach() {
     return frookyAgent?.prepareDetach();
   },
-  // replaces the config loaded under configId, re-hooking only what changed. Frida replies once each changed hook is
-  // installed, not found or waiting, see FrookyAgent.loadFrookyConfig().
   updateFrookyConfig(configId: string, frookyConfig: InputFrookyConfig, retryNotFound?: boolean) {
     return initializedFrookyAgent()
       .loadFrookyConfig(frookyConfig, configId, retryNotFound ?? false)

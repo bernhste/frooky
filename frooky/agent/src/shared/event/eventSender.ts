@@ -14,8 +14,7 @@ export type EventSenderOptions = {
   keepEmptyFields?: boolean;
 };
 
-// One NDJSON line per event. An event that can't be serialized, e.g. with the wrapper of a Java object as a value, is
-// dropped with an error, so it doesn't cost the other events.
+// Drops individual unserializable events so one bad value does not lose the whole batch.
 export function serializeEvents(events: BaseEvent[], keepEmptyFields = false): string {
   let ndjson = "";
   for (const event of events) {
@@ -29,7 +28,6 @@ export function serializeEvents(events: BaseEvent[], keepEmptyFields = false): s
   return ndjson;
 }
 
-// e.g. `hook-java org.owasp.mastestapp.MastgTest.receiveList`
 function describeEvent(event: BaseEvent): string {
   const { javaClass, method, module, symbol, offset } = event as unknown as Record<string, unknown>;
   const target = javaClass !== undefined ? `${javaClass}.${method}` : module !== undefined ? `${module}!${symbol ?? offset}` : undefined;
@@ -41,8 +39,7 @@ function defaultSendEvents(events: BaseEvent[], keepEmptyFields = false): void {
   if (ndjson) send(ndjson);
 }
 
-// Buffers events from any thread and sends them in NDJSON batches on Frida's JS thread.
-// Pushing is O(1) and never serializes or calls send() on the caller's stack, keeping app threads off IPC.
+// Buffers events from any thread in O(1) and flushes NDJSON batches on Frida's JS thread to keep app threads off IPC.
 export class EventSender {
   private queue: (BaseEvent | undefined)[] = [];
   private head = 0;
@@ -51,7 +48,7 @@ export class EventSender {
   private intervalId: ReturnType<typeof setInterval> | null = null;
   private flushScheduled = false;
   private flushing = false;
-  // after a sendFn error, wait for the periodic timer instead of re-scheduling on every push
+  // After a sendFn error, wait for the periodic timer instead of rescheduling on every push.
   private backoffToInterval = false;
   private generation = 0;
 
@@ -114,13 +111,12 @@ export class EventSender {
     }
   }
 
-  // Synchronously drains all buffered events in batches. Call on Frida's JS thread (e.g. during prepareDetach()).
+  // Call on Frida's JS thread (e.g. during prepareDetach).
   public flushNow(): void {
     this.backoffToInterval = false;
     this.flush(1);
   }
 
-  // Stops periodic flushing and cancels any scheduled batch flush. Buffered events stay queued until flushNow() or start().
   public stop(): void {
     if (this.intervalId !== null) {
       clearInterval(this.intervalId);

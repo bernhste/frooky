@@ -35,10 +35,8 @@ import { logger, LogLevel, LogTo } from "./shared/logger";
 import { PlatformStackTrace } from "./shared/platformStackTrace";
 import { plural } from "./shared/utils";
 
-// The hooks of one kind that a platform supports besides native hooks, e.g. Java hooks on Android
 export type PlatformHookKind = {
   kind: Exclude<HookKind, "native">;
-  // e.g. `Java hook`, for log messages
   label: string;
   normalizer: HookNormalizer<any, any>;
   createManager: (frookyAgent: FrookyAgent) => HookManager<any, any, any>;
@@ -51,22 +49,16 @@ type LoadedHookKind = { kind: HookKind; label: string; normalizer: HookNormalize
 export class FrookyAgent {
   private readonly eventSender: EventSender;
   private platform: Platform;
-  // the platform's hook kinds, then native hooks
   private readonly hookKinds: LoadedHookKind[];
   private nativeHookManager: NativeHookManager;
   private readonly registry = new HookRegistry();
   private reportProgress?: (progress: HookProgress) => void;
-  // The point in the target's startup at which its own code is loaded and about to run, e.g. on Android once the app's
-  // class loader exists and before its Application class is loaded. Lookups of the target's classes, native hooks
-  // without `early: true` and the Java frames of a native hook's stack trace wait for it. Resolved by the
-  // platform's entry point, right away when attaching.
+  // Resolves once the target's own code is loaded and about to run (immediately when attaching).
+  // Target class lookups, non-early native hooks, and Java frames in native stack traces wait for it.
   public readonly targetReady: Promise<void>;
   public isTargetReady = false;
   private readonly targetReadyMarked: Promise<void>;
-  // per hook manager and config loaded before targetReady: settles once the lookups at targetReady have run and their
-  // hooks are installed
   private readonly targetReadyLookups: Promise<void>[] = [];
-  // what stops the lookups of a declaration's entry, see LaterHooks.onRemoved
   private readonly lookupCancellations = new WeakMap<LoadedHookEntry, (() => void)[]>();
   private progressReportScheduled = false;
 
@@ -116,20 +108,15 @@ export class FrookyAgent {
     ];
   }
 
-  // The hook manager of a declaration, by its fingerprint, e.g. `objc:{...}`
   private managerOf(fingerprint: string): HookManager<any, any, any> {
     const kind = fingerprint.slice(0, fingerprint.indexOf(":"));
     return (this.hookKinds.find((hookKind) => hookKind.kind === kind) ?? this.hookKinds[this.hookKinds.length - 1]).manager;
   }
 
-  // Resolves once targetReady has resolved and every hook of the configs loaded before it that waited for it is
-  // installed, not found or waiting for its class or module
   public whenTargetReadyHandled(): Promise<void> {
     return this.targetReadyMarked.then(() => Promise.all(this.targetReadyLookups)).then(() => undefined);
   }
 
-  // Sends a CrashReport when the process is about to die from a native exception, see installCrashReporter(). It
-  // knows the hooks of every hook manager with native code: native, Objective-C and Swift hooks.
   public reportCrashes(report: (crash: CrashReport) => void): void {
     const lookups = this.hookKinds
       .map(({ manager }) => manager.crashHookLookup())
@@ -137,10 +124,7 @@ export class FrookyAgent {
     installCrashReporter(combineCrashHookLookups(lookups), report);
   }
 
-  // Loads configs concurrently. `configIds` are index-aligned with `inputFrookyConfigs`, see loadFrookyConfig().
-  // Resolves once the configs are parsed and every hook that needs no event (targetReady, or a class or module that
-  // loads) is resolved and installed: in spawn mode, the host resumes the app then. The other hooks keep resolving,
-  // and the summary of a config is logged once its hooks are installed, not found or waiting.
+  // Resolves once initial lookups settle (spawn mode resumes the app then); targetReady and late hooks keep resolving.
   public loadFrookyConfigs(inputFrookyConfigs: InputFrookyConfig[], configIds?: string[]): Promise<void> {
     const initializing: Promise<void>[] = [];
     const loaded = Promise.all(
@@ -154,15 +138,12 @@ export class FrookyAgent {
           }),
       ),
     );
-    // also when no config was valid, so the host stops waiting for a report
+    // Report even if no config was valid so the host stops waiting.
     void loaded.then(() => this.scheduleProgressReport());
     return Promise.all(initializing).then(() => undefined);
   }
 
-  // Loads a config and logs what changed, e.g. `Updated hooks.yaml: 1 new, 3 unchanged; hooked 2 methods`. A known
-  // `configId` (the hook file path) replaces the previous version incrementally: unchanged hooks stay installed.
-  // Not-found declarations are retried with `retryNotFound` or when changed; an invalid config keeps the previous
-  // version. The diff runs before the first `await`, so consecutive calls apply in order.
+  // The diff runs before the first await so consecutive reloads apply in order.
   public async loadFrookyConfig(inputFrookyConfig: InputFrookyConfig, configId?: string, retryNotFound = false) {
     const isReload = configId !== undefined && this.registry.has(configId);
     const summary = await this.applyFrookyConfig(inputFrookyConfig, configId, retryNotFound);
@@ -171,8 +152,6 @@ export class FrookyAgent {
     logger.info(`${verb} ${describeConfig(inputFrookyConfig, configId)}: ${describeLoad(summary)}`);
   }
 
-  // loadFrookyConfig() without the summary log. Adds a promise per hook manager to `initializing`, see
-  // resolveAndRegisterHooks().
   private async applyFrookyConfig(
     inputFrookyConfig: InputFrookyConfig,
     configId?: string,
@@ -194,7 +173,6 @@ export class FrookyAgent {
       decoderSettings: { ...DEFAULT_BASE_DECODER_SETTINGS, ...inputFrookyConfig.decoderSettings },
     };
 
-    // e.g. an `objcClass` collection on Android, which no normalizer of this platform picks up
     const unsupportedKinds = new Set(
       inputFrookyConfig.hookCollections.map(collectionHookKind).filter((kind) => !this.hookKinds.some((hookKind) => hookKind.kind === kind)),
     );
@@ -212,11 +190,9 @@ export class FrookyAgent {
     const { entries, toResolve, removedEntries, ...counts } = diffConfig(this.registry.get(id), hooksByKind, retryNotFound);
     const allToResolve = [...toResolve.values()].flat();
     for (const { entry } of allToResolve) {
-      // e.g. the lookup of a retried wildcard declaration, which keeps looking for more classes
       this.cancelLookups(entry);
       entry.state = "resolving";
     }
-    // the lookups of removed declarations stop; hooks they install meanwhile are dropped once they resolve
     for (const { fingerprint, entry } of removedEntries) {
       if (entry.state === "installed" && entry.hooks) this.managerOf(fingerprint).unregisterHooks(entry.hooks);
       entry.state = "removed";
@@ -224,7 +200,6 @@ export class FrookyAgent {
     }
     this.registry.set(id, entries);
 
-    // e.g. `2 Java hooks and 1 native hook`; a platform kind without hooks in the config is left out
     const parsed = this.hookKinds
       .filter(({ kind }) => kind === "native" || (hooksByKind.get(kind)?.length ?? 0) > 0)
       .map(({ kind, label }) => plural(hooksByKind.get(kind)?.length ?? 0, label));
@@ -246,9 +221,7 @@ export class FrookyAgent {
     };
   }
 
-  // Returns how many hooks were installed once each is installed, not found, or waiting for its class or module
-  // after the lookups at targetReady. A hook whose entry was removed (config reloaded) while it resolved is dropped.
-  // Adds a promise to `initializing` before the first `await`, resolved once the first lookup's hooks are settled.
+  // Pushes to initializing and targetReadyLookups before the first await so callers can await them.
   private async resolveAndRegisterHooks(
     manager: HookManager<any, any, any>,
     hooksToResolve: HookToResolve[],
@@ -263,10 +236,9 @@ export class FrookyAgent {
     if (!this.isTargetReady) this.targetReadyLookups.push(new Promise<void>((resolve) => (markLookedUp = resolve)));
 
     let countSuccessfulHooks = 0;
-    // adds to the hooks already installed, see LaterHooks
     const install = ({ entry }: HookToResolve, hooks: Hook[] | null) => {
       if (entry.state === "removed") {
-        // hooks are installed while their class or module loads, see HookManager.resolveHooks()
+        // Unregister hooks that resolved and installed while the declaration was being removed.
         if (hooks) manager.unregisterHooks(hooks);
         return;
       }
@@ -289,7 +261,6 @@ export class FrookyAgent {
     };
 
     let resolutions: Resolution<Hook[] | null>[];
-    // e.g. in a module that a module wildcard pattern matches and that loads after the declaration was installed
     const laterHooks: LaterHooks<Hook[]> = {
       wanted: (i) => hooksToResolve[i].entry.state !== "removed",
       add: (i, hooks) => install(hooksToResolve[i], hooks),
@@ -316,8 +287,6 @@ export class FrookyAgent {
       return 0;
     }
 
-    // installs what the first lookup decided right away, the rest once the lookups at targetReady have run; resolves
-    // with the hooks that still wait for their class or module then
     const lookedUp = resolutions.map((resolution, i): HookToResolve | undefined | Promise<HookToResolve | undefined> => {
       const hookToResolve = hooksToResolve[i];
       if (!(resolution instanceof Promise)) {
@@ -362,7 +331,6 @@ export class FrookyAgent {
     }
   }
 
-  // Marks the hooks that are still resolving as waiting, and logs once per class or module they wait for
   private reportWaiting(hooksToResolve: HookToResolve[]): void {
     const waiting = hooksToResolve.filter(({ entry }) => entry.state === "resolving");
     if (waiting.length === 0) return;
@@ -381,27 +349,22 @@ export class FrookyAgent {
     return this.registry.progress();
   }
 
-  // At most once per PROGRESS_INTERVAL_MS; the progress is read when the report is sent
   private scheduleProgressReport(): void {
     const reportProgress = this.reportProgress;
     if (!reportProgress || this.progressReportScheduled) return;
     this.progressReportScheduled = true;
-    // also called on app threads, e.g. at targetReady
+    // May be called from app threads (e.g. at targetReady).
     setTimeoutOnJsThread(() => {
       this.progressReportScheduled = false;
       reportProgress(this.hookProgress());
     }, PROGRESS_INTERVAL_MS);
   }
 
-  // `hook` is the hook that recorded `event` and `decodeMs` the time it spent decoding its values, both for
-  // hookStatistics()
   public addEventToLog(event: LogEvent | HookEvent, hook?: Hook, decodeMs: number = 0): void {
     this.eventSender.push(event);
     if (hook) this.registry.countEvent(hook, decodeMs);
   }
 
-  // For the host before it unloads the agent: removes the hooks whose removal at unload can crash the app
-  // (see AndroidHookManager.prepareDetach()), flushes pending logs and queued events, and stops the event sender.
   public async prepareDetach(): Promise<void> {
     await Promise.all(this.hookKinds.map(({ manager }) => manager.prepareDetach()));
     logger.flush();
@@ -409,7 +372,6 @@ export class FrookyAgent {
     this.eventSender.flushNow();
   }
 
-  // Every hook declaration of the loaded configs, see HookStatistic
   public hookStatistics(): HookStatistic[] {
     return this.registry.statistics((fingerprint) => this.managerOf(fingerprint));
   }

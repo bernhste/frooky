@@ -5,18 +5,13 @@ import { compileNamePattern, plural } from "../../shared/utils";
 import { NativeHook } from "./nativeHook";
 import { applyBlockedFunctions, warnOnHighFrequencyLibcHook } from "./nativeHookNormalizer";
 
-// The exports of a module: `find` looks up one symbol, `functions` lists the exported functions
 export type ModuleExports = {
   find: (symbol: string) => NativePointer | undefined;
   functions: () => ModuleExportDetails[];
-  // whether `symbol`, exported at `address`, is a variable, e.g. a global, not a function
   isVariable: (symbol: string, address: NativePointer) => boolean;
-  // the address of `symbol` if the module imports it from another library, e.g. libc's `malloc` for libcutils.so
   findImport: (symbol: string) => NativePointer | undefined;
 };
 
-// Sections and imports per loaded library, e.g. `/apex/com.android.runtime/lib64/bionic/libc.so@0x7f12340000`. A
-// library loaded again at the same address from the same path has the same ones.
 const sectionCache = new Map<string, ModuleSectionDetails[]>();
 const importCache = new Map<string, ModuleImportDetails[]>();
 
@@ -32,25 +27,20 @@ function cachedPerModule<T>(cache: Map<string, T>, module: Module, read: () => T
 
 const moduleSections = (module: Module): ModuleSectionDetails[] => cachedPerModule(sectionCache, module, () => module.enumerateSections());
 
-// ELF: e.g. `.text`, `.text.hot`, `.plt` or `.init`, not `.init_array`. Mach-O, which Frida names without the segment:
-// `__text`, the stubs that call other libraries and Objective-C methods, not e.g. `__cstring` or `__const` of `__TEXT`.
+// Executable code sections for ELF and Mach-O (Frida omits Mach-O segment prefixes).
 const CODE_SECTION = /^(\.(text|plt|init|fini)(\.|$)|__(text|stubs|auth_stubs|stub_helper|objc_stubs)$)/;
 
 function sectionAt(module: Module, address: NativePointer): ModuleSectionDetails | undefined {
   return moduleSections(module).find((s) => address.compare(s.address) >= 0 && address.compare(s.address.add(s.size)) < 0);
 }
 
-// Whether `address` is in a code section of `module`, which is always mapped executable. False for a variable in
-// `.data` or `.bss`, a constant in `.rodata` that an older linker maps into the executable segment, and a library
-// without section headers. Cheaper than the protection of the address, which reads the whole memory map.
+// Section checks avoid reading the full memory map and reject data mapped into an executable segment.
 function isInCodeSection(address: NativePointer, module: Module): boolean {
   const section = sectionAt(module, address);
   return section !== undefined && CODE_SECTION.test(section.name);
 }
 
-// Reads the export table at most once, and for exact symbols of a loaded module only if the address of a symbol is
-// no code. `findByName`: look up single symbols with findExportByName() and imports with enumerateImports(), only
-// for a module that has loaded: while the linker loads it, both make the linker abort the process.
+// Set `findByName` only for already-loaded modules: findExportByName() and enumerateImports() abort the linker while a module is loading.
 export function moduleExports(module: Module, findByName: boolean): ModuleExports {
   let exports: ModuleExportDetails[] | undefined;
   let addresses: Map<string, NativePointer> | undefined;
@@ -68,8 +58,6 @@ export function moduleExports(module: Module, findByName: boolean): ModuleExport
   };
 }
 
-// The hooks of `inputHook` in `module`, or null if its symbol or offset doesn't resolve. A `*` in the symbol matches
-// any characters of the exported functions' names.
 export function resolveNativeHook(inputHook: NativeHookDeclaration, module: Module, exports: ModuleExports): NativeHook[] | null {
   const target = describeNativeTarget(inputHook.module, inputHook);
   try {
@@ -84,9 +72,6 @@ export function resolveNativeHook(inputHook: NativeHookDeclaration, module: Modu
   }
 }
 
-// The hooks of `inputHook`, declared with a module wildcard pattern, in `module`, one of the modules it matches. Most
-// modules a pattern matches don't export the symbol, so a module without it has no hooks and no warning. Blocked
-// functions are checked against the name of `module`, e.g. `libc.so` for `libc*.so`.
 export function resolveNativeHookInMatchingModule(inputHook: NativeSymbolHookDeclaration, module: Module, exports: ModuleExports): NativeHook[] {
   const hook = applyBlockedFunctions({ ...inputHook, module: module.name });
   if (!hook?.symbol) return [];
@@ -115,8 +100,7 @@ function toNativeHook(inputHook: NativeHookDeclaration, module: Module, symbolAd
   };
 }
 
-// One hook per matching function, without blocked functions. Of several names of one function (e.g. memcpy and
-// memmove in some libcs), only the first, so a call is recorded once.
+// Deduplicate by address so aliased symbols (e.g. memcpy/memmove) are only hooked once.
 function resolveSymbolPattern(inputHook: NativeSymbolHookDeclaration, module: Module, exports: ModuleExports): NativeHook[] {
   const pattern = inputHook.symbol;
   const regExp = compileNamePattern(pattern);
@@ -135,9 +119,7 @@ function resolveSymbolPattern(inputHook: NativeSymbolHookDeclaration, module: Mo
   return hooks;
 }
 
-// The address of `symbol` in `module`. Rejects the functions of the libraries `module` links, e.g. libc's `malloc`
-// from libcutils.so: a hook on them records the calls from the whole process. Older Frida versions find these with
-// findExportByName(), which then searches like dlsym(); newer ones (e.g. 17.30.1) only through the module's imports.
+// Rejects symbols imported from another library: findExportByName() may resolve them like dlsym(), otherwise enumerateImports() finds them.
 function resolveSymbol(symbol: string, module: Module, exports: ModuleExports): NativePointer {
   const exported = exports.find(symbol);
   const address = exported !== undefined && isInModule(exported, module) ? exported : undefined;
@@ -163,12 +145,10 @@ function isInModule(address: NativePointer, module: Module): boolean {
   return address.compare(module.base) >= 0 && address.compare(module.base.add(module.size)) < 0;
 }
 
-// The file header at the start of a module, in its executable segment: Elf64_Ehdr or Elf32_Ehdr, or mach_header_64
+// Elf64_Ehdr / Elf32_Ehdr / mach_header_64 at the start of the executable segment.
 const MODULE_HEADER =
   Process.platform === "darwin" ? { name: "Mach-O header", size: 0x20 } : { name: "ELF header", size: Process.pointerSize === 8 ? 0x40 : 0x34 };
 
-// `module.base + offset`. Throws unless the address is inside the module and in a code section: patching
-// data, e.g. with an offset from another build of the library, crashes the app.
 function resolveModuleOffset(offset: string, module: Module): NativePointer {
   const target = `${module.name}+${offset}`;
   const moduleOffset = ptr(offset);
@@ -180,7 +160,7 @@ function resolveModuleOffset(offset: string, module: Module): NativePointer {
   }
   const address = module.base.add(offset);
   if (isInCodeSection(address, module)) return address;
-  // a Mach-O module always has sections; its executable `__TEXT` segment also holds the load commands and constants
+  // Mach-O's executable __TEXT segment also holds load commands and constants.
   if (Process.platform === "darwin") {
     const section = sectionAt(module, address);
     throw Error(
@@ -193,7 +173,7 @@ function resolveModuleOffset(offset: string, module: Module): NativePointer {
       `Skipping hook for '${target}'. The address ${address} is not executable (${range ? range.protection : "unmapped"}); check that the offset is a function's virtual address minus the image base, not a file offset.`,
     );
   }
-  // small libraries often map .rodata, .dynsym etc. into the executable segment of .text
+  // Small ELF libraries often map .rodata and .dynsym into the executable segment.
   const section = sectionAt(module, address);
   if (section && !CODE_SECTION.test(section.name)) {
     throw Error(

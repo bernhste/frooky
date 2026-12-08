@@ -28,12 +28,9 @@ function initializedFrookyAgent(): FrookyAgent {
 // framework classes and `early: true` native hooks are installed before app code runs. App classes and the other
 // native hooks wait for FrookyAgent.targetReady.
 rpc.exports = {
-  // Runs a -l script that uses frida-java-bridge, before initFrookyAgent(). It shares the agent's bridge: two bridges in
-  // one process recurse into each other's replacements of a method, e.g. ActivityThread.handleBindApplication(), which
-  // Java.perform() replaces in a spawned app.
+  // Share the agent's frida-java-bridge with -l scripts; two bridges in one process recurse into each other's replacements.
   loadUserScript(name: string, source: string) {
     assertAndroid();
-    // before the script's first hook
     awaitGcInstrumentation();
     runUserScript(name, source, [{ module: "frida-java-bridge", global: "Java", value: Java }]);
   },
@@ -49,7 +46,6 @@ rpc.exports = {
       AndroidStackTrace,
       logLevel ?? DEFAULT_SETTING_LOG_LEVEL,
       logTo ?? DEFAULT_SETTING_LOG_TO,
-      // objects, unlike event batches (arrays)
       (progress) => send({ frooky: "progress", ...progress }),
       targetReady.promise,
       undefined,
@@ -57,23 +53,17 @@ rpc.exports = {
     );
     frookyAgent.reportCrashes((crash) => send({ frooky: "crash", ...crash }));
   },
-  // configIds (index-aligned hook file paths) identify the configs for updateFrookyConfig(). Frida replies once the
-  // returned promise resolves: in spawn mode, the host resumes the app then.
   loadFrookyConfigs(frookyConfigs: InputFrookyConfig[], configIds?: string[]) {
     return initializedFrookyAgent()
       .loadFrookyConfigs(frookyConfigs, configIds)
       .catch((e) => console.error(`Error loading frooky configs: ${String(e)}`));
   },
-  // every hook declaration with its state and event count, for the host's `s` key
   hookStatistics() {
     return initializedFrookyAgent().hookStatistics();
   },
-  // called by the host before it unloads the agent, see FrookyAgent.prepareDetach()
   prepareDetach() {
     return frookyAgent?.prepareDetach();
   },
-  // replaces the config loaded under configId, re-hooking only what changed. Frida replies once each changed hook is
-  // installed, not found or waiting, see FrookyAgent.loadFrookyConfig().
   updateFrookyConfig(configId: string, frookyConfig: InputFrookyConfig, retryNotFound?: boolean) {
     return initializedFrookyAgent()
       .loadFrookyConfig(frookyConfig, configId, retryNotFound ?? false)

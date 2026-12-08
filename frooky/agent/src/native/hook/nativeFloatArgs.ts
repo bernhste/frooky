@@ -1,17 +1,15 @@
 import { Param } from "../../shared/decoders/decodable";
 import { parseNativeFridaType } from "../decoders/nativeFridaType";
 
-// The FP register of a float/double param or return value, counted among float/double values only.
 interface FloatArgSlot {
   fpIndex: number;
   byteLength: 4 | 8;
 }
 
-// Where a param's value lives: `args[argIndex]`, counted among int/pointer params, or an FP register,
-// counted among float/double params. E.g. `f(int a, double b, int c)`: a -> int 0, b -> float 0, c -> int 1.
+// Int and FP argument registers are indexed independently in 64-bit ABIs.
 type NativeArgSlot = { kind: "float"; fpIndex: number; byteLength: 4 | 8 } | { kind: "int"; argIndex: number };
 
-// FP argument registers on SysV x86-64, Windows x64 and AAPCS64; further float args are on the stack (not supported)
+// SysV x86-64, Windows x64, and AAPCS64 pass 8 FP args in registers; stack FP args are not supported.
 const MAX_FP_ARG_REGISTERS = 8;
 
 export function planArgSlots(params: readonly Pick<Param, "type">[] | undefined): NativeArgSlot[] {
@@ -28,7 +26,6 @@ export function planArgSlots(params: readonly Pick<Param, "type">[] | undefined)
   });
 }
 
-// A float/double return value is always in the first FP register (XMM0 / D0).
 export function planFloatRetTypeSlot(returns: { type: string } | undefined): FloatArgSlot | undefined {
   if (!returns) return undefined;
 
@@ -39,10 +36,7 @@ export function planFloatRetTypeSlot(returns: { type: string } | undefined): Flo
   return undefined;
 }
 
-// True on x86-64 (`rax`) and arm64 (`x0`), where float/double args are passed in separate FP registers.
-// False on 32-bit x86 (cdecl passes them on the stack) and 32-bit ARM (softfp passes them in general-purpose
-// registers with alignment padding). There, params are read from args[] by position, which is wrong for
-// signatures that mix int and float/double params.
+// 32-bit x86 (cdecl) and 32-bit ARM (softfp) do not use a separate FP argument register file.
 export function usesSeparateFloatRegisterFile(context?: CpuContext): boolean {
   if (context !== undefined) {
     const registers = context as unknown as Record<string, unknown>;
@@ -58,7 +52,7 @@ const D_REGISTERS = ["d0", "d1", "d2", "d3", "d4", "d5", "d6", "d7"];
 let floatScratch: NativePointer | undefined;
 
 function bitsFromArrayBuffer(buffer: ArrayBuffer, byteLength: 4 | 8): NativePointer {
-  // XMM registers are little-endian, a float/double lives in the low bytes
+  // XMM registers are little-endian with the scalar in the low bytes.
   const view = new DataView(buffer);
   if (byteLength === 4) return ptr(view.getUint32(0, true));
   const lo = view.getUint32(0, true);
@@ -76,8 +70,6 @@ export function bitsFromNumber(value: number, byteLength: 4 | 8): NativePointer 
   return new NativePointer(floatScratch.readU64());
 }
 
-// The raw bits of an FP register as a NativePointer, for NativeValueDecoder. Only valid if
-// usesSeparateFloatRegisterFile(). Returns null for a float arg passed on the stack (9th and later).
 export function readFloatArgBits(context: CpuContext, slot: FloatArgSlot): NativePointer | null {
   if (slot.fpIndex >= MAX_FP_ARG_REGISTERS) return null;
 
@@ -85,11 +77,10 @@ export function readFloatArgBits(context: CpuContext, slot: FloatArgSlot): Nativ
 
   const xmm = registers[XMM_REGISTERS[slot.fpIndex]];
   if (xmm instanceof ArrayBuffer) {
-    // x86-64
     return bitsFromArrayBuffer(xmm, slot.byteLength);
   }
 
-  // arm64: Frida returns d<n>/s<n> as numbers, so they are converted back to bits
+  // On arm64, Frida exposes d<n>/s<n> as JS numbers; convert back to raw bits.
   const armRegister = registers[slot.byteLength === 4 ? S_REGISTERS[slot.fpIndex] : D_REGISTERS[slot.fpIndex]];
   if (typeof armRegister === "number") {
     return bitsFromNumber(armRegister, slot.byteLength);
@@ -98,8 +89,6 @@ export function readFloatArgBits(context: CpuContext, slot: FloatArgSlot): Nativ
   return null;
 }
 
-// The value of every param for its decoder, by position, for a hook with float/double params. With separate FP
-// registers, args[] only holds the general-purpose registers, so float/double values are read from the FP registers.
 export function collectArgs(args: InvocationArguments | NativePointer[], context: CpuContext, argSlots: NativeArgSlot[]): NativePointer[] {
   const separateFloatLanes = usesSeparateFloatRegisterFile();
   const collected: NativePointer[] = new Array(argSlots.length);

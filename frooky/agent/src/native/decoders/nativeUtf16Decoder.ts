@@ -3,12 +3,9 @@ import { DecodedValue } from "../../shared/decoders/decodedValue";
 import { countArg, DecoderArgValues, logDecodeFailure } from "../../shared/decoders/decoderArgs";
 import { DecoderSettings } from "../../shared/frookySettings";
 
-// Code unit types that are UTF-16 by definition: C11/C++ `char16_t`, JNI `jchar`, Foundation `unichar`,
-// CoreFoundation `UniChar` and ICU `UChar`. Case-sensitive, since `uchar` is `unsigned char`. `wchar_t` is UTF-32
-// on Android and iOS, so it's not here.
+// Case-sensitive because `uchar` is `unsigned char`; `wchar_t` is excluded because it is UTF-32 on Android and iOS.
 const UTF16_UNIT_TYPES = new Set(["char16_t", "jchar", "unichar", "UniChar", "UChar"]);
 
-// e.g. `const jchar *` or `char16_t*`
 export function isUtf16PointerType(type: string): boolean {
   const match = type
     .replace(/\b(const|volatile)\b/g, "")
@@ -19,8 +16,6 @@ export function isUtf16PointerType(type: string): boolean {
 
 const isHighSurrogate = (unit: number): boolean => unit >= 0xd800 && unit <= 0xdbff;
 
-// Reads UTF-16LE code units: `length` of them, or up to a 0 unit. At most `maxItems` units plus one to tell whether
-// the string continues. Reads in chunks that end at page boundaries, and unreadable memory ends the string.
 function readUnits(input: NativePointer, maxItems: number, length: number | undefined): [units: Uint16Array, truncated: boolean] {
   const limit = length === undefined ? maxItems + 1 : Math.min(length, maxItems);
   const pageSize = Process.pageSize;
@@ -29,7 +24,7 @@ function readUnits(input: NativePointer, maxItems: number, length: number | unde
   while (count < limit) {
     const address = input.add(count * 2);
     const bytesInPage = pageSize - address.and(pageSize - 1).toUInt32();
-    // a unit at an odd address can span two pages
+    // A 2-byte unit at an odd address can span two pages.
     const chunkBytes = Math.min((limit - count) * 2, bytesInPage) & ~1 || 2;
     let raw: ArrayBuffer | null;
     try {
@@ -60,14 +55,11 @@ function concatUnits(chunks: Uint16Array[], count: number): Uint16Array {
   return units;
 }
 
-// A UTF-16 string as text. The roles in `args`, both in code units (2 bytes each): `offset` skips units at the start,
-// `length` is the length of the string, otherwise it ends at a 0 unit. At most `maxItems` units are decoded, a longer
-// string ends with `...`. Null for NULL.
 export function decodeUtf16String(input: NativePointer, settings: DecoderSettings, args: DecoderArgValues | undefined): string | null {
   if (input.isNull()) return null;
   const start = input.add((countArg(args, "offset") ?? 0) * 2);
   const [units, truncated] = readUnits(start, settings.maxItems, countArg(args, "length"));
-  // a cut surrogate pair would leave half a character
+  // Drop a trailing high surrogate left by truncation.
   const end = truncated && units.length > 0 && isHighSurrogate(units[units.length - 1]) ? units.length - 1 : units.length;
   let text = "";
   for (let i = 0; i < end; i += 4096) {
@@ -76,7 +68,6 @@ export function decodeUtf16String(input: NativePointer, settings: DecoderSetting
   return truncated ? text + "..." : text;
 }
 
-// Pointers to `char16_t`, `jchar`, `unichar`, `UniChar` and `UChar`, and `decoder: utf16` on any pointer
 export class NativeUtf16Decoder extends Decoder<NativePointer> {
   readonly decoderName = "NativeUtf16Decoder";
   readonly description =

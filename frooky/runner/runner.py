@@ -48,14 +48,14 @@ class FrookyRunner:
         self._spawned_resumed = False
         self.device_frida_version: Optional[str] = None
         self.output = OutputWriter(options.output_path)
-        # set once the output file is truncated, so a run that failed before reports no output
+        # Set once the output file is truncated so a run that fails earlier reports no output.
         self._output_opened = False
         self.feed = Feed()
         self._hook_status = HookStatus()
         self._stop_event = threading.Event()
         self._stop_reason: Optional[str] = None
         self._crash = None
-        # the agent's report of a native exception that likely killed the process; Frida's crash is empty on Android
+        # Agent report of a native exception; Frida's crash object is empty on Android.
         self._agent_crash: Optional[dict] = None
         self._reload_requested = threading.Event()
         self._statistics_requested = threading.Event()
@@ -70,7 +70,6 @@ class FrookyRunner:
         self.feed.stop()
 
     def _on_session_detached(self, reason: str, crash) -> None:
-        """Called by Frida (on its own thread) when the session to the target is lost."""
         if self._stop_reason is not None:
             return
         self._stop_reason = reason
@@ -78,7 +77,6 @@ class FrookyRunner:
         self._stop_event.set()
 
     def _on_key(self, key: str) -> None:
-        """Called on the key listener thread for every key press."""
         if key in ("r", "R"):
             self._reload_requested.set()
         elif key in ("s", "S"):
@@ -96,24 +94,22 @@ class FrookyRunner:
         try:
             self.feed.hook_statistics(statistics)
         except Exception as e:
-            # the agent runs in the app, which can send anything
+            # Guard against malformed payloads from the agent running inside the target app.
             self.feed.log("error", f"Failed to print the hook statistics: {type(e).__name__}: {e}")
 
     def _on_progress(self, progress: dict) -> None:
-        """Called on Frida's thread with the agent's hook resolving progress, shown in the status bar."""
         try:
             counts = [int(progress.get(key, 0)) for key in ("hooked", "resolving", "notFound", "waiting")]
         except (TypeError, ValueError):
             return
         was_busy = self._hook_status.busy
         self._hook_status.update(*counts)
-        # without a terminal there is no status bar, so say it once in the feed; the integration tests wait for it
+        # Without a TTY there is no status bar, so log once; integration tests wait for this line.
         if was_busy and not self._hook_status.busy and not self.feed.console.is_terminal:
             self.feed.log("info", self._hook_status.describe())
 
     def _on_agent_crash(self, crash: dict) -> None:
-        """Called on Frida's thread when the agent reports a native exception it expects to be fatal."""
-        # printed in the summary, and the agent runs in the app, which can send anything
+        # Escape untrusted data from the agent before it reaches the terminal summary.
         crash = escape_strings(crash)
         backtrace = crash.get("backtrace")
         hooks = crash.get("hooks")
@@ -125,13 +121,13 @@ class FrookyRunner:
         self.feed.log("warn", describe_reload_error(path, error))
 
     def _describe_stop_reason(self) -> str:
-        # e.g. a crash summary with the name of the app's module
+        # Escape untrusted text such as a crash summary containing app module names.
         return escape_controls(self._stop_reason_text())
 
     def _stop_reason_text(self) -> str:
         if self._crash is not None:
             return f"process crashed ({self._crash.summary})"
-        # only trusted once the process is gone: the agent cannot know whether the app survives the exception
+        # Only trust the agent crash report once the process actually terminated.
         if self._agent_crash is not None and self._stop_reason == "process-terminated":
             return f"process crashed ({self._agent_crash.get('type')} at {self._agent_crash.get('address')})"
         if self._stop_reason == "user interrupt":
@@ -139,7 +135,6 @@ class FrookyRunner:
         if self._stop_reason and self._stop_reason.startswith("error: "):
             return "E" + self._stop_reason[1:]
         if self._stop_reason:
-            # Frida's reasons, e.g. `process-terminated`
             return self._stop_reason[0].upper() + self._stop_reason[1:].replace("-", " ")
         return "stopped"
 
@@ -147,7 +142,6 @@ class FrookyRunner:
         return 0 if self._stop_reason in (None, "user interrupt") else 1
 
     def _crash_details(self) -> list[Text]:
-        """Lines explaining a crash of the target, for the summary: first the hook it crashed in, then the backtrace."""
         if self._stop_reason != "process-terminated":
             return []
         lines = []
@@ -171,12 +165,12 @@ class FrookyRunner:
                 lines.append(Text("  Backtrace:"))
                 lines.extend(_format_crash_frame(frame) for frame in backtrace)
         if self.platform == "android":
-            # also after a Java crash, which the agent does not see as a native exception
+            # Shown even after a Java crash, which the agent does not see as a native exception.
             crashed = self._crash is not None or self._agent_crash is not None
             hint = "For the full crash report" if crashed else "If the app crashed, for the crash report"
             lines.append(Text(f"  {hint} run: adb logcat -d -b crash", style="dim"))
             if not crashed:
-                # the system kills an app that doesn't respond, e.g. when hooks slow down its startup too much
+                # Android kills unresponsive apps (ANR), e.g. when hooks slow startup too much.
                 lines.append(Text("  If the app stopped responding (ANR), run: adb logcat -d -b events | grep am_anr", style="dim"))
         return lines
 
@@ -193,12 +187,10 @@ class FrookyRunner:
         self.feed.print()
 
     def _update_status_line(self) -> None:
-        # not truncated here: the status bar crops itself to the terminal width on every redraw
+        # Leave untruncated; the status bar crops to terminal width on each redraw.
         self.feed.status(self.output.event_count, self.output.last_event)
 
     def _print_header(self) -> None:
-        """Print the Frooky header with session information."""
-
         agent_frida_version_path = files("frooky") / "agent" / "dist" / "version.json"
         agent_frida_version_json = json.loads(agent_frida_version_path.read_text(encoding="utf-8"))
         agent_frida_version = str(agent_frida_version_json["frida"])
@@ -230,14 +222,12 @@ class FrookyRunner:
         }
         session_info = {
             "Device": escape_controls(self.device.name + (f" ({self.device.id})" if self.device.id else "")),
-            # e.g. the name of the frontmost app
             "Target": escape_controls(describe_target(self.device, self.options)),
             "Output": escape_controls(str(self.options.output_path)),
-            # no runtime means Frida's default, QuickJS
             "Runtime": {"qjs": "QuickJS", "v8": "V8"}[self.options.runtime or "qjs"],
             "Keys": "R reload  S stats  E events  ^C stop" if self._key_listener.active else "^C stop",
         }
-        # one group so the values share a column, with Keys set apart by an empty line
+        # Format as one group so values align, then separate Keys with a blank line.
         *session_lines, keys_line = fmt_group(session_info)
 
         info = [
@@ -270,21 +260,18 @@ class FrookyRunner:
             self.feed.print(Text(message, style=f"bold {LEVEL_STYLES['warn']}"))
 
     def _update_frooky_config(self, path: Path, *args) -> None:
-        """Send a hook file to the agent. An error is logged, not raised: the session may be lost meanwhile, and its
-        detached handler then reports why the run stopped."""
         try:
             self.script.exports_sync.update_frooky_config(str(path), *args)
         except Exception as e:
+            # Log instead of raising; if the session was lost, the detached handler reports why.
             self.feed.log("error", f"Failed to update the hooks of {path.name}: {e}")
 
     def _apply_hook_file_changes(self, watcher: HookFileWatcher) -> None:
-        """Send changed hook files to the agent, which re-hooks only what changed and reports the result."""
         for path, hook_config in watcher.poll():
             self.feed.log("info", f"Change detected in {path.name}, updating hooks...")
             self._update_frooky_config(path, hook_config)
 
     def _reload_hook_files(self, watcher: Optional[HookFileWatcher]) -> None:
-        """Reload every hook file and retry the hooks that were not found; installed, unchanged hooks stay."""
         self.feed.log("info", "Reloading hook files and retrying hooks that were not found...")
         if watcher:
             watcher.poll()
@@ -300,13 +287,10 @@ class FrookyRunner:
             self._update_frooky_config(path, hook_config, True)
 
     def _detach(self) -> bool:
-        """Unload the scripts and detach from the target. False if that didn't finish within DETACH_TIMEOUT_SECONDS
-        or was interrupted with Ctrl+C."""
-
         def detach() -> None:
             if self.script:
                 try:
-                    # unhooks what the unload can't remove safely, see FrookyAgent.prepareDetach()
+                    # Unhook what script.unload() cannot remove safely; see FrookyAgent.prepareDetach().
                     self.script.exports_sync.prepare_detach()
                 except Exception:
                     pass
@@ -322,7 +306,7 @@ class FrookyRunner:
                 except Exception:
                     pass
 
-        # a daemon thread, as a deadlocked agent never lets it finish
+        # Daemon thread so a deadlocked agent cannot block exit.
         thread = threading.Thread(target=detach, name="frooky-detach", daemon=True)
         thread.start()
         try:
@@ -332,8 +316,6 @@ class FrookyRunner:
         return not thread.is_alive()
 
     def _kill_unresumed_spawn(self) -> None:
-        """Kill the process frooky spawned if it was never resumed, e.g. because loading the agent failed: it would
-        stay suspended."""
         if self.spawned_pid is None or self._spawned_resumed or self.device is None:
             return
         try:
@@ -354,7 +336,7 @@ class FrookyRunner:
 
             self.device = get_device(self.options, choose=self._choose_device)
             self.session, self.spawned_pid = attach_or_spawn(self.device, self.options)
-            # after attaching, as an app of the iOS Simulator is told apart from a Mac app by its process
+            # Detect after attaching so iOS Simulator processes can be distinguished from macOS apps.
             self.platform = detect_platform(self.device, self.spawned_pid or session_pid(self.session))
             self.session.on("detached", self._on_session_detached)
             self.device_frida_version = get_device_frida_version(self.session)
@@ -385,17 +367,16 @@ class FrookyRunner:
 
             self.script.exports_sync.init_frooky_agent(self.options.agent_log_level, "console", self.options.keep_empty_fields)
 
-            # the file paths identify the configs, so the agent can replace them when a file changes
+            # Use file paths as config IDs so the agent can replace them on reload.
             config_ids = [str(path) for path in self.options.hook_paths]
             self.script.exports_sync.load_frooky_configs(hook_configs, config_ids)
 
-            # an app launched in the iOS Simulator runs already
+            # Apps launched in the iOS Simulator are already running (spawned_pid is None).
             if self.spawned_pid is not None:
                 self.device.resume(self.spawned_pid)
                 self._spawned_resumed = True
 
-            # Ends with Ctrl+C (KeyboardInterrupt, below) or when _on_session_detached reports the lost session. That
-            # can happen during the sleep, so check before the next call to the agent.
+            # Re-check _stop_event after sleep before making RPC calls to a detached agent.
             while not self._stop_event.is_set():
                 time.sleep(0.5)
                 if self._stop_event.is_set():
@@ -415,7 +396,7 @@ class FrookyRunner:
 
         except Exception as e:
             self.feed.log("error", f"Error: {e}")
-            # a lost session explains the error, e.g. a crash while the agent loaded
+            # Prefer a session-detached reason (e.g. crash during load) over the resulting RPC error.
             if not self._stop_event.is_set():
                 self._stop_reason = f"error: {e}"
 
@@ -435,7 +416,6 @@ class FrookyRunner:
 
 
 def _format_crash_frame(frame: dict) -> Text:
-    """A backtrace frame such as `0x7ea6c5247803 libfoo.so!Java_Foo_bar+0x43`, highlighted if it lies in a hooked function."""
     address, _, location = str(frame.get("frame", "")).partition(" ")
     module, _, symbol = location.partition("!")
     hook = frame.get("hook")

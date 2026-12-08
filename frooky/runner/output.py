@@ -11,11 +11,10 @@ from ..sanitize import escape_controls
 
 
 def describe_event(event: dict) -> Optional[str]:
-    """Build a short human-readable label for a hook event, for the live status line."""
     if not isinstance(event, dict):
         return None
     description = _describe_event(event)
-    # the names come from the app, e.g. a module's file name
+    # Escape untrusted names from the app (e.g. a module file name).
     return escape_controls(description) if description else None
 
 
@@ -35,10 +34,9 @@ def _describe_event(event: dict) -> Optional[str]:
 
 
 def _open_output(path: Path, truncate: bool = False) -> TextIO:
-    """Open the output file for appending. It must be a regular file, and a symbolic link is not followed: the default
-    `output.json` is in the working directory, e.g. a cloned repository, where it could link to `~/.bashrc`."""
+    # Refuse symlinks and non-regular files so the default output.json cannot clobber files outside the workspace.
     flags = os.O_WRONLY | os.O_CREAT | os.O_APPEND | getattr(os, "O_NOFOLLOW", 0)
-    # checked before too, as Windows has no O_NOFOLLOW, and for a clearer error than ELOOP
+    # Checked before os.open too because Windows has no O_NOFOLLOW and for a clearer error than ELOOP.
     if os.path.islink(path):
         raise OSError(f"The output file {path} is a symbolic link, give the file it links to instead")
     fd = os.open(path, flags, 0o644)
@@ -51,10 +49,11 @@ def _open_output(path: Path, truncate: bool = False) -> TextIO:
 
 
 class OutputWriter:
-    """Appends hook events to the ndjson output file and tracks event stats for display.
+    """Thread-safe NDJSON event writer.
 
-    Frida calls append() on its own thread, also after a detach that timed out, so writes and close() are serialized
-    and close() is final until the next open(): later appends are dropped instead of reopening the file."""
+    Writes and close() are serialized because Frida calls append() from its own thread even after a timed-out detach;
+    close() drops subsequent appends instead of reopening the file.
+    """
 
     def __init__(self, output_path: Path):
         self.output_path = output_path
@@ -96,7 +95,6 @@ class OutputWriter:
                 self._file = _open_output(self.output_path)
 
     def append(self, payload: str | list[dict] | dict) -> bool:
-        """Write events as ndjson lines. False if the writer was closed and the events were dropped."""
         if isinstance(payload, str):
             text = payload if payload.endswith("\n") else payload + "\n"
         elif isinstance(payload, list):

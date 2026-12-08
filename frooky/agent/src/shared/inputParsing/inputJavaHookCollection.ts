@@ -105,7 +105,6 @@ function normalizeOverload(overload: InputOverload, decoderSettings: BaseDecoder
   };
 }
 
-// Normalizes one hook with the merged collection settings.
 export function normalizeJavaHook(
   javaClass: string,
   inputHook: InputJavaHook,
@@ -140,7 +139,6 @@ export function normalizeJavaHook(
   };
 }
 
-// Merges the file's settings and the collection's.
 export function mergeJavaHookCollectionSettings(
   hookCollection: InputJavaHookCollection,
   settings: FrookySettings,
@@ -151,7 +149,6 @@ export function mergeJavaHookCollectionSettings(
   };
 }
 
-// The collection with its merged settings and its hooks normalized
 export function normalizeJavaHookCollection(
   hookCollection: InputJavaHookCollection,
   settings: FrookySettings,

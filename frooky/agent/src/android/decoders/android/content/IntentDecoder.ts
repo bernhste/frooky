@@ -6,7 +6,6 @@ import { GetterDecoder } from "../../builtin/GetterDecoder";
 import { BitmaskDecoder } from "../../builtin/BitmaskDecoder";
 import { useJavaClass } from "../../utils/javaValues";
 
-// The names of the flags depend on no setting, so every IntentDecoder shares this decoder and its FLAG_* constants
 let flagsDecoder: BitmaskDecoder | undefined;
 function getFlagsDecoder(): BitmaskDecoder {
   return (flagsDecoder ??= new BitmaskDecoder({
@@ -15,7 +14,6 @@ function getFlagsDecoder(): BitmaskDecoder {
   }));
 }
 
-// Decodes an Intent's public getters via GetterDecoder, with `flags` decoded to its FLAG_* names.
 export class IntentDecoder extends RecursiveDecoder<Java.Wrapper> {
   readonly decoderName = "IntentDecoder";
   readonly description = "Decodes an `android.content.Intent`: its getters (action, data, component, extras, ...) and its flags as `FLAG_*` names.";
@@ -26,8 +24,6 @@ export class IntentDecoder extends RecursiveDecoder<Java.Wrapper> {
   );
 
   protected decodeRecursive(value: Java.Wrapper): DecodedValue {
-    // the wrapper can be typed as a supertype (e.g. Object or Parcelable), so cast it to Intent first. The getters are
-    // those of Intent, also for a subclass such as LabeledIntent.
     const intent = Java.cast(value, useJavaClass("android.content.Intent"));
 
     const properties = this.getterDecoder.decode(intent).value as DecodedValue[];

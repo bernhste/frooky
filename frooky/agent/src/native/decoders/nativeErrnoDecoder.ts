@@ -4,7 +4,7 @@ import { DecodedValue } from "../../shared/decoders/decodedValue";
 import { logger } from "../../shared/logger";
 import { parseNativeFridaType } from "./nativeFridaType";
 
-// errno values 1 to 34 are the same on Linux and Darwin, except 11
+// Errno values 1..34 match on Linux and Darwin except 11.
 const COMMON_ERRNO_NAMES: Record<number, string> = {
   1: "EPERM",
   2: "ENOENT",
@@ -41,7 +41,6 @@ const COMMON_ERRNO_NAMES: Record<number, string> = {
   34: "ERANGE",
 };
 
-// Android (and Linux), from the Linux UAPI headers
 const LINUX_ERRNO_NAMES: Record<number, string> = {
   ...COMMON_ERRNO_NAMES,
   11: "EAGAIN",
@@ -87,7 +86,6 @@ const LINUX_ERRNO_NAMES: Record<number, string> = {
   125: "ECANCELED",
 };
 
-// iOS (and macOS), from the XNU headers
 const DARWIN_ERRNO_NAMES: Record<number, string> = {
   ...COMMON_ERRNO_NAMES,
   11: "EDEADLK",
@@ -129,14 +127,12 @@ const DARWIN_ERRNO_NAMES: Record<number, string> = {
   78: "ENOSYS",
 };
 
-// The name of an errno value, e.g. `ENOENT`, null for a value not in the table of the platform
 export function errnoName(errno: number, platform: string = Process.platform): string | null {
   return (platform === "darwin" ? DARWIN_ERRNO_NAMES : LINUX_ERRNO_NAMES)[errno] ?? null;
 }
 
 let strerror: NativeFunction<NativePointer, [number]> | null = null;
 
-// The message of the C library, e.g. "No such file or directory"
 function errnoMessage(errno: number): string | null {
   try {
     strerror ??= new NativeFunction(Module.getGlobalExportByName("strerror"), "pointer", ["int"]);
@@ -151,8 +147,6 @@ export type DecodedErrno = { number: number; name: string | null; message: strin
 
 const BYTE_SIZE_64 = new Set(["int64", "uint64", "long", "ulong", "size_t", "ssize_t"]);
 
-// `decoder: errno` on the return value: the return value, decoded as its declared type, and `errno` if the
-// return value reports an error by the POSIX convention: -1, or NULL or MAP_FAILED for a pointer.
 export class NativeErrnoDecoder extends Decoder<NativePointer> {
   readonly decoderName = "NativeErrnoDecoder";
   readonly description = "Decodes the return value and, if it is -1 or NULL, the `errno` the function set, e.g. `ENOENT`.";
@@ -161,7 +155,6 @@ export class NativeErrnoDecoder extends Decoder<NativePointer> {
   private readonly isPointer: boolean;
   private readonly allOnes: NativePointer;
 
-  // `valueDecoder` decodes the return value itself, the default decoder of its type
   constructor(decodable: Decodable, valueDecoder: Decoder<NativePointer>) {
     super(decodable);
     this.valueDecoder = valueDecoder;
@@ -171,20 +164,16 @@ export class NativeErrnoDecoder extends Decoder<NativePointer> {
     this.allOnes = size === 8 ? ptr("0xffffffffffffffff") : ptr("0xffffffff");
   }
 
-  // whether the return value is -1 (in the size of its type), NULL or MAP_FAILED
   private isError(value: NativePointer): boolean {
     if (this.isPointer && value.isNull()) return true;
     return value.and(this.allOnes).equals(this.allOnes);
   }
 
-  // Without the errno of the call, e.g. on a parameter, only the value is decoded
   public decode(value: NativePointer): DecodedValue {
     return { type: this.type, name: this.name, value: { value: this.valueDecoder.decode(value).value, errno: null } };
   }
 
-  // `errno` must be read right after the call, before anything else can change it. `floatBits`: the return value of
-  // a `float` or `double` function, which is in a floating-point register. Such a function reports no error with -1,
-  // so it gets no errno.
+  // Float/double returns never signal errors with -1, so errno is omitted when floatBits is present.
   public decodeWithErrno(value: NativePointer, errno: number, floatBits?: NativePointer | null): DecodedValue {
     if (floatBits) return { type: this.type, name: this.name, value: { value: this.valueDecoder.decode(floatBits).value, errno: null } };
     const decodedErrno: DecodedErrno | null = this.isError(value) ? { number: errno, name: errnoName(errno), message: errnoMessage(errno) } : null;

@@ -1,5 +1,3 @@
-"""Unit tests for the terminal feed."""
-
 import io
 import json
 import re
@@ -59,7 +57,7 @@ class TestLog:
 
         feed.log("error", "boom")
 
-        # the 256-color red (167) for both the level tag and the message
+        # 256-color red (167) for both the level tag and the message.
         assert buffer.getvalue().count("38;5;167m") >= 2
 
     def test_colors_decoder_messages_per_hook_call(self):
@@ -136,10 +134,7 @@ class TestEvent:
 
 
 class TestEventQueue:
-    """Events between start() and stop(), printed on the feed's printer thread."""
-
     def start_blocked(self, backlog=3):
-        """A started feed whose printer thread is stuck printing the event `first` until `release` is set."""
         feed, buffer = make_feed(width=200)
         feed.EVENT_BACKLOG = backlog
         printing = threading.Event()
@@ -224,7 +219,6 @@ def event(symbol):
 
 
 def printed_symbols(out):
-    """The functions of the printed event boxes, in order."""
     return re.findall(r"^│ function:\s+(\S+)\(\)", out, re.MULTILINE)
 
 
@@ -298,7 +292,7 @@ class TestHookStatistics:
 
         lines = [line.rstrip() for line in buffer.getvalue().splitlines()]
         assert lines[0] == "Hook statistics"
-        # the header of `Decoding time (sum)` wraps, its values fit
+        # The header of `Decoding time (sum)` wraps while its values fit.
         assert re.match(r"^\s+Decoding$", lines[1])
         assert re.match(r"^\s+time$", lines[2])
         assert re.match(r"^State\s+Overloads\s+Events\s+Filtered\s+\(sum\)\s+Target\s+File$", lines[3])
@@ -500,8 +494,6 @@ OSC52 = "\x1b]52;c;ZXZpbA==\x07"
 
 
 class TestTerminalEscapes:
-    """Text from the agent can't send escape sequences to the terminal: the app it runs in can change it."""
-
     def test_log_escapes_the_agent_message(self):
         feed, buffer = make_feed(width=200, color=True)
 

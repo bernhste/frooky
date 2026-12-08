@@ -4,8 +4,6 @@ import { RecursiveDecoder } from "../../../../../shared/decoders/recursiveDecode
 import { DecoderSettings } from "../../../../../shared/frookySettings";
 import { decodeGetterValues } from "../../../utils/decodeGetterValues";
 
-// The specs have no common getters, so the ones of the runtime class are called, e.g. getIV() and getTLen() of
-// GCMParameterSpec, or getPassword(), getSalt() and getIterationCount() of PBEKeySpec.
 export class SpecDecoder extends RecursiveDecoder<Java.Wrapper> {
   readonly decoderName = "SpecDecoder";
   readonly description =

@@ -1,29 +1,21 @@
 import { compileNamePattern } from "../../shared/utils";
 
-// A Swift method as parseSwiftMethodSignature() parses its demangled symbol, e.g.
-// `MyApp.LoginViewModel.authenticate(user: Swift.String, password: Swift.String) -> Swift.Bool`
 export type SwiftMethodSignature = {
   methodName: string;
-  // `""` for an unlabeled argument
   argLabels: string[];
-  // the types of the explicit arguments, without `self`, e.g. `Swift.String`
   argTypeNames: string[];
-  // `()` for a method that returns nothing
   retTypeName: string;
-  // an `async` method, whose calling convention differs
   isAsync?: boolean;
-  // a method that `throws`: on leave, x21 holds the error it threw, or 0
   throws?: boolean;
 };
 
-// e.g. `$s5MyApp9LoginViewC5loginyyF` or `_$s...` (Swift 5), `$S...` (Swift 4.2), `_T0...` (Swift 4)
+// Swift 5 ($s/_$s), Swift 4.2 ($S), and Swift 4 (_T0) mangled symbols.
 const MANGLED_SYMBOL = /^_?(\$[sS]|_T0)[A-Za-z0-9_$]+$/;
 
 export function isMangledSwiftSymbol(name: string): boolean {
   return MANGLED_SYMBOL.test(name.trim());
 }
 
-// The symbol without the `_` that Mach-O symbol tables prefix to C names, e.g. `_$s5MyApp...` -> `$s5MyApp...`
 export function withoutSymbolPrefix(symbol: string): string {
   const trimmed = symbol.trim();
   return trimmed.startsWith("_$") ? trimmed.slice(1) : trimmed;
@@ -33,8 +25,6 @@ export function returnsVoid(signature: SwiftMethodSignature): boolean {
   return ["()", "void", "Swift.Void", "Swift.()"].includes(signature.retTypeName);
 }
 
-// `authenticate` matches every overload, `authenticate(user:password:)` only the one with these argument labels, `_`
-// being an unlabeled argument as in Swift. A `*` in the name matches any characters.
 export function matchesSwiftMethodDeclaration(signature: Pick<SwiftMethodSignature, "methodName" | "argLabels">, declaration: string): boolean {
   const match = /^\s*([A-Za-z_*][\w*]*)\s*(?:\((.*)\))?\s*$/.exec(declaration);
   if (!match) return false;
@@ -49,14 +39,13 @@ export function matchesSwiftMethodDeclaration(signature: Pick<SwiftMethodSignatu
   );
 }
 
-// Whether the method of a demangled symbol has the name of a declaration, its argument labels left out: for a method
-// the bridge can't parse, e.g. `passList` of `MyApp.MastgTest.passList([Swift.String]) -> [Swift.String]`
+// Fallback name match for demangled symbols whose signature cannot be parsed.
 export function matchesSwiftMethodName(demangledSymbol: string, declaration: string): boolean {
   const methodName = /\.([A-Za-z_]\w*)(?:<[^(]*>)?\(/.exec(demangledSymbol)?.[1];
   return methodName !== undefined && matchesSwiftMethodDeclaration({ methodName, argLabels: [] }, declaration.replace(/\(.*\)\s*$/, ""));
 }
 
-// the end of the bracket group that starts at `open`, `(`, `[` or `<`, or -1; the `>` of a closure's `->` closes none
+// Skips '>' in '->' so closure arrows do not close angle-bracket groups.
 export function closingBracket(text: string, open: number): number {
   let depth = 0;
   for (let i = open; i < text.length; i++) {
@@ -68,7 +57,6 @@ export function closingBracket(text: string, open: number): number {
   return -1;
 }
 
-// `text` split at the `, ` outside of brackets, e.g. `a: Swift.Int, b: [Swift.String : Swift.Int]` in two
 export function splitTopLevel(text: string): string[] {
   const parts: string[] = [];
   let start = 0;
@@ -86,19 +74,13 @@ export function splitTopLevel(text: string): string[] {
   return [...parts, text.slice(start)].filter((part) => part !== "");
 }
 
-// what follows a method's argument list: `async`, `throws` or `throws(MyError)`, then the return type
 const AFTER_ARGUMENTS = /^( async)?( throws(?:\([^)]*\))?)? -> (.+)$/;
 
-// ownership and other modifiers that don't change where a value is passed, e.g. `__shared Swift.String`
+// Ownership modifiers do not affect argument register placement.
 const OWNERSHIP = /^(?:__shared|__owned|borrowing|consuming) /;
 
-// The method of a demangled symbol, split at the top level of its argument list, e.g.
-// `Foundation.URL.init(string: __shared Swift.String) -> Swift.Optional<Foundation.URL>` or
-// `static MyApp.Api.check<A where A: Swift.Hashable>(_: A, count: Swift.Int) throws -> Swift.Bool`. Ownership modifiers
-// are dropped from the argument types; `inout` stays. undefined for a symbol without an argument list, e.g. a getter.
 export function parseSwiftMethodSignature(demangledSymbol: string): SwiftMethodSignature | undefined {
   const symbol = withoutStatic(demangledSymbol.trim());
-  // the start of a generic parameter clause right before the argument list, e.g. `<A where A: Swift.Hashable>`
   let genericStart = -1;
   for (let i = 0; i < symbol.length; i++) {
     const c = symbol[i];
@@ -108,7 +90,7 @@ export function parseSwiftMethodSignature(demangledSymbol: string): SwiftMethodS
     const after = c === "(" ? AFTER_ARGUMENTS.exec(symbol.slice(close + 1)) : null;
     if (!after) {
       genericStart = c === "<" ? i : -1;
-      // e.g. `(extension in Foundation):` or the generic arguments of a type, `MyApp.Box<Swift.Int>.get()`
+      // Skip non-argument bracket groups such as `(extension in Foundation):` or generic type args.
       i = close;
       continue;
     }
@@ -131,8 +113,6 @@ export function parseSwiftMethodSignature(demangledSymbol: string): SwiftMethodS
   return undefined;
 }
 
-// The demangled symbol without a leading `static `, so the type name comes first, e.g.
-// `static MyApp.MastgTest.passString(Swift.String) -> Swift.String` -> `MyApp.MastgTest.passString(...) -> ...`
 export function withoutStatic(demangledSymbol: string): string {
   return demangledSymbol.replace(/^static /, "");
 }

@@ -26,12 +26,11 @@ class RunnerOptions:
     print_events: bool = False
     keep_empty_fields: bool = False
     watch: bool = False
-    # Frida script runtime ("qjs" or "v8") for the frooky agent and user scripts, None uses Frida's default (QuickJS)
+    # Frida script runtime ("qjs" or "v8") for the frooky agent and user scripts; None uses Frida's default (QuickJS).
     runtime: Optional[str] = None
 
     @property
     def agent_log_level(self) -> str:
-        """The frooky agent's log level: warnings and errors by default, -v adds info, -vv adds debug."""
         if self.agent_option_very_verbose:
             return "debug"
         if self.agent_option_verbose:

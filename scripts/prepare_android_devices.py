@@ -1,19 +1,5 @@
 #!/usr/bin/env python3
-"""Prepare attached Android devices for frooky development: root, frida-server, SELinux.
-
-For each device: checks the adb connection, gets root (`adb root`, else `su`), sets SELinux
-to permissive, installs the newest frida-server with the host frida's major version to
-/data/local/tmp if it's missing, stops frida-servers of other versions, starts it, and checks
-that frida reaches it. Within a major version, client and server are compatible, and newer
-servers carry fixes for newer Android versions.
-
-Usage: uv run scripts/prepare_android_devices.py [-s <serial> ...] [--frida-version <version>]
-
-Without -s, prepares every device that `adb devices` lists (honoring ADB_SERVER_SOCKET).
-Downloads are cached in ~/.cache/frooky/frida-server/. Each download is checked against the SHA-256 that GitHub
-publishes for the release asset, and a frida-server on the device is only used if it is the same file, as it runs
-as root. GITHUB_TOKEN, if set, authenticates the GitHub API calls, e.g. in CI.
-"""
+"""Prepare attached Android devices for frooky development: root, frida-server, SELinux."""
 
 from __future__ import annotations
 
@@ -37,12 +23,12 @@ DEVICE_DIR = "/data/local/tmp"
 CACHE_DIR = Path.home() / ".cache" / "frooky" / "frida-server"
 RELEASES_API = "https://api.github.com/repos/frida/frida/releases?per_page=50"
 RELEASE_API = "https://api.github.com/repos/frida/frida/releases/tags/{version}"
-# e.g. 17.31.0; it goes into URLs, file names and shell commands on the device
+# Validated before use in URLs, file names, and device shell commands.
 VERSION_PATTERN = re.compile(r"^\d+\.\d+\.\d+$")
 RELEASE_URL = "https://github.com/frida/frida/releases/download/{version}/frida-server-{version}-android-{arch}.xz"
 ABI_TO_ARCH = {"arm64-v8a": "arm64", "armeabi-v7a": "arm", "armeabi": "arm", "x86_64": "x86_64", "x86": "x86"}
-START_TIMEOUT = 10  # seconds
-FRIDA_TIMEOUT = 30  # seconds
+START_TIMEOUT = 10
+FRIDA_TIMEOUT = 30
 
 
 class PrepareError(Exception):
@@ -56,10 +42,10 @@ def adb(serial: str, *args: str, timeout: int = ADB_TIMEOUT) -> subprocess.Compl
 class Device:
     def __init__(self, serial: str) -> None:
         self.serial = serial
-        self.su = ""  # e.g. `su -c`; empty when adbd itself runs as root
+        # E.g. "su -c"; empty when adbd runs as root.
+        self.su = ""
 
     def shell(self, cmd: str, root: bool = False) -> str:
-        """Runs cmd in the device shell and returns its stdout; root wraps it in su if adbd isn't root."""
         if root and self.su:
             cmd = f"{self.su} {shlex.quote(cmd)}"
         return adb(self.serial, "shell", cmd).stdout.replace("\r", "").strip()
@@ -77,7 +63,7 @@ class Device:
         adb(self.serial, "wait-for-device", timeout=60)
         if self.shell("id -u") == "0":
             return "restarted adbd as root"
-        # Production builds refuse `adb root`; rooted devices provide su instead (AOSP: `su 0 cmd`, Magisk: `su -c cmd`)
+        # Production builds refuse `adb root`; fall back to su (AOSP: `su 0 sh -c`, Magisk: `su -c`).
         for su in ("su -c", "su 0 sh -c"):
             self.su = su
             if self.shell("id -u", root=True) == "0":
@@ -98,8 +84,6 @@ class Device:
         return self.shell(f"sha256sum {shlex.quote(path)} 2>/dev/null", root=True).partition(" ")[0]
 
     def ensure_installed(self, version: str) -> tuple[str, str]:
-        """Returns the path of the frida-server of version on the device, pushing it if it isn't there. A file on the
-        device is only used if it is the verified download: it runs as root, and its --version proves nothing."""
         abi = self.shell("getprop ro.product.cpu.abi")
         if abi not in ABI_TO_ARCH:
             raise PrepareError(f"no frida-server build for ABI '{abi}'")
@@ -107,6 +91,7 @@ class Device:
         expected = hashlib.sha256(local.read_bytes()).hexdigest()
         default = f"{DEVICE_DIR}/frida-server-{version}"
         candidates = self.shell(f"ls {DEVICE_DIR}/frida-server* 2>/dev/null", root=True).split()
+        # Verify SHA-256 rather than --version because frida-server runs as root.
         for path in sorted(candidates, key=lambda p: p != default):
             if not path.endswith(".xz") and self.sha256(path) == expected:
                 return path, f"{path} installed"
@@ -121,7 +106,6 @@ class Device:
         return default, f"installed {local.name} to {default}"
 
     def running_servers(self) -> dict[str, str]:
-        """Maps the PID of each running frida-server to its version."""
         servers = {}
         for line in self.shell("ps -A -o PID,ARGS", root=True).splitlines()[1:]:
             pid, _, args = line.strip().partition(" ")
@@ -146,7 +130,7 @@ class Device:
         raise PrepareError(f"{path} didn't start within {START_TIMEOUT}s")
 
     def check_frida(self) -> str:
-        # A frida-server process shows up in `ps` before it accepts connections; until then frida reports 'jailed'
+        # A newly started frida-server appears in `ps` before accepting connections (frida reports 'jailed' until ready).
         deadline = time.monotonic() + FRIDA_TIMEOUT
         while True:
             try:
@@ -162,9 +146,8 @@ class Device:
 
 
 def github_api(url: str, timeout: int = 30):
-    """The JSON of a GitHub API call, authenticated with GITHUB_TOKEN if it is set: unauthenticated calls share a
-    limit of 60 an hour per IP address, which CI runners use up."""
     request = urllib.request.Request(url, headers={"Accept": "application/vnd.github+json"})
+    # Avoid GitHub's 60 req/hr unauthenticated IP rate limit in CI.
     if os.environ.get("GITHUB_TOKEN"):
         request.add_header("Authorization", f"Bearer {os.environ['GITHUB_TOKEN']}")
     with urllib.request.urlopen(request, timeout=timeout) as response:
@@ -172,7 +155,6 @@ def github_api(url: str, timeout: int = 30):
 
 
 def published_sha256(version: str, asset: str) -> str | None:
-    """The SHA-256 that GitHub publishes for a release asset of frida, None for a release from before it did."""
     try:
         release = github_api(RELEASE_API.format(version=version))
     except OSError as error:
@@ -185,7 +167,6 @@ def published_sha256(version: str, asset: str) -> str | None:
 
 
 def download(version: str, arch: str) -> Path:
-    """The frida-server binary of version for arch, downloaded once and checked against its published SHA-256."""
     path = CACHE_DIR / f"frida-server-{version}-android-{arch}"
     if not path.exists():
         asset = f"frida-server-{version}-android-{arch}.xz"
@@ -208,7 +189,6 @@ def download(version: str, arch: str) -> Path:
 
 
 def newest_compatible_version(host_version: str) -> str:
-    """Returns the newest frida release with Android servers and the major version of host_version."""
     major = host_version.split(".")[0]
     try:
         releases = github_api(RELEASES_API)

@@ -20,17 +20,15 @@ import { resolveMethodHooks } from "./javaMethodResolver";
 import { JavaClassResolver, LaterClasses, MethodObserver } from "./javaClassResolver";
 import { JavaHookEvent } from "./javaHookEvent";
 
-// frida-java-bridge looks up Class.isAssignableFrom() and Class.isInstance() of a ClassFactory when it first converts
-// a value of an object type, e.g. the return value of an original method. The lookup calls
-// Method.getGenericReturnType(), which ART builds with StringBuilder: with StringBuilder hooked, the conversion runs
-// the hook again before the lookup finishes, until the stack overflows. Done before the factory's first hook instead.
+// frida-java-bridge resolves Class.isAssignableFrom() and Class.isInstance() lazily via Method.getGenericReturnType(),
+// which uses StringBuilder. Pre-resolve them before a ClassFactory's first hook to avoid infinite recursion when
+// StringBuilder is hooked.
 function resolveClassMembers(factory: Java.ClassFactory): void {
   const stringClass = factory.use("java.lang.String").class;
   stringClass.isAssignableFrom(stringClass);
   stringClass.isInstance(null);
 }
 
-// e.g. `java.lang.ClassNotFoundException: com.example.Missing`, as frida-java-bridge words the exception of a method
 function describeException(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
 }
@@ -41,19 +39,15 @@ export type MethodType = "static" | "instance";
 
 type InstalledJavaHook = {
   hook: JavaHook;
-  target: string; // e.g. `java.lang.Integer.reverse`
+  target: string;
   inArgDecoders: ParamDecoder<Java.Wrapper>[];
   outArgDecoders: ParamDecoder<Java.Wrapper>[];
   retTypeDecoder?: Decoder<Java.Wrapper>;
   needsStackTrace: boolean;
-  // java.lang.Class of JavaHook.inheritedBy, for isInstance(). A global reference, released once the hook is removed.
+  // Retained JNI global reference for inheritedBy.isInstance(), disposed when the hook is removed.
   receiverClass?: Java.Wrapper;
 };
 
-// `observers` run after the original method, e.g. JavaClassResolver's on new class loaders
-// `barriers` run before the hooks and the original method, see holdBack()
-// counts the calls in the dispatcher, see RetiredReplacements
-// `target`: e.g. `java.lang.Integer.reverse` or `com.example.Foo.$init`
 type HookedOverload = ReplacementCalls & {
   method: Java.Method;
   target: string;
@@ -62,8 +56,6 @@ type HookedOverload = ReplacementCalls & {
   barriers: (() => void)[];
 };
 
-// `logTarget`: see callLogTarget()
-// `decodeMs`: time spent decoding the `in` args, see FrookyAgent.addEventToLog()
 type JavaHookCall = { installedHook: InstalledJavaHook; logTarget: string; stackTrace: HookStackTrace; decodedArgs: DecodedArgs; decodeMs: number };
 
 export class AndroidHookManager extends HookManager<JavaHookDeclaration, JavaHook, Java.Wrapper> {
@@ -76,21 +68,13 @@ export class AndroidHookManager extends HookManager<JavaHookDeclaration, JavaHoo
       () => Promise.resolve(this.frookyAgent.targetReady),
     );
   }
-  // the hooks installed on an overload, keyed by its ArtMethod handle. Several configs can hook the same overload and
-  // each records its own event per call, like several Interceptor listeners on a native function. frida-java-bridge
-  // allows one replacement per method and keeps it on the Method wrapper, so one dispatcher per overload runs all of
-  // its hooks, and the install and the revert go through the same wrapper.
+  // Keyed by ArtMethod handle. frida-java-bridge allows one replacement per Method wrapper, so one dispatcher per
+  // overload fans out to all hooks, observers, and barriers and reverts through the same wrapper.
   private readonly hookedOverloads = new Map<string, HookedOverload>();
-  // the ClassFactory of every hooked class, see resolveClassMembers()
   private readonly preparedFactories = new Set<Java.ClassFactory>();
   private readonly retiredReplacements = new RetiredReplacements();
-  // set by prepareDetach(), which leaves nothing hooked
   private detaching = false;
 
-  // A hook on a class that isn't found yet is installed as soon as a class loader has it, before its code runs,
-  // see JavaClassResolver. resolveHooks() resolves its promise afterwards, see registerHooks(). A wildcard javaClass
-  // keeps matching classes, e.g. in class loaders the app creates later: their hooks are installed and go to
-  // `laterHooks`. The lookup of a class stops once every declaration that waits for it is removed.
   async resolveHooks(
     inputHooks: JavaHookDeclaration[],
     source?: string,
@@ -126,7 +110,6 @@ export class AndroidHookManager extends HookManager<JavaHookDeclaration, JavaHoo
         classLoader,
         (javaClasses, installNow) =>
           hookIndices.map((i) => {
-            // removed while it waited for the class
             if (!wanted(i)) return null;
             const hooks = resolveMethodHooks(javaClasses, inputHooks[i]);
             if (hooks && installNow) this.registerHooks(hooks, source);
@@ -148,15 +131,11 @@ export class AndroidHookManager extends HookManager<JavaHookDeclaration, JavaHoo
     return results;
   }
 
-  // Runs `observer` after every call of `method`, next to the hooks installed on it. `methodName`: the name `method` was
-  // looked up by, e.g. `$init`
   observe(method: Java.Method, methodName: string, observer: MethodObserver): void {
     const overload = this.hookedOverload(method, `${method.holder.$className}.${methodName}`);
     overload.observers = [...overload.observers, observer];
   }
 
-  // Runs `wait` before every call of `method`, on the calling thread: the call goes on once it returns. Returns what
-  // removes `wait` again, and unhooks the method if nothing else is installed on it.
   holdBack(method: Java.Method, methodName: string, wait: () => void): () => void {
     const key = method.handle.toString();
     const overload = this.hookedOverload(method, `${method.holder.$className}.${methodName}`);
@@ -168,7 +147,6 @@ export class AndroidHookManager extends HookManager<JavaHookDeclaration, JavaHoo
     };
   }
 
-  // The HookedOverload of `method`, created and installed on first use. Throws if the method can't be hooked.
   private hookedOverload(method: Java.Method, target: string): HookedOverload {
     const key = method.handle.toString();
     let overload = this.hookedOverloads.get(key);
@@ -205,7 +183,6 @@ export class AndroidHookManager extends HookManager<JavaHookDeclaration, JavaHoo
         countSuccessfulHooks++;
         continue;
       }
-      // of an inherited method, e.g. `com.example.Headers.put`, hooked as `java.util.HashMap.put`
       const target = `${hookedClassName(hook)}.${hook.methodName}`;
       const installedHook = this.prepareHook(hook, target);
 
@@ -216,7 +193,7 @@ export class AndroidHookManager extends HookManager<JavaHookDeclaration, JavaHoo
         logger.warn(`Failed to hook ${target}: ${e}`);
         continue;
       }
-      // copied on write: a call in progress keeps running the hooks it started with
+      // Copy-on-write so an in-flight call finishes with the hooks it started with.
       overload.hooks = [...overload.hooks, installedHook];
       logger.info(`Hooked ${target}(${hook.method.argumentTypes.map((t) => t.className ?? t.name).join(", ")})${fromSource(source)}`);
       const { callerFilter } = hook.hookSettings;
@@ -257,9 +234,7 @@ export class AndroidHookManager extends HookManager<JavaHookDeclaration, JavaHoo
     this.revertUnused(toRevert);
   }
 
-  // Unhooks the overloads at `keys` that have no hooks, observers or barriers left, in reverse installation order (LIFO)
-  // so methods sharing an ART trampoline unwind cleanly. One that fails to unhook stays hooked and registered, and the
-  // hooks registered on it later run in its replacement.
+  // Revert in LIFO order so methods sharing an ART trampoline unwind cleanly.
   private revertUnused(keys: Set<string>): void {
     for (const key of [...this.hookedOverloads.keys()].reverse()) {
       if (!keys.has(key)) continue;
@@ -275,18 +250,15 @@ export class AndroidHookManager extends HookManager<JavaHookDeclaration, JavaHoo
     }
   }
 
-  // A call that started before `installedHook` was removed can still check its receiverClass, see enterHook()
+  // Defer disposal until in-flight calls that may still check receiverClass finish.
   private releaseReceiverClass(overload: HookedOverload, installedHook: InstalledJavaHook): void {
     const { receiverClass } = installedHook;
     if (receiverClass) this.retiredReplacements.releaseWhenIdle(overload, () => receiverClass.$dispose());
   }
 
-  // Unhooks every overload, also the ones JavaClassResolver observes, and resolves once no thread can be inside their
-  // replacements, or after DETACH_RELEASE_TIMEOUT_MS. Unloading the agent would free every replacement at once,
-  // see RetiredReplacements. Hooks resolved afterwards aren't installed.
   async prepareDetach(): Promise<void> {
     this.detaching = true;
-    // LIFO, see revertUnused()
+    // Revert in LIFO order so shared ART trampolines unwind cleanly.
     for (const overload of [...this.hookedOverloads.values()].reverse()) {
       try {
         this.retiredReplacements.revert(overload.method, overload);
@@ -325,7 +297,6 @@ export class AndroidHookManager extends HookManager<JavaHookDeclaration, JavaHoo
     };
   }
 
-  // Replaces the overload with dispatch(), counting the calls in it for RetiredReplacements
   private createDispatcher(overload: HookedOverload): Java.MethodImplementation {
     const hookManager = this;
     return countCalls(overload, function (this: Java.Wrapper, ...args: Java.Wrapper[]) {
@@ -333,9 +304,6 @@ export class AndroidHookManager extends HookManager<JavaHookDeclaration, JavaHoo
     });
   }
 
-  // Every hook decodes its `in` args, the original method runs once, then every hook that passed its filters decodes
-  // its `out` args and return value and logs its event. A call made by hook code (see hookCodeGuard.ts) only runs the
-  // original method and the observers.
   private dispatch(overload: HookedOverload, instance: Java.Wrapper, args: Java.Wrapper[]): any {
     for (const wait of overload.barriers) wait();
     const enterTid = enterHookCode();
@@ -346,7 +314,6 @@ export class AndroidHookManager extends HookManager<JavaHookDeclaration, JavaHoo
     }
     const calls: JavaHookCall[] = [];
     try {
-      // detected once per call, and only for a hook that passed its receiverClass check
       let unsafeContext: UnsafeContext | undefined | null = null;
       const detectUnsafe = () => (unsafeContext === null ? (unsafeContext = detectUnsafeContext()) : unsafeContext);
       for (const installedHook of overload.hooks) {
@@ -361,8 +328,6 @@ export class AndroidHookManager extends HookManager<JavaHookDeclaration, JavaHoo
     try {
       returnValue = overload.method.apply(instance, args);
     } catch (e) {
-      // Methods throw as part of their normal work, e.g. Class.forName() for a class that doesn't exist: the call is
-      // recorded with its exception, which the app handles itself.
       const throwTid = calls.length > 0 ? enterHookCode() : undefined;
       if (throwTid !== undefined) {
         try {
@@ -398,8 +363,6 @@ export class AndroidHookManager extends HookManager<JavaHookDeclaration, JavaHoo
     }
   }
 
-  // null if the call isn't on an instance of the hooked class, the callerFilter or an argFilter doesn't match, or
-  // decoding fails
   private enterHook(
     installedHook: InstalledJavaHook,
     instance: Java.Wrapper,
@@ -407,8 +370,7 @@ export class AndroidHookManager extends HookManager<JavaHookDeclaration, JavaHoo
     detectUnsafe: () => UnsafeContext | undefined,
   ): JavaHookCall | null {
     const { hook, target, inArgDecoders, receiverClass } = installedHook;
-    // Before the stack trace and the decoders: an inherited method runs for the objects of every other subclass too.
-    // enterHookCode() is already active, so hooked Class methods run without re-entering hook dispatch.
+    // Check receiverClass before stack trace and decoders; enterHookCode() prevents re-entry if Class methods are hooked.
     if (receiverClass && !receiverClass.isInstance(instance)) {
       countFilteredCall(hook);
       return null;
@@ -436,7 +398,6 @@ export class AndroidHookManager extends HookManager<JavaHookDeclaration, JavaHoo
     return { installedHook, logTarget, stackTrace, decodedArgs, decodeMs: Date.now() - decodeStart };
   }
 
-  // `exception`: what the method threw. It has no return value then, and its `out` parameters aren't decoded.
   private leaveHook(call: JavaHookCall, instance: Java.Wrapper, args: Java.Wrapper[], returnValue: any, exception?: string): void {
     const { hook, target, outArgDecoders, retTypeDecoder } = call.installedHook;
     const { decodedArgs, logTarget } = call;
@@ -449,7 +410,7 @@ export class AndroidHookManager extends HookManager<JavaHookDeclaration, JavaHoo
       return;
     }
     const decodeStart = Date.now();
-    // first, as `out` parameters with `length: $ret` need it
+    // Decode return value first so 'out' parameters with length '$ret' can use it.
     let decodedRetValue: DecodedValue | undefined;
     if (retTypeDecoder) {
       try {

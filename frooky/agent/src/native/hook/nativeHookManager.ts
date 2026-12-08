@@ -21,24 +21,20 @@ import { HookedCodeIndex } from "./hookedCodeIndex";
 import { addressHashCode, NativeHookEvent } from "./nativeHookEvent";
 import { compileFilteredListener, MAX_FILTERED_ARGS, ModuleRange, NativeFilteredListener } from "./nativeFilteredListener";
 
-// A hook declaration with a module wildcard pattern while resolveModulePatterns() looks for its hooks
 type ModulePatternHook = {
   index: number;
   inputHook: NativeSymbolHookDeclaration;
   pattern: NamePattern;
-  // a matching module had hooks, so its Resolution isn't Waiting
   found: boolean;
-  // its Resolution has its first hooks, later ones go to LaterHooks
   settled: boolean;
   settle: (hooks: NativeHook[]) => void;
   firstHooks: Promise<NativeHook[]>;
-  // removed, or found without LaterHooks to take more
   stopped: boolean;
 };
 
 type InstalledNativeHook = {
   hook: NativeHook;
-  target: string; // e.g. `libfoo.so!open` or `libfoo.so+0x1a2b4`
+  target: string;
   inArgDecoders: ParamDecoder<NativePointer>[];
   outArgDecoders: ParamDecoder<NativePointer>[];
   retTypeDecoder?: Decoder<NativePointer>;
@@ -50,10 +46,8 @@ type InstalledNativeHook = {
   hashCode: string;
 };
 
-// `native` is set while the function's callerFilters run in native code, see updateListener()
 type HookedFunction = { address: NativePointer; listener?: InvocationListener; native?: NativeFilteredListener; hooks: InstalledNativeHook[] };
 
-// Why `hooks` need the JS listener (a NativeFilteredListener passes no CPU context), or undefined if they don't
 function jsListenerReason(hooks: InstalledNativeHook[]): string | undefined {
   for (const { hook, callerFilter, hasFloatArgs, floatRetSlot } of hooks) {
     if (!callerFilter) return "a hook has no callerFilter";
@@ -68,8 +62,7 @@ function callerRanges(hooks: InstalledNativeHook[]): ModuleRange[] {
   return hooks.flatMap((installedHook) => installedHook.callerFilter?.moduleRanges ?? []);
 }
 
-// Whether a call from `returnAddress` passes the callerFilter of any of `hooks` (a hook without one passes).
-// Runs on every call of a hooked function, so a plain loop without a closure.
+// Plain loop to avoid closure allocation on every call of a hot function.
 function passesAnyCallerFilter(hooks: InstalledNativeHook[], returnAddress: NativePointer): boolean {
   for (let i = 0; i < hooks.length; i++) {
     const callerFilter = hooks[i].callerFilter;
@@ -80,20 +73,16 @@ function passesAnyCallerFilter(hooks: InstalledNativeHook[], returnAddress: Nati
 
 type NativeHookCall = {
   installedHook: InstalledNativeHook;
-  logTarget: string; // see callLogTarget()
+  logTarget: string;
   argsIn: DecodedValue[];
-  // the arguments for `out` params, as InvocationArguments is only valid during onEnter
+  // Snapshot for `out` params because InvocationArguments is only valid during onEnter.
   savedArgs?: NativePointer[];
   stackTrace: HookStackTrace;
-  // time spent decoding the `in` args, see FrookyAgent.addEventToLog()
   decodeMs: number;
 };
 
 export class NativeHookManager extends HookManager<NativeHookDeclaration, NativeHook, NativePointer> {
-  // the installed hooks, for the crash reporter, see installCrashReporter()
   public readonly hookIndex = new HookedCodeIndex<NativeHook>();
-  // the hooks installed on a function, keyed by its address. Several configs can hook the same function and each
-  // records its own event per call.
   private readonly hookedFunctions = new Map<string, HookedFunction>();
   private readonly moduleWatcher = new NativeModuleWatcher();
 
@@ -101,11 +90,7 @@ export class NativeHookManager extends HookManager<NativeHookDeclaration, Native
     super(NativeDecoderResolver, platformStackTrace, frookyAgent);
   }
 
-  // Native hooks wait for FrookyAgent.targetReady before they are installed, to keep the app stable while it starts.
-  // Hooks with `early: true` are installed right away, or inside the linker before the module's constructors and
-  // JNI_OnLoad run. The Resolution of a hook on a loaded module is its hooks, or a promise of them if it waits for
-  // targetReady. The Resolution of a hook on a module that isn't loaded is decided at targetReady: its hooks if the
-  // module loaded by then, else Waiting. For a module wildcard pattern, see resolveModulePatterns().
+  // Defers installation until targetReady for startup stability unless `early: true` is set.
   public async resolveHooks(
     inputHooks: NativeHookDeclaration[],
     source?: string,
@@ -140,7 +125,6 @@ export class NativeHookManager extends HookManager<NativeHookDeclaration, Native
       const { loaded: moduleHooks, cancel } = this.moduleWatcher.whenLoaded(moduleName, (module) => {
         loaded = true;
         const exports = moduleExports(module, false);
-        // null for a declaration removed while it waited for the module
         const moduleResults = hookIndices.map((i) =>
           laterHooks && !laterHooks.wanted(i) ? null : this.installWhileLoading(inputHooks[i], module, exports, source),
         );
@@ -164,11 +148,6 @@ export class NativeHookManager extends HookManager<NativeHookDeclaration, Native
     return results;
   }
 
-  // Sets the Resolutions of the hooks at `indices`, declared with a module wildcard pattern, e.g. `libssl*.so`: their
-  // hooks in every module whose name matches, loaded already or later. The Resolution is the hooks in the loaded
-  // modules, or, without any, decided at targetReady as for a module that isn't loaded: Waiting for the first module
-  // that loads with hooks. The hooks in modules that load after that go to `laterHooks`. The modules are listed once and
-  // the exports of each are read at most once for all these declarations.
   private resolveModulePatterns(
     inputHooks: NativeHookDeclaration[],
     indices: number[],
@@ -179,7 +158,6 @@ export class NativeHookManager extends HookManager<NativeHookDeclaration, Native
     const patternHooks: ModulePatternHook[] = [];
     for (const index of indices) {
       const inputHook = inputHooks[index];
-      // module patterns only match symbol hooks
       if (inputHook.symbol === undefined) {
         results[index] = null;
         continue;
@@ -197,7 +175,7 @@ export class NativeHookManager extends HookManager<NativeHookDeclaration, Native
         stopped: false,
       });
     }
-    // module paths, so a module the watcher reports again isn't hooked twice
+    // Track resolved module paths so the watcher does not hook the same module twice.
     const resolvedModules = new Set<string>();
     const matching = (module: Module) => patternHooks.filter((patternHook) => !patternHook.stopped && patternHook.pattern.test(module.name));
 
@@ -245,7 +223,6 @@ export class NativeHookManager extends HookManager<NativeHookDeclaration, Native
           patternHook.found = true;
           patternHook.stopped = !laterHooks;
           const install = () => {
-            // removed while it waited for targetReady
             if (laterHooks && !laterHooks.wanted(patternHook.index)) return;
             this.registerHooks(hooks, source);
             if (patternHook.settled) {
@@ -275,15 +252,12 @@ export class NativeHookManager extends HookManager<NativeHookDeclaration, Native
     if (patternHooks.every((patternHook) => patternHook.stopped)) stop();
   }
 
-  // FrookyAgent installs the hooks: right away with `early: true` or after targetReady, else once targetReady resolves
   private resolveInLoadedModule(inputHook: NativeHookDeclaration, module: Module, exports: ModuleExports): Resolution<NativeHook[] | null> {
     const hooks = resolveNativeHook(inputHook, module, exports);
     if (!hooks || inputHook.hookSettings.early || this.frookyAgent.isTargetReady) return hooks;
     return this.targetReady().then(() => hooks);
   }
 
-  // Runs inside the linker while it loads `module`: installs the hooks there with `early: true` or after targetReady,
-  // else once targetReady resolves
   private installWhileLoading(
     inputHook: NativeHookDeclaration,
     module: Module,
@@ -302,7 +276,6 @@ export class NativeHookManager extends HookManager<NativeHookDeclaration, Native
     });
   }
 
-  // `waitingHooks` of `module`, which is loading before targetReady, are only installed at targetReady
   private warnAboutUnhookedLoad(module: Module, waitingHooks: number, source?: string): void {
     if (waitingHooks === 0) return;
     logger.warn(
@@ -314,10 +287,9 @@ export class NativeHookManager extends HookManager<NativeHookDeclaration, Native
     return this.frookyAgent.targetReady ?? Promise.resolve();
   }
 
-  // Hooks that are already installed, e.g. by resolveHooks() while their module loaded, count as installed.
   public registerHooks(hooks: NativeHook[], source?: string): number {
     let countSuccessfulHooks = 0;
-    // before the first hook: one of these or of a later hook file can be on `mmap`, see compileFilteredListener()
+    // Compile before installing any hook because a hook on `mmap` would hang CModule compilation.
     if (hooks.length > 0) compileFilteredListener();
 
     for (const hook of hooks) {
@@ -331,7 +303,7 @@ export class NativeHookManager extends HookManager<NativeHookDeclaration, Native
       const key = hook.symbolAddress.toString();
       const hookedFunction: HookedFunction = this.hookedFunctions.get(key) ?? { address: hook.symbolAddress, hooks: [] };
       const previousHooks = hookedFunction.hooks;
-      // copied on write: a call in progress keeps running the hooks it entered
+      // Copy-on-write so in-flight calls keep running the hooks active at entry.
       hookedFunction.hooks = [...previousHooks, installedHook];
       try {
         this.updateListener(hookedFunction, target);
@@ -346,7 +318,6 @@ export class NativeHookManager extends HookManager<NativeHookDeclaration, Native
       if (installedHook.callerFilter) {
         installedHook.callerFilter.onChange = () => hookedFunction.native?.setRanges(callerRanges(hookedFunction.hooks));
       }
-      // e.g. memmove and memcpy, which are one function in some libcs
       const alias = previousHooks.find((other) => other.target !== target);
       if (alias) {
         logger.warn(`${target} is the same function as ${alias.target} (${hook.symbolAddress}): each call is recorded once per hook.`);
@@ -390,7 +361,7 @@ export class NativeHookManager extends HookManager<NativeHookDeclaration, Native
       hook.listener = undefined;
       if (!hookedFunction.hooks.some((installedHook) => installedHook.hook === hook)) this.hookIndex.delete(hook);
       if (hookedFunction.hooks.length > 0) {
-        // the remaining hooks may now fit a NativeFilteredListener
+        // The remaining hooks may now qualify for a NativeFilteredListener.
         this.tryUpdateListener(hookedFunction, hookedFunction.hooks[0].target);
         continue;
       }
@@ -400,9 +371,6 @@ export class NativeHookManager extends HookManager<NativeHookDeclaration, Native
     }
   }
 
-  // Attaches the listener the hooks of `hookedFunction` need, replacing the attached one if it's the other kind:
-  // a NativeFilteredListener if all of them have a callerFilter and none needs the CPU context, else the JS
-  // dispatcher. Throws if the Interceptor can't hook the function.
   private updateListener(hookedFunction: HookedFunction, target: string): void {
     const { hooks } = hookedFunction;
     if (!hookedFunction.listener) this.moduleWatcher.beforePatch(hookedFunction.address);
@@ -444,7 +412,6 @@ export class NativeHookManager extends HookManager<NativeHookDeclaration, Native
     }
   }
 
-  // updateListener() for hooks that were hooked before, which stay hooked by the attached listener if it fails
   private tryUpdateListener(hookedFunction: HookedFunction, target: string): void {
     try {
       this.updateListener(hookedFunction, target);
@@ -459,7 +426,7 @@ export class NativeHookManager extends HookManager<NativeHookDeclaration, Native
       hookedFunction.native.detach();
     } else if (hookedFunction.listener) {
       hookedFunction.listener.detach();
-      // see NativeFilteredListener.detach(): updateListener() may attach a listener to the same function next
+      // Flush because updateListener() may attach another listener to the same address; see NativeFilteredListener.detach().
       Interceptor.flush();
     }
     hookedFunction.native = undefined;
@@ -468,7 +435,6 @@ export class NativeHookManager extends HookManager<NativeHookDeclaration, Native
 
   private prepareHook(hook: NativeHook, target: string): InstalledNativeHook {
     const argDecoders = this.resolveArgDecoders(hook.params);
-    // float/double params and return values are in FP registers, not in args[]/returnValue
     const argSlots = planArgSlots(hook.params);
     return {
       hook,
@@ -489,12 +455,10 @@ export class NativeHookManager extends HookManager<NativeHookDeclaration, Native
   // two listeners with both onEnter and onLeave, and skips every onLeave of a function with more of them.
   private createDispatcher(hookedFunction: HookedFunction): InvocationListenerCallbacks {
     const hookManager = this;
-    // per-call state lives on `this` (Frida's invocation context): another thread or a recursive call can
-    // enter the function between onEnter and onLeave
+    // Store per-call state on `this` (Frida's invocation context) for thread safety and recursion.
     return {
       onEnter: function (args: NativePointer[]) {
         this.calls = undefined;
-        // before anything else: on a hot function, the callerFilter drops most calls
         const returnAddress = this.returnAddress;
         const hooks = hookedFunction.hooks;
         if (!passesAnyCallerFilter(hooks, returnAddress)) {
@@ -506,15 +470,14 @@ export class NativeHookManager extends HookManager<NativeHookDeclaration, Native
       onLeave: function (returnValue: InvocationReturnValue) {
         const calls: NativeHookCall[] | undefined = this.calls;
         if (!calls) return;
-        // before running any code that could set it
+        // Capture errno before any agent code can clobber it.
         const errno = this.errno;
         hookManager.leaveHooks(calls, returnValue, this.context, errno);
       },
     };
   }
 
-  // The calls of `hooks` that passed their filters, for leaveHooks(), or undefined if none did. `context` only
-  // has `sp` when called from a NativeFilteredListener.
+  // `context` only contains `sp` when called from NativeFilteredListener.
   private enterHooks(
     hooks: InstalledNativeHook[],
     args: InvocationArguments | NativePointer[],
@@ -525,7 +488,6 @@ export class NativeHookManager extends HookManager<NativeHookDeclaration, Native
     if (tid === undefined) return undefined;
     try {
       const calls: NativeHookCall[] = [];
-      // detected at most once per call, and only for hooks whose caller filter passed
       let unsafeContext: UnsafeContext | undefined | null = null;
       const detectUnsafe = () => (unsafeContext === null ? (unsafeContext = detectUnsafeContext(context)) : unsafeContext);
       for (const installedHook of hooks) {
@@ -538,7 +500,6 @@ export class NativeHookManager extends HookManager<NativeHookDeclaration, Native
     }
   }
 
-  // `context` is undefined when called from a NativeFilteredListener
   private leaveHooks(calls: NativeHookCall[], returnValue: InvocationReturnValue, context: CpuContext | undefined, errno: number): void {
     const tid = enterHookCode();
     if (tid === undefined) return;
@@ -551,7 +512,6 @@ export class NativeHookManager extends HookManager<NativeHookDeclaration, Native
     }
   }
 
-  // null if the callerFilter or an argFilter doesn't match, or decoding fails
   private enterHook(
     installedHook: InstalledNativeHook,
     args: InvocationArguments | NativePointer[],
@@ -560,7 +520,6 @@ export class NativeHookManager extends HookManager<NativeHookDeclaration, Native
     detectUnsafe: () => UnsafeContext | undefined,
   ): NativeHookCall | null {
     const { hook, target, inArgDecoders, outArgDecoders, argSlots, hasFloatArgs, callerFilter } = installedHook;
-    // first, as it is the cheapest check and drops most calls of a hot function
     if (callerFilter && !callerFilter.matches(returnAddress)) {
       countFilteredCall(hook);
       return null;
@@ -604,16 +563,13 @@ export class NativeHookManager extends HookManager<NativeHookDeclaration, Native
     }
   }
 
-  // `errno` is the errno right after the call, for `decoder: errno`
-  // `context` is only needed for float/double return values, which NativeFilteredListener never passes on
   private leaveHook(call: NativeHookCall, returnValue: InvocationReturnValue, context: CpuContext | undefined, errno: number): void {
     const { hook, target, outArgDecoders, retTypeDecoder, floatRetSlot } = call.installedHook;
     try {
       const decodeStart = Date.now();
-      // first, as `out` parameters with `length: $ret` need it
+      // Decode return value first because `out` params with `length: $ret` depend on it.
       let decodedRetValue: DecodedValue | undefined;
       if (retTypeDecoder) {
-        // returnValue is the general-purpose return register, a float/double is returned in an FP register
         const floatRetBits = floatRetSlot && context && usesSeparateFloatRegisterFile() ? readFloatArgBits(context, floatRetSlot) : null;
         decodedRetValue =
           retTypeDecoder instanceof NativeErrnoDecoder

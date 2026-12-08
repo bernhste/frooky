@@ -116,25 +116,22 @@ export function isSwiftHookCollection(hookScopeInput: object): hookScopeInput is
   return "swiftClass" in hookScopeInput || "swiftStruct" in hookScopeInput || "swiftEnum" in hookScopeInput;
 }
 
-// The kind and name of the type a collection hooks, e.g. `{ kind: "class", name: "MyApp.LoginViewModel" }`
 export function swiftTypeOf(hookCollection: InputSwiftHookCollection): { kind: SwiftTypeKind; name: string } {
   if ("swiftClass" in hookCollection) return { kind: "class", name: hookCollection.swiftClass };
   if ("swiftStruct" in hookCollection) return { kind: "struct", name: hookCollection.swiftStruct };
   return { kind: "enum", name: hookCollection.swiftEnum };
 }
 
-// e.g. `MyApp.LoginViewModel.authenticate(user:password:)`
 export function describeSwiftTarget(swiftType: string, method: string): string {
   return `${swiftType}.${method}`;
 }
 
-// A mangled symbol without the Mach-O `_` prefix, so `_$s...` and `$s...` give the same fingerprint
+// Strip the Mach-O leading `_` so `_$s...` and `$s...` produce the same fingerprint.
 function normalizeSwiftMethod(method: string): string {
   const trimmed = method.trim();
   return trimmed.startsWith("_$") ? trimmed.slice(1) : trimmed;
 }
 
-// Normalizes one hook with the merged collection settings.
 export function normalizeSwiftHook(
   swiftType: { kind: SwiftTypeKind; name: string },
   inputHook: InputSwiftHook,
@@ -163,7 +160,6 @@ export function normalizeSwiftHook(
   };
 }
 
-// Merges the file's settings and the collection's.
 export function mergeSwiftHookCollectionSettings(
   hookCollection: InputSwiftHookCollection,
   settings: FrookySettings,

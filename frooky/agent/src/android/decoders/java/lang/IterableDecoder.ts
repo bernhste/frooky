@@ -13,7 +13,6 @@ export class IterableDecoder extends RecursiveDecoder<Java.Wrapper> {
 
   protected decodeRecursive(value: Java.Wrapper, childSettings: DecoderSettings): DecodedValue {
     const values: unknown[] = [];
-    // the wrapper can be typed as a supertype without iterator() (e.g. java.lang.Object), so cast it first
     const iterator: Java.Wrapper = Java.cast(value, useJavaClass("java.lang.Iterable")).iterator();
     const maxItems = this.settings.maxItems;
 

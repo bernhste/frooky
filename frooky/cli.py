@@ -88,7 +88,6 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def _validate_agent_dist() -> None:
-    """Make sure the compiled Frida agent is present before we try to inject it."""
     agent_dist_path = files("frooky") / "agent" / "dist"
     required_files = [agent_dist_path / "version.json", agent_dist_path / "agent-android.js", agent_dist_path / "agent-ios.js"]
 
@@ -110,8 +109,7 @@ def _validate_device_selection(parser: argparse.ArgumentParser, args: argparse.N
 
 
 def _validate_output_path(parser: argparse.ArgumentParser, output: Path, input_paths: list[Path]) -> None:
-    """The output file is truncated: refuse a symbolic link, e.g. an `output.json` in a cloned repository that links to
-    `~/.bashrc`, anything but a regular file, and the hook files and scripts frooky reads."""
+    # The output file is truncated, so refuse symlinks to avoid clobbering targets outside the workspace.
     if output.is_symlink():
         parser.error(f"The output file {output} is a symbolic link; give the file it links to with -o instead.")
     if output.exists() and not output.is_file():

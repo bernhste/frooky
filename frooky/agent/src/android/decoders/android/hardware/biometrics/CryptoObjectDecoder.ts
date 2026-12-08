@@ -4,7 +4,6 @@ import { RecursiveDecoder } from "../../../../../shared/decoders/recursiveDecode
 import { DecoderSettings } from "../../../../../shared/frookySettings";
 import { decodeGetterValues } from "../../../utils/decodeGetterValues";
 
-// Shows which Cipher, Signature or Mac a biometric prompt unlocks, decoded by their own decoders.
 export class CryptoObjectDecoder extends RecursiveDecoder<Java.Wrapper> {
   readonly decoderName = "CryptoObjectDecoder";
   readonly description = "Decodes a `BiometricPrompt.CryptoObject`: the Cipher, Signature or Mac it wraps.";

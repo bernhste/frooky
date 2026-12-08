@@ -7,7 +7,7 @@ import { logger } from "../../../shared/logger";
 import { StringDecoder } from "../builtin/StringDecoder";
 import { javaBytesToHex, useClassOf, useJavaClass } from "./javaValues";
 
-// java.lang.reflect.Modifier bits
+// java.lang.reflect.Modifier bits.
 const MODIFIER_PUBLIC = 0x1;
 const MODIFIER_STATIC = 0x8;
 
@@ -20,22 +20,16 @@ type JavaMethodDescriptor = {
 };
 
 export interface GetterOptions {
-  // prefixes of the getter names, e.g. `["get", "is"]`: `getKeySize` -> `keySize`, `isEnabled` -> `enabled`
   prefixes?: string[];
-  // class whose getters are called, by default the runtime class. A decoder registered for a superclass or an
-  // interface passes it, e.g. `android.content.Intent`, whose getters a subclass doesn't declare itself.
   className?: string;
-  // also the getters declared by the superclasses, up to but not including java.lang.Object
   inherited?: boolean;
-  // `byte[]` as hex and `char[]` as text, e.g. for IVs, salts and passwords
   compactArrays?: boolean;
 }
 
 const DEFAULT_PREFIXES = ["get"];
 
-// getters per `${className}#${prefixes}#${inherited}`
 const methodDescriptorCache = new Map<string, JavaMethodDescriptor[]>();
-// Like java.beans.Introspector.decapitalize(): `KeySize` -> `keySize`, but `IV` and `URL` stay as they are.
+// Matches java.beans.Introspector.decapitalize(): keep acronyms like IV or URL uppercase.
 function toPropertyName(name: string): string {
   if (name.length > 1 && name[0] === name[0].toUpperCase() && name[1] === name[1].toUpperCase() && name[1] !== name[1].toLowerCase()) {
     return name;
@@ -43,14 +37,11 @@ function toPropertyName(name: string): string {
   return name[0].toLowerCase() + name.slice(1);
 }
 
-// Getters by name that change the object they are called on: the relative get*() methods of a java.nio.Buffer, and
-// e.g. AtomicInteger.getAndIncrement(). Decoders must leave the app's objects as they are.
+// Skip mutating getters (e.g. relative Buffer.get*() and AtomicInteger.getAndIncrement()) to avoid altering app state.
 function changesState(methodName: string, isBuffer: boolean): boolean {
   return methodName.startsWith("getAnd") || (isBuffer && /^get(Char|Short|Int|Long|Float|Double)?$/.test(methodName));
 }
 
-// The public, non-static, zero-argument methods of `className` (and its superclasses if `inherited`) starting with
-// one of `prefixes`, with their property name. A getter declared in a subclass overrides the one of a superclass.
 function getPublicNonArgumentMethodNames(JavaClass: Java.Wrapper, className: string, prefixes: string[], inherited: boolean): JavaMethodDescriptor[] {
   const cacheKey = `${className}#${prefixes.join(",")}#${inherited}`;
   const cached = methodDescriptorCache.get(cacheKey);
@@ -61,11 +52,10 @@ function getPublicNonArgumentMethodNames(JavaClass: Java.Wrapper, className: str
 
   const descriptors: JavaMethodDescriptor[] = [];
   const seen = new Set<string>();
-  // the relative get*() methods of a buffer read at its position and move it, e.g. ByteBuffer.getInt()
   const isBuffer: boolean = useJavaClass("java.nio.Buffer").class.isAssignableFrom(JavaClass.class);
 
   for (let javaClass: Java.Wrapper | null = JavaClass.class; javaClass !== null; javaClass = inherited ? javaClass.getSuperclass() : null) {
-    // Object's only getter is getClass(), which every class would repeat
+    // Skip java.lang.Object.getClass() on subclasses.
     if (javaClass.getName() === "java.lang.Object" && className !== "java.lang.Object") break;
 
     const methods = javaClass.getDeclaredMethods();
@@ -96,15 +86,13 @@ function getPublicNonArgumentMethodNames(JavaClass: Java.Wrapper, className: str
   return descriptors;
 }
 
-// Calls every matching getter of `instance` and decodes the results with `settings` (the child settings of
-// the calling decoder). A getter that throws (hidden API, missing on this API level, ...) is decoded as null.
 export function decodeGetterValues(instance: Java.Wrapper, settings: DecoderSettings, options: GetterOptions = {}): DecodedValue[] {
   const className = options.className ?? instance.$className;
   const JavaClass = useClassOf(instance, className);
   const descriptors = getPublicNonArgumentMethodNames(JavaClass, className, options.prefixes ?? DEFAULT_PREFIXES, options.inherited ?? false);
   const values: DecodedValue[] = [];
 
-  // the wrapper can be typed as a supertype without these getters
+  // Cast because the wrapper may be typed as a supertype that does not declare these getters.
   const typedInstance = Java.cast(instance, JavaClass);
 
   for (const { methodName, propertyName, returnType, isPrimitive, needsUnwrap } of descriptors) {

@@ -17,7 +17,7 @@ import { StringDecoder } from "./builtin/StringDecoder";
 
 export type DecoderConstructor = { new (decodable: Decodable): Decoder<Java.Wrapper> };
 
-// created on first use: GetterDecoder imports this module through decodeGetterValues()
+// Lazy to break circular import: GetterDecoder imports this module via decodeGetterValues().
 let customDecoderRegistry: Record<JavaDecoderName, DecoderConstructor> | undefined;
 function getCustomDecoderRegistry(): Record<JavaDecoderName, DecoderConstructor> {
   return (customDecoderRegistry ??= {
@@ -39,15 +39,13 @@ function resolveTypeDecoder(decodable: Decodable): Decoder<Java.Wrapper> {
   } else if (decodable.type.startsWith("[")) {
     return new ArrayDecoder(decodable);
   } else if (JAVA_PRIMITIVE_TYPES.has(decodable.type) || decodable.type === "void" || decodable.type === "java.lang.String") {
-    // Frida unwraps java.lang.String to a JS string
+    // Frida unwraps java.lang.String to a JS string.
     return new PrimitiveDecoder(decodable);
   } else {
-    // resolves the decoder by the runtime class when decode() is called
     return new ReferenceTypeDecoder(decodable);
   }
 }
 
-// Picks the decoder of a value: the custom decoder from its settings always wins, else the one for its declared type.
 export const JavaDecoderResolver: DecoderResolver<Java.Wrapper> = {
   resolveDecoder(decodable: Decodable): Decoder<Java.Wrapper> {
     if (decodable.settings.decoder) {

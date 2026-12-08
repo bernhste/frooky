@@ -3,16 +3,15 @@ import { compileCallerFilter } from "../shared/platformStackTrace";
 
 type ModuleRange = { name: string; base: NativePointer; end: NativePointer };
 
-// The loaded modules by base address and the filters of installed hooks, both kept up to date by one module observer.
-// Hooks can be registered inside the linker while it loads a module, where enumerating modules isn't safe.
+// Tracked via a module observer because enumerating modules is unsafe inside the linker while a module loads.
 const loadedModules = new Map<string, Module>();
 const activeFilters = new Set<NativeCallerFilter>();
 let moduleObserver: ModuleObserver | undefined;
 
 function observeModules(): void {
-  // attaching calls onAdded() for every loaded module
+  // Attaching invokes onAdded() for every already-loaded module.
   moduleObserver ??= Process.attachModuleObserver({
-    // runs on the thread that loads the module, inside the linker, before its constructors
+    // Runs on the loading thread inside the linker before module constructors.
     onAdded: (module) => {
       loadedModules.set(module.base.toString(), module);
       activeFilters.forEach((filter) => filter.addModule(module));
@@ -24,15 +23,11 @@ function observeModules(): void {
   });
 }
 
-// A native hook's callerFilter: whether a return address is in a module whose name matches one of its patterns.
-// Checked on every call of the hooked function, so it only compares addresses.
 export class NativeCallerFilter {
   private readonly regExps: RegExp[];
   private ranges: ModuleRange[] = [];
-  // called after a matching module loaded or unloaded, e.g. to update a NativeFilteredListener
   onChange?: () => void;
 
-  // `target` names the hooked function in debug logs, e.g. `libc.so!malloc`
   constructor(
     private readonly patterns: string[],
     private readonly target: string,
@@ -43,7 +38,6 @@ export class NativeCallerFilter {
     activeFilters.add(this);
   }
 
-  // e.g. `Caller filter on libc.so!malloc: records calls from libapp.so`
   describe(): string {
     if (this.ranges.length === 0) {
       return `Caller filter on ${this.target}: no loaded module matches ${this.patterns.join(", ")}, all calls are dropped until one loads`;
@@ -57,14 +51,13 @@ export class NativeCallerFilter {
 
   matches(address: NativePointer): boolean {
     const ranges = this.ranges;
-    // no for...of: its iterator costs on every call of a hot function under QuickJS
+    // Indexed loop avoids iterator allocation on every call under QuickJS.
     for (let i = 0; i < ranges.length; i++) {
       if (address.compare(ranges[i].base) >= 0 && address.compare(ranges[i].end) < 0) return true;
     }
     return false;
   }
 
-  // stops following module loads; the filter matches nothing afterwards
   dispose(): void {
     activeFilters.delete(this);
     this.ranges = [];

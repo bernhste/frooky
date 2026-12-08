@@ -1,5 +1,3 @@
-"""Unit tests for Frida device selection, platform detection, and target attach/spawn."""
-
 from unittest.mock import MagicMock, patch
 
 import frida
@@ -120,7 +118,7 @@ class TestAttachOrSpawnInSimulator:
         device.spawn.assert_not_called()
         device.attach.assert_called_once_with(4242)
         assert session is device.attach.return_value
-        # running already, so nothing to resume
+        # Running already, so nothing to resume.
         assert spawned_pid is None
 
     def test_spawn_of_a_mac_app_uses_frida(self):

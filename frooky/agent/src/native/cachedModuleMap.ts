@@ -1,4 +1,3 @@
-// Cached ModuleMap for O(log M) address-to-module lookups, updated lazily when modules load or unload.
 let moduleMap: ModuleMap | undefined;
 let dirty = false;
 let observer: ModuleObserver | undefined;
@@ -14,7 +13,7 @@ export function cachedModuleMap(): ModuleMap {
         dirty = true;
       },
     });
-    // attaching reports already-loaded modules, which the freshly created ModuleMap already has
+    // Attaching reports already-loaded modules, which the freshly created ModuleMap already has.
     dirty = false;
     void observer;
   } else if (dirty) {

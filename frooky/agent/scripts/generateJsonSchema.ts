@@ -35,10 +35,7 @@ const jsonSchema = generator.createSchema("InputFrookyConfig") as unknown as Jso
 };
 delete jsonSchema.definitions;
 
-// `decoder` is a DecoderName, the union of the decoder names of every hook kind. Each hook collection only accepts the
-// decoders of its kind, so the schema offers the Java names below `javaClass`, the Objective-C names below `objcClass`,
-// the Swift names below `swiftClass`, `swiftStruct` and `swiftEnum` and the native names below `module`, and all of
-// them in the top-level settings.
+// Restrict `decoder` enums per hook collection kind; top-level settings accept all decoder names.
 function decoderNames(typeName: string): string[] {
   const names = new Set<string>();
   const collect = (node: JsonSchemaNode) => {
@@ -62,7 +59,7 @@ function setDecoderNames(node: JsonSchemaNode | undefined, names: string[]) {
   node.anyOf?.forEach((variant) => setDecoderNames(variant, names));
 }
 
-// `decoderOptions.class` and `decoderOptions.fields` read constants from a Java class, so native hooks don't offer them
+// `class` and `fields` read constants from a Java class, so non-Java hooks omit them.
 function removeJavaConfigOptions(node: JsonSchemaNode | undefined) {
   if (!node || typeof node !== "object") return;
   const configOptions = node.properties?.decoderOptions?.properties;
@@ -76,7 +73,7 @@ function removeJavaConfigOptions(node: JsonSchemaNode | undefined) {
   node.anyOf?.forEach(removeJavaConfigOptions);
 }
 
-// `errno` is only set once the call returns, so native `params` don't offer `decoder: errno`
+// `errno` is only set once the call returns, so native `params` do not offer `decoder: errno`.
 function removeErrnoFromParams(node: JsonSchemaNode | undefined, inParams = false) {
   if (!node || typeof node !== "object") return;
   if (inParams && node.properties?.decoder?.enum) {
@@ -94,8 +91,7 @@ const objcDecoderNames = decoderNames("ObjcDecoderName");
 const swiftDecoderNames = decoderNames("SwiftDecoderName");
 setDecoderNames(jsonSchema, [...new Set([...javaDecoderNames, ...nativeDecoderNames, ...objcDecoderNames, ...swiftDecoderNames])]);
 
-// The decoder names of a hook collection, by the field that names what it hooks. Values of C types in Objective-C
-// hooks take the native decoders too.
+// Objective-C hooks accept native decoders for C-typed values.
 function collectionDecoderNames(variant: JsonSchemaNode): string[] {
   const properties = variant.properties ?? {};
   if (properties.javaClass) return javaDecoderNames;
@@ -104,13 +100,13 @@ function collectionDecoderNames(variant: JsonSchemaNode): string[] {
   return nativeDecoderNames;
 }
 
-// a union of collections, e.g. InputSwiftHookCollection, is one variant of its own: its members become variants
+// Flatten nested union variants (e.g. InputSwiftHookCollection) into top-level anyOf entries.
 const hookCollectionVariants = jsonSchema.properties.hookCollections.items.anyOf.flatMap((variant) =>
   variant.anyOf && !variant.properties ? variant.anyOf : [variant],
 );
 jsonSchema.properties.hookCollections.items.anyOf = hookCollectionVariants;
 hookCollectionVariants.forEach((variant, i) => {
-  // a copy, as the variants may share nodes with the top-level settings
+  // Clone because variants may share schema nodes with top-level settings.
   const copy = structuredClone(variant);
   setDecoderNames(copy, collectionDecoderNames(copy));
   if (!copy.properties?.javaClass) {
@@ -120,8 +116,7 @@ hookCollectionVariants.forEach((variant, i) => {
   hookCollectionVariants[i] = copy;
 });
 
-// Reject properties frooky doesn't know, so editors and the host flag e.g. a misspelled `returs`.
-// Maps such as `decoderOptions.constants` have no `properties` and keep their own `additionalProperties`.
+// Reject unknown properties while leaving open maps (e.g. `decoderOptions.constants`, which have no `properties`) intact.
 function rejectUnknownProperties(node: JsonSchemaNode | undefined) {
   if (!node || typeof node !== "object") return;
   if (node.properties) node.additionalProperties = false;
@@ -131,7 +126,7 @@ function rejectUnknownProperties(node: JsonSchemaNode | undefined) {
   node.anyOf?.forEach(rejectUnknownProperties);
 }
 rejectUnknownProperties(jsonSchema);
-// metadata is informational and may contain fields of the user's own
+// Metadata is informational and may contain arbitrary user fields.
 delete (jsonSchema.properties as Record<string, JsonSchemaNode>).metadata.additionalProperties;
 
 const formatted = JSON.stringify(jsonSchema, null, 2) + "\n";

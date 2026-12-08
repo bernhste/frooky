@@ -1,4 +1,4 @@
-// before any lazy import of frida-swift-bridge, whose lib/macho.js runs at import time
+// Must run before any lazy import of frida-swift-bridge, whose lib/macho.js runs at import time.
 import "../swiftBridgeWorkarounds";
 import ObjC from "frida-objc-bridge";
 import type { Class, Enum, Struct } from "frida-swift-bridge/dist/lib/types.js";
@@ -53,13 +53,12 @@ import { describeSwiftHook, SwiftHook } from "./swiftHook";
 export { typeNameSuffixes } from "../swiftRuntimeTypes";
 import { SwiftHookEvent } from "./swiftHookEvent";
 
-// the Swift calling convention passes `self` in this register on arm64, and the address for a value returned by address
-// in x8; a method that throws has the error it threw in x21 on leave, else 0
+// Swift arm64 ABI registers: self in x20, indirect return buffer in x8, thrown error in x21.
 const SWIFT_SELF_REGISTER = "x20";
 const RETURN_BUFFER_REGISTER = "x8";
 const ERROR_REGISTER = "x21";
 
-// A Swift Error in x21 bridges to NSError on Apple platforms; fall back to its address if ObjC isn't available
+// A Swift Error in x21 bridges to NSError on Apple platforms.
 function describeSwiftError(errorPtr: NativePointer): string {
   try {
     return ObjC.available ? String(new ObjC.Object(errorPtr)) : errorPtr.toString();
@@ -68,9 +67,7 @@ function describeSwiftError(errorPtr: NativePointer): string {
   }
 }
 
-// The loaded types a declared name matches, or only those of `addedModules`: their qualified name or its end, so
-// `CryptoKit.Insecure.MD5`, `Insecure.MD5` and `MD5` all match that type, and `MD5` the types of that name in every
-// module. A `*` pattern matches any of these names. Only the matching types are built.
+// Matches qualified names or dot-separated suffixes (e.g. MD5 matches CryptoKit.Insecure.MD5); only matched types are materialized.
 function findTypes(kind: SwiftTypeKind, declaredName: string, addedModules?: readonly Module[]): Map<string, SwiftType> {
   const found = new Map<string, SwiftType>();
   if (!declaredName.includes("*")) {
@@ -89,7 +86,6 @@ function findTypes(kind: SwiftTypeKind, declaredName: string, addedModules?: rea
   return found;
 }
 
-// Why no method of these types was found, if their module has no Swift symbols: a build for release strips them
 function strippedReason(types: SwiftType[]): string {
   const stripped = new Set<string>();
   for (const type of types) {
@@ -120,8 +116,7 @@ type InstalledSwiftHook = FunctionHook<InvocationArguments, InvocationReturnValu
   callerFilter?: NativeCallerFilter;
 };
 
-// The hooks whose callerFilters can be checked in native code, see FunctionListeners: a Swift hook reads its values from
-// the registers, also `self` (x20), the return buffer (x8) and the error (x21), never from `args`
+// Swift hooks read all values from registers (including x20/x8/x21), never from args.
 const SWIFT_NATIVE_FILTERING: NativeFiltering<InstalledSwiftHook> = {
   jsListenerReason: (installedHook) => (needsStackTrace(installedHook.hook.hookSettings) ? "a hook records stack traces" : undefined),
   argCount: () => 0,
@@ -130,25 +125,20 @@ const SWIFT_NATIVE_FILTERING: NativeFiltering<InstalledSwiftHook> = {
   describe: (installedHook) => installedHook.target,
 };
 
-// What a hook captured in onEnter, kept on Frida's per-call InvocationContext
 type SwiftHookCall = {
   logTarget: string;
   hashCode?: string;
   args: SwiftValue[];
   argsIn: DecodedValue[];
-  // the address x8 held on entry, for a value returned by address
+  // Saved from x8 on entry for indirect return values.
   returnBuffer?: NativePointer;
   stackTrace: HookStackTrace;
   decodeMs: number;
 };
 
-// Hooks Swift methods with Frida's Interceptor and reads their arguments and return values where the Swift calling
-// convention puts them, by the layouts of the types in the method's demangled symbol (swiftArgLocator.ts). Methods with
-// an argument of a type whose layout frooky doesn't know are skipped; such a return value isn't recorded.
 export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHook, SwiftValue> {
   private readonly installedHooks = new Map<SwiftHook, InstalledSwiftHook>();
   private readonly hookIndex = new HookedCodeIndex<SwiftHook>();
-  // several declarations can hook the same method
   private readonly listeners = new FunctionListeners<InvocationArguments, InvocationReturnValue, InstalledSwiftHook>(
     (address, callbacks) => Interceptor.attach(address, callbacks),
     SWIFT_NATIVE_FILTERING,
@@ -158,8 +148,6 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
     super(SwiftDecoderResolver, platformStackTrace, frookyAgent);
   }
 
-  // A type that isn't loaded is Waiting until a module that has it loads. A `*` pattern keeps matching the types of
-  // modules that load later: their hooks go to `laterHooks`. See lookUpTypes().
   async resolveHooks(
     inputHooks: SwiftHookDeclaration[],
     source?: string,
@@ -189,7 +177,6 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
 
     const results: Resolution<SwiftHook[] | null>[] = new Array(inputHooks.length);
     try {
-      // the types of the modules loaded since the last resolution, also those no waiting lookup has seen
       refreshTypeIndex();
       for (const indices of indicesByType.values()) {
         const { swiftKind, swiftType } = inputHooks[indices[0]];
@@ -216,7 +203,7 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
           },
           install: (hooks) => this.registerHooks(hooks, source),
           laterHooks,
-          // the symbol tables of large frameworks aren't kept between lookups
+          // Release large framework symbol tables between lookups.
           afterModuleLoad: clearSymbolCaches,
         });
         indices.forEach((index, i) => (results[index] = resolutions[i]));
@@ -227,15 +214,12 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
     return results;
   }
 
-  // The methods a declaration can match: the one of a mangled symbol, else the methods the bridge lists for a class
-  // (its vtable), or those of a struct or enum found by their symbols
   private candidateMethods(swiftType: SwiftType, inputHook: SwiftHookDeclaration): SwiftMethodDetails[] {
     if (isMangledSwiftSymbol(inputHook.method)) {
       const method = findMethodBySymbol(swiftType, qualifiedName(swiftType), inputHook.method);
       return method ? [method] : [];
     }
     if (inputHook.swiftKind !== "class") return findValueTypeMethods(swiftType as Struct | Enum, qualifiedName(swiftType));
-    // a method without a symbol has no name
     return (swiftType as Class).$methods
       .filter((method) => (method.type === "Method" || method.type === "Init") && method.name !== undefined)
       .map((method) => ({ name: withoutStatic(method.name), address: method.address, isStatic: method.name.startsWith("static ") }));
@@ -275,7 +259,6 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
         }
         params = inputHook.params.map((param) => ({ ...param, declaringClass: typeName }));
       } else {
-        // an `inout` argument is decoded on entry and on leave, as its value can change
         params = signature.argTypeNames.map((type, i) => ({
           type: withoutInout(type),
           ...(signature.argLabels[i] && { name: signature.argLabels[i] }),
@@ -376,8 +359,6 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
     if (installedHook.callerFilter) logger.debug(installedHook.callerFilter.describe());
   }
 
-  // The hook's part of its method's listener. The event of a method with neither a recorded return value nor an
-  // `out` or `inout` argument is recorded on enter.
   private createCallbacks(installedHook: Omit<InstalledSwiftHook, "enter" | "leave">): InstalledSwiftHook {
     const hookManager = this;
     const { hook, target } = installedHook;
@@ -397,7 +378,7 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
     collectParamIndices(installedHook.outArgDecoders, hasOutDecoder);
     collectParamIndices(installedHook.inArgDecoders, hasAnyDecoder);
     for (const index of hasOutDecoder) hasAnyDecoder.add(index);
-    // reusable scratch buffers for register-passed `in`-only args and return values, decoded synchronously under the JS lock
+    // Reusable scratch buffers for register-passed in-only args and return values, decoded synchronously under the JS lock.
     const argScratch: (NativePointer | undefined)[] = hook.argLocations.map((location, i) =>
       location.kind === "registers" && hasAnyDecoder.has(i) && !hasOutDecoder.has(i) ? Memory.alloc(swiftValueBufferSize(location.size)) : undefined,
     );
@@ -412,7 +393,7 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
       const tid = enterHookCode();
       if (tid === undefined) return undefined;
       try {
-        // only the methods of classes get `self` in that register; for structs and enums it holds no instance
+        // Only class instance methods pass an object pointer in x20; structs and enums do not.
         const registers = context.context as unknown as Record<string, NativePointer>;
         const self = hook.swiftKind === "class" && !hook.isStatic ? registers[SWIFT_SELF_REGISTER] : undefined;
         const stackTrace = recordsStackTrace

@@ -11,7 +11,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 SCRIPTS = Path(__file__).resolve().parents[4] / "scripts"
-# the script imports _devices from its own folder
+# The script imports _devices from its own folder.
 sys.path.insert(0, str(SCRIPTS))
 spec = importlib.util.spec_from_file_location("prepare_android_devices", SCRIPTS / "prepare_android_devices.py")
 prepare = importlib.util.module_from_spec(spec)
@@ -75,7 +75,6 @@ class TestGithubApi:
 
 class TestEnsureInstalled:
     def device(self, files: dict[str, bytes]) -> MagicMock:
-        """A device with these frida-server files in /data/local/tmp."""
         device = prepare.Device("emulator-5554")
         device.shell = MagicMock(side_effect=lambda cmd, root=False: "x86_64" if cmd.startswith("getprop") else " ".join(files) if cmd.startswith("ls ") else "17.31.0" if "--version" in cmd else "")
         device.sha256 = lambda path: hashlib.sha256(files[path]).hexdigest() if path in files else ""

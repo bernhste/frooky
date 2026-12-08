@@ -3,14 +3,10 @@ import { stableStringify } from "../utils";
 import { Hook, HookKind } from "./hook";
 import { describeLookup, lookupOf, targetOf } from "./hookDescriptions";
 
-// State of one normalized hook declaration. `target` is the hooked method or symbol, `lookup` the class
-// or module it waits for, `hooks` the resolved hooks (one per overload or function). A declaration whose class or
-// module isn't loaded once the lookups at targetReady have run is `waiting`: it is installed as soon as that loads.
 export type LoadedHookEntry = {
   state: "resolving" | "waiting" | "installed" | "notFound" | "removed";
   target?: string;
   lookup?: string;
-  // e.g. `Java class 'com.example.Foo'`, for HookStatistics
   waitsFor: string;
   hooks?: Hook[];
   hookedCount?: number;
@@ -18,10 +14,6 @@ export type LoadedHookEntry = {
 
 export type HookToResolve = { inputHook: unknown; entry: LoadedHookEntry };
 
-// What changed between two versions of a config. `entries` is the new version, keyed by the fingerprint of the
-// normalized hook (e.g. `native:{"module":"libfoo.so",...}`). The `toResolve` entries are new, changed or retried, by
-// hook kind; the `removedEntries` are no longer declared; their state is still the previous one. Counted in hook
-// declarations.
 export type ConfigDiff = {
   entries: Map<string, LoadedHookEntry>;
   toResolve: Map<HookKind, HookToResolve[]>;
@@ -33,10 +25,7 @@ export type ConfigDiff = {
   unchanged: number;
 };
 
-// Diffs the normalized hooks of a config against `previousEntries`, its previously loaded version. An unchanged
-// declaration keeps its entry, unless `retryNotFound` is set and it wasn't found. A retried declaration keeps its
-// entry too, so it isn't counted as removed. A new declaration that replaces a removed one with the same target
-// counts as updated, not as added and removed. `hooksByKind` are the normalized hooks of each kind.
+// Retried declarations reuse their entry; a new declaration replacing a removed one with the same target counts as updated.
 export function diffConfig(
   previousEntries: Map<string, LoadedHookEntry> | undefined,
   hooksByKind: Map<HookKind, unknown[]>,

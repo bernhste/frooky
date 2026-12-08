@@ -18,12 +18,11 @@ from .messages import create_log_handler, create_user_script_message_handler
 
 logger = logging.getLogger(__name__)
 
-# left as require() calls, which frooky resolves, see load_user_scripts()
+# Left as require() calls, which frooky resolves in load_user_scripts().
 BRIDGE_MODULES = ["frida-java-bridge", "frida-objc-bridge", "frida-swift-bridge"]
 
 
 def compile_user_script(script_path: Path) -> str:
-    """Compile a JavaScript or TypeScript user script (-l/--load) using Frida's built-in compiler, into an IIFE."""
     compiler = frida.Compiler()
     diagnostics: list[dict] = []
     compiler.on("diagnostics", lambda d: diagnostics.extend(d))
@@ -39,8 +38,7 @@ def compile_user_script(script_path: Path) -> str:
         raise ValueError(f"Failed to compile {script_path.name}: {errors or err}") from err
 
 
-# The bridges that each platform's agent shares with -l scripts, by module and global name: see loadUserScript() in
-# agent/src/<platform>/index.frooky.ts
+# Bridges shared with -l scripts by module and global name; see loadUserScript() in agent/src/<platform>/index.frooky.ts.
 AGENT_BRIDGES = {
     "android": {"frida-java-bridge": "Java"},
     "ios": {"frida-objc-bridge": "ObjC", "frida-swift-bridge": "Swift"},
@@ -48,17 +46,15 @@ AGENT_BRIDGES = {
 
 
 def uses_bridge(source: str, module: str, global_name: str) -> bool:
-    """Whether a compiled user script imports the bridge `module` or uses its global, e.g. `Java`."""
     return f'"{module}"' in source or re.search(rf"\b{global_name}\b", source) is not None
 
 
 def uses_agent_bridge(source: str, platform: str) -> bool:
-    """Whether a compiled user script uses a bridge that the agent of `platform` shares with it."""
     return any(uses_bridge(source, module, global_name) for module, global_name in AGENT_BRIDGES.get(platform, {}).items())
 
 
 _YAML_TAG = "tag:yaml.org,2002:"
-# The scalars of the YAML 1.2 core schema, which the JSON schema of hook files and its validators read hook files by
+# YAML 1.2 core schema scalars, matching the hook-file JSON schema and editor validators.
 _YAML_SCALARS = {
     "bool": (r"true|True|TRUE|false|False|FALSE", "tTfF"),
     "int": (r"[-+]?[0-9]+|0o[0-7]+|0x[0-9a-fA-F]+", "-+0123456789"),
@@ -72,28 +68,24 @@ def _construct_int(loader: yaml.Loader, node: yaml.ScalarNode) -> int:
         return int(value, 16)
     if value.startswith("0o"):
         return int(value[2:], 8)
-    # `012` is 12: YAML 1.2 has no octal numbers with a leading zero
+    # Leading zeros are decimal in YAML 1.2 (no octal `012`).
     return int(value, 10)
 
 
 def _hook_file_loader() -> type:
-    """A safe YAML loader that reads booleans and numbers as YAML 1.2 does, like the JSON schema of hook files and
-    the editors that use it. PyYAML reads YAML 1.1, in which `yes`, `no`, `on` and `off` are booleans, `012` is the
-    octal number 10, `1:30` the number 90 and `2026-01-01` a date. In hook files these are names and numbers, e.g.
-    the parameter `off` in `offset: off`, a method `on` of an obfuscated app or the offset `0001a2b4`."""
+    """Safe YAML 1.2 loader; PyYAML defaults to YAML 1.1 where `on`/`off`/`yes`/`no`, `012`, and dates collide with hook names and offsets."""
     base = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
     replaced = {_YAML_TAG + name for name in (*_YAML_SCALARS, "timestamp")}
 
     class HookFileLoader(base):
         def construct_object(self, node, deep=False):
-            # A node constructed before is an alias (`*name`): an alias can repeat a value exponentially often in a few
-            # bytes, which the schema validator and the agent then walk through, or contain itself
+            # Reject YAML aliases (*name) to prevent exponential expansion and self-referential graphs.
             if node in self.constructed_objects or node in self.recursive_objects:
                 raise yaml.constructor.ConstructorError(None, None, "this value is repeated with an alias (*name), which hook files can't use: quote a value that starts with `*`", node.start_mark)
             return super().construct_object(node, deep)
 
     HookFileLoader.yaml_implicit_resolvers = {first: [(tag, pattern) for tag, pattern in resolvers if tag not in replaced] for first, resolvers in base.yaml_implicit_resolvers.items()}
-    # in this order: every int also matches the pattern of a float
+    # Register ints before floats because every int also matches the float pattern.
     for name, (pattern, first) in _YAML_SCALARS.items():
         HookFileLoader.add_implicit_resolver(_YAML_TAG + name, re.compile(f"^(?:{pattern})$"), list(first))
     HookFileLoader.add_constructor(_YAML_TAG + "int", _construct_int)
@@ -102,7 +94,7 @@ def _hook_file_loader() -> type:
 
 _HOOK_FILE_LOADER = _hook_file_loader()
 
-# far more than any real hook file, e.g. 13 KB for docs/examples/android/api_examples.yaml
+# Well above any realistic hook file (e.g. 13 KB for docs/examples/android/api_examples.yaml).
 MAX_HOOK_FILE_CHARS = 4 * 1024 * 1024
 
 
@@ -128,11 +120,10 @@ def _format_schema_path(path: list[Any]) -> str:
 
 
 def validate_hook_config(config: Any) -> dict[str, Any]:
-    """Validate a parsed hook configuration against frooky-config.schema.json."""
     errors = list(_hook_config_validator().iter_errors(config))
     if not errors:
         return config
-    # `anyOf` unions fail with noisy outer errors; surface the deepest leaf errors first
+    # `anyOf` unions fail with noisy outer errors; surface the deepest leaf errors first.
     priority = {"additionalProperties": 0, "required": 1, "not": 1, "enum": 2, "const": 2, "minimum": 2, "minLength": 2, "pattern": 3}
     ranked = sorted(
         (leaf for err in errors for leaf in _leaf_errors(err)),
@@ -154,7 +145,7 @@ def validate_hook_config(config: Any) -> dict[str, Any]:
 
 
 class _NamedText(io.StringIO):
-    """Text that PyYAML names by its file in error messages, e.g. `in "hooks.yaml", line 2, column 1`."""
+    """StringIO with a filename so PyYAML reports the file path in error messages."""
 
     def __init__(self, text: str, name: str):
         super().__init__(text)
@@ -162,7 +153,6 @@ class _NamedText(io.StringIO):
 
 
 def parse_hook_config(hook_path: Path) -> Any:
-    """Parse a single hook YAML (or deprecated JSON) file without validating its schema."""
     with open(hook_path, "r", encoding="utf-8") as f:
         text = f.read(MAX_HOOK_FILE_CHARS + 1)
     if len(text) > MAX_HOOK_FILE_CHARS:
@@ -177,7 +167,6 @@ def parse_hook_config(hook_path: Path) -> Any:
 
 
 def load_hook_config(hook_path: Path) -> dict:
-    """Load and validate a single hook YAML (or deprecated JSON) file."""
     try:
         return validate_hook_config(parse_hook_config(hook_path))
     except ValueError as err:
@@ -185,7 +174,6 @@ def load_hook_config(hook_path: Path) -> dict:
 
 
 def load_hook_configs(hook_paths: list[Path]) -> list[dict]:
-    """Load hook YAML (or deprecated JSON) files and return them as a list of hook configs."""
     return [load_hook_config(hook_path) for hook_path in hook_paths]
 
 
@@ -197,18 +185,18 @@ def load_user_scripts(
     platform: str,
     runtime: Optional[str] = None,
 ) -> list[frida.Script]:
-    """Load the user scripts (-l/--load) in order, before the frooky agent is initialized. A script that uses a bridge
-    of the agent of `platform` (AGENT_BRIDGES) runs in the agent's script and shares its bridges: a script of its own
-    can't import them, and two Java bridges in one process recurse into each other's replacement of a method, which
-    Java.perform() makes in a spawned app. Any other script is loaded as its own script, which is returned."""
+    """Load -l user scripts before agent init; scripts using an agent bridge run inside the agent.
+
+    Standalone scripts cannot import the agent's bridges, and two Java bridges in one process recurse into each other's
+    method replacements.
+    """
     scripts = []
     warned_java_bridge = False
     for path in script_paths:
         source = compile_user_script(path)
         try:
             if uses_agent_bridge(source, platform):
-                # The iOS agent hooks the IMP an ObjC method has once the -l scripts have run, so it hooks a script's
-                # replacement and both run
+                # The iOS agent hooks the IMP an ObjC method has after -l scripts run, so both hooks execute.
                 if platform == "android" and not warned_java_bridge:
                     feed.log(
                         "warn",

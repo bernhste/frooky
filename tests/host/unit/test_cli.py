@@ -1,5 +1,3 @@
-"""Tests for CLI functionality such as parameter parsing and command validation."""
-
 import os
 import subprocess
 import sys
@@ -12,10 +10,7 @@ from frooky.cli import build_parser, main
 
 
 class TestArgumentParsing:
-    """Tests for CLI argument parsing (build_parser)."""
-
     def test_requires_a_target(self, capsys):
-        """One of -F/-n/-N/-p/-f is required."""
         parser = build_parser()
         with pytest.raises(SystemExit) as exc_info:
             parser.parse_args(["hooks.yaml"])
@@ -168,7 +163,6 @@ class TestArgumentParsing:
 
 @pytest.fixture
 def stub_runner(monkeypatch):
-    """Replace FrookyRunner so main() never touches Frida, and capture the options it received."""
     mock_cls = MagicMock()
     mock_cls.return_value.run.return_value = 0
     monkeypatch.setattr("frooky.cli.FrookyRunner", mock_cls)
@@ -176,8 +170,6 @@ def stub_runner(monkeypatch):
 
 
 class TestMain:
-    """Tests for main()'s validation logic and option wiring."""
-
     def test_no_args_prints_help_and_exits(self, monkeypatch, capsys):
         monkeypatch.setattr("sys.argv", ["frooky"])
 
@@ -279,19 +271,18 @@ class TestMain:
         stub_runner.return_value.run.assert_called_once()
 
 
-# nothing listens on this port, so connecting fails without a device or frida-server
+# Nothing listens on this port, so connecting fails without a device or frida-server.
 UNREACHABLE_HOST = "127.0.0.1:9999"
 VALID_HOOKS = "hookCollections:\n  - javaClass: java.security.MessageDigest\n    hooks: [getInstance]\n"
 
 
 def run_cli(args, cwd):
-    """Runs the frooky CLI in a subprocess and returns its output (stdout and stderr) and exit code."""
     result = subprocess.run(
         [sys.executable, "-m", "frooky.cli", *args],
         cwd=cwd,
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
-        # frida's messages quote paths with curly quotes, which the Windows console code page can't encode
+        # Frida's messages quote paths with curly quotes, which the Windows console code page cannot encode.
         env={**os.environ, "PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8"},
         encoding="utf-8",
         errors="replace",
@@ -301,8 +292,6 @@ def run_cli(args, cwd):
 
 
 class TestCommandLineErrors:
-    """Errors frooky reports before it reaches a device, run like a user runs the CLI."""
-
     @pytest.fixture
     def hooks_file(self, tmp_path):
         path = tmp_path / "hooks.yaml"
@@ -342,8 +331,6 @@ class TestCommandLineErrors:
 
 
 class TestOutputPathValidation:
-    """The output file is truncated, so main() refuses files it must not overwrite."""
-
     @pytest.fixture
     def hooks_file(self, tmp_path):
         hooks_file = tmp_path / "hooks.yaml"

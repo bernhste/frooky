@@ -6,8 +6,7 @@ import { DecoderArgValues, logDecodeFailure, sliceBounds } from "../../../shared
 import { bytesToString, readBytesLimited, trimIncompleteUtf8Tail, truncateString } from "../../../shared/utils";
 import { useJavaClass } from "../utils/javaValues";
 
-// The Java `toString()` of a value. Interface wrappers have no Java toString() method dispatcher, falling back to
-// Object.prototype.toString, so they are cast to java.lang.Object.
+// Interface wrappers lack a Java toString() dispatcher and fall back to Object.prototype.toString; cast to Object.
 export function javaToString(value: Java.Wrapper): string {
   const target = value.toString === Object.prototype.toString ? Java.cast(value, useJavaClass("java.lang.Object")) : value;
   return target.toString();
@@ -18,7 +17,6 @@ export class StringDecoder extends Decoder<Java.Wrapper> {
   readonly description =
     "Decodes a value with its Java `toString()`, a `byte[]` as text (UTF-8 if valid, otherwise ASCII) and a `char[]` as text, up to `maxItems` characters or bytes.";
 
-  // the roles `offset` and `length` select a slice of a byte[] or char[], e.g. of `new String(bytes, offset, length)`
   decode(value: Java.Wrapper, args?: DecoderArgValues): DecodedValue {
     var decodedValue: any;
     const bounds =
@@ -34,7 +32,6 @@ export class StringDecoder extends Decoder<Java.Wrapper> {
       const [bytes, truncated] = readBytesLimited(value as unknown as ArrayLike<number>, this.settings.maxItems, start, end);
       decodedValue = truncated ? bytesToString(trimIncompleteUtf8Tail(bytes)) + "..." : bytesToString(bytes);
     } else if (this.type == "[C") {
-      // e.g. a password, which APIs such as PBEKeySpec take as char[] rather than String
       const chars = value as unknown as ArrayLike<string>;
       const { start, end } = bounds!;
       const decodeLen = Math.min(end - start, this.settings.maxItems);
@@ -50,8 +47,6 @@ export class StringDecoder extends Decoder<Java.Wrapper> {
   }
 }
 
-// The slice of a byte[] or char[] that the roles select, null if they are invalid. `what` names the value in the
-// warning, e.g. `[B 'data'`.
 export function arraySliceBounds(value: Java.Wrapper, args: DecoderArgValues | undefined, what: string): { start: number; end: number } | null {
   try {
     return sliceBounds(args, (value as unknown as ArrayLike<unknown>).length);

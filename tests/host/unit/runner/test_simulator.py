@@ -1,5 +1,3 @@
-"""Unit tests for the iOS Simulator helpers."""
-
 import subprocess
 from unittest.mock import MagicMock, patch
 

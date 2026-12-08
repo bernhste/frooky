@@ -4,7 +4,6 @@ import { AndroidHookManager } from "./hook/androidHookManager";
 import { AndroidHookNormalizer } from "./hook/androidHookNormalizer";
 import { TargetReady } from "./targetReady";
 
-// Java hooks, whose manager holds the app back at targetReady until the hooks that waited for it are installed
 export function javaHookKind(targetReady: TargetReady): PlatformHookKind {
   return {
     kind: "java",

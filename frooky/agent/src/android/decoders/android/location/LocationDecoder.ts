@@ -3,7 +3,6 @@ import { Decoder } from "../../../../shared/decoders/baseDecoder";
 import { DecodedValue } from "../../../../shared/decoders/decodedValue";
 import { decodeFields, useJavaClass } from "../../utils/javaValues";
 
-// Optional values (altitude, accuracy, speed, bearing) are null when the location has none.
 export class LocationDecoder extends Decoder<Java.Wrapper> {
   readonly decoderName = "LocationDecoder";
   readonly description =
@@ -24,7 +23,7 @@ export class LocationDecoder extends Decoder<Java.Wrapper> {
         speed: () => (location.hasSpeed() ? location.getSpeed() : null),
         bearing: () => (location.hasBearing() ? location.getBearing() : null),
         time: () => new Date(Number(location.getTime())).toISOString(),
-        // isMock() since API 31, isFromMockProvider() before
+        // isMock() was added in API 31; older versions use isFromMockProvider().
         mock: () => (location.isMock ? location.isMock() : location.isFromMockProvider()),
       }),
     };

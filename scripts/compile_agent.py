@@ -1,11 +1,4 @@
 #!/usr/bin/env python3
-"""Compile the frooky agents into frooky/agent/dist/agent-android.js and agent-ios.js.
-
-Usage: uv run scripts/compile_agent.py [--dev | --prod]
-
-Runs `npm ci` and `npm run build:<mode>:<platform>` for each platform in frooky/agent. Needs Node.js and npm.
-Run `uv sync` afterwards when the host should bundle the new agent.
-"""
 
 from __future__ import annotations
 
@@ -23,7 +16,7 @@ def compile_agent(mode: str) -> None:
     if not AGENT_DIR.is_dir():
         sys.exit(f"Agent directory not found: {AGENT_DIR}")
 
-    # the full path, as Windows only runs npm's `npm.cmd` from PATH through a shell
+    # Use the full path because Windows only resolves npm.cmd from PATH through a shell.
     npm = shutil.which("npm")
     if not npm:
         sys.exit("Error: 'npm' not found in PATH. Node.js and npm are required to compile the agent.")

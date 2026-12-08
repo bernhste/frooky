@@ -40,7 +40,6 @@ function getClassDecoderRegistry(): ClassDecoderRegistry {
   return (classDecoderRegistry ??= {
     "android.content.ClipData": ClipDataDecoder,
     "android.content.ClipData$Item": ClipDataItemDecoder,
-    // also PersistableBundle
     "android.os.BaseBundle": BundleDecoder,
     "android.security.keystore.KeyGenParameterSpec": KeyGenParameterSpecDecoder,
     "android.content.ContentValues": ContentValuesDecoder,
@@ -49,10 +48,8 @@ function getClassDecoderRegistry(): ClassDecoderRegistry {
     "android.hardware.biometrics.BiometricPrompt$CryptoObject": CryptoObjectDecoder,
     "android.location.Location": LocationDecoder,
     "androidx.biometric.BiometricPrompt$CryptoObject": AndroidXCryptoObjectDecoder,
-    // every enum, also a constant with a body, which is a subclass of its enum
     "java.lang.Enum": EnumDecoder,
     "java.nio.ByteBuffer": ByteBufferDecoder,
-    // X509Certificate is the nearer superclass of an X.509 certificate, so its decoder wins
     "java.security.cert.Certificate": CertificateDecoder,
     "java.security.cert.X509Certificate": X509CertificateDecoder,
     "java.security.MessageDigest": MessageDigestDecoder,
@@ -65,7 +62,7 @@ function getClassDecoderRegistry(): ClassDecoderRegistry {
 let interfaceDecoderRegistry: InterfaceDecoderRegistry | undefined;
 function getInterfaceDecoderRegistry(): InterfaceDecoderRegistry {
   return (interfaceDecoderRegistry ??= [
-    // e.g. SecretKeySpec is both a Key and a KeySpec, and decoded as a Key
+    // SecretKeySpec implements both Key and KeySpec; decode it as Key.
     ["java.security.Key", KeyDecoder],
     ["java.security.spec.KeySpec", SpecDecoder],
     ["java.security.spec.AlgorithmParameterSpec", SpecDecoder],
@@ -73,22 +70,19 @@ function getInterfaceDecoderRegistry(): InterfaceDecoderRegistry {
     ["java.util.Map", MapDecoder],
     ["java.util.Map$Entry", MapEntryDecoder],
     ["java.lang.Iterable", IterableDecoder],
-    // the same as the toString() fallback, but chosen before it for a class that also implements another interface
+    // Prefer CharSequence over other interfaces when a class implements both.
     ["java.lang.CharSequence", StringDecoder],
   ]);
 }
 
 export interface DecoderResolution {
   decoderClass: DecoderConstructor;
-  // why the decoder was chosen, for the log
   reason: string;
-  // the other most specific interfaces with a decoder, if the registry order had to decide
   ambiguousWith?: string[];
 }
 
 const resolvedDecoderCache = new Map<string, DecoderConstructor>();
 
-// java.lang.Class of each interface name
 const interfaceClassCache = new Map<string, Java.Wrapper | null>();
 function getInterfaceClass(name: string): Java.Wrapper | null {
   let javaClass = interfaceClassCache.get(name);
@@ -104,7 +98,6 @@ function getInterfaceClass(name: string): Java.Wrapper | null {
   return javaClass;
 }
 
-// The class decoder of the runtime class or of its nearest superclass with one.
 function resolveClassDecoder(runtimeClass: Java.Wrapper, registry: ClassDecoderRegistry): DecoderResolution | null {
   const runtimeClassName: string = runtimeClass.getName();
   for (let javaClass: Java.Wrapper | null = runtimeClass; javaClass !== null; javaClass = javaClass.getSuperclass()) {
@@ -118,8 +111,6 @@ function resolveClassDecoder(runtimeClass: Java.Wrapper, registry: ClassDecoderR
   return null;
 }
 
-// The decoder of the most specific interface the runtime class implements: an interface that extends another one
-// wins, e.g. java.util.Collection over java.lang.Iterable. Among unrelated interfaces, the registry order decides.
 function resolveInterfaceDecoder(runtimeClass: Java.Wrapper, registry: InterfaceDecoderRegistry): DecoderResolution | null {
   const implemented = registry
     .map(([name, decoderClass]) => ({ name, decoderClass, javaClass: getInterfaceClass(name) }))
@@ -138,8 +129,6 @@ function resolveInterfaceDecoder(runtimeClass: Java.Wrapper, registry: Interface
   };
 }
 
-// Resolves the decoder of a runtime class: a class decoder of the class or a superclass, else the decoder of the most
-// specific implemented interface, else toString(). The registries are parameters for tests.
 export function resolveDecoderClass(
   runtimeClass: Java.Wrapper,
   classRegistry: ClassDecoderRegistry = getClassDecoderRegistry(),
@@ -148,7 +137,7 @@ export function resolveDecoderClass(
   return (
     resolveClassDecoder(runtimeClass, classRegistry) ??
     resolveInterfaceDecoder(runtimeClass, interfaceRegistry) ??
-      // Not GetterDecoder: the getters of e.g. Class/Method/Field reference each other endlessly.
+      // Not GetterDecoder: getters on reflective types (Class/Method/Field) reference each other endlessly.
       { decoderClass: StringDecoder, reason: "toString(), no decoder registered" }
   );
 }
@@ -158,7 +147,6 @@ export class ReferenceTypeDecoder extends Decoder<Java.Wrapper> {
   readonly description =
     "Picks the decoder for an object by its runtime class: a class decoder of the class or a superclass, the decoder of its most specific interface, otherwise its `toString()`.";
 
-  // the decoder per runtime class, with this decoder's settings
   private readonly decoders = new Map<string, Decoder<Java.Wrapper>>();
 
   decode(value: Java.Wrapper): DecodedValue {
@@ -187,21 +175,19 @@ export class ReferenceTypeDecoder extends Decoder<Java.Wrapper> {
       if (logger.isEnabled("debug")) logger.debug(`Decoder cache hit: ${runtimeClass}`);
     } else {
       if (logger.isEnabled("debug")) logger.debug(`Decoder cache miss: ${runtimeClass}`);
-      // getClass() is the runtime class, `.class` would be the wrapper's static type (e.g. java.lang.Object for
-      // an element of an Object[]). The cast is needed because a wrapper typed as an interface has no getClass().
+      // getClass() returns the runtime class, whereas .class is the wrapper's static type; cast to Object because
+      // interface wrappers have no getClass().
       resolution = resolveDecoderClass(Java.cast(value, useJavaClass("java.lang.Object")).getClass());
       decoderClass = resolution.decoderClass;
       resolvedDecoderCache.set(runtimeClass, decoderClass);
     }
 
-    // without the name, which belongs to the value this decoder returns
     const decoder = new decoderClass({
       type: runtimeClass,
       settings: this.settings,
     });
     this.decoders.set(runtimeClass, decoder);
 
-    // logged once per runtime class (on a cache miss)
     if (resolution) {
       const types = runtimeClass === this.type ? this.type : `${this.type} (runtime class ${runtimeClass})`;
       logger.info(`Decoder for ${types}: ${decoder.decoderName} (${resolution.reason})`);

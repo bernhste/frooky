@@ -16,7 +16,7 @@ export type NumberComparator = ">" | ">=" | "<" | "<=" | "==" | "!=";
 export type NumberFilter = {
   operator: NumberComparator;
   operand: number;
-  // the operand as written if it is an integer, e.g. `9223372036854775807`, which a number can't hold exactly
+  // Raw integer string for exact 64-bit comparisons beyond Number.MAX_SAFE_INTEGER.
   integer?: string;
 };
 
@@ -39,7 +39,6 @@ export function compileArgFilter(pattern: string | RegExp | ArgFilter): ArgFilte
 
 const INTEGER = /^[+-]?\d+$/;
 
-// -1, 0 or 1 for two decimal integers of any size, e.g. 64-bit values decoded as strings
 export function compareIntegers(a: string, b: string): number {
   const parse = (text: string) => {
     const digits = text.replace(/^[+-]?0*(?=\d)/, "");
@@ -53,7 +52,6 @@ export function compareIntegers(a: string, b: string): number {
   return x.negative ? -magnitude : magnitude;
 }
 
-// The value as a decimal integer, if it is one: a string of digits, or a number that holds its integer exactly
 function asInteger(value: unknown): string | null {
   if (typeof value === "string" && INTEGER.test(value.trim())) return value.trim();
   if (typeof value === "number" && Number.isSafeInteger(value)) return String(value);
@@ -95,7 +93,7 @@ function evaluateComparison(val: number, op: NumberComparator, target: number): 
 
 function matchesArgFilter(filter: ArgFilter, value: unknown): boolean {
   if ("operator" in filter) {
-    // integers are compared digit by digit: as numbers, 64-bit values beyond 2^53 lose their last digits
+    // Compare integers digit by digit because 64-bit values beyond 2^53 lose precision as numbers.
     const integer = filter.integer !== undefined ? asInteger(value) : null;
     if (integer !== null) return evaluateComparison(compareIntegers(integer, filter.integer!), filter.operator, 0);
     const num = asNumber(value);
@@ -109,12 +107,10 @@ export type ParamDecoder<TValue> = {
   argIndex: number;
   direction: Direction;
   name?: string;
-  // where the values of `length` and `offset` come from
   decoderArgs?: Partial<Record<DecoderArgRole, DecoderArgSource<TValue>>>;
   argFilter?: ArgFilter[];
 };
 
-// The value of a role: another parameter, decoded with its own decoder, the return value, or a number
 export type DecoderArgSource<TValue> =
   { kind: "param"; name: string; index: number; decoder: Decoder<TValue> } | { kind: "returnValue" } | { kind: "number"; value: number };
 
@@ -123,18 +119,13 @@ export type DecodedArgs = {
   out?: DecodedValue[];
 };
 
-// A hook declaration whose class or module isn't loaded yet: `waiting` settles once that loads
 export type Waiting<T> = { waiting: Promise<T> };
 
-// What resolveHooks() knows about a hook declaration: the result right away if the first lookup decides it, else a
-// promise that settles once the lookups at targetReady have run, with the result if they found the class or module,
-// else with Waiting. The result is the declaration's hooks, or null if its method, symbol or offset doesn't exist.
+// Sync result if resolved immediately, else a promise settling at targetReady with the result or Waiting.
 export type Resolution<T> = T | Promise<T | Waiting<T>>;
 
-// Takes the hooks a hook declaration gets after its Resolution settled, e.g. in each module a module wildcard pattern
-// matches that loads later, by the declaration's index in resolveHooks(). `wanted` is false once the declaration is
-// removed: the hook manager then stops looking for more. `onRemoved` takes what stops the declaration's lookups, e.g.
-// for a class or module that hasn't loaded yet, and calls it once the declaration is removed, right away if it is.
+// Delivers hooks found after Resolution settles (e.g. late-loaded modules), indexed by resolveHooks() input.
+// `onRemoved` registers a cleanup callback invoked when the declaration is removed (or immediately if already removed).
 export type LaterHooks<T> = {
   wanted: (index: number) => boolean;
   add: (index: number, hooks: T) => void;
@@ -145,7 +136,6 @@ export function isWaiting<T>(value: T | Waiting<T>): value is Waiting<T> {
   return typeof value === "object" && value !== null && !Array.isArray(value) && "waiting" in value;
 }
 
-// `resolution` with `project` applied to its result, also to one that comes later
 export function mapResolution<T, U>(resolution: Resolution<T>, project: (result: T) => U): Resolution<U> {
   if (!(resolution instanceof Promise)) return project(resolution as T);
   return resolution.then((result) => (isWaiting(result) ? { waiting: result.waiting.then(project) } : project(result)));
@@ -160,28 +150,17 @@ export abstract class HookManager<TInputHook, THooks extends Hook, TValue> {
     protected readonly frookyAgent: FrookyAgent,
   ) {}
 
-  // Returns one Resolution per input hook (index-aligned). A hook on a class or module that isn't loaded yet is
-  // installed while it loads, before its code runs (see registerHooks()). `source` names the hook file in log messages.
-  // Hooks a declaration gets later go to `laterHooks`.
+  // Returns one Resolution per input hook (index-aligned).
   public abstract resolveHooks(inputHooks: TInputHook[], source?: string, laterHooks?: LaterHooks<THooks[]>): Promise<Resolution<THooks[] | null>[]>;
-  // Returns how many hooks are installed: hooks that resolveHooks() already installed count as installed,
-  // failures are logged and skipped.
   public abstract registerHooks(hooks: THooks[], source?: string): number;
-  // Hooks that aren't installed are ignored.
   public abstract unregisterHooks(hooks: THooks[]): void;
-  // The method or function `hook` is installed on, e.g. `com.example.Foo.bar` or `libfoo.so!open`, or undefined
-  // if it isn't installed
   public abstract describeInstalledHook(hook: THooks): string | undefined;
-  // The other hooks installed on the function or overload `hook` is installed on, e.g. of another hook declaration
   public abstract otherHooksOnSameFunction(hook: THooks): THooks[];
-  // Prepares the agent's unload, see FrookyAgent.prepareDetach(). Nothing to do for hooks the unload removes safely.
   public async prepareDetach(): Promise<void> {}
-  // The installed hooks' native code for the crash reporter, undefined for hooks without any, e.g. Java hooks
   public crashHookLookup(): CrashHookLookup | undefined {
     return undefined;
   }
 
-  // `length` and `offset` were checked when the hook file was validated (see validateDecoderArgs())
   protected resolveParamDecoders(params: Param[]): ParamDecoder<TValue>[] {
     return params.map((param: Param, paramIndex: number) => {
       const { direction, ...paramDecodable } = param;
@@ -202,13 +181,11 @@ export abstract class HookManager<TInputHook, THooks extends Hook, TValue> {
     });
   }
 
-  // Counts a call that a callerFilter or argFilter dropped (FilterMismatchError), logs any other error as `message: e`
   protected reportHookError(hook: THooks, e: unknown, message: string): void {
     if (e instanceof FilterMismatchError) countFilteredCall(hook);
     else logger.error(`${message}: ${e}`);
   }
 
-  // The decoders of `params`, split by when they run: `in` before the call, `out` after it, `inout` in both
   protected resolveArgDecoders(params: Param[] | undefined): { in: ParamDecoder<TValue>[]; out: ParamDecoder<TValue>[] } {
     if (!params) return { in: [], out: [] };
     const argDecoders = this.resolveParamDecoders(params);
@@ -229,7 +206,7 @@ export abstract class HookManager<TInputHook, THooks extends Hook, TValue> {
         sources[role] = { kind: "returnValue" };
       } else {
         const index = params.findIndex((p) => p.name === value);
-        // with the referenced param's own settings, not e.g. the `decoder: string` of the buffer referencing it
+        // Use the referenced param's own settings rather than the referencing buffer's decoder settings.
         const decoder = this.decoderResolver.resolveDecoder({ type: params[index].type, settings: params[index].settings });
         sources[role] = { kind: "param", name: value, index, decoder };
       }
@@ -246,41 +223,33 @@ export abstract class HookManager<TInputHook, THooks extends Hook, TValue> {
     const matches = (value: unknown) => argFilter.some((filter) => matchesArgFilter(filter, value));
     const value = filteredValue(decodedValue.value);
     if (typeof value === "string" || typeof value === "number") return matches(value);
-    // e.g. `{ fd: 42, path: "/data/..." }` of `decoder: fd`
     if (isPlainObject(value)) {
       return Object.values(value).some((field) => {
         const fieldValue = filteredValue(field);
         return (typeof fieldValue === "string" || typeof fieldValue === "number") && matches(fieldValue);
       });
     }
-    // lists, null and booleans
     return true;
   }
 
-  // `target` of one hook call in debug logs, e.g. `[call 42] libc.so!read`. The host colors the `Decoded` logs of a
-  // call by its number, as the logs of other calls come between its onEnter and onLeave logs.
+  // Host colors debug logs by `[call N]` since other calls interleave between onEnter and onLeave.
   protected callLogTarget(target: string): string {
     return logger.isEnabled("debug") ? `[call ${++this.callCount}] ${target}` : target;
   }
 
-  // `what` of decodeValue() for the return value of a call, built only at debug level
   protected returnValueTarget(logTarget: string): string {
     return logger.isEnabled("debug") ? `${logTarget} return value` : logTarget;
   }
 
-  // At debug level logs e.g. `Decoded [call 42] com.example.Foo.bar param #0 'key' (java.lang.String, PrimitiveDecoder): "abc"`,
-  // where `what` is `[call 42] com.example.Foo.bar param #0 'key'`.
   protected decodeValue(decoder: Decoder<TValue>, value: TValue, what: string, args?: DecoderArgValues): DecodedValue {
     const decodedValue = withItemBudget(() => decoder.decode(value, args));
-    // previewValue() serializes the whole decoded value
     if (logger.isEnabled("debug")) {
       logger.debug(`Decoded ${what} (${decoder.declaredType}, ${decoder.decoderName}): ${previewValue(decodedValue.value)}`);
     }
     return decodedValue;
   }
 
-  // Throws FilterMismatchError if an argument doesn't match its argFilter. `target` is for debug logs. `returnValue`
-  // is the decoded return value for `length: $ret` or `offset: $ret`, only known when decoding `out` parameters.
+  // Throws FilterMismatchError if an argument fails its argFilter.
   protected decodeArgs(args: TValue[], paramDecoders: ParamDecoder<TValue>[], target: string = "hook", returnValue?: DecodedValue): DecodedValue[] {
     const decodedArgs: DecodedValue[] = [];
     const debug = logger.isEnabled("debug");
@@ -320,8 +289,7 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-// The value a filter matches: a value decoded with its runtime type, e.g. a `java.lang.Object` parameter holding a
-// `String`, is nested as `{ type: "java.lang.String", value: "..." }`, and the filter matches its inner value.
+// Unwraps runtime-typed values (e.g. a java.lang.Object holding a String) to match the inner value.
 function filteredValue(value: unknown): unknown {
   while (isPlainObject(value) && typeof value.type === "string" && "value" in value) {
     value = value.value;

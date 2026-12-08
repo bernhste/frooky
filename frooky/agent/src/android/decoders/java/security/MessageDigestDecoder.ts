@@ -16,7 +16,6 @@ export class MessageDigestDecoder extends Decoder<Java.Wrapper> {
       name: this.name,
       value: decodeFields(this.type, {
         algorithm: () => digest.getAlgorithm(),
-        // chosen by getInstance()
         provider: () => chosenProviderName(digest),
         digestLength: () => digest.getDigestLength(),
       }),

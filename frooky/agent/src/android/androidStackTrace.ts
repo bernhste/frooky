@@ -19,24 +19,22 @@ function formatStackTraceElement(element: Java.Wrapper): string {
   return `${className}.${methodName} (${fileName}:${lineNumber})`;
 }
 
-// Innermost first. The thread must be attached to the VM (Java.vm.tryGetEnv()).
+// Innermost first; caller must be attached to the VM.
 function captureJavaStack(): Java.Wrapper[] {
   let elements: Java.Wrapper[] = [];
   try {
-    // not Java.perform(), which queues the callback until the app's class loader is set
+    // Use Java.vm.perform(), not Java.perform(), which queues until the app's class loader is set.
     Java.vm.perform(() => {
       const raw = getThrowableClass().$new().getStackTrace();
       if (raw) elements = raw;
     });
     javaWalkReady = true;
-  } catch (_) {
-    // return empty stack on failure
-  }
+  } catch (_) {}
   return elements;
 }
 
-// Whether any caller frame (skipping index 0, the hooked method itself) matches one of `regExps`.
 function matchesAnyCaller(elements: Java.Wrapper[], regExps: RegExp[]): boolean {
+  // Skip index 0 (the hooked method itself).
   for (let i = 1; i < elements.length; i++) {
     const element = elements[i];
     const name = `${element.getClassName()}.${element.getMethodName()}`;
@@ -46,7 +44,7 @@ function matchesAnyCaller(elements: Java.Wrapper[], regExps: RegExp[]): boolean 
 }
 
 export const AndroidStackTrace: PlatformStackTrace = {
-  // Resolves Throwable and StackTraceElement wrappers before hooks run, so later walks don't need the linker's lock
+  // Pre-resolve Throwable and StackTraceElement wrappers so later walks don't need the linker lock.
   prepare() {
     if (!Java.available || javaWalkReady) return;
     try {
@@ -59,9 +57,7 @@ export const AndroidStackTrace: PlatformStackTrace = {
         void stackTraceElement.getLineNumber;
       });
       javaWalkReady = true;
-    } catch (_) {
-      // lazily retried on first walk
-    }
+    } catch (_) {}
   },
 
   build(settings: HookSettings, request: StackTraceRequest): HookStackTrace {
@@ -71,31 +67,25 @@ export const AndroidStackTrace: PlatformStackTrace = {
     const wantsNativeFrames = nativeStackTrace && ctx !== undefined && limit > 0;
     const wantsJavaFrames = javaStackTrace && limit > 0;
 
-    // nothing requested: skip the expensive native and Java backtraces
     if (!wantsNativeFrames && !wantsJavaFrames && !filterCallers) {
       return { javaStackTrace: [], nativeStackTrace: [] };
     }
 
-    // too little stack for symbolizing or a Java walk
     if (unsafeContext === "signal-stack" || unsafeContext === "low-stack") {
       if (filterCallers) throw FilterMismatchError.INSTANCE;
       return { javaStackTrace: [], nativeStackTrace: [], skipped: unsafeContext };
     }
 
     const linkerBusy = unsafeContext === "linker-busy";
-    // Before targetReady, a native hook can fire on a thread that is still attaching to the VM: tryGetEnv() already
-    // returns its JNIEnv, but walking its Java stack crashes the app. A Java hook's thread runs Java code, so it's
-    // attached. At `linker-busy`, only an initialized walk avoids resolving classes while the linker lock is held.
+    // Before targetReady, a native hook can fire on a thread still attaching to the VM: tryGetEnv() returns a JNIEnv,
+    // but walking its Java stack crashes the app. At `linker-busy`, only a pre-resolved walk avoids the linker lock.
     const javaBlocked = (unsafeContext === "before-ready" && ctx !== undefined) || (linkerBusy && !javaWalkReady);
-    // on a thread without Java, no app frame can be on the Java stack
     const canWalkJava = !javaBlocked && Java.available && Java.vm.tryGetEnv() !== null;
     if (filterCallers && !canWalkJava) throw FilterMismatchError.INSTANCE;
 
     const elements = canWalkJava && (wantsJavaFrames || filterCallers) ? captureJavaStack() : [];
     if (filterCallers) {
       const regExps = compileCallerFilter(callerFilter);
-      // the whole stack, as an app often calls the hooked method through libraries (e.g. app -> OkHttp -> Cipher),
-      // without the hooked method itself on top
       if (!matchesAnyCaller(elements, regExps)) throw FilterMismatchError.INSTANCE;
     }
 

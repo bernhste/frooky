@@ -1,7 +1,6 @@
 import ObjC from "frida-objc-bridge";
 
-// The loaded classes that inherit from `base`, directly or not, without `base`, by their runtime name, e.g.
-// `__NSCFData` for `NSData`. Classes registered at run time are included, unlike in ObjC.enumerateLoadedClassesSync().
+// Uses objc_getClassList so runtime-registered classes are included, unlike ObjC.enumerateLoadedClassesSync().
 export function loadedSubclasses(base: ObjC.Object): Map<string, ObjC.Object> {
   const subclasses = new Map<string, ObjC.Object>();
   for (const subclass of subclassPointers(base.handle)) {
@@ -10,7 +9,6 @@ export function loadedSubclasses(base: ObjC.Object): Map<string, ObjC.Object> {
   return subclasses;
 }
 
-// Direct subclasses by superclass address, rebuilt only when the number of loaded classes changes
 let indexedClassCount = -1;
 let directSubclasses = new Map<string, NativePointer[]>();
 const subclassesCache = new Map<string, NativePointer[]>();
@@ -21,7 +19,7 @@ function ensureSubclassIndex(): void {
   if (count === indexedClassCount) return;
 
   const buffer = Memory.alloc(count * Process.pointerSize);
-  // classes registered in between are left out, as the buffer only has room for `count`
+  // Clamp in case classes were registered concurrently, since the buffer only holds `count` entries.
   const filled = Math.min(count, api.objc_getClassList(buffer, count) as number);
   const children = new Map<string, NativePointer[]>();
   for (let i = 0; i < filled; i++) {
@@ -41,7 +39,6 @@ function ensureSubclassIndex(): void {
   subclassesCache.clear();
 }
 
-// The subclass pointers of `base`. Built by traversing the inverted superclass index once per base class and class count.
 function subclassPointers(base: NativePointer): NativePointer[] {
   ensureSubclassIndex();
   const baseKey = base.toString();
@@ -63,8 +60,6 @@ function subclassPointers(base: NativePointer): NativePointer[] {
   return subclasses;
 }
 
-// The subclasses of `base` whose method (`-` instance, `+` class) for `selector` has another implementation than
-// `implementation`, as they or a class between implement it themselves, by name
 export function subclassesOverriding(base: ObjC.Object, kind: "-" | "+", selector: string, implementation: NativePointer): string[] {
   const api = ObjC.api;
   const sel = api.sel_registerName(Memory.allocUtf8String(selector));

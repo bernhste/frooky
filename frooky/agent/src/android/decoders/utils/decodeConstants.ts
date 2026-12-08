@@ -5,10 +5,8 @@ import { logger } from "../../../shared/logger";
 import { compileNamePattern } from "../../../shared/utils";
 import { classFactoryOf } from "../../javaClassFactories";
 
-// constants per `${className}#${pattern}`
 const constantCache = new Map<string, DecodedValue[]>();
 
-// Reads a static field with the getter of its type. `long` is returned as a string to keep its precision.
 function readFieldValue(field: Java.Wrapper, typeName: string): unknown {
   switch (typeName) {
     case "int":
@@ -32,9 +30,6 @@ function readFieldValue(field: Java.Wrapper, typeName: string): unknown {
   }
 }
 
-// Java.use() of `className` as the class loader of `visibleTo` sees it, e.g. a class of constants for a hooked class.
-// Java.use() only knows the classes of its default class loader, so otherwise the class loader that has `visibleTo`
-// (e.g. one of a dex the app loads itself) is looked up among the app's class loaders.
 function useClassVisibleTo(className: string, visibleTo?: string): Java.Wrapper {
   try {
     return Java.use(className);
@@ -45,19 +40,14 @@ function useClassVisibleTo(className: string, visibleTo?: string): Java.Wrapper 
     try {
       loader.loadClass(visibleTo);
       return classFactoryOf(loader).use(className);
-    } catch {
-      // this class loader doesn't have `visibleTo`, or doesn't see `className`
-    }
+    } catch {}
   }
   throw new Error(`Class '${className}' not found, neither in the default class loader nor in the one of '${visibleTo}'`);
 }
 
-// java.lang.reflect.Modifier.STATIC | java.lang.reflect.Modifier.FINAL
+// java.lang.reflect.Modifier.STATIC | java.lang.reflect.Modifier.FINAL.
 const STATIC_FINAL_MODIFIERS = 0x0008 | 0x0010;
 
-// The `static final` fields of `className` whose name matches `pattern`, in which `*` matches any characters, e.g.
-// Intent's `FLAG_*`. `visibleTo` is a class whose class loader has `className`, e.g. the hooked class, for a class
-// that isn't in the default class loader. Throws if no class loader has `className`.
 export function decodeConstantValues(className: string, pattern = "*", visibleTo?: string): DecodedValue[] {
   const cacheKey = `${className}#${pattern}`;
   const cached = constantCache.get(cacheKey);
@@ -85,9 +75,6 @@ export function decodeConstantValues(className: string, pattern = "*", visibleTo
   return constants;
 }
 
-// The constants of type `type` of `className` whose name matches `pattern`, e.g. the `int` fields `*_MODE` of
-// `javax.crypto.Cipher`. Logs a warning and returns none if the class isn't found or has no such constant.
-// `visibleTo`: see decodeConstantValues().
 export function classConstants(className: string, pattern: string, type: string, visibleTo?: string): DecodedValue[] {
   try {
     const constants = decodeConstantValues(className, pattern, visibleTo).filter((constant) => constant.type === type);
@@ -101,9 +88,6 @@ export function classConstants(className: string, pattern: string, type: string,
   }
 }
 
-// The constants of `decoder: constants` and `decoder: bitmask` in a Java hook: the `static final` fields of
-// `decoderOptions.class`, or else of the hooked class, that match `decoderOptions.fields`. None with a map in
-// `decoderOptions.constants`, or without a class.
 export function configClassConstants(decodable: Decodable): DecodedValue[] {
   const options = decodable.settings.decoderOptions;
   const className = options?.class ?? decodable.declaringClass;

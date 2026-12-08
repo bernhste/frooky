@@ -28,32 +28,28 @@ const BYTE_SIZES: Partial<Record<FridaFundamentalType, () => number>> = {
 const INT64_MAX = uint64("0x7fffffffffffffff");
 const MAX_SAFE = uint64(Number.MAX_SAFE_INTEGER);
 
-// The size in bytes and the signedness of a declared integer type, parsed once per decoder. Types frooky doesn't
-// know, such as `mode_t`, are read as a signed 32-bit int, the size of a C enum.
 export type NativeIntType = { size: number; unsigned: boolean };
 
+// Unknown integer types (e.g. mode_t) default to signed 32-bit, matching a C enum.
 export function nativeIntType(type: string): NativeIntType {
   const fridaType = parseNativeFridaType(type);
   if (typeof fridaType !== "string") return { size: 4, unsigned: false };
   return { size: BYTE_SIZES[fridaType]?.() ?? 4, unsigned: /^(uchar|uint|ulong|size_t|bool)/.test(fridaType) };
 }
 
-// The bits of an integer passed by value, unsigned and cut to the size of its declared type.
 export function readUnsignedBits(value: NativePointer, intType: NativeIntType): UInt64 {
   if (intType.size === 8) return uint64(value.toString());
   const bits = intType.size * 8;
   return uint64(bits === 32 ? value.toUInt32() : value.toUInt32() & ((1 << bits) - 1));
 }
 
-// A number in the output, or a decimal string if a JSON number can't hold it exactly.
 const toJsonNumber = (n: UInt64): number | string => (n.compare(MAX_SAFE) <= 0 ? n.toNumber() : n.toString());
 
-// The value of `bits` as its declared type, e.g. 0xffffffff as an `int` is -1.
 function toSignedValue(bits: UInt64, intType: NativeIntType): number | string {
   if (intType.unsigned) return toJsonNumber(bits);
   if (intType.size === 8) {
     if (bits.compare(INT64_MAX) <= 0) return toJsonNumber(bits);
-    const magnitude = toJsonNumber(bits.not().add(1)); // -bits, mod 2^64
+    const magnitude = toJsonNumber(bits.not().add(1));
     return typeof magnitude === "number" ? -magnitude : `-${magnitude}`;
   }
   const n = bits.toNumber();
@@ -61,7 +57,6 @@ function toSignedValue(bits: UInt64, intType: NativeIntType): number | string {
   return n >= signBit ? n - 2 * signBit : n;
 }
 
-// `decoder: constants`: the name of the constant in `decoderOptions.constants` with the value of an integer.
 export class NativeConstantsDecoder extends Decoder<NativePointer> {
   readonly decoderName = "NativeConstantsDecoder";
   readonly description = "Decodes an integer to the name of the constant with that value, from `decoderOptions.constants` or a preset.";
@@ -69,7 +64,7 @@ export class NativeConstantsDecoder extends Decoder<NativePointer> {
   private readonly constants: Record<string, number> | undefined;
   private readonly intType = nativeIntType(this.type);
 
-  // `preset` is a built-in decoder such as `socketDomain`, undefined on a platform it has no values for
+  // A null preset means a built-in preset has no values on this platform; undefined means user-supplied decoderOptions.
   constructor(decodable: Decodable, preset?: ConstantSet | null) {
     super(decodable);
     this.constants = preset === undefined ? decodable.settings.decoderOptions?.constants : preset?.constants;
@@ -88,7 +83,6 @@ export class NativeConstantsDecoder extends Decoder<NativePointer> {
   }
 }
 
-// `decoder: bitmask`: the names of the constants in `decoderOptions.constants` whose bits are set in an integer.
 export class NativeBitmaskDecoder extends Decoder<NativePointer> {
   readonly decoderName = "NativeBitmaskDecoder";
   readonly description = "Decodes an integer bitmask to the names of the constants whose bits are set, from `decoderOptions.constants` or a preset.";

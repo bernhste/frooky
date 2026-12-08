@@ -5,8 +5,6 @@ import { DecodedValue } from "../../../shared/decoders/decodedValue";
 import { DecoderArgValues } from "../../../shared/decoders/decoderArgs";
 import { logger } from "../../../shared/logger";
 
-// Runs the decoder chosen with `decoder:` in the hook file. If it fails on a value (e.g. `decoder: hashCode` on
-// an `int`), the value is decoded with the default decoder of its declared type, so the event keeps it.
 export class OverrideDecoder extends Decoder<Java.Wrapper> {
   readonly decoderName: string;
   readonly description: string | undefined;
@@ -27,7 +25,6 @@ export class OverrideDecoder extends Decoder<Java.Wrapper> {
     try {
       return this.override.decode(value, args);
     } catch (e) {
-      // once per parameter, a hook can fire very often
       const message = `Decoder '${this.settings.decoder}' failed on ${this.type}${this.name ? ` '${this.name}'` : ""}, using ${this.fallback.decoderName}: ${e}`;
       if (this.warned) {
         logger.debug(message);

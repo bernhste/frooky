@@ -20,15 +20,13 @@ import {
 
 type ObjcDecoderConstructor = new (decodable: Decodable) => Decoder<NativePointer>;
 
-// `decoder:` of an object; `constants` and `bitmask` only take integers
 const OBJECT_DECODERS: Partial<Record<ObjcDecoderName, ObjcDecoderConstructor>> = {
   string: ObjcDescriptionDecoder,
   hex: ObjcHexDecoder,
   base64: ObjcBase64Decoder,
 };
 
-// A C value under a Foundation name, e.g. `BOOL` or `NSInteger`: decoded by the native decoder of its C type, e.g.
-// `bool` or `long`, and output with the name it was declared or type-encoded as
+// Preserves the declared Foundation type name (e.g. BOOL, NSInteger) while delegating decoding to its C type.
 class ObjcCValueDecoder extends Decoder<NativePointer> {
   readonly decoderName: string;
   readonly description: string | undefined;
@@ -47,8 +45,6 @@ class ObjcCValueDecoder extends Decoder<NativePointer> {
   }
 }
 
-// Picks the decoder of a value by its declared or type-encoded type, e.g. `NSString *` or `BOOL`, and its `decoder:`.
-// A C value (e.g. `int`, `BOOL`, `const char *`) goes to the native decoders, with its C type.
 export const ObjcDecoderResolver: DecoderResolver<NativePointer> = {
   resolveDecoder(decodable: Decodable): Decoder<NativePointer> {
     const valueKind = objcValueKind(decodable.type);

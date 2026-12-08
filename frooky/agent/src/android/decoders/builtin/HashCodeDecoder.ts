@@ -3,9 +3,6 @@ import { Decoder } from "../../../shared/decoders/baseDecoder";
 import { DecodedValue } from "../../../shared/decoders/decodedValue";
 import { javaIdentityHashCode } from "../utils/javaValues";
 
-// Decodes an object as `<runtime class>@<hex System.identityHashCode()>`, without calling its `toString()` or
-// `hashCode()`. The hash code is the `hashCode` of the events about the same object, e.g. a hooked method that
-// returns `this`. Hash codes can collide.
 export class HashCodeDecoder extends Decoder<Java.Wrapper> {
   readonly decoderName = "HashCodeDecoder";
   readonly description = "Decodes an object as `<class>@<identity hash code in hex>`, the `hashCode` of the events about it.";
@@ -13,9 +10,9 @@ export class HashCodeDecoder extends Decoder<Java.Wrapper> {
   decode(value: Java.Wrapper): DecodedValue {
     let decodedValue: string | null = null;
     if (value != null) {
-      // primitives and strings, which Frida passes as JS values, have no identity; OverrideDecoder decodes them as they are
+      // Primitives and JS strings have no Java identity; throwing lets OverrideDecoder fall back.
       if (typeof value !== "object") throw new Error(`${typeof value} has no identity hash code`);
-      // the wrapper of a primitive array has no class name; its class is its declared type, e.g. `[I`
+      // Primitive array wrappers have no $className; fall back to the declared type (e.g. "[I").
       decodedValue = `${value.$className ?? this.type}@${javaIdentityHashCode(value)}`;
     }
     return {

@@ -4,9 +4,7 @@ import { RecursiveDecoder } from "../../../../shared/decoders/recursiveDecoder";
 import { DecoderSettings } from "../../../../shared/frookySettings";
 import { decodeGetterValues } from "../../utils/decodeGetterValues";
 
-// The AndroidX Biometric library is part of the app, so its CryptoObject is an app class: the getters are those
-// of the runtime class, loaded through the class loader of the value. An app minified with R8 renames the class,
-// so the decoder isn't found by name then; `decoder: getters` still works.
+// App-bundled class, so look up getters on the runtime class via its own class loader (no fixed className).
 export class AndroidXCryptoObjectDecoder extends RecursiveDecoder<Java.Wrapper> {
   readonly decoderName = "AndroidXCryptoObjectDecoder";
   readonly description = "Decodes an `androidx.biometric.BiometricPrompt.CryptoObject`: the Cipher, Signature or Mac it wraps.";

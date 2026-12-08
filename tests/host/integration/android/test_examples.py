@@ -1,11 +1,3 @@
-"""Runs the example hook files in docs/examples/ that need a real app run against the target apps.
-
-These are the examples on hooks into framework and system APIs, whose methods and functions differ between Android
-versions, and on hooking while the app starts or loads its libraries. The other examples document one feature each,
-which the agent tests cover; the host unit tests check that every example is a valid hook file. A test checks the
-values the example documents in its `# Expected` comments.
-"""
-
 import re
 from pathlib import Path
 
@@ -31,22 +23,16 @@ class TestAndroidExamples:
         return find_matched_events({"javaClass": java_class, "method": method})
 
     def test_api_examples(self, run_frooky, find_matched_events):
-        """The hooks on framework APIs: every hook is valid, and the app's calls of these APIs are recorded."""
         run_frooky(_example("android/api_examples.yaml"), JAVA_APP)
 
-        # an inherited method, recorded for the hooked class
         [user] = [event for event in find_matched_events({"javaClass": "android.os.Bundle", "method": "putString"}) if _values(event["argsIn"]) == ["user", "alice"]]
         assert user["declaringClass"] == "android.os.BaseBundle"
-        # a class wildcard with `$init`
         key_specs = {event["javaClass"] for event in find_matched_events({"method": "$init"}) if event["javaClass"].startswith("javax.crypto.spec.")}
         assert key_specs == {"javax.crypto.spec.SecretKeySpec", "javax.crypto.spec.PBEKeySpec"}
-        # `decoder: bitmask` with the constants of another class
         [builder] = find_matched_events({"javaClass": "android.security.keystore.KeyGenParameterSpec$Builder", "method": "$init"})
         assert _values(builder["argsIn"]) == ["TestKeyPair", ["PURPOSE_SIGN", "PURPOSE_VERIFY"]]
-        # one of several declared overloads, with unnamed parameters
         [extra] = [event for event in find_matched_events({"javaClass": "android.content.Intent", "method": "putExtra"}) if _values(event["argsIn"]) == ["token", "abc123"]]
         assert "name" not in extra["argsIn"][0]
-        # `decoder: getters` on a return value
         [uri] = [event for event in find_matched_events({"javaClass": "android.net.Uri", "method": "parse"}) if event["argsIn"][0]["value"] == "https://example.org"]
         assert {"name": "host", "type": "java.lang.String", "value": "example.org"} in uri["returnValue"]["value"]
 
@@ -89,22 +75,17 @@ class TestNativeExamples:
         assert self._events(find_matched_events, "android_dlopen_ext") == []
 
     def test_api_examples(self, run_frooky_spawn, find_matched_events):
-        """The hooks on system libraries while the app starts: every hook is installed, also the one with a
-        `callerFilter` next to the hook on `mmap`, and the app's calls are recorded."""
         run_frooky_spawn(_example("native/api_examples.yaml"), NATIVE_APP)
 
-        # `early: true`: what the app loads from /data, from the component factory's library on. Some Android
-        # versions load the app's compiled code (base.odex) the same way.
+        # Filter to .so files because some Android versions also load base.odex via android_dlopen_ext.
         loads = self._events(find_matched_events, "android_dlopen_ext", "libdl.so")
         libraries = [name for name in (event["argsIn"][0]["value"].rsplit("/", 1)[1] for event in loads) if name.endswith(".so")]
         assert libraries[0] == "libstartupFactory.so"
         assert "libreceiveString.so" in libraries
         assert all(event["argsIn"][1]["value"] == ["RTLD_NOW"] for event in loads)
-        # `direction: out`
         properties = self._events(find_matched_events, "__system_property_get", "libc.so")
         assert properties
         assert all(event["argsIn"][0]["name"] == "name" and event["argsOut"][0]["name"] == "value" for event in properties)
-        # `argFilter` on the path of an fd
         mapped = self._events(find_matched_events, "mmap", "libc.so")
         assert mapped
         assert all(event["argsIn"][4]["value"]["path"].startswith("/data/") for event in mapped)
@@ -124,7 +105,7 @@ class TestNativeExamples:
 
         traces = {event["argsIn"][0]["value"]: event["stackTrace"] for event in self._events(find_matched_events, "report_load_stage", "libloadStage.so")}
         assert set(traces) == {"constructor", "JNI_OnLoad"}
-        # only the app's frames: the linker's, ART's and java.lang.Runtime's differ between Android versions
+        # Assert only on the app's own frames because linker/ART/Runtime frames vary across Android versions.
         for trace in traces.values():
             assert "skipped" not in trace
             assert any(frame.startswith(f"{MASTG_CLASS}.<clinit> ") for frame in trace["javaStackTrace"])
@@ -134,12 +115,12 @@ class TestNativeExamples:
     @pytest.mark.parametrize("early", [True, False])
     def test_code_before_target_ready(self, run_frooky_spawn, find_matched_events, early):
         example = _example("native/08_early_hooking/04_before_target_ready.yaml")
-        # the setting of both hook collections, not the comments that mention it
+        # Toggle only the two hook-collection settings, not comments mentioning `early: true`.
         without_early, early_settings = re.subn(r"(?m)^( +early:) true$", r"\1 false", example)
         assert early_settings == 2
         run_frooky_spawn(example if early else without_early, NATIVE_APP)
 
-        # the component factory runs before targetReady, the Application class and the content provider after it
+        # The component factory runs before targetReady; Application and ContentProvider run after it.
         stages = ["factory", "application", "provider"] if early else ["application", "provider"]
         steps = self._events(find_matched_events, "startup_step")
         expected_steps = [(f"libstartup{stage.capitalize()}.so", [stage, step]) for stage in stages for step in ("constructor", "JNI_OnLoad")]

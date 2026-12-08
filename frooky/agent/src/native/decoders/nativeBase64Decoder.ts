@@ -5,9 +5,6 @@ import { logger } from "../../shared/logger";
 import { base64ReadLimit, bytesToString, decodeBase64Value } from "../../shared/utils";
 import { decodeNativeString, readBoundedString, readCString } from "./nativeStringDecoder";
 
-// Base64-decodes the string a pointer points to. The roles in `args`, both in bytes: `offset` skips bytes at the
-// start, `length` is the length of the string, otherwise it ends at its NUL terminator. Text that isn't base64 is
-// decoded like `decoder: string`, so the event keeps it.
 export class NativeBase64Decoder extends Decoder<NativePointer> {
   readonly decoderName = "NativeBase64Decoder";
   readonly description =
@@ -23,7 +20,6 @@ export class NativeBase64Decoder extends Decoder<NativePointer> {
     };
   }
 
-  // null for NULL or unreadable memory, or invalid roles
   private decodeBase64(input: NativePointer, args: DecoderArgValues | undefined): string | null {
     if (input.isNull()) {
       return null;
@@ -44,7 +40,7 @@ export class NativeBase64Decoder extends Decoder<NativePointer> {
     try {
       return decodeBase64Value(bytesToString(encoded), this.settings.maxItems, inputTruncated);
     } catch (e) {
-      // once per parameter, a hook can fire very often
+      // Warn once per parameter because a hook can fire very often.
       const message = `Decoder 'base64' failed on ${this.type}${this.name ? ` '${this.name}'` : ""}, decoding it as a string: ${e}`;
       if (this.warned) {
         logger.debug(message);

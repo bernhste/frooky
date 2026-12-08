@@ -3,7 +3,6 @@ import { Decoder } from "../../../../shared/decoders/baseDecoder";
 import { DecodedValue } from "../../../../shared/decoders/decodedValue";
 import { decodeFields, javaBytesToHex, useJavaClass } from "../../utils/javaValues";
 
-// Keys of the Android Keystore have no encoding (`encoded` is null), their material never leaves the keystore.
 export class KeyDecoder extends Decoder<Java.Wrapper> {
   readonly decoderName = "KeyDecoder";
   readonly description =

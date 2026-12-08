@@ -1,10 +1,8 @@
 import ObjC from "frida-objc-bridge";
 import { SwiftTypeKind } from "../shared/hook/hookDeclaration";
 
-// Modules for the iOS agent tests that need one to load: system libraries and frameworks an app rarely loads by itself.
-// Each loads once per process, so every call takes the next one that isn't loaded yet.
+// System libraries and frameworks rarely loaded by default; each loads once per process, so each call picks the next unloaded one.
 
-// frameworks with an Objective-C class each
 const FRAMEWORKS = [
   { name: "EventKit", objcClass: "EKEventStore" },
   { name: "Contacts", objcClass: "CNContactStore" },
@@ -26,8 +24,7 @@ const LIBRARIES = [
   "/usr/lib/liblzma.5.dylib",
 ];
 
-// more frameworks for loadAnotherModule(), which needs no class of theirs. Many, as loading one also loads the ones
-// it links, which are then no longer candidates; a framework that this iOS version lacks is skipped.
+// Large pool because loading one framework also loads its dependencies; frameworks absent on the current iOS version are skipped.
 const MORE_FRAMEWORKS = [
   "NaturalLanguage",
   "SoundAnalysis",
@@ -69,13 +66,11 @@ const MORE_FRAMEWORKS = [
   "WatchConnectivity",
 ];
 
-// the paths that were loaded or failed to load
 const used = new Set<string>();
 
 const frameworkPath = (name: string) => `/System/Library/Frameworks/${name}.framework/${name}`;
 const fileName = (path: string) => path.slice(path.lastIndexOf("/") + 1);
 
-// Why a framework can't be a test's unloaded one, e.g. `HomeKit loaded (/Library/.../HomeKit)`, or null if it can
 function unavailable(name: string, objcClass?: string): string | null {
   if (used.has(frameworkPath(name))) return `${name} used`;
   const module = Process.findModuleByName(name);
@@ -84,7 +79,6 @@ function unavailable(name: string, objcClass?: string): string | null {
   return null;
 }
 
-// A framework that isn't loaded, and whose Objective-C class the runtime doesn't know yet. `load()` loads it.
 export function unloadedFramework(): { name: string; objcClass: string; load: () => Module } {
   const reasons: string[] = [];
   const framework = FRAMEWORKS.find(({ name, objcClass }) => {
@@ -98,7 +92,7 @@ export function unloadedFramework(): { name: string; objcClass: string; load: ()
   return { ...framework, load: () => Module.load(path) };
 }
 
-// Swift-only frameworks with a public Swift type each, which the target app doesn't link, oldest iOS first
+// Ordered oldest iOS first.
 const SWIFT_FRAMEWORKS: { name: string; swiftKind: SwiftTypeKind; swiftType: string }[] = [
   { name: "MusicKit", swiftKind: "struct", swiftType: "MusicKit.MusicAuthorization" },
   { name: "Charts", swiftKind: "struct", swiftType: "Charts.BarMark" },
@@ -106,7 +100,6 @@ const SWIFT_FRAMEWORKS: { name: string; swiftKind: SwiftTypeKind; swiftType: str
   { name: "TipKit", swiftKind: "enum", swiftType: "TipKit.Tips" },
 ];
 
-// A Swift framework that isn't loaded, and one of its Swift types. `load()` loads it.
 export function unloadedSwiftFramework(): { name: string; swiftKind: SwiftTypeKind; swiftType: string; load: () => Module } {
   const reasons: string[] = [];
   const framework = SWIFT_FRAMEWORKS.find(({ name }) => {
@@ -120,7 +113,6 @@ export function unloadedSwiftFramework(): { name: string; swiftKind: SwiftTypeKi
   return { ...framework, load: () => Module.load(path) };
 }
 
-// Loads a library (or else a framework) that wasn't loaded, which calls the module observers
 export function loadAnotherModule(): Module {
   const candidates = [...LIBRARIES, ...[...FRAMEWORKS.map(({ name }) => name), ...MORE_FRAMEWORKS].map(frameworkPath)];
   const reasons: string[] = [];
@@ -133,14 +125,12 @@ export function loadAnotherModule(): Module {
     try {
       return Module.load(path);
     } catch (e) {
-      // e.g. not in this iOS version
       reasons.push(`${fileName(path)}: ${e}`);
     }
   }
   throw new Error(`The test needs a module that isn't loaded, but none of the candidates is: ${reasons.join("; ")}`);
 }
 
-// `promise`, or a rejection after `ms`
 export function within<T>(promise: Promise<T>, ms: number, what: string): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<never>((_, reject) => (timer = setTimeout(() => reject(new Error(`${what} took over ${ms} ms`)), ms)));

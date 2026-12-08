@@ -7,7 +7,6 @@ import { hookedClassName, JavaHook } from "./javaHook";
 
 export class JavaHookEvent extends HookEvent {
   readonly javaClass: string;
-  // the superclass that declares the method, for a method the hooked class inherits
   readonly declaringClass?: string;
   readonly method: string;
   readonly methodType: MethodType;

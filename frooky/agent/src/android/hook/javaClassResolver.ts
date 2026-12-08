@@ -7,37 +7,24 @@ import { useJavaClass } from "../decoders/utils/javaValues";
 import { enumerateLoadedClassNames } from "../javaBridgeWorkarounds";
 import { classFactoryOf } from "../javaClassFactories";
 
-// Runs after every call of `method`, see AndroidHookManager.observe()
 export type MethodObserver = (instance: Java.Wrapper, args: any[], returnValue: any) => void;
 export type ObserveMethod = (method: Java.Method, methodName: string, observer: MethodObserver) => void;
-
-// Called with the classes found for a lookup. With `installNow`, hooks are installed in the callback, e.g. while
-// a new class loader is created, so they are in place before the app runs code of these classes.
 export type OnClassesFound<T> = (classes: Java.Wrapper[], installNow: boolean) => T;
-
-// What a wildcard lookup does with the classes that match after its Resolution settled, e.g. in a class loader the
-// app creates later. `wanted` is false once nothing takes them: the lookup then stops.
 export type LaterClasses = { wanted: () => boolean; found: (classes: Java.Wrapper[]) => void };
-
-// A lookup started by find(). `cancel` stops it: its Resolution, if it isn't settled yet, becomes a Waiting that never
-// settles.
 export type ClassLookup<T> = { resolution: Resolution<T>; cancel: () => void };
 
 type Lookup = {
-  javaClass: string; // a class name or a wildcard pattern, e.g. `org.owasp.*.HttpClient`
+  javaClass: string;
   pattern?: NamePattern;
   classLoader?: string;
   found: (classes: Java.Wrapper[], installNow: boolean) => void;
-  // the classes a wildcard lookup found, as `<name>@<identityHashCode() of the class>`, so a class that several
-  // class loaders return is found once
   matched: Set<string>;
 };
 
-// A lookup for the next run at targetReady. `done` settles its Resolution as Waiting if that run didn't find its class.
 type TargetReadyLookup = { lookup: Lookup; done: () => void };
 
-// Watched for new class loaders once targetReady resolves. `new PathClassLoader(...)` doesn't reach the hook
-// on its BaseDexClassLoader super constructor, so the subclasses are watched too. Not every Android version has all of them.
+// Subclasses are watched explicitly because `new PathClassLoader(...)` does not trigger a hook on the
+// BaseDexClassLoader super constructor.
 const LOADER_CLASSES = [
   "dalvik.system.BaseDexClassLoader",
   "dalvik.system.PathClassLoader",
@@ -46,27 +33,14 @@ const LOADER_CLASSES = [
   "dalvik.system.DelegateLastClassLoader",
 ];
 
-// Finds Java classes in every class loader of the app, including the ones it creates later (e.g. WebView's or a
-// plugin's), without polling:
-// - a class name is looked up in the default class loader, then in every class loader once the app runs, then in
-//   every new BaseDexClassLoader (Path-, Dex-, InMemoryDex- and DelegateLastClassLoader) while it is created
-// - a wildcard pattern is matched against the loaded classes and the dex files of every class loader once the app
-//   runs, then against the dex files of every new class loader while it is created. With LaterClasses, it keeps
-//   matching after its first match.
-// - with `classLoader`, a class (or pattern) is only looked up in instances of that ClassLoader subclass, also when
-//   one of them loads it later, for custom class loaders that define classes themselves
-// The lookups started before targetReady, or together after it, run together: the class loaders and the names of
-// their classes are listed once for all of them.
 export class JavaClassResolver {
   private readonly lookups = new Set<Lookup>();
-  // the class loaders seen so far by identityHashCode(), as the loaders of their ClassFactory: the watched
-  // constructors call each other
+  // Watched loader constructors call each other; deduplicate loaders using their ClassFactory's retained reference.
   private readonly seenLoaders = new Map<number, Java.Wrapper[]>();
   private watchingNewLoaders = false;
   private readonly watchedLoaderClasses = new Map<string, Java.Wrapper | null>();
-  // depth of active class lookups per thread, so a thread skips the observed methods its own lookups trigger
+  // Per-thread depth of active lookups so a thread ignores observed loader calls it triggered itself.
   private readonly resolvingDepth = new Map<number, number>();
-  // the lookups for the next run at targetReady, see lookUpAtTargetReady()
   private targetReadyLookups: TargetReadyLookup[] = [];
 
   constructor(
@@ -74,12 +48,7 @@ export class JavaClassResolver {
     private readonly targetReady: () => Promise<void>,
   ) {}
 
-  // The result of `onFound` for the classes of `javaClass`: right away if the default class loader has the class, else a
-  // Resolution decided once the lookups at targetReady have run. A class found later, at any time while the app runs,
-  // settles its Waiting. A wildcard pattern with `later` keeps matching: the classes it matches after its Resolution
-  // settled go to `later`, each class once.
   find<T>(javaClass: string, classLoader: string | undefined, onFound: OnClassesFound<T>, later?: LaterClasses): ClassLookup<T> {
-    // most classes are in the default class loader, also before the app runs
     if (!javaClass.includes("*") && !classLoader) {
       const javaClassWrapper = this.use(javaClass);
       if (javaClassWrapper) {
@@ -89,7 +58,6 @@ export class JavaClassResolver {
     }
 
     const pattern = javaClass.includes("*") ? compileClassPattern(javaClass) : undefined;
-    // the Resolution's own, then the ones of its Waiting, see settleWaiting()
     let settle: { resolve: (result: T | Waiting<T>) => void; reject: (reason: unknown) => void } | undefined;
     let settleLater: { resolve: (result: T) => void; reject: (reason: unknown) => void } | undefined;
     let foundFirst = false;
@@ -136,12 +104,10 @@ export class JavaClassResolver {
     };
   }
 
-  // Runs `lookup` with the other lookups started before targetReady resolves, or in the same turn of the event loop
-  // after it
   private lookUpAtTargetReady(targetReadyLookup: TargetReadyLookup): void {
     this.targetReadyLookups.push(targetReadyLookup);
     if (this.targetReadyLookups.length > 1) return;
-    // in spawn mode while the app's main thread is held back, see TargetReady: hooks found here are installed in time
+    // In spawn mode this runs while TargetReady holds back the main thread, installing hooks before app code runs.
     void this.targetReady().then(() => {
       const batch = this.targetReadyLookups;
       this.targetReadyLookups = [];
@@ -169,7 +135,7 @@ export class JavaClassResolver {
       done();
     }
     if (patterns.length === 0) return;
-    // reads the names of every class in the app, so not on the app thread that reached targetReady
+    // Defer off the app thread that reached targetReady because pattern matching scans all class names.
     setTimeoutOnJsThread(() => {
       const lookups = patterns.map(({ lookup }) => lookup).filter((lookup) => this.lookups.has(lookup));
       this.matchPatterns(lookups, existingLoaders(), true);
@@ -181,7 +147,6 @@ export class JavaClassResolver {
     return this.resolvingDepth.has(Process.getCurrentThreadId());
   }
 
-  // null for a class that `loader` (default: the app's class loader) doesn't have
   private use(javaClass: string, loader: Java.Wrapper | null = null): Java.Wrapper | null {
     const tid = Process.getCurrentThreadId();
     this.resolvingDepth.set(tid, (this.resolvingDepth.get(tid) ?? 0) + 1);
@@ -233,8 +198,6 @@ export class JavaClassResolver {
     if (newClasses.length > 0) lookup.found(newClasses, true);
   }
 
-  // Watches the constructors of BaseDexClassLoader, which every class loader that reads dex files extends, and of
-  // its subclasses in LOADER_CLASSES.
   private watchNewLoaders(): void {
     if (this.watchingNewLoaders) return;
     this.watchingNewLoaders = true;
@@ -254,7 +217,6 @@ export class JavaClassResolver {
     }
   }
 
-  // Whether `loader` was seen before, and records it if not. Its ClassFactory keeps the reference.
   private seenBefore(loader: Java.Wrapper): boolean {
     const hashCode = useJavaClass("java.lang.System").identityHashCode(loader) as number;
     const seen = this.seenLoaders.get(hashCode) ?? [];
@@ -264,9 +226,7 @@ export class JavaClassResolver {
     return false;
   }
 
-  // Runs on the app's thread that creates the class loader, before any class of it is used. Wildcards are matched
-  // here too, so their hooks are in place before the app uses the class loader, at the cost of reading the names of
-  // the classes in its dex files on that thread (about 0.1 s for a large APK).
+  // Match synchronously on the creating thread so hooks are installed before the app uses the new class loader.
   private onNewLoader(loader: Java.Wrapper): void {
     if (this.isResolving() || this.lookups.size === 0 || this.seenBefore(loader)) return;
 
@@ -279,12 +239,9 @@ export class JavaClassResolver {
     this.matchPatterns(patternLookups, [loader], false);
   }
 
-  // Matches the wildcard lookups `patternLookups` against the classes in the dex files of `loaders`, and with
-  // `includeLoaded` against every loaded class (e.g. the framework's, which are in no dex file of a class loader).
   private matchPatterns(patternLookups: Lookup[], loaders: Java.Wrapper[], includeLoaded: boolean): void {
     if (patternLookups.length === 0) return;
 
-    // class name -> the class loader with that class in its dex file, or null for a loaded class
     const candidates = new Map<string, Java.Wrapper | null>();
     if (includeLoaded) {
       for (const name of enumerateLoadedClassNames()) candidates.set(name, null);
@@ -296,7 +253,7 @@ export class JavaClassResolver {
     }
 
     for (const lookup of patternLookups) {
-      // cancelled or done by an earlier lookup's hooks, which run app code
+      // An earlier lookup's hook installation can run app code and cancel or finish this lookup.
       if (!this.lookups.has(lookup)) continue;
       const classes: Java.Wrapper[] = [];
       for (const [name, loader] of candidates) {
@@ -311,7 +268,6 @@ export class JavaClassResolver {
     }
   }
 
-  // The names of the classes in the dex files of a BaseDexClassLoader, empty for other class loaders
   private classNamesOf(loader: Java.Wrapper): string[] {
     try {
       const baseDexClassLoader = useJavaClass("dalvik.system.BaseDexClassLoader");
@@ -329,9 +285,6 @@ export class JavaClassResolver {
     }
   }
 
-  // Watches `loadClass(String)` of the ClassLoader subclass `classLoader`, which a custom class loader that
-  // defines classes itself (e.g. with DexFile.loadClass()) runs for every class it loads. `existingLoaders` lists the
-  // class loaders to look for `classLoader` in when the default one doesn't have it.
   private watchLoaderClass(classLoader: string, existingLoaders: () => Java.Wrapper[]): void {
     if (this.watchedLoaderClasses.has(classLoader)) return;
     const loaderClass = this.use(classLoader) ?? this.findInEveryLoader(classLoader, existingLoaders());
@@ -357,7 +310,6 @@ export class JavaClassResolver {
     return null;
   }
 
-  // The loadClass(String) that runs for instances of `loaderClass`: its own, or the one it inherits
   private mostDerivedLoadClass(loaderClass: Java.Wrapper): Java.Method {
     const stringClass = useJavaClass("java.lang.String").class;
     for (let javaClass = loaderClass.class; javaClass !== null; javaClass = javaClass.getSuperclass()) {
@@ -373,7 +325,6 @@ export class JavaClassResolver {
     throw new Error(`'${loaderClass.$className}' has no loadClass(String)`);
   }
 
-  // Runs on the app's thread before loadClass() returns the class, so hooks are in place before it is used
   private onLoadClass(classLoader: string, loader: Java.Wrapper, args: any[], loadedClass: Java.Wrapper | null): void {
     if (this.isResolving() || loadedClass === null || !this.isInstanceOf(loader, classLoader)) return;
     const name = String(args[0]);

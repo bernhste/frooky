@@ -12,13 +12,9 @@ import { enumTag, isNilByWitness, metadataOfTypeName, projectEnumPayload } from 
 import { SwiftLayout } from "../swiftTypeLayout";
 import { bridgedObject } from "./swiftBridging";
 
-// Layout of `Swift.String` on 64-bit platforms (stdlib/public/core/StringObject.swift): two words, the flags in the top
-// nibble of the second one: bit 63 immortal, bit 62 ASCII (small) or bridged (large), bit 61 small, bit 60 foreign.
-// - small: up to 15 UTF-8 bytes inline in both words, the count in bits 56-59 of the second word
-// - native large: the count in the low 48 bits of the first word; the second word holds the address of the storage
-//   object, whose UTF-8 code units follow a 32 byte header
-// - bridged: the second word holds the address of an NSString
-// Flags in the top byte (byte 15, little-endian) of the second word: bit 5 small, bit 6 bridged, bit 4 foreign
+// Swift.String 64-bit layout (stdlib/public/core/StringObject.swift): two words, flags in byte 15 (top byte of word 2).
+// Small (bit 5): <=15 UTF-8 bytes inline, count in low nibble of byte 15. Bridged (bit 6): NSString* in word 2.
+// Native large: count in low 48 bits of word 1; word 2 points to storage whose UTF-8 bytes follow a 32-byte header.
 const SMALL_FLAG_BYTE = 0x20;
 const BRIDGED_FLAG_BYTE = 0x40;
 const FOREIGN_FLAG_BYTE = 0x10;
@@ -26,7 +22,6 @@ const ADDRESS_MASK_PTR = ptr("0x0fffffffffffffff");
 const COUNT_MASK_U64 = uint64("0x0000ffffffffffff");
 const NATIVE_HEADER_SIZE = 32;
 
-// The UTF-8 bytes of the `Swift.String` at `handle`, at most `maxItems` bytes, or a string for bridged/foreign cases
 function readSwiftStringBytes(
   handle: NativePointer,
   maxItems: number,
@@ -52,18 +47,17 @@ function readSwiftStringBytes(
   return { bytes, truncated: count > readLength };
 }
 
-// The text of the `Swift.String` at `handle`, at most `maxItems` bytes
 export function readSwiftString(handle: NativePointer, maxItems: number): string {
   const result = readSwiftStringBytes(handle, maxItems);
   if ("bridged" in result) return nsStringValue(result.bridged, maxItems);
   if ("foreign" in result) return "[foreign Swift string not decoded]";
-  // a cut multi-byte character would make the whole string decode as ASCII
+  // Trim an incomplete trailing multi-byte sequence so UTF-8 decoding doesn't fall back to ASCII.
   return result.truncated ? bytesToString(trimIncompleteUtf8Tail(result.bytes)) + "..." : bytesToString(result.bytes);
 }
 
 type PrimitiveReader = (handle: NativePointer) => number | boolean | string;
 
-// 64-bit values are decimal strings, as a JS number has only 53 bits of precision
+// Keep 64-bit integers as decimal strings to avoid JS 53-bit precision loss.
 export const SWIFT_PRIMITIVE_READERS: Record<string, PrimitiveReader> = {
   "Swift.Int": (p) => p.readS64().toString(),
   "Swift.Int64": (p) => p.readS64().toString(),
@@ -75,7 +69,7 @@ export const SWIFT_PRIMITIVE_READERS: Record<string, PrimitiveReader> = {
   "Swift.UInt16": (p) => p.readU16(),
   "Swift.Int8": (p) => p.readS8(),
   "Swift.UInt8": (p) => p.readU8(),
-  // passed as an i1: only bit 0 of its register counts, the caller may leave the others set
+  // Passed as i1: only bit 0 is meaningful; upper bits may be garbage.
   "Swift.Bool": (p) => (p.readU8() & 1) !== 0,
   "Swift.Float": (p) => p.readFloat(),
   "Swift.Double": (p) => p.readDouble(),
@@ -84,7 +78,6 @@ export const SWIFT_PRIMITIVE_READERS: Record<string, PrimitiveReader> = {
   "Foundation.CGFloat": (p) => p.readDouble(),
 };
 
-// An integer of 1, 2, 4 or 8 bytes, signed or unsigned, a 64-bit one as a decimal string
 function integerValue(handle: NativePointer, size: number, signed = false): number | string {
   if (size === 1) return signed ? handle.readS8() : handle.readU8();
   if (size === 2) return signed ? handle.readS16() : handle.readU16();
@@ -92,24 +85,22 @@ function integerValue(handle: NativePointer, size: number, signed = false): numb
   return (signed ? handle.readS64() : handle.readU64()).toString();
 }
 
-// seconds between 1970 and 2001, the reference date of Foundation's `Date`
+// Seconds between Unix epoch (1970) and Foundation's reference date (2001).
 const REFERENCE_DATE_SECONDS = 978307200;
 
-// A `Foundation.Date` as ISO 8601, e.g. `2026-12-06T10:00:00.000Z`, or its seconds since 2001 if out of range
 function dateValue(handle: NativePointer): string | number {
   const seconds = handle.readDouble();
   const date = new Date((seconds + REFERENCE_DATE_SECONDS) * 1000);
   return Number.isNaN(date.getTime()) ? seconds : date.toISOString();
 }
 
-// the address of an Array's storage object in its word, without the flags of a bridge object in the top byte
+// Strips bridge-object flag bits from the top byte of the Array storage pointer.
 const STORAGE_ADDRESS_MASK = ptr("0x00fffffffffffff8");
-// a native Array's storage object: its count at 16, its elements from 32
+// Offsets within Swift's _ContiguousArrayStorage header.
 const ARRAY_COUNT_OFFSET = 16;
 const ARRAY_ELEMENTS_OFFSET = 32;
 const nativeStorageClasses = new Map<string, boolean>();
 
-// Whether an Array's storage is Swift's (`_ContiguousArrayStorage<T>` or the empty array's), not an NSArray it wraps
 function isNativeArrayStorage(storage: NativePointer): boolean {
   const isa = storage.readPointer().toString();
   if (!nativeStorageClasses.has(isa)) {
@@ -140,17 +131,14 @@ function arrayValue(element: SwiftLayout | undefined, handle: NativePointer, set
 const NULL_OPTIONAL_KINDS = new Set(["reference", "pointer", "array", "function"]);
 const resilientLayouts = new WeakMap<SwiftLayout, SwiftLayout>();
 
-// Whether the Optional at `handle` is nil, or undefined if frooky can't tell: by its tag byte, by a null reference, or
-// by asking the wrapped type for one of its unused bit patterns
 function isNil(wrapped: SwiftLayout, handle: NativePointer): boolean | undefined {
-  // the tag is an i1, like a Bool: in a register only bit 0 counts, the callee may leave the others set
+  // Tag is i1: only bit 0 is meaningful; upper bits may be garbage.
   if (wrapped.extraInhabitants === 0) return (handle.add(wrapped.size).readU8() & 1) !== 0;
   if (NULL_OPTIONAL_KINDS.has(wrapped.shape.kind)) return handle.readPointer().isNull();
   const metadata = wrapped.metadata ?? metadataOfTypeName(wrapped.typeName);
   return metadata ? isNilByWitness(metadata, handle) : undefined;
 }
 
-// The case of the enum at `handle` by its name, with its payload: e.g. `"blue"` or `{ "ratio": 1.5 }`
 function enumValue(layout: SwiftLayout & { shape: { kind: "enum" } }, handle: NativePointer, settings: DecoderSettings): unknown {
   if (!layout.metadata) return handle.toString();
   const tag = enumTag(layout.metadata, handle);
@@ -164,7 +152,6 @@ function enumValue(layout: SwiftLayout & { shape: { kind: "enum" } }, handle: Na
   return { [enumCase.name]: value };
 }
 
-// A `Foundation.Data` as hex or UTF-8 text, by the NSData it bridges to
 function dataValue(layout: SwiftLayout, handle: NativePointer, settings: DecoderSettings, asString = false): unknown {
   const metadata = layout.metadata ?? metadataOfTypeName(layout.typeName);
   const decoded =
@@ -177,7 +164,6 @@ function dataValue(layout: SwiftLayout, handle: NativePointer, settings: Decoder
   return decoded ?? handle.toString();
 }
 
-// A `Foundation.Data` (or `Optional` of one) decoded as UTF-8 text
 function decodeDataAsString(layout: SwiftLayout, handle: NativePointer, settings: DecoderSettings): unknown {
   if (layout.shape.kind === "optional") {
     const nil = isNil(layout.shape.wrapped, handle);
@@ -187,9 +173,6 @@ function decodeDataAsString(layout: SwiftLayout, handle: NativePointer, settings
   return dataValue(layout, handle, settings, true);
 }
 
-// The value of the type of `layout` at `handle`, as JSON: e.g. a struct as an object of its fields, an enum as the name
-// of its case, an Optional as null or its value, also those of a library that aren't `@frozen`. Bytes whose meaning
-// frooky doesn't know are given as their address.
 export function decodeSwiftValue(layout: SwiftLayout, handle: NativePointer, settings: DecoderSettings): unknown {
   const { shape } = layout;
   switch (shape.kind) {
@@ -241,7 +224,6 @@ export function decodeSwiftValue(layout: SwiftLayout, handle: NativePointer, set
           break;
         }
       }
-      // a tuple with labels, e.g. `(code: Swift.Int, message: Swift.String)`, as an object
       if (allNamed) {
         const result: Record<string, unknown> = {};
         for (let i = 0; i < elements.length; i++) {
@@ -265,7 +247,7 @@ export function decodeSwiftValue(layout: SwiftLayout, handle: NativePointer, set
     case "enum":
       return enumValue(layout as SwiftLayout & { shape: { kind: "enum" } }, handle, settings);
     case "opaque": {
-      // a library's struct or enum that isn't `@frozen`: the Objective-C object it bridges to, else its fields or case
+      // Non-@frozen library types: prefer Objective-C bridging, then fall back to resilient layout.
       const bridged = layout.metadata && bridgedObject(layout.metadata, handle, (object) => decodeObject(object, settings).value);
       if (bridged !== undefined && bridged !== null) return bridged;
       if (!shape.resilient) return handle.toString();
@@ -304,7 +286,6 @@ export class SwiftDataStringDecoder extends Decoder<SwiftValue> {
   }
 }
 
-// Unwraps Optional layers around `layout`, returning `null` for `nil` or calling `decodeInner` on the non-nil layout
 function unwrapOptional(layout: SwiftLayout, handle: NativePointer, decodeInner: (inner: SwiftLayout) => unknown): unknown {
   if (layout.shape.kind === "optional") {
     const nil = isNil(layout.shape.wrapped, handle);
@@ -314,7 +295,6 @@ function unwrapOptional(layout: SwiftLayout, handle: NativePointer, decodeInner:
   return decodeInner(layout);
 }
 
-// Raw unsigned bits of a 1, 2, 4 or 8 byte integer or float at `handle`
 function unsignedBits(handle: NativePointer, size: number): UInt64 {
   if (size === 1) return uint64(handle.readU8());
   if (size === 2) return uint64(handle.readU16());
@@ -343,7 +323,6 @@ const PRIMITIVE_FLOAT_SIZES: Record<string, number> = {
   "Foundation.CGFloat": 8,
 };
 
-// `Foundation.Data` bytes, or UTF-8 bytes of a `Swift.String`, up to `limit` bytes
 function swiftValueBytes(layout: SwiftLayout, handle: NativePointer, limit: number): [bytes: Uint8Array, truncated: boolean] | undefined {
   if (layout.shape.kind === "data") {
     const metadata = layout.metadata ?? metadataOfTypeName(layout.typeName);
@@ -487,7 +466,6 @@ export class SwiftPrimitiveDecoder extends Decoder<SwiftValue> {
   }
 }
 
-// Any value of a type whose layout frooky knows (swiftTypeLayout.ts)
 export class SwiftValueDecoder extends Decoder<SwiftValue> {
   readonly decoderName = "SwiftValueDecoder";
   readonly description =
@@ -505,7 +483,6 @@ export class SwiftValueDecoder extends Decoder<SwiftValue> {
   }
 }
 
-// A value of a type frooky doesn't know the layout of: its address
 export class SwiftFallbackDecoder extends Decoder<SwiftValue> {
   readonly decoderName = "SwiftFallbackDecoder";
   readonly description = "Used for Swift types frooky doesn't know the layout of: outputs the address of the value.";

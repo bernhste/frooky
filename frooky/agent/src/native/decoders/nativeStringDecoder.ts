@@ -4,8 +4,7 @@ import { DecoderSettings } from "../../shared/frookySettings";
 import { bytesToString, trimIncompleteUtf8Tail } from "../../shared/utils";
 import { countArg, DecoderArgValues, logDecodeFailure } from "../../shared/decoders/decoderArgs";
 
-// Reads byte chunks up to the NUL terminator, bounded by memory page boundaries so it never reads
-// into unmapped memory. Reads at most `limit` bytes plus one to tell whether the string continues.
+// Reads page-bounded chunks so it never crosses into unmapped memory, up to limit + 1 bytes to detect truncation.
 export function readCString(input: NativePointer, limit: number): [bytes: Uint8Array, truncated: boolean] {
   if (limit <= 0) {
     try {
@@ -73,16 +72,12 @@ export function readCString(input: NativePointer, limit: number): [bytes: Uint8A
   return [combined, truncated];
 }
 
-// Reads `length` bytes, at most `limit`. NUL bytes are data here, e.g. in a buffer from `read`.
 export function readBoundedString(input: NativePointer, length: number, limit: number): [bytes: Uint8Array, truncated: boolean] {
   const rawBytes = input.readByteArray(Math.min(length, limit));
   const bytes = rawBytes === null ? new Uint8Array(0) : new Uint8Array(rawBytes);
   return [bytes, length > limit];
 }
 
-// Decodes a string as UTF-8, else as ASCII, for `char *` and `decoder: string`. The roles in `args`, both in bytes:
-// `offset` skips bytes at the start, `length` is the length of the string, otherwise it ends at its NUL terminator.
-// At most `maxItems` bytes are decoded, a longer string ends with `...`. Returns null for NULL or unreadable memory.
 export function decodeNativeString(input: NativePointer, settings: DecoderSettings, args: DecoderArgValues | undefined, type: string): string | null {
   if (input.isNull()) {
     return null;
@@ -93,7 +88,7 @@ export function decodeNativeString(input: NativePointer, settings: DecoderSettin
     const start = input.add(countArg(args, "offset") ?? 0);
     const length = countArg(args, "length");
     const [bytes, truncated] = length !== undefined ? readBoundedString(start, length, maxItems) : readCString(start, maxItems);
-    // a cut multi-byte character would make the whole string decode as ASCII
+    // A cut multi-byte character would make the whole string fall back to ASCII.
     return truncated ? bytesToString(trimIncompleteUtf8Tail(bytes)) + "..." : bytesToString(bytes);
   } catch (e) {
     logDecodeFailure(`Unable to decode ${type} as a string`, e);

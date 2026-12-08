@@ -7,9 +7,6 @@ import { configClassConstants } from "../utils/decodeConstants";
 import { javaBits } from "../utils/javaBits";
 import { assertPrimitiveValue } from "./ConstantsDecoder";
 
-// `decoder: bitmask`, e.g. `["PURPOSE_ENCRYPT", "PURPOSE_DECRYPT"]` for the purposes of a Keystore key. The constants:
-// the map in `decoderOptions.constants`, else configClassConstants(). Unmatched bits are added as hex; a non-integer
-// primitive is returned as is. Throws for a value that is no primitive, so OverrideDecoder falls back to the default.
 export class BitmaskDecoder extends Decoder<Java.Wrapper> {
   readonly decoderName = "BitmaskDecoder";
   readonly description =
@@ -34,9 +31,6 @@ export class BitmaskDecoder extends Decoder<Java.Wrapper> {
     return { type: this.type, name: this.name, value: decodeBitmask(bits, constantSet) };
   }
 
-  // The map, or the constants of a class as numbers of their unsigned bits, e.g. -1 as an `int` is 0xffffffff. A `long`
-  // above 2^53 keeps its bits only if it is a power of two, e.g. `1L << 62`. Undefined without constants; for a class,
-  // configClassConstants() has warned about that. One ConstantSet per decoder, as decodeBitmask() compiles it once.
   private resolveConstantSet(): ConstantSet | undefined {
     const options = this.settings.decoderOptions;
     if (options?.constants) return { constants: options.constants };

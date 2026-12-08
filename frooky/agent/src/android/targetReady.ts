@@ -3,11 +3,10 @@ import { setTimeoutOnJsThread } from "../shared/jsThread";
 import { logger } from "../shared/logger";
 import { AndroidHookManager } from "./hook/androidHookManager";
 
-// sem_t of bionic is 16 bytes
+// Bionic sem_t is 16 bytes.
 const SEM_SIZE = 16;
 
-// Lets app threads wait until another thread opens it. A wait gives up the agent's lock, so other threads run the
-// agent's code meanwhile.
+// Blocks app threads on a semaphore, releasing the JS lock so other threads can run agent code.
 export class Gate {
   private opened = false;
   private readonly sem = Memory.alloc(SEM_SIZE);
@@ -32,18 +31,15 @@ export class Gate {
 
   wait(): void {
     if (this.opened) return;
-    // sem_wait() also returns when a signal interrupts it
+    // sem_wait() can return early on EINTR.
     while (!this.opened) this.semWait(this.sem);
-    // for the next thread that waits
+    // Wake the next waiting thread.
     this.semPost(this.sem);
   }
 }
 
-// how long the app's main thread waits at most, so an error in the agent can't stop the app's start-up for good
 const HOLD_BACK_TIMEOUT_MS = 10000;
 
-// Makes the threads that call one of `overloads` (of a method named `methodName`) wait until `handled` settles, or at
-// most `timeoutMs`, then removes what held them back, see AndroidHookManager.holdBack()
 export function holdBackUntil(
   hookManager: AndroidHookManager,
   overloads: Java.Method[],
@@ -53,9 +49,8 @@ export function holdBackUntil(
 ): void {
   const gate = new Gate();
   const removals: (() => void)[] = [];
-  // Unhooks before it lets the threads go: a thread that leaves the wait finds the method unhooked, and the
-  // unhooking doesn't run while the released threads call the method. The threads waiting inside the replacement
-  // keep it alive, see RetiredReplacements.
+  // Unhook before opening the gate so released threads don't race with unhooking; waiting threads keep the
+  // replacement alive via RetiredReplacements.
   const open = () => {
     if (gate.isOpen) return;
     try {
@@ -83,10 +78,8 @@ export function holdBackUntil(
   }
 }
 
-// targetReady of an Android app: Java.perform() runs its callback once the app's class loader is known. When
-// attaching, that is right away. In a spawned app, it is inside the first ActivityThread.getPackageInfo() call, which
-// the app's main thread makes in handleBindApplication() and a binder thread in ActivityClientRecord.<init>(),
-// whichever comes first.
+// Resolves when Java.perform() runs its callback: immediately on attach, or on the first
+// ActivityThread.getPackageInfo() call during spawn.
 export class TargetReady {
   readonly promise: Promise<void>;
   private resolved = false;
@@ -100,15 +93,13 @@ export class TargetReady {
     );
   }
 
-  // Makes the app's main thread wait before LoadedApk.makeApplication(), which loads the Application class, until
-  // `handled` settles. Otherwise it loads the Application class and its libraries while a binder thread, or the
-  // threads that run what waits for targetReady after it, still install the hooks that waited. Call when spawning,
-  // before the app is resumed.
+  // Pause the main thread before LoadedApk.makeApplication() so the Application class does not load while
+  // targetReady hooks are still being installed.
   holdBackApp(hookManager: AndroidHookManager, handled: Promise<void>): void {
     if (this.resolved) return;
     try {
       const loadedApk = Java.use("android.app.LoadedApk");
-      // Android 13 and later: handleBindApplication() calls makeApplicationInner()
+      // Android 13+ calls makeApplicationInner() from handleBindApplication().
       const methodName = "makeApplicationInner" in loadedApk ? "makeApplicationInner" : "makeApplication";
       holdBackUntil(hookManager, loadedApk[methodName].overloads, methodName, handled);
     } catch (e) {

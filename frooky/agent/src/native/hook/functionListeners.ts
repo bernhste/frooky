@@ -6,30 +6,20 @@ import { cpuContextAt, cpuContextUnavailableReason, MAX_FILTERED_ARGS, ModuleRan
 // One Interceptor listener per function runs all of its hooks: Frida's Interceptor keeps per-call data for only two
 // listeners with both onEnter and onLeave, and skips every onLeave of a function with more of them.
 
-// A hook that a function's listener runs: `enter` returns what `leave` gets for the same call, or undefined to skip
-// `leave` for it. With a NativeFilteredListener, `context` only has `context`, the call's registers (see
-// cpuContextAt()), and `returnAddress` on enter or `errno` on leave; `args` is an array of the first
-// NativeFiltering.argCount() arguments.
+// `enter` returns per-call state passed to `leave`, or undefined to skip `leave`.
 export type FunctionHook<A, R, C = unknown> = {
   enter(context: InvocationContext, args: A): C | undefined;
   leave?(context: InvocationContext, returnValue: R, call: C): void;
-  // checked in native code where NativeFiltering allows it; `enter` checks it again, as the listener passes a call on
-  // if any hook's filter matches
+  // Checked in native code when allowed, and re-checked in `enter` because the listener forwards calls matching any hook.
   callerFilter?: NativeCallerFilter;
 };
 
-// What FunctionListeners needs to know of a hook to check the callerFilters of a function in native code, with a
-// NativeFilteredListener, if every hook has one: a call no filter matches then never enters JavaScript.
 export type NativeFiltering<H> = {
-  // why the hook needs Frida's own invocation context, e.g. for a stack walk, or undefined if it doesn't
   jsListenerReason(hook: H): string | undefined;
-  // how many of the first arguments the hook reads from `args`
   argCount(hook: H): number;
-  // whether the hook reads registers from `context.context`, other than `sp`
+  // Excludes sp, which NativeFilteredListener always provides.
   readsRegisters(hook: H): boolean;
-  // the hook whose `filteredCalls` count the calls dropped in native code
   statsHook(hook: H): Hook;
-  // e.g. `-[NSString length]`, for the debug log of which listener the function got
   describe(hook: H): string;
 };
 
@@ -38,8 +28,7 @@ export type FunctionCallbacks<A, R> = {
   onLeave?: (this: InvocationContext, returnValue: R) => void;
 };
 
-// `hooks` is replaced, never changed, so a call runs the hooks that were there when it entered. `native` is set while
-// the callerFilters run in native code, else `listener` is the JS listener, with an onLeave if `withLeave`.
+// `hooks` is replaced on write so in-flight calls run the hooks active at entry.
 type HookedFunction<H> = {
   address: NativePointer;
   listener?: InvocationListener;
@@ -48,20 +37,15 @@ type HookedFunction<H> = {
   withLeave: boolean;
 };
 
-// the hooks a call entered and what each `enter` returned
 type HookCalls<H> = [H, unknown][];
 
 function callerRanges<H extends { callerFilter?: NativeCallerFilter }>(hooks: readonly H[]): ModuleRange[] {
   return hooks.flatMap((hook) => hook.callerFilter?.moduleRanges ?? []);
 }
 
-// `A` and `R` are the arguments and return value the listener gets, e.g. Frida's or the Swift bridge's. NativeFiltering
-// only suits Frida's: a NativeFilteredListener passes NativePointers.
 export class FunctionListeners<A, R, H extends FunctionHook<A, R>> {
   private readonly functions = new Map<string, HookedFunction<H>>();
 
-  // `attach` attaches the JS callbacks to the function at an address, e.g. Interceptor.attach(); `hook` is the one being
-  // added, which tells e.g. the function's symbol. Without `nativeFiltering`, every function gets the JS listener.
   constructor(
     private readonly attach: (address: NativePointer, callbacks: FunctionCallbacks<A, R>, hook: H) => InvocationListener,
     private readonly nativeFiltering?: NativeFiltering<H>,
@@ -71,7 +55,6 @@ export class FunctionListeners<A, R, H extends FunctionHook<A, R>> {
     return this.functions.get(address.toString())?.hooks ?? [];
   }
 
-  // Throws if the function can't be hooked; the function's other hooks stay hooked
   add(address: NativePointer, hook: H): void {
     const key = address.toString();
     const hooked: HookedFunction<H> = this.functions.get(key) ?? { address, hooks: [], withLeave: false };
@@ -100,7 +83,7 @@ export class FunctionListeners<A, R, H extends FunctionHook<A, R>> {
     if (this.nativeFiltering) keepNativeFilteredCalls(this.nativeFiltering.statsHook(hook));
     hooked.hooks = hooked.hooks.filter((other) => other !== hook);
     if (hooked.hooks.length > 0) {
-      // the remaining hooks may now fit a NativeFilteredListener
+      // The remaining hooks may now qualify for a NativeFilteredListener.
       if (this.nativeFiltering) this.tryUpdateListener(hooked, hooked.hooks[0]);
       return;
     }
@@ -108,7 +91,6 @@ export class FunctionListeners<A, R, H extends FunctionHook<A, R>> {
     this.functions.delete(key);
   }
 
-  // Why `hooks` need the JS listener, or undefined if a NativeFilteredListener can run them
   private jsListenerReason(hooks: readonly H[]): string | undefined {
     const nativeFiltering = this.nativeFiltering;
     if (!nativeFiltering) return "native filtering is off";
@@ -125,9 +107,6 @@ export class FunctionListeners<A, R, H extends FunctionHook<A, R>> {
     return undefined;
   }
 
-  // Attaches the listener the hooks of `hooked` need, replacing the attached one if it's the other kind: a
-  // NativeFilteredListener if jsListenerReason() finds no reason against it, else the JS listener, with an onLeave once
-  // a hook has a `leave`. `hook` names the function in the debug log. Throws if the Interceptor can't hook the function.
   private updateListener(hooked: HookedFunction<H>, hook: H): void {
     const { hooks } = hooked;
     let reason = this.jsListenerReason(hooks);
@@ -158,7 +137,7 @@ export class FunctionListeners<A, R, H extends FunctionHook<A, R>> {
       if (hooked.native || !hooked.listener || (withLeave && !hooked.withLeave)) {
         const fromNative = hooked.native !== undefined;
         if (fromNative) this.detachListener(hooked, true);
-        // a JS listener is replaced only after its successor is attached, so its hooks stay hooked if that fails
+        // Attach the replacement before detaching the old JS listener so existing hooks survive attach failure.
         const previous = hooked.listener;
         hooked.listener = this.attach(hooked.address, this.callbacks(hooked, withLeave), hook);
         hooked.withLeave = withLeave;
@@ -178,7 +157,6 @@ export class FunctionListeners<A, R, H extends FunctionHook<A, R>> {
     }
   }
 
-  // updateListener() for hooks that were hooked before, which stay hooked by the attached listener if it fails
   private tryUpdateListener(hooked: HookedFunction<H>, hook: H): void {
     try {
       this.updateListener(hooked, hook);
@@ -187,14 +165,13 @@ export class FunctionListeners<A, R, H extends FunctionHook<A, R>> {
     }
   }
 
-  // `beforeAttach`: another listener is attached to the function next
   private detachListener(hooked: HookedFunction<H>, beforeAttach: boolean): void {
     if (hooked.native) {
       for (const hook of hooked.hooks) keepNativeFilteredCalls(this.nativeFiltering!.statsHook(hook));
       hooked.native.detach();
     } else if (hooked.listener) {
       hooked.listener.detach();
-      // see NativeFilteredListener.detach()
+      // Flush before attaching another listener to the same address; see NativeFilteredListener.detach().
       if (beforeAttach) Interceptor.flush();
     }
     hooked.native = undefined;
@@ -202,7 +179,7 @@ export class FunctionListeners<A, R, H extends FunctionHook<A, R>> {
     hooked.withLeave = false;
   }
 
-  // The hooks' calls for leaveNative(), or undefined if none has a `leave`, which skips the callback into JS on leave
+  // Returns undefined when no hook has a leave handler so the CModule skips the JS leave callback.
   private enterNative(
     hooked: HookedFunction<H>,
     args: NativePointer[],
@@ -226,14 +203,13 @@ export class FunctionListeners<A, R, H extends FunctionHook<A, R>> {
   private leaveNative(hooked: HookedFunction<H>, calls: HookCalls<H>, returnValue: NativePointer, errno: number, cpu: NativePointer): void {
     const context = { errno, context: cpuContextAt(cpu) } as unknown as InvocationContext;
     for (const [hook, call] of calls) {
-      // not for a hook removed during the call
+      // Skip hooks removed during the call.
       if (hook.leave && hooked.hooks.includes(hook)) hook.leave(context, returnValue as unknown as R, call);
     }
   }
 
   private callbacks(hooked: HookedFunction<H>, withLeave: boolean): FunctionCallbacks<A, R> {
-    // per-call state lives on `this` (Frida's invocation context): another thread or a recursive call can enter the
-    // function between onEnter and onLeave
+    // Store per-call state on `this` (Frida's invocation context) for thread safety and recursion.
     const onEnter = function (this: InvocationContext, args: A) {
       const calls: HookCalls<H> = [];
       for (const hook of hooked.hooks) {
@@ -247,7 +223,7 @@ export class FunctionListeners<A, R, H extends FunctionHook<A, R>> {
       const calls: HookCalls<H> | undefined = this.hookCalls;
       if (!calls) return;
       for (const [hook, call] of calls) {
-        // not for a hook removed during the call
+        // Skip hooks removed during the call.
         if (hook.leave && hooked.hooks.includes(hook)) hook.leave(this, returnValue, call);
       }
     };

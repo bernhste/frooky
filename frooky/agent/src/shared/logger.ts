@@ -17,7 +17,6 @@ let frooky: FrookyAgent;
 let verbosity: LogLevel = "error";
 let logTo: LogTo = "console";
 
-// messages logged on app threads, e.g. in hook callbacks
 const pendingLogs: { level: LogLevel; msg: string }[] = [];
 
 function shouldLog(level: LogLevel): boolean {
@@ -42,7 +41,6 @@ function writePendingLogs(): void {
   }
 }
 
-// plain text: the console method carries the level, the host does the coloring
 function write(level: LogLevel, msg: string): void {
   if (logTo === "console") {
     switch (level) {
@@ -71,7 +69,6 @@ function write(level: LogLevel, msg: string): void {
   }
 }
 
-// Logs to Frida's console (default) or, with `setLogTo("eventlog")`, as LogEvents.
 export const logger = {
   setAgent: (agent: FrookyAgent) => {
     frooky = agent;
@@ -82,9 +79,7 @@ export const logger = {
   setLogTo: (target: LogTo) => {
     logTo = target;
   },
-  // guards building expensive messages on hot paths
   isEnabled: (level: LogLevel) => shouldLog(level),
-  // Writes all queued app-thread logs immediately when called on Frida's JS thread (e.g. during prepareDetach()).
   flush: () => {
     if (isJsThread()) writePendingLogs();
     else if (pendingLogs.length > 0) runOnJsThread(writePendingLogs);

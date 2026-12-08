@@ -15,12 +15,6 @@ def create_message_handler(
     on_crash: Optional[Callable[[dict], None]] = None,
     on_batch: Optional[Callable[[], None]] = None,
 ):
-    """Build the frooky agent's message callback: writes hook/log events to the output file
-    and prints them to the feed while print_events() returns True, calling on_event after each event in a batch (or on_batch once per batch).
-    Hook resolving progress reports ({"frooky": "progress", "hooked": n, "resolving": n, "waiting": n, "notFound": n}) go to on_progress,
-    crash reports ({"frooky": "crash", "type": ..., "address": ..., "backtrace": [...], "hooks": [...]}) to on_crash.
-    The output of user scripts in the agent's script ({"frooky": "userLog" | "userSend", "script": name, ...}) goes to the feed."""
-
     def on_message(message, data):
         msg_type = message.get("type")
 
@@ -44,7 +38,6 @@ def create_message_handler(
                 on_crash(payload)
             return
 
-        # console output and send() messages of a user script (-l) that runs in the agent's script
         if isinstance(payload, dict) and payload.get("frooky") == "userLog":
             feed.log(payload.get("level", "info"), str(payload.get("text", "")), payload.get("script"))
             return
@@ -58,7 +51,7 @@ def create_message_handler(
             if not lines:
                 return
 
-            # dropped after the run, see OutputWriter
+            # OutputWriter returns False after close() to drop late events.
             if not output.append(payload):
                 return
             output.record_events_raw(lines)
@@ -69,7 +62,7 @@ def create_message_handler(
             if on_batch:
                 on_batch()
 
-            # parsed on the feed's printer thread, not on Frida's
+            # Defer JSON parsing to the feed's printer thread instead of Frida's callback thread.
             if print_events():
                 for line in lines:
                     feed.event(line)
@@ -97,8 +90,6 @@ def create_message_handler(
 
 
 def create_log_handler(feed: Feed, source: Optional[str] = None):
-    """Build a Frida log handler that prints a script's console.log()/warn()/error() output to the feed."""
-
     def on_log(level: str, text: str) -> None:
         feed.log(level, text, source)
 
@@ -106,8 +97,6 @@ def create_log_handler(feed: Feed, source: Optional[str] = None):
 
 
 def create_user_script_message_handler(script_name: str, feed: Feed):
-    """Build a message handler that prints a user script's send() output and errors to the feed."""
-
     def on_message(message, data):
         if message.get("type") == "send":
             feed.log("info", str(message.get("payload")), script_name)

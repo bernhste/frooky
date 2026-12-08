@@ -1,12 +1,10 @@
-"""Unit tests for polling hook files for changes."""
-
 import os
 
 from frooky.runner.watcher import HookFileWatcher
 
 
 def _rewrite(path, content):
-    """Write new content and bump the mtime, which a rewrite within the same tick might otherwise not change."""
+    # Bump mtime because a same-tick rewrite might otherwise keep the same timestamp.
     path.write_text(content)
     st = path.stat()
     os.utime(path, ns=(st.st_atime_ns, st.st_mtime_ns + 1_000_000_000))
@@ -72,7 +70,7 @@ class TestHookFileWatcher:
         assert watcher.poll() == []
         assert len(errors) == 2 and "unknownKey" in errors[1][1]
 
-        # the broken versions never replaced the loaded one, so reverting the edit is not a change
+        # The broken versions never replaced the loaded one, so reverting the edit is not a change.
         _rewrite(hook_file, "hookCollections: []\n")
         assert watcher.poll() == []
 
@@ -95,7 +93,7 @@ class TestHookFileWatcher:
 
         tmp_file = tmp_path / ".hooks.yaml.tmp"
         tmp_file.write_text(_yaml("three"))
-        # same size and mtime as the original, only the inode differs
+        # Same size and mtime as the original; only the inode differs.
         os.utime(tmp_file, ns=(st.st_atime_ns, st.st_mtime_ns))
         os.replace(tmp_file, hook_file)
 

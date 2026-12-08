@@ -17,8 +17,7 @@ import { NativeValueDecoder } from "./nativeValueDecoder";
 
 type NativeDecoderFactory = (decodable: Decodable) => Decoder<NativePointer>;
 
-// `decoder: nullTerminatedArray` on a type that is no pointer to a fundamental type, e.g. `FILE **`, reads its
-// elements as `void *`, so they are shown as addresses
+// Unknown pointee types (e.g. FILE **) fall back to void * so elements decode as addresses.
 const nullTerminatedArray: NativeDecoderFactory = (decodable) => {
   const fridaType = parseNativeFridaType(decodable.type);
   const depth = typeof fridaType === "object" ? fridaType.depth : (decodable.type.match(/\*/g)?.length ?? 1);
@@ -31,14 +30,11 @@ function resolveTypeDecoder(decodable: Decodable): Decoder<NativePointer> {
   }
   const nativeFridaType = parseNativeFridaType(decodable.type);
   if (!nativeFridaType) {
-    // unknown type, e.g. a struct pointer
     return new NativeFallbackDecoder(decodable);
   }
   if (typeof nativeFridaType === "object") {
-    // e.g. `char*`
     return new NativeReferenceDecoder(decodable, nativeFridaType);
   } else {
-    // e.g. `int`; the output keeps the declared type name, not the Frida type
     return new NativeValueDecoder(decodable, nativeFridaType);
   }
 }
@@ -70,7 +66,6 @@ const CUSTOM_DECODER_REGISTRY: Record<NativeDecoderName, NativeDecoderFactory> =
   socketDomain: constantsPreset("socketDomain"),
 };
 
-// Picks the decoder of a value: the custom decoder from its settings, else by its declared type.
 export const NativeDecoderResolver: DecoderResolver<NativePointer> = {
   resolveDecoder(decodable: Decodable): Decoder<NativePointer> {
     if (decodable.settings.decoder) {

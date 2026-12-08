@@ -6,11 +6,7 @@ from typing import Callable, Optional
 
 
 class KeyListener:
-    """Reads single key presses from the terminal on a background thread.
-
-    While running, the terminal is in cbreak mode (no line buffering, no echo); Ctrl+C still raises
-    KeyboardInterrupt. Does nothing if stdin is not a terminal, e.g. when frooky runs in CI.
-    """
+    """Reads single key presses in cbreak mode on a background thread (Ctrl+C still raises KeyboardInterrupt). No-op when stdin is not a TTY."""
 
     def __init__(self, on_key: Callable[[str], None]):
         self._on_key = on_key

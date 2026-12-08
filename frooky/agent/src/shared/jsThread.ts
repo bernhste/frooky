@@ -1,8 +1,6 @@
-// Frida's JS thread: the thread that loads the script, which also runs RPC calls and timers. Hook callbacks, module
-// observer callbacks and, in a spawned app, the Java.perform() callback run on the app's threads.
+// Captured at script load, which runs on Frida's JS thread (hooks and observers run on app threads).
 const jsThreadId = Process.getCurrentThreadId();
 
-// how often the JS thread picks up the timers that app threads asked for
 export const JS_THREAD_POLL_MS = 20;
 
 const queuedTimers: { callback: () => void; delayMs: number }[] = [];
@@ -20,7 +18,6 @@ export function setTimeoutOnJsThread(callback: () => void, delayMs: number): voi
   else queuedTimers.push({ callback, delayMs });
 }
 
-// Schedules `callback` asynchronously on Frida's JS thread without running it on the caller's stack.
 export function runOnJsThread(callback: () => void): void {
   setTimeoutOnJsThread(callback, 0);
 }

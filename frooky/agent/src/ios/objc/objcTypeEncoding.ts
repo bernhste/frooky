@@ -1,13 +1,10 @@
-// Parser for Objective-C method type encodings from `method_getTypeEncoding()`, e.g. `@32@0:8@16q24`. Frida's
-// `argumentTypes` turn every object into `pointer`; the encoding still tells objects, classes, selectors, C strings
-// and plain pointers apart, which the decoders need.
-// See https://developer.apple.com/library/archive/documentation/Cocoa/Conceptual/ObjCRuntimeGuide/Articles/ocrtTypeEncodings.html
+// Parses Objective-C method type encodings because Frida's argumentTypes collapse all objects to pointer.
+// https://developer.apple.com/library/archive/documentation/Cocoa/Conceptual/ObjCRuntimeGuide/Articles/ocrtTypeEncodings.html
 
 const TYPE_QUALIFIERS = new Set(["r", "n", "N", "o", "O", "R", "V", "A"]);
 
 const CLOSING: Record<string, string> = { "{": "}", "(": ")", "[": "]" };
 
-// the type names of objcDecoderResolver.ts, as in Apple's documentation
 const PRIMITIVE_NAMES: Record<string, string> = {
   c: "char",
   i: "int",
@@ -21,7 +18,7 @@ const PRIMITIVE_NAMES: Record<string, string> = {
   Q: "unsigned long long",
   f: "float",
   d: "double",
-  // `BOOL` on arm64, where it is a C `bool`; elsewhere `BOOL` is a `signed char` (`c`)
+  // C bool on arm64; signed char ('c') on other architectures.
   B: "BOOL",
   v: "void",
   "*": "char *",
@@ -31,9 +28,7 @@ const PRIMITIVE_NAMES: Record<string, string> = {
 };
 
 export type ObjcMethodSignature = {
-  // e.g. `id` or `void`
   returnType: string;
-  // the explicit arguments, without `self` and `_cmd`
   argTypes: string[];
 };
 
@@ -46,10 +41,8 @@ function readType(encoding: string, pos: number): [type: string, next: number] {
 
   if (c === "@") {
     if (encoding[pos] === "?") {
-      // a block
       pos++;
     } else if (encoding[pos] === '"') {
-      // `@"NSString"`
       pos = encoding.indexOf('"', pos + 1) + 1;
       if (pos === 0) throw new Error(`Unterminated class name in type encoding '${encoding}'.`);
     }
@@ -66,19 +59,15 @@ function readType(encoding: string, pos: number): [type: string, next: number] {
       pos++;
     }
   } else if (c === "b") {
-    // the bit field's width
     while (/\d/.test(encoding[pos] ?? "")) pos++;
   }
 
   const type = encoding.slice(typeStart, pos);
-  // the stack frame offset behind each type
+  // Skip stack frame offset digits.
   while (/\d/.test(encoding[pos] ?? "")) pos++;
   return [type, pos];
 }
 
-// One type encoding as a type name, e.g. `@` -> `id`, `q` -> `long long`, `@"NSString"` -> `NSString *`, `^@` ->
-// `id *`, `^i` -> `int *`. Structs, unions and arrays are named after their kind, e.g. `struct CGRect`; a pointer to
-// one is `void *`.
 export function objcTypeNameFromEncoding(encoding: string): string {
   const c = encoding[0];
   if (c === "@" && encoding[1] === "?") return "block";
@@ -94,14 +83,12 @@ export function objcTypeNameFromEncoding(encoding: string): string {
   return PRIMITIVE_NAMES[c] ?? "unknown";
 }
 
-// the types a pointer type is named after, e.g. `int *`; any other pointer is `void *`
 const POINTEE_NAMES: Record<string, true> = Object.fromEntries(
   Object.values(PRIMITIVE_NAMES)
     .filter((name) => !["block", "SEL", "Class", "char *"].includes(name))
     .map((name) => [name, true]),
 );
 
-// Parses a method type encoding, e.g. `v24@0:8@16`. Throws if it is malformed or lacks `self` and `_cmd`.
 export function parseObjcMethodEncoding(encoding: string): ObjcMethodSignature {
   const types: string[] = [];
   let pos = 0;

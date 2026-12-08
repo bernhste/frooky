@@ -1,5 +1,3 @@
-"""Unit tests for the pure formatting/decoding logic in pp_hook_event."""
-
 import time
 
 from rich.text import Text
@@ -558,7 +556,6 @@ class TestIntegerStrings:
 
 
 def _style_of(line: Text, text: str) -> str | None:
-    """The style of the first character of `text` in `line`, or None if `text` has no style."""
     index = line.plain.index(text)
     styles = [str(span.style) for span in line.spans if span.start <= index < span.end]
     return styles[-1] if styles else None

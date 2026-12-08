@@ -12,16 +12,15 @@ const decodeSigned64 = (raw: UInt64): string => {
   if (raw.compare(INT64_MAX) <= 0) {
     return raw.toString();
   }
-  const magnitude = raw.not().add(1); // -raw, mod 2^64
+  const magnitude = raw.not().add(1);
   return `-${magnitude.toString()}`;
 };
 
-// to reinterpret float/double bits
 const floatScratch = Memory.alloc(8);
 
 const valueDecoders: Record<FridaFundamentalType, FundamentalValueDecoder> = {
   void: () => null,
-  // the ABIs only define the low byte of a bool register, the upper bits may be leftovers
+  // ABIs only define the low byte of a bool register; upper bits may be garbage.
   bool: (input) => (input.toInt32() & 0xff) !== 0,
   char: (input) => {
     const r = input.toInt32() & 0xff;
@@ -40,17 +39,17 @@ const valueDecoders: Record<FridaFundamentalType, FundamentalValueDecoder> = {
   uint16: (input) => input.toInt32() & 0xffff,
   int: (input) => input.toInt32(),
   int32: (input) => input.toInt32(),
-  // 64-bit, frooky only supports 64-bit processes
+  // Frooky only supports 64-bit processes.
   ssize_t: (input) => decodeSigned64(uint64(input.toString())),
   long: (input) => decodeSigned64(uint64(input.toString())),
   uint: (input) => input.toUInt32(),
   uint32: (input) => input.toUInt32(),
   size_t: (input) => uint64(input.toString()).toString(),
   ulong: (input) => uint64(input.toString()).toString(),
-  // 64-bit values are decimal strings, a JS number has only 53 bits of precision
+  // 64-bit integers are decimal strings because JS numbers only have 53 bits of precision.
   int64: (input) => decodeSigned64(uint64(input.toString())),
   uint64: (input) => uint64(input.toString()).toString(),
-  // `input` holds the raw bits of the float/double, not an address
+  // Input holds the raw IEEE 754 bits from the FP register, not an address.
   float: (input) => {
     floatScratch.writeU32(input.toUInt32());
     return floatScratch.readFloat();

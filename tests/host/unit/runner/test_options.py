@@ -1,5 +1,3 @@
-"""Unit tests for RunnerOptions."""
-
 from pathlib import Path
 
 from frooky.runner import RunnerOptions

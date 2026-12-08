@@ -1,5 +1,3 @@
-"""Unit tests for OutputWriter."""
-
 import json
 import threading
 

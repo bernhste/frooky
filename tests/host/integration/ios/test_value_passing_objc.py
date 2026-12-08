@@ -1,10 +1,3 @@
-"""Integration tests for Objective-C hooking (beta) against the iOS target app.
-
-`MastgTest.mastgTest()` (triggered by pressing "Start") calls each method of `MastgObjcTest` once with a fixed value
-(see tests/target-apps/ios/value-passing/README.md). The methods are `@objc dynamic`, so Swift calls them through
-objc_msgSend like Objective-C code does.
-"""
-
 import textwrap
 
 import pytest
@@ -15,7 +8,6 @@ TARGET_APP = "value-passing"
 @pytest.mark.parametrize("platform", ["ios"], indirect=True)
 class TestValuePassingObjc:
     def test_short_form_decodes_by_type_encoding(self, run_frooky, find_matched_events):
-        """Types from the type encoding: an object as `id` with its class, C values like native ones."""
         hook_file = textwrap.dedent("""\
             hookCollections:
               - objcClass: MastgObjcTest
@@ -32,7 +24,6 @@ class TestValuePassingObjc:
             ("receiveString:", {"type": "id", "value": {"type": "NSString", "value": "Welcome OWASP MASCon"}}),
             ("receiveInt:", {"type": "long long", "value": "2147483647"}),
             ("receiveBool:", {"type": "BOOL", "value": True}),
-            # a double argument and return value are in floating point registers
             ("receiveDouble:", {"type": "double", "value": 3.141592653589793}),
         ]
         for selector, value in cases:

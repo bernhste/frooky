@@ -83,7 +83,6 @@ export type InputParam<T extends ValueType = ValueType> =
   T | [T, ValueName] | [T, InputParamSettings] | [T, ValueName, InputParamSettings] | InputParamObject<T>;
 
 function normalizeInputParam(input: InputParam, decoderSettings: BaseDecoderSettings): Param {
-  // the param's own settings override the merged file, collection and hook settings field by field
   const toParam = (type: string, name?: string, { direction, ...paramSettings }: InputParamSettings = {}): Param => ({
     type,
     ...(name !== undefined && { name }),
@@ -91,24 +90,19 @@ function normalizeInputParam(input: InputParam, decoderSettings: BaseDecoderSett
     settings: { ...decoderSettings, ...paramSettings },
   });
 
-  // Case 1: Type only - "java.lang.String"
   if (typeof input === "string") {
     return toParam(input);
   }
   if (Array.isArray(input)) {
-    // Case 2: Type + name - ["java.lang.String", "value"]
     if (input.length === 2 && typeof input[1] === "string") {
       return toParam(input[0], input[1]);
     }
-    // Case 3: Type + settings - ["[I", { direction: "in", maxDepth: 5 }]
     if (input.length === 2) {
       return toParam(input[0], undefined, input[1] as InputParamSettings);
     }
-    // Case 4: Type + name + settings - ["[B", "encryptedOutput", { direction: "in", maxItems: 32 }]
     const [type, name, paramSettings] = input as [string, string, InputParamSettings];
     return toParam(type, name, paramSettings);
   }
-  // Case 5: Object - { type: "java.lang.String", name: "action", maxItems: 32 }
   const { type, name, ...paramSettings } = input;
   return toParam(type, name, paramSettings);
 }
@@ -150,21 +144,16 @@ export function normalizeInputReturn(input: InputReturn, decoderSettings: BaseDe
     settings: { ...decoderSettings, ...settings },
   });
 
-  // Case 1: Type only - "int"
   if (typeof input === "string") {
     return toRetType(input);
   }
-  // Case 2: Type + decoder settings - ["char *", { maxItems: 256 }]
   if (Array.isArray(input)) {
     return toRetType(input[0], undefined, input[1]);
   }
-  // Case 3: Object - { type: int, decoder: errno }
   const { type, name, ...settings } = input;
   return toRetType(type, name, settings);
 }
 
-// The decoder settings for the return value of a Java overload or an Objective-C or Swift method, whose `returns`
-// declares no type
 export function normalizeInputReturnSettings(
   input: InputReturnSettings,
   decoderSettings: BaseDecoderSettings = DEFAULT_BASE_DECODER_SETTINGS,

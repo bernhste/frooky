@@ -1,10 +1,8 @@
 import { logger } from "../shared/logger";
 import { INTERCEPTOR_PATCH_BYTES } from "./hook/nativeHook";
 
-// how long hooks installed while a module loads may wait to be committed, see waitUntilCommitted()
 const COMMIT_TIMEOUT_MS = 1000;
 
-// A function hooked for the first time while its module loads, with its code before the hook
 type PendingCommit = { address: NativePointer; code: ArrayBuffer };
 
 function sameBytes(a: ArrayBuffer | null, b: ArrayBuffer): boolean {
@@ -14,19 +12,13 @@ function sameBytes(a: ArrayBuffer | null, b: ArrayBuffer): boolean {
   return x.every((byte, i) => byte === y[i]);
 }
 
-// Calls back while the linker loads a module, before its constructors and JNI_OnLoad run, and makes sure the
-// hooks installed in that callback are in place before the linker goes on.
+// Runs callbacks inside the linker before module constructors and waits for Interceptor patches to commit.
 export class NativeModuleWatcher {
-  // called with a module once it loads, keyed by the name (or path) hooks declare it with
   private readonly moduleWaiters = new Map<string, ((module: Module) => void)[]>();
-  // called with every module that loads and matches, until stopped, see whenEachLoaded()
   private readonly matchWatchers = new Set<{ matches: (module: Module) => boolean; onLoaded: (module: Module) => void }>();
   private moduleObserver?: ModuleObserver;
-  // the functions hooked by the module observer's current callback, see waitUntilCommitted()
   private pendingCommits: PendingCommit[] | null = null;
 
-  // Calls `onLoaded` with the module while the linker loads it, and `loaded` resolves with its result. `cancel` stops
-  // waiting: `loaded` then never settles.
   whenLoaded<T>(moduleName: string, onLoaded: (module: Module) => T): { loaded: Promise<T>; cancel: () => void } {
     logger.debug(`Waiting for native module ${moduleName} to load.`);
     let waiter: (module: Module) => void = () => {};
@@ -52,8 +44,6 @@ export class NativeModuleWatcher {
     return { loaded, cancel };
   }
 
-  // Calls `onLoaded` with each module that `matches` while the linker loads it, until the returned function is called.
-  // Attaching the observer the first time also calls it with the matching modules that are loaded already.
   whenEachLoaded(matches: (module: Module) => boolean, onLoaded: (module: Module) => void): () => void {
     const watcher = { matches, onLoaded };
     this.matchWatchers.add(watcher);
@@ -61,8 +51,6 @@ export class NativeModuleWatcher {
     return () => this.matchWatchers.delete(watcher);
   }
 
-  // Called before the Interceptor first patches `address`. Inside a whenLoaded() callback, the linker then waits
-  // until the patch is committed; elsewhere this does nothing.
   beforePatch(address: NativePointer): void {
     if (!this.pendingCommits) return;
     try {
@@ -73,7 +61,7 @@ export class NativeModuleWatcher {
   // Attached once and kept: attaching calls onAdded() for every loaded module.
   private observeModules(): void {
     this.moduleObserver ??= Process.attachModuleObserver({
-      // runs on the thread that loads the module, inside the linker, before its constructors
+      // Runs on the loading thread inside the linker before module constructors.
       onAdded: (module) => {
         const waiters = this.moduleWaiters.get(module.name) ?? this.moduleWaiters.get(module.path) ?? [];
         this.moduleWaiters.delete(module.name);
@@ -94,9 +82,8 @@ export class NativeModuleWatcher {
     });
   }
 
-  // Frida commits Interceptor changes only once no thread is inside a hook callback. If another thread entered one
-  // while the hooks were installed here, the commit would come after the module's constructors ran, and their calls
-  // would be missed. Giving up the JS lock lets that thread finish, until the hooked functions' code is patched.
+  // Frida commits Interceptor patches only when no thread is in a hook callback.
+  // Yield the JS lock until the entry bytes change so constructors do not run unhooked.
   private waitUntilCommitted(pending: PendingCommit[], moduleName: string): void {
     const start = Date.now();
     while (pending.some(({ address, code }) => sameBytes(address.readByteArray(code.byteLength), code))) {
@@ -104,7 +91,7 @@ export class NativeModuleWatcher {
         logger.warn(`Hooks on ${moduleName} may miss calls while it loads: another thread delayed them by over ${COMMIT_TIMEOUT_MS}ms`);
         return;
       }
-      // gives up the JS lock
+      // Yields the JS lock.
       Thread.sleep(0.001);
     }
   }

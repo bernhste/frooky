@@ -7,10 +7,8 @@ import { countArg, DecoderArgValues, logDecodeFailure } from "../../shared/decod
 import { FridaFundamentalType, FridaReferenceType } from "./nativeFridaType";
 import { decodeNativeString } from "./nativeStringDecoder";
 
-// `length` is the role `length` in bytes, only passed for `void *`, `char *`, `unsigned char *` and `uint8_t *`
 type ReferenceDecoder = (input: NativePointer, setting: DecoderSettings, length?: number) => any;
 
-// Up to `maxItems` of `length` bytes as hex, ending with "..." if truncated.
 const readHex = (input: NativePointer, length: number, maxItems: number): string | null => {
   const rawBytes = input.readByteArray(Math.min(length, maxItems));
   if (rawBytes === null) return null;
@@ -18,7 +16,6 @@ const readHex = (input: NativePointer, length: number, maxItems: number): string
 };
 
 const referenceDecoders: Record<FridaFundamentalType, ReferenceDecoder> = {
-  // the pointee is unknown without a length, so only the address is shown
   void: (input, setting, length) => (length === undefined ? input.toString() : readHex(input, length, setting.maxItems)),
   bool: (input) => input.readU8() !== 0,
   char: (input, setting, length) => decodeNativeString(input, setting, length === undefined ? undefined : { length }, "char *"),
@@ -30,21 +27,20 @@ const referenceDecoders: Record<FridaFundamentalType, ReferenceDecoder> = {
   uint16: (input) => input.readU16(),
   int: (input) => input.readS32(),
   int32: (input) => input.readS32(),
-  // 64-bit, frooky only supports 64-bit processes
+  // Frooky only supports 64-bit processes.
   ssize_t: (input) => input.readS64().toString(),
   long: (input) => input.readS64().toString(),
   uint: (input) => input.readU32(),
   uint32: (input) => input.readU32(),
   size_t: (input) => input.readU64().toString(),
   ulong: (input) => input.readU64().toString(),
-  // 64-bit values are decimal strings, a JS number has only 53 bits of precision
+  // 64-bit integers are decimal strings because JS numbers only have 53 bits of precision.
   int64: (input) => input.readS64().toString(),
   uint64: (input) => input.readU64().toString(),
   float: (input) => input.readFloat(),
   double: (input) => input.readDouble(),
 };
 
-// Size in bytes of one element of a `T *` array, e.g. 4 for `int *`.
 const POINTEE_SIZES: Record<FridaFundamentalType, () => number> = {
   void: () => 1,
   bool: () => 1,
@@ -68,13 +64,9 @@ const POINTEE_SIZES: Record<FridaFundamentalType, () => number> = {
   double: () => 8,
 };
 
-// For these, the role `length` is the length of a buffer in bytes, not a number of elements
+// For these pointees, `length` is a byte count rather than an element count.
 const BUFFER_POINTEES = new Set<FridaFundamentalType>(["void", "char", "uchar", "uint8"]);
 
-// A `T *` is read as one T, a `T **` follows the pointer and reads the `T *` it points to, and so on. With the
-// role `length`, the outermost pointer is an array of that many elements, e.g. `int *` with 3 is [1, 2, 3] and
-// `char **` with 2 is ["a", "b"]; for `void *`, `char *` and `unsigned char *` it is a length in bytes instead
-// (see referenceDecoders). The role `offset` skips elements (or bytes) first. A NULL pointer on any level is null.
 export class NativeReferenceDecoder extends Decoder<NativePointer> {
   readonly decoderName: string = "NativeReferenceDecoder";
   readonly description: string =
@@ -105,7 +97,6 @@ export class NativeReferenceDecoder extends Decoder<NativePointer> {
     };
   }
 
-  // Size in bytes of what a pointer of this depth points to: a pointer for `T **`, else one T
   protected elementSize(depth: number): number {
     return depth > 1 ? Process.pointerSize : POINTEE_SIZES[this.fridaReference.pointee]();
   }
@@ -140,8 +131,6 @@ export class NativeReferenceDecoder extends Decoder<NativePointer> {
   }
 }
 
-// `decoder: nullTerminatedArray`: a `T **` read as an array that ends at a NULL pointer, like `argv` and `envp` of
-// execve(2), e.g. `char **` as ["ls", "-l"]. At most `maxItems` elements are decoded.
 export class NativeNullTerminatedArrayDecoder extends NativeReferenceDecoder {
   readonly decoderName = "NativeNullTerminatedArrayDecoder";
   readonly description = "Decodes a pointer to pointers, e.g. `char **`, as an array that ends at a NULL pointer, like the `argv` of execve.";

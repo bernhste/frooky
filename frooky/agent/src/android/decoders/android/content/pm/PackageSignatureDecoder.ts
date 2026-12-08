@@ -5,8 +5,6 @@ import { logger } from "../../../../../shared/logger";
 import { decodeX509Certificate } from "../../../java/security/cert/X509CertificateDecoder";
 import { javaBytesSha256, useJavaClass } from "../../../utils/javaValues";
 
-// An app signature is the DER encoding of the signing certificate, so it is decoded as that certificate. Its
-// `sha256` is the certificate fingerprint that e.g. `apksigner verify --print-certs` shows.
 export class PackageSignatureDecoder extends Decoder<Java.Wrapper> {
   readonly decoderName = "PackageSignatureDecoder";
   readonly description =

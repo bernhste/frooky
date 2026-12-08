@@ -14,10 +14,8 @@ import {
   truncateString,
 } from "../../../shared/utils";
 
-// Foundation's `NSUTF8StringEncoding`
 const NS_UTF8_STRING_ENCODING = 4;
 
-// What an object is decoded as, by the Foundation class it is a kind of
 type ObjectFamily = "string" | "data" | "number" | "array" | "set" | "dictionary" | "url" | "null" | "other";
 
 const FAMILY_BY_CLASS: Record<string, ObjectFamily> = {
@@ -32,7 +30,7 @@ const FAMILY_BY_CLASS: Record<string, ObjectFamily> = {
   NSNull: "null",
 };
 
-// Classes are looked up once: Foundation's class clusters give most objects a private class, e.g. `__NSCFString`
+// Cached per runtime class because Foundation class clusters expose private subclasses (e.g. __NSCFString).
 type ClassInfo = { family: ObjectFamily; publicName: string };
 const classInfoCache = new Map<string, ClassInfo>();
 
@@ -44,7 +42,7 @@ function classInfo(object: ObjC.Object): ClassInfo {
     let publicName: string | undefined;
     for (let cls: ObjC.Object | null = object.$class; cls !== null; cls = cls.$superClass) {
       const name = cls.$className;
-      // e.g. `NSString` for `__NSCFString`, `NSTaggedPointerString` or `NSPathStore2`
+      // Skip private class-cluster subclasses (e.g. __NSCFString, NSTaggedPointerString, NSPathStore2).
       if (publicName === undefined && !name.startsWith("_") && !name.startsWith("NSTagged") && !name.startsWith("NSPath")) publicName = name;
       if (FAMILY_BY_CLASS[name]) {
         family = FAMILY_BY_CLASS[name];
@@ -58,14 +56,11 @@ function classInfo(object: ObjC.Object): ClassInfo {
   return info;
 }
 
-// The text of an NSString, at most `maxItems` UTF-16 code units, ending with "..." if cut off. Only that much is
-// copied out of the string.
 export function nsStringValue(nsString: ObjC.Object, maxItems: number): string {
   const length = Number(nsString.length());
   return truncateString(String(length > maxItems ? nsString.substringToIndex_(maxItems + 1) : nsString), maxItems);
 }
 
-// The bytes of an NSData, at most `maxItems` of them
 export function nsDataBytes(nsData: ObjC.Object, maxItems: number): [bytes: Uint8Array, truncated: boolean] {
   const length = Number(nsData.length());
   const readLength = Math.min(length, maxItems);
@@ -79,7 +74,7 @@ function description(object: ObjC.Object, maxItems: number): string {
 
 function numberValue(number: ObjC.Object): boolean | number | string {
   if (number.$className === "__NSCFBoolean") return Boolean(number.boolValue());
-  // the bridge returns a `const char *` as a JS string
+  // The ObjC bridge returns const char * as a JS string.
   const enc = number.objCType() as string;
   if (enc === "B") return Boolean(number.boolValue());
   if (enc === "f" || enc === "d") {
@@ -92,7 +87,7 @@ function numberValue(number: ObjC.Object): boolean | number | string {
   if (enc === "q" || enc === "l") {
     const raw = number.longLongValue() as Int64;
     const value = raw.toNumber();
-    // 64-bit integers beyond 2^53 stay decimal strings, like the 64-bit values of the other decoders
+    // Keep 64-bit integers beyond 2^53 as decimal strings to avoid precision loss.
     return Number.isSafeInteger(value) ? value : raw.toString();
   }
   if (enc === "Q" || enc === "L") {
@@ -105,7 +100,6 @@ function numberValue(number: ObjC.Object): boolean | number | string {
   return Number.isFinite(value) && (!Number.isInteger(value) || Number.isSafeInteger(value)) ? value : text;
 }
 
-// An object as the DecodedValue of its public class, e.g. `{ type: "NSString", value: "abc" }`
 export function decodeObject(object: ObjC.Object, settings: DecoderSettings): DecodedValue {
   if (object.$kind !== "instance") return { type: "Class", value: object.$className };
   const { family, publicName } = classInfo(object);
@@ -158,7 +152,7 @@ export function decodeObject(object: ObjC.Object, settings: DecoderSettings): De
       const count = Number(object.count());
       const enumerator = object.keyEnumerator();
       const entrySettings = childSettings(settings);
-      // JSON objects only have string keys, so a key is its -description
+      // JSON object keys must be strings, so keys are formatted via -description.
       const entries: Record<string, unknown> = {};
       const limit = Math.min(count, maxItems);
       for (let i = 0; i < limit; i++) {
@@ -178,8 +172,7 @@ function decodeObjectOrNull(object: ObjC.Object | null, settings: DecoderSetting
   return object === null ? { type: "null", value: null } : decodeObject(object, settings);
 }
 
-// The declared type of an object (`id`, `NSString *`, ...) says little, so it is decoded by its runtime class. A
-// value declared as `id` keeps that class, e.g. `{ type: "NSString", value: "abc" }`, like a Java `Object`.
+// Untyped id/instancetype values preserve their runtime class in the output, matching Java Object.
 export class ObjcObjectDecoder extends Decoder<NativePointer> {
   readonly decoderName = "ObjcObjectDecoder";
   readonly description =
@@ -194,7 +187,6 @@ export class ObjcObjectDecoder extends Decoder<NativePointer> {
   }
 }
 
-// `decoder: string`: an NSData as UTF-8 text (or ASCII with "."), any other object as its `-description`
 export class ObjcDescriptionDecoder extends Decoder<NativePointer> {
   readonly decoderName = "ObjcDescriptionDecoder";
   readonly description = "Decodes an `NSData` as UTF-8 text and any other object as its `-description`, up to `maxItems` bytes or characters.";
@@ -211,21 +203,19 @@ export class ObjcDescriptionDecoder extends Decoder<NativePointer> {
   }
 }
 
-// The bytes of an NSData, or the UTF-8 bytes of another object's -description, at most `limit` of them
 function objectBytes(object: ObjC.Object, limit: number): [bytes: Uint8Array, truncated: boolean] {
   const { family } = classInfo(object);
   if (family === "data") return nsDataBytes(object, limit);
   const text: ObjC.Object | null = family === "string" ? object : object.description();
   if (text === null) return [new Uint8Array(0), false];
-  // a UTF-16 code unit takes at least one UTF-8 byte, so `limit` of them cover `limit` bytes
+  // A UTF-16 code unit encodes to at least one UTF-8 byte, so `limit` code units bound the byte count.
   const cut = Number(text.length()) > limit;
-  // lossy: a lone surrogate becomes `?` instead of failing the conversion
+  // Lossy conversion turns lone surrogates into `?` instead of returning nil.
   const utf8 = (cut ? text.substringToIndex_(limit) : text).dataUsingEncoding_allowLossyConversion_(NS_UTF8_STRING_ENCODING, true);
   const [bytes, truncated] = nsDataBytes(utf8, limit);
   return [bytes, cut || truncated];
 }
 
-// `decoder: hex`: the bytes of an NSData, or the UTF-8 bytes of an NSString or another object's -description
 export class ObjcHexDecoder extends Decoder<NativePointer> {
   readonly decoderName = "ObjcHexDecoder";
   readonly description =
@@ -238,7 +228,6 @@ export class ObjcHexDecoder extends Decoder<NativePointer> {
   }
 }
 
-// `decoder: base64`: Base64-decodes an NSString, or the text an NSData holds, like the decoders of the other platforms
 export class ObjcBase64Decoder extends Decoder<NativePointer> {
   readonly decoderName = "ObjcBase64Decoder";
   readonly description =
@@ -252,7 +241,6 @@ export class ObjcBase64Decoder extends Decoder<NativePointer> {
   }
 }
 
-// A pointer to an object, e.g. an `NSError **` out parameter: the object it points to, decoded by its class
 export class ObjcObjectPointerDecoder extends Decoder<NativePointer> {
   readonly decoderName = "ObjcObjectPointerDecoder";
   readonly description = "Decodes the object a pointer points to, e.g. the `NSError` of an `NSError **` out parameter.";
@@ -282,7 +270,7 @@ export class ObjcClassDecoder extends Decoder<NativePointer> {
   }
 }
 
-// Structs, unions and arrays passed by value: they take registers the type encoding doesn't describe the layout of
+// Value-passed structs, unions, and arrays occupy registers whose layout type encodings do not describe.
 export class ObjcUnsupportedDecoder extends Decoder<NativePointer> {
   readonly decoderName = "ObjcUnsupportedDecoder";
   readonly description = "Used for values frooky can't decode, e.g. a struct passed by value.";

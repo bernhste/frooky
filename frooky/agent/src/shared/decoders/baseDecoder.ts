@@ -4,7 +4,7 @@ import { DecoderArgValues } from "./decoderArgs";
 import { DecoderSettings } from "../frookySettings";
 
 export abstract class Decoder<TValue> {
-  // for log messages; class names are minified in release builds
+  // Explicit name for log messages because class names are minified in release builds.
   public abstract readonly decoderName: string;
   public readonly description?: string;
 
@@ -24,6 +24,5 @@ export abstract class Decoder<TValue> {
     return this.type;
   }
 
-  // `args` are the values of `length` and `offset`, only set for the ones the decoder accepts
   public abstract decode(value: TValue, args?: DecoderArgValues): DecodedValue;
 }

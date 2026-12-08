@@ -9,9 +9,7 @@ export class SwiftHookEvent extends HookEvent {
   readonly swiftType: string;
   readonly swiftKind: SwiftTypeKind;
   readonly method: string;
-  // the demangled symbol of the hooked overload
   readonly symbol: string;
-  // its mangled symbol, e.g. to declare the hook by it, if known
   readonly mangledSymbol?: string;
 
   constructor(

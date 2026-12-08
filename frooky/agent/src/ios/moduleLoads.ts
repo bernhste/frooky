@@ -1,11 +1,9 @@
 import { setTimeoutOnJsThread } from "../shared/jsThread";
 import { logger } from "../shared/logger";
 
-// How long after the last module load the listeners run. The module observer calls back while dyld maps a module,
-// before the Objective-C and Swift runtimes have registered its classes, so the lookups run once loading settles.
+// The module observer fires while dyld maps a module, before the Objective-C and Swift runtimes register its classes.
 const SETTLE_MS = 50;
 
-// Calls listeners on the JS thread after modules have loaded, passing the newly loaded modules
 export class ModuleLoads {
   private readonly listeners = new Set<(addedModules: readonly Module[]) => void>();
   private observer?: ModuleObserver;
@@ -13,12 +11,10 @@ export class ModuleLoads {
   private lastLoad = 0;
   private pendingModules = new Map<string, Module>();
 
-  // Returns what removes `listener` again
   onLoad(listener: (addedModules: readonly Module[]) => void): () => void {
     this.listeners.add(listener);
-    // Attached once and kept, like NativeModuleWatcher's: attaching calls onAdded() for every loaded module, which
-    // would make each listener enumerate the classes of all of them again. Ignoring the calls during attach instead
-    // would drop a module that dyld mapped between a listener's own full lookup and the attach.
+    // Attached once and kept: re-attaching replays onAdded() for all loaded modules, whereas ignoring attach-time
+    // callbacks could drop a module mapped between a listener's lookup and the attach.
     this.observer ??= Process.attachModuleObserver({ onAdded: (module) => this.schedule(module) });
     return () => {
       this.listeners.delete(listener);

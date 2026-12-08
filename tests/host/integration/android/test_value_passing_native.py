@@ -1,19 +1,3 @@
-"""Integration tests for native (JNI/C) hooking against the value-passing-native target app.
-
-The app's `MastgTest.mastgTest()` (triggered by clicking "Start") calls receiveFundamentalValueJNI(),
-receiveFundamentalReferenceJNI() and receiveStringsJNI() exactly once, each of which calls its native
-C functions exactly once with fixed, known arguments (see
-tests/target-apps/android/value-passing-native/cpp/*.c), so every assertion below is checked against
-a literal value from those source files.
-
-Hook files are declared here as real YAML text (not Python dicts serialized to JSON), so these
-tests exercise frooky's actual yaml.safe_load parsing path end to end.
-
-Only what needs the host, the agent and a real app together: the events of one run end to end, and timing
-during start-up and library loading. Single native hook-file features and decoders are covered by the agent tests
-next to the code in frooky/agent/src/.
-"""
-
 import textwrap
 from pathlib import Path
 
@@ -22,16 +6,12 @@ import pytest
 TARGET_APP = "value-passing-native"
 MODULE_VALUE = "libreceiveFundamentalValue.so"
 SCRIPTS = Path(__file__).parent / "scripts"
-# how long the app may take to load its libraries once it has a PID
 MODULE_LOAD_TIMEOUT = 30
 
 
 @pytest.mark.parametrize("platform", ["android"], indirect=True)
 class TestValuePassingNative:
-    """Tests for native C function hooking on Android."""
-
     def test_by_value_fundamental_types(self, run_frooky, count_matched_events):
-        """Basic usage + named parameters: fundamental types passed by value (see Type Descriptors)."""
         hook_file = textwrap.dedent(f"""\
             hookCollections:
               - module: {MODULE_VALUE}
@@ -101,10 +81,6 @@ class TestValuePassingNative:
             }
             assert count_matched_events(expected) == 1, f"{symbol} did not decode as expected."
 
-    # Stack traces (see additional-features.md#stack-traces) are opt-in: `nativeStackTrace` captures the
-    # C/C++ frames from the hook's CPU context, `javaStackTrace` the Java frames of the calling thread
-    # (receive_int is called from a JNI method, so there are some). `maxStackFrames` caps each of them.
-
     def _receive_int_events(self, run_frooky, find_matched_events, hook_settings, expect_events=True):
         hook_file = textwrap.dedent(f"""\
             hookCollections:
@@ -117,7 +93,6 @@ class TestValuePassingNative:
         return find_matched_events({"module": MODULE_VALUE, "symbol": "receive_int"})
 
     def test_native_and_java_stack_traces_are_capped_separately(self, run_frooky, find_matched_events):
-        """With both enabled, `maxStackFrames` applies to each trace on its own."""
         limit = 3
         events = self._receive_int_events(run_frooky, find_matched_events, f"{{nativeStackTrace: true, javaStackTrace: true, maxStackFrames: {limit}}}")
 
@@ -185,7 +160,7 @@ class TestValuePassingNative:
         run_frooky_spawn(hook_file, TARGET_APP)
 
         traces = [event["stackTrace"] for event in find_matched_events({"module": "libc.so", "symbol": "write"})]
-        # no Java frames before targetReady; the Java frames of later calls show that the app went on from there
+        # No Java frames before targetReady; Java frames on later calls confirm the app continued normally.
         assert any(trace.get("skipped") == "before-ready" for trace in traces)
         assert any(trace.get("javaStackTrace") for trace in traces)
 

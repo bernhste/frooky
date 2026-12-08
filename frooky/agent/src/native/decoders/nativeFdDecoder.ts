@@ -5,24 +5,21 @@ import { bytesToString } from "../../shared/utils";
 import { decodeConstant } from "../../shared/decoders/constantNames";
 import { presetConstants } from "./nativeConstantPresets";
 
-// size of sockaddr_storage
+// Size of sockaddr_storage.
 const SOCKADDR_SIZE = 128;
 
-// What differs between Linux (Android) and Darwin (iOS) for file descriptors and sockets
 type FdPlatform = {
-  // the path of an open fd, null if it has none
   readPath: (fd: number) => string | null;
   solSocket: number;
   soType: number;
   afInet6: number;
   // Linux: `sa_family` is a u16 at offset 0. Darwin: `sa_len` is a u8 at offset 0, `sa_family` a u8 at offset 1.
   readFamily: (address: NativePointer) => number;
-  // Linux has AF_UNIX names in the abstract namespace, which start with a NUL byte
+  // Linux supports AF_UNIX abstract namespace names starting with a NUL byte.
   abstractUnixNames: boolean;
 };
 
 const PATH_MAX = 4096;
-// F_GETPATH writes at most MAXPATHLEN bytes
 const DARWIN_MAXPATHLEN = 1024;
 const DARWIN_F_GETPATH = 50;
 
@@ -32,7 +29,6 @@ let linuxReadlink: NativeFunction<number, [NativePointer, NativePointer, number]
 let darwinFcntl: NativeFunction<number, [number, number, NativePointer]> | null = null;
 
 const LINUX: FdPlatform = {
-  // e.g. `/data/user/0/<app>/files/a.txt`, `socket:[12345]`, `pipe:[678]` or `anon_inode:[eventfd]`
   readPath: (fd) => {
     linuxReadlink ??= new NativeFunction(fn("readlink"), "int", ["pointer", "pointer", "size_t"]);
     const buffer = Memory.alloc(PATH_MAX);
@@ -47,9 +43,8 @@ const LINUX: FdPlatform = {
 };
 
 const DARWIN: FdPlatform = {
-  // files only: F_GETPATH fails for sockets and pipes
   readPath: (fd) => {
-    // fcntl is variadic, and arm64 Darwin passes variadic arguments on the stack
+    // fcntl is variadic, and arm64 Darwin passes variadic arguments on the stack.
     darwinFcntl ??= new NativeFunction(fn("fcntl"), "int", ["int", "int", "...", "pointer"]);
     const buffer = Memory.alloc(DARWIN_MAXPATHLEN);
     if (darwinFcntl(fd, DARWIN_F_GETPATH, buffer) === -1) return null;
@@ -64,7 +59,6 @@ const DARWIN: FdPlatform = {
   abstractUnixNames: false,
 };
 
-// for platforms without presets
 const NO_CONSTANTS: Record<string, number> = {};
 
 const AF_UNIX = 1;
@@ -72,7 +66,6 @@ const AF_INET = 2;
 
 const fdPlatform = (platform: string): FdPlatform => (platform === "darwin" ? DARWIN : LINUX);
 
-// e.g. `2001:db8::1`, with the longest run of zero groups shortened to `::`, and `::ffff:1.2.3.4` for a mapped IPv4 address
 export function formatIpv6(bytes: Uint8Array): string {
   if (bytes.subarray(0, 10).every((b) => b === 0) && bytes[10] === 0xff && bytes[11] === 0xff) {
     return `::ffff:${Array.from(bytes.subarray(12, 16)).join(".")}`;
@@ -100,9 +93,7 @@ export function formatIpv6(bytes: Uint8Array): string {
   return `${hex.slice(0, bestStart).join(":")}::${hex.slice(bestStart + bestLength).join(":")}`;
 }
 
-// A socket address as text: `127.0.0.1:8080`, `[::1]:8080`, a path for AF_UNIX (`@name` if it is in the abstract
-// namespace of Linux). Null for an unnamed AF_UNIX socket, the family number for other families. The port and the
-// addresses have the same offsets on Linux and Darwin.
+// Port and address field offsets match on Linux and Darwin.
 export function formatSockaddr(address: NativePointer, length: number, platform: string = Process.platform): string | number | null {
   if (length < 2) return null;
   const p = fdPlatform(platform);
@@ -132,8 +123,6 @@ let getsockname: SocketFunction | null = null;
 let getpeername: SocketFunction | null = null;
 let getsockopt: NativeFunction<number, [number, number, number, NativePointer, NativePointer]> | null = null;
 
-// What `getsockname`/`getpeername` return, null if it fails: for an fd that is no socket, or for the peer of an
-// unconnected socket.
 function socketAddress(get: SocketFunction, fd: number, p: FdPlatform): { family: number; address: string | number | null } | null {
   const address = Memory.alloc(SOCKADDR_SIZE);
   const length = Memory.alloc(4);
@@ -152,14 +141,12 @@ export type DecodedFd = {
   peer?: string | number | null;
 };
 
-// `decoder: fd`: what an `int` file descriptor refers to. Only reads it, the fd is unchanged.
 export function decodeFd(fd: number): DecodedFd {
   if (fd < 0) return { fd, path: null };
   const p = fdPlatform(Process.platform);
   const decoded: DecodedFd = { fd, path: p.readPath(fd) };
 
-  // On Linux, readlink() names sockets `socket:[inode]`; on Darwin, F_GETPATH returns null for them.
-  // Regular files, pipes and anon_inodes skip the socket syscalls.
+  // Linux readlink() returns "socket:[inode]" for sockets; Darwin F_GETPATH returns null. Skip socket syscalls for other fds.
   if (decoded.path !== null && !decoded.path.startsWith("socket:[")) return decoded;
 
   getsockname ??= new NativeFunction(fn("getsockname"), "int", ["int", "pointer", "pointer"]);

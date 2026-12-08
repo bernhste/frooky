@@ -1,21 +1,5 @@
 #!/usr/bin/env python3
-"""Unified CLI for local device discovery, setup, app syncing, and testing across Android and iOS.
-
-Supports Android emulators/devices (adb + frida-server), iOS Simulators (local Frida or network
-Gadget), and non-rooted iOS devices (network Frida Gadget, `-n Gadget`).
-
-Usage:
-  uv run scripts/devices.py list [--platform android|ios]
-  uv run scripts/devices.py prepare [-d <id> ...] [--frida-version <version>]
-  uv run scripts/devices.py sync [<app> ...] [-d <id> ...] [-c]
-  uv run scripts/devices.py test-agent [-d <id> ...] [--platform android|ios] [-a] [-g <regex>]
-  uv run scripts/devices.py test-integration [-d <id> ...] [--platform android|ios] [-a] [<pytest args>...]
-  uv run scripts/devices.py check [-d <id> ...] [--platform android|ios] [--skip unit,agent,integration] [-k <pattern>]
-
-Network Gadget targets (e.g. an iOS device on 192.168.x.x:27042 or Simulator on host.docker.internal:27042)
-can be configured in `.frooky-devices.yaml` (see `.frooky-devices.yaml.example`) or passed ad-hoc via
-`--frida-host <host:port>`.
-"""
+"""Unified CLI for local device discovery, setup, app syncing, and testing across Android and iOS."""
 
 from __future__ import annotations
 
@@ -55,8 +39,8 @@ AGENT_DIR = ROOT / "frooky" / "agent"
 INTEGRATION_TESTS_DIR = ROOT / "tests" / "host" / "integration"
 SUMMARIZE = ROOT / ".github" / "scripts" / "summarize-test-results.py"
 ADB_DEFAULT_PORT = 5037
-INSTALL_TIMEOUT = 300  # seconds
-DEVICE_TIMEOUT = 10  # seconds
+INSTALL_TIMEOUT = 300
+DEVICE_TIMEOUT = 10
 GOOGLE_DIALER = "com.google.android.dialer"
 AOSP_DIALER = "com.android.dialer"
 IOS_AGENT_TEST_PATHS = ["./src/ios", "./src/shared", "./src/native", "./src/FrookyAgent.test.ts"]
@@ -153,9 +137,6 @@ def _select_devices(args: argparse.Namespace, *, default_all: bool, probe_remote
     return all_devices
 
 
-# --- list ---
-
-
 def cmd_list(args: argparse.Namespace) -> int:
     _apply_adb_host(args.adb_host)
     devices = discover_devices(config_path=args.config, platform=args.platform, probe_remote=True)
@@ -188,9 +169,6 @@ def cmd_list(args: argparse.Namespace) -> int:
     return 0
 
 
-# --- prepare ---
-
-
 def cmd_prepare(args: argparse.Namespace) -> int:
     _apply_adb_host(args.adb_host)
     selected = _select_devices(args, default_all=True, probe_remote=False)
@@ -209,9 +187,6 @@ def cmd_prepare(args: argparse.Namespace) -> int:
     if args.frida_version:
         cmd += ["--frida-version", args.frida_version]
     return subprocess.run(cmd).returncode
-
-
-# --- sync ---
 
 
 def _make_android(target: str, app: str, serial: str | None = None, capture: bool = False) -> subprocess.CompletedProcess[str]:
@@ -286,9 +261,6 @@ def cmd_sync(args: argparse.Namespace) -> int:
     return 0 if all(results.values()) else 1
 
 
-# --- test-agent ---
-
-
 def _android_installed_apps(serial: str) -> set[str]:
     try:
         import frida
@@ -300,7 +272,6 @@ def _android_installed_apps(serial: str) -> set[str]:
 
 
 def _agent_test_command(device: Device, appium_url: str, *, pattern: str | None = None, report: Path | None = None, extra_args: list[str] | None = None, restart_gadget: bool = True) -> tuple[list[str], dict[str, str], str]:
-    """Returns (cmd, env, note) for running frida-test on `device`."""
     env = dict(os.environ)
     extra = list(extra_args or [])
     if pattern:
@@ -319,7 +290,6 @@ def _agent_test_command(device: Device, appium_url: str, *, pattern: str | None 
         npm_script = "frida-test:android" if has_paths else "test:android"
         return ["npm", "run", npm_script, "--", "-D", device.id, *extra], env, note
 
-    # iOS
     if device.frida_mode == "gadget":
         if not device.frida_host:
             raise RuntimeError(f"iOS Gadget target {device.id} has no fridaHost configured")
@@ -338,7 +308,7 @@ def _agent_test_command(device: Device, appium_url: str, *, pattern: str | None 
         npm_script = "frida-test:ios:simulator" if has_paths else "test:ios:simulator"
         return ["npm", "run", npm_script, "--", *extra], env, "simulator local"
 
-    # jailbroken iOS USB with frida-server
+    # Jailbroken iOS USB device with frida-server.
     dev_args = ["-D", device.frida_device or device.id]
     if device.bundle_id:
         env.setdefault("FRIDA_TEST_APP", device.bundle_id)
@@ -371,9 +341,6 @@ def cmd_test_agent(args: argparse.Namespace, extra_args: list[str]) -> int:
         for title, code in results.items():
             print(f"{'passed' if code == 0 else 'FAILED'}  {title}")
     return 0 if all(code == 0 for code in results.values()) else 1
-
-
-# --- test-integration ---
 
 
 def _integration_env(device: Device, appium_url: str) -> dict[str, str]:
@@ -428,9 +395,6 @@ def cmd_test_integration(args: argparse.Namespace, pytest_args: list[str]) -> in
         for title, code in results.items():
             print(f"{'passed' if code == 0 else 'FAILED'}  {title}")
     return 0 if all(code == 0 for code in results.values()) else 1
-
-
-# --- check (multi-platform report) ---
 
 
 def _run_logged(cmd: list[str], log: Path, cwd: Path = ROOT, env: dict[str, str] | None = None) -> int:
@@ -607,9 +571,6 @@ def cmd_check(args: argparse.Namespace) -> int:
     return 1 if any(r.status == "failed" for r in all_results) else 0
 
 
-# --- CLI parser ---
-
-
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0], formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest="command", required=True)
@@ -651,7 +612,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main() -> int:
     parser = build_parser()
-    # Pass unknown flags through to pytest or frida-test on test-* subcommands
+    # Pass unknown flags through to pytest or frida-test on test-* subcommands.
     if len(sys.argv) >= 2 and sys.argv[1] in ("test-agent", "test-integration"):
         args, extra = parser.parse_known_args()
         if extra and extra[0] == "--":

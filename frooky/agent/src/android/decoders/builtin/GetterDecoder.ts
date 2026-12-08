@@ -5,7 +5,6 @@ import { RecursiveDecoder } from "../../../shared/decoders/recursiveDecoder";
 import { DecoderSettings } from "../../../shared/frookySettings";
 import { decodeGetterValues, GetterOptions } from "../utils/decodeGetterValues";
 
-// With `decoder: getters`: the `get*()` and `is*()` getters of the runtime class and its superclasses.
 const DEFAULT_OPTIONS: GetterOptions = { prefixes: ["get", "is"], inherited: true };
 
 export class GetterDecoder extends RecursiveDecoder<Java.Wrapper> {
@@ -23,8 +22,7 @@ export class GetterDecoder extends RecursiveDecoder<Java.Wrapper> {
     return {
       type: this.type,
       name: this.name,
-      // the values of the getters get their default decoders: with `getters` again, the getters of e.g. the Class
-      // an enum returns from getDeclaringClass() lead to ever more objects
+      // Clear decoder override for child getters to prevent recursive getter expansion (e.g. via Enum.getDeclaringClass()).
       value: decodeGetterValues(value, { ...childSettings, decoder: undefined, decoderOptions: undefined }, this.options),
     };
   }

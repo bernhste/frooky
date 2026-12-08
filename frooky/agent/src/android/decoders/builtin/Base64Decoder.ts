@@ -6,13 +6,12 @@ import { base64ReadLimit, bytesToString, decodeBase64Value, readBytesLimited } f
 import { decodePrimitiveArray } from "./ArrayDecoder";
 import { arraySliceBounds, javaToString } from "./StringDecoder";
 
-// Throws for invalid base64, so OverrideDecoder decodes the value with the default decoder of its type instead
+// Throws on invalid base64 so OverrideDecoder falls back to the default type decoder.
 export class Base64Decoder extends Decoder<Java.Wrapper> {
   readonly decoderName = "Base64Decoder";
   readonly description =
     "Base64-decodes a `String`, a `byte[]` or `char[]`, or the `toString()` of a value, as text if the bytes are printable text, otherwise as hex, up to `maxItems` bytes.";
 
-  // the roles `offset` and `length` select a slice of a byte[] or char[]
   decode(value: Java.Wrapper, args?: DecoderArgValues): DecodedValue {
     let decodedValue: string | null = null;
     const bounds =
@@ -30,7 +29,6 @@ export class Base64Decoder extends Decoder<Java.Wrapper> {
     };
   }
 
-  // At most `limit` characters of the base64 text, and whether the value continues
   private readEncoded(value: Java.Wrapper, bounds: { start: number; end: number } | undefined, limit: number): [string, boolean] {
     if (this.type == "[B") {
       const { start, end } = bounds!;

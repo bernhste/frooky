@@ -1,9 +1,6 @@
 import { UnsafeContext } from "../shared/platformStackTrace";
 
-// Detects calls in which building a stack trace can crash or hang the app. Hooks run on the app's thread and
-// stack, so the checks are per call and cheap.
-
-// what a stack walk, symbolizing and the JS engine's own frames need, with headroom
+// Headroom for stack walking, symbolization, and JS engine frames.
 const LOW_STACK_BYTES = 64 * 1024;
 
 let targetReady = false;
@@ -12,8 +9,6 @@ export function markTargetReady(): void {
   targetReady = true;
 }
 
-// The first reason the current call is unsafe for a stack trace, or undefined. `ctx` is an Interceptor callback's
-// `this.context`; without it (Java hooks) the stack headroom isn't checked.
 export function detectUnsafeContext(ctx?: CpuContext): UnsafeContext | undefined {
   if (isOnSignalStack(ctx)) return "signal-stack";
   const tid = Process.getCurrentThreadId();
@@ -28,13 +23,13 @@ export function detectUnsafeContext(ctx?: CpuContext): UnsafeContext | undefined
 
 const isDarwin = Process.platform === "darwin";
 
-// A function of the C library: libc.so's on Android; on iOS libSystem's, which spreads them over libsystem_*.dylib
+// iOS spreads libSystem functions across libsystem_*.dylib, so use global export lookup.
 function findLibcFunction(name: string): NativePointer | null {
   if (isDarwin) return Module.findGlobalExportByName(name);
   return Process.findModuleByName("libc.so")?.findExportByName(name) ?? null;
 }
 
-// stack_t: `ss_sp`, then Linux has `int ss_flags` and `size_t ss_size`, Darwin `size_t ss_size` and `int ss_flags`
+// stack_t layout: ss_sp, then (ss_flags, ss_size) on Linux vs (ss_size, ss_flags) on Darwin.
 const SS_SIZE_OFFSET = isDarwin ? Process.pointerSize : Process.pointerSize * 2;
 const SS_FLAGS_OFFSET = isDarwin ? Process.pointerSize * 2 : Process.pointerSize;
 
@@ -44,7 +39,6 @@ let sigaltstackResolved = false;
 const MAX_OSS_POOL_SIZE = 32;
 const ossBufferPool: NativePointer[] = [];
 
-// Whether the current thread runs on an alternate signal stack (`sigaltstack`)
 export function isOnSignalStack(ctx?: CpuContext): boolean {
   if (!sigaltstackResolved) {
     sigaltstackResolved = true;
@@ -62,7 +56,7 @@ export function isOnSignalStack(ctx?: CpuContext): boolean {
   try {
     if (sigaltstackFn(ptr(0), ossBuffer) === 0) {
       const flags = ossBuffer.add(SS_FLAGS_OFFSET).readInt();
-      // SS_ONSTACK = 1
+      // SS_ONSTACK = 1.
       if ((flags & 1) !== 0) return true;
       if (ctx?.sp) {
         const ssSp = ossBuffer.readPointer();
@@ -79,7 +73,6 @@ export function isOnSignalStack(ctx?: CpuContext): boolean {
   return false;
 }
 
-// dlopen()/dlclose() calls in progress, by thread id
 const linkerDepth = new Map<number, number>();
 let watchingLinker = false;
 
@@ -93,16 +86,14 @@ export function leaveLinker(tid: number): void {
   else linkerDepth.delete(tid);
 }
 
-// Tracks which threads are inside dlopen()/dlclose(). Hooks the linker's entry points, which run before it takes
-// its lock, so the callbacks never wait for the JS lock while holding the linker's.
-// iOS needs no watch: no stack trace waits for dyld's API lock while holding the JS lock. Gum's Darwin backtracer
-// only follows frame pointers, and DebugSymbol.fromAddress(), which can call dlopen(), releases the JS lock.
+// Hooks linker entry points before the linker takes its lock so callbacks never wait on the JS lock while holding it.
+// Not needed on iOS: Gum's Darwin backtracer only follows frame pointers, and DebugSymbol.fromAddress() releases the JS lock.
 export function watchLinker(): void {
   if (watchingLinker || Process.platform !== "linux") return;
   watchingLinker = true;
   const linker = Process.findModuleByName("linker64");
   if (!linker) return;
-  // libdl's dlopen(), android_dlopen_ext() and dlclose() call these; System.loadLibrary() goes through android_dlopen_ext()
+  // libdl's dlopen/android_dlopen_ext/dlclose and System.loadLibrary() all enter through these.
   for (const symbol of ["__loader_dlopen", "__loader_android_dlopen_ext", "__loader_dlclose"]) {
     const address = linker.findExportByName(symbol);
     if (!address) continue;
@@ -123,27 +114,23 @@ export function watchLinker(): void {
 type StackBounds = { low: NativePointer; high: NativePointer };
 
 const MAX_CACHED_THREADS = 4096;
-// by thread id
 const stackBoundsCache = new Map<number, StackBounds | null>();
 let readThreadStack: (() => StackBounds | null) | null | undefined;
 
 function hasLowStack(tid: number, sp: NativePointer): boolean {
   let bounds = stackBoundsCache.get(tid);
-  // a thread id reused by a new thread has another stack
+  // Re-read bounds if a reused tid now runs on a different stack.
   if (bounds === undefined || (bounds !== null && (sp.compare(bounds.low) < 0 || sp.compare(bounds.high) >= 0))) {
     bounds = stackBounds();
     if (stackBoundsCache.size >= MAX_CACHED_THREADS) stackBoundsCache.clear();
     stackBoundsCache.set(tid, bounds);
   }
-  // unknown bounds, or `sp` not on the thread's stack (e.g. a coroutine's): not counted as low
+  // Ignore unknown bounds or foreign stacks (e.g. coroutines).
   if (bounds === null || sp.compare(bounds.low) < 0 || sp.compare(bounds.high) >= 0) return false;
-  // stacks grow down
   return sp.sub(bounds.low).compare(ptr(LOW_STACK_BYTES)) < 0;
 }
 
-// The current thread's stack as the C library reports it, or null if it can't. Android: pthread_getattr_np(), which
-// counts the guard pages below the stack as stack. iOS: pthread_get_stackaddr_np(), the top of the stack, and
-// pthread_get_stacksize_np().
+// On Android, pthread_getattr_np() includes guard pages below the stack.
 function threadStackReader(): (() => StackBounds | null) | null {
   const self = findLibcFunction("pthread_self");
   if (!self) return null;
@@ -153,7 +140,6 @@ function threadStackReader(): (() => StackBounds | null) | null {
     const stackSize = findLibcFunction("pthread_get_stacksize_np");
     if (!stackAddr || !stackSize) return null;
     const getStackAddr = new NativeFunction(stackAddr, "pointer", ["pointer"]);
-    // size_t, read as a pointer
     const getStackSize = new NativeFunction(stackSize, "pointer", ["pointer"]);
     return () => {
       const thread = pthreadSelf();
@@ -169,7 +155,7 @@ function threadStackReader(): (() => StackBounds | null) | null {
   const getStack = new NativeFunction(getstack, "int", ["pointer", "pointer", "pointer"]);
   const destroyAttr = new NativeFunction(destroy, "int", ["pointer"]);
   return () => {
-    // pthread_attr_t is 56 bytes on 64-bit bionic
+    // pthread_attr_t is 56 bytes on 64-bit bionic.
     const attr = Memory.alloc(128);
     if (getAttr(pthreadSelf(), attr) !== 0) return null;
     try {
@@ -184,7 +170,6 @@ function threadStackReader(): (() => StackBounds | null) | null {
   };
 }
 
-// The current thread's usable stack without the guard pages, or null if it's unknown
 export function stackBounds(): StackBounds | null {
   if (readThreadStack === undefined) readThreadStack = threadStackReader();
   if (!readThreadStack) return null;
@@ -193,7 +178,7 @@ export function stackBounds(): StackBounds | null {
     if (!stack) return null;
     let { low } = stack;
     const { high } = stack;
-    // e.g. 20KB of guard pages on Android 15 x86_64
+    // Skip guard pages (e.g. 20 KB on Android 15 x86_64).
     for (
       let range = Process.findRangeByAddress(low);
       range !== null && range.protection === "---" && low.compare(high) < 0;

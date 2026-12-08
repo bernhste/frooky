@@ -51,19 +51,16 @@ IMPORTED_C_TYPES_HEADER = """\
 
 """
 
-# --- Frozen Swift types (.swiftinterface) ---
-
-# the interface of a module for an arm64 iOS or iOS Simulator target, not its private one
+# Match arm64 iOS/Simulator public swiftinterfaces, excluding private ones.
 INTERFACE = re.compile(r"^arm64(e)?-apple-ios(-simulator)?\.swiftinterface$")
 
 DECLARATION = re.compile(r"\b(struct|enum|class|actor|protocol|extension)\s+([A-Za-z_][\w.]*)")
-# `@_fixed_layout` is the attribute `@frozen` replaced; the compiler treats both alike
+# `@_fixed_layout` is the predecessor to `@frozen`; the compiler treats both alike.
 FROZEN_ATTRIBUTE = re.compile(r"@(frozen|_fixed_layout)\b")
 MEMBER_KEYWORDS = {"func", "var", "let", "subscript", "init", "deinit", "final", "override", "public", "open", "static"}
 
 
 def interfaces(sdk: Path) -> dict[str, Path]:
-    """The interface file of each Swift module of the SDK, by module name."""
     found: dict[str, Path] = {}
     patterns = ("System/Library/Frameworks/*.framework/Modules/*.swiftmodule", "usr/lib/swift/*.swiftmodule")
     for pattern in patterns:
@@ -75,7 +72,6 @@ def interfaces(sdk: Path) -> dict[str, Path]:
 
 
 def strip_comments_and_strings(text: str) -> str:
-    """The text without comments and string literals, whose braces would count as scopes."""
     out: list[str] = []
     i = 0
     while i < len(text):
@@ -102,7 +98,6 @@ def strip_comments_and_strings(text: str) -> str:
 
 
 def top_level_types(text: str) -> set[str]:
-    """The names of the types a module's interface declares outside of any braces."""
     names: set[str] = set()
     depth = 0
     for match in re.finditer(r"[{}]|" + DECLARATION.pattern, text):
@@ -116,15 +111,13 @@ def top_level_types(text: str) -> set[str]:
 
 
 def frozen_types(module: str, text: str) -> list[str]:
-    """The `@frozen` structs and enums of a module's interface, named with the types they are nested in, e.g.
-    `Data` or `Unicode.Scalar`. Types in extensions of another module's types and local types are left out."""
-    # a module selector, e.g. `extension Combine::Subscribers`, names a type as `Combine.Subscribers` does
+    # Normalize module selectors (e.g. `extension Combine::Subscribers`) to dotted names.
     text = strip_comments_and_strings(text).replace("::", ".")
     own = top_level_types(text)
     found: list[str] = []
-    # the name of each open scope: a type's qualified name within the module, or None for a function body and the like
+    # Qualified type name for each open scope, or None for non-type scopes such as function bodies.
     scopes: list[str | None] = []
-    # what precedes the next declaration since the last `{`, `}` or `;`: its attributes and modifiers
+    # Start index of attributes/modifiers preceding the next declaration.
     start = 0
     pending: tuple[str, str] | None = None
     i = 0
@@ -139,7 +132,7 @@ def frozen_types(module: str, text: str) -> list[str]:
             start = i + 1
         elif pending is None:
             match = DECLARATION.match(text, i)
-            # `class func`, `class var` and the like are no declarations of a type
+            # Exclude member declarations like `class func` and `class var`.
             if match and match.group(2) not in MEMBER_KEYWORDS and (i == 0 or not (text[i - 1].isalnum() or text[i - 1] in "_.@")):
                 kind, name = match.groups()
                 prefix = text[start:i]
@@ -159,8 +152,7 @@ def scope_name(declaration: tuple[str, str], scopes: list[str | None], module: s
     if kind == "protocol":
         return None
     if kind == "extension":
-        # an extension of the module's own type, e.g. `extension Foundation.Data`, or `extension Data` of a module that
-        # declares `Data`
+        # Only enter extensions of this module's own types.
         if scopes:
             return None
         prefix = f"{module}."
@@ -179,7 +171,6 @@ def render_frozen_swift_types(table: dict[str, list[str]], sdk: str) -> str:
 
 
 def generate_frozen_swift_types(sdk: Path) -> str:
-    """The `@frozen` Swift types table of the SDK, after printing how many types it has."""
     modules = interfaces(sdk)
     if not modules:
         sys.exit(f"No .swiftinterface files in {sdk}")
@@ -188,10 +179,7 @@ def generate_frozen_swift_types(sdk: Path) -> str:
     return render_frozen_swift_types(table, sdk_name(sdk))
 
 
-# --- Imported C types (.h) ---
-
-# the C types of enums and typed constants, by the kind frooky reads: an integer of this many bits, signed or not, a
-# floating-point number, or an object (a pointer to an Objective-C or CF object)
+# Map SDK C types to the primitive or object kind frooky reads.
 C_TYPE_KINDS = {
     **dict.fromkeys(["NSInteger", "long", "signed long", "long long", "int64_t", "SInt64", "CFIndex", "ssize_t", "intptr_t"], "int64"),
     **dict.fromkeys(
@@ -210,24 +198,20 @@ C_TYPE_KINDS = {
 }
 KINDS = ["int8", "uint8", "int16", "uint16", "int32", "uint32", "int64", "uint64", "float", "double", "object"]
 
-# `typedef NS_ENUM(NSUInteger, NSURLRequestCachePolicy) {`, also with `NS_CLOSED_ENUM`, `NS_OPTIONS`, `CF_ENUM` and
-# `CF_OPTIONS`; an anonymous `NS_ENUM(NSInteger) {` declares constants, no type
+# Named NS/CF_ENUM and NS/CF_OPTIONS macros (anonymous ones declare constants, not types).
 ENUM = re.compile(r"\b(?:NS|CF)_(?:CLOSED_ENUM|ENUM|OPTIONS)\s*\(\s*([A-Za-z_][\w\s]*?)\s*,\s*([A-Za-z_]\w*)\s*\)")
-# `typedef NSString * NSURLResourceKey NS_TYPED_EXTENSIBLE_ENUM;`, `typedef CFStringRef CFRunLoopMode
-# CF_EXTENSIBLE_STRING_ENUM;`, `typedef CGFloat UIWindowLevel NS_TYPED_EXTENSIBLE_ENUM;`
+# Typed/string enum typedefs (e.g. NS_TYPED_EXTENSIBLE_ENUM, CF_EXTENSIBLE_STRING_ENUM).
 TYPED = re.compile(
     r"\btypedef\s+(?:const\s+)?([A-Za-z_][\w\s]*?)\s*(\*)?\s*(?:const\s+)?([A-Za-z_]\w*)\s+"
     r"(?:NS|CF)_(?:TYPED_ENUM|TYPED_EXTENSIBLE_ENUM|STRING_ENUM|EXTENSIBLE_STRING_ENUM)\b"
 )
-# `typedef unsigned long NSStringEncoding;` and `typedef const struct __CFString * CFStringRef;`, to resolve the C types
-# of the others
+# Plain typedef aliases used to resolve underlying C types.
 ALIAS = re.compile(r"\btypedef\s+(?:const\s+)?([A-Za-z_][\w\s]*?)\s*(\*)?\s*([A-Za-z_]\w*)\s*;")
 
 COMMENT = re.compile(r"//[^\n]*|/\*.*?\*/", re.S)
 
 
 def headers(sdk: Path) -> list[Path]:
-    """The C headers of the SDK's frameworks, their subframeworks and usr/include."""
     patterns = (
         "System/Library/Frameworks/*.framework/Headers/**/*.h",
         "System/Library/Frameworks/*.framework/Frameworks/*.framework/Headers/**/*.h",
@@ -237,7 +221,6 @@ def headers(sdk: Path) -> list[Path]:
 
 
 def kind_of(c_type: str, pointer: bool, aliases: dict[str, tuple[str, bool]]) -> str | None:
-    """The kind of a C type, following typedefs, or None if it isn't one of C_TYPE_KINDS."""
     c_type = " ".join(c_type.split())
     for _ in range(8):
         if pointer or c_type.endswith("Ref"):
@@ -251,7 +234,6 @@ def kind_of(c_type: str, pointer: bool, aliases: dict[str, tuple[str, bool]]) ->
 
 
 def imported_types(texts: list[str]) -> tuple[dict[str, str], Counter[str]]:
-    """Each enum, option set and typed constant by name, with its kind, and the C types of those it couldn't resolve."""
     texts = [COMMENT.sub(" ", text) for text in texts]
     aliases: dict[str, tuple[str, bool]] = {}
     for text in texts:
@@ -277,7 +259,6 @@ def render_imported_c_types(types: dict[str, str], sdk: str) -> str:
 
 
 def generate_imported_c_types(sdk: Path) -> str:
-    """The imported C types table of the SDK, after printing how many types it has and which C types it left out."""
     files = headers(sdk)
     if not files:
         sys.exit(f"No C headers in {sdk}")
@@ -289,11 +270,7 @@ def generate_imported_c_types(sdk: Path) -> str:
     return render_imported_c_types(types, sdk_name(sdk))
 
 
-# --- SDK helpers & CLI ---
-
-
 def default_sdk() -> Path:
-    """The iOS Simulator SDK of the selected Xcode (`xcode-select`, or `DEVELOPER_DIR`); exits if there is none."""
     result = subprocess.run(["xcrun", "--sdk", "iphonesimulator", "--show-sdk-path"], capture_output=True, text=True, check=False)
     if result.returncode != 0:
         sys.exit(f"xcrun found no iOS Simulator SDK (a Mac with Xcode is needed), or pass --sdk: {result.stderr.strip()}")
@@ -301,7 +278,6 @@ def default_sdk() -> Path:
 
 
 def sdk_name(sdk: Path) -> str:
-    """The SDK's name and version from its SDKSettings.json, e.g. `iphonesimulator 26.2`, or its folder's name."""
     try:
         settings = json.loads((sdk / "SDKSettings.json").read_text())
         return f"{settings['CanonicalName'].rstrip('0123456789.')} {settings['Version']}"
@@ -310,7 +286,6 @@ def sdk_name(sdk: Path) -> str:
 
 
 def write_or_check(output: Path, content: str, check: bool) -> None:
-    """Writes the table, or with `check` exits with 1 if the file differs from it."""
     if check:
         if not output.exists() or output.read_text() != content:
             sys.exit(f"{output} is out of date or from another SDK: run scripts/generate_sdk_tables.py")

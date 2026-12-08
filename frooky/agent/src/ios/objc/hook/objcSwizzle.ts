@@ -20,14 +20,12 @@ export type SwizzledObjcHook<C = unknown> = {
   leaveSwizzled(returnValue: NativePointer, call: C): void;
 };
 
-// How long a restored swizzle's callback must see no call before it is released
 const RETIRED_SWIZZLE_IDLE_MS = 1000;
 
-// `inFlight`: calls currently in the callback, `finished`: calls that left it
 type SwizzledMethod<C> = {
   methodHandle: NativePointer;
   origImp: NativePointer;
-  // kept alive while the method points to it, and after the restore until no thread can be inside it
+  // Retained until the method is restored and no thread can still be executing inside it.
   callback: NativeCallback<NativeCallbackReturnType, NativeCallbackArgumentType[]>;
   hooks: readonly SwizzledObjcHook<C>[];
   needsCaller: boolean;
@@ -36,7 +34,6 @@ type SwizzledMethod<C> = {
   finished: number;
 };
 
-// `finished`: the entry's `finished` count at the last check
 type RetiredSwizzle = { entry: SwizzledMethod<unknown>; finished: number };
 
 function updateSwizzledFlags<C>(entry: SwizzledMethod<C>): void {
@@ -68,29 +65,23 @@ function rawToPointer(value: NativePointer | number, fridaType: NativeCallbackAr
   return value;
 }
 
-// Whether a swizzle can pass the method's arguments and return value on: not a struct, union or array by value.
-// `encodedArgTypes` and `encodedReturnType` come from the method's type encoding, never from declared params.
+// Uses type-encoded types rather than declared params; by-value structs, unions, and arrays cannot be forwarded.
 export function canSwizzleObjcMethod(encodedArgTypes: string[], encodedReturnType: string): boolean {
   return !encodedArgTypes.some((t) => objcValueKind(t).kind === "unsupported") && objcValueKind(encodedReturnType).kind !== "unsupported";
 }
 
-// Swizzles with method_setImplementation, one NativeCallback per Method. A restored method's callback is kept until
-// no thread can be inside it (sent there by objc_msgSend, inside the original implementation, or returning through
-// it): released once no call is in flight and none finished for `idleMs`.
+// Swizzles via method_setImplementation, deferring callback release until no call is in flight and none finished for idleMs.
 export class ObjcSwizzler<C = unknown> {
   private readonly methods = new Map<string, SwizzledMethod<C>>();
   private retired: RetiredSwizzle[] = [];
   private releaseScheduled = false;
-  // set by restoreAll(), after which nothing is swizzled
   private restored = false;
 
-  // `detectUnsafe` is replaced by tests
   constructor(
     private readonly idleMs = RETIRED_SWIZZLE_IDLE_MS,
     private readonly detectUnsafe: (ctx?: CpuContext) => UnsafeContext | undefined = detectUnsafeContext,
   ) {}
 
-  // the restored swizzles whose callbacks are still kept
   get retiredCount(): number {
     return this.retired.length;
   }
@@ -99,14 +90,11 @@ export class ObjcSwizzler<C = unknown> {
     return this.methods.get(methodHandle.toString())?.hooks ?? [];
   }
 
-  // The NativeCallback a swizzled method points to, undefined if it isn't swizzled
   callbackAt(methodHandle: NativePointer): NativePointer | undefined {
     return this.methods.get(methodHandle.toString())?.callback;
   }
 
-  // The callback and the call of the original implementation take the method's `encodedArgTypes` and
-  // `encodedReturnType` from its type encoding: a declared type of another register class would corrupt the call.
-  // Every hook of the Method shares them, and gets the arguments as raw register bits for its own decoders.
+  // Uses type-encoded arg/return types because a declared type in a different register class would corrupt the call.
   add(methodHandle: NativePointer, origImp: NativePointer, encodedArgTypes: string[], encodedReturnType: string, hook: SwizzledObjcHook<C>): void {
     const key = methodHandle.toString();
     const existing = this.methods.get(key);
@@ -160,7 +148,6 @@ export class ObjcSwizzler<C = unknown> {
       argFridaTypes,
     );
 
-    // `ctx` holds only the registers a stack walk needs; its `sp` is an address on the calling thread's stack
     function swizzled(ctx: CpuContext, self: NativePointer, _cmd: NativePointer, rawArgs: unknown[]): unknown {
       const activeHooks = entry.hooks;
       const tid = enterHookCode();
@@ -171,7 +158,6 @@ export class ObjcSwizzler<C = unknown> {
       const calls: [SwizzledObjcHook<C>, C][] = [];
       try {
         let backtrace: SwizzledBacktrace | undefined;
-        // set when the stack is too small for a stack walk and symbolizing, as in IosStackTrace
         let skipped: UnsafeContext | undefined;
         if (entry.needsCaller || entry.maxFrames > 0) {
           const unsafeContext = detectUnsafe(ctx);
@@ -183,8 +169,7 @@ export class ObjcSwizzler<C = unknown> {
 
         for (let i = 0; i < activeHooks.length; i++) {
           const h = activeHooks[i];
-          // Without a walk the caller is unknown: the callback's own return address is in Frida's trampoline. A hook
-          // with a callerFilter records only calls whose caller matches, so it drops those.
+          // Without a stack walk the caller is unknown (the callback's return address is Frida's trampoline), so callerFilter drops the call.
           if (h.callerFilter && (!backtrace?.returnAddress || !h.callerFilter.matches(backtrace.returnAddress))) {
             countFilteredCall(h.hook);
             continue;
@@ -248,8 +233,6 @@ export class ObjcSwizzler<C = unknown> {
     this.restore(entry);
   }
 
-  // Restores the original implementation of every swizzled method and resolves once no thread can be inside their
-  // callbacks, with false if one still can after `timeoutMs`. Nothing is swizzled afterwards.
   async restoreAll(timeoutMs: number): Promise<boolean> {
     this.restored = true;
     for (const entry of this.methods.values()) this.restore(entry);

@@ -1,13 +1,3 @@
-"""Shared device discovery, target model, and Appium/Frida helpers for scripts/devices.py.
-
-Supports four target kinds:
-- Android emulator / physical device (adb + frida-server)
-- iOS Simulator (macOS local Frida or network Frida Gadget)
-- iOS physical device (non-rooted network Frida Gadget, extensible to other modes)
-
-Imported as `from _devices import ...`: Python puts the folder of the script it runs on sys.path.
-"""
-
 from __future__ import annotations
 
 import json
@@ -32,11 +22,12 @@ IOS_TARGET_APPS_DIR = ROOT / "tests" / "target-apps" / "ios"
 DEFAULT_CONFIG_PATH = ROOT / ".frooky-devices.yaml"
 DEFAULT_IOS_BUNDLE_ID = "value_passing.frooky.target.app"
 
-ADB_TIMEOUT = 30  # seconds
+ADB_TIMEOUT = 30
 APPIUM_DEFAULT = "127.0.0.1"
 APPIUM_DEFAULT_PORT = 4723
 APPIUM_DEFAULT_URL = os.environ.get("APPIUM_URL", f"http://{APPIUM_DEFAULT}:{APPIUM_DEFAULT_PORT}").rstrip("/")
-GADGET_PORT_TIMEOUT = 30  # seconds to wait for Gadget TCP port after Appium launches the app
+# Seconds to wait for Gadget TCP port after Appium launches the app.
+GADGET_PORT_TIMEOUT = 30
 
 ANDROID_PROPS = ("ro.build.version.release", "ro.build.version.sdk", "ro.product.cpu.abi", "ro.product.model")
 
@@ -77,7 +68,6 @@ class Device:
         return self.frida_mode
 
     def version_label(self) -> str:
-        """Short label for report directories, e.g. `A15_35` or `iOS27.2`."""
         if self.platform == "android" and self.os_version:
             return f"A{self.os_version}_{self.api_level}" if self.api_level else f"A{self.os_version}"
         if self.platform == "ios" and self.os_version:
@@ -120,7 +110,6 @@ class Device:
 
 
 def with_port(address: str, default_port: int) -> str:
-    """Appends default_port to an address without one, e.g. `192.168.1.189` -> `192.168.1.189:5037`."""
     return address if ":" in address else f"{address}:{default_port}"
 
 
@@ -150,7 +139,6 @@ def wait_for_tcp(address: str, timeout: float = GADGET_PORT_TIMEOUT, default_por
 
 
 def appium_server_url(address: str | None) -> str:
-    """URL of the Appium server at `<ip>[:<port>]`, else APPIUM_DEFAULT_URL."""
     if not address:
         return APPIUM_DEFAULT_URL
     if address.startswith(("http://", "https://")):
@@ -186,7 +174,6 @@ def _appium_request(appium_url: str, method: str, path: str, body: dict[str, Any
 
 
 def appium_restart_app(appium_url: str, device: Device, bundle_id: str) -> None:
-    """Terminates and relaunches `bundle_id` on `device` through Appium, then waits for Gadget if applicable."""
     caps: dict[str, Any] = {
         "platformName": "iOS" if device.platform == "ios" else "Android",
         "appium:automationName": "XCUITest" if device.platform == "ios" else "UiAutomator2",
@@ -224,7 +211,6 @@ def appium_restart_app(appium_url: str, device: Device, bundle_id: str) -> None:
 
 
 def adb_devices() -> list[tuple[str, str]]:
-    """(serial, state) of every device `adb devices` lists, e.g. `("emulator-5554", "device")`; empty if adb fails."""
     try:
         output = subprocess.run(["adb", "devices"], capture_output=True, text=True, timeout=ADB_TIMEOUT).stdout
     except (OSError, subprocess.SubprocessError):
@@ -233,7 +219,6 @@ def adb_devices() -> list[tuple[str, str]]:
 
 
 def attached_serials() -> list[str]:
-    """Serials of the devices adb can use, leaving out offline and unauthorized ones."""
     return [serial for serial, state in adb_devices() if state == "device"]
 
 
@@ -274,7 +259,6 @@ def discover_android_devices() -> list[Device]:
 
 
 def discover_ios_simulators() -> list[Device]:
-    """Booted iOS Simulators on macOS via `xcrun simctl`."""
     xcrun = shutil.which("xcrun")
     if not xcrun:
         return []
@@ -316,7 +300,6 @@ def discover_ios_simulators() -> list[Device]:
 
 
 def probe_remote_frida(device: Device) -> Device:
-    """Probes a remote Frida host (e.g. Gadget) to populate state, OS version, arch, and model name."""
     if not device.frida_host:
         return device
     if not tcp_reachable(device.frida_host, timeout=2.0):
@@ -380,7 +363,6 @@ def load_configured_devices(config_path: Path | None = None, probe: bool = True)
 
 
 def discover_devices(config_path: Path | None = None, platform: str | None = None, probe_remote: bool = True) -> list[Device]:
-    """Discovers Android devices, booted macOS iOS Simulators, and configured devices from .frooky-devices.yaml."""
     discovered: list[Device] = []
     if platform in (None, "android"):
         discovered.extend(discover_android_devices())
@@ -389,7 +371,7 @@ def discover_devices(config_path: Path | None = None, platform: str | None = Non
 
     configured = [d for d in load_configured_devices(config_path, probe=probe_remote) if platform in (None, d.platform)]
 
-    # Configured entries override discovered simulators/devices that share an ID or Appium UDID
+    # Configured entries override discovered simulators/devices that share an ID or Appium UDID.
     overridden_ids = {d.id for d in configured} | {d.appium_udid for d in configured if d.appium_udid}
     merged = [d for d in discovered if d.id not in overridden_ids and (not d.appium_udid or d.appium_udid not in overridden_ids)]
     merged.extend(configured)
@@ -397,11 +379,9 @@ def discover_devices(config_path: Path | None = None, platform: str | None = Non
 
 
 def target_apps(platform: str = "android") -> list[str]:
-    """Names of the target apps for `platform`, e.g. `value-passing-java`."""
     directory = ANDROID_TARGET_APPS_DIR if platform == "android" else IOS_TARGET_APPS_DIR
     return sorted(path.name for path in directory.iterdir() if path.is_dir() and path.name != "dist" and not path.name.startswith("."))
 
 
 def package_id(app: str) -> str:
-    """e.g. `value-passing-java` -> `value_passing_java.frooky.target.app`"""
     return f"{app.replace('-', '_')}.frooky.target.app"

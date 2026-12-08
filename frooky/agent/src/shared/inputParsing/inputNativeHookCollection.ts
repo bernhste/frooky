@@ -124,7 +124,6 @@ export function isNativeHookCollection(inputHookScope: object): inputHookScope i
   return "module" in inputHookScope && !["javaClass", "objcClass", "swiftClass", "swiftStruct", "swiftEnum"].some((key) => key in inputHookScope);
 }
 
-// Normalizes one hook with the merged collection settings.
 export function normalizeNativeHook(
   inputHook: InputNativeHook,
   module: string,
@@ -157,8 +156,7 @@ export function normalizeNativeHook(
   };
 }
 
-// e.g. `0x1A2B4` or 107188 -> `"0x1a2b4"`. YAML parses unquoted `0x1a2b4` as a number. Strings need `0x`, since
-// `"1234"` could be meant as hex or decimal.
+// YAML parses unquoted 0x1a2b4 as a number; strings require 0x to avoid decimal/hex ambiguity.
 export function normalizeModuleOffset(offset: string | number): string {
   if (typeof offset === "number") {
     return `0x${offset.toString(16)}`;
@@ -167,18 +165,16 @@ export function normalizeModuleOffset(offset: string | number): string {
   if (!match) {
     throw new Error(`Invalid offset "${offset}": must be a hex number starting with 0x, e.g. 0x1a2b4.`);
   }
-  // drop leading zeros, which disassemblers often print (e.g. IDA's 000000000001A2B4)
+  // Drop leading zeros that disassemblers (e.g. IDA) often print.
   return `0x${match[1].replace(/^0+(?=.)/, "").toLowerCase()}`;
 }
 
-// e.g. `libfoo.so!open` or `libfoo.so+0x1a2b4`
 export function describeNativeTarget(module: string, target: { symbol?: string; offset?: string | number }): string {
   if (target.symbol !== undefined) return `${module}!${target.symbol}`;
   const offset = typeof target.offset === "number" ? `0x${target.offset.toString(16)}` : target.offset;
   return `${module}+${offset}`;
 }
 
-// Merges the file's settings and the collection's.
 export function mergeNativeHookCollectionSettings(
   hookCollection: InputNativeHookCollection,
   settings: FrookySettings,
@@ -189,7 +185,6 @@ export function mergeNativeHookCollectionSettings(
   };
 }
 
-// The collection with its merged settings and its hooks normalized
 export function normalizeNativeHookCollection(
   hookCollection: InputNativeHookCollection,
   settings: FrookySettings,

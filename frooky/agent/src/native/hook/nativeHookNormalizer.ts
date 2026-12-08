@@ -11,7 +11,6 @@ import {
 } from "../../shared/inputParsing/inputNativeHookCollection";
 import { logger } from "../../shared/logger";
 
-// The normalizer of the native hooks of a process on `platform`: `linux` (Android) or `darwin` (iOS)
 export class NativeHookNormalizer implements HookNormalizer<NativeHookDeclaration, InputNativeHookCollection> {
   constructor(private readonly platform: string = Process.platform) {}
 
@@ -53,43 +52,33 @@ export const HIGH_FREQUENCY_LIBC_SYMBOLS = new Set([
   "memset",
 ]);
 
-// Whether `moduleName` is the C library on `platform`: `libc.so` on Android; on iOS `libSystem.B.dylib` and the
-// libsystem_*.dylib it re-exports, e.g. libsystem_pthread.dylib (pthread_getspecific), libsystem_malloc.dylib
-// (malloc) or libsystem_kernel.dylib (read). The name is enough: a hook on a function in a module that doesn't
-// define it is skipped by resolveSymbol(), so of these modules only the one that defines it gets the hook.
+// On iOS, libSystem.B.dylib re-exports C library symbols from libsystem_*.dylib.
 export function isLibcModule(moduleName: string, platform: string = Process.platform): boolean {
   const name = moduleName.toLowerCase().replace(/\.(so|dylib)$/, "");
   return platform === "darwin" ? name === "libsystem.b" || name.startsWith("libsystem_") : name === "libc";
 }
 
-// e.g. `libdl.so` or `libdl` for `libdl.so`
 function isModule(moduleName: string, library: string): boolean {
   const normalized = moduleName.toLowerCase();
   return normalized === library || normalized === library.replace(/\.so$/, "");
 }
 
 type BlockedFunction = {
-  // `libc.so` stands for the C library of each platform, see isLibcModule(); another name is matched as it is
+  // "libc.so" matches the platform's C library via isLibcModule().
   module: string;
   symbol: string;
-  // `linux` (Android), `darwin` (iOS)
   platforms: readonly string[];
-  // completes "Skipping hook for native function 'x' from module 'y': "
   reason: string;
-  // only blocked under this runtime
   runtime?: ScriptRuntime;
-  // the hook is kept without stack traces
   stackTraceOnly?: boolean;
-  // only for hooks with `early: true`, which run before targetReady
   earlyOnly?: boolean;
 };
 
 const ANDROID = ["linux"];
-// iOS entries are not measured: they are blocked there because the same cause is likely
+// iOS entries are blocked as a precaution without direct measurement.
 const ANDROID_AND_IOS = ["linux", "darwin"];
 
-// Functions a hook breaks the app on, whatever the hook file says. Measured on Android 15 (x86_64) with a hook on
-// each low-level function, with and without stack traces, under QuickJS and V8. Not measured on iOS.
+// Functions where hooking crashes or hangs the app (measured on Android 15 x86_64 under QuickJS and V8).
 export const BLOCKED_FUNCTIONS: BlockedFunction[] = [
   {
     module: "libc.so",
@@ -103,7 +92,7 @@ export const BLOCKED_FUNCTIONS: BlockedFunction[] = [
     platforms: ANDROID_AND_IOS,
     reason: "Frida's Interceptor uses it itself, so installing the hook hangs the app",
   },
-  // Android's linker namespaces; iOS's dlopen is in libdyld.dylib and has none
+  // Android linker namespaces; iOS dlopen in libdyld.dylib has no namespace check.
   {
     module: "libdl.so",
     symbol: "dlopen",
@@ -111,7 +100,7 @@ export const BLOCKED_FUNCTIONS: BlockedFunction[] = [
     reason:
       "the linker picks the namespace by the caller's address, which the hook changes, so loading system libraries (e.g. graphics drivers) fails",
   },
-  // V8 itself, not bionic, calls these; whether its Darwin build calls clock_gettime while it runs a hook is unknown
+  // V8 itself calls these during hook execution.
   {
     module: "libc.so",
     symbol: "memset",
@@ -126,9 +115,8 @@ export const BLOCKED_FUNCTIONS: BlockedFunction[] = [
     platforms: ANDROID_AND_IOS,
     reason: "V8 calls it itself while it runs a hook, which re-enters V8 and crashes the app",
   },
-  // its calls come from ART's libsigchain.so
+  // Called from ART's libsigchain.so.
   { module: "libc.so", symbol: "sigprocmask", platforms: ANDROID, stackTraceOnly: true, reason: "the native stack walk crashes the app in it" },
-  // the app's start-up before targetReady, which on iOS resolves right away
   {
     module: "libc.so",
     symbol: "mmap",
@@ -152,7 +140,6 @@ export function findBlockedFunction(hook: NativeHookDeclaration, platform: strin
   );
 }
 
-// Null if BLOCKED_FUNCTIONS blocks the hook's function, else the hook, without stack traces if it blocks those
 export function applyBlockedFunctions(hook: NativeHookDeclaration, platform: string = Process.platform): NativeHookDeclaration | null {
   const blocked = findBlockedFunction(hook, platform);
   if (!blocked) return hook;
@@ -188,7 +175,6 @@ export function warnOnHighFrequencyLibcHook(hook: NativeHookDeclaration, platfor
   }
 }
 
-// A native hook's calls before targetReady get no Java frames, see AndroidStackTrace.build()
 export function noteEarlyPlatformStackTrace(hook: NativeHookDeclaration): void {
   if (!hook.hookSettings.early || !hook.hookSettings.javaStackTrace) return;
   logger.info(

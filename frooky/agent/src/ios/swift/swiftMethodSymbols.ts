@@ -2,25 +2,20 @@ import type { Class, Enum, Struct } from "frida-swift-bridge/dist/lib/types.js";
 import { findCachedModuleByAddress } from "../../native/cachedModuleMap";
 import { isMangledSwiftSymbol, withoutStatic, withoutSymbolPrefix } from "./swiftMethodDeclaration";
 
-// A method by its demangled symbol, e.g. `MyApp.LoginViewModel.authenticate(user: Swift.String) -> Swift.Bool`, and
-// its mangled one without the Mach-O `_` prefix, if known
 export type SwiftMethodDetails = { name: string; address: NativePointer; mangledName?: string; isStatic?: boolean };
 
 type NamedAddress = { name: string; address: NativePointer };
 
-// enumerating the symbols and exports of a module is expensive, so it is cached with a cap to bound memory
 const MAX_CACHED_MODULES = 8;
 const MAX_CACHED_DEMANGLES = 10_000;
 const moduleSymbolsCache = new Map<string, NamedAddress[]>();
 const valueTypeMethodsCache = new Map<string, SwiftMethodDetails[]>();
-// the mangled Swift symbols of a module by their address, built once per module
 const mangledNamesCache = new Map<string, Map<string, string>>();
 const demangleCache = new Map<string, string | null>();
 
 let swiftDemangleFn: NativeFunction<NativePointer, [NativePointer, number, NativePointer, NativePointer, number]> | undefined;
 let freeFn: NativeFunction<void, [NativePointer]> | undefined;
 
-// Demangles a Swift symbol via libswiftCore's `swift_demangle`, freeing the returned malloc'd buffer
 function tryDemangleSymbol(name: string): string | undefined {
   if (!isMangledSwiftSymbol(name)) return undefined;
   const cached = demangleCache.get(name);
@@ -51,7 +46,6 @@ function tryDemangleSymbol(name: string): string | undefined {
   }
 }
 
-// Releases symbol-table caches after a hook resolution pass so large framework symbol tables are not retained
 export function clearSymbolCaches(): void {
   moduleSymbolsCache.clear();
   valueTypeMethodsCache.clear();
@@ -59,9 +53,7 @@ export function clearSymbolCaches(): void {
   demangleCache.clear();
 }
 
-// The symbols of a module, then its exported functions not already listed. A framework's public methods are exported,
-// also when its symbol table doesn't list them, e.g. Apple's frameworks in the dyld shared cache. Exports are named
-// without the `_` prefix.
+// Includes function exports because dyld shared cache frameworks omit public methods from their symbol tables.
 function moduleSymbols(module: Module): NamedAddress[] {
   let symbols = moduleSymbolsCache.get(module.path);
   if (!symbols) {
@@ -89,23 +81,16 @@ function moduleSymbols(module: Module): NamedAddress[] {
   return symbols;
 }
 
-// The address of the first symbol or export of a module whose name, without the Mach-O `_`, starts with `prefix`
 export function findSymbolWithPrefix(module: Module, prefix: string): NativePointer | undefined {
   return moduleSymbols(module).find((symbol) => withoutSymbolPrefix(symbol.name).startsWith(prefix) && !symbol.address.isNull())?.address;
 }
 
-// Whether a module has Swift symbols: an app built for release has none in its symbol table, so its methods of structs
-// and enums aren't found, and its classes' methods have no names
 export function hasSwiftSymbols(module: Module): boolean {
-  // an imported symbol, e.g. of libswiftCore, is listed at address 0
+  // Imported symbols (e.g. from libswiftCore) have address 0.
   return moduleSymbols(module).some((symbol) => !symbol.address.isNull() && isMangledSwiftSymbol(symbol.name));
 }
 
-// The methods of a struct or enum, named by their demangled symbol like the bridge names the methods of a class. The
-// bridge lists only class methods (from the vtable); struct and enum methods are dispatched statically, so they are
-// found by their symbols: every symbol or export of the type's module that demangles to `<typeName>.method(...) -> ...`,
-// with `typeName` the type's qualified name, e.g. `CryptoKit.Insecure.MD5`. An app's own methods are only found if its
-// symbols are not stripped.
+// Struct and enum methods are statically dispatched and absent from vtables, so they are discovered via module symbols.
 export function findValueTypeMethods(type: Struct | Enum, typeName: string): SwiftMethodDetails[] {
   const cacheKey = type.descriptor.handle.toString();
   const cached = valueTypeMethodsCache.get(cacheKey);
@@ -114,10 +99,10 @@ export function findValueTypeMethods(type: Struct | Enum, typeName: string): Swi
   const module = findCachedModuleByAddress(type.descriptor.handle);
   if (!module) return [];
 
-  // in a mangled symbol, an identifier is prefixed with its length: a cheap check before demangling
+  // Mangled identifiers are length-prefixed; pre-filter before calling swift_demangle.
   const mangledIdentifier = `${type.$name.length}${type.$name}`;
   const prefix = `${typeName}.`;
-  // the method name and its arguments right behind the type name, which leaves out nested types and accessors
+  // Exclude nested types and property accessors.
   const methodStart = /^[A-Za-z_]\w*(<.*>)?\(/;
 
   const methods = new Map<string, SwiftMethodDetails>();
@@ -127,7 +112,7 @@ export function findValueTypeMethods(type: Struct | Enum, typeName: string): Swi
     if (!demangled) continue;
     const name = withoutStatic(demangled);
     if (!name.startsWith(prefix) || !methodStart.test(name.slice(prefix.length))) continue;
-    // the same implementation can have several symbols
+    // Deduplicate multiple symbols aliasing the same implementation.
     methods.set(symbol.address.toString(), {
       name,
       address: symbol.address,
@@ -140,12 +125,10 @@ export function findValueTypeMethods(type: Struct | Enum, typeName: string): Swi
   return result;
 }
 
-// The method with the mangled symbol `mangledName`, if it is one of `type`, whose qualified name is `typeName`: looked
-// up in the type's module, else in every module (e.g. for a method of an extension in another module). A symbol finds
-// methods the bridge doesn't list, e.g. the `final` methods of a class, which aren't in its vtable.
+// Falls back to global lookup for cross-module extensions and finds final class methods absent from vtables.
 export function findMethodBySymbol(type: Class | Struct | Enum, typeName: string, mangledName: string): SwiftMethodDetails | undefined {
   const symbol = withoutSymbolPrefix(mangledName);
-  // Frida names Mach-O symbols with or without their `_`, depending on how they are found
+  // Frida may include or omit the leading Mach-O '_' depending on the lookup API.
   const names = [symbol, `_${symbol}`];
   const module = findCachedModuleByAddress(type.descriptor.handle);
   let address: NativePointer | null = null;
@@ -166,8 +149,7 @@ export function findMethodBySymbol(type: Class | Struct | Enum, typeName: string
   return { name, address, mangledName: symbol, isStatic: demangled.startsWith("static ") };
 }
 
-// The mangled symbol of the function at `address`, e.g. of a class method the bridge lists by its demangled name. From
-// the module's symbol table: DebugSymbol names Swift functions demangled on Darwin.
+// Uses the module symbol table because DebugSymbol returns demangled names on Darwin.
 export function mangledNameAt(address: NativePointer): string | undefined {
   const module = findCachedModuleByAddress(address);
   if (!module) return undefined;

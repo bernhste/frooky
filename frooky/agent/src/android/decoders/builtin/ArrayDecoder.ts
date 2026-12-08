@@ -6,8 +6,6 @@ import { DecodedValue } from "../../../shared/decoders/decodedValue";
 import { DecoderArgValues, logDecodeFailure, sliceBounds } from "../../../shared/decoders/decoderArgs";
 import { JAVA_PRIMITIVE_TYPES, JavaDecoderResolver } from "../javaDecoderResolver";
 
-// JNI array element signature to a declared type:
-// "I" -> "int", "Ljava/lang/String;" or "Ljava.lang.String;" -> "java.lang.String", "[I" -> "[I" (nested array)
 function elementTypeFromSignature(element: string): string {
   if (element.length === 1) {
     switch (element) {
@@ -38,7 +36,6 @@ function elementTypeFromSignature(element: string): string {
   return element;
 }
 
-// Size in bytes of a primitive array element, by its type or JNI signature
 function primitiveSize(elementType: string): number {
   switch (elementType.replace(/^\[/, "")) {
     case "B":
@@ -61,8 +58,7 @@ function primitiveSize(elementType: string): number {
   }
 }
 
-// Reads `decodeLen` primitive array elements from index `start` in bulk via JNI withElements to avoid per-element
-// JNI pinning.
+// Read in bulk via JNI withElements to avoid per-element JNI pinning.
 export function decodePrimitiveArray(value: any, elementType: string, decodeLen: number, start: number = 0): unknown[] {
   if (decodeLen === 0) {
     return [];
@@ -153,7 +149,7 @@ export class ArrayDecoder extends RecursiveDecoder<Java.Wrapper> {
     "Decodes a Java array element by element, up to `maxItems` elements. The roles `offset` and `length` select a slice, e.g. of `SecretKeySpec(byte[] key, int offset, int len, String algorithm)`.";
 
   public decode(value: Java.Wrapper, args?: DecoderArgValues): DecodedValue {
-    // checked before the depth limit, so null is never reported as truncated
+    // Check before the depth limit so null is never reported as truncated.
     if (value == null) {
       return { type: this.type, name: this.name, value: null };
     }
@@ -181,7 +177,6 @@ export class ArrayDecoder extends RecursiveDecoder<Java.Wrapper> {
     if (JAVA_PRIMITIVE_TYPES.has(elementType)) {
       arrayValue = decodePrimitiveArray(value, elementType, decodeLen, start);
     } else {
-      // reference types and nested arrays
       const elementDecodable: Decodable = {
         type: elementType,
         settings: childSettings,

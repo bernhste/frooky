@@ -1,5 +1,3 @@
-"""Unit tests for hook config and user script loading."""
-
 import json
 from pathlib import Path
 from unittest.mock import MagicMock
@@ -95,7 +93,6 @@ class TestLoadHookConfigs:
         assert all(type(config[key]) is int for key in ("hex", "octal", "leading_zero", "negative", "plus", "zero"))
 
     def test_loads_the_examples_like_the_schema_validator(self):
-        """Every example loads to JSON-serializable values, as the schema validator's YAML 1.2 parser reads it."""
         examples = sorted((Path(__file__).parents[4] / "docs" / "examples").rglob("*.yaml"))
 
         assert examples
@@ -356,8 +353,6 @@ class TestLoadUserScripts:
 
 
 class TestHookFileLimits:
-    """A hook file is data: it can't make frooky repeat values, recurse or read without end."""
-
     VALID = "hookCollections:\n  - javaClass: a.B\n    hooks: [m]\n"
 
     def test_rejects_an_alias(self, tmp_path):

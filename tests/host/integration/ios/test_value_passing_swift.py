@@ -1,10 +1,3 @@
-"""Integration tests for Swift hooking (beta) against the iOS target app.
-
-`MastgTest.mastgTest()` (triggered by pressing "Start") calls the static methods of the struct `MastgTest`, the
-methods of the class `MastgSwiftService` and of the enum `MastgDirection` once each with a fixed value (see
-tests/target-apps/ios/value-passing/README.md).
-"""
-
 import textwrap
 
 import pytest
@@ -72,7 +65,6 @@ class TestValuePassingSwift:
         ]
         assert auth["returnValue"] == {"type": "Swift.Bool", "value": True}
         assert auth["hashCode"] == greet["hashCode"]
-        # returns nothing: recorded on entry, without returnValue
         [log] = find_matched_events({"method": "log"})
         assert log["argsIn"] == [{"type": "Swift.String", "value": "logged in"}]
         assert "returnValue" not in log

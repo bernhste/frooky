@@ -1,10 +1,7 @@
 import { logger } from "../../shared/logger";
 
-// Drops the calls of a hooked function whose return address is outside the callerFilter's modules in native
-// code, before Frida enters the JS runtime: on a hot function like malloc that is ~0.2 µs per call instead of
-// ~2 µs per JS callback. Calls from inside the modules are passed on to JS with the address of the call's
-// registers (GumCpuContext), which cpuContextAt() reads by name on arm64. Frida's own CpuContext isn't there:
-// no native stack traces, see NativeHookManager and FunctionListeners.
+// Filters calls by return address in native code before entering JS (~0.2 us vs ~2 us per call).
+// Does not provide Frida's CpuContext, so hooks needing stack traces fall back to a JS listener.
 const SOURCE = `
 #include <glib.h>
 #include <gum/guminterceptor.h>
@@ -21,8 +18,7 @@ extern void frooky_leave (guint call_id, gpointer return_value, gint system_erro
 
 #define FROOKY_OFFSET(member) ((guint32) (gsize) &((GumCpuContext *) 0)->member)
 
-/* where cpuContextAt() finds the registers: sp, pc, x0, fp, lr, the first vector register and their count;
-   the vector registers follow lr, which spares naming them (q or v, depending on the Frida version) */
+/* Vector registers follow lr, avoiding Frida version differences in their field name (q vs v). */
 void get_cpu_layout (guint32 * out) {
 #if defined (__aarch64__)
   out[0] = FROOKY_OFFSET (sp);
@@ -142,18 +138,15 @@ void on_leave (GumInvocationContext * ic) {
 }
 `;
 
-// the most arguments the CModule passes on, see `args` in SOURCE
 export const MAX_FILTERED_ARGS = 16;
 
-// Filter in SOURCE: `filtered` first, so the layout is the same on 32 and 64 bit apart from the pointer size
+// Matches Filter in SOURCE; `filtered` comes first so layout depends only on pointer size.
 const ID_OFFSET = 8 + Process.pointerSize;
 const FILTER_SIZE = 16 + Process.pointerSize;
 
 export type ModuleRange = { base: NativePointer; end: NativePointer };
 
-// Called for a call that passed the native filter: the state to pass to onLeave, or undefined to skip it.
-// `sp` is a stack address of the calling thread, for the unsafe context checks. `cpu` is the call's
-// GumCpuContext, valid only during the handler, see cpuContextAt().
+// `sp` is a stack address for unsafe-context checks; `cpu` is a stack-allocated GumCpuContext valid only during the callback.
 type EnterHandler = (args: NativePointer[], returnAddress: NativePointer, sp: NativePointer, cpu: NativePointer) => unknown;
 type LeaveHandler = (state: unknown, returnValue: NativePointer, errno: number, cpu: NativePointer) => void;
 
@@ -163,20 +156,19 @@ type CompiledModule = {
   setRanges: NativeFunction<void, [NativePointer, NativePointer]>;
   setArgCount: NativeFunction<void, [NativePointer, number]>;
   getFiltered: NativeFunction<UInt64, [NativePointer]>;
-  // the prototype of cpuContextAt()'s objects, null where frooky can't read the registers
   cpuContextPrototype: object | null;
 };
 
 const handlers = new Map<number, { enter: EnterHandler; leave: LeaveHandler }>();
-// the calls between onEnter and onLeave, by call id. A call that never returns (longjmp) leaves its entry.
+// In-flight calls keyed by call id; calls that never return (e.g. longjmp) leave their entry.
 const callStates = new Map<number, { leave: LeaveHandler; state: unknown }>();
-// Filter structs and range tables of detached listeners: threads already inside on_enter may still read them
+// Retained after detach because threads already in on_enter may still read them.
 const retiredAllocations: NativePointer[] = [];
 let nextHandlerId = 1;
 let nextCallId = 1;
 
 let compiled: CompiledModule | undefined;
-// e.g. a CModule compiler error, rethrown instead of compiling again for every hook
+// Cached so a CModule compile failure is not retried on every hook.
 let compileError: unknown;
 
 function compile(): CompiledModule {
@@ -192,7 +184,7 @@ function compile(): CompiledModule {
         const state = handler.enter(argValues, returnAddress, sp, cpu);
         if (state === undefined) return 0;
         const callId = nextCallId;
-        // 0 means "no call" in the CModule
+        // 0 is reserved for "no call" in the CModule.
         nextCallId = nextCallId >= 0xffffffff ? 1 : nextCallId + 1;
         callStates.set(callId, { leave: handler.leave, state });
         return callId;
@@ -225,7 +217,7 @@ function compile(): CompiledModule {
     compileError = e;
     throw e;
   }
-  // the callbacks must live as long as the CModule
+  // Keep NativeCallbacks alive as long as the CModule.
   compiled = {
     cm,
     callbacks: [enter, leave],
@@ -237,13 +229,10 @@ function compile(): CompiledModule {
   return compiled;
 }
 
-// arm64 passes 8 float/double arguments in v0-v7
+// AAPCS64 passes up to 8 float/double arguments in v0-v7.
 const MIN_VECTOR_REGISTERS = 8;
 const VECTOR_REGISTER_SIZE = 16;
 
-// The getters of the registers Frida's Arm64CpuContext has, reading `this.handle`, a GumCpuContext: x0-x28, fp, lr,
-// sp and pc as NativePointers, and of each vector register q<n> as an ArrayBuffer, d<n> and s<n> as numbers, like
-// Frida's. Null on other architectures, or if the layout has fewer vector registers than arm64 passes arguments in.
 function cpuContextPrototype(getLayout: NativeFunction<void, [NativePointer]>): object | null {
   if (Process.arch !== "arm64") return null;
   const layout = Memory.alloc(7 * 4);
@@ -272,8 +261,6 @@ function cpuContextPrototype(getLayout: NativeFunction<void, [NativePointer]>): 
   return prototype;
 }
 
-// Why cpuContextAt() can't read the registers of a call, or undefined if it can or the CModule doesn't compile,
-// which the NativeFilteredListener reports itself
 export function cpuContextUnavailableReason(): string | undefined {
   if (Process.arch !== "arm64") return `the native caller filter passes them on only on arm64, not on ${Process.arch}`;
   let prototype: object | null;
@@ -285,9 +272,6 @@ export function cpuContextUnavailableReason(): string | undefined {
   return prototype === null ? "the native caller filter doesn't know where Frida keeps them" : undefined;
 }
 
-// The registers of a call at `cpu`, the GumCpuContext a NativeFilteredListener's handler gets, by the names of
-// Frida's CpuContext, or undefined where cpuContextUnavailableReason() tells why not. Read them during the handler:
-// the GumCpuContext is on the stack of the call.
 export function cpuContextAt(cpu: NativePointer): CpuContext | undefined {
   const prototype = compiled?.cpuContextPrototype;
   if (!prototype || cpu.isNull()) return undefined;
@@ -296,9 +280,7 @@ export function cpuContextAt(cpu: NativePointer): CpuContext | undefined {
   return context as unknown as CpuContext;
 }
 
-// Compiles the CModule, if it isn't compiled yet. The compiler maps and unmaps memory for the code, so it must run
-// before `mmap` or `munmap` are hooked: compiling with a hook on them, on the app's thread that installs the hooks
-// of a spawned app, hangs the app. A compiler error is kept for the first NativeFilteredListener.
+// Must run before `mmap`/`munmap` are hooked: CModule compilation maps memory and hangs if those hooks are active.
 export function compileFilteredListener(): void {
   try {
     compile();
@@ -307,17 +289,15 @@ export function compileFilteredListener(): void {
   }
 }
 
-// An Interceptor listener on `address` whose callerFilter runs in native code, see SOURCE
 export class NativeFilteredListener {
   readonly listener: InvocationListener;
   private readonly compiled: CompiledModule;
   private readonly data: NativePointer;
   private readonly id: number;
-  // every table written: a thread in on_enter can still read an earlier one
+  // Keep prior range tables alive because threads in on_enter may still read them.
   private readonly tables: NativePointer[] = [];
   private detached = false;
 
-  // Throws if the CModule doesn't compile or the Interceptor can't hook `address`
   constructor(address: NativePointer, ranges: ModuleRange[], argCount: number, enter: EnterHandler, leave: LeaveHandler) {
     this.compiled = compile();
     this.id = nextHandlerId++;
@@ -334,7 +314,6 @@ export class NativeFilteredListener {
     }
   }
 
-  // how many calls the native filter dropped so far
   get filteredCalls(): number {
     return this.compiled.getFiltered(this.data).toNumber();
   }
@@ -343,8 +322,7 @@ export class NativeFilteredListener {
     this.compiled.setArgCount(this.data, Math.min(Math.max(argCount, 0), MAX_FILTERED_ARGS));
   }
 
-  // Replaces the modules whose calls are passed on with release/acquire ordering so on_enter sees every entry
-  // written to the new table once it observes the new pointer.
+  // Published with release/acquire ordering so on_enter sees all table entries once it loads the new pointer.
   setRanges(ranges: ModuleRange[]): void {
     const table = Memory.alloc((1 + 2 * ranges.length) * Process.pointerSize);
     table.writePointer(ptr(ranges.length));
@@ -363,10 +341,9 @@ export class NativeFilteredListener {
     retiredAllocations.push(this.data, ...this.tables);
     this.tables.length = 0;
     this.listener.detach();
-    // without it, a listener with the same CModule callbacks attached to the same function before Frida
-    // commits the detach never runs
+    // Flush so a replacement listener using the same CModule callbacks on this address actually runs.
     Interceptor.flush();
-    // a call between onEnter and onLeave still finishes: its state keeps its leave handler
+    // In-flight calls still finish because callStates retains their leave handler.
     handlers.delete(this.id);
   }
 }

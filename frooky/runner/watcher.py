@@ -11,8 +11,7 @@ import yaml
 
 from .config import load_hook_config
 
-# (mtime, size, inode): an atomic save (write temp file + rename) changes the inode even when
-# mtime and size happen to match
+# (mtime, size, inode): an atomic save (write + rename) changes the inode even if mtime and size match.
 _FileStat = tuple[int, int, int]
 
 
@@ -40,17 +39,15 @@ class _WatchedFile:
 
 
 class HookFileWatcher:
-    """Polls hook files for changes.
+    """Polls hook files and reports changes only when parsed content differs.
 
-    A file is only reported when its parsed content changed, so saving without changes or editing
-    comments and formatting does not trigger a reload. A file that fails to parse is reported via
-    ``on_error`` and retried on its next modification; the previous version stays in effect.
+    Parse errors are reported via on_error while keeping the previous config in effect.
     """
 
     def __init__(self, hook_paths: list[Path], on_error: Callable[[Path, Exception], None] = print_reload_error):
         self._on_error = on_error
         self._files: dict[Path, _WatchedFile] = {}
-        # take the stat before reading, so a change made while loading is picked up by the next poll
+        # Stat before reading so edits made during load are caught on the next poll.
         for path in hook_paths:
             if path not in self._files:
                 stat = _stat(path)
@@ -58,15 +55,13 @@ class HookFileWatcher:
         self.configs: list[Any] = [self._files[path].config for path in hook_paths]
 
     def current(self) -> list[tuple[Path, Any]]:
-        """Return ``(path, config)`` for every watched hook file, as of the last poll."""
         return [(watched.path, watched.config) for watched in self._files.values()]
 
     def poll(self) -> list[tuple[Path, Any]]:
-        """Return ``(path, config)`` for every hook file whose parsed content changed since the last poll."""
         changed = []
         for watched in self._files.values():
             stat = _stat(watched.path)
-            # a missing file is usually an editor's atomic save in progress; check again next poll
+            # A missing file usually indicates an editor's atomic save in progress; retry next poll.
             if stat is None or stat == watched.stat:
                 continue
             watched.stat = stat

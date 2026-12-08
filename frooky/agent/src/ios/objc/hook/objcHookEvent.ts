@@ -6,7 +6,6 @@ import { ObjcHook, ObjcMethodType } from "./objcHook";
 
 export class ObjcHookEvent extends HookEvent {
   readonly objcClass: string;
-  // the selector, e.g. `setObject:forKey:`
   readonly method: string;
   readonly methodType: ObjcMethodType;
 

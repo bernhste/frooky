@@ -1,5 +1,3 @@
-"""Unit tests for the FrookyRunner orchestrator's non-Frida wiring."""
-
 import os
 import re
 import threading
@@ -298,8 +296,6 @@ class TestPrintSummary:
 
 
 class TestRunSessionLoss:
-    """Exercises run()'s main loop with Frida device/session interactions mocked out."""
-
     def _make_wired_runner(self, monkeypatch, tmp_path, **option_overrides):
         hook_file = tmp_path / "hooks.yaml"
         hook_file.write_text("category: TEST\nhooks: []\n")
@@ -402,8 +398,6 @@ class TestRunSessionLoss:
 
 
 class TestRunRuntime:
-    """run() creates the agent script with the chosen runtime."""
-
     def _run(self, monkeypatch, tmp_path, **option_overrides):
         runner, session = TestRunSessionLoss()._make_wired_runner(monkeypatch, tmp_path, **option_overrides)
 
@@ -431,8 +425,6 @@ class TestRunRuntime:
 
 
 class TestRunWatch:
-    """run() with --watch: changed hook files are sent to the agent while running."""
-
     def _make_wired_runner(self, monkeypatch, tmp_path, watch, keep_empty_fields=False):
         hook_file = tmp_path / "hooks.yaml"
         hook_file.write_text("hookCollections: []\n")
@@ -462,7 +454,6 @@ class TestRunWatch:
         return runner, script, hook_file
 
     def _run_editing(self, monkeypatch, runner, edits):
-        """Run the main loop, applying one edit per loop tick, then stop."""
         pending = list(edits)
 
         def fake_sleep(seconds):
@@ -598,8 +589,6 @@ class TestRunWatch:
 
 
 class TestRunSessionLostDuringAgentCall:
-    """The session can be lost while the main loop sleeps or waits for the agent; the stop reason stays Frida's."""
-
     def _crash_of_hooked_function(self, runner):
         runner._on_agent_crash(
             {
@@ -673,8 +662,6 @@ class TestRunSessionLostDuringAgentCall:
 
 
 class TestRunSpawn:
-    """run() with -f: a spawned process that is never resumed is killed instead of left suspended."""
-
     def _make_wired_runner(self, monkeypatch, tmp_path):
         runner, script, _hook_file = TestRunWatch()._make_wired_runner(monkeypatch, tmp_path, watch=False)
         runner.options.attach_pid = None
@@ -730,15 +717,13 @@ class TestRunSpawn:
 
 
 def _rewrite(path, content):
-    """Write new content and bump the mtime, which a same-tick rewrite might otherwise not change."""
+    # Bump mtime because a same-tick rewrite might otherwise keep the same timestamp.
     path.write_text(content)
     st = path.stat()
     os.utime(path, ns=(st.st_atime_ns, st.st_mtime_ns + 1_000_000_000))
 
 
 class TestCrashFromTheApp:
-    """The agent runs in the app, which can send any crash report."""
-
     def test_summary_escapes_control_characters(self, tmp_path, capsys):
         runner = make_runner(tmp_path)
         try:

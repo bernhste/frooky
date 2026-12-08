@@ -21,7 +21,6 @@ const FRIDA_FUNDAMENTAL_TYPES = [
   "double",
 ] as const;
 
-// includes the primitive types of JNI (jni.h), e.g. `jint` and `jsize`
 const FRIDA_FUNDAMENTAL_TYPE_ALIASES: Record<string, FridaFundamentalType> = Object.fromEntries(
   [
     ["void", ["void"]],
@@ -44,14 +43,9 @@ const FRIDA_FUNDAMENTAL_TYPE_ALIASES: Record<string, FridaFundamentalType> = Obj
     ["ssize_t", ["ssize_t"]],
     ["float", ["float", "jfloat"]],
     ["double", ["double", "jdouble"]],
-  ].flatMap(([fridaType, aliases]) =>
-    // parseNativeFridaType() lowercases its input
-    (aliases as string[]).map((alias) => [alias.toLowerCase(), fridaType as FridaFundamentalType]),
-  ),
+  ].flatMap(([fridaType, aliases]) => (aliases as string[]).map((alias) => [alias.toLowerCase(), fridaType as FridaFundamentalType])),
 );
 
-// Normalized pointer type to its pointee and depth, undefined if the pointee is no fundamental type:
-// "char*" -> { pointee: "char", depth: 1 }, "unsigned char**" -> { pointee: "uchar", depth: 2 }, "FILE*" -> undefined
 function createPointerType(normalizedType: string): FridaReferenceType | undefined {
   const starIndex = normalizedType.indexOf("*");
   const baseType = normalizedType.slice(0, starIndex).trim();
@@ -65,15 +59,13 @@ function createPointerType(normalizedType: string): FridaReferenceType | undefin
   return { pointee, depth };
 }
 
-// Declared C type to a Frida type (https://frida.re/docs/javascript-api/#nativefunction), undefined if unknown:
-// "const char" -> "char", "long long int" -> "int64", "_Bool" -> "bool", " char ** " -> { pointee: "char", depth: 2 }
+// Maps a C type to a Frida NativeFunction type (https://frida.re/docs/javascript-api/#nativefunction).
 export function parseNativeFridaType(type: string): FridaFundamentalType | FridaReferenceType | undefined {
-  // drop `const`/`volatile` anywhere (e.g. "char* const") and the whitespace around `*`
   const normalized = type
     .trim()
     .toLowerCase()
     .replace(/\b(const|volatile)\b\s*/g, "")
-    // an array parameter is a pointer, e.g. `char *[]` is `char **`
+    // Array parameters decay to pointers (e.g. char *[] -> char **).
     .replace(/\s*\[\s*\d*\s*\]/g, "*")
     .replace(/\s*\*\s*/g, "*")
     .replace(/\s+/g, " ")

@@ -5,7 +5,6 @@ import { InputObjcHookCollection } from "./inputParsing/inputObjcHookCollection"
 import { InputSwiftHookCollection } from "./inputParsing/inputSwiftHookCollection";
 import { InputDecoderSettings, InputHookSettings } from "./inputParsing/inputSettings";
 
-// The version of the hook-file format this agent reads
 export const SCHEMA_VERSION = 1;
 
 /**

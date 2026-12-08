@@ -35,7 +35,6 @@ _TAB_SIZE = 4
 
 _VALUE_STYLE = ""
 
-# A run of text and its Rich style.
 _Span = tuple[str, str]
 
 # Integer types whose values the agent sends as decimal strings because a JS number can't hold
@@ -50,19 +49,15 @@ _INTEGER_STRING_TYPES = {
 }  # fmt: skip
 _INTEGER_STRING = _re.compile(r"-?\d+")
 
-# A decoder's output is an envelope of exactly these keys (see DecodedValue in the TS agent);
-# "name" is optional. Anything matching this shape gets unwrapped down to its leaf value below.
+# Envelope keys for DecodedValue in the TS agent ("name" is optional).
 _DECODED_VALUE_KEYS = {"type", "value", "name"}
 
 
 def _text_lines(value: object) -> list[str]:
-    """`value` as text split at its line breaks, with tabs expanded, so each line can get its own gutter."""
     return str(value).expandtabs(_TAB_SIZE).splitlines() or [""]
 
 
 def _wrap_offsets(text: str, first: int, rest: int) -> list[int]:
-    """The indices that hard-wrap `text` into a first line of at most `first` terminal cells and further
-    lines of at most `rest`, e.g. 2 cells for each CJK character or emoji."""
     if text.isascii():
         return list(range(first, len(text), rest))
     offsets = []
@@ -78,7 +73,6 @@ def _wrap_offsets(text: str, first: int, rest: int) -> list[int]:
 
 
 def _slice_spans(spans: list[_Span], start: int, end: int) -> list[_Span]:
-    """The characters `start` to `end` of `spans`, each run keeping its style."""
     out = []
     pos = 0
     for text, style in spans:
@@ -90,9 +84,6 @@ def _slice_spans(spans: list[_Span], start: int, end: int) -> list[_Span]:
 
 
 class _Box:
-    """Collects one event box as a single Text: its top border, the lines behind a left border, wrapped to the box
-    width in terminal cells, and its bottom border."""
-
     def __init__(self, width: int, label: str, label_style: str):
         self.width = width
         self.text_max = width - len(_GUTTER) - 1
@@ -110,14 +101,8 @@ class _Box:
             self.text.append(piece, style)
 
     def add_wrapped(self, text: str | list[_Span], continuation_indent: str, head: str = "", head_style: str = "") -> None:
-        """Add `head` + `text`, hard-wrapping `text` so no line exceeds the box.
-
-        `text` is printed in the value style, or given as styled spans. `head` is a short prefix that never wraps,
-        e.g. an argument's indent or a field's key, printed in `head_style`. Continuation lines start with
-        `continuation_indent`.
-        """
         raw = [(text, _VALUE_STYLE)] if isinstance(text, str) else text
-        # line breaks and tabs are handled before, where a value may span lines
+        # Line breaks and tabs are handled before this, where a value may span lines.
         spans = [(escape_controls(piece), style) for piece, style in raw]
         plain = "".join(piece for piece, _ in spans)
         if not plain:
@@ -141,22 +126,12 @@ def _is_decoded_value(v) -> bool:
 
 
 def _entry_name(v) -> str | None:
-    """The name of a named DecodedValue, e.g. a decoded Bundle's key; None for anything else."""
     if isinstance(v, dict) and v.keys() <= _DECODED_VALUE_KEYS and isinstance(v.get("name"), str) and v["name"]:
         return v["name"]
     return None
 
 
 def _unwrap(v):
-    """Recursively strip {type, value, name} decoder envelopes down to their leaf values.
-
-    A decoded object's fields (e.g. an Intent's `flags`, `extras`, ...) are themselves decoder
-    envelopes even though the object holding them isn't one, so plain dicts are walked field by
-    field rather than only unwrapping at the top level. A list of named DecodedValues with distinct
-    names (e.g. a decoded Bundle's key/value pairs) becomes a dict keyed by name instead of a bare
-    list, so the value stays associated with the name it came from; any other list (e.g. a decoded
-    Set<String>'s elements, or dicts with keys of their own) stays a plain list.
-    """
     if _is_decoded_value(v):
         return _unwrap(v["value"])
 
@@ -164,6 +139,7 @@ def _unwrap(v):
         return {k: _unwrap(val) for k, val in v.items()}
 
     if isinstance(v, list):
+        # Convert a list of uniquely named DecodedValues (e.g. a Bundle) into a dict keyed by name.
         names = [_entry_name(item) for item in v]
         if v and all(names) and len(set(names)) == len(names):
             return {item["name"]: _unwrap(item.get("value")) for item in v}
@@ -177,7 +153,6 @@ def _format_param(a: dict) -> str:
 
 
 def _signature_spans(name: str, args: list, styles: list[str]) -> list[_Span]:
-    """The signature as spans, each parameter in the style of its argument rows."""
     spans: list[_Span] = [(f"{name}(", _VALUE_STYLE)]
     for i, (a, style) in enumerate(zip(args, styles)):
         if i:
@@ -188,11 +163,7 @@ def _signature_spans(name: str, args: list, styles: list[str]) -> list[_Span]:
 
 
 def _param_styles(args_in: list, args_out: list) -> tuple[list[str], list[str]]:
-    """Styles for the rows of `args_in` and `args_out`, by signature position.
-
-    An `inout` parameter appears in both lists; its out row reuses the in row's style when it has
-    a name to match on. Other out rows get the next styles after the signature's.
-    """
+    # Reuse the in-row style for matching named inout parameters.
     styles_in = [EVENT_PARAM_STYLES[i % len(EVENT_PARAM_STYLES)] for i in range(len(args_in))]
     by_name = {a["name"]: s for a, s in zip(args_in, styles_in) if a.get("name")}
     styles_out = []
@@ -214,15 +185,13 @@ def _is_integer_string(t: str, v) -> bool:
 
 
 def _value_lines(v, width: int) -> list[str]:
-    # pformat splits a long string into a parenthesized ('...' '...') concatenation, breaking at
-    # whitespace and line endings, so strings stay a single repr and add_wrapped hard-wraps them.
+    # Avoid pprint's parenthesized string concatenation so add_wrapped can hard-wrap strings cleanly.
     if isinstance(v, str):
         return [repr(v)]
     return _pprint.pformat(v, width=max(width, 20), compact=True).splitlines()
 
 
 def _add_item(out: _Box, style: str, t: str, name: str | None, v) -> None:
-    """Add one `<type> <name>` entry with its value below it, so values always start at the same column."""
     head = f"{t} {name}" if name else t
     out.add_wrapped([(head, style)], _ITEM_PREFIX + _WRAP_INDENT, _ITEM_PREFIX)
     if v is None:
@@ -248,7 +217,6 @@ def _add_return(out: _Box, return_val: dict) -> None:
 
 
 def _add_lines(out: _Box, head: str, lines: list[str]) -> None:
-    """Add `lines` with their values aligned after `head`, which only the first line shows."""
     indent = " " * len(head)
     for i, line in enumerate(lines):
         prefix = head if i == 0 else indent
@@ -277,7 +245,7 @@ def _add_stack(out: _Box, stack_trace: list | dict) -> None:
             _add_stack_section(out, _LABEL_STACK, java_stack)
         elif native_stack:
             _add_stack_section(out, "native stack", native_stack)
-        # e.g. `signal-stack`, see "Skipped Stack Traces" in docs/additional-features.md
+        # E.g. `signal-stack`, see "Skipped Stack Traces" in docs/additional-features.md.
         skipped = stack_trace.get("skipped")
         if skipped:
             out.add()
@@ -287,11 +255,9 @@ def _add_stack(out: _Box, stack_trace: list | dict) -> None:
 
 
 def _local_time(timestamp: object) -> object:
-    """The agent's UTC ISO timestamp in the host's local time, e.g. `2026-09-27 09:49:16.405`; anything else as is."""
     if not isinstance(timestamp, str):
         return timestamp
     try:
-        # fromisoformat only accepts a trailing "Z" from Python 3.11 on
         parsed = _datetime.fromisoformat(timestamp.replace("Z", "+00:00"))
     except ValueError:
         return timestamp
@@ -301,7 +267,6 @@ def _local_time(timestamp: object) -> object:
 
 
 def _format_hook(out: _Box, hook: dict, id_key: str, id_label: str, fn_key: str, fn_label: str) -> None:
-    """Shared formatter for Java, Objective-C, Swift and native hook events."""
     args_in = hook.get("argsIn") or []
     args_out = hook.get("argsOut") or []
     return_val = hook.get("returnValue")
@@ -309,17 +274,14 @@ def _format_hook(out: _Box, hook: dict, id_key: str, id_label: str, fn_key: str,
 
     _add_field(out, "time", _local_time(hook.get("timestamp", "?")))
     _add_field(out, id_label, hook.get(id_key, "?"))
-    # Java events of a method the hooked class inherits
     if "declaringClass" in hook:
         _add_field(out, "declared in", hook["declaringClass"])
     styles_in, styles_out = _param_styles(args_in, args_out)
     signature = _signature_spans(str(hook.get(fn_key, "?")), args_in, styles_in)
     head = f"{fn_label + ':':<{_KEY_WIDTH}}"
     out.add_wrapped(signature, " " * len(head) + _WRAP_INDENT, head, EVENT_KEY_STYLE)
-    # native events only
     if "address" in hook:
         _add_field(out, "address", hook["address"])
-    # never for static Java methods
     if "hashCode" in hook:
         _add_field(out, "hashCode", hook["hashCode"])
 
@@ -329,7 +291,6 @@ def _format_hook(out: _Box, hook: dict, id_key: str, id_label: str, fn_key: str,
         _add_arguments(out, _LABEL_ARGS_OUT, args_out, styles_out)
     if return_val:
         _add_return(out, return_val)
-    # Java events of a call that threw instead of returning
     if "exception" in hook:
         out.add()
         _add_field(out, "throws", hook["exception"])
@@ -338,8 +299,6 @@ def _format_hook(out: _Box, hook: dict, id_key: str, id_label: str, fn_key: str,
 
 
 def format_hook_event(hook: dict, width: int = _DEFAULT_WIDTH) -> Text:
-    """Format a hook event dict (`hook-java`, `hook-objc`, `hook-swift` or `hook-native`) as a box `width` terminal
-    cells wide, one line per row."""
     width = max(width, _MIN_WIDTH)
     event_type = hook.get("type", "")
     if "java" in event_type:
@@ -353,7 +312,7 @@ def format_hook_event(hook: dict, width: int = _DEFAULT_WIDTH) -> Text:
         _format_hook(out, hook, "swiftType", "type", "method", "method")
     else:
         out = _Box(width, "native", EVENT_NATIVE_STYLE)
-        # hooks declared by `offset` instead of `symbol` carry the offset in its place
+        # Hooks declared by offset instead of symbol carry the offset in its place.
         fn_key = "symbol" if "symbol" in hook else "offset"
         _format_hook(out, hook, "module", "module", fn_key, "function")
     return out.close()

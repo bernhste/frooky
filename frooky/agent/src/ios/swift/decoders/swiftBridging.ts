@@ -3,14 +3,10 @@ import { findCachedModuleByAddress } from "../../../native/cachedModuleMap";
 import { findSymbolWithPrefix } from "../swiftMethodSymbols";
 import { castToAnyObject, mangledTypeName } from "../swiftRuntimeTypes";
 
-// Values of Apple's structs as the Objective-C objects they bridge to, e.g. a `Foundation.URL` as its `NSURL`: the Swift
-// runtime casts the value to AnyObject, which calls the type's `_bridgeToObjectiveC()`. A type without one would be
-// boxed instead, so only a type whose module has that method is cast.
+// Bridges Apple value types to Objective-C via swift_bridgeObject casting; only types exporting _bridgeToObjectiveC() are cast so others aren't boxed.
 
 const bridgingByMetadata = new Map<string, boolean>();
 
-// Whether the type of `metadata` has `_bridgeToObjectiveC()`, e.g. `$s10Foundation3URLV19_bridgeToObjectiveCSo5NSURLCyF`,
-// an export of the type's module
 function bridges(metadata: NativePointer): boolean {
   const key = metadata.toString();
   let result = bridgingByMetadata.get(key);
@@ -24,8 +20,6 @@ function bridges(metadata: NativePointer): boolean {
   return result;
 }
 
-// The object the value of the struct or enum of `metadata` at `value` bridges to, given to `use`, or undefined if its
-// type doesn't bridge. The value stays as it is; the object is released after `use`.
 export function bridgedObject<T>(metadata: NativePointer, value: NativePointer, use: (object: ObjC.Object) => T): T | undefined {
   if (!ObjC.available || !bridges(metadata)) return undefined;
   const handle = castToAnyObject(value, metadata);

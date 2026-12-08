@@ -8,9 +8,6 @@ import { classFactoryOf } from "../javaClassFactories";
 import { findBlockedMethod, warnBlockedMethod } from "./androidHookNormalizer";
 import { JavaHook } from "./javaHook";
 
-// null if the method or none of its declared overloads exists in any of `javaClasses`. A `*` in the method name
-// matches the methods a class declares itself, not inherited methods or constructors. A method name also finds a
-// method the class inherits: its hooks get `inheritedBy`, see inheritingClass().
 export function resolveMethodHooks(javaClasses: Java.Wrapper[], inputHook: JavaHookDeclaration): JavaHook[] | null {
   const pattern = inputHook.method.includes("*") ? compileNamePattern(inputHook.method) : undefined;
   const classNames = new Set(javaClasses.map((javaClass) => String(javaClass.$className)));
@@ -40,10 +37,7 @@ export function resolveMethodHooks(javaClasses: Java.Wrapper[], inputHook: JavaH
   return hooks.length > 0 ? hooks : null;
 }
 
-// `javaClass` if it inherits `method`, e.g. `put` of `java.util.HashMap`: frida-java-bridge hooks it on the declaring
-// class, so it runs for every object of that class and the hooks must only record calls on instances of `javaClass`.
-// Undefined if `javaClass` declares it. Null if there is nothing to hook: the same class pattern (`classNames`) hooks
-// the declaring class already, or the method is static, see warnInheritedStatic().
+// Returns `javaClass` if inherited, `undefined` if declared on `javaClass`, or `null` to skip hooking.
 function inheritingClass(
   javaClass: Java.Wrapper,
   method: Java.MethodDispatcher,
@@ -65,30 +59,25 @@ function inheritingClass(
   return javaClass;
 }
 
-// A static method has no instance to tell the calls through a subclass apart by, so a hook on it would record the
-// calls through every class.
 function warnInheritedStatic(className: string, method: string, declaringClass: string): void {
   logger.warn(
     `Skipping hook for '${method}'. '${className}' inherits this static method from '${declaringClass}': hook it there with 'javaClass: ${declaringClass}'.`,
   );
 }
 
-// The overload of `methodName` with `paramTypes` that a superclass of `javaClass` declares. frida-java-bridge only
-// lists the overloads of the nearest class that declares the name, e.g. read() and read(byte[], int, int) for
-// java.io.BufferedInputStream, but not read(byte[]) of java.io.FilterInputStream.
+// frida-java-bridge only lists overloads of the nearest class declaring the name, missing overloads declared only on
+// a superclass (e.g. FilterInputStream.read(byte[]) on BufferedInputStream).
 function findInheritedOverload(javaClass: Java.Wrapper, methodName: string, paramTypes: string[]): Java.Method | undefined {
   for (let superclass = javaClass.class.getSuperclass(); superclass !== null; superclass = superclass.getSuperclass()) {
     try {
       const dispatcher: Java.MethodDispatcher | undefined = classFactoryOf(superclass.getClassLoader()).use(superclass.getName())[methodName];
       if (dispatcher) return dispatcher.overload(...paramTypes);
-    } catch (_) {
-      // this superclass doesn't have the overload
-    }
+    } catch (_) {}
   }
   return undefined;
 }
 
-// Classes without constructors (interfaces, Kotlin file facades) make Frida fall back to Object.<init>
+// Classes without constructors (interfaces, Kotlin file facades) cause Frida to fall back to Object.<init>.
 function hasDeclaredConstructors(javaClass: Java.Wrapper): boolean {
   try {
     return Array.from(javaClass.class?.getDeclaredConstructors?.() ?? []).length > 0;
@@ -97,7 +86,6 @@ function hasDeclaredConstructors(javaClass: Java.Wrapper): boolean {
   }
 }
 
-// Overloads share a name, so each name once
 function declaredMethodNames(javaClass: Java.Wrapper): string[] {
   const methods: Java.Wrapper[] = Array.from(javaClass.class.getDeclaredMethods());
   return [...new Set(methods.map((method) => String(method.getName())))];
@@ -131,8 +119,6 @@ function resolveMethod(javaClass: Java.Wrapper, inputHook: JavaHookDeclaration):
   }
 }
 
-// `matched`: the method matched a `*` pattern, which needn't have the declared overloads
-// `javaClass`: the class of the hook file; `inheritedBy`: see inheritingClass()
 function resolveOverloads(
   method: Java.MethodDispatcher,
   inputHook: JavaHookDeclaration,
@@ -142,12 +128,10 @@ function resolveOverloads(
 ): JavaHook[] {
   const result: JavaHook[] = [];
   const declaringClass = method.holder.$className;
-  // of the params: the class whose constants `decoder: constants` and `decoder: bitmask` use by default
   const hookedClass = String((inheritedBy ?? method.holder).$className);
-  // e.g. `$init`, which Frida's method objects name after the class
+  // Keep the input name (e.g. "$init"), since Frida names constructor Method objects after the class.
   const methodName = inputHook.method;
   if (inputHook.overloads?.length) {
-    // only the declared overloads
     for (const overload of inputHook.overloads) {
       const params: Param[] = overload.params.map((param) => ({ ...param, declaringClass: hookedClass }));
       const paramTypes: string[] = params.map((param) => param.type);
@@ -160,7 +144,7 @@ function resolveOverloads(
       try {
         overloadMethod = method.overload(...paramTypes);
       } catch (e) {
-        // a `*` pattern only matches what the class declares itself
+        // Wildcard patterns only match methods declared by the class itself.
         if (!matched && methodName !== "$init") overloadMethod = findInheritedOverload(javaClass, methodName, paramTypes);
       }
       if (!overloadMethod) {
@@ -194,7 +178,6 @@ function resolveOverloads(
       });
     }
   } else {
-    // all overloads
     for (const javaMethod of method.overloads) {
       const paramTypes = javaMethod.argumentTypes.map((type) => type.className ?? type.name);
       const blocked = findBlockedMethod(declaringClass, methodName, paramTypes);

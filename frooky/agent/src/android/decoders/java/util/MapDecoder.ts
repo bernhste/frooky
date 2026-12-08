@@ -27,7 +27,6 @@ export class MapDecoder extends RecursiveDecoder<Java.Wrapper> {
       const k = entry.getKey();
       const v = entry.getValue();
 
-      // JSON objects only have string keys
       const key = k === null ? "null" : truncateString(String(k), maxItems);
 
       if (v === null) {

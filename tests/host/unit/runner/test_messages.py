@@ -1,5 +1,3 @@
-"""Unit tests for frida message callbacks."""
-
 import io
 import json
 import threading

@@ -1,13 +1,10 @@
 import { cachedModuleMap } from "./cachedModuleMap";
 
-// Native (C/C++) stack frames, the platform-independent part of a stack trace: each platform's
-// PlatformStackTrace adds the frames of its managed runtime (e.g. Java on Android) to these.
-
-// Frida 17 takes an options object with a limit, which stops the stack walk early (not in @types/frida-gum yet)
+// Frida 17 accepts { backtracer, limit } (not in @types/frida-gum yet).
 type BacktraceWithOptions = (context: CpuContext | undefined, options: { backtracer: Backtracer; limit: number }) => NativePointer[];
 const backtrace = Thread.backtrace as unknown as BacktraceWithOptions;
 
-// DebugSymbol.fromAddress() takes ~35 us per frame, and the same return addresses recur
+// DebugSymbol.fromAddress() takes ~35 us per frame and return addresses recur.
 const MAX_CACHED_SYMBOLS = 10_000;
 const symbolCache = new Map<string, string>();
 
@@ -41,12 +38,10 @@ export function requiresFuzzyBacktracer(
 
 const forceFuzzyBacktracer = requiresFuzzyBacktracer();
 
-// Up to `limit` native frames at `ctx` (an Interceptor callback's `this.context`), innermost first. `fuzzyOnly` skips the
-// accurate backtracer, which needs the linker's lock (dl_iterate_phdr()) for return addresses it hasn't unwound before.
+// `fuzzyOnly` avoids Backtracer.ACCURATE, which takes the linker lock via dl_iterate_phdr().
 export function nativeStackFrames(ctx: CpuContext, limit: number, fuzzyOnly = false): string[] {
   try {
-    // FUZZY also returns stack values that only look like return addresses, so it's only the fallback for
-    // code without unwind information (or where libunwind's AArch64 unwinder crashes on ART .oat files)
+    // Fall back to FUZZY only when ACCURATE yields nothing or is unsafe, since FUZZY can produce false frames.
     let frames = fuzzyOnly || forceFuzzyBacktracer ? [] : backtrace(ctx, { backtracer: Backtracer.ACCURATE, limit });
     if (frames.length === 0) frames = backtrace(ctx, { backtracer: Backtracer.FUZZY, limit });
     return frames.map(formatNativeFrame);
@@ -55,17 +50,15 @@ export function nativeStackFrames(ctx: CpuContext, limit: number, fuzzyOnly = fa
   }
 }
 
-// Maximum Frida/libffi detour frames above the real caller inside a NativeCallback
+// Maximum Frida/libffi detour frames above the real caller inside a NativeCallback.
 const SWIZZLE_DETOUR_FRAMES = 16;
 
 export type SwizzledBacktrace = {
   returnAddress?: NativePointer;
-  // raw frames starting at `returnAddress`, symbolized on demand via symbolizeSwizzledFrames()
   rawFrames: NativePointer[];
 };
 
-// Unwinds from inside a NativeCallback, skipping Frida's internal detour frames (addresses not in any loaded module),
-// without symbolizing frames yet so callers can check a callerFilter first.
+// Skips Frida detour frames (addresses outside loaded modules) and defers symbolization until callerFilter passes.
 export function swizzledCaller(limit: number): SwizzledBacktrace {
   try {
     const fetchLimit = Math.max(limit, 1) + SWIZZLE_DETOUR_FRAMES;
@@ -96,7 +89,6 @@ export function symbolizeSwizzledFrames(rawFrames: NativePointer[], limit: numbe
   return frames;
 }
 
-// swizzledCaller() with up to `limit` symbolized frames
 export function swizzledCallerAndFrames(limit: number): { returnAddress?: NativePointer; frames: string[] } {
   const { returnAddress, rawFrames } = swizzledCaller(limit);
   return { returnAddress, frames: limit > 0 ? symbolizeSwizzledFrames(rawFrames, limit) : [] };

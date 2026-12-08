@@ -1,7 +1,6 @@
 import ObjC from "frida-objc-bridge";
 
-// The methods `objcClass` implements itself, instance (`-`) and class (`+`) methods, by the address of their
-// implementation without pointer authentication bits, e.g. `-receiveString:`
+// Keyed by stripped (PAC-free) implementation address.
 export function ownMethodsByImplementation(objcClass: ObjC.Object): Map<string, string[]> {
   const api = ObjC.api;
   const byImplementation = new Map<string, string[]>();
