@@ -6,9 +6,9 @@ This document describes how to set up a local development environment for the re
 
 - Python 3.12 or later and [uv](https://docs.astral.sh/uv/), which manages the virtual environment and the dependencies
 - Node.js 26 (LTS) with `npm`, to compile the agent (`scripts/compile_agent.py` runs `npm ci`) and run its tests
-- For the integration tests: Appium 4 (`npm install -g "appium@4"`) with the `uiautomator2` driver for Android (`appium driver install "uiautomator2@^10"`, started with `--allow-insecure=uiautomator2:adb_shell`) and, on macOS, the `xcuitest` driver for iOS (`appium driver install "xcuitest@^13"`). Check installed drivers with `appium driver list --installed` (see `.github/scripts/android/install-appium.sh` and `.github/scripts/ios/install-appium.sh`). With the devcontainer, install `adb` and Appium with its drivers (plus `socat` on Linux) on the host: VS Code runs `.devcontainer/host-services.sh start` on startup, which checks these requirements and warns if any are missing.
+- For the integration tests: Appium 4 (`npm install -g "appium@4"`) with the `uiautomator2` driver for Android (`appium driver install "uiautomator2@^10"`, started with `--allow-insecure=uiautomator2:adb_shell`) and, on macOS, the `xcuitest` driver for iOS (`appium driver install "xcuitest@^13"`). Check installed drivers with `appium driver list --installed` (see `.github/scripts/android/install-appium.sh` and `.github/scripts/ios/install-appium.sh`). With the devcontainer, install `adb` and Appium with its drivers (plus `socat` on Linux, and `gum-graft` on macOS when building for physical iOS devices) on the host: VS Code runs `.devcontainer/host-services.sh start` on startup, which checks these requirements and warns if any are missing.
 - A physical device or emulator with `frida-server` for rooted testing (common for Android)
-- Frida Gadget only for jailed/non-root scenarios
+- Frida Gadget for jailed/non-root iOS devices and for reaching an iOS Simulator or device from inside the devcontainer
 
 ## Running the CLI locally
 
@@ -163,11 +163,13 @@ uv run pytest "frooky/agent/src/shared/utils.test.ts::Utils > toHex() > returns 
 
 ## Testing on iOS (Beta)
 
-iOS support is in beta and not yet fully tested, so expect some of these tests to fail. They need a Mac with Xcode; the devcontainer can't run them. Swift hooks need an arm64 process, i.e. a simulator on an Apple silicon Mac or a device.
+iOS support is in beta and not yet fully tested, so expect some of these tests to fail. Building and installing the iOS target apps needs a Mac with Xcode; Swift hooks need an arm64 process, i.e. a simulator on an Apple silicon Mac or a physical iOS device. Once the apps are installed on the Mac host, you can run the tests either natively on macOS (`fridaMode: local` in the Simulator) or from inside the devcontainer via an embedded Frida Gadget (`fridaMode: gadget`).
 
-In the iOS Simulator, apps run as processes of the Mac, so Frida reaches them through the local device (`frooky` without `-U`) and needs no frida-server. Frida can't spawn simulator apps: `frooky -f <bundle id>` launches the app with `xcrun simctl launch` and attaches once it runs, so hooks miss what the app does while it starts. Frida 17.15.0 to 17.31.0 crash simulator apps as they attach ([frida/frida#3800](https://github.com/frida/frida/issues/3800)): use 17.31.1 or newer. Attaching to the processes of the simulator may need the developer mode of macOS (`sudo DevToolsSecurity -enable`).
+### 1. Native macOS Simulator (`fridaMode: local`, no Gadget)
 
-Build the target app and install it in the booted simulator:
+In the iOS Simulator on macOS, apps run as processes of the Mac, so Frida reaches them through the local device (`frooky` without `-U`) and needs no frida-server or Gadget. Frida can't spawn simulator apps: `frooky -f <bundle id>` launches the app with `xcrun simctl launch` and attaches once it runs, so hooks miss what the app does while it starts. Frida 17.15.0 to 17.31.0 crash simulator apps as they attach ([frida/frida#3800](https://github.com/frida/frida/issues/3800)): use 17.31.1 or newer. Attaching to the processes of the simulator may need the developer mode of macOS (`sudo DevToolsSecurity -enable`).
+
+Build the target app on macOS and install it in the booted simulator:
 
 ```bash
 xcrun simctl boot "iPhone 16"     # any iOS simulator, if none is booted
@@ -178,15 +180,37 @@ make install TARGET_APP=value-passing
 
 `make build-all` and `make install-all` also build and install `value-passing-release`, the same app as a stripped Release build, which `tests/host/integration/ios/test_stripped_app.py` runs. An app's `app.mk` sets its build configuration and extra build settings.
 
-Then, from `frooky/agent` and the repository root:
+Then, on macOS from `frooky/agent` and the repository root:
 
 ```bash
 npm run test:ios:simulator                                        # the agent tests, in the target app
 uv run pytest tests/host/integration/ios                          # the integration tests
 ```
 
-- `npm run test:ios:simulator` runs the tests of `src/ios`, and those of `src/shared`, `src/native` and `src/FrookyAgent.ts` that `npm run test:android` runs too: the native and shared code is the same on both platforms. Tests of what only one platform has, e.g. bionic, the Android linker or ELF sections, are registered on that platform only (`itOnAndroid()`, `itOnIos()` in `src/shared/testSupport.ts`). It launches `$FRIDA_TEST_APP` in the booted simulator with `xcrun simctl launch` and runs frida-test on its PID on the local device (`-D local -p <pid>`), as frida-test can't spawn simulator apps. With several booted simulators, `booted` is one of them; boot only one. `npm run test:ios -- -U` spawns the app on a USB device instead, which needs a jailbroken device with frida-server. `FRIDA_TEST_APP` defaults to the target app, `value_passing.frooky.target.app`, whose Swift types the Swift hook tests hook; in another app they fail.
-- The integration tests use the simulator through the local device and Appium with the `xcuitest` driver (`appium driver install "xcuitest@^13"`). `IOS_FRIDA_DEVICE=<id>` runs them on another Frida device instead, e.g. a USB device; on Linux they run only with it and are skipped otherwise.
+### 2. Devcontainer + iOS Simulator or Physical Device (`fridaMode: gadget`)
+
+Inside the Linux devcontainer, `xcodebuild` and `xcrun` aren't available, and `frida` cannot attach directly to macOS Simulator PIDs or USB iOS devices. Instead, build and install the iOS target apps **on the macOS host** with an embedded `FridaGadget.dylib`, and connect to the Gadget TCP listener from inside the devcontainer:
+
+| Target                         | Build & install on macOS                                                                                | Requirements on macOS                                                                                                                                  | Devcontainer `fridaHost`                                                                                                                    |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| **iOS Simulator**              | `uv run scripts/devices.py sync --platform ios --gadget`                                                | Xcode (downloads `frida-gadget-*-ios-simulator-universal.dylib`, listens on `127.0.0.1:27042`; ad-hoc signed, no `teamId` or `gum-graft`)              | `host.docker.internal:27042`                                                                                                                |
+| **Physical jailed iOS device** | `uv run scripts/devices.py sync -d ios-device` (USB `iproxy`) or add `--gadget-address 0.0.0.0` (Wi-Fi) | Xcode, `gum-graft` on `PATH`, Apple Development `teamId` (downloads `frida-gadget-*-ios-universal.dylib`, runs `gum-graft -s -m`, signs with `teamId`) | `host.docker.internal:27043` (`iproxy -u <udid> 27043:27042` on host over USB) or `<device-lan-ip>:27042` (with `--gadget-address 0.0.0.0`) |
+
+- **Gadget bind address (`127.0.0.1` by default):** By default, `FridaGadget.config` binds only to `127.0.0.1:27042` so Simulator builds never expose port `27042` on the host's external network (`host.docker.internal:27042` still reaches `127.0.0.1:27042` on macOS). Pass `--gadget-address 0.0.0.0` (or `GADGET_ADDRESS=0.0.0.0` with `make`) explicitly only when connecting to a physical device over Wi-Fi/LAN.
+
+- **Why `gum-graft` is used on physical jailed iOS devices:** Non-jailbroken iOS forbids runtime `__TEXT` patching (`Interceptor`) without an attached debugger. `Makefile` runs `gum-graft --ingest-function-starts --ingest-imports` on the app binary before `codesign` and sets `"code_signing": "required"` in `FridaGadget.config`, so `Interceptor` works on all app Swift/C functions and imported C symbols without a debugger, while Apple framework ObjC classes swizzle automatically and `CModule` falls back to JS filtering. Apple Swift methods inside the `dyld` shared cache still cannot be hooked without a jailbreak or debugger.
+- **Configuring `.frooky-devices.yaml`:** Copy `.frooky-devices.yaml.example` to `.frooky-devices.yaml` (gitignored) and fill in `appiumUdid` (from `xcrun simctl list devices booted` or `xcrun devicectl list devices`) and, for a physical iOS device, `teamId` (used both by `Makefile` when signing the target app and by Appium's `XCUITest` driver as `appium:xcodeOrgId` when signing `WebDriverAgentRunner`).
+- **Appium & Gadget restarts:** Because `FridaGadget` lives inside the app process, port `27042` closes whenever the app stops or crashes, and Frida cannot `spawn` (`-f`) a Gadget target on its own. `devices.py test-agent` and `devices.py test-integration` automatically restart the app through Appium on the host (`$APPIUM_URL`) and wait for the Gadget port before attaching. For manual `frooky` or `frida` runs from the devcontainer, start or recover a stopped/crashed Gadget app with:
+
+  ```bash
+  uv run scripts/devices.py restart -d ios-simulator
+  uv run frooky -H host.docker.internal:27042 -n Gadget -e hooks.yaml
+  ```
+
+### Notes on iOS Tests
+
+- `npm run test:ios:simulator` (or `uv run scripts/devices.py test-agent -d <ios-id>`) runs the tests of `src/ios`, and those of `src/shared`, `src/native` and `src/FrookyAgent.ts` that `npm run test:android` runs too: the native and shared code is the same on both platforms. Tests of what only one platform has, e.g. bionic, the Android linker or ELF sections, are registered on that platform only (`itOnAndroid()`, `itOnIos()` in `src/shared/testSupport.ts`). On macOS (`fridaMode: local`) it launches `$FRIDA_TEST_APP` in the booted simulator with `xcrun simctl launch` and runs frida-test on its PID (`-D local -p <pid>`); on a Gadget target (`fridaMode: gadget`) `devices.py test-agent` restarts the app via Appium and runs `npx frida-test -H <host:port> -n Gadget`. `npm run test:ios -- -U` spawns the app on a jailbroken USB device with frida-server. `FRIDA_TEST_APP` defaults to `value_passing.frooky.target.app`, whose Swift types the Swift hook tests hook; in another app they fail.
+- The integration tests use Appium with the `xcuitest` driver (`appium driver install "xcuitest@^13"`). `uv run scripts/devices.py test-integration -d <ios-id>` sets `DEVICE_UDID`, `IOS_FRIDA_HOST`, `IOS_FRIDA_TARGET` and `IOS_TEAM_ID` automatically from `.frooky-devices.yaml` (or `IOS_FRIDA_DEVICE=<id>` for a jailbroken USB device).
 - The first Appium session builds WebDriverAgent, which can outlast the XCUITest driver's start timeout. `WDA_DERIVED_DATA_PATH=<dir>` starts a WebDriverAgent built into that DerivedData folder beforehand instead, as CI does with `.github/scripts/ios/build-webdriveragent.sh <simulator UDID> <dir>`. CI caches the build under the key of `webdriveragent-cache-key.sh` and only builds again when the driver's WebDriverAgent, Xcode, the simulator's iOS version or the build script change.
 - The `# Expected` events of `docs/examples/ios/` are derived from the target app's source and say `(iOS beta, not yet fully tested)`. Correct them against a real run and drop that note.
 - [Swift Calling Convention](./swift-abi.md) has the rules by which frooky finds where a Swift function gets its values, for any type, the measurements in the simulator and on a device that checked them, and where the Swift bridge falls short. `npm run probe:ios:simulator` measures again with the Frida script in `frooky/agent/probes/ios/`, a diagnostic for new rules and platforms, not a test and not needed to hook anything.
@@ -203,6 +227,7 @@ A typical session:
 uv run scripts/devices.py list                                   # Android + iOS targets
 uv run scripts/devices.py prepare                                # root and frida-server on Android devices
 uv run scripts/devices.py sync                                   # build and install Android target apps
+uv run scripts/devices.py restart -d ios-simulator               # start/restart target app via Appium (waits for Gadget port)
 uv run scripts/devices.py test-agent -d ios-device -g "toHex"    # agent tests (restarts Gadget app via Appium)
 uv run scripts/devices.py test-integration -d emulator-5554 -k early_hooking
 uv run scripts/devices.py check                                  # full platform check & report
@@ -212,9 +237,10 @@ uv run scripts/devices.py check                                  # full platform
 
 - `list [--platform android|ios]`: lists discovered Android devices, booted macOS iOS Simulators, and configured `.frooky-devices.yaml` targets with their OS, arch, Frida mode/target, and model.
 - `prepare [-d <id> ...] [--frida-version <version>]`: prepares Android devices (delegates to [`prepare_android_devices.py`](#prepare_android_devicespy), which also stays standalone for CI). Skips iOS targets.
-- `sync [<app> ...] [-d <id> ...] [-c]`: builds Android target apps with the Makefile in `tests/target-apps/android`, compares the SHA-256 of the installed `base.apk` with `dist/<app>.apk`, and reinstalls missing or outdated apps. Use `-c` for a clean build after changing `build.gradle.kts.*` or `AndroidManifest.xml` or removing a source file. Skips iOS targets (assumed already installed).
+- `sync [<app> ...] [-d <id> ...] [-c] [--gadget] [--gadget-address <addr>]`: builds and installs target apps. On Android it compares the SHA-256 of the installed `base.apk` with `dist/<app>.apk` and reinstalls missing or outdated apps (`-c` for a clean build). On macOS it also builds and installs iOS target apps (`--gadget` embeds Frida Gadget on Simulator, listening on `127.0.0.1:27042` by default; pass `--gadget-address 0.0.0.0` for Wi-Fi physical devices). Skips iOS targets when run on Linux.
+- `restart [-d <id> ...] [--bundle-id <id>] [-a]`: launches or restarts a target app via Appium and, on Gadget targets, waits for `fridaHost` to accept TCP connections again (useful before manual `frooky` / `frida` runs or after an app crash).
 - `test-agent [-d <id> ...] [--platform android|ios] [-a] [-g <regex>] [--no-restart]`: runs `frida-test` on selected devices. On Android it picks the Google or AOSP dialer; on iOS Gadget targets it restarts the app via Appium (`--no-restart` to skip), waits for the Gadget port, and runs `frida-test -H <host:port> -n Gadget`.
-- `test-integration [-d <id> ...] [--platform android|ios] [-a] [<pytest args>...]`: checks Appium reachability (`--appium`, else `$APPIUM_URL`, else `127.0.0.1:4723`) and runs `pytest tests/host/integration/<platform>` with `ANDROID_SERIAL` / `DEVICE_UDID` / `IOS_FRIDA_HOST` / `IOS_FRIDA_TARGET` set per device. Failed tests save screenshots and logs to `test-failures/`.
+- `test-integration [-d <id> ...] [--platform android|ios] [-a] [<pytest args>...]`: checks Appium reachability (`--appium`, else `$APPIUM_URL`, else `127.0.0.1:4723`) and runs `pytest tests/host/integration/<platform>` with `ANDROID_SERIAL` / `DEVICE_UDID` / `IOS_FRIDA_HOST` / `IOS_FRIDA_TARGET` / `IOS_TEAM_ID` set per device. Failed tests save screenshots and logs to `test-failures/`.
 - `check [-d <id> ...] [--platform android|ios] [--skip unit,agent,integration] [-k <pattern>] [--out <dir>]`: runs the full platform check and writes `.platform-check/<timestamp>/report.md`. See [Checking a New Platform](#checking-a-new-platform).
 
 ### prepare_android_devices.py

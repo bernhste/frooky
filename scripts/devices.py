@@ -23,6 +23,7 @@ from _devices import (
     APPIUM_DEFAULT_PORT,
     DEFAULT_CONFIG_PATH,
     DEFAULT_IOS_BUNDLE_ID,
+    IOS_TARGET_APPS_DIR,
     ROOT,
     Device,
     appium_reachable,
@@ -78,8 +79,9 @@ def _add_selection_args(parser: argparse.ArgumentParser, allow_all: bool = False
     parser.add_argument("--frida-host", metavar="HOST[:PORT]", help="Ad-hoc remote Frida host (e.g. 192.168.86.209:27042 or host.docker.internal:27042)")
     parser.add_argument("--frida-target", default="Gadget", help="Process name for --frida-host Gadget targets (default: Gadget)")
     parser.add_argument("--udid", help="Appium UDID for an ad-hoc --frida-host target")
+    parser.add_argument("--team-id", help="Apple Development Team ID for Appium WebDriverAgent on physical iOS devices")
     parser.add_argument("--kind", choices=("device", "simulator", "emulator"), default="device", help="Device kind for an ad-hoc --frida-host target (default: device)")
-    parser.add_argument("--bundle-id", help=f"Target app bundle ID for an ad-hoc --frida-host target (default: {DEFAULT_IOS_BUNDLE_ID})")
+    parser.add_argument("--bundle-id", help=f"Target app bundle ID (default on iOS: {DEFAULT_IOS_BUNDLE_ID})")
 
 
 def _apply_adb_host(adb_host: str | None) -> None:
@@ -99,6 +101,7 @@ def _select_devices(args: argparse.Namespace, *, default_all: bool, probe_remote
             frida_host=host,
             frida_target=args.frida_target,
             appium_udid=args.udid,
+            team_id=getattr(args, "team_id", None),
             bundle_id=args.bundle_id or (DEFAULT_IOS_BUNDLE_ID if plat == "ios" else None),
             source="cli",
         )
@@ -234,30 +237,119 @@ def _sync_android_app(serial: str, app: str, apk_hash: str) -> bool:
     return True
 
 
+def _make_ios(target: str, app: str, make_vars: list[str], capture: bool = False) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        ["make", target, f"TARGET_APP={app}", *make_vars],
+        cwd=IOS_TARGET_APPS_DIR,
+        capture_output=capture,
+        text=True,
+        timeout=None if target == "build" else INSTALL_TIMEOUT,
+    )
+
+
+def _sync_ios_devices(devices: list[Device], requested_apps: list[str], *, clean: bool, force_gadget: bool, gadget_address: str, gadget_port: int, cli_team_id: str | None) -> dict[str, bool]:
+    all_ios_apps = target_apps("ios")
+    unknown = [app for app in requested_apps if app not in all_ios_apps]
+    if unknown:
+        sys.exit(f"Unknown iOS target app: {', '.join(unknown)} (available: {', '.join(all_ios_apps)})")
+    apps = requested_apps or all_ios_apps
+
+    built_variants: set[tuple[str, bool, str, int, str]] = set()
+    installed_targets: dict[tuple[str, str], bool] = {}
+    results: dict[str, bool] = {}
+
+    for device in devices:
+        ios_platform = "simulator" if device.kind == "simulator" else "device"
+        use_gadget = force_gadget or device.frida_mode == "gadget" or ios_platform == "device"
+        team_id = cli_team_id or device.team_id or ""
+        variant = (ios_platform, use_gadget, gadget_address, gadget_port, team_id if ios_platform == "device" else "")
+
+        if variant not in built_variants:
+            make_vars = [
+                f"PLATFORM={ios_platform}",
+                f"GADGET={'1' if use_gadget else '0'}",
+                f"GADGET_ADDRESS={gadget_address}",
+                f"GADGET_PORT={gadget_port}",
+            ]
+            if team_id and ios_platform == "device":
+                make_vars.append(f"TEAM_ID={team_id}")
+            for app in apps:
+                label = f"{app} (iOS {ios_platform}, gadget={'on ' + gadget_address if use_gadget else 'off'}{', clean' if clean else ''})"
+                print(f"===== Building {label} =====", flush=True)
+                if clean and _make_ios("clean", app, make_vars).returncode != 0:
+                    sys.exit(f"make clean TARGET_APP={app} failed")
+                if _make_ios("build", app, make_vars).returncode != 0:
+                    sys.exit(f"make build TARGET_APP={app} {' '.join(make_vars)} failed")
+            built_variants.add(variant)
+
+        target_udid = (device.appium_udid or (device.id if device.source == "discovered" else "booted")) if ios_platform == "simulator" else (device.appium_udid or "")
+        install_key = (ios_platform, target_udid)
+        if install_key in installed_targets:
+            results[device.id] = installed_targets[install_key]
+            continue
+
+        print(f"===== {device.id} =====", flush=True)
+        install_vars = [f"PLATFORM={ios_platform}"]
+        if ios_platform == "simulator":
+            install_vars.append(f"SIM_UDID={target_udid}")
+        elif target_udid:
+            install_vars.append(f"DEVICE_UDID={target_udid}")
+
+        dev_ok = True
+        for app in apps:
+            res = _make_ios("install", app, install_vars, capture=True)
+            if res.returncode != 0:
+                print(f"  FAIL  {app}: install failed\n{(res.stdout + res.stderr).strip()}", flush=True)
+                dev_ok = False
+            else:
+                print(f"  ok    {app} installed", flush=True)
+        installed_targets[install_key] = dev_ok
+        results[device.id] = dev_ok
+    return results
+
+
 def cmd_sync(args: argparse.Namespace) -> int:
     _apply_adb_host(args.adb_host)
-    apps = target_apps("android")
-    unknown = [app for app in args.apps if app not in apps]
-    if unknown:
-        sys.exit(f"Unknown Android target app: {', '.join(unknown)} (available: {', '.join(apps)})")
-
     selected = _select_devices(args, default_all=True, probe_remote=False)
     android_devices = [d for d in selected if d.platform == "android" and d.state == "ready"]
+    ios_devices: list[Device] = []
     for d in selected:
         if d.platform == "ios":
-            print(f"Skipping {d.id}: iOS target apps are assumed to be installed already.")
-    if not android_devices:
-        sys.exit("No ready Android device attached (adb devices)")
+            if sys.platform == "darwin":
+                ios_devices.append(d)
+            else:
+                print(f"Skipping {d.id}: iOS target apps must be built on macOS (`uv run scripts/devices.py sync --platform ios --gadget` on the host).")
 
-    hashes = {app: _build_android_app(app, args.clean) for app in (args.apps or apps)}
-    results = {}
-    for device in android_devices:
-        print(f"===== {device.id} =====", flush=True)
-        results[device.id] = all(_sync_android_app(device.id, app, apk_hash) for app, apk_hash in hashes.items())
+    if not android_devices and not ios_devices:
+        sys.exit("No syncable target device found (check `adb devices` or run on macOS for iOS)")
+
+    results: dict[str, bool] = {}
+    if android_devices:
+        apps = target_apps("android")
+        unknown = [app for app in args.apps if app not in apps]
+        if unknown:
+            sys.exit(f"Unknown Android target app: {', '.join(unknown)} (available: {', '.join(apps)})")
+        hashes = {app: _build_android_app(app, args.clean) for app in (args.apps or apps)}
+        for device in android_devices:
+            print(f"===== {device.id} =====", flush=True)
+            results[device.id] = all(_sync_android_app(device.id, app, apk_hash) for app, apk_hash in hashes.items())
+
+    if ios_devices:
+        results.update(
+            _sync_ios_devices(
+                ios_devices,
+                args.apps,
+                clean=args.clean,
+                force_gadget=args.gadget,
+                gadget_address=args.gadget_address,
+                gadget_port=args.gadget_port,
+                cli_team_id=args.team_id,
+            )
+        )
 
     print("===== Summary =====")
-    for serial, ok in results.items():
-        print(f"{'ready ' if ok else 'FAILED'}  {serial}")
+    for dev_id, ok in results.items():
+        print(f"{'ready ' if ok else 'FAILED'}  {dev_id}")
     return 0 if all(results.values()) else 1
 
 
@@ -343,8 +435,33 @@ def cmd_test_agent(args: argparse.Namespace, extra_args: list[str]) -> int:
     return 0 if all(code == 0 for code in results.values()) else 1
 
 
+def cmd_restart(args: argparse.Namespace) -> int:
+    _apply_adb_host(args.adb_host)
+    appium_url = appium_server_url(args.appium)
+    if not appium_reachable(appium_url):
+        sys.exit(f"Appium not reachable at {appium_url}/status (--appium <ip>[:<port>])")
+
+    selected = _select_devices(args, default_all=False, probe_remote=False)
+    if not selected:
+        sys.exit("No matching device found (run `uv run scripts/devices.py list`)")
+
+    ok_all = True
+    for device in selected:
+        if args.team_id:
+            device.team_id = args.team_id
+        bundle_id = args.bundle_id or device.bundle_id or (DEFAULT_IOS_BUNDLE_ID if device.platform == "ios" else package_id("value-passing-java"))
+        try:
+            appium_restart_app(appium_url, device, bundle_id)
+            gadget_note = f" (Gadget ready at {device.frida_host})" if device.frida_mode == "gadget" and device.frida_host else ""
+            print(f"ok    {device.id}: restarted {bundle_id}{gadget_note}", flush=True)
+        except RuntimeError as err:
+            print(f"FAIL  {device.id}: {err}", file=sys.stderr, flush=True)
+            ok_all = False
+    return 0 if ok_all else 1
+
+
 def _integration_env(device: Device, appium_url: str) -> dict[str, str]:
-    drop = {"DEVICE_UDID", "ANDROID_SERIAL", "IOS_FRIDA_DEVICE", "IOS_FRIDA_HOST", "IOS_FRIDA_TARGET", "IOS_APP_BUNDLE_ID", "IOS_IS_SIMULATOR"}
+    drop = {"DEVICE_UDID", "ANDROID_SERIAL", "IOS_FRIDA_DEVICE", "IOS_FRIDA_HOST", "IOS_FRIDA_TARGET", "IOS_APP_BUNDLE_ID", "IOS_IS_SIMULATOR", "IOS_TEAM_ID"}
     env = {k: v for k, v in os.environ.items() if k not in drop}
     env["APPIUM_URL"] = appium_url
 
@@ -353,6 +470,8 @@ def _integration_env(device: Device, appium_url: str) -> dict[str, str]:
     else:
         if device.appium_udid:
             env["DEVICE_UDID"] = device.appium_udid
+        if device.team_id:
+            env["IOS_TEAM_ID"] = device.team_id
         if device.frida_mode == "gadget" and device.frida_host:
             env["IOS_FRIDA_HOST"] = device.frida_host
             env["IOS_FRIDA_TARGET"] = device.frida_target or "Gadget"
@@ -584,11 +703,18 @@ def build_parser() -> argparse.ArgumentParser:
     _add_selection_args(p_prep)
     p_prep.add_argument("--frida-version", help="frida-server version to install on Android devices")
 
-    p_sync = sub.add_parser("sync", help="Build and install Android target apps (skips iOS)")
+    p_sync = sub.add_parser("sync", help="Build and install target apps (Android anywhere, iOS on macOS)")
     _add_common_args(p_sync)
     _add_selection_args(p_sync)
-    p_sync.add_argument("apps", nargs="*", metavar="app", help="Android apps to sync (default: all)")
+    p_sync.add_argument("apps", nargs="*", metavar="app", help="Target apps to sync (default: all for selected platform)")
     p_sync.add_argument("-c", "--clean", action="store_true", help="Clean before building")
+    p_sync.add_argument("--gadget", action="store_true", help="Embed Frida Gadget when building iOS Simulator target apps")
+    p_sync.add_argument("--gadget-address", default="127.0.0.1", help="Frida Gadget listen address (default: 127.0.0.1; pass 0.0.0.0 for LAN physical devices)")
+    p_sync.add_argument("--gadget-port", type=int, default=27042, help="Frida Gadget listen port (default: 27042)")
+
+    p_restart = sub.add_parser("restart", help="Launch or restart a target app via Appium (and wait for Gadget port if applicable)")
+    _add_common_args(p_restart)
+    _add_selection_args(p_restart, allow_all=True)
 
     p_agent = sub.add_parser("test-agent", help="Run TypeScript agent tests (frida-test) on selected device(s)")
     _add_common_args(p_agent)
@@ -628,6 +754,8 @@ def main() -> int:
         return cmd_prepare(args)
     if args.command == "sync":
         return cmd_sync(args)
+    if args.command == "restart":
+        return cmd_restart(args)
     if args.command == "check":
         return cmd_check(args)
     parser.error(f"Unknown command: {args.command}")

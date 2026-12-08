@@ -8,6 +8,9 @@ if [ -f /.dockerenv ]; then
   exit 1
 fi
 
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
+
 ADB_PORT="${ADB_PORT:-5037}"
 APPIUM_PORT="${APPIUM_PORT:-4723}"
 PORTS=("$ADB_PORT" "$APPIUM_PORT")
@@ -16,6 +19,8 @@ PORTS=("$ADB_PORT" "$APPIUM_PORT")
 APPIUM_VERSION="4"
 UIAUTOMATOR2_VERSION="^10"
 XCUITEST_VERSION="^13"
+FRIDA_VERSION="$(awk '/^name = "frida"$/{found=1; next} found && /^version = "/{gsub(/^version = "|"$|\r/, ""); print; exit}' "$REPO_ROOT/uv.lock" 2>/dev/null || true)"
+FRIDA_VERSION="${FRIDA_VERSION:-17.31.1}"
 
 TMP_BASE="${TMPDIR:-/tmp}"
 LOG_DIR="${TMP_BASE%/}/frooky"
@@ -59,6 +64,14 @@ warn_missing_appium() {
   if [ "$IS_MACOS" = true ]; then
     echo "    appium driver install \"xcuitest@${XCUITEST_VERSION}\"" >&2
   fi
+}
+
+warn_missing_gum_graft() {
+  local arch="arm64"
+  [ "$(uname -m)" = "x86_64" ] && arch="x86_64"
+  echo "WARNING: gum-graft not found on PATH (needed on macOS to build iOS target apps for physical devices)." >&2
+  echo "  Download gum-graft-${FRIDA_VERSION}-macos-${arch}.xz from https://github.com/frida/frida/releases/tag/${FRIDA_VERSION}," >&2
+  echo "  extract it as 'gum-graft', chmod +x, and place it on PATH (e.g. /usr/local/bin or /opt/homebrew/bin)." >&2
 }
 
 driver_installed() {
@@ -198,6 +211,13 @@ do_check() {
   elif ! check_appium_drivers; then
     ok=false
   fi
+  if [ "$IS_MACOS" = true ]; then
+    if command -v gum-graft >/dev/null 2>&1; then
+      echo "gum-graft: $(command -v gum-graft)"
+    else
+      warn_missing_gum_graft
+    fi
+  fi
   if [ "$IS_LINUX" = true ] && ! command -v socat >/dev/null 2>&1; then
     warn_missing_socat
     ok=false
@@ -223,6 +243,14 @@ do_status() {
     warn_missing_appium
   else
     check_appium_drivers || true
+  fi
+
+  if [ "$IS_MACOS" = true ]; then
+    if command -v gum-graft >/dev/null 2>&1; then
+      echo "gum-graft: $(command -v gum-graft)"
+    else
+      warn_missing_gum_graft
+    fi
   fi
 
   if [ "$IS_LINUX" = true ]; then
@@ -259,6 +287,10 @@ do_start() {
     else
       check_appium_drivers || true
     fi
+  fi
+
+  if [ "$IS_MACOS" = true ] && ! command -v gum-graft >/dev/null 2>&1; then
+    warn_missing_gum_graft
   fi
 
   if [ "$IS_LINUX" = true ]; then

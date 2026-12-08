@@ -29,6 +29,7 @@ IOS_FRIDA_DEVICE = os.environ.get("IOS_FRIDA_DEVICE")
 IOS_FRIDA_HOST = os.environ.get("IOS_FRIDA_HOST")
 IOS_FRIDA_TARGET = os.environ.get("IOS_FRIDA_TARGET")
 IOS_APP_BUNDLE_ID = os.environ.get("IOS_APP_BUNDLE_ID")
+IOS_TEAM_ID = os.environ.get("IOS_TEAM_ID")
 # Prebuilt WebDriverAgent DerivedData (e.g. from .github/scripts/ios/build-webdriveragent.sh) to avoid building per run.
 WDA_DERIVED_DATA_PATH = os.environ.get("WDA_DERIVED_DATA_PATH")
 
@@ -302,18 +303,17 @@ def _frooky_attach_args(platform, pid):
     return ["-p", str(pid)]
 
 
-def _wait_for_frida_host(address, timeout=APP_START_TIMEOUT):
+def _frida_host_reachable(address):
     host, port_s = address.rsplit(":", 1) if ":" in address else (address, "27042")
-    port = int(port_s)
+    try:
+        with socket.create_connection((host, int(port_s)), timeout=1):
+            return True
+    except OSError:
+        return False
 
-    def reachable():
-        try:
-            with socket.create_connection((host, port), timeout=1):
-                return True
-        except OSError:
-            return False
 
-    _wait_for(reachable, f"Frida Gadget at {host}:{port} to accept connections", timeout)
+def _wait_for_frida_host(address, timeout=APP_START_TIMEOUT):
+    _wait_for(lambda: _frida_host_reachable(address), f"Frida Gadget at {address} to accept connections", timeout)
 
 
 @pytest.fixture
@@ -341,6 +341,9 @@ def _build_options(platform, app_bundle_id):
         # Avoid Appium restarting a headless simulator (CI), while preserving an open Simulator window locally.
         if not IOS_FRIDA_DEVICE and not IOS_FRIDA_HOST and not _simulator_window_open():
             options.set_capability("appium:isHeadless", True)
+        if IOS_TEAM_ID:
+            options.set_capability("appium:xcodeOrgId", IOS_TEAM_ID)
+            options.set_capability("appium:xcodeSigningId", "Apple Development")
         if WDA_DERIVED_DATA_PATH:
             options.set_capability("appium:usePrebuiltWDA", True)
             options.set_capability("appium:derivedDataPath", WDA_DERIVED_DATA_PATH)
@@ -402,6 +405,8 @@ def _stop_apps(driver, platform, previous_app, app_bundle_id):
         driver.terminate_app(app)
         if platform == "android":
             _wait_for(lambda app=app: _android_pid(app) is None, f"{app} to stop", APP_START_TIMEOUT)
+    if platform == "ios" and IOS_FRIDA_HOST and apps:
+        _wait_for(lambda: not _frida_host_reachable(IOS_FRIDA_HOST), f"Frida Gadget at {IOS_FRIDA_HOST} to close", APP_START_TIMEOUT)
 
 
 def _driver_with_app_stopped(platform, appium_drivers, active_apps, app_bundle_id):

@@ -7,7 +7,7 @@ description: Use when running or debugging frooky tests that need an Android emu
 
 ## 1. Check the environment
 
-In the devcontainer, adb and Appium run on the **host machine**, managed on the host via `.devcontainer/host-services.sh {status|start|stop|restart|check}` (run automatically with `start` on container startup, which checks host requirements and warns if `adb`, `appium`, its drivers, or `socat` on Linux are missing). Appium 4 (`npm install -g "appium@4"`) needs `uiautomator2` (`appium driver install "uiautomator2@^10"`) and, on macOS for iOS, `xcuitest` (`appium driver install "xcuitest@^13"`), checked via `appium driver list --installed`. The container reaches them via environment variables:
+In the devcontainer, adb and Appium run on the **host machine**, managed on the host via `.devcontainer/host-services.sh {status|start|stop|restart|check}` (run automatically with `start` on container startup, which checks host requirements and warns if `adb`, `appium`, its drivers, `socat` on Linux, or `gum-graft` on macOS are missing). Appium 4 (`npm install -g "appium@4"`) needs `uiautomator2` (`appium driver install "uiautomator2@^10"`) and, on macOS for iOS, `xcuitest` (`appium driver install "xcuitest@^13"`), checked via `appium driver list --installed`. The container reaches them via environment variables:
 
 - `ADB_SERVER_SOCKET=tcp:host.docker.internal:5037`
 - `APPIUM_URL=http://host.docker.internal:4723`
@@ -38,7 +38,7 @@ npm run test:android -- -U                                         # -D <serial>
 FRIDA_TEST_APP=com.android.dialer npm run test:android -- -U       # images without the Google dialer, e.g. Android 12
 ```
 
-This spawns `com.google.android.dialer` and runs every `*.test.ts` under `src/` except `src/ios/` inside it with `frida-test`. The iOS tests run with `npm run test:ios:simulator`, which runs those of `src/ios` and the shared and native ones again on iOS, and needs a Mac with Xcode and a booted iOS Simulator (or a jailbroken USB device), not this devcontainer; see `docs/develop.md#testing-on-ios-beta`. `FRIDA_TEST_APP=<package>` picks another app; check with `adb shell pm list packages | grep dialer` which dialer the image has.
+This spawns `com.google.android.dialer` and runs every `*.test.ts` under `src/` except `src/ios/` inside it with `frida-test`. On iOS, native macOS runs use `npm run test:ios:simulator` (`fridaMode: local`), while from the devcontainer you build the target app on macOS with `GADGET=1` (or `PLATFORM=device`), configure `.frooky-devices.yaml`, and run `uv run scripts/devices.py test-agent -d <ios-id>` (which restarts the Gadget app via Appium and attaches over `-H <fridaHost> -n Gadget`); see `docs/develop.md#testing-on-ios-beta`. `FRIDA_TEST_APP=<package>` picks another app on Android; check with `adb shell pm list packages | grep dialer` which dialer the image has.
 
 frida-test takes the device like frida does: `-U`, `-D <serial>`, or `$FRIDA_DEVICE`. Without any of them it uses `$FRIDA_HOST`, else the local device, so pass `-U` or `-D`. To run on every device (including iOS Gadget targets), use `uv run scripts/devices.py test-agent -a`. To run a subset while iterating, pass explicit paths to `frida-test:android`, which spawns the same app, and `-g <regex>` to run only the tests whose `describe()` and `it()` titles, joined by spaces, match it (case-insensitively; the others are reported as skipped):
 
@@ -79,7 +79,11 @@ Builds the agent, runs the host unit tests, then the agent and integration tests
 
 ```bash
 uv run scripts/compile_agent.py --dev
-uv run frooky -U -f <package> -e -vv hooks.yaml   # -e prints events, -vv adds agent debug logs
+uv run frooky -U -f <package> -e -vv hooks.yaml   # Android (-e prints events, -vv adds agent debug logs)
+
+# iOS Gadget target (Simulator or physical device): start/recover the app via Appium first if stopped or crashed
+uv run scripts/devices.py restart -d ios-simulator
+uv run frooky -H host.docker.internal:27042 -n Gadget -e -vv hooks.yaml
 ```
 
 ## Troubleshooting

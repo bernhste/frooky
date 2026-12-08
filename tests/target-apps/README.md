@@ -48,4 +48,20 @@ make install TARGET_APP=value-passing-java
 
 ## iOS
 
-frooky's iOS support is in beta and not yet fully tested. `tests/target-apps/ios/` holds an iOS app for it, [`value-passing`](./ios/value-passing/README.md), based on [`mas-app-ios`](https://github.com/cpholguera/mas-app-ios). Its Makefile needs macOS with Xcode and builds the app for the iOS Simulator (`make build TARGET_APP=value-passing`, written to `ios/dist/value-passing.app`); `make install TARGET_APP=value-passing` installs it in the booted simulator. Its bundle id is `value_passing.frooky.target.app`. Swift hooks need an arm64 process, i.e. a simulator on an Apple silicon Mac or a device. The iOS agent and integration tests and `docs/examples/ios/` run against it, see [Testing on iOS](../../docs/develop.md#testing-on-ios-beta).
+frooky's iOS support is in beta and not yet fully tested. `tests/target-apps/ios/` holds [`value-passing`](./ios/value-passing/README.md) (`value_passing.frooky.target.app`) and `value-passing-release` (`value_passing_release.frooky.target.app`, stripped Release build), based on [`mas-app-ios`](https://github.com/cpholguera/mas-app-ios). Building and installing runs on macOS with Xcode; Swift hooks need an arm64 process, i.e. a simulator on an Apple silicon Mac or a device:
+
+```sh
+# From the repository root on macOS (or `cd tests/target-apps/ios` with `make`):
+
+# Native macOS Simulator (no Gadget; used by CI and `fridaMode: local`):
+uv run scripts/devices.py sync --platform ios
+
+# iOS Simulator with Frida Gadget (listens on 127.0.0.1:27042 by default; no gum-graft or teamId needed):
+uv run scripts/devices.py sync --platform ios --gadget
+
+# Non-jailbroken physical iOS device (embeds Frida Gadget, runs gum-graft, signs with TEAM_ID / .frooky-devices.yaml teamId;
+# pass --gadget-address 0.0.0.0 when connecting over Wi-Fi/LAN instead of USB iproxy):
+uv run scripts/devices.py sync -d ios-device --gadget-address 0.0.0.0
+```
+
+Simulator apps are written to `ios/dist/<app>.app` and physical device apps to `ios/dist/device/<app>.app`. Downloaded Frida Gadget binaries are verified against GitHub's published SHA-256 digests and cached in `~/.cache/frooky/frida-gadget/`. The iOS agent and integration tests and `docs/examples/ios/` run against these apps; see [Testing on iOS](../../docs/develop.md#testing-on-ios-beta).

@@ -1,5 +1,26 @@
-REPO_URL     := https://github.com/cpholguera/mas-app-ios
-DIST_DIR     := $(CURDIR)/dist
+REPO_URL       := https://github.com/cpholguera/mas-app-ios
+PREPARE_SCRIPT := $(CURDIR)/prepare_ios_build.py
+
+# PLATFORM: simulator (default) | device
+PLATFORM       ?= simulator
+ifeq ($(filter simulator device,$(PLATFORM)),)
+  $(error PLATFORM "$(PLATFORM)" must be 'simulator' or 'device')
+endif
+
+# Device builds always embed Frida Gadget on non-jailbroken iOS; Simulator builds embed it when GADGET=1.
+# GADGET_ADDRESS defaults to 127.0.0.1 so Simulator builds do not expose port 27042 on the host network;
+# pass GADGET_ADDRESS=0.0.0.0 explicitly when reaching a physical device over Wi-Fi/LAN.
+GADGET         ?= $(if $(filter device,$(PLATFORM)),1,0)
+GADGET_ADDRESS ?= 127.0.0.1
+GADGET_PORT    ?= 27042
+SIM_UDID       ?= booted
+DEVICE_UDID    ?=
+TEAM_ID        ?=
+FRIDA_VERSION  ?=
+GUM_GRAFT      ?= gum-graft
+
+DIST_ROOT      := $(CURDIR)/dist
+DIST_DIR       := $(if $(filter device,$(PLATFORM)),$(DIST_ROOT)/device,$(DIST_ROOT))
 
 ifdef TARGET_APP
   _APP_ABS := $(realpath $(CURDIR)/$(TARGET_APP))
@@ -8,7 +29,7 @@ ifdef TARGET_APP
     $(error TARGET_APP "$(TARGET_APP)" must be a directory inside $(CURDIR))
   endif
 
-  # an app's app.mk can set CONFIGURATION and BUILD_SETTINGS, e.g. for a stripped Release build
+  # An app's app.mk can set CONFIGURATION and BUILD_SETTINGS, e.g. for a stripped Release build.
   CONFIGURATION  := Debug
   BUILD_SETTINGS :=
   -include $(_APP_ABS)/app.mk
@@ -16,19 +37,27 @@ ifdef TARGET_APP
   APP_ID       := $(subst -,_,$(TARGET_APP)).frooky.target.app
   BUILD_DIR    := $(_APP_ABS)/build
   CLONE_DIR    := $(BUILD_DIR)/mas-app-ios
-  DERIVED_DATA := $(BUILD_DIR)/derived-data
-  IOS_APP_SRC  := $(DERIVED_DATA)/Build/Products/$(CONFIGURATION)-iphonesimulator
+  DERIVED_DATA := $(BUILD_DIR)/derived-data-$(PLATFORM)
+  GADGET_STAGE := $(BUILD_DIR)/gadget-$(PLATFORM)
+  SDK_SUFFIX   := $(if $(filter device,$(PLATFORM)),iphoneos,iphonesimulator)
+  IOS_APP_SRC  := $(DERIVED_DATA)/Build/Products/$(CONFIGURATION)-$(SDK_SUFFIX)
   APP_DST      := $(DIST_DIR)/$(TARGET_APP).app
 endif
 
 ALL_APPS := $(shell find . -maxdepth 1 -mindepth 1 -type d \
-	! -name dist ! -name '.*' \
+	! -name dist ! -name '__pycache__' ! -name '.*' \
 	-exec basename {} \;)
 
 .PHONY: build build-all install install-all uninstall uninstall-all clean clean-all
 
 build: $(BUILD_DIR) $(DIST_DIR)
 	@[ -n "$(TARGET_APP)" ] || { echo "ERROR: TARGET_APP is required. Usage: make build TARGET_APP=<name>"; exit 1; }
+
+	python3 "$(PREPARE_SCRIPT)" check-prereqs \
+		--platform "$(PLATFORM)" \
+		$(if $(filter 1,$(GADGET)),--gadget) \
+		$(if $(TEAM_ID),--team-id "$(TEAM_ID)") \
+		--gum-graft "$(GUM_GRAFT)"
 
 	@if [ ! -d "$(CLONE_DIR)/.git" ]; then \
 		git clone $(REPO_URL) $(CLONE_DIR); \
@@ -50,13 +79,26 @@ build: $(BUILD_DIR) $(DIST_DIR)
 	@printf '\nINFOPLIST_KEY_CFBundleDisplayName = frooky: %s\n' "$(TARGET_APP)" >> "$(CLONE_DIR)/Local.xcconfig" && \
 		echo "Set CFBundleDisplayName to frooky: $(TARGET_APP)"
 
-	cd $(CLONE_DIR) && \
+	@if [ "$(GADGET)" = "1" ]; then \
+		STAGED=$$(python3 "$(PREPARE_SCRIPT)" stage-gadget \
+			--platform "$(PLATFORM)" \
+			--stage-dir "$(GADGET_STAGE)" \
+			$(if $(FRIDA_VERSION),--frida-version "$(FRIDA_VERSION)")) && \
+		printf 'OTHER_LDFLAGS = $$(inherited) -Wl,-rpath,@executable_path/Frameworks -Wl,-needed_library,"%s"\n' "$$STAGED" >> "$(CLONE_DIR)/Local.xcconfig" && \
+		if [ "$(GADGET_ADDRESS)" != "127.0.0.1" ] && [ "$(GADGET_ADDRESS)" != "localhost" ] && [ "$(GADGET_ADDRESS)" != "::1" ]; then \
+			printf 'INFOPLIST_KEY_NSLocalNetworkUsageDescription = Frida Gadget local network listener\n' >> "$(CLONE_DIR)/Local.xcconfig"; \
+		fi && \
+		echo "Configured Frida Gadget link flags ($$STAGED, address=$(GADGET_ADDRESS):$(GADGET_PORT))"; \
+	fi
+
+	@if [ "$(PLATFORM)" = "simulator" ]; then \
+		cd "$(CLONE_DIR)" && \
 		IOS_SCHEME=$$(xcodebuild -list -json | jq -r '.project.targets[0]') && \
 		SIM_NAME=$$(xcrun simctl list devices available -j | \
 			jq -r '[.devices | to_entries[] | select(.key | contains("iOS")) | .value[]] | map(select(.isAvailable == true)) | first | .name') && \
 		echo "Using scheme: $$IOS_SCHEME" && \
 		echo "Using simulator: $$SIM_NAME" && \
-		echo "Using configuration: $(CONFIGURATION)" && \
+		echo "Using configuration: $(CONFIGURATION) (GADGET=$(GADGET))" && \
 		xcodebuild build \
 			-project "MASTestApp.xcodeproj" \
 			-scheme "$$IOS_SCHEME" \
@@ -66,49 +108,92 @@ build: $(BUILD_DIR) $(DIST_DIR)
 			CODE_SIGN_IDENTITY="" \
 			CODE_SIGNING_REQUIRED=NO \
 			CODE_SIGNING_ALLOWED=NO \
-			$(BUILD_SETTINGS)
+			$(BUILD_SETTINGS); \
+	else \
+		RESOLVED_TEAM=$$(python3 "$(PREPARE_SCRIPT)" resolve-team-id $(if $(TEAM_ID),--team-id "$(TEAM_ID)")) && \
+		cd "$(CLONE_DIR)" && \
+		IOS_SCHEME=$$(xcodebuild -list -json | jq -r '.project.targets[0]') && \
+		echo "Using scheme: $$IOS_SCHEME" && \
+		echo "Using destination: generic/platform=iOS (TEAM_ID=$$RESOLVED_TEAM, GADGET=$(GADGET))" && \
+		echo "Using configuration: $(CONFIGURATION)" && \
+		xcodebuild build \
+			-project "MASTestApp.xcodeproj" \
+			-scheme "$$IOS_SCHEME" \
+			-configuration "$(CONFIGURATION)" \
+			-destination "generic/platform=iOS" \
+			-derivedDataPath "$(DERIVED_DATA)" \
+			-allowProvisioningUpdates \
+			CODE_SIGN_STYLE=Automatic \
+			CODE_SIGN_IDENTITY="Apple Development" \
+			DEVELOPMENT_TEAM="$$RESOLVED_TEAM" \
+			$(BUILD_SETTINGS); \
+	fi
 
 	mkdir -p $(DIST_DIR)
 	rm -rf $(APP_DST)
 	cp -r $(IOS_APP_SRC)/*.app $(APP_DST)
+
+	@if [ "$(GADGET)" = "1" ]; then \
+		python3 "$(PREPARE_SCRIPT)" finalize-app \
+			--platform "$(PLATFORM)" \
+			--app "$(APP_DST)" \
+			--staged-gadget "$(GADGET_STAGE)/FridaGadget.dylib" \
+			--address "$(GADGET_ADDRESS)" \
+			--port "$(GADGET_PORT)" \
+			$(if $(TEAM_ID),--team-id "$(TEAM_ID)") \
+			--gum-graft "$(GUM_GRAFT)"; \
+	fi
+
 	@echo "iOS app available at: $(APP_DST)"
 
 build-all:
-	@for app in $(ALL_APPS); do \
-		echo "=== Building $$app ==="; \
+	@set -e; for app in $(ALL_APPS); do \
+		echo "=== Building $$app (PLATFORM=$(PLATFORM), GADGET=$(GADGET)) ==="; \
 		$(MAKE) build TARGET_APP=$$app; \
 	done
 
 install:
-	@[ -n "$(TARGET_APP)" ] || { echo "ERROR: TARGET_APP is required. Usage: make install TARGET_APP=<name> where <name> is the folder name the MAS DEMO compatible test app is."; exit 1; }
-	xcrun simctl install booted "$(APP_DST)"
+	@[ -n "$(TARGET_APP)" ] || { echo "ERROR: TARGET_APP is required. Usage: make install TARGET_APP=<name>"; exit 1; }
+	@[ -d "$(APP_DST)" ] || { echo "ERROR: $(APP_DST) not found. Run 'make build TARGET_APP=$(TARGET_APP) PLATFORM=$(PLATFORM)' first."; exit 1; }
+	@if [ "$(PLATFORM)" = "simulator" ]; then \
+		xcrun simctl terminate "$(SIM_UDID)" "$(APP_ID)" >/dev/null 2>&1 || true; \
+		xcrun simctl install "$(SIM_UDID)" "$(APP_DST)"; \
+	else \
+		UDID=$$(python3 "$(PREPARE_SCRIPT)" resolve-device-udid $(if $(DEVICE_UDID),--device-udid "$(DEVICE_UDID)")) && \
+		xcrun devicectl device install app --device "$$UDID" "$(APP_DST)"; \
+	fi
 
 install-all:
-	@for app in $(ALL_APPS); do \
-		echo "=== Installing $$app ==="; \
+	@set -e; for app in $(ALL_APPS); do \
+		echo "=== Installing $$app (PLATFORM=$(PLATFORM)) ==="; \
 		$(MAKE) install TARGET_APP=$$app; \
 	done
 
 uninstall:
-	@[ -n "$(TARGET_APP)" ] || { echo "ERROR: TARGET_APP is required. Usage: make uninstall TARGET_APP=<name> where <name> is the folder name the MAS DEMO compatible test app is."; exit 1; }
-	xcrun simctl uninstall booted "$(APP_ID)"
+	@[ -n "$(TARGET_APP)" ] || { echo "ERROR: TARGET_APP is required. Usage: make uninstall TARGET_APP=<name>"; exit 1; }
+	@if [ "$(PLATFORM)" = "simulator" ]; then \
+		xcrun simctl uninstall "$(SIM_UDID)" "$(APP_ID)"; \
+	else \
+		UDID=$$(python3 "$(PREPARE_SCRIPT)" resolve-device-udid $(if $(DEVICE_UDID),--device-udid "$(DEVICE_UDID)")) && \
+		xcrun devicectl device uninstall app --device "$$UDID" "$(APP_ID)"; \
+	fi
 
 uninstall-all:
-	@for app in $(ALL_APPS); do \
-		echo "=== Uninstalling $$app ==="; \
+	@set -e; for app in $(ALL_APPS); do \
+		echo "=== Uninstalling $$app (PLATFORM=$(PLATFORM)) ==="; \
 		$(MAKE) uninstall TARGET_APP=$$app; \
 	done
 
 clean:
-	@[ -n "$(TARGET_APP)" ] || { echo "ERROR: TARGET_APP is required. Usage: make clean TARGET_APP=<name> where <name> is the folder name the MAS DEMO compatible test app is."; exit 1; }
+	@[ -n "$(TARGET_APP)" ] || { echo "ERROR: TARGET_APP is required. Usage: make clean TARGET_APP=<name>"; exit 1; }
 	rm -rf $(BUILD_DIR)
 
 clean-all:
-	@for app in $(ALL_APPS); do \
+	@set -e; for app in $(ALL_APPS); do \
 		echo "=== Cleaning $$app ==="; \
 		$(MAKE) clean TARGET_APP=$$app; \
 	done
-	rm -rf $(DIST_DIR)
+	rm -rf $(DIST_ROOT)
 
 $(BUILD_DIR):
 	mkdir -p $(BUILD_DIR)

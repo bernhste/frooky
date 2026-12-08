@@ -28,6 +28,7 @@ uv run scripts/devices.py check         # all tests on the host and every select
 uv run scripts/devices.py list          # Android devices/emulators, macOS iOS Simulators, and configured .frooky-devices.yaml Gadget targets
 uv run scripts/devices.py prepare       # root, SELinux permissive, install and start frida-server on Android devices (-d <id> for one)
 uv run scripts/devices.py sync          # build Android target apps and install latest build on attached Android devices (-c clean build)
+uv run scripts/devices.py restart       # start/restart target app via Appium and wait for Gadget port (-d <id>)
 uv run scripts/devices.py test-agent    # run agent unit tests (frida-test) on Android or iOS (including network Gadget via Appium)
 uv run scripts/devices.py test-integration  # run integration tests (pytest) on Android or iOS (-d <id>, --platform, -a)
 uv run scripts/generate_sdk_tables.py       # Mac with the newest Xcode: frozenSwiftTypes.ts and importedCTypes.ts from the iOS SDK (--check: only compare; update-swift-abi skill)

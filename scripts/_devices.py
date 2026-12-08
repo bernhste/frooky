@@ -47,6 +47,7 @@ class Device:
     frida_host: str | None = None
     frida_target: str | None = None
     appium_udid: str | None = None
+    team_id: str | None = None
     bundle_id: str | None = None
     source: str = "discovered"
 
@@ -106,6 +107,8 @@ class Device:
             info["Arch"] = self.arch
         if self.appium_udid:
             info["Appium UDID"] = self.appium_udid
+        if self.team_id:
+            info["Team ID"] = self.team_id
         return info
 
 
@@ -135,6 +138,15 @@ def wait_for_tcp(address: str, timeout: float = GADGET_PORT_TIMEOUT, default_por
         if tcp_reachable(address, default_port=default_port, timeout=1.0):
             return True
         time.sleep(0.25)
+    return False
+
+
+def wait_for_tcp_closed(address: str, timeout: float = 15.0, default_port: int = 27042) -> bool:
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if not tcp_reachable(address, default_port=default_port, timeout=0.5):
+            return True
+        time.sleep(0.2)
     return False
 
 
@@ -185,6 +197,9 @@ def appium_restart_app(appium_url: str, device: Device, bundle_id: str) -> None:
         caps["appium:udid"] = device.appium_udid
     elif device.platform == "android":
         caps["appium:udid"] = device.id
+    if device.platform == "ios" and device.team_id:
+        caps["appium:xcodeOrgId"] = device.team_id
+        caps["appium:xcodeSigningId"] = "Apple Development"
 
     code, res = _appium_request(appium_url, "POST", "/session", {"capabilities": {"alwaysMatch": caps}}, timeout=120.0)
     if code != 200:
@@ -195,6 +210,8 @@ def appium_restart_app(appium_url: str, device: Device, bundle_id: str) -> None:
     try:
         payload = {"bundleId": bundle_id} if device.platform == "ios" else {"appId": bundle_id}
         _appium_request(appium_url, "POST", f"/session/{session_id}/appium/device/terminate_app", payload, timeout=30.0)
+        if device.frida_mode == "gadget" and device.frida_host:
+            wait_for_tcp_closed(device.frida_host)
         act_code, act_res = _appium_request(appium_url, "POST", f"/session/{session_id}/appium/device/activate_app", payload, timeout=30.0)
         if act_code != 200:
             msg = act_res.get("value", {}).get("message") if isinstance(act_res, dict) else act_res
@@ -339,6 +356,9 @@ def load_configured_devices(config_path: Path | None = None, probe: bool = True)
         appium_udid = entry.get("appiumUdid")
         if appium_udid and appium_udid.startswith("<") and appium_udid.endswith(">"):
             appium_udid = None
+        team_id = entry.get("teamId")
+        if team_id and team_id.startswith("<") and team_id.endswith(">"):
+            team_id = None
         device = Device(
             id=entry["id"],
             platform=platform,
@@ -352,6 +372,7 @@ def load_configured_devices(config_path: Path | None = None, probe: bool = True)
             frida_host=frida_host,
             frida_target=frida_target,
             appium_udid=appium_udid,
+            team_id=team_id,
             bundle_id=entry.get("bundleId") or (DEFAULT_IOS_BUNDLE_ID if platform == "ios" else None),
             source="config",
         )
@@ -380,7 +401,7 @@ def discover_devices(config_path: Path | None = None, platform: str | None = Non
 
 def target_apps(platform: str = "android") -> list[str]:
     directory = ANDROID_TARGET_APPS_DIR if platform == "android" else IOS_TARGET_APPS_DIR
-    return sorted(path.name for path in directory.iterdir() if path.is_dir() and path.name != "dist" and not path.name.startswith("."))
+    return sorted(path.name for path in directory.iterdir() if path.is_dir() and path.name not in ("dist", "__pycache__") and not path.name.startswith("."))
 
 
 def package_id(app: str) -> str:
