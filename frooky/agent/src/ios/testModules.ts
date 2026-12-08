@@ -10,12 +10,21 @@ const FRAMEWORKS = [
   { name: "HomeKit", objcClass: "HMHomeManager" },
   { name: "PassKit", objcClass: "PKPassLibrary" },
   { name: "MessageUI", objcClass: "MFMailComposeViewController" },
+  { name: "WatchConnectivity", objcClass: "WCSession" },
+  { name: "CoreNFC", objcClass: "NFCNDEFReaderSession" },
+  { name: "AdSupport", objcClass: "ASIdentifierManager" },
+  { name: "MetricKit", objcClass: "MXMetricManager" },
+  { name: "NotificationCenter", objcClass: "NCWidgetController" },
+  { name: "CoreAudioKit", objcClass: "CABTMIDICentralViewController" },
 ];
 
 const LIBRARIES = [
+  "/usr/lib/libexslt.0.dylib",
+  "/usr/lib/libffi.dylib",
+  "/usr/lib/libform.5.4.dylib",
+  "/usr/lib/libFosl_dynamic.dylib",
   "/usr/lib/libpcap.A.dylib",
   "/usr/lib/libxslt.1.dylib",
-  "/usr/lib/libexslt.0.dylib",
   "/usr/lib/libmecab.dylib",
   "/usr/lib/libbsm.0.dylib",
   "/usr/lib/libncurses.5.4.dylib",
@@ -26,32 +35,34 @@ const LIBRARIES = [
 
 // Large pool because loading one framework also loads its dependencies; frameworks absent on the current iOS version are skipped.
 const MORE_FRAMEWORKS = [
-  "NaturalLanguage",
+  "AdServices",
+  "DeviceCheck",
+  "ExternalAccessory",
+  "IdentityLookup",
+  "SafetyKit",
+  "SensorKit",
+  "ShazamKit",
   "SoundAnalysis",
+  "VideoSubscriberAccount",
+  "NaturalLanguage",
   "GameplayKit",
   "Speech",
   "LinkPresentation",
-  "ExternalAccessory",
   "AddressBookUI",
   "AssetsLibrary",
   "CarPlay",
   "ClassKit",
-  "CoreAudioKit",
   "CoreHaptics",
   "CoreMIDI",
   "CoreMotion",
   "CoreSpotlight",
-  "DeviceCheck",
   "EventKitUI",
   "HealthKit",
-  "IdentityLookup",
   "IntentsUI",
   "MediaPlayer",
   "Messages",
-  "MetricKit",
   "ModelIO",
   "MultipeerConnectivity",
-  "NearbyInteraction",
   "PDFKit",
   "PencilKit",
   "PhotosUI",
@@ -63,19 +74,26 @@ const MORE_FRAMEWORKS = [
   "SpriteKit",
   "StoreKit",
   "VisionKit",
-  "WatchConnectivity",
 ];
 
 const used = new Set<string>();
+let dlopenPreflight: NativeFunction<number, [NativePointer]> | undefined;
 
 const frameworkPath = (name: string) => `/System/Library/Frameworks/${name}.framework/${name}`;
 const fileName = (path: string) => path.slice(path.lastIndexOf("/") + 1);
 
+function canLoad(path: string): boolean {
+  dlopenPreflight ??= new NativeFunction(Module.getGlobalExportByName("dlopen_preflight"), "bool", ["pointer"]);
+  return dlopenPreflight(Memory.allocUtf8String(path)) !== 0;
+}
+
 function unavailable(name: string, objcClass?: string): string | null {
-  if (used.has(frameworkPath(name))) return `${name} used`;
+  const path = frameworkPath(name);
+  if (used.has(path)) return `${name} used`;
   const module = Process.findModuleByName(name);
   if (module !== null) return `${name} loaded (${module.path})`;
   if (objcClass !== undefined && objcClass in ObjC.classes) return `${name}: class ${objcClass} known`;
+  if (!canLoad(path)) return `${name} absent`;
   return null;
 }
 
@@ -94,10 +112,14 @@ export function unloadedFramework(): { name: string; objcClass: string; load: ()
 
 // Ordered oldest iOS first.
 const SWIFT_FRAMEWORKS: { name: string; swiftKind: SwiftTypeKind; swiftType: string }[] = [
+  { name: "FamilyControls", swiftKind: "enum", swiftType: "FamilyControls.FamilyControlsError" },
   { name: "MusicKit", swiftKind: "struct", swiftType: "MusicKit.MusicAuthorization" },
   { name: "Charts", swiftKind: "struct", swiftType: "Charts.BarMark" },
   { name: "WeatherKit", swiftKind: "class", swiftType: "WeatherKit.WeatherService" },
+  { name: "NearbyInteraction", swiftKind: "enum", swiftType: "NearbyInteraction.NIAlgorithmConvergenceStatus" },
+  { name: "MatterSupport", swiftKind: "struct", swiftType: "MatterSupport.MatterAddDeviceRequest" },
   { name: "TipKit", swiftKind: "enum", swiftType: "TipKit.Tips" },
+  { name: "WorkoutKit", swiftKind: "class", swiftType: "WorkoutKit.WorkoutScheduler" },
 ];
 
 export function unloadedSwiftFramework(): { name: string; swiftKind: SwiftTypeKind; swiftType: string; load: () => Module } {
@@ -114,16 +136,22 @@ export function unloadedSwiftFramework(): { name: string; swiftKind: SwiftTypeKi
 }
 
 export function loadAnotherModule(): Module {
-  const candidates = [...LIBRARIES, ...[...FRAMEWORKS.map(({ name }) => name), ...MORE_FRAMEWORKS].map(frameworkPath)];
+  const candidates = [...LIBRARIES, ...MORE_FRAMEWORKS.map(frameworkPath)];
+  const loadedPaths = new Set(Process.enumerateModules().map(({ path }) => path));
   const reasons: string[] = [];
   for (const path of candidates) {
-    if (used.has(path) || Process.findModuleByName(fileName(path)) !== null) {
+    if (used.has(path) || loadedPaths.has(path) || Process.findModuleByName(fileName(path)) !== null) {
       reasons.push(`${fileName(path)} ${used.has(path) ? "used" : "loaded"}`);
       continue;
     }
     used.add(path);
     try {
-      return Module.load(path);
+      const module = Module.load(path);
+      if (loadedPaths.has(module.path)) {
+        reasons.push(`${fileName(path)} alias of ${module.path}`);
+        continue;
+      }
+      return module;
     } catch (e) {
       reasons.push(`${fileName(path)}: ${e}`);
     }

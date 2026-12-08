@@ -15,23 +15,24 @@ describe("ModuleLoads", () => {
     let failing = 0;
     let calls = 0;
     let removedCalls = 0;
-    moduleLoads.onLoad(() => {
+    const removeFailing = moduleLoads.onLoad(() => {
       failing++;
       throw new Error("listener failed");
     });
-    moduleLoads.onLoad(() => calls++);
+    const removeCalls = moduleLoads.onLoad(() => calls++);
     const remove = moduleLoads.onLoad(() => removedCalls++);
     remove();
-    // attaching the module observer reports the loaded modules
-    await until(() => calls > 0);
-    failing = calls = 0;
     const errorSpy = spyOn(logger, "error");
     try {
-      // two loads in a row, before the listeners run
+      // Attaching the module observer reports the loaded modules.
+      await until(() => calls > 0);
+      failing = calls = 0;
+      errorSpy.mockClear();
+      // Two loads in a row, before the listeners run.
       loadAnotherModule();
       loadAnotherModule();
       await until(() => calls > 0);
-      // the time another call would come
+      // Wait past SETTLE_MS so any duplicate call would arrive.
       await sleepMilliseconds(200);
 
       expect([failing, calls, removedCalls]).toEqual([1, 1, 0]);
@@ -40,6 +41,8 @@ describe("ModuleLoads", () => {
       ]);
     } finally {
       errorSpy.mockRestore();
+      removeFailing();
+      removeCalls();
     }
   });
 
@@ -47,22 +50,27 @@ describe("ModuleLoads", () => {
     const moduleLoads = new ModuleLoads();
     let firstCalls = 0;
     const removeFirst = moduleLoads.onLoad(() => firstCalls++);
-    // attaching the module observer reports the loaded modules
+    // Attaching the module observer reports the loaded modules.
     await until(() => firstCalls > 0);
     removeFirst();
 
-    const loadedBefore = new Set(Process.enumerateModules().map(({ path }) => path));
+    const loadedWhileUnregistered = loadAnotherModule();
+    const loadedBefore = new Set([...Process.enumerateModules().map(({ path }) => path), loadedWhileUnregistered.path]);
     const calls: string[][] = [];
-    moduleLoads.onLoad((addedModules) => calls.push(addedModules.map(({ path }) => path)));
-    // the time a call with the loaded modules would come
-    await sleepMilliseconds(200);
-    expect(calls).toEqual([]);
+    const removeSecond = moduleLoads.onLoad((addedModules) => calls.push(addedModules.map(({ path }) => path)));
+    try {
+      // Wait past SETTLE_MS; Accessibility may still load new .axbundle images in the background, so check against loadedBefore.
+      await sleepMilliseconds(200);
+      expect(calls.flat().filter((path) => loadedBefore.has(path))).toEqual([]);
 
-    const loaded = loadAnotherModule();
-    await until(() => calls.length > 0);
+      calls.length = 0;
+      const loaded = loadAnotherModule();
+      await until(() => calls.some((paths) => paths.includes(loaded.path)));
 
-    expect(calls).toHaveLength(1);
-    expect(calls[0]).toContain(loaded.path);
-    expect(calls[0].filter((path) => loadedBefore.has(path))).toEqual([]);
+      expect(calls.flat()).toContain(loaded.path);
+      expect(calls.flat().filter((path) => loadedBefore.has(path))).toEqual([]);
+    } finally {
+      removeSecond();
+    }
   });
 });
