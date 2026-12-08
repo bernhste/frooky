@@ -75,12 +75,24 @@ const used = new Set<string>();
 const frameworkPath = (name: string) => `/System/Library/Frameworks/${name}.framework/${name}`;
 const fileName = (path: string) => path.slice(path.lastIndexOf("/") + 1);
 
+// Why a framework can't be a test's unloaded one, e.g. `HomeKit loaded (/Library/.../HomeKit)`, or null if it can
+function unavailable(name: string, objcClass?: string): string | null {
+  if (used.has(frameworkPath(name))) return `${name} used`;
+  const module = Process.findModuleByName(name);
+  if (module !== null) return `${name} loaded (${module.path})`;
+  if (objcClass !== undefined && objcClass in ObjC.classes) return `${name}: class ${objcClass} known`;
+  return null;
+}
+
 // A framework that isn't loaded, and whose Objective-C class the runtime doesn't know yet. `load()` loads it.
 export function unloadedFramework(): { name: string; objcClass: string; load: () => Module } {
-  const framework = FRAMEWORKS.find(
-    ({ name, objcClass }) => !used.has(frameworkPath(name)) && Process.findModuleByName(name) === null && !(objcClass in ObjC.classes),
-  );
-  if (!framework) throw new Error(`The test needs a framework that isn't loaded, but ${FRAMEWORKS.map(({ name }) => name).join(", ")} are`);
+  const reasons: string[] = [];
+  const framework = FRAMEWORKS.find(({ name, objcClass }) => {
+    const reason = unavailable(name, objcClass);
+    if (reason !== null) reasons.push(reason);
+    return reason === null;
+  });
+  if (!framework) throw new Error(`The test needs a framework that isn't loaded, but none is: ${reasons.join("; ")}`);
   const path = frameworkPath(framework.name);
   used.add(path);
   return { ...framework, load: () => Module.load(path) };
@@ -96,10 +108,13 @@ const SWIFT_FRAMEWORKS: { name: string; swiftKind: SwiftTypeKind; swiftType: str
 
 // A Swift framework that isn't loaded, and one of its Swift types. `load()` loads it.
 export function unloadedSwiftFramework(): { name: string; swiftKind: SwiftTypeKind; swiftType: string; load: () => Module } {
-  const framework = SWIFT_FRAMEWORKS.find(({ name }) => !used.has(frameworkPath(name)) && Process.findModuleByName(name) === null);
-  if (!framework) {
-    throw new Error(`The test needs a Swift framework that isn't loaded, but ${SWIFT_FRAMEWORKS.map(({ name }) => name).join(", ")} are`);
-  }
+  const reasons: string[] = [];
+  const framework = SWIFT_FRAMEWORKS.find(({ name }) => {
+    const reason = unavailable(name);
+    if (reason !== null) reasons.push(reason);
+    return reason === null;
+  });
+  if (!framework) throw new Error(`The test needs a Swift framework that isn't loaded, but none is: ${reasons.join("; ")}`);
   const path = frameworkPath(framework.name);
   used.add(path);
   return { ...framework, load: () => Module.load(path) };

@@ -233,7 +233,8 @@ describe("ObjcHookManager", () => {
       const [hooks, messages] = await resolveWithWarnings(manager, [objcHook("-add:to:", { params })]);
 
       expect(hooks.map((hook) => hook.encodedArgTypes)).toEqual([["int", "int"]]);
-      expect(messages).toEqual([]);
+      // the subclass warning of OverridingClass is the concern of the next test
+      expect(messages.filter((message) => message.startsWith("Param"))).toEqual([]);
     });
 
     it("tells which subclasses implement a hooked method themselves", async () => {

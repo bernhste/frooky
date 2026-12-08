@@ -79,7 +79,8 @@ function description(object: ObjC.Object, maxItems: number): string {
 
 function numberValue(number: ObjC.Object): boolean | number | string {
   if (number.$className === "__NSCFBoolean") return Boolean(number.boolValue());
-  const enc = (number.objCType() as NativePointer).readUtf8String();
+  // the bridge returns a `const char *` as a JS string
+  const enc = number.objCType() as string;
   if (enc === "B") return Boolean(number.boolValue());
   if (enc === "f" || enc === "d") {
     const value = Number(number.doubleValue());
