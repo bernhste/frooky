@@ -118,7 +118,7 @@ class TestAttachOrSpawnInSimulator:
 
         launch.assert_called_once_with("value_passing.frooky.target.app")
         device.spawn.assert_not_called()
-        device.attach.assert_called_once_with(4242, exit_monitor=False)
+        device.attach.assert_called_once_with(4242)
         assert session is device.attach.return_value
         # running already, so nothing to resume
         assert spawned_pid is None
@@ -136,31 +136,7 @@ class TestAttachOrSpawnInSimulator:
         device.enumerate_applications.return_value = []
         with patch("frooky.runner.simulator.is_mac", return_value=True), patch("frooky.runner.simulator.find_running_app", return_value=4242):
             attach_or_spawn(device, make_options(attach_identifier="value_passing.frooky.target.app"))
-        device.attach.assert_called_once_with(4242, exit_monitor=False)
-
-    def test_attach_pid_of_an_app_of_the_simulator_turns_off_the_exit_monitor(self):
-        device = MagicMock()
-        with patch("frooky.runner.simulator.is_mac", return_value=True), patch("frooky.runner.simulator.is_simulator_process", return_value=True):
-            attach_or_spawn(device, make_options(attach_pid=4242))
-        device.attach.assert_called_once_with(4242, exit_monitor=False)
-
-    def test_attach_name_of_an_app_of_the_simulator_attaches_to_its_pid(self):
-        device = MagicMock()
-        device.get_process.return_value = MagicMock(pid=4242)
-        with (
-            patch("frooky.runner.simulator.is_mac", return_value=True),
-            patch("frooky.runner.simulator.is_simulator_process", return_value=True) as is_simulator_process,
-        ):
-            attach_or_spawn(device, make_options(attach_name="MASTestApp"))
-        device.get_process.assert_called_once_with("MASTestApp")
-        is_simulator_process.assert_called_once_with(device, 4242)
-        device.attach.assert_called_once_with(4242, exit_monitor=False)
-
-    def test_attach_to_a_mac_app_keeps_the_exit_monitor(self):
-        device = MagicMock()
-        with patch("frooky.runner.simulator.is_mac", return_value=True), patch("frooky.runner.simulator.is_simulator_process", return_value=False):
-            attach_or_spawn(device, make_options(attach_pid=77))
-        device.attach.assert_called_once_with(77)
+        device.attach.assert_called_once_with(4242)
 
 
 class TestAttachOrSpawn:

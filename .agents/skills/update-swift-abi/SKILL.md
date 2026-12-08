@@ -35,7 +35,7 @@ All of this is the developer's job, on a Mac: no CI workflow generates the table
 
   On a device, install the app built for the device, with frida-server on a jailbroken device or `FridaGadget` in the app.
 
-- `npm ci` in `frooky/agent`. Released Frida from 17.15.0 on crashes simulator apps as it attaches (frida/frida#3800, see the Frida note in `docs/develop.md`): use a release with the fix, or the Frida that `build-frida-ios-simulator.yml` builds, run as root as the `use-frida-ios-simulator` action does.
+- `npm ci` in `frooky/agent`. Frida 17.15.0 to 17.31.0 crashes simulator apps as it attaches (frida/frida#3800): use 17.31.1 or newer.
 
 ## Workflow
 

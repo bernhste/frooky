@@ -12,8 +12,6 @@ on:
       - tests/target-apps/ios/**
       - .github/workflows/test-agent-ios.yml
       - .github/workflows/build-target-apps-ios.yml
-      - .github/workflows/build-frida-ios-simulator.yml
-      - .github/actions/use-frida-ios-simulator/**
       - .github/scripts/ios/**
       - .github/scripts/summarize-test-results.py
       - "!**/*.md"
@@ -36,10 +34,6 @@ jobs:
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
     uses: ./.github/workflows/build-target-apps-ios.yml
 
-  build-frida-ios-simulator:
-    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
-    uses: ./.github/workflows/build-frida-ios-simulator.yml
-
   test-agent-ios:
     name: Test agent iOS (Simulator)
     runs-on: macos-15
@@ -48,7 +42,6 @@ jobs:
       DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
     needs:
       - build-target-apps-ios
-      - build-frida-ios-simulator
     timeout-minutes: 30
 
     steps:
@@ -67,14 +60,6 @@ jobs:
       - name: Install dependencies
         working-directory: frooky/agent
         run: npm ci
-
-      # temporary: Frida with the fix for attaching to the simulator's apps, frida-test as root, see
-      # build-frida-ios-simulator.yml
-      - name: Use Frida for the iOS Simulator
-        uses: ./.github/actions/use-frida-ios-simulator
-        with:
-          cache-key: ${{ needs.build-frida-ios-simulator.outputs.cache-key }}
-          binding: node
 
       # the apps of build-target-apps-ios.yml, cached on macOS
       - name: Restore iOS target apps
@@ -121,7 +106,7 @@ jobs:
         working-directory: frooky/agent
         run: >-
           bash ../../.github/scripts/ios/debug-attach-crash.sh value_passing.frooky.target.app
-          npx frida-test -D local --disable-exit-monitor -p {pid} -t 60 ./src/shared
+          npx frida-test -D local -p {pid} -t 60 ./src/shared
           || true
 
       - name: Summarize test results

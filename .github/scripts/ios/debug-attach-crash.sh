@@ -14,7 +14,6 @@ LLDB_EXIT_TIMEOUT=60
 
 log="$(mktemp -t lldb)"
 
-# as the runner's user: root would launch it in root's own, empty simulator set
 pid="$(xcrun simctl launch --terminate-running-process booted "$APP" | awk -F': ' '{print $2}')"
 if [ -z "$pid" ]; then
   echo "Could not launch $APP in the booted simulator" >&2

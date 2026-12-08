@@ -83,8 +83,8 @@ function simctl(command: string, options: string[], app: string): string {
   return result.stdout;
 }
 
-// The app's process and how to end it. Frida can't spawn the simulator's apps, and its exit monitor crashes them (see
-// docs/develop.md), so a simulator app is launched with simctl and attached without it.
+// The app's process and how to end it. Frida can't spawn the simulator's apps, so a simulator app is launched with
+// simctl and attached to.
 async function startApp(opts: ReturnType<typeof options>): Promise<{
   session: frida.Session;
   attached: boolean;
@@ -96,7 +96,7 @@ async function startApp(opts: ReturnType<typeof options>): Promise<{
   if (opts.simulator) {
     // e.g. `value_passing.frooky.target.app: 4242`
     const pid = Number(simctl("launch", ["--terminate-running-process"], TARGET_APP).trim().split(" ").pop());
-    const session = await (await frida.getLocalDevice()).attach(pid, { exitMonitor: false });
+    const session = await (await frida.getLocalDevice()).attach(pid);
     return {
       session,
       attached: false,

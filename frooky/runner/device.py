@@ -92,33 +92,33 @@ def attach_or_spawn(device: frida.Device, options: RunnerOptions) -> tuple[frida
         app = device.get_frontmost_application()
         if app is None:
             raise RuntimeError("No frontmost application found")
-        return _attach(device, app.pid), None
+        return device.attach(app.pid), None
 
     elif options.attach_name:
-        return _attach(device, options.attach_name), None
+        return device.attach(options.attach_name), None
 
     elif options.attach_identifier:
         try:
             for app in device.enumerate_applications():
                 if app.identifier == options.attach_identifier and app.pid != 0:
-                    return _attach(device, app.pid), None
+                    return device.attach(app.pid), None
         except Exception:
             pass
         # the local device of a Mac doesn't list the apps of the iOS Simulator
         if simulator.is_mac(device):
             pid = simulator.find_running_app(options.attach_identifier)
             if pid is not None:
-                return simulator.attach(device, pid), None
-        return _attach(device, options.attach_identifier), None
+                return device.attach(pid), None
+        return device.attach(options.attach_identifier), None
 
     elif options.attach_pid:
-        return _attach(device, options.attach_pid), None
+        return device.attach(options.attach_pid), None
 
     elif options.spawn:
         # Frida can't spawn an app of the iOS Simulator: it is launched and attached to right away, so it isn't
         # suspended until the agent is loaded
         if simulator.is_mac(device) and simulator.is_installed(options.spawn):
-            return simulator.attach(device, simulator.launch(options.spawn)), None
+            return device.attach(simulator.launch(options.spawn)), None
         pid = device.spawn(options.spawn)
         try:
             session = device.attach(pid)
@@ -133,15 +133,6 @@ def attach_or_spawn(device: frida.Device, options: RunnerOptions) -> tuple[frida
 
     else:
         raise RuntimeError("No target specified")
-
-
-def _attach(device: frida.Device, target: int | str) -> frida.Session:
-    """Attach to process `target`, a PID or name; to an app of the iOS Simulator as `simulator.attach` does."""
-    if simulator.is_mac(device):
-        pid = target if isinstance(target, int) else device.get_process(target).pid
-        if simulator.is_simulator_process(device, pid):
-            return simulator.attach(device, pid)
-    return device.attach(target)
 
 
 def session_pid(session: frida.Session) -> Optional[int]:

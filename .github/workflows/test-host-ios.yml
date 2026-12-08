@@ -19,8 +19,6 @@ on:
       - .github/workflows/build-agent.yml
       - .github/workflows/build-host.yml
       - .github/workflows/build-target-apps-ios.yml
-      - .github/workflows/build-frida-ios-simulator.yml
-      - .github/actions/use-frida-ios-simulator/**
       - .github/actions/setup-host-test-env/**
       - .github/scripts/ios/**
       - .github/scripts/summarize-test-results.py
@@ -52,10 +50,6 @@ jobs:
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
     uses: ./.github/workflows/build-target-apps-ios.yml
 
-  build-frida-ios-simulator:
-    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
-    uses: ./.github/workflows/build-frida-ios-simulator.yml
-
   test-host-ios:
     name: Test host iOS (Simulator)
     runs-on: macos-15
@@ -65,7 +59,6 @@ jobs:
     needs:
       - build-host
       - build-target-apps-ios
-      - build-frida-ios-simulator
     timeout-minutes: 45
 
     steps:
@@ -102,14 +95,6 @@ jobs:
 
       - name: Setup Host Test Environment
         uses: ./.github/actions/setup-host-test-env
-
-      # temporary: Frida with the fix for attaching to the simulator's apps, frooky as root, see
-      # build-frida-ios-simulator.yml
-      - name: Use Frida for the iOS Simulator
-        uses: ./.github/actions/use-frida-ios-simulator
-        with:
-          cache-key: ${{ needs.build-frida-ios-simulator.outputs.cache-key }}
-          binding: python
 
       - name: Boot simulator
         timeout-minutes: 15

@@ -329,8 +329,6 @@ def _agent_test_command(device: Device, appium_url: str, *, pattern: str | None 
                 raise RuntimeError(f"Appium not reachable at {appium_url}/status (needed to launch/restart {bundle_id} for Gadget)")
             appium_restart_app(appium_url, device, bundle_id)
         cmd = ["npx", "frida-test", "-H", device.frida_host, "-n", device.frida_target or "Gadget"]
-        if device.kind == "simulator":
-            cmd.append("--disable-exit-monitor")
         cmd += extra if has_paths else [*extra, *IOS_AGENT_TEST_PATHS]
         return cmd, env, f"gadget {device.frida_host}"
 

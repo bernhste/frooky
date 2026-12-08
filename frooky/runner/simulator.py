@@ -33,14 +33,6 @@ def is_simulator_process(device: frida.Device, pid: int) -> bool:
     return any(_SIMULATOR_DATA in str(process.parameters.get("path", "")) for process in processes)
 
 
-def attach(device: frida.Device, pid: int) -> frida.Session:
-    """Attach to app `pid` of the iOS Simulator, without Frida's exit monitor: it hooks `_exit`, which Frida doesn't
-    resolve through the nested re-exports of the simulator's libSystem, so it hooks NULL and the app crashes as soon as
-    the agent loads (https://github.com/frida/frida/issues/3800). Without it, events the agent sends right before the
-    app exits can get lost."""
-    return device.attach(pid, exit_monitor=False)
-
-
 def _simctl(*args: str, timeout: float = 60) -> Optional[str]:
     """The output of `xcrun simctl <args>`, or None if it fails or there is no Xcode."""
     xcrun = shutil.which("xcrun")
