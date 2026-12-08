@@ -17,12 +17,13 @@ jobs:
     steps:
       # the tags give setuptools-scm the version of the package
       - name: Checkout repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@v7.0.1
         with:
+          persist-credentials: false
           fetch-depth: 0
 
       - name: Download frooky agent artifact
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@v8.0.2
         with:
           name: frooky-agent
           path: frooky/agent/dist
@@ -45,7 +46,7 @@ jobs:
           test -f dist/*.tar.gz
 
       - name: Upload frooky host artifact
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: frooky-host
           path: dist/*

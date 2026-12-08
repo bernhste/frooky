@@ -223,7 +223,7 @@ Sets up each Android device for frooky (also invoked by CI and by `scripts/devic
 
 1. Gets root, with `adb root` or else `su`.
 2. Sets SELinux to permissive.
-3. Installs the newest frida-server with the host frida's major version to `/data/local/tmp/frida-server-<version>`.
+3. Installs the newest frida-server with the host frida's major version to `/data/local/tmp/frida-server-<version>`. A download is checked against the SHA-256 that GitHub publishes for the release asset (a release from before GitHub published them gets a warning), and a frida-server already on the device is only used if it is the same file, as it runs as root. `GITHUB_TOKEN`, if set, authenticates the GitHub API calls, whose unauthenticated limit CI runners share.
 4. Stops frida-servers of other versions and starts that one.
 5. Checks that frida can reach it.
 
@@ -261,7 +261,7 @@ A push runs the tests on Linux with Python 3.14 for the host unit tests, x86_64 
 
 The target apps are cached: their build runs only when the app's sources, its build workflow (`build-target-apps-android.yml`, `build-target-apps-ios.yml`) or the newest commit of the upstream base app change. For iOS, a Linux job looks the apps up, so a cached build takes no macOS runner.
 
-Until a Frida release has the fix, the iOS workflows use Frida built from source with a fix for attaching to the Simulator's apps: released Frida from 17.15.0 on crashes them as it attaches ([frida/frida#3800](https://github.com/frida/frida/issues/3800)). `build-frida-ios-simulator.yml` builds the Python and Node.js bindings of the `frida` version of `frooky/agent/package-lock.json` with the frida-gum branch of the fix, and caches them like the target apps. The build is signed ad hoc, which macOS lets only root attach with, so the `use-frida-ios-simulator` action installs it and runs frooky and frida-test as root, with their `xcrun simctl` calls as the runner's user. The header of `build-frida-ios-simulator.yml` lists what to remove to go back to released Frida.
+Until a Frida release has the fix, the iOS workflows use Frida built from source with a fix for attaching to the Simulator's apps: released Frida from 17.15.0 on crashes them as it attaches ([frida/frida#3800](https://github.com/frida/frida/issues/3800)). `build-frida-ios-simulator.yml` builds the Python and Node.js bindings of the `frida` version of `frooky/agent/package-lock.json` with a commit of the frida-gum branch of the fix, pinned in `GUM_COMMIT` (move it to update the fix), and caches them like the target apps. The build is signed ad hoc, which macOS lets only root attach with, so the `use-frida-ios-simulator` action installs it and runs frooky and frida-test as root, with their `xcrun simctl` calls as the runner's user. The header of `build-frida-ios-simulator.yml` lists what to remove to go back to released Frida.
 
 **Verify frooky host** also runs the static checks, which you can run locally from `frooky/agent` after `npm ci`:
 
@@ -272,6 +272,14 @@ npm run lint:md        # markdownlint with .markdownlint.json
 ```
 
 It also checks that the generated schemas are up to date and builds the standalone agent (`node build.js android -t frida`) with every hook file in `docs/examples/`.
+
+The workflows hold no secrets, and their token can only read, except in `sync-labels.yml`, which may label pull requests. Actions are pinned to their exact version, e.g. `actions/checkout@v7.0.1`; Dependabot (`.github/dependabot.yml`) proposes each new version. Pin a new action the same way, and pass inputs and other values to `run:` scripts through `env:`, not as `${{ }}` in the script.
+
+### Releases
+
+Publishing a GitHub release for a tag such as `v0.5.0` runs `release.yml`: it builds the agent and the package from the tag, checks that the version is the tag's and that the wheel has the agent, and publishes to PyPI with [trusted publishing](https://docs.pypi.org/trusted-publishers/), which needs no API token and attests the files. The `publish` job waits for a reviewer of the `pypi` environment. Don't upload releases from your own computer: its `frooky/agent/dist/` may hold another agent than the tag's.
+
+Set up once by an owner of the PyPI project: add `release.yml` of this repository with the environment `pypi` as a trusted publisher of `frooky` on PyPI, and create the environment `pypi` in the repository's settings, with required reviewers and only `v*` tags allowed to deploy.
 
 To test the other configurations, run the workflows manually under **Actions → Run workflow**:
 

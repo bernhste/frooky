@@ -3,6 +3,8 @@ name: Sync Labels from Issues to PRs
 # pull_request_target: the token of a pull_request run from a fork is read-only, so adding labels fails with 403.
 # Safe only as long as the job doesn't check out or run code of the pull request: it reads the description through the
 # API. The linked issues come from the description, so new commits don't change them.
+# Anyone who opens a pull request can link any issue and so give it that issue's labels: never let a label decide
+# whether a workflow runs code or gets secrets.
 on:
   pull_request_target:
     types: [opened, edited, reopened]
@@ -18,7 +20,7 @@ jobs:
 
     steps:
       - name: Sync labels from linked issues
-        uses: actions/github-script@v9
+        uses: actions/github-script@v9.0.0
         with:
           script: |
             const prNumber = context.payload.pull_request.number;

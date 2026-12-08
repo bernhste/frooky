@@ -28,7 +28,9 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
 
       # the Makefile builds on the newest commit of the base app, so the key has its commit
       - name: Compute cache key
@@ -41,7 +43,7 @@ jobs:
       # enableCrossOsArchive: the apps are cached on macOS
       - name: Look up cached apps
         id: lookup
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@v6.1.0
         with:
           path: tests/target-apps/ios/dist
           key: ${{ steps.key.outputs.key }}
@@ -62,21 +64,26 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Build iOS target apps
         working-directory: tests/target-apps/ios
+        # an environment variable, not ${{ }} in the script, so the input can't inject shell code
+        env:
+          TARGET_APP: ${{ inputs.target_app }}
         run: |
-          if [ -n "${{ inputs.target_app }}" ]; then
-            echo "Building the target app: ${{ inputs.target_app }}"
-            make build TARGET_APP=${{ inputs.target_app }}
+          if [ -n "$TARGET_APP" ]; then
+            echo "Building the target app: $TARGET_APP"
+            make build TARGET_APP="$TARGET_APP"
           else
             echo "Building all target apps"
             make build-all
           fi
 
       - name: Cache iOS target apps
-        uses: actions/cache/save@v6
+        uses: actions/cache/save@v6.1.0
         with:
           path: tests/target-apps/ios/dist
           key: ${{ needs.look-up-target-apps-ios.outputs.key }}

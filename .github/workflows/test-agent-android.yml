@@ -49,10 +49,12 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Set up Node.js
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@v7.2.0
         with:
           node-version: "26"
           cache: "npm"
@@ -82,7 +84,7 @@ jobs:
         run: echo "version=$(python -c 'import frida; print(frida.__version__)')" >> "$GITHUB_OUTPUT"
 
       - name: Cache frida-server
-        uses: actions/cache@v6
+        uses: actions/cache@v6.1.0
         with:
           path: ~/.cache/frooky/frida-server
           key: frida-server-${{ steps.frida.outputs.version }}-android-x86_64
@@ -93,7 +95,7 @@ jobs:
           api-level: ${{ matrix.api-level }}
 
       - name: Run tests
-        uses: reactivecircus/android-emulator-runner@v2
+        uses: reactivecircus/android-emulator-runner@v2.38.0
         with:
           api-level: ${{ matrix.api-level }}
           target: google_apis
@@ -102,7 +104,8 @@ jobs:
           emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim 2>&1 | grep --line-buffered -v -e ColorBuffer -e color.buffer -e DisplaySurfaceGl -e previous.context
           disable-animations: true
           script: |
-            python scripts/prepare_android_devices.py --frida-version "${{ steps.frida.outputs.version }}"
+            # the read-only token, for the GitHub API call that reads the SHA-256 of a frida-server it downloads
+            GITHUB_TOKEN="${{ github.token }}" python scripts/prepare_android_devices.py --frida-version "${{ steps.frida.outputs.version }}"
             bash .github/scripts/android/settle-emulator.sh
             bash .github/scripts/android/run-agent-tests.sh
 
@@ -112,7 +115,7 @@ jobs:
 
       - name: Upload test results
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: test-results-agent-android-api${{ matrix.api-level }}
           path: |

@@ -1,0 +1,13 @@
+# The actions are pinned to their exact version, e.g. actions/checkout@v7.0.1. Dependabot proposes each new version,
+# so the pins don't go stale.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directories:
+      - "/"
+      - "/.github/actions/*"
+    schedule:
+      interval: weekly
+    groups:
+      github-actions:
+        patterns: ["*"]

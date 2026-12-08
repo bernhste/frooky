@@ -10,14 +10,19 @@ servers carry fixes for newer Android versions.
 Usage: uv run scripts/prepare_android_devices.py [-s <serial> ...] [--frida-version <version>]
 
 Without -s, prepares every device that `adb devices` lists (honoring ADB_SERVER_SOCKET).
-Downloads are cached in ~/.cache/frooky/frida-server/.
+Downloads are cached in ~/.cache/frooky/frida-server/. Each download is checked against the SHA-256 that GitHub
+publishes for the release asset, and a frida-server on the device is only used if it is the same file, as it runs
+as root. GITHUB_TOKEN, if set, authenticates the GitHub API calls, e.g. in CI.
 """
 
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import lzma
+import os
+import re
 import shlex
 import subprocess
 import sys
@@ -31,6 +36,9 @@ from _devices import ADB_TIMEOUT, attached_serials
 DEVICE_DIR = "/data/local/tmp"
 CACHE_DIR = Path.home() / ".cache" / "frooky" / "frida-server"
 RELEASES_API = "https://api.github.com/repos/frida/frida/releases?per_page=50"
+RELEASE_API = "https://api.github.com/repos/frida/frida/releases/tags/{version}"
+# e.g. 17.31.0; it goes into URLs, file names and shell commands on the device
+VERSION_PATTERN = re.compile(r"^\d+\.\d+\.\d+$")
 RELEASE_URL = "https://github.com/frida/frida/releases/download/{version}/frida-server-{version}-android-{arch}.xz"
 ABI_TO_ARCH = {"arm64-v8a": "arm64", "armeabi-v7a": "arm", "armeabi": "arm", "x86_64": "x86_64", "x86": "x86"}
 START_TIMEOUT = 10  # seconds
@@ -86,21 +94,28 @@ class Device:
     def server_version(self, path: str) -> str:
         return self.shell(f"{shlex.quote(path)} --version 2>/dev/null", root=True)
 
+    def sha256(self, path: str) -> str:
+        return self.shell(f"sha256sum {shlex.quote(path)} 2>/dev/null", root=True).partition(" ")[0]
+
     def ensure_installed(self, version: str) -> tuple[str, str]:
-        """Returns the path of a frida-server of version on the device, pushing one if there is none."""
-        default = f"{DEVICE_DIR}/frida-server-{version}"
-        candidates = self.shell(f"ls {DEVICE_DIR}/frida-server* 2>/dev/null", root=True).split()
-        for path in sorted(candidates, key=lambda p: p != default):
-            if not path.endswith(".xz") and self.server_version(path) == version:
-                return path, f"{path} installed"
+        """Returns the path of the frida-server of version on the device, pushing it if it isn't there. A file on the
+        device is only used if it is the verified download: it runs as root, and its --version proves nothing."""
         abi = self.shell("getprop ro.product.cpu.abi")
         if abi not in ABI_TO_ARCH:
             raise PrepareError(f"no frida-server build for ABI '{abi}'")
         local = download(version, ABI_TO_ARCH[abi])
+        expected = hashlib.sha256(local.read_bytes()).hexdigest()
+        default = f"{DEVICE_DIR}/frida-server-{version}"
+        candidates = self.shell(f"ls {DEVICE_DIR}/frida-server* 2>/dev/null", root=True).split()
+        for path in sorted(candidates, key=lambda p: p != default):
+            if not path.endswith(".xz") and self.sha256(path) == expected:
+                return path, f"{path} installed"
         pushed = adb(self.serial, "push", str(local), default, timeout=120)
         if pushed.returncode != 0:
             raise PrepareError(f"adb push failed: {pushed.stderr.strip()}")
-        self.shell(f"chmod 755 {default}", root=True)
+        if self.sha256(default) != expected:
+            raise PrepareError(f"{default} differs from {local} after adb push")
+        self.shell(f"chmod 755 {shlex.quote(default)}", root=True)
         if self.server_version(default) != version:
             raise PrepareError(f"{default} doesn't run on this device")
         return default, f"installed {local.name} to {default}"
@@ -122,7 +137,7 @@ class Device:
             self.shell(f"kill {' '.join(stale)}", root=True)
         if any(v == version for v in running.values()):
             return f"frida-server {version} running" + (f", stopped {len(stale)} of other versions" if stale else "")
-        self.shell(f"nohup {path} >/dev/null 2>&1 </dev/null &", root=True)
+        self.shell(f"nohup {shlex.quote(path)} >/dev/null 2>&1 </dev/null &", root=True)
         deadline = time.monotonic() + START_TIMEOUT
         while time.monotonic() < deadline:
             if version in self.running_servers().values():
@@ -146,13 +161,45 @@ class Device:
             time.sleep(1)
 
 
+def github_api(url: str, timeout: int = 30):
+    """The JSON of a GitHub API call, authenticated with GITHUB_TOKEN if it is set: unauthenticated calls share a
+    limit of 60 an hour per IP address, which CI runners use up."""
+    request = urllib.request.Request(url, headers={"Accept": "application/vnd.github+json"})
+    if os.environ.get("GITHUB_TOKEN"):
+        request.add_header("Authorization", f"Bearer {os.environ['GITHUB_TOKEN']}")
+    with urllib.request.urlopen(request, timeout=timeout) as response:
+        return json.load(response)
+
+
+def published_sha256(version: str, asset: str) -> str | None:
+    """The SHA-256 that GitHub publishes for a release asset of frida, None for a release from before it did."""
+    try:
+        release = github_api(RELEASE_API.format(version=version))
+    except OSError as error:
+        raise PrepareError(f"can't read the SHA-256 of {asset} from the GitHub API ({error}); set GITHUB_TOKEN if it is rate limited") from error
+    for published in release.get("assets", []):
+        if published.get("name") == asset:
+            digest = published.get("digest") or ""
+            return digest.removeprefix("sha256:") if digest.startswith("sha256:") else None
+    raise PrepareError(f"frida {version} has no {asset}")
+
+
 def download(version: str, arch: str) -> Path:
+    """The frida-server binary of version for arch, downloaded once and checked against its published SHA-256."""
     path = CACHE_DIR / f"frida-server-{version}-android-{arch}"
     if not path.exists():
+        asset = f"frida-server-{version}-android-{arch}.xz"
         url = RELEASE_URL.format(version=version, arch=arch)
         print(f"    downloading {url}", flush=True)
         with urllib.request.urlopen(url, timeout=120) as response:
-            data = lzma.decompress(response.read())
+            compressed = response.read()
+        expected = published_sha256(version, asset)
+        actual = hashlib.sha256(compressed).hexdigest()
+        if expected is None:
+            print(f"    WARNING: GitHub publishes no SHA-256 for {asset}, an old release: not verified", flush=True)
+        elif actual != expected:
+            raise PrepareError(f"{asset} has SHA-256 {actual}, but GitHub publishes {expected}")
+        data = lzma.decompress(compressed)
         CACHE_DIR.mkdir(parents=True, exist_ok=True)
         tmp = path.with_suffix(".tmp")
         tmp.write_bytes(data)
@@ -164,12 +211,13 @@ def newest_compatible_version(host_version: str) -> str:
     """Returns the newest frida release with Android servers and the major version of host_version."""
     major = host_version.split(".")[0]
     try:
-        with urllib.request.urlopen(RELEASES_API, timeout=30) as response:
-            releases = json.load(response)
+        releases = github_api(RELEASES_API)
     except OSError as error:
         print(f"Can't list frida releases ({error}), using the host's version {host_version}")
         return host_version
-    versions = [release["tag_name"] for release in releases if not release["prerelease"] and not release["draft"] and release["tag_name"].split(".")[0] == major and any(asset["name"].startswith(f"frida-server-{release['tag_name']}-android-") for asset in release["assets"])]
+    versions = [
+        release["tag_name"] for release in releases if VERSION_PATTERN.match(release["tag_name"]) and not release["prerelease"] and not release["draft"] and release["tag_name"].split(".")[0] == major and any(asset["name"].startswith(f"frida-server-{release['tag_name']}-android-") for asset in release["assets"])
+    ]
     return max(versions, key=lambda v: tuple(int(part) for part in v.split(".")), default=host_version)
 
 
@@ -201,6 +249,8 @@ def main() -> None:
         sys.exit("No Android device attached (adb devices)")
 
     version = args.frida_version or newest_compatible_version(frida.__version__)
+    if not VERSION_PATTERN.match(version):
+        sys.exit(f"Not a frida version: {version!r}, expected e.g. 17.31.0")
     print(f"frida-server {version} (host frida {frida.__version__})")
     results = {serial: prepare(serial, version) for serial in serials}
     print("===== Summary =====")

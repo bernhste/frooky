@@ -17,7 +17,7 @@ runs:
   using: composite
   steps:
     - name: Restore Frida for the iOS Simulator
-      uses: actions/cache/restore@v6
+      uses: actions/cache/restore@v6.1.0
       with:
         path: frida-ios-simulator
         key: ${{ inputs.cache-key }}

@@ -26,9 +26,11 @@ permissions:
   contents: read
 
 env:
-  # the fix, a branch on the frida-gum tag of the frida version
+  # the fix: a commit of a branch on the frida-gum tag of the frida version. Pinned, as the build runs as root in the
+  # iOS jobs: a push to the branch changes nothing until GUM_COMMIT is moved to it.
   GUM_REPO: bernhste/frida-gum
   GUM_REF: darwin-simulator-nested-reexports
+  GUM_COMMIT: d752326010a40e22ae7f1fa094dd9247191ef04f
 
 jobs:
   look-up-frida-ios-simulator:
@@ -42,22 +44,24 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Compute cache key
         id: key
         run: |
           version="$(jq -r '.packages["node_modules/frida"].version' frooky/agent/package-lock.json)"
-          commit="$(git ls-remote "https://github.com/$GUM_REPO" "refs/heads/$GUM_REF" | cut -f1)"
+          commit="$GUM_COMMIT"
           [ -n "$version" ] && [ "$version" != null ] || { echo "::error::No frida in package-lock.json"; exit 1; }
-          [ -n "$commit" ] || { echo "::error::Cannot read the commit of $GUM_REPO@$GUM_REF"; exit 1; }
+          [[ "$commit" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::GUM_COMMIT must be a full commit hash, not '$commit'"; exit 1; }
           echo "frida-version=$version" >> "$GITHUB_OUTPUT"
           echo "gum-commit=$commit" >> "$GITHUB_OUTPUT"
           echo "key=frida-ios-simulator-$version-$commit-${{ hashFiles('.github/workflows/build-frida-ios-simulator.yml') }}" >> "$GITHUB_OUTPUT"
 
       - name: Look up cached build
         id: lookup
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@v6.1.0
         with:
           path: frida-ios-simulator
           key: ${{ steps.key.outputs.key }}
@@ -78,7 +82,9 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Set up uv
         uses: astral-sh/setup-uv@v10.4.1
@@ -88,13 +94,13 @@ jobs:
 
       # frida-node's build finds Node.js on the PATH
       - name: Set up Node.js
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@v7.2.0
         with:
           node-version: "26"
 
       # frida-core's compiler backend, with which frida-test compiles its agent, is built with Go
       - name: Set up Go
-        uses: actions/setup-go@v7
+        uses: actions/setup-go@v7.1.0
         with:
           go-version: "1.26"
           cache: false
@@ -183,7 +189,7 @@ jobs:
           kill "$pid"
 
       - name: Cache the build
-        uses: actions/cache/save@v6
+        uses: actions/cache/save@v6.1.0
         with:
           path: frida-ios-simulator
           key: ${{ needs.look-up-frida-ios-simulator.outputs.key }}
