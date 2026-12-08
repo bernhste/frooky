@@ -117,7 +117,7 @@ frida-test caches the bundle in `.frida-test-cache/` and compiles again when a T
 
 frida-test bundles the test files and the agent code they import on its own, so the agent tests don't need `npm run build:dev:android` first. The host and the integration tests do, because they load `dist/agent-android.js`.
 
-iOS support is in beta: `npm run build:dev:ios` builds `dist/agent-ios.js`, and `npm run build:watch:ios` a standalone agent for the `frida` CLI. The iOS agent tests run with `npm run test:ios:simulator`, see [Testing on iOS](#testing-on-ios-beta).
+iOS support is in beta: `npm run build:dev:ios` builds `dist/agent-ios.js` (bundling `frida-objc-bridge` and the `frida-swift-bridge` v4 preview, `4.0.0-preview.1`), and `npm run build:watch:ios` a standalone agent for the `frida` CLI. The iOS agent tests run with `npm run test:ios:simulator`, see [Testing on iOS](#testing-on-ios-beta).
 
 ### Writing Agent Tests
 

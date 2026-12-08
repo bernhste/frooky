@@ -3,7 +3,7 @@
 > [!WARNING]
 > iOS support is in **beta** and not yet fully tested: expect hooks that don't install, missing or wrong events, and changes to the format below.
 
-A Swift hook collection hooks methods of one Swift class, struct or enum, or of every one matching a pattern. frooky uses Frida's [Swift bridge](https://github.com/frida/frida-swift-bridge); when the Swift runtime isn't available in the process, Swift hooks are not installed and frooky logs a warning.
+A Swift hook collection hooks methods of one Swift class, struct or enum, or of every one matching a pattern. frooky is built against Frida's [Swift bridge](https://github.com/frida/frida-swift-bridge) v4 preview (`frida-swift-bridge` `4.0.0-preview.1`); when the Swift runtime isn't available in the process, Swift hooks are not installed and frooky logs a warning.
 
 How frooky finds the types and methods, where it reads their values and how it decodes them is in [Under the Hood: Swift Hooks](./under-the-hood/swift.md).
 

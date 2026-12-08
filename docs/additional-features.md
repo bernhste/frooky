@@ -569,7 +569,7 @@ Interceptor.attach(Process.getModuleByName("libc.so").getExportByName("open"), {
 
 #### 3. Objective-C and Swift Bridge Scripts (iOS, beta)
 
-On iOS, a script that imports `frida-objc-bridge` or `frida-swift-bridge`, or uses the global `ObjC` or `Swift`, runs inside the frooky agent's script like a Java bridge script on Android: it shares the agent's bridges, prints its output with its name and has no `rpc.exports`. The same import styles work, e.g. `import ObjC from "frida-objc-bridge"`, `import { classes } from "frida-objc-bridge"` or the global `ObjC`:
+On iOS, a script that imports `frida-objc-bridge` or `frida-swift-bridge`, or uses the global `ObjC` or `Swift`, runs inside the frooky agent's script like a Java bridge script on Android: it shares the agent's bridges (`frida-swift-bridge` is bundled at `4.0.0-preview.1`, the v4 preview), prints its output with its name and has no `rpc.exports`. The same import styles work, e.g. `import ObjC from "frida-objc-bridge"`, `import { classes } from "frida-objc-bridge"` or the global `ObjC`:
 
 ```javascript
 // jailbreak.js

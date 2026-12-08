@@ -5,7 +5,7 @@
 
 How frooky decodes the parameters and return values of [Swift hooks](./swift-hook-declaration.md). The decoder settings are described in [Decoders](./decoders.md).
 
-A value's type is the one declared in `params`, else the one from the method's demangled symbol, e.g. `Swift.String`. Types of the standard library can be declared without `Swift.`. frooky lays a value out by its type's metadata in the Swift runtime and decodes:
+A value's type is the one declared in `params`, else the one from the method's demangled symbol, e.g. `Swift.String`. Types of the standard library can be declared without `Swift.`. frooky reads values via the [frida-swift-bridge](https://github.com/frida/frida-swift-bridge) v4 preview (`4.0.0-preview.1`), which lays each value out by its type's metadata in the Swift runtime, and decodes:
 
 | Type                                                                                                                     | Decoded as                                                                                                                                                                                                                                                                       |
 | ------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

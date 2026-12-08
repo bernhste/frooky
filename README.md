@@ -36,7 +36,7 @@ Requirements:
 frooky is tested on Android 12 to 15.
 
 > [!WARNING]
-> **iOS support is in beta.** It is not fully tested yet and should be considered as feature preview. Expect hooks that don't install, missing or wrong events, and changes to the Objective-C and Swift hook formats. Feedback and bug reports are welcome.
+> **iOS support is in beta.** It is not fully tested yet and should be considered as feature preview (Swift hooks are built against the [`frida-swift-bridge`](https://github.com/frida/frida-swift-bridge) v4 preview, `4.0.0-preview.1`). Expect hooks that don't install, missing or wrong events, and changes to the Objective-C and Swift hook formats. Feedback and bug reports are welcome.
 
 Install the `frooky` CLI tool via uv or pip:
 

@@ -24,7 +24,7 @@ How frooky hooks methods of Swift classes, structs and enums (`swiftClass:`, `sw
 
 `SwiftHookManager` resolves and installs Swift hooks. A Swift hook declaration names a type, by its kind (`swiftClass`, `swiftStruct` or `swiftEnum`) and its name or a pattern, and a method, by its name, its name with argument labels, or its mangled symbol. It installs one hook per method (overload) it resolves to.
 
-Swift has no runtime like Objective-C's that names methods and their types, and no type encodings. frooky finds types and methods from the metadata and symbol tables of the loaded modules, and uses [frida-swift-bridge](https://github.com/frida/frida-swift-bridge) to lower the Swift calling convention and read runtime values:
+Swift has no runtime like Objective-C's that names methods and their types, and no type encodings. frooky finds types and methods from the metadata and symbol tables of the loaded modules, and builds against the v4 preview of [frida-swift-bridge](https://github.com/frida/frida-swift-bridge) (`4.0.0-preview.1`) to lower the Swift calling convention and read runtime values:
 
 | Step      | Question                                   | Where frooky gets it from                                                                                               |
 | --------- | ------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------- |
