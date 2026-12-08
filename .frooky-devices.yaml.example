@@ -24,7 +24,11 @@
 #   fridaDevice: <adb-serial|ios-udid>       Frida device ID (for server mode)
 #   appiumUdid:  <udid|adb-serial>           Device UDID passed to Appium (XCUITest / UiAutomator2)
 #   teamId:      <apple-team-id>             Apple Development Team ID for physical iOS signing & Appium WebDriverAgent
-#   bundleId:    <bundle-id>                 Optional iOS target app override (default: value_passing.frooky.target.app)
+#   bundleId:    <bundle-id>                 Optional default iOS app override (default: value_passing.frooky.target.app).
+#                                            Integration tests launch each test's own target app via Appium, so multiple Gadget
+#                                            apps share one device. Set this only to override the host app used by `test-agent`
+#                                            and `restart`, or when Apple signing/provisioning requires a custom bundle ID for
+#                                            `value-passing` on a physical device.
 
 devices:
   # 1. Non-rooted iOS physical device with embedded Frida Gadget + gum-graft
@@ -37,7 +41,7 @@ devices:
     fridaTarget: Gadget
     appiumUdid: <IOS_DEVICE_UDID>
     teamId: <APPLE_TEAM_ID>
-    bundleId: value_passing.frooky.target.app
+    # bundleId: value_passing.frooky.target.app  # Optional: override host app for `test-agent`/`restart` or custom Apple signing
 
   # 2. iOS Simulator with embedded Frida Gadget (use 127.0.0.1:27042 on macOS host, host.docker.internal:27042 in devcontainer)
   #    Requires only the Simulator Frida Gadget (`make build-all GADGET=1 && make install-all` on macOS; no gum-graft or teamId).
@@ -48,7 +52,7 @@ devices:
     fridaHost: host.docker.internal:27042
     fridaTarget: Gadget
     appiumUdid: <IOS_SIMULATOR_UDID>
-    bundleId: value_passing.frooky.target.app
+    # bundleId: value_passing.frooky.target.app  # Optional: override host app for `test-agent`/`restart`
 
   # 3. iOS Simulator attached directly on a macOS host (without Gadget)
   - id: ios-simulator-local
@@ -56,7 +60,7 @@ devices:
     kind: simulator         # <device|simulator|emulator>
     fridaMode: local        # <gadget|server|local>
     appiumUdid: <IOS_SIMULATOR_UDID>
-    bundleId: value_passing.frooky.target.app
+    # bundleId: value_passing.frooky.target.app  # Optional: override host app for `test-agent`/`restart`
 
   # 4. Android Emulator (auto-discovered via adb; only needed here for custom aliases/overrides)
   - id: android-emulator
