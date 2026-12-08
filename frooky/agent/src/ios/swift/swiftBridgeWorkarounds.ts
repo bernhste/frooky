@@ -35,6 +35,7 @@ import { isInout, returnsVoid, SwiftMethodSignature, withoutInout } from "./swif
 //   - Issue 6: `Swift.Interceptor.attachAsync()` does not preserve `this` invocation state from `onEnter` to `onComplete`
 //   - Issue 7: `decodeThrownError()` returns bare `NativePointer`s for ObjC-bridged Darwin error boxes
 //   - Issue 8 (in `swiftMethodSymbols.ts`): `enumerateMethods()` only scans Mach-O exports, missing `LC_SYMTAB` methods
+//   - Issue 9: `PRIMITIVE_READERS` omits `Swift.Character`, surfacing `{ _str: string }` field objects
 
 // Issue 1 (frida-swift-bridge `runtime/calling-convention.ts`: `isResilientNominal()`):
 //   Symptom: Hooking functions that pass or return `@frozen` Apple SDK structs whose members are all `@inlinable` (e.g.
@@ -482,6 +483,23 @@ export function withReconstructedSwiftStruct<T>(
   } catch {
     return undefined;
   }
+}
+
+// Issue 9 (frida-swift-bridge `abi/instance.ts`: `PRIMITIVE_READERS` / `PRIMITIVE_WRITERS` / `PRIMITIVE_VALIDATORS`):
+//   Symptom: `Swift.Character` arguments, return values, and collection elements arrive from `readValue()`, `$fields`,
+//     and `$container()` as `{ _str: "A" }` field objects instead of JS strings.
+//   Root cause: `PRIMITIVE_READERS` registers `"Swift.String": (p) => readString(p)` and the standard library scalar
+//     structs, but omits `"Swift.Character"` (`@frozen public struct Character { var _str: String }`), so `readValue()`
+//     falls through to `enumerateInstanceFields()`.
+//   Upstream PR: Add `"Swift.Character": (p) => readString(p)` (and matching writer/validator) in `abi/instance.ts`.
+export function unwrapSwiftCharacter(raw: unknown): string | undefined {
+  const source = isSwiftBridgeObject(raw) && raw.$kind === "value" ? raw.$fields : raw;
+  if (typeof source === "string") return source;
+  if (source !== null && typeof source === "object" && "_str" in source) {
+    const str = (source as Record<string, unknown>)._str;
+    if (typeof str === "string") return str;
+  }
+  return undefined;
 }
 
 export function attachSwiftHook(address: NativePointer, signature: SwiftMethodSignature, callbacks: SwiftAttachCallbacks): InvocationListener {

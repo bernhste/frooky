@@ -14,6 +14,7 @@ import {
   isSwiftBridgeObject,
   unwrapInterceptorValue,
   unwrapOptionalTypeDeclaration,
+  unwrapSwiftCharacter,
 } from "../swiftBridgeWorkarounds";
 import { closingBracket, splitTopLevel } from "../swiftMethodDeclaration";
 import { bridgedObject, bridgedSnapshotFields } from "./swiftBridging";
@@ -219,6 +220,15 @@ function extractSingleNumberField(raw: unknown, fieldName: string): number | und
   return undefined;
 }
 
+function extractSwiftText(raw: unknown, baseType: string): string | undefined {
+  const effectiveType = isSwiftBridgeObject(raw) ? raw.$type.name : baseType;
+  if (effectiveType === "Swift.Character" || baseType === "Swift.Character") {
+    return unwrapSwiftCharacter(raw);
+  }
+  const source = isSwiftBridgeObject(raw) && raw.$kind === "value" ? raw.$fields : raw;
+  return typeof source === "string" ? source : undefined;
+}
+
 function decodeDataObject(value: SwiftValueObject, maxItems: number, asString: boolean): unknown {
   return (
     bridgedObject(value, (nsData) => {
@@ -289,6 +299,11 @@ export function decodeSwiftValue(raw: unknown, declaredType: string, settings: D
   if (CGFLOAT_TYPES.has(effectiveType) || CGFLOAT_TYPES.has(baseType)) {
     const num = extractSingleNumberField(unwrapped, "native");
     if (num !== undefined) return num;
+  }
+
+  if (effectiveType === "Swift.Character" || baseType === "Swift.Character") {
+    const char = unwrapSwiftCharacter(unwrapped);
+    if (char !== undefined) return truncateUtf8String(char, settings.maxItems);
   }
 
   if (isSwiftBridgeObject(unwrapped)) {
@@ -379,16 +394,13 @@ export function decodeSwiftValue(raw: unknown, declaredType: string, settings: D
   return String(unwrapped);
 }
 
-function readDataOrStringBytes(raw: unknown, declaredType: string, limit: number): [bytes: Uint8Array, truncated: boolean] | undefined {
-  const unwrapped = unwrapInterceptorValue(raw, declaredType);
-  if (unwrapped === null || unwrapped === undefined) return undefined;
-  const value =
-    isSwiftBridgeObject(unwrapped) && unwrapped.$kind === "value" && unwrapped.$type.name === "Swift.String" ? unwrapped.$fields : unwrapped;
-  if (typeof value === "string") {
-    return utf8EncodeLimited(value, limit);
+function readDataOrStringBytes(unwrapped: unknown, baseType: string, limit: number): [bytes: Uint8Array, truncated: boolean] | undefined {
+  const text = extractSwiftText(unwrapped, baseType);
+  if (text !== undefined) {
+    return utf8EncodeLimited(text, limit);
   }
-  if (isSwiftBridgeObject(value) && value.$kind === "value") {
-    return bridgedObject(value as SwiftValueObject, (nsData) => nsDataBytes(nsData, limit));
+  if (isSwiftBridgeObject(unwrapped) && unwrapped.$kind === "value") {
+    return bridgedObject(unwrapped as SwiftValueObject, (nsData) => nsDataBytes(nsData, limit));
   }
   return undefined;
 }
@@ -480,14 +492,21 @@ export function supportsCustomDecoderType(typeName: string, decoder: "hex" | "ba
 
 export class SwiftStringDecoder extends Decoder<SwiftHookValue> {
   readonly decoderName = "SwiftStringDecoder";
-  readonly description = "Decodes a `Swift.String` as a string, up to `maxItems` bytes.";
+  readonly description = "Decodes a `Swift.String` or `Swift.Character` as a string, up to `maxItems` bytes.";
+
+  private readonly baseType = stripOptionalLayers(this.type);
 
   decode(value: SwiftHookValue): DecodedValue {
     const unwrapped = unwrapInterceptorValue(value, this.type);
     if (unwrapped === null || unwrapped === undefined) return { type: this.type, name: this.name, value: null };
-    const inner = isSwiftBridgeObject(unwrapped) && unwrapped.$kind === "value" ? unwrapped.$fields : unwrapped;
-    const text = typeof inner === "string" ? truncateUtf8String(inner, this.settings.maxItems) : String(inner);
-    return { type: this.type, name: this.name, value: text };
+    const text = extractSwiftText(unwrapped, this.baseType);
+    if (text !== undefined) {
+      return { type: this.type, name: this.name, value: truncateUtf8String(text, this.settings.maxItems) };
+    }
+    const decoded = decodeSwiftValue(unwrapped, this.baseType, this.settings);
+    if (decoded === null) return { type: this.type, name: this.name, value: null };
+    const str = typeof decoded === "string" ? decoded : typeof decoded === "object" ? JSON.stringify(decoded) : String(decoded);
+    return { type: this.type, name: this.name, value: truncateUtf8String(str, this.settings.maxItems) };
   }
 }
 

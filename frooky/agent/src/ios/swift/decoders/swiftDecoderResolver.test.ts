@@ -25,9 +25,12 @@ describe("truncateUtf8String", () => {
 });
 
 describe("SwiftDecoderResolver", () => {
-  it("decodes a String, also declared without its module", () => {
+  it("decodes a String and a Character, also declared without their module", () => {
     expect(decode("Swift.String", "abc")).toEqual({ type: "Swift.String", value: "abc" });
     expect(decode("String", "abc").value).toBe("abc");
+    expect(decode("Swift.Character", { _str: "A" })).toEqual({ type: "Swift.Character", value: "A" });
+    expect(decode("Character", { _str: "ü" }, { maxItems: 1 }).value).toBe("...");
+    expect(decode("Character", { _str: "ü" }, { maxItems: 2 }).value).toBe("ü");
   });
 
   it("decodes the standard library's numbers and Bool, 64-bit integers as decimal strings", () => {
@@ -58,6 +61,10 @@ describe("SwiftDecoderResolver", () => {
 
     const swiftArray = Swift.struct("Swift.Array<Swift.String>")!.$new(["a", "b", "c"]);
     expect(decode("[String]", swiftArray, { maxItems: 2 }).value).toEqual(["a", "b", "[truncated at 2]"]);
+
+    const charArray = Swift.struct("Swift.Array<Swift.Character>")!.$new([{ _str: "x" }, { _str: "y" }, { _str: "z" }]);
+    expect(decode("[Character]", charArray).value).toEqual(["x", "y", "z"]);
+    expect([decode("Character?", { some: { _str: "A" } }).value, decode("Character?", "none").value]).toEqual(["A", null]);
   });
 
   it("decodes structs and Optionals of structs", () => {
@@ -76,8 +83,10 @@ describe("SwiftDecoderResolver", () => {
     expect(decoderFor("Foundation.Data?", { decoder: "string" }).decoderName).toBe("SwiftDataStringDecoder");
 
     expect(decode("Swift.String", "frooky", { decoder: "hex" }).value).toBe("0x66726f6f6b79");
+    expect(decode("Swift.Character", { _str: "A" }, { decoder: "hex" }).value).toBe("0x41");
     expect(decode("Swift.Int32", -1, { decoder: "hex" }).value).toBe("0xffffffff");
     expect(decode("Swift.String", "ZnJvb2t5", { decoder: "base64" }).value).toBe("frooky");
+    expect(decode("Swift.Character", { _str: "QQ==" }, { decoder: "base64" }).value).toBe("A");
     expect(decode("Swift.Int", int64(2), { decoder: "constants", decoderOptions: { constants: { ENCRYPT: 1, DECRYPT: 2 } } }).value).toBe("DECRYPT");
     expect(
       decode("__C.NSDataWritingOptions", uint64("5"), {

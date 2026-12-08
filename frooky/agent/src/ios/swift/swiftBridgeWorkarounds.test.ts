@@ -1,5 +1,5 @@
 import Swift from "frida-swift-bridge";
-import { decodeImportedCMemory, importedCKindOf, seedFrozenSdkTypes, unwrapInterceptorValue } from "./swiftBridgeWorkarounds";
+import { decodeImportedCMemory, importedCKindOf, seedFrozenSdkTypes, unwrapInterceptorValue, unwrapSwiftCharacter } from "./swiftBridgeWorkarounds";
 
 describe("swiftBridgeWorkarounds", () => {
   describe("unwrapInterceptorValue()", () => {
@@ -32,6 +32,16 @@ describe("swiftBridgeWorkarounds", () => {
       const u64 = Memory.alloc(8).writeU64(uint64("18446744073709551615"));
       expect(decodeImportedCMemory("int32", i32)).toBe(-25300);
       expect(decodeImportedCMemory("uint64", u64)).toEqual(uint64("18446744073709551615"));
+    });
+  });
+
+  describe("unwrapSwiftCharacter()", () => {
+    it("unwraps _str field snapshots, SwiftValueObject facades, and direct strings", () => {
+      const charValue = Swift.struct("Swift.Character")!.$new({ _str: "é" });
+      expect(unwrapSwiftCharacter({ _str: "A" })).toBe("A");
+      expect(unwrapSwiftCharacter(charValue)).toBe("é");
+      expect(unwrapSwiftCharacter("Z")).toBe("Z");
+      expect(unwrapSwiftCharacter({ other: "A" })).toBeUndefined();
     });
   });
 });

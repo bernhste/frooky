@@ -14,12 +14,14 @@ class TestValuePassingSwift:
               - swiftStruct: MastgTest
                 hooks:
                   - passString
+                  - passChar
                   - passBool
                   - passInt8
                   - passInt64
                   - passDouble
                   # an Array, a Dictionary and a Set: references to their storage, decoded up to maxItems
                   - passStringArray
+                  - passCharArray
                   - passMap
                   - passSet
                   # an enum without payload: its case's index in one byte, decoded as the case's name
@@ -30,6 +32,7 @@ class TestValuePassingSwift:
 
         cases = [
             ("passString", "Swift.String", "Test String"),
+            ("passChar", "Swift.Character", "A"),
             ("passBool", "Swift.Bool", True),
             ("passInt8", "Swift.Int8", 127),
             ("passInt64", "Swift.Int64", "9223372036854775807"),
@@ -43,6 +46,8 @@ class TestValuePassingSwift:
             assert event["mangledSymbol"].startswith("$s")
         [array] = find_matched_events({"method": "passStringArray"})
         assert array["argsIn"] == [{"type": "Swift.Array<Swift.String>", "value": ["a", "b", "c"]}]
+        [char_array] = find_matched_events({"method": "passCharArray"})
+        assert char_array["argsIn"] == [{"type": "Swift.Array<Swift.Character>", "value": ["x", "y", "z"]}]
         [dictionary] = find_matched_events({"method": "passMap"})
         assert dictionary["argsIn"] == [{"type": "Swift.Dictionary<Swift.String, Swift.String>", "value": {"key": "value"}}]
         [set_event] = find_matched_events({"method": "passSet"})

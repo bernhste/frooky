@@ -390,13 +390,16 @@ describe("SwiftHookManager", () => {
       expect(event.hashCode).toBeUndefined();
     });
 
-    it("decodes a Swift.String argument and return value", async () => {
-      const events = await eventsOf(swiftHook("struct", "MastgTest", "passString"), (address) =>
+    it("decodes a Swift.String and a Swift.Character argument and return value", async () => {
+      const strings = await eventsOf(swiftHook("struct", "MastgTest", "passString"), (address) =>
         new NativeFunction(address, ["uint64", "uint64"], ["uint64", "uint64"])(...smallString("Welcome OWASP")),
       );
+      const chars = await eventsOfCallers(swiftHook("enum", CATALOG, "passCharacter"), ["callCharacter"]);
 
-      expect(events[0].argsIn!.map((arg) => [arg.type, arg.value])).toEqual([["Swift.String", "Welcome OWASP"]]);
-      expect(events[0].returnValue!.value).toBe("Welcome OWASP");
+      expect(strings[0].argsIn!.map((arg) => [arg.type, arg.value])).toEqual([["Swift.String", "Welcome OWASP"]]);
+      expect(strings[0].returnValue!.value).toBe("Welcome OWASP");
+      expect(chars[0].argsIn).toEqual([{ type: "Swift.Character", value: "A" }]);
+      expect(chars[0].returnValue).toEqual({ type: "Swift.Character", value: "A" });
     });
 
     it("decodes the argument and return value of a static method of a nested type", async () => {
