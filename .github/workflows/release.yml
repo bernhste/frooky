@@ -8,9 +8,11 @@ name: Release
 # Set up once by an owner of the PyPI project: add this repository's release.yml with the environment `pypi` as a
 # trusted publisher of frooky on PyPI, and create the environment `pypi` in the repository's settings, with required
 # reviewers and only tags `v*` allowed to deploy. Until then the publish job fails and publishes nothing.
+#
+# TODO: Releases are disabled: a published GitHub release doesn't run this workflow. To enable them, trigger it on
+# `release: types: [published]` again. A manual run has no release tag, so its version check fails before publishing.
 on:
-  release:
-    types: [published]
+  workflow_dispatch:
 
 permissions:
   contents: read

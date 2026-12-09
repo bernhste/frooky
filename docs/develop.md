@@ -301,7 +301,10 @@ The workflows hold no secrets, and their token can only read, except in `sync-la
 
 ### Releases
 
-Publishing a GitHub release for a tag such as `v0.5.0` runs `release.yml`: it builds the agent and the package from the tag, checks that the version is the tag's and that the wheel has the agent, and publishes to PyPI with [trusted publishing](https://docs.pypi.org/trusted-publishers/), which needs no API token and attests the files. The `publish` job waits for a reviewer of the `pypi` environment. Don't upload releases from your own computer: its `frooky/agent/dist/` may hold another agent than the tag's.
+> [!NOTE]
+> Releases are disabled for now: `release.yml` runs only when started by hand, and then fails its version check without publishing. To enable them, trigger it on `release: types: [published]` again.
+
+When enabled, publishing a GitHub release for a tag such as `v0.5.0` runs `release.yml`: it builds the agent and the package from the tag, checks that the version is the tag's and that the wheel has the agent, and publishes to PyPI with [trusted publishing](https://docs.pypi.org/trusted-publishers/), which needs no API token and attests the files. The `publish` job waits for a reviewer of the `pypi` environment. Don't upload releases from your own computer: its `frooky/agent/dist/` may hold another agent than the tag's.
 
 Set up once by an owner of the PyPI project: add `release.yml` of this repository with the environment `pypi` as a trusted publisher of `frooky` on PyPI, and create the environment `pypi` in the repository's settings, with required reviewers and only `v*` tags allowed to deploy.
 
