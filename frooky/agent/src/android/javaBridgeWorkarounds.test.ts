@@ -4,6 +4,7 @@ import { registerTestClass } from "./decoders/utils/registerTestClass";
 import { countCalls, ReplacementCalls, RetiredReplacements } from "./hook/retiredReplacements";
 import { sleepMilliseconds } from "../shared/utils";
 import {
+  compileFaultInRange,
   descriptorToClassName,
   enumerateLoadedClassNames,
   installJavaHook,
@@ -258,6 +259,17 @@ describe("installJavaHook() / revertJavaHook()", () => {
       delete (method as { implementation?: unknown }).implementation;
       if (method.implementation !== null) revertJavaHook(method);
     }
+  });
+
+  it("emits real memory loads for both ends of the ArtMethod range in fault_in_range", () => {
+    const faultIn = compileFaultInRange();
+    const buf = Memory.alloc(32);
+    buf.writeU8(0x5a);
+    buf.add(31).writeU8(0xa5);
+
+    expect(faultIn(NULL, 32)).toBe(0);
+    expect(faultIn(buf, 0)).toBe(0);
+    expect(faultIn(buf, 32)).toBe(0xff);
   });
 
   it("retries after faulting in ArtMethod pointers when userfaultfd GC triggers a transient access violation", () => {

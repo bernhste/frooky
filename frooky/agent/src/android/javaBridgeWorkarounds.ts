@@ -49,7 +49,30 @@ const knownMethodPointers = new Map<string, KnownMethodPointers>();
 
 // Retained for the process lifetime so GC never unmaps the executable page behind cachedFaultInRange.
 let faultInModule: CModule | undefined;
-let cachedFaultInRange: NativeFunction<void, [NativePointer, number]> | undefined;
+let cachedFaultInRange: NativeFunction<number, [NativePointer, number]> | undefined;
+
+// Return the XOR of the first and last bytes: TinyCC drops `(void) base[0]` on volatile pointers without emitting a load.
+export function compileFaultInRange(): NativeFunction<number, [NativePointer, number]> {
+  if (cachedFaultInRange !== undefined) return cachedFaultInRange;
+  faultInModule = new CModule(`
+#include <stddef.h>
+#include <stdint.h>
+
+uint8_t
+fault_in_range (const volatile uint8_t * base,
+                unsigned int size)
+{
+  if (base == NULL || size == 0)
+    return 0;
+  return base[0] ^ base[size - 1];
+}
+`);
+  cachedFaultInRange = new NativeFunction(faultInModule.fault_in_range, "uint8", ["pointer", "uint"], {
+    exceptions: "propagate",
+    scheduling: "exclusive",
+  });
+  return cachedFaultInRange;
+}
 
 // Issue 1 (frida-java-bridge `lib/android.js`: `fetchArtMethod()`, `patchArtMethod()`, `cloneArtMethodInLinearAlloc()`;
 // frida-gum `gumexceptor-posix.c`: `GumExceptor`):
@@ -66,29 +89,10 @@ let cachedFaultInRange: NativeFunction<void, [NativePointer, number]> | undefine
 //   Upstream PR: In `frida-java-bridge/lib/android.js`, perform `ArtMethod` reads, writes, and copies inside
 //     `artController`'s `CModule` invoked via `NativeFunction` with `{ exceptions: "propagate" }` (or inside
 //     `withRunnableArtThread`, which holds shared `mutator_lock_` so `CompactionPause` cannot remap mid-patch).
-function getFaultInRange(): NativeFunction<void, [NativePointer, number]> | null {
+function getFaultInRange(): NativeFunction<number, [NativePointer, number]> | null {
   const api = getApi() as ArtHookApi | null;
   if (!api?.isUserfaultfdGcActive) return null;
-  if (cachedFaultInRange !== undefined) return cachedFaultInRange;
-  faultInModule = new CModule(`
-#include <stddef.h>
-#include <stdint.h>
-
-void
-fault_in_range (const volatile uint8_t * base,
-                unsigned int size)
-{
-  if (base == NULL || size == 0)
-    return;
-  (void) base[0];
-  (void) base[size - 1];
-}
-`);
-  cachedFaultInRange = new NativeFunction(faultInModule.fault_in_range, "void", ["pointer", "uint"], {
-    exceptions: "propagate",
-    scheduling: "exclusive",
-  });
-  return cachedFaultInRange;
+  return compileFaultInRange();
 }
 
 function recordMethodPointers(method: Java.Method, mangler: ArtMethodMangler | undefined): void {
