@@ -11,6 +11,7 @@ In the devcontainer, adb and Appium run on the **host machine**, managed on the 
 
 - `ADB_SERVER_SOCKET=tcp:host.docker.internal:5037`
 - `APPIUM_URL=http://host.docker.internal:4723`
+- `IOS_DISCOVERY_URL=http://host.docker.internal:4724` (started by `host-services.sh` on macOS hosts to expose `xcrun simctl` + `devicectl` discovery)
 
 ```bash
 timeout 10 adb devices                                  # expect e.g. "emulator-5554  device"
@@ -38,7 +39,7 @@ npm run test:android -- -U                                         # -D <serial>
 FRIDA_TEST_APP=com.android.dialer npm run test:android -- -U       # images without the Google dialer, e.g. Android 12
 ```
 
-This spawns `com.google.android.dialer` and runs every `*.test.ts` under `src/` except `src/ios/` inside it with `frida-test`. On iOS, native macOS runs use `npm run test:ios:simulator` (`fridaMode: local`), while from the devcontainer you build the target app on macOS with `GADGET=1` (or `PLATFORM=device`), configure `.frooky-devices.yaml`, and run `uv run scripts/devices.py test-agent -d <ios-id>` (which restarts the Gadget app via Appium and attaches over `-H <fridaHost> -n Gadget`); see `docs/develop.md#testing-on-ios-beta`. `FRIDA_TEST_APP=<package>` picks another app on Android; check with `adb shell pm list packages | grep dialer` which dialer the image has.
+This spawns `com.google.android.dialer` and runs every `*.test.ts` under `src/` except `src/ios/` inside it with `frida-test`. On iOS, native macOS runs use `npm run test:ios:simulator` (`fridaMode: local`), while from the devcontainer you build and install the target app on macOS (`uv run scripts/target_apps.py build -p ios --gadget` or `--sdk device --gadget --gum-graft`, then `uv run scripts/devices.py install`), and run `uv run scripts/devices.py test-agent -d <ios-id>` (alias `test-unit`, which restarts the Gadget app via Appium and attaches over `-H <fridaHost> -n Gadget`); see `docs/develop.md#testing-on-ios-beta`. `FRIDA_TEST_APP=<package>` picks another app on Android; check with `adb shell pm list packages | grep dialer` which dialer the image has.
 
 frida-test takes the device like frida does: `-U`, `-D <serial>`, or `$FRIDA_DEVICE`. Without any of them it uses `$FRIDA_HOST`, else the local device, so pass `-U` or `-D`. To run on every device (including iOS Gadget targets), use `uv run scripts/devices.py test-agent -a`. To run a subset while iterating, pass explicit paths to `frida-test:android`, which spawns the same app, and `-g <regex>` to run only the tests whose `describe()` and `it()` titles, joined by spaces, match it (case-insensitively; the others are reported as skipped):
 
@@ -54,28 +55,21 @@ A failed comparison prints a diff of the expected and received values. `-o <repo
 These need the **target apps** installed and **Appium** reachable. Each test launches an app via Appium, attaches `frooky -p <pid>` with an inline hook file, taps "Start", and asserts on `output.json`. Tests of code that runs while the app starts use `run_frooky_spawn`, which lets frooky spawn the app (`-f`) and taps nothing. frooky gets `-D <serial>` when `ANDROID_SERIAL` is set, else `-U`.
 
 ```bash
-uv run scripts/devices.py sync          # builds Android apps, installs the latest build where missing or outdated; -c for clean build
+uv run scripts/target_apps.py build -p android   # builds Android apps (cached; --gadget for Gadget, -c for clean build)
+uv run scripts/devices.py install --platform android   # installs built APKs where missing or outdated (`delete` to uninstall)
 uv run scripts/compile_agent.py --dev && uv sync   # the host must bundle the current agent
 uv run scripts/devices.py test-integration -k <pattern>   # -d <id> | --platform android|ios | -a, --appium <ip>[:<port>]; other args go to pytest
 ```
 
 - The script chooses the device like adb (`-s <serial>`, else `$ANDROID_SERIAL`, else the only attached one; `-a` runs on each and prints a summary) and passes it to the tests as `ANDROID_SERIAL`, so frooky, frida, adb and Appium all use that device. Plain `pytest tests/host/integration/android` works too, with `ANDROID_SERIAL` set when several devices are attached.
 - Appium is `$APPIUM_URL`, else `127.0.0.1:4723`; `--appium <ip>[:<port>]` overrides it. The script stops right away if Appium isn't reachable.
-- `uv run scripts/devices.py sync <app> -d <id>` narrows the sync to one Android app or device. Use `-c` after changing `build.gradle.kts.*` or `AndroidManifest.xml` or removing a source file.
+- `uv run scripts/target_apps.py build -p android <app>` and `uv run scripts/devices.py install <app> -d <id>` narrow building and installing to one app or device (`-c` on `target_apps.py build` forces a clean rebuild). `uv run scripts/devices.py delete [<app>] -d <id>` uninstalls them.
 - Package ids are `<target-app with - replaced by _>.frooky.target.app`, e.g. `value_passing_java.frooky.target.app`.
 - Test methods in the target app live in `tests/target-apps/android/<app>/MastgTest.kt` (or the C sources for `value-passing-native`). Assertions compare against the literal values in those files, so change both together.
 - Fixtures (`run_frooky`, `run_frooky_spawn`, `find_matched_events`, `count_matched_events`) are in `tests/host/integration/conftest.py`. `output.json` is NDJSON: each line is one event object.
 - The fixtures wait for states, not for times: the app's main activity has the focus in the expected process (`dumpsys window`), `mastgTest()` logged `mastgTest started` and `mastgTest finished` (logcat tag `frooky-target`), and frooky exited on Ctrl+C, which writes every queued event. Their timeouts only detect a hang. Use these gates in new fixtures instead of a `time.sleep()`.
 
-## 4. Full check on every device
-
-```bash
-uv run scripts/devices.py check
-```
-
-Builds the agent, runs the host unit tests, then the agent and integration tests on every attached device (`-s <serial>` for one, repeatable), and writes `.platform-check/<timestamp>/report.md`. `--skip unit,agent,integration` skips steps, `-k <pattern>` narrows the integration tests. Use it only when the user asks for all tests (see `docs/develop.md`).
-
-## 5. Manual end-to-end check
+## 4. Manual end-to-end check
 
 ```bash
 uv run scripts/compile_agent.py --dev

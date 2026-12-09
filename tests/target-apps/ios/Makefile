@@ -7,17 +7,17 @@ ifeq ($(filter simulator device,$(PLATFORM)),)
   $(error PLATFORM "$(PLATFORM)" must be 'simulator' or 'device')
 endif
 
-# Device builds always embed Frida Gadget on non-jailbroken iOS; Simulator builds embed it when GADGET=1.
 # GADGET_ADDRESS defaults to 127.0.0.1 so Simulator builds do not expose port 27042 on the host network;
 # pass GADGET_ADDRESS=0.0.0.0 explicitly when reaching a physical device over Wi-Fi/LAN.
-GADGET         ?= $(if $(filter device,$(PLATFORM)),1,0)
-GADGET_ADDRESS ?= 127.0.0.1
-GADGET_PORT    ?= 27042
-SIM_UDID       ?= booted
-DEVICE_UDID    ?=
-TEAM_ID        ?=
-FRIDA_VERSION  ?=
-GUM_GRAFT      ?= gum-graft
+GADGET            ?= 0
+GUM_GRAFT_ENABLED ?= 0
+GADGET_ADDRESS    ?= 127.0.0.1
+GADGET_PORT       ?= 27042
+SIM_UDID          ?= booted
+DEVICE_UDID       ?=
+TEAM_ID           ?=
+FRIDA_VERSION     ?=
+GUM_GRAFT         ?= gum-graft
 
 DIST_ROOT      := $(CURDIR)/dist
 DIST_DIR       := $(if $(filter device,$(PLATFORM)),$(DIST_ROOT)/device,$(DIST_ROOT))
@@ -44,9 +44,7 @@ ifdef TARGET_APP
   APP_DST      := $(DIST_DIR)/$(TARGET_APP).app
 endif
 
-ALL_APPS := $(shell find . -maxdepth 1 -mindepth 1 -type d \
-	! -name dist ! -name '__pycache__' ! -name '.*' \
-	-exec basename {} \;)
+ALL_APPS := $(shell for f in */MastgTest.swift; do [ -f "$$f" ] && dirname "$$f"; done)
 
 .PHONY: build build-all install install-all uninstall uninstall-all clean clean-all
 
@@ -56,6 +54,7 @@ build: $(BUILD_DIR) $(DIST_DIR)
 	python3 "$(PREPARE_SCRIPT)" check-prereqs \
 		--platform "$(PLATFORM)" \
 		$(if $(filter 1,$(GADGET)),--gadget) \
+		$(if $(filter 1,$(GUM_GRAFT_ENABLED)),--enable-gum-graft,--no-enable-gum-graft) \
 		$(if $(TEAM_ID),--team-id "$(TEAM_ID)") \
 		--gum-graft "$(GUM_GRAFT)"
 
@@ -141,7 +140,8 @@ build: $(BUILD_DIR) $(DIST_DIR)
 			--address "$(GADGET_ADDRESS)" \
 			--port "$(GADGET_PORT)" \
 			$(if $(TEAM_ID),--team-id "$(TEAM_ID)") \
-			--gum-graft "$(GUM_GRAFT)"; \
+			--gum-graft "$(GUM_GRAFT)" \
+			$(if $(filter 1,$(GUM_GRAFT_ENABLED)),--enable-gum-graft,--no-enable-gum-graft); \
 	fi
 
 	@echo "iOS app available at: $(APP_DST)"

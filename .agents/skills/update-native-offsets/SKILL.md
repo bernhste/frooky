@@ -22,7 +22,7 @@ Each offset hook names its function in a comment next to it. Keep that so the ne
 
 ## Workflow
 
-1. Rebuild and install the app: `uv run scripts/devices.py sync <app>`. It builds the app and reinstalls it on every attached Android device whose installed APK differs (`-d <id>` for one device, `-c` for a clean build).
+1. Rebuild and install the app: `uv run scripts/target_apps.py build -p android <app> && uv run scripts/devices.py install <app>` (`-c` on `target_apps.py build` for a clean build, `-d <id>` on `devices.py install` for one device).
 2. Read the symbol offsets and section ranges from the build:
 
    ```bash

@@ -1,20 +1,27 @@
 from __future__ import annotations
 
+import http.client
 import json
 import os
 import re
+import select
 import shutil
 import socket
 import subprocess
+import threading
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Iterable
+from typing import Any, Callable, Iterable, TypeVar
 
 import yaml
+from _ios_host_discovery import IOS_DISCOVERY_DEFAULT_PORT, collect_local_ios_devices
+
+T = TypeVar("T")
 
 ROOT = Path(__file__).resolve().parent.parent
 ANDROID_TARGET_APPS_DIR = ROOT / "tests" / "target-apps" / "android"
@@ -28,6 +35,8 @@ APPIUM_DEFAULT_PORT = 4723
 APPIUM_DEFAULT_URL = os.environ.get("APPIUM_URL", f"http://{APPIUM_DEFAULT}:{APPIUM_DEFAULT_PORT}").rstrip("/")
 # Seconds to wait for Gadget TCP port after Appium launches the app.
 GADGET_PORT_TIMEOUT = 30
+FRIDA_PROBE_TIMEOUT = 3.0
+FRIDA_RPC_TIMEOUT = 5.0
 
 ANDROID_PROPS = ("ro.build.version.release", "ro.build.version.sdk", "ro.product.cpu.abi", "ro.product.model")
 
@@ -126,10 +135,62 @@ def parse_host_port(address: str, default_port: int = 27042) -> tuple[str, int]:
 def tcp_reachable(address: str, default_port: int = 27042, timeout: float = 2.0) -> bool:
     host, port = parse_host_port(address, default_port)
     try:
-        with socket.create_connection((host, port), timeout=timeout):
+        with socket.create_connection((host, port), timeout=timeout) as sock:
+            # Docker Desktop's host.docker.internal proxy completes the TCP handshake in the VM
+            # before dialing the host port and closes with EOF immediately on ECONNREFUSED.
+            readable, _, _ = select.select([sock], [], [], min(timeout, 0.2))
+            if readable:
+                return len(sock.recv(1, socket.MSG_PEEK)) > 0
             return True
     except OSError:
         return False
+
+
+def _probe_frida_websocket(address: str, default_port: int = 27042, timeout: float = 2.0) -> str:
+    host, port = parse_host_port(address, default_port)
+    try:
+        sock = socket.create_connection((host, port), timeout=timeout)
+    except OSError:
+        return "closed"
+    with sock:
+        try:
+            sock.settimeout(timeout)
+            sock.sendall((f"GET /ws HTTP/1.1\r\nHost: {host}:{port}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n").encode("ascii"))
+            return "open" if sock.recv(256) else "closed"
+        except TimeoutError:
+            return "unresponsive"
+        except OSError:
+            return "closed"
+
+
+def _run_frida_with_timeout(timeout: float, fn: Callable[[], T], *, remote_address: str | None = None) -> T:
+    import frida
+
+    cancellable = frida.Cancellable()
+    timed_out = False
+
+    def cancel() -> None:
+        nonlocal timed_out
+        timed_out = True
+        cancellable.cancel()
+
+    timer = threading.Timer(timeout, cancel)
+    timer.daemon = True
+    timer.start()
+    try:
+        with cancellable:
+            return fn()
+    except Exception as err:
+        if timed_out:
+            if remote_address:
+                try:
+                    frida.get_device_manager().remove_remote_device(remote_address)
+                except Exception:
+                    pass
+            raise TimeoutError(f"Frida operation timed out after {timeout:.1f}s") from err
+        raise
+    finally:
+        timer.cancel()
 
 
 def wait_for_tcp(address: str, timeout: float = GADGET_PORT_TIMEOUT, default_port: int = 27042) -> bool:
@@ -167,29 +228,36 @@ rpc.exports.bundleId = () => {
 
 
 def frida_gadget_ready(address: str, target: str = "Gadget", default_port: int = 27042) -> bool:
-    if not tcp_reachable(address, default_port=default_port, timeout=1.0):
+    if _probe_frida_websocket(address, default_port=default_port, timeout=1.0) != "open":
         return False
     try:
         import frida
 
-        remote = frida.get_device_manager().add_remote_device(address)
-        return target in {proc.name for proc in remote.enumerate_processes()}
+        def query() -> bool:
+            remote = frida.get_device_manager().add_remote_device(address)
+            return target in {proc.name for proc in remote.enumerate_processes()}
+
+        return _run_frida_with_timeout(FRIDA_PROBE_TIMEOUT, query, remote_address=address)
     except Exception:
         return False
 
 
 def frida_gadget_bundle_id(address: str, target: str = "Gadget", default_port: int = 27042) -> str | None:
-    if not tcp_reachable(address, default_port=default_port, timeout=1.0):
+    if _probe_frida_websocket(address, default_port=default_port, timeout=1.0) != "open":
         return None
     session = None
     try:
         import frida
 
-        remote = frida.get_device_manager().add_remote_device(address)
-        session = remote.attach(target)
-        script = session.create_script(READ_IOS_BUNDLE_ID_JS)
-        script.load()
-        return script.exports_sync.bundle_id()
+        def read_bundle_id() -> str | None:
+            nonlocal session
+            remote = frida.get_device_manager().add_remote_device(address)
+            session = remote.attach(target)
+            script = session.create_script(READ_IOS_BUNDLE_ID_JS)
+            script.load()
+            return script.exports_sync.bundle_id()
+
+        return _run_frida_with_timeout(FRIDA_RPC_TIMEOUT, read_bundle_id, remote_address=address)
     except Exception:
         return None
     finally:
@@ -397,65 +465,142 @@ def discover_android_devices() -> list[Device]:
     return devices
 
 
-def discover_ios_simulators() -> list[Device]:
-    xcrun = shutil.which("xcrun")
-    if not xcrun:
-        return []
+def ios_discovery_server_url(appium: str | None = None) -> str | None:
+    if env_url := os.environ.get("IOS_DISCOVERY_URL"):
+        if env_url.startswith(("http://", "https://")):
+            return env_url.rstrip("/")
+        return f"http://{with_port(env_url, IOS_DISCOVERY_DEFAULT_PORT)}"
+    raw_appium = appium or os.environ.get("APPIUM_URL")
+    if raw_appium:
+        host = urllib.parse.urlsplit(appium_server_url(raw_appium)).hostname
+        if host:
+            return f"http://{host}:{IOS_DISCOVERY_DEFAULT_PORT}"
+    return None
+
+
+def _fetch_remote_ios_devices(discovery_url: str, timeout: float = 2.0) -> list[dict[str, str]]:
     try:
-        result = subprocess.run([xcrun, "simctl", "list", "devices", "booted", "-j"], capture_output=True, text=True, timeout=15)
-    except (OSError, subprocess.SubprocessError):
+        with urllib.request.urlopen(f"{discovery_url.rstrip('/')}/devices", timeout=timeout) as resp:
+            if resp.status != 200:
+                return []
+            data = json.loads(resp.read().decode("utf-8"))
+    except (OSError, ValueError, http.client.HTTPException):
         return []
-    if result.returncode != 0:
-        return []
-    try:
-        data = json.loads(result.stdout)
-    except json.JSONDecodeError:
-        return []
-    devices: list[Device] = []
-    for runtime, entries in data.get("devices", {}).items():
-        if "iOS" not in runtime:
-            continue
-        match = re.search(r"iOS-(\d+)-(\d+)", runtime)
-        os_version = f"{match.group(1)}.{match.group(2)}" if match else ""
-        for entry in entries:
-            if entry.get("state") != "Booted":
-                continue
-            udid = entry.get("udid", "")
+    items = data.get("devices") if isinstance(data, dict) else None
+    return [item for item in items if isinstance(item, dict)] if isinstance(items, list) else []
+
+
+def discover_ios_targets(*, appium: str | None = None, probe_remote: bool = True) -> list[Device]:
+    if xcrun := shutil.which("xcrun"):
+        devices: list[Device] = []
+        for item in collect_local_ios_devices(xcrun):
+            udid = item["udid"]
+            kind = item.get("kind", "device")
+            is_sim = kind == "simulator"
             devices.append(
                 Device(
                     id=udid,
                     platform="ios",
-                    kind="simulator",
-                    frida_mode="local",
-                    name=entry.get("name", "iOS Simulator"),
-                    os_version=os_version,
-                    arch=os.uname().machine,
-                    state="booted",
+                    kind=kind,
+                    frida_mode="local" if is_sim else "server",
+                    name=item.get("name", ""),
+                    os_version=item.get("os_version", ""),
+                    arch=item.get("arch", ""),
+                    state=item.get("state", "booted" if is_sim else "connected"),
+                    frida_device=None if is_sim else udid,
                     appium_udid=udid,
                     bundle_id=DEFAULT_IOS_BUNDLE_ID,
                 )
             )
+        return devices
+
+    url = ios_discovery_server_url(appium)
+    if not url:
+        return []
+    raw = _fetch_remote_ios_devices(url)
+    if not raw:
+        return []
+
+    host = urllib.parse.urlsplit(url).hostname or "host.docker.internal"
+    sim_count = sum(1 for item in raw if item.get("kind") == "simulator")
+    devices = []
+    for item in raw:
+        udid = item.get("udid") or item.get("id") or ""
+        if not udid:
+            continue
+        kind = item.get("kind", "device")
+        base_state = item.get("state", "booted" if kind == "simulator" else "connected")
+        if kind == "simulator":
+            dev = Device(
+                id=udid,
+                platform="ios",
+                kind="simulator",
+                frida_mode="gadget",
+                frida_host=f"{host}:27042",
+                frida_target="Gadget",
+                name=item.get("name", "iOS Simulator"),
+                os_version=item.get("os_version", ""),
+                arch=item.get("arch", ""),
+                state=base_state,
+                appium_udid=udid,
+                bundle_id=DEFAULT_IOS_BUNDLE_ID,
+            )
+            if probe_remote and sim_count == 1:
+                probe_remote_frida(dev)
+                if dev.state == "offline (port closed)":
+                    dev.state = f"{base_state} (gadget offline)"
+                elif dev.state == "unresponsive (timeout)":
+                    dev.state = f"{base_state} (gadget timeout)"
+        else:
+            state = f"{base_state} (configure fridaHost)" if base_state == "connected" else base_state
+            dev = Device(
+                id=udid,
+                platform="ios",
+                kind="device",
+                frida_mode="gadget",
+                name=item.get("name", "iOS Device"),
+                os_version=item.get("os_version", ""),
+                arch=item.get("arch", ""),
+                state=state,
+                appium_udid=udid,
+                bundle_id=DEFAULT_IOS_BUNDLE_ID,
+            )
+        devices.append(dev)
     return devices
+
+
+def discover_ios_simulators() -> list[Device]:
+    return [d for d in discover_ios_targets(probe_remote=False) if d.kind == "simulator"]
 
 
 def probe_remote_frida(device: Device) -> Device:
     if not device.frida_host:
         return device
-    if not tcp_reachable(device.frida_host, timeout=2.0):
+    ws_state = _probe_frida_websocket(device.frida_host, timeout=2.0)
+    if ws_state == "closed":
         device.state = "offline (port closed)"
+        return device
+    if ws_state == "unresponsive":
+        device.state = "unresponsive (timeout)"
         return device
     try:
         import frida
 
-        remote = frida.get_device_manager().add_remote_device(device.frida_host)
-        params = remote.query_system_parameters()
+        host_addr = device.frida_host
+
+        def query() -> tuple[dict[str, Any], list[str]]:
+            remote = frida.get_device_manager().add_remote_device(host_addr)
+            return remote.query_system_parameters(), [p.name for p in remote.enumerate_processes()]
+
+        params, procs = _run_frida_with_timeout(FRIDA_PROBE_TIMEOUT, query, remote_address=host_addr)
         os_info = params.get("os", {})
         device.os_version = device.os_version or str(os_info.get("version", ""))
         device.arch = device.arch or str(params.get("arch", ""))
         device.name = device.name or str(params.get("name", ""))
-        procs = [p.name for p in remote.enumerate_processes()]
         target = device.frida_target or "Gadget"
         device.state = f"ready ({target})" if target in procs else f"connected ({', '.join(procs) or 'no process'})"
+    except TimeoutError:
+        device.state = "unresponsive (timeout)"
     except Exception as err:
         device.state = f"frida error: {type(err).__name__}"
     return device
@@ -505,25 +650,88 @@ def load_configured_devices(config_path: Path | None = None, probe: bool = True)
     return devices
 
 
-def discover_devices(config_path: Path | None = None, platform: str | None = None, probe_remote: bool = True) -> list[Device]:
+def _matches_discovered(cfg: Device, disc: Device) -> bool:
+    if disc.id == cfg.id:
+        return True
+    if cfg.appium_udid and (disc.id == cfg.appium_udid or disc.appium_udid == cfg.appium_udid):
+        return True
+    if cfg.frida_device and disc.id == cfg.frida_device:
+        return True
+    return False
+
+
+def _enrich_from_discovered(cfg: Device, disc: Device) -> None:
+    cfg.name = cfg.name or disc.name
+    cfg.os_version = cfg.os_version or disc.os_version
+    cfg.api_level = cfg.api_level or disc.api_level
+    cfg.arch = cfg.arch or disc.arch
+    cfg.appium_udid = cfg.appium_udid or disc.appium_udid
+    if cfg.state == "configured" and cfg.frida_mode != "gadget":
+        cfg.state = disc.state
+
+
+def discover_devices(
+    config_path: Path | None = None,
+    platform: str | None = None,
+    probe_remote: bool = True,
+    appium: str | None = None,
+) -> list[Device]:
     discovered: list[Device] = []
     if platform in (None, "android"):
         discovered.extend(discover_android_devices())
     if platform in (None, "ios"):
-        discovered.extend(discover_ios_simulators())
+        discovered.extend(discover_ios_targets(appium=appium, probe_remote=False))
 
-    configured = [d for d in load_configured_devices(config_path, probe=probe_remote) if platform in (None, d.platform)]
+    configured = [d for d in load_configured_devices(config_path, probe=False) if platform in (None, d.platform)]
 
-    # Configured entries override discovered simulators/devices that share an ID or Appium UDID.
-    overridden_ids = {d.id for d in configured} | {d.appium_udid for d in configured if d.appium_udid}
-    merged = [d for d in discovered if d.id not in overridden_ids and (not d.appium_udid or d.appium_udid not in overridden_ids)]
-    merged.extend(configured)
+    matched_disc_ids: set[int] = set()
+    matched_cfg_ids: set[int] = set()
+    host_states: dict[int, str] = {}
+
+    for cfg in configured:
+        disc = next((d for d in discovered if id(d) not in matched_disc_ids and _matches_discovered(cfg, d)), None)
+        if disc is not None:
+            matched_disc_ids.add(id(disc))
+            matched_cfg_ids.add(id(cfg))
+            _enrich_from_discovered(cfg, disc)
+            host_states[id(cfg)] = disc.state
+
+    for cfg in configured:
+        if id(cfg) in matched_cfg_ids or cfg.appium_udid is not None or cfg.frida_device is not None:
+            continue
+        candidates = [d for d in discovered if id(d) not in matched_disc_ids and d.platform == cfg.platform and d.kind == cfg.kind]
+        if len(candidates) == 1:
+            disc = candidates[0]
+            matched_disc_ids.add(id(disc))
+            _enrich_from_discovered(cfg, disc)
+            host_states[id(cfg)] = disc.state
+
+    remaining_discovered = [d for d in discovered if id(d) not in matched_disc_ids]
+    for disc in remaining_discovered:
+        if disc.frida_host:
+            host_states[id(disc)] = disc.state
+
+    merged = [*remaining_discovered, *configured]
+    if probe_remote:
+        unconfigured_sim_hosts = [d.frida_host for d in remaining_discovered if d.kind == "simulator" and d.frida_host]
+        ambiguous_sim_hosts = {h for h in unconfigured_sim_hosts if unconfigured_sim_hosts.count(h) > 1}
+        to_probe = [d for d in merged if d.frida_host and not (d.source == "discovered" and d.frida_host in ambiguous_sim_hosts)]
+        if to_probe:
+            with ThreadPoolExecutor() as pool:
+                list(pool.map(probe_remote_frida, to_probe))
+            for dev in to_probe:
+                if host_state := host_states.get(id(dev)):
+                    if dev.state == "offline (port closed)":
+                        dev.state = f"{host_state} (gadget offline)"
+                    elif dev.state == "unresponsive (timeout)":
+                        dev.state = f"{host_state} (gadget timeout)"
     return merged
 
 
 def target_apps(platform: str = "android") -> list[str]:
     directory = ANDROID_TARGET_APPS_DIR if platform == "android" else IOS_TARGET_APPS_DIR
-    return sorted(path.name for path in directory.iterdir() if path.is_dir() and path.name not in ("dist", "__pycache__") and not path.name.startswith("."))
+    marker = "MastgTest.kt" if platform == "android" else "MastgTest.swift"
+    return sorted(path.name for path in directory.iterdir() if path.is_dir() and (path / marker).is_file())
 
 
 def package_id(app: str) -> str:

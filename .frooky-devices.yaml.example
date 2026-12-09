@@ -1,15 +1,16 @@
 # Local device configuration for `uv run scripts/devices.py`.
 # Copy this file to `.frooky-devices.yaml` (gitignored) and uncomment/edit the targets you use.
 #
-# Android devices/emulators (via adb) and booted macOS iOS Simulators (via xcrun simctl) are
-# auto-discovered, so you only need entries here for remote Frida Gadget targets or custom overrides.
+# Android devices/emulators (via adb) and iOS Simulators/devices (via xcrun simctl + devicectl on macOS,
+# or via `.devcontainer/host-services.sh` on port 4724 from the devcontainer) are auto-discovered, so you
+# only need entries here for physical iOS `fridaHost`/`teamId` settings or custom aliases/overrides.
 #
-# iOS target-app builds run on the macOS host:
-#   - Simulator Gadget build:       `uv run scripts/devices.py sync --platform ios --gadget`
+# Target-app builds (`scripts/target_apps.py`) and installs (`scripts/devices.py install`):
+#   - Android with Gadget:          `uv run scripts/target_apps.py build -p android --gadget && uv run scripts/devices.py install -p android`
+#   - iOS Simulator Gadget (macOS): `uv run scripts/target_apps.py build -p ios --gadget && uv run scripts/devices.py install -p ios`
 #                                   (listens on 127.0.0.1:27042 by default; uses frida-gadget-*-ios-simulator-universal.dylib)
-#   - Physical jailed device build: `uv run scripts/devices.py sync -d ios-device --gadget-address 0.0.0.0`
-#                                   (pass --gadget-address 0.0.0.0 for Wi-Fi/LAN, or keep default 127.0.0.1 for USB iproxy;
-#                                    requires gum-graft on PATH, frida-gadget-*-ios-universal.dylib, and teamId)
+#   - Physical jailed iOS (macOS):  `uv run scripts/target_apps.py build -p ios --sdk device --gadget --gum-graft --gadget-address 0.0.0.0 && uv run scripts/devices.py install -d ios-device`
+#                                   (omit --gadget-address 0.0.0.0 to bind 127.0.0.1 for USB iproxy; requires gum-graft on PATH and teamId)
 #
 # Field choices:
 #   id:          <string>                    Short name used with `devices.py -d <id>`
@@ -44,7 +45,7 @@ devices:
     # bundleId: value_passing.frooky.target.app  # Optional: override host app for `test-agent`/`restart` or custom Apple signing
 
   # 2. iOS Simulator with embedded Frida Gadget (use 127.0.0.1:27042 on macOS host, host.docker.internal:27042 in devcontainer)
-  #    Requires only the Simulator Frida Gadget (`make build-all GADGET=1 && make install-all` on macOS; no gum-graft or teamId).
+  #    Requires only the Simulator Frida Gadget (`uv run scripts/target_apps.py build -p ios --gadget && uv run scripts/devices.py install -p ios` on macOS; no gum-graft or teamId).
   - id: ios-simulator
     platform: ios           # <ios|android>
     kind: simulator         # <device|simulator|emulator>

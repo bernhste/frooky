@@ -156,3 +156,23 @@ class TestFinalizeApp:
         assert cfg["interaction"]["address"] == "0.0.0.0"
         executed = [call.args[0] for call in run_mock.call_args_list]
         assert ["/usr/local/bin/gum-graft", "--ingest-function-starts", "--ingest-imports", str(app / "MASTestApp")] in executed
+
+    def test_device_without_gum_graft_keeps_optional_code_signing_and_resigns(self, tmp_path):
+        app, staged = self._make_app_bundle(tmp_path)
+
+        def fake_run(cmd, **kwargs):
+            if cmd[0] == "otool":
+                return MagicMock(stdout="\t@rpath/FridaGadget.dylib\n")
+            if cmd[:3] == ["codesign", "-d", "--entitlements"]:
+                return MagicMock(stdout=b"<plist><dict/></plist>")
+            if cmd[0] == "security":
+                return MagicMock(stdout='  1) 0123456789ABCDEF0123456789ABCDEF01234567 "Apple Development: Dev (AB12CD34EF)"\n')
+            return MagicMock(stdout="", returncode=0)
+
+        with patch("subprocess.run", side_effect=fake_run) as run_mock:
+            ios_build.finalize_app(platform="device", app_bundle=app, staged_gadget=staged, team_id="AB12CD34EF", gum_graft=False)
+
+        cfg = json.loads((app / "FridaGadget.config").read_text(encoding="utf-8"))
+        assert cfg["code_signing"] == "optional"
+        assert not any("gum-graft" in str(call.args[0][0]) for call in run_mock.call_args_list)
+        assert any("--entitlements" in call.args[0] for call in run_mock.call_args_list if call.args[0][0] == "codesign")

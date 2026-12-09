@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Manage host-side adb and Appium (plus Linux Docker bridge relays) for the devcontainer.
+# Manage host-side adb, Appium, and macOS iOS discovery (plus Linux Docker bridge relays) for the devcontainer.
 # Always run on the host: .devcontainer/host-services.sh {status|start|stop|restart|check}
 set -uo pipefail
 
@@ -13,6 +13,7 @@ REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 
 ADB_PORT="${ADB_PORT:-5037}"
 APPIUM_PORT="${APPIUM_PORT:-4723}"
+IOS_DISCOVERY_PORT="${IOS_DISCOVERY_PORT:-4724}"
 PORTS=("$ADB_PORT" "$APPIUM_PORT")
 
 # Match the major versions pinned in .github/scripts/{android,ios}/install-appium.sh
@@ -212,6 +213,11 @@ do_check() {
     ok=false
   fi
   if [ "$IS_MACOS" = true ]; then
+    if listening 127.0.0.1 "$IOS_DISCOVERY_PORT"; then
+      echo "ios-discovery: running (127.0.0.1:$IOS_DISCOVERY_PORT)"
+    else
+      echo "ios-discovery: stopped (127.0.0.1:$IOS_DISCOVERY_PORT)"
+    fi
     if command -v gum-graft >/dev/null 2>&1; then
       echo "gum-graft: $(command -v gum-graft)"
     else
@@ -246,6 +252,11 @@ do_status() {
   fi
 
   if [ "$IS_MACOS" = true ]; then
+    if listening 127.0.0.1 "$IOS_DISCOVERY_PORT"; then
+      echo "ios-discovery: running (127.0.0.1:$IOS_DISCOVERY_PORT)"
+    else
+      echo "ios-discovery: stopped (127.0.0.1:$IOS_DISCOVERY_PORT)"
+    fi
     if command -v gum-graft >/dev/null 2>&1; then
       echo "gum-graft: $(command -v gum-graft)"
     else
@@ -289,8 +300,14 @@ do_start() {
     fi
   fi
 
-  if [ "$IS_MACOS" = true ] && ! command -v gum-graft >/dev/null 2>&1; then
-    warn_missing_gum_graft
+  if [ "$IS_MACOS" = true ]; then
+    if ! command -v gum-graft >/dev/null 2>&1; then
+      warn_missing_gum_graft
+    fi
+    if command -v xcrun >/dev/null 2>&1 && command -v python3 >/dev/null 2>&1; then
+      spawn ios-discovery 127.0.0.1 "$IOS_DISCOVERY_PORT" \
+        python3 "$REPO_ROOT/scripts/_ios_host_discovery.py" --host 127.0.0.1 --port "$IOS_DISCOVERY_PORT"
+    fi
   fi
 
   if [ "$IS_LINUX" = true ]; then
@@ -310,6 +327,10 @@ do_stop() {
     for port in "${PORTS[@]}"; do
       stop_proc "relay-$port" "[s]ocat TCP-LISTEN:$port,"
     done
+  fi
+
+  if [ "$IS_MACOS" = true ]; then
+    stop_proc ios-discovery "[_]ios_host_discovery\\.py.*--port $IOS_DISCOVERY_PORT"
   fi
 
   stop_proc appium "[a]ppium.*--port $APPIUM_PORT"

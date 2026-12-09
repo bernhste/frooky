@@ -8,11 +8,13 @@
   "initializeCommand": "bash .devcontainer/host-services.sh start",
   "containerEnv": {
     "APPIUM_URL": "http://host.docker.internal:4723",
+    "IOS_DISCOVERY_URL": "http://host.docker.internal:4724",
     "ADB_SERVER_SOCKET": "tcp:host.docker.internal:5037",
     "UV_LINK_MODE": "copy"
   },
   "portsAttributes": {
     "4723": { "onAutoForward": "ignore" },
+    "4724": { "onAutoForward": "ignore" },
     "5037": { "onAutoForward": "ignore" }
   },
   "remoteEnv": {

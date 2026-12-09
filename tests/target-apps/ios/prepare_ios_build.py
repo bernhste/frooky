@@ -181,7 +181,8 @@ def resolve_device_udid(cli_udid: str | None = None, config_path: Path = DEVICES
     raise BuildError("No connected physical iOS device found; pass DEVICE_UDID=<udid> or set appiumUdid in .frooky-devices.yaml")
 
 
-def gadget_config(platform: str, address: str, port: int) -> dict:
+def gadget_config(platform: str, address: str, port: int, *, gum_graft: bool | None = None) -> dict:
+    use_graft = (platform == "device") if gum_graft is None else gum_graft
     return {
         "interaction": {
             "type": "listen",
@@ -189,8 +190,8 @@ def gadget_config(platform: str, address: str, port: int) -> dict:
             "port": port,
             "on_load": "resume",
         },
-        # Jailed physical devices forbid runtime code patching without a debugger; gum-graft provides pre-signed trampolines.
-        "code_signing": "optional" if platform == "simulator" else "required",
+        # Pre-signed gum-graft trampolines require code_signing="required"; ungrafted builds keep "optional".
+        "code_signing": "required" if use_graft else "optional",
     }
 
 
@@ -257,16 +258,19 @@ def finalize_app(
     port: int = 27042,
     team_id: str | None = None,
     gum_graft_bin: str = "gum-graft",
+    gum_graft: bool | None = None,
 ) -> None:
+    use_graft = (platform == "device") if gum_graft is None else gum_graft
     code_binary = app_code_binary(app_bundle)
     _verify_gadget_linked(code_binary)
 
     entitlements_path: Path | None = None
     if platform == "device":
+        entitlements_path = _extract_entitlements(app_bundle, staged_gadget.parent / "app.entitlements")
+    if use_graft:
         graft = shutil.which(gum_graft_bin)
         if not graft:
-            raise BuildError(f"'{gum_graft_bin}' not found on PATH (required for physical iOS device builds). Run `.devcontainer/host-services.sh check` on the macOS host for download instructions.")
-        entitlements_path = _extract_entitlements(app_bundle, staged_gadget.parent / "app.entitlements")
+            raise BuildError(f"'{gum_graft_bin}' not found on PATH (required when --gum-graft is enabled). Run `.devcontainer/host-services.sh check` on the macOS host for download instructions.")
         print(f"Grafting {code_binary.name} with {graft}", flush=True)
         subprocess.run([graft, "--ingest-function-starts", "--ingest-imports", str(code_binary)], check=True)
 
@@ -278,7 +282,7 @@ def finalize_app(
     # Keep FridaGadget.config in the .app root rather than Frameworks/: iOS installd rejects non-code files inside Frameworks/,
     # and Frida Gadget automatically falls back from Frameworks/FridaGadget.config to <App>.app/FridaGadget.config on iOS.
     (app_bundle / "FridaGadget.config").write_text(
-        json.dumps(gadget_config(platform, address, port), indent=2) + "\n",
+        json.dumps(gadget_config(platform, address, port, gum_graft=use_graft), indent=2) + "\n",
         encoding="utf-8",
     )
 
@@ -305,6 +309,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_check = sub.add_parser("check-prereqs", help="Validate build prerequisites before running xcodebuild")
     p_check.add_argument("--platform", choices=("simulator", "device"), required=True)
     p_check.add_argument("--gadget", action="store_true")
+    p_check.add_argument("--enable-gum-graft", dest="enable_gum_graft", action=argparse.BooleanOptionalAction, default=None)
     p_check.add_argument("--team-id")
     p_check.add_argument("--gum-graft", default="gum-graft")
 
@@ -319,7 +324,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_stage.add_argument("--stage-dir", type=Path, required=True)
     p_stage.add_argument("--frida-version")
 
-    p_fin = sub.add_parser("finalize-app", help="Embed staged Gadget, run gum-graft on device builds, and re-sign")
+    p_fin = sub.add_parser("finalize-app", help="Embed staged Gadget, optionally run gum-graft, and re-sign")
     p_fin.add_argument("--platform", choices=("simulator", "device"), required=True)
     p_fin.add_argument("--app", type=Path, required=True)
     p_fin.add_argument("--staged-gadget", type=Path, required=True)
@@ -327,6 +332,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_fin.add_argument("--port", type=int, default=27042)
     p_fin.add_argument("--team-id")
     p_fin.add_argument("--gum-graft", default="gum-graft")
+    p_fin.add_argument("--enable-gum-graft", dest="enable_gum_graft", action=argparse.BooleanOptionalAction, default=None)
 
     return parser
 
@@ -335,9 +341,10 @@ def main() -> int:
     args = build_parser().parse_args()
     try:
         if args.command == "check-prereqs":
+            use_graft = (args.platform == "device") if args.enable_gum_graft is None else args.enable_gum_graft
+            if args.gadget and use_graft and not shutil.which(args.gum_graft):
+                raise BuildError(f"'{args.gum_graft}' not found on PATH (required when --gum-graft is enabled). Run `.devcontainer/host-services.sh check` on the macOS host for download instructions.")
             if args.platform == "device":
-                if args.gadget and not shutil.which(args.gum_graft):
-                    raise BuildError(f"'{args.gum_graft}' not found on PATH (required for physical iOS device builds). Run `.devcontainer/host-services.sh check` on the macOS host for download instructions.")
                 resolve_team_id(args.team_id)
         elif args.command == "resolve-team-id":
             print(resolve_team_id(args.team_id))
@@ -354,6 +361,7 @@ def main() -> int:
                 port=args.port,
                 team_id=args.team_id,
                 gum_graft_bin=args.gum_graft,
+                gum_graft=args.enable_gum_graft,
             )
     except BuildError as err:
         print(f"ERROR: {err}", file=sys.stderr)

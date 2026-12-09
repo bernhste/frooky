@@ -1,13 +1,23 @@
 from __future__ import annotations
 
 import importlib.util
+import socket
 import sys
+import threading
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
+
+import pytest
 
 SCRIPTS = Path(__file__).resolve().parents[4] / "scripts"
 if str(SCRIPTS) not in sys.path:
     sys.path.insert(0, str(SCRIPTS))
+
+spec_ios_disc = importlib.util.spec_from_file_location("_ios_host_discovery", SCRIPTS / "_ios_host_discovery.py")
+assert spec_ios_disc and spec_ios_disc.loader
+_ios_host_discovery = importlib.util.module_from_spec(spec_ios_disc)
+sys.modules["_ios_host_discovery"] = _ios_host_discovery
+spec_ios_disc.loader.exec_module(_ios_host_discovery)
 
 spec_common = importlib.util.spec_from_file_location("_devices", SCRIPTS / "_devices.py")
 assert spec_common and spec_common.loader
@@ -142,37 +152,60 @@ class TestAppiumRestartGadget:
         assert gadget_id.call_count == 2
 
 
-class TestSyncIosDevices:
-    def test_defaults_gadget_address_to_localhost_and_installs_into_simulator_udid(self):
+class TestInstallAndDeleteDevices:
+    def test_parser_exposes_expected_commands_without_sync_or_check(self):
+        parser = devices_cli.build_parser()
+        assert parser.parse_args(["delete", "value-passing-java"]).command == "delete"
+        assert parser.parse_args(["uninstall", "value-passing-java"]).command == "uninstall"
+        assert parser.parse_args(["test-unit"]).command == "test-unit"
+        for removed in ("sync", "check"):
+            with pytest.raises(SystemExit):
+                parser.parse_args([removed])
+
+    def test_installs_built_ios_simulator_bundle_and_errors_when_missing(self, tmp_path):
         sim = _devices.Device(
             id="ios-simulator",
             platform="ios",
             kind="simulator",
-            frida_mode="local",
+            frida_mode="gadget",
             appium_udid="SIM-UDID-1234",
         )
-        make_calls: list[tuple[str, str, list[str]]] = []
+        with patch.object(devices_cli, "IOS_TARGET_APPS_DIR", tmp_path):
+            with pytest.raises(SystemExit, match="target_apps.py build -p ios --gadget"):
+                devices_cli._install_ios_devices([sim], ["value-passing"])
 
-        def fake_make_ios(target, app, make_vars, capture=False):
-            make_calls.append((target, app, list(make_vars)))
-            return type("Res", (), {"returncode": 0, "stdout": "", "stderr": ""})()
+            (tmp_path / "dist" / "value-passing.app").mkdir(parents=True)
+            make_calls: list[tuple[str, str, list[str]]] = []
 
-        with patch.object(devices_cli, "_make_ios", side_effect=fake_make_ios):
-            results = devices_cli._sync_ios_devices(
-                [sim],
-                ["value-passing"],
-                clean=False,
-                force_gadget=True,
-                gadget_address="127.0.0.1",
-                gadget_port=27042,
-                cli_team_id=None,
-            )
+            def fake_make_ios(target, app, make_vars, capture=False):
+                make_calls.append((target, app, list(make_vars)))
+                return MagicMock(returncode=0, stdout="", stderr="")
+
+            with patch.object(devices_cli, "_make_ios", side_effect=fake_make_ios):
+                results = devices_cli._install_ios_devices([sim], ["value-passing"])
 
         assert results == {"ios-simulator": True}
-        assert make_calls == [
-            ("build", "value-passing", ["PLATFORM=simulator", "GADGET=1", "GADGET_ADDRESS=127.0.0.1", "GADGET_PORT=27042"]),
-            ("install", "value-passing", ["PLATFORM=simulator", "SIM_UDID=SIM-UDID-1234"]),
-        ]
+        assert make_calls == [("install", "value-passing", ["PLATFORM=simulator", "SIM_UDID=SIM-UDID-1234"])]
+
+    def test_android_install_skips_matching_hash_and_delete_is_idempotent(self, tmp_path):
+        apk = tmp_path / "value-passing-java.apk"
+        apk.write_bytes(b"apk-bytes")
+
+        with (
+            patch.object(devices_cli, "_android_installed_hash", return_value="matching-hash"),
+            patch("subprocess.run") as run_mock,
+        ):
+            assert devices_cli._install_android_app("emulator-5554", "value-passing-java", apk, "matching-hash") is True
+            run_mock.assert_not_called()
+
+        with (
+            patch.object(devices_cli, "_android_installed_apk_path", side_effect=[None, "/data/app/base.apk"]),
+            patch("subprocess.run", return_value=MagicMock(returncode=0, stdout="Success", stderr="")) as run_mock,
+        ):
+            assert devices_cli._delete_android_app("emulator-5554", "value-passing-java") is True
+            run_mock.assert_not_called()
+            assert devices_cli._delete_android_app("emulator-5554", "value-passing-java") is True
+            run_mock.assert_called_once()
 
 
 class TestAgentTestCommand:
@@ -199,3 +232,193 @@ class TestAgentTestCommand:
             cmd, _, _ = devices_cli._agent_test_command(android, "http://127.0.0.1:4723", extra_args=["-o", "report.json", "./src/shared"])
 
         assert cmd == ["npm", "run", "frida-test:android", "--", "-D", "emulator-5554", "-o", "report.json", "./src/shared"]
+
+    def test_android_gadget_target_uses_remote_frida_host_and_android_test_paths(self):
+        android_gadget = _devices.Device(
+            id="android-gadget",
+            platform="android",
+            kind="device",
+            frida_mode="gadget",
+            frida_host="127.0.0.1:27042",
+        )
+        cmd, _, _ = devices_cli._agent_test_command(android_gadget, "http://127.0.0.1:4723", restart_gadget=False)
+        assert cmd == [
+            "npx",
+            "frida-test",
+            "-H",
+            "127.0.0.1:27042",
+            "-n",
+            "Gadget",
+            "./src/android",
+            "./src/shared",
+            "./src/native",
+            "./src/FrookyAgent.test.ts",
+        ]
+
+
+class TestSocketAndFridaProbes:
+    def test_proxy_immediate_eof_is_treated_as_closed_port(self):
+        srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        srv.bind(("127.0.0.1", 0))
+        srv.listen(5)
+        addr = f"127.0.0.1:{srv.getsockname()[1]}"
+
+        def close_immediately():
+            while True:
+                try:
+                    conn, _ = srv.accept()
+                except OSError:
+                    break
+                conn.close()
+
+        threading.Thread(target=close_immediately, daemon=True).start()
+        try:
+            assert _devices.tcp_reachable(addr, timeout=0.5) is False
+            assert _devices._probe_frida_websocket(addr, timeout=0.5) == "closed"
+            dev = _devices.Device(id="ios-sim", platform="ios", kind="simulator", frida_mode="gadget", frida_host=addr)
+            assert _devices.probe_remote_frida(dev).state == "offline (port closed)"
+        finally:
+            srv.close()
+
+    def test_silent_open_socket_reports_unresponsive_without_stalling(self):
+        srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        srv.bind(("127.0.0.1", 0))
+        srv.listen(5)
+        addr = f"127.0.0.1:{srv.getsockname()[1]}"
+        held: list[socket.socket] = []
+
+        def accept_and_hold():
+            while True:
+                try:
+                    conn, _ = srv.accept()
+                except OSError:
+                    break
+                held.append(conn)
+
+        threading.Thread(target=accept_and_hold, daemon=True).start()
+        try:
+            assert _devices.tcp_reachable(addr, timeout=0.3) is True
+            assert _devices._probe_frida_websocket(addr, timeout=0.2) == "unresponsive"
+            dev = _devices.Device(id="ios-sim", platform="ios", kind="simulator", frida_mode="gadget", frida_host=addr)
+            with patch.object(_devices, "_probe_frida_websocket", return_value="unresponsive"):
+                assert _devices.probe_remote_frida(dev).state == "unresponsive (timeout)"
+        finally:
+            for conn in held:
+                conn.close()
+            srv.close()
+
+
+class TestIosHostDiscovery:
+    def test_parses_simctl_and_devicectl_skipping_disconnected_pairings(self):
+        simctl = {
+            "devices": {
+                "com.apple.CoreSimulator.SimRuntime.iOS-18-3-1": [
+                    {"udid": "SIM-1", "name": "iPhone 16", "state": "Booted"},
+                    {"udid": "SIM-2", "name": "iPhone 15", "state": "Shutdown"},
+                ],
+                "com.apple.CoreSimulator.SimRuntime.watchOS-11-0": [
+                    {"udid": "WATCH-1", "name": "Apple Watch", "state": "Booted"},
+                ],
+            }
+        }
+        devicectl = {
+            "result": {
+                "devices": [
+                    {
+                        "hardwareProperties": {
+                            "platform": "iOS",
+                            "udid": "DEV-CONNECTED",
+                            "marketingName": "iPhone 15 Pro",
+                            "cpuType": {"name": "arm64e"},
+                        },
+                        "deviceProperties": {"name": "Test Phone", "osVersionNumber": "18.2"},
+                        "connectionProperties": {"pairingState": "paired", "transportType": "wired", "tunnelState": "available"},
+                    },
+                    {
+                        "hardwareProperties": {"platform": "iOS", "udid": "DEV-REMEMBERED", "marketingName": "Old iPhone"},
+                        "deviceProperties": {"osVersionNumber": "17.5"},
+                        "connectionProperties": {"pairingState": "paired", "tunnelState": "unavailable"},
+                    },
+                ]
+            }
+        }
+
+        sims = _ios_host_discovery.parse_simctl_devices(simctl, host_arch="aarch64")
+        devs = _ios_host_discovery.parse_devicectl_devices(devicectl)
+
+        assert sims == [
+            {
+                "id": "SIM-1",
+                "kind": "simulator",
+                "name": "iPhone 16",
+                "os_version": "18.3.1",
+                "arch": "arm64",
+                "state": "booted",
+                "udid": "SIM-1",
+            }
+        ]
+        assert devs == [
+            {
+                "id": "DEV-CONNECTED",
+                "kind": "device",
+                "name": "iPhone 15 Pro",
+                "os_version": "18.2",
+                "arch": "arm64e",
+                "state": "connected",
+                "udid": "DEV-CONNECTED",
+            }
+        ]
+
+    def test_http_discovery_server_discovers_and_enriches_offline_gadget_targets(self, tmp_path):
+        fake_items = [
+            {
+                "id": "SIM-UDID-1",
+                "kind": "simulator",
+                "name": "iPhone 16 Pro",
+                "os_version": "18.4",
+                "arch": "arm64",
+                "state": "booted",
+                "udid": "SIM-UDID-1",
+            },
+            {
+                "id": "PHONE-UDID-1",
+                "kind": "device",
+                "name": "iPhone 15",
+                "os_version": "18.2",
+                "arch": "arm64e",
+                "state": "connected",
+                "udid": "PHONE-UDID-1",
+            },
+        ]
+
+        with (
+            patch.object(_ios_host_discovery, "collect_local_ios_devices", return_value=fake_items),
+            _ios_host_discovery._DiscoveryServer(("127.0.0.1", 0), _ios_host_discovery._DiscoveryHandler) as server,
+        ):
+            port = server.server_address[1]
+            threading.Thread(target=server.serve_forever, daemon=True).start()
+            try:
+                url = f"http://127.0.0.1:{port}"
+                cfg = tmp_path / ".frooky-devices.yaml"
+                cfg.write_text(
+                    "devices:\n  - id: ios-simulator\n    platform: ios\n    kind: simulator\n    fridaMode: gadget\n    fridaHost: 127.0.0.1:27042\n    appiumUdid: <IOS_SIMULATOR_UDID>\n",
+                    encoding="utf-8",
+                )
+                with (
+                    patch.dict("os.environ", {"IOS_DISCOVERY_URL": url}, clear=False),
+                    patch.object(_devices.shutil, "which", return_value=None),
+                    patch.object(_devices, "_probe_frida_websocket", return_value="closed"),
+                ):
+                    unconfigured = _devices.discover_devices(config_path=tmp_path / "missing.yaml", platform="ios")
+                    enriched = _devices.discover_devices(config_path=cfg, platform="ios")
+            finally:
+                server.shutdown()
+
+        assert [(d.id, d.kind, d.frida_mode, d.frida_host, d.state, d.name) for d in unconfigured] == [
+            ("SIM-UDID-1", "simulator", "gadget", "127.0.0.1:27042", "booted (gadget offline)", "iPhone 16 Pro"),
+            ("PHONE-UDID-1", "device", "gadget", None, "connected (configure fridaHost)", "iPhone 15"),
+        ]
+        assert [(d.id, d.appium_udid, d.os_version, d.arch, d.state, d.name) for d in enriched] == [
+            ("PHONE-UDID-1", "PHONE-UDID-1", "18.2", "arm64e", "connected (configure fridaHost)", "iPhone 15"),
+            ("ios-simulator", "SIM-UDID-1", "18.4", "arm64", "booted (gadget offline)", "iPhone 16 Pro"),
+        ]

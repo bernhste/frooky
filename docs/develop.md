@@ -53,21 +53,18 @@ The host has unit tests in `tests/host/unit`, which need no device (`uv run pyte
 
 The following chapters describe how to write tests and target apps the tests should run against.
 
-### Building Target App
+### Building and Installing Target Apps
 
-Tests usually require a target app which implements the feature that should be tested.
-
-You find them in the folder `tests/target-apps`, together with [instructions](../tests/target-apps/README.md) how to build them.
-
-### Installing the Target App
-
-[`devices.py sync`](#devicespy) builds the Android apps and installs the latest build on every attached Android device:
+[`scripts/target_apps.py`](#target_appspy) builds the target apps (reusing cached artifacts and Gradle/Xcode build directories by default, or `-c` for a clean build), and [`scripts/devices.py`](#devicespy) installs or deletes them on attached devices:
 
 ```bash
-uv run scripts/devices.py sync
+uv run scripts/target_apps.py build -p android           # Android without Gadget (cached)
+uv run scripts/target_apps.py build -p android --gadget  # Android with Frida Gadget
+uv run scripts/devices.py install --platform android     # install built APKs on attached Android devices
+uv run scripts/devices.py delete --platform android      # uninstall target apps from attached Android devices
 ```
 
-To build and install one app with the Makefile instead, see [Target Apps](../tests/target-apps/README.md):
+You can find the target app sources in `tests/target-apps`, together with [details on how they are structured](../tests/target-apps/README.md). To invoke the underlying `Makefile` directly instead:
 
 ```bash
 cd tests/target-apps/android
@@ -102,7 +99,7 @@ FRIDA_TEST_APP=com.android.dialer npm run test:android -- -U   # an image withou
 - The tests run in `$FRIDA_TEST_APP`, default `com.google.android.dialer`. frida-test spawns the app, so it doesn't have to be running.
 - frida-test takes the device like frida does: `-U`, `-D <serial>`, or `$FRIDA_DEVICE`. Without any of them it uses `$FRIDA_HOST`, else the local device, so pass `-U` or `-D`.
 - Other arguments go to frida-test, e.g. `npm run test:android -- -U -t 300 -o out.json` lowers the timeout from 600 to 300 seconds and writes a JSON report.
-- To run the tests on every attached device, use `uv run scripts/devices.py test-agent -a` (or [`devices.py check`](#checking-a-new-platform) with `--skip unit,integration`). It picks the dialer per device on Android and restarts Gadget apps via Appium on iOS.
+- To run the tests on every attached device, use `uv run scripts/devices.py test-agent -a` (alias `test-unit`). It picks the dialer per device on Android and restarts Gadget apps via Appium on iOS.
 
 `npm run test:android` is `npm run frida-test:android` (`frida-test -f ${FRIDA_TEST_APP:-com.google.android.dialer}`, see `package.json`) with every test file under `src/android`, `src/shared` and `src/native` and the tests of `src/FrookyAgent.ts`, none of `src/ios`; the iOS scripts run the same ones but those of `src/ios` instead of `src/android`. To run only some files while iterating, pass the paths to `frida-test:android`, and to run only some tests of them, a regex for their names with `-g`. It matches the titles of a test's `describe()` blocks and its own, joined by spaces, case-insensitively; frida-test reports the other tests as skipped:
 
@@ -135,7 +132,7 @@ describe("wildcardPatternToRegExp()", () => {
 
 Assert on the values themselves, so a failure shows them: `expect(name).toMatch(/^ACTION_/)`, `expect(hooks).toHaveLength(1)`, `expect(names).toContain("int")` or `expect(decoder).toBeInstanceOf(ArrayDecoder)`, not `expect(...).toBe(true)` on a comparison, which only reports `Expected false to be true`. `toEqual()` compares Frida's `NativePointer`, `Int64` and `UInt64` by value, `ArrayBuffer`s by their bytes and errors by name and message, so `expect(hook.symbolAddress).toEqual(libc.getExportByName("atoi"))` shows both addresses when it fails. Java and ObjC wrappers are equal only when they refer to the same object; to compare their contents, compare e.g. `a.toString()` or call `a.equals(b)`.
 
-The test app is a system app, not one of the target apps. A test that needs a specific Java method or native function belongs in an integration test against a [target app](#building-target-app).
+The test app is a system app, not one of the target apps. A test that needs a specific Java method or native function belongs in an integration test against a [target app](#building-and-installing-target-apps).
 
 ### Running Tests in VS Code
 
@@ -191,10 +188,10 @@ uv run pytest tests/host/integration/ios                          # the integrat
 
 Inside the Linux devcontainer, `xcodebuild` and `xcrun` aren't available, and `frida` cannot attach directly to macOS Simulator PIDs or USB iOS devices. Instead, build and install the iOS target apps **on the macOS host** with an embedded `FridaGadget.dylib`, and connect to the Gadget TCP listener from inside the devcontainer:
 
-| Target                         | Build & install on macOS                                                                                | Requirements on macOS                                                                                                                                  | Devcontainer `fridaHost`                                                                                                                    |
-| ------------------------------ | ------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| **iOS Simulator**              | `uv run scripts/devices.py sync --platform ios --gadget`                                                | Xcode (downloads `frida-gadget-*-ios-simulator-universal.dylib`, listens on `127.0.0.1:27042`; ad-hoc signed, no `teamId` or `gum-graft`)              | `host.docker.internal:27042`                                                                                                                |
-| **Physical jailed iOS device** | `uv run scripts/devices.py sync -d ios-device` (USB `iproxy`) or add `--gadget-address 0.0.0.0` (Wi-Fi) | Xcode, `gum-graft` on `PATH`, Apple Development `teamId` (downloads `frida-gadget-*-ios-universal.dylib`, runs `gum-graft -s -m`, signs with `teamId`) | `host.docker.internal:27043` (`iproxy -u <udid> 27043:27042` on host over USB) or `<device-lan-ip>:27042` (with `--gadget-address 0.0.0.0`) |
+| Target                         | Build & install on macOS                                                                                                                                                              | Requirements on macOS                                                                                                                            | Devcontainer `fridaHost`                                                                                                                    |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| **iOS Simulator**              | `uv run scripts/target_apps.py build -p ios --gadget && uv run scripts/devices.py install --platform ios`                                                                             | Xcode (downloads `frida-gadget-*-ios-simulator-universal.dylib`, listens on `127.0.0.1:27042`; ad-hoc signed, no `teamId` or `gum-graft`)        | `host.docker.internal:27042`                                                                                                                |
+| **Physical jailed iOS device** | `uv run scripts/target_apps.py build -p ios --sdk device --gadget --gum-graft && uv run scripts/devices.py install -d ios-device` (add `--gadget-address 0.0.0.0` on build for Wi-Fi) | Xcode, `gum-graft` on `PATH`, Apple Development `teamId` (downloads `frida-gadget-*-ios-universal.dylib`, runs `gum-graft`, signs with `teamId`) | `host.docker.internal:27043` (`iproxy -u <udid> 27043:27042` on host over USB) or `<device-lan-ip>:27042` (with `--gadget-address 0.0.0.0`) |
 
 - **Gadget bind address (`127.0.0.1` by default):** By default, `FridaGadget.config` binds only to `127.0.0.1:27042` so Simulator builds never expose port `27042` on the host's external network (`host.docker.internal:27042` still reaches `127.0.0.1:27042` on macOS). Pass `--gadget-address 0.0.0.0` (or `GADGET_ADDRESS=0.0.0.0` with `make`) explicitly only when connecting to a physical device over Wi-Fi/LAN.
 
@@ -217,31 +214,41 @@ Inside the Linux devcontainer, `xcodebuild` and `xcrun` aren't available, and `f
 
 ## Development Scripts
 
-`scripts/devices.py` is the unified CLI for local device discovery, Android setup, target-app syncing, and running agent/integration tests across Android (emulators and devices) and iOS (Simulators and non-rooted devices with Frida Gadget). Run it with `uv run` from the repository root (`--help` on the CLI or any subcommand). Shared discovery and Appium helpers live in `scripts/_devices.py`.
+Target-app building and device operations are split into two standalone CLIs under `scripts/`:
 
-Android devices are discovered through `adb` (honoring `ADB_SERVER_SOCKET`, so it works from the devcontainer) and booted iOS Simulators through `xcrun simctl` on macOS. For network Frida Gadget targets (e.g. a non-rooted iOS device on `192.168.x.x:27042` or an iOS Simulator Gadget on `host.docker.internal:27042`), copy `.frooky-devices.yaml.example` to `.frooky-devices.yaml` (gitignored) or pass `--frida-host <host:port>` ad-hoc.
+- `scripts/target_apps.py`: builds Android and iOS target apps (with or without Frida Gadget and `gum-graft`, cached by default or `-c` for a clean build). Uses only the Python standard library, so `python3 scripts/target_apps.py ...` also runs directly on macOS without `.venv`.
+- `scripts/devices.py`: discovers devices, sets up Android `frida-server`, installs or deletes built target apps, and runs agent unit and host integration tests across Android and iOS. Shared discovery and Appium helpers live in `scripts/_devices.py`.
+
+Android devices are discovered through `adb` (honoring `ADB_SERVER_SOCKET`, so it works from the devcontainer), and booted iOS Simulators plus connected physical iOS devices through `xcrun simctl` and `xcrun devicectl` (directly on macOS, or via the read-only discovery server that `.devcontainer/host-services.sh` starts on `127.0.0.1:4724`, reached via `IOS_DISCOVERY_URL`). Copy `.frooky-devices.yaml.example` to `.frooky-devices.yaml` (gitignored) to set `fridaHost` and `teamId` for physical iOS Gadget targets or custom aliases, or pass `--frida-host <host:port>` ad-hoc.
 
 A typical session:
 
 ```bash
-uv run scripts/devices.py list                                   # Android + iOS targets
+uv run scripts/target_apps.py build -p android                   # build Android target apps (cached)
+uv run scripts/devices.py list                                   # list Android + iOS targets
 uv run scripts/devices.py prepare                                # root and frida-server on Android devices
-uv run scripts/devices.py sync                                   # build and install Android target apps
+uv run scripts/devices.py install --platform android             # install built Android target apps
 uv run scripts/devices.py restart -d ios-simulator               # start/restart target app via Appium (waits for Gadget port)
-uv run scripts/devices.py test-agent -d ios-device -g "toHex"    # agent tests (restarts Gadget app via Appium)
+uv run scripts/devices.py test-agent -d ios-device -g "toHex"    # agent unit tests (alias: test-unit)
 uv run scripts/devices.py test-integration -d emulator-5554 -k early_hooking
-uv run scripts/devices.py check                                  # full platform check & report
 ```
+
+### target_apps.py
+
+- `build [<app> ...] -p <android|ios> [-c|--clean]`: builds target apps into `tests/target-apps/android/dist/<app>.apk`, `tests/target-apps/ios/dist/<app>.app` (Simulator), or `tests/target-apps/ios/dist/device/<app>.app` (iOS device). Reuses cached outputs when sources and options match, and reuses Gradle/Xcode build directories when rebuilding; pass `-c` / `--clean` to rebuild from scratch.
+  - **Android variants:** plain (`-p android`) or with Frida Gadget (`-p android --gadget`, staging `arm64-v8a` and `x86_64` `libfrida-gadget.so`).
+  - **iOS variants (macOS):** Simulator (`-p ios`, default `--sdk simulator`) or physical device (`-p ios --sdk device`), each without Gadget, with Frida Gadget (`--gadget`), or with Frida Gadget plus `gum-graft` (`--gum-graft`, which implies `--gadget` and sets `"code_signing": "required"`). Pass `--gadget-address 0.0.0.0` when connecting over Wi-Fi/LAN instead of `127.0.0.1`, and `--team-id <id>` (or `teamId` in `.frooky-devices.yaml`) when signing for a physical iOS device.
+- `clean [<app> ...] [-p <android|ios>]`: removes `<app>/build/` directories and `dist/` artifacts.
 
 ### devices.py
 
-- `list [--platform android|ios]`: lists discovered Android devices, booted macOS iOS Simulators, and configured `.frooky-devices.yaml` targets with their OS, arch, Frida mode/target, and model.
+- `list [--platform android|ios]`: lists discovered Android devices, booted iOS Simulators, connected physical iOS devices, and configured `.frooky-devices.yaml` targets with their OS, arch, Frida mode/target, and model.
 - `prepare [-d <id> ...] [--frida-version <version>]`: prepares Android devices (delegates to [`prepare_android_devices.py`](#prepare_android_devicespy), which also stays standalone for CI). Skips iOS targets.
-- `sync [<app> ...] [-d <id> ...] [-c] [--gadget] [--gadget-address <addr>]`: builds and installs target apps. On Android it compares the SHA-256 of the installed `base.apk` with `dist/<app>.apk` and reinstalls missing or outdated apps (`-c` for a clean build). On macOS it also builds and installs iOS target apps (`--gadget` embeds Frida Gadget on Simulator, listening on `127.0.0.1:27042` by default; pass `--gadget-address 0.0.0.0` for Wi-Fi physical devices). Skips iOS targets when run on Linux.
-- `restart [-d <id> ...] [--bundle-id <id>] [-a]`: launches or restarts a target app via Appium and, on Gadget targets, waits for `fridaHost` to accept TCP connections again (useful before manual `frooky` / `frida` runs or after an app crash).
-- `test-agent [-d <id> ...] [--platform android|ios] [-a] [-g <regex>] [--no-restart]`: runs `frida-test` on selected devices. On Android it picks the Google or AOSP dialer; on iOS Gadget targets it restarts the app via Appium (`--no-restart` to skip), waits for the Gadget port, and runs `frida-test -H <host:port> -n Gadget`.
+- `install [<app> ...] [-d <id> ...] [--platform android|ios] [-f|--force]`: installs already-built target apps from `dist/`. On Android it compares the SHA-256 of the installed `base.apk` with `dist/<app>.apk` and skips matching installs unless `-f` is passed. On iOS (run on macOS) it installs into the target Simulator or physical device.
+- `delete [<app> ...] [-d <id> ...] [--platform android|ios]` (alias `uninstall`): uninstalls target apps from selected Android or iOS devices.
+- `restart [-d <id> ...] [--bundle-id <id>] [-a]`: launches or restarts a target app via Appium and, on Gadget targets, waits for `fridaHost` to accept connections again (useful before manual `frooky` / `frida` runs or after an app crash).
+- `test-agent [-d <id> ...] [--platform android|ios] [-a] [-g <regex>] [--no-restart]` (alias `test-unit`): runs `frida-test` on selected devices. On Android `server` targets it picks the Google or AOSP dialer; on Gadget targets it restarts the app via Appium (`--no-restart` to skip), waits for the Gadget port, and runs `frida-test -H <host:port> -n Gadget`.
 - `test-integration [-d <id> ...] [--platform android|ios] [-a] [<pytest args>...]`: checks Appium reachability (`--appium`, else `$APPIUM_URL`, else `127.0.0.1:4723`) and runs `pytest tests/host/integration/<platform>` with `ANDROID_SERIAL` / `DEVICE_UDID` / `IOS_FRIDA_HOST` / `IOS_FRIDA_TARGET` / `IOS_TEAM_ID` set per device. Failed tests save screenshots and logs to `test-failures/`.
-- `check [-d <id> ...] [--platform android|ios] [--skip unit,agent,integration] [-k <pattern>] [--out <dir>]`: runs the full platform check and writes `.platform-check/<timestamp>/report.md`. See [Checking a New Platform](#checking-a-new-platform).
 
 ### prepare_android_devices.py
 
@@ -262,20 +269,6 @@ uv run scripts/prepare_android_devices.py --frida-version 17.19.0    # a specifi
 ```
 
 Run it when frida reports `unable to connect to remote frida-server` or `Need Gadget to attach on jailed Android`, or when the app crashes right after spawn with `Agent connection closed unexpectedly`.
-
-## Checking a New Platform
-
-To check frooky on a host OS, Android version, or iOS target, run:
-
-```bash
-uv run scripts/devices.py check
-```
-
-It records the host (OS, architecture, Python, Node, Frida) and each selected device, builds the agent, runs the host unit tests, and then runs the agent tests and integration tests on each device, one after another. `-d <id>` checks only that device and can be repeated; `uv run scripts/devices.py list` shows available IDs. The report is written to `.platform-check/<timestamp>/report.md` with a section per device, together with the test results and full logs.
-
-- Android devices need a running `frida-server` (`uv run scripts/devices.py prepare`) and the target apps (`uv run scripts/devices.py sync`).
-- Integration tests and iOS Gadget restarts need Appium (`--appium <ip>[:<port>]`, default `$APPIUM_URL`, else `127.0.0.1:4723`).
-- `--skip unit,agent,integration` skips steps, `-k <pattern>` narrows integration tests, `--adb-host <ip>[:<port>]` picks a remote adb server, and `--out <dir>` writes the report elsewhere.
 
 frooky only supports 64-bit app processes (`arm64`, `x86_64`). The agent refuses to start in a 32-bit process.
 

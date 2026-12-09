@@ -24,12 +24,14 @@ uv sync                                 # sync dependencies and install host in 
 uv run pytest tests/host/unit           # host unit tests, no device needed
 uv run pytest tests/agent/unit          # agent tests through pytest, same tests as `npm run test:android` (docs/develop.md)
 uv run ruff check . && uv run ruff format --check .   # Python lint/format (config in pyproject.toml)
-uv run scripts/devices.py check         # all tests on the host and every selected device (-d <id> for one), writes a report (docs/develop.md)
-uv run scripts/devices.py list          # Android devices/emulators, macOS iOS Simulators, and configured .frooky-devices.yaml Gadget targets
+uv run scripts/target_apps.py build -p android   # build Android target apps (cached; --gadget for Gadget, -c clean)
+uv run scripts/target_apps.py build -p ios       # Mac: build iOS apps (--sdk simulator|device, --gadget, --gum-graft)
+uv run scripts/devices.py list          # Android devices/emulators, iOS Simulators/devices, and .frooky-devices.yaml targets
 uv run scripts/devices.py prepare       # root, SELinux permissive, install and start frida-server on Android devices (-d <id> for one)
-uv run scripts/devices.py sync          # build Android target apps and install latest build on attached Android devices (-c clean build)
+uv run scripts/devices.py install       # install built target apps onto selected devices (-d <id>, --platform, -f)
+uv run scripts/devices.py delete        # uninstall target apps from selected devices (-d <id>, --platform)
 uv run scripts/devices.py restart       # start/restart target app via Appium and wait for Gadget port (-d <id>)
-uv run scripts/devices.py test-agent    # run agent unit tests (frida-test) on Android or iOS (including network Gadget via Appium)
+uv run scripts/devices.py test-agent    # run agent unit tests (frida-test, alias: test-unit) on Android or iOS
 uv run scripts/devices.py test-integration  # run integration tests (pytest) on Android or iOS (-d <id>, --platform, -a)
 uv run scripts/generate_sdk_tables.py       # Mac with the newest Xcode: frozenSwiftTypes.ts and importedCTypes.ts from the iOS SDK (--check: only compare; update-swift-abi skill)
 
@@ -55,7 +57,7 @@ Tests that need a device (`npm run test:android`, `pytest tests/host/integration
 
 ## Testing Guide
 
-- **Always run `npm run test:android -- -U` when changing the agent** (`frooky/agent/`): runs TypeScript agent unit tests inside `com.google.android.dialer` on the device. Where the Google dialer is missing (e.g. Android 12 images), set `FRIDA_TEST_APP=com.android.dialer`, or another package. frida-test takes the device like frida does: `-U`, `-D <serial>` for one of several, or `$FRIDA_DEVICE`; without them it uses `$FRIDA_HOST`, else the local device. `uv run pytest tests/agent/unit` and `scripts/devices.py test-agent` / `check` pick the device and the dialer themselves. Recompile first (`npm run build:dev:android` or `uv run scripts/compile_agent.py --dev`).
+- **Always run `npm run test:android -- -U` when changing the agent** (`frooky/agent/`): runs TypeScript agent unit tests inside `com.google.android.dialer` on the device. Where the Google dialer is missing (e.g. Android 12 images), set `FRIDA_TEST_APP=com.android.dialer`, or another package. frida-test takes the device like frida does: `-U`, `-D <serial>` for one of several, or `$FRIDA_DEVICE`; without them it uses `$FRIDA_HOST`, else the local device. `uv run pytest tests/agent/unit` and `scripts/devices.py test-agent` (`test-unit`) pick the device and the dialer themselves. Recompile first (`npm run build:dev:android` or `uv run scripts/compile_agent.py --dev`).
 - **Always run Python unit tests when changing Python host code** (`frooky/`, `tests/host/unit/`): run `uv run pytest tests/host/unit` (no device required) and check formatting/linting via `uv run ruff check . && uv run ruff format --check .`.
 - **Integration tests only cover what needs the host, the agent and a real app together**: the CLI and Frida options (attach, spawn, runtimes, `-l` scripts), `--watch`, the events of one run end to end, timing while the app starts or loads libraries, and the examples on framework and system APIs, whose methods and functions differ between Android versions. Test a single hook-file feature, decoder or setting with an agent test next to the code instead; it runs on a device too, in a fraction of the time.
 - **Only run affected integration tests when agent or host changes**: integration tests (`pytest tests/host/integration/android`) use Appium and test apps; only run the specific tests affected by the change (e.g. `uv run scripts/devices.py test-integration -k <pattern>`, with `-d <id>` for one of several devices, `--platform android|ios`, `-a` for all and `--appium <ip>[:<port>]`, default `$APPIUM_URL`, else `127.0.0.1:4723`) rather than the entire test suite.
@@ -65,7 +67,7 @@ Tests that need a device (`npm run test:android`, `pytest tests/host/integration
 The integration tests and the examples in `docs/examples/` run against our own test apps in `tests/target-apps/android/<app>/` (`value-passing-java`, `value-passing-native`). Test frooky against these, not against system libraries or third-party apps: a situation a test needs (e.g. a call from a library constructor, a deep call chain, a class loader) belongs in a target app.
 
 - **Sources:** `MastgTest.kt`, `cpp/*.c` with `cpp/CMakeLists.txt`, `build.gradle.kts.*`, an optional `AndroidManifest.xml` that replaces the base app's, and the app's `README.md`, which lists what each function or method is for. `<app>/build/` is a generated clone of the base app and `dist/` holds the APKs; both are gitignored, never edit them.
-- **Rebuild and reinstall with `uv run scripts/devices.py sync`** (or the Makefile it calls), never with Gradle or `adb` directly. It builds all Android apps, compares each device's installed APK with `dist/<app>.apk` and reinstalls the ones that are missing or differ, on every attached Android device. Pass app names or `-d <id>` to narrow it down, and `-c` for a clean build after changing `build.gradle.kts.*` or `AndroidManifest.xml` or removing a source file. With the Makefile, `make install` only installs the last built APK, so build first, and uninstall the old app so nothing of the old build remains (`ANDROID_SERIAL` picks the device):
+- **Rebuild with `uv run scripts/target_apps.py build` and install with `uv run scripts/devices.py install`** (or the Makefile they call), never with Gradle or `adb` directly. `target_apps.py build -p android` builds all Android apps (reusing cached builds unless `-c` is passed; `--gadget` embeds Frida Gadget), and `devices.py install` compares each device's installed APK with `dist/<app>.apk` and reinstalls the ones that are missing or differ (`devices.py delete` uninstalls them). Pass app names or `-d <id>` to narrow down. With the Makefile, `make install` only installs the last built APK, so build first, and uninstall the old app so nothing of the old build remains (`ANDROID_SERIAL` picks the device):
 
   ```bash
   cd tests/target-apps/android
@@ -124,7 +126,7 @@ The integration tests and the examples in `docs/examples/` run against our own t
   adb shell pidof <package>                    # 6. app running, only needed for attach (-n/-p), not spawn (-f)
   ```
 
-  If step 2 or 3 fails, run `uv run scripts/devices.py prepare` (or `prepare_android_devices.py`): it installs and starts the newest frida-server with the host frida's major version. A server of another major version can't talk to the host, and an older server can crash the app on newer Android versions. Android test apps install with `uv run scripts/devices.py sync`; their package ids are `<app with - replaced by _>.frooky.target.app`.
+  If step 2 or 3 fails, run `uv run scripts/devices.py prepare` (or `prepare_android_devices.py`): it installs and starts the newest frida-server with the host frida's major version. A server of another major version can't talk to the host, and an older server can crash the app on newer Android versions. Android test apps are built with `uv run scripts/target_apps.py build -p android` and installed with `uv run scripts/devices.py install`; their package ids are `<app with - replaced by _>.frooky.target.app`.
 
 ## Skills
 

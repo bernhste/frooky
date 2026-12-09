@@ -42,8 +42,6 @@ htmlcov/
 
 # local device config for scripts/devices.py (network Frida Gadget targets, etc.)
 .frooky-devices.yaml
-
-# platform-check reports
 .platform-check/
 
 # screenshots and crash logs of failed integration tests

@@ -17,6 +17,7 @@ on:
       - MANIFEST.in
       - scripts/devices.py
       - scripts/_devices.py
+      - scripts/_ios_host_discovery.py
       - .github/workflows/test-host-ios.yml
       - .github/workflows/build-agent.yml
       - .github/workflows/build-host.yml

@@ -1,5 +1,11 @@
-REPO_URL  := https://github.com/cpholguera/mas-app-android
-DIST_DIR  := $(CURDIR)/dist
+REPO_URL       := https://github.com/cpholguera/mas-app-android
+PREPARE_SCRIPT := $(CURDIR)/prepare_android_build.py
+DIST_DIR       := $(CURDIR)/dist
+
+GADGET         ?= 0
+GADGET_ADDRESS ?= 127.0.0.1
+GADGET_PORT    ?= 27042
+FRIDA_VERSION  ?=
 
 ifdef TARGET_APP
   _APP_ABS := $(realpath $(CURDIR)/$(TARGET_APP))
@@ -16,9 +22,7 @@ endif
 
 JAVA_HOME ?= $(shell java -XshowSettings:property -version 2>&1 | grep java.home | awk '{print $$3}')
 
-ALL_APPS := $(shell find . -maxdepth 1 -mindepth 1 -type d \
-	! -name dist ! -name '.*' \
-	-exec basename {} \;)
+ALL_APPS := $(shell for f in */MastgTest.kt; do [ -f "$$f" ] && dirname "$$f"; done)
 
 GRADLE_FILE = $(BUILD_DIR)/app/build.gradle.kts
 
@@ -48,6 +52,12 @@ build: $(BUILD_DIR) $(DIST_DIR)
 	fi
 	@echo "Base app: $(REPO_URL) @ $$(git -C "$(BUILD_DIR)" rev-parse --short HEAD)"
 
+	@# Reset tracked base-app files and overlays while keeping Gradle/CMake build outputs intact.
+	@git -C "$(BUILD_DIR)" checkout --quiet -- .
+	@rm -rf "$(BUILD_DIR)/app/cpp" \
+		"$(BUILD_DIR)/app/src/main/jniLibs" \
+		"$(BUILD_DIR)/app/src/main/java/org/owasp/mastestapp/FrookyGadgetInitProvider.kt"
+
 	@[ -n "$(TARGET_APP)" ] && \
 		perl -i -pe 's|applicationId = "org.owasp.mastestapp"|applicationId = "$(APP_ID)"|' \
 			"$(GRADLE_FILE)" && \
@@ -76,6 +86,14 @@ build: $(BUILD_DIR) $(DIST_DIR)
 		perl -i -pe "s|<string name=\"app_name\">MASTestApp</string>|<string name=\"app_name\">frooky: $(TARGET_APP)</string>|" \
 			"$(BUILD_DIR)/app/src/main/res/values/strings.xml" && \
 		echo "Replaced app_name in strings.xml" || true
+
+	@if [ "$(GADGET)" = "1" ]; then \
+		python3 "$(PREPARE_SCRIPT)" stage-gadget \
+			--build-dir "$(BUILD_DIR)" \
+			--address "$(GADGET_ADDRESS)" \
+			--port "$(GADGET_PORT)" \
+			$(if $(FRIDA_VERSION),--frida-version "$(FRIDA_VERSION)"); \
+	fi
 
 	cd $(BUILD_DIR) && JAVA_HOME="$(JAVA_HOME)" ./gradlew assembleDebug
 	mv $(APK_SRC) $(APK_DST)
