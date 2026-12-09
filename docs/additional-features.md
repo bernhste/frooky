@@ -169,7 +169,7 @@ hookCollections:
 
 A call to `init(int, Key)` produces two events: one from the first hook with the raw `opmode` (e.g. `1`), and one from the second hook with the constant name (e.g. `"ENCRYPT_MODE"`). Calls to other `init` overloads produce one event.
 
-See [`examples/android/07_multiple_hooks/`](./examples/android/07_multiple_hooks/) and [`examples/native/07_multiple_hooks/`](./examples/native/07_multiple_hooks/) for full examples.
+See [`examples/android/07_multiple_hooks/`](./examples/android/07_multiple_hooks/), [`examples/native/07_multiple_hooks/`](./examples/native/07_multiple_hooks/), [`examples/ios/objc/07_multiple_hooks/`](./examples/ios/objc/07_multiple_hooks/) and [`examples/ios/swift/07_multiple_hooks/`](./examples/ios/swift/07_multiple_hooks/) for full examples.
 
 ## Stack Traces
 
@@ -344,7 +344,7 @@ On iOS (beta), the same holds for Objective-C and Swift methods that frooky hook
 - **Inlined calls:** compilers replace small calls such as `memset(buf, 0, 16)` with a few instructions. These never reach libc and can't be hooked.
 - **Tail calls:** if a function ends with `return memset(...)`, the compiler can jump to `memset` instead of calling it. The return address then belongs to the caller's caller.
 
-See [`examples/android/05_hook_settings/02_caller_filter.yaml`](./examples/android/05_hook_settings/02_caller_filter.yaml) and [`examples/native/05_hook_settings/02_caller_filter.yaml`](./examples/native/05_hook_settings/02_caller_filter.yaml) for full examples.
+See [`examples/android/05_hook_settings/02_caller_filter.yaml`](./examples/android/05_hook_settings/02_caller_filter.yaml), [`examples/native/05_hook_settings/02_caller_filter.yaml`](./examples/native/05_hook_settings/02_caller_filter.yaml), [`examples/ios/objc/05_hook_settings/02_caller_filter.yaml`](./examples/ios/objc/05_hook_settings/02_caller_filter.yaml) and [`examples/ios/swift/05_hook_settings/02_caller_filter.yaml`](./examples/ios/swift/05_hook_settings/02_caller_filter.yaml) for full examples.
 
 ## Early Hooking
 

@@ -12,6 +12,9 @@ metadata:
 #         frooky -f value_passing.frooky.target.app docs/examples/ios/swift/06_settings_precedence/01_settings_precedence.yaml      (iOS Simulator on this Mac)
 # See:    docs/additional-features.md#settings-precedence
 
+hookSettings:
+  nativeStackTrace: true
+  maxStackFrames: 1
 decoderSettings:
   maxItems: 10
 
@@ -20,19 +23,25 @@ hookCollections:
     decoderSettings:
       maxItems: 6
     hooks:
-      # the collection's maxItems: 6
+      # the collection's maxItems: 6, and the file's 1 stack frame
       - passString
+
   - swiftClass: MastgSwiftService
     hooks:
-      # the file's maxItems: 10 for the arguments, the return value's own 3
-      - method: authenticate(user:password:)
-        returns: { maxItems: 3 }
-      # the parameter's maxItems: 2
-      - method: log(_:)
+      # the [method, {decoderSettings}] shorthand overrides the file's maxItems: 10 with 8
+      - [greet(_:times:), { maxItems: 8 }]
+      # the hook's maxStackFrames: 2, the parameter's maxItems: 2, the return value's maxItems: 5
+      - method: greet(_:)
+        hookSettings:
+          maxStackFrames: 2
         params:
-          - [String, message, { maxItems: 2 }]
+          - [String, who, { maxItems: 2 }]
+        returns: { maxItems: 5 }
+      # the file's maxItems: 10 ("logged in" fits in 9 bytes)
+      - log
 
-# Expected events (iOS beta, not yet fully tested):
-#   passString:   argsIn and returnValue "Test S..."
-#   authenticate: argsIn "admin" and "s3cr3t", returnValue true (maxItems doesn't cut a Bool)
-#   log:          argsIn [{type: String, name: message, value: "lo..."}]
+# Expected events:
+#   passString:     argsIn and returnValue "Test S...", 1 native stack frame
+#   greet(_:times:): argsIn "MAS" and "2", returnValue "Hello MA...", 1 native stack frame
+#   greet(_:):      2 events, argsIn [{..., name: who, value: "MA..."}], returnValue "Hello...", 2 native stack frames
+#   log:            argsIn [{..., value: "logged in"}], 1 native stack frame

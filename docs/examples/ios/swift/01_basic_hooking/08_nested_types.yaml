@@ -22,7 +22,7 @@ hookCollections:
     hooks:
       - of(_:)
 
-# Expected events (iOS beta, not yet fully tested):
+# Expected events:
 #   of: swiftType MASTestApp.MastgCrypto.Legacy.Checksum, swiftKind struct, method of,
 #       argsIn [{type: Swift.String, value: "frooky"}], returnValue {type: Swift.Int, value: "3028871706"}
 #       (h = h * 31 + byte over the UTF-8 bytes of "frooky")

@@ -16,6 +16,7 @@ metadata:
 hookCollections:
   - swiftStruct: MastgTest
     hooks:
+      # tuple form: [type, name]
       - method: passString(_:)
         params:
           - [String, text]
@@ -25,7 +26,17 @@ hookCollections:
           - [Bool, flag]
           - [Bool, other]
 
-# Expected events (iOS beta, not yet fully tested):
-#   passString: argsIn [{type: String, name: text, value: "Test String"}]
-#   passBool:   none; frooky warns "Skipping '...passBool(Swift.Bool) -> Swift.Bool': 2 params declared, but the method
-#               takes 1 (without self)"
+  - swiftClass: MastgSwiftService
+    hooks:
+      # object form and tuple form with per-parameter settings
+      - method: authenticate(user:password:)
+        params:
+          - { type: String, name: username }
+          - [String, secret, { maxItems: 3 }]
+
+# Expected events:
+#   passString:   argsIn [{type: Swift.String, name: text, value: "Test String"}]
+#   authenticate: argsIn [{type: Swift.String, name: username, value: "admin"},
+#                         {type: Swift.String, name: secret, value: "s3c..."}]
+#   passBool:     none; frooky warns "Skipping 'MASTestApp.MastgTest.passBool(Swift.Bool) -> Swift.Bool':
+#                 2 params declared, but the method takes 1 (without self)"

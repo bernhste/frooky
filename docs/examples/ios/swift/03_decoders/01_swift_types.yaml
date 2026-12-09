@@ -1,9 +1,10 @@
 metadata:
   name: "Decoders (iOS, Swift, beta): Swift Types"
   description: |
-    frooky decodes a Swift value by its type: String, Character, the integer and floating-point types
-    and Bool of the standard library, 64-bit integers as decimal strings; an Array element by element;
-    an enum as the name of its case. A type frooky doesn't know the layout of is the address of its value.
+    frooky decodes a Swift value by its type: String, Character, Bool, the integer and floating-point
+    types (64-bit integers as decimal strings), Array and Set as element lists, Dictionary as a
+    key-value object, a struct as an object of its fields, an enum by the name of its case, and a
+    class instance as its address.
   version: 1
   author: frooky dev
   platform: iOS
@@ -19,21 +20,40 @@ hookCollections:
       - passBool
       - passInt8
       - passInt32
+      - passInt64
       - passChar
       # read from the floating-point registers, s0 and d0
       - passFloat
       - passDouble
       - passInt8Array
       - passCharArray
+      - passMap
+      - passSet
       - passEnum
 
-# Expected events (iOS beta, not yet fully tested):
-#   passBool:          true
-#   passInt8:          127
-#   passInt32:         2147483647
-#   passChar:          "A"
-#   passFloat:         3.140000104904175 (the Float 3.14)
-#   passDouble:        3.141592653589793
-#   passInt8Array:     [1, 2, 3]
-#   passCharArray:     ["x", "y", "z"]
-#   passEnum:          "north"
+  # a struct of a Double and an Int, decoded as an object of its fields
+  - swiftEnum: MastgSwiftApis
+    hooks:
+      - passMixed
+
+  # a Swift class instance, decoded as its address
+  - swiftClass: MastgSwiftService
+    hooks:
+      - init(name:)
+
+# Expected events:
+#   passBool:      true
+#   passInt8:      127
+#   passInt32:     2147483647
+#   passInt64:     "9223372036854775807" (64-bit integer as a decimal string)
+#   passChar:      "A"
+#   passFloat:     3.140000104904175 (the Float 3.14)
+#   passDouble:    3.141592653589793
+#   passInt8Array: [1, 2, 3]
+#   passCharArray: ["x", "y", "z"]
+#   passMap:       {key: "value"}
+#   passSet:       ["a", "b", "c"] (in Set iteration order)
+#   passEnum:      "north"
+#   passMixed:     {ratio: 0.5, count: "8"}
+#   init(name:):   argsIn [{type: Swift.String, name: name, value: "frooky"}],
+#                  returnValue {type: MASTestApp.MastgSwiftService, value: "0x..."}

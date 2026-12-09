@@ -23,7 +23,6 @@ hookCollections:
     hooks:
       - _$s10MASTestApp9MastgTestV10passStringyS2SFZ
 
-# Expected events (iOS beta, not yet fully tested; check the symbols against the mangledSymbol of an event of a hook by
-# name):
+# Expected events:
 #   token:      method token, mangledSymbol "$s10MASTestApp17MastgSwiftServiceC5tokenSSyF", returnValue "tkn-42"
 #   passString: mangledSymbol "$s10MASTestApp9MastgTestV10passStringyS2SFZ", argsIn "Test String"

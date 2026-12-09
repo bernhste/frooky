@@ -18,8 +18,8 @@ hookCollections:
       # methods with collections, e.g. passList and passStringArray, and passEnum (the enum MastgTest.Direction)
       - pass*
 
-# Expected events (iOS beta, not yet fully tested): one per call of each hooked method, e.g.
+# Expected events: one per call of each of the 23 hooked methods, e.g.
 #   passInt8:        argsIn [{type: Swift.Int8, value: 127}]
 #   passStringArray: argsIn [{type: Swift.Array<Swift.String>, value: ["a", "b", "c"]}]
-#   passMap:         argsIn [{type: Swift.Dictionary<Swift.String, Swift.String>, value: {key: value}}]
-#   passEnum:        argsIn [{type: MASTestApp.MastgTest.Direction, value: north}]
+#   passMap:         argsIn [{type: Swift.Dictionary<Swift.String, Swift.String>, value: {key: "value"}}]
+#   passEnum:        argsIn [{type: MASTestApp.MastgTest.Direction, value: "north"}]

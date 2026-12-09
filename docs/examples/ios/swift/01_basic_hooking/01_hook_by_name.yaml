@@ -19,7 +19,7 @@ hookCollections:
       - passString
       - passInt64
 
-# Expected events (iOS beta, not yet fully tested):
+# Expected events:
 #   passString: swiftType MASTestApp.MastgTest, swiftKind struct, method passString,
 #               symbol "MASTestApp.MastgTest.passString(Swift.String) -> Swift.String",
 #               argsIn [{type: Swift.String, value: "Test String"}], the same returnValue. No name: the argument is unlabeled.

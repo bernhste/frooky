@@ -6,12 +6,12 @@ The app id is `value_passing.frooky.target.app`. The Makefile builds the Debug c
 
 ## `MastgTest` (Swift struct)
 
-| Methods                                                                                                            | For                                                                                       |
-| ------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------- |
-| `passString`, `passBool`, `passInt8`, `passInt16`, `passInt32`, `passInt64`, `passFloat`, `passDouble`, `passChar` | Standard library types, one unlabeled argument each; `passInt64` gets `Int64.max`         |
-| `passDecimalNumber`                                                                                                | An Objective-C class in Swift (`__C.NSDecimalNumber`)                                     |
-| `passList`, `passMap`, `passSet`, `passStringArray`, `passBoolArray`, `passInt8Array`, ..., `passCharArray`        | Collections: an Array is decoded element by element, a Dictionary and a Set as an address |
-| `passEnum`                                                                                                         | A nested Swift enum (`MastgTest.Direction`) passed by value                               |
+| Methods                                                                                                            | For                                                                                                            |
+| ------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------- |
+| `passString`, `passBool`, `passInt8`, `passInt16`, `passInt32`, `passInt64`, `passFloat`, `passDouble`, `passChar` | Standard library types, one unlabeled argument each; `passInt64` gets `Int64.max`                              |
+| `passDecimalNumber`                                                                                                | An Objective-C class in Swift (`__C.NSDecimalNumber`)                                                          |
+| `passList`, `passMap`, `passSet`, `passStringArray`, `passBoolArray`, `passInt8Array`, ..., `passCharArray`        | Collections: an `Array` or `Set` is decoded element by element, a `Dictionary` as an object of key-value pairs |
+| `passEnum`                                                                                                         | A nested Swift enum (`MastgTest.Direction`) passed by value                                                    |
 
 ## `MastgSwiftService` (Swift class) and `MastgDirection` (Swift enum)
 

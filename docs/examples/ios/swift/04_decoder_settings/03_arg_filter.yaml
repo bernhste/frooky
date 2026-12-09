@@ -1,0 +1,40 @@
+metadata:
+  name: "Decoder Settings (iOS, Swift, beta): argFilter"
+  description: |
+    `argFilter` only records a call if the decoded argument matches one of the regular expressions or
+    numeric comparisons. 64-bit integers are compared at full 64-bit precision.
+  version: 1
+  author: frooky dev
+  platform: iOS
+
+# Target: tests/target-apps/ios/value-passing (MastgTest.swift), press "Start".
+# Run:    frooky -U -f value_passing.frooky.target.app docs/examples/ios/swift/04_decoder_settings/03_arg_filter.yaml   (iOS device)
+#         frooky -f value_passing.frooky.target.app docs/examples/ios/swift/04_decoder_settings/03_arg_filter.yaml      (iOS Simulator on this Mac)
+# See:    docs/decoders.md#argfilter-capture-only-matching-values
+
+hookCollections:
+  - swiftStruct: MastgTest
+    hooks:
+      # passInt64 is called with Int64.max
+      - method: passInt64(_:)
+        params:
+          - [Int64, value, { argFilter: ["== 9223372036854775807"] }]
+      # passString is called with "Test String": no event
+      - method: passString(_:)
+        params:
+          - [String, text, { argFilter: ["^secret"] }]
+
+  # URL.init(string:) is called with "https://mas.owasp.org/?token=abc" and "https://mas.owasp.org/MASTG/"
+  # Docs: https://developer.apple.com/documentation/foundation/url/init(string:)
+  - swiftStruct: Foundation.URL
+    hookSettings:
+      callerFilter: ["^MASTestApp"]
+    hooks:
+      - method: init(string:)
+        params:
+          - [String, string, { argFilter: ["token="] }]
+
+# Expected events:
+#   passInt64:        argsIn [{type: Swift.Int64, name: value, value: "9223372036854775807"}]
+#   passString:       none
+#   URL init(string:): only "https://mas.owasp.org/?token=abc"; "https://mas.owasp.org/MASTG/" is dropped

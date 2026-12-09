@@ -16,15 +16,22 @@ hookCollections:
   # MASTestApp.MastgSwiftService: the module-qualified name finds the class in this module only
   - swiftClass: MASTestApp.MastgSwiftService
     hooks:
+      # an initializer: returns the new instance's address
+      - init(name:)
       # every overload: greet(_:) and greet(_:times:), which calls greet(_:) twice
       - greet
       - authenticate(user:password:)
+      # a final method: not in the vtable, found by the module's symbols
+      - token
       # a class method
       - version
 
-# Expected events (iOS beta, not yet fully tested):
-#   greet:        4 events, all with the same hashCode: greet(_:) for its own call and the 2 of greet(_:times:), and
-#                 greet(_:times:) itself
-#   authenticate: argsIn [{type: Swift.String, name: user, value: admin}, {type: Swift.String, name: password,
-#                 value: s3cr3t}], returnValue {type: Swift.Bool, value: true}
+# Expected events:
+#   init:         hashCode of the new instance, argsIn [{type: Swift.String, name: name, value: "frooky"}],
+#                 returnValue {type: MASTestApp.MastgSwiftService, value: "0x..."}
+#   greet:        3 events, all with that same hashCode: greet(_:) for its own call and the call from greet(_:times:),
+#                 and greet(_:times:) itself
+#   authenticate: same hashCode, argsIn [{type: Swift.String, name: user, value: "admin"},
+#                 {type: Swift.String, name: password, value: "s3cr3t"}], returnValue {type: Swift.Bool, value: true}
+#   token:        same hashCode, returnValue {type: Swift.String, value: "tkn-42"}
 #   version:      no hashCode, returnValue {type: Swift.Int, value: "2"}

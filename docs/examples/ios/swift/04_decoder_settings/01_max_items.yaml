@@ -1,7 +1,8 @@
 metadata:
   name: "Decoder Settings (iOS, Swift, beta): maxItems"
   description: |
-    `maxItems` limits the bytes of a Swift String. A cut multi-byte character is left out.
+    `maxItems` limits the UTF-8 bytes of a Swift String (leaving out any cut multi-byte character),
+    the elements of an Array, Set or Dictionary, and the bytes of Foundation.Data.
   version: 1
   author: frooky dev
   platform: iOS
@@ -18,5 +19,22 @@ hookCollections:
     hooks:
       - greet(_:times:)
 
-# Expected events (iOS beta, not yet fully tested):
-#   returnValue "Hello MA..."; Strings of up to 15 bytes are stored inline and decoded whole, up to maxItems
+  - swiftStruct: MastgTest
+    decoderSettings:
+      maxItems: 2
+    hooks:
+      - passStringArray
+
+  # Docs: https://developer.apple.com/documentation/foundation/data/init(contentsof:options:)
+  - swiftStruct: Foundation.Data
+    hookSettings:
+      callerFilter: ["^MASTestApp"]
+    decoderSettings:
+      maxItems: 6
+    hooks:
+      - init(contentsOf:options:)
+
+# Expected events:
+#   greet(_:times:):          returnValue {type: Swift.String, value: "Hello MA..."}
+#   passStringArray:          argsIn [{type: Swift.Array<Swift.String>, value: ["a", "b", "[truncated at 2]"]}]
+#   init(contentsOf:options:): returnValue {type: Foundation.Data, value: "0x66726f6f6b79..."}

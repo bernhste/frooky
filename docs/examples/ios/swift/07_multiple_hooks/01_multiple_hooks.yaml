@@ -1,0 +1,57 @@
+metadata:
+  name: "Multiple Hooks (iOS, Swift, beta)"
+  description: |
+    Hooks the same Swift methods more than once. Every hook records its own event per call, decoded
+    with its own params, returns, decoderSettings and hookSettings; the method itself still runs once.
+  version: 1
+  author: frooky dev
+  platform: iOS
+
+# Target: tests/target-apps/ios/value-passing (MastgTest.swift), press "Start".
+# Run:    frooky -U -f value_passing.frooky.target.app docs/examples/ios/swift/07_multiple_hooks/01_multiple_hooks.yaml   (iOS device)
+#         frooky -f value_passing.frooky.target.app docs/examples/ios/swift/07_multiple_hooks/01_multiple_hooks.yaml      (iOS Simulator on this Mac)
+# See:    docs/additional-features.md#multiple-hooks-on-the-same-method-or-function
+
+hookCollections:
+  # Two hooks on greet(_:times:): each call produces two events with the same instance hashCode.
+  - swiftClass: MastgSwiftService
+    hooks:
+      - method: greet(_:times:)
+        params:
+          - [String, who]
+          - [Int, times]
+      - method: greet(_:times:)
+        params:
+          - [String, recipient, { decoder: hex }]
+          - [Int, count]
+        returns: { maxItems: 5 }
+
+  # A filter and stack trace only apply to their own hook; the first hook still records every call.
+  # Docs: https://developer.apple.com/documentation/foundation/url/init(string:)
+  - swiftStruct: Foundation.URL
+    hookSettings:
+      callerFilter: ["^MASTestApp"]
+    hooks:
+      - init(string:)
+      - method: init(string:)
+        hookSettings:
+          nativeStackTrace: true
+          maxStackFrames: 3
+        params:
+          - [String, tokenUrl, { argFilter: ["token="] }]
+
+  # An identical repeated declaration is hooked only once: one event per call.
+  - swiftClass: MastgSwiftService
+    hooks:
+      - version
+  - swiftClass: MastgSwiftService
+    hooks:
+      - version
+
+# Expected events:
+#   greet(_:times:): 2 events with the same hashCode: one with `who` "MAS" and full returnValue, and one
+#                    with `recipient` "0x4d4153" and returnValue "Hello..."
+#   URL init(string:): 3 events: 2 from the first hook ("https://mas.owasp.org/?token=abc" and
+#                    "https://mas.owasp.org/MASTG/") and 1 from the second (`tokenUrl`
+#                    "https://mas.owasp.org/?token=abc", with a native stack trace)
+#   version:         1 event (returnValue "2")

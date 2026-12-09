@@ -1,0 +1,69 @@
+metadata:
+  name: "Decoders (iOS, Swift, beta): Foundation, Objective-C and Generic Types"
+  description: |
+    Foundation.Data is decoded as hex, Foundation.Date as ISO 8601, and bridged structs such as
+    Foundation.URL as the Objective-C objects they bridge to. Objective-C classes use the Objective-C
+    decoders, Optionals unwrap to their value or null, imported C enums and option sets decode as
+    their raw integer, and generic parameters decode as their concrete runtime value.
+  version: 1
+  author: frooky dev
+  platform: iOS
+
+# Target: tests/target-apps/ios/value-passing (MastgTest.swift), press "Start".
+# Run:    frooky -U -f value_passing.frooky.target.app docs/examples/ios/swift/03_decoders/02_foundation_and_objc_types.yaml   (iOS device)
+#         frooky -f value_passing.frooky.target.app docs/examples/ios/swift/03_decoders/02_foundation_and_objc_types.yaml      (iOS Simulator on this Mac)
+# See:    docs/decoders-swift.md
+
+hookSettings:
+  callerFilter: ["^MASTestApp"]
+
+hookCollections:
+  # an Objective-C class (__C.NSDecimalNumber) passed to a Swift method
+  - swiftStruct: MastgTest
+    hooks:
+      - passDecimalNumber
+
+  # Foundation.URL bridged to NSURL (its absolute string), returned as Optional<Foundation.URL>
+  # Docs: https://developer.apple.com/documentation/foundation/url/init(string:)
+  - swiftStruct: Foundation.URL
+    hooks:
+      - init(string:)
+
+  # Foundation.Data as hex, with an imported C option set (__C.NSDataReadingOptions)
+  # Docs: https://developer.apple.com/documentation/foundation/data/init(contentsof:options:)
+  - swiftStruct: Foundation.Data
+    hooks:
+      - init(contentsOf:options:)
+
+  # Foundation.Date as ISO 8601
+  # Docs: https://developer.apple.com/documentation/foundation/date/init(timeintervalsincenow:)
+  - swiftStruct: Foundation.Date
+    hooks:
+      - init(timeIntervalSinceNow:)
+
+  # non-@frozen Foundation.Calendar.Component enums and an Optional<Range<Int>> struct return value
+  # Docs: https://developer.apple.com/documentation/foundation/calendar/range(of:in:for:)
+  - swiftStruct: Foundation.Calendar
+    hooks:
+      - range(of:in:for:)
+
+  # a generic method (<D: DataProtocol>) on a generic struct (HMAC<SHA256>): `for` is decoded by its
+  # runtime type, Foundation.Data
+  # Docs: https://developer.apple.com/documentation/cryptokit/hmac/authenticationcode(for:using:)
+  - swiftStruct: CryptoKit.HMAC
+    hooks:
+      - authenticationCode(for:using:)
+
+# Expected events:
+#   passDecimalNumber:           argsIn [{type: __C.NSDecimalNumber, value: {type: NSNumber, value: 3.141592653589793}}]
+#   URL init(string:):           2 events, returnValue {type: Swift.Optional<Foundation.URL>,
+#                                value: "https://mas.owasp.org/?token=abc"} and "https://mas.owasp.org/MASTG/"
+#   Data init(contentsOf:options:): argsIn [..., {type: __C.NSDataReadingOptions, name: options, value: "0"}],
+#                                returnValue {type: Foundation.Data, value: "0x66726f6f6b792066696c65"}
+#   Date init(timeIntervalSinceNow:): argsIn [{type: Swift.Double, name: timeIntervalSinceNow, value: 60}],
+#                                returnValue {type: Foundation.Date, value: "<ISO 8601 timestamp>"}
+#   Calendar range(of:in:for:):  argsIn [{type: Foundation.Calendar.Component, name: of, value: "day"},
+#                                {..., name: in, value: "month"}, {type: Foundation.Date, name: for, value: "2001-01-01T00:00:00.000Z"}],
+#                                returnValue {type: Swift.Optional<Swift.Range<Swift.Int>>, value: {lowerBound: "1", upperBound: "32"}}
+#   HMAC authenticationCode(for:using:): argsIn [{type: Swift.A1, name: for, value: "0x66726f6f6b79"},
+#                                {type: CryptoKit.SymmetricKey, name: using, value: {...}}]

@@ -1,0 +1,79 @@
+metadata:
+  name: "Decoders (iOS, Swift, beta): Custom Decoders"
+  description: |
+    `decoder` overrides the default decoder: `string` decodes Foundation.Data as UTF-8 text and other
+    values as text, `hex` decodes strings, Data and numbers as hex, `base64` decodes Base64 text in a
+    String or Data, and `constants` and `bitmask` decode Swift integers and imported C enums or
+    option sets by name.
+  version: 1
+  author: frooky dev
+  platform: iOS
+
+# Target: tests/target-apps/ios/value-passing (MastgTest.swift), press "Start".
+# Run:    frooky -U -f value_passing.frooky.target.app docs/examples/ios/swift/03_decoders/03_custom_decoders.yaml   (iOS device)
+#         frooky -f value_passing.frooky.target.app docs/examples/ios/swift/03_decoders/03_custom_decoders.yaml      (iOS Simulator on this Mac)
+# See:    docs/decoders-swift.md
+
+hookCollections:
+  - swiftStruct: MastgTest
+    hooks:
+      # `hex` on a String: its UTF-8 bytes as hex
+      - method: passString(_:)
+        params:
+          - [String, text, { decoder: hex }]
+      # `hex` on an integer: its bits as hex (Int32.max = 0x7fffffff)
+      - method: passInt32(_:)
+        params:
+          - [Int32, number, { decoder: hex }]
+
+  - swiftClass: MastgSwiftService
+    hooks:
+      # `constants` on a Swift Int: MastgSwiftService.version() returns 2
+      - method: version
+        returns:
+          decoder: constants
+          decoderOptions:
+            constants: { V1: 1, V2: 2 }
+
+  - swiftStruct: MastgMixed
+    hooks:
+      # `bitmask` on a Swift Int: scaled(by: 3), where 3 = 0b11
+      - method: scaled(by:)
+        params:
+          - [Int, flags, { decoder: bitmask, decoderOptions: { constants: { READ: 0x1, WRITE: 0x2, SHARE: 0x4 } } }]
+
+  - swiftStruct: Foundation.Data
+    hookSettings:
+      callerFilter: ["^MASTestApp"]
+    hooks:
+      # `string` on Foundation.Data: UTF-8 text instead of hex
+      # Docs: https://developer.apple.com/documentation/foundation/data/init(contentsof:options:)
+      - method: init(contentsOf:options:)
+        returns: { decoder: string }
+      # `base64` on a String parameter: "ZnJvb2t5" decoded to "frooky"
+      # Docs: https://developer.apple.com/documentation/foundation/data/init(base64encoded:options:)
+      - method: init(base64Encoded:options:)
+        params:
+          - [String, base64Encoded, { decoder: base64 }]
+          - [__C.NSDataBase64DecodingOptions, options]
+
+  # `constants` on an imported C enum (__C.NSURLRequestCachePolicy)
+  # Docs: https://developer.apple.com/documentation/foundation/urlrequest/init(url:cachepolicy:timeoutinterval:)
+  - swiftStruct: Foundation.URLRequest
+    hookSettings:
+      callerFilter: ["^MASTestApp"]
+    hooks:
+      - method: init(url:cachePolicy:timeoutInterval:)
+        params:
+          - [Foundation.URL, url]
+          - [__C.NSURLRequestCachePolicy, cachePolicy, { decoder: constants, decoderOptions: { constants: { useProtocolCachePolicy: 0, reloadIgnoringLocalCacheData: 1 } } }]
+          - [Double, timeoutInterval]
+
+# Expected events:
+#   passString:                  argsIn [{..., name: text, value: "0x5465737420537472696e67"}]
+#   passInt32:                   argsIn [{..., name: number, value: "0x7fffffff"}]
+#   version:                     returnValue {type: Swift.Int, value: "V2"}
+#   scaled(by:):                 argsIn [{..., name: flags, value: ["READ", "WRITE"]}], returnValue "12"
+#   Data init(contentsOf:options:): returnValue {type: Foundation.Data, value: "frooky file"}
+#   Data init(base64Encoded:options:): argsIn [{..., name: base64Encoded, value: "frooky"}, ...]
+#   URLRequest init(...):        cachePolicy "reloadIgnoringLocalCacheData"

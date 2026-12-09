@@ -1,0 +1,38 @@
+metadata:
+  name: "Decoder Settings (iOS, Swift, beta): maxDepth"
+  description: |
+    `maxDepth` limits how many nested levels of collections, structs, tuples and enums are decoded.
+    The hooked value itself is level 1; deeper values are replaced by "[max depth reached]".
+  version: 1
+  author: frooky dev
+  platform: iOS
+
+# Target: tests/target-apps/ios/value-passing (MastgTest.swift), press "Start".
+# Run:    frooky -U -f value_passing.frooky.target.app docs/examples/ios/swift/04_decoder_settings/02_max_depth.yaml   (iOS device)
+#         frooky -f value_passing.frooky.target.app docs/examples/ios/swift/04_decoder_settings/02_max_depth.yaml      (iOS Simulator on this Mac)
+# See:    docs/decoders.md#maxitems-and-maxdepth-limit-large-and-nested-values
+
+hookCollections:
+  # DemoResults.toJson() encodes [DemoResult], an Array of DemoResult structs: the Array is level 1,
+  # each DemoResult struct in it is level 2.
+  # Docs: https://developer.apple.com/documentation/foundation/jsonencoder/encode(_:)
+  - swiftClass: Foundation.JSONEncoder
+    hooks:
+      - method: encode(_:)
+        params:
+          - ["[MASTestApp.DemoResult]", results, { maxDepth: 1, maxItems: 2 }]
+
+  # SymmetricKey wraps a nested backing struct: the outer struct is level 1, its field is level 2.
+  # Docs: https://developer.apple.com/documentation/cryptokit/symmetrickey/init(size:)
+  - swiftStruct: CryptoKit.SymmetricKey
+    hookSettings:
+      callerFilter: ["^MASTestApp"]
+    hooks:
+      - method: init(size:)
+        returns: { maxDepth: 1 }
+
+# Expected events:
+#   JSONEncoder encode(_:): argsIn [{type: "[MASTestApp.DemoResult]", name: results,
+#                           value: ["[max depth reached]", "[max depth reached]", "[truncated at 2]"]}].
+#                           With maxDepth: 2 or more, each DemoResult struct's fields are decoded.
+#   SymmetricKey init(size:): returnValue {type: CryptoKit.SymmetricKey, value: {sb: "[max depth reached]"}}

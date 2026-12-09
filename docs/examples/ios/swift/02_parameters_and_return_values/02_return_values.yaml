@@ -2,7 +2,9 @@ metadata:
   name: "Parameters (iOS, Swift, beta): Return Values"
   description: |
     The return type comes from the method's symbol, so `returns` only takes decoder settings. A
-    method that returns nothing has no returnValue, and its event is recorded when it is entered.
+    synchronous method that returns nothing and cannot throw has no returnValue, and its event is
+    recorded when it is entered; a throwing method records `exception` instead of `returnValue` when
+    it throws.
   version: 1
   author: frooky dev
   platform: iOS
@@ -21,6 +23,17 @@ hookCollections:
       # returns nothing
       - log
 
-# Expected events (iOS beta, not yet fully tested):
-#   greet(_:): 3 events (1 call of its own, 2 from greet(_:times:)), returnValue {type: Swift.String, value: "Hello..."}
-#   log:       argsIn [{type: Swift.String, value: "logged in"}], no returnValue
+  # throws -> Foundation.Data; `decoder: string` decodes the returned bytes as UTF-8 text
+  # Docs: https://developer.apple.com/documentation/foundation/data/init(contentsof:options:)
+  - swiftStruct: Foundation.Data
+    hookSettings:
+      callerFilter: ["^MASTestApp"]
+    hooks:
+      - method: init(contentsOf:options:)
+        returns: { decoder: string }
+
+# Expected events:
+#   greet(_:):                2 events (1 call of its own, 1 from greet(_:times:)),
+#                             returnValue {type: Swift.String, value: "Hello..."}
+#   log:                      argsIn [{type: Swift.String, value: "logged in"}], no returnValue
+#   init(contentsOf:options:): returnValue {type: Foundation.Data, value: "frooky file"}

@@ -18,5 +18,5 @@ hookCollections:
     hooks:
       - authenticate
 
-# Expected events (iOS beta, not yet fully tested):
-#   authenticate: swiftType MASTestApp.MastgSwiftService, returnValue true
+# Expected events:
+#   authenticate: swiftType MASTestApp.MastgSwiftService, returnValue {type: Swift.Bool, value: true}

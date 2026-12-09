@@ -18,6 +18,6 @@ hookCollections:
       # greet(_ who: String, times: Int), not greet(_ who: String)
       - greet(_:times:)
 
-# Expected events (iOS beta, not yet fully tested):
+# Expected events:
 #   greet(_:times:): one event, argsIn [{type: Swift.String, value: "MAS"}, {type: Swift.Int, name: times, value: "2"}],
 #                    returnValue "Hello MAS from frooky Hello MAS from frooky". None for greet(_:).
