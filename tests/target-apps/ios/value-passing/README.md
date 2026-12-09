@@ -12,6 +12,14 @@ The app id is `value_passing.frooky.target.app`. The Makefile builds the Debug c
 | `passDecimalNumber`                                                                                                | An Objective-C class in Swift (`__C.NSDecimalNumber`)                                                          |
 | `passList`, `passMap`, `passSet`, `passStringArray`, `passBoolArray`, `passInt8Array`, ..., `passCharArray`        | Collections: an `Array` or `Set` is decoded element by element, a `Dictionary` as an object of key-value pairs |
 | `passEnum`                                                                                                         | A nested Swift enum (`MastgTest.Direction`) passed by value                                                    |
+| `increment(_:)`                                                                                                    | An `inout Int`, `41`, which it changes to `42`                                                                 |
+| `lookUp(_:)`                                                                                                       | An `Optional<String>`: `"authToken"`, for which it returns `"secret-token"`, then `nil`                        |
+| `echoUser(_:)`                                                                                                     | A tuple with labels, `(name: "admin", isAdmin: true)`                                                          |
+| `transform(_:with:)`                                                                                               | A closure, `{ $0 * 2 }`, applied to `21`                                                                       |
+| `echoGeneric(_:)`                                                                                                  | A generic parameter `T`: the `String` `"frooky"`, then the `Int` `7`                                           |
+| `area(of:)`                                                                                                        | An existential, `any MastgShape`: a `MastgSquare` of side `3`, returns `9`                                     |
+| `parsePort(_:)`                                                                                                    | A throwing method: returns `8080` for `"8080"`, throws `MastgTest.PortError.notANumber` for `"http"`           |
+| `fetchToken(user:)`                                                                                                | An `async` method: called with `"admin"`, sleeps 10 ms, returns `"token-admin"`; `mastgTest` finishes after it |
 
 ## `MastgSwiftService` (Swift class) and `MastgDirection` (Swift enum)
 
@@ -81,6 +89,7 @@ One `pass...` function per kind of value, which returns what it gets, for frooky
 | `passHashable`, `passDataProtocol`                             | `int(1)` as `T: Hashable`; `Data("frooky".utf8)` as `D: DataProtocol`, the constraint of CryptoKit's functions                                        |
 | `passExistential`, `passClassExistential`                      | a `MastgSquare` with `int(1)` as `any MastgShape`; a `MastgBox` with `int(2)` as `any MastgNamed`, a class-only protocol                              |
 | `passThrowing(_:fail:)`                                        | `int(1)`, returned with `fail: false`, thrown as `MastgAbiError` with `fail: true`                                                                    |
+| `passAsync`                                                    | `int(1)`, returned after a 1 ms sleep; `callAsync` starts it in a `Task` and returns at once                                                          |
 | `passIntDoubleInt`, `passDoubleIntInt`, `passBoolStringDouble` | the same kinds of values in other orders                                                                                                              |
 | `passNineInts`, `passNineDoubles`, `passSevenIntsAndPair`      | more values than argument registers: `int(1)` to `int(9)`, `double(1)` to `double(9)`, and a `MastgTwoInts` of `int(8)` and `int(9)` after seven Ints |
 

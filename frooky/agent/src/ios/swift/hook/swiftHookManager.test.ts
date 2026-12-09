@@ -618,6 +618,12 @@ describe("SwiftHookManager", () => {
       expect(String(events[1].exception)).toMatch(/MastgAbiError/);
     });
 
+    it("records an async function's argument and return value when it completes after suspending", async () => {
+      const events = await eventsOfCallers(swiftHook("enum", CATALOG, "passAsync"), ["callAsync"]);
+
+      expect(valuesOf(events)).toEqual([[[CATALOG_INT_1], CATALOG_INT_1]]);
+    });
+
     it("decodes Foundation's Data as hex, a Date as ISO 8601 and a URL, passed by address, as its absolute string", async () => {
       const data = await eventsOfCallers(swiftHook("enum", CATALOG, "passData"), ["callData"]);
       const date = await eventsOfCallers(swiftHook("enum", CATALOG, "passDate"), ["callPassDate"]);

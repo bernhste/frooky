@@ -1,0 +1,24 @@
+metadata:
+  name: "Parameters (iOS, Swift, beta): inout Parameters"
+  description: |
+    An `inout` argument is decoded twice: on entry into `argsIn` and on leave into `argsOut`, so the
+    event shows the value the method got and the one it left. Such a method's event is recorded when
+    it returns, even if it returns nothing.
+  version: 1
+  author: frooky dev
+  platform: iOS
+
+# Target: tests/target-apps/ios/value-passing (MastgTest.swift), press "Start".
+# Run:    frooky -U -f value_passing.frooky.target.app docs/examples/ios/swift/02_parameters_and_return_values/03_inout_parameters.yaml   (iOS device)
+#         frooky -f value_passing.frooky.target.app docs/examples/ios/swift/02_parameters_and_return_values/03_inout_parameters.yaml      (iOS Simulator on this Mac)
+# See:    docs/swift-hook-declaration.md#limitations
+
+hookCollections:
+  - swiftStruct: MastgTest
+    hooks:
+      # increment(_ counter: inout Int), called with 41, which it changes to 42
+      - increment
+
+# Expected events (iOS beta, not yet fully tested):
+#   increment: argsIn  [{type: Swift.Int, value: "41"}],
+#              argsOut [{type: Swift.Int, value: "42"}], no returnValue

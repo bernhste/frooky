@@ -1,0 +1,23 @@
+metadata:
+  name: "Parameters (iOS, Swift, beta): async Methods"
+  description: |
+    An `async` method is hooked like any other. Its event is recorded when the call completes, after
+    every suspension, with the arguments it got and the value it finally returns.
+  version: 1
+  author: frooky dev
+  platform: iOS
+
+# Target: tests/target-apps/ios/value-passing (MastgTest.swift), press "Start".
+# Run:    frooky -U -f value_passing.frooky.target.app docs/examples/ios/swift/02_parameters_and_return_values/05_async_methods.yaml   (iOS device)
+#         frooky -f value_passing.frooky.target.app docs/examples/ios/swift/02_parameters_and_return_values/05_async_methods.yaml      (iOS Simulator on this Mac)
+# See:    docs/swift-hook-declaration.md#limitations
+
+hookCollections:
+  - swiftStruct: MastgTest
+    hooks:
+      # fetchToken(user: String) async -> String, called with "admin": it sleeps for 10 ms, then returns "token-admin"
+      - fetchToken
+
+# Expected events (iOS beta, not yet fully tested):
+#   fetchToken: argsIn [{type: Swift.String, name: user, value: "admin"}],
+#               returnValue {type: Swift.String, value: "token-admin"}

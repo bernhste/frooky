@@ -1,0 +1,38 @@
+metadata:
+  name: "Decoders (iOS, Swift, beta): Optionals, Tuples, Closures, Generics and Existentials"
+  description: |
+    frooky decodes an Optional as null for nil and else as its value, a tuple as an object if every
+    element has a label and else as an array, and a closure as the address of its code. A generic
+    parameter (`T`) and an existential (`any P`) are decoded as the value of the concrete type they
+    hold at the call.
+  version: 1
+  author: frooky dev
+  platform: iOS
+
+# Target: tests/target-apps/ios/value-passing (MastgTest.swift), press "Start".
+# Run:    frooky -U -f value_passing.frooky.target.app docs/examples/ios/swift/03_decoders/04_language_types.yaml   (iOS device)
+#         frooky -f value_passing.frooky.target.app docs/examples/ios/swift/03_decoders/04_language_types.yaml      (iOS Simulator on this Mac)
+# See:    docs/decoders-swift.md
+
+hookCollections:
+  - swiftStruct: MastgTest
+    hooks:
+      # lookUp(_ key: String?) -> String?, called with "authToken" and with nil
+      - lookUp
+      # echoUser(_ user: (name: String, isAdmin: Bool)), a tuple with labels
+      - echoUser
+      # transform(_ value: Int, with f: (Int) -> Int), called with 21 and { $0 * 2 }
+      - transform
+      # echoGeneric<T>(_ value: T) -> T, called with the String "frooky" and the Int 7
+      - echoGeneric
+      # area(of shape: any MastgShape) -> Int, called with a MastgSquare of side 3
+      - area
+
+# Expected events (iOS beta, not yet fully tested):
+#   lookUp:      argsIn ["authToken"], returnValue "secret-token"
+#   lookUp:      argsIn [null], returnValue null
+#   echoUser:    argsIn [{name: "admin", isAdmin: true}], returnValue {name: "admin", isAdmin: true}
+#   transform:   argsIn ["21", {name: with, value: "0x..."} (the closure's code)], returnValue "42"
+#   echoGeneric: argsIn ["frooky"], returnValue "frooky"
+#   echoGeneric: argsIn ["7"], returnValue "7"
+#   area:        argsIn [{name: of, value: {side: "3"}}], returnValue "9"

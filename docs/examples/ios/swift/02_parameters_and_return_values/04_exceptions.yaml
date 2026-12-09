@@ -1,0 +1,26 @@
+metadata:
+  name: "Parameters (iOS, Swift, beta): Thrown Errors"
+  description: |
+    A call of a throwing method is recorded whether it returns or throws. When it throws, the event has
+    no returnValue, and `exception` has the error it threw, bridged to NSError and described as
+    Objective-C describes it. The app gets and handles the error as without the hook.
+  version: 1
+  author: frooky dev
+  platform: iOS
+
+# Target: tests/target-apps/ios/value-passing (MastgTest.swift), press "Start".
+# Run:    frooky -U -f value_passing.frooky.target.app docs/examples/ios/swift/02_parameters_and_return_values/04_exceptions.yaml   (iOS device)
+#         frooky -f value_passing.frooky.target.app docs/examples/ios/swift/02_parameters_and_return_values/04_exceptions.yaml      (iOS Simulator on this Mac)
+# See:    docs/output.md#common-event-fields
+
+hookCollections:
+  - swiftStruct: MastgTest
+    hooks:
+      # parsePort(_ text: String) throws -> Int, called with "8080", which it returns as 8080, and with "http",
+      # for which it throws MastgTest.PortError.notANumber
+      - parsePort
+
+# Expected events (iOS beta, not yet fully tested):
+#   parsePort: argsIn [{type: Swift.String, value: "8080"}], returnValue {type: Swift.Int, value: "8080"}
+#   parsePort: argsIn [{type: Swift.String, value: "http"}], no returnValue,
+#              exception "The operation couldn’t be completed. (MASTestApp.MastgTest.PortError error 0.)"

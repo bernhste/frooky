@@ -337,6 +337,11 @@ enum MastgAbiCatalog {
         if fail { throw MastgAbiError() }
         return a
     }
+    // suspends, so it completes when it resumes, not when it first returns to its caller
+    static func passAsync(_ a: Int) async -> Int {
+        try? await Task.sleep(nanoseconds: 1_000_000)
+        return a
+    }
     // the same kinds of parameters in other orders
     static func passIntDoubleInt(_ a: Int, _ b: Double, _ c: Int) -> Int { c }
     static func passDoubleIntInt(_ a: Double, _ b: Int, _ c: Int) -> Int { c }
@@ -441,6 +446,11 @@ enum MastgAbiCatalog {
     static func callBoxEcho() -> Int { MastgBox(value: int(2)).echo(int(1)) == int(1) ? 1 : 0 }
     static func callThrowingReturns() -> Int { (try? passThrowing(int(1), fail: false)) == int(1) ? 1 : 0 }
     static func callThrowingThrows() -> Int { (try? passThrowing(int(1), fail: true)) == nil ? 1 : 0 }
+    // starts passAsync and returns at once: its event comes when it completes
+    static func callAsync() -> Int {
+        Task { _ = await passAsync(int(1)) }
+        return 1
+    }
     static func callIntDoubleInt() -> Int { passIntDoubleInt(int(1), double(1), int(2)) == int(2) ? 1 : 0 }
     static func callDoubleIntInt() -> Int { passDoubleIntInt(double(1), int(1), int(2)) == int(2) ? 1 : 0 }
     static func callBoolStringDouble() -> Int { passBoolStringDouble(true, "frooky", double(1)) == double(1) ? 1 : 0 }
@@ -494,6 +504,23 @@ struct MastgTest {
     static func passFloatArray(_ arg: [Float]) -> [Float] { arg }
     static func passDoubleArray(_ arg: [Double]) -> [Double] { arg }
     static func passCharArray(_ arg: [Character]) -> [Character] { arg }
+
+    // Swift language features
+    enum PortError: Error { case notANumber }
+    static func increment(_ counter: inout Int) { counter += 1 }
+    static func lookUp(_ key: String?) -> String? { key == "authToken" ? "secret-token" : nil }
+    static func echoUser(_ user: (name: String, isAdmin: Bool)) -> (name: String, isAdmin: Bool) { user }
+    static func transform(_ value: Int, with f: (Int) -> Int) -> Int { f(value) }
+    static func echoGeneric<T>(_ value: T) -> T { value }
+    static func area(of shape: any MastgShape) -> Int { shape.area() }
+    static func parsePort(_ text: String) throws -> Int {
+        guard let port = Int(text) else { throw PortError.notANumber }
+        return port
+    }
+    static func fetchToken(user: String) async -> String {
+        try? await Task.sleep(nanoseconds: 10_000_000)
+        return "token-" + user
+    }
 
     static func mastgTest(completion: @escaping (String) -> Void) {
         testLog.notice("mastgTest started")
@@ -562,7 +589,28 @@ struct MastgTest {
         // Swift APIs of Apple's frameworks, nested types and value types split into registers
         r.add(status: .pass, message: MastgSwiftApis.run().joined(separator: ", "))
 
-        testLog.notice("mastgTest finished")
-        completion(r.toJson())
+        // Swift language features
+        var counter = 41
+        increment(&counter)
+        r.add(status: .pass, message: String(counter))
+        r.add(status: .pass, message: lookUp("authToken") ?? "nil")
+        r.add(status: .pass, message: lookUp(nil) ?? "nil")
+        r.add(status: .pass, message: echoUser((name: "admin", isAdmin: true)).name)
+        r.add(status: .pass, message: String(transform(21, with: { $0 * 2 })))
+        r.add(status: .pass, message: echoGeneric("frooky"))
+        r.add(status: .pass, message: String(echoGeneric(7)))
+        r.add(status: .pass, message: String(area(of: MastgSquare(side: 3))))
+        r.add(status: .pass, message: String((try? parsePort("8080")) ?? -1))
+        r.add(status: .pass, message: String((try? parsePort("http")) ?? -1))
+
+        // An async method: mastgTest() finishes once it has completed. nonisolated(unsafe) lets the Task capture the
+        // results and the completion, which aren't Sendable, under Swift 6's strict concurrency checking.
+        nonisolated(unsafe) let results = r
+        nonisolated(unsafe) let done = completion
+        Task {
+            results.add(status: .pass, message: await fetchToken(user: "admin"))
+            testLog.notice("mastgTest finished")
+            await MainActor.run { done(results.toJson()) }
+        }
     }
 }
