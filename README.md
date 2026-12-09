@@ -33,7 +33,17 @@ Requirements:
   - directly injected into the debuggable app
 - A 64-bit app process (`arm64` or `x86_64`)
 
-frooky is tested on Android 12 to 15.
+frooky is tested on:
+
+| Platform                                                   | Version                           | Frida mode                                            |
+| ---------------------------------------------------------- | --------------------------------- | ----------------------------------------------------- |
+| Android emulator (`google_apis`, arm64 and x86_64)         | Android 12 to 16 (API 31 to 36)   | `frida-server` (rooted)                               |
+| Android emulator on GitHub Actions (`google_apis`, x86_64) | Android 14 and 15 (API 34 and 35) | `frida-server` (rooted)                               |
+| iOS Simulator on GitHub Actions (`macos-15`, arm64), beta  | iOS 26.2, Xcode 26.3              | Local (no Gadget)                                     |
+| iOS Simulator (iPhone 18) on a Mac, beta                   | iOS 27.2, Xcode 27.2              | Local (no Gadget), and Gadget (from the devcontainer) |
+| iPhone SE (2nd generation), not jailbroken, beta           | iOS 27.2, Xcode 27.2              | Frida Gadget, grafted with `gum-graft`                |
+
+Android 17 isn't supported yet: with Frida 17.31.1, a debuggable app crashes once a hooked Java method runs, and when Frida spawns it (see [Blocked Functions](./docs/additional-features.md#blocked-functions)).
 
 > [!WARNING]
 > **iOS support is in beta.** It is not fully tested yet and should be considered as feature preview (Swift hooks are built against the [`frida-swift-bridge`](https://github.com/frida/frida-swift-bridge) v4 preview, `4.0.0-preview.1`). Expect hooks that don't install, missing or wrong events, and changes to the Objective-C and Swift hook formats. Feedback and bug reports are welcome.
