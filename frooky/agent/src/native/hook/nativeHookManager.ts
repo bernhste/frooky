@@ -1,10 +1,10 @@
 import { FrookyAgent } from "../../FrookyAgent";
-import { FunctionHook, FunctionListeners, NativeFiltering } from "../../interceptor/functionListeners";
-import { HookedCodeIndex, INTERCEPTOR_PATCH_BYTES } from "../../interceptor/hookedCodeIndex";
-import { NativeCallerFilter } from "../../interceptor/nativeCallerFilter";
-import { compileFilteredListener } from "../../interceptor/nativeFilteredListener";
-import { collectArgs, planArgSlots, planFloatRetTypeSlot, readFloatArgBits, usesSeparateFloatRegisterFile } from "../../interceptor/nativeFloatArgs";
-import { detectUnsafeContext } from "../../interceptor/unsafeContext";
+import { FunctionHook, FunctionListeners, NativeFiltering } from "../../gum/functionListeners";
+import { HookedCodeIndex, INTERCEPTOR_PATCH_BYTES } from "../../gum/hookedCodeIndex";
+import { NativeCallerFilter } from "../../gum/nativeCallerFilter";
+import { compileFilteredListener } from "../../gum/nativeFilteredListener";
+import { collectArgs, planArgSlots, planFloatRetTypeSlot, readFloatArgBits, usesSeparateFloatRegisterFile } from "../../gum/nativeFloatArgs";
+import { detectUnsafeContext } from "../../gum/unsafeContext";
 import { DecodedValue } from "../../shared/decoders/decodedValue";
 import { countFilteredCall } from "../../shared/hook/hook";
 import { enterHookCode, leaveHookCode } from "../../shared/hook/hookCodeGuard";

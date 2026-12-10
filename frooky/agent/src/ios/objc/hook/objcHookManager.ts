@@ -1,11 +1,11 @@
 import ObjC from "frida-objc-bridge";
 import { FrookyAgent } from "../../../FrookyAgent";
-import { findCachedModuleByAddress } from "../../../interceptor/cachedModuleMap";
-import { FunctionHook, FunctionListeners, NativeFiltering } from "../../../interceptor/functionListeners";
-import { HookedCodeIndex, HookedCodeRange, INTERCEPTOR_PATCH_BYTES } from "../../../interceptor/hookedCodeIndex";
-import { collectArgs, planArgSlots, planFloatRetTypeSlot, readFloatArgBits } from "../../../interceptor/nativeFloatArgs";
-import { NativeCallerFilter } from "../../../interceptor/nativeCallerFilter";
-import { detectUnsafeContext } from "../../../interceptor/unsafeContext";
+import { findCachedModuleByAddress } from "../../../gum/cachedModuleMap";
+import { FunctionHook, FunctionListeners, NativeFiltering } from "../../../gum/functionListeners";
+import { HookedCodeIndex, HookedCodeRange, INTERCEPTOR_PATCH_BYTES } from "../../../gum/hookedCodeIndex";
+import { collectArgs, planArgSlots, planFloatRetTypeSlot, readFloatArgBits } from "../../../gum/nativeFloatArgs";
+import { NativeCallerFilter } from "../../../gum/nativeCallerFilter";
+import { detectUnsafeContext } from "../../../gum/unsafeContext";
 import { Decoder } from "../../../shared/decoders/baseDecoder";
 import { Param } from "../../../shared/decoders/decodable";
 import { DecodedValue } from "../../../shared/decoders/decodedValue";

@@ -299,12 +299,12 @@ Each hook manager groups the declarations by their class, type or module and loo
 
 Two hook files, or two declarations of one, can hook the same method or function. Each hook records its own event per call, with its own settings and filters (see [Multiple Hooks on the Same Method or Function](../additional-features.md#multiple-hooks-on-the-same-method-or-function)). frooky installs the method or function once and runs all its hooks from there:
 
-| Hook kind   | One per method or function                                                         | Source                                                                                                                                                     |
-| ----------- | ---------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Native      | Interceptor listener per function: the JS listener or a `NativeFilteredListener`   | [`functionListeners.ts`](../../frooky/agent/src/interceptor/functionListeners.ts)                                                                          |
-| Java        | replacement per overload (`HookedOverload`), whose dispatcher runs every hook      | [`androidHookManager.ts`](../../frooky/agent/src/android/hook/androidHookManager.ts)                                                                       |
-| Objective-C | Interceptor listener per implementation, or one swizzled implementation per method | [`functionListeners.ts`](../../frooky/agent/src/interceptor/functionListeners.ts), [`objcSwizzle.ts`](../../frooky/agent/src/ios/objc/hook/objcSwizzle.ts) |
-| Swift       | Interceptor listener per method                                                    | [`functionListeners.ts`](../../frooky/agent/src/interceptor/functionListeners.ts)                                                                          |
+| Hook kind   | One per method or function                                                         | Source                                                                                                                                             |
+| ----------- | ---------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Native      | Interceptor listener per function: the JS listener or a `NativeFilteredListener`   | [`functionListeners.ts`](../../frooky/agent/src/gum/functionListeners.ts)                                                                          |
+| Java        | replacement per overload (`HookedOverload`), whose dispatcher runs every hook      | [`androidHookManager.ts`](../../frooky/agent/src/android/hook/androidHookManager.ts)                                                               |
+| Objective-C | Interceptor listener per implementation, or one swizzled implementation per method | [`functionListeners.ts`](../../frooky/agent/src/gum/functionListeners.ts), [`objcSwizzle.ts`](../../frooky/agent/src/ios/objc/hook/objcSwizzle.ts) |
+| Swift       | Interceptor listener per method                                                    | [`functionListeners.ts`](../../frooky/agent/src/gum/functionListeners.ts)                                                                          |
 
 One listener per function is what makes several hooks on it work at all: Frida's Interceptor keeps per-call data for only two listeners with both `onEnter` and `onLeave` on one function, and with a third, it calls none of their `onLeave`. A script loaded with `-l` adds listeners of its own, so two of them with both callbacks on a function frooky hooks reach the limit again. frida-java-bridge allows only one replacement per Java method, so there one dispatcher per overload is the only way.
 
@@ -363,9 +363,9 @@ The native, Objective-C and Swift filters share `NativeCallerFilter`, which turn
 
 **Sources:**
 
-- [`nativeCallerFilter.ts`](../../frooky/agent/src/interceptor/nativeCallerFilter.ts) (native, Objective-C and Swift `callerFilter`)
-- [`nativeFilteredListener.ts`](../../frooky/agent/src/interceptor/nativeFilteredListener.ts) (`callerFilter` in native code)
-- [`functionListeners.ts`](../../frooky/agent/src/interceptor/functionListeners.ts) (which listener a native, Objective-C or Swift function gets)
+- [`nativeCallerFilter.ts`](../../frooky/agent/src/gum/nativeCallerFilter.ts) (native, Objective-C and Swift `callerFilter`)
+- [`nativeFilteredListener.ts`](../../frooky/agent/src/gum/nativeFilteredListener.ts) (`callerFilter` in native code)
+- [`functionListeners.ts`](../../frooky/agent/src/gum/functionListeners.ts) (which listener a native, Objective-C or Swift function gets)
 - [`platformStackTrace.ts`](../../frooky/agent/src/shared/platformStackTrace.ts) (`compileCallerFilter()`)
 
 ### Argument Filters
@@ -427,7 +427,7 @@ Native frames are symbolized with `DebugSymbol.fromAddress()`, e.g. `-[NSURLSess
 
 - [`platformStackTrace.ts`](../../frooky/agent/src/shared/platformStackTrace.ts)
 - [`androidStackTrace.ts`](../../frooky/agent/src/android/androidStackTrace.ts), [`iosStackTrace.ts`](../../frooky/agent/src/ios/iosStackTrace.ts)
-- [`nativeStackTrace.ts`](../../frooky/agent/src/interceptor/nativeStackTrace.ts), [`unsafeContext.ts`](../../frooky/agent/src/interceptor/unsafeContext.ts)
+- [`nativeStackTrace.ts`](../../frooky/agent/src/gum/nativeStackTrace.ts), [`unsafeContext.ts`](../../frooky/agent/src/gum/unsafeContext.ts)
 
 ## Collecting Events
 
@@ -504,7 +504,7 @@ Under V8, an installed exception handler makes a hook on e.g. libc's `strlen` cr
 **Sources:**
 
 - [`crashReporter.ts`](../../frooky/agent/src/shared/crashReporter.ts)
-- [`hookedCodeIndex.ts`](../../frooky/agent/src/interceptor/hookedCodeIndex.ts) (hooked modules and code of one hook manager)
+- [`hookedCodeIndex.ts`](../../frooky/agent/src/gum/hookedCodeIndex.ts) (hooked modules and code of one hook manager)
 - [`FrookyAgent.ts`](../../frooky/agent/src/FrookyAgent.ts) (`reportCrashes()`), [`hookManager.ts`](../../frooky/agent/src/shared/hook/hookManager.ts) (`crashHookLookup()`)
 - [`nativeHookManager.ts`](../../frooky/agent/src/native/hook/nativeHookManager.ts), [`objcHookManager.ts`](../../frooky/agent/src/ios/objc/hook/objcHookManager.ts), [`swiftHookManager.ts`](../../frooky/agent/src/ios/swift/hook/swiftHookManager.ts) (what each hook adds to its index)
 

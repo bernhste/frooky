@@ -38,7 +38,7 @@ INSTALL_TIMEOUT = 300
 DEVICE_TIMEOUT = 10
 GOOGLE_DIALER = "com.google.android.dialer"
 AOSP_DIALER = "com.android.dialer"
-IOS_AGENT_TEST_PATHS = ["./src/ios", "./src/shared", "./src/interceptor", "./src/native", "./src/FrookyAgent.test.ts"]
+IOS_AGENT_TEST_PATHS = ["./src/ios", "./src/shared", "./src/gum", "./src/native", "./src/FrookyAgent.test.ts"]
 FRIDA_TEST_VALUE_FLAGS = {
     "-D",
     "--device",
@@ -498,7 +498,7 @@ def _agent_test_command(
         elif device.platform == "ios":
             cmd += [*extra, *IOS_AGENT_TEST_PATHS]
         else:
-            cmd += [*extra, "./src/android", "./src/shared", "./src/interceptor", "./src/native", "./src/FrookyAgent.test.ts"]
+            cmd += [*extra, "./src/android", "./src/shared", "./src/gum", "./src/native", "./src/FrookyAgent.test.ts"]
         return cmd, env, f"app {bundle_id} (gadget {device.frida_host})"
 
     if device.platform == "android":

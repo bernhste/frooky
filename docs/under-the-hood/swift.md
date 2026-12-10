@@ -210,7 +210,7 @@ A Swift hook captures native frames only, with `nativeStackTrace: true`; `javaSt
 **Sources:**
 
 - [`iosStackTrace.ts`](../../frooky/agent/src/ios/iosStackTrace.ts)
-- [`nativeStackTrace.ts`](../../frooky/agent/src/interceptor/nativeStackTrace.ts)
+- [`nativeStackTrace.ts`](../../frooky/agent/src/gum/nativeStackTrace.ts)
 
 ## Caching
 

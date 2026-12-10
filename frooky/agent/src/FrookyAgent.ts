@@ -1,4 +1,4 @@
-import { markTargetReady, watchLinker } from "./interceptor/unsafeContext";
+import { markTargetReady, watchLinker } from "./gum/unsafeContext";
 import { NativeHookManager } from "./native/hook/nativeHookManager";
 import { NativeHookNormalizer } from "./native/hook/nativeHookNormalizer";
 import { combineCrashHookLookups, CrashHookLookup, CrashReport, installCrashReporter } from "./shared/crashReporter";

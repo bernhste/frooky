@@ -45,7 +45,7 @@ A native value is just a number or an address, so its decoder is fixed by the ty
 
 - [`nativeHookManager.ts`](../../frooky/agent/src/native/hook/nativeHookManager.ts)
 - [`nativeHookNormalizer.ts`](../../frooky/agent/src/native/hook/nativeHookNormalizer.ts)
-- [`functionListeners.ts`](../../frooky/agent/src/interceptor/functionListeners.ts), [`nativeFilteredListener.ts`](../../frooky/agent/src/interceptor/nativeFilteredListener.ts)
+- [`functionListeners.ts`](../../frooky/agent/src/gum/functionListeners.ts), [`nativeFilteredListener.ts`](../../frooky/agent/src/gum/nativeFilteredListener.ts)
 
 ### Android and iOS
 
@@ -296,9 +296,9 @@ The return address is that of the direct caller only: a call from `libapp.so` th
 
 **Sources:**
 
-- [`nativeCallerFilter.ts`](../../frooky/agent/src/interceptor/nativeCallerFilter.ts) (native `callerFilter` and its ranges)
-- [`nativeFilteredListener.ts`](../../frooky/agent/src/interceptor/nativeFilteredListener.ts) (`callerFilter` in native code)
-- [`functionListeners.ts`](../../frooky/agent/src/interceptor/functionListeners.ts) (which listener a function gets)
+- [`nativeCallerFilter.ts`](../../frooky/agent/src/gum/nativeCallerFilter.ts) (native `callerFilter` and its ranges)
+- [`nativeFilteredListener.ts`](../../frooky/agent/src/gum/nativeFilteredListener.ts) (`callerFilter` in native code)
+- [`functionListeners.ts`](../../frooky/agent/src/gum/functionListeners.ts) (which listener a function gets)
 
 ### The Path of a Native Call
 
@@ -454,7 +454,7 @@ A recorded call of a native hook goes through the [common steps](./README.md#cap
 **Sources:**
 
 - [`nativeHookManager.ts`](../../frooky/agent/src/native/hook/nativeHookManager.ts) (`createCallbacks()`)
-- [`nativeFloatArgs.ts`](../../frooky/agent/src/interceptor/nativeFloatArgs.ts) (`float` and `double` in FP registers)
+- [`nativeFloatArgs.ts`](../../frooky/agent/src/gum/nativeFloatArgs.ts) (`float` and `double` in FP registers)
 
 ## Stack Traces
 
@@ -504,8 +504,8 @@ The event's `stackTrace` gets a `skipped` field with the reason when requested f
 
 **Sources:**
 
-- [`unsafeContext.ts`](../../frooky/agent/src/interceptor/unsafeContext.ts) (`detectUnsafeContext()`, `watchLinker()`, `stackBounds()`)
-- [`nativeStackTrace.ts`](../../frooky/agent/src/interceptor/nativeStackTrace.ts)
+- [`unsafeContext.ts`](../../frooky/agent/src/gum/unsafeContext.ts) (`detectUnsafeContext()`, `watchLinker()`, `stackBounds()`)
+- [`nativeStackTrace.ts`](../../frooky/agent/src/gum/nativeStackTrace.ts)
 - [`androidStackTrace.ts`](../../frooky/agent/src/android/androidStackTrace.ts), [`iosStackTrace.ts`](../../frooky/agent/src/ios/iosStackTrace.ts)
 
 ## Caching

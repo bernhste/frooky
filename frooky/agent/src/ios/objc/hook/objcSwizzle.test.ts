@@ -1,6 +1,6 @@
 import ObjC from "frida-objc-bridge";
-import { NativeCallerFilter } from "../../../interceptor/nativeCallerFilter";
-import { stackBounds } from "../../../interceptor/unsafeContext";
+import { NativeCallerFilter } from "../../../gum/nativeCallerFilter";
+import { stackBounds } from "../../../gum/unsafeContext";
 import { HookStackTrace, UnsafeContext } from "../../../shared/platformStackTrace";
 import { ObjcHook } from "./objcHook";
 import { ObjcSwizzler, SwizzledObjcHook } from "./objcSwizzle";

@@ -251,7 +251,7 @@ class TestAgentTestCommand:
             "Gadget",
             "./src/android",
             "./src/shared",
-            "./src/interceptor",
+            "./src/gum",
             "./src/native",
             "./src/FrookyAgent.test.ts",
         ]

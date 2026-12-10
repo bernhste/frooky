@@ -1,6 +1,6 @@
 import ObjC from "frida-objc-bridge";
 import { FrookyAgent } from "../../../FrookyAgent";
-import { findCachedModuleByAddress } from "../../../interceptor/cachedModuleMap";
+import { findCachedModuleByAddress } from "../../../gum/cachedModuleMap";
 import { DEFAULT_BASE_DECODER_SETTINGS, DEFAULT_DECODER_SETTINGS, DEFAULT_HOOK_SETTINGS } from "../../../shared/defaultValues";
 import { filteredCallCount } from "../../../shared/hook/hook";
 import { ObjcHookDeclaration } from "../../../shared/hook/hookDeclaration";

@@ -266,7 +266,7 @@ See [Java vs. Native Stack Traces](../additional-features.md#java-vs-native-stac
 **Sources:**
 
 - [`androidStackTrace.ts`](../../frooky/agent/src/android/androidStackTrace.ts)
-- [`unsafeContext.ts`](../../frooky/agent/src/interceptor/unsafeContext.ts) (`detectUnsafeContext()`)
+- [`unsafeContext.ts`](../../frooky/agent/src/gum/unsafeContext.ts) (`detectUnsafeContext()`)
 
 ## Caching
 

@@ -1,4 +1,4 @@
-import { INTERCEPTOR_PATCH_BYTES } from "../interceptor/hookedCodeIndex";
+import { INTERCEPTOR_PATCH_BYTES } from "../gum/hookedCodeIndex";
 import { logger } from "../shared/logger";
 
 const COMMIT_TIMEOUT_MS = 1000;

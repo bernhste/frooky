@@ -1,5 +1,5 @@
 import Java from "frida-java-bridge";
-import { nativeStackFrames } from "../interceptor/nativeStackTrace";
+import { nativeStackFrames } from "../gum/nativeStackTrace";
 import { HookSettings } from "../shared/frookySettings";
 import { compileCallerFilter, HookStackTrace, PlatformStackTrace, StackTraceRequest } from "../shared/platformStackTrace";
 import { FilterMismatchError } from "../shared/utils";

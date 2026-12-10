@@ -1,8 +1,8 @@
 import { FrookyAgent } from "../../../FrookyAgent";
-import { FunctionHook, FunctionListeners } from "../../../interceptor/functionListeners";
-import { HookedCodeIndex, INTERCEPTOR_PATCH_BYTES } from "../../../interceptor/hookedCodeIndex";
-import { NativeCallerFilter } from "../../../interceptor/nativeCallerFilter";
-import { detectUnsafeContext } from "../../../interceptor/unsafeContext";
+import { FunctionHook, FunctionListeners } from "../../../gum/functionListeners";
+import { HookedCodeIndex, INTERCEPTOR_PATCH_BYTES } from "../../../gum/hookedCodeIndex";
+import { NativeCallerFilter } from "../../../gum/nativeCallerFilter";
+import { detectUnsafeContext } from "../../../gum/unsafeContext";
 import { Decoder } from "../../../shared/decoders/baseDecoder";
 import { Param } from "../../../shared/decoders/decodable";
 import { DecodedValue } from "../../../shared/decoders/decodedValue";

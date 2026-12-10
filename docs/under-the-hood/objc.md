@@ -186,7 +186,7 @@ A swizzle hooks the method of one class: a subclass that inherits the method run
 
 - [`objcSwizzle.ts`](../../frooky/agent/src/ios/objc/hook/objcSwizzle.ts) (`canSwizzleObjcMethod()`, `ObjcSwizzler`, `restoreAll()`)
 - [`objcHookManager.ts`](../../frooky/agent/src/ios/objc/hook/objcHookManager.ts) (`addHook()`, `swizzleReason()`, `prepareDetach()`)
-- [`nativeStackTrace.ts`](../../frooky/agent/src/interceptor/nativeStackTrace.ts) (`swizzledCaller()`, `symbolizeSwizzledFrames()`)
+- [`nativeStackTrace.ts`](../../frooky/agent/src/gum/nativeStackTrace.ts) (`swizzledCaller()`, `symbolizeSwizzledFrames()`)
 
 ### Timing
 
@@ -230,8 +230,8 @@ If the CModule can't be compiled, every method gets the JS listener.
 
 **Sources:**
 
-- [`functionListeners.ts`](../../frooky/agent/src/interceptor/functionListeners.ts) (which listener a method gets)
-- [`nativeFilteredListener.ts`](../../frooky/agent/src/interceptor/nativeFilteredListener.ts) (the CModule, `cpuContextAt()`)
+- [`functionListeners.ts`](../../frooky/agent/src/gum/functionListeners.ts) (which listener a method gets)
+- [`nativeFilteredListener.ts`](../../frooky/agent/src/gum/nativeFilteredListener.ts) (the CModule, `cpuContextAt()`)
 
 ### Argument Filters
 
@@ -300,7 +300,7 @@ A method returning `void` without `out` parameters records its event on enter an
 **Sources:**
 
 - [`objcHookManager.ts`](../../frooky/agent/src/ios/objc/hook/objcHookManager.ts) (`createCallbacks()`, `leave()`)
-- [`nativeFloatArgs.ts`](../../frooky/agent/src/interceptor/nativeFloatArgs.ts) (`planArgSlots()`, `collectArgs()`, `readFloatArgBits()`)
+- [`nativeFloatArgs.ts`](../../frooky/agent/src/gum/nativeFloatArgs.ts) (`planArgSlots()`, `collectArgs()`, `readFloatArgBits()`)
 - [`objcHookEvent.ts`](../../frooky/agent/src/ios/objc/hook/objcHookEvent.ts)
 
 ## Stack Traces
@@ -313,8 +313,8 @@ An Objective-C hook captures native frames only, with `nativeStackTrace: true`; 
 **Sources:**
 
 - [`iosStackTrace.ts`](../../frooky/agent/src/ios/iosStackTrace.ts)
-- [`nativeStackTrace.ts`](../../frooky/agent/src/interceptor/nativeStackTrace.ts) (`swizzledCaller()`)
-- [`objcSwizzle.ts`](../../frooky/agent/src/ios/objc/hook/objcSwizzle.ts), [`unsafeContext.ts`](../../frooky/agent/src/interceptor/unsafeContext.ts) (`detectUnsafeContext()`)
+- [`nativeStackTrace.ts`](../../frooky/agent/src/gum/nativeStackTrace.ts) (`swizzledCaller()`)
+- [`objcSwizzle.ts`](../../frooky/agent/src/ios/objc/hook/objcSwizzle.ts), [`unsafeContext.ts`](../../frooky/agent/src/gum/unsafeContext.ts) (`detectUnsafeContext()`)
 
 ## Caching
 
