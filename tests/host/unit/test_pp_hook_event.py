@@ -78,7 +78,7 @@ class TestUnwrap:
 class TestFormatHookEvent:
     def test_java_hook_prints_class_method_args_return_and_stack(self):
         hook = {
-            "type": "java-hook",
+            "type": "hook-java",
             "timestamp": "2026-01-01T00:00:00Z",
             "javaClass": "com.example.Foo",
             "method": "bar",
@@ -100,7 +100,7 @@ class TestFormatHookEvent:
 
     def test_native_hook_prints_module_and_symbol(self):
         hook = {
-            "type": "native-hook",
+            "type": "hook-native",
             "timestamp": "t",
             "module": "libc.so",
             "symbol": "strcpy",
@@ -113,7 +113,7 @@ class TestFormatHookEvent:
         assert "strcpy()" in out
 
     def test_native_hook_by_module_offset_prints_the_offset(self):
-        hook = {"type": "native-hook", "timestamp": "t", "module": "libfoo.so", "offset": "0x1a2b4", "argsIn": []}
+        hook = {"type": "hook-native", "timestamp": "t", "module": "libfoo.so", "offset": "0x1a2b4", "argsIn": []}
 
         out = "\n".join(_plain(format_hook_event(hook)))
         assert "libfoo.so" in out
@@ -193,7 +193,7 @@ class TestFormatHookEvent:
 
     def test_return_value_with_data_is_printed(self):
         hook = {
-            "type": "native-hook",
+            "type": "hook-native",
             "module": "libc.so",
             "symbol": "strcpy",
             "returnValue": {"type": "int", "value": {"type": "int", "value": 0}},
@@ -204,7 +204,7 @@ class TestFormatHookEvent:
         assert "int" in out
 
     def test_hook_without_optional_fields_does_not_crash(self):
-        hook = {"type": "native-hook", "module": "libc.so", "symbol": "strcpy"}
+        hook = {"type": "hook-native", "module": "libc.so", "symbol": "strcpy"}
 
         out = "\n".join(_plain(format_hook_event(hook)))
         assert "libc.so" in out
@@ -213,7 +213,7 @@ class TestFormatHookEvent:
     def test_long_string_is_wrapped_as_a_single_repr(self):
         value = "a b\r" + "x" * 300
         hook = {
-            "type": "native-hook",
+            "type": "hook-native",
             "module": "libc.so",
             "symbol": "read",
             "argsIn": [{"type": "void *", "name": "buf", "value": value}],
@@ -228,7 +228,7 @@ class TestFormatHookEvent:
 
     def test_arguments_are_a_list_of_type_and_name_with_the_value_below(self):
         hook = {
-            "type": "native-hook",
+            "type": "hook-native",
             "module": "libc.so",
             "symbol": "write",
             "argsIn": [
@@ -255,7 +255,7 @@ class TestFormatHookEvent:
         assert lines[ret_start + 1 : ret_start + 3] == ["│     ssize_t", "│       4"]
 
     def test_void_return_has_no_value_line(self):
-        hook = {"type": "java-hook", "javaClass": "C", "method": "m", "returnValue": {"type": "void"}}
+        hook = {"type": "hook-java", "javaClass": "C", "method": "m", "returnValue": {"type": "void"}}
 
         lines = _plain(format_hook_event(hook))
 
@@ -263,7 +263,7 @@ class TestFormatHookEvent:
 
     def test_labelled_fields_have_the_colon_after_the_key_and_aligned_values(self):
         hook = {
-            "type": "native-hook",
+            "type": "hook-native",
             "timestamp": "t",
             "module": "libc.so",
             "symbol": "close",
@@ -279,7 +279,7 @@ class TestFormatHookEvent:
     def test_values_start_at_the_same_column_regardless_of_type_length(self):
         long_type = "java.security.spec.AlgorithmParameterSpec"
         hook = {
-            "type": "java-hook",
+            "type": "hook-java",
             "javaClass": "C",
             "method": "m",
             "argsIn": [{"type": long_type, "name": "p", "value": {"a": 1, "b": 2}}, {"type": "int", "name": "n", "value": 3}],
@@ -292,7 +292,7 @@ class TestFormatHookEvent:
 
     def test_no_line_is_wider_than_the_box(self):
         hook = {
-            "type": "java-hook",
+            "type": "hook-java",
             "javaClass": "c" * 200,
             "method": "m",
             "argsIn": [{"type": "t" * 100, "name": "n" * 100, "value": {"k": "v" * 300}}],
@@ -304,7 +304,7 @@ class TestFormatHookEvent:
 
     def test_dict_stack_trace_with_java_and_native_prints_both_sections(self):
         hook = {
-            "type": "native-hook",
+            "type": "hook-native",
             "timestamp": "t",
             "module": "libc.so",
             "symbol": "open",
@@ -321,7 +321,7 @@ class TestFormatHookEvent:
 
     def test_dict_stack_trace_with_only_java_prints_stack_trace(self):
         hook = {
-            "type": "java-hook",
+            "type": "hook-java",
             "timestamp": "t",
             "javaClass": "C",
             "method": "m",
@@ -337,7 +337,7 @@ class TestFormatHookEvent:
 
     def test_dict_stack_trace_skipped_prints_reason(self):
         hook = {
-            "type": "native-hook",
+            "type": "hook-native",
             "timestamp": "t",
             "module": "libc.so",
             "symbol": "open",
@@ -354,7 +354,7 @@ class TestFormatHookEvent:
 
     def test_dict_stack_trace_empty_does_not_print_stack(self):
         hook = {
-            "type": "native-hook",
+            "type": "hook-native",
             "timestamp": "t",
             "module": "libc.so",
             "symbol": "open",
@@ -454,6 +454,22 @@ class TestFormatHookEvent:
         assert "\x1b" not in out
         assert "│ class:        C\\x1b[2J" in out.splitlines()
 
+    def test_control_characters_in_the_label_are_escaped(self):
+        hook = {"type": "hook-java", "javaClass": "C", "method": "m", "methodType": "static\x1b[2J"}
+
+        assert _plain(format_hook_event(hook, width=70))[0].startswith("┌─ java (static\\x1b[2J) ─")
+
+    def test_event_of_unknown_type_prints_its_type_and_fields(self):
+        event = {"type": "other\x1b[2J", "id": "1", "timestamp": "t", "module": "libc.so", "symbol": "open"}
+
+        lines = _plain(format_hook_event(event, width=70))
+
+        assert lines[0].startswith("┌─ other\\x1b[2J ─")
+        assert lines[1:4] == ["│ time:         t", "│ module:       libc.so", "│ symbol:       open"]
+
+    def test_event_without_type_has_a_generic_label(self):
+        assert _plain(format_hook_event({}, width=70))[0].startswith("┌─ event ─")
+
     def test_wide_characters_are_wrapped_by_terminal_cells(self):
         value = "中文字符" * 40
         hook = {
@@ -486,7 +502,7 @@ class TestFormatHookEvent:
 
 class TestParamColors:
     _HOOK = {
-        "type": "native-hook",
+        "type": "hook-native",
         "module": "libc.so",
         "symbol": "write",
         "argsIn": [
@@ -525,7 +541,7 @@ class TestParamColors:
         assert _style_of(out_rows[2], "int extra") not in {_style_of(signature, p) for p in ("int", "const void * buf", "size_t count")}
 
     def test_wrapped_signature_keeps_parameter_colors_across_lines(self):
-        hook = {"type": "native-hook", "module": "m", "symbol": "f", "argsIn": [{"type": "t" * 30, "name": f"p{i}"} for i in range(4)]}
+        hook = {"type": "hook-native", "module": "m", "symbol": "f", "argsIn": [{"type": "t" * 30, "name": f"p{i}"} for i in range(4)]}
 
         lines = format_hook_event(hook, width=60).split()
 
@@ -537,7 +553,7 @@ class TestParamColors:
 
 class TestIntegerStrings:
     def _row(self, t, v):
-        hook = {"type": "native-hook", "module": "m", "symbol": "f", "argsIn": [{"type": t, "name": "x", "value": v}]}
+        hook = {"type": "hook-native", "module": "m", "symbol": "f", "argsIn": [{"type": t, "name": "x", "value": v}]}
         lines = _plain(format_hook_event(hook))
         return lines[lines.index(f"│     {t} x") + 1]
 

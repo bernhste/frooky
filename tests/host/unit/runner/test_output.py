@@ -3,32 +3,7 @@ import threading
 
 import pytest
 
-from frooky.runner.output import OutputWriter, describe_event
-
-
-class TestDescribeEvent:
-    def test_native_symbol(self):
-        assert describe_event({"module": "libc.so", "symbol": "strcpy"}) == "libc.so: strcpy"
-
-    def test_native_module_offset(self):
-        assert describe_event({"module": "libfoo.so", "offset": "0x1a2b4"}) == "libfoo.so+0x1a2b4"
-
-    def test_java_method(self):
-        assert describe_event({"javaClass": "com.example.Foo", "method": "bar"}) == "com.example.Foo.bar"
-
-    def test_objc_instance_method(self):
-        event = {"objcClass": "NSUserDefaults", "method": "setObject:forKey:", "methodType": "instance"}
-        assert describe_event(event) == "-[NSUserDefaults setObject:forKey:]"
-
-    def test_objc_class_method(self):
-        assert describe_event({"objcClass": "NSURL", "method": "URLWithString:", "methodType": "class"}) == "+[NSURL URLWithString:]"
-
-    def test_swift_method(self):
-        event = {"swiftType": "MyApp.LoginViewModel", "method": "authenticate", "symbol": "MyApp.LoginViewModel.authenticate() -> ()"}
-        assert describe_event(event) == "MyApp.LoginViewModel.authenticate"
-
-    def test_neither_returns_none(self):
-        assert describe_event({}) is None
+from frooky.runner.output import OutputWriter
 
 
 class TestOutputWriter:
@@ -41,14 +16,12 @@ class TestOutputWriter:
 
         assert output_path.read_text(encoding="utf-8") == ""
 
-    def test_append_writes_ndjson_line(self, tmp_path):
+    def test_append_ends_an_event_without_line_break_with_one(self, tmp_path):
         writer = OutputWriter(tmp_path / "out.json")
-        payload = [{"module": "libc.so", "symbol": "strcpy"}]
 
-        writer.append(payload)
+        writer.append('{"module": "libc.so", "symbol": "strcpy"}')
 
-        lines = writer.output_path.read_text(encoding="utf-8").splitlines()
-        assert json.loads(lines[0]) == payload[0]
+        assert writer.output_path.read_text(encoding="utf-8") == '{"module": "libc.so", "symbol": "strcpy"}\n'
 
     def test_append_writes_raw_ndjson_string(self, tmp_path):
         writer = OutputWriter(tmp_path / "out.json")
@@ -64,60 +37,21 @@ class TestOutputWriter:
     def test_append_is_additive(self, tmp_path):
         writer = OutputWriter(tmp_path / "out.json")
 
-        writer.append([{"a": 1}])
-        writer.append([{"b": 2}])
+        writer.append(json.dumps({"a": 1}))
+        writer.append(json.dumps({"b": 2}))
 
         lines = writer.output_path.read_text(encoding="utf-8").splitlines()
         assert len(lines) == 2
         assert json.loads(lines[0]) == {"a": 1}
         assert json.loads(lines[1]) == {"b": 2}
 
-    def test_record_event_updates_count_and_last_event(self, tmp_path):
-        writer = OutputWriter(tmp_path / "out.json")
-
-        writer.record_event({"module": "libc.so", "symbol": "strcpy"})
-        writer.record_event({"javaClass": "com.example.Foo", "method": "bar"})
-
-        assert writer.event_count == 2
-        assert writer.last_event == "com.example.Foo.bar"
-
-    def test_record_event_without_description_keeps_previous_last_event(self, tmp_path):
-        writer = OutputWriter(tmp_path / "out.json")
-        writer.record_event({"module": "libc.so", "symbol": "strcpy"})
-
-        writer.record_event({})
-
-        assert writer.event_count == 2
-        assert writer.last_event == "libc.so: strcpy"
-
-    def test_record_events_batch_updates_count_and_last_event(self, tmp_path):
-        writer = OutputWriter(tmp_path / "out.json")
-        payload = [
-            {"module": "libc.so", "symbol": "strcpy"},
-            {"javaClass": "com.example.Foo", "method": "bar"},
-            {},
-        ]
-
-        writer.record_events(payload)
-
-        assert writer.event_count == 3
-        assert writer.last_event == "com.example.Foo.bar"
-
-    def test_record_events_batch_without_descriptions_keeps_default(self, tmp_path):
-        writer = OutputWriter(tmp_path / "out.json")
-
-        writer.record_events([{}, {}])
-
-        assert writer.event_count == 2
-        assert writer.last_event == "Waiting for events..."
-
     def test_open_close_persistent_file_handle(self, tmp_path):
         output_path = tmp_path / "out.json"
         writer = OutputWriter(output_path)
 
         writer.open()
-        writer.append([{"a": 1}])
-        writer.append([{"b": 2}])
+        writer.append(json.dumps({"a": 1}))
+        writer.append(json.dumps({"b": 2}))
         writer.close()
 
         lines = output_path.read_text(encoding="utf-8").splitlines()
@@ -128,7 +62,7 @@ class TestOutputWriter:
     def test_context_manager(self, tmp_path):
         output_path = tmp_path / "out.json"
         with OutputWriter(output_path) as writer:
-            writer.append([{"x": 10}])
+            writer.append(json.dumps({"x": 10}))
 
         lines = output_path.read_text(encoding="utf-8").splitlines()
         assert len(lines) == 1
@@ -139,25 +73,27 @@ class TestOutputWriter:
         writer = OutputWriter(output_path)
 
         writer.open()
-        writer.append([{"old": 1}])
+        writer.append(json.dumps({"old": 1}))
         writer.truncate()
-        writer.append([{"new": 2}])
+        writer.append(json.dumps({"new": 2}))
         writer.close()
 
         lines = output_path.read_text(encoding="utf-8").splitlines()
         assert len(lines) == 1
         assert json.loads(lines[0]) == {"new": 2}
 
-    def test_record_events_raw_updates_count_and_last_event(self, tmp_path):
+    def test_record_events_updates_count_and_last_event(self, tmp_path):
         writer = OutputWriter(tmp_path / "out.json")
         lines = [
-            json.dumps({"module": "libc.so", "symbol": "strcpy"}),
-            json.dumps({"javaClass": "com.example.Foo", "method": "bar"}),
+            json.dumps({"type": "hook-native", "module": "libc.so", "symbol": "strcpy"}),
+            json.dumps({"type": "hook-java", "javaClass": "com.example.Foo", "method": "bar"}),
+            json.dumps({"type": "unknown"}),
+            "not json",
         ]
 
-        writer.record_events_raw(lines)
+        writer.record_events(lines)
 
-        assert writer.event_count == 2
+        assert writer.event_count == 4
         assert writer.last_event == "com.example.Foo.bar"
 
     def test_append_after_close_drops_events_without_reopening_the_file(self, tmp_path):
@@ -167,7 +103,7 @@ class TestOutputWriter:
         writer.close()
         output_path.unlink()
 
-        assert writer.append([{"late": 1}]) is False
+        assert writer.append(json.dumps({"late": 1})) is False
         assert not output_path.exists()
 
     def test_open_after_close_writes_again(self, tmp_path):
@@ -176,7 +112,7 @@ class TestOutputWriter:
         writer.close()
 
         writer.open()
-        assert writer.append([{"a": 1}]) is True
+        assert writer.append(json.dumps({"a": 1})) is True
         writer.close()
 
         assert writer.output_path.read_text(encoding="utf-8") == '{"a": 1}\n'
@@ -195,7 +131,7 @@ class TestOutputWriter:
             i = 0
             while not stop.is_set():
                 try:
-                    if not writer.append([{"thread": n, "i": i, "padding": "x" * 200}]):
+                    if not writer.append(json.dumps({"thread": n, "i": i, "padding": "x" * 200})):
                         dropped.release()
                 except Exception as e:
                     errors.append(e)
@@ -245,14 +181,6 @@ class TestOutputFileSafety:
         writer = OutputWriter(path)
 
         writer.truncate()
-        writer.append([{"a": 1}])
+        writer.append(json.dumps({"a": 1}))
 
         assert path.read_text() == '{"a": 1}\n'
-
-
-class TestDescribeEventEscapes:
-    def test_escapes_control_characters_of_the_app(self):
-        assert describe_event({"module": "lib\x1b]52;c;x\x07.so", "symbol": "open"}) == "lib\\x1b]52;c;x\\x07.so: open"
-
-    def test_ignores_what_is_no_event(self):
-        assert describe_event(["no", "event"]) is None

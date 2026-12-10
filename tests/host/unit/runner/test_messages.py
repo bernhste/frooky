@@ -3,11 +3,16 @@ import json
 import threading
 from unittest.mock import MagicMock
 
+import pytest
 from rich.console import Console
 
 from frooky.runner.feed import Feed
 from frooky.runner.messages import create_log_handler, create_message_handler, create_user_script_message_handler
 from frooky.runner.output import OutputWriter
+
+
+def _ndjson(*events: dict) -> str:
+    return "".join(json.dumps(event) + "\n" for event in events)
 
 
 class TestCreateMessageHandler:
@@ -33,47 +38,33 @@ class TestCreateMessageHandler:
         assert "foo" in message
         assert not output.output_path.exists()
 
-    def test_non_list_payload_is_logged(self, tmp_path):
+    @pytest.mark.parametrize("payload", ["not an event", [{"type": "hook-java"}]])
+    def test_payload_that_is_no_event_batch_is_logged(self, tmp_path, payload):
         output = OutputWriter(tmp_path / "out.json")
         feed = MagicMock()
         on_message = create_message_handler(output, feed, print_events=lambda: False)
 
-        on_message({"type": "send", "payload": "not a list"}, None)
-
-        assert "not a list" in feed.log.call_args.args[1]
-        assert output.event_count == 0
-        assert not output.output_path.exists()
-
-    def test_writes_list_payload_and_updates_status_from_native_symbol(self, tmp_path):
-        output = OutputWriter(tmp_path / "out.json")
-        on_message = create_message_handler(output, MagicMock(), print_events=lambda: False)
-        payload = [{"module": "libc.so", "symbol": "strcpy"}, {"module": "libc.so", "symbol": "memcpy"}]
-
         on_message({"type": "send", "payload": payload}, None)
 
-        assert output.event_count == 2
-        assert output.last_event == "libc.so: memcpy"
-        lines = output.output_path.read_text(encoding="utf-8").splitlines()
-        assert json.loads(lines[0]) == payload[0]
-        assert json.loads(lines[1]) == payload[1]
+        assert str(payload) in feed.log.call_args.args[1]
+        assert output.event_count == 0
+        assert not output.output_path.exists()
 
     def test_writes_ndjson_string_payload_and_updates_status(self, tmp_path):
         output = OutputWriter(tmp_path / "out.json")
         on_message = create_message_handler(output, MagicMock(), print_events=lambda: False)
-        payload = '{"module": "libc.so", "symbol": "strcpy"}\n{"module": "libc.so", "symbol": "memcpy"}\n'
+        payload = _ndjson({"type": "hook-native", "module": "libc.so", "symbol": "strcpy"}, {"type": "hook-native", "module": "libc.so", "symbol": "memcpy"})
 
         on_message({"type": "send", "payload": payload}, None)
 
         assert output.event_count == 2
         assert output.last_event == "libc.so: memcpy"
-        lines = output.output_path.read_text(encoding="utf-8").splitlines()
-        assert json.loads(lines[0]) == {"module": "libc.so", "symbol": "strcpy"}
-        assert json.loads(lines[1]) == {"module": "libc.so", "symbol": "memcpy"}
+        assert output.output_path.read_text(encoding="utf-8") == payload
 
-    def test_writes_list_payload_and_updates_status_from_java_method(self, tmp_path):
+    def test_updates_status_from_java_method(self, tmp_path):
         output = OutputWriter(tmp_path / "out.json")
         on_message = create_message_handler(output, MagicMock(), print_events=lambda: False)
-        payload = [{"javaClass": "com.example.Foo", "method": "bar"}]
+        payload = _ndjson({"type": "hook-java", "javaClass": "com.example.Foo", "method": "bar"})
 
         on_message({"type": "send", "payload": payload}, None)
 
@@ -84,7 +75,7 @@ class TestCreateMessageHandler:
         output = OutputWriter(tmp_path / "out.json")
         on_event = MagicMock()
         on_message = create_message_handler(output, MagicMock(), print_events=lambda: False, on_event=on_event)
-        payload = [{"symbol": "a"}, {"symbol": "b"}]
+        payload = _ndjson({"symbol": "a"}, {"symbol": "b"})
 
         on_message({"type": "send", "payload": payload}, None)
 
@@ -94,7 +85,7 @@ class TestCreateMessageHandler:
         output = OutputWriter(tmp_path / "out.json")
         on_batch = MagicMock()
         on_message = create_message_handler(output, MagicMock(), print_events=lambda: False, on_batch=on_batch)
-        payload = [{"symbol": "a"}, {"symbol": "b"}, {"symbol": "c"}]
+        payload = _ndjson({"symbol": "a"}, {"symbol": "b"}, {"symbol": "c"})
 
         on_message({"type": "send", "payload": payload}, None)
 
@@ -105,22 +96,12 @@ class TestCreateMessageHandler:
         on_event = MagicMock()
         on_batch = MagicMock()
         on_message = create_message_handler(output, MagicMock(), print_events=lambda: False, on_event=on_event, on_batch=on_batch)
-        payload = [{"symbol": "a"}, {"symbol": "b"}]
+        payload = _ndjson({"symbol": "a"}, {"symbol": "b"})
 
         on_message({"type": "send", "payload": payload}, None)
 
         assert on_batch.call_count == 1
         assert on_event.call_count == 2
-
-    def test_print_events_prints_each_event_to_the_feed(self, tmp_path):
-        output = OutputWriter(tmp_path / "out.json")
-        feed = MagicMock()
-        on_message = create_message_handler(output, feed, print_events=lambda: True)
-        payload = [{"module": "libc.so", "symbol": "strcpy"}]
-
-        on_message({"type": "send", "payload": payload}, None)
-
-        feed.event.assert_called_once_with(payload[0])
 
     def test_print_events_hands_ndjson_lines_to_the_feed_unparsed(self, tmp_path):
         output = OutputWriter(tmp_path / "out.json")
@@ -159,7 +140,7 @@ class TestCreateMessageHandler:
         feed = MagicMock()
         on_message = create_message_handler(output, feed, print_events=lambda: False)
 
-        on_message({"type": "send", "payload": [{"module": "libc.so", "symbol": "strcpy"}]}, None)
+        on_message({"type": "send", "payload": _ndjson({"module": "libc.so", "symbol": "strcpy"})}, None)
 
         feed.event.assert_not_called()
 

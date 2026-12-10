@@ -1,15 +1,25 @@
 import { FrookyAgent } from "./FrookyAgent";
 import { DEFAULT_BASE_DECODER_SETTINGS, DEFAULT_HOOK_SETTINGS } from "./shared/defaultValues";
 import { BaseEvent } from "./shared/event/baseEvent";
+import { HookEvent } from "./shared/event/hookEvent";
 import { InputFrookyConfig } from "./shared/frookyConfig";
 import { countFilteredCall, Hook } from "./shared/hook/hook";
 import { HookProgress } from "./shared/hook/hookDescriptions";
 import { HookManager, LaterHooks } from "./shared/hook/hookManager";
 import { HookNormalizer } from "./shared/hook/hookNormalizer";
-import { LogEvent } from "./shared/event/logEvent";
-import { logger, LogLevel, LogTo } from "./shared/logger";
+import { logger, LogLevel } from "./shared/logger";
 import { PlatformStackTrace } from "./shared/platformStackTrace";
 import { runOnNewThread, waitUntil, within } from "./shared/testSupport";
+
+class TestEvent extends HookEvent {
+  constructor(readonly label: string) {
+    super();
+  }
+
+  protected targetFields(): Record<string, unknown> {
+    return { label: this.label };
+  }
+}
 
 const fakeStackTrace: PlatformStackTrace = { build: () => ({ javaStackTrace: [], nativeStackTrace: [] }) };
 
@@ -77,14 +87,12 @@ function createAgent(
   targetReady: Promise<void> = Promise.resolve(),
   sendEvents: (events: BaseEvent[]) => void = () => {},
   logLevel: LogLevel = "none",
-  logTo: LogTo = "console",
 ): { agent: FrookyAgent; manager: HookManager<any, any, any> } {
   const agent = new FrookyAgent(
     "Android",
     [{ kind: "java", label: "Java hook", normalizer, createManager: () => manager }],
     fakeStackTrace,
     logLevel, // default "none" keeps the constructor's own logging quiet; tests assert on logger.* directly
-    logTo,
     reportProgress,
     targetReady,
     sendEvents,
@@ -433,8 +441,8 @@ describe("FrookyAgent", () => {
       const { agent, rawManager } = setupWithPendingClass();
       await agent.loadFrookyConfig(makeConfig(), "/tmp/hooks.yaml");
       const [installedHook] = rawManager.registerHooks.mock.calls[0][0] as Hook[];
-      agent.addEventToLog(new LogEvent("info", "event"), installedHook, 2);
-      agent.addEventToLog(new LogEvent("info", "event"), installedHook, 3);
+      agent.addEventToLog(new TestEvent("event"), installedHook, 2);
+      agent.addEventToLog(new TestEvent("event"), installedHook, 3);
       countFilteredCall(installedHook);
 
       expect(agent.hookStatistics()).toEqual([
@@ -568,7 +576,6 @@ describe("FrookyAgent", () => {
         [{ kind: "java", label: "Java hook", normalizer: fakePlatformHookNormalizer(), createManager: () => manager }],
         throwingStackTrace,
         "none",
-        "console",
       );
       createdAgents.push(agent);
 
@@ -682,8 +689,8 @@ describe("FrookyAgent", () => {
         (events) => sentBatches.push(events),
       );
 
-      const event1 = new LogEvent("info", "buffered-1");
-      const event2 = new LogEvent("info", "buffered-2");
+      const event1 = new TestEvent("buffered-1");
+      const event2 = new TestEvent("buffered-2");
       agent.addEventToLog(event1);
       agent.addEventToLog(event2);
       expect(sentBatches).toEqual([]);
@@ -694,7 +701,7 @@ describe("FrookyAgent", () => {
       expect(sentBatches).toEqual([[event1, event2]]);
 
       // sender interval is stopped so later events are not sent automatically
-      agent.addEventToLog(new LogEvent("info", "after-detach"));
+      agent.addEventToLog(new TestEvent("after-detach"));
       await new Promise((r) => setTimeout(r, 150));
       expect(sentBatches).toEqual([[event1, event2]]);
     });
@@ -702,15 +709,7 @@ describe("FrookyAgent", () => {
     it("flushes pending app-thread console logs before resolving", async () => {
       const consoleLogSpy = spyOn(console, "log").mockImplementation(() => {});
       const rawManager = fakePlatformHookManager();
-      createAgent(
-        fakePlatformHookNormalizer(),
-        rawManager as unknown as HookManager<any, any, any>,
-        undefined,
-        Promise.resolve(),
-        () => {},
-        "info",
-        "console",
-      );
+      createAgent(fakePlatformHookNormalizer(), rawManager as unknown as HookManager<any, any, any>, undefined, Promise.resolve(), () => {}, "info");
       const agent = createdAgents[createdAgents.length - 1];
       consoleLogSpy.mockClear();
 
@@ -723,31 +722,6 @@ describe("FrookyAgent", () => {
 
       expect(consoleLogSpy).toHaveBeenCalledWith("app-thread-log");
       consoleLogSpy.mockRestore();
-    });
-
-    it("flushes pending app-thread eventlog entries into the final event batch before resolving", async () => {
-      const sentEvents: BaseEvent[] = [];
-      const rawManager = fakePlatformHookManager();
-      const { agent } = createAgent(
-        fakePlatformHookNormalizer(),
-        rawManager as unknown as HookManager<any, any, any>,
-        undefined,
-        Promise.resolve(),
-        (events) => sentEvents.push(...events),
-        "info",
-        "eventlog",
-      );
-      // the constructor's own logs may be sent at any time, so only this message counts
-      const sentMessages = () => sentEvents.map((e) => (e as LogEvent).msg);
-
-      runOnNewThread(() => {
-        logger.info("app-thread-event-log");
-      });
-      expect(sentMessages()).not.toContain("app-thread-event-log");
-
-      await agent.prepareDetach();
-
-      expect(sentMessages()).toContain("app-thread-event-log");
     });
 
     it("keeps multiple FrookyAgent instances isolated with independent event senders", async () => {
@@ -768,8 +742,8 @@ describe("FrookyAgent", () => {
         (events) => sentB.push(...events),
       );
 
-      const eventA = new LogEvent("info", "from-a");
-      const eventB = new LogEvent("info", "from-b");
+      const eventA = new TestEvent("from-a");
+      const eventB = new TestEvent("from-b");
       agentA.addEventToLog(eventA);
       agentB.addEventToLog(eventB);
 

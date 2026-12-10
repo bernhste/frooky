@@ -469,7 +469,7 @@ class TestRunWatch:
 
         self._run_editing(monkeypatch, runner, [])
 
-        script.exports_sync.init_frooky_agent.assert_called_once_with("warn", "console", False)
+        script.exports_sync.init_frooky_agent.assert_called_once_with("warn", False)
         script.exports_sync.load_frooky_configs.assert_called_once_with([{"hookCollections": []}], [str(hook_file)])
 
     def test_passes_keep_empty_fields_to_agent(self, monkeypatch, tmp_path):
@@ -477,7 +477,7 @@ class TestRunWatch:
 
         self._run_editing(monkeypatch, runner, [])
 
-        script.exports_sync.init_frooky_agent.assert_called_once_with("warn", "console", True)
+        script.exports_sync.init_frooky_agent.assert_called_once_with("warn", True)
 
     def test_sends_changed_hook_file_to_agent(self, monkeypatch, tmp_path, capsys):
         runner, script, hook_file = self._make_wired_runner(monkeypatch, tmp_path, watch=True)

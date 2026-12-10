@@ -8,15 +8,8 @@ from rich.cells import cell_len as _cell_len
 from rich.cells import split_graphemes as _split_graphemes
 from rich.text import Text
 
-from .palette import (
-    EVENT_BORDER_STYLE,
-    EVENT_JAVA_STYLE,
-    EVENT_KEY_STYLE,
-    EVENT_NATIVE_STYLE,
-    EVENT_OBJC_STYLE,
-    EVENT_PARAM_STYLES,
-    EVENT_SWIFT_STYLE,
-)
+from .events import EventKind, event_kind
+from .palette import EVENT_BORDER_STYLE, EVENT_KEY_STYLE, EVENT_PARAM_STYLES
 from .sanitize import escape_controls
 
 _DEFAULT_WIDTH = 120
@@ -266,19 +259,19 @@ def _local_time(timestamp: object) -> object:
     return parsed.astimezone().strftime("%Y-%m-%d %H:%M:%S.%f")[:-3]
 
 
-def _format_hook(out: _Box, hook: dict, id_key: str, id_label: str, fn_key: str, fn_label: str) -> None:
+def _format_hook(out: _Box, hook: dict, kind: EventKind) -> None:
     args_in = hook.get("argsIn") or []
     args_out = hook.get("argsOut") or []
     return_val = hook.get("returnValue")
     stack = hook.get("stackTrace") or []
 
     _add_field(out, "time", _local_time(hook.get("timestamp", "?")))
-    _add_field(out, id_label, hook.get(id_key, "?"))
+    _add_field(out, kind.id_label, hook.get(kind.id_key, "?"))
     if "declaringClass" in hook:
         _add_field(out, "declared in", hook["declaringClass"])
     styles_in, styles_out = _param_styles(args_in, args_out)
-    signature = _signature_spans(str(hook.get(fn_key, "?")), args_in, styles_in)
-    head = f"{fn_label + ':':<{_KEY_WIDTH}}"
+    signature = _signature_spans(str(hook.get(kind.function_key(hook), "?")), args_in, styles_in)
+    head = f"{kind.function_label + ':':<{_KEY_WIDTH}}"
     out.add_wrapped(signature, " " * len(head) + _WRAP_INDENT, head, EVENT_KEY_STYLE)
     if "address" in hook:
         _add_field(out, "address", hook["address"])
@@ -298,21 +291,20 @@ def _format_hook(out: _Box, hook: dict, id_key: str, id_label: str, fn_key: str,
         _add_stack(out, stack)
 
 
+def _format_other(out: _Box, event: dict) -> None:
+    _add_field(out, "time", _local_time(event.get("timestamp", "?")))
+    for key, value in event.items():
+        if key not in ("type", "id", "timestamp"):
+            _add_field(out, str(key), value)
+
+
 def format_hook_event(hook: dict, width: int = _DEFAULT_WIDTH) -> Text:
     width = max(width, _MIN_WIDTH)
-    event_type = hook.get("type", "")
-    if "java" in event_type:
-        out = _Box(width, f"java ({hook.get('methodType')})", EVENT_JAVA_STYLE)
-        _format_hook(out, hook, "javaClass", "class", "method", "method")
-    elif "objc" in event_type:
-        out = _Box(width, f"objc ({hook.get('methodType')})", EVENT_OBJC_STYLE)
-        _format_hook(out, hook, "objcClass", "class", "method", "method")
-    elif "swift" in event_type:
-        out = _Box(width, f"swift ({hook.get('swiftKind')})", EVENT_SWIFT_STYLE)
-        _format_hook(out, hook, "swiftType", "type", "method", "method")
+    kind = event_kind(hook)
+    if kind:
+        out = _Box(width, escape_controls(kind.label(hook)), kind.style)
+        _format_hook(out, hook, kind)
     else:
-        out = _Box(width, "native", EVENT_NATIVE_STYLE)
-        # Hooks declared by offset instead of symbol carry the offset in its place.
-        fn_key = "symbol" if "symbol" in hook else "offset"
-        _format_hook(out, hook, "module", "module", fn_key, "function")
+        out = _Box(width, escape_controls(str(hook.get("type") or "event")), EVENT_BORDER_STYLE)
+        _format_other(out, hook)
     return out.close()

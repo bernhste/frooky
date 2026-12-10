@@ -2,17 +2,10 @@ import { markTargetReady, watchLinker } from "./gum/unsafeContext";
 import { NativeHookManager } from "./native/hook/nativeHookManager";
 import { NativeHookNormalizer } from "./native/hook/nativeHookNormalizer";
 import { combineCrashHookLookups, CrashHookLookup, CrashReport, installCrashReporter } from "./shared/crashReporter";
-import {
-  DEFAULT_BASE_DECODER_SETTINGS,
-  DEFAULT_HOOK_SETTINGS,
-  DEFAULT_SETTING_LOG_LEVEL,
-  DEFAULT_SETTING_LOG_TO,
-  PROGRESS_INTERVAL_MS,
-} from "./shared/defaultValues";
+import { DEFAULT_BASE_DECODER_SETTINGS, DEFAULT_HOOK_SETTINGS, DEFAULT_SETTING_LOG_LEVEL, PROGRESS_INTERVAL_MS } from "./shared/defaultValues";
 import { BaseEvent } from "./shared/event/baseEvent";
 import { EventSender } from "./shared/event/eventSender";
 import { HookEvent } from "./shared/event/hookEvent";
-import { LogEvent } from "./shared/event/logEvent";
 import { InputFrookyConfig } from "./shared/frookyConfig";
 import { setTimeoutOnJsThread } from "./shared/jsThread";
 import { Platform } from "./shared/frookyMetadata";
@@ -31,7 +24,7 @@ import {
 import { HookManager, isWaiting, LaterHooks, Resolution } from "./shared/hook/hookManager";
 import { HookNormalizer } from "./shared/hook/hookNormalizer";
 import { HookRegistry } from "./shared/hook/hookRegistry";
-import { logger, LogLevel, LogTo } from "./shared/logger";
+import { logger, LogLevel } from "./shared/logger";
 import { PlatformStackTrace } from "./shared/platformStackTrace";
 import { plural } from "./shared/utils";
 
@@ -67,7 +60,6 @@ export class FrookyAgent {
     platformHookKinds: PlatformHookKind[],
     platformStackTrace: PlatformStackTrace,
     logLevel: LogLevel = DEFAULT_SETTING_LOG_LEVEL,
-    logTo: LogTo = DEFAULT_SETTING_LOG_TO,
     reportProgress?: (progress: HookProgress) => void,
     targetReady: Promise<void> = Promise.resolve(),
     sendEvents?: (events: BaseEvent[]) => void,
@@ -79,9 +71,7 @@ export class FrookyAgent {
       );
     }
     this.eventSender = new EventSender({ ...(sendEvents ? { sendFn: sendEvents } : {}), keepEmptyFields });
-    logger.setAgent(this);
     logger.setVerbosity(logLevel);
-    logger.setLogTo(logTo);
     logger.info(`Agent init: ${platform} (${Process.platform}/${Process.arch}), pid ${Process.id}, Frida ${Frida.version}`);
     if (logger.isEnabled("debug")) logger.debug(`Target process:\n${JSON.stringify(Process, null, 2)}`);
 
@@ -360,7 +350,7 @@ export class FrookyAgent {
     }, PROGRESS_INTERVAL_MS);
   }
 
-  public addEventToLog(event: LogEvent | HookEvent, hook?: Hook, decodeMs: number = 0): void {
+  public addEventToLog(event: HookEvent, hook?: Hook, decodeMs: number = 0): void {
     this.eventSender.push(event);
     if (hook) this.registry.countEvent(hook, decodeMs);
   }

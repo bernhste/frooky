@@ -31,7 +31,6 @@ export const DEFAULT_FROOKY_SETTINGS: FrookySettings = {
 };
 
 export const DEFAULT_SETTING_LOG_LEVEL = "info";
-export const DEFAULT_SETTING_LOG_TO = "console";
 export const SEND_INTERVAL_MS = 100;
 export const SEND_BATCH_SIZE = 200;
 export const MAX_EVENT_QUEUE_SIZE = 10000;

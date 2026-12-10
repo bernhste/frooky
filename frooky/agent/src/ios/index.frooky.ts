@@ -1,8 +1,8 @@
 import ObjC from "frida-objc-bridge";
 import { FrookyAgent } from "../FrookyAgent";
-import { DEFAULT_SETTING_LOG_LEVEL, DEFAULT_SETTING_LOG_TO } from "../shared/defaultValues";
+import { DEFAULT_SETTING_LOG_LEVEL } from "../shared/defaultValues";
 import { InputFrookyConfig } from "../shared/frookyConfig";
-import { LogLevel, LogTo } from "../shared/logger";
+import { LogLevel } from "../shared/logger";
 import { runUserScript } from "../shared/userScript";
 import { IOS_NOT_AVAILABLE, iosHookKinds } from "./iosHookKinds";
 import { IosStackTrace } from "./iosStackTrace";
@@ -32,7 +32,7 @@ rpc.exports = {
     }
     runUserScript(name, source, globals);
   },
-  initFrookyAgent(logLevel?: LogLevel, logTo?: LogTo, keepEmptyFields?: boolean) {
+  initFrookyAgent(logLevel?: LogLevel, keepEmptyFields?: boolean) {
     assertIos();
     if (frookyAgent) {
       throw new Error("[!] frookyAgent is already initialized.");
@@ -42,8 +42,6 @@ rpc.exports = {
       iosHookKinds(),
       IosStackTrace,
       logLevel ?? DEFAULT_SETTING_LOG_LEVEL,
-      logTo ?? DEFAULT_SETTING_LOG_TO,
-      // Progress messages are objects, unlike event batches (arrays).
       (progress) => send({ frooky: "progress", ...progress }),
       undefined,
       undefined,

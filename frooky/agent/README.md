@@ -41,19 +41,19 @@ From the repository root, `uv run scripts/compile_agent.py --dev` builds both pl
 
 The host loads the agent of the device's platform and calls these RPC exports of `src/<platform>/index.frooky.ts`:
 
-| Export                                                       | Called                                                                                                                                                                     |
-| ------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `loadUserScript(name, source)`                               | For each `-l` script that uses `frida-java-bridge`, before `initFrookyAgent()`, so the script shares the agent's bridge                                                    |
-| `initFrookyAgent(logLevel?, logTo?, keepEmptyFields?)`       | Once, to create the agent. `logTo` is `"console"` (Frida's console, the default) or `"eventlog"` (`log` events); `keepEmptyFields` keeps empty structural fields in events |
-| `loadFrookyConfigs(frookyConfigs, configIds?)`               | Once, with the hook files as JSON objects and their paths as ids. In spawn mode, the host resumes the app once this call returns                                           |
-| `updateFrookyConfig(configId, frookyConfig, retryNotFound?)` | When a hook file changes (`-w`) or on reload (`r`), to re-hook only what changed in that file; `retryNotFound` retries hooks that weren't found                            |
-| `hookStatistics()`                                           | For the hook statistics (`s`): every hook declaration with its state and event count                                                                                       |
-| `prepareDetach()`                                            | Before the host unloads the agent                                                                                                                                          |
+| Export                                                       | Called                                                                                                                                          |
+| ------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `loadUserScript(name, source)`                               | For each `-l` script that uses `frida-java-bridge`, before `initFrookyAgent()`, so the script shares the agent's bridge                         |
+| `initFrookyAgent(logLevel?, keepEmptyFields?)`               | Once, to create the agent. It logs to Frida's console; `keepEmptyFields` keeps empty structural fields in events                                |
+| `loadFrookyConfigs(frookyConfigs, configIds?)`               | Once, with the hook files as JSON objects and their paths as ids. In spawn mode, the host resumes the app once this call returns                |
+| `updateFrookyConfig(configId, frookyConfig, retryNotFound?)` | When a hook file changes (`-w`) or on reload (`r`), to re-hook only what changed in that file; `retryNotFound` retries hooks that weren't found |
+| `hookStatistics()`                                           | For the hook statistics (`s`): every hook declaration with its state and event count                                                            |
+| `prepareDetach()`                                            | Before the host unloads the agent                                                                                                               |
 
 For example, from a Python host:
 
 ```python
-script.exports_sync.init_frooky_agent("info", "console")
+script.exports_sync.init_frooky_agent("info")
 script.exports_sync.load_frooky_configs([hook_config], ["hooks.yaml"])
 ```
 

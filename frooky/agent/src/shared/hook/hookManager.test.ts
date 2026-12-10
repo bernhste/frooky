@@ -4,7 +4,7 @@ import { Decodable, Param, RetType } from "../decoders/decodable";
 import { DecodedValue } from "../decoders/decodedValue";
 import { DecoderResolver } from "../decoders/decoderResolver";
 import { DEFAULT_BASE_DECODER_SETTINGS, DEFAULT_DECODER_SETTINGS, DEFAULT_HOOK_SETTINGS } from "../defaultValues";
-import { LogEvent } from "../event/logEvent";
+import { HookEvent } from "../event/hookEvent";
 import { logger } from "../logger";
 import { PlatformStackTrace } from "../platformStackTrace";
 import { FilterMismatchError } from "../utils";
@@ -12,7 +12,7 @@ import { filteredCallCount, Hook } from "./hook";
 import { ArgFilter, compileArgFilter, HookManager, ParamDecoder, Resolution } from "./hookManager";
 
 function createFakeFrookyAgent(targetReady: Promise<void> = Promise.resolve()): FrookyAgent {
-  return { addEventToLog: (_event: LogEvent) => {}, targetReady } as unknown as FrookyAgent;
+  return { addEventToLog: (_event: HookEvent) => {}, targetReady } as unknown as FrookyAgent;
 }
 
 type TestValue = string;

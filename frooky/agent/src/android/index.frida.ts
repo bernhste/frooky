@@ -1,6 +1,5 @@
 import Java from "frida-java-bridge";
 import { FrookyAgent } from "../FrookyAgent";
-import { DEFAULT_SETTING_LOG_TO } from "../shared/defaultValues";
 import { InputFrookyConfig } from "../shared/frookyConfig";
 import { AndroidStackTrace } from "./androidStackTrace";
 import { javaHookKind } from "./javaHookKind";
@@ -15,13 +14,5 @@ const frookyConfigs: InputFrookyConfig[] = [{}] as InputFrookyConfig[];
 //%%% REPLACE STOP
 
 const targetReady = new TargetReady();
-const frookyAgent = new FrookyAgent(
-  "Android",
-  [javaHookKind(targetReady)],
-  AndroidStackTrace,
-  "debug",
-  DEFAULT_SETTING_LOG_TO,
-  undefined,
-  targetReady.promise,
-);
+const frookyAgent = new FrookyAgent("Android", [javaHookKind(targetReady)], AndroidStackTrace, "debug", undefined, targetReady.promise);
 frookyAgent.loadFrookyConfigs(frookyConfigs);

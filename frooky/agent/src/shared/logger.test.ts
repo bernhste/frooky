@@ -1,19 +1,11 @@
-import type { FrookyAgent } from "../FrookyAgent";
-import { LogEvent } from "./event/logEvent";
 import { logger, LogLevel } from "./logger";
 import { runOnNewThread } from "./testSupport";
-
-function createMockAgent(): FrookyAgent {
-  return { addEventToLog: (_event: LogEvent) => {} } as unknown as FrookyAgent;
-}
 
 describe("logger", () => {
   let spy: Mock | undefined;
 
   beforeEach(() => {
-    logger.setLogTo("console");
     logger.setVerbosity("error");
-    logger.setAgent(undefined as unknown as FrookyAgent);
   });
 
   afterEach(() => {
@@ -23,29 +15,13 @@ describe("logger", () => {
   });
 
   describe("configuration", () => {
-    it("defaults to error verbosity on the console target", () => {
+    it("defaults to error verbosity", () => {
       spy = spyOn(console, "error").mockImplementation(() => {});
       logger.error("boom");
       expect(spy).toHaveBeenCalled();
     });
 
-    it("setAgent() only sets the agent, not verbosity or logTo", () => {
-      const agent = createMockAgent();
-      logger.setVerbosity("debug");
-      logger.setAgent(agent);
-
-      const eventSpy = spyOn(agent, "addEventToLog");
-      spy = spyOn(console, "debug").mockImplementation(() => {});
-
-      logger.debug("hello");
-
-      expect(spy).toHaveBeenCalled();
-      expect(eventSpy).not.toHaveBeenCalled();
-
-      eventSpy.mockRestore();
-    });
-
-    it("setVerbosity() and setLogTo() can be changed independently", () => {
+    it("setVerbosity() changes which levels are logged", () => {
       logger.setVerbosity("warn");
 
       const warnSpy = spyOn(console, "warn").mockImplementation(() => {});
@@ -134,43 +110,6 @@ describe("logger", () => {
     });
   });
 
-  describe("eventlog target", () => {
-    it("forwards a LogEvent to frooky.addEventToLog() instead of the console", () => {
-      let captured: LogEvent | undefined;
-      const agent = {
-        addEventToLog: (event: LogEvent) => {
-          captured = event;
-        },
-      } as unknown as FrookyAgent;
-
-      logger.setAgent(agent);
-      logger.setLogTo("eventlog");
-
-      spy = spyOn(console, "error").mockImplementation(() => {});
-
-      logger.error("decoder error");
-
-      expect(spy).not.toHaveBeenCalled();
-      expect(captured).toBeDefined();
-      expect(captured!.level).toBe("error");
-      expect(captured!.msg).toBe("decoder error");
-    });
-
-    it("logs a console error and does not throw when logTo is 'eventlog' but no agent was set", () => {
-      logger.setLogTo("eventlog");
-
-      spy = spyOn(console, "error").mockImplementation(() => {});
-
-      expect(() => {
-        logger.error("decoder error");
-      }).not.toThrow();
-
-      expect(spy).toHaveBeenCalledWith(
-        "Cannot log to eventLog, since no frooky agent is set. Make sure to set the agent using setAgent(frookyAgent) first.",
-      );
-    });
-  });
-
   describe("flush()", () => {
     it("synchronously writes pending app-thread console logs in order", () => {
       logger.setVerbosity("info");
@@ -186,32 +125,6 @@ describe("logger", () => {
 
       logger.flush();
       expect(spy.mock.calls).toEqual([["from-app-1"], ["from-app-2"]]);
-    });
-
-    it("synchronously forwards pending app-thread eventlog entries to the agent", () => {
-      const captured: LogEvent[] = [];
-      const agent = {
-        addEventToLog: (event: LogEvent) => {
-          captured.push(event);
-        },
-      } as unknown as FrookyAgent;
-
-      logger.setAgent(agent);
-      logger.setLogTo("eventlog");
-      logger.setVerbosity("info");
-
-      runOnNewThread(() => {
-        logger.info("queued-event-1");
-        logger.warn("queued-event-2");
-      });
-
-      expect(captured).toEqual([]);
-
-      logger.flush();
-      expect(captured.map((e) => [e.level, e.msg])).toEqual([
-        ["info", "queued-event-1"],
-        ["warn", "queued-event-2"],
-      ]);
     });
   });
 });

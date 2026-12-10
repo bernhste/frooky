@@ -7,30 +7,7 @@ import threading
 from pathlib import Path
 from typing import Optional, TextIO
 
-from ..sanitize import escape_controls
-
-
-def describe_event(event: dict) -> Optional[str]:
-    if not isinstance(event, dict):
-        return None
-    description = _describe_event(event)
-    # Escape untrusted names from the app (e.g. a module file name).
-    return escape_controls(description) if description else None
-
-
-def _describe_event(event: dict) -> Optional[str]:
-    if event.get("objcClass"):
-        kind = "+" if event.get("methodType") == "class" else "-"
-        return f"{kind}[{event.get('objcClass')} {event.get('method')}]"
-    if event.get("swiftType"):
-        return f"{event.get('swiftType')}.{event.get('method')}"
-    if event.get("symbol"):
-        return f"{event.get('module')}: {event.get('symbol')}"
-    if event.get("offset"):
-        return f"{event.get('module')}+{event.get('offset')}"
-    if event.get("method"):
-        return f"{event.get('javaClass')}.{event.get('method')}"
-    return None
+from ..events import describe_event
 
 
 def _open_output(path: Path, truncate: bool = False) -> TextIO:
@@ -94,13 +71,8 @@ class OutputWriter:
             if was_open:
                 self._file = _open_output(self.output_path)
 
-    def append(self, payload: str | list[dict] | dict) -> bool:
-        if isinstance(payload, str):
-            text = payload if payload.endswith("\n") else payload + "\n"
-        elif isinstance(payload, list):
-            text = "".join(json.dumps(event) + "\n" for event in payload)
-        else:
-            text = json.dumps(payload) + "\n"
+    def append(self, ndjson: str) -> bool:
+        text = ndjson if ndjson.endswith("\n") else ndjson + "\n"
 
         with self._lock:
             if self._closed:
@@ -113,21 +85,7 @@ class OutputWriter:
                     f.write(text)
         return True
 
-    def record_event(self, event: dict) -> None:
-        self.event_count += 1
-        description = describe_event(event)
-        if description:
-            self.last_event = description
-
-    def record_events(self, events: list[dict]) -> None:
-        self.event_count += len(events)
-        for event in reversed(events):
-            description = describe_event(event)
-            if description:
-                self.last_event = description
-                break
-
-    def record_events_raw(self, lines: list[str]) -> None:
+    def record_events(self, lines: list[str]) -> None:
         self.event_count += len(lines)
         for line in reversed(lines):
             try:

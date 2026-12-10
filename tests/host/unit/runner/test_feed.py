@@ -86,7 +86,7 @@ class TestEvent:
     def test_box_fills_the_console_width(self):
         feed, buffer = make_feed(width=90)
 
-        feed.event({"type": "native-hook", "module": "libc.so", "symbol": "strcpy"})
+        feed.event({"type": "hook-native", "module": "libc.so", "symbol": "strcpy"})
 
         lines = buffer.getvalue().splitlines()
         assert lines[0].startswith("┌─ native ")
@@ -97,7 +97,7 @@ class TestEvent:
     def test_decoupled_event_printing_with_feed_start_stop(self):
         feed, buffer = make_feed(width=90)
         feed.start()
-        feed.event({"type": "native-hook", "module": "libc.so", "symbol": "strcpy"})
+        feed.event({"type": "hook-native", "module": "libc.so", "symbol": "strcpy"})
         feed.stop()
 
         lines = buffer.getvalue().splitlines()

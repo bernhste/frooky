@@ -1,8 +1,8 @@
 import Java from "frida-java-bridge";
 import { FrookyAgent } from "../FrookyAgent";
-import { DEFAULT_SETTING_LOG_LEVEL, DEFAULT_SETTING_LOG_TO } from "../shared/defaultValues";
+import { DEFAULT_SETTING_LOG_LEVEL } from "../shared/defaultValues";
 import { InputFrookyConfig } from "../shared/frookyConfig";
-import { LogLevel, LogTo } from "../shared/logger";
+import { LogLevel } from "../shared/logger";
 import { runUserScript } from "../shared/userScript";
 import { AndroidStackTrace } from "./androidStackTrace";
 import { javaHookKind } from "./javaHookKind";
@@ -34,7 +34,7 @@ rpc.exports = {
     awaitGcInstrumentation();
     runUserScript(name, source, [{ module: "frida-java-bridge", global: "Java", value: Java }]);
   },
-  initFrookyAgent(logLevel?: LogLevel, logTo?: LogTo, keepEmptyFields?: boolean) {
+  initFrookyAgent(logLevel?: LogLevel, keepEmptyFields?: boolean) {
     assertAndroid();
     if (frookyAgent) {
       throw new Error("[!] frookyAgent is already initialized.");
@@ -45,7 +45,6 @@ rpc.exports = {
       [javaHookKind(targetReady)],
       AndroidStackTrace,
       logLevel ?? DEFAULT_SETTING_LOG_LEVEL,
-      logTo ?? DEFAULT_SETTING_LOG_TO,
       (progress) => send({ frooky: "progress", ...progress }),
       targetReady.promise,
       undefined,

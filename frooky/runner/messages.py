@@ -54,7 +54,7 @@ def create_message_handler(
             # OutputWriter returns False after close() to drop late events.
             if not output.append(payload):
                 return
-            output.record_events_raw(lines)
+            output.record_events(lines)
 
             if on_event:
                 for _ in lines:
@@ -66,22 +66,6 @@ def create_message_handler(
             if print_events():
                 for line in lines:
                     feed.event(line)
-            return
-
-        if isinstance(payload, list):
-            if not output.append(payload):
-                return
-            output.record_events(payload)
-
-            if on_event:
-                for _ in payload:
-                    on_event()
-            if on_batch:
-                on_batch()
-
-            if print_events():
-                for event in payload:
-                    feed.event(event)
             return
 
         feed.log("warn", f"Unexpected agent message: {payload}")

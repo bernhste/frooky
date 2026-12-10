@@ -13,7 +13,7 @@ frooky writes captured events to the file given via `-o`/`--output` (default `ou
 
 <!-- /TOC -->
 
-The `type` field of an event tells its kind: `hook-java`, `hook-native`, and on iOS (beta) `hook-objc` and `hook-swift` for the calls of hooked methods and functions. The agent can also record its log messages as `log` events (`logTo: "eventlog"`, see the [agent's RPC exports](../frooky/agent/README.md#host-build)), but the `frooky` CLI has the agent log to the console (`logTo: "console"`) and shows the messages in the terminal, so `output.json` only contains hook events.
+The `type` field of an event tells its kind: `hook-java`, `hook-native`, and on iOS (beta) `hook-objc` and `hook-swift` for the calls of hooked methods and functions. `output.json` only contains these hook events: the agent's log messages are shown in the terminal.
 
 ## Common Event Fields
 

@@ -1,9 +1,6 @@
-import { FrookyAgent } from "../FrookyAgent";
-import { LogEvent } from "./event/logEvent";
 import { isJsThread, runOnJsThread } from "./jsThread";
 
 export type LogLevel = "none" | "error" | "warn" | "info" | "debug";
-export type LogTo = "console" | "eventlog";
 
 const levelOrder: Record<LogLevel, number> = {
   none: 0,
@@ -13,9 +10,7 @@ const levelOrder: Record<LogLevel, number> = {
   debug: 4,
 };
 
-let frooky: FrookyAgent;
 let verbosity: LogLevel = "error";
-let logTo: LogTo = "console";
 
 const pendingLogs: { level: LogLevel; msg: string }[] = [];
 
@@ -42,42 +37,28 @@ function writePendingLogs(): void {
 }
 
 function write(level: LogLevel, msg: string): void {
-  if (logTo === "console") {
-    switch (level) {
-      case "info":
-        console.log(msg);
-        break;
-      case "warn":
-        console.warn(msg);
-        break;
-      case "error":
-        console.error(msg);
-        break;
-      case "debug":
-        console.debug(msg);
-        break;
-      default:
-        console.log(msg);
-        break;
-    }
-  } else if (logTo === "eventlog") {
-    if (!frooky) {
-      console.error("Cannot log to eventLog, since no frooky agent is set. Make sure to set the agent using setAgent(frookyAgent) first.");
-      return;
-    }
-    frooky.addEventToLog(new LogEvent(level, msg));
+  switch (level) {
+    case "info":
+      console.log(msg);
+      break;
+    case "warn":
+      console.warn(msg);
+      break;
+    case "error":
+      console.error(msg);
+      break;
+    case "debug":
+      console.debug(msg);
+      break;
+    default:
+      console.log(msg);
+      break;
   }
 }
 
 export const logger = {
-  setAgent: (agent: FrookyAgent) => {
-    frooky = agent;
-  },
   setVerbosity: (level: LogLevel) => {
     verbosity = level;
-  },
-  setLogTo: (target: LogTo) => {
-    logTo = target;
   },
   isEnabled: (level: LogLevel) => shouldLog(level),
   flush: () => {
