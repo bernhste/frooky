@@ -78,12 +78,13 @@ build: $(BUILD_DIR) $(DIST_DIR)
 	@printf '\nINFOPLIST_KEY_CFBundleDisplayName = frooky: %s\n' "$(TARGET_APP)" >> "$(CLONE_DIR)/Local.xcconfig" && \
 		echo "Set CFBundleDisplayName to frooky: $(TARGET_APP)"
 
+	@# -headerpad reserves space in the Mach-O header so gum-graft's __FRIDA_TEXT0/__FRIDA_DATA0 segments do not overflow into __text.
 	@if [ "$(GADGET)" = "1" ]; then \
 		STAGED=$$(python3 "$(PREPARE_SCRIPT)" stage-gadget \
 			--platform "$(PLATFORM)" \
 			--stage-dir "$(GADGET_STAGE)" \
 			$(if $(FRIDA_VERSION),--frida-version "$(FRIDA_VERSION)")) && \
-		printf 'OTHER_LDFLAGS = $$(inherited) -Wl,-rpath,@executable_path/Frameworks -Wl,-needed_library,"%s"\n' "$$STAGED" >> "$(CLONE_DIR)/Local.xcconfig" && \
+		printf 'OTHER_LDFLAGS = $$(inherited) -Wl,-headerpad,0x1000 -Wl,-rpath,@executable_path/Frameworks -Wl,-needed_library,"%s"\n' "$$STAGED" >> "$(CLONE_DIR)/Local.xcconfig" && \
 		if [ "$(GADGET_ADDRESS)" != "127.0.0.1" ] && [ "$(GADGET_ADDRESS)" != "localhost" ] && [ "$(GADGET_ADDRESS)" != "::1" ]; then \
 			printf 'INFOPLIST_KEY_NSLocalNetworkUsageDescription = Frida Gadget local network listener\n' >> "$(CLONE_DIR)/Local.xcconfig"; \
 		fi && \
