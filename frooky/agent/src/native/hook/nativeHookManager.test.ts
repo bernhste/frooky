@@ -7,9 +7,9 @@ import { enterHookCode, leaveHookCode } from "../../shared/hook/hookCodeGuard";
 import { filteredCallCount } from "../../shared/hook/hook";
 import { logger } from "../../shared/logger";
 import { PlatformStackTrace } from "../../shared/platformStackTrace";
-import { sleepMilliseconds } from "../../shared/utils";
+import { addressHashCode, sleepMilliseconds } from "../../shared/utils";
 import { NativeHook } from "./nativeHook";
-import { addressHashCode, NativeHookEvent } from "./nativeHookEvent";
+import { NativeHookEvent } from "./nativeHookEvent";
 import { isWaiting, LaterHooks, Resolution, Waiting } from "../../shared/hook/hookManager";
 import { NativeHookManager } from "./nativeHookManager";
 import { ERRNO_LOCATION, exactName, itOnAndroid, itOnIos, LIBC, moduleDefining, onAndroid, untilHooked, waitUntil } from "../../shared/testSupport";
@@ -578,7 +578,7 @@ describe("NativeHookManager", () => {
       const input = Memory.allocUtf8String("42");
 
       expect(manager.registerHooks(hooks!)).toBe(1);
-      expect(hooks![0].listener).toBeDefined();
+      expect(manager.describeInstalledHook(hooks![0])).toBe(`${LIBC}!atoi`);
       await untilHooked(
         () => atoi(input),
         () => (agent.addEventToLog as unknown as Mock).mock.calls.length > 0,
@@ -587,7 +587,7 @@ describe("NativeHookManager", () => {
       expect((agent.addEventToLog as unknown as Mock).mock.calls.length).toBeGreaterThan(0);
 
       manager.unregisterHooks(hooks!);
-      expect(hooks![0].listener).toBeUndefined();
+      expect(manager.describeInstalledHook(hooks![0])).toBeUndefined();
       (agent.addEventToLog as unknown as Mock).mockClear();
       expect(atoi(input)).toBe(42);
       expect(agent.addEventToLog as unknown as Mock).toHaveBeenCalledTimes(0);
@@ -662,6 +662,45 @@ describe("NativeHookManager", () => {
         expect(events).toHaveLength(1);
         expect(events[0].argsIn!).toHaveLength(2);
         expect(events[0].returnValue!.value).toEqual({ value: -1, errno: { number: 2, name: "ENOENT", message: "No such file or directory" } });
+      } finally {
+        debugSpy.mockRestore();
+        manager.unregisterHooks([hook]);
+      }
+    });
+
+    it("decodes float arguments and return values when callerFilter is active", async () => {
+      const events: NativeHookEvent[] = [];
+      const agent = { addEventToLog: (event: NativeHookEvent) => events.push(event) } as unknown as FrookyAgent;
+      const manager = new NativeHookManager(stackTrace, agent);
+      const libm = moduleDefining("exp");
+      // cexp(1 + 1i) must call exp(1) and then multiply by cos(1) + i*sin(1), so exp(1) is never inlined or tail-called.
+      const cexp = new NativeFunction(libm.getExportByName("cexp"), ["double", "double"], ["double", "double"]);
+      const exp = new NativeFunction(libm.getExportByName("exp"), "double", ["double"]);
+      const params = normalizeInputParams([["double", "x"]], DEFAULT_DECODER_SETTINGS);
+      const returns = normalizeInputReturn("double", DEFAULT_DECODER_SETTINGS);
+      const hookSettings = { ...DEFAULT_HOOK_SETTINGS, callerFilter: [exactName(libm.name)] };
+      const [hooks] = await resultsOf(await manager.resolveHooks([nativeHook(libm.name, "exp", { params, returns, hookSettings })]));
+      const hook = hooks![0];
+      const debugSpy = spyOn(logger, "debug");
+
+      manager.registerHooks([hook]);
+      try {
+        await untilHooked(
+          () => cexp(1, 1),
+          () => events.length > 0,
+        );
+        events.length = 0;
+        const filteredBefore = filteredCallCount(hook);
+        const expectedExp1 = exp(1);
+        cexp(1, 1);
+
+        const expectedMode =
+          Process.arch === "arm64"
+            ? `Caller filter on ${libm.name}!exp: checked in native code`
+            : `Caller filter on ${libm.name}!exp: checked in JS, as a hook reads CPU registers, and the native caller filter passes them on only on arm64, not on ${Process.arch}`;
+        expect(debugSpy.mock.calls.map((call) => String(call[0]))).toContain(expectedMode);
+        expect(filteredCallCount(hook) - filteredBefore).toBeGreaterThanOrEqual(1);
+        expect(events.map((event) => [event.argsIn!.map((arg) => arg.value), event.returnValue!.value])).toContainEqual([[1], expectedExp1]);
       } finally {
         debugSpy.mockRestore();
         manager.unregisterHooks([hook]);
@@ -978,7 +1017,7 @@ describe("NativeHookManager", () => {
         }
 
         expect(recordedBy()).toEqual(["second"]);
-        expect(first.listener).toBeUndefined();
+        expect(manager.describeInstalledHook(first)).toBeUndefined();
       });
 
       for (const [removed, remaining] of [
@@ -1004,7 +1043,7 @@ describe("NativeHookManager", () => {
           }
 
           expect(recordedBy()).toEqual([...remaining]);
-          expect(byName[removed].listener).toBeUndefined();
+          expect(manager.describeInstalledHook(byName[removed])).toBeUndefined();
         });
       }
 

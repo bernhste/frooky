@@ -1,5 +1,5 @@
-import { ERRNO_LOCATION, LIBC, untilHooked, waitUntil } from "../../shared/testSupport";
-import { sleepMilliseconds } from "../../shared/utils";
+import { ERRNO_LOCATION, LIBC, untilHooked, waitUntil } from "../shared/testSupport";
+import { sleepMilliseconds } from "../shared/utils";
 import { cpuContextAt, cpuContextUnavailableReason, NativeFilteredListener } from "./nativeFilteredListener";
 
 // qsort() calls compare_ints() from the C library, a NativeFunction call comes from Frida's agent. Module level: its

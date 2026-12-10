@@ -8,8 +8,4 @@ export interface NativeHook extends Hook {
   offset?: string;
   symbolAddress: NativePointer;
   params?: Param[];
-  listener?: InvocationListener;
 }
-
-// Maximum bytes Interceptor overwrites at a hooked entry (absolute jump on x86_64/arm64).
-export const INTERCEPTOR_PATCH_BYTES = 16;

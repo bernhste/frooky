@@ -1,9 +1,9 @@
-import { DEFAULT_BASE_DECODER_SETTINGS, DEFAULT_HOOK_SETTINGS } from "../../shared/defaultValues";
-import { countFilteredCall, filteredCallCount, Hook as FrookyHook } from "../../shared/hook/hook";
-import { logger } from "../../shared/logger";
-import { exactName, LIBC, untilHooked } from "../../shared/testSupport";
-import { NativeCallerFilter } from "../nativeCallerFilter";
+import { DEFAULT_BASE_DECODER_SETTINGS, DEFAULT_HOOK_SETTINGS } from "../shared/defaultValues";
+import { countFilteredCall, filteredCallCount, Hook as FrookyHook } from "../shared/hook/hook";
+import { logger } from "../shared/logger";
+import { ERRNO_LOCATION, exactName, LIBC, untilHooked } from "../shared/testSupport";
 import { FunctionCallbacks, FunctionHook, FunctionListeners, NativeFiltering } from "./functionListeners";
+import { NativeCallerFilter } from "./nativeCallerFilter";
 
 // Module level: its code must outlive the hooks on it
 const cm = new CModule(`
@@ -15,11 +15,16 @@ const addOne = new NativeFunction(cm.add_one, "int", ["int"]);
 
 // qsort() calls compare_ints() from the C library, a NativeFunction call comes from Frida's agent. Returns 1 for
 // different values in either order, as the order in which qsort() passes them differs between C libraries.
-const compareCm = new CModule(`
+const compareCm = new CModule(
+  `
+  extern int *__errno (void);
   int compare_ints (const int *a, const int *b) {
+    *__errno () = 2;
     return *a != *b;
   }
-`);
+`,
+  { __errno: ERRNO_LOCATION },
+);
 const compareInts = new NativeFunction(compareCm.compare_ints, "int", ["pointer", "pointer"]);
 const qsort = new NativeFunction(Process.getModuleByName(LIBC).getExportByName("qsort"), "void", ["pointer", "size_t", "size_t", "pointer"]);
 
@@ -161,11 +166,67 @@ describe("FunctionListeners", () => {
     const seen = newSeen();
     const hook = recordingHook(seen);
     listeners.add(cm.add_one, hook);
-    removeAll(listeners, [hook]);
+    listeners.remove(cm.add_one, hook);
 
     expect(addOne(1)).toBe(2);
     expect(seen).toEqual(newSeen());
     expect(listeners.hooksAt(cm.add_one)).toEqual([]);
+  });
+
+  it("calls beforePatch only before the first listener on an address", () => {
+    const patched: string[] = [];
+    const listeners = new FunctionListeners<InvocationArguments, InvocationReturnValue, Hook>(
+      (address, callbacks) => {
+        const listener = Interceptor.attach(address, callbacks);
+        Interceptor.flush();
+        return listener;
+      },
+      undefined,
+      (address) => patched.push(address.toString()),
+    );
+    const first = recordingHook(newSeen(), false);
+    const second = recordingHook(newSeen(), true);
+    try {
+      listeners.add(cm.add_one, first);
+      listeners.add(cm.add_one, second);
+      expect(patched).toEqual([cm.add_one.toString()]);
+
+      removeAll(listeners, [first, second]);
+      listeners.add(cm.add_one, first);
+      expect(patched).toEqual([cm.add_one.toString(), cm.add_one.toString()]);
+    } finally {
+      removeAll(listeners, [first]);
+    }
+  });
+
+  it("passes errno to leave on both the JS and native-filtered paths", async () => {
+    const errnos: number[] = [];
+    const makeHook = (needsInvocationContext: boolean): FilteredHook => ({
+      ...filteredHook("compare_ints", { needsInvocationContext }),
+      leave(_context, returnValue, _call, errno) {
+        errnos.push(returnValue.toInt32(), errno);
+      },
+    });
+    const nativeHook = makeHook(false);
+    const jsHook = makeHook(true);
+    const listeners = nativeFilteringListeners();
+    try {
+      listeners.add(compareCm.compare_ints, nativeHook);
+      await untilHooked(sortTwo, () => errnos.length > 0);
+      errnos.length = 0;
+      sortTwo();
+      expect(errnos).toEqual([1, 2]);
+
+      listeners.remove(compareCm.compare_ints, nativeHook);
+      listeners.add(compareCm.compare_ints, jsHook);
+      errnos.length = 0;
+      await untilHooked(sortTwo, () => errnos.length > 0);
+      errnos.length = 0;
+      sortTwo();
+      expect(errnos).toEqual([1, 2]);
+    } finally {
+      removeFiltered(listeners, [nativeHook, jsHook]);
+    }
   });
 
   it("attaches a listener with onLeave when the first hook with a leave joins hooks without one", () => {

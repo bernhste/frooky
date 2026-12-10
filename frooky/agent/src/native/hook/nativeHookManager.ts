@@ -1,25 +1,25 @@
 import { FrookyAgent } from "../../FrookyAgent";
-import { Decoder } from "../../shared/decoders/baseDecoder";
+import { FunctionHook, FunctionListeners, NativeFiltering } from "../../interceptor/functionListeners";
+import { HookedCodeIndex, INTERCEPTOR_PATCH_BYTES } from "../../interceptor/hookedCodeIndex";
+import { NativeCallerFilter } from "../../interceptor/nativeCallerFilter";
+import { compileFilteredListener } from "../../interceptor/nativeFilteredListener";
+import { collectArgs, planArgSlots, planFloatRetTypeSlot, readFloatArgBits, usesSeparateFloatRegisterFile } from "../../interceptor/nativeFloatArgs";
+import { detectUnsafeContext } from "../../interceptor/unsafeContext";
 import { DecodedValue } from "../../shared/decoders/decodedValue";
+import { countFilteredCall } from "../../shared/hook/hook";
 import { enterHookCode, leaveHookCode } from "../../shared/hook/hookCodeGuard";
-import { countFilteredCall, keepNativeFilteredCalls } from "../../shared/hook/hook";
-import { DecodedArgs, HookManager, LaterHooks, ParamDecoder, Resolution, Waiting } from "../../shared/hook/hookManager";
 import { NativeHookDeclaration, NativeSymbolHookDeclaration } from "../../shared/hook/hookDeclaration";
+import { DecodedArgs, HookManager, LaterHooks, Resolution, Waiting } from "../../shared/hook/hookManager";
 import { describeNativeTarget } from "../../shared/inputParsing/inputNativeHookCollection";
 import { logger } from "../../shared/logger";
-import { EMPTY_STACK_TRACE, HookStackTrace, needsStackTrace, PlatformStackTrace, UnsafeContext } from "../../shared/platformStackTrace";
-import { compileNamePattern, fromSource, NamePattern, plural } from "../../shared/utils";
+import { EMPTY_STACK_TRACE, HookStackTrace, needsStackTrace, PlatformStackTrace } from "../../shared/platformStackTrace";
+import { addressHashCode, compileNamePattern, fromSource, NamePattern, plural } from "../../shared/utils";
 import { NativeDecoderResolver } from "../decoders/nativeDecoderResolver";
-import { detectUnsafeContext } from "../unsafeContext";
-import { NativeCallerFilter } from "../nativeCallerFilter";
-import { NativeModuleWatcher } from "../nativeModuleWatcher";
 import { NativeErrnoDecoder } from "../decoders/nativeErrnoDecoder";
-import { collectArgs, planArgSlots, planFloatRetTypeSlot, readFloatArgBits, usesSeparateFloatRegisterFile } from "./nativeFloatArgs";
+import { NativeModuleWatcher } from "../nativeModuleWatcher";
 import { ModuleExports, moduleExports, resolveNativeHook, resolveNativeHookInMatchingModule } from "./nativeAddressResolver";
-import { INTERCEPTOR_PATCH_BYTES, NativeHook } from "./nativeHook";
-import { HookedCodeIndex } from "./hookedCodeIndex";
-import { addressHashCode, NativeHookEvent } from "./nativeHookEvent";
-import { compileFilteredListener, MAX_FILTERED_ARGS, ModuleRange, NativeFilteredListener } from "./nativeFilteredListener";
+import { NativeHook } from "./nativeHook";
+import { NativeHookEvent } from "./nativeHookEvent";
 
 type ModulePatternHook = {
   index: number;
@@ -32,47 +32,7 @@ type ModulePatternHook = {
   stopped: boolean;
 };
 
-type InstalledNativeHook = {
-  hook: NativeHook;
-  target: string;
-  inArgDecoders: ParamDecoder<NativePointer>[];
-  outArgDecoders: ParamDecoder<NativePointer>[];
-  retTypeDecoder?: Decoder<NativePointer>;
-  argSlots: ReturnType<typeof planArgSlots>;
-  hasFloatArgs: boolean;
-  floatRetSlot: ReturnType<typeof planFloatRetTypeSlot>;
-  needsStackTrace: boolean;
-  callerFilter?: NativeCallerFilter;
-  hashCode: string;
-};
-
-type HookedFunction = { address: NativePointer; listener?: InvocationListener; native?: NativeFilteredListener; hooks: InstalledNativeHook[] };
-
-function jsListenerReason(hooks: InstalledNativeHook[]): string | undefined {
-  for (const { hook, callerFilter, hasFloatArgs, floatRetSlot } of hooks) {
-    if (!callerFilter) return "a hook has no callerFilter";
-    if (hook.hookSettings.nativeStackTrace) return "a hook records native stack traces";
-    if (hasFloatArgs || floatRetSlot) return "a hook decodes float or double values";
-    if ((hook.params?.length ?? 0) > MAX_FILTERED_ARGS) return `a hook has more than ${MAX_FILTERED_ARGS} params`;
-  }
-  return undefined;
-}
-
-function callerRanges(hooks: InstalledNativeHook[]): ModuleRange[] {
-  return hooks.flatMap((installedHook) => installedHook.callerFilter?.moduleRanges ?? []);
-}
-
-// Plain loop to avoid closure allocation on every call of a hot function.
-function passesAnyCallerFilter(hooks: InstalledNativeHook[], returnAddress: NativePointer): boolean {
-  for (let i = 0; i < hooks.length; i++) {
-    const callerFilter = hooks[i].callerFilter;
-    if (!callerFilter || callerFilter.matches(returnAddress)) return true;
-  }
-  return false;
-}
-
 type NativeHookCall = {
-  installedHook: InstalledNativeHook;
   logTarget: string;
   argsIn: DecodedValue[];
   // Snapshot for `out` params because InvocationArguments is only valid during onEnter.
@@ -81,10 +41,31 @@ type NativeHookCall = {
   decodeMs: number;
 };
 
+type InstalledNativeHook = FunctionHook<InvocationArguments, InvocationReturnValue, NativeHookCall> & {
+  hook: NativeHook;
+  target: string;
+  callerFilter?: NativeCallerFilter;
+  argCount: number;
+  readsFpRegisters: boolean;
+};
+
+const NATIVE_FILTERING: NativeFiltering<InstalledNativeHook> = {
+  jsListenerReason: (installedHook) => (installedHook.hook.hookSettings.nativeStackTrace ? "a hook records native stack traces" : undefined),
+  argCount: (installedHook) => installedHook.argCount,
+  readsRegisters: (installedHook) => installedHook.readsFpRegisters,
+  statsHook: (installedHook) => installedHook.hook,
+  describe: (installedHook) => installedHook.target,
+};
+
 export class NativeHookManager extends HookManager<NativeHookDeclaration, NativeHook, NativePointer> {
   public readonly hookIndex = new HookedCodeIndex<NativeHook>();
-  private readonly hookedFunctions = new Map<string, HookedFunction>();
+  private readonly installedHooks = new Map<NativeHook, InstalledNativeHook>();
   private readonly moduleWatcher = new NativeModuleWatcher();
+  private readonly listeners = new FunctionListeners<InvocationArguments, InvocationReturnValue, InstalledNativeHook>(
+    (address, callbacks) => Interceptor.attach(address, callbacks),
+    NATIVE_FILTERING,
+    (address) => this.moduleWatcher.beforePatch(address),
+  );
 
   constructor(platformStackTrace: PlatformStackTrace, frookyAgent: FrookyAgent) {
     super(NativeDecoderResolver, platformStackTrace, frookyAgent);
@@ -293,31 +274,21 @@ export class NativeHookManager extends HookManager<NativeHookDeclaration, Native
     if (hooks.length > 0) compileFilteredListener();
 
     for (const hook of hooks) {
-      if (this.hookIndex.has(hook)) {
+      if (this.installedHooks.has(hook)) {
         countSuccessfulHooks++;
         continue;
       }
       const target = describeNativeTarget(hook.moduleName, { symbol: hook.symbolName, offset: hook.offset });
-      const installedHook = this.prepareHook(hook, target);
-
-      const key = hook.symbolAddress.toString();
-      const hookedFunction: HookedFunction = this.hookedFunctions.get(key) ?? { address: hook.symbolAddress, hooks: [] };
-      const previousHooks = hookedFunction.hooks;
-      // Copy-on-write so in-flight calls keep running the hooks active at entry.
-      hookedFunction.hooks = [...previousHooks, installedHook];
+      const previousHooks = this.listeners.hooksAt(hook.symbolAddress);
+      const installedHook = this.createCallbacks(hook, target);
       try {
-        this.updateListener(hookedFunction, target);
+        this.listeners.add(hook.symbolAddress, installedHook);
       } catch (e) {
         logger.warn(`Failed to hook ${target}: ${e}`);
         installedHook.callerFilter?.dispose();
-        hookedFunction.hooks = previousHooks;
-        if (previousHooks.length > 0) this.tryUpdateListener(hookedFunction, target);
         continue;
       }
-      this.hookedFunctions.set(key, hookedFunction);
-      if (installedHook.callerFilter) {
-        installedHook.callerFilter.onChange = () => hookedFunction.native?.setRanges(callerRanges(hookedFunction.hooks));
-      }
+      this.installedHooks.set(hook, installedHook);
       const alias = previousHooks.find((other) => other.target !== target);
       if (alias) {
         logger.warn(`${target} is the same function as ${alias.target} (${hook.symbolAddress}): each call is recorded once per hook.`);
@@ -340,256 +311,129 @@ export class NativeHookManager extends HookManager<NativeHookDeclaration, Native
   }
 
   public describeInstalledHook(hook: NativeHook): string | undefined {
-    return this.hookedFunctions.get(hook.symbolAddress.toString())?.hooks.find((installedHook) => installedHook.hook === hook)?.target;
+    return this.installedHooks.get(hook)?.target;
   }
 
   public otherHooksOnSameFunction(hook: NativeHook): NativeHook[] {
-    const hookedFunction = this.hookedFunctions.get(hook.symbolAddress.toString());
-    return hookedFunction ? hookedFunction.hooks.map((installedHook) => installedHook.hook).filter((other) => other !== hook) : [];
+    return this.listeners
+      .hooksAt(hook.symbolAddress)
+      .map((installedHook) => installedHook.hook)
+      .filter((other) => other !== hook);
   }
 
   public unregisterHooks(hooks: NativeHook[]): void {
     for (const hook of hooks) {
-      const key = hook.symbolAddress.toString();
-      const hookedFunction = this.hookedFunctions.get(key);
-      const index = hookedFunction ? hookedFunction.hooks.findIndex((installedHook) => installedHook.hook === hook) : -1;
-      if (!hookedFunction || index < 0) continue;
-
-      hookedFunction.hooks[index].callerFilter?.dispose();
-      keepNativeFilteredCalls(hook);
-      hookedFunction.hooks = hookedFunction.hooks.filter((_, i) => i !== index);
-      hook.listener = undefined;
-      if (!hookedFunction.hooks.some((installedHook) => installedHook.hook === hook)) this.hookIndex.delete(hook);
-      if (hookedFunction.hooks.length > 0) {
-        // The remaining hooks may now qualify for a NativeFilteredListener.
-        this.tryUpdateListener(hookedFunction, hookedFunction.hooks[0].target);
-        continue;
-      }
-
-      this.hookedFunctions.delete(key);
-      this.detachListener(hookedFunction);
+      const installedHook = this.installedHooks.get(hook);
+      if (!installedHook) continue;
+      this.listeners.remove(hook.symbolAddress, installedHook);
+      installedHook.callerFilter?.dispose();
+      this.installedHooks.delete(hook);
+      this.hookIndex.delete(hook);
     }
   }
 
-  private updateListener(hookedFunction: HookedFunction, target: string): void {
-    const { hooks } = hookedFunction;
-    if (!hookedFunction.listener) this.moduleWatcher.beforePatch(hookedFunction.address);
-    let reason = jsListenerReason(hooks);
-    if (reason === undefined) {
-      const argCount = Math.max(0, ...hooks.map((installedHook) => installedHook.hook.params?.length ?? 0));
-      if (!hookedFunction.native) {
-        this.detachListener(hookedFunction);
-        try {
-          hookedFunction.native = new NativeFilteredListener(
-            hookedFunction.address,
-            callerRanges(hooks),
-            argCount,
-            (args, returnAddress, sp) => this.enterHooks(hookedFunction.hooks, args, { sp } as CpuContext, returnAddress),
-            (calls, returnValue, errno) => this.leaveHooks(calls as NativeHookCall[], returnValue as InvocationReturnValue, undefined, errno),
-          );
-          hookedFunction.listener = hookedFunction.native.listener;
-          logger.debug(`Caller filter on ${target}: checked in native code`);
-        } catch (e) {
-          reason = `the native caller filter failed: ${e}`;
-        }
-      } else {
-        hookedFunction.native.setRanges(callerRanges(hooks));
-        hookedFunction.native.setArgCount(argCount);
-      }
-    }
-    if (reason !== undefined && (hookedFunction.native || !hookedFunction.listener)) {
-      this.detachListener(hookedFunction);
-      hookedFunction.listener = Interceptor.attach(hookedFunction.address, this.createDispatcher(hookedFunction));
-      if (hooks.some((installedHook) => installedHook.callerFilter)) logger.debug(`Caller filter on ${target}: checked in JS, as ${reason}`);
-    }
-    const native = hookedFunction.native;
-    for (const { hook } of hooks) {
-      hook.listener = hookedFunction.listener;
-      if (native && !hook.nativeFilteredCalls) {
-        const before = native.filteredCalls;
-        hook.nativeFilteredCalls = () => native.filteredCalls - before;
-      }
-    }
-  }
-
-  private tryUpdateListener(hookedFunction: HookedFunction, target: string): void {
-    try {
-      this.updateListener(hookedFunction, target);
-    } catch (e) {
-      logger.warn(`Failed to update the hook of ${target}: ${e}`);
-    }
-  }
-
-  private detachListener(hookedFunction: HookedFunction): void {
-    if (hookedFunction.native) {
-      for (const { hook } of hookedFunction.hooks) keepNativeFilteredCalls(hook);
-      hookedFunction.native.detach();
-    } else if (hookedFunction.listener) {
-      hookedFunction.listener.detach();
-      // Flush because updateListener() may attach another listener to the same address; see NativeFilteredListener.detach().
-      Interceptor.flush();
-    }
-    hookedFunction.native = undefined;
-    hookedFunction.listener = undefined;
-  }
-
-  private prepareHook(hook: NativeHook, target: string): InstalledNativeHook {
+  private createCallbacks(hook: NativeHook, target: string): InstalledNativeHook {
+    const hookManager = this;
     const argDecoders = this.resolveArgDecoders(hook.params);
+    const retTypeDecoder = hook.returns ? this.resolveRetTypeDecoder(hook.returns) : undefined;
     const argSlots = planArgSlots(hook.params);
+    const hasFloatArgs = argSlots.some((slot) => slot.kind === "float");
+    const intArgCount = argSlots.filter((slot) => slot.kind === "int").length;
+    const floatRetSlot = planFloatRetTypeSlot(hook.returns);
+    const needsArgs = argDecoders.in.length > 0 || argDecoders.out.length > 0;
+    const recordsOnLeave = retTypeDecoder !== undefined || argDecoders.out.length > 0;
+    const recordsStackTrace = needsStackTrace(hook.hookSettings);
+    const callerFilter = hook.hookSettings.callerFilter.length > 0 ? new NativeCallerFilter(hook.hookSettings.callerFilter, target) : undefined;
+    const hashCode = addressHashCode(hook.symbolAddress);
+
+    const enter = (context: InvocationContext, args: InvocationArguments): NativeHookCall | undefined => {
+      if (callerFilter && !callerFilter.matches(context.returnAddress)) {
+        countFilteredCall(hook);
+        return undefined;
+      }
+      const tid = enterHookCode();
+      if (tid === undefined) return undefined;
+      try {
+        const logTarget = hookManager.callLogTarget(target);
+        let argsIn: DecodedValue[] = [];
+        let savedArgs: NativePointer[] | undefined;
+        let decodeMs = 0;
+
+        if (needsArgs && hook.params) {
+          const effectiveArgs = hasFloatArgs ? collectArgs(args, context.context, argSlots) : (args as unknown as NativePointer[]);
+          if (argDecoders.in.length > 0) {
+            const decodeStart = Date.now();
+            argsIn = hookManager.decodeArgs(effectiveArgs, argDecoders.in, logTarget);
+            decodeMs = Date.now() - decodeStart;
+          }
+          if (argDecoders.out.length > 0) {
+            if (hasFloatArgs) {
+              savedArgs = effectiveArgs;
+            } else {
+              const numArgs = hook.params.length;
+              savedArgs = new Array(numArgs);
+              for (let i = 0; i < numArgs; i++) savedArgs[i] = args[i];
+            }
+          }
+        }
+
+        const stackTrace = recordsStackTrace
+          ? hookManager.stackTrace.build(hook.hookSettings, {
+              ctx: context.context,
+              unsafeContext: detectUnsafeContext(context.context),
+              filterCallers: false,
+            })
+          : EMPTY_STACK_TRACE;
+
+        const call: NativeHookCall = { logTarget, argsIn, savedArgs, stackTrace, decodeMs };
+        if (recordsOnLeave) return call;
+        hookManager.frookyAgent.addEventToLog(new NativeHookEvent(hook, hashCode, { in: argsIn, out: [] }, undefined, stackTrace), hook, decodeMs);
+      } catch (e) {
+        hookManager.reportHookError(hook, e, `Error during 'onEnter' of ${target}`);
+      } finally {
+        leaveHookCode(tid);
+      }
+      return undefined;
+    };
+
+    const leave = (context: InvocationContext, returnValue: InvocationReturnValue, call: NativeHookCall, errno: number): void => {
+      const tid = enterHookCode();
+      if (tid === undefined) return;
+      try {
+        const decodeStart = Date.now();
+        // Decode return value first because `out` params with `length: $ret` depend on it.
+        let decodedRetValue: DecodedValue | undefined;
+        if (retTypeDecoder) {
+          const floatRetBits =
+            floatRetSlot && context.context && usesSeparateFloatRegisterFile() ? readFloatArgBits(context.context, floatRetSlot) : null;
+          decodedRetValue =
+            retTypeDecoder instanceof NativeErrnoDecoder
+              ? retTypeDecoder.decodeWithErrno(returnValue, errno, floatRetBits)
+              : hookManager.decodeValue(retTypeDecoder, floatRetBits ?? returnValue, hookManager.returnValueTarget(call.logTarget));
+        }
+
+        const decodedArgs: DecodedArgs = { in: call.argsIn, out: [] };
+        if (argDecoders.out.length > 0) {
+          decodedArgs.out = hookManager.decodeArgs(call.savedArgs!, argDecoders.out, call.logTarget, decodedRetValue);
+        }
+        const decodeMs = call.decodeMs + Date.now() - decodeStart;
+
+        hookManager.frookyAgent.addEventToLog(new NativeHookEvent(hook, hashCode, decodedArgs, decodedRetValue, call.stackTrace), hook, decodeMs);
+      } catch (e) {
+        hookManager.reportHookError(hook, e, `Error during 'onLeave' of ${target}`);
+      } finally {
+        leaveHookCode(tid);
+      }
+    };
+
     return {
       hook,
       target,
-      inArgDecoders: argDecoders.in,
-      outArgDecoders: argDecoders.out,
-      retTypeDecoder: hook.returns ? this.resolveRetTypeDecoder(hook.returns) : undefined,
-      argSlots,
-      hasFloatArgs: argSlots.some((slot) => slot.kind === "float"),
-      floatRetSlot: planFloatRetTypeSlot(hook.returns),
-      needsStackTrace: needsStackTrace(hook.hookSettings),
-      callerFilter: hook.hookSettings.callerFilter.length > 0 ? new NativeCallerFilter(hook.hookSettings.callerFilter, target) : undefined,
-      hashCode: addressHashCode(hook.symbolAddress),
+      callerFilter,
+      argCount: needsArgs ? (usesSeparateFloatRegisterFile() ? intArgCount : argSlots.length) : 0,
+      readsFpRegisters: (needsArgs && hasFloatArgs) || (recordsOnLeave && floatRetSlot !== undefined),
+      enter,
+      ...(recordsOnLeave && { leave }),
     };
-  }
-
-  // One Interceptor listener per function runs all of its hooks: the Interceptor keeps per-call data for only
-  // two listeners with both onEnter and onLeave, and skips every onLeave of a function with more of them.
-  private createDispatcher(hookedFunction: HookedFunction): InvocationListenerCallbacks {
-    const hookManager = this;
-    // Store per-call state on `this` (Frida's invocation context) for thread safety and recursion.
-    return {
-      onEnter: function (args: NativePointer[]) {
-        this.calls = undefined;
-        const returnAddress = this.returnAddress;
-        const hooks = hookedFunction.hooks;
-        if (!passesAnyCallerFilter(hooks, returnAddress)) {
-          for (let i = 0; i < hooks.length; i++) countFilteredCall(hooks[i].hook);
-          return;
-        }
-        this.calls = hookManager.enterHooks(hooks, args, this.context, returnAddress);
-      },
-      onLeave: function (returnValue: InvocationReturnValue) {
-        const calls: NativeHookCall[] | undefined = this.calls;
-        if (!calls) return;
-        // Capture errno before any agent code can clobber it.
-        const errno = this.errno;
-        hookManager.leaveHooks(calls, returnValue, this.context, errno);
-      },
-    };
-  }
-
-  // `context` only contains `sp` when called from NativeFilteredListener.
-  private enterHooks(
-    hooks: InstalledNativeHook[],
-    args: InvocationArguments | NativePointer[],
-    context: CpuContext,
-    returnAddress: NativePointer,
-  ): NativeHookCall[] | undefined {
-    const tid = enterHookCode();
-    if (tid === undefined) return undefined;
-    try {
-      const calls: NativeHookCall[] = [];
-      let unsafeContext: UnsafeContext | undefined | null = null;
-      const detectUnsafe = () => (unsafeContext === null ? (unsafeContext = detectUnsafeContext(context)) : unsafeContext);
-      for (const installedHook of hooks) {
-        const call = this.enterHook(installedHook, args, context, returnAddress, detectUnsafe);
-        if (call) calls.push(call);
-      }
-      return calls.length > 0 ? calls : undefined;
-    } finally {
-      leaveHookCode(tid);
-    }
-  }
-
-  private leaveHooks(calls: NativeHookCall[], returnValue: InvocationReturnValue, context: CpuContext | undefined, errno: number): void {
-    const tid = enterHookCode();
-    if (tid === undefined) return;
-    try {
-      for (const call of calls) {
-        this.leaveHook(call, returnValue, context, errno);
-      }
-    } finally {
-      leaveHookCode(tid);
-    }
-  }
-
-  private enterHook(
-    installedHook: InstalledNativeHook,
-    args: InvocationArguments | NativePointer[],
-    context: CpuContext,
-    returnAddress: NativePointer,
-    detectUnsafe: () => UnsafeContext | undefined,
-  ): NativeHookCall | null {
-    const { hook, target, inArgDecoders, outArgDecoders, argSlots, hasFloatArgs, callerFilter } = installedHook;
-    if (callerFilter && !callerFilter.matches(returnAddress)) {
-      countFilteredCall(hook);
-      return null;
-    }
-    try {
-      const call: NativeHookCall = { installedHook, logTarget: this.callLogTarget(target), argsIn: [], stackTrace: EMPTY_STACK_TRACE, decodeMs: 0 };
-      if (hook.params) {
-        const effectiveArgs = hasFloatArgs ? collectArgs(args, context, argSlots) : (args as unknown as NativePointer[]);
-
-        if (inArgDecoders.length > 0) {
-          const decodeStart = Date.now();
-          call.argsIn = this.decodeArgs(effectiveArgs, inArgDecoders, call.logTarget);
-          call.decodeMs = Date.now() - decodeStart;
-        }
-
-        if (outArgDecoders.length > 0) {
-          if (hasFloatArgs) {
-            call.savedArgs = effectiveArgs;
-          } else {
-            const numArgs = hook.params.length;
-            const saved: NativePointer[] = new Array(numArgs);
-            for (let i = 0; i < numArgs; i++) {
-              saved[i] = args[i];
-            }
-            call.savedArgs = saved;
-          }
-        }
-      }
-
-      if (installedHook.needsStackTrace) {
-        call.stackTrace = this.stackTrace.build(hook.hookSettings, {
-          ctx: context,
-          unsafeContext: detectUnsafe(),
-          filterCallers: false,
-        });
-      }
-      return call;
-    } catch (e) {
-      this.reportHookError(hook, e, `Error during 'onEnter' of ${target}`);
-      return null;
-    }
-  }
-
-  private leaveHook(call: NativeHookCall, returnValue: InvocationReturnValue, context: CpuContext | undefined, errno: number): void {
-    const { hook, target, outArgDecoders, retTypeDecoder, floatRetSlot } = call.installedHook;
-    try {
-      const decodeStart = Date.now();
-      // Decode return value first because `out` params with `length: $ret` depend on it.
-      let decodedRetValue: DecodedValue | undefined;
-      if (retTypeDecoder) {
-        const floatRetBits = floatRetSlot && context && usesSeparateFloatRegisterFile() ? readFloatArgBits(context, floatRetSlot) : null;
-        decodedRetValue =
-          retTypeDecoder instanceof NativeErrnoDecoder
-            ? retTypeDecoder.decodeWithErrno(returnValue, errno, floatRetBits)
-            : this.decodeValue(retTypeDecoder, floatRetBits ?? returnValue, this.returnValueTarget(call.logTarget));
-      }
-
-      const decodedArgs: DecodedArgs = { in: call.argsIn, out: [] };
-      if (outArgDecoders.length > 0) {
-        decodedArgs.out = this.decodeArgs(call.savedArgs!, outArgDecoders, call.logTarget, decodedRetValue);
-      }
-      const decodeMs = call.decodeMs + Date.now() - decodeStart;
-
-      this.frookyAgent.addEventToLog(
-        new NativeHookEvent(hook, call.installedHook.hashCode, decodedArgs, decodedRetValue, call.stackTrace),
-        hook,
-        decodeMs,
-      );
-    } catch (e) {
-      this.reportHookError(hook, e, `Error during 'onLeave' of ${target}`);
-    }
   }
 }

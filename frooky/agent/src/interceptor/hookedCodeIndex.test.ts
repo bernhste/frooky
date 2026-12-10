@@ -1,6 +1,5 @@
-import { LIBC } from "../../shared/testSupport";
-import { HookedCode, HookedCodeIndex } from "./hookedCodeIndex";
-import { INTERCEPTOR_PATCH_BYTES } from "./nativeHook";
+import { LIBC } from "../shared/testSupport";
+import { HookedCode, HookedCodeIndex, INTERCEPTOR_PATCH_BYTES } from "./hookedCodeIndex";
 
 const libc = Process.getModuleByName(LIBC);
 

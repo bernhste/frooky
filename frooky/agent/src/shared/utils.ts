@@ -316,6 +316,11 @@ export function formatHashCode(hashCode: number): string {
   return (hashCode >>> 0).toString(16);
 }
 
+// Matches Java's Long.hashCode() (upper and lower 32 bits XORed).
+export function addressHashCode(address: NativePointer): string {
+  return formatHashCode(address.and(0xffffffff).toUInt32() ^ address.shr(32).toUInt32());
+}
+
 export function truncateString(text: string, limit: number): string {
   if (text.length <= limit) return text;
   let end = limit;

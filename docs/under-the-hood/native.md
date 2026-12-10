@@ -45,7 +45,7 @@ A native value is just a number or an address, so its decoder is fixed by the ty
 
 - [`nativeHookManager.ts`](../../frooky/agent/src/native/hook/nativeHookManager.ts)
 - [`nativeHookNormalizer.ts`](../../frooky/agent/src/native/hook/nativeHookNormalizer.ts)
-- [`nativeFilteredListener.ts`](../../frooky/agent/src/native/hook/nativeFilteredListener.ts)
+- [`functionListeners.ts`](../../frooky/agent/src/interceptor/functionListeners.ts), [`nativeFilteredListener.ts`](../../frooky/agent/src/interceptor/nativeFilteredListener.ts)
 
 ### Android and iOS
 
@@ -296,8 +296,9 @@ The return address is that of the direct caller only: a call from `libapp.so` th
 
 **Sources:**
 
-- [`nativeCallerFilter.ts`](../../frooky/agent/src/native/nativeCallerFilter.ts) (native `callerFilter` and its ranges)
-- [`nativeFilteredListener.ts`](../../frooky/agent/src/native/hook/nativeFilteredListener.ts) (`callerFilter` in native code)
+- [`nativeCallerFilter.ts`](../../frooky/agent/src/interceptor/nativeCallerFilter.ts) (native `callerFilter` and its ranges)
+- [`nativeFilteredListener.ts`](../../frooky/agent/src/interceptor/nativeFilteredListener.ts) (`callerFilter` in native code)
+- [`functionListeners.ts`](../../frooky/agent/src/interceptor/functionListeners.ts) (which listener a function gets)
 
 ### The Path of a Native Call
 
@@ -314,26 +315,26 @@ flowchart TD
     jsenter -->|no| jsdrop["countFilteredCall()<br/>for every hook"]
     jsenter -->|yes| hooks
 
-    cb --> hooks["enterHooks(): each hook checks<br/>its own callerFilter again"]
+    cb --> hooks["each hook's enter() checks<br/>its own callerFilter again"]
     hooks --> recorded(["recorded by the matching hooks,<br/>see Capture"])
     cdrop --> orig(["the function runs, nothing recorded"])
     jsdrop --> orig
 ```
 
-A function can have several hooks, e.g. from two hook files, with different filters. The listener lets a call through if any hook's filter matches it. `enterHooks()` then checks each hook's own `callerFilter` again, so each hook records only its own calls.
+A function can have several hooks, e.g. from two hook files, with different filters. The listener lets a call through if any hook's filter matches it. Each hook's `enter()` then checks its own `callerFilter` again, so each hook records only its own calls.
 
 Between `onEnter` and `onLeave`, the JS listener keeps a call's state on Frida's invocation context (`this`). The `NativeFilteredListener` stores a call ID in the Interceptor's per-call data instead, and JavaScript keeps the state in a map by that ID. A call with an ID of 0 never calls into JavaScript on leave.
 
 ### Which Listener a Function Gets
 
-A call that the `NativeFilteredListener` passes on reaches JavaScript through a `NativeCallback`, not through the Interceptor. Inside it, `this.context` is the callback's own frame, not the hooked call's. The CModule passes the address of the call's registers (the Interceptor's `GumCpuContext`, on the stack until the callback returns), on enter and on leave, and on arm64 `cpuContextAt()` reads them by the names of Frida's `CpuContext` (`x0`-`x28`, `fp`, `lr`, `sp`, `pc`, `q`/`d`/`s` of each vector register), from offsets the CModule computes. That is enough for [Objective-C](./objc.md#caller-filters) hooks, but not for a stack walk, which needs Frida's own `CpuContext`. Native hooks don't read the passed registers yet, so a function only gets a `NativeFilteredListener` if none of its hooks needs Frida's `CpuContext`:
+A call that the `NativeFilteredListener` passes on reaches JavaScript through a `NativeCallback`, not through the Interceptor. Inside it, `this.context` is the callback's own frame, not the hooked call's. The CModule passes the address of the call's registers (the Interceptor's `GumCpuContext`, on the stack until the callback returns), on enter and on leave, and on arm64 `cpuContextAt()` reads them by the names of Frida's `CpuContext` (`x0`-`x28`, `fp`, `lr`, `sp`, `pc`, `q`/`d`/`s` of each vector register), from offsets the CModule computes. That is enough for `float` and `double` values on arm64 and for [Objective-C](./objc.md#caller-filters) hooks, but not for a stack walk, which needs Frida's own `CpuContext`:
 
-| All hooks of the function...            | Why                                                                                                 |
-| --------------------------------------- | --------------------------------------------------------------------------------------------------- |
-| have a `callerFilter`                   | a hook without one records every call, which has to enter JavaScript anyway                         |
-| don't record native stack traces        | the stack walk starts at the call's registers; from the callback, Frida's own frames are in the way |
-| don't decode `float` or `double` values | on x86_64 and arm64 they are in the FP registers, which native hooks read from Frida's `CpuContext` |
-| have at most 16 params                  | the CModule passes up to 16 arguments on                                                            |
+| All hooks of the function...                        | Why                                                                                                                       |
+| --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| have a `callerFilter`                               | a hook without one records every call, which has to enter JavaScript anyway                                               |
+| don't record native stack traces                    | the stack walk starts at the call's registers; from the callback, Frida's own frames are in the way                       |
+| read no `float` or `double` values, or run on arm64 | they are in the FP registers, which the CModule passes on and `cpuContextAt()` reads on arm64; on x86_64 JS reads Frida's |
+| read at most 16 integer/pointer arguments           | the CModule passes up to 16 arguments on                                                                                  |
 
 Java stack traces (`javaStackTrace`), `argFilter`, `out` params, `errno` and the [checks for unsafe calls](#unsafe-calls) work on both listeners. For the stack checks, the CModule passes an address on the calling thread's stack.
 
@@ -355,15 +356,15 @@ sequenceDiagram
     participant Linker as Linker (app thread)
     participant MO as Module observer
     participant CF as NativeCallerFilter
-    participant NM as NativeHookManager
+    participant FLs as FunctionListeners
     participant FL as NativeFilteredListener
     participant C as CModule (any thread)
 
     Linker->>MO: library loaded, e.g. libapp.so
     MO->>CF: addModule(): name matches a pattern?
     CF->>CF: add [base, base + size) to its ranges
-    CF->>NM: onChange()
-    NM->>FL: setRanges(ranges of all hooks of the function)
+    CF->>FLs: onChange()
+    FLs->>FL: setRanges(ranges of all hooks of the function)
     FL->>FL: write a new table: count, then start and end per module
     FL->>C: replace the table pointer (one write)
     C->>C: next call reads the new table
@@ -448,12 +449,12 @@ A recorded call of a native hook goes through the [common steps](./README.md#cap
 
 - **On enter:** the `callerFilter` first, then the `in` and `inout` arguments are decoded and checked against their `argFilter`, then the stack trace is built if the hook needs one. Decoding comes before the stack trace, so an `argFilter` saves the stack walk.
 - **Arguments:** `float` and `double` arguments are read from the FP registers of the call's CPU context (`nativeFloatArgs.ts`), as Frida's `args` only has the integer registers. For `out` arguments, the hook copies the argument pointers, as Frida's arguments are only valid in `onEnter`.
-- **On leave:** the return value, then the `out` and `inout` arguments; `errno` is read right after the call, before frooky's code can change it.
+- **On leave:** the return value, then the `out` and `inout` arguments; `errno` is read right after the call, before frooky's code can change it. A hook without `returns` or `out` parameters records its event on enter and has no leave callback.
 
 **Sources:**
 
-- [`nativeHookManager.ts`](../../frooky/agent/src/native/hook/nativeHookManager.ts) (`enterHook()`, `leaveHook()`)
-- [`nativeFloatArgs.ts`](../../frooky/agent/src/native/hook/nativeFloatArgs.ts) (`float` and `double` in FP registers)
+- [`nativeHookManager.ts`](../../frooky/agent/src/native/hook/nativeHookManager.ts) (`createCallbacks()`)
+- [`nativeFloatArgs.ts`](../../frooky/agent/src/interceptor/nativeFloatArgs.ts) (`float` and `double` in FP registers)
 
 ## Stack Traces
 
@@ -503,21 +504,21 @@ The event's `stackTrace` gets a `skipped` field with the reason when requested f
 
 **Sources:**
 
-- [`unsafeContext.ts`](../../frooky/agent/src/native/unsafeContext.ts) (`detectUnsafeContext()`, `watchLinker()`, `stackBounds()`)
-- [`nativeStackTrace.ts`](../../frooky/agent/src/native/nativeStackTrace.ts)
+- [`unsafeContext.ts`](../../frooky/agent/src/interceptor/unsafeContext.ts) (`detectUnsafeContext()`, `watchLinker()`, `stackBounds()`)
+- [`nativeStackTrace.ts`](../../frooky/agent/src/interceptor/nativeStackTrace.ts)
 - [`androidStackTrace.ts`](../../frooky/agent/src/android/androidStackTrace.ts), [`iosStackTrace.ts`](../../frooky/agent/src/ios/iosStackTrace.ts)
 
 ## Caching
 
 Besides the [shared caches](./README.md#caching):
 
-| What                                                                              | Cached per                                   | Where                             |
-| --------------------------------------------------------------------------------- | -------------------------------------------- | --------------------------------- |
-| Module lookup                                                                     | module, for all hooks that name it           | `NativeHookManager`               |
-| Exports of a module that is loading                                               | module                                       | `moduleExports()`                 |
-| Sections and imports of a module                                                  | module path and base address                 | `nativeAddressResolver.ts`        |
-| Argument slots of `float` and `double` params, the hash code of a native function | hook, when it is installed                   | `NativeHookManager.prepareHook()` |
-| Address ranges of the modules a `callerFilter` matches                            | hook, updated when a module loads or unloads | `NativeCallerFilter`              |
-| Range table the CModule reads                                                     | function, replaced when the ranges change    | `NativeFilteredListener`          |
+| What                                                                              | Cached per                                   | Where                                 |
+| --------------------------------------------------------------------------------- | -------------------------------------------- | ------------------------------------- |
+| Module lookup                                                                     | module, for all hooks that name it           | `NativeHookManager`                   |
+| Exports of a module that is loading                                               | module                                       | `moduleExports()`                     |
+| Sections and imports of a module                                                  | module path and base address                 | `nativeAddressResolver.ts`            |
+| Argument slots of `float` and `double` params, the hash code of a native function | hook, when it is installed                   | `NativeHookManager.createCallbacks()` |
+| Address ranges of the modules a `callerFilter` matches                            | hook, updated when a module loads or unloads | `NativeCallerFilter`                  |
+| Range table the CModule reads                                                     | function, replaced when the ranges change    | `NativeFilteredListener`              |
 
 **Source:** the files in the `Where` column

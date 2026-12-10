@@ -236,8 +236,8 @@ function setupBuildDir(config) {
 }
 
 // Mirrors one change in `src/<platform>` into the build dir. The build dir is updated in place, as `frida-compile -w`
-// watches its files. `src/shared`, `src/native` and `src/FrookyAgent.ts` need no copy: the build dir imports them
-// through `../`, so frida-compile watches them where they are.
+// watches its files. `src/shared`, `src/interceptor`, `src/native` and `src/FrookyAgent.ts` need no copy: the build
+// dir imports them through `../`, so frida-compile watches them where they are.
 function syncBuildDir(config, event, sourcePath) {
   const relativePath = path.relative(config.sourceDir, sourcePath);
   if (relativePath === unusedIndexFile(config)) return;

@@ -1,5 +1,5 @@
-import { Param } from "../../shared/decoders/decodable";
-import { parseNativeFridaType } from "../decoders/nativeFridaType";
+import { Param } from "../shared/decoders/decodable";
+import { parseNativeFridaType } from "../native/decoders/nativeFridaType";
 
 interface FloatArgSlot {
   fpIndex: number;

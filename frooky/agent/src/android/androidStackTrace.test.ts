@@ -1,5 +1,5 @@
 import Java from "frida-java-bridge";
-import { nativeStackFrames } from "../native/nativeStackTrace";
+import { nativeStackFrames } from "../interceptor/nativeStackTrace";
 import { DEFAULT_HOOK_SETTINGS } from "../shared/defaultValues";
 import { HookSettings } from "../shared/frookySettings";
 import { UnsafeContext } from "../shared/platformStackTrace";

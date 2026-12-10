@@ -1,5 +1,5 @@
-import { Param } from "../../shared/decoders/decodable";
-import { DEFAULT_DECODER_SETTINGS } from "../../shared/defaultValues";
+import { Param } from "../shared/decoders/decodable";
+import { DEFAULT_DECODER_SETTINGS } from "../shared/defaultValues";
 import { collectArgs, planArgSlots, planFloatRetTypeSlot, readFloatArgBits, usesSeparateFloatRegisterFile } from "./nativeFloatArgs";
 
 const param = (type: string): Param => ({ type, direction: "in", settings: DEFAULT_DECODER_SETTINGS });

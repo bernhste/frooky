@@ -1,10 +1,8 @@
 import { FrookyAgent } from "../../../FrookyAgent";
-import { FunctionHook, FunctionListeners } from "../../../native/hook/functionListeners";
-import { HookedCodeIndex } from "../../../native/hook/hookedCodeIndex";
-import { INTERCEPTOR_PATCH_BYTES } from "../../../native/hook/nativeHook";
-import { addressHashCode } from "../../../native/hook/nativeHookEvent";
-import { NativeCallerFilter } from "../../../native/nativeCallerFilter";
-import { detectUnsafeContext } from "../../../native/unsafeContext";
+import { FunctionHook, FunctionListeners } from "../../../interceptor/functionListeners";
+import { HookedCodeIndex, INTERCEPTOR_PATCH_BYTES } from "../../../interceptor/hookedCodeIndex";
+import { NativeCallerFilter } from "../../../interceptor/nativeCallerFilter";
+import { detectUnsafeContext } from "../../../interceptor/unsafeContext";
 import { Decoder } from "../../../shared/decoders/baseDecoder";
 import { Param } from "../../../shared/decoders/decodable";
 import { DecodedValue } from "../../../shared/decoders/decodedValue";
@@ -14,7 +12,7 @@ import { SwiftHookDeclaration, SwiftTypeKind } from "../../../shared/hook/hookDe
 import { DecodedArgs, HookManager, LaterHooks, ParamDecoder, Resolution } from "../../../shared/hook/hookManager";
 import { logger } from "../../../shared/logger";
 import { EMPTY_STACK_TRACE, HookStackTrace, needsStackTrace, PlatformStackTrace } from "../../../shared/platformStackTrace";
-import { compileNamePattern, fromSource, plural } from "../../../shared/utils";
+import { addressHashCode, compileNamePattern, fromSource, plural } from "../../../shared/utils";
 import { lookUpTypes } from "../../typeLookup";
 import { SwiftDecoderResolver } from "../decoders/swiftDecoderResolver";
 import { SwiftHookValue } from "../decoders/swiftDecoders";

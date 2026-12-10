@@ -1,5 +1,5 @@
 import Swift, { isSwiftSymbol } from "frida-swift-bridge";
-import { findCachedModuleByAddress } from "../../native/cachedModuleMap";
+import { findCachedModuleByAddress } from "../../interceptor/cachedModuleMap";
 import { closingBracket, withoutStatic, withoutSymbolPrefix } from "./swiftMethodDeclaration";
 
 export type SwiftMethodDetails = {

@@ -1,4 +1,4 @@
-import { logger } from "../../shared/logger";
+import { logger } from "../shared/logger";
 
 // Filters calls by return address in native code before entering JS (~0.2 us vs ~2 us per call).
 // Does not provide Frida's CpuContext, so hooks needing stack traces fall back to a JS listener.

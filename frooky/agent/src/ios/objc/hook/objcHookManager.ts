@@ -1,13 +1,11 @@
 import ObjC from "frida-objc-bridge";
 import { FrookyAgent } from "../../../FrookyAgent";
-import { findCachedModuleByAddress } from "../../../native/cachedModuleMap";
-import { FunctionHook, FunctionListeners, NativeFiltering } from "../../../native/hook/functionListeners";
-import { collectArgs, planArgSlots, planFloatRetTypeSlot, readFloatArgBits } from "../../../native/hook/nativeFloatArgs";
-import { HookedCodeIndex, HookedCodeRange } from "../../../native/hook/hookedCodeIndex";
-import { INTERCEPTOR_PATCH_BYTES } from "../../../native/hook/nativeHook";
-import { addressHashCode } from "../../../native/hook/nativeHookEvent";
-import { NativeCallerFilter } from "../../../native/nativeCallerFilter";
-import { detectUnsafeContext } from "../../../native/unsafeContext";
+import { findCachedModuleByAddress } from "../../../interceptor/cachedModuleMap";
+import { FunctionHook, FunctionListeners, NativeFiltering } from "../../../interceptor/functionListeners";
+import { HookedCodeIndex, HookedCodeRange, INTERCEPTOR_PATCH_BYTES } from "../../../interceptor/hookedCodeIndex";
+import { collectArgs, planArgSlots, planFloatRetTypeSlot, readFloatArgBits } from "../../../interceptor/nativeFloatArgs";
+import { NativeCallerFilter } from "../../../interceptor/nativeCallerFilter";
+import { detectUnsafeContext } from "../../../interceptor/unsafeContext";
 import { Decoder } from "../../../shared/decoders/baseDecoder";
 import { Param } from "../../../shared/decoders/decodable";
 import { DecodedValue } from "../../../shared/decoders/decodedValue";
@@ -18,7 +16,7 @@ import { DecodedArgs, HookManager, LaterHooks, ParamDecoder, Resolution } from "
 import { parseObjcMethodName } from "../../../shared/inputParsing/inputObjcHookCollection";
 import { logger } from "../../../shared/logger";
 import { EMPTY_STACK_TRACE, HookStackTrace, needsStackTrace, PlatformStackTrace } from "../../../shared/platformStackTrace";
-import { compileNamePattern, fromSource, NamePattern, plural } from "../../../shared/utils";
+import { addressHashCode, compileNamePattern, fromSource, NamePattern, plural } from "../../../shared/utils";
 import { lookUpTypes } from "../../typeLookup";
 import { ObjcDecoderResolver } from "../decoders/objcDecoderResolver";
 import { ownMethodsByImplementation } from "../objcMethodImplementations";

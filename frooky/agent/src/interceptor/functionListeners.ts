@@ -1,6 +1,6 @@
-import { Hook, keepNativeFilteredCalls } from "../../shared/hook/hook";
-import { logger } from "../../shared/logger";
-import { NativeCallerFilter } from "../nativeCallerFilter";
+import { countFilteredCall, Hook, keepNativeFilteredCalls } from "../shared/hook/hook";
+import { logger } from "../shared/logger";
+import { NativeCallerFilter } from "./nativeCallerFilter";
 import { cpuContextAt, cpuContextUnavailableReason, MAX_FILTERED_ARGS, ModuleRange, NativeFilteredListener } from "./nativeFilteredListener";
 
 // One Interceptor listener per function runs all of its hooks: Frida's Interceptor keeps per-call data for only two
@@ -9,7 +9,7 @@ import { cpuContextAt, cpuContextUnavailableReason, MAX_FILTERED_ARGS, ModuleRan
 // `enter` returns per-call state passed to `leave`, or undefined to skip `leave`.
 export type FunctionHook<A, R, C = unknown> = {
   enter(context: InvocationContext, args: A): C | undefined;
-  leave?(context: InvocationContext, returnValue: R, call: C): void;
+  leave?(context: InvocationContext, returnValue: R, call: C, errno: number): void;
   // Checked in native code when allowed, and re-checked in `enter` because the listener forwards calls matching any hook.
   callerFilter?: NativeCallerFilter;
 };
@@ -43,20 +43,30 @@ function callerRanges<H extends { callerFilter?: NativeCallerFilter }>(hooks: re
   return hooks.flatMap((hook) => hook.callerFilter?.moduleRanges ?? []);
 }
 
+// Plain loop to avoid closure allocation on every call of a hot function.
+function passesAnyCallerFilter<H extends { callerFilter?: NativeCallerFilter }>(hooks: readonly H[], returnAddress: NativePointer): boolean {
+  for (let i = 0; i < hooks.length; i++) {
+    const callerFilter = hooks[i].callerFilter;
+    if (!callerFilter || callerFilter.matches(returnAddress)) return true;
+  }
+  return false;
+}
+
 export class FunctionListeners<A, R, H extends FunctionHook<A, R>> {
   private readonly functions = new Map<string, HookedFunction<H>>();
 
   constructor(
     private readonly attach: (address: NativePointer, callbacks: FunctionCallbacks<A, R>, hook: H) => InvocationListener,
     private readonly nativeFiltering?: NativeFiltering<H>,
+    private readonly beforePatch?: (address: NativePointer) => void,
   ) {}
 
   hooksAt(address: NativePointer): readonly H[] {
-    return this.functions.get(address.toString())?.hooks ?? [];
+    return this.functions.get(address.strip().toString())?.hooks ?? [];
   }
 
   add(address: NativePointer, hook: H): void {
-    const key = address.toString();
+    const key = address.strip().toString();
     const hooked: HookedFunction<H> = this.functions.get(key) ?? { address, hooks: [], withLeave: false };
     const previousHooks = hooked.hooks;
     hooked.hooks = [...previousHooks, hook];
@@ -77,7 +87,7 @@ export class FunctionListeners<A, R, H extends FunctionHook<A, R>> {
   }
 
   remove(address: NativePointer, hook: H): void {
-    const key = address.toString();
+    const key = address.strip().toString();
     const hooked = this.functions.get(key);
     if (!hooked || !hooked.hooks.includes(hook)) return;
     if (this.nativeFiltering) keepNativeFilteredCalls(this.nativeFiltering.statsHook(hook));
@@ -87,7 +97,7 @@ export class FunctionListeners<A, R, H extends FunctionHook<A, R>> {
       if (this.nativeFiltering) this.tryUpdateListener(hooked, hooked.hooks[0]);
       return;
     }
-    this.detachListener(hooked, false);
+    this.detachListener(hooked);
     this.functions.delete(key);
   }
 
@@ -109,12 +119,13 @@ export class FunctionListeners<A, R, H extends FunctionHook<A, R>> {
 
   private updateListener(hooked: HookedFunction<H>, hook: H): void {
     const { hooks } = hooked;
+    if (!hooked.native && !hooked.listener) this.beforePatch?.(hooked.address);
     let reason = this.jsListenerReason(hooks);
     if (reason === undefined) {
       const nativeFiltering = this.nativeFiltering!;
       const argCount = Math.max(0, ...hooks.map((other) => nativeFiltering.argCount(other)));
       if (!hooked.native) {
-        this.detachListener(hooked, true);
+        this.detachListener(hooked);
         try {
           hooked.native = new NativeFilteredListener(
             hooked.address,
@@ -136,12 +147,15 @@ export class FunctionListeners<A, R, H extends FunctionHook<A, R>> {
       const withLeave = hooks.some((other) => other.leave !== undefined);
       if (hooked.native || !hooked.listener || (withLeave && !hooked.withLeave)) {
         const fromNative = hooked.native !== undefined;
-        if (fromNative) this.detachListener(hooked, true);
+        if (fromNative) this.detachListener(hooked);
         // Attach the replacement before detaching the old JS listener so existing hooks survive attach failure.
         const previous = hooked.listener;
         hooked.listener = this.attach(hooked.address, this.callbacks(hooked, withLeave), hook);
         hooked.withLeave = withLeave;
-        previous?.detach();
+        if (previous) {
+          previous.detach();
+          Interceptor.flush();
+        }
         if (this.nativeFiltering && hooks.some((other) => other.callerFilter)) {
           logger.debug(`Caller filter on ${this.nativeFiltering.describe(hook)}: checked in JS, as ${reason}`);
         }
@@ -165,14 +179,14 @@ export class FunctionListeners<A, R, H extends FunctionHook<A, R>> {
     }
   }
 
-  private detachListener(hooked: HookedFunction<H>, beforeAttach: boolean): void {
+  private detachListener(hooked: HookedFunction<H>): void {
     if (hooked.native) {
       for (const hook of hooked.hooks) keepNativeFilteredCalls(this.nativeFiltering!.statsHook(hook));
       hooked.native.detach();
     } else if (hooked.listener) {
       hooked.listener.detach();
-      // Flush before attaching another listener to the same address; see NativeFilteredListener.detach().
-      if (beforeAttach) Interceptor.flush();
+      // Commit detach immediately so subsequent calls or a replacement listener on this address see it; see NativeFilteredListener.detach().
+      Interceptor.flush();
     }
     hooked.native = undefined;
     hooked.listener = undefined;
@@ -202,29 +216,41 @@ export class FunctionListeners<A, R, H extends FunctionHook<A, R>> {
 
   private leaveNative(hooked: HookedFunction<H>, calls: HookCalls<H>, returnValue: NativePointer, errno: number, cpu: NativePointer): void {
     const context = { errno, context: cpuContextAt(cpu) } as unknown as InvocationContext;
-    for (const [hook, call] of calls) {
+    for (let i = 0; i < calls.length; i++) {
+      const [hook, call] = calls[i];
       // Skip hooks removed during the call.
-      if (hook.leave && hooked.hooks.includes(hook)) hook.leave(context, returnValue as unknown as R, call);
+      if (hook.leave && hooked.hooks.includes(hook)) hook.leave(context, returnValue as unknown as R, call, errno);
     }
   }
 
   private callbacks(hooked: HookedFunction<H>, withLeave: boolean): FunctionCallbacks<A, R> {
+    const nativeFiltering = this.nativeFiltering;
     // Store per-call state on `this` (Frida's invocation context) for thread safety and recursion.
     const onEnter = function (this: InvocationContext, args: A) {
-      const calls: HookCalls<H> = [];
-      for (const hook of hooked.hooks) {
-        const call = hook.enter(this, args);
-        if (call !== undefined) calls.push([hook, call]);
+      this.hookCalls = undefined;
+      const hooks = hooked.hooks;
+      if (nativeFiltering && !passesAnyCallerFilter(hooks, this.returnAddress)) {
+        for (let i = 0; i < hooks.length; i++) countFilteredCall(nativeFiltering.statsHook(hooks[i]));
+        return;
       }
-      this.hookCalls = calls.length > 0 ? calls : undefined;
+      let calls: HookCalls<H> | undefined;
+      for (let i = 0; i < hooks.length; i++) {
+        const hook = hooks[i];
+        const call = hook.enter(this, args);
+        if (call !== undefined && hook.leave) (calls ??= []).push([hook, call]);
+      }
+      this.hookCalls = calls;
     };
     if (!withLeave) return { onEnter };
     const onLeave = function (this: InvocationContext, returnValue: R) {
       const calls: HookCalls<H> | undefined = this.hookCalls;
       if (!calls) return;
-      for (const [hook, call] of calls) {
+      // Capture errno before any agent code can clobber it.
+      const errno = (this as UnixInvocationContext).errno ?? 0;
+      for (let i = 0; i < calls.length; i++) {
+        const [hook, call] = calls[i];
         // Skip hooks removed during the call.
-        if (hook.leave && hooked.hooks.includes(hook)) hook.leave(this, returnValue, call);
+        if (hook.leave && hooked.hooks.includes(hook)) hook.leave(this, returnValue, call, errno);
       }
     };
     return { onEnter, onLeave };

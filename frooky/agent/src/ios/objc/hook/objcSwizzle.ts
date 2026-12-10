@@ -1,8 +1,8 @@
 import ObjC from "frida-objc-bridge";
-import { bitsFromNumber } from "../../../native/hook/nativeFloatArgs";
-import { NativeCallerFilter } from "../../../native/nativeCallerFilter";
-import { SwizzledBacktrace, swizzledCaller, symbolizeSwizzledFrames } from "../../../native/nativeStackTrace";
-import { detectUnsafeContext } from "../../../native/unsafeContext";
+import { NativeCallerFilter } from "../../../interceptor/nativeCallerFilter";
+import { bitsFromNumber } from "../../../interceptor/nativeFloatArgs";
+import { SwizzledBacktrace, swizzledCaller, symbolizeSwizzledFrames } from "../../../interceptor/nativeStackTrace";
+import { detectUnsafeContext } from "../../../interceptor/unsafeContext";
 import { countFilteredCall } from "../../../shared/hook/hook";
 import { enterHookCode, leaveHookCode } from "../../../shared/hook/hookCodeGuard";
 import { setTimeoutOnJsThread } from "../../../shared/jsThread";

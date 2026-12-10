@@ -1,4 +1,4 @@
-import { nativeStackFrames } from "../native/nativeStackTrace";
+import { nativeStackFrames } from "../interceptor/nativeStackTrace";
 import { HookSettings } from "../shared/frookySettings";
 import { HookStackTrace, PlatformStackTrace, StackTraceRequest } from "../shared/platformStackTrace";
 

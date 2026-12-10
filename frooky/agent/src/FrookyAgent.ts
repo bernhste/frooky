@@ -1,6 +1,6 @@
+import { markTargetReady, watchLinker } from "./interceptor/unsafeContext";
 import { NativeHookManager } from "./native/hook/nativeHookManager";
 import { NativeHookNormalizer } from "./native/hook/nativeHookNormalizer";
-import { markTargetReady, watchLinker } from "./native/unsafeContext";
 import { combineCrashHookLookups, CrashHookLookup, CrashReport, installCrashReporter } from "./shared/crashReporter";
 import {
   DEFAULT_BASE_DECODER_SETTINGS,
