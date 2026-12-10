@@ -181,8 +181,15 @@ def resolve_device_udid(cli_udid: str | None = None, config_path: Path = DEVICES
     raise BuildError("No connected physical iOS device found; pass DEVICE_UDID=<udid> or set appiumUdid in .frooky-devices.yaml")
 
 
-def gadget_config(platform: str, address: str, port: int, *, gum_graft: bool | None = None) -> dict:
+def _resolve_gum_graft(platform: str, gum_graft: bool | None) -> bool:
     use_graft = (platform == "device") if gum_graft is None else gum_graft
+    if platform == "simulator" and use_graft:
+        raise BuildError("gum-graft applies only to physical iOS devices (--platform device); iOS Simulator does not need gum-graft")
+    return use_graft
+
+
+def gadget_config(platform: str, address: str, port: int, *, gum_graft: bool | None = None) -> dict:
+    use_graft = _resolve_gum_graft(platform, gum_graft)
     return {
         "interaction": {
             "type": "listen",
@@ -260,7 +267,7 @@ def finalize_app(
     gum_graft_bin: str = "gum-graft",
     gum_graft: bool | None = None,
 ) -> None:
-    use_graft = (platform == "device") if gum_graft is None else gum_graft
+    use_graft = _resolve_gum_graft(platform, gum_graft)
     code_binary = app_code_binary(app_bundle)
     _verify_gadget_linked(code_binary)
 
@@ -341,7 +348,7 @@ def main() -> int:
     args = build_parser().parse_args()
     try:
         if args.command == "check-prereqs":
-            use_graft = (args.platform == "device") if args.enable_gum_graft is None else args.enable_gum_graft
+            use_graft = _resolve_gum_graft(args.platform, args.enable_gum_graft)
             if args.gadget and use_graft and not shutil.which(args.gum_graft):
                 raise BuildError(f"'{args.gum_graft}' not found on PATH (required when --gum-graft is enabled). Run `.devcontainer/host-services.sh check` on the macOS host for download instructions.")
             if args.platform == "device":

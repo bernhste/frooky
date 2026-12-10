@@ -237,7 +237,7 @@ uv run scripts/devices.py test-integration -d emulator-5554 -k early_hooking
 
 - `build [<app> ...] -p <android|ios> [-c|--clean]`: builds target apps into `tests/target-apps/android/dist/<app>.apk`, `tests/target-apps/ios/dist/<app>.app` (Simulator), or `tests/target-apps/ios/dist/device/<app>.app` (iOS device). Reuses cached outputs when sources and options match, and reuses Gradle/Xcode build directories when rebuilding; pass `-c` / `--clean` to rebuild from scratch.
   - **Android variants:** plain (`-p android`) or with Frida Gadget (`-p android --gadget`, staging `arm64-v8a` and `x86_64` `libfrida-gadget.so`).
-  - **iOS variants (macOS):** Simulator (`-p ios`, default `--sdk simulator`) or physical device (`-p ios --sdk device`), each without Gadget, with Frida Gadget (`--gadget`), or with Frida Gadget plus `gum-graft` (`--gum-graft`, which implies `--gadget` and sets `"code_signing": "required"`). Pass `--gadget-address 0.0.0.0` when connecting over Wi-Fi/LAN instead of `127.0.0.1`, and `--team-id <id>` (or `teamId` in `.frooky-devices.yaml`) when signing for a physical iOS device.
+  - **iOS variants (macOS):** Simulator (`-p ios`, default `--sdk simulator`, without Gadget or with `--gadget`) or physical device (`-p ios --sdk device`, without Gadget, with `--gadget`, or with `--gum-graft`, which implies `--gadget` and sets `"code_signing": "required"`). `--gum-graft` applies only to `--sdk device` (the Simulator never needs `gum-graft`). Pass `--gadget-address 0.0.0.0` when connecting over Wi-Fi/LAN instead of `127.0.0.1`, and `--team-id <id>` (or `teamId` in `.frooky-devices.yaml`) when signing for a physical iOS device.
 - `clean [<app> ...] [-p <android|ios>]`: removes `<app>/build/` directories and `dist/` artifacts.
 
 ### devices.py

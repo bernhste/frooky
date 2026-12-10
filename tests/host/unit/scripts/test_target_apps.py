@@ -173,3 +173,16 @@ class TestTargetAppsCli:
             args = target_apps_cli.build_parser().parse_args(bad_args)
             with pytest.raises(SystemExit):
                 target_apps_cli.cmd_build(args)
+
+    def test_rejects_device_only_flags_on_ios_simulator(self, monkeypatch):
+        monkeypatch.setattr(target_apps_cli.sys, "platform", "darwin")
+        for bad_args in (
+            ["build", "-p", "ios", "--gum-graft"],
+            ["build", "-p", "ios", "--gadget", "--gum-graft"],
+            ["build", "-p", "ios", "--sdk", "simulator", "--gum-graft"],
+            ["build", "-p", "ios", "--team-id", "AB12CD34EF"],
+            ["build", "-p", "ios", "--sdk", "simulator", "--team-id", "AB12CD34EF"],
+        ):
+            args = target_apps_cli.build_parser().parse_args(bad_args)
+            with pytest.raises(SystemExit, match="--sdk device"):
+                target_apps_cli.cmd_build(args)

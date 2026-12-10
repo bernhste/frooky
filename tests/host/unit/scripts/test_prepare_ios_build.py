@@ -6,6 +6,8 @@ import io
 import json
 import lzma
 import plistlib
+import shutil
+import subprocess
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
@@ -111,6 +113,29 @@ class TestFinalizeApp:
         assert cfg["code_signing"] == "optional"
         assert cfg["interaction"]["address"] == "127.0.0.1"
         assert not any("gum-graft" in str(call.args[0][0]) for call in run_mock.call_args_list)
+
+    def test_rejects_gum_graft_on_simulator(self, tmp_path, monkeypatch, capsys):
+        app, staged = self._make_app_bundle(tmp_path)
+
+        with pytest.raises(ios_build.BuildError, match="Simulator does not need gum-graft"):
+            ios_build.gadget_config("simulator", "127.0.0.1", 27042, gum_graft=True)
+
+        with pytest.raises(ios_build.BuildError, match="Simulator does not need gum-graft"):
+            ios_build.finalize_app(platform="simulator", app_bundle=app, staged_gadget=staged, gum_graft=True)
+
+        monkeypatch.setattr("sys.argv", ["prepare_ios_build.py", "check-prereqs", "--platform", "simulator", "--gadget", "--enable-gum-graft"])
+        assert ios_build.main() == 1
+        assert "Simulator does not need gum-graft" in capsys.readouterr().err
+
+    @pytest.mark.skipif(shutil.which("make") is None, reason="make not installed")
+    def test_makefile_rejects_gum_graft_on_simulator(self):
+        res = subprocess.run(
+            ["make", "-n", "-C", str(SCRIPT_PATH.parent), "build", "TARGET_APP=value-passing", "GUM_GRAFT_ENABLED=1"],
+            capture_output=True,
+            text=True,
+        )
+        assert res.returncode != 0
+        assert "iOS Simulator does not need gum-graft" in res.stderr
 
     def test_xcode16_debug_dylib_checks_and_signs_nested_dylibs(self, tmp_path):
         app, staged = self._make_app_bundle(tmp_path)

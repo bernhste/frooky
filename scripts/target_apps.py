@@ -132,7 +132,7 @@ def build_options_dict(
         "platform": platform,
         "sdk": sdk if platform == "ios" else "android",
         "gadget": gadget,
-        "gum_graft": gum_graft if platform == "ios" else False,
+        "gum_graft": gum_graft if platform == "ios" and sdk == "device" else False,
     }
     if gadget:
         opts["gadget_address"] = gadget_address
@@ -212,16 +212,18 @@ def cmd_build(args: argparse.Namespace) -> int:
         if args.sdk is not None:
             sys.exit("--sdk applies only to --platform ios")
         if args.gum_graft:
-            sys.exit("--gum-graft applies only to --platform ios")
+            sys.exit("--gum-graft applies only to --platform ios --sdk device")
         if args.team_id:
             sys.exit("--team-id applies only to --platform ios --sdk device")
         sdk = "android"
     else:
-        if sys.platform != "darwin":
-            sys.exit("iOS target apps require macOS with Xcode; run this command on the macOS host.")
         sdk = args.sdk or "simulator"
+        if args.gum_graft and sdk != "device":
+            sys.exit("--gum-graft applies only to --platform ios --sdk device (iOS Simulator does not need gum-graft)")
         if args.team_id and sdk != "device":
             sys.exit("--team-id applies only to --platform ios --sdk device")
+        if sys.platform != "darwin":
+            sys.exit("iOS target apps require macOS with Xcode; run this command on the macOS host.")
 
     gadget = bool(args.gadget or args.gum_graft)
     gum_graft = bool(args.gum_graft)
@@ -308,7 +310,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_build.add_argument("-p", "--platform", choices=("android", "ios"), required=True, help="Target platform")
     p_build.add_argument("--sdk", choices=("simulator", "device"), help="iOS SDK target (default: simulator)")
     p_build.add_argument("--gadget", action="store_true", help="Embed Frida Gadget into the built app")
-    p_build.add_argument("--gum-graft", action="store_true", help="Run gum-graft on the iOS app binary (implies --gadget; needed on non-jailbroken iOS devices without a debugger)")
+    p_build.add_argument("--gum-graft", action="store_true", help="Run gum-graft on the iOS device app binary (implies --gadget; for --platform ios --sdk device on non-jailbroken devices without a debugger)")
     p_build.add_argument("--gadget-address", default="127.0.0.1", help="Frida Gadget listen address (default: 127.0.0.1; pass 0.0.0.0 for Wi-Fi/LAN)")
     p_build.add_argument("--gadget-port", type=int, default=27042, help="Frida Gadget listen port (default: 27042)")
     p_build.add_argument("--team-id", help="Apple Development Team ID for --platform ios --sdk device")
