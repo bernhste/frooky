@@ -39,13 +39,48 @@ type ArtMethodMangler = {
 };
 type ArtHookApi = {
   flavor?: string;
+  vm?: NativePointer;
+  artRuntime?: NativePointer;
   isUserfaultfdGcActive?: boolean;
   artClassLinker?: ArtClassLinkerTrampolines;
+  "art::jni::JniIdManager::DecodeMethodId"?: (jniIdManager: NativePointer, methodId: NativePointer) => NativePointer;
 };
 type KnownMethodPointers = { hookedMethodId: NativePointer; replacementMethodId?: NativePointer };
 
 const UFFD_ART_METHOD_RETRIES = 3;
 const knownMethodPointers = new Map<string, KnownMethodPointers>();
+let cachedJniIdManager: NativePointer | null | undefined;
+
+function getJniIdManager(api: ArtHookApi): NativePointer | null {
+  if (cachedJniIdManager !== undefined) return cachedJniIdManager;
+  const { vm, artRuntime } = api;
+  if (!vm || !artRuntime) return (cachedJniIdManager = null);
+  const pointerSize = Process.pointerSize;
+  const startOffset = pointerSize === 4 ? 200 : 384;
+  const endOffset = startOffset + 100 * pointerSize;
+  for (let offset = startOffset; offset !== endOffset; offset += pointerSize) {
+    if (artRuntime.add(offset).readPointer().equals(vm)) {
+      const manager = artRuntime.add(offset - pointerSize).readPointer();
+      return (cachedJniIdManager = manager.isNull() ? null : manager);
+    }
+  }
+  return (cachedJniIdManager = null);
+}
+
+// In debuggable apps on Android 11+, jmethodID has bit 0 set (`JniIdType::kIndices`) and decodes through JniIdManager.
+export function resolveArtMethod(method: Java.Method): NativePointer | null {
+  const handle = method.handle;
+  if (handle.isNull()) return null;
+  if (handle.and(1).isNull()) return handle;
+  const known = knownMethodPointers.get(handle.toString());
+  if (known) return known.hookedMethodId;
+  const api = getApi() as ArtHookApi | null;
+  const decodeMethodId = api?.["art::jni::JniIdManager::DecodeMethodId"];
+  const jniIdManager = api ? getJniIdManager(api) : null;
+  if (!decodeMethodId || !jniIdManager) return null;
+  const decoded = decodeMethodId(jniIdManager, handle);
+  return decoded.isNull() ? null : decoded;
+}
 
 // Retained for the process lifetime so GC never unmaps the executable page behind cachedFaultInRange.
 let faultInModule: CModule | undefined;
@@ -114,8 +149,9 @@ function faultInMethodPointers(method: Java.Method, size: number): void {
   if (known) {
     faultIn(known.hookedMethodId, size);
     if (known.replacementMethodId) faultIn(known.replacementMethodId, size);
-  } else if (!method.handle.isNull() && method.handle.and(1).isNull()) {
-    faultIn(method.handle, size);
+  } else {
+    const artMethod = resolveArtMethod(method);
+    if (artMethod) faultIn(artMethod, size);
   }
 }
 
@@ -314,8 +350,8 @@ export function installJavaHook(method: Java.Method, implementation: Java.Method
   }
   const spec = getArtMethodSpec(Java.vm);
   const quickCodeOffset = spec.offset.quickCode;
-  const artMethod = method.handle;
-  if (quickCodeOffset === undefined || !artMethod.and(1).isNull()) {
+  const artMethod = resolveArtMethod(method);
+  if (quickCodeOffset === undefined || !artMethod) {
     setMethodImplementation(method, implementation, spec.size);
     return;
   }

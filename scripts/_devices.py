@@ -27,6 +27,7 @@ ROOT = Path(__file__).resolve().parent.parent
 ANDROID_TARGET_APPS_DIR = ROOT / "tests" / "target-apps" / "android"
 IOS_TARGET_APPS_DIR = ROOT / "tests" / "target-apps" / "ios"
 DEFAULT_CONFIG_PATH = ROOT / ".frooky-devices.yaml"
+DEFAULT_ANDROID_PACKAGE_ID = "value_passing_java.frooky.target.app"
 DEFAULT_IOS_BUNDLE_ID = "value_passing.frooky.target.app"
 
 ADB_TIMEOUT = 30

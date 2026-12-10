@@ -9,6 +9,7 @@ import {
   enumerateLoadedClassNames,
   installJavaHook,
   repairAccessFlags,
+  resolveArtMethod,
   revertJavaHook,
   waitForRunningGc,
 } from "./javaBridgeWorkarounds";
@@ -35,7 +36,10 @@ describe("repairAccessFlags()", () => {
   it("makes a hooked intrinsic and its replacement plain methods the JIT doesn't compile, until it is unhooked", () => {
     // an intrinsic on Android 15 to 17 that the app hardly calls
     const bitCount = Java.use("java.lang.Integer").bitCount.overload("int");
-    const flagsBefore = accessFlagsOf(bitCount.handle);
+    const bitCountArtMethod = resolveArtMethod(bitCount);
+    expect(bitCountArtMethod).not.toBeNull();
+    if (!bitCountArtMethod) return;
+    const flagsBefore = accessFlagsOf(bitCountArtMethod);
     expect((flagsBefore & kAccIntrinsic) >>> 0).toBe(kAccIntrinsic);
     const replacementCalls: ReplacementCalls = { inFlight: 0, finished: 0 };
     let calls = 0;
@@ -64,7 +68,7 @@ describe("repairAccessFlags()", () => {
     } finally {
       retiredReplacements.revert(bitCount, replacementCalls);
     }
-    expect(accessFlagsOf(bitCount.handle)).toBe(flagsBefore);
+    expect(accessFlagsOf(bitCountArtMethod)).toBe(flagsBefore);
   });
 });
 
@@ -145,22 +149,32 @@ describe("installJavaHook() / revertJavaHook()", () => {
     const libart = Process.getModuleByName("libart.so");
     const isInLibart = (addr: NativePointer) => addr.compare(libart.base) >= 0 && addr.compare(libart.base.add(libart.size)) < 0;
 
-    // Group native StrictMath(double)->double methods by their AOT quickCode address (deduplicated art_jni_trampoline)
+    const isJavaDebuggable = Boolean(Java.use("dalvik.system.VMRuntime").getRuntime().isJavaDebuggable());
+    // Group native StrictMath(double)->double methods by their shared quickCode address.
+    // Non-debuggable ART points them at an AOT art_jni_trampoline outside libart.so; debuggable ART may point them at libart.so's generic JNI bridge.
     const byQuickCode = new Map<string, { name: string; method: Java.Method; quickCode: NativePointer }[]>();
+    const allByQuickCode = new Map<string, { name: string; method: Java.Method; quickCode: NativePointer }[]>();
     for (const name of ["sin", "cos", "tan", "exp", "log", "sqrt", "cbrt", "sinh", "cosh", "tanh"]) {
       const method = StrictMath[name].overload("double") as Java.Method;
-      if (!method.handle.and(1).isNull()) continue;
-      const quickCode = method.handle.add(quickCodeOffset).readPointer();
-      if (isInLibart(quickCode)) continue;
+      const artMethod = resolveArtMethod(method);
+      if (!artMethod) continue;
+      const quickCode = artMethod.add(quickCodeOffset).readPointer();
+      const entry = { name, method, quickCode };
       const key = quickCode.toString();
-      byQuickCode.set(key, [...(byQuickCode.get(key) ?? []), { name, method, quickCode }]);
+      allByQuickCode.set(key, [...(allByQuickCode.get(key) ?? []), entry]);
+      if (!isInLibart(quickCode)) {
+        byQuickCode.set(key, [...(byQuickCode.get(key) ?? []), entry]);
+      }
     }
-    const group = [...byQuickCode.values()].find((entries) => entries.length >= 3);
+    const group =
+      [...byQuickCode.values()].find((entries) => entries.length >= 3) ??
+      (isJavaDebuggable ? [...allByQuickCode.values()].find((entries) => entries.length >= 3) : undefined);
     expect(group).toBeDefined();
     if (!group) return;
 
     const [first, second, unhooked] = group;
     const quickCode = first.quickCode;
+    const usesQuickCodeInterceptor = !isInLibart(quickCode);
     const originalBytes = readBytesHex(quickCode, 24);
     const firstCalls: ReplacementCalls = { inFlight: 0, finished: 0 };
     const secondCalls: ReplacementCalls = { inFlight: 0, finished: 0 };
@@ -176,8 +190,12 @@ describe("installJavaHook() / revertJavaHook()", () => {
         }),
       );
       const patchedAfterFirst = readBytesHex(quickCode, 24);
-      expect((first.method.implementation as unknown as Mangled)._m.interceptor).not.toBeNull();
-      expect(patchedAfterFirst).not.toBe(originalBytes);
+      if (usesQuickCodeInterceptor) {
+        expect((first.method.implementation as unknown as Mangled)._m.interceptor).not.toBeNull();
+        expect(patchedAfterFirst).not.toBe(originalBytes);
+      } else {
+        expect((first.method.implementation as unknown as Mangled)._m.interceptor).toBeNull();
+      }
 
       installJavaHook(
         second.method,

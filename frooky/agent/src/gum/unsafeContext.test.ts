@@ -1,7 +1,7 @@
 import { itOnAndroid, onIos, runOnNewThread } from "../shared/testSupport";
 import { detectUnsafeContext, enterLinker, isOnSignalStack, leaveLinker, markTargetReady, stackBounds, watchLinker } from "./unsafeContext";
 
-// NDK libraries the dialer doesn't load, one of them is loaded by the dlopen() test
+// NDK libraries the test app doesn't load; one of them is loaded by the dlopen() test.
 const UNLOADED_LIBRARY_CANDIDATES = ["libsensorndk.so", "libtextclassifier_hash.so", "libneuralnetworks.so"];
 
 describe("detectUnsafeContext()", () => {

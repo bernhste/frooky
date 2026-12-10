@@ -34,12 +34,13 @@ For each device it gets root (`adb root`, else `su`), sets SELinux to permissive
 ## 2. Agent tests (TypeScript)
 
 ```bash
+uv run scripts/target_apps.py build -p android value-passing-java   # build host app once (cached)
+uv run scripts/devices.py install value-passing-java                # install on attached Android devices
 cd frooky/agent
-npm run test:android -- -U                                         # -D <serial> with several devices
-FRIDA_TEST_APP=com.android.dialer npm run test:android -- -U       # images without the Google dialer, e.g. Android 12
+npm run test:android -- -U                                          # -D <serial> with several devices
 ```
 
-This spawns `com.google.android.dialer` and runs every `*.test.ts` under `src/` except `src/ios/` inside it with `frida-test`. On iOS, native macOS runs use `npm run test:ios:simulator` (`fridaMode: local`), while from the devcontainer you build and install the target app on macOS (`uv run scripts/target_apps.py build -p ios --gadget` or `--sdk device --gadget --gum-graft`, then `uv run scripts/devices.py install`), and run `uv run scripts/devices.py test-agent -d <ios-id>` (alias `test-unit`, which restarts the Gadget app via Appium and attaches over `-H <fridaHost> -n Gadget`); see `docs/develop.md#testing-on-ios-beta`. `FRIDA_TEST_APP=<package>` picks another app on Android; check with `adb shell pm list packages | grep dialer` which dialer the image has.
+This spawns `value_passing_java.frooky.target.app` (`FRIDA_TEST_APP=<package>` overrides it) and runs every `*.test.ts` under `src/` except `src/ios/` inside it with `frida-test`. Keep Android, shared, gum, and native unit tests independent of `MastgTest` methods in the target app; the target app is used purely as a clean, consistent host process across devices and API levels. On iOS, native macOS runs use `npm run test:ios:simulator` (`fridaMode: local`), while from the devcontainer you build and install the target app on macOS (`uv run scripts/target_apps.py build -p ios --gadget` or `--sdk device --gadget --gum-graft`, then `uv run scripts/devices.py install`), and run `uv run scripts/devices.py test-agent -d <ios-id>` (alias `test-unit`, which restarts the Gadget app via Appium and attaches over `-H <fridaHost> -n Gadget`); see `docs/develop.md#testing-on-ios-beta`.
 
 frida-test takes the device like frida does: `-U`, `-D <serial>`, or `$FRIDA_DEVICE`. Without any of them it uses `$FRIDA_HOST`, else the local device, so pass `-U` or `-D`. To run on every device (including iOS Gadget targets), use `uv run scripts/devices.py test-agent -a`. To run a subset while iterating, pass explicit paths to `frida-test:android`, which spawns the same app, and `-g <regex>` to run only the tests whose `describe()` and `it()` titles, joined by spaces, match it (case-insensitively; the others are reported as skipped):
 

@@ -87,21 +87,20 @@ cd frooky/agent
 npm ci
 ```
 
-Then run the tests from `frooky/agent`:
+Then run the tests from `frooky/agent` (with `value-passing-java` [built and installed](#building-and-installing-target-apps) on the device):
 
 ```bash
 npm run test:android -- -U                 # the USB device or emulator
 npm run test:android -- -D emulator-5554   # one of several devices (serials: scripts/devices.py list)
-FRIDA_TEST_APP=com.android.dialer npm run test:android -- -U   # an image without the Google dialer, e.g. Android 12
 ```
 
-- The device needs a running frida-server, which [`prepare_android_devices.py`](#prepare_android_devicespy) sets up.
-- The tests run in `$FRIDA_TEST_APP`, default `com.google.android.dialer`. frida-test spawns the app, so it doesn't have to be running.
+- The device needs a running frida-server, which [`prepare_android_devices.py`](#prepare_android_devicespy) sets up, and `value-passing-java` installed (`uv run scripts/target_apps.py build -p android value-passing-java && uv run scripts/devices.py install value-passing-java`).
+- The tests run in `$FRIDA_TEST_APP`, default `value_passing_java.frooky.target.app`. frida-test spawns the app, so it doesn't have to be running.
 - frida-test takes the device like frida does: `-U`, `-D <serial>`, or `$FRIDA_DEVICE`. Without any of them it uses `$FRIDA_HOST`, else the local device, so pass `-U` or `-D`.
 - Other arguments go to frida-test, e.g. `npm run test:android -- -U -t 300 -o out.json` lowers the timeout from 600 to 300 seconds and writes a JSON report.
-- To run the tests on every attached device, use `uv run scripts/devices.py test-agent -a` (alias `test-unit`). It picks the dialer per device on Android and restarts Gadget apps via Appium on iOS.
+- To run the tests on every attached device, use `uv run scripts/devices.py test-agent -a` (alias `test-unit`). It verifies that the target app is installed on Android and restarts Gadget apps via Appium on iOS.
 
-`npm run test:android` is `npm run frida-test:android` (`frida-test -f ${FRIDA_TEST_APP:-com.google.android.dialer}`, see `package.json`) with every test file under `src/android`, `src/shared`, `src/gum` and `src/native` and the tests of `src/FrookyAgent.ts`, none of `src/ios`; the iOS scripts run the same ones but those of `src/ios` instead of `src/android`. To run only some files while iterating, pass the paths to `frida-test:android`, and to run only some tests of them, a regex for their names with `-g`. It matches the titles of a test's `describe()` blocks and its own, joined by spaces, case-insensitively; frida-test reports the other tests as skipped:
+`npm run test:android` is `npm run frida-test:android` (`frida-test -f ${FRIDA_TEST_APP:-value_passing_java.frooky.target.app}`, see `package.json`) with every test file under `src/android`, `src/shared`, `src/gum` and `src/native` and the tests of `src/FrookyAgent.ts`, none of `src/ios`; the iOS scripts run the same ones but those of `src/ios` instead of `src/android`. To run only some files while iterating, pass the paths to `frida-test:android`, and to run only some tests of them, a regex for their names with `-g`. It matches the titles of a test's `describe()` blocks and its own, joined by spaces, case-insensitively; frida-test reports the other tests as skipped:
 
 ```bash
 npm run frida-test:android -- -U ./src/shared/utils.test.ts ./src/android/decoders
@@ -132,7 +131,7 @@ describe("wildcardPatternToRegExp()", () => {
 
 Assert on the values themselves, so a failure shows them: `expect(name).toMatch(/^ACTION_/)`, `expect(hooks).toHaveLength(1)`, `expect(names).toContain("int")` or `expect(decoder).toBeInstanceOf(ArrayDecoder)`, not `expect(...).toBe(true)` on a comparison, which only reports `Expected false to be true`. `toEqual()` compares Frida's `NativePointer`, `Int64` and `UInt64` by value, `ArrayBuffer`s by their bytes and errors by name and message, so `expect(hook.symbolAddress).toEqual(libc.getExportByName("atoi"))` shows both addresses when it fails. Java and ObjC wrappers are equal only when they refer to the same object; to compare their contents, compare e.g. `a.toString()` or call `a.equals(b)`.
 
-The test app is a system app, not one of the target apps. A test that needs a specific Java method or native function belongs in an integration test against a [target app](#building-and-installing-target-apps).
+Although `value-passing-java` hosts the Android unit tests so they run in a predictable idle process across all devices and API levels, keep Android, `shared`, `gum`, and `native` unit tests independent of the target app's own `MastgTest` methods (use standard Android/Java classes, `libc`, or inline `CModule` fixtures). A test that needs a custom Java method or native function in a target app belongs in an integration test against a [target app](#building-and-installing-target-apps).
 
 ### Running Tests in VS Code
 
@@ -152,7 +151,7 @@ uv run pytest tests/agent/unit -k "toHex"      # some of them
 uv run pytest "frooky/agent/src/shared/utils.test.ts::Utils > toHex() > returns '0x' for an empty array"
 ```
 
-- All selected agent tests run in one frida-test run through `npm run frida-test:android`, on `$FRIDA_DEVICE`, else `$ANDROID_SERIAL`, else the USB device (`-U`). Set `FRIDA_TEST_APP=com.android.dialer` on images without the Google dialer.
+- All selected agent tests run in one frida-test run through `npm run frida-test:android`, on `$FRIDA_DEVICE`, else `$ANDROID_SERIAL`, else the USB device (`-U`), spawning `$FRIDA_TEST_APP` (default `value_passing_java.frooky.target.app`).
 - The view lists the test files `npm run test:android` runs, so none of `src/ios`.
 - Only the selected tests run: frida-test gets their files and a `-g` pattern of their names. A failure shows the diff of the expected and received values, and what the test logged under `Captured agent log`.
 - The tests are found by reading the source, not by running it: a `describe(`, `it(`, `itOnAndroid(` or `itOnIos(` has to start its line and have its title on the same line. A title with `${...}` is one test in the view and passes if every test it creates passes. The results are matched to the tests by the file and line frida-test reports.
@@ -247,7 +246,7 @@ uv run scripts/devices.py test-integration -d emulator-5554 -k early_hooking
 - `install [<app> ...] [-d <id> ...] [--platform android|ios] [-f|--force]`: installs already-built target apps from `dist/`. On Android it compares the SHA-256 of the installed `base.apk` with `dist/<app>.apk` and skips matching installs unless `-f` is passed. On iOS (run on macOS) it installs into the target Simulator or physical device.
 - `delete [<app> ...] [-d <id> ...] [--platform android|ios]` (alias `uninstall`): uninstalls target apps from selected Android or iOS devices.
 - `restart [-d <id> ...] [--bundle-id <id>] [-a]`: launches or restarts a target app via Appium and, on Gadget targets, waits for `fridaHost` to accept connections again (useful before manual `frooky` / `frida` runs or after an app crash).
-- `test-agent [-d <id> ...] [--platform android|ios] [-a] [-g <regex>] [--no-restart]` (alias `test-unit`): runs `frida-test` on selected devices. On Android `server` targets it picks the Google or AOSP dialer; on Gadget targets it restarts the app via Appium (`--no-restart` to skip), waits for the Gadget port, and runs `frida-test -H <host:port> -n Gadget`.
+- `test-agent [-d <id> ...] [--platform android|ios] [-a] [-g <regex>] [--no-restart]` (alias `test-unit`): runs `frida-test` on selected devices. On Android `server` targets it spawns `value_passing_java.frooky.target.app` (failing with an install hint if missing); on Gadget targets it restarts the app via Appium (`--no-restart` to skip), waits for the Gadget port, and runs `frida-test -H <host:port> -n Gadget`.
 - `test-integration [-d <id> ...] [--platform android|ios] [-a] [<pytest args>...]`: checks Appium reachability (`--appium`, else `$APPIUM_URL`, else `127.0.0.1:4723`) and runs `pytest tests/host/integration/<platform>` with `ANDROID_SERIAL` / `DEVICE_UDID` / `IOS_FRIDA_HOST` / `IOS_FRIDA_TARGET` / `IOS_TEAM_ID` set per device. Failed tests save screenshots and logs to `test-failures/`.
 
 ### prepare_android_devices.py
@@ -274,7 +273,7 @@ frooky only supports 64-bit app processes (`arm64`, `x86_64`). The agent refuses
 
 ### CI
 
-A push runs the tests on Linux with Python 3.14 for the host unit tests, x86_64 emulators with API 34 and 35 (Android 14 and 15) for the Android agent and integration tests, and an iOS Simulator on a macOS runner for the iOS ones (beta). A pull request from a fork runs the same, with the host unit tests on every OS and Python version; a pull request from a branch of this repository runs nothing extra, its pushes are tested already. A manual run (`workflow_dispatch`) of an Android workflow tests API 29 and 31 to 36, or the levels given.
+A push runs the tests on Linux with Python 3.14 for the host unit tests, x86_64 emulators with API 35 and 36 (Android 15 and 16) for the Android agent and integration tests, and an iOS Simulator on a macOS runner for the iOS ones (beta). A pull request from a fork runs the same, with the host unit tests on every OS and Python version; a pull request from a branch of this repository runs nothing extra, its pushes are tested already. A manual run (`workflow_dispatch`) of an Android workflow tests API 29 and 31 to 36, or the levels given.
 
 **Verify frooky host** runs on every push. The emulator and simulator workflows run only when a file their tests use changes, as listed in the `paths:` of each workflow, e.g. a change to `frooky/agent/src/ios/` runs no Android tests, a change to an Android example runs only **Test host Android**, and a change to Markdown files alone runs none of them. When a test starts to depend on another file, add it there.
 

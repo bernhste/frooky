@@ -5,8 +5,7 @@ import { registerTestClass } from "../../utils/registerTestClass";
 import { AndroidXCryptoObjectDecoder } from "./AndroidXCryptoObjectDecoder";
 
 let fakeCryptoObjectClass: Java.Wrapper | undefined;
-// AndroidX is part of the app, not of the dialer the tests run in. Like the app's class, the fake is loaded by a
-// class loader that Java.use() doesn't search.
+// Like an AndroidX class bundled in an app, the fake is loaded by a class loader that Java.use() doesn't search.
 function fakeCryptoObject(cipher: Java.Wrapper): Java.Wrapper {
   fakeCryptoObjectClass ??= registerTestClass({
     name: "frooky.test.FakeCryptoObject",

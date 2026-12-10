@@ -4,7 +4,7 @@ description: Enable KVM, cache AVD, create snapshot, and prepare device
 inputs:
   api-level:
     description: Android API level
-    default: "34"
+    default: "35"
 
 runs:
   using: composite

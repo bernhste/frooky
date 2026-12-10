@@ -2,7 +2,7 @@
 
 frooky uses target apps to test features that must run in a real runtime environment. Some behavior only exists on the actual operating system and can't be reproduced on the host OS alone. Decoders are one example, since they have to be checked against the real Android implementations.
 
-The integration tests and the examples in [`docs/examples/`](../../docs/examples/) run against these Android apps:
+The agent unit tests (`value-passing-java`), integration tests, and the examples in [`docs/examples/`](../../docs/examples/) run against these Android apps:
 
 | App                                                       | Package id                               | What it does                                                                        |
 | --------------------------------------------------------- | ---------------------------------------- | ----------------------------------------------------------------------------------- |

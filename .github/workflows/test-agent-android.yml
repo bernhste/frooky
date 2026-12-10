@@ -13,7 +13,10 @@ on:
       - scripts/devices.py
       - scripts/prepare_android_devices.py
       - scripts/_devices.py
+      - tests/target-apps/android/Makefile
+      - tests/target-apps/android/value-passing-java/**
       - .github/workflows/test-agent-android.yml
+      - .github/workflows/build-target-apps-android.yml
       - .github/actions/setup-android-emulator/**
       - .github/scripts/android/**
       - .github/scripts/summarize-test-results.py
@@ -21,7 +24,7 @@ on:
   # pull requests from forks, which push events of this repository don't cover; see `if:` of the jobs
   pull_request:
     paths: *paths
-  # all API levels unless api-levels is set; a push or pull request tests API 34 and 35 (Android 14 and 15)
+  # all API levels unless api-levels is set; a push or pull request tests API 35 and 36 (Android 15 and 16)
   workflow_dispatch:
     inputs:
       api-levels:
@@ -38,14 +41,19 @@ concurrency:
 
 jobs:
   # a branch of this repository is tested by its push; a pull request runs the jobs only when it comes from a fork
-  test-agent-android:
+  build-target-apps-android:
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
+    uses: ./.github/workflows/build-target-apps-android.yml
+
+  test-agent-android:
     name: Test agent Android (API ${{ matrix.api-level }})
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix:
-        api-level: ${{ fromJSON(github.event_name != 'workflow_dispatch' && '[34, 35]' || inputs.api-levels && format('[{0}]', inputs.api-levels) || '[29, 31, 32, 33, 34, 35, 36]') }}
+        api-level: ${{ fromJSON(github.event_name != 'workflow_dispatch' && '[35, 36]' || inputs.api-levels && format('[{0}]', inputs.api-levels) || '[29, 31, 32, 33, 34, 35, 36]') }}
+    needs:
+      - build-target-apps-android
     timeout-minutes: 30
 
     steps:
@@ -53,6 +61,12 @@ jobs:
         uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
+
+      - name: Download target apps
+        uses: actions/download-artifact@v8.0.2
+        with:
+          name: target-apps-android
+          path: tests/target-apps/android/dist
 
       - name: Set up Node.js
         uses: actions/setup-node@v7.2.0
@@ -108,6 +122,7 @@ jobs:
             # the read-only token, for the GitHub API call that reads the SHA-256 of a frida-server it downloads
             GITHUB_TOKEN="${{ github.token }}" python scripts/devices.py prepare --platform android --frida-version "${{ steps.frida.outputs.version }}"
             bash .github/scripts/android/settle-emulator.sh
+            python scripts/devices.py install value-passing-java --platform android
             bash .github/scripts/android/run-agent-tests.sh
 
       - name: Summarize test results

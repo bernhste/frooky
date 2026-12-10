@@ -25,7 +25,8 @@
 #   fridaDevice: <adb-serial|ios-udid>       Frida device ID (for server mode)
 #   appiumUdid:  <udid|adb-serial>           Device UDID passed to Appium (XCUITest / UiAutomator2)
 #   teamId:      <apple-team-id>             Apple Development Team ID for physical iOS signing & Appium WebDriverAgent
-#   bundleId:    <bundle-id>                 Optional default iOS app override (default: value_passing.frooky.target.app).
+#   bundleId:    <bundle-id>                 Optional default app override (default: value_passing_java.frooky.target.app on Android,
+#                                            value_passing.frooky.target.app on iOS).
 #                                            Integration tests launch each test's own target app via Appium, so multiple Gadget
 #                                            apps share one device. Set this only to override the host app used by `test-agent`
 #                                            and `restart`, or when Apple signing/provisioning requires a custom bundle ID for

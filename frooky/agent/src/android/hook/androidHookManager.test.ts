@@ -737,7 +737,7 @@ describe("AndroidHookManager", () => {
       const manager = new AndroidHookManager(stackTrace, agent);
       const resolve = async (javaClass: string) =>
         (await resultsOf(await manager.resolveHooks([javaHook(javaClass, "addElement")])))[0] as JavaHook[];
-      // of this thread's calls: the dialer has threads of its own
+      // Filter to this test's calls in case background threads touch Vector.
       const events = (): JavaHookEvent[] =>
         (agent.addEventToLog as unknown as Mock).mock.calls
           .map(([event]) => event as JavaHookEvent)

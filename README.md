@@ -38,7 +38,7 @@ frooky is tested on:
 | Platform                                                   | Version                           | Frida mode                                            |
 | ---------------------------------------------------------- | --------------------------------- | ----------------------------------------------------- |
 | Android emulator (`google_apis`, arm64 and x86_64)         | Android 12 to 16 (API 31 to 36)   | `frida-server` (rooted)                               |
-| Android emulator on GitHub Actions (`google_apis`, x86_64) | Android 14 and 15 (API 34 and 35) | `frida-server` (rooted)                               |
+| Android emulator on GitHub Actions (`google_apis`, x86_64) | Android 15 and 16 (API 35 and 36) | `frida-server` (rooted)                               |
 | iOS Simulator on GitHub Actions (`macos-15`, arm64), beta  | iOS 26.2, Xcode 26.3              | Local (no Gadget)                                     |
 | iOS Simulator (iPhone 18) on a Mac, beta                   | iOS 27.2, Xcode 27.2              | Local (no Gadget), and Gadget (from the devcontainer) |
 | iPhone SE (2nd generation), not jailbroken, beta           | iOS 27.2, Xcode 27.2              | Frida Gadget, grafted with `gum-graft`                |

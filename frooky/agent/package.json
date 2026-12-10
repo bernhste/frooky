@@ -11,7 +11,7 @@
     "build:prod:ios": "node build.js ios -c",
     "build:dev:ios": "node build.js ios",
     "build:watch:ios": "node build.js ios -t frida -w",
-    "frida-test:android": "frida-test -f ${FRIDA_TEST_APP:-com.google.android.dialer}",
+    "frida-test:android": "frida-test -f ${FRIDA_TEST_APP:-value_passing_java.frooky.target.app}",
     "frida-test:ios": "frida-test -f ${FRIDA_TEST_APP:-value_passing.frooky.target.app}",
     "frida-test:ios:simulator": "frida-test -D local -p $(xcrun simctl launch --terminate-running-process booted ${FRIDA_TEST_APP:-value_passing.frooky.target.app} | cut -d' ' -f2)",
     "test:android": "npm run --silent frida-test:android -- ./src/android ./src/shared ./src/gum ./src/native ./src/FrookyAgent.test.ts",

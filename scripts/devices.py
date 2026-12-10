@@ -15,6 +15,7 @@ from _devices import (
     ANDROID_TARGET_APPS_DIR,
     APPIUM_DEFAULT,
     APPIUM_DEFAULT_PORT,
+    DEFAULT_ANDROID_PACKAGE_ID,
     DEFAULT_CONFIG_PATH,
     DEFAULT_IOS_BUNDLE_ID,
     IOS_TARGET_APPS_DIR,
@@ -36,8 +37,6 @@ INTEGRATION_TESTS_DIR = ROOT / "tests" / "host" / "integration"
 ADB_DEFAULT_PORT = 5037
 INSTALL_TIMEOUT = 300
 DEVICE_TIMEOUT = 10
-GOOGLE_DIALER = "com.google.android.dialer"
-AOSP_DIALER = "com.android.dialer"
 IOS_AGENT_TEST_PATHS = ["./src/ios", "./src/shared", "./src/gum", "./src/native", "./src/FrookyAgent.test.ts"]
 FRIDA_TEST_VALUE_FLAGS = {
     "-D",
@@ -92,7 +91,7 @@ def _add_selection_args(parser: argparse.ArgumentParser, allow_all: bool = False
     parser.add_argument("--udid", help="Appium UDID for an ad-hoc --frida-host target")
     parser.add_argument("--team-id", help="Apple Development Team ID for Appium WebDriverAgent on physical iOS devices")
     parser.add_argument("--kind", choices=("device", "simulator", "emulator"), default="device", help="Device kind for an ad-hoc --frida-host target (default: device)")
-    parser.add_argument("--bundle-id", help=f"Target app bundle ID (default on iOS: {DEFAULT_IOS_BUNDLE_ID})")
+    parser.add_argument("--bundle-id", help=f"Target app package/bundle ID (default: {DEFAULT_ANDROID_PACKAGE_ID} on Android, {DEFAULT_IOS_BUNDLE_ID} on iOS)")
 
 
 def _apply_adb_host(adb_host: str | None) -> None:
@@ -482,7 +481,7 @@ def _agent_test_command(
     if device.frida_mode == "gadget":
         if not device.frida_host:
             raise RuntimeError(f"Gadget target {device.id} has no fridaHost configured")
-        bundle_id = device.bundle_id or (DEFAULT_IOS_BUNDLE_ID if device.platform == "ios" else package_id("value-passing-java"))
+        bundle_id = device.bundle_id or (DEFAULT_IOS_BUNDLE_ID if device.platform == "ios" else DEFAULT_ANDROID_PACKAGE_ID)
         target_name = device.frida_target or "Gadget"
         if restart_gadget:
             if not appium_reachable(appium_url):
@@ -502,14 +501,16 @@ def _agent_test_command(
         return cmd, env, f"app {bundle_id} (gadget {device.frida_host})"
 
     if device.platform == "android":
-        note = ""
+        frida_id = device.frida_device or device.id
+        if device.bundle_id:
+            env.setdefault("FRIDA_TEST_APP", device.bundle_id)
+        target_pkg = env.get("FRIDA_TEST_APP") or DEFAULT_ANDROID_PACKAGE_ID
         if "FRIDA_TEST_APP" not in env:
-            apps = _android_installed_apps(device.id)
-            if apps and GOOGLE_DIALER not in apps and AOSP_DIALER in apps:
-                env["FRIDA_TEST_APP"] = AOSP_DIALER
-                note = f"in {AOSP_DIALER} (no Google dialer)"
+            apps = _android_installed_apps(frida_id)
+            if apps and target_pkg not in apps:
+                raise RuntimeError(f"Target app {target_pkg} is not installed on {device.id} (build and install with: `uv run scripts/target_apps.py build -p android value-passing-java && uv run scripts/devices.py install value-passing-java -d {device.id}`)")
         npm_script = "frida-test:android" if has_paths else "test:android"
-        return ["npm", "run", npm_script, "--", "-D", device.id, *extra], env, note
+        return ["npm", "run", npm_script, "--", "-D", frida_id, *extra], env, ""
 
     if device.frida_mode == "local":
         if device.bundle_id:
@@ -543,7 +544,7 @@ def cmd_test_agent(args: argparse.Namespace, extra_args: list[str]) -> int:
             print(f"ERROR ({title}): {err}", file=sys.stderr)
             results[title] = 1
             continue
-        target_app_id = env.get("FRIDA_TEST_APP") or device.bundle_id or (GOOGLE_DIALER if device.platform == "android" else DEFAULT_IOS_BUNDLE_ID)
+        target_app_id = env.get("FRIDA_TEST_APP") or device.bundle_id or (DEFAULT_ANDROID_PACKAGE_ID if device.platform == "android" else DEFAULT_IOS_BUNDLE_ID)
         print(f"Target app: {target_app_id}" + (f" ({note})" if note else ""), flush=True)
         results[title] = subprocess.run(cmd, cwd=AGENT_DIR, env=env).returncode
 
@@ -568,7 +569,7 @@ def cmd_restart(args: argparse.Namespace) -> int:
     for device in selected:
         if args.team_id:
             device.team_id = args.team_id
-        bundle_id = args.bundle_id or device.bundle_id or (DEFAULT_IOS_BUNDLE_ID if device.platform == "ios" else package_id("value-passing-java"))
+        bundle_id = args.bundle_id or device.bundle_id or (DEFAULT_IOS_BUNDLE_ID if device.platform == "ios" else DEFAULT_ANDROID_PACKAGE_ID)
         try:
             appium_restart_app(appium_url, device, bundle_id)
             gadget_note = f" (Gadget ready at {device.frida_host})" if device.frida_mode == "gadget" and device.frida_host else ""

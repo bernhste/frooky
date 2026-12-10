@@ -15,9 +15,9 @@ status=$?
 if [ "$status" -ne 0 ]; then
   echo "Agent tests failed (exit $status), saving thread stacks and logcat to frooky/agent/logcat-agent-android.txt"
   {
-    # what each thread of a hung test app waits for, in whichever dialer the tests ran
+    # what each thread of a hung test app waits for
     echo "===== thread stacks of the test app ====="
-    for pid in $(adb shell pidof com.google.android.dialer com.android.dialer | tr -d '\r'); do
+    for pid in $(adb shell pidof "${FRIDA_TEST_APP:-value_passing_java.frooky.target.app}" | tr -d '\r'); do
       echo "--- PID $pid, Java ---"
       adb shell debuggerd -j "$pid"
       echo "--- PID $pid, native ---"

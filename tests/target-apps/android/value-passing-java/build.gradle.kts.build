@@ -1,0 +1,2 @@
+// Non-debuggable so ART uses production AOT boot-image entrypoints instead of debuggable interpreter bridges.
+debug { isDebuggable = false }
