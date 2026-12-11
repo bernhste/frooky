@@ -4,7 +4,7 @@ import { logger } from "../../shared/logger";
 import { CURRENT_PLATFORM } from "../../shared/platform";
 import { compileNamePattern, plural } from "../../shared/utils";
 import { NativeHook } from "./nativeHook";
-import { applyBlockedFunctions, warnOnHighFrequencyLibcHook } from "./nativeHookNormalizer";
+import { applyBlockedFunctions, warnOnHighFrequencyLibcHook } from "./nativeHookChecks";
 
 export type ModuleExports = {
   find: (symbol: string) => NativePointer | undefined;

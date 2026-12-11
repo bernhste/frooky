@@ -1,38 +1,5 @@
-import { InputFrookyConfig } from "../../shared/frookyConfig";
-import { FrookySettings } from "../../shared/frookySettings";
 import { JavaHookDeclaration } from "../../shared/hook/hookDeclaration";
-import { HookNormalizer } from "../../shared/hook/hookNormalizer";
-import { InputJavaHookCollection, isJavaHookCollection, normalizeJavaHook } from "../../shared/inputParsing/inputJavaHookCollection";
-import { mergeCollectionSettings } from "../../shared/inputParsing/inputSettings";
 import { logger } from "../../shared/logger";
-
-export class JavaHookNormalizer implements HookNormalizer<JavaHookDeclaration, InputJavaHookCollection> {
-  normalizeHooks(inputFrookyConfig: InputFrookyConfig, settings: FrookySettings): JavaHookDeclaration[] {
-    const javaHookCollections = this.getHookCollections(inputFrookyConfig);
-    const normalizedJavaHooks: JavaHookDeclaration[] = [];
-
-    for (const javaHookCollection of javaHookCollections) {
-      const { hookSettings, decoderSettings } = mergeCollectionSettings(javaHookCollection, settings);
-      for (const inputJavaHook of javaHookCollection.hooks) {
-        const normalizedJavaHook = normalizeJavaHook(
-          javaHookCollection.javaClass,
-          inputJavaHook,
-          hookSettings,
-          decoderSettings,
-          javaHookCollection.classLoader,
-        );
-        if (!removeBlockedMethods(normalizedJavaHook)) continue;
-        normalizedJavaHooks.push(normalizedJavaHook);
-      }
-    }
-    if (logger.isEnabled("debug")) logger.debug(`Normalized Java hook: ${JSON.stringify(normalizedJavaHooks, null, 2)}`);
-    return normalizedJavaHooks;
-  }
-
-  getHookCollections(inputFrookyConfig: InputFrookyConfig): InputJavaHookCollection[] {
-    return inputFrookyConfig.hookCollections.filter(isJavaHookCollection);
-  }
-}
 
 type BlockedMethod = {
   javaClass: string;
@@ -92,18 +59,18 @@ export function warnBlockedMethod(javaClass: string, method: string, blocked: Bl
   logger.warn(`Skipping hook for java method '${target}' from class '${javaClass}': ${blocked.reason}.`);
 }
 
-function removeBlockedMethods(hook: JavaHookDeclaration): boolean {
+export function filterBlockedMethods(hook: JavaHookDeclaration): JavaHookDeclaration | null {
   const blocked = findBlockedMethod(hook.javaClass, hook.method);
   if (blocked) {
     warnBlockedMethod(hook.javaClass, hook.method, blocked);
-    return false;
+    return null;
   }
-  if (!hook.overloads?.length) return true;
-  hook.overloads = hook.overloads.filter((overload) => {
+  if (!hook.overloads?.length) return hook;
+  const overloads = hook.overloads.filter((overload) => {
     const paramTypes = overload.params.map((param) => param.type);
     const blockedOverload = findBlockedMethod(hook.javaClass, hook.method, paramTypes);
     if (blockedOverload) warnBlockedMethod(hook.javaClass, hook.method, blockedOverload, paramTypes);
     return !blockedOverload;
   });
-  return hook.overloads.length > 0;
+  return overloads.length > 0 ? { ...hook, overloads } : null;
 }

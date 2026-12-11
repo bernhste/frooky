@@ -1,9 +1,9 @@
 import { nativeHookKind } from "../native/nativeHookKind";
 import { defineHookKind, HookKindDefinition } from "../shared/hook/hookKind";
-import { isJavaHookCollection } from "../shared/inputParsing/inputJavaHookCollection";
+import { isJavaHookCollection, normalizeJavaHook } from "../shared/inputParsing/inputJavaHookCollection";
 import { AndroidStackTrace } from "./androidStackTrace";
+import { filterBlockedMethods } from "./hook/javaBlockedMethods";
 import { JavaHookManager } from "./hook/javaHookManager";
-import { JavaHookNormalizer } from "./hook/javaHookNormalizer";
 
 export function javaHookKind(): HookKindDefinition {
   return defineHookKind({
@@ -18,7 +18,11 @@ export function javaHookKind(): HookKindDefinition {
       callerFilter: true,
       early: false,
     },
-    normalizer: new JavaHookNormalizer(),
+    normalizeCollection: (collection, { hookSettings, decoderSettings }) =>
+      collection.hooks
+        .map((hook) => normalizeJavaHook(collection.javaClass, hook, hookSettings, decoderSettings, collection.classLoader))
+        .map(filterBlockedMethods)
+        .filter((hook) => hook !== null),
     createManager: (frookyAgent) => new JavaHookManager(AndroidStackTrace, frookyAgent),
     describeTarget: (hook) => `${hook.javaClass}.${hook.method}`,
     lookupKey: (hook) => (hook.classLoader ? `${hook.javaClass}@${hook.classLoader}` : hook.javaClass),

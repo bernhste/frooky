@@ -68,3 +68,22 @@ export function mergeCollectionSettings(
     decoderSettings: { ...settings.decoderSettings, ...hookCollection.decoderSettings },
   };
 }
+
+export function normalizeHookShorthand<TDetails extends { hookSettings?: InputHookSettings; decoderSettings?: InputDecoderSettings }, TResult>(
+  inputHook: string | [string, InputDecoderSettings] | TDetails,
+  hookSettings: HookSettings,
+  decoderSettings: BaseDecoderSettings,
+  fromTarget: (name: string, hookSettings: HookSettings, decoderSettings: BaseDecoderSettings) => TResult,
+  fromDetails: (details: TDetails, hookSettings: HookSettings, decoderSettings: BaseDecoderSettings) => TResult,
+): TResult {
+  if (typeof inputHook === "string") {
+    return fromTarget(inputHook, hookSettings, decoderSettings);
+  }
+  if (Array.isArray(inputHook)) {
+    const [name, inlineDecoderSettings] = inputHook;
+    return fromTarget(name, hookSettings, { ...decoderSettings, ...inlineDecoderSettings });
+  }
+  const mergedHookSettings = inputHook.hookSettings ? { ...hookSettings, ...inputHook.hookSettings } : hookSettings;
+  const mergedDecoderSettings = inputHook.decoderSettings ? { ...decoderSettings, ...inputHook.decoderSettings } : decoderSettings;
+  return fromDetails(inputHook, mergedHookSettings, mergedDecoderSettings);
+}

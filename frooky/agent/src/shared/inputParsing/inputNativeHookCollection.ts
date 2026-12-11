@@ -3,7 +3,7 @@ import { NativeHookDeclaration } from "../hook/hookDeclaration";
 import { InputParam, InputReturn, NativeValueType, normalizeInputParams, normalizeInputReturn } from "./inputDecodableTypes";
 import { isJavaHookCollection } from "./inputJavaHookCollection";
 import { isObjcHookCollection } from "./inputObjcHookCollection";
-import { InputDecoderSettings, InputHookSettings } from "./inputSettings";
+import { InputDecoderSettings, InputHookSettings, normalizeHookShorthand } from "./inputSettings";
 import { isSwiftHookCollection } from "./inputSwiftHookCollection";
 
 /**
@@ -139,43 +139,36 @@ export function normalizeNativeHook(
   hookSettings: HookSettings,
   decoderSettings: BaseDecoderSettings,
 ): NativeHookDeclaration {
-  if (typeof inputHook === "string") {
-    return { symbol: inputHook, module, hookSettings, decoderSettings };
-  }
-
-  if (Array.isArray(inputHook)) {
-    const [symbol, hookDecoderSettings] = inputHook;
-    return { symbol, module, hookSettings, decoderSettings: { ...decoderSettings, ...hookDecoderSettings } };
-  }
-
-  const mergedHookSettings = inputHook.hookSettings ? { ...hookSettings, ...inputHook.hookSettings } : hookSettings;
-  const mergedDecoderSettings = inputHook.decoderSettings ? { ...decoderSettings, ...inputHook.decoderSettings } : decoderSettings;
-
-  const target = inputHook.symbol !== undefined ? { symbol: inputHook.symbol } : { offset: normalizeModuleOffset(inputHook.offset) };
-  const params = inputHook.params && normalizeInputParams(inputHook.params, mergedDecoderSettings);
-  const returns = inputHook.returns && normalizeInputReturn(inputHook.returns, mergedDecoderSettings);
-
-  return {
-    ...target,
-    module,
-    ...(params && { params }),
-    ...(returns && { returns }),
-    hookSettings: mergedHookSettings,
-    decoderSettings: mergedDecoderSettings,
-  };
+  return normalizeHookShorthand(
+    inputHook,
+    hookSettings,
+    decoderSettings,
+    (symbol, hookSettings, decoderSettings): NativeHookDeclaration => ({ symbol, module, hookSettings, decoderSettings }),
+    (details, hookSettings, decoderSettings) => {
+      const target = details.symbol !== undefined ? { symbol: details.symbol } : { offset: normalizeModuleOffset(details.offset) };
+      const params = details.params && normalizeInputParams(details.params, decoderSettings);
+      const returns = details.returns && normalizeInputReturn(details.returns, decoderSettings);
+      return {
+        ...target,
+        module,
+        ...(params && { params }),
+        ...(returns && { returns }),
+        hookSettings,
+        decoderSettings,
+      };
+    },
+  );
 }
 
-// YAML parses unquoted 0x1a2b4 as a number; strings require 0x to avoid decimal/hex ambiguity.
+// YAML parses unquoted 0x1a2b4 as a number; drop leading zeros that disassemblers (e.g. IDA) often print.
 export function normalizeModuleOffset(offset: string | number): string {
   if (typeof offset === "number") {
     return `0x${offset.toString(16)}`;
   }
-  const match = /^0x([0-9a-fA-F]+)$/.exec(offset);
-  if (!match) {
-    throw new Error(`Invalid offset "${offset}": must be a hex number starting with 0x, e.g. 0x1a2b4.`);
-  }
-  // Drop leading zeros that disassemblers (e.g. IDA) often print.
-  return `0x${match[1].replace(/^0+(?=.)/, "").toLowerCase()}`;
+  return `0x${offset
+    .slice(2)
+    .replace(/^0+(?=.)/, "")
+    .toLowerCase()}`;
 }
 
 export function describeNativeTarget(module: string, target: { symbol?: string; offset?: string | number }): string {

@@ -1,9 +1,9 @@
 import { defineHookKind, describeLookupName, HookKindDefinition } from "../shared/hook/hookKind";
-import { describeNativeTarget, isNativeHookCollection } from "../shared/inputParsing/inputNativeHookCollection";
+import { describeNativeTarget, isNativeHookCollection, normalizeNativeHook } from "../shared/inputParsing/inputNativeHookCollection";
 import { TargetPlatform } from "../shared/platform";
 import { PlatformStackTrace } from "../shared/platformStackTrace";
+import { finalizeNativeHook, skipBlockedFunction } from "./hook/nativeHookChecks";
 import { NativeHookManager } from "./hook/nativeHookManager";
-import { NativeHookNormalizer } from "./hook/nativeHookNormalizer";
 
 export function nativeHookKind(stackTrace: PlatformStackTrace, platform: TargetPlatform): HookKindDefinition {
   const isAndroid = platform === "android";
@@ -19,7 +19,11 @@ export function nativeHookKind(stackTrace: PlatformStackTrace, platform: TargetP
       callerFilter: true,
       early: isAndroid,
     },
-    normalizer: new NativeHookNormalizer(platform),
+    normalizeCollection: (collection, { hookSettings, decoderSettings }) =>
+      collection.hooks
+        .map((hook) => normalizeNativeHook(hook, collection.module, hookSettings, decoderSettings))
+        .filter((hook) => !skipBlockedFunction(hook, platform)),
+    finalizeHook: (hook) => finalizeNativeHook(hook, platform),
     createManager: (frookyAgent) => new NativeHookManager(stackTrace, frookyAgent),
     describeTarget: (hook) => describeNativeTarget(hook.module, hook),
     lookupKey: (hook) => hook.module,

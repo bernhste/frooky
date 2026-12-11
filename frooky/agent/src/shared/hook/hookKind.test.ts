@@ -1,5 +1,6 @@
 import { DEFAULT_BASE_DECODER_SETTINGS, DEFAULT_HOOK_SETTINGS } from "../defaultValues";
 import { FrookySettings, HookSettings } from "../frookySettings";
+import { isObjcHookCollection } from "../inputParsing/inputObjcHookCollection";
 import { logger } from "../logger";
 import { COLLECTION_KINDS, describeLookupName, normalizeKindHooks, sanitizeHookSettings, SupportedHookSettings } from "./hookKind";
 
@@ -74,17 +75,25 @@ describe("sanitizeHookSettings()", () => {
     expect(warnSpy).not.toHaveBeenCalled();
   });
 
-  it("runs once when invoked through normalizeKindHooks()", () => {
+  it("filters matching collections, merges settings, sanitizes once and runs finalizeHook in normalizeKindHooks()", () => {
+    const finalized: HookSettings[] = [];
     const result = normalizeKindHooks(
       {
         name: "Objective-C",
+        isCollection: isObjcHookCollection,
         supportedSettings: { maxStackFrames: true, nativeStackTrace: true, javaStackTrace: false, callerFilter: true, early: false },
-        normalizer: {
-          normalizeHooks: () => [hookWith({ javaStackTrace: true, early: true }), hookWith({ javaStackTrace: true })],
-          getHookCollections: () => [],
+        normalizeCollection: (collection, { hookSettings }) => collection.hooks.map((hook) => ({ method: String(hook), hookSettings })),
+        finalizeHook: (hook) => {
+          finalized.push(hook.hookSettings);
+          return hook;
         },
       },
-      { hookCollections: [] },
+      {
+        hookCollections: [
+          { module: "libc.so", hooks: ["atoi"] },
+          { objcClass: "NSURL", hookSettings: { javaStackTrace: true, early: true }, hooks: ["-init", "-path"] },
+        ],
+      },
       defaultSettings,
       "ios.yaml",
     );
@@ -93,6 +102,10 @@ describe("sanitizeHookSettings()", () => {
       "Ignoring 'javaStackTrace: true' on Objective-C hooks of ios.yaml: iOS has no Java runtime",
       "Ignoring 'early: true' on Objective-C hooks of ios.yaml: only native hooks on Android wait for targetReady",
     ]);
-    expect(result.map((hook) => hook.hookSettings)).toEqual([DEFAULT_HOOK_SETTINGS, DEFAULT_HOOK_SETTINGS]);
+    expect(result).toEqual([
+      { method: "-init", hookSettings: DEFAULT_HOOK_SETTINGS },
+      { method: "-path", hookSettings: DEFAULT_HOOK_SETTINGS },
+    ]);
+    expect(finalized).toEqual([DEFAULT_HOOK_SETTINGS, DEFAULT_HOOK_SETTINGS]);
   });
 });

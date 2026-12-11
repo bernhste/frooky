@@ -1,12 +1,10 @@
 import { nativeHookKind } from "../native/nativeHookKind";
 import { defineHookKind, describeLookupName, HookKindDefinition } from "../shared/hook/hookKind";
-import { describeObjcTarget, isObjcHookCollection } from "../shared/inputParsing/inputObjcHookCollection";
-import { describeSwiftTarget, isSwiftHookCollection } from "../shared/inputParsing/inputSwiftHookCollection";
+import { describeObjcTarget, isObjcHookCollection, normalizeObjcHook } from "../shared/inputParsing/inputObjcHookCollection";
+import { describeSwiftTarget, isSwiftHookCollection, normalizeSwiftHook, swiftTypeOf } from "../shared/inputParsing/inputSwiftHookCollection";
 import { IosStackTrace } from "./iosStackTrace";
 import { ObjcHookManager } from "./objc/hook/objcHookManager";
-import { ObjcHookNormalizer } from "./objc/hook/objcHookNormalizer";
 import { SwiftHookManager } from "./swift/hook/swiftHookManager";
-import { SwiftHookNormalizer } from "./swift/hook/swiftHookNormalizer";
 
 const IOS_SUPPORTED_SETTINGS = {
   maxStackFrames: true,
@@ -24,7 +22,8 @@ export function iosHookKinds(): HookKindDefinition[] {
       hooksMethods: true,
       isCollection: isObjcHookCollection,
       supportedSettings: IOS_SUPPORTED_SETTINGS,
-      normalizer: new ObjcHookNormalizer(),
+      normalizeCollection: (collection, { hookSettings, decoderSettings }) =>
+        collection.hooks.map((hook) => normalizeObjcHook(collection.objcClass, hook, hookSettings, decoderSettings, collection.includeSubclasses)),
       createManager: (frookyAgent) => new ObjcHookManager(IosStackTrace, frookyAgent),
       describeTarget: (hook) => describeObjcTarget(hook.objcClass, hook.method),
       lookupKey: (hook) => hook.objcClass,
@@ -36,7 +35,10 @@ export function iosHookKinds(): HookKindDefinition[] {
       hooksMethods: true,
       isCollection: isSwiftHookCollection,
       supportedSettings: IOS_SUPPORTED_SETTINGS,
-      normalizer: new SwiftHookNormalizer(),
+      normalizeCollection: (collection, { hookSettings, decoderSettings }) => {
+        const swiftType = swiftTypeOf(collection);
+        return collection.hooks.map((hook) => normalizeSwiftHook(swiftType, hook, hookSettings, decoderSettings));
+      },
       createManager: (frookyAgent) => new SwiftHookManager(IosStackTrace, frookyAgent),
       describeTarget: (hook) => describeSwiftTarget(hook.swiftType, hook.method),
       lookupKey: (hook) => hook.swiftType,

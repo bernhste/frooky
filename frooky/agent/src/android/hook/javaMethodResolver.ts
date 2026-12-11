@@ -6,7 +6,7 @@ import { JavaHookDeclaration } from "../../shared/hook/hookDeclaration";
 import { logger } from "../../shared/logger";
 import { compileNamePattern } from "../../shared/utils";
 import { classFactoryOf } from "../javaClassFactories";
-import { findBlockedMethod, warnBlockedMethod } from "./javaHookNormalizer";
+import { findBlockedMethod, warnBlockedMethod } from "./javaBlockedMethods";
 import { JavaHook } from "./javaHook";
 
 export function resolveMethodHooks(javaClasses: Java.Wrapper[], declaration: JavaHookDeclaration): JavaHook[] | null {

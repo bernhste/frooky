@@ -5,13 +5,19 @@ import { FrookySettings, HookSettings } from "../frookySettings";
 import { isJavaHookCollection } from "../inputParsing/inputJavaHookCollection";
 import { isNativeHookCollection } from "../inputParsing/inputNativeHookCollection";
 import { isObjcHookCollection } from "../inputParsing/inputObjcHookCollection";
+import { InputDecoderSettings, InputHookSettings, mergeCollectionSettings } from "../inputParsing/inputSettings";
 import { isSwiftHookCollection } from "../inputParsing/inputSwiftHookCollection";
 import { logger } from "../logger";
 import { Hook, HookKind } from "./hook";
 import type { HookManager } from "./hookManager";
-import type { HookNormalizer } from "./hookNormalizer";
 
 export type SupportedHookSettings = Readonly<Record<keyof HookSettings, boolean>>;
+
+export type HookCollectionBase = {
+  hooks: unknown[];
+  hookSettings?: InputHookSettings;
+  decoderSettings?: InputDecoderSettings;
+};
 
 export type HookKindMeta<TDeclaration = any> = {
   kind: HookKind;
@@ -24,19 +30,23 @@ export type HookKindMeta<TDeclaration = any> = {
 
 export type HookKindDefinition<
   TDeclaration = any,
-  TCollection extends object = any,
+  TCollection extends HookCollectionBase = any,
   THook extends Hook = Hook,
   TManager extends HookManager<TDeclaration, THook, any> = HookManager<TDeclaration, THook, any>,
 > = HookKindMeta<TDeclaration> & {
   isCollection: (collection: object) => collection is TCollection;
   supportedSettings: SupportedHookSettings;
-  normalizer: HookNormalizer<TDeclaration, TCollection>;
+  normalizeCollection: (collection: TCollection, settings: FrookySettings) => TDeclaration[];
+  finalizeHook?: (declaration: TDeclaration) => TDeclaration;
   createManager: (agent: FrookyAgent) => TManager;
 };
 
-export function defineHookKind<TDeclaration, TCollection extends object, THook extends Hook, TManager extends HookManager<TDeclaration, THook, any>>(
-  definition: HookKindDefinition<TDeclaration, TCollection, THook, TManager>,
-): HookKindDefinition {
+export function defineHookKind<
+  TDeclaration,
+  TCollection extends HookCollectionBase,
+  THook extends Hook = Hook,
+  TManager extends HookManager<TDeclaration, THook, any> = HookManager<TDeclaration, THook, any>,
+>(definition: HookKindDefinition<TDeclaration, TCollection, THook, TManager>): HookKindDefinition {
   return definition as unknown as HookKindDefinition;
 }
 
@@ -94,17 +104,22 @@ export function sanitizeHookSettings<T>(hooks: T[], kindName: string, supportedS
   });
 }
 
-export function normalizeKindHooks<TDeclaration, TCollection extends object>(
-  hookKind: Pick<HookKindDefinition<TDeclaration, TCollection>, "name" | "supportedSettings" | "normalizer">,
+export function normalizeKindHooks<TDeclaration, TCollection extends HookCollectionBase>(
+  hookKind: Pick<
+    HookKindDefinition<TDeclaration, TCollection>,
+    "name" | "isCollection" | "supportedSettings" | "normalizeCollection" | "finalizeHook"
+  >,
   config: InputFrookyConfig,
   settings: FrookySettings,
-  configLabel: string,
+  configLabel: string = "config",
 ): TDeclaration[] {
-  let sanitized = false;
-  const sanitize = (hooks: TDeclaration[]): TDeclaration[] => {
-    sanitized = true;
-    return sanitizeHookSettings(hooks, hookKind.name, hookKind.supportedSettings, configLabel);
-  };
-  const normalized = hookKind.normalizer.normalizeHooks(config, settings, sanitize);
-  return sanitized ? normalized : sanitize(normalized);
+  const rawHooks: TDeclaration[] = [];
+  for (const collection of config.hookCollections) {
+    if (!hookKind.isCollection(collection)) continue;
+    rawHooks.push(...hookKind.normalizeCollection(collection, mergeCollectionSettings(collection, settings)));
+  }
+  const sanitized = sanitizeHookSettings(rawHooks, hookKind.name, hookKind.supportedSettings, configLabel);
+  const normalized = hookKind.finalizeHook ? sanitized.map(hookKind.finalizeHook) : sanitized;
+  if (logger.isEnabled("debug")) logger.debug(`Normalized ${hookKind.name} hooks: ${JSON.stringify(normalized, null, 2)}`);
+  return normalized;
 }

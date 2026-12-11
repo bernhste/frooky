@@ -10,8 +10,7 @@ import { HookProgress } from "./shared/hook/hookDescriptions";
 import { defineHookKind, HookKindDefinition } from "./shared/hook/hookKind";
 import { HookManager, LaterHooks } from "./shared/hook/hookManager";
 import { LookupHandlers, watchLookup } from "./shared/hook/watchLookup";
-import { HookNormalizer } from "./shared/hook/hookNormalizer";
-import { isJavaHookCollection } from "./shared/inputParsing/inputJavaHookCollection";
+import { InputJavaHookCollection, isJavaHookCollection } from "./shared/inputParsing/inputJavaHookCollection";
 import { logger, LogLevel } from "./shared/logger";
 import { ImmediateReadiness, Readiness } from "./shared/platform";
 import { PlatformStackTrace } from "./shared/platformStackTrace";
@@ -83,19 +82,16 @@ function hookNames(call: unknown[]): string[] {
   return (call[0] as Hook[]).map((hook) => hook.returns!.type);
 }
 
-function fakePlatformHookNormalizer(normalizedHooks: unknown[] = []): HookNormalizer<any, any> {
-  return {
-    normalizeHooks: fn(() => normalizedHooks),
-    getHookCollections: fn(() => []),
-  } as unknown as HookNormalizer<any, any>;
+type FakeJavaHook = string | { javaClass: string; method: string; classLoader?: string };
+
+function fakeNormalizeCollection(normalizedHooks: unknown[] = []): Mock {
+  return fn(() => normalizedHooks);
 }
 
 const createdAgents: FrookyAgent[] = [];
 
-type FakeJavaHook = string | { javaClass: string; method: string; classLoader?: string };
-
-function fakeJavaHookKind(normalizer: HookNormalizer<any, any>, manager: HookManager<any, any, any>): HookKindDefinition {
-  return defineHookKind({
+function fakeJavaHookKind(normalizeCollection: Mock, manager: HookManager<any, any, any>): HookKindDefinition {
+  return defineHookKind<FakeJavaHook, InputJavaHookCollection>({
     kind: "java",
     name: "Java",
     hooksMethods: true,
@@ -107,7 +103,7 @@ function fakeJavaHookKind(normalizer: HookNormalizer<any, any>, manager: HookMan
       callerFilter: true,
       early: false,
     },
-    normalizer,
+    normalizeCollection: normalizeCollection as unknown as () => FakeJavaHook[],
     createManager: () => manager,
     describeTarget: (hook: FakeJavaHook) => (typeof hook === "string" ? hook : `${hook.javaClass}.${hook.method}`),
     lookupKey: (hook: FakeJavaHook) =>
@@ -120,7 +116,7 @@ function fakeJavaHookKind(normalizer: HookNormalizer<any, any>, manager: HookMan
 }
 
 function createAgent(
-  normalizer: HookNormalizer<any, any>,
+  normalizeCollection: Mock,
   manager: HookManager<any, any, any>,
   reportProgress?: (progress: HookProgress) => void,
   readiness: Readiness = ImmediateReadiness,
@@ -129,7 +125,7 @@ function createAgent(
 ): { agent: FrookyAgent; manager: HookManager<any, any, any> } {
   const agent = new FrookyAgent({
     platform: "android",
-    hookKinds: [fakeJavaHookKind(normalizer, manager), nativeHookKind(fakeStackTrace, "android")],
+    hookKinds: [fakeJavaHookKind(normalizeCollection, manager), nativeHookKind(fakeStackTrace, "android")],
     stackTrace: fakeStackTrace,
     readiness,
     logLevel, // default "none" keeps the constructor's own logging quiet; tests assert on logger.* directly
@@ -145,7 +141,7 @@ function makeConfig(overrides: Partial<InputFrookyConfig> = {}): InputFrookyConf
     metadata: { name: "Test Config", platform: "Android" },
     hookSettings: { ...DEFAULT_HOOK_SETTINGS },
     decoderSettings: { ...DEFAULT_BASE_DECODER_SETTINGS },
-    hookCollections: [],
+    hookCollections: [{ javaClass: "com.example.Test", hooks: [] }],
     ...overrides,
   };
 }
@@ -177,7 +173,7 @@ describe("FrookyAgent", () => {
       const calls: [FrookyAgent, HookManager<any, any, any> | undefined][] = [];
       const agent = new FrookyAgent({
         platform: "android",
-        hookKinds: [fakeJavaHookKind(fakePlatformHookNormalizer(), manager)],
+        hookKinds: [fakeJavaHookKind(fakeNormalizeCollection(), manager)],
         stackTrace: fakeStackTrace,
         readiness: {
           promise: Promise.resolve(),
@@ -205,7 +201,7 @@ describe("FrookyAgent", () => {
           hookSettings: { ...DEFAULT_HOOK_SETTINGS, early: true, nativeStackTrace: true },
         },
       ];
-      const { agent } = createAgent(fakePlatformHookNormalizer(hooks), rawManager as unknown as HookManager<any, any, any>);
+      const { agent } = createAgent(fakeNormalizeCollection(hooks), rawManager as unknown as HookManager<any, any, any>);
 
       await agent.loadFrookyConfig(makeConfig(), "/tmp/hooks.yaml");
 
@@ -222,7 +218,7 @@ describe("FrookyAgent", () => {
 
     it("warns when the declared platform does not match the agent's platform", async () => {
       const rawManager = fakePlatformHookManager();
-      const { agent } = createAgent(fakePlatformHookNormalizer(), rawManager as unknown as HookManager<any, any, any>);
+      const { agent } = createAgent(fakeNormalizeCollection(), rawManager as unknown as HookManager<any, any, any>);
 
       await agent.loadFrookyConfig(makeConfig({ metadata: { name: "iOS Config", platform: "iOS" } }));
 
@@ -233,7 +229,7 @@ describe("FrookyAgent", () => {
 
     it("warns about hook collections of a kind the platform has no hooks for", async () => {
       const rawManager = fakePlatformHookManager();
-      const { agent } = createAgent(fakePlatformHookNormalizer(), rawManager as unknown as HookManager<any, any, any>);
+      const { agent } = createAgent(fakeNormalizeCollection(), rawManager as unknown as HookManager<any, any, any>);
 
       await agent.loadFrookyConfig(
         makeConfig({
@@ -254,7 +250,7 @@ describe("FrookyAgent", () => {
       rawManager.resolveHooks.mockResolvedValue([Promise.resolve([hookA]), Promise.resolve(null)]);
       rawManager.registerHooks.mockReturnValue(1);
       const { agent } = createAgent(
-        fakePlatformHookNormalizer(["normalized-hook-a", "normalized-hook-b"]),
+        fakeNormalizeCollection(["normalized-hook-a", "normalized-hook-b"]),
         rawManager as unknown as HookManager<any, any, any>,
       );
 
@@ -268,7 +264,7 @@ describe("FrookyAgent", () => {
     it("logs an error and does not throw when the hook manager's resolveHooks() rejects", async () => {
       const rawManager = fakePlatformHookManager();
       rawManager.resolveHooks.mockRejectedValue(new Error("boom"));
-      const { agent } = createAgent(fakePlatformHookNormalizer(["normalized-hook"]), rawManager as unknown as HookManager<any, any, any>);
+      const { agent } = createAgent(fakeNormalizeCollection(["normalized-hook"]), rawManager as unknown as HookManager<any, any, any>);
 
       await expect(agent.loadFrookyConfig(makeConfig())).resolves.toBeUndefined();
 
@@ -279,7 +275,7 @@ describe("FrookyAgent", () => {
     it("reports every hook as not found when no hook collection resolves", async () => {
       const rawManager = fakePlatformHookManager();
       rawManager.resolveHooks.mockResolvedValue([Promise.resolve(null)]);
-      const { agent } = createAgent(fakePlatformHookNormalizer(["normalized-hook"]), rawManager as unknown as HookManager<any, any, any>);
+      const { agent } = createAgent(fakeNormalizeCollection(["normalized-hook"]), rawManager as unknown as HookManager<any, any, any>);
 
       await agent.loadFrookyConfig(makeConfig());
 
@@ -296,7 +292,7 @@ describe("FrookyAgent", () => {
         throw new Error("synchronous boom");
       });
       rawManager.resolveHooks.mockResolvedValueOnce([]);
-      const { agent } = createAgent(fakePlatformHookNormalizer(["normalized-hook"]), rawManager as unknown as HookManager<any, any, any>);
+      const { agent } = createAgent(fakeNormalizeCollection(["normalized-hook"]), rawManager as unknown as HookManager<any, any, any>);
 
       await agent.loadFrookyConfigs([makeConfig({ metadata: { name: "Broken" } }), makeConfig({ metadata: { name: "Healthy" } })]);
 
@@ -308,11 +304,11 @@ describe("FrookyAgent", () => {
   describe("loadFrookyConfig() with a config id (reload)", () => {
     function setup(...hookSets: string[][]) {
       const rawManager = fakeResolvingHookManager();
-      const normalizer = fakePlatformHookNormalizer();
+      const normalizeCollection = fakeNormalizeCollection();
       for (const hooks of hookSets) {
-        (normalizer.normalizeHooks as unknown as Mock).mockReturnValueOnce(hooks);
+        normalizeCollection.mockReturnValueOnce(hooks);
       }
-      const { agent } = createAgent(normalizer, rawManager as unknown as HookManager<any, any, any>);
+      const { agent } = createAgent(normalizeCollection, rawManager as unknown as HookManager<any, any, any>);
       return { agent, rawManager };
     }
 
@@ -442,13 +438,13 @@ describe("FrookyAgent", () => {
 
     it("counts a changed declaration of the same method as updated", async () => {
       const rawManager = fakeResolvingHookManager();
-      const normalizer = fakePlatformHookNormalizer();
+      const normalizeCollection = fakeNormalizeCollection();
       const before = { javaClass: "com.example.Foo", method: "bar" };
       const after = { javaClass: "com.example.Foo", method: "bar", overloads: [{ params: ["int"] }] };
       const other = { javaClass: "com.example.Foo", method: "baz" };
-      (normalizer.normalizeHooks as unknown as Mock).mockReturnValueOnce([before, other]);
-      (normalizer.normalizeHooks as unknown as Mock).mockReturnValueOnce([after]);
-      const { agent } = createAgent(normalizer, rawManager as unknown as HookManager<any, any, any>);
+      normalizeCollection.mockReturnValueOnce([before, other]);
+      normalizeCollection.mockReturnValueOnce([after]);
+      const { agent } = createAgent(normalizeCollection, rawManager as unknown as HookManager<any, any, any>);
 
       await agent.loadFrookyConfig(makeConfig(), "/tmp/hooks.yaml");
       await agent.loadFrookyConfig(makeConfig(), "/tmp/hooks.yaml");
@@ -492,19 +488,19 @@ describe("FrookyAgent", () => {
       const classA = new Promise<Hook[] | null>((resolve) => (resolveClassA = resolve));
       const classALookup = readiness.promise.then(() => ({ waiting: classA }));
       rawManager.resolveHooks.mockImplementationOnce(async () => [classALookup, classALookup, [fakeHook()]]);
-      const normalizer = fakePlatformHookNormalizer([hookA1, hookA2, hookB]);
-      const { agent } = createAgent(normalizer, rawManager as unknown as HookManager<any, any, any>, reportProgress, readiness);
-      return { agent, rawManager, normalizer, resolveClassA: (hooks: Hook[] | null) => resolveClassA(hooks) };
+      const normalizeCollection = fakeNormalizeCollection([hookA1, hookA2, hookB]);
+      const { agent } = createAgent(normalizeCollection, rawManager as unknown as HookManager<any, any, any>, reportProgress, readiness);
+      return { agent, rawManager, normalizeCollection, resolveClassA: (hooks: Hook[] | null) => resolveClassA(hooks) };
     }
 
     it("starts ready with ImmediateReadiness and marks unsafeContext before-ready until a pending readiness resolves", async () => {
-      const { agent: immediateAgent } = createAgent(fakePlatformHookNormalizer(), fakePlatformHookManager() as unknown as HookManager<any, any, any>);
+      const { agent: immediateAgent } = createAgent(fakeNormalizeCollection(), fakePlatformHookManager() as unknown as HookManager<any, any, any>);
       expect(immediateAgent.isTargetReady).toBe(true);
       expect(detectUnsafeContext()).toBeUndefined();
 
       const { readiness, markReady } = controlledReadiness();
       const { agent: pendingAgent } = createAgent(
-        fakePlatformHookNormalizer(),
+        fakeNormalizeCollection(),
         fakePlatformHookManager() as unknown as HookManager<any, any, any>,
         undefined,
         readiness,
@@ -625,8 +621,8 @@ describe("FrookyAgent", () => {
         later = laterHooks;
         return [[fakeHook()]];
       });
-      const normalizer = fakePlatformHookNormalizer([hookA1]);
-      const { agent } = createAgent(normalizer, rawManager as unknown as HookManager<any, any, any>);
+      const normalizeCollection = fakeNormalizeCollection([hookA1]);
+      const { agent } = createAgent(normalizeCollection, rawManager as unknown as HookManager<any, any, any>);
       await agent.loadFrookyConfig(makeConfig(), "hooks.yaml");
       expect(rawManager.registerHooks).toHaveBeenCalledTimes(1);
 
@@ -637,7 +633,7 @@ describe("FrookyAgent", () => {
       expect(agent.hookProgress().hooked).toBe(2);
       expect(agent.hookStatistics().map(({ state, overloads }) => [state, overloads])).toEqual([["installed", 2]]);
 
-      (normalizer.normalizeHooks as unknown as Mock).mockReturnValueOnce([]);
+      normalizeCollection.mockReturnValueOnce([]);
       await agent.loadFrookyConfig(makeConfig(), "hooks.yaml");
       expect(rawManager.unregisterHooks.mock.calls[0][0] as Hook[]).toContain(lateHook);
       const tooLate = [fakeHook()];
@@ -669,12 +665,12 @@ describe("FrookyAgent", () => {
           },
         }),
       );
-      const normalizer = fakePlatformHookNormalizer([hookA1]);
-      const { agent } = createAgent(normalizer, rawManager as unknown as HookManager<any, any, any>);
+      const normalizeCollection = fakeNormalizeCollection([hookA1]);
+      const { agent } = createAgent(normalizeCollection, rawManager as unknown as HookManager<any, any, any>);
       await agent.loadFrookyConfig(makeConfig(), "hooks.yaml");
       expect(agent.hookProgress()).toEqual({ hooked: 0, resolving: 0, waiting: 1, notFound: 0 });
 
-      (normalizer.normalizeHooks as unknown as Mock).mockReturnValueOnce([]);
+      normalizeCollection.mockReturnValueOnce([]);
       await agent.loadFrookyConfig(makeConfig(), "hooks.yaml");
 
       expect(stopped).toBe(1);
@@ -702,8 +698,8 @@ describe("FrookyAgent", () => {
           },
         }),
       );
-      const normalizer = fakePlatformHookNormalizer([{ javaClass: "com.example.*", method: "one" }]);
-      const { agent } = createAgent(normalizer, rawManager as unknown as HookManager<any, any, any>);
+      const normalizeCollection = fakeNormalizeCollection([{ javaClass: "com.example.*", method: "one" }]);
+      const { agent } = createAgent(normalizeCollection, rawManager as unknown as HookManager<any, any, any>);
       await agent.loadFrookyConfig(makeConfig(), "hooks.yaml");
       expect(rawManager.registerHooks).toHaveBeenCalledTimes(1);
       expect(agent.hookProgress().hooked).toBe(1);
@@ -712,7 +708,7 @@ describe("FrookyAgent", () => {
       expect(rawManager.registerHooks).toHaveBeenCalledTimes(2);
       expect(agent.hookProgress().hooked).toBe(2);
 
-      (normalizer.normalizeHooks as unknown as Mock).mockReturnValueOnce([]);
+      normalizeCollection.mockReturnValueOnce([]);
       await agent.loadFrookyConfig(makeConfig(), "hooks.yaml");
       expect(stopped).toBe(1);
       expect(hookNames(rawManager.unregisterHooks.mock.calls[0])).toEqual(["First", "Second"]);
@@ -729,12 +725,12 @@ describe("FrookyAgent", () => {
         laterHooks.onRemoved(1, () => cancelled.push("B"));
         return [Promise.resolve({ waiting: new Promise<Hook[]>(() => {}) }), [fakeHook()]];
       });
-      const normalizer = fakePlatformHookNormalizer([hookA1, hookB]);
-      const { agent } = createAgent(normalizer, rawManager as unknown as HookManager<any, any, any>);
+      const normalizeCollection = fakeNormalizeCollection([hookA1, hookB]);
+      const { agent } = createAgent(normalizeCollection, rawManager as unknown as HookManager<any, any, any>);
       await agent.loadFrookyConfig(makeConfig(), "hooks.yaml");
       expect(agent.hookProgress()).toEqual({ hooked: 1, resolving: 0, waiting: 1, notFound: 0 });
 
-      (normalizer.normalizeHooks as unknown as Mock).mockReturnValueOnce([hookB]);
+      normalizeCollection.mockReturnValueOnce([hookB]);
       await agent.loadFrookyConfig(makeConfig(), "hooks.yaml");
       expect(cancelled).toEqual(["A"]);
       expect(agent.hookProgress()).toEqual({ hooked: 1, resolving: 0, waiting: 0, notFound: 0 });
@@ -742,7 +738,7 @@ describe("FrookyAgent", () => {
       later!.onRemoved(0, () => cancelled.push("A again"));
       expect(cancelled).toEqual(["A", "A again"]);
 
-      (normalizer.normalizeHooks as unknown as Mock).mockReturnValueOnce([]);
+      normalizeCollection.mockReturnValueOnce([]);
       await agent.loadFrookyConfig(makeConfig(), "hooks.yaml");
       expect(cancelled).toEqual(["A", "A again", "B"]);
     });
@@ -750,7 +746,7 @@ describe("FrookyAgent", () => {
     it("handles targetReady without waiting for the lookups of configs loaded after it", async () => {
       const rawManager = fakeResolvingHookManager();
       rawManager.resolveHooks.mockImplementationOnce(async () => [new Promise<Hook[]>(() => {})]);
-      const { agent } = createAgent(fakePlatformHookNormalizer([hookA1]), rawManager as unknown as HookManager<any, any, any>);
+      const { agent } = createAgent(fakeNormalizeCollection([hookA1]), rawManager as unknown as HookManager<any, any, any>);
       await agent.whenTargetReadyHandled();
 
       void agent.loadFrookyConfig(makeConfig(), "hooks.yaml");
@@ -770,7 +766,7 @@ describe("FrookyAgent", () => {
       const manager = fakeResolvingHookManager() as unknown as HookManager<any, any, any>;
       const agent = new FrookyAgent({
         platform: "android",
-        hookKinds: [fakeJavaHookKind(fakePlatformHookNormalizer(), manager), nativeHookKind(throwingStackTrace, "android")],
+        hookKinds: [fakeJavaHookKind(fakeNormalizeCollection(), manager), nativeHookKind(throwingStackTrace, "android")],
         stackTrace: throwingStackTrace,
         logLevel: "none",
       });
@@ -785,9 +781,9 @@ describe("FrookyAgent", () => {
     });
 
     it("unhooks a waiting hook that loads after its declaration was removed", async () => {
-      const { agent, rawManager, normalizer, resolveClassA } = setupWithPendingClass();
+      const { agent, rawManager, normalizeCollection, resolveClassA } = setupWithPendingClass();
       await agent.loadFrookyConfig(makeConfig(), "hooks.yaml");
-      (normalizer.normalizeHooks as unknown as Mock).mockReturnValueOnce([]);
+      normalizeCollection.mockReturnValueOnce([]);
       await agent.loadFrookyConfig(makeConfig(), "hooks.yaml");
 
       const hooks = [fakeHook()];
@@ -817,7 +813,7 @@ describe("FrookyAgent", () => {
     it("marks a hook whose resolving rejected as not found instead of leaving it resolving", async () => {
       const rawManager = fakeResolvingHookManager();
       rawManager.resolveHooks.mockImplementationOnce(async () => [Promise.reject(new Error("no such overload")), Promise.resolve([fakeHook()])]);
-      const { agent } = createAgent(fakePlatformHookNormalizer([hookA1, hookB]), rawManager as unknown as HookManager<any, any, any>);
+      const { agent } = createAgent(fakeNormalizeCollection([hookA1, hookB]), rawManager as unknown as HookManager<any, any, any>);
 
       await agent.loadFrookyConfig(makeConfig(), "hooks.yaml");
 
@@ -846,13 +842,13 @@ describe("FrookyAgent", () => {
 
     it("resolves loadFrookyConfigs() for a config without hooks", async () => {
       const { agent } = createAgent(
-        fakePlatformHookNormalizer(),
+        fakeNormalizeCollection(),
         fakePlatformHookManager() as unknown as HookManager<any, any, any>,
         undefined,
         notReady,
       );
 
-      await agent.loadFrookyConfigs([makeConfig()]);
+      await agent.loadFrookyConfigs([makeConfig({ hookCollections: [] })]);
     });
 
     it("reports the progress, throttled, ending with nothing resolving", async () => {
@@ -879,7 +875,7 @@ describe("FrookyAgent", () => {
       const sentBatches: BaseEvent[][] = [];
       const rawManager = fakePlatformHookManager();
       const { agent } = createAgent(
-        fakePlatformHookNormalizer(),
+        fakeNormalizeCollection(),
         rawManager as unknown as HookManager<any, any, any>,
         undefined,
         ImmediateReadiness,
@@ -906,7 +902,7 @@ describe("FrookyAgent", () => {
     it("flushes pending app-thread console logs before resolving", async () => {
       const consoleLogSpy = spyOn(console, "log").mockImplementation(() => {});
       const rawManager = fakePlatformHookManager();
-      createAgent(fakePlatformHookNormalizer(), rawManager as unknown as HookManager<any, any, any>, undefined, ImmediateReadiness, () => {}, "info");
+      createAgent(fakeNormalizeCollection(), rawManager as unknown as HookManager<any, any, any>, undefined, ImmediateReadiness, () => {}, "info");
       const agent = createdAgents[createdAgents.length - 1];
       consoleLogSpy.mockClear();
 
@@ -925,14 +921,14 @@ describe("FrookyAgent", () => {
       const sentA: BaseEvent[] = [];
       const sentB: BaseEvent[] = [];
       const { agent: agentA } = createAgent(
-        fakePlatformHookNormalizer(),
+        fakeNormalizeCollection(),
         fakePlatformHookManager() as unknown as HookManager<any, any, any>,
         undefined,
         ImmediateReadiness,
         (events) => sentA.push(...events),
       );
       const { agent: agentB } = createAgent(
-        fakePlatformHookNormalizer(),
+        fakeNormalizeCollection(),
         fakePlatformHookManager() as unknown as HookManager<any, any, any>,
         undefined,
         ImmediateReadiness,

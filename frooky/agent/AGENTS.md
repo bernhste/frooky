@@ -19,7 +19,7 @@ Target platforms to support (ensure changes remain compatible across Linux x86_6
 - `src/ios/` (beta, work in progress): `objc/` hooks Objective-C methods via `frida-objc-bridge`, `swift/` Swift methods via `frida-swift-bridge` (`4.0.0-preview.1` preview, arm64 only). Shared iOS code sits directly in `src/ios/`: `platform.ts` wires iOS's `PlatformSpec` (`ImmediateReadiness`, `IosStackTrace`, `iosHookKinds.ts`), `typeLookup.ts` looks classes and types up again when `ModuleRegistry` settles after a module load (iOS has no `targetReady`), `iosStackTrace.ts` builds native-only stack traces.
 - `src/gum/`: shared `frida-gum` primitives (listener multiplexing, CModule caller filter, FP registers, `ModuleRegistry`, code index, backtraces and unsafe-context checks) used across hook kinds.
 - `src/native/`: native (C/C++) hooking and decoders, shared across platforms (`nativeHookKind.ts`).
-- `src/FrookyAgent.ts`: entry class that wires normalizers, managers and the event sender together from the platform's `HookKindDefinition[]` (`src/shared/hook/hookKind.ts`). Fingerprints and `ConfigDiff.toResolve` are keyed by `HookKind` (`src/shared/hook/hook.ts`).
+- `src/FrookyAgent.ts`: entry class that wires hook normalization, managers and the event sender together from the platform's `HookKindDefinition[]` (`src/shared/hook/hookKind.ts`). Fingerprints and `ConfigDiff.toResolve` are keyed by `HookKind` (`src/shared/hook/hook.ts`).
 
 ## Things that bite
 

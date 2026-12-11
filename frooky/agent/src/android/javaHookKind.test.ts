@@ -1,11 +1,11 @@
 import { FrookyAgent } from "../FrookyAgent";
-import { DEFAULT_BASE_DECODER_SETTINGS, DEFAULT_HOOK_SETTINGS } from "../shared/defaultValues";
+import { DEFAULT_BASE_DECODER_SETTINGS, DEFAULT_DECODER_SETTINGS, DEFAULT_HOOK_SETTINGS } from "../shared/defaultValues";
 import { InputFrookyConfig } from "../shared/frookyConfig";
 import { FrookySettings } from "../shared/frookySettings";
 import { normalizeKindHooks } from "../shared/hook/hookKind";
+import { InputJavaHookCollection } from "../shared/inputParsing/inputJavaHookCollection";
 import { logger } from "../shared/logger";
 import { JavaHookManager } from "./hook/javaHookManager";
-import { JavaHookNormalizer } from "./hook/javaHookNormalizer";
 import { androidHookKinds, javaHookKind } from "./javaHookKind";
 
 const defaultSettings: FrookySettings = {
@@ -31,7 +31,6 @@ describe("javaHookKind()", () => {
       ["java", "Java", true],
       ["native", "native", false],
     ]);
-    expect(kinds[0].normalizer).toBeInstanceOf(JavaHookNormalizer);
     expect(kinds[0].createManager({} as FrookyAgent)).toBeInstanceOf(JavaHookManager);
   });
 
@@ -50,6 +49,52 @@ describe("javaHookKind()", () => {
     expect(kind.describeLookup(plain)).toBe("Java class 'com.example.Foo'");
     expect(kind.lookupKey(custom)).toBe("com.example.Foo@com.example.PluginLoader");
     expect(kind.describeLookup(custom)).toBe("Java class 'com.example.Foo' from class loader 'com.example.PluginLoader'");
+  });
+
+  it("collects hooks across Java collections, ignores non-Java collections and cascades settings to overloads", () => {
+    const kind = javaHookKind();
+    const fileSettings: FrookySettings = {
+      hookSettings: { ...DEFAULT_HOOK_SETTINGS, maxStackFrames: 10, callerFilter: ["^file"] },
+      decoderSettings: { ...DEFAULT_BASE_DECODER_SETTINGS, maxDepth: 3 },
+    };
+    const javaCollection: InputJavaHookCollection = {
+      javaClass: "com.example.Foo",
+      hookSettings: { maxStackFrames: 20 },
+      decoderSettings: { maxItems: 7 },
+      hooks: [
+        "plain",
+        {
+          method: "overridden",
+          hookSettings: { maxStackFrames: 30 },
+          decoderSettings: { decoder: "bitmask" },
+          overloads: [
+            {
+              params: [["int", "flags", { decoderOptions: { constants: { B: 2 } } }]],
+              returns: { maxItems: 9 },
+            },
+          ],
+        },
+      ],
+    };
+    const config: InputFrookyConfig = {
+      hookCollections: [{ module: "libc.so", hooks: ["atoi"] }, javaCollection, { javaClass: "com.example.Bar", hooks: ["baz"] }],
+    };
+
+    const [plain, overridden, baz] = normalizeKindHooks(kind, config, fileSettings, "hooks.yaml");
+
+    expect([plain.method, overridden.method, baz.method]).toEqual(["plain", "overridden", "baz"]);
+    expect(plain.hookSettings).toEqual({ ...DEFAULT_HOOK_SETTINGS, maxStackFrames: 20, callerFilter: ["^file"] });
+    expect(plain.decoderSettings).toEqual({ maxDepth: 3, maxItems: 7 });
+    expect(overridden.hookSettings).toEqual({ ...DEFAULT_HOOK_SETTINGS, maxStackFrames: 30, callerFilter: ["^file"] });
+    expect(overridden.overloads![0].params[0].settings).toEqual({
+      ...DEFAULT_DECODER_SETTINGS,
+      maxDepth: 3,
+      maxItems: 7,
+      decoder: "bitmask",
+      decoderOptions: { constants: { B: 2 } },
+    });
+    expect(overridden.overloads![0].returns).toEqual({ maxDepth: 3, maxItems: 9, decoder: "bitmask" });
+    expect(warnSpy).not.toHaveBeenCalled();
   });
 
   it("warns once per file and disables early and nativeStackTrace on Java hooks without warning on skipped blocked methods", () => {

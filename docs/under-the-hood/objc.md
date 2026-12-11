@@ -39,7 +39,7 @@ The types of a method's arguments come from its **type encoding**, e.g. `v32@0:8
 
 - [`objcHookManager.ts`](../../frooky/agent/src/ios/objc/hook/objcHookManager.ts)
 - [`objcSwizzle.ts`](../../frooky/agent/src/ios/objc/hook/objcSwizzle.ts)
-- [`objcHookNormalizer.ts`](../../frooky/agent/src/ios/objc/hook/objcHookNormalizer.ts), [`inputObjcHookCollection.ts`](../../frooky/agent/src/shared/inputParsing/inputObjcHookCollection.ts)
+- [`iosHookKinds.ts`](../../frooky/agent/src/ios/iosHookKinds.ts), [`inputObjcHookCollection.ts`](../../frooky/agent/src/shared/inputParsing/inputObjcHookCollection.ts)
 
 ## Life of a Hook
 

@@ -34,7 +34,7 @@ A Java value is an object, so frooky decodes it by its runtime class where the d
 **Sources:**
 
 - [`javaHookManager.ts`](../../frooky/agent/src/android/hook/javaHookManager.ts)
-- [`javaHookNormalizer.ts`](../../frooky/agent/src/android/hook/javaHookNormalizer.ts)
+- [`javaBlockedMethods.ts`](../../frooky/agent/src/android/hook/javaBlockedMethods.ts)
 - [`javaClassResolver.ts`](../../frooky/agent/src/android/hook/javaClassResolver.ts), [`javaMethodResolver.ts`](../../frooky/agent/src/android/hook/javaMethodResolver.ts)
 
 ## Life of a Hook
@@ -197,7 +197,7 @@ The method is matched by the exact class name and, for `forName`, by the paramet
 
 **Sources:**
 
-- [`javaHookNormalizer.ts`](../../frooky/agent/src/android/hook/javaHookNormalizer.ts) (`BLOCKED_METHODS`, `findBlockedMethod()`)
+- [`javaBlockedMethods.ts`](../../frooky/agent/src/android/hook/javaBlockedMethods.ts) (`BLOCKED_METHODS`, `findBlockedMethod()`)
 - [`javaMethodResolver.ts`](../../frooky/agent/src/android/hook/javaMethodResolver.ts) (blocked overloads of a hook on every overload)
 
 ## Decoders

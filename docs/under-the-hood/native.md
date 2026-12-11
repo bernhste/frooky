@@ -44,7 +44,7 @@ A native value is just a number or an address, so its decoder is fixed by the ty
 **Sources:**
 
 - [`nativeHookManager.ts`](../../frooky/agent/src/native/hook/nativeHookManager.ts)
-- [`nativeHookNormalizer.ts`](../../frooky/agent/src/native/hook/nativeHookNormalizer.ts)
+- [`nativeHookChecks.ts`](../../frooky/agent/src/native/hook/nativeHookChecks.ts)
 - [`functionListeners.ts`](../../frooky/agent/src/gum/functionListeners.ts), [`nativeFilteredListener.ts`](../../frooky/agent/src/gum/nativeFilteredListener.ts)
 
 ### Android and iOS
@@ -270,14 +270,14 @@ Stage 2 relies on Frida's module observer (`Process.attachModuleObserver()`), wh
 - Before the callback returns, it waits until Frida has committed the new hooks (`waitUntilCommitted()`). Frida commits Interceptor changes only once no other thread is in a hook callback, of frooky or of a `-l` script. Otherwise a thread that entered one at that moment would delay the commit until after the module's constructors ran, and their calls would be missed. The callback gives up the JS lock in 1ms steps until the hooked functions' code is patched, for up to 1s, and logs a warning if that isn't enough. The loading thread holds the linker's lock meanwhile, so other threads' hooks use only the fuzzy backtracer (`linker-busy`), which doesn't need it.
 - Calls that the new hooks record on this thread until `dlopen()` returns, e.g. from the module's constructors, get full stack traces: the thread holds the linker's lock itself. Other threads' hooks get only fuzzy native frames meanwhile (`linker-busy`), see [Stack Traces](#stack-traces).
 
-The normalizer warns about an `early: true` hook on a high-frequency function of the C library (e.g. `read`, `close`, `malloc`; on iOS in `libSystem.B.dylib` or a `libsystem_*.dylib`, e.g. `libsystem_kernel.dylib!read`) without a `callerFilter`, which can deadlock the app or make it stop responding (ANR) during startup. It also notes (with `-v`) that a hook with `early: true` and `javaStackTrace: true` gets no Java frames before `targetReady`.
+The normalization step warns about an `early: true` hook on a high-frequency function of the C library (e.g. `read`, `close`, `malloc`; on iOS in `libSystem.B.dylib` or a `libsystem_*.dylib`, e.g. `libsystem_kernel.dylib!read`) without a `callerFilter`, which can deadlock the app or make it stop responding (ANR) during startup. It also notes (with `-v`) that a hook with `early: true` and `javaStackTrace: true` gets no Java frames before `targetReady`.
 
 **Sources:**
 
 - [`nativeHookManager.ts`](../../frooky/agent/src/native/hook/nativeHookManager.ts) (`early`, `installWhileLoading()`)
 - [`nativeModuleWatcher.ts`](../../frooky/agent/src/native/nativeModuleWatcher.ts) (`whenLoaded()`, `waitUntilCommitted()`)
 - [`moduleRegistry.ts`](../../frooky/agent/src/gum/moduleRegistry.ts) (`onLoadSync()`)
-- [`nativeHookNormalizer.ts`](../../frooky/agent/src/native/hook/nativeHookNormalizer.ts) (`warnOnHighFrequencyLibcHook()`, `noteEarlyPlatformStackTrace()`)
+- [`nativeHookChecks.ts`](../../frooky/agent/src/native/hook/nativeHookChecks.ts) (`warnOnHighFrequencyLibcHook()`, `noteEarlyPlatformStackTrace()`)
 - [`Process.attachModuleObserver()`](https://frida.re/docs/javascript-api/#process) (Frida's module observer)
 
 ### Timing on iOS
@@ -378,7 +378,7 @@ The Objective-C and Swift hooks use the same `NativeCallerFilter` and its ranges
 
 ### Danger Zone: Blocked Native Functions
 
-Most risky hooks only need care, e.g. a `callerFilter` or no stack traces, and the normalizer warns about them. A few functions break the app however they are hooked, because Frida, the JavaScript engine or the stack walker depend on them themselves, or because hooking changes what they do. A warning wouldn't help there, so frooky drops hooks on these functions (or, for `sigprocmask`, their stack traces) while it [normalizes the hook declarations](./README.md#host-validation-and-normalization) and logs a warning instead:
+Most risky hooks only need care, e.g. a `callerFilter` or no stack traces, and normalization warns about them. A few functions break the app however they are hooked, because Frida, the JavaScript engine or the stack walker depend on them themselves, or because hooking changes what they do. A warning wouldn't help there, so frooky drops hooks on these functions (or, for `sigprocmask`, their stack traces) while it [normalizes the hook declarations](./README.md#host-validation-and-normalization) and logs a warning instead:
 
 | Function                                          | Platforms    | Why                                                                                                                                                                                                                         |
 | ------------------------------------------------- | ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -394,7 +394,7 @@ The entries were measured on Android 15 (x86_64). The iOS entries are not measur
 
 **Source:**
 
-- [`nativeHookNormalizer.ts`](../../frooky/agent/src/native/hook/nativeHookNormalizer.ts) (`BLOCKED_FUNCTIONS`, `findBlockedFunction()`, `applyBlockedFunctions()`)
+- [`nativeHookChecks.ts`](../../frooky/agent/src/native/hook/nativeHookChecks.ts) (`BLOCKED_FUNCTIONS`, `findBlockedFunction()`, `applyBlockedFunctions()`)
 
 ## Decoders
 
@@ -493,7 +493,7 @@ On iOS, `watchLinker()` does nothing and `linker-busy` is never reported, as no 
 
 The stack bounds come from `pthread_get_stackaddr_np()` and `pthread_get_stacksize_np()`, and libSystem's `sigaltstack()` has its `stack_t` fields in another order, which the check knows.
 
-These checks cover the known ways a stack walk crashes or hangs the app, not every one. That's why the normalizer still warns about stack traces on high-frequency libc functions, and why stack traces of `sigprocmask` are [blocked](#danger-zone-blocked-native-functions).
+These checks cover the known ways a stack walk crashes or hangs the app, not every one. That's why frooky still warns about stack traces on high-frequency libc functions, and why stack traces of `sigprocmask` are [blocked](#danger-zone-blocked-native-functions).
 
 ### How Native Stack Traces Are Captured
 

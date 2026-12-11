@@ -1,7 +1,7 @@
 import { BaseDecoderSettings, HookSettings } from "../frookySettings";
 import { SwiftHookDeclaration, SwiftTypeKind } from "../hook/hookDeclaration";
 import { InputParam, normalizeInputParams, normalizeInputReturnSettings, SwiftValueType } from "./inputDecodableTypes";
-import { InputDecoderSettings, InputHookSettings, InputReturnSettings } from "./inputSettings";
+import { InputDecoderSettings, InputHookSettings, InputReturnSettings, normalizeHookShorthand } from "./inputSettings";
 
 /**
  * A Swift method: its name, e.g. `authenticate`, which hooks every overload, or its name with the argument labels as
@@ -139,23 +139,18 @@ export function normalizeSwiftHook(
   decoderSettings: BaseDecoderSettings,
 ): SwiftHookDeclaration {
   const owner = { swiftType: swiftType.name, swiftKind: swiftType.kind };
-  if (typeof inputHook === "string") {
-    return { ...owner, method: normalizeSwiftMethod(inputHook), hookSettings, decoderSettings };
-  }
-
-  if (Array.isArray(inputHook)) {
-    const [method, methodDecoderSettings] = inputHook;
-    return { ...owner, method: normalizeSwiftMethod(method), hookSettings, decoderSettings: { ...decoderSettings, ...methodDecoderSettings } };
-  }
-
-  const mergedHookSettings = inputHook.hookSettings ? { ...hookSettings, ...inputHook.hookSettings } : hookSettings;
-  const mergedDecoderSettings = inputHook.decoderSettings ? { ...decoderSettings, ...inputHook.decoderSettings } : decoderSettings;
-  return {
-    ...owner,
-    method: normalizeSwiftMethod(inputHook.method),
-    ...(inputHook.params && { params: normalizeInputParams(inputHook.params, mergedDecoderSettings) }),
-    ...(inputHook.returns && { returns: normalizeInputReturnSettings(inputHook.returns, mergedDecoderSettings) }),
-    hookSettings: mergedHookSettings,
-    decoderSettings: mergedDecoderSettings,
-  };
+  return normalizeHookShorthand(
+    inputHook,
+    hookSettings,
+    decoderSettings,
+    (method, hookSettings, decoderSettings) => ({ ...owner, method: normalizeSwiftMethod(method), hookSettings, decoderSettings }),
+    (details, hookSettings, decoderSettings) => ({
+      ...owner,
+      method: normalizeSwiftMethod(details.method),
+      ...(details.params && { params: normalizeInputParams(details.params, decoderSettings) }),
+      ...(details.returns && { returns: normalizeInputReturnSettings(details.returns, decoderSettings) }),
+      hookSettings,
+      decoderSettings,
+    }),
+  );
 }

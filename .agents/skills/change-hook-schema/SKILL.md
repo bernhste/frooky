@@ -36,9 +36,9 @@ npm run build:jsonSchema   # -> docs/schema/frooky-config.schema.json & frooky/f
 ## 3. Wire up runtime behavior
 
 - Host validation: `frooky/runner/config.py` validates hook files directly against the generated `frooky/frooky-config.schema.json` before connecting to the device (no separate validator rules in Python; put platform/type constraints in the TS input types or `scripts/generateJsonSchema.ts`).
-- Settings & normalization: `frooky/agent/src/FrookyAgent.ts` and `frooky/agent/src/shared/inputParsing/input*HookCollection.ts`.
-- Java: `frooky/agent/src/android/hook/javaHookNormalizer.ts` and `javaHookManager.ts`.
-- Native: `frooky/agent/src/native/hook/nativeHookNormalizer.ts` and `nativeHookManager.ts`.
+- Settings & normalization: `frooky/agent/src/FrookyAgent.ts`, `frooky/agent/src/shared/hook/hookKind.ts` and `frooky/agent/src/shared/inputParsing/input*HookCollection.ts`.
+- Java: `frooky/agent/src/android/javaHookKind.ts`, `frooky/agent/src/android/hook/javaBlockedMethods.ts` and `javaHookManager.ts`.
+- Native: `frooky/agent/src/native/nativeHookKind.ts`, `frooky/agent/src/native/hook/nativeHookChecks.ts` and `nativeHookManager.ts`.
 - If the change affects emitted events, update the event types in `src/shared/event/`, the host's pretty printer `frooky/pp_hook_event.py`, and `docs/output.md`.
 
 ## 4. Docs and examples
@@ -55,4 +55,4 @@ cd frooky/agent && npm run build:dev:android              # still compiles
 uv run pytest tests/host/unit                             # validates all docs/examples/*.yaml and unit tests
 ```
 
-If a device is available, run the agent tests (see the `device-testing` skill). Test the new field with agent tests next to the normalizer or decoder that reads it. Add an integration test in `tests/host/integration/android/` only if the field needs the host, the agent and a real app together, e.g. timing while the app starts (see the Testing Guide in `AGENTS.md`).
+If a device is available, run the agent tests (see the `device-testing` skill). Test the new field with agent tests next to the input parser, hook kind or decoder that reads it. Add an integration test in `tests/host/integration/android/` only if the field needs the host, the agent and a real app together, e.g. timing while the app starts (see the Testing Guide in `AGENTS.md`).

@@ -1,55 +1,7 @@
-import { InputFrookyConfig } from "../../shared/frookyConfig";
-import { FrookySettings } from "../../shared/frookySettings";
 import { NativeHookDeclaration } from "../../shared/hook/hookDeclaration";
-import { HookNormalizer } from "../../shared/hook/hookNormalizer";
-import {
-  describeNativeTarget,
-  InputNativeHookCollection,
-  isNativeHookCollection,
-  normalizeNativeHook,
-} from "../../shared/inputParsing/inputNativeHookCollection";
-import { mergeCollectionSettings } from "../../shared/inputParsing/inputSettings";
+import { describeNativeTarget } from "../../shared/inputParsing/inputNativeHookCollection";
 import { logger } from "../../shared/logger";
 import { CURRENT_PLATFORM, TargetPlatform } from "../../shared/platform";
-
-export class NativeHookNormalizer implements HookNormalizer<NativeHookDeclaration, InputNativeHookCollection> {
-  constructor(private readonly platform: TargetPlatform = CURRENT_PLATFORM) {}
-
-  normalizeHooks(
-    inputFrookyConfig: InputFrookyConfig,
-    settings: FrookySettings,
-    sanitizeSettings?: (declarations: NativeHookDeclaration[]) => NativeHookDeclaration[],
-  ): NativeHookDeclaration[] {
-    const nativeHookCollections = this.getHookCollections(inputFrookyConfig);
-    const unblockedHooks: NativeHookDeclaration[] = [];
-
-    for (const nativeHookCollection of nativeHookCollections) {
-      const { hookSettings, decoderSettings } = mergeCollectionSettings(nativeHookCollection, settings);
-      for (const inputNativeHook of nativeHookCollection.hooks) {
-        const normalizedHook = normalizeNativeHook(inputNativeHook, nativeHookCollection.module, hookSettings, decoderSettings);
-        const blocked = findBlockedFunction(normalizedHook, this.platform);
-        if (blocked && !blocked.stackTraceOnly) {
-          applyBlockedFunctions(normalizedHook, this.platform);
-          continue;
-        }
-        unblockedHooks.push(normalizedHook);
-      }
-    }
-    const sanitizedHooks = sanitizeSettings ? sanitizeSettings(unblockedHooks) : unblockedHooks;
-    const normalizedNativeHooks = sanitizedHooks.map((hook) => {
-      const allowedHook = applyBlockedFunctions(hook, this.platform)!;
-      warnOnHighFrequencyLibcHook(allowedHook, this.platform);
-      noteEarlyPlatformStackTrace(allowedHook, this.platform);
-      return allowedHook;
-    });
-    if (logger.isEnabled("debug")) logger.debug(`Normalized Native hook: ${JSON.stringify(normalizedNativeHooks, null, 2)}`);
-    return normalizedNativeHooks;
-  }
-
-  getHookCollections(inputFrookyConfig: InputFrookyConfig): InputNativeHookCollection[] {
-    return inputFrookyConfig.hookCollections.filter(isNativeHookCollection);
-  }
-}
 
 export const HIGH_FREQUENCY_LIBC_SYMBOLS = new Set([
   "open",
@@ -153,21 +105,34 @@ export function findBlockedFunction(hook: NativeHookDeclaration, platform: Targe
   );
 }
 
-export function applyBlockedFunctions(hook: NativeHookDeclaration, platform: TargetPlatform = CURRENT_PLATFORM): NativeHookDeclaration | null {
+export function skipBlockedFunction(hook: NativeHookDeclaration, platform: TargetPlatform = CURRENT_PLATFORM): boolean {
   const blocked = findBlockedFunction(hook, platform);
-  if (!blocked) return hook;
+  if (!blocked || blocked.stackTraceOnly) return false;
+  const hint = blocked.runtime ? " Use the default QuickJS runtime to hook it." : "";
+  const unmeasured = platform === "ios" ? " This was measured on Android; on iOS the hook is skipped as a precaution." : "";
+  logger.warn(`Skipping hook for native function '${hook.symbol}' from module '${hook.module}': ${blocked.reason}.${hint}${unmeasured}`);
+  return true;
+}
+
+function disableBlockedStackTraces(hook: NativeHookDeclaration, platform: TargetPlatform): NativeHookDeclaration {
+  const blocked = findBlockedFunction(hook, platform);
+  if (!blocked?.stackTraceOnly) return hook;
   const { hookSettings: settings } = hook;
-  if (!blocked.stackTraceOnly) {
-    const hint = blocked.runtime ? " Use the default QuickJS runtime to hook it." : "";
-    const unmeasured = platform === "ios" ? " This was measured on Android; on iOS the hook is skipped as a precaution." : "";
-    logger.warn(`Skipping hook for native function '${hook.symbol}' from module '${hook.module}': ${blocked.reason}.${hint}${unmeasured}`);
-    return null;
-  }
-  if (settings.nativeStackTrace || settings.javaStackTrace) {
-    logger.warn(`No stack traces for native function '${hook.symbol}' from module '${hook.module}': ${blocked.reason}.`);
-    return { ...hook, hookSettings: { ...settings, nativeStackTrace: false, javaStackTrace: false } };
-  }
-  return hook;
+  if (!settings.nativeStackTrace && !settings.javaStackTrace) return hook;
+  logger.warn(`No stack traces for native function '${hook.symbol}' from module '${hook.module}': ${blocked.reason}.`);
+  return { ...hook, hookSettings: { ...settings, nativeStackTrace: false, javaStackTrace: false } };
+}
+
+export function applyBlockedFunctions(hook: NativeHookDeclaration, platform: TargetPlatform = CURRENT_PLATFORM): NativeHookDeclaration | null {
+  if (skipBlockedFunction(hook, platform)) return null;
+  return disableBlockedStackTraces(hook, platform);
+}
+
+export function finalizeNativeHook(hook: NativeHookDeclaration, platform: TargetPlatform = CURRENT_PLATFORM): NativeHookDeclaration {
+  const adjusted = disableBlockedStackTraces(hook, platform);
+  warnOnHighFrequencyLibcHook(adjusted, platform);
+  noteEarlyPlatformStackTrace(adjusted, platform);
+  return adjusted;
 }
 
 export function warnOnHighFrequencyLibcHook(hook: NativeHookDeclaration, platform: TargetPlatform = CURRENT_PLATFORM): void {

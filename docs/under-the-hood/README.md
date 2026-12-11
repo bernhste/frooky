@@ -100,7 +100,7 @@ The RPC exports of both agents are the same: `loadUserScript` (see [User Scripts
 
 ### Hook Kinds per Platform
 
-`FrookyAgent` is the same on both platforms. The platform's entry point passes it all hook kinds of that platform (`HookKindDefinition`), each with its collection predicate, normalizer, hook manager factory, target/lookup descriptions and supported settings:
+`FrookyAgent` is the same on both platforms. The platform's entry point passes it all hook kinds of that platform (`HookKindDefinition`), each with its collection predicate, collection normalizer, hook manager factory, target/lookup descriptions and supported settings:
 
 | Platform | Hook kinds                                                    | Hook managers                                              | Stack trace         |
 | -------- | ------------------------------------------------------------- | ---------------------------------------------------------- | ------------------- |
@@ -230,14 +230,14 @@ Java, Objective-C and Swift hooks may leave out `params`. Their normalized decla
 Validation runs on the Python host before connecting to the device (and before sending an edited file in `--watch` mode):
 
 - `validate_hook_config()` checks the parsed YAML directly against the generated JSON Schema (`frooky-config.schema.json`), rejecting unknown properties (such as a misspelled `returs`), unsupported `schemaVersion` values, invalid Java type descriptors or C types, wrong platform decoders, and malformed declarations. `metadata` is informational and may include custom fields.
-- In the agent, each hook kind's normalizer unpacks shorthands, merges settings and applies target-dependent safety rules: blocked Java methods ([Java](./java.md#danger-zone-blocked-java-methods)), blocked native functions under V8 vs. QuickJS and `early: true` warnings ([native](./native.md#danger-zone-blocked-native-functions)). A shared step (`normalizeKindHooks()`) checks `supportedSettings` for every kind, warning once per setting, kind and hook file and resetting unsupported settings.
+- In the agent, `normalizeKindHooks()` unpacks shorthands, merges settings, resets unsupported settings per kind (warning once per setting, kind and hook file) and applies target-dependent safety rules: blocked Java methods ([Java](./java.md#danger-zone-blocked-java-methods)), blocked native functions under V8 vs. QuickJS and `early: true` warnings ([native](./native.md#danger-zone-blocked-native-functions)).
 
 **Sources:**
 
 - [`config.py`](../../frooky/runner/config.py) (`validate_hook_config()`)
 - [`inputParsing/`](../../frooky/agent/src/shared/inputParsing/)
 - [`hookDeclaration.ts`](../../frooky/agent/src/shared/hook/hookDeclaration.ts)
-- [`javaHookNormalizer.ts`](../../frooky/agent/src/android/hook/javaHookNormalizer.ts), [`nativeHookNormalizer.ts`](../../frooky/agent/src/native/hook/nativeHookNormalizer.ts), [`objcHookNormalizer.ts`](../../frooky/agent/src/ios/objc/hook/objcHookNormalizer.ts), [`swiftHookNormalizer.ts`](../../frooky/agent/src/ios/swift/hook/swiftHookNormalizer.ts)
+- [`hookKind.ts`](../../frooky/agent/src/shared/hook/hookKind.ts), [`javaBlockedMethods.ts`](../../frooky/agent/src/android/hook/javaBlockedMethods.ts), [`nativeHookChecks.ts`](../../frooky/agent/src/native/hook/nativeHookChecks.ts)
 
 ### Hook Initialization
 

@@ -1,7 +1,7 @@
 import { BaseDecoderSettings, HookSettings } from "../frookySettings";
 import { ObjcHookDeclaration } from "../hook/hookDeclaration";
 import { InputParam, normalizeInputParams, normalizeInputReturnSettings, ObjcValueType } from "./inputDecodableTypes";
-import { InputDecoderSettings, InputHookSettings, InputReturnSettings } from "./inputSettings";
+import { InputDecoderSettings, InputHookSettings, InputReturnSettings, normalizeHookShorthand } from "./inputSettings";
 
 /**
  * An Objective-C method: `-` for an instance method or `+` for a class method, then its selector, e.g.
@@ -111,23 +111,18 @@ export function normalizeObjcHook(
   };
   // Omit when false so declarations without includeSubclasses keep the same fingerprint.
   const target = { objcClass, ...(includeSubclasses && { includeSubclasses: true }) };
-  if (typeof inputHook === "string") {
-    return { ...target, method: normalizeMethod(inputHook), hookSettings, decoderSettings };
-  }
-
-  if (Array.isArray(inputHook)) {
-    const [method, methodDecoderSettings] = inputHook;
-    return { ...target, method: normalizeMethod(method), hookSettings, decoderSettings: { ...decoderSettings, ...methodDecoderSettings } };
-  }
-
-  const mergedHookSettings = inputHook.hookSettings ? { ...hookSettings, ...inputHook.hookSettings } : hookSettings;
-  const mergedDecoderSettings = inputHook.decoderSettings ? { ...decoderSettings, ...inputHook.decoderSettings } : decoderSettings;
-  return {
-    ...target,
-    method: normalizeMethod(inputHook.method),
-    ...(inputHook.params && { params: normalizeInputParams(inputHook.params, mergedDecoderSettings) }),
-    ...(inputHook.returns && { returns: normalizeInputReturnSettings(inputHook.returns, mergedDecoderSettings) }),
-    hookSettings: mergedHookSettings,
-    decoderSettings: mergedDecoderSettings,
-  };
+  return normalizeHookShorthand(
+    inputHook,
+    hookSettings,
+    decoderSettings,
+    (method, hookSettings, decoderSettings) => ({ ...target, method: normalizeMethod(method), hookSettings, decoderSettings }),
+    (details, hookSettings, decoderSettings) => ({
+      ...target,
+      method: normalizeMethod(details.method),
+      ...(details.params && { params: normalizeInputParams(details.params, decoderSettings) }),
+      ...(details.returns && { returns: normalizeInputReturnSettings(details.returns, decoderSettings) }),
+      hookSettings,
+      decoderSettings,
+    }),
+  );
 }

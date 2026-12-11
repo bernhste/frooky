@@ -1,7 +1,7 @@
 import { BaseDecoderSettings, HookSettings } from "../frookySettings";
 import { JavaHookDeclaration, JavaOverloadDeclaration } from "../hook/hookDeclaration";
 import { InputParam, JavaValueType, normalizeInputParams, normalizeInputReturnSettings } from "./inputDecodableTypes";
-import { InputDecoderSettings, InputHookSettings, InputReturnSettings } from "./inputSettings";
+import { InputDecoderSettings, InputHookSettings, InputReturnSettings, normalizeHookShorthand } from "./inputSettings";
 
 /**
  * A specific overload of a Java method.
@@ -113,28 +113,17 @@ export function normalizeJavaHook(
   classLoader?: string,
 ): JavaHookDeclaration {
   const inherited = classLoader === undefined ? { javaClass } : { javaClass, classLoader };
-  if (typeof inputHook === "string") {
-    return { ...inherited, method: inputHook, hookSettings, decoderSettings };
-  }
-
-  if (Array.isArray(inputHook)) {
-    const [method, methodDecoderSettings] = inputHook;
-    return {
+  return normalizeHookShorthand(
+    inputHook,
+    hookSettings,
+    decoderSettings,
+    (method, hookSettings, decoderSettings) => ({ ...inherited, method, hookSettings, decoderSettings }),
+    (details, hookSettings, decoderSettings) => ({
       ...inherited,
-      method,
+      method: details.method,
+      ...(details.overloads && { overloads: details.overloads.map((overload) => normalizeOverload(overload, decoderSettings)) }),
       hookSettings,
-      decoderSettings: { ...decoderSettings, ...methodDecoderSettings },
-    };
-  }
-
-  const mergedHookSettings = inputHook.hookSettings ? { ...hookSettings, ...inputHook.hookSettings } : hookSettings;
-  const mergedDecoderSettings = inputHook.decoderSettings ? { ...decoderSettings, ...inputHook.decoderSettings } : decoderSettings;
-
-  return {
-    ...inherited,
-    method: inputHook.method,
-    ...(inputHook.overloads && { overloads: inputHook.overloads.map((overload) => normalizeOverload(overload, mergedDecoderSettings)) }),
-    hookSettings: mergedHookSettings,
-    decoderSettings: mergedDecoderSettings,
-  };
+      decoderSettings,
+    }),
+  );
 }
