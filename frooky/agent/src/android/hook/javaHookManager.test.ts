@@ -11,7 +11,7 @@ import { registerTestClass } from "../decoders/utils/registerTestClass";
 import { waitUntil } from "../../shared/testSupport";
 import { isWaiting, LaterHooks, Resolution, Waiting } from "../../shared/hook/hookManager";
 import { filteredCallCount } from "../../shared/hook/hook";
-import { AndroidHookManager } from "./androidHookManager";
+import { JavaHookManager } from "./javaHookManager";
 import { JavaHook } from "./javaHook";
 import { JavaHookEvent } from "./javaHookEvent";
 
@@ -86,10 +86,10 @@ function removableLaterHooks(): LaterHooks<JavaHook[]> & { added: [number, JavaH
   return later;
 }
 
-describe("AndroidHookManager", () => {
+describe("JavaHookManager", () => {
   describe("resolveHooks()", () => {
     it("resolves an exact javaClass and hooks all overloads of the method", async () => {
-      const manager = new AndroidHookManager(stackTrace, frookyAgent);
+      const manager = new JavaHookManager(stackTrace, frookyAgent);
 
       const results = await resultsOf(await manager.resolveHooks([javaHook("java.lang.String", "length")]));
 
@@ -101,7 +101,7 @@ describe("AndroidHookManager", () => {
     });
 
     it("hooks every overload of a method that has more than one", async () => {
-      const manager = new AndroidHookManager(stackTrace, frookyAgent);
+      const manager = new JavaHookManager(stackTrace, frookyAgent);
 
       const results = await resultsOf(await manager.resolveHooks([javaHook("java.lang.String", "indexOf")]));
 
@@ -112,7 +112,7 @@ describe("AndroidHookManager", () => {
     });
 
     it("keeps waiting for a javaClass that no class loader has", async () => {
-      const manager = new AndroidHookManager(stackTrace, frookyAgent);
+      const manager = new JavaHookManager(stackTrace, frookyAgent);
       try {
         const [result] = await manager.resolveHooks([javaHook("com.frooky.test.DoesNotExist", "foo")]);
 
@@ -123,7 +123,7 @@ describe("AndroidHookManager", () => {
     });
 
     it("installs the hooks of a class in a class loader created later while the class loader is created", async () => {
-      const manager = new AndroidHookManager(stackTrace, frookyAgent);
+      const manager = new JavaHookManager(stackTrace, frookyAgent);
       const registerHooks = spyOn(manager, "registerHooks");
       const javaClass = `com.frooky.test.LateClass${Date.now()}`;
       try {
@@ -144,7 +144,7 @@ describe("AndroidHookManager", () => {
     });
 
     it("installs the hooks of a wildcard match in a class loader created later while the class loader is created", async () => {
-      const manager = new AndroidHookManager(stackTrace, frookyAgent);
+      const manager = new JavaHookManager(stackTrace, frookyAgent);
       const registerHooks = spyOn(manager, "registerHooks");
       const javaPackage = `com.frooky.test.late${Date.now()}`;
       try {
@@ -166,7 +166,7 @@ describe("AndroidHookManager", () => {
     });
 
     it("finds a class with `classLoader` only in instances of that class loader, when one of them loads it", async () => {
-      const manager = new AndroidHookManager(stackTrace, frookyAgent);
+      const manager = new JavaHookManager(stackTrace, frookyAgent);
       const registerHooks = spyOn(manager, "registerHooks");
       const suffix = Date.now();
       const target = registerTestClass({
@@ -206,7 +206,7 @@ describe("AndroidHookManager", () => {
     });
 
     it("keeps matching a wildcard javaClass in the class loaders created later, and passes their hooks to LaterHooks", async () => {
-      const manager = new AndroidHookManager(stackTrace, frookyAgent);
+      const manager = new JavaHookManager(stackTrace, frookyAgent);
       const later = removableLaterHooks();
       const javaPackage = `com.frooky.test.later${Date.now()}`;
       try {
@@ -230,7 +230,7 @@ describe("AndroidHookManager", () => {
     });
 
     it("keeps matching a wildcard javaClass with `classLoader` in every class an instance of it loads, each class once", async () => {
-      const manager = new AndroidHookManager(stackTrace, frookyAgent);
+      const manager = new JavaHookManager(stackTrace, frookyAgent);
       const registerHooks = spyOn(manager, "registerHooks");
       const later = removableLaterHooks();
       const suffix = Date.now();
@@ -271,7 +271,7 @@ describe("AndroidHookManager", () => {
     });
 
     it("stops looking for a class once every declaration that waits for it is removed", async () => {
-      const manager = new AndroidHookManager(stackTrace, frookyAgent);
+      const manager = new JavaHookManager(stackTrace, frookyAgent);
       const registerHooks = spyOn(manager, "registerHooks");
       const later = removableLaterHooks();
       const javaClass = `com.frooky.test.RemovedWhileWaiting${Date.now()}`;
@@ -304,7 +304,7 @@ describe("AndroidHookManager", () => {
 
     it("settles the Resolution of a lookup stopped before targetReady as waiting", async () => {
       const agent = { targetReady: new Promise<void>(() => {}) } as unknown as FrookyAgent;
-      const manager = new AndroidHookManager(stackTrace, agent);
+      const manager = new JavaHookManager(stackTrace, agent);
       const later = removableLaterHooks();
       try {
         const [result] = await manager.resolveHooks([javaHook("com.frooky.test.*.NeverLoaded", "greet")], undefined, later);
@@ -319,7 +319,7 @@ describe("AndroidHookManager", () => {
     });
 
     it("returns null when the method does not exist on an otherwise resolved class", async () => {
-      const manager = new AndroidHookManager(stackTrace, frookyAgent);
+      const manager = new JavaHookManager(stackTrace, frookyAgent);
 
       const results = await resultsOf(await manager.resolveHooks([javaHook("java.lang.String", "thisMethodDoesNotExist")]));
 
@@ -327,7 +327,7 @@ describe("AndroidHookManager", () => {
     });
 
     it("resolves a wildcard javaClass to every matching class", async () => {
-      const manager = new AndroidHookManager(stackTrace, frookyAgent);
+      const manager = new JavaHookManager(stackTrace, frookyAgent);
       try {
         // CRC32 and Adler32 both declare getValue(), and '*' matches one segment only: it doesn't reach
         // classes in subpackages. Matches are installed right away, so not on methods the app calls all the time.
@@ -344,7 +344,7 @@ describe("AndroidHookManager", () => {
     });
 
     it("keeps waiting for a wildcard javaClass that matches no class", async () => {
-      const manager = new AndroidHookManager(stackTrace, frookyAgent);
+      const manager = new JavaHookManager(stackTrace, frookyAgent);
       try {
         const [result] = await manager.resolveHooks([javaHook("com.frooky.test.*.DoesNotExist", "foo")]);
 
@@ -355,7 +355,7 @@ describe("AndroidHookManager", () => {
     });
 
     it("processes hooks for different classes independently", async () => {
-      const manager = new AndroidHookManager(stackTrace, frookyAgent);
+      const manager = new JavaHookManager(stackTrace, frookyAgent);
 
       const results = await resultsOf(await manager.resolveHooks([javaHook("java.lang.String", "length"), javaHook("java.lang.Object", "hashCode")]));
 
@@ -363,26 +363,30 @@ describe("AndroidHookManager", () => {
       for (const hooks of results) expect(hooks?.length).toBeGreaterThan(0);
     });
 
-    it("carries an overload's returns decoder settings onto the resolved JavaHook", async () => {
-      const manager = new AndroidHookManager(stackTrace, frookyAgent);
-      const retTypeSettings = { ...DEFAULT_DECODER_SETTINGS, decoder: "hashCode" as const };
+    it("resolves returns with the method's return type and the overload's decoder settings", async () => {
+      const manager = new JavaHookManager(stackTrace, frookyAgent);
+      const returnSettings = { ...DEFAULT_DECODER_SETTINGS, decoder: "hashCode" as const };
       const hook: JavaHookDeclaration = {
         javaClass: "java.lang.String",
         method: "indexOf",
         hookSettings: DEFAULT_HOOK_SETTINGS,
         decoderSettings: DEFAULT_BASE_DECODER_SETTINGS,
-        overloads: [{ params: normalizeInputParams(["int"]), returns: retTypeSettings }],
+        overloads: [{ params: normalizeInputParams(["int"]), returns: returnSettings }],
       };
 
       const results = await resultsOf(await manager.resolveHooks([hook]));
       const hooks = results[0] as JavaHook[];
 
       expect(hooks).toHaveLength(1);
-      expect(hooks[0].retTypeSettings).toEqual(retTypeSettings);
+      expect(hooks[0].returns).toEqual({
+        type: "int",
+        declaringClass: "java.lang.String",
+        settings: returnSettings,
+      });
     });
 
-    it("leaves retTypeSettings undefined when an overload does not declare a returns", async () => {
-      const manager = new AndroidHookManager(stackTrace, frookyAgent);
+    it("falls back to the hook's decoderSettings on returns when an overload does not declare returns", async () => {
+      const manager = new JavaHookManager(stackTrace, frookyAgent);
       const hook: JavaHookDeclaration = {
         javaClass: "java.lang.String",
         method: "indexOf",
@@ -395,7 +399,11 @@ describe("AndroidHookManager", () => {
       const hooks = results[0] as JavaHook[];
 
       expect(hooks).toHaveLength(1);
-      expect(hooks[0].retTypeSettings).toBeUndefined();
+      expect(hooks[0].returns).toEqual({
+        type: "int",
+        declaringClass: "java.lang.String",
+        settings: DEFAULT_BASE_DECODER_SETTINGS,
+      });
     });
   });
 
@@ -412,7 +420,7 @@ describe("AndroidHookManager", () => {
         },
       };
       const agent = { addEventToLog: fn() } as unknown as FrookyAgent;
-      const manager = new AndroidHookManager(recordingStackTrace, agent);
+      const manager = new JavaHookManager(recordingStackTrace, agent);
       const declare = (maxStackFrames: number, hookSettings: Partial<HookSettings> = {}): JavaHookDeclaration => ({
         ...javaHook("java.lang.Integer", "reverse"),
         hookSettings: { ...DEFAULT_HOOK_SETTINGS, maxStackFrames, ...hookSettings },
@@ -646,7 +654,7 @@ describe("AndroidHookManager", () => {
       it("runs the original method once per call", async () => {
         // incrementAndGet() has a side effect on the test's own instance, which shows how often it ran
         const agent = { addEventToLog: fn() } as unknown as FrookyAgent;
-        const manager = new AndroidHookManager(stackTrace, agent);
+        const manager = new JavaHookManager(stackTrace, agent);
         const [first, second] = (await resultsOf(
           await manager.resolveHooks([
             javaHook("java.util.concurrent.atomic.AtomicInteger", "incrementAndGet"),
@@ -669,7 +677,7 @@ describe("AndroidHookManager", () => {
 
       it("records the same hashCode, the instance's, from every hook", async () => {
         const agent = { addEventToLog: fn() } as unknown as FrookyAgent;
-        const manager = new AndroidHookManager(stackTrace, agent);
+        const manager = new JavaHookManager(stackTrace, agent);
         const declare = (): JavaHookDeclaration => javaHook("java.util.concurrent.atomic.AtomicInteger", "incrementAndGet");
         const [first, second] = (await resultsOf(await manager.resolveHooks([declare(), declare()]))) as JavaHook[][];
         const counter = Java.use("java.util.concurrent.atomic.AtomicInteger").$new(0);
@@ -693,7 +701,7 @@ describe("AndroidHookManager", () => {
 
     it("records the instance's identity hash code, which stays the same while a content-based hashCode() changes", async () => {
       const agent = { addEventToLog: fn() } as unknown as FrookyAgent;
-      const manager = new AndroidHookManager(stackTrace, agent);
+      const manager = new JavaHookManager(stackTrace, agent);
       const [hooks] = (await resultsOf(await manager.resolveHooks([javaHook("java.util.BitSet", "set")]))) as JavaHook[][];
       const bits = Java.use("java.util.BitSet").$new();
       const expected = formatHashCode(identityHashCode(bits));
@@ -734,7 +742,7 @@ describe("AndroidHookManager", () => {
     // java.util.Stack inherits addElement() from java.util.Vector
     function setup() {
       const agent = { addEventToLog: fn() } as unknown as FrookyAgent;
-      const manager = new AndroidHookManager(stackTrace, agent);
+      const manager = new JavaHookManager(stackTrace, agent);
       const resolve = async (javaClass: string) =>
         (await resultsOf(await manager.resolveHooks([javaHook(javaClass, "addElement")])))[0] as JavaHook[];
       // Filter to this test's calls in case background threads touch Vector.
@@ -814,7 +822,7 @@ describe("AndroidHookManager", () => {
 
     it("checks the instance without invoking Object methods, so the methods of java.lang.Object can be hooked", async () => {
       const agent = { addEventToLog: fn() } as unknown as FrookyAgent;
-      const manager = new AndroidHookManager(stackTrace, agent);
+      const manager = new JavaHookManager(stackTrace, agent);
       const declarations = ["hashCode", "toString", "equals"].map((method) => javaHook("java.util.Stack", method));
       const hooks = (await resultsOf(await manager.resolveHooks(declarations))).flatMap((resolved) => resolved as JavaHook[]);
       const stack = Java.use("java.util.Stack").$new();
@@ -879,7 +887,7 @@ describe("AndroidHookManager", () => {
   describe("a method that throws", () => {
     it("records the call with its exception instead of a return value, and lets the caller handle the exception", async () => {
       const agent = { addEventToLog: fn() } as unknown as FrookyAgent;
-      const manager = new AndroidHookManager(stackTrace, agent);
+      const manager = new JavaHookManager(stackTrace, agent);
       const errorSpy = spyOn(logger, "error");
       const [hooks] = (await resultsOf(await manager.resolveHooks([javaHook("java.lang.Integer", "parseInt")]))) as JavaHook[][];
       const Integer = Java.use("java.lang.Integer");
@@ -931,7 +939,7 @@ describe("AndroidHookManager", () => {
           return { javaStackTrace: [], nativeStackTrace: [] };
         },
       };
-      const manager = new AndroidHookManager(recordingStackTrace, { addEventToLog: fn() } as unknown as FrookyAgent);
+      const manager = new JavaHookManager(recordingStackTrace, { addEventToLog: fn() } as unknown as FrookyAgent);
       const [hooks] = (await resultsOf(await manager.resolveHooks([javaHook("java.lang.Integer", "reverse")]))) as JavaHook[][];
       const reverse = (value: number): number => Java.use("java.lang.Integer").reverse(value);
       try {
@@ -952,7 +960,7 @@ describe("AndroidHookManager", () => {
 
     it("returns what removes the wait, which unhooks the method once nothing else is installed on it", async () => {
       const agent = { addEventToLog: fn() } as unknown as FrookyAgent;
-      const manager = new AndroidHookManager(stackTrace, agent);
+      const manager = new JavaHookManager(stackTrace, agent);
       const [hooks] = (await resultsOf(await manager.resolveHooks([javaHook("java.lang.Integer", "reverse")]))) as JavaHook[][];
       const reverse = (value: number): number => Java.use("java.lang.Integer").reverse(value);
       let waits = 0;
@@ -983,7 +991,7 @@ describe("AndroidHookManager", () => {
   describe("prepareDetach()", () => {
     async function setup() {
       const agent = { addEventToLog: fn() } as unknown as FrookyAgent;
-      const manager = new AndroidHookManager(stackTrace, agent);
+      const manager = new JavaHookManager(stackTrace, agent);
       const [hooks] = await resultsOf(await manager.resolveHooks([javaHook("java.lang.Integer", "reverse")]));
       const reverse = (value: number): number => Java.use("java.lang.Integer").reverse(value);
       return { manager, hooks: hooks as JavaHook[], reverse, addEventToLog: agent.addEventToLog as unknown as Mock };
@@ -1031,7 +1039,7 @@ describe("AndroidHookManager", () => {
         },
       };
       const agent = { addEventToLog: fn() } as unknown as FrookyAgent;
-      const manager = new AndroidHookManager(reentrantStackTrace, agent);
+      const manager = new JavaHookManager(reentrantStackTrace, agent);
       const [hooks] = (await resultsOf(await manager.resolveHooks([javaHook("java.lang.Integer", "reverse")]))) as JavaHook[][];
 
       try {
@@ -1060,7 +1068,7 @@ describe("AndroidHookManager", () => {
         },
       });
       const agent = { addEventToLog: fn() } as unknown as FrookyAgent;
-      const manager = new AndroidHookManager(stackTrace, agent);
+      const manager = new JavaHookManager(stackTrace, agent);
       const hooks = (await resultsOf(
         await manager.resolveHooks([javaHook(Nested.$className, "outer"), javaHook(Nested.$className, "inner")]),
       )) as JavaHook[][];
@@ -1080,7 +1088,7 @@ describe("AndroidHookManager", () => {
     // frida-java-bridge and the decoders call these methods while they handle a hook
     it("hooks ArrayList.add(), StringBuilder.append() and StringBuilder.toString() without recursing", async () => {
       const agent = { addEventToLog: fn() } as unknown as FrookyAgent;
-      const manager = new AndroidHookManager(stackTrace, agent);
+      const manager = new JavaHookManager(stackTrace, agent);
       const hooks = (await resultsOf(
         await manager.resolveHooks([
           javaHook("java.util.ArrayList", "add"),
@@ -1115,13 +1123,15 @@ describe("AndroidHookManager", () => {
       const StringBuilder = factory.use("java.lang.StringBuilder");
       const hook: JavaHook = {
         methodName: "toString",
+        methodType: "instance",
         method: (StringBuilder.toString as unknown as Java.MethodDispatcher).overload(),
         params: [],
+        returns: { type: "java.lang.String", declaringClass: "java.lang.StringBuilder", settings: DEFAULT_DECODER_SETTINGS },
         hookSettings: DEFAULT_HOOK_SETTINGS,
         decoderSettings: DEFAULT_BASE_DECODER_SETTINGS,
       };
       const agent = { addEventToLog: fn() } as unknown as FrookyAgent;
-      const manager = new AndroidHookManager(stackTrace, agent);
+      const manager = new JavaHookManager(stackTrace, agent);
       const builder = StringBuilder.$new("text");
 
       try {
@@ -1136,7 +1146,7 @@ describe("AndroidHookManager", () => {
 
     it("warns when hooking a method that already has an implementation", async () => {
       const agent = { addEventToLog: fn() } as unknown as FrookyAgent;
-      const manager = new AndroidHookManager(stackTrace, agent);
+      const manager = new JavaHookManager(stackTrace, agent);
       const [hooks] = (await resultsOf(await manager.resolveHooks([javaHook("java.lang.Long", "toOctalString")]))) as JavaHook[][];
       const method = hooks[0].method;
       const warnSpy = spyOn(logger, "warn");

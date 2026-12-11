@@ -121,22 +121,22 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
   }
 
   async resolveHooks(
-    inputHooks: SwiftHookDeclaration[],
+    declarations: SwiftHookDeclaration[],
     source?: string,
     laterHooks?: LaterHooks<SwiftHook[]>,
   ): Promise<Resolution<SwiftHook[] | null>[]> {
     logger.info(
-      `Resolving ${plural(inputHooks.length, "Swift hook")} in ${plural(new Set(inputHooks.map((h) => `${h.swiftKind} ${h.swiftType}`)).size, "type")}${fromSource(source)}`,
+      `Resolving ${plural(declarations.length, "Swift hook")} in ${plural(new Set(declarations.map((h) => `${h.swiftKind} ${h.swiftType}`)).size, "type")}${fromSource(source)}`,
     );
 
     if (!(await ensureSwiftAvailable())) {
-      logger.warn(`The Swift runtime isn't available: ${plural(inputHooks.length, "Swift hook")} not installed`);
-      return inputHooks.map(() => null);
+      logger.warn(`The Swift runtime isn't available: ${plural(declarations.length, "Swift hook")} not installed`);
+      return declarations.map(() => null);
     }
 
     const indicesByType = new Map<string, number[]>();
-    inputHooks.forEach((inputHook, i) => {
-      const key = `${inputHook.swiftKind} ${inputHook.swiftType}`;
+    declarations.forEach((declaration, i) => {
+      const key = `${declaration.swiftKind} ${declaration.swiftType}`;
       let list = indicesByType.get(key);
       if (!list) {
         list = [];
@@ -145,11 +145,11 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
       list.push(i);
     });
 
-    const results: Resolution<SwiftHook[] | null>[] = new Array(inputHooks.length);
+    const results: Resolution<SwiftHook[] | null>[] = new Array(declarations.length);
     try {
       refreshTypeIndex();
       for (const indices of indicesByType.values()) {
-        const { swiftKind, swiftType } = inputHooks[indices[0]];
+        const { swiftKind, swiftType } = declarations[indices[0]];
         const resolutions = lookUpTypes<TypeEntry, SwiftHook>({
           indices,
           isPattern: swiftType.includes("*"),
@@ -163,9 +163,9 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
             return found;
           },
           hooksFor: (index, entries) => {
-            const hooks = entries.flatMap((entry) => this.resolveMethods(entry, inputHooks[index]));
+            const hooks = entries.flatMap((entry) => this.resolveMethods(entry, declarations[index]));
             if (hooks.length === 0) {
-              const { method } = inputHooks[index];
+              const { method } = declarations[index];
               const reason = isMangledSwiftSymbol(method) ? ": the symbol isn't loaded or is no method of it" : strippedReason(entries);
               logger.warn(`No hookable method of Swift ${swiftKind} '${swiftType}' matches ${method}${reason}${fromSource(source)}`);
             }
@@ -184,38 +184,38 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
     return results;
   }
 
-  private candidateMethods(entry: TypeEntry, inputHook: SwiftHookDeclaration): SwiftMethodDetails[] {
-    if (isMangledSwiftSymbol(inputHook.method)) {
-      const method = findMethodBySymbol(entry.module, entry.qualifiedName, inputHook.method);
+  private candidateMethods(entry: TypeEntry, declaration: SwiftHookDeclaration): SwiftMethodDetails[] {
+    if (isMangledSwiftSymbol(declaration.method)) {
+      const method = findMethodBySymbol(entry.module, entry.qualifiedName, declaration.method);
       return method ? [method] : [];
     }
     return findTypeMethods(entry.module, entry.qualifiedName, entry.leafName);
   }
 
-  private resolveMethods(entry: TypeEntry, inputHook: SwiftHookDeclaration): SwiftHook[] {
+  private resolveMethods(entry: TypeEntry, declaration: SwiftHookDeclaration): SwiftHook[] {
     const typeName = entry.qualifiedName;
-    const { decoderSettings } = inputHook;
+    const { decoderSettings } = declaration;
     const hooks: SwiftHook[] = [];
-    const bySymbol = isMangledSwiftSymbol(inputHook.method);
-    for (const method of this.candidateMethods(entry, inputHook)) {
+    const bySymbol = isMangledSwiftSymbol(declaration.method);
+    for (const method of this.candidateMethods(entry, declaration)) {
       const signature = parseSwiftMethodSignature(method.name);
       if (!signature) {
-        if (bySymbol || matchesSwiftMethodName(method.name, inputHook.method)) {
+        if (bySymbol || matchesSwiftMethodName(method.name, declaration.method)) {
           logger.warn(`Skipping '${method.name}': frooky can't parse its demangled symbol`);
         }
         continue;
       }
-      if (!bySymbol && !matchesSwiftMethodDeclaration(signature, inputHook.method)) continue;
+      if (!bySymbol && !matchesSwiftMethodDeclaration(signature, declaration.method)) continue;
 
       let params: Param[];
-      if (inputHook.params) {
-        if (inputHook.params.length !== signature.argTypeNames.length) {
+      if (declaration.params) {
+        if (declaration.params.length !== signature.argTypeNames.length) {
           logger.warn(
-            `Skipping '${method.name}': ${plural(inputHook.params.length, "param")} declared, but the method takes ${signature.argTypeNames.length} (without self)`,
+            `Skipping '${method.name}': ${plural(declaration.params.length, "param")} declared, but the method takes ${signature.argTypeNames.length} (without self)`,
           );
           continue;
         }
-        params = inputHook.params.map((param) => ({ ...param, declaringClass: typeName }));
+        params = declaration.params.map((param) => ({ ...param, declaringClass: typeName }));
       } else {
         params = signature.argTypeNames.map((type, i) => ({
           type: withoutInout(type),
@@ -228,21 +228,21 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
 
       hooks.push({
         swiftType: typeName,
-        swiftKind: inputHook.swiftKind,
+        swiftKind: declaration.swiftKind,
         methodName: signature.methodName,
+        methodType: method.isStatic ? "static" : "instance",
         methodSymbol: method.name,
         mangledSymbol: method.mangledName ?? mangledNameAt(method.address),
-        isStatic: method.isStatic ?? false,
         address: method.address,
         argLabels: signature.argLabels,
         signature,
         params,
         ...(!returnsVoid(signature) && {
-          returns: { type: signature.retTypeName, declaringClass: typeName, settings: inputHook.returns ?? decoderSettings },
+          returns: { type: signature.retTypeName, declaringClass: typeName, settings: declaration.returns ?? decoderSettings },
         }),
         ...(signature.throws && { throws: true }),
         ...(signature.isAsync && { isAsync: true }),
-        hookSettings: inputHook.hookSettings,
+        hookSettings: declaration.hookSettings,
         decoderSettings,
       });
     }
@@ -336,7 +336,7 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
       try {
         // Class instance methods pass the instance reference in x20 on arm64.
         const registers = context.context as unknown as Record<string, NativePointer | undefined>;
-        const self = hook.swiftKind === "class" && !hook.isStatic ? registers[SWIFT_SELF_REGISTER] : undefined;
+        const self = hook.swiftKind === "class" && hook.methodType === "instance" ? registers[SWIFT_SELF_REGISTER] : undefined;
         const stackTrace = recordsStackTrace
           ? hookManager.stackTrace.build(hook.hookSettings, {
               ctx: context.context,

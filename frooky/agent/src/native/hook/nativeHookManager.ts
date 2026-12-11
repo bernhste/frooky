@@ -25,7 +25,7 @@ import { NativeHookEvent } from "./nativeHookEvent";
 
 type ModulePatternHook = {
   index: number;
-  inputHook: NativeSymbolHookDeclaration;
+  declaration: NativeSymbolHookDeclaration;
   pattern: NamePattern;
   found: boolean;
   settled: boolean;
@@ -75,34 +75,34 @@ export class NativeHookManager extends HookManager<NativeHookDeclaration, Native
 
   // Defers installation until targetReady for startup stability unless `early: true` is set.
   public async resolveHooks(
-    inputHooks: NativeHookDeclaration[],
+    declarations: NativeHookDeclaration[],
     source?: string,
     laterHooks?: LaterHooks<NativeHook[]>,
   ): Promise<Resolution<NativeHook[] | null>[]> {
     logger.info(
-      `Resolving ${plural(inputHooks.length, "native hook")} in ${plural(new Set(inputHooks.map((h) => h.module)).size, "module")}${fromSource(source)}`,
+      `Resolving ${plural(declarations.length, "native hook")} in ${plural(new Set(declarations.map((h) => h.module)).size, "module")}${fromSource(source)}`,
     );
-    const earlyCount = inputHooks.filter((inputHook) => inputHook.hookSettings.early).length;
+    const earlyCount = declarations.filter((declaration) => declaration.hookSettings.early).length;
     if (earlyCount > 0 && !this.frookyAgent.isTargetReady) {
       logger.info(`Early hooking: installing ${plural(earlyCount, "native hook")} with 'early: true' before targetReady${fromSource(source)}`);
     }
 
     const hookIndicesByModule = new Map<string, number[]>();
     const patternIndices: number[] = [];
-    inputHooks.forEach((inputHook, i) => {
-      if (inputHook.module.includes("*")) patternIndices.push(i);
-      else hookIndicesByModule.set(inputHook.module, [...(hookIndicesByModule.get(inputHook.module) ?? []), i]);
+    declarations.forEach((declaration, i) => {
+      if (declaration.module.includes("*")) patternIndices.push(i);
+      else hookIndicesByModule.set(declaration.module, [...(hookIndicesByModule.get(declaration.module) ?? []), i]);
     });
 
-    const results: Resolution<NativeHook[] | null>[] = new Array(inputHooks.length);
-    if (patternIndices.length > 0) this.resolveModulePatterns(inputHooks, patternIndices, results, source, laterHooks);
+    const results: Resolution<NativeHook[] | null>[] = new Array(declarations.length);
+    if (patternIndices.length > 0) this.resolveModulePatterns(declarations, patternIndices, results, source, laterHooks);
     if (hookIndicesByModule.size > 0) moduleRegistry.ensureObserved();
     for (const [moduleName, hookIndices] of hookIndicesByModule) {
       const loadedModule = Process.findModuleByName(moduleName);
       if (loadedModule) {
         logger.debug(`Module '${moduleName}' already loaded.`);
         const exports = moduleExports(loadedModule, true);
-        for (const i of hookIndices) results[i] = this.resolveInLoadedModule(inputHooks[i], loadedModule, exports);
+        for (const i of hookIndices) results[i] = this.resolveInLoadedModule(declarations[i], loadedModule, exports);
         continue;
       }
       let loaded = false;
@@ -110,7 +110,7 @@ export class NativeHookManager extends HookManager<NativeHookDeclaration, Native
         loaded = true;
         const exports = moduleExports(module, false);
         const moduleResults = hookIndices.map((i) =>
-          laterHooks && !laterHooks.wanted(i) ? null : this.installWhileLoading(inputHooks[i], module, exports, source),
+          laterHooks && !laterHooks.wanted(i) ? null : this.installWhileLoading(declarations[i], module, exports, source),
         );
         this.warnAboutUnhookedLoad(module, moduleResults.filter((result) => result instanceof Promise).length, source);
         return moduleResults;
@@ -125,7 +125,7 @@ export class NativeHookManager extends HookManager<NativeHookDeclaration, Native
   }
 
   private resolveModulePatterns(
-    inputHooks: NativeHookDeclaration[],
+    declarations: NativeHookDeclaration[],
     indices: number[],
     results: Resolution<NativeHook[] | null>[],
     source?: string,
@@ -133,8 +133,8 @@ export class NativeHookManager extends HookManager<NativeHookDeclaration, Native
   ): void {
     const patternHooks: ModulePatternHook[] = [];
     for (const index of indices) {
-      const inputHook = inputHooks[index];
-      if (inputHook.symbol === undefined) {
+      const declaration = declarations[index];
+      if (declaration.symbol === undefined) {
         results[index] = null;
         continue;
       }
@@ -142,8 +142,8 @@ export class NativeHookManager extends HookManager<NativeHookDeclaration, Native
       const firstHooks = new Promise<NativeHook[]>((resolve) => (settle = resolve));
       patternHooks.push({
         index,
-        inputHook,
-        pattern: compileNamePattern(inputHook.module),
+        declaration,
+        pattern: compileNamePattern(declaration.module),
         found: false,
         settled: false,
         settle,
@@ -159,18 +159,18 @@ export class NativeHookManager extends HookManager<NativeHookDeclaration, Native
       if (matches.length === 0) continue;
       const exports = moduleExports(module, true);
       for (const patternHook of matches) {
-        const hooks = resolveNativeHookInMatchingModule(patternHook.inputHook, module, exports);
+        const hooks = resolveNativeHookInMatchingModule(patternHook.declaration, module, exports);
         if (hooks.length > 0) loadedHooks.set(patternHook, [...(loadedHooks.get(patternHook) ?? []), ...hooks]);
       }
     }
     for (const patternHook of patternHooks) {
       const hooks = loadedHooks.get(patternHook);
       if (hooks) {
-        logger.debug(`${plural(hooks.length, "function")} in loaded modules matching '${patternHook.inputHook.module}' resolved.`);
+        logger.debug(`${plural(hooks.length, "function")} in loaded modules matching '${patternHook.declaration.module}' resolved.`);
         patternHook.found = patternHook.settled = true;
         patternHook.stopped = !laterHooks;
         results[patternHook.index] =
-          patternHook.inputHook.hookSettings.early || this.frookyAgent.isTargetReady ? hooks : this.targetReady().then(() => hooks);
+          patternHook.declaration.hookSettings.early || this.frookyAgent.isTargetReady ? hooks : this.targetReady().then(() => hooks);
       } else {
         results[patternHook.index] = this.targetReady().then<NativeHook[] | Waiting<NativeHook[]>>(() =>
           patternHook.found ? patternHook.firstHooks : { waiting: patternHook.firstHooks },
@@ -195,9 +195,9 @@ export class NativeHookManager extends HookManager<NativeHookDeclaration, Native
             stopPattern(patternHook);
             continue;
           }
-          const hooks = resolveNativeHookInMatchingModule(patternHook.inputHook, module, exports);
+          const hooks = resolveNativeHookInMatchingModule(patternHook.declaration, module, exports);
           if (hooks.length === 0) continue;
-          logger.debug(`Module '${module.name}' matches '${patternHook.inputHook.module}': ${plural(hooks.length, "function")} to hook.`);
+          logger.debug(`Module '${module.name}' matches '${patternHook.declaration.module}': ${plural(hooks.length, "function")} to hook.`);
           patternHook.found = true;
           patternHook.stopped = !laterHooks;
           const install = () => {
@@ -210,7 +210,7 @@ export class NativeHookManager extends HookManager<NativeHookDeclaration, Native
             patternHook.settled = true;
             patternHook.settle(hooks);
           };
-          if (patternHook.inputHook.hookSettings.early || this.frookyAgent.isTargetReady) {
+          if (patternHook.declaration.hookSettings.early || this.frookyAgent.isTargetReady) {
             install();
           } else {
             waitingForTargetReady += hooks.length;
@@ -226,21 +226,21 @@ export class NativeHookManager extends HookManager<NativeHookDeclaration, Native
     }
   }
 
-  private resolveInLoadedModule(inputHook: NativeHookDeclaration, module: Module, exports: ModuleExports): Resolution<NativeHook[] | null> {
-    const hooks = resolveNativeHook(inputHook, module, exports);
-    if (!hooks || inputHook.hookSettings.early || this.frookyAgent.isTargetReady) return hooks;
+  private resolveInLoadedModule(declaration: NativeHookDeclaration, module: Module, exports: ModuleExports): Resolution<NativeHook[] | null> {
+    const hooks = resolveNativeHook(declaration, module, exports);
+    if (!hooks || declaration.hookSettings.early || this.frookyAgent.isTargetReady) return hooks;
     return this.targetReady().then(() => hooks);
   }
 
   private installWhileLoading(
-    inputHook: NativeHookDeclaration,
+    declaration: NativeHookDeclaration,
     module: Module,
     exports: ModuleExports,
     source?: string,
   ): NativeHook[] | null | Promise<NativeHook[] | null> {
-    const hooks = resolveNativeHook(inputHook, module, exports);
+    const hooks = resolveNativeHook(declaration, module, exports);
     if (!hooks) return null;
-    if (inputHook.hookSettings.early || this.frookyAgent.isTargetReady) {
+    if (declaration.hookSettings.early || this.frookyAgent.isTargetReady) {
       this.registerHooks(hooks, source);
       return hooks;
     }
@@ -272,10 +272,10 @@ export class NativeHookManager extends HookManager<NativeHookDeclaration, Native
         continue;
       }
       const target = describeNativeTarget(hook.moduleName, { symbol: hook.symbolName, offset: hook.offset });
-      const previousHooks = this.listeners.hooksAt(hook.symbolAddress);
+      const previousHooks = this.listeners.hooksAt(hook.address);
       const installedHook = this.createCallbacks(hook, target);
       try {
-        this.listeners.add(hook.symbolAddress, installedHook);
+        this.listeners.add(hook.address, installedHook);
       } catch (e) {
         logger.warn(`Failed to hook ${target}: ${e}`);
         installedHook.callerFilter?.dispose();
@@ -284,15 +284,15 @@ export class NativeHookManager extends HookManager<NativeHookDeclaration, Native
       this.installedHooks.set(hook, installedHook);
       const alias = previousHooks.find((other) => other.target !== target);
       if (alias) {
-        logger.warn(`${target} is the same function as ${alias.target} (${hook.symbolAddress}): each call is recorded once per hook.`);
+        logger.warn(`${target} is the same function as ${alias.target} (${hook.address}): each call is recorded once per hook.`);
       }
       this.hookIndex.add(hook, {
         description: target,
-        address: hook.symbolAddress,
+        address: hook.address,
         module: hook.module,
-        ranges: [{ start: hook.symbolAddress, size: INTERCEPTOR_PATCH_BYTES }],
+        ranges: [{ start: hook.address, size: INTERCEPTOR_PATCH_BYTES }],
       });
-      logger.info(`Hooked ${target} at ${hook.symbolAddress}${fromSource(source)}`);
+      logger.info(`Hooked ${target} at ${hook.address}${fromSource(source)}`);
       if (installedHook.callerFilter) logger.debug(installedHook.callerFilter.describe());
       countSuccessfulHooks++;
     }
@@ -309,7 +309,7 @@ export class NativeHookManager extends HookManager<NativeHookDeclaration, Native
 
   public otherHooksOnSameFunction(hook: NativeHook): NativeHook[] {
     return this.listeners
-      .hooksAt(hook.symbolAddress)
+      .hooksAt(hook.address)
       .map((installedHook) => installedHook.hook)
       .filter((other) => other !== hook);
   }
@@ -318,7 +318,7 @@ export class NativeHookManager extends HookManager<NativeHookDeclaration, Native
     for (const hook of hooks) {
       const installedHook = this.installedHooks.get(hook);
       if (!installedHook) continue;
-      this.listeners.remove(hook.symbolAddress, installedHook);
+      this.listeners.remove(hook.address, installedHook);
       installedHook.callerFilter?.dispose();
       this.installedHooks.delete(hook);
       this.hookIndex.delete(hook);
@@ -337,7 +337,7 @@ export class NativeHookManager extends HookManager<NativeHookDeclaration, Native
     const recordsOnLeave = retTypeDecoder !== undefined || argDecoders.out.length > 0;
     const recordsStackTrace = needsStackTrace(hook.hookSettings);
     const callerFilter = hook.hookSettings.callerFilter.length > 0 ? new NativeCallerFilter(hook.hookSettings.callerFilter, target) : undefined;
-    const hashCode = addressHashCode(hook.symbolAddress);
+    const hashCode = addressHashCode(hook.address);
 
     const enter = (context: InvocationContext, args: InvocationArguments): NativeHookCall | undefined => {
       if (callerFilter && !callerFilter.matches(context.returnAddress)) {

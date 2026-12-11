@@ -11,7 +11,7 @@ export abstract class HookEvent extends BaseEvent {
   returnValue?: DecodedValue;
   exception?: string;
 
-  constructor(decodedArgs?: DecodedArgs, returnValue?: DecodedValue, stackTrace?: HookStackTrace) {
+  constructor(decodedArgs?: DecodedArgs, returnValue?: DecodedValue, stackTrace?: HookStackTrace, exception?: string) {
     super();
     if (decodedArgs) {
       this.argsIn = decodedArgs.in;
@@ -19,6 +19,7 @@ export abstract class HookEvent extends BaseEvent {
     }
     this.returnValue = returnValue;
     this.stackTrace = stackTrace;
+    this.exception = exception;
   }
 
   protected abstract targetFields(): Record<string, unknown>;

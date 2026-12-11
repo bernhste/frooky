@@ -1,4 +1,4 @@
-import { BaseDecoderSettings, FrookySettings, HookSettings } from "../frookySettings";
+import { BaseDecoderSettings, HookSettings } from "../frookySettings";
 import { NativeHookDeclaration } from "../hook/hookDeclaration";
 import { InputParam, InputReturn, NativeValueType, normalizeInputParams, normalizeInputReturn } from "./inputDecodableTypes";
 import { isJavaHookCollection } from "./inputJavaHookCollection";
@@ -182,31 +182,4 @@ export function describeNativeTarget(module: string, target: { symbol?: string; 
   if (target.symbol !== undefined) return `${module}!${target.symbol}`;
   const offset = typeof target.offset === "number" ? `0x${target.offset.toString(16)}` : target.offset;
   return `${module}+${offset}`;
-}
-
-export function mergeNativeHookCollectionSettings(
-  hookCollection: InputNativeHookCollection,
-  settings: FrookySettings,
-): { hookSettings: HookSettings; decoderSettings: BaseDecoderSettings } {
-  return {
-    hookSettings: { ...settings.hookSettings, ...hookCollection.hookSettings },
-    decoderSettings: { ...settings.decoderSettings, ...hookCollection.decoderSettings },
-  };
-}
-
-export function normalizeNativeHookCollection(
-  hookCollection: InputNativeHookCollection,
-  settings: FrookySettings,
-): Omit<InputNativeHookCollection, "hooks"> & {
-  hooks: NativeHookDeclaration[];
-  hookSettings: HookSettings;
-  decoderSettings: BaseDecoderSettings;
-} {
-  const { hookSettings, decoderSettings } = mergeNativeHookCollectionSettings(hookCollection, settings);
-  return {
-    ...hookCollection,
-    hooks: hookCollection.hooks.map((inputHook) => normalizeNativeHook(inputHook, hookCollection.module, hookSettings, decoderSettings)),
-    hookSettings,
-    decoderSettings,
-  };
 }

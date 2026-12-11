@@ -14,7 +14,7 @@ export type LoadedHookEntry = {
   hookedCount?: number;
 };
 
-export type HookToResolve = { inputHook: unknown; entry: LoadedHookEntry };
+export type HookToResolve = { declaration: unknown; entry: LoadedHookEntry };
 
 export type ConfigDiff = {
   entries: Map<string, LoadedHookEntry>;
@@ -30,7 +30,7 @@ export type ConfigDiff = {
 // Retried declarations reuse their entry; a new declaration replacing a removed one with the same target counts as updated.
 export function diffConfig(
   previousEntries: Map<string, LoadedHookEntry> | undefined,
-  hooksByKind: ReadonlyMap<HookKindMeta, unknown[]>,
+  declarationsByKind: ReadonlyMap<HookKindMeta, unknown[]>,
   retryNotFound: boolean,
 ): ConfigDiff {
   const entries = new Map<string, LoadedHookEntry>();
@@ -39,10 +39,10 @@ export function diffConfig(
   let unchanged = 0;
   let retried = 0;
 
-  const diff = (hookKind: HookKindMeta, inputHooks: unknown[], kindToResolve: HookToResolve[]) => {
+  const diff = (hookKind: HookKindMeta, declarations: unknown[], kindToResolve: HookToResolve[]) => {
     const { kind } = hookKind;
-    for (const inputHook of inputHooks) {
-      const fingerprint = `${kind}:${stableStringify(inputHook)}`;
+    for (const declaration of declarations) {
+      const fingerprint = `${kind}:${stableStringify(declaration)}`;
       if (entries.has(fingerprint)) {
         logger.debug(`Skipping duplicate hook declaration: ${fingerprint}`);
         continue;
@@ -57,19 +57,19 @@ export function diffConfig(
         kind,
         hooksMethods: hookKind.hooksMethods,
         state: "resolving",
-        target: hookKind.describeTarget(inputHook),
-        lookup: `${kind}:${hookKind.lookupKey(inputHook)}`,
-        waitsFor: hookKind.describeLookup(inputHook),
+        target: hookKind.describeTarget(declaration),
+        lookup: `${kind}:${hookKind.lookupKey(declaration)}`,
+        waitsFor: hookKind.describeLookup(declaration),
       };
       if (previousEntry) retried++;
       else addedEntries.push(entry);
       entries.set(fingerprint, entry);
-      kindToResolve.push({ inputHook, entry });
+      kindToResolve.push({ declaration, entry });
     }
   };
-  for (const [hookKind, inputHooks] of hooksByKind) {
+  for (const [hookKind, declarations] of declarationsByKind) {
     const kindToResolve: HookToResolve[] = [];
-    diff(hookKind, inputHooks, kindToResolve);
+    diff(hookKind, declarations, kindToResolve);
     toResolve.set(hookKind.kind, kindToResolve);
   }
 

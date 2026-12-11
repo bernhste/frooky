@@ -104,19 +104,19 @@ The RPC exports of both agents are the same: `loadUserScript` (see [User Scripts
 
 | Platform | Hook kinds                                                    | Hook managers                                              | Stack trace         |
 | -------- | ------------------------------------------------------------- | ---------------------------------------------------------- | ------------------- |
-| Android  | `javaClass`, `module`                                         | `AndroidHookManager`, `NativeHookManager`                  | `AndroidStackTrace` |
+| Android  | `javaClass`, `module`                                         | `JavaHookManager`, `NativeHookManager`                     | `AndroidStackTrace` |
 | iOS      | `objcClass`, `swiftClass`/`swiftStruct`/`swiftEnum`, `module` | `ObjcHookManager`, `SwiftHookManager`, `NativeHookManager` | `IosStackTrace`     |
 
 A hook collection of a kind the platform doesn't have, e.g. an `objcClass` collection on Android, is skipped with a warning (`Skipping the Objective-C hook collections of ...`). A `metadata.platform` that differs from the device is only a warning: the hook file is still loaded.
 
 Every hook manager extends `HookManager`, which resolves the decoders, the `length` and `offset` sources and the `argFilter`s of a hook, and decodes its values. Each hook manager adds how it finds what a declaration names and how it installs the hooks:
 
-| Hook manager         | Finds                                                                                                    | Installs with                                                                              |
-| -------------------- | -------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
-| `NativeHookManager`  | the module, then the symbol in its exports or `base + offset`                                            | Frida's Interceptor, with a CModule listener for filtered functions                        |
-| `AndroidHookManager` | the class in the app's class loaders, then the method's overloads                                        | frida-java-bridge: a replaced implementation per overload                                  |
-| `ObjcHookManager`    | the class in the Objective-C runtime, then the method's implementation (IMP)                             | Frida's Interceptor on the IMP, or a swizzled IMP where it can't patch it                  |
-| `SwiftHookManager`   | the type in the Swift metadata of the loaded modules, then the method in the module's symbols or exports | frida-swift-bridge (`4.0.0-preview.1` preview): `Swift.Interceptor.attach` / `attachAsync` |
+| Hook manager        | Finds                                                                                                    | Installs with                                                                              |
+| ------------------- | -------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| `NativeHookManager` | the module, then the symbol in its exports or `base + offset`                                            | Frida's Interceptor, with a CModule listener for filtered functions                        |
+| `JavaHookManager`   | the class in the app's class loaders, then the method's overloads                                        | frida-java-bridge: a replaced implementation per overload                                  |
+| `ObjcHookManager`   | the class in the Objective-C runtime, then the method's implementation (IMP)                             | Frida's Interceptor on the IMP, or a swizzled IMP where it can't patch it                  |
+| `SwiftHookManager`  | the type in the Swift metadata of the loaded modules, then the method in the module's symbols or exports | frida-swift-bridge (`4.0.0-preview.1` preview): `Swift.Interceptor.attach` / `attachAsync` |
 
 **Sources:**
 
@@ -237,7 +237,7 @@ Validation runs on the Python host before connecting to the device (and before s
 - [`config.py`](../../frooky/runner/config.py) (`validate_hook_config()`)
 - [`inputParsing/`](../../frooky/agent/src/shared/inputParsing/)
 - [`hookDeclaration.ts`](../../frooky/agent/src/shared/hook/hookDeclaration.ts)
-- [`androidHookNormalizer.ts`](../../frooky/agent/src/android/hook/androidHookNormalizer.ts), [`nativeHookNormalizer.ts`](../../frooky/agent/src/native/hook/nativeHookNormalizer.ts), [`objcHookNormalizer.ts`](../../frooky/agent/src/ios/objc/hook/objcHookNormalizer.ts), [`swiftHookNormalizer.ts`](../../frooky/agent/src/ios/swift/hook/swiftHookNormalizer.ts)
+- [`javaHookNormalizer.ts`](../../frooky/agent/src/android/hook/javaHookNormalizer.ts), [`nativeHookNormalizer.ts`](../../frooky/agent/src/native/hook/nativeHookNormalizer.ts), [`objcHookNormalizer.ts`](../../frooky/agent/src/ios/objc/hook/objcHookNormalizer.ts), [`swiftHookNormalizer.ts`](../../frooky/agent/src/ios/swift/hook/swiftHookNormalizer.ts)
 
 ### Hook Initialization
 
@@ -302,7 +302,7 @@ Two hook files, or two declarations of one, can hook the same method or function
 | Hook kind   | One per method or function                                                         | Source                                                                                                                                             |
 | ----------- | ---------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Native      | Interceptor listener per function: the JS listener or a `NativeFilteredListener`   | [`functionListeners.ts`](../../frooky/agent/src/gum/functionListeners.ts)                                                                          |
-| Java        | replacement per overload (`HookedOverload`), whose dispatcher runs every hook      | [`androidHookManager.ts`](../../frooky/agent/src/android/hook/androidHookManager.ts)                                                               |
+| Java        | replacement per overload (`HookedOverload`), whose dispatcher runs every hook      | [`javaHookManager.ts`](../../frooky/agent/src/android/hook/javaHookManager.ts)                                                                     |
 | Objective-C | Interceptor listener per implementation, or one swizzled implementation per method | [`functionListeners.ts`](../../frooky/agent/src/gum/functionListeners.ts), [`objcSwizzle.ts`](../../frooky/agent/src/ios/objc/hook/objcSwizzle.ts) |
 | Swift       | Interceptor listener per method                                                    | [`functionListeners.ts`](../../frooky/agent/src/gum/functionListeners.ts)                                                                          |
 
@@ -524,7 +524,7 @@ The iOS agent's `loadUserScript` (beta) does the same for `frida-objc-bridge` (a
 - [`config.py`](../../frooky/runner/config.py) (`compile_user_script()`, `AGENT_BRIDGES`, `uses_agent_bridge()`, `load_user_scripts()`)
 - [`userScript.ts`](../../frooky/agent/src/shared/userScript.ts) (`runUserScript()`)
 - [`entryPoint.ts`](../../frooky/agent/src/shared/entryPoint.ts), [`android/platform.ts`](../../frooky/agent/src/android/platform.ts), [`ios/platform.ts`](../../frooky/agent/src/ios/platform.ts) (`loadUserScript`)
-- [`androidHookManager.ts`](../../frooky/agent/src/android/hook/androidHookManager.ts) (install-time warning for already-hooked methods)
+- [`javaHookManager.ts`](../../frooky/agent/src/android/hook/javaHookManager.ts) (install-time warning for already-hooked methods)
 
 ## JavaScript Runtimes
 
@@ -540,7 +540,7 @@ When frooky exits, the host calls `prepareDetach` before it unloads the agent. E
 **Sources:**
 
 - [`FrookyAgent.ts`](../../frooky/agent/src/FrookyAgent.ts) (`prepareDetach()`)
-- [`androidHookManager.ts`](../../frooky/agent/src/android/hook/androidHookManager.ts) (`prepareDetach()`)
+- [`javaHookManager.ts`](../../frooky/agent/src/android/hook/javaHookManager.ts) (`prepareDetach()`)
 - [`objcHookManager.ts`](../../frooky/agent/src/ios/objc/hook/objcHookManager.ts) (`prepareDetach()`), [`objcSwizzle.ts`](../../frooky/agent/src/ios/objc/hook/objcSwizzle.ts) (`restoreAll()`)
 
 ## Caching

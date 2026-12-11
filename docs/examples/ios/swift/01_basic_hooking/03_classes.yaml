@@ -27,11 +27,11 @@ hookCollections:
       - version
 
 # Expected events:
-#   init:         hashCode of the new instance, argsIn [{type: Swift.String, name: name, value: "frooky"}],
+#   init:         methodType instance, hashCode of the new instance, argsIn [{type: Swift.String, name: name, value: "frooky"}],
 #                 returnValue {type: MASTestApp.MastgSwiftService, value: "0x..."}
-#   greet:        3 events, all with that same hashCode: greet(_:) for its own call and the call from greet(_:times:),
+#   greet:        3 events, all methodType instance with that same hashCode: greet(_:) for its own call and the call from greet(_:times:),
 #                 and greet(_:times:) itself
-#   authenticate: same hashCode, argsIn [{type: Swift.String, name: user, value: "admin"},
+#   authenticate: methodType instance, same hashCode, argsIn [{type: Swift.String, name: user, value: "admin"},
 #                 {type: Swift.String, name: password, value: "s3cr3t"}], returnValue {type: Swift.Bool, value: true}
-#   token:        same hashCode, returnValue {type: Swift.String, value: "tkn-42"}
-#   version:      no hashCode, returnValue {type: Swift.Int, value: "2"}
+#   token:        methodType instance, same hashCode, returnValue {type: Swift.String, value: "tkn-42"}
+#   version:      methodType static, no hashCode, returnValue {type: Swift.Int, value: "2"}

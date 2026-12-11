@@ -80,7 +80,7 @@ A method is written as in Swift's documentation:
 | `pass*`                        | Every overload of every method whose name starts with `pass` |
 
 - Class, struct and enum methods are found by the symbols and exports of their module: instance methods, `class` and `static` methods, `final` methods, and initializers. The public methods of a framework, e.g. Apple's `Foundation.Date` or `CryptoKit.Insecure.MD5`, are exported, so they are always found. Those of an app are only found if its symbols are not stripped (see [Limitations](#limitations)).
-- Events of class instance methods carry a `hashCode` of the instance (`self`).
+- Events set `methodType` to `static` (for `static` and `class` methods) or `instance`; events of class instance methods also carry a `hashCode` of the instance (`self`).
 
 ## Mangled Symbols
 

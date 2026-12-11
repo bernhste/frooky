@@ -121,7 +121,7 @@ A symbol or offset that doesn't resolve is logged as a warning, and the declarat
 
 ### Install the Hook
 
-`registerHooks()` installs each hook (`prepareHook()`): it resolves the decoders of its parameters and return value (see [Decoders](#decoders)), plans which `float` and `double` parameters are in FP registers, creates its `NativeCallerFilter` if it has a `callerFilter`, and adds it to the function's listener. The first hook of a function attaches the listener; later ones are added to it, and the listener is swapped if the hooks now need the other kind (see [Which Listener a Function Gets](#which-listener-a-function-gets)). Its `HookedCodeIndex` keeps the hooked modules and the patched bytes for the [crash reporter](./README.md#crash-reporter).
+`registerHooks()` installs each hook (`createCallbacks()`): it resolves the decoders of its parameters and return value (see [Decoders](#decoders)), plans which `float` and `double` parameters are in FP registers, creates its `NativeCallerFilter` if it has a `callerFilter`, and adds it to the function's listener. The first hook of a function attaches the listener; later ones are added to it, and the listener is swapped if the hooks now need the other kind (see [Which Listener a Function Gets](#which-listener-a-function-gets)). Its `HookedCodeIndex` keeps the hooked modules and the patched bytes for the [crash reporter](./README.md#crash-reporter).
 
 Unhooking removes the hook from its function's listener, and detaches the listener once no hook is left on the function.
 

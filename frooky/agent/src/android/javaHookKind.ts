@@ -2,8 +2,8 @@ import { nativeHookKind } from "../native/nativeHookKind";
 import { defineHookKind, HookKindDefinition } from "../shared/hook/hookKind";
 import { isJavaHookCollection } from "../shared/inputParsing/inputJavaHookCollection";
 import { AndroidStackTrace } from "./androidStackTrace";
-import { AndroidHookManager } from "./hook/androidHookManager";
-import { AndroidHookNormalizer } from "./hook/androidHookNormalizer";
+import { JavaHookManager } from "./hook/javaHookManager";
+import { JavaHookNormalizer } from "./hook/javaHookNormalizer";
 
 export function javaHookKind(): HookKindDefinition {
   return defineHookKind({
@@ -18,8 +18,8 @@ export function javaHookKind(): HookKindDefinition {
       callerFilter: true,
       early: false,
     },
-    normalizer: new AndroidHookNormalizer(),
-    createManager: (frookyAgent) => new AndroidHookManager(AndroidStackTrace, frookyAgent),
+    normalizer: new JavaHookNormalizer(),
+    createManager: (frookyAgent) => new JavaHookManager(AndroidStackTrace, frookyAgent),
     describeTarget: (hook) => `${hook.javaClass}.${hook.method}`,
     lookupKey: (hook) => (hook.classLoader ? `${hook.javaClass}@${hook.classLoader}` : hook.javaClass),
     describeLookup: (hook) => `Java class '${hook.javaClass}'${hook.classLoader ? ` from class loader '${hook.classLoader}'` : ""}`,

@@ -188,7 +188,7 @@ describe("SwiftHookManager", () => {
 
       expect(targetsOf(hooks)).toEqual([`${SERVICE}.greet(_:)`, `${SERVICE}.greet(_:times:)`]);
       for (const hook of hooks!) {
-        expect([hook.swiftType, hook.swiftKind, hook.methodName, hook.isStatic]).toEqual([SERVICE, "class", "greet", false]);
+        expect([hook.swiftType, hook.swiftKind, hook.methodName, hook.methodType]).toEqual([SERVICE, "class", "greet", "instance"]);
         expect(hook.methodSymbol.startsWith(`${SERVICE}.greet(`)).toBeTruthy();
         expect(String(hook.mangledSymbol)).toMatch(/^\$s10MASTestApp17MastgSwiftServiceC5greet/);
         expect(hook.returns?.type).toBe("Swift.String");
@@ -212,8 +212,8 @@ describe("SwiftHookManager", () => {
         await manager.resolveHooks([swiftHook("class", SERVICE, "version"), swiftHook("class", SERVICE, "authenticate(user:password:)")]),
       );
 
-      expect(version!.map((hook) => [describeSwiftHook(hook), hook.isStatic, hook.params.length, hook.returns?.type])).toEqual([
-        [`${SERVICE}.version()`, true, 0, "Swift.Int"],
+      expect(version!.map((hook) => [describeSwiftHook(hook), hook.methodType, hook.params.length, hook.returns?.type])).toEqual([
+        [`${SERVICE}.version()`, "static", 0, "Swift.Int"],
       ]);
       expect(authenticate![0].params.map((param) => [param.type, param.name])).toEqual([
         ["Swift.String", "user"],
@@ -225,8 +225,8 @@ describe("SwiftHookManager", () => {
     it("finds the static methods of a struct by their symbols", async () => {
       const { hooks } = await resolve(swiftHook("struct", "MastgTest", "passInt32"));
 
-      expect(hooks!.map((hook) => [describeSwiftHook(hook), hook.swiftKind, hook.isStatic, hook.returns?.type])).toEqual([
-        [`${STRUCT}.passInt32(_:)`, "struct", true, "Swift.Int32"],
+      expect(hooks!.map((hook) => [describeSwiftHook(hook), hook.swiftKind, hook.methodType, hook.returns?.type])).toEqual([
+        [`${STRUCT}.passInt32(_:)`, "struct", "static", "Swift.Int32"],
       ]);
       expect(hooks![0].params.map((param) => param.type)).toEqual(["Swift.Int32"]);
       expect(String(hooks![0].mangledSymbol)).toMatch(/^\$s10MASTestApp9MastgTestV9passInt32/);
@@ -239,8 +239,10 @@ describe("SwiftHookManager", () => {
         await manager.resolveHooks([swiftHook("enum", "MastgDirection", "named(_:)"), swiftHook("enum", "MastgDirection", "turnedRight()")]),
       );
 
-      expect(named!.map((hook) => [describeSwiftHook(hook), hook.isStatic, hook.returns?.type])).toEqual([[`${ENUM}.named(_:)`, true, ENUM]]);
-      expect(turnedRight!.map((hook) => [describeSwiftHook(hook), hook.isStatic, hook.params.length])).toEqual([[`${ENUM}.turnedRight()`, false, 0]]);
+      expect(named!.map((hook) => [describeSwiftHook(hook), hook.methodType, hook.returns?.type])).toEqual([[`${ENUM}.named(_:)`, "static", ENUM]]);
+      expect(turnedRight!.map((hook) => [describeSwiftHook(hook), hook.methodType, hook.params.length])).toEqual([
+        [`${ENUM}.turnedRight()`, "instance", 0],
+      ]);
     });
 
     it("finds a final class method by name and by its mangled symbol, also with the Mach-O `_`", async () => {
@@ -384,7 +386,7 @@ describe("SwiftHookManager", () => {
       );
 
       const event = events[0];
-      expect([event.swiftType, event.swiftKind, event.method]).toEqual([STRUCT, "struct", "passInt32"]);
+      expect([event.swiftType, event.swiftKind, event.method, event.methodType]).toEqual([STRUCT, "struct", "passInt32", "static"]);
       expect(event.argsIn!.map((arg) => [arg.type, arg.value])).toEqual([["Swift.Int32", 2147483647]]);
       expect(event.returnValue!.value).toBe(2147483647);
       expect(event.hashCode).toBeUndefined();
@@ -408,7 +410,7 @@ describe("SwiftHookManager", () => {
       );
 
       const event = events[0];
-      expect([event.swiftType, event.swiftKind, event.method]).toEqual([CHECKSUM, "struct", "of"]);
+      expect([event.swiftType, event.swiftKind, event.method, event.methodType]).toEqual([CHECKSUM, "struct", "of", "static"]);
       expect(event.argsIn!.map((arg) => [arg.type, arg.value])).toEqual([["Swift.String", "frooky"]]);
       expect(event.returnValue).toEqual({ type: "Swift.Int", value: "3028871706" });
     });
@@ -891,12 +893,14 @@ describe("SwiftHookManager", () => {
         [{ type: "Swift.Int", value: CATALOG_INT_1 }],
         { type: "Swift.Int", value: CATALOG_INT_1 },
       ]);
+      expect(events[0].methodType).toBe("instance");
       expect(typeof events[0].hashCode).toBe("string");
     });
 
-    it("records a class method without hashCode, with a 64-bit Int as a decimal string", async () => {
+    it("records a class method as static without hashCode, with a 64-bit Int as a decimal string", async () => {
       const events = await eventsOf(swiftHook("class", "MastgSwiftService", "version"), (address) => new NativeFunction(address, "int64", [])());
 
+      expect(events[0].methodType).toBe("static");
       expect(events[0].hashCode).toBeUndefined();
       expect(events[0].returnValue).toEqual({ type: "Swift.Int", value: "2" });
     });

@@ -36,8 +36,6 @@ function describeException(e: unknown): string {
 
 const DETACH_RELEASE_TIMEOUT_MS = 3000;
 
-export type MethodType = "static" | "instance";
-
 type InstalledJavaHook = {
   hook: JavaHook;
   target: string;
@@ -59,7 +57,7 @@ type HookedOverload = ReplacementCalls & {
 
 type JavaHookCall = { installedHook: InstalledJavaHook; logTarget: string; stackTrace: HookStackTrace; decodedArgs: DecodedArgs; decodeMs: number };
 
-export class AndroidHookManager extends HookManager<JavaHookDeclaration, JavaHook, Java.Wrapper> {
+export class JavaHookManager extends HookManager<JavaHookDeclaration, JavaHook, Java.Wrapper> {
   private readonly classResolver: JavaClassResolver;
 
   constructor(platformStackTrace: PlatformStackTrace, frookyAgent: FrookyAgent) {
@@ -77,23 +75,23 @@ export class AndroidHookManager extends HookManager<JavaHookDeclaration, JavaHoo
   private detaching = false;
 
   async resolveHooks(
-    inputHooks: JavaHookDeclaration[],
+    declarations: JavaHookDeclaration[],
     source?: string,
     laterHooks?: LaterHooks<JavaHook[]>,
   ): Promise<Resolution<JavaHook[] | null>[]> {
     logger.info(
-      `Resolving ${plural(inputHooks.length, "Java hook")} in ${plural(new Set(inputHooks.map((h) => h.javaClass)).size, "class", "classes")}${fromSource(source)}`,
+      `Resolving ${plural(declarations.length, "Java hook")} in ${plural(new Set(declarations.map((h) => h.javaClass)).size, "class", "classes")}${fromSource(source)}`,
     );
 
     const hookIndicesByClass = new Map<string, number[]>();
-    inputHooks.forEach((inputHook, i) => {
-      const key = `${inputHook.javaClass} ${inputHook.classLoader ?? ""}`;
+    declarations.forEach((declaration, i) => {
+      const key = `${declaration.javaClass} ${declaration.classLoader ?? ""}`;
       hookIndicesByClass.set(key, [...(hookIndicesByClass.get(key) ?? []), i]);
     });
 
-    const results: Resolution<JavaHook[] | null>[] = new Array(inputHooks.length);
+    const results: Resolution<JavaHook[] | null>[] = new Array(declarations.length);
     for (const hookIndices of hookIndicesByClass.values()) {
-      const { javaClass, classLoader } = inputHooks[hookIndices[0]];
+      const { javaClass, classLoader } = declarations[hookIndices[0]];
       const resolutions = watchLookup<Java.Wrapper[], JavaHook>({
         indices: hookIndices,
         keepMatching: javaClass.includes("*"),
@@ -101,7 +99,7 @@ export class AndroidHookManager extends HookManager<JavaHookDeclaration, JavaHoo
           const wrapper = this.classResolver.findImmediate(javaClass, classLoader);
           return wrapper ? [wrapper] : null;
         },
-        hooksFor: (i, javaClasses) => resolveMethodHooks(javaClasses, inputHooks[i]),
+        hooksFor: (i, javaClasses) => resolveMethodHooks(javaClasses, declarations[i]),
         install: (hooks) => this.registerHooks(hooks, source),
         installFirstLate: true,
         laterHooks,
@@ -258,14 +256,7 @@ export class AndroidHookManager extends HookManager<JavaHookDeclaration, JavaHoo
 
   private prepareHook(hook: JavaHook, target: string): InstalledJavaHook {
     const argDecoders = this.resolveArgDecoders(hook.params);
-    let retTypeDecoder: Decoder<Java.Wrapper> | undefined;
-    if (hook.method.returnType.className) {
-      retTypeDecoder = this.resolveRetTypeDecoder({
-        type: hook.method.returnType.className,
-        declaringClass: hookedClassName(hook),
-        settings: hook.retTypeSettings ?? hook.decoderSettings,
-      });
-    }
+    const retTypeDecoder = hook.returns ? this.resolveRetTypeDecoder(hook.returns) : undefined;
     if (hook.inheritedBy) this.prepareFactory(hook.inheritedBy);
     return {
       hook,
@@ -383,10 +374,8 @@ export class AndroidHookManager extends HookManager<JavaHookDeclaration, JavaHoo
     const { hook, target, outArgDecoders, retTypeDecoder } = call.installedHook;
     const { decodedArgs, logTarget } = call;
     if (exception !== undefined) {
-      const methodType = this.methodTypeOf(hook);
-      const hashCode = methodType === "instance" ? javaIdentityHashCode(instance) : undefined;
-      const event = new JavaHookEvent(hook, methodType, hashCode, decodedArgs, undefined, call.stackTrace);
-      event.exception = exception;
+      const hashCode = hook.methodType === "instance" ? javaIdentityHashCode(instance) : undefined;
+      const event = new JavaHookEvent(hook, hashCode, decodedArgs, undefined, call.stackTrace, exception);
       this.frookyAgent.addEventToLog(event, hook, call.decodeMs);
       return;
     }
@@ -412,12 +401,7 @@ export class AndroidHookManager extends HookManager<JavaHookDeclaration, JavaHoo
     }
     const decodeMs = call.decodeMs + Date.now() - decodeStart;
 
-    const methodType = this.methodTypeOf(hook);
-    const hashCode = methodType === "instance" ? javaIdentityHashCode(instance) : undefined;
-    this.frookyAgent.addEventToLog(new JavaHookEvent(hook, methodType, hashCode, decodedArgs, decodedRetValue, call.stackTrace), hook, decodeMs);
-  }
-
-  private methodTypeOf(hook: JavaHook): MethodType {
-    return hook.method.type === Java.MethodType.Static ? "static" : "instance";
+    const hashCode = hook.methodType === "instance" ? javaIdentityHashCode(instance) : undefined;
+    this.frookyAgent.addEventToLog(new JavaHookEvent(hook, hashCode, decodedArgs, decodedRetValue, call.stackTrace), hook, decodeMs);
   }
 }

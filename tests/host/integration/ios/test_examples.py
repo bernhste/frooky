@@ -63,6 +63,7 @@ class TestIosExamples:
         assert _values(header["argsIn"]) == ["Bearer frooky-token", "Authorization"]
 
         path = only("Foundation.URL", "appendingPathComponent")
+        assert path["methodType"] == "instance"
         assert _values(path["argsIn"]) == ["frooky-secret.key"]
         assert path["returnValue"]["value"].startswith("file:///") and path["returnValue"]["value"].endswith("/frooky-secret.key")
 
@@ -84,6 +85,7 @@ class TestIosExamples:
         assert _values(uuid["argsIn"]) == ["E621E1F8-C36C-495A-93FC-0C247A3E6E5F"]
 
         opened = only("CryptoKit.AES.GCM", "open")
+        assert opened["methodType"] == "static"
         assert opened["returnValue"] == {"type": "Foundation.Data", "value": "frooky secret"}, opened
         assert [type(arg["value"]) for arg in opened["argsIn"]] == [dict, dict], opened
 

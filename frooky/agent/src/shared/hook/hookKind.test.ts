@@ -81,7 +81,7 @@ describe("sanitizeHookSettings()", () => {
         supportedSettings: { maxStackFrames: true, nativeStackTrace: true, javaStackTrace: false, callerFilter: true, early: false },
         normalizer: {
           normalizeHooks: () => [hookWith({ javaStackTrace: true, early: true }), hookWith({ javaStackTrace: true })],
-          getPlatformHookCollections: () => [],
+          getHookCollections: () => [],
         },
       },
       { hookCollections: [] },

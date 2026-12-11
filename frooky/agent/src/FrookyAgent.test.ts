@@ -68,8 +68,8 @@ function fakeResolvingHookManager(): {
   prepareDetach: Mock;
 } {
   const manager = fakePlatformHookManager();
-  manager.resolveHooks.mockImplementation(async (inputHooks: string[]) =>
-    inputHooks.map((name) => Promise.resolve([fakeHook({ returns: { type: name } as Hook["returns"] })])),
+  manager.resolveHooks.mockImplementation(async (declarations: string[]) =>
+    declarations.map((name) => Promise.resolve([fakeHook({ returns: { type: name } as Hook["returns"] })])),
   );
   manager.registerHooks.mockImplementation((hooks: Hook[]) => hooks.length);
   return manager;
@@ -86,7 +86,7 @@ function hookNames(call: unknown[]): string[] {
 function fakePlatformHookNormalizer(normalizedHooks: unknown[] = []): HookNormalizer<any, any> {
   return {
     normalizeHooks: fn(() => normalizedHooks),
-    getPlatformHookCollections: fn(() => []),
+    getHookCollections: fn(() => []),
   } as unknown as HookNormalizer<any, any>;
 }
 
@@ -415,7 +415,7 @@ describe("FrookyAgent", () => {
     it("stops the lookups of a declaration it retries before resolving it again", async () => {
       const { agent, rawManager } = setup(["a"], ["a"]);
       const cancelled: string[] = [];
-      rawManager.resolveHooks.mockImplementationOnce(async (_inputHooks: unknown[], _source: string, laterHooks: LaterHooks<Hook[]>) => {
+      rawManager.resolveHooks.mockImplementationOnce(async (_declarations: unknown[], _source: string, laterHooks: LaterHooks<Hook[]>) => {
         laterHooks.onRemoved(0, () => cancelled.push("first lookup"));
         return [Promise.resolve(null)];
       });
@@ -621,7 +621,7 @@ describe("FrookyAgent", () => {
     it("records the hooks a declaration installs later without registering them again, and unhooks them once removed", async () => {
       const rawManager = fakeResolvingHookManager();
       let later: LaterHooks<Hook[]> | undefined;
-      rawManager.resolveHooks.mockImplementationOnce(async (_inputHooks: unknown[], _source: string, laterHooks: LaterHooks<Hook[]>) => {
+      rawManager.resolveHooks.mockImplementationOnce(async (_declarations: unknown[], _source: string, laterHooks: LaterHooks<Hook[]>) => {
         later = laterHooks;
         return [[fakeHook()]];
       });
@@ -651,9 +651,9 @@ describe("FrookyAgent", () => {
       const rawManager = fakeResolvingHookManager();
       let handlers!: LookupHandlers<string>;
       let stopped = 0;
-      rawManager.resolveHooks.mockImplementationOnce(async (inputHooks: unknown[], source: string, laterHooks: LaterHooks<Hook[]>) =>
+      rawManager.resolveHooks.mockImplementationOnce(async (declarations: unknown[], source: string, laterHooks: LaterHooks<Hook[]>) =>
         watchLookup<string, Hook>({
-          indices: inputHooks.map((_, i) => i),
+          indices: declarations.map((_, i) => i),
           keepMatching: false,
           findNow: () => null,
           hooksFor: (_i, name) => [fakeHook({ returns: { type: name } as Hook["returns"] })],
@@ -686,9 +686,9 @@ describe("FrookyAgent", () => {
       const rawManager = fakeResolvingHookManager();
       let handlers!: LookupHandlers<string>;
       let stopped = 0;
-      rawManager.resolveHooks.mockImplementationOnce(async (inputHooks: unknown[], source: string, laterHooks: LaterHooks<Hook[]>) =>
+      rawManager.resolveHooks.mockImplementationOnce(async (declarations: unknown[], source: string, laterHooks: LaterHooks<Hook[]>) =>
         watchLookup<string, Hook>({
-          indices: inputHooks.map((_, i) => i),
+          indices: declarations.map((_, i) => i),
           keepMatching: true,
           findNow: () => "First",
           hooksFor: (_i, name) => [fakeHook({ returns: { type: name } as Hook["returns"] })],
@@ -723,7 +723,7 @@ describe("FrookyAgent", () => {
       const rawManager = fakeResolvingHookManager();
       const cancelled: string[] = [];
       let later: LaterHooks<Hook[]> | undefined;
-      rawManager.resolveHooks.mockImplementationOnce(async (_inputHooks: unknown[], _source: string, laterHooks: LaterHooks<Hook[]>) => {
+      rawManager.resolveHooks.mockImplementationOnce(async (_declarations: unknown[], _source: string, laterHooks: LaterHooks<Hook[]>) => {
         later = laterHooks;
         laterHooks.onRemoved(0, () => cancelled.push("A"));
         laterHooks.onRemoved(1, () => cancelled.push("B"));

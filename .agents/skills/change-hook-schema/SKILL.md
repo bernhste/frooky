@@ -37,7 +37,7 @@ npm run build:jsonSchema   # -> docs/schema/frooky-config.schema.json & frooky/f
 
 - Host validation: `frooky/runner/config.py` validates hook files directly against the generated `frooky/frooky-config.schema.json` before connecting to the device (no separate validator rules in Python; put platform/type constraints in the TS input types or `scripts/generateJsonSchema.ts`).
 - Settings & normalization: `frooky/agent/src/FrookyAgent.ts` and `frooky/agent/src/shared/inputParsing/input*HookCollection.ts`.
-- Java: `frooky/agent/src/android/hook/androidHookNormalizer.ts` and `androidHookManager.ts`.
+- Java: `frooky/agent/src/android/hook/javaHookNormalizer.ts` and `javaHookManager.ts`.
 - Native: `frooky/agent/src/native/hook/nativeHookNormalizer.ts` and `nativeHookManager.ts`.
 - If the change affects emitted events, update the event types in `src/shared/event/`, the host's pretty printer `frooky/pp_hook_event.py`, and `docs/output.md`.
 

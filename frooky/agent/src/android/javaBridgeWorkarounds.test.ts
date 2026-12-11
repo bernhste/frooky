@@ -24,7 +24,7 @@ type Mangled = {
   _m: { hookedMethodId: NativePointer; replacementMethodId: NativePointer; interceptor?: { quickCodeAddress: NativePointer } | null };
 };
 
-// unhooks like AndroidHookManager: an app thread can still be inside a hook the test reverts
+// unhooks like JavaHookManager: an app thread can still be inside a hook the test reverts
 const retiredReplacements = new RetiredReplacements();
 
 // the access flags of an ArtMethod, at the offset frida-java-bridge uses

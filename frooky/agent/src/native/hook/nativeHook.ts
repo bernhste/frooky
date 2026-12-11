@@ -1,4 +1,3 @@
-import { Param } from "../../shared/decoders/decodable";
 import { Hook } from "../../shared/hook/hook";
 
 export interface NativeHook extends Hook {
@@ -6,6 +5,5 @@ export interface NativeHook extends Hook {
   module: Module;
   symbolName?: string;
   offset?: string;
-  symbolAddress: NativePointer;
-  params?: Param[];
+  address: NativePointer;
 }

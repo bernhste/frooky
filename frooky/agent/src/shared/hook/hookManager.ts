@@ -125,8 +125,8 @@ export type Waiting<T> = { waiting: Promise<T> };
 export type Resolution<T> = T | Promise<T | Waiting<T>>;
 
 // Records hooks a manager installed after Resolution settled (e.g. late-loaded modules or class loaders), indexed by
-// resolveHooks() input. `onRemoved` registers a cleanup callback invoked when the declaration is removed (or right away
-// if already removed).
+// resolveHooks() declaration. `onRemoved` registers a cleanup callback invoked when the declaration is removed (or right
+// away if already removed).
 export type LaterHooks<T extends readonly unknown[]> = {
   wanted: (index: number) => boolean;
   installed: (index: number, hooks: T, hookedCount?: number) => void;
@@ -137,7 +137,7 @@ export function isWaiting<T>(value: T | Waiting<T>): value is Waiting<T> {
   return typeof value === "object" && value !== null && !Array.isArray(value) && "waiting" in value;
 }
 
-export abstract class HookManager<TInputHook, THooks extends Hook, TValue> {
+export abstract class HookManager<TDeclaration, THook extends Hook, TValue> {
   private callCount = 0;
 
   constructor(
@@ -146,16 +146,22 @@ export abstract class HookManager<TInputHook, THooks extends Hook, TValue> {
     protected readonly frookyAgent: FrookyAgent,
   ) {}
 
-  // Returns one Resolution per input hook (index-aligned). Immediate results are uninstalled and registered by the
+  // Returns one Resolution per declaration (index-aligned). Immediate results are uninstalled and registered by the
   // caller; deferred lookups may install synchronously on the loading/app thread before settling, and report matches
   // found after settling via `laterHooks.installed()` without the caller registering them again.
-  public abstract resolveHooks(inputHooks: TInputHook[], source?: string, laterHooks?: LaterHooks<THooks[]>): Promise<Resolution<THooks[] | null>[]>;
+  public abstract resolveHooks(
+    declarations: TDeclaration[],
+    source?: string,
+    laterHooks?: LaterHooks<THook[]>,
+  ): Promise<Resolution<THook[] | null>[]>;
   // Idempotent: skips hooks already installed by a deferred lookup while still counting them as hooked.
-  public abstract registerHooks(hooks: THooks[], source?: string): number;
-  public abstract unregisterHooks(hooks: THooks[]): void;
-  public abstract describeInstalledHook(hook: THooks): string | undefined;
-  public abstract otherHooksOnSameFunction(hook: THooks): THooks[];
+  public abstract registerHooks(hooks: THook[], source?: string): number;
+  public abstract unregisterHooks(hooks: THook[]): void;
+  public abstract describeInstalledHook(hook: THook): string | undefined;
+  public abstract otherHooksOnSameFunction(hook: THook): THook[];
+  // Override when hooks modify runtime state that script unload does not revert (e.g. Java replacements, Objective-C swizzles).
   public async prepareDetach(): Promise<void> {}
+  // Override when hooks patch or allocate native code so the crash reporter can attribute faults to installed hooks.
   public crashHookLookup(): CrashHookLookup | undefined {
     return undefined;
   }
@@ -180,7 +186,7 @@ export abstract class HookManager<TInputHook, THooks extends Hook, TValue> {
     });
   }
 
-  protected reportHookError(hook: THooks, e: unknown, message: string): void {
+  protected reportHookError(hook: THook, e: unknown, message: string): void {
     if (e instanceof FilterMismatchError) countFilteredCall(hook);
     else logger.error(`${message}: ${e}`);
   }

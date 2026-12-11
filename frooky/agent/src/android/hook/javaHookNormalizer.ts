@@ -2,21 +2,17 @@ import { InputFrookyConfig } from "../../shared/frookyConfig";
 import { FrookySettings } from "../../shared/frookySettings";
 import { JavaHookDeclaration } from "../../shared/hook/hookDeclaration";
 import { HookNormalizer } from "../../shared/hook/hookNormalizer";
-import {
-  InputJavaHookCollection,
-  isJavaHookCollection,
-  mergeJavaHookCollectionSettings,
-  normalizeJavaHook,
-} from "../../shared/inputParsing/inputJavaHookCollection";
+import { InputJavaHookCollection, isJavaHookCollection, normalizeJavaHook } from "../../shared/inputParsing/inputJavaHookCollection";
+import { mergeCollectionSettings } from "../../shared/inputParsing/inputSettings";
 import { logger } from "../../shared/logger";
 
-export class AndroidHookNormalizer implements HookNormalizer<JavaHookDeclaration, InputJavaHookCollection> {
+export class JavaHookNormalizer implements HookNormalizer<JavaHookDeclaration, InputJavaHookCollection> {
   normalizeHooks(inputFrookyConfig: InputFrookyConfig, settings: FrookySettings): JavaHookDeclaration[] {
-    const javaHookCollections = this.getPlatformHookCollections(inputFrookyConfig);
+    const javaHookCollections = this.getHookCollections(inputFrookyConfig);
     const normalizedJavaHooks: JavaHookDeclaration[] = [];
 
     for (const javaHookCollection of javaHookCollections) {
-      const { hookSettings, decoderSettings } = mergeJavaHookCollectionSettings(javaHookCollection, settings);
+      const { hookSettings, decoderSettings } = mergeCollectionSettings(javaHookCollection, settings);
       for (const inputJavaHook of javaHookCollection.hooks) {
         const normalizedJavaHook = normalizeJavaHook(
           javaHookCollection.javaClass,
@@ -33,7 +29,7 @@ export class AndroidHookNormalizer implements HookNormalizer<JavaHookDeclaration
     return normalizedJavaHooks;
   }
 
-  getPlatformHookCollections(inputFrookyConfig: InputFrookyConfig): InputJavaHookCollection[] {
+  getHookCollections(inputFrookyConfig: InputFrookyConfig): InputJavaHookCollection[] {
     return inputFrookyConfig.hookCollections.filter(isJavaHookCollection);
   }
 }

@@ -10,8 +10,15 @@ export class ObjcHookEvent extends HookEvent {
   readonly method: string;
   readonly methodType: ObjcMethodType;
 
-  constructor(hook: ObjcHook, hashCode: string | undefined, decodedArgs?: DecodedArgs, returnValue?: DecodedValue, stackTrace?: HookStackTrace) {
-    super(decodedArgs, returnValue, stackTrace);
+  constructor(
+    hook: ObjcHook,
+    hashCode: string | undefined,
+    decodedArgs?: DecodedArgs,
+    returnValue?: DecodedValue,
+    stackTrace?: HookStackTrace,
+    exception?: string,
+  ) {
+    super(decodedArgs, returnValue, stackTrace, exception);
     this.objcClass = hook.objcClass;
     this.method = hook.selector;
     this.methodType = hook.methodType;

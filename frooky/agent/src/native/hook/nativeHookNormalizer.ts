@@ -6,9 +6,9 @@ import {
   describeNativeTarget,
   InputNativeHookCollection,
   isNativeHookCollection,
-  mergeNativeHookCollectionSettings,
   normalizeNativeHook,
 } from "../../shared/inputParsing/inputNativeHookCollection";
+import { mergeCollectionSettings } from "../../shared/inputParsing/inputSettings";
 import { logger } from "../../shared/logger";
 import { CURRENT_PLATFORM, TargetPlatform } from "../../shared/platform";
 
@@ -18,13 +18,13 @@ export class NativeHookNormalizer implements HookNormalizer<NativeHookDeclaratio
   normalizeHooks(
     inputFrookyConfig: InputFrookyConfig,
     settings: FrookySettings,
-    sanitizeSettings?: (hooks: NativeHookDeclaration[]) => NativeHookDeclaration[],
+    sanitizeSettings?: (declarations: NativeHookDeclaration[]) => NativeHookDeclaration[],
   ): NativeHookDeclaration[] {
-    const nativeHookCollections = this.getPlatformHookCollections(inputFrookyConfig);
+    const nativeHookCollections = this.getHookCollections(inputFrookyConfig);
     const unblockedHooks: NativeHookDeclaration[] = [];
 
     for (const nativeHookCollection of nativeHookCollections) {
-      const { hookSettings, decoderSettings } = mergeNativeHookCollectionSettings(nativeHookCollection, settings);
+      const { hookSettings, decoderSettings } = mergeCollectionSettings(nativeHookCollection, settings);
       for (const inputNativeHook of nativeHookCollection.hooks) {
         const normalizedHook = normalizeNativeHook(inputNativeHook, nativeHookCollection.module, hookSettings, decoderSettings);
         const blocked = findBlockedFunction(normalizedHook, this.platform);
@@ -46,7 +46,7 @@ export class NativeHookNormalizer implements HookNormalizer<NativeHookDeclaratio
     return normalizedNativeHooks;
   }
 
-  getPlatformHookCollections(inputFrookyConfig: InputFrookyConfig): InputNativeHookCollection[] {
+  getHookCollections(inputFrookyConfig: InputFrookyConfig): InputNativeHookCollection[] {
     return inputFrookyConfig.hookCollections.filter(isNativeHookCollection);
   }
 }

@@ -1,4 +1,4 @@
-import { BaseDecoderSettings, FrookySettings, HookSettings } from "../frookySettings";
+import { BaseDecoderSettings, HookSettings } from "../frookySettings";
 import { JavaHookDeclaration, JavaOverloadDeclaration } from "../hook/hookDeclaration";
 import { InputParam, JavaValueType, normalizeInputParams, normalizeInputReturnSettings } from "./inputDecodableTypes";
 import { InputDecoderSettings, InputHookSettings, InputReturnSettings } from "./inputSettings";
@@ -136,30 +136,5 @@ export function normalizeJavaHook(
     ...(inputHook.overloads && { overloads: inputHook.overloads.map((overload) => normalizeOverload(overload, mergedDecoderSettings)) }),
     hookSettings: mergedHookSettings,
     decoderSettings: mergedDecoderSettings,
-  };
-}
-
-export function mergeJavaHookCollectionSettings(
-  hookCollection: InputJavaHookCollection,
-  settings: FrookySettings,
-): { hookSettings: HookSettings; decoderSettings: BaseDecoderSettings } {
-  return {
-    hookSettings: { ...settings.hookSettings, ...hookCollection.hookSettings },
-    decoderSettings: { ...settings.decoderSettings, ...hookCollection.decoderSettings },
-  };
-}
-
-export function normalizeJavaHookCollection(
-  hookCollection: InputJavaHookCollection,
-  settings: FrookySettings,
-): Omit<InputJavaHookCollection, "hooks"> & { hooks: JavaHookDeclaration[]; hookSettings: HookSettings; decoderSettings: BaseDecoderSettings } {
-  const { hookSettings, decoderSettings } = mergeJavaHookCollectionSettings(hookCollection, settings);
-  return {
-    ...hookCollection,
-    hooks: hookCollection.hooks.map((hook) =>
-      normalizeJavaHook(hookCollection.javaClass, hook, hookSettings, decoderSettings, hookCollection.classLoader),
-    ),
-    hookSettings,
-    decoderSettings,
   };
 }

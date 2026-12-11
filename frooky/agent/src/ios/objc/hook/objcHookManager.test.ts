@@ -156,7 +156,7 @@ describe("ObjcHookManager", () => {
       expect(hook.params.map((param) => param.type)).toEqual(["int", "int"]);
       expect(hook.returns?.type).toBe("int");
       // the bridge's implementation is a NativeFunction, so compare the addresses
-      expect(hook.implementation.toString()).toBe(TestClass["- add:to:"].implementation.toString());
+      expect(hook.address.toString()).toBe(TestClass["- add:to:"].implementation.toString());
     });
 
     it("tells instance and class methods apart by - and +", async () => {
@@ -261,7 +261,7 @@ describe("ObjcHookManager", () => {
       warnSpy.mockRestore();
 
       expect(hooks!.map((hook) => hook.objcClass).sort()).toEqual([CLASS_NAME, OVERRIDING_NAME]);
-      expect(hooks!.find((hook) => hook.objcClass === OVERRIDING_NAME)!.implementation.toString()).toBe(
+      expect(hooks!.find((hook) => hook.objcClass === OVERRIDING_NAME)!.address.toString()).toBe(
         OverridingClass["- add:to:"].implementation.toString(),
       );
       expect(messages).toEqual([]);
@@ -363,7 +363,7 @@ describe("ObjcHookManager", () => {
     const systemHook = objcHook("+stringWithUTF8String:", { objcClass: "NSString" });
     // the address the method points to, and that of its original implementation, which the bridge gives as a NativeFunction
     const implementationOf = (hook: ObjcHook): string => ObjC.api.method_getImplementation(hook.methodHandle!).strip().toString();
-    const originalOf = (hook: ObjcHook): string => hook.implementation.strip().toString();
+    const originalOf = (hook: ObjcHook): string => hook.address.strip().toString();
 
     it("points a swizzled system method at its original implementation again", async () => {
       const events: ObjcHookEvent[] = [];
@@ -433,7 +433,7 @@ describe("ObjcHookManager", () => {
       // other threads of the app may call it too, so wait for the event of the test's value
       const ownEvent = () => events.find((event) => event.argsIn?.[0]?.value === doubleBitsAsInt(VALUE));
       try {
-        expect(implementationOf(hook)).not.toBe(hook.implementation.strip().toString());
+        expect(implementationOf(hook)).not.toBe(hook.address.strip().toString());
         await untilHooked(
           () => results.push(ObjC.classes.NSNumber.numberWithDouble_(VALUE).doubleValue()),
           () => ownEvent() !== undefined,
@@ -445,13 +445,13 @@ describe("ObjcHookManager", () => {
       expect(results.length).toBeGreaterThan(0);
       for (const result of results) expect(result).toBe(VALUE);
       expect(ownEvent()!.returnValue!.value).toEqual({ type: "NSNumber", value: VALUE });
-      expect(implementationOf(hook)).toBe(hook.implementation.strip().toString());
+      expect(implementationOf(hook)).toBe(hook.address.strip().toString());
     });
   });
 
   describe("hook mechanism", () => {
     const implementationOf = (hook: ObjcHook): string => ObjC.api.method_getImplementation(hook.methodHandle!).strip().toString();
-    const originalOf = (hook: ObjcHook): string => hook.implementation.strip().toString();
+    const originalOf = (hook: ObjcHook): string => hook.address.strip().toString();
 
     // Installs `declarations` with `options`, calls `call` until a hook fires, and returns, for each hook, whether its
     // method was swizzled while installed, and the debug messages the install logged
@@ -637,7 +637,7 @@ describe("ObjcHookManager", () => {
       const lookup = manager.crashHookLookup();
       const callback = currentImplementation(hooks[0]);
       try {
-        expect(callback.toString()).not.toBe(hooks[0].implementation.strip().toString());
+        expect(callback.toString()).not.toBe(hooks[0].address.strip().toString());
         expect([lookup.isInHookedCode(callback), lookup.describeHookedFunctionAt(callback), lookup.describeHooksInModulesOf([callback])]).toEqual([
           true,
           `-[${CLASS_NAME} add:to:]`,
@@ -652,7 +652,7 @@ describe("ObjcHookManager", () => {
     it("knows the module of a hooked method's implementation, also when the Interceptor hooks it", async () => {
       const { manager, hooks } = await installed({}, objcHook("+stringWithUTF8String:", { objcClass: "NSString" }));
       const lookup = manager.crashHookLookup();
-      const module = Process.getModuleByAddress(hooks[0].implementation.strip());
+      const module = Process.getModuleByAddress(hooks[0].address.strip());
       try {
         expect([lookup.isInHookedCode(module.base), lookup.describeHooksInModulesOf([module.base])]).toEqual([
           true,

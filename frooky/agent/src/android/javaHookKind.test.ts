@@ -4,8 +4,8 @@ import { InputFrookyConfig } from "../shared/frookyConfig";
 import { FrookySettings } from "../shared/frookySettings";
 import { normalizeKindHooks } from "../shared/hook/hookKind";
 import { logger } from "../shared/logger";
-import { AndroidHookManager } from "./hook/androidHookManager";
-import { AndroidHookNormalizer } from "./hook/androidHookNormalizer";
+import { JavaHookManager } from "./hook/javaHookManager";
+import { JavaHookNormalizer } from "./hook/javaHookNormalizer";
 import { androidHookKinds, javaHookKind } from "./javaHookKind";
 
 const defaultSettings: FrookySettings = {
@@ -31,8 +31,8 @@ describe("javaHookKind()", () => {
       ["java", "Java", true],
       ["native", "native", false],
     ]);
-    expect(kinds[0].normalizer).toBeInstanceOf(AndroidHookNormalizer);
-    expect(kinds[0].createManager({} as FrookyAgent)).toBeInstanceOf(AndroidHookManager);
+    expect(kinds[0].normalizer).toBeInstanceOf(JavaHookNormalizer);
+    expect(kinds[0].createManager({} as FrookyAgent)).toBeInstanceOf(JavaHookManager);
   });
 
   it("describes targets and lookups with and without a custom classLoader", () => {

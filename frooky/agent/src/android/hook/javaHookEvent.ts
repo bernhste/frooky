@@ -1,8 +1,8 @@
 import { DecodedValue } from "../../shared/decoders/decodedValue";
 import { HookEvent } from "../../shared/event/hookEvent";
+import { MethodType } from "../../shared/hook/hook";
 import { DecodedArgs } from "../../shared/hook/hookManager";
 import { HookStackTrace } from "../../shared/platformStackTrace";
-import { MethodType } from "./androidHookManager";
 import { hookedClassName, JavaHook } from "./javaHook";
 
 export class JavaHookEvent extends HookEvent {
@@ -14,17 +14,17 @@ export class JavaHookEvent extends HookEvent {
 
   constructor(
     hook: JavaHook,
-    methodType: MethodType,
     hashCode: string | undefined,
     decodedArgs?: DecodedArgs,
     returnValue?: DecodedValue,
     stackTrace?: HookStackTrace,
+    exception?: string,
   ) {
-    super(decodedArgs, returnValue, stackTrace);
+    super(decodedArgs, returnValue, stackTrace, exception);
     this.javaClass = hookedClassName(hook);
     if (hook.inheritedBy) this.declaringClass = String(hook.method.holder.$className);
     this.method = hook.methodName;
-    this.methodType = methodType;
+    this.methodType = hook.methodType;
     this.hashCode = hashCode;
   }
 

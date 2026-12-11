@@ -1,11 +1,11 @@
 import { InputFrookyConfig } from "../frookyConfig";
 import { FrookySettings } from "../frookySettings";
 
-export interface HookNormalizer<THookNormalized, THookCollection> {
+export interface HookNormalizer<TDeclaration, TCollection> {
   normalizeHooks(
     inputFrookyConfig: InputFrookyConfig,
     settings: FrookySettings,
-    sanitizeSettings?: (hooks: THookNormalized[]) => THookNormalized[],
-  ): THookNormalized[];
-  getPlatformHookCollections(inputFrookyConfig: InputFrookyConfig): THookCollection[];
+    sanitizeSettings?: (declarations: TDeclaration[]) => TDeclaration[],
+  ): TDeclaration[];
+  getHookCollections(inputFrookyConfig: InputFrookyConfig): TCollection[];
 }

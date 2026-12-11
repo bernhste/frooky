@@ -7,7 +7,7 @@ import { PlatformStackTrace } from "../../shared/platformStackTrace";
 import { HANG_TIMEOUT_MS } from "../../shared/testSupport";
 import { sleepMilliseconds } from "../../shared/utils";
 import { registerTestClass } from "../decoders/utils/registerTestClass";
-import { AndroidHookManager } from "./androidHookManager";
+import { JavaHookManager } from "./javaHookManager";
 import { JavaHook } from "./javaHook";
 
 const stackTrace: PlatformStackTrace = { build: () => ({ javaStackTrace: [], nativeStackTrace: [] }) };
@@ -97,7 +97,7 @@ describe("JavaClassResolver", () => {
         ],
       },
     });
-    const manager = new AndroidHookManager(stackTrace, frookyAgent);
+    const manager = new JavaHookManager(stackTrace, frookyAgent);
 
     try {
       const [targetResolution, slowResolution] = await manager.resolveHooks([
@@ -180,7 +180,7 @@ describe("JavaClassResolver", () => {
         ],
       },
     });
-    const manager = new AndroidHookManager(stackTrace, frookyAgent);
+    const manager = new JavaHookManager(stackTrace, frookyAgent);
 
     try {
       const [targetResolution, slowResolution] = await manager.resolveHooks([javaHook(missingName, "greet"), javaHook(slowName, "greet")]);

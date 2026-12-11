@@ -98,7 +98,7 @@ describe("ObjcHookNormalizer", () => {
   const normalizer = new ObjcHookNormalizer();
 
   it("takes only the Objective-C collections, in their order", () => {
-    expect(normalizer.getPlatformHookCollections(config).map((collection) => collection.objcClass)).toEqual(["NSURL", "NSUserDefaults"]);
+    expect(normalizer.getHookCollections(config).map((collection) => collection.objcClass)).toEqual(["NSURL", "NSUserDefaults"]);
   });
 
   it("normalizes each hook with the settings of its collection over the config's", () => {
@@ -115,7 +115,7 @@ describe("SwiftHookNormalizer", () => {
   const normalizer = new SwiftHookNormalizer();
 
   it("takes only the Swift collections of classes, structs and enums, in their order", () => {
-    expect(normalizer.getPlatformHookCollections(config)).toHaveLength(3);
+    expect(normalizer.getHookCollections(config)).toHaveLength(3);
   });
 
   it("normalizes each hook with the kind of its type and the settings of its collection over the config's", () => {

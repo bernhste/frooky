@@ -3,7 +3,7 @@ import type { FrookyAgent } from "../FrookyAgent";
 import { setTimeoutOnJsThread } from "../shared/jsThread";
 import { logger } from "../shared/logger";
 import { Readiness } from "../shared/platform";
-import { AndroidHookManager } from "./hook/androidHookManager";
+import { JavaHookManager } from "./hook/javaHookManager";
 
 // Bionic sem_t is 16 bytes.
 const SEM_SIZE = 16;
@@ -43,7 +43,7 @@ export class Gate {
 const HOLD_BACK_TIMEOUT_MS = 10000;
 
 export function holdBackUntil(
-  hookManager: AndroidHookManager,
+  hookManager: JavaHookManager,
   overloads: Java.Method[],
   methodName: string,
   handled: Promise<void>,
@@ -100,13 +100,13 @@ export class TargetReady implements Readiness {
   }
 
   holdBack(agent: FrookyAgent): void {
-    const hookManager = agent.hookManager<AndroidHookManager>("java");
+    const hookManager = agent.hookManager<JavaHookManager>("java");
     if (hookManager) this.holdBackApp(hookManager, agent.whenTargetReadyHandled());
   }
 
   // Pause the main thread before LoadedApk.makeApplication() so the Application class does not load while
   // targetReady hooks are still being installed.
-  holdBackApp(hookManager: AndroidHookManager, handled: Promise<void>): void {
+  holdBackApp(hookManager: JavaHookManager, handled: Promise<void>): void {
     if (this.ready) return;
     try {
       const loadedApk = Java.use("android.app.LoadedApk");

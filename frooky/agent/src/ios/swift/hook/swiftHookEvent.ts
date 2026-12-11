@@ -1,5 +1,6 @@
 import { DecodedValue } from "../../../shared/decoders/decodedValue";
 import { HookEvent } from "../../../shared/event/hookEvent";
+import { MethodType } from "../../../shared/hook/hook";
 import { SwiftTypeKind } from "../../../shared/hook/hookDeclaration";
 import { DecodedArgs } from "../../../shared/hook/hookManager";
 import { describeSwiftTarget } from "../../../shared/inputParsing/inputSwiftHookCollection";
@@ -11,6 +12,7 @@ export class SwiftHookEvent extends HookEvent {
   readonly swiftType: string;
   readonly swiftKind: SwiftTypeKind;
   readonly method: string;
+  readonly methodType: MethodType;
   readonly symbol: string;
   readonly mangledSymbol?: string;
 
@@ -22,14 +24,14 @@ export class SwiftHookEvent extends HookEvent {
     stackTrace?: HookStackTrace,
     exception?: string,
   ) {
-    super(decodedArgs, returnValue, stackTrace);
+    super(decodedArgs, returnValue, stackTrace, exception);
     this.swiftType = hook.swiftType;
     this.swiftKind = hook.swiftKind;
     this.method = hook.methodName;
+    this.methodType = hook.methodType;
     this.symbol = hook.methodSymbol;
     this.mangledSymbol = hook.mangledSymbol;
     this.hashCode = hashCode;
-    this.exception = exception;
   }
 
   protected targetFields(): Record<string, unknown> {
@@ -37,6 +39,7 @@ export class SwiftHookEvent extends HookEvent {
       swiftType: this.swiftType,
       swiftKind: this.swiftKind,
       method: this.method,
+      methodType: this.methodType,
       symbol: this.symbol,
       ...(this.mangledSymbol && { mangledSymbol: this.mangledSymbol }),
     };

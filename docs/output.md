@@ -189,6 +189,7 @@ In addition to the [common fields](#common-event-fields), `hook-swift` events of
 | `swiftType`     | `string` | The module-qualified name of the type, e.g. `MyApp.LoginViewModel`, with the types a nested type is in, e.g. `CryptoKit.Insecure.MD5`.                       |
 | `swiftKind`     | `string` | `class`, `struct` or `enum`.                                                                                                                                 |
 | `method`        | `string` | The method's name, e.g. `authenticate`.                                                                                                                      |
+| `methodType`    | `string` | `static` (for `static` and `class` methods) or `instance`.                                                                                                   |
 | `symbol`        | `string` | The demangled symbol of the hooked overload, with the argument labels and types, without `static`.                                                           |
 | `mangledSymbol` | `string` | The mangled symbol of the hooked overload, e.g. to [declare the hook by it](./swift-hook-declaration.md#mangled-symbols). Only if the app's symbols name it. |
 
@@ -204,6 +205,7 @@ The arguments are named by their argument labels. The stack trace only has nativ
   "swiftType": "MASTestApp.MastgTest",
   "swiftKind": "struct",
   "method": "passString",
+  "methodType": "static",
   "symbol": "MASTestApp.MastgTest.passString(Swift.String) -> Swift.String",
   "mangledSymbol": "$s10MASTestApp9MastgTestV10passStringyS2SFZ",
   "argsIn": [{ "type": "Swift.String", "value": "Hello" }],
@@ -215,7 +217,7 @@ The arguments are named by their argument labels. The stack trace only has nativ
 
 Pass `-e`/`--print-events` to `frooky` to also pretty-print each hook event to the terminal as it's captured, in addition to writing it to the output file. Press `e` or `E` while frooky runs to show or hide the events.
 
-Each event is a box labeled `java (instance)`, `java (static)` or `native`, and on iOS `objc (instance)`, `objc (class)` or `swift (<kind>)`. `time` is the event's timestamp in the local time zone of the machine running frooky, e.g. `2026-12-04 07:15:55.685`, while the output file has it in UTC (`2026-12-04T06:15:55.685Z`). `hashCode` is shown for instance methods and native functions, and the stack trace only when the hook enables it (`javaStackTrace`, `nativeStackTrace`).
+Each event is a box labeled `java (instance)`, `java (static)` or `native`, and on iOS `objc (instance)`, `objc (class)`, `swift (<kind>, instance)` or `swift (<kind>, static)`. `time` is the event's timestamp in the local time zone of the machine running frooky, e.g. `2026-12-04 07:15:55.685`, while the output file has it in UTC (`2026-12-04T06:15:55.685Z`). `hashCode` is shown for instance methods and native functions, and the stack trace only when the hook enables it (`javaStackTrace`, `nativeStackTrace`).
 
 When the app produces events faster than the terminal can print them, frooky skips the oldest events waiting to be printed and says how many, e.g. `Skipped printing 1,204 events to keep up; the output file has all events`. The output file always has every event.
 

@@ -21,6 +21,6 @@ hookCollections:
       - turnedRight()
 
 # Expected events:
-#   named:       argsIn [{type: Swift.String, value: "SOUTH"}], returnValue {type: MASTestApp.MastgDirection, value: "south"}
-#   turnedRight: returnValue {type: MASTestApp.MastgDirection, value: "west"}. An enum is decoded as the name
+#   named:       methodType static, argsIn [{type: Swift.String, value: "SOUTH"}], returnValue {type: MASTestApp.MastgDirection, value: "south"}
+#   turnedRight: methodType instance, returnValue {type: MASTestApp.MastgDirection, value: "west"}. An enum is decoded as the name
 #                of its case; `self`, the enum turnedRight() is called on, isn't recorded.

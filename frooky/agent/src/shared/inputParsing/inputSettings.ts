@@ -1,5 +1,5 @@
 import { Direction } from "../decoders/decodable";
-import { DecoderArgValue, DecoderOptions, FilterPattern, HookSettings, BaseDecoderSettings } from "../frookySettings";
+import { BaseDecoderSettings, DecoderArgValue, DecoderOptions, FilterPattern, FrookySettings, HookSettings } from "../frookySettings";
 
 /**
  * Hook settings in a hook file. Every field is optional; missing fields are inherited.
@@ -57,4 +57,14 @@ export interface InputParamSettings extends InputReturnSettings {
    * one matches. Lists, booleans and `null` always pass.
    */
   argFilter?: FilterPattern[];
+}
+
+export function mergeCollectionSettings(
+  hookCollection: { hookSettings?: InputHookSettings; decoderSettings?: InputDecoderSettings },
+  settings: FrookySettings,
+): FrookySettings {
+  return {
+    hookSettings: { ...settings.hookSettings, ...hookCollection.hookSettings },
+    decoderSettings: { ...settings.decoderSettings, ...hookCollection.decoderSettings },
+  };
 }

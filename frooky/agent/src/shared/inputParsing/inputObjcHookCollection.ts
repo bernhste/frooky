@@ -1,4 +1,4 @@
-import { BaseDecoderSettings, FrookySettings, HookSettings } from "../frookySettings";
+import { BaseDecoderSettings, HookSettings } from "../frookySettings";
 import { ObjcHookDeclaration } from "../hook/hookDeclaration";
 import { InputParam, normalizeInputParams, normalizeInputReturnSettings, ObjcValueType } from "./inputDecodableTypes";
 import { InputDecoderSettings, InputHookSettings, InputReturnSettings } from "./inputSettings";
@@ -83,8 +83,8 @@ export interface InputObjcHookCollection {
   decoderSettings?: InputDecoderSettings;
 }
 
-export function isObjcHookCollection(hookScopeInput: object): hookScopeInput is InputObjcHookCollection {
-  return "objcClass" in hookScopeInput;
+export function isObjcHookCollection(hookCollection: object): hookCollection is InputObjcHookCollection {
+  return "objcClass" in hookCollection;
 }
 
 export function parseObjcMethodName(method: string): { kind?: "-" | "+"; selector: string } {
@@ -129,15 +129,5 @@ export function normalizeObjcHook(
     ...(inputHook.returns && { returns: normalizeInputReturnSettings(inputHook.returns, mergedDecoderSettings) }),
     hookSettings: mergedHookSettings,
     decoderSettings: mergedDecoderSettings,
-  };
-}
-
-export function mergeObjcHookCollectionSettings(
-  hookCollection: InputObjcHookCollection,
-  settings: FrookySettings,
-): { hookSettings: HookSettings; decoderSettings: BaseDecoderSettings } {
-  return {
-    hookSettings: { ...settings.hookSettings, ...hookCollection.hookSettings },
-    decoderSettings: { ...settings.decoderSettings, ...hookCollection.decoderSettings },
   };
 }

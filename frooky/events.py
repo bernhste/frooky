@@ -33,6 +33,12 @@ def _describe_objc(event: dict) -> str:
     return f"{kind}[{event.get('objcClass')} {event.get('method')}]"
 
 
+def _swift_label(event: dict) -> str:
+    kind = event.get("swiftKind")
+    method_type = event.get("methodType")
+    return f"swift ({kind}, {method_type})" if method_type else f"swift ({kind})"
+
+
 # Keyed by the `type` of the agent's events (see docs/output.md).
 EVENT_KINDS: dict[str, EventKind] = {
     "hook-java": EventKind(
@@ -63,7 +69,7 @@ EVENT_KINDS: dict[str, EventKind] = {
         describe=_describe_objc,
     ),
     "hook-swift": EventKind(
-        label=lambda event: f"swift ({event.get('swiftKind')})",
+        label=_swift_label,
         style=EVENT_SWIFT_STYLE,
         id_key="swiftType",
         id_label="type",

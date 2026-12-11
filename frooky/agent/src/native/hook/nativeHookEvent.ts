@@ -12,12 +12,19 @@ export class NativeHookEvent extends HookEvent {
   offset?: string;
   address: string;
 
-  constructor(hook: NativeHook, hashCode: string, decodedArgs?: DecodedArgs, returnValue?: DecodedValue, stackTrace?: HookStackTrace) {
-    super(decodedArgs, returnValue, stackTrace);
+  constructor(
+    hook: NativeHook,
+    hashCode: string,
+    decodedArgs?: DecodedArgs,
+    returnValue?: DecodedValue,
+    stackTrace?: HookStackTrace,
+    exception?: string,
+  ) {
+    super(decodedArgs, returnValue, stackTrace, exception);
     this.module = hook.module.name;
     this.symbol = hook.symbolName;
     this.offset = hook.offset;
-    this.address = hook.symbolAddress.toString();
+    this.address = hook.address.toString();
     this.hashCode = hashCode;
   }
 

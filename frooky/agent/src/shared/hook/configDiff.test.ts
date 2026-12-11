@@ -62,8 +62,8 @@ describe("diffConfig()", () => {
   it("resolves every declaration of a first load", () => {
     const diff = diffConfig(undefined, byKind([fooBar], [open]), false);
 
-    expect(diff.toResolve.get("java")!.map(({ inputHook }) => inputHook)).toEqual([fooBar]);
-    expect(diff.toResolve.get("native")!.map(({ inputHook }) => inputHook)).toEqual([open]);
+    expect(diff.toResolve.get("java")!.map(({ declaration }) => declaration)).toEqual([fooBar]);
+    expect(diff.toResolve.get("native")!.map(({ declaration }) => declaration)).toEqual([open]);
     expect(diff.added).toBe(2);
     expect(diff.removedEntries).toEqual([]);
   });
@@ -115,7 +115,7 @@ describe("diffConfig()", () => {
 
     expect(diff.retried).toBe(1);
     expect(diff.unchanged).toBe(1);
-    expect(diff.toResolve.get("java")!.map(({ inputHook }) => inputHook)).toEqual([fooBaz]);
+    expect(diff.toResolve.get("java")!.map(({ declaration }) => declaration)).toEqual([fooBaz]);
     expect(diff.removedEntries).toEqual([]);
   });
 
@@ -143,15 +143,15 @@ describe("diffConfig()", () => {
   it("keeps the declarations of each kind apart", () => {
     const objcHook = { objcClass: "NSUserDefaults", method: "-setObject:forKey:" };
     const swiftHook = { swiftType: "MyApp.LoginViewModel", swiftKind: "class", method: "authenticate" };
-    const hooksByKind = new Map<HookKindMeta, unknown[]>([
+    const declarationsByKind = new Map<HookKindMeta, unknown[]>([
       [objcKind, [objcHook]],
       [swiftKind, [swiftHook]],
       [nativeKind, [open]],
     ]);
-    const diff = diffConfig(undefined, hooksByKind, false);
+    const diff = diffConfig(undefined, declarationsByKind, false);
 
-    expect(diff.toResolve.get("objc")!.map(({ inputHook }) => inputHook)).toEqual([objcHook]);
-    expect(diff.toResolve.get("swift")!.map(({ inputHook }) => inputHook)).toEqual([swiftHook]);
+    expect(diff.toResolve.get("objc")!.map(({ declaration }) => declaration)).toEqual([objcHook]);
+    expect(diff.toResolve.get("swift")!.map(({ declaration }) => declaration)).toEqual([swiftHook]);
     expect([...diff.entries.values()].map(({ kind, target }) => [kind, target])).toEqual([
       ["objc", "-[NSUserDefaults setObject:forKey:]"],
       ["swift", "MyApp.LoginViewModel.authenticate"],

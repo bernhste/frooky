@@ -41,6 +41,7 @@ class TestValuePassingSwift:
         for method, swift_type, value in cases:
             [event] = find_matched_events({"type": "hook-swift", "swiftType": f"{MODULE}.MastgTest", "method": method})
             assert event["swiftKind"] == "struct"
+            assert event["methodType"] == "static"
             assert event["argsIn"] == [{"type": swift_type, "value": value}], method
             assert event["returnValue"] == {"type": swift_type, "value": value}, method
             assert event["mangledSymbol"].startswith("$s")
@@ -71,6 +72,7 @@ class TestValuePassingSwift:
         [greet] = find_matched_events({"method": "greet"})
         assert greet["argsIn"][1] == {"type": "Swift.Int", "name": "times", "value": "2"}
         [auth] = find_matched_events({"method": "authenticate"})
+        assert auth["methodType"] == "instance"
         assert auth["argsIn"] == [
             {"type": "Swift.String", "name": "user", "value": "admin"},
             {"type": "Swift.String", "name": "password", "value": "s3cr3t"},

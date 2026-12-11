@@ -1,5 +1,5 @@
-import { DEFAULT_BASE_DECODER_SETTINGS, DEFAULT_HOOK_SETTINGS } from "../../shared/defaultValues";
-import { describeSwiftTarget, isSwiftHookCollection, normalizeSwiftHook, swiftTypeOf } from "../../shared/inputParsing/inputSwiftHookCollection";
+import { DEFAULT_BASE_DECODER_SETTINGS, DEFAULT_HOOK_SETTINGS } from "../defaultValues";
+import { describeSwiftTarget, isSwiftHookCollection, normalizeSwiftHook, swiftTypeOf } from "./inputSwiftHookCollection";
 
 describe("inputSwiftHookCollection", () => {
   describe("isSwiftHookCollection()", () => {

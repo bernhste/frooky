@@ -59,57 +59,57 @@ export function moduleExports(module: Module, findByName: boolean): ModuleExport
   };
 }
 
-export function resolveNativeHook(inputHook: NativeHookDeclaration, module: Module, exports: ModuleExports): NativeHook[] | null {
-  const target = describeNativeTarget(inputHook.module, inputHook);
+export function resolveNativeHook(declaration: NativeHookDeclaration, module: Module, exports: ModuleExports): NativeHook[] | null {
+  const target = describeNativeTarget(declaration.module, declaration);
   try {
-    if (inputHook.symbol?.includes("*")) return resolveSymbolPattern(inputHook, module, exports);
-    const symbolAddress =
-      inputHook.symbol !== undefined ? resolveSymbol(inputHook.symbol, module, exports) : resolveModuleOffset(inputHook.offset, module);
-    logger.debug(`Address of function ${target} found: ${symbolAddress}.`);
-    return [toNativeHook(inputHook, module, symbolAddress)];
+    if (declaration.symbol?.includes("*")) return resolveSymbolPattern(declaration, module, exports);
+    const address =
+      declaration.symbol !== undefined ? resolveSymbol(declaration.symbol, module, exports) : resolveModuleOffset(declaration.offset, module);
+    logger.debug(`Address of function ${target} found: ${address}.`);
+    return [toNativeHook(declaration, module, address)];
   } catch (e) {
     logger.warn(e instanceof Error ? e.message : String(e));
     return null;
   }
 }
 
-export function resolveNativeHookInMatchingModule(inputHook: NativeSymbolHookDeclaration, module: Module, exports: ModuleExports): NativeHook[] {
-  const hook = applyBlockedFunctions({ ...inputHook, module: module.name });
+export function resolveNativeHookInMatchingModule(declaration: NativeSymbolHookDeclaration, module: Module, exports: ModuleExports): NativeHook[] {
+  const hook = applyBlockedFunctions({ ...declaration, module: module.name });
   if (!hook?.symbol) return [];
   try {
     if (hook.symbol.includes("*")) return resolveSymbolPattern(hook, module, exports);
-    const symbolAddress = resolveSymbol(hook.symbol, module, exports);
+    const address = resolveSymbol(hook.symbol, module, exports);
     warnOnHighFrequencyLibcHook(hook);
-    return [toNativeHook(hook, module, symbolAddress)];
+    return [toNativeHook(hook, module, address)];
   } catch (e) {
     logger.debug(e instanceof Error ? e.message : String(e));
     return [];
   }
 }
 
-function toNativeHook(inputHook: NativeHookDeclaration, module: Module, symbolAddress: NativePointer): NativeHook {
+function toNativeHook(declaration: NativeHookDeclaration, module: Module, address: NativePointer): NativeHook {
   return {
     module,
     moduleName: module.name,
-    symbolName: inputHook.symbol,
-    offset: inputHook.offset,
-    symbolAddress,
-    params: inputHook.params,
-    returns: inputHook.returns,
-    hookSettings: inputHook.hookSettings,
-    decoderSettings: inputHook.decoderSettings,
+    symbolName: declaration.symbol,
+    offset: declaration.offset,
+    address,
+    params: declaration.params,
+    returns: declaration.returns,
+    hookSettings: declaration.hookSettings,
+    decoderSettings: declaration.decoderSettings,
   };
 }
 
 // Deduplicate by address so aliased symbols (e.g. memcpy/memmove) are only hooked once.
-function resolveSymbolPattern(inputHook: NativeSymbolHookDeclaration, module: Module, exports: ModuleExports): NativeHook[] {
-  const pattern = inputHook.symbol;
+function resolveSymbolPattern(declaration: NativeSymbolHookDeclaration, module: Module, exports: ModuleExports): NativeHook[] {
+  const pattern = declaration.symbol;
   const regExp = compileNamePattern(pattern);
   const addresses = new Set<string>();
   const hooks: NativeHook[] = [];
   for (const { name, address } of exports.functions()) {
     if (!regExp.test(name) || addresses.has(address.toString())) continue;
-    const hook = applyBlockedFunctions({ ...inputHook, symbol: name });
+    const hook = applyBlockedFunctions({ ...declaration, symbol: name });
     if (!hook) continue;
     addresses.add(address.toString());
     warnOnHighFrequencyLibcHook(hook);

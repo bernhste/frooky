@@ -193,7 +193,7 @@ A recorded call of a Swift hook goes through the [common steps](./README.md#capt
 1. **On enter:** the `callerFilter` first, then the re-entry guard (`enterHookCode()`). `self` of a class's instance method is read from `x20` for the event's `hashCode` (a hash of its address). Then the stack trace, if the hook needs one. Then the `in` and `inout` arguments passed by `Swift.Interceptor` are decoded and checked against their `argFilter`. An `inout` argument arrives as a borrowed `SwiftValueObject` pointing at the caller's storage, so keeping it on the call state lets `leave` read the mutated value after the callee runs.
 2. **The original runs** and returns (or, for an `async` method, resumes its continuation in `Swift.Interceptor.attachAsync`, correlated by the `AsyncContext` pointer in `x22`).
 3. **On leave:** if the method threw (`error !== undefined`), the thrown error in `x21` is formatted via Objective-C (`NSError` description) or `SwiftError` into the event's `exception` field, with no `returnValue`. Otherwise the return value is decoded first, then any `out` and `inout` arguments from their live storage.
-4. **Event:** `SwiftHookEvent` with `swiftType`, `swiftKind`, `method`, the demangled `symbol` of the hooked overload and its `mangledSymbol`, if known, to declare the hook by.
+4. **Event:** `SwiftHookEvent` with `swiftType`, `swiftKind`, `method`, `methodType` (`static` or `instance`), the demangled `symbol` of the hooked overload and its `mangledSymbol`, if known, to declare the hook by.
 
 A synchronous method without a return value, without `throws` and without `out` or `inout` arguments records its event on enter and has no leave callback.
 

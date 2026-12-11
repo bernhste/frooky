@@ -185,14 +185,14 @@ export class FrookyAgent {
       logger.warn(`Skipping the ${name} hook collections of ${label}: ${displayName} has no ${name} hooks`);
     }
 
-    const hooksByKind = new Map<LoadedHookKind, unknown[]>();
+    const declarationsByKind = new Map<LoadedHookKind, unknown[]>();
     for (const hookKind of this.hookKinds) {
       logger.debug(`Normalizing '${hookKind.kind}' hooks`);
-      hooksByKind.set(hookKind, normalizeKindHooks(hookKind, inputFrookyConfig, frookySettings, label));
+      declarationsByKind.set(hookKind, normalizeKindHooks(hookKind, inputFrookyConfig, frookySettings, label));
     }
 
     const id = this.registry.idOf(configId);
-    const { entries, toResolve, removedEntries, ...counts } = diffConfig(this.registry.get(id), hooksByKind, retryNotFound);
+    const { entries, toResolve, removedEntries, ...counts } = diffConfig(this.registry.get(id), declarationsByKind, retryNotFound);
     const allToResolve = [...toResolve.values()].flat();
     for (const { entry } of allToResolve) {
       this.cancelLookups(entry);
@@ -206,7 +206,7 @@ export class FrookyAgent {
     this.registry.set(id, entries);
 
     const parsed = this.hookKinds
-      .map((hookKind) => ({ count: hooksByKind.get(hookKind)?.length ?? 0, kindLabel: `${hookKind.name} hook` }))
+      .map((hookKind) => ({ count: declarationsByKind.get(hookKind)?.length ?? 0, kindLabel: `${hookKind.name} hook` }))
       .filter(({ count }) => count > 0)
       .map(({ count, kindLabel }) => plural(count, kindLabel));
     logger.info(`Parsed ${label}: ${parsed.length > 0 ? parsed.join(" and ") : "0 hooks"}, ${allToResolve.length} to resolve`);
@@ -285,7 +285,7 @@ export class FrookyAgent {
     };
     try {
       resolutions = await manager.resolveHooks(
-        hooksToResolve.map((hookToResolve) => hookToResolve.inputHook),
+        hooksToResolve.map((hookToResolve) => hookToResolve.declaration),
         source,
         laterHooks,
       );

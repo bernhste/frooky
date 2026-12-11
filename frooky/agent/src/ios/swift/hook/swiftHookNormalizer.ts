@@ -5,17 +5,17 @@ import { HookNormalizer } from "../../../shared/hook/hookNormalizer";
 import {
   InputSwiftHookCollection,
   isSwiftHookCollection,
-  mergeSwiftHookCollectionSettings,
   normalizeSwiftHook,
   swiftTypeOf,
 } from "../../../shared/inputParsing/inputSwiftHookCollection";
+import { mergeCollectionSettings } from "../../../shared/inputParsing/inputSettings";
 import { logger } from "../../../shared/logger";
 
 export class SwiftHookNormalizer implements HookNormalizer<SwiftHookDeclaration, InputSwiftHookCollection> {
   normalizeHooks(inputFrookyConfig: InputFrookyConfig, settings: FrookySettings): SwiftHookDeclaration[] {
     const normalizedHooks: SwiftHookDeclaration[] = [];
-    for (const hookCollection of this.getPlatformHookCollections(inputFrookyConfig)) {
-      const { hookSettings, decoderSettings } = mergeSwiftHookCollectionSettings(hookCollection, settings);
+    for (const hookCollection of this.getHookCollections(inputFrookyConfig)) {
+      const { hookSettings, decoderSettings } = mergeCollectionSettings(hookCollection, settings);
       const swiftType = swiftTypeOf(hookCollection);
       for (const inputHook of hookCollection.hooks) {
         normalizedHooks.push(normalizeSwiftHook(swiftType, inputHook, hookSettings, decoderSettings));
@@ -25,7 +25,7 @@ export class SwiftHookNormalizer implements HookNormalizer<SwiftHookDeclaration,
     return normalizedHooks;
   }
 
-  getPlatformHookCollections(inputFrookyConfig: InputFrookyConfig): InputSwiftHookCollection[] {
+  getHookCollections(inputFrookyConfig: InputFrookyConfig): InputSwiftHookCollection[] {
     return inputFrookyConfig.hookCollections.filter(isSwiftHookCollection);
   }
 }

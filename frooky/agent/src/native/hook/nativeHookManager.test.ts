@@ -158,7 +158,7 @@ describe("NativeHookManager", () => {
       expect(hooks).toHaveLength(1);
       expect(hooks[0].symbolName).toBe("atoi");
       expect(hooks[0].moduleName).toBe(LIBC);
-      expect(hooks[0].symbolAddress).toEqual(Process.getModuleByName(LIBC).getExportByName("atoi"));
+      expect(hooks[0].address).toEqual(Process.getModuleByName(LIBC).getExportByName("atoi"));
     });
 
     it("resolves an offset in a code section to the module's base address plus the offset", async () => {
@@ -172,7 +172,7 @@ describe("NativeHookManager", () => {
       expect(hooks).not.toBeNull();
       expect(hooks[0].symbolName).toBeUndefined();
       expect(hooks[0].offset).toBe(atoiOffset);
-      expect(hooks[0].symbolAddress).toEqual(libc.getExportByName("atoi"));
+      expect(hooks[0].address).toEqual(libc.getExportByName("atoi"));
     });
 
     it("returns null when the offset is outside the module", async () => {
@@ -278,8 +278,8 @@ describe("NativeHookManager", () => {
       expect(names).toContain("pthread_mutex_lock");
       expect(names).toContain("pthread_mutex_unlock");
       for (const name of names) expect(name).toMatch(/^pthread_mutex_.*lock$/);
-      hooks.forEach((hook) => expect(hook.symbolAddress.toString()).toBe(String(functions.get(hook.symbolName!))));
-      expect(new Set(hooks.map((hook) => hook.symbolAddress.toString())).size).toBe(hooks.length);
+      hooks.forEach((hook) => expect(hook.address.toString()).toBe(String(functions.get(hook.symbolName!))));
+      expect(new Set(hooks.map((hook) => hook.address.toString())).size).toBe(hooks.length);
     });
 
     // measured on Android, see BLOCKED_FUNCTIONS
@@ -339,7 +339,7 @@ describe("NativeHookManager", () => {
       expect(manager.hookIndex.isInHookedCode(module.base)).toBe(true);
       expect(manager.hookIndex.isInHookedCode(module.base.add(module.size))).toBe(false);
       const hooks = await eventually(pending[0]);
-      expect(hooks![0].symbolAddress).toEqual(module.getExportByName(symbol));
+      expect(hooks![0].address).toEqual(module.getExportByName(symbol));
       expect(manager.registerHooks(hooks!)).toBe(1);
       manager.unregisterHooks(hooks!);
     });
@@ -444,9 +444,9 @@ describe("NativeHookManager", () => {
         // e.g. not libc's atoi again for libcutils.so, which links libc.so
         for (const hook of hooks!) {
           const module = Process.getModuleByName(hook.moduleName);
-          expect(hook.symbolAddress.compare(module.base) >= 0 && hook.symbolAddress.compare(module.base.add(module.size)) < 0).toBe(true);
+          expect(hook.address.compare(module.base) >= 0 && hook.address.compare(module.base.add(module.size)) < 0).toBe(true);
         }
-        expect(hooks!.find((hook) => hook.moduleName === LIBC)!.symbolAddress.toString()).toBe(
+        expect(hooks!.find((hook) => hook.moduleName === LIBC)!.address.toString()).toBe(
           Process.getModuleByName(LIBC).getExportByName("atoi").toString(),
         );
         expect(warnSpy).not.toHaveBeenCalled();
@@ -544,7 +544,7 @@ describe("NativeHookManager", () => {
         manager.registerHooks([alias]);
         const messages = warnSpy.mock.calls.map((call) => String(call[0]));
         expect(messages).toEqual([
-          `${LIBC}!atoi_alias is the same function as ${LIBC}!atoi (${alias.symbolAddress}): each call is recorded once per hook.`,
+          `${LIBC}!atoi_alias is the same function as ${LIBC}!atoi (${alias.address}): each call is recorded once per hook.`,
         ]);
       } finally {
         warnSpy.mockRestore();
@@ -574,7 +574,7 @@ describe("NativeHookManager", () => {
       const agent = { addEventToLog: fn() } as unknown as FrookyAgent;
       const manager = new NativeHookManager(stackTrace, agent);
       const [hooks] = await resultsOf(await manager.resolveHooks([nativeHook(LIBC, "atoi")]));
-      const atoi = new NativeFunction(hooks![0].symbolAddress, "int", ["pointer"]);
+      const atoi = new NativeFunction(hooks![0].address, "int", ["pointer"]);
       const input = Memory.allocUtf8String("42");
 
       expect(manager.registerHooks(hooks!)).toBe(1);
@@ -607,9 +607,9 @@ describe("NativeHookManager", () => {
       const params = normalizeInputParams([["int", "n"]], DEFAULT_DECODER_SETTINGS);
       const hookSettings = { ...DEFAULT_HOOK_SETTINGS, nativeStackTrace: true, callerFilter: ["^never\\.so$"] };
       const [hooks] = await resultsOf(await manager.resolveHooks([nativeHook(LIBC, "atoi", { params, hookSettings })]));
-      const hook: NativeHook = { ...hooks![0], symbolName: "add_one", symbolAddress: cm.add_one };
+      const hook: NativeHook = { ...hooks![0], symbolName: "add_one", address: cm.add_one };
       // a hook without filter on the same function tells when the listener is committed
-      const probe: NativeHook = { ...hooks![0], hookSettings: DEFAULT_HOOK_SETTINGS, symbolName: "add_one_probe", symbolAddress: cm.add_one };
+      const probe: NativeHook = { ...hooks![0], hookSettings: DEFAULT_HOOK_SETTINGS, symbolName: "add_one_probe", address: cm.add_one };
 
       manager.registerHooks([hook, probe]);
       try {
@@ -641,7 +641,7 @@ describe("NativeHookManager", () => {
       const returns = normalizeInputReturn(["int", { decoder: "errno" }], DEFAULT_DECODER_SETTINGS);
       const hookSettings = { ...DEFAULT_HOOK_SETTINGS, callerFilter: [exactName(LIBC)] };
       const [hooks] = await resultsOf(await manager.resolveHooks([nativeHook(LIBC, "atoi", { params, returns, hookSettings })]));
-      const hook: NativeHook = { ...hooks![0], symbolName: "compare_ints", symbolAddress: cmCompare.compare_ints };
+      const hook: NativeHook = { ...hooks![0], symbolName: "compare_ints", address: cmCompare.compare_ints };
       const debugSpy = spyOn(logger, "debug");
 
       manager.registerHooks([hook]);
@@ -713,7 +713,7 @@ describe("NativeHookManager", () => {
       const manager = new NativeHookManager(stackTrace, agent);
       const hookSettings = { ...DEFAULT_HOOK_SETTINGS, callerFilter: [exactName(LIBC)] };
       const [hooks] = await resultsOf(await manager.resolveHooks([nativeHook(LIBC, "atoi", { hookSettings })]));
-      const hook: NativeHook = { ...hooks![0], symbolName: "compare_ints", symbolAddress: cmCompare.compare_ints };
+      const hook: NativeHook = { ...hooks![0], symbolName: "compare_ints", address: cmCompare.compare_ints };
       const tracing: NativeHook = {
         ...hook,
         symbolName: "compare_ints_traced",
@@ -758,7 +758,7 @@ describe("NativeHookManager", () => {
       const [hooks] = await resultsOf(
         await manager.resolveHooks([nativeHook(LIBC, "atoi", { params, returns, hookSettings: { ...DEFAULT_HOOK_SETTINGS, javaStackTrace: true } })]),
       );
-      const hook: NativeHook = { ...hooks![0], symbolName: "countdown", symbolAddress: cm.countdown };
+      const hook: NativeHook = { ...hooks![0], symbolName: "countdown", address: cm.countdown };
 
       manager.registerHooks([hook]);
       await untilHooked(
@@ -794,7 +794,7 @@ describe("NativeHookManager", () => {
         DEFAULT_DECODER_SETTINGS,
       );
       const [hooks] = await resultsOf(await manager.resolveHooks([nativeHook(LIBC, "atoi", { params })]));
-      const hook: NativeHook = { ...hooks![0], symbolName: "write_val", symbolAddress: cm.write_val };
+      const hook: NativeHook = { ...hooks![0], symbolName: "write_val", address: cm.write_val };
 
       manager.registerHooks([hook]);
       const writeVal = new NativeFunction(cm.write_val, "void", ["int", "pointer"]);
@@ -824,7 +824,7 @@ describe("NativeHookManager", () => {
       const params = normalizeInputParams([["int", "fail"]], DEFAULT_DECODER_SETTINGS);
       const returns = normalizeInputReturn(["int", { decoder: "errno" }], DEFAULT_DECODER_SETTINGS);
       const [hooks] = await resultsOf(await manager.resolveHooks([nativeHook(LIBC, "atoi", { params, returns })]));
-      const hook: NativeHook = { ...hooks![0], symbolName: "unlink_missing", symbolAddress: cmErrno.unlink_missing };
+      const hook: NativeHook = { ...hooks![0], symbolName: "unlink_missing", address: cmErrno.unlink_missing };
 
       manager.registerHooks([hook]);
       const unlinkMissing = new NativeFunction(cmErrno.unlink_missing, "int", ["int"]);
@@ -860,7 +860,7 @@ describe("NativeHookManager", () => {
       );
       const returns = normalizeInputReturn("int", DEFAULT_DECODER_SETTINGS);
       const [hooks] = await resultsOf(await manager.resolveHooks([nativeHook(LIBC, "atoi", { params, returns })]));
-      const hook: NativeHook = { ...hooks![0], symbolName: "fill_hello", symbolAddress: cm.fill_hello };
+      const hook: NativeHook = { ...hooks![0], symbolName: "fill_hello", address: cm.fill_hello };
 
       manager.registerHooks([hook]);
       const fillHello = new NativeFunction(cm.fill_hello, "int", ["pointer", "int", "int"]);
@@ -899,7 +899,7 @@ describe("NativeHookManager", () => {
       const [hooks] = await resultsOf(
         await manager.resolveHooks([nativeHook(LIBC, "atoi", { params, hookSettings: { ...DEFAULT_HOOK_SETTINGS, javaStackTrace: true } })]),
       );
-      const hook: NativeHook = { ...hooks![0], symbolName: "add_one", symbolAddress: cm.add_one };
+      const hook: NativeHook = { ...hooks![0], symbolName: "add_one", address: cm.add_one };
 
       manager.registerHooks([hook]);
       try {
@@ -938,7 +938,7 @@ describe("NativeHookManager", () => {
             }),
           ),
         );
-        const hooks: NativeHook[] = resolved.map((hooks) => ({ ...hooks![0], symbolName: "add_one", symbolAddress: cm.add_one }));
+        const hooks: NativeHook[] = resolved.map((hooks) => ({ ...hooks![0], symbolName: "add_one", address: cm.add_one }));
         const addOne = new NativeFunction(cm.add_one, "int", ["int"]);
         const recordedBy = () => events.map((event) => event.argsIn![0].name).sort();
         return { manager, hooks, events, addOne, recordedBy };
@@ -1091,7 +1091,7 @@ describe("NativeHookManager", () => {
         const [first, second]: NativeHook[] = resolved.map((hooks) => ({
           ...hooks![0],
           symbolName: "add_one",
-          symbolAddress: cm.add_one,
+          address: cm.add_one,
         }));
         const addOne = new NativeFunction(cm.add_one, "int", ["int"]);
 

@@ -28,10 +28,10 @@ describe("NativeHookNormalizer", () => {
   // the tests name Android's libraries, so they run as on Android on both platforms
   const normalizer = new NativeHookNormalizer("android");
 
-  describe("getPlatformHookCollections()", () => {
+  describe("getHookCollections()", () => {
     it("returns an empty array for an empty hookCollection list", () => {
       const config: InputFrookyConfig = { hookCollections: [] };
-      expect(normalizer.getPlatformHookCollections(config)).toEqual([]);
+      expect(normalizer.getHookCollections(config)).toEqual([]);
     });
 
     it("returns only the native hook collections from a mixed hookCollection list, preserving order", () => {
@@ -42,14 +42,14 @@ describe("NativeHookNormalizer", () => {
         hookCollections: [nativeCollectionA, javaCollection, nativeCollectionB] as unknown as InputNativeHookCollection[],
       };
 
-      expect(normalizer.getPlatformHookCollections(config)).toEqual([nativeCollectionA, nativeCollectionB]);
+      expect(normalizer.getHookCollections(config)).toEqual([nativeCollectionA, nativeCollectionB]);
     });
 
     it("returns an empty array when there are no native hook collections", () => {
       const javaCollection: InputJavaHookCollection = { javaClass: "com.example.A", hooks: [] };
       const config: InputFrookyConfig = { hookCollections: [javaCollection] as unknown as InputNativeHookCollection[] };
 
-      expect(normalizer.getPlatformHookCollections(config)).toEqual([]);
+      expect(normalizer.getHookCollections(config)).toEqual([]);
     });
   });
 
@@ -92,6 +92,36 @@ describe("NativeHookNormalizer", () => {
       const result = normalizer.normalizeHooks(config, defaultSettings);
 
       expect(result.map((hook) => hook.symbol)).toEqual(["funcA", "SSL_write"]);
+    });
+
+    it("cascades settings from file to collection to hook to params and returns", () => {
+      const fileSettings: FrookySettings = {
+        hookSettings: { ...DEFAULT_HOOK_SETTINGS, maxStackFrames: 10, callerFilter: ["^file"] },
+        decoderSettings: { ...DEFAULT_BASE_DECODER_SETTINGS, maxDepth: 3 },
+      };
+      const nativeCollection: InputNativeHookCollection = {
+        module: "libfoo.so",
+        hookSettings: { maxStackFrames: 20 },
+        decoderSettings: { maxItems: 7 },
+        hooks: [
+          "plain",
+          {
+            symbol: "overridden",
+            hookSettings: { maxStackFrames: 30 },
+            decoderSettings: { decoder: "fd" },
+            params: ["int"],
+            returns: ["int", { maxItems: 9 }],
+          },
+        ],
+      };
+
+      const [plain, overridden] = normalizer.normalizeHooks({ hookCollections: [nativeCollection] }, fileSettings);
+
+      expect(plain.hookSettings).toEqual({ ...DEFAULT_HOOK_SETTINGS, maxStackFrames: 20, callerFilter: ["^file"] });
+      expect(plain.decoderSettings).toEqual({ maxDepth: 3, maxItems: 7 });
+      expect(overridden.hookSettings).toEqual({ ...DEFAULT_HOOK_SETTINGS, maxStackFrames: 30, callerFilter: ["^file"] });
+      expect(overridden.params![0].settings).toEqual({ maxDepth: 3, maxItems: 7, decoder: "fd" });
+      expect(overridden.returns!.settings).toEqual({ maxDepth: 3, maxItems: 9, decoder: "fd" });
     });
 
     it("normalizes params and returns using the merged decoder settings", () => {

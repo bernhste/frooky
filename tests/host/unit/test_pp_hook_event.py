@@ -409,6 +409,7 @@ class TestFormatHookEvent:
             "swiftType": "MyApp.LoginViewModel",
             "swiftKind": "class",
             "method": "authenticate",
+            "methodType": "instance",
             "symbol": "MyApp.LoginViewModel.authenticate(user: Swift.String) -> Swift.Bool",
             "argsIn": [{"type": "Swift.String", "name": "user"}],
         }
@@ -416,8 +417,8 @@ class TestFormatHookEvent:
         text = format_hook_event(hook, width=100)
         lines = _plain(text)
 
-        assert lines[0].startswith("┌─ swift (class) ─")
-        assert _style_of(text.split()[0], " swift (class) ") == EVENT_SWIFT_STYLE
+        assert lines[0].startswith("┌─ swift (class, instance) ─")
+        assert _style_of(text.split()[0], " swift (class, instance) ") == EVENT_SWIFT_STYLE
         assert "│ type:         MyApp.LoginViewModel" in lines
         assert "│ method:       authenticate(Swift.String user)" in lines
 

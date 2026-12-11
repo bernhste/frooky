@@ -1,11 +1,14 @@
-import { RetType } from "../decoders/decodable";
+import { Param, RetType } from "../decoders/decodable";
 import { HookSettings, BaseDecoderSettings } from "../frookySettings";
 
 export type HookKind = "java" | "objc" | "swift" | "native";
 
+export type MethodType = "static" | "instance";
+
 export interface Hook {
   hookSettings: HookSettings;
   decoderSettings: BaseDecoderSettings;
+  params?: Param[];
   returns?: RetType;
   filteredCalls?: number;
   // Counts calls dropped in native code before reaching JS (see NativeFilteredListener).

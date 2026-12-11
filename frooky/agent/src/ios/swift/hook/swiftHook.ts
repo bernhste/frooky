@@ -1,5 +1,5 @@
-import { Param, RetType } from "../../../shared/decoders/decodable";
-import { Hook } from "../../../shared/hook/hook";
+import { Param } from "../../../shared/decoders/decodable";
+import { Hook, MethodType } from "../../../shared/hook/hook";
 import { SwiftTypeKind } from "../../../shared/hook/hookDeclaration";
 import { SwiftMethodSignature } from "../swiftMethodDeclaration";
 
@@ -7,15 +7,14 @@ export interface SwiftHook extends Hook {
   swiftType: string;
   swiftKind: SwiftTypeKind;
   methodName: string;
+  methodType: MethodType;
   methodSymbol: string;
   // Without the Mach-O '_' prefix.
   mangledSymbol?: string;
-  isStatic: boolean;
   address: NativePointer;
   argLabels: string[];
   signature: SwiftMethodSignature;
   params: Param[];
-  returns?: RetType;
   throws?: boolean;
   isAsync?: boolean;
 }

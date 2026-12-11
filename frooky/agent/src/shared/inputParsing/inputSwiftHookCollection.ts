@@ -1,4 +1,4 @@
-import { BaseDecoderSettings, FrookySettings, HookSettings } from "../frookySettings";
+import { BaseDecoderSettings, HookSettings } from "../frookySettings";
 import { SwiftHookDeclaration, SwiftTypeKind } from "../hook/hookDeclaration";
 import { InputParam, normalizeInputParams, normalizeInputReturnSettings, SwiftValueType } from "./inputDecodableTypes";
 import { InputDecoderSettings, InputHookSettings, InputReturnSettings } from "./inputSettings";
@@ -112,8 +112,8 @@ export interface InputSwiftEnumHookCollection extends InputSwiftHookCollectionBa
  */
 export type InputSwiftHookCollection = InputSwiftClassHookCollection | InputSwiftStructHookCollection | InputSwiftEnumHookCollection;
 
-export function isSwiftHookCollection(hookScopeInput: object): hookScopeInput is InputSwiftHookCollection {
-  return "swiftClass" in hookScopeInput || "swiftStruct" in hookScopeInput || "swiftEnum" in hookScopeInput;
+export function isSwiftHookCollection(hookCollection: object): hookCollection is InputSwiftHookCollection {
+  return "swiftClass" in hookCollection || "swiftStruct" in hookCollection || "swiftEnum" in hookCollection;
 }
 
 export function swiftTypeOf(hookCollection: InputSwiftHookCollection): { kind: SwiftTypeKind; name: string } {
@@ -157,15 +157,5 @@ export function normalizeSwiftHook(
     ...(inputHook.returns && { returns: normalizeInputReturnSettings(inputHook.returns, mergedDecoderSettings) }),
     hookSettings: mergedHookSettings,
     decoderSettings: mergedDecoderSettings,
-  };
-}
-
-export function mergeSwiftHookCollectionSettings(
-  hookCollection: InputSwiftHookCollection,
-  settings: FrookySettings,
-): { hookSettings: HookSettings; decoderSettings: BaseDecoderSettings } {
-  return {
-    hookSettings: { ...settings.hookSettings, ...hookCollection.hookSettings },
-    decoderSettings: { ...settings.decoderSettings, ...hookCollection.decoderSettings },
   };
 }

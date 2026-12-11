@@ -25,7 +25,7 @@ How frooky hooks methods of Java and Kotlin classes (`javaClass:` collections) o
 
 ## Overview
 
-`AndroidHookManager` resolves and installs Java hooks, with [frida-java-bridge](https://github.com/frida/frida-java-bridge). A Java hook declaration names a class (or a class pattern) and a method name; it installs one hook per overload it resolves to.
+`JavaHookManager` resolves and installs Java hooks, with [frida-java-bridge](https://github.com/frida/frida-java-bridge). A Java hook declaration names a class (or a class pattern) and a method name; it installs one hook per overload it resolves to.
 
 frooky hooks a Java method by replacing its implementation (`method.implementation = ...`): frida-java-bridge makes a native copy of the method's `ArtMethod` (the replacement) and routes ART's calls to a JavaScript function. The bridge allows one replacement per method, so frooky installs one **dispatcher** per overload (`HookedOverload`), which runs all the hooks on that overload, from every hook file, and calls the original method once.
 
@@ -33,8 +33,8 @@ A Java value is an object, so frooky decodes it by its runtime class where the d
 
 **Sources:**
 
-- [`androidHookManager.ts`](../../frooky/agent/src/android/hook/androidHookManager.ts)
-- [`androidHookNormalizer.ts`](../../frooky/agent/src/android/hook/androidHookNormalizer.ts)
+- [`javaHookManager.ts`](../../frooky/agent/src/android/hook/javaHookManager.ts)
+- [`javaHookNormalizer.ts`](../../frooky/agent/src/android/hook/javaHookNormalizer.ts)
 - [`javaClassResolver.ts`](../../frooky/agent/src/android/hook/javaClassResolver.ts), [`javaMethodResolver.ts`](../../frooky/agent/src/android/hook/javaMethodResolver.ts)
 
 ## Life of a Hook
@@ -57,7 +57,7 @@ flowchart LR
 
 ### Resolve the Class
 
-`AndroidHookManager.resolveHooks()` groups the declarations by their class and looks each one up once, no matter how many hooks target it. frooky doesn't poll for classes and doesn't wait a fixed time for them: a class that isn't loaded yet is found when the app creates a class loader that has it.
+`JavaHookManager.resolveHooks()` groups the declarations by their class and looks each one up once, no matter how many hooks target it. frooky doesn't poll for classes and doesn't wait a fixed time for them: a class that isn't loaded yet is found when the app creates a class loader that has it.
 
 A **Java class**, e.g. `javax.crypto.Cipher` or `org.owasp.mastestapp.MainActivity`, is looked up by `JavaClassResolver.find()`:
 
@@ -73,7 +73,7 @@ As soon as the class is found, frooky resolves the [method](#resolve-the-method)
 
 **Sources:**
 
-- [`androidHookManager.ts`](../../frooky/agent/src/android/hook/androidHookManager.ts) (`resolveHooks()`)
+- [`javaHookManager.ts`](../../frooky/agent/src/android/hook/javaHookManager.ts) (`resolveHooks()`)
 - [`javaClassResolver.ts`](../../frooky/agent/src/android/hook/javaClassResolver.ts) (`find()`, `matchPatterns()`)
 
 ### Resolve the Method
@@ -109,7 +109,7 @@ A `HookedOverload` has three lists, each replaced, never changed, so a call in p
 
 **Sources:**
 
-- [`androidHookManager.ts`](../../frooky/agent/src/android/hook/androidHookManager.ts) (`registerHooks()`, `hookedOverload()`, `prepareFactory()`, `holdBack()`, `observe()`)
+- [`javaHookManager.ts`](../../frooky/agent/src/android/hook/javaHookManager.ts) (`registerHooks()`, `hookedOverload()`, `prepareFactory()`, `holdBack()`, `observe()`)
 
 ### Workarounds for frida-java-bridge and ART
 
@@ -152,7 +152,7 @@ Before frooky detaches, `prepareDetach()` reverts every overload, also those `Ja
 
 **Sources:**
 
-- [`androidHookManager.ts`](../../frooky/agent/src/android/hook/androidHookManager.ts) (`unregisterHooks()`, `revertUnused()`, `prepareDetach()`)
+- [`javaHookManager.ts`](../../frooky/agent/src/android/hook/javaHookManager.ts) (`unregisterHooks()`, `revertUnused()`, `prepareDetach()`)
 - [`retiredReplacements.ts`](../../frooky/agent/src/android/hook/retiredReplacements.ts)
 
 ## Filters
@@ -197,7 +197,7 @@ The method is matched by the exact class name and, for `forName`, by the paramet
 
 **Sources:**
 
-- [`androidHookNormalizer.ts`](../../frooky/agent/src/android/hook/androidHookNormalizer.ts) (`BLOCKED_METHODS`, `findBlockedMethod()`)
+- [`javaHookNormalizer.ts`](../../frooky/agent/src/android/hook/javaHookNormalizer.ts) (`BLOCKED_METHODS`, `findBlockedMethod()`)
 - [`javaMethodResolver.ts`](../../frooky/agent/src/android/hook/javaMethodResolver.ts) (blocked overloads of a hook on every overload)
 
 ## Decoders
@@ -232,7 +232,7 @@ Decoding calls Java methods of the app's objects, e.g. `toString()` or a getter,
 
 - [`javaDecoderResolver.ts`](../../frooky/agent/src/android/decoders/javaDecoderResolver.ts)
 - [`ReferenceTypeDecoder.ts`](../../frooky/agent/src/android/decoders/builtin/ReferenceTypeDecoder.ts)
-- [`androidHookManager.ts`](../../frooky/agent/src/android/hook/androidHookManager.ts) (`prepareHook()`)
+- [`javaHookManager.ts`](../../frooky/agent/src/android/hook/javaHookManager.ts) (`prepareHook()`)
 
 ## Capture
 
@@ -246,7 +246,7 @@ Decoding calls Java methods of the app's objects, e.g. `toString()` or a getter,
 
 **Source:**
 
-- [`androidHookManager.ts`](../../frooky/agent/src/android/hook/androidHookManager.ts) (`dispatch()`, `enterHook()`, `leaveHook()`)
+- [`javaHookManager.ts`](../../frooky/agent/src/android/hook/javaHookManager.ts) (`dispatch()`, `enterHook()`, `leaveHook()`)
 
 ## Stack Traces
 
@@ -272,17 +272,17 @@ See [Java vs. Native Stack Traces](../additional-features.md#java-vs-native-stac
 
 Besides the [shared caches](./README.md#caching):
 
-| What                                                        | Cached per                           | Where                                   |
-| ----------------------------------------------------------- | ------------------------------------ | --------------------------------------- |
-| Class lookup                                                | class, for all hooks that name it    | `AndroidHookManager`                    |
-| Class loaders already searched                              | class loader                         | `JavaClassResolver`                     |
-| The hooks of an overload, its observers and barriers        | overload (`ArtMethod` handle)        | `AndroidHookManager` (`HookedOverload`) |
-| `ClassFactory` lookups of `Class.isInstance()` and friends  | class loader                         | `AndroidHookManager.prepareFactory()`   |
-| Runtime decoder of a Java object                            | runtime class                        | `ReferenceTypeDecoder`                  |
-| `java.lang.Class` of each interface in the decoder registry | interface                            | `ReferenceTypeDecoder`                  |
-| Decoders of elements, keys and values                       | runtime class, within one collection | `IterableDecoder`, `MapDecoder`         |
-| Getters a `GetterDecoder` calls                             | class and getter prefixes            | `decodeGetterValues()`                  |
-| Class wrappers and boxed primitive types of `Bundle` values | class                                | `BundleDecoder`                         |
-| `Throwable` and `StackTraceElement` wrappers                | agent, from `targetReady` on         | `AndroidStackTrace.prepare()`           |
+| What                                                        | Cached per                           | Where                                |
+| ----------------------------------------------------------- | ------------------------------------ | ------------------------------------ |
+| Class lookup                                                | class, for all hooks that name it    | `JavaHookManager`                    |
+| Class loaders already searched                              | class loader                         | `JavaClassResolver`                  |
+| The hooks of an overload, its observers and barriers        | overload (`ArtMethod` handle)        | `JavaHookManager` (`HookedOverload`) |
+| `ClassFactory` lookups of `Class.isInstance()` and friends  | class loader                         | `JavaHookManager.prepareFactory()`   |
+| Runtime decoder of a Java object                            | runtime class                        | `ReferenceTypeDecoder`               |
+| `java.lang.Class` of each interface in the decoder registry | interface                            | `ReferenceTypeDecoder`               |
+| Decoders of elements, keys and values                       | runtime class, within one collection | `IterableDecoder`, `MapDecoder`      |
+| Getters a `GetterDecoder` calls                             | class and getter prefixes            | `decodeGetterValues()`               |
+| Class wrappers and boxed primitive types of `Bundle` values | class                                | `BundleDecoder`                      |
+| `Throwable` and `StackTraceElement` wrappers                | agent, from `targetReady` on         | `AndroidStackTrace.prepare()`        |
 
 **Source:** the files in the `Where` column

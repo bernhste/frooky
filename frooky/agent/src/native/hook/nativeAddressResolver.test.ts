@@ -38,7 +38,7 @@ describe("nativeAddressResolver", () => {
       try {
         const hooks = resolveNativeHook(symbolHook(LIBC, "atoi"), libc, moduleExports(libc, true));
 
-        expect(hooks?.[0].symbolAddress).toEqual(libc.getExportByName("atoi"));
+        expect(hooks?.[0].address).toEqual(libc.getExportByName("atoi"));
         expect(enumerateExports).not.toHaveBeenCalled();
       } finally {
         enumerateExports.mockRestore();

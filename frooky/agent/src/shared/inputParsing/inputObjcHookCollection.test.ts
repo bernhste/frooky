@@ -1,5 +1,5 @@
-import { DEFAULT_BASE_DECODER_SETTINGS, DEFAULT_HOOK_SETTINGS } from "../../shared/defaultValues";
-import { describeObjcTarget, isObjcHookCollection, normalizeObjcHook, parseObjcMethodName } from "../../shared/inputParsing/inputObjcHookCollection";
+import { DEFAULT_BASE_DECODER_SETTINGS, DEFAULT_HOOK_SETTINGS } from "../defaultValues";
+import { describeObjcTarget, isObjcHookCollection, normalizeObjcHook, parseObjcMethodName } from "./inputObjcHookCollection";
 
 describe("inputObjcHookCollection", () => {
   describe("isObjcHookCollection()", () => {

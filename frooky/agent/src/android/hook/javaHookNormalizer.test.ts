@@ -4,20 +4,20 @@ import { FrookySettings } from "../../shared/frookySettings";
 import { InputJavaHookCollection } from "../../shared/inputParsing/inputJavaHookCollection";
 import { InputNativeHookCollection } from "../../shared/inputParsing/inputNativeHookCollection";
 import { logger } from "../../shared/logger";
-import { AndroidHookNormalizer } from "./androidHookNormalizer";
+import { JavaHookNormalizer } from "./javaHookNormalizer";
 
 const defaultSettings: FrookySettings = {
   hookSettings: { ...DEFAULT_HOOK_SETTINGS },
   decoderSettings: { ...DEFAULT_BASE_DECODER_SETTINGS },
 };
 
-describe("AndroidHookNormalizer", () => {
-  const normalizer = new AndroidHookNormalizer();
+describe("JavaHookNormalizer", () => {
+  const normalizer = new JavaHookNormalizer();
 
-  describe("getPlatformHookCollections()", () => {
+  describe("getHookCollections()", () => {
     it("returns an empty array for an empty hookCollection list", () => {
       const config: InputFrookyConfig = { hookCollections: [] };
-      expect(normalizer.getPlatformHookCollections(config)).toEqual([]);
+      expect(normalizer.getHookCollections(config)).toEqual([]);
     });
 
     it("returns only the java hook collections from a mixed hookCollection list, preserving order", () => {
@@ -28,14 +28,14 @@ describe("AndroidHookNormalizer", () => {
         hookCollections: [javaCollectionA, nativeCollection, javaCollectionB] as unknown as InputJavaHookCollection[],
       };
 
-      expect(normalizer.getPlatformHookCollections(config)).toEqual([javaCollectionA, javaCollectionB]);
+      expect(normalizer.getHookCollections(config)).toEqual([javaCollectionA, javaCollectionB]);
     });
 
     it("returns an empty array when there are no java hook collections", () => {
       const nativeCollection: InputNativeHookCollection = { module: "libc.so", hooks: [] };
       const config: InputFrookyConfig = { hookCollections: [nativeCollection] as unknown as InputJavaHookCollection[] };
 
-      expect(normalizer.getPlatformHookCollections(config)).toEqual([]);
+      expect(normalizer.getHookCollections(config)).toEqual([]);
     });
   });
 
@@ -78,6 +78,35 @@ describe("AndroidHookNormalizer", () => {
       const result = normalizer.normalizeHooks(config, defaultSettings);
 
       expect(result.map((hook) => hook.method)).toEqual(["foo", "baz"]);
+    });
+
+    it("cascades settings from file to collection to hook to overloads", () => {
+      const fileSettings: FrookySettings = {
+        hookSettings: { ...DEFAULT_HOOK_SETTINGS, maxStackFrames: 10, callerFilter: ["^file"] },
+        decoderSettings: { ...DEFAULT_BASE_DECODER_SETTINGS, maxDepth: 3 },
+      };
+      const javaCollection: InputJavaHookCollection = {
+        javaClass: "com.example.Foo",
+        hookSettings: { maxStackFrames: 20 },
+        decoderSettings: { maxItems: 7 },
+        hooks: [
+          "plain",
+          {
+            method: "overridden",
+            hookSettings: { maxStackFrames: 30 },
+            decoderSettings: { decoder: "hashCode" },
+            overloads: [{ params: ["java.lang.Object"], returns: { maxItems: 9 } }],
+          },
+        ],
+      };
+
+      const [plain, overridden] = normalizer.normalizeHooks({ hookCollections: [javaCollection] }, fileSettings);
+
+      expect(plain.hookSettings).toEqual({ ...DEFAULT_HOOK_SETTINGS, maxStackFrames: 20, callerFilter: ["^file"] });
+      expect(plain.decoderSettings).toEqual({ maxDepth: 3, maxItems: 7 });
+      expect(overridden.hookSettings).toEqual({ ...DEFAULT_HOOK_SETTINGS, maxStackFrames: 30, callerFilter: ["^file"] });
+      expect(overridden.overloads![0].params[0].settings).toEqual({ maxDepth: 3, maxItems: 7, decoder: "hashCode" });
+      expect(overridden.overloads![0].returns).toEqual({ maxDepth: 3, maxItems: 9, decoder: "hashCode" });
     });
 
     it("merges decoderOptions.constants with the decoder of the hook", () => {

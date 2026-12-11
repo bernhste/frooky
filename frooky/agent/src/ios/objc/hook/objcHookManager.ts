@@ -133,17 +133,17 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
   }
 
   async resolveHooks(
-    inputHooks: ObjcHookDeclaration[],
+    declarations: ObjcHookDeclaration[],
     source?: string,
     laterHooks?: LaterHooks<ObjcHook[]>,
   ): Promise<Resolution<ObjcHook[] | null>[]> {
     logger.info(
-      `Resolving ${plural(inputHooks.length, "Objective-C hook")} in ${plural(new Set(inputHooks.map((h) => h.objcClass)).size, "class", "classes")}${fromSource(source)}`,
+      `Resolving ${plural(declarations.length, "Objective-C hook")} in ${plural(new Set(declarations.map((h) => h.objcClass)).size, "class", "classes")}${fromSource(source)}`,
     );
 
     const indicesByLookup = new Map<string, number[]>();
-    inputHooks.forEach((inputHook, i) => {
-      const key = `${inputHook.objcClass}${inputHook.includeSubclasses ? " with subclasses" : ""}`;
+    declarations.forEach((declaration, i) => {
+      const key = `${declaration.objcClass}${declaration.includeSubclasses ? " with subclasses" : ""}`;
       let list = indicesByLookup.get(key);
       if (!list) {
         list = [];
@@ -155,9 +155,9 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
     const ownMethodsCache = new Map<string, Map<string, string[]>>();
     let loadedClassNames: string[] | undefined;
 
-    const results: Resolution<ObjcHook[] | null>[] = new Array(inputHooks.length);
+    const results: Resolution<ObjcHook[] | null>[] = new Array(declarations.length);
     for (const indices of indicesByLookup.values()) {
-      const { objcClass: className, includeSubclasses = false } = inputHooks[indices[0]];
+      const { objcClass: className, includeSubclasses = false } = declarations[indices[0]];
       const pattern = className.includes("*") ? compileNamePattern(className) : undefined;
       const findClasses = (addedModules?: readonly Module[]): Map<string, ObjC.Object> => {
         if (pattern) {
@@ -181,8 +181,8 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
           return withSubclasses;
         },
         hooksFor: (index, classes) => {
-          const hooks = classes.flatMap((objcClass) => this.resolveMethods(objcClass, inputHooks[index]));
-          if (hooks.length === 0) logger.warn(`No class matching '${className}' implements ${inputHooks[index].method}${fromSource(source)}`);
+          const hooks = classes.flatMap((objcClass) => this.resolveMethods(objcClass, declarations[index]));
+          if (hooks.length === 0) logger.warn(`No class matching '${className}' implements ${declarations[index].method}${fromSource(source)}`);
           if (!pattern && !includeSubclasses) this.warnAboutOverridingSubclasses(classes, hooks, source);
           this.warnAboutSharedImplementations(classes, hooks, ownMethodsCache, source);
           return hooks.length > 0 ? hooks : null;
@@ -199,7 +199,7 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
     for (const objcClass of classes) {
       for (const hook of hooks.filter((h) => h.objcClass === objcClass.$className)) {
         const kind = hook.methodType === "class" ? "+" : "-";
-        const overriding = subclassesOverriding(objcClass, kind, hook.selector, hook.implementation);
+        const overriding = subclassesOverriding(objcClass, kind, hook.selector, hook.address);
         if (overriding.length === 0) continue;
         const examples = overriding.slice(0, 3).join(", ") + (overriding.length > 3 ? ", ..." : "");
         logger.warn(
@@ -220,7 +220,7 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
       if (classHooks.length === 0) continue;
       const hookedByImplementation = new Map<string, string[]>();
       for (const hook of classHooks) {
-        const address = hook.implementation.strip().toString();
+        const address = hook.address.strip().toString();
         const method = `${hook.methodType === "class" ? "+" : "-"}${hook.selector}`;
         let list = hookedByImplementation.get(address);
         if (!list) {
@@ -250,8 +250,8 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
     }
   }
 
-  private resolveMethods(objcClass: ObjC.Object, inputHook: ObjcHookDeclaration): ObjcHook[] {
-    const { kind, selector } = parseObjcMethodName(inputHook.method);
+  private resolveMethods(objcClass: ObjC.Object, declaration: ObjcHookDeclaration): ObjcHook[] {
+    const { kind, selector } = parseObjcMethodName(declaration.method);
     const pattern = selector.includes("*") ? compileNamePattern(selector) : undefined;
     let methodNames: string[];
     if (pattern) {
@@ -269,7 +269,7 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
     const hooks: ObjcHook[] = [];
     for (const methodName of methodNames) {
       try {
-        hooks.push(this.resolveMethod(objcClass, methodName, inputHook));
+        hooks.push(this.resolveMethod(objcClass, methodName, declaration));
       } catch (e) {
         logger.warn(`Skipping hook for '${methodName}' of class '${objcClass.$className}': ${e instanceof Error ? e.message : e}`);
       }
@@ -277,20 +277,20 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
     return hooks;
   }
 
-  private resolveMethod(objcClass: ObjC.Object, methodName: string, inputHook: ObjcHookDeclaration): ObjcHook {
+  private resolveMethod(objcClass: ObjC.Object, methodName: string, declaration: ObjcHookDeclaration): ObjcHook {
     const method: ObjC.ObjectMethod = objcClass[methodName];
     const signature = parseObjcMethodEncoding(method.types);
     const objcClassName = objcClass.$className;
-    const { decoderSettings } = inputHook;
+    const { decoderSettings } = declaration;
 
     let params: Param[];
-    if (inputHook.params) {
-      if (inputHook.params.length !== signature.argTypes.length) {
+    if (declaration.params) {
+      if (declaration.params.length !== signature.argTypes.length) {
         throw new Error(
-          `${plural(inputHook.params.length, "param")} declared, but the method takes ${signature.argTypes.length} (without self and _cmd)`,
+          `${plural(declaration.params.length, "param")} declared, but the method takes ${signature.argTypes.length} (without self and _cmd)`,
         );
       }
-      params = inputHook.params.map((param) => ({ ...param, declaringClass: objcClassName }));
+      params = declaration.params.map((param) => ({ ...param, declaringClass: objcClassName }));
       const kind = methodName[0] === "+" ? "+" : "-";
       params.forEach((param, i) => {
         const encodedType = signature.argTypes[i];
@@ -308,15 +308,15 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
       objcClass: objcClassName,
       selector: methodName.slice(2),
       methodType: methodName[0] === "+" ? "class" : "instance",
-      implementation: method.implementation,
+      address: method.implementation,
       methodHandle: method.handle,
       params,
       encodedArgTypes: signature.argTypes,
       encodedReturnType: signature.returnType,
       ...(signature.returnType !== "void" && {
-        returns: { type: signature.returnType, declaringClass: objcClassName, settings: inputHook.returns ?? decoderSettings },
+        returns: { type: signature.returnType, declaringClass: objcClassName, settings: declaration.returns ?? decoderSettings },
       }),
-      hookSettings: inputHook.hookSettings,
+      hookSettings: declaration.hookSettings,
       decoderSettings,
     };
   }
@@ -348,7 +348,7 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
       if (installedHook.swizzled && hook.methodHandle) {
         this.swizzler.remove(hook.methodHandle, installedHook);
       } else {
-        this.listeners.remove(hook.implementation, installedHook);
+        this.listeners.remove(hook.address, installedHook);
       }
       installedHook.callerFilter?.dispose();
       this.installedHooks.delete(hook);
@@ -375,8 +375,7 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
 
   otherHooksOnSameFunction(hook: ObjcHook): ObjcHook[] {
     const installedHook = this.installedHooks.get(hook);
-    const same =
-      installedHook?.swizzled && hook.methodHandle ? this.swizzler.hooksAt(hook.methodHandle) : this.listeners.hooksAt(hook.implementation);
+    const same = installedHook?.swizzled && hook.methodHandle ? this.swizzler.hooksAt(hook.methodHandle) : this.listeners.hooksAt(hook.address);
     return same.map((other) => other.hook).filter((other) => other !== hook);
   }
 
@@ -405,34 +404,34 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
     const callback = installedHook.swizzled && hook.methodHandle ? this.swizzler.callbackAt(hook.methodHandle) : undefined;
     const range: HookedCodeRange = callback
       ? { start: callback, size: SWIZZLE_CALLBACK_ENTRY_BYTES }
-      : { start: hook.implementation, size: INTERCEPTOR_PATCH_BYTES };
-    this.hookIndex.add(hook, { description: target, address: hook.implementation, ranges: [range] });
+      : { start: hook.address, size: INTERCEPTOR_PATCH_BYTES };
+    this.hookIndex.add(hook, { description: target, address: hook.address, ranges: [range] });
     if (installedHook.callerFilter) logger.debug(installedHook.callerFilter.describe());
   }
 
   private addHook(installedHook: InstalledObjcHook, target: string): boolean {
     const { hook } = installedHook;
-    const { methodHandle, implementation } = hook;
+    const { methodHandle, address } = hook;
     if (methodHandle !== undefined && this.swizzler.hooksAt(methodHandle).length > 0) {
-      this.swizzler.add(methodHandle, implementation, hook.encodedArgTypes, hook.encodedReturnType, installedHook);
+      this.swizzler.add(methodHandle, address, hook.encodedArgTypes, hook.encodedReturnType, installedHook);
       return true;
     }
-    const first = this.listeners.hooksAt(implementation).length === 0;
+    const first = this.listeners.hooksAt(address).length === 0;
     const swizzle = (reason: string): true => {
-      this.swizzler.add(methodHandle!, implementation, hook.encodedArgTypes, hook.encodedReturnType, installedHook);
+      this.swizzler.add(methodHandle!, address, hook.encodedArgTypes, hook.encodedReturnType, installedHook);
       logger.debug(`${target}: swizzled, as ${reason}`);
       return true;
     };
     const swizzlable = first && methodHandle !== undefined && canSwizzleObjcMethod(hook.encodedArgTypes, hook.encodedReturnType);
     if (swizzlable) {
-      const reason = this.swizzleReason(implementation);
+      const reason = this.swizzleReason(address);
       if (reason !== undefined) return swizzle(reason);
     }
     try {
-      this.listeners.add(implementation, installedHook);
+      this.listeners.add(address, installedHook);
     } catch (e) {
       if (!swizzlable) throw e;
-      const module = moduleRegistry.findByAddress(implementation.strip());
+      const module = moduleRegistry.findByAddress(address.strip());
       if (module) this.unpatchableModules.add(module.path);
       return swizzle(`the Interceptor can't patch its implementation: ${e instanceof Error ? e.message : e}`);
     }
