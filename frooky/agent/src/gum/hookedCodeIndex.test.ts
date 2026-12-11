@@ -124,7 +124,8 @@ describe("HookedCodeIndex", () => {
       expect(index.describeHookedFunctionAt(atoi.address.add(4))).toBe(`${LIBC}!atoi`);
       expect(index.describeHookedFunctionAt(libc.getExportByName("getenv"))).toBeUndefined();
       expect(index.describeHookedFunctionAt(Memory.alloc(8))).toBeUndefined();
-    });
+      // The first DebugSymbol.fromAddress() call on iOS Simulator indexes the dyld shared cache via CoreSymbolication.
+    }, 30_000);
 
     it("finds the hook at an address in its code outside a module", () => {
       const index = new HookedCodeIndex<object>();

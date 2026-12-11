@@ -677,9 +677,10 @@ def _run_mastg_test(driver, platform, app_bundle_id, process=None, chunks=None):
             _click_start(driver, start)
             time.sleep(MASTG_RESULT_FALLBACK_WAIT)
             return
-        _click_start(driver, start)
+        # XCUITest's click waits for the main run loop to idle, so mastgTest() logs before _click_start returns.
         log = _IosSimulatorMastgLog()
         try:
+            _click_start(driver, start)
             _wait_for(lambda: log.logged(MASTG_STARTED), "the tap on Start to arrive: mastgTest() didn't start", UI_TIMEOUT, process, chunks)
             _wait_for(lambda: log.logged(MASTG_FINISHED), "mastgTest() to finish", MASTG_TEST_TIMEOUT, process, chunks)
         finally:
