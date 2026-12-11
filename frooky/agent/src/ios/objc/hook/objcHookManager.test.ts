@@ -4,11 +4,12 @@ import { findCachedModuleByAddress } from "../../../gum/cachedModuleMap";
 import { DEFAULT_BASE_DECODER_SETTINGS, DEFAULT_DECODER_SETTINGS, DEFAULT_HOOK_SETTINGS } from "../../../shared/defaultValues";
 import { filteredCallCount } from "../../../shared/hook/hook";
 import { ObjcHookDeclaration } from "../../../shared/hook/hookDeclaration";
-import { isWaiting, Resolution } from "../../../shared/hook/hookManager";
+import { isWaiting, LaterHooks, Resolution } from "../../../shared/hook/hookManager";
 import { normalizeInputParams } from "../../../shared/inputParsing/inputDecodableTypes";
 import { logger } from "../../../shared/logger";
 import { PlatformStackTrace } from "../../../shared/platformStackTrace";
 import { exactName, untilHooked } from "../../../shared/testSupport";
+import { sleepMilliseconds } from "../../../shared/utils";
 import { ObjcHook } from "./objcHook";
 import { ObjcHookEvent } from "./objcHookEvent";
 import { ObjcHookManager, ObjcHookOptions } from "./objcHookManager";
@@ -312,6 +313,48 @@ describe("ObjcHookManager", () => {
 
       expect(hooks!.length).toBeGreaterThan(0);
       for (const hook of hooks!) expect(hook).toMatchObject({ objcClass: framework.objcClass, methodType: "instance" });
+    });
+
+    it("stops waiting for an unloaded class once its declaration is removed", async () => {
+      const framework = unloadedFramework();
+      const manager = new ObjcHookManager(stackTrace, {} as FrookyAgent);
+      const registerSpy = spyOn(manager, "registerHooks");
+      const cancellations: (() => void)[] = [];
+      let removed = false;
+      const later: LaterHooks<ObjcHook[]> = {
+        wanted: () => !removed,
+        installed: () => {},
+        onRemoved: (_i, cancel) => cancellations.push(cancel),
+      };
+
+      try {
+        const [resolution] = await manager.resolveHooks([objcHook("-*", { objcClass: framework.objcClass })], undefined, later);
+        const result = await resolution;
+        if (!isWaiting(result)) throw new Error(`expected the hook to wait for ${framework.objcClass}`);
+        removed = true;
+        for (const cancel of cancellations) cancel();
+        framework.load();
+        await sleepMilliseconds(300);
+
+        expect(registerSpy).not.toHaveBeenCalled();
+        expect(await Promise.race([result.waiting.then(() => "settled"), sleepMilliseconds(100).then(() => "pending")])).toBe("pending");
+      } finally {
+        registerSpy.mockRestore();
+      }
+    });
+
+    it("matches a class pattern once a framework with a matching class loads", async () => {
+      const framework = unloadedFramework();
+      const manager = new ObjcHookManager(stackTrace, {} as FrookyAgent);
+      const pattern = `${framework.objcClass.slice(0, 4)}*`;
+
+      const [resolution] = await manager.resolveHooks([objcHook("-*", { objcClass: pattern })]);
+      const result = await resolution;
+      if (!isWaiting(result)) throw new Error(`expected the hook to wait for ${pattern}`);
+      framework.load();
+      const hooks = await within(result.waiting, 5000, `Waiting for ${pattern}`);
+
+      expect(hooks!.map((hook) => hook.objcClass)).toContain(framework.objcClass);
     });
   });
 

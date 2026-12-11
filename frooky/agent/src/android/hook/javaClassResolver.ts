@@ -1,5 +1,5 @@
 import Java from "frida-java-bridge";
-import { Resolution, Waiting } from "../../shared/hook/hookManager";
+import { LookupHandlers } from "../../shared/hook/watchLookup";
 import { setTimeoutOnJsThread } from "../../shared/jsThread";
 import { logger } from "../../shared/logger";
 import { compileClassPattern, NamePattern, plural } from "../../shared/utils";
@@ -9,15 +9,12 @@ import { classFactoryOf } from "../javaClassFactories";
 
 export type MethodObserver = (instance: Java.Wrapper, args: any[], returnValue: any) => void;
 export type ObserveMethod = (method: Java.Method, methodName: string, observer: MethodObserver) => void;
-export type OnClassesFound<T> = (classes: Java.Wrapper[], installNow: boolean) => T;
-export type LaterClasses = { wanted: () => boolean; found: (classes: Java.Wrapper[]) => void };
-export type ClassLookup<T> = { resolution: Resolution<T>; cancel: () => void };
 
 type Lookup = {
   javaClass: string;
   pattern?: NamePattern;
   classLoader?: string;
-  found: (classes: Java.Wrapper[], installNow: boolean) => void;
+  onFound: (classes: Java.Wrapper[]) => void;
   matched: Set<string>;
 };
 
@@ -48,59 +45,34 @@ export class JavaClassResolver {
     private readonly targetReady: () => Promise<void>,
   ) {}
 
-  find<T>(javaClass: string, classLoader: string | undefined, onFound: OnClassesFound<T>, later?: LaterClasses): ClassLookup<T> {
-    if (!javaClass.includes("*") && !classLoader) {
-      const javaClassWrapper = this.use(javaClass);
-      if (javaClassWrapper) {
-        logger.debug(`Java class '${javaClass}' resolved.`);
-        return { resolution: onFound([javaClassWrapper], false), cancel: () => {} };
-      }
-    }
+  findImmediate(javaClass: string, classLoader?: string): Java.Wrapper | null {
+    if (javaClass.includes("*") || classLoader) return null;
+    const javaClassWrapper = this.use(javaClass);
+    if (javaClassWrapper) logger.debug(`Java class '${javaClass}' resolved.`);
+    return javaClassWrapper;
+  }
 
+  watch(javaClass: string, classLoader: string | undefined, { onFound, markWaiting }: LookupHandlers<Java.Wrapper[]>): () => void {
     const pattern = javaClass.includes("*") ? compileClassPattern(javaClass) : undefined;
-    let settle: { resolve: (result: T | Waiting<T>) => void; reject: (reason: unknown) => void } | undefined;
-    let settleLater: { resolve: (result: T) => void; reject: (reason: unknown) => void } | undefined;
-    let foundFirst = false;
-    const resolution = new Promise<T | Waiting<T>>((resolve, reject) => (settle = { resolve, reject }));
-    const settleWaiting = () => {
-      const current = settle;
-      if (!current) return;
-      settle = undefined;
-      current.resolve({ waiting: new Promise<T>((resolve, reject) => (settleLater = { resolve, reject })) });
-    };
+    let matchedOnce = false;
     const lookup: Lookup = {
       javaClass,
       pattern,
       classLoader,
       matched: new Set(),
-      found: (classes, installNow) => {
-        if (foundFirst) {
-          if (later?.wanted()) later.found(classes);
-          else this.lookups.delete(lookup);
-          return;
-        }
-        foundFirst = true;
-        if (!pattern || !later) this.lookups.delete(lookup);
-        const current = settle ?? settleLater;
-        settle = undefined;
-        try {
-          current?.resolve(onFound(classes, installNow));
-        } catch (e) {
-          current?.reject(e);
-        }
+      onFound: (classes) => {
+        matchedOnce = true;
+        onFound(classes);
       },
     };
 
     logger.debug(`Waiting for Java class '${javaClass}'${classLoader ? ` from class loader '${classLoader}'` : ""}.`);
     this.lookups.add(lookup);
-    this.lookUpAtTargetReady({ lookup, done: settleWaiting });
-    return {
-      resolution,
-      cancel: () => {
-        if (!this.lookups.delete(lookup)) return;
-        logger.debug(`Stopped waiting for Java class '${javaClass}'.`);
-        settleWaiting();
-      },
+    this.lookUpAtTargetReady({ lookup, done: markWaiting });
+    return () => {
+      if (!this.lookups.delete(lookup)) return;
+      if (!matchedOnce) logger.debug(`Stopped waiting for Java class '${javaClass}'.`);
+      markWaiting();
     };
   }
 
@@ -181,7 +153,7 @@ export class JavaClassResolver {
       const javaClassWrapper = this.use(lookup.javaClass, loader);
       if (javaClassWrapper) {
         logger.debug(`Java class '${lookup.javaClass}' resolved in class loader ${loader.$className}.`);
-        lookup.found([javaClassWrapper], true);
+        lookup.onFound([javaClassWrapper]);
         return;
       }
     }
@@ -195,7 +167,7 @@ export class JavaClassResolver {
       lookup.matched.add(key);
       return true;
     });
-    if (newClasses.length > 0) lookup.found(newClasses, true);
+    if (newClasses.length > 0) lookup.onFound(newClasses);
   }
 
   private watchNewLoaders(): void {
@@ -336,7 +308,7 @@ export class JavaClassResolver {
       if (!javaClassWrapper) return;
       logger.debug(`Java class '${name}' loaded by class loader '${classLoader}'.`);
       if (lookup.pattern) this.foundMatches(lookup, [javaClassWrapper]);
-      else lookup.found([javaClassWrapper], true);
+      else lookup.onFound([javaClassWrapper]);
     }
   }
 }

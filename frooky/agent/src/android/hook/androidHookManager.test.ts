@@ -70,7 +70,7 @@ function removableLaterHooks(): LaterHooks<JavaHook[]> & { added: [number, JavaH
   const later = {
     added: [] as [number, JavaHook[]][],
     wanted: (index: number) => !removed.has(index),
-    add: (index: number, hooks: JavaHook[]) => {
+    installed: (index: number, hooks: JavaHook[]) => {
       later.added.push([index, hooks]);
     },
     onRemoved: (index: number, cancel: () => void) => {

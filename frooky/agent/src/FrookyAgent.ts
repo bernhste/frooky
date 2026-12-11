@@ -242,22 +242,29 @@ export class FrookyAgent {
     if (!this.isTargetReady) this.targetReadyLookups.push(new Promise<void>((resolve) => (markLookedUp = resolve)));
 
     let countSuccessfulHooks = 0;
-    const install = ({ entry }: HookToResolve, hooks: Hook[] | null) => {
+    const recordInstalled = ({ entry }: HookToResolve, hooks: Hook[], hookedCount = hooks.length) => {
       if (entry.state === "removed") {
-        // Unregister hooks that resolved and installed while the declaration was being removed.
-        if (hooks) manager.unregisterHooks(hooks);
+        manager.unregisterHooks(hooks);
         return;
       }
       this.scheduleProgressReport();
-      if (!hooks) {
-        entry.state = "notFound";
-        return;
-      }
-      const hookedCount = manager.registerHooks(hooks, source);
       countSuccessfulHooks += hookedCount;
       entry.hooks = entry.hooks ? [...entry.hooks, ...hooks] : hooks;
       entry.hookedCount = (entry.hookedCount ?? 0) + hookedCount;
       entry.state = "installed";
+    };
+    const install = (hookToResolve: HookToResolve, hooks: Hook[] | null) => {
+      if (hookToResolve.entry.state === "removed") {
+        // Unregister hooks that resolved and installed while the declaration was being removed.
+        if (hooks) manager.unregisterHooks(hooks);
+        return;
+      }
+      if (!hooks) {
+        hookToResolve.entry.state = "notFound";
+        this.scheduleProgressReport();
+        return;
+      }
+      recordInstalled(hookToResolve, hooks, manager.registerHooks(hooks, source));
     };
     const reject = ({ entry }: HookToResolve, reason: unknown) => {
       if (entry.state !== "resolving" && entry.state !== "waiting") return;
@@ -269,7 +276,7 @@ export class FrookyAgent {
     let resolutions: Resolution<Hook[] | null>[];
     const laterHooks: LaterHooks<Hook[]> = {
       wanted: (i) => hooksToResolve[i].entry.state !== "removed",
-      add: (i, hooks) => install(hooksToResolve[i], hooks),
+      installed: (i, hooks, hookedCount) => recordInstalled(hooksToResolve[i], hooks, hookedCount),
       onRemoved: (i, cancel) => {
         const { entry } = hooksToResolve[i];
         if (entry.state === "removed") cancel();

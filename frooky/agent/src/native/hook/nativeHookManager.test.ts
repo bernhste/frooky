@@ -88,7 +88,7 @@ function removableLaterHooks(
       later.wantedCalls++;
       return !removed;
     },
-    add: (index: number, hooks: NativeHook[]) => {
+    installed: (index: number, hooks: NativeHook[]) => {
       expect(index).toBe(0);
       later.added.push(hooks);
     },

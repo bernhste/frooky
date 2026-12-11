@@ -10,6 +10,7 @@ import { countFilteredCall } from "../../shared/hook/hook";
 import { enterHookCode, leaveHookCode } from "../../shared/hook/hookCodeGuard";
 import { NativeHookDeclaration, NativeSymbolHookDeclaration } from "../../shared/hook/hookDeclaration";
 import { DecodedArgs, HookManager, LaterHooks, Resolution, Waiting } from "../../shared/hook/hookManager";
+import { cancelWhenAllRemoved } from "../../shared/hook/watchLookup";
 import { describeNativeTarget } from "../../shared/inputParsing/inputNativeHookCollection";
 import { logger } from "../../shared/logger";
 import { EMPTY_STACK_TRACE, HookStackTrace, needsStackTrace, PlatformStackTrace } from "../../shared/platformStackTrace";
@@ -112,15 +113,7 @@ export class NativeHookManager extends HookManager<NativeHookDeclaration, Native
         this.warnAboutUnhookedLoad(module, moduleResults.filter((result) => result instanceof Promise).length, source);
         return moduleResults;
       });
-      if (laterHooks) {
-        const remaining = new Set(hookIndices);
-        for (const i of hookIndices) {
-          laterHooks.onRemoved(i, () => {
-            remaining.delete(i);
-            if (remaining.size === 0) cancel();
-          });
-        }
-      }
+      cancelWhenAllRemoved(hookIndices, laterHooks, cancel);
       hookIndices.forEach((hookIndex, j) => {
         const hooks = moduleHooks.then((moduleResults) => moduleResults[j]);
         results[hookIndex] = this.targetReady().then<NativeHook[] | null | Waiting<NativeHook[] | null>>(() => (loaded ? hooks : { waiting: hooks }));
@@ -186,7 +179,13 @@ export class NativeHookManager extends HookManager<NativeHookDeclaration, Native
       }
     }
 
+    if (patternHooks.every((patternHook) => patternHook.stopped)) return;
+
     let stop: () => void = () => {};
+    const stopPattern = (patternHook: ModulePatternHook) => {
+      patternHook.stopped = true;
+      if (patternHooks.every((other) => other.stopped)) stop();
+    };
     stop = this.moduleWatcher.whenEachLoaded(
       (module) => !resolvedModules.has(module.path) && matching(module).length > 0,
       (module) => {
@@ -195,7 +194,7 @@ export class NativeHookManager extends HookManager<NativeHookDeclaration, Native
         let waitingForTargetReady = 0;
         for (const patternHook of matching(module)) {
           if (laterHooks && !laterHooks.wanted(patternHook.index)) {
-            patternHook.stopped = true;
+            stopPattern(patternHook);
             continue;
           }
           const hooks = resolveNativeHookInMatchingModule(patternHook.inputHook, module, exports);
@@ -205,9 +204,9 @@ export class NativeHookManager extends HookManager<NativeHookDeclaration, Native
           patternHook.stopped = !laterHooks;
           const install = () => {
             if (laterHooks && !laterHooks.wanted(patternHook.index)) return;
-            this.registerHooks(hooks, source);
+            const hookedCount = this.registerHooks(hooks, source);
             if (patternHook.settled) {
-              laterHooks?.add(patternHook.index, hooks);
+              laterHooks?.installed(patternHook.index, hooks, hookedCount);
               return;
             }
             patternHook.settled = true;
@@ -225,12 +224,8 @@ export class NativeHookManager extends HookManager<NativeHookDeclaration, Native
       },
     );
     for (const patternHook of patternHooks) {
-      laterHooks?.onRemoved(patternHook.index, () => {
-        patternHook.stopped = true;
-        if (patternHooks.every((other) => other.stopped)) stop();
-      });
+      if (!patternHook.stopped) laterHooks?.onRemoved(patternHook.index, () => stopPattern(patternHook));
     }
-    if (patternHooks.every((patternHook) => patternHook.stopped)) stop();
   }
 
   private resolveInLoadedModule(inputHook: NativeHookDeclaration, module: Module, exports: ModuleExports): Resolution<NativeHook[] | null> {

@@ -124,21 +124,17 @@ export type Waiting<T> = { waiting: Promise<T> };
 // Sync result if resolved immediately, else a promise settling at targetReady with the result or Waiting.
 export type Resolution<T> = T | Promise<T | Waiting<T>>;
 
-// Delivers hooks found after Resolution settles (e.g. late-loaded modules), indexed by resolveHooks() input.
-// `onRemoved` registers a cleanup callback invoked when the declaration is removed (or immediately if already removed).
-export type LaterHooks<T> = {
+// Records hooks a manager installed after Resolution settled (e.g. late-loaded modules or class loaders), indexed by
+// resolveHooks() input. `onRemoved` registers a cleanup callback invoked when the declaration is removed (or right away
+// if already removed).
+export type LaterHooks<T extends readonly unknown[]> = {
   wanted: (index: number) => boolean;
-  add: (index: number, hooks: T) => void;
+  installed: (index: number, hooks: T, hookedCount?: number) => void;
   onRemoved: (index: number, cancel: () => void) => void;
 };
 
 export function isWaiting<T>(value: T | Waiting<T>): value is Waiting<T> {
   return typeof value === "object" && value !== null && !Array.isArray(value) && "waiting" in value;
-}
-
-export function mapResolution<T, U>(resolution: Resolution<T>, project: (result: T) => U): Resolution<U> {
-  if (!(resolution instanceof Promise)) return project(resolution as T);
-  return resolution.then((result) => (isWaiting(result) ? { waiting: result.waiting.then(project) } : project(result)));
 }
 
 export abstract class HookManager<TInputHook, THooks extends Hook, TValue> {
@@ -150,8 +146,11 @@ export abstract class HookManager<TInputHook, THooks extends Hook, TValue> {
     protected readonly frookyAgent: FrookyAgent,
   ) {}
 
-  // Returns one Resolution per input hook (index-aligned).
+  // Returns one Resolution per input hook (index-aligned). Immediate results are uninstalled and registered by the
+  // caller; deferred lookups may install synchronously on the loading/app thread before settling, and report matches
+  // found after settling via `laterHooks.installed()` without the caller registering them again.
   public abstract resolveHooks(inputHooks: TInputHook[], source?: string, laterHooks?: LaterHooks<THooks[]>): Promise<Resolution<THooks[] | null>[]>;
+  // Idempotent: skips hooks already installed by a deferred lookup while still counting them as hooked.
   public abstract registerHooks(hooks: THooks[], source?: string): number;
   public abstract unregisterHooks(hooks: THooks[]): void;
   public abstract describeInstalledHook(hook: THooks): string | undefined;

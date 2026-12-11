@@ -33,7 +33,10 @@ function lookupOf(
       return new Map(types);
     },
     hooksFor: (index: number, found: string[]) => (index === 1 && found.includes("Unhookable") ? null : found.map((type) => `${index}:${type}`)),
-    install: (hooks: string[]) => lookup.installed.push(hooks),
+    install: (hooks: string[]) => {
+      lookup.installed.push(hooks);
+      return hooks.length;
+    },
     ...overrides,
   };
   return lookup;
@@ -46,8 +49,11 @@ function collectingLaterHooks(): LaterHooks<string[]> & { added: [number, string
   const later = {
     added: [] as [number, string[]][],
     wanted: () => !removed,
-    add: (index: number, hooks: string[]) => later.added.push([index, hooks]),
-    onRemoved: (_index: number, cancel: () => void) => cancellations.push(cancel),
+    installed: (index: number, hooks: string[]) => later.added.push([index, hooks]),
+    onRemoved: (_index: number, cancel: () => void) => {
+      if (removed) cancel();
+      else cancellations.push(cancel);
+    },
     remove: () => {
       removed = true;
       for (const cancel of cancellations.splice(0)) cancel();
@@ -129,5 +135,20 @@ describe("lookUpTypes()", () => {
 
     expect(lookup.finds).toBe(findsBeforeLoad);
     expect(await Promise.race([waiting.then(() => "settled"), sleepMilliseconds(100).then(() => "pending")])).toBe("pending");
+  });
+
+  it("stops looking right away when every declaration was already removed before subscribing", async () => {
+    const types = new Map<string, string>();
+    const lookup = lookupOf(types);
+    const later = collectingLaterHooks();
+    later.remove();
+
+    lookUpTypes({ ...lookup, laterHooks: later });
+    const findsBeforeLoad = lookup.finds;
+    types.set("MyApp.NeverSeen", "NeverSeen");
+    loadAnotherModule();
+    await sleepMilliseconds(300);
+
+    expect(lookup.finds).toBe(findsBeforeLoad);
   });
 });

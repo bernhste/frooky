@@ -4,8 +4,9 @@ import { Decoder } from "../../shared/decoders/baseDecoder";
 import { DecodedValue } from "../../shared/decoders/decodedValue";
 import { countFilteredCall } from "../../shared/hook/hook";
 import { enterHookCode, leaveHookCode } from "../../shared/hook/hookCodeGuard";
-import { DecodedArgs, HookManager, LaterHooks, mapResolution, ParamDecoder, Resolution } from "../../shared/hook/hookManager";
+import { DecodedArgs, HookManager, LaterHooks, ParamDecoder, Resolution } from "../../shared/hook/hookManager";
 import { JavaHookDeclaration } from "../../shared/hook/hookDeclaration";
+import { watchLookup } from "../../shared/hook/watchLookup";
 import { logger } from "../../shared/logger";
 import { HookStackTrace, needsStackTrace, PlatformStackTrace, UnsafeContext } from "../../shared/platformStackTrace";
 import { fromSource, plural } from "../../shared/utils";
@@ -17,7 +18,7 @@ import { classFactoryOf } from "../javaClassFactories";
 import { hookedClassName, JavaHook } from "./javaHook";
 import { countCalls, ReplacementCalls, RetiredReplacements } from "./retiredReplacements";
 import { resolveMethodHooks } from "./javaMethodResolver";
-import { JavaClassResolver, LaterClasses, MethodObserver } from "./javaClassResolver";
+import { JavaClassResolver, MethodObserver } from "./javaClassResolver";
 import { JavaHookEvent } from "./javaHookEvent";
 
 // frida-java-bridge resolves Class.isAssignableFrom() and Class.isInstance() lazily via Method.getGenericReturnType(),
@@ -93,40 +94,20 @@ export class AndroidHookManager extends HookManager<JavaHookDeclaration, JavaHoo
     const results: Resolution<JavaHook[] | null>[] = new Array(inputHooks.length);
     for (const hookIndices of hookIndicesByClass.values()) {
       const { javaClass, classLoader } = inputHooks[hookIndices[0]];
-      const wanted = (i: number) => !laterHooks || laterHooks.wanted(i);
-      const later: LaterClasses | undefined = laterHooks && {
-        wanted: () => hookIndices.some(wanted),
-        found: (javaClasses) => {
-          for (const i of hookIndices.filter(wanted)) {
-            const hooks = resolveMethodHooks(javaClasses, inputHooks[i]);
-            if (!hooks) continue;
-            this.registerHooks(hooks, source);
-            laterHooks.add(i, hooks);
-          }
+      const resolutions = watchLookup<Java.Wrapper[], JavaHook>({
+        indices: hookIndices,
+        keepMatching: javaClass.includes("*"),
+        findNow: () => {
+          const wrapper = this.classResolver.findImmediate(javaClass, classLoader);
+          return wrapper ? [wrapper] : null;
         },
-      };
-      const lookup = this.classResolver.find(
-        javaClass,
-        classLoader,
-        (javaClasses, installNow) =>
-          hookIndices.map((i) => {
-            if (!wanted(i)) return null;
-            const hooks = resolveMethodHooks(javaClasses, inputHooks[i]);
-            if (hooks && installNow) this.registerHooks(hooks, source);
-            return hooks;
-          }),
-        later,
-      );
-      if (laterHooks) {
-        const remaining = new Set(hookIndices);
-        for (const i of hookIndices) {
-          laterHooks.onRemoved(i, () => {
-            remaining.delete(i);
-            if (remaining.size === 0) lookup.cancel();
-          });
-        }
-      }
-      hookIndices.forEach((hookIndex, j) => (results[hookIndex] = mapResolution(lookup.resolution, (hooks) => hooks[j])));
+        hooksFor: (i, javaClasses) => resolveMethodHooks(javaClasses, inputHooks[i]),
+        install: (hooks) => this.registerHooks(hooks, source),
+        installFirstLate: true,
+        laterHooks,
+        subscribe: (handlers) => this.classResolver.watch(javaClass, classLoader, handlers),
+      });
+      hookIndices.forEach((hookIndex, j) => (results[hookIndex] = resolutions[j]));
     }
     return results;
   }

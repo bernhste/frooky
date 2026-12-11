@@ -9,6 +9,7 @@ import { countFilteredCall, Hook } from "./shared/hook/hook";
 import { HookProgress } from "./shared/hook/hookDescriptions";
 import { defineHookKind, HookKindDefinition } from "./shared/hook/hookKind";
 import { HookManager, LaterHooks } from "./shared/hook/hookManager";
+import { LookupHandlers, watchLookup } from "./shared/hook/watchLookup";
 import { HookNormalizer } from "./shared/hook/hookNormalizer";
 import { isJavaHookCollection } from "./shared/inputParsing/inputJavaHookCollection";
 import { logger, LogLevel } from "./shared/logger";
@@ -617,7 +618,7 @@ describe("FrookyAgent", () => {
       ]);
     });
 
-    it("counts the hooks a declaration gets later, and unhooks them once the declaration is removed", async () => {
+    it("records the hooks a declaration installs later without registering them again, and unhooks them once removed", async () => {
       const rawManager = fakeResolvingHookManager();
       let later: LaterHooks<Hook[]> | undefined;
       rawManager.resolveHooks.mockImplementationOnce(async (_inputHooks: unknown[], _source: string, laterHooks: LaterHooks<Hook[]>) => {
@@ -627,18 +628,94 @@ describe("FrookyAgent", () => {
       const normalizer = fakePlatformHookNormalizer([hookA1]);
       const { agent } = createAgent(normalizer, rawManager as unknown as HookManager<any, any, any>);
       await agent.loadFrookyConfig(makeConfig(), "hooks.yaml");
+      expect(rawManager.registerHooks).toHaveBeenCalledTimes(1);
 
       expect(later!.wanted(0)).toBe(true);
-      later!.add(0, [fakeHook()]);
+      const lateHook = fakeHook();
+      later!.installed(0, [lateHook]);
+      expect(rawManager.registerHooks).toHaveBeenCalledTimes(1);
       expect(agent.hookProgress().hooked).toBe(2);
       expect(agent.hookStatistics().map(({ state, overloads }) => [state, overloads])).toEqual([["installed", 2]]);
 
       (normalizer.normalizeHooks as unknown as Mock).mockReturnValueOnce([]);
       await agent.loadFrookyConfig(makeConfig(), "hooks.yaml");
+      expect(rawManager.unregisterHooks.mock.calls[0][0] as Hook[]).toContain(lateHook);
       const tooLate = [fakeHook()];
       expect(later!.wanted(0)).toBe(false);
-      later!.add(0, tooLate);
+      later!.installed(0, tooLate);
       expect(rawManager.unregisterHooks).toHaveBeenCalledWith(tooLate);
+      expect(agent.hookProgress().hooked).toBe(0);
+    });
+
+    it("cancels a watchLookup subscription when its declaration is removed while waiting", async () => {
+      const rawManager = fakeResolvingHookManager();
+      let handlers!: LookupHandlers<string>;
+      let stopped = 0;
+      rawManager.resolveHooks.mockImplementationOnce(async (inputHooks: unknown[], source: string, laterHooks: LaterHooks<Hook[]>) =>
+        watchLookup<string, Hook>({
+          indices: inputHooks.map((_, i) => i),
+          keepMatching: false,
+          findNow: () => null,
+          hooksFor: (_i, name) => [fakeHook({ returns: { type: name } as Hook["returns"] })],
+          install: (hooks) => rawManager.registerHooks(hooks, source) as number,
+          installFirstLate: true,
+          laterHooks,
+          subscribe: (registered) => {
+            handlers = registered;
+            handlers.markWaiting();
+            return () => {
+              stopped++;
+            };
+          },
+        }),
+      );
+      const normalizer = fakePlatformHookNormalizer([hookA1]);
+      const { agent } = createAgent(normalizer, rawManager as unknown as HookManager<any, any, any>);
+      await agent.loadFrookyConfig(makeConfig(), "hooks.yaml");
+      expect(agent.hookProgress()).toEqual({ hooked: 0, resolving: 0, waiting: 1, notFound: 0 });
+
+      (normalizer.normalizeHooks as unknown as Mock).mockReturnValueOnce([]);
+      await agent.loadFrookyConfig(makeConfig(), "hooks.yaml");
+
+      expect(stopped).toBe(1);
+      expect(agent.hookProgress()).toEqual({ hooked: 0, resolving: 0, waiting: 0, notFound: 0 });
+      expect(rawManager.registerHooks).not.toHaveBeenCalled();
+    });
+
+    it("installs each late pattern match once through watchLookup and unregisters all matches on removal", async () => {
+      const rawManager = fakeResolvingHookManager();
+      let handlers!: LookupHandlers<string>;
+      let stopped = 0;
+      rawManager.resolveHooks.mockImplementationOnce(async (inputHooks: unknown[], source: string, laterHooks: LaterHooks<Hook[]>) =>
+        watchLookup<string, Hook>({
+          indices: inputHooks.map((_, i) => i),
+          keepMatching: true,
+          findNow: () => "First",
+          hooksFor: (_i, name) => [fakeHook({ returns: { type: name } as Hook["returns"] })],
+          install: (hooks) => rawManager.registerHooks(hooks, source) as number,
+          laterHooks,
+          subscribe: (registered) => {
+            handlers = registered;
+            return () => {
+              stopped++;
+            };
+          },
+        }),
+      );
+      const normalizer = fakePlatformHookNormalizer([{ javaClass: "com.example.*", method: "one" }]);
+      const { agent } = createAgent(normalizer, rawManager as unknown as HookManager<any, any, any>);
+      await agent.loadFrookyConfig(makeConfig(), "hooks.yaml");
+      expect(rawManager.registerHooks).toHaveBeenCalledTimes(1);
+      expect(agent.hookProgress().hooked).toBe(1);
+
+      handlers.onFound("Second");
+      expect(rawManager.registerHooks).toHaveBeenCalledTimes(2);
+      expect(agent.hookProgress().hooked).toBe(2);
+
+      (normalizer.normalizeHooks as unknown as Mock).mockReturnValueOnce([]);
+      await agent.loadFrookyConfig(makeConfig(), "hooks.yaml");
+      expect(stopped).toBe(1);
+      expect(hookNames(rawManager.unregisterHooks.mock.calls[0])).toEqual(["First", "Second"]);
       expect(agent.hookProgress().hooked).toBe(0);
     });
 
