@@ -94,7 +94,7 @@ The RPC exports of both agents are the same: `loadUserScript` (see [User Scripts
 **Sources:**
 
 - [`runner.py`](../../frooky/runner/runner.py) (attach or spawn, RPC calls, resume)
-- [`android/index.frooky.ts`](../../frooky/agent/src/android/index.frooky.ts) and [`ios/index.frooky.ts`](../../frooky/agent/src/ios/index.frooky.ts) (RPC exports)
+- [`entryPoint.ts`](../../frooky/agent/src/shared/entryPoint.ts), [`android/platform.ts`](../../frooky/agent/src/android/platform.ts), and [`ios/platform.ts`](../../frooky/agent/src/ios/platform.ts) (RPC exports and platform specs)
 - [`FrookyAgent.ts`](../../frooky/agent/src/FrookyAgent.ts)
 - [`messages.py`](../../frooky/runner/messages.py) (agent messages on the host)
 
@@ -132,7 +132,7 @@ Every hook manager extends `HookManager`, which resolves the decoders, the `leng
 - **Native hooks without `early: true`**, as a hook can deadlock the runtime while it starts, see [Native Hooks: Timing](./native.md#timing).
 - **The Java frames of a native hook's stack trace**, as walking the Java stack of a thread that is still attaching to the Java VM crashes the app, see [Native Hooks: Stack Traces](./native.md#stack-traces).
 
-In the code, `targetReady` is a promise in `FrookyAgent` that the platform's entry point passes in, so the shared and the native code wait for it without knowing how the platform detects it. When it resolves, `FrookyAgent` prepares the platform's stack traces (`PlatformStackTrace.prepare()`), tells the stack checks of native hooks (`markTargetReady()`) and logs `targetReady: the app's code is loaded and about to run`. Each hook manager then looks up what waited for it (see [Resolutions](#resolutions-right-away-at-targetready-or-later)).
+In the code, the platform's entry point passes a `Readiness` strategy (`TargetReady` on Android, `ImmediateReadiness` on iOS) to `FrookyAgent`, so the shared and native code wait for `targetReady` without knowing how the platform detects it. When a pending readiness resolves, `FrookyAgent` prepares the platform's stack traces (`PlatformStackTrace.prepare()`), clears the `before-ready` check of native hooks (`setReadiness()`) and logs `targetReady: the app's code is loaded and about to run`. Each hook manager then looks up what waited for it (see [Resolutions](#resolutions-right-away-at-targetready-or-later)).
 
 ### Android
 
@@ -144,7 +144,7 @@ One piece of the app's code runs before `targetReady`: its component factory, if
 
 ### iOS (Beta)
 
-iOS has no `targetReady` point yet: the iOS agent passes no promise, so `targetReady` resolves right away, also when spawning. That means:
+iOS has no `targetReady` point yet: the iOS agent uses `ImmediateReadiness`, so `isTargetReady` is `true` from the start, also when spawning. That means:
 
 - Every hook is installed as soon as its class, type or module is found, before the app is resumed if it is already loaded.
 - Native hooks don't wait: `early: true` is ignored with a warning, and frooky doesn't hold back any thread of the app.
@@ -155,7 +155,7 @@ Without a point at which to look again, a class or type that isn't loaded yet is
 **Sources:**
 
 - [`targetReady.ts`](../../frooky/agent/src/android/targetReady.ts) (`targetReady` on Android, holding the main thread back)
-- [`ios/index.frooky.ts`](../../frooky/agent/src/ios/index.frooky.ts) (no `targetReady` on iOS)
+- [`platform.ts`](../../frooky/agent/src/shared/platform.ts) and [`ios/platform.ts`](../../frooky/agent/src/ios/platform.ts) (`Readiness` and `ImmediateReadiness` on iOS)
 - [`moduleLoads.ts`](../../frooky/agent/src/ios/moduleLoads.ts) (module loads on iOS)
 - [`FrookyAgent.ts`](../../frooky/agent/src/FrookyAgent.ts) (`targetReady`, `whenTargetReadyHandled()`)
 
@@ -478,7 +478,7 @@ Progress reports (at most every 250 ms) and crash reports are separate messages.
 
 - [`eventSender.ts`](../../frooky/agent/src/shared/event/eventSender.ts) (event batches)
 - [`defaultValues.ts`](../../frooky/agent/src/shared/defaultValues.ts) (`SEND_BATCH_SIZE`, `SEND_INTERVAL_MS`, `MAX_EVENT_QUEUE_SIZE`, `PROGRESS_INTERVAL_MS`)
-- [`android/index.frooky.ts`](../../frooky/agent/src/android/index.frooky.ts), [`ios/index.frooky.ts`](../../frooky/agent/src/ios/index.frooky.ts) (progress and crash messages)
+- [`entryPoint.ts`](../../frooky/agent/src/shared/entryPoint.ts) (progress and crash messages)
 - [`messages.py`](../../frooky/runner/messages.py) (agent messages, `output.json`)
 
 ## Crash Reporter
@@ -523,7 +523,7 @@ The iOS agent's `loadUserScript` (beta) does the same for `frida-objc-bridge` (a
 
 - [`config.py`](../../frooky/runner/config.py) (`compile_user_script()`, `AGENT_BRIDGES`, `uses_agent_bridge()`, `load_user_scripts()`)
 - [`userScript.ts`](../../frooky/agent/src/shared/userScript.ts) (`runUserScript()`)
-- [`android/index.frooky.ts`](../../frooky/agent/src/android/index.frooky.ts), [`ios/index.frooky.ts`](../../frooky/agent/src/ios/index.frooky.ts) (`loadUserScript`)
+- [`entryPoint.ts`](../../frooky/agent/src/shared/entryPoint.ts), [`android/platform.ts`](../../frooky/agent/src/android/platform.ts), [`ios/platform.ts`](../../frooky/agent/src/ios/platform.ts) (`loadUserScript`)
 - [`androidHookManager.ts`](../../frooky/agent/src/android/hook/androidHookManager.ts) (install-time warning for already-hooked methods)
 
 ## JavaScript Runtimes

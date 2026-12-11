@@ -42,7 +42,7 @@ export function iosHookKinds(): HookKindDefinition[] {
       lookupKey: (hook) => hook.swiftType,
       describeLookup: (hook) => `Swift ${hook.swiftKind} ${describeLookupName(hook.swiftType)}`,
     }),
-    nativeHookKind(IosStackTrace, "iOS"),
+    nativeHookKind(IosStackTrace, "ios"),
   ];
 }
 

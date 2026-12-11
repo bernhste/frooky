@@ -1,0 +1,81 @@
+import { FrookyAgent } from "../FrookyAgent";
+import { DEFAULT_SETTING_LOG_LEVEL } from "./defaultValues";
+import { InputFrookyConfig } from "./frookyConfig";
+import { HookKindDefinition } from "./hook/hookKind";
+import { LogLevel } from "./logger";
+import { Readiness, TargetPlatform } from "./platform";
+import { PlatformStackTrace } from "./platformStackTrace";
+import { runUserScript, UserScriptBridge } from "./userScript";
+
+export type PlatformSpec = {
+  platform: TargetPlatform;
+  assertAvailable: () => void;
+  hookKinds: () => HookKindDefinition[];
+  stackTrace: PlatformStackTrace;
+  readiness: () => Readiness;
+  userScriptGlobals: (source: string) => UserScriptBridge[] | Promise<UserScriptBridge[]>;
+};
+
+export function createRpcExports(spec: PlatformSpec): RpcExports {
+  let frookyAgent: FrookyAgent | undefined;
+
+  const initializedFrookyAgent = (): FrookyAgent => {
+    if (!frookyAgent) {
+      throw new Error("[!] frookyAgent is not initialized. Call initFrookyAgent() first.");
+    }
+    return frookyAgent;
+  };
+
+  // RPC calls run on Frida's JS thread. In spawn mode the host resumes the app once loadFrookyConfigs() has replied.
+  return {
+    async loadUserScript(name: string, source: string) {
+      spec.assertAvailable();
+      runUserScript(name, source, await spec.userScriptGlobals(source));
+    },
+    initFrookyAgent(logLevel?: LogLevel, keepEmptyFields?: boolean) {
+      spec.assertAvailable();
+      if (frookyAgent) {
+        throw new Error("[!] frookyAgent is already initialized.");
+      }
+      frookyAgent = new FrookyAgent({
+        platform: spec.platform,
+        hookKinds: spec.hookKinds(),
+        stackTrace: spec.stackTrace,
+        readiness: spec.readiness(),
+        logLevel: logLevel ?? DEFAULT_SETTING_LOG_LEVEL,
+        reportProgress: (progress) => send({ frooky: "progress", ...progress }),
+        keepEmptyFields: keepEmptyFields ?? false,
+      });
+      frookyAgent.reportCrashes((crash) => send({ frooky: "crash", ...crash }));
+    },
+    loadFrookyConfigs(frookyConfigs: InputFrookyConfig[], configIds?: string[]) {
+      return initializedFrookyAgent()
+        .loadFrookyConfigs(frookyConfigs, configIds)
+        .catch((e) => console.error(`Error loading frooky configs: ${String(e)}`));
+    },
+    hookStatistics() {
+      return initializedFrookyAgent().hookStatistics();
+    },
+    prepareDetach() {
+      return frookyAgent?.prepareDetach();
+    },
+    updateFrookyConfig(configId: string, frookyConfig: InputFrookyConfig, retryNotFound?: boolean) {
+      return initializedFrookyAgent()
+        .loadFrookyConfig(frookyConfig, configId, retryNotFound ?? false)
+        .catch((e) => console.error(`Error updating frooky config: ${String(e)}`));
+    },
+  };
+}
+
+export function createStandalone(spec: PlatformSpec, frookyConfigs: InputFrookyConfig[]): FrookyAgent {
+  spec.assertAvailable();
+  const frookyAgent = new FrookyAgent({
+    platform: spec.platform,
+    hookKinds: spec.hookKinds(),
+    stackTrace: spec.stackTrace,
+    readiness: spec.readiness(),
+    logLevel: "debug",
+  });
+  void frookyAgent.loadFrookyConfigs(frookyConfigs);
+  return frookyAgent;
+}

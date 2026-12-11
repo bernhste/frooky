@@ -27,7 +27,7 @@ describe("nativeHookKind()", () => {
   });
 
   it("describes symbol, offset and wildcard module declarations", () => {
-    const kind = nativeHookKind(fakeStackTrace, "Android");
+    const kind = nativeHookKind(fakeStackTrace, "android");
     const bySymbol = {
       module: "libssl.so",
       symbol: "SSL_write",
@@ -49,7 +49,7 @@ describe("nativeHookKind()", () => {
   });
 
   it("keeps early and javaStackTrace on Android native hooks", () => {
-    const kind = nativeHookKind(fakeStackTrace, "Android");
+    const kind = nativeHookKind(fakeStackTrace, "android");
     const config: InputFrookyConfig = {
       hookCollections: [{ module: "libapp.so", hookSettings: { early: true, javaStackTrace: true, nativeStackTrace: true }, hooks: ["run"] }],
     };
@@ -61,7 +61,7 @@ describe("nativeHookKind()", () => {
   });
 
   it("warns once per file and resets javaStackTrace and early on iOS native hooks before libc checks", () => {
-    const kind = nativeHookKind(fakeStackTrace, "iOS");
+    const kind = nativeHookKind(fakeStackTrace, "ios");
     const config: InputFrookyConfig = {
       hookCollections: [{ module: "libsystem_kernel.dylib", hookSettings: { early: true, javaStackTrace: true }, hooks: ["read", "open"] }],
     };

@@ -1,4 +1,5 @@
 import { FrookyAgent } from "./FrookyAgent";
+import { detectUnsafeContext } from "./gum/unsafeContext";
 import { nativeHookKind } from "./native/nativeHookKind";
 import { DEFAULT_BASE_DECODER_SETTINGS, DEFAULT_HOOK_SETTINGS } from "./shared/defaultValues";
 import { BaseEvent } from "./shared/event/baseEvent";
@@ -11,6 +12,7 @@ import { HookManager, LaterHooks } from "./shared/hook/hookManager";
 import { HookNormalizer } from "./shared/hook/hookNormalizer";
 import { isJavaHookCollection } from "./shared/inputParsing/inputJavaHookCollection";
 import { logger, LogLevel } from "./shared/logger";
+import { ImmediateReadiness, Readiness } from "./shared/platform";
 import { PlatformStackTrace } from "./shared/platformStackTrace";
 import { runOnNewThread, waitUntil, within } from "./shared/testSupport";
 
@@ -91,11 +93,7 @@ const createdAgents: FrookyAgent[] = [];
 
 type FakeJavaHook = string | { javaClass: string; method: string; classLoader?: string };
 
-function fakeJavaHookKind(
-  normalizer: HookNormalizer<any, any>,
-  manager: HookManager<any, any, any>,
-  onAgentCreated?: (agent: FrookyAgent, hookManager: HookManager<any, any, any>) => void,
-): HookKindDefinition {
+function fakeJavaHookKind(normalizer: HookNormalizer<any, any>, manager: HookManager<any, any, any>): HookKindDefinition {
   return defineHookKind({
     kind: "java",
     name: "Java",
@@ -110,7 +108,6 @@ function fakeJavaHookKind(
     },
     normalizer,
     createManager: () => manager,
-    onAgentCreated,
     describeTarget: (hook: FakeJavaHook) => (typeof hook === "string" ? hook : `${hook.javaClass}.${hook.method}`),
     lookupKey: (hook: FakeJavaHook) =>
       typeof hook === "string" ? hook : hook.classLoader ? `${hook.javaClass}@${hook.classLoader}` : hook.javaClass,
@@ -125,19 +122,19 @@ function createAgent(
   normalizer: HookNormalizer<any, any>,
   manager: HookManager<any, any, any>,
   reportProgress?: (progress: HookProgress) => void,
-  targetReady: Promise<void> = Promise.resolve(),
+  readiness: Readiness = ImmediateReadiness,
   sendEvents: (events: BaseEvent[]) => void = () => {},
   logLevel: LogLevel = "none",
 ): { agent: FrookyAgent; manager: HookManager<any, any, any> } {
-  const agent = new FrookyAgent(
-    "Android",
-    [fakeJavaHookKind(normalizer, manager), nativeHookKind(fakeStackTrace, "Android")],
-    fakeStackTrace,
+  const agent = new FrookyAgent({
+    platform: "android",
+    hookKinds: [fakeJavaHookKind(normalizer, manager), nativeHookKind(fakeStackTrace, "android")],
+    stackTrace: fakeStackTrace,
+    readiness,
     logLevel, // default "none" keeps the constructor's own logging quiet; tests assert on logger.* directly
     reportProgress,
-    targetReady,
     sendEvents,
-  );
+  });
   createdAgents.push(agent);
   return { agent, manager };
 }
@@ -174,15 +171,20 @@ describe("FrookyAgent", () => {
   });
 
   describe("loadFrookyConfig()", () => {
-    it("calls onAgentCreated on each hook kind once the agent is constructed", () => {
+    it("calls readiness.holdBack() once hook managers are created", () => {
       const manager = fakePlatformHookManager() as unknown as HookManager<any, any, any>;
-      const calls: [FrookyAgent, HookManager<any, any, any>][] = [];
-      const agent = new FrookyAgent(
-        "Android",
-        [fakeJavaHookKind(fakePlatformHookNormalizer(), manager, (created, mgr) => calls.push([created, mgr]))],
-        fakeStackTrace,
-        "none",
-      );
+      const calls: [FrookyAgent, HookManager<any, any, any> | undefined][] = [];
+      const agent = new FrookyAgent({
+        platform: "android",
+        hookKinds: [fakeJavaHookKind(fakePlatformHookNormalizer(), manager)],
+        stackTrace: fakeStackTrace,
+        readiness: {
+          promise: Promise.resolve(),
+          isReady: true,
+          holdBack: (created) => calls.push([created, created.hookManager("java")]),
+        },
+        logLevel: "none",
+      });
       createdAgents.push(agent);
 
       expect(calls).toEqual([[agent, manager]]);
@@ -460,26 +462,60 @@ describe("FrookyAgent", () => {
     const hookB = { javaClass: "com.example.B", method: "three" };
 
     // never resolves, so class A stays resolving instead of waiting
-    const notReady = new Promise<void>(() => {});
+    const notReady: Readiness = { promise: new Promise<void>(() => {}), isReady: false };
 
-    // a targetReady that resolves when `markReady()` is called
-    function controlledTargetReady(): { targetReady: Promise<void>; markReady: () => void } {
+    function controlledReadiness(): { readiness: Readiness; markReady: () => void } {
+      let ready = false;
       let markReady: () => void = () => {};
-      const targetReady = new Promise<void>((resolve) => (markReady = resolve));
-      return { targetReady, markReady: () => markReady() };
+      const promise = new Promise<void>((resolve) => {
+        markReady = () => {
+          ready = true;
+          resolve();
+        };
+      });
+      return {
+        readiness: {
+          promise,
+          get isReady() {
+            return ready;
+          },
+        },
+        markReady: () => markReady(),
+      };
     }
 
     // finds class B right away; class A isn't loaded at targetReady and waits until the returned function is called
-    function setupWithPendingClass(reportProgress?: (progress: HookProgress) => void, targetReady: Promise<void> = Promise.resolve()) {
+    function setupWithPendingClass(reportProgress?: (progress: HookProgress) => void, readiness: Readiness = ImmediateReadiness) {
       const rawManager = fakeResolvingHookManager();
       let resolveClassA: (hooks: Hook[] | null) => void = () => {};
       const classA = new Promise<Hook[] | null>((resolve) => (resolveClassA = resolve));
-      const classALookup = targetReady.then(() => ({ waiting: classA }));
+      const classALookup = readiness.promise.then(() => ({ waiting: classA }));
       rawManager.resolveHooks.mockImplementationOnce(async () => [classALookup, classALookup, [fakeHook()]]);
       const normalizer = fakePlatformHookNormalizer([hookA1, hookA2, hookB]);
-      const { agent } = createAgent(normalizer, rawManager as unknown as HookManager<any, any, any>, reportProgress, targetReady);
+      const { agent } = createAgent(normalizer, rawManager as unknown as HookManager<any, any, any>, reportProgress, readiness);
       return { agent, rawManager, normalizer, resolveClassA: (hooks: Hook[] | null) => resolveClassA(hooks) };
     }
+
+    it("starts ready with ImmediateReadiness and marks unsafeContext before-ready until a pending readiness resolves", async () => {
+      const { agent: immediateAgent } = createAgent(fakePlatformHookNormalizer(), fakePlatformHookManager() as unknown as HookManager<any, any, any>);
+      expect(immediateAgent.isTargetReady).toBe(true);
+      expect(detectUnsafeContext()).toBeUndefined();
+
+      const { readiness, markReady } = controlledReadiness();
+      const { agent: pendingAgent } = createAgent(
+        fakePlatformHookNormalizer(),
+        fakePlatformHookManager() as unknown as HookManager<any, any, any>,
+        undefined,
+        readiness,
+      );
+      expect(pendingAgent.isTargetReady).toBe(false);
+      expect(detectUnsafeContext()).toBe("before-ready");
+
+      markReady();
+      await pendingAgent.whenTargetReadyHandled();
+      expect(pendingAgent.isTargetReady).toBe(true);
+      expect(detectUnsafeContext()).toBeUndefined();
+    });
 
     it("reports a class that isn't loaded once the lookups at targetReady have run as waiting, and installs its hooks when it loads", async () => {
       const { agent, rawManager, resolveClassA } = setupWithPendingClass();
@@ -498,13 +534,13 @@ describe("FrookyAgent", () => {
     });
 
     it("reports targetReady as handled once the hooks that waited for it are installed, also while a class is waiting", async () => {
-      const { targetReady, markReady } = controlledTargetReady();
-      const { agent, rawManager } = setupWithPendingClass(undefined, targetReady);
+      const { readiness, markReady } = controlledReadiness();
+      const { agent, rawManager } = setupWithPendingClass(undefined, readiness);
       // hook B is found right away and installed at targetReady
       rawManager.resolveHooks.mockReset();
       rawManager.resolveHooks.mockImplementationOnce(async () => {
-        const classALookup = targetReady.then(() => ({ waiting: new Promise<Hook[] | null>(() => {}) }));
-        return [classALookup, classALookup, targetReady.then(() => [fakeHook()])];
+        const classALookup = readiness.promise.then(() => ({ waiting: new Promise<Hook[] | null>(() => {}) }));
+        return [classALookup, classALookup, readiness.promise.then(() => [fakeHook()])];
       });
       await agent.loadFrookyConfigs([makeConfig()], ["hooks.yaml"]);
       let handled = false;
@@ -655,12 +691,12 @@ describe("FrookyAgent", () => {
         },
       };
       const manager = fakeResolvingHookManager() as unknown as HookManager<any, any, any>;
-      const agent = new FrookyAgent(
-        "Android",
-        [fakeJavaHookKind(fakePlatformHookNormalizer(), manager), nativeHookKind(throwingStackTrace, "Android")],
-        throwingStackTrace,
-        "none",
-      );
+      const agent = new FrookyAgent({
+        platform: "android",
+        hookKinds: [fakeJavaHookKind(fakePlatformHookNormalizer(), manager), nativeHookKind(throwingStackTrace, "android")],
+        stackTrace: throwingStackTrace,
+        logLevel: "none",
+      });
       createdAgents.push(agent);
 
       await agent.whenTargetReadyHandled();
@@ -686,8 +722,8 @@ describe("FrookyAgent", () => {
     });
 
     it("counts installed hooks and the classes still being looked up", async () => {
-      const { targetReady, markReady } = controlledTargetReady();
-      const { agent, resolveClassA } = setupWithPendingClass(undefined, targetReady);
+      const { readiness, markReady } = controlledReadiness();
+      const { agent, resolveClassA } = setupWithPendingClass(undefined, readiness);
 
       const loading = agent.loadFrookyConfig(makeConfig(), "hooks.yaml");
       await waitUntil(() => agent.hookProgress().hooked === 1, "hook B to be installed");
@@ -714,8 +750,8 @@ describe("FrookyAgent", () => {
     });
 
     it("resolves loadFrookyConfigs() once the hooks that need no event are installed, without waiting for targetReady", async () => {
-      const { targetReady, markReady } = controlledTargetReady();
-      const { agent, rawManager, resolveClassA } = setupWithPendingClass(undefined, targetReady);
+      const { readiness, markReady } = controlledReadiness();
+      const { agent, rawManager, resolveClassA } = setupWithPendingClass(undefined, readiness);
 
       await agent.loadFrookyConfigs([makeConfig()], ["hooks.yaml"]);
 
@@ -744,8 +780,8 @@ describe("FrookyAgent", () => {
 
     it("reports the progress, throttled, ending with nothing resolving", async () => {
       const reports: HookProgress[] = [];
-      const { targetReady, markReady } = controlledTargetReady();
-      const { agent, resolveClassA } = setupWithPendingClass((progress) => reports.push(progress), targetReady);
+      const { readiness, markReady } = controlledReadiness();
+      const { agent, resolveClassA } = setupWithPendingClass((progress) => reports.push(progress), readiness);
 
       const loading = agent.loadFrookyConfig(makeConfig(), "hooks.yaml");
       await waitUntil(() => reports.length === 1, "the first report");
@@ -769,7 +805,7 @@ describe("FrookyAgent", () => {
         fakePlatformHookNormalizer(),
         rawManager as unknown as HookManager<any, any, any>,
         undefined,
-        Promise.resolve(),
+        ImmediateReadiness,
         (events) => sentBatches.push(events),
       );
 
@@ -793,7 +829,7 @@ describe("FrookyAgent", () => {
     it("flushes pending app-thread console logs before resolving", async () => {
       const consoleLogSpy = spyOn(console, "log").mockImplementation(() => {});
       const rawManager = fakePlatformHookManager();
-      createAgent(fakePlatformHookNormalizer(), rawManager as unknown as HookManager<any, any, any>, undefined, Promise.resolve(), () => {}, "info");
+      createAgent(fakePlatformHookNormalizer(), rawManager as unknown as HookManager<any, any, any>, undefined, ImmediateReadiness, () => {}, "info");
       const agent = createdAgents[createdAgents.length - 1];
       consoleLogSpy.mockClear();
 
@@ -815,14 +851,14 @@ describe("FrookyAgent", () => {
         fakePlatformHookNormalizer(),
         fakePlatformHookManager() as unknown as HookManager<any, any, any>,
         undefined,
-        Promise.resolve(),
+        ImmediateReadiness,
         (events) => sentA.push(...events),
       );
       const { agent: agentB } = createAgent(
         fakePlatformHookNormalizer(),
         fakePlatformHookManager() as unknown as HookManager<any, any, any>,
         undefined,
-        Promise.resolve(),
+        ImmediateReadiness,
         (events) => sentB.push(...events),
       );
 

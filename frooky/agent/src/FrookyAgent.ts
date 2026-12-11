@@ -1,11 +1,10 @@
-import { markTargetReady, watchLinker } from "./gum/unsafeContext";
+import { setReadiness, watchLinker } from "./gum/unsafeContext";
 import { combineCrashHookLookups, CrashHookLookup, CrashReport, installCrashReporter } from "./shared/crashReporter";
 import { DEFAULT_BASE_DECODER_SETTINGS, DEFAULT_HOOK_SETTINGS, DEFAULT_SETTING_LOG_LEVEL, PROGRESS_INTERVAL_MS } from "./shared/defaultValues";
 import { BaseEvent } from "./shared/event/baseEvent";
 import { EventSender } from "./shared/event/eventSender";
 import { HookEvent } from "./shared/event/hookEvent";
 import { InputFrookyConfig } from "./shared/frookyConfig";
-import { Platform } from "./shared/frookyMetadata";
 import { FrookySettings } from "./shared/frookySettings";
 import { diffConfig, HookToResolve, LoadedHookEntry } from "./shared/hook/configDiff";
 import { Hook, HookKind } from "./shared/hook/hook";
@@ -15,19 +14,31 @@ import { HookManager, isWaiting, LaterHooks, Resolution } from "./shared/hook/ho
 import { HookRegistry } from "./shared/hook/hookRegistry";
 import { setTimeoutOnJsThread } from "./shared/jsThread";
 import { logger, LogLevel } from "./shared/logger";
+import { ImmediateReadiness, platformDisplayName, Readiness, TargetPlatform } from "./shared/platform";
 import { PlatformStackTrace } from "./shared/platformStackTrace";
 import { plural } from "./shared/utils";
 
 type LoadedHookKind = HookKindDefinition & { manager: HookManager<any, any, any> };
 
+export type FrookyAgentOptions = {
+  platform: TargetPlatform;
+  hookKinds: HookKindDefinition[];
+  stackTrace: PlatformStackTrace;
+  readiness?: Readiness;
+  logLevel?: LogLevel;
+  reportProgress?: (progress: HookProgress) => void;
+  sendEvents?: (events: BaseEvent[]) => void;
+  keepEmptyFields?: boolean;
+};
+
 export class FrookyAgent {
   private readonly eventSender: EventSender;
-  private platform: Platform;
+  private readonly platform: TargetPlatform;
   private readonly hookKinds: LoadedHookKind[];
   private readonly kindsByName: Map<HookKind, LoadedHookKind>;
   private readonly registry = new HookRegistry();
-  private reportProgress?: (progress: HookProgress) => void;
-  // Resolves once the target's own code is loaded and about to run (immediately when attaching).
+  private readonly reportProgress?: (progress: HookProgress) => void;
+  // Resolves once the target's own code is loaded and about to run (immediately on iOS and when attaching).
   // Target class lookups, non-early native hooks, and Java frames in native stack traces wait for it.
   public readonly targetReady: Promise<void>;
   public isTargetReady = false;
@@ -36,16 +47,17 @@ export class FrookyAgent {
   private readonly lookupCancellations = new WeakMap<LoadedHookEntry, (() => void)[]>();
   private progressReportScheduled = false;
 
-  constructor(
-    platform: Platform,
-    hookKinds: HookKindDefinition[],
-    platformStackTrace: PlatformStackTrace,
-    logLevel: LogLevel = DEFAULT_SETTING_LOG_LEVEL,
-    reportProgress?: (progress: HookProgress) => void,
-    targetReady: Promise<void> = Promise.resolve(),
-    sendEvents?: (events: BaseEvent[]) => void,
-    keepEmptyFields = false,
-  ) {
+  constructor(options: FrookyAgentOptions) {
+    const {
+      platform,
+      hookKinds,
+      stackTrace,
+      readiness = ImmediateReadiness,
+      logLevel = DEFAULT_SETTING_LOG_LEVEL,
+      reportProgress,
+      sendEvents,
+      keepEmptyFields = false,
+    } = options;
     if (Process.pointerSize !== 8) {
       throw new Error(
         `[!] frooky supports only 64-bit processes (arm64, x86_64), but this process is ${Process.arch} (${Process.pointerSize * 8}-bit). An app that ships only 32-bit native libraries runs as a 32-bit process.`,
@@ -53,30 +65,49 @@ export class FrookyAgent {
     }
     this.eventSender = new EventSender({ ...(sendEvents ? { sendFn: sendEvents } : {}), keepEmptyFields });
     logger.setVerbosity(logLevel);
-    logger.info(`Agent init: ${platform} (${Process.platform}/${Process.arch}), pid ${Process.id}, Frida ${Frida.version}`);
+    logger.info(`Agent init: ${platformDisplayName(platform)} (${Process.platform}/${Process.arch}), pid ${Process.id}, Frida ${Frida.version}`);
     if (logger.isEnabled("debug")) logger.debug(`Target process:\n${JSON.stringify(Process, null, 2)}`);
 
     this.eventSender.start();
 
     this.platform = platform;
     this.reportProgress = reportProgress;
-    this.targetReady = targetReady;
-    this.targetReadyMarked = targetReady.then(() => {
+    this.targetReady = readiness.promise;
+    if (readiness.isReady) {
+      this.prepareStackTrace(stackTrace);
       this.isTargetReady = true;
-      try {
-        platformStackTrace.prepare?.();
-      } catch (e) {
-        logger.warn(`Failed to prepare the stack traces at targetReady, native hooks' stack traces may lack Java frames: ${e}`);
-      }
-      markTargetReady();
-      logger.info("targetReady: the app's code is loaded and about to run, installing the hooks that waited for it");
-    });
+      setReadiness(ImmediateReadiness);
+      this.targetReadyMarked = Promise.resolve();
+    } else {
+      const agent = this;
+      setReadiness({
+        promise: readiness.promise,
+        get isReady() {
+          return agent.isTargetReady;
+        },
+      });
+      this.targetReadyMarked = readiness.promise.then(() => {
+        this.prepareStackTrace(stackTrace);
+        this.isTargetReady = true;
+        logger.info("targetReady: the app's code is loaded and about to run, installing the hooks that waited for it");
+      });
+    }
     watchLinker();
     this.hookKinds = hookKinds.map((hookKind) => ({ ...hookKind, manager: hookKind.createManager(this) }));
     this.kindsByName = new Map(this.hookKinds.map((hookKind) => [hookKind.kind, hookKind]));
-    for (const hookKind of this.hookKinds) {
-      hookKind.onAgentCreated?.(this, hookKind.manager);
+    readiness.holdBack?.(this);
+  }
+
+  private prepareStackTrace(stackTrace: PlatformStackTrace): void {
+    try {
+      stackTrace.prepare?.();
+    } catch (e) {
+      logger.warn(`Failed to prepare the stack traces at targetReady, native hooks' stack traces may lack Java frames: ${e}`);
     }
+  }
+
+  public hookManager<T extends HookManager<any, any, any> = HookManager<any, any, any>>(kind: HookKind): T | undefined {
+    return this.kindsByName.get(kind)?.manager as T | undefined;
   }
 
   private kindOf(kind: HookKind): LoadedHookKind {
@@ -131,10 +162,11 @@ export class FrookyAgent {
     const label = describeConfig(inputFrookyConfig, configId);
     logger.debug(`Parsing ${label}`);
 
+    const displayName = platformDisplayName(this.platform);
     const declaredPlatform = inputFrookyConfig.metadata?.platform;
-    if (declaredPlatform !== undefined && declaredPlatform.toLowerCase() !== this.platform.toLowerCase()) {
+    if (declaredPlatform !== undefined && declaredPlatform.toLowerCase() !== this.platform) {
       logger.warn(
-        `The platform declared in the frooky configuration does not match the actual platform (${this.platform}). Not all hooks may be valid.`,
+        `The platform declared in the frooky configuration does not match the actual platform (${displayName}). Not all hooks may be valid.`,
       );
     }
 
@@ -150,7 +182,7 @@ export class FrookyAgent {
       if (known) unsupportedNames.add(known.name);
     }
     for (const name of unsupportedNames) {
-      logger.warn(`Skipping the ${name} hook collections of ${label}: ${this.platform} has no ${name} hooks`);
+      logger.warn(`Skipping the ${name} hook collections of ${label}: ${displayName} has no ${name} hooks`);
     }
 
     const hooksByKind = new Map<LoadedHookKind, unknown[]>();
@@ -341,6 +373,7 @@ export class FrookyAgent {
 
   public async prepareDetach(): Promise<void> {
     await Promise.all(this.hookKinds.map(({ manager }) => manager.prepareDetach()));
+    setReadiness(ImmediateReadiness);
     logger.flush();
     this.eventSender.stop();
     this.eventSender.flushNow();

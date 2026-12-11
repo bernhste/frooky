@@ -1,3 +1,5 @@
+import { CURRENT_PLATFORM } from "./platform";
+
 // Captured at script load, which runs on Frida's JS thread (hooks and observers run on app threads).
 const jsThreadId = Process.getCurrentThreadId();
 
@@ -11,7 +13,7 @@ export function isJsThread(): boolean {
 
 // On Android/Linux, an app thread calling setTimeout() wakes Frida's main loop via libc write(); a hook on write()
 // walking the Java stack deadlocks on Frida's main-loop lock. Darwin has no Java stack walk, so setTimeout() is direct.
-const needsPollingQueue = Process.platform !== "darwin";
+const needsPollingQueue = CURRENT_PLATFORM === "android";
 
 export function setTimeoutOnJsThread(callback: () => void, delayMs: number): void {
   if (!needsPollingQueue || isJsThread()) setTimeout(callback, delayMs);

@@ -39,11 +39,11 @@ npm run build:prod:ios
 
 From the repository root, `uv run scripts/compile_agent.py --dev` builds both platforms and runs `npm ci` first. The Python package bundles `dist/`, so rebuild after every agent change before running `frooky`.
 
-The host loads the agent of the device's platform and calls these RPC exports of `src/<platform>/index.frooky.ts`:
+The host loads the agent of the device's platform and calls these RPC exports (`src/shared/entryPoint.ts`, wired by `src/<platform>/index.frooky.ts`):
 
 | Export                                                       | Called                                                                                                                                          |
 | ------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| `loadUserScript(name, source)`                               | For each `-l` script that uses `frida-java-bridge`, before `initFrookyAgent()`, so the script shares the agent's bridge                         |
+| `loadUserScript(name, source)`                               | For each `-l` script that uses an agent bridge (`frida-java-bridge`, `frida-objc-bridge`, `frida-swift-bridge`), before `initFrookyAgent()`     |
 | `initFrookyAgent(logLevel?, keepEmptyFields?)`               | Once, to create the agent. It logs to Frida's console; `keepEmptyFields` keeps empty structural fields in events                                |
 | `loadFrookyConfigs(frookyConfigs, configIds?)`               | Once, with the hook files as JSON objects and their paths as ids. In spawn mode, the host resumes the app once this call returns                |
 | `updateFrookyConfig(configId, frookyConfig, retryNotFound?)` | When a hook file changes (`-w`) or on reload (`r`), to re-hook only what changed in that file; `retryNotFound` retries hooks that weren't found |

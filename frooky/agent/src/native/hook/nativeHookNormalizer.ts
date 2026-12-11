@@ -10,9 +10,10 @@ import {
   normalizeNativeHook,
 } from "../../shared/inputParsing/inputNativeHookCollection";
 import { logger } from "../../shared/logger";
+import { CURRENT_PLATFORM, TargetPlatform } from "../../shared/platform";
 
 export class NativeHookNormalizer implements HookNormalizer<NativeHookDeclaration, InputNativeHookCollection> {
-  constructor(private readonly platform: string = Process.platform) {}
+  constructor(private readonly platform: TargetPlatform = CURRENT_PLATFORM) {}
 
   normalizeHooks(
     inputFrookyConfig: InputFrookyConfig,
@@ -65,9 +66,9 @@ export const HIGH_FREQUENCY_LIBC_SYMBOLS = new Set([
 ]);
 
 // On iOS, libSystem.B.dylib re-exports C library symbols from libsystem_*.dylib.
-export function isLibcModule(moduleName: string, platform: string = Process.platform): boolean {
+export function isLibcModule(moduleName: string, platform: TargetPlatform = CURRENT_PLATFORM): boolean {
   const name = moduleName.toLowerCase().replace(/\.(so|dylib)$/, "");
-  return platform === "darwin" ? name === "libsystem.b" || name.startsWith("libsystem_") : name === "libc";
+  return platform === "ios" ? name === "libsystem.b" || name.startsWith("libsystem_") : name === "libc";
 }
 
 function isModule(moduleName: string, library: string): boolean {
@@ -79,16 +80,16 @@ type BlockedFunction = {
   // "libc.so" matches the platform's C library via isLibcModule().
   module: string;
   symbol: string;
-  platforms: readonly string[];
+  platforms: readonly TargetPlatform[];
   reason: string;
   runtime?: ScriptRuntime;
   stackTraceOnly?: boolean;
   earlyOnly?: boolean;
 };
 
-const ANDROID = ["linux"];
+const ANDROID: readonly TargetPlatform[] = ["android"];
 // iOS entries are blocked as a precaution without direct measurement.
-const ANDROID_AND_IOS = ["linux", "darwin"];
+const ANDROID_AND_IOS: readonly TargetPlatform[] = ["android", "ios"];
 
 // Functions where hooking crashes or hangs the app (measured on Android 15 x86_64 under QuickJS and V8).
 export const BLOCKED_FUNCTIONS: BlockedFunction[] = [
@@ -140,7 +141,7 @@ export const BLOCKED_FUNCTIONS: BlockedFunction[] = [
   },
 ];
 
-export function findBlockedFunction(hook: NativeHookDeclaration, platform: string = Process.platform): BlockedFunction | undefined {
+export function findBlockedFunction(hook: NativeHookDeclaration, platform: TargetPlatform = CURRENT_PLATFORM): BlockedFunction | undefined {
   if (!hook.symbol) return undefined;
   return BLOCKED_FUNCTIONS.find(
     (blocked) =>
@@ -152,13 +153,13 @@ export function findBlockedFunction(hook: NativeHookDeclaration, platform: strin
   );
 }
 
-export function applyBlockedFunctions(hook: NativeHookDeclaration, platform: string = Process.platform): NativeHookDeclaration | null {
+export function applyBlockedFunctions(hook: NativeHookDeclaration, platform: TargetPlatform = CURRENT_PLATFORM): NativeHookDeclaration | null {
   const blocked = findBlockedFunction(hook, platform);
   if (!blocked) return hook;
   const { hookSettings: settings } = hook;
   if (!blocked.stackTraceOnly) {
     const hint = blocked.runtime ? " Use the default QuickJS runtime to hook it." : "";
-    const unmeasured = platform === "darwin" ? " This was measured on Android; on iOS the hook is skipped as a precaution." : "";
+    const unmeasured = platform === "ios" ? " This was measured on Android; on iOS the hook is skipped as a precaution." : "";
     logger.warn(`Skipping hook for native function '${hook.symbol}' from module '${hook.module}': ${blocked.reason}.${hint}${unmeasured}`);
     return null;
   }
@@ -169,7 +170,7 @@ export function applyBlockedFunctions(hook: NativeHookDeclaration, platform: str
   return hook;
 }
 
-export function warnOnHighFrequencyLibcHook(hook: NativeHookDeclaration, platform: string = Process.platform): void {
+export function warnOnHighFrequencyLibcHook(hook: NativeHookDeclaration, platform: TargetPlatform = CURRENT_PLATFORM): void {
   if (!hook.symbol || !HIGH_FREQUENCY_LIBC_SYMBOLS.has(hook.symbol) || !isLibcModule(hook.module, platform)) {
     return;
   }
@@ -180,15 +181,15 @@ export function warnOnHighFrequencyLibcHook(hook: NativeHookDeclaration, platfor
     );
   }
 
-  if (hook.hookSettings.early && platform === "linux" && hook.hookSettings.callerFilter.length === 0) {
+  if (hook.hookSettings.early && platform === "android" && hook.hookSettings.callerFilter.length === 0) {
     logger.warn(
       `Early hooking enabled for high-frequency libc function '${hook.symbol}' in '${hook.module}' without a callerFilter. This can cause deadlocks or ANRs (Application Not Responding) during app bootstrap. Specify a callerFilter to restrict callers.`,
     );
   }
 }
 
-export function noteEarlyPlatformStackTrace(hook: NativeHookDeclaration, platform: string = Process.platform): void {
-  if (platform !== "linux" || !hook.hookSettings.early || !hook.hookSettings.javaStackTrace) return;
+export function noteEarlyPlatformStackTrace(hook: NativeHookDeclaration, platform: TargetPlatform = CURRENT_PLATFORM): void {
+  if (platform !== "android" || !hook.hookSettings.early || !hook.hookSettings.javaStackTrace) return;
   logger.info(
     `${describeNativeTarget(hook.module, hook)} has early: true and javaStackTrace: its calls before targetReady get native frames, but no Java frames (skipped: before-ready), as walking the Java stack of a thread that is still attaching to the Java VM crashes the app.`,
   );

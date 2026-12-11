@@ -1,12 +1,13 @@
+import { CURRENT_PLATFORM, ImmediateReadiness, Readiness } from "../shared/platform";
 import { UnsafeContext } from "../shared/platformStackTrace";
 
 // Headroom for stack walking, symbolization, and JS engine frames.
 const LOW_STACK_BYTES = 64 * 1024;
 
-let targetReady = false;
+let currentReadiness: Readiness = ImmediateReadiness;
 
-export function markTargetReady(): void {
-  targetReady = true;
+export function setReadiness(readiness: Readiness): void {
+  currentReadiness = readiness;
 }
 
 export function detectUnsafeContext(ctx?: CpuContext): UnsafeContext | undefined {
@@ -17,21 +18,21 @@ export function detectUnsafeContext(ctx?: CpuContext): UnsafeContext | undefined
   // the linker takes its own lock.
   if (linkerDepth.size > 0 && !linkerDepth.has(tid)) return "linker-busy";
   if (ctx && hasLowStack(tid, ctx.sp)) return "low-stack";
-  if (!targetReady) return "before-ready";
+  if (!currentReadiness.isReady) return "before-ready";
   return undefined;
 }
 
-const isDarwin = Process.platform === "darwin";
+const isIos = CURRENT_PLATFORM === "ios";
 
 // iOS spreads libSystem functions across libsystem_*.dylib, so use global export lookup.
 function findLibcFunction(name: string): NativePointer | null {
-  if (isDarwin) return Module.findGlobalExportByName(name);
+  if (isIos) return Module.findGlobalExportByName(name);
   return Process.findModuleByName("libc.so")?.findExportByName(name) ?? null;
 }
 
 // stack_t layout: ss_sp, then (ss_flags, ss_size) on Linux vs (ss_size, ss_flags) on Darwin.
-const SS_SIZE_OFFSET = isDarwin ? Process.pointerSize : Process.pointerSize * 2;
-const SS_FLAGS_OFFSET = isDarwin ? Process.pointerSize * 2 : Process.pointerSize;
+const SS_SIZE_OFFSET = isIos ? Process.pointerSize : Process.pointerSize * 2;
+const SS_FLAGS_OFFSET = isIos ? Process.pointerSize * 2 : Process.pointerSize;
 
 let sigaltstackFn: NativeFunction<number, [NativePointer, NativePointer]> | null = null;
 let sigaltstackResolved = false;
@@ -89,7 +90,7 @@ export function leaveLinker(tid: number): void {
 // Hooks linker entry points before the linker takes its lock so callbacks never wait on the JS lock while holding it.
 // Not needed on iOS: Gum's Darwin backtracer only follows frame pointers, and DebugSymbol.fromAddress() releases the JS lock.
 export function watchLinker(): void {
-  if (watchingLinker || Process.platform !== "linux") return;
+  if (watchingLinker || CURRENT_PLATFORM !== "android") return;
   watchingLinker = true;
   const linker = Process.findModuleByName("linker64");
   if (!linker) return;
@@ -135,7 +136,7 @@ function threadStackReader(): (() => StackBounds | null) | null {
   const self = findLibcFunction("pthread_self");
   if (!self) return null;
   const pthreadSelf = new NativeFunction(self, "pointer", []);
-  if (isDarwin) {
+  if (isIos) {
     const stackAddr = findLibcFunction("pthread_get_stackaddr_np");
     const stackSize = findLibcFunction("pthread_get_stacksize_np");
     if (!stackAddr || !stackSize) return null;

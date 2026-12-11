@@ -7,7 +7,6 @@ import { logger } from "../shared/logger";
 import { AndroidHookManager } from "./hook/androidHookManager";
 import { AndroidHookNormalizer } from "./hook/androidHookNormalizer";
 import { androidHookKinds, javaHookKind } from "./javaHookKind";
-import { TargetReady } from "./targetReady";
 
 const defaultSettings: FrookySettings = {
   hookSettings: { ...DEFAULT_HOOK_SETTINGS },
@@ -25,29 +24,19 @@ describe("javaHookKind()", () => {
     warnSpy.mockRestore();
   });
 
-  function fakeTargetReady(): { targetReady: TargetReady; holdBackCalls: unknown[][] } {
-    const holdBackCalls: unknown[][] = [];
-    const targetReady = {
-      promise: Promise.resolve(),
-      holdBackApp: (...args: unknown[]) => holdBackCalls.push(args),
-    } as unknown as TargetReady;
-    return { targetReady, holdBackCalls };
-  }
-
   it("registers Java and native kinds in androidHookKinds()", () => {
-    const { targetReady } = fakeTargetReady();
-    const kinds = androidHookKinds(targetReady);
+    const kinds = androidHookKinds();
 
     expect(kinds.map(({ kind, name, hooksMethods }) => [kind, name, hooksMethods])).toEqual([
       ["java", "Java", true],
       ["native", "native", false],
     ]);
     expect(kinds[0].normalizer).toBeInstanceOf(AndroidHookNormalizer);
+    expect(kinds[0].createManager({} as FrookyAgent)).toBeInstanceOf(AndroidHookManager);
   });
 
   it("describes targets and lookups with and without a custom classLoader", () => {
-    const { targetReady } = fakeTargetReady();
-    const kind = javaHookKind(targetReady);
+    const kind = javaHookKind();
     const plain = {
       javaClass: "com.example.Foo",
       method: "bar",
@@ -63,23 +52,8 @@ describe("javaHookKind()", () => {
     expect(kind.describeLookup(custom)).toBe("Java class 'com.example.Foo' from class loader 'com.example.PluginLoader'");
   });
 
-  it("holds the app back via onAgentCreated rather than inside createManager", () => {
-    const { targetReady, holdBackCalls } = fakeTargetReady();
-    const kind = javaHookKind(targetReady);
-    const handled = Promise.resolve();
-    const agent = { whenTargetReadyHandled: () => handled } as unknown as FrookyAgent;
-
-    const manager = kind.createManager(agent);
-    expect(manager).toBeInstanceOf(AndroidHookManager);
-    expect(holdBackCalls).toEqual([]);
-
-    kind.onAgentCreated!(agent, manager);
-    expect(holdBackCalls).toEqual([[manager, handled]]);
-  });
-
   it("warns once per file and disables early and nativeStackTrace on Java hooks without warning on skipped blocked methods", () => {
-    const { targetReady } = fakeTargetReady();
-    const kind = javaHookKind(targetReady);
+    const kind = javaHookKind();
     const config: InputFrookyConfig = {
       hookCollections: [
         { javaClass: "java.lang.Object", hookSettings: { early: true, nativeStackTrace: true }, hooks: ["$init"] },

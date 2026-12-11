@@ -32,7 +32,6 @@ export type HookKindDefinition<
   supportedSettings: SupportedHookSettings;
   normalizer: HookNormalizer<TDeclaration, TCollection>;
   createManager: (agent: FrookyAgent) => TManager;
-  onAgentCreated?: (agent: FrookyAgent, manager: TManager) => void;
 };
 
 export function defineHookKind<TDeclaration, TCollection extends object, THook extends Hook, TManager extends HookManager<TDeclaration, THook, any>>(

@@ -1,6 +1,7 @@
 import { NativeHookDeclaration, NativeSymbolHookDeclaration } from "../../shared/hook/hookDeclaration";
 import { describeNativeTarget } from "../../shared/inputParsing/inputNativeHookCollection";
 import { logger } from "../../shared/logger";
+import { CURRENT_PLATFORM } from "../../shared/platform";
 import { compileNamePattern, plural } from "../../shared/utils";
 import { NativeHook } from "./nativeHook";
 import { applyBlockedFunctions, warnOnHighFrequencyLibcHook } from "./nativeHookNormalizer";
@@ -147,7 +148,7 @@ function isInModule(address: NativePointer, module: Module): boolean {
 
 // Elf64_Ehdr / Elf32_Ehdr / mach_header_64 at the start of the executable segment.
 const MODULE_HEADER =
-  Process.platform === "darwin" ? { name: "Mach-O header", size: 0x20 } : { name: "ELF header", size: Process.pointerSize === 8 ? 0x40 : 0x34 };
+  CURRENT_PLATFORM === "ios" ? { name: "Mach-O header", size: 0x20 } : { name: "ELF header", size: Process.pointerSize === 8 ? 0x40 : 0x34 };
 
 function resolveModuleOffset(offset: string, module: Module): NativePointer {
   const target = `${module.name}+${offset}`;
@@ -161,7 +162,7 @@ function resolveModuleOffset(offset: string, module: Module): NativePointer {
   const address = module.base.add(offset);
   if (isInCodeSection(address, module)) return address;
   // Mach-O's executable __TEXT segment also holds load commands and constants.
-  if (Process.platform === "darwin") {
+  if (CURRENT_PLATFORM === "ios") {
     const section = sectionAt(module, address);
     throw Error(
       `Skipping hook for '${target}'. The offset points into ${section ? `the section '${section.name}', which holds data` : "the load commands of the module"}, not code; check that the offset is the function's address in this exact build of the module minus its base (e.g. from 'nm --defined-only').`,

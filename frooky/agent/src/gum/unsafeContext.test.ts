@@ -1,16 +1,24 @@
+import { ImmediateReadiness } from "../shared/platform";
 import { itOnAndroid, onIos, runOnNewThread } from "../shared/testSupport";
-import { detectUnsafeContext, enterLinker, isOnSignalStack, leaveLinker, markTargetReady, stackBounds, watchLinker } from "./unsafeContext";
+import { detectUnsafeContext, enterLinker, isOnSignalStack, leaveLinker, setReadiness, stackBounds, watchLinker } from "./unsafeContext";
 
 // NDK libraries the test app doesn't load; one of them is loaded by the dlopen() test.
 const UNLOADED_LIBRARY_CANDIDATES = ["libsensorndk.so", "libtextclassifier_hash.so", "libneuralnetworks.so"];
 
 describe("detectUnsafeContext()", () => {
-  it("returns undefined for a normal call once the target is ready", () => {
-    markTargetReady();
+  it("returns undefined by default and before-ready while readiness is pending", () => {
     const bounds = stackBounds();
     expect(bounds).not.toBeNull();
     // the middle of the current thread's stack
     const sp = bounds!.low.add(bounds!.high.sub(bounds!.low).shr(1));
+    expect(detectUnsafeContext({ sp } as CpuContext)).toBeUndefined();
+
+    setReadiness({ promise: new Promise(() => {}), isReady: false });
+    try {
+      expect(detectUnsafeContext({ sp } as CpuContext)).toBe("before-ready");
+    } finally {
+      setReadiness(ImmediateReadiness);
+    }
     expect(detectUnsafeContext({ sp } as CpuContext)).toBeUndefined();
   });
 

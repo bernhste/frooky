@@ -1,6 +1,8 @@
 import Java from "frida-java-bridge";
+import type { FrookyAgent } from "../FrookyAgent";
 import { setTimeoutOnJsThread } from "../shared/jsThread";
 import { logger } from "../shared/logger";
+import { Readiness } from "../shared/platform";
 import { AndroidHookManager } from "./hook/androidHookManager";
 
 // Bionic sem_t is 16 bytes.
@@ -80,23 +82,32 @@ export function holdBackUntil(
 
 // Resolves when Java.perform() runs its callback: immediately on attach, or on the first
 // ActivityThread.getPackageInfo() call during spawn.
-export class TargetReady {
+export class TargetReady implements Readiness {
   readonly promise: Promise<void>;
-  private resolved = false;
+  private ready = false;
 
   constructor() {
     this.promise = new Promise((resolve) =>
       Java.perform(() => {
-        this.resolved = true;
+        this.ready = true;
         resolve();
       }),
     );
   }
 
+  get isReady(): boolean {
+    return this.ready;
+  }
+
+  holdBack(agent: FrookyAgent): void {
+    const hookManager = agent.hookManager<AndroidHookManager>("java");
+    if (hookManager) this.holdBackApp(hookManager, agent.whenTargetReadyHandled());
+  }
+
   // Pause the main thread before LoadedApk.makeApplication() so the Application class does not load while
   // targetReady hooks are still being installed.
   holdBackApp(hookManager: AndroidHookManager, handled: Promise<void>): void {
-    if (this.resolved) return;
+    if (this.ready) return;
     try {
       const loadedApk = Java.use("android.app.LoadedApk");
       // Android 13+ calls makeApplicationInner() from handleBindApplication().

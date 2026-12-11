@@ -18,8 +18,13 @@ from .messages import create_log_handler, create_user_script_message_handler
 
 logger = logging.getLogger(__name__)
 
+# Bridges shared with -l scripts by module and global name; see agent/src/<platform>/platform.ts.
+AGENT_BRIDGES = {
+    "android": {"frida-java-bridge": "Java"},
+    "ios": {"frida-objc-bridge": "ObjC", "frida-swift-bridge": "Swift"},
+}
 # Left as require() calls, which frooky resolves in load_user_scripts().
-BRIDGE_MODULES = ["frida-java-bridge", "frida-objc-bridge", "frida-swift-bridge"]
+BRIDGE_MODULES = [module for bridges in AGENT_BRIDGES.values() for module in bridges]
 
 
 def compile_user_script(script_path: Path) -> str:
@@ -36,13 +41,6 @@ def compile_user_script(script_path: Path) -> str:
     except Exception as err:
         errors = "; ".join(d.get("text", "") for d in diagnostics if d.get("text"))
         raise ValueError(f"Failed to compile {script_path.name}: {errors or err}") from err
-
-
-# Bridges shared with -l scripts by module and global name; see loadUserScript() in agent/src/<platform>/index.frooky.ts.
-AGENT_BRIDGES = {
-    "android": {"frida-java-bridge": "Java"},
-    "ios": {"frida-objc-bridge": "ObjC", "frida-swift-bridge": "Swift"},
-}
 
 
 def uses_bridge(source: str, module: str, global_name: str) -> bool:

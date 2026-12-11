@@ -1,8 +1,9 @@
 import { isJsThread, runOnJsThread } from "./jsThread";
+import { CURRENT_PLATFORM } from "./platform";
 import { sleepMilliseconds } from "./utils";
 
-export const onAndroid = Process.platform === "linux";
-export const onIos = Process.platform === "darwin";
+export const onAndroid = CURRENT_PLATFORM === "android";
+export const onIos = CURRENT_PLATFORM === "ios";
 
 type TestFn = Parameters<typeof it>[1];
 

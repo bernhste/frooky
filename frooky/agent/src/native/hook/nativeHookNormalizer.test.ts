@@ -26,7 +26,7 @@ function underRuntime(runtime: string, fn: () => void): void {
 
 describe("NativeHookNormalizer", () => {
   // the tests name Android's libraries, so they run as on Android on both platforms
-  const normalizer = new NativeHookNormalizer("linux");
+  const normalizer = new NativeHookNormalizer("android");
 
   describe("getPlatformHookCollections()", () => {
     it("returns an empty array for an empty hookCollection list", () => {
@@ -327,14 +327,14 @@ describe("NativeHookNormalizer", () => {
 
 describe("isLibcModule()", () => {
   it("matches libc.so on Android", () => {
-    expect(["libc.so", "libc", "LIBC.SO"].filter((name) => isLibcModule(name, "linux"))).toEqual(["libc.so", "libc", "LIBC.SO"]);
-    expect(["libcustom.so", "libdl.so", "libsystem_c.dylib", "libSystem.B.dylib"].filter((name) => isLibcModule(name, "linux"))).toEqual([]);
+    expect(["libc.so", "libc", "LIBC.SO"].filter((name) => isLibcModule(name, "android"))).toEqual(["libc.so", "libc", "LIBC.SO"]);
+    expect(["libcustom.so", "libdl.so", "libsystem_c.dylib", "libSystem.B.dylib"].filter((name) => isLibcModule(name, "android"))).toEqual([]);
   });
 
   it("matches libSystem.B.dylib and the libsystem_*.dylib libraries on iOS", () => {
     const libSystem = ["libSystem.B.dylib", "libsystem_c.dylib", "libsystem_pthread.dylib", "libsystem_malloc.dylib", "libsystem_kernel.dylib"];
-    expect(libSystem.filter((name) => isLibcModule(name, "darwin"))).toEqual(libSystem);
-    expect(["libc.so", "libdyld.dylib", "libsqlite3.dylib", "Foundation"].filter((name) => isLibcModule(name, "darwin"))).toEqual([]);
+    expect(libSystem.filter((name) => isLibcModule(name, "ios"))).toEqual(libSystem);
+    expect(["libc.so", "libdyld.dylib", "libsqlite3.dylib", "Foundation"].filter((name) => isLibcModule(name, "ios"))).toEqual([]);
   });
 
   it("matches the module that defines a C function in this process", () => {
@@ -348,7 +348,7 @@ describe("isLibcModule()", () => {
 });
 
 describe("NativeHookNormalizer on iOS", () => {
-  const normalizer = new NativeHookNormalizer("darwin");
+  const normalizer = new NativeHookNormalizer("ios");
   let warnSpy: Mock;
 
   beforeEach(() => {

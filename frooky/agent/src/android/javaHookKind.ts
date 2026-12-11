@@ -4,9 +4,8 @@ import { isJavaHookCollection } from "../shared/inputParsing/inputJavaHookCollec
 import { AndroidStackTrace } from "./androidStackTrace";
 import { AndroidHookManager } from "./hook/androidHookManager";
 import { AndroidHookNormalizer } from "./hook/androidHookNormalizer";
-import { TargetReady } from "./targetReady";
 
-export function javaHookKind(targetReady: TargetReady): HookKindDefinition {
+export function javaHookKind(): HookKindDefinition {
   return defineHookKind({
     kind: "java",
     name: "Java",
@@ -21,15 +20,12 @@ export function javaHookKind(targetReady: TargetReady): HookKindDefinition {
     },
     normalizer: new AndroidHookNormalizer(),
     createManager: (frookyAgent) => new AndroidHookManager(AndroidStackTrace, frookyAgent),
-    onAgentCreated: (frookyAgent, hookManager) => {
-      targetReady.holdBackApp(hookManager, frookyAgent.whenTargetReadyHandled());
-    },
     describeTarget: (hook) => `${hook.javaClass}.${hook.method}`,
     lookupKey: (hook) => (hook.classLoader ? `${hook.javaClass}@${hook.classLoader}` : hook.javaClass),
     describeLookup: (hook) => `Java class '${hook.javaClass}'${hook.classLoader ? ` from class loader '${hook.classLoader}'` : ""}`,
   });
 }
 
-export function androidHookKinds(targetReady: TargetReady): HookKindDefinition[] {
-  return [javaHookKind(targetReady), nativeHookKind(AndroidStackTrace, "Android")];
+export function androidHookKinds(): HookKindDefinition[] {
+  return [javaHookKind(), nativeHookKind(AndroidStackTrace, "android")];
 }

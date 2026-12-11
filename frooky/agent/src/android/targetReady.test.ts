@@ -165,6 +165,7 @@ describe("TargetReady", () => {
   it("resolves right away in an app that is already running, and holds nothing back", async () => {
     const targetReady = new TargetReady();
     await targetReady.promise;
+    expect(targetReady.isReady).toBe(true);
     const manager = new AndroidHookManager(stackTrace, {} as FrookyAgent);
     const loadedApk = Java.use("android.app.LoadedApk");
     const methodName = "makeApplicationInner" in loadedApk ? "makeApplicationInner" : "makeApplication";
@@ -172,5 +173,25 @@ describe("TargetReady", () => {
     targetReady.holdBackApp(manager, new Promise<void>(() => {}));
 
     for (const overload of loadedApk[methodName].overloads) expect(overload.implementation).toBeNull();
+  });
+
+  it("forwards agent.hookManager('java') and agent.whenTargetReadyHandled() from holdBack()", () => {
+    const targetReady = new TargetReady();
+    const calls: unknown[][] = [];
+    const holdBackAppSpy = spyOn(targetReady, "holdBackApp").mockImplementation((...args: unknown[]) => calls.push(args));
+    try {
+      const manager = {} as AndroidHookManager;
+      const handled = Promise.resolve();
+      const agent = {
+        hookManager: (kind: string) => (kind === "java" ? manager : undefined),
+        whenTargetReadyHandled: () => handled,
+      } as unknown as FrookyAgent;
+
+      targetReady.holdBack(agent);
+
+      expect(calls).toEqual([[manager, handled]]);
+    } finally {
+      holdBackAppSpy.mockRestore();
+    }
   });
 });
