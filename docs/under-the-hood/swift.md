@@ -205,7 +205,7 @@ A synchronous method without a return value, without `throws` and without `out` 
 
 ## Stack Traces
 
-A Swift hook captures native frames only, with `nativeStackTrace: true`; `javaStackTrace` is ignored. The stack is walked from the call's CPU context, after `detectUnsafeContext()`, like an Objective-C hook with the Interceptor: on `signal-stack` or `low-stack` the stack trace is skipped with that reason (see [Native Hooks: Unsafe Calls](./native.md#unsafe-calls)). Swift methods show up by their demangled symbols, as `DebugSymbol` names Swift functions demangled on Darwin.
+A Swift hook captures native frames only, with `nativeStackTrace: true`; `javaStackTrace` is ignored with a warning. The stack is walked from the call's CPU context, after `detectUnsafeContext()`, like an Objective-C hook with the Interceptor: on `signal-stack` or `low-stack` the stack trace is skipped with that reason (see [Native Hooks: Unsafe Calls](./native.md#unsafe-calls)). Swift methods show up by their demangled symbols, as `DebugSymbol` names Swift functions demangled on Darwin.
 
 **Sources:**
 

@@ -6,9 +6,10 @@ import { HookEvent } from "./hookEvent";
 import { runOnNewThread, waitUntil } from "../testSupport";
 
 class TestEvent extends BaseEvent {
+  readonly type = "test-event";
+
   constructor(public readonly value: string) {
     super();
-    this.type = "test-event";
   }
 }
 
@@ -341,17 +342,28 @@ describe("EventSender", () => {
       expect(lines[2]).toBe("");
     });
 
+    class SampleHookEvent extends HookEvent {
+      readonly type = "hook-java";
+
+      protected targetFields(): Record<string, unknown> {
+        return { javaClass: "com.example.Foo", method: "bar" };
+      }
+
+      describeTarget(): string {
+        return "com.example.Foo.bar";
+      }
+    }
+
     it("drops an event that can't be serialized and keeps the others", () => {
       const errorSpy = spyOn(console, "error").mockImplementation(() => {});
       // like the wrapper of a Java object, whose serialization calls into the Java VM and fails
-      const unserializable = Object.assign(new TestEvent("bad"), {
-        javaClass: "com.example.Foo",
-        method: "bar",
-        returnValue: {
+      const unserializable = new SampleHookEvent(undefined, {
+        type: "java.lang.Object",
+        value: {
           toJSON: () => {
             throw new Error("expected a pointer");
           },
-        },
+        } as unknown as string,
       });
 
       const ndjson = serializeEvents([new TestEvent("first"), unserializable, new TestEvent("last")]);
@@ -362,7 +374,7 @@ describe("EventSender", () => {
           .split("\n")
           .map((line) => JSON.parse(line).value),
       ).toEqual(["first", "last"]);
-      expect(errorSpy).toHaveBeenCalledWith("Dropping an event that can't be serialized (test-event com.example.Foo.bar): Error: expected a pointer");
+      expect(errorSpy).toHaveBeenCalledWith("Dropping an event that can't be serialized (hook-java com.example.Foo.bar): Error: expected a pointer");
       errorSpy.mockRestore();
     });
 
@@ -374,12 +386,6 @@ describe("EventSender", () => {
       expect(serializeEvents([Object.assign(new TestEvent("bad"), { circular })])).toBe("");
       errorSpy.mockRestore();
     });
-
-    class SampleHookEvent extends HookEvent {
-      protected targetFields(): Record<string, unknown> {
-        return { javaClass: "com.example.Foo", method: "bar" };
-      }
-    }
 
     it("strips empty structural fields from hook events by default", () => {
       const event = new SampleHookEvent({ in: [], out: [] }, { type: "void", value: "void" }, { javaStackTrace: [], nativeStackTrace: [] });

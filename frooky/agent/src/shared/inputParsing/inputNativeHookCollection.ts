@@ -1,7 +1,10 @@
 import { BaseDecoderSettings, FrookySettings, HookSettings } from "../frookySettings";
 import { NativeHookDeclaration } from "../hook/hookDeclaration";
 import { InputParam, InputReturn, NativeValueType, normalizeInputParams, normalizeInputReturn } from "./inputDecodableTypes";
+import { isJavaHookCollection } from "./inputJavaHookCollection";
+import { isObjcHookCollection } from "./inputObjcHookCollection";
 import { InputDecoderSettings, InputHookSettings } from "./inputSettings";
+import { isSwiftHookCollection } from "./inputSwiftHookCollection";
 
 /**
  * Fields shared by every detailed native hook declaration.
@@ -120,8 +123,14 @@ export interface InputNativeHookCollection {
   decoderSettings?: InputDecoderSettings;
 }
 
-export function isNativeHookCollection(inputHookScope: object): inputHookScope is InputNativeHookCollection {
-  return "module" in inputHookScope && !["javaClass", "objcClass", "swiftClass", "swiftStruct", "swiftEnum"].some((key) => key in inputHookScope);
+const NON_NATIVE_COLLECTION_PREDICATES: readonly ((collection: object) => boolean)[] = [
+  isJavaHookCollection,
+  isObjcHookCollection,
+  isSwiftHookCollection,
+];
+
+export function isNativeHookCollection(hookCollection: object): hookCollection is InputNativeHookCollection {
+  return "module" in hookCollection && !NON_NATIVE_COLLECTION_PREDICATES.some((isOther) => isOther(hookCollection));
 }
 
 export function normalizeNativeHook(

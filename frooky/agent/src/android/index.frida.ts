@@ -2,7 +2,7 @@ import Java from "frida-java-bridge";
 import { FrookyAgent } from "../FrookyAgent";
 import { InputFrookyConfig } from "../shared/frookyConfig";
 import { AndroidStackTrace } from "./androidStackTrace";
-import { javaHookKind } from "./javaHookKind";
+import { androidHookKinds } from "./javaHookKind";
 import { TargetReady } from "./targetReady";
 
 if (!Java.available) {
@@ -14,5 +14,5 @@ const frookyConfigs: InputFrookyConfig[] = [{}] as InputFrookyConfig[];
 //%%% REPLACE STOP
 
 const targetReady = new TargetReady();
-const frookyAgent = new FrookyAgent("Android", [javaHookKind(targetReady)], AndroidStackTrace, "debug", undefined, targetReady.promise);
+const frookyAgent = new FrookyAgent("Android", androidHookKinds(targetReady), AndroidStackTrace, "debug", undefined, targetReady.promise);
 frookyAgent.loadFrookyConfigs(frookyConfigs);

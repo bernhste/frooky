@@ -1,10 +1,49 @@
 import { diffConfig, LoadedHookEntry } from "./configDiff";
-import { HookKind } from "./hook";
+import { describeLookupName, HookKindMeta } from "./hookKind";
+import { describeNativeTarget } from "../inputParsing/inputNativeHookCollection";
+import { describeObjcTarget } from "../inputParsing/inputObjcHookCollection";
+import { describeSwiftTarget } from "../inputParsing/inputSwiftHookCollection";
 
-function byKind(javaHooks: unknown[], nativeHooks: unknown[]): Map<HookKind, unknown[]> {
-  return new Map<HookKind, unknown[]>([
-    ["java", javaHooks],
-    ["native", nativeHooks],
+const javaKind: HookKindMeta<{ javaClass: string; classLoader?: string; method: string }> = {
+  kind: "java",
+  name: "Java",
+  hooksMethods: true,
+  describeTarget: (hook) => `${hook.javaClass}.${hook.method}`,
+  lookupKey: (hook) => (hook.classLoader ? `${hook.javaClass}@${hook.classLoader}` : hook.javaClass),
+  describeLookup: (hook) => `Java class '${hook.javaClass}'${hook.classLoader ? ` from class loader '${hook.classLoader}'` : ""}`,
+};
+
+const objcKind: HookKindMeta<{ objcClass: string; method: string }> = {
+  kind: "objc",
+  name: "Objective-C",
+  hooksMethods: true,
+  describeTarget: (hook) => describeObjcTarget(hook.objcClass, hook.method),
+  lookupKey: (hook) => hook.objcClass,
+  describeLookup: (hook) => `Objective-C class ${describeLookupName(hook.objcClass)}`,
+};
+
+const swiftKind: HookKindMeta<{ swiftType: string; swiftKind: string; method: string }> = {
+  kind: "swift",
+  name: "Swift",
+  hooksMethods: true,
+  describeTarget: (hook) => describeSwiftTarget(hook.swiftType, hook.method),
+  lookupKey: (hook) => hook.swiftType,
+  describeLookup: (hook) => `Swift ${hook.swiftKind} ${describeLookupName(hook.swiftType)}`,
+};
+
+const nativeKind: HookKindMeta<{ module: string; symbol?: string; offset?: string }> = {
+  kind: "native",
+  name: "native",
+  hooksMethods: false,
+  describeTarget: (hook) => describeNativeTarget(hook.module, hook),
+  lookupKey: (hook) => hook.module,
+  describeLookup: (hook) => `Module ${describeLookupName(hook.module)}`,
+};
+
+function byKind(javaHooks: unknown[], nativeHooks: unknown[]): Map<HookKindMeta, unknown[]> {
+  return new Map<HookKindMeta, unknown[]>([
+    [javaKind, javaHooks],
+    [nativeKind, nativeHooks],
   ]);
 }
 
@@ -29,10 +68,17 @@ describe("diffConfig()", () => {
     expect(diff.removedEntries).toEqual([]);
   });
 
-  it("describes a new entry by its target and the class or module it waits for", () => {
+  it("describes a new entry by its kind, target and the class or module it waits for", () => {
     const [entry] = diffConfig(undefined, byKind([], [open]), false).entries.values();
 
-    expect(entry).toEqual({ state: "resolving", target: "native:libc.so!open", lookup: "native:libc.so", waitsFor: "Module 'libc.so'" });
+    expect(entry).toEqual({
+      kind: "native",
+      hooksMethods: false,
+      state: "resolving",
+      target: "libc.so!open",
+      lookup: "native:libc.so",
+      waitsFor: "Module 'libc.so'",
+    });
   });
 
   it("keeps the entries of unchanged declarations", () => {
@@ -45,13 +91,12 @@ describe("diffConfig()", () => {
     expect([...diff.entries.values()]).toEqual([...previous.values()]);
   });
 
-  it("returns the removed entries with their previous state", () => {
+  it("returns the removed entries with their kind and previous state", () => {
     const previous = loaded([fooBar], [open]);
     const diff = diffConfig(previous, byKind([fooBar], []), false);
 
     expect(diff.removed).toBe(1);
-    expect(diff.removedEntries.map(({ fingerprint }) => fingerprint.split(":")[0])).toEqual(["native"]);
-    expect(diff.removedEntries[0].entry.state).toBe("installed");
+    expect(diff.removedEntries.map(({ kind, state }) => [kind, state])).toEqual([["native", "installed"]]);
   });
 
   it("counts a declaration that replaces one with the same target as updated", () => {
@@ -98,20 +143,19 @@ describe("diffConfig()", () => {
   it("keeps the declarations of each kind apart", () => {
     const objcHook = { objcClass: "NSUserDefaults", method: "-setObject:forKey:" };
     const swiftHook = { swiftType: "MyApp.LoginViewModel", swiftKind: "class", method: "authenticate" };
-    const hooksByKind = new Map<HookKind, unknown[]>([
-      ["objc", [objcHook]],
-      ["swift", [swiftHook]],
-      ["native", [open]],
+    const hooksByKind = new Map<HookKindMeta, unknown[]>([
+      [objcKind, [objcHook]],
+      [swiftKind, [swiftHook]],
+      [nativeKind, [open]],
     ]);
     const diff = diffConfig(undefined, hooksByKind, false);
 
     expect(diff.toResolve.get("objc")!.map(({ inputHook }) => inputHook)).toEqual([objcHook]);
     expect(diff.toResolve.get("swift")!.map(({ inputHook }) => inputHook)).toEqual([swiftHook]);
-    expect([...diff.entries.keys()].map((fingerprint) => fingerprint.split(":")[0])).toEqual(["objc", "swift", "native"]);
-    expect([...diff.entries.values()].map(({ target }) => target)).toEqual([
-      "objc:-[NSUserDefaults setObject:forKey:]",
-      "swift:MyApp.LoginViewModel.authenticate",
-      "native:libc.so!open",
+    expect([...diff.entries.values()].map(({ kind, target }) => [kind, target])).toEqual([
+      ["objc", "-[NSUserDefaults setObject:forKey:]"],
+      ["swift", "MyApp.LoginViewModel.authenticate"],
+      ["native", "libc.so!open"],
     ]);
   });
 });

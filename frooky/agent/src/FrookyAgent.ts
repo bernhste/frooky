@@ -1,49 +1,30 @@
 import { markTargetReady, watchLinker } from "./gum/unsafeContext";
-import { NativeHookManager } from "./native/hook/nativeHookManager";
-import { NativeHookNormalizer } from "./native/hook/nativeHookNormalizer";
 import { combineCrashHookLookups, CrashHookLookup, CrashReport, installCrashReporter } from "./shared/crashReporter";
 import { DEFAULT_BASE_DECODER_SETTINGS, DEFAULT_HOOK_SETTINGS, DEFAULT_SETTING_LOG_LEVEL, PROGRESS_INTERVAL_MS } from "./shared/defaultValues";
 import { BaseEvent } from "./shared/event/baseEvent";
 import { EventSender } from "./shared/event/eventSender";
 import { HookEvent } from "./shared/event/hookEvent";
 import { InputFrookyConfig } from "./shared/frookyConfig";
-import { setTimeoutOnJsThread } from "./shared/jsThread";
 import { Platform } from "./shared/frookyMetadata";
 import { FrookySettings } from "./shared/frookySettings";
 import { diffConfig, HookToResolve, LoadedHookEntry } from "./shared/hook/configDiff";
-import { collectionHookKind, Hook, HookKind, hooksMethods } from "./shared/hook/hook";
-import {
-  describeConfig,
-  describeInputHook,
-  describeLoad,
-  describeLookup,
-  HookProgress,
-  HookStatistic,
-  LoadSummary,
-} from "./shared/hook/hookDescriptions";
+import { Hook, HookKind } from "./shared/hook/hook";
+import { describeConfig, describeLoad, HookProgress, HookStatistic, LoadSummary } from "./shared/hook/hookDescriptions";
+import { COLLECTION_KINDS, HookKindDefinition, normalizeKindHooks } from "./shared/hook/hookKind";
 import { HookManager, isWaiting, LaterHooks, Resolution } from "./shared/hook/hookManager";
-import { HookNormalizer } from "./shared/hook/hookNormalizer";
 import { HookRegistry } from "./shared/hook/hookRegistry";
+import { setTimeoutOnJsThread } from "./shared/jsThread";
 import { logger, LogLevel } from "./shared/logger";
 import { PlatformStackTrace } from "./shared/platformStackTrace";
 import { plural } from "./shared/utils";
 
-export type PlatformHookKind = {
-  kind: Exclude<HookKind, "native">;
-  label: string;
-  normalizer: HookNormalizer<any, any>;
-  createManager: (frookyAgent: FrookyAgent) => HookManager<any, any, any>;
-};
-
-const KIND_NAMES: Record<HookKind, string> = { java: "Java", objc: "Objective-C", swift: "Swift", native: "native" };
-
-type LoadedHookKind = { kind: HookKind; label: string; normalizer: HookNormalizer<any, any>; manager: HookManager<any, any, any> };
+type LoadedHookKind = HookKindDefinition & { manager: HookManager<any, any, any> };
 
 export class FrookyAgent {
   private readonly eventSender: EventSender;
   private platform: Platform;
   private readonly hookKinds: LoadedHookKind[];
-  private nativeHookManager: NativeHookManager;
+  private readonly kindsByName: Map<HookKind, LoadedHookKind>;
   private readonly registry = new HookRegistry();
   private reportProgress?: (progress: HookProgress) => void;
   // Resolves once the target's own code is loaded and about to run (immediately when attaching).
@@ -57,7 +38,7 @@ export class FrookyAgent {
 
   constructor(
     platform: Platform,
-    platformHookKinds: PlatformHookKind[],
+    hookKinds: HookKindDefinition[],
     platformStackTrace: PlatformStackTrace,
     logLevel: LogLevel = DEFAULT_SETTING_LOG_LEVEL,
     reportProgress?: (progress: HookProgress) => void,
@@ -91,16 +72,15 @@ export class FrookyAgent {
       logger.info("targetReady: the app's code is loaded and about to run, installing the hooks that waited for it");
     });
     watchLinker();
-    this.nativeHookManager = new NativeHookManager(platformStackTrace, this);
-    this.hookKinds = [
-      ...platformHookKinds.map(({ kind, label, normalizer, createManager }) => ({ kind, label, normalizer, manager: createManager(this) })),
-      { kind: "native", label: "native hook", normalizer: new NativeHookNormalizer(), manager: this.nativeHookManager },
-    ];
+    this.hookKinds = hookKinds.map((hookKind) => ({ ...hookKind, manager: hookKind.createManager(this) }));
+    this.kindsByName = new Map(this.hookKinds.map((hookKind) => [hookKind.kind, hookKind]));
+    for (const hookKind of this.hookKinds) {
+      hookKind.onAgentCreated?.(this, hookKind.manager);
+    }
   }
 
-  private managerOf(fingerprint: string): HookManager<any, any, any> {
-    const kind = fingerprint.slice(0, fingerprint.indexOf(":"));
-    return (this.hookKinds.find((hookKind) => hookKind.kind === kind) ?? this.hookKinds[this.hookKinds.length - 1]).manager;
+  private kindOf(kind: HookKind): LoadedHookKind {
+    return this.kindsByName.get(kind)!;
   }
 
   public whenTargetReadyHandled(): Promise<void> {
@@ -163,17 +143,20 @@ export class FrookyAgent {
       decoderSettings: { ...DEFAULT_BASE_DECODER_SETTINGS, ...inputFrookyConfig.decoderSettings },
     };
 
-    const unsupportedKinds = new Set(
-      inputFrookyConfig.hookCollections.map(collectionHookKind).filter((kind) => !this.hookKinds.some((hookKind) => hookKind.kind === kind)),
-    );
-    for (const kind of unsupportedKinds) {
-      logger.warn(`Skipping the ${KIND_NAMES[kind]} hook collections of ${label}: ${this.platform} has no ${KIND_NAMES[kind]} hooks`);
+    const unsupportedNames = new Set<string>();
+    for (const collection of inputFrookyConfig.hookCollections) {
+      if (this.hookKinds.some((hookKind) => hookKind.isCollection(collection))) continue;
+      const known = COLLECTION_KINDS.find((candidate) => candidate.isCollection(collection));
+      if (known) unsupportedNames.add(known.name);
+    }
+    for (const name of unsupportedNames) {
+      logger.warn(`Skipping the ${name} hook collections of ${label}: ${this.platform} has no ${name} hooks`);
     }
 
-    const hooksByKind = new Map<HookKind, unknown[]>();
-    for (const { kind, normalizer } of this.hookKinds) {
-      logger.debug(`Normalizing '${kind}' hooks`);
-      hooksByKind.set(kind, normalizer.normalizeHooks(inputFrookyConfig, frookySettings));
+    const hooksByKind = new Map<LoadedHookKind, unknown[]>();
+    for (const hookKind of this.hookKinds) {
+      logger.debug(`Normalizing '${hookKind.kind}' hooks`);
+      hooksByKind.set(hookKind, normalizeKindHooks(hookKind, inputFrookyConfig, frookySettings, label));
     }
 
     const id = this.registry.idOf(configId);
@@ -183,24 +166,25 @@ export class FrookyAgent {
       this.cancelLookups(entry);
       entry.state = "resolving";
     }
-    for (const { fingerprint, entry } of removedEntries) {
-      if (entry.state === "installed" && entry.hooks) this.managerOf(fingerprint).unregisterHooks(entry.hooks);
+    for (const entry of removedEntries) {
+      if (entry.state === "installed" && entry.hooks) this.kindOf(entry.kind).manager.unregisterHooks(entry.hooks);
       entry.state = "removed";
       this.cancelLookups(entry);
     }
     this.registry.set(id, entries);
 
     const parsed = this.hookKinds
-      .filter(({ kind }) => kind === "native" || (hooksByKind.get(kind)?.length ?? 0) > 0)
-      .map(({ kind, label }) => plural(hooksByKind.get(kind)?.length ?? 0, label));
-    logger.info(`Parsed ${label}: ${parsed.join(" and ")}, ${allToResolve.length} to resolve`);
+      .map((hookKind) => ({ count: hooksByKind.get(hookKind)?.length ?? 0, kindLabel: `${hookKind.name} hook` }))
+      .filter(({ count }) => count > 0)
+      .map(({ count, kindLabel }) => plural(count, kindLabel));
+    logger.info(`Parsed ${label}: ${parsed.length > 0 ? parsed.join(" and ") : "0 hooks"}, ${allToResolve.length} to resolve`);
     this.scheduleProgressReport();
 
     const hookedCounts = await Promise.all(
       this.hookKinds.map(({ kind, manager }) => this.resolveAndRegisterHooks(manager, toResolve.get(kind) ?? [], kind, label, initializing)),
     );
     const hookedOf = (methods: boolean) =>
-      this.hookKinds.reduce((count, { kind }, i) => (hooksMethods(kind) === methods ? count + hookedCounts[i] : count), 0);
+      this.hookKinds.reduce((count, { hooksMethods }, i) => (hooksMethods === methods ? count + hookedCounts[i] : count), 0);
 
     return {
       ...counts,
@@ -243,10 +227,10 @@ export class FrookyAgent {
       entry.hookedCount = (entry.hookedCount ?? 0) + hookedCount;
       entry.state = "installed";
     };
-    const reject = ({ inputHook, entry }: HookToResolve, reason: unknown) => {
+    const reject = ({ entry }: HookToResolve, reason: unknown) => {
       if (entry.state !== "resolving" && entry.state !== "waiting") return;
       entry.state = "notFound";
-      logger.warn(`Failed to hook ${describeInputHook(inputHook)} (${source}): ${reason instanceof Error ? reason.message : String(reason)}`);
+      logger.warn(`Failed to hook ${entry.target} (${source}): ${reason instanceof Error ? reason.message : String(reason)}`);
       this.scheduleProgressReport();
     };
 
@@ -325,9 +309,9 @@ export class FrookyAgent {
     const waiting = hooksToResolve.filter(({ entry }) => entry.state === "resolving");
     if (waiting.length === 0) return;
     const lookups = new Set<string>();
-    for (const { inputHook, entry } of waiting) {
+    for (const { entry } of waiting) {
       entry.state = "waiting";
-      lookups.add(describeLookup(inputHook));
+      lookups.add(entry.waitsFor);
     }
     for (const lookup of lookups) {
       logger.info(`${lookup} isn't loaded yet. Its hooks are installed when it loads.`);
@@ -363,6 +347,6 @@ export class FrookyAgent {
   }
 
   public hookStatistics(): HookStatistic[] {
-    return this.registry.statistics((fingerprint) => this.managerOf(fingerprint));
+    return this.registry.statistics((kind) => this.kindOf(kind).manager);
   }
 }

@@ -1,5 +1,5 @@
 import { LoadedHookEntry } from "./configDiff";
-import { filteredCallCount, Hook, hooksMethods } from "./hook";
+import { filteredCallCount, Hook, HookKind } from "./hook";
 import { AlsoHookedBy, configLabel, HookProgress, HookStatistic } from "./hookDescriptions";
 
 export class HookRegistry {
@@ -38,46 +38,47 @@ export class HookRegistry {
     for (const entries of this.configs.values()) {
       for (const entry of entries.values()) {
         if (entry.state === "installed") hooked += entry.hookedCount ?? 0;
-        else if (entry.state === "resolving") resolvingLookups.add(entry.lookup ?? entry);
-        else if (entry.state === "waiting") waitingLookups.add(entry.lookup ?? entry);
+        else if (entry.state === "resolving") resolvingLookups.add(entry.lookup);
+        else if (entry.state === "waiting") waitingLookups.add(entry.lookup);
         else if (entry.state === "notFound") notFound++;
       }
     }
     return { hooked, resolving: resolvingLookups.size, waiting: waitingLookups.size, notFound };
   }
 
-  statistics(lookup?: (fingerprint: string) => HookLookup): HookStatistic[] {
-    const owners = new Map<Hook, { config: string; declaration: string; fingerprint: string; entry: LoadedHookEntry }>();
+  statistics(lookup?: (kind: HookKind) => HookLookup): HookStatistic[] {
+    const owners = new Map<Hook, { config: string; entry: LoadedHookEntry }>();
     for (const [configId, entries] of this.configs) {
-      for (const [fingerprint, entry] of entries) {
+      for (const entry of entries.values()) {
         if (entry.state !== "installed") continue;
-        for (const hook of entry.hooks ?? [])
-          owners.set(hook, { config: configLabel(configId), declaration: declarationOf(fingerprint, entry), fingerprint, entry });
+        for (const hook of entry.hooks ?? []) owners.set(hook, { config: configLabel(configId), entry });
       }
     }
 
     const statistics: HookStatistic[] = [];
     for (const [configId, entries] of this.configs) {
-      for (const [fingerprint, entry] of entries) {
-        const state = entry.state;
+      for (const entry of entries.values()) {
+        const { state, target: declaration, hooksMethods: isMethod } = entry;
         if (state === "removed") continue;
-        const declaration = declarationOf(fingerprint, entry);
-        const kindOf = entry.target ?? fingerprint;
-        const isMethod = hooksMethods(kindOf.slice(0, kindOf.indexOf(":")));
         const alsoHookedBy = (hooks: Hook[]): AlsoHookedBy[] => {
           if (!lookup) return [];
           const others = new Map<string, AlsoHookedBy>();
           for (const hook of hooks) {
             // Count once per hook in this row even if the other declaration has multiple hooks on the same function.
             const counted = new Set<string>();
-            for (const other of lookup(fingerprint).otherHooksOnSameFunction(hook)) {
+            for (const other of lookup(entry.kind).otherHooksOnSameFunction(hook)) {
               const owner = owners.get(other);
               if (!owner || owner.entry === entry) continue;
-              const target = lookup(owner.fingerprint).describeInstalledHook(other) ?? owner.declaration;
-              const key = JSON.stringify([owner.config, owner.declaration, target]);
+              const target = lookup(owner.entry.kind).describeInstalledHook(other) ?? owner.entry.target;
+              const key = JSON.stringify([owner.config, owner.entry.target, target]);
               if (counted.has(key)) continue;
               counted.add(key);
-              const known = others.get(key) ?? { config: owner.config, declaration: owner.declaration, target, overloads: isMethod ? 0 : null };
+              const known = others.get(key) ?? {
+                config: owner.config,
+                declaration: owner.entry.target,
+                target,
+                overloads: isMethod ? 0 : null,
+              };
               if (known.overloads !== null) known.overloads++;
               others.set(key, known);
             }
@@ -99,7 +100,7 @@ export class HookRegistry {
         const hooksByTarget = new Map<string, Hook[]>();
         if (state === "installed" && lookup) {
           for (const hook of entry.hooks ?? []) {
-            const target = lookup(fingerprint).describeInstalledHook(hook);
+            const target = lookup(entry.kind).describeInstalledHook(hook);
             if (target !== undefined) hooksByTarget.set(target, [...(hooksByTarget.get(target) ?? []), hook]);
           }
         }
@@ -115,7 +116,3 @@ export type HookLookup = {
   describeInstalledHook: (hook: Hook) => string | undefined;
   otherHooksOnSameFunction: (hook: Hook) => Hook[];
 };
-
-function declarationOf(fingerprint: string, entry: LoadedHookEntry): string {
-  return entry.target ? entry.target.slice(entry.target.indexOf(":") + 1) : fingerprint;
-}

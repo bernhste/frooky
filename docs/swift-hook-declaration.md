@@ -121,4 +121,4 @@ hooks:
 - A type of a module the app loads later is hooked about 50ms after the module load settled: calls before that, e.g. from the module's initializers, are missed.
 - The event of a synchronous method that returns nothing, cannot throw, and has no `out` or `inout` parameter is recorded when the method is entered.
 - In a stripped app, e.g. one built for release, the app's own Swift methods have no symbols: frooky finds no method of its structs, enums and classes by name or symbol, and warns that the app's module has no Swift symbols. Apple's APIs, which their frameworks export, and Objective-C methods are found as in a debug build.
-- `javaStackTrace` is ignored. `callerFilter` matches the direct caller's module.
+- `javaStackTrace` and `early` are ignored with a warning. `callerFilter` matches the direct caller's module.

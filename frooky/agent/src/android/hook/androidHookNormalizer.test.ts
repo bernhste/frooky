@@ -106,22 +106,6 @@ describe("AndroidHookNormalizer", () => {
       expect(warnSpy).not.toHaveBeenCalled();
     });
 
-    it("warns and disables early setting on Java hooks", () => {
-      const javaCollection: InputJavaHookCollection = {
-        javaClass: "com.example.Foo",
-        hookSettings: { early: true },
-        hooks: ["bar"],
-      };
-      const config: InputFrookyConfig = { hookCollections: [javaCollection] };
-
-      const result = normalizer.normalizeHooks(config, defaultSettings);
-
-      expect(result[0].hookSettings?.early).toBe(false);
-      expect(warnSpy).toHaveBeenCalled();
-      const [message] = warnSpy.mock.calls[0] as [string];
-      expect(message).toContain("Early hooking ('early: true') is not supported for Java method 'bar' from class 'com.example.Foo'");
-    });
-
     describe("blocked methods", () => {
       const warnings = () => warnSpy.mock.calls.map((call) => String(call[0]));
       const hooksOf = (javaClass: string, hooks: InputJavaHookCollection["hooks"]) =>

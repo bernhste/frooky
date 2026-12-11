@@ -305,7 +305,7 @@ A method returning `void` without `out` parameters records its event on enter an
 
 ## Stack Traces
 
-An Objective-C hook captures native frames only, with `nativeStackTrace: true`; `javaStackTrace` is ignored. `IosStackTrace` symbolizes the frames, so Objective-C methods show up by their names, e.g. `-[NSURLSession dataTaskWithRequest:] (CFNetwork:0x1a2b3c)`.
+An Objective-C hook captures native frames only, with `nativeStackTrace: true`; `javaStackTrace` is ignored with a warning. `IosStackTrace` symbolizes the frames, so Objective-C methods show up by their names, e.g. `-[NSURLSession dataTaskWithRequest:] (CFNetwork:0x1a2b3c)`.
 
 - **Interceptor:** the stack is walked from the call's CPU context (`nativeStackFrames()`), after `detectUnsafeContext()`. On `signal-stack` or `low-stack`, the stack trace is skipped with that reason; `linker-busy` and `before-ready` don't occur on iOS (see [Native Hooks: Unsafe Calls](./native.md#unsafe-calls)).
 - **Swizzled:** there is no CPU context of the call, so the stack is walked from inside the `NativeCallback` (`swizzledCaller()`), and the frames before the first one in a loaded module (Frida's detour) are dropped. One walk serves all hooks of the call, symbolized once up to the largest `maxStackFrames` of them. Before it, `detectUnsafeContext()` checks the call once, with the callback's context (Frida's `CallbackContext`), whose `sp` is on the calling thread's stack. On `signal-stack` or `low-stack` nothing is walked: the stack trace is skipped with that reason, as on the Interceptor path, and a hook with a `callerFilter` drops the call (see [Caller Filters](#caller-filters)).

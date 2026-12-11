@@ -1,34 +1,34 @@
 import { DEFAULT_DECODER_SETTINGS, DEFAULT_HOOK_SETTINGS, DEFAULT_BASE_DECODER_SETTINGS } from "../defaultValues";
 import { DecoderSettings, FrookySettings } from "../frookySettings";
 import { normalizeInputParams } from "./inputDecodableTypes";
-import { InputJavaHookCollection, InputJavaHookDetails, isJavaHookScope, normalizeJavaHookCollection } from "./inputJavaHookCollection";
+import { InputJavaHookCollection, InputJavaHookDetails, isJavaHookCollection, normalizeJavaHookCollection } from "./inputJavaHookCollection";
 import { logger } from "../logger";
 
 describe("inputJavaHookCollection", () => {
-  describe("isJavaHookScope()", () => {
+  describe("isJavaHookCollection()", () => {
     it("returns true for a valid InputJavaHookCollection", () => {
       const javaHookCollection: InputJavaHookCollection = { javaClass: "com.example.Foo", hooks: [] };
-      expect(isJavaHookScope(javaHookCollection)).toBeTruthy();
+      expect(isJavaHookCollection(javaHookCollection)).toBeTruthy();
     });
 
     it("returns false for an objc hook collection (no javaClass property)", () => {
-      expect(isJavaHookScope({ type: "objc", objcClass: "NSString", hooks: [] })).toBeFalsy();
+      expect(isJavaHookCollection({ type: "objc", objcClass: "NSString", hooks: [] })).toBeFalsy();
     });
 
     it("returns false for a native hook collection (no javaClass property)", () => {
-      expect(isJavaHookScope({ module: "libc.so", hooks: [] })).toBeFalsy();
+      expect(isJavaHookCollection({ module: "libc.so", hooks: [] })).toBeFalsy();
     });
 
     it("returns true when javaClass is the only property present", () => {
-      expect(isJavaHookScope({ javaClass: "com.example.Foo" })).toBeTruthy();
+      expect(isJavaHookCollection({ javaClass: "com.example.Foo" })).toBeTruthy();
     });
 
     it("returns true even when javaClass is an empty string, since only key presence is checked", () => {
-      expect(isJavaHookScope({ javaClass: "" })).toBeTruthy();
+      expect(isJavaHookCollection({ javaClass: "" })).toBeTruthy();
     });
 
     it("returns false for an empty object", () => {
-      expect(isJavaHookScope({})).toBeFalsy();
+      expect(isJavaHookCollection({})).toBeFalsy();
     });
   });
 

@@ -4,7 +4,6 @@ import { HookStackTrace } from "../platformStackTrace";
 import { BaseEvent } from "./baseEvent";
 
 export abstract class HookEvent extends BaseEvent {
-  type = "hook";
   stackTrace?: HookStackTrace;
   hashCode?: string;
   argsIn?: DecodedValue[];
@@ -23,6 +22,7 @@ export abstract class HookEvent extends BaseEvent {
   }
 
   protected abstract targetFields(): Record<string, unknown>;
+  public abstract describeTarget(): string;
 
   toRecord(keepEmptyFields = false): Record<string, unknown> {
     if (keepEmptyFields) {

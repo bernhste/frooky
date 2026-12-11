@@ -1,7 +1,4 @@
 import { InputFrookyConfig } from "../frookyConfig";
-import { describeNativeTarget } from "../inputParsing/inputNativeHookCollection";
-import { describeObjcTarget } from "../inputParsing/inputObjcHookCollection";
-import { describeSwiftTarget } from "../inputParsing/inputSwiftHookCollection";
 import { plural } from "../utils";
 
 export type HookProgress = { hooked: number; resolving: number; waiting: number; notFound: number };
@@ -42,52 +39,6 @@ export function configLabel(configId: string): string {
 
 export function describeConfig(inputFrookyConfig: InputFrookyConfig, configId?: string): string {
   return configId !== undefined ? configLabel(configId) : (inputFrookyConfig.metadata?.name ?? "frooky config");
-}
-
-type DeclarationFields = {
-  javaClass?: string;
-  classLoader?: string;
-  objcClass?: string;
-  swiftType?: string;
-  swiftKind?: string;
-  method?: string;
-  module?: string;
-  symbol?: string;
-  offset?: string;
-};
-
-function declarationFields(inputHook: unknown): DeclarationFields {
-  return (typeof inputHook === "object" && inputHook !== null ? inputHook : {}) as DeclarationFields;
-}
-
-export function lookupOf(kind: string, inputHook: unknown): string | undefined {
-  const hook = declarationFields(inputHook);
-  const lookup = hook.javaClass ?? hook.objcClass ?? hook.swiftType ?? hook.module;
-  if (!lookup) return undefined;
-  return hook.classLoader ? `${kind}:${lookup}@${hook.classLoader}` : `${kind}:${lookup}`;
-}
-
-export function describeLookup(inputHook: unknown): string {
-  const hook = declarationFields(inputHook);
-  const matching = (name: string) => (name.includes("*") ? `matching '${name}'` : `'${name}'`);
-  if (hook.javaClass) return `Java class '${hook.javaClass}'${hook.classLoader ? ` from class loader '${hook.classLoader}'` : ""}`;
-  if (hook.objcClass) return `Objective-C class ${matching(hook.objcClass)}`;
-  if (hook.swiftType) return `Swift ${hook.swiftKind ?? "type"} ${matching(hook.swiftType)}`;
-  return `Module ${matching(hook.module ?? "")}`;
-}
-
-export function describeInputHook(inputHook: unknown): string {
-  const target = targetOf("", inputHook);
-  return target ? target.slice(1) : JSON.stringify(inputHook);
-}
-
-export function targetOf(kind: string, inputHook: unknown): string | undefined {
-  const hook = declarationFields(inputHook);
-  if (hook.javaClass && hook.method) return `${kind}:${hook.javaClass}.${hook.method}`;
-  if (hook.objcClass && hook.method) return `${kind}:${describeObjcTarget(hook.objcClass, hook.method)}`;
-  if (hook.swiftType && hook.method) return `${kind}:${describeSwiftTarget(hook.swiftType, hook.method)}`;
-  if (hook.module && (hook.symbol || hook.offset)) return `${kind}:${describeNativeTarget(hook.module, hook)}`;
-  return undefined;
 }
 
 export function describeHooked({ hookedMethods, hookedFunctions, waiting, notFound }: HookedSummary): string {

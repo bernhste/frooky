@@ -94,8 +94,8 @@ export interface InputJavaHookCollection {
   decoderSettings?: InputDecoderSettings;
 }
 
-export function isJavaHookScope(hookScopeInput: object): hookScopeInput is InputJavaHookCollection {
-  return "javaClass" in hookScopeInput;
+export function isJavaHookCollection(hookCollection: object): hookCollection is InputJavaHookCollection {
+  return "javaClass" in hookCollection;
 }
 
 function normalizeOverload(overload: InputOverload, decoderSettings: BaseDecoderSettings): JavaOverloadDeclaration {

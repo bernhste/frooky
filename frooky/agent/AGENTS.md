@@ -15,11 +15,11 @@ Target platforms to support (ensure changes remain compatible across Linux x86_6
 ## Layout
 
 - `src/shared/`: platform-agnostic code: hook-file input types (`inputParsing/`), settings, events, decoder and hook base classes.
-- `src/android/`: Java/Kotlin hooking via `frida-java-bridge`, plus Java decoders. `javaHookKind.ts` registers the Java hooks with `FrookyAgent`.
-- `src/ios/` (beta, work in progress): `objc/` hooks Objective-C methods via `frida-objc-bridge`, `swift/` Swift methods via `frida-swift-bridge` (`4.0.0-preview.1` preview, arm64 only). Shared iOS code sits directly in `src/ios/`: `iosHookKinds.ts` registers both kinds, `typeLookup.ts` and `moduleLoads.ts` look classes and types up again when a module loads (iOS has no `targetReady`), `iosStackTrace.ts` builds native-only stack traces.
+- `src/android/`: Java/Kotlin hooking via `frida-java-bridge`, plus Java decoders. `javaHookKind.ts` registers the Android hook kinds (`java` and `native`) with `FrookyAgent`.
+- `src/ios/` (beta, work in progress): `objc/` hooks Objective-C methods via `frida-objc-bridge`, `swift/` Swift methods via `frida-swift-bridge` (`4.0.0-preview.1` preview, arm64 only). Shared iOS code sits directly in `src/ios/`: `iosHookKinds.ts` registers the iOS hook kinds (`objc`, `swift` and `native`), `typeLookup.ts` and `moduleLoads.ts` look classes and types up again when a module loads (iOS has no `targetReady`), `iosStackTrace.ts` builds native-only stack traces.
 - `src/gum/`: shared `frida-gum` primitives (listener multiplexing, CModule caller filter, FP registers, module map, code index, backtraces and unsafe-context checks) used across hook kinds.
-- `src/native/`: native (C/C++) hooking and decoders, shared across platforms.
-- `src/FrookyAgent.ts`: entry class that wires normalizers, managers and the event sender together. A platform passes its hook kinds (`PlatformHookKind`: `java`, or `objc` and `swift`); native hooks are on every platform. Fingerprints and `ConfigDiff.toResolve` are keyed by `HookKind` (`src/shared/hook/hook.ts`).
+- `src/native/`: native (C/C++) hooking and decoders, shared across platforms (`nativeHookKind.ts`).
+- `src/FrookyAgent.ts`: entry class that wires normalizers, managers and the event sender together from the platform's `HookKindDefinition[]` (`src/shared/hook/hookKind.ts`). Fingerprints and `ConfigDiff.toResolve` are keyed by `HookKind` (`src/shared/hook/hook.ts`).
 
 ## Things that bite
 

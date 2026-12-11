@@ -407,13 +407,12 @@ describe("NativeHookNormalizer on iOS", () => {
     expect(warnings().filter((warning) => !warning.startsWith("Capturing stack traces"))).toEqual([]);
   });
 
-  it("warns about stack traces and early hooks on high-frequency functions of libSystem", () => {
+  it("warns about stack traces on high-frequency functions of libSystem", () => {
     hooksOf("libsystem_malloc.dylib", ["malloc"], { nativeStackTrace: true });
     hooksOf("libsystem_kernel.dylib", ["read"], { early: true });
     hooksOf("libsqlite3.dylib", ["read"], { early: true, nativeStackTrace: true });
     expect(warnings()).toEqual([
       "Capturing stack traces on high-frequency libc function 'malloc' in 'libsystem_malloc.dylib' can cause recursive stack unwinding or crashes. Keep stack traces disabled for low-level functions.",
-      "Early hooking enabled for high-frequency libc function 'read' in 'libsystem_kernel.dylib' without a callerFilter. This can cause deadlocks or ANRs (Application Not Responding) during app bootstrap. Specify a callerFilter to restrict callers.",
     ]);
   });
 });

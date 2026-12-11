@@ -1,12 +1,14 @@
 import { logger } from "../logger";
 import { stableStringify } from "../utils";
 import { Hook, HookKind } from "./hook";
-import { describeLookup, lookupOf, targetOf } from "./hookDescriptions";
+import { HookKindMeta } from "./hookKind";
 
 export type LoadedHookEntry = {
+  kind: HookKind;
+  hooksMethods: boolean;
   state: "resolving" | "waiting" | "installed" | "notFound" | "removed";
-  target?: string;
-  lookup?: string;
+  target: string;
+  lookup: string;
   waitsFor: string;
   hooks?: Hook[];
   hookedCount?: number;
@@ -17,7 +19,7 @@ export type HookToResolve = { inputHook: unknown; entry: LoadedHookEntry };
 export type ConfigDiff = {
   entries: Map<string, LoadedHookEntry>;
   toResolve: Map<HookKind, HookToResolve[]>;
-  removedEntries: { fingerprint: string; entry: LoadedHookEntry }[];
+  removedEntries: LoadedHookEntry[];
   added: number;
   updated: number;
   removed: number;
@@ -28,7 +30,7 @@ export type ConfigDiff = {
 // Retried declarations reuse their entry; a new declaration replacing a removed one with the same target counts as updated.
 export function diffConfig(
   previousEntries: Map<string, LoadedHookEntry> | undefined,
-  hooksByKind: Map<HookKind, unknown[]>,
+  hooksByKind: ReadonlyMap<HookKindMeta, unknown[]>,
   retryNotFound: boolean,
 ): ConfigDiff {
   const entries = new Map<string, LoadedHookEntry>();
@@ -37,7 +39,8 @@ export function diffConfig(
   let unchanged = 0;
   let retried = 0;
 
-  const diff = (kind: HookKind, inputHooks: unknown[], kindToResolve: HookToResolve[]) => {
+  const diff = (hookKind: HookKindMeta, inputHooks: unknown[], kindToResolve: HookToResolve[]) => {
+    const { kind } = hookKind;
     for (const inputHook of inputHooks) {
       const fingerprint = `${kind}:${stableStringify(inputHook)}`;
       if (entries.has(fingerprint)) {
@@ -51,10 +54,12 @@ export function diffConfig(
         continue;
       }
       const entry: LoadedHookEntry = previousEntry ?? {
+        kind,
+        hooksMethods: hookKind.hooksMethods,
         state: "resolving",
-        target: targetOf(kind, inputHook),
-        lookup: lookupOf(kind, inputHook),
-        waitsFor: describeLookup(inputHook),
+        target: hookKind.describeTarget(inputHook),
+        lookup: `${kind}:${hookKind.lookupKey(inputHook)}`,
+        waitsFor: hookKind.describeLookup(inputHook),
       };
       if (previousEntry) retried++;
       else addedEntries.push(entry);
@@ -62,25 +67,28 @@ export function diffConfig(
       kindToResolve.push({ inputHook, entry });
     }
   };
-  for (const [kind, inputHooks] of hooksByKind) {
+  for (const [hookKind, inputHooks] of hooksByKind) {
     const kindToResolve: HookToResolve[] = [];
-    diff(kind, inputHooks, kindToResolve);
-    toResolve.set(kind, kindToResolve);
+    diff(hookKind, inputHooks, kindToResolve);
+    toResolve.set(hookKind.kind, kindToResolve);
   }
 
-  const removedEntries: ConfigDiff["removedEntries"] = [];
+  const targetKey = (entry: LoadedHookEntry) => `${entry.kind}:${entry.target}`;
+  const removedEntries: LoadedHookEntry[] = [];
   const removedTargets = new Map<string, number>();
   for (const [fingerprint, previousEntry] of previousEntries ?? []) {
     if (entries.get(fingerprint) === previousEntry) continue;
-    removedEntries.push({ fingerprint, entry: previousEntry });
-    if (previousEntry.target) removedTargets.set(previousEntry.target, (removedTargets.get(previousEntry.target) ?? 0) + 1);
+    removedEntries.push(previousEntry);
+    const key = targetKey(previousEntry);
+    removedTargets.set(key, (removedTargets.get(key) ?? 0) + 1);
   }
 
   let updated = 0;
-  for (const { target } of addedEntries) {
-    const removedCount = target ? (removedTargets.get(target) ?? 0) : 0;
+  for (const entry of addedEntries) {
+    const key = targetKey(entry);
+    const removedCount = removedTargets.get(key) ?? 0;
     if (removedCount === 0) continue;
-    removedTargets.set(target!, removedCount - 1);
+    removedTargets.set(key, removedCount - 1);
     updated++;
   }
 

@@ -15,7 +15,7 @@ metadata:
 #   instead of recursing.
 # - `callerFilter` on app frames (`org.owasp.`): every call pays for a walk of the whole Java stack, but
 #   only calls with an app method on it are sent.
-# - `nativeStackTrace` is ignored for Java hooks (omitted unless --keep-empty-fields is set).
+# - `nativeStackTrace` is ignored with a warning for Java hooks (omitted unless --keep-empty-fields is set).
 #
 # Expected: the app crawls; startup may hit an ANR. Compare the Event Rate with level 3: a much lower rate
 # at the same load shows the cost of the stack traces.

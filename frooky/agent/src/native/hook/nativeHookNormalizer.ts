@@ -14,21 +14,33 @@ import { logger } from "../../shared/logger";
 export class NativeHookNormalizer implements HookNormalizer<NativeHookDeclaration, InputNativeHookCollection> {
   constructor(private readonly platform: string = Process.platform) {}
 
-  normalizeHooks(inputFrookyConfig: InputFrookyConfig, settings: FrookySettings): NativeHookDeclaration[] {
+  normalizeHooks(
+    inputFrookyConfig: InputFrookyConfig,
+    settings: FrookySettings,
+    sanitizeSettings?: (hooks: NativeHookDeclaration[]) => NativeHookDeclaration[],
+  ): NativeHookDeclaration[] {
     const nativeHookCollections = this.getPlatformHookCollections(inputFrookyConfig);
-    const normalizedNativeHooks: NativeHookDeclaration[] = [];
+    const unblockedHooks: NativeHookDeclaration[] = [];
 
     for (const nativeHookCollection of nativeHookCollections) {
       const { hookSettings, decoderSettings } = mergeNativeHookCollectionSettings(nativeHookCollection, settings);
       for (const inputNativeHook of nativeHookCollection.hooks) {
         const normalizedHook = normalizeNativeHook(inputNativeHook, nativeHookCollection.module, hookSettings, decoderSettings);
-        const allowedHook = applyBlockedFunctions(normalizedHook, this.platform);
-        if (!allowedHook) continue;
-        warnOnHighFrequencyLibcHook(allowedHook, this.platform);
-        noteEarlyPlatformStackTrace(allowedHook);
-        normalizedNativeHooks.push(allowedHook);
+        const blocked = findBlockedFunction(normalizedHook, this.platform);
+        if (blocked && !blocked.stackTraceOnly) {
+          applyBlockedFunctions(normalizedHook, this.platform);
+          continue;
+        }
+        unblockedHooks.push(normalizedHook);
       }
     }
+    const sanitizedHooks = sanitizeSettings ? sanitizeSettings(unblockedHooks) : unblockedHooks;
+    const normalizedNativeHooks = sanitizedHooks.map((hook) => {
+      const allowedHook = applyBlockedFunctions(hook, this.platform)!;
+      warnOnHighFrequencyLibcHook(allowedHook, this.platform);
+      noteEarlyPlatformStackTrace(allowedHook, this.platform);
+      return allowedHook;
+    });
     if (logger.isEnabled("debug")) logger.debug(`Normalized Native hook: ${JSON.stringify(normalizedNativeHooks, null, 2)}`);
     return normalizedNativeHooks;
   }
@@ -168,15 +180,15 @@ export function warnOnHighFrequencyLibcHook(hook: NativeHookDeclaration, platfor
     );
   }
 
-  if (hook.hookSettings.early && hook.hookSettings.callerFilter.length === 0) {
+  if (hook.hookSettings.early && platform === "linux" && hook.hookSettings.callerFilter.length === 0) {
     logger.warn(
       `Early hooking enabled for high-frequency libc function '${hook.symbol}' in '${hook.module}' without a callerFilter. This can cause deadlocks or ANRs (Application Not Responding) during app bootstrap. Specify a callerFilter to restrict callers.`,
     );
   }
 }
 
-export function noteEarlyPlatformStackTrace(hook: NativeHookDeclaration): void {
-  if (!hook.hookSettings.early || !hook.hookSettings.javaStackTrace) return;
+export function noteEarlyPlatformStackTrace(hook: NativeHookDeclaration, platform: string = Process.platform): void {
+  if (platform !== "linux" || !hook.hookSettings.early || !hook.hookSettings.javaStackTrace) return;
   logger.info(
     `${describeNativeTarget(hook.module, hook)} has early: true and javaStackTrace: its calls before targetReady get native frames, but no Java frames (skipped: before-ready), as walking the Java stack of a thread that is still attaching to the Java VM crashes the app.`,
   );

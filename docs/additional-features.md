@@ -182,10 +182,10 @@ Capturing stack traces provides visibility into the execution path leading up to
 | Setting            | Type       | Default | Description                                                                                                                                                                                                                                                           |
 | ------------------ | ---------- | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `maxStackFrames`   | `number`   | `5`     | A whole number, at least `0`. Limits the number of frames captured per event, separately for the native and the Java stack trace. It doesn't limit the caller filters.                                                                                                |
-| `nativeStackTrace` | `boolean`  | `false` | Whether to capture native (C/C++) stack frames. Native hooks only: Java hooks have no native context and always capture an empty native stack trace.                                                                                                                  |
-| `javaStackTrace`   | `boolean`  | `false` | Whether to capture the Java stack frames that led to the call. For a native hook, these are the Java frames that led to the native call, if it was called from Java.                                                                                                  |
+| `nativeStackTrace` | `boolean`  | `false` | Whether to capture native (C/C++) stack frames. Native, Objective-C and Swift (iOS, beta) hooks only: Java hooks have no native context, so frooky ignores it on them with a warning.                                                                                 |
+| `javaStackTrace`   | `boolean`  | `false` | Whether to capture the Java stack frames that led to the call. Android only (for a native hook, the Java frames that led to the native call, if called from Java); ignored with a warning on iOS.                                                                     |
 | `callerFilter`     | `string[]` | `[]`    | Regular expressions; a call is only recorded if its caller matches one of them. Java hooks match the methods on the Java stack (e.g. `'^com\.myapp\.'`), native hooks the module of the direct caller (e.g. `'^libapp\.so$'`). See [Caller Filters](#caller-filters). |
-| `early`            | `boolean`  | `false` | Whether native hooks are installed before [`targetReady`](#targetready) instead of waiting for it, so they record what runs before it, e.g. the libraries an app's component factory loads. Only matters when spawning (`-f`). See [Early Hooking](#early-hooking).   |
+| `early`            | `boolean`  | `false` | Whether Android native hooks are installed before [`targetReady`](#targetready) instead of waiting for it, so they record what runs before it, e.g. the libraries an app's component factory loads. Ignored with a warning on Java hooks and on iOS.                  |
 
 In the output events, captured stack traces appear in the `stackTrace` object with separate arrays for `javaStackTrace` and `nativeStackTrace` (see [Output Format](./output.md)):
 
@@ -394,7 +394,7 @@ hookCollections:
 
 You don't have to inspect the app first: if a library you hook loads before `targetReady` and the hook waits for it, frooky warns that the library's constructors and `JNI_OnLoad` ran unhooked, and to set `early: true`.
 
-`early` only changes when a hook is installed. A hook is resolved, filtered and decoded the same way with and without it, and Java hooks have no such setting: frooky ignores `early` on them with a warning. A Java hook on a framework class is always installed before the app is resumed. One on the app's own class is installed at `targetReady`, so it misses the calls of the component factory.
+`early` only changes when an Android native hook is installed. A hook is resolved, filtered and decoded the same way with and without it; Java hooks and iOS hooks have no such setting, and frooky ignores `early` on them with a warning. A Java hook on a framework class is always installed before the app is resumed. One on the app's own class is installed at `targetReady`, so it misses the calls of the component factory.
 
 `early` only matters when spawning (`-f`): when attaching, the app is already past `targetReady`.
 

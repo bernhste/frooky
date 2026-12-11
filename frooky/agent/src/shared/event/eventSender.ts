@@ -29,8 +29,7 @@ export function serializeEvents(events: BaseEvent[], keepEmptyFields = false): s
 }
 
 function describeEvent(event: BaseEvent): string {
-  const { javaClass, method, module, symbol, offset } = event as unknown as Record<string, unknown>;
-  const target = javaClass !== undefined ? `${javaClass}.${method}` : module !== undefined ? `${module}!${symbol ?? offset}` : undefined;
+  const target = event instanceof HookEvent ? event.describeTarget() : undefined;
   return target ? `${event.type} ${target}` : String(event.type);
 }
 

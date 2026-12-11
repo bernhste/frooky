@@ -3,17 +3,6 @@ import { HookSettings, BaseDecoderSettings } from "../frookySettings";
 
 export type HookKind = "java" | "objc" | "swift" | "native";
 
-export function collectionHookKind(collection: object): HookKind {
-  if ("javaClass" in collection) return "java";
-  if ("objcClass" in collection) return "objc";
-  if ("swiftClass" in collection || "swiftStruct" in collection || "swiftEnum" in collection) return "swift";
-  return "native";
-}
-
-export function hooksMethods(kind: string): boolean {
-  return kind !== "native";
-}
-
 export interface Hook {
   hookSettings: HookSettings;
   decoderSettings: BaseDecoderSettings;

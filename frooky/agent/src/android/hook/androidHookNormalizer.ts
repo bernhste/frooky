@@ -4,7 +4,7 @@ import { JavaHookDeclaration } from "../../shared/hook/hookDeclaration";
 import { HookNormalizer } from "../../shared/hook/hookNormalizer";
 import {
   InputJavaHookCollection,
-  isJavaHookScope,
+  isJavaHookCollection,
   mergeJavaHookCollectionSettings,
   normalizeJavaHook,
 } from "../../shared/inputParsing/inputJavaHookCollection";
@@ -26,12 +26,6 @@ export class AndroidHookNormalizer implements HookNormalizer<JavaHookDeclaration
           javaHookCollection.classLoader,
         );
         if (!removeBlockedMethods(normalizedJavaHook)) continue;
-        if (normalizedJavaHook.hookSettings.early) {
-          logger.warn(
-            `Early hooking ('early: true') is not supported for Java method '${normalizedJavaHook.method}' from class '${javaHookCollection.javaClass}' because Java hooks require the Android runtime (ART) to be initialized.`,
-          );
-          normalizedJavaHook.hookSettings = { ...normalizedJavaHook.hookSettings, early: false };
-        }
         normalizedJavaHooks.push(normalizedJavaHook);
       }
     }
@@ -40,7 +34,7 @@ export class AndroidHookNormalizer implements HookNormalizer<JavaHookDeclaration
   }
 
   getPlatformHookCollections(inputFrookyConfig: InputFrookyConfig): InputJavaHookCollection[] {
-    return inputFrookyConfig.hookCollections.filter(isJavaHookScope);
+    return inputFrookyConfig.hookCollections.filter(isJavaHookCollection);
   }
 }
 

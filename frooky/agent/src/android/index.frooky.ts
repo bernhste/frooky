@@ -5,7 +5,7 @@ import { InputFrookyConfig } from "../shared/frookyConfig";
 import { LogLevel } from "../shared/logger";
 import { runUserScript } from "../shared/userScript";
 import { AndroidStackTrace } from "./androidStackTrace";
-import { javaHookKind } from "./javaHookKind";
+import { androidHookKinds } from "./javaHookKind";
 import { awaitGcInstrumentation } from "./javaBridgeWorkarounds";
 import { TargetReady } from "./targetReady";
 
@@ -42,7 +42,7 @@ rpc.exports = {
     const targetReady = new TargetReady();
     frookyAgent = new FrookyAgent(
       "Android",
-      [javaHookKind(targetReady)],
+      androidHookKinds(targetReady),
       AndroidStackTrace,
       logLevel ?? DEFAULT_SETTING_LOG_LEVEL,
       (progress) => send({ frooky: "progress", ...progress }),

@@ -1,10 +1,12 @@
 import { DecodedValue } from "../../shared/decoders/decodedValue";
 import { HookEvent } from "../../shared/event/hookEvent";
 import { DecodedArgs } from "../../shared/hook/hookManager";
+import { describeNativeTarget } from "../../shared/inputParsing/inputNativeHookCollection";
 import { HookStackTrace } from "../../shared/platformStackTrace";
 import { NativeHook } from "./nativeHook";
 
 export class NativeHookEvent extends HookEvent {
+  readonly type = "hook-native";
   module: string;
   symbol?: string;
   offset?: string;
@@ -12,7 +14,6 @@ export class NativeHookEvent extends HookEvent {
 
   constructor(hook: NativeHook, hashCode: string, decodedArgs?: DecodedArgs, returnValue?: DecodedValue, stackTrace?: HookStackTrace) {
     super(decodedArgs, returnValue, stackTrace);
-    this.type += "-native";
     this.module = hook.module.name;
     this.symbol = hook.symbolName;
     this.offset = hook.offset;
@@ -22,5 +23,9 @@ export class NativeHookEvent extends HookEvent {
 
   protected targetFields(): Record<string, unknown> {
     return { module: this.module, symbol: this.symbol, offset: this.offset, address: this.address };
+  }
+
+  describeTarget(): string {
+    return describeNativeTarget(this.module, this);
   }
 }

@@ -1,23 +1,32 @@
 import { FrookyAgent } from "./FrookyAgent";
+import { nativeHookKind } from "./native/nativeHookKind";
 import { DEFAULT_BASE_DECODER_SETTINGS, DEFAULT_HOOK_SETTINGS } from "./shared/defaultValues";
 import { BaseEvent } from "./shared/event/baseEvent";
 import { HookEvent } from "./shared/event/hookEvent";
 import { InputFrookyConfig } from "./shared/frookyConfig";
 import { countFilteredCall, Hook } from "./shared/hook/hook";
 import { HookProgress } from "./shared/hook/hookDescriptions";
+import { defineHookKind, HookKindDefinition } from "./shared/hook/hookKind";
 import { HookManager, LaterHooks } from "./shared/hook/hookManager";
 import { HookNormalizer } from "./shared/hook/hookNormalizer";
+import { isJavaHookCollection } from "./shared/inputParsing/inputJavaHookCollection";
 import { logger, LogLevel } from "./shared/logger";
 import { PlatformStackTrace } from "./shared/platformStackTrace";
 import { runOnNewThread, waitUntil, within } from "./shared/testSupport";
 
 class TestEvent extends HookEvent {
+  readonly type = "hook-test";
+
   constructor(readonly label: string) {
     super();
   }
 
   protected targetFields(): Record<string, unknown> {
     return { label: this.label };
+  }
+
+  describeTarget(): string {
+    return this.label;
   }
 }
 
@@ -80,6 +89,38 @@ function fakePlatformHookNormalizer(normalizedHooks: unknown[] = []): HookNormal
 
 const createdAgents: FrookyAgent[] = [];
 
+type FakeJavaHook = string | { javaClass: string; method: string; classLoader?: string };
+
+function fakeJavaHookKind(
+  normalizer: HookNormalizer<any, any>,
+  manager: HookManager<any, any, any>,
+  onAgentCreated?: (agent: FrookyAgent, hookManager: HookManager<any, any, any>) => void,
+): HookKindDefinition {
+  return defineHookKind({
+    kind: "java",
+    name: "Java",
+    hooksMethods: true,
+    isCollection: isJavaHookCollection,
+    supportedSettings: {
+      maxStackFrames: true,
+      nativeStackTrace: false,
+      javaStackTrace: true,
+      callerFilter: true,
+      early: false,
+    },
+    normalizer,
+    createManager: () => manager,
+    onAgentCreated,
+    describeTarget: (hook: FakeJavaHook) => (typeof hook === "string" ? hook : `${hook.javaClass}.${hook.method}`),
+    lookupKey: (hook: FakeJavaHook) =>
+      typeof hook === "string" ? hook : hook.classLoader ? `${hook.javaClass}@${hook.classLoader}` : hook.javaClass,
+    describeLookup: (hook: FakeJavaHook) =>
+      typeof hook === "string"
+        ? `Java class '${hook}'`
+        : `Java class '${hook.javaClass}'${hook.classLoader ? ` from class loader '${hook.classLoader}'` : ""}`,
+  });
+}
+
 function createAgent(
   normalizer: HookNormalizer<any, any>,
   manager: HookManager<any, any, any>,
@@ -90,7 +131,7 @@ function createAgent(
 ): { agent: FrookyAgent; manager: HookManager<any, any, any> } {
   const agent = new FrookyAgent(
     "Android",
-    [{ kind: "java", label: "Java hook", normalizer, createManager: () => manager }],
+    [fakeJavaHookKind(normalizer, manager), nativeHookKind(fakeStackTrace, "Android")],
     fakeStackTrace,
     logLevel, // default "none" keeps the constructor's own logging quiet; tests assert on logger.* directly
     reportProgress,
@@ -133,6 +174,49 @@ describe("FrookyAgent", () => {
   });
 
   describe("loadFrookyConfig()", () => {
+    it("calls onAgentCreated on each hook kind once the agent is constructed", () => {
+      const manager = fakePlatformHookManager() as unknown as HookManager<any, any, any>;
+      const calls: [FrookyAgent, HookManager<any, any, any>][] = [];
+      const agent = new FrookyAgent(
+        "Android",
+        [fakeJavaHookKind(fakePlatformHookNormalizer(), manager, (created, mgr) => calls.push([created, mgr]))],
+        fakeStackTrace,
+        "none",
+      );
+      createdAgents.push(agent);
+
+      expect(calls).toEqual([[agent, manager]]);
+    });
+
+    it("warns once per unsupported setting, kind and hook file and resets it before resolving", async () => {
+      const rawManager = fakeResolvingHookManager();
+      const hooks = [
+        {
+          javaClass: "com.example.Foo",
+          method: "bar",
+          hookSettings: { ...DEFAULT_HOOK_SETTINGS, early: true, nativeStackTrace: true, javaStackTrace: true },
+        },
+        {
+          javaClass: "com.example.Foo",
+          method: "baz",
+          hookSettings: { ...DEFAULT_HOOK_SETTINGS, early: true, nativeStackTrace: true },
+        },
+      ];
+      const { agent } = createAgent(fakePlatformHookNormalizer(hooks), rawManager as unknown as HookManager<any, any, any>);
+
+      await agent.loadFrookyConfig(makeConfig(), "/tmp/hooks.yaml");
+
+      expect(warnSpy.mock.calls.map((call) => String(call[0]))).toEqual([
+        "Ignoring 'nativeStackTrace: true' on Java hooks of hooks.yaml: Java hooks have no native call context",
+        "Ignoring 'early: true' on Java hooks of hooks.yaml: only native hooks on Android wait for targetReady",
+      ]);
+      const resolved = rawManager.resolveHooks.mock.calls[0][0] as typeof hooks;
+      expect(resolved.map((hook) => hook.hookSettings)).toEqual([
+        { ...DEFAULT_HOOK_SETTINGS, early: false, nativeStackTrace: false, javaStackTrace: true },
+        { ...DEFAULT_HOOK_SETTINGS, early: false, nativeStackTrace: false },
+      ]);
+    });
+
     it("warns when the declared platform does not match the agent's platform", async () => {
       const rawManager = fakePlatformHookManager();
       const { agent } = createAgent(fakePlatformHookNormalizer(), rawManager as unknown as HookManager<any, any, any>);
@@ -573,7 +657,7 @@ describe("FrookyAgent", () => {
       const manager = fakeResolvingHookManager() as unknown as HookManager<any, any, any>;
       const agent = new FrookyAgent(
         "Android",
-        [{ kind: "java", label: "Java hook", normalizer: fakePlatformHookNormalizer(), createManager: () => manager }],
+        [fakeJavaHookKind(fakePlatformHookNormalizer(), manager), nativeHookKind(throwingStackTrace, "Android")],
         throwingStackTrace,
         "none",
       );

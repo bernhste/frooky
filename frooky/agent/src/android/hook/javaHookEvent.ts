@@ -6,6 +6,7 @@ import { MethodType } from "./androidHookManager";
 import { hookedClassName, JavaHook } from "./javaHook";
 
 export class JavaHookEvent extends HookEvent {
+  readonly type = "hook-java";
   readonly javaClass: string;
   readonly declaringClass?: string;
   readonly method: string;
@@ -20,7 +21,6 @@ export class JavaHookEvent extends HookEvent {
     stackTrace?: HookStackTrace,
   ) {
     super(decodedArgs, returnValue, stackTrace);
-    this.type += "-java";
     this.javaClass = hookedClassName(hook);
     if (hook.inheritedBy) this.declaringClass = String(hook.method.holder.$className);
     this.method = hook.methodName;
@@ -30,5 +30,9 @@ export class JavaHookEvent extends HookEvent {
 
   protected targetFields(): Record<string, unknown> {
     return { javaClass: this.javaClass, declaringClass: this.declaringClass, method: this.method, methodType: this.methodType };
+  }
+
+  describeTarget(): string {
+    return `${this.javaClass}.${this.method}`;
   }
 }

@@ -187,7 +187,7 @@ See [`04_custom_class_loaders.yaml`](./examples/android/01_basic_hooking/04_cust
 
 ## Hook and Decoder Settings
 
-`hookSettings` and `decoderSettings` can be set on the collection, for all its hooks, or on a hook in the expanded form, overriding the collection. See [Settings Precedence](./additional-features.md#settings-precedence), [Stack Traces](./additional-features.md#stack-traces), [Caller Filters](./additional-features.md#caller-filters) and [Decoders](./decoders.md).
+`hookSettings` and `decoderSettings` can be set on the collection, for all its hooks, or on a hook in the expanded form, overriding the collection. `nativeStackTrace` and `early` don't apply to Java hooks and are ignored with a warning. See [Settings Precedence](./additional-features.md#settings-precedence), [Stack Traces](./additional-features.md#stack-traces), [Caller Filters](./additional-features.md#caller-filters) and [Decoders](./decoders.md).
 
 ```yaml
 javaClass: android.database.sqlite.SQLiteDatabase

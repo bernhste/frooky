@@ -1,0 +1,98 @@
+import { DEFAULT_BASE_DECODER_SETTINGS, DEFAULT_HOOK_SETTINGS } from "../defaultValues";
+import { FrookySettings, HookSettings } from "../frookySettings";
+import { logger } from "../logger";
+import { COLLECTION_KINDS, describeLookupName, normalizeKindHooks, sanitizeHookSettings, SupportedHookSettings } from "./hookKind";
+
+const defaultSettings: FrookySettings = {
+  hookSettings: { ...DEFAULT_HOOK_SETTINGS },
+  decoderSettings: { ...DEFAULT_BASE_DECODER_SETTINGS },
+};
+
+describe("COLLECTION_KINDS", () => {
+  it("identifies each hook collection kind by its predicate", () => {
+    const identify = (collection: object) => COLLECTION_KINDS.find((kind) => kind.isCollection(collection))?.kind;
+
+    expect(identify({ javaClass: "com.example.Foo", hooks: [] })).toBe("java");
+    expect(identify({ objcClass: "NSUserDefaults", hooks: [] })).toBe("objc");
+    expect(identify({ swiftClass: "MyApp.Service", hooks: [] })).toBe("swift");
+    expect(identify({ swiftStruct: "MyApp.Model", hooks: [] })).toBe("swift");
+    expect(identify({ swiftEnum: "MyApp.State", hooks: [] })).toBe("swift");
+    expect(identify({ module: "libc.so", hooks: [] })).toBe("native");
+    expect(identify({})).toBeUndefined();
+  });
+});
+
+describe("describeLookupName()", () => {
+  it("quotes exact names and marks wildcard patterns with 'matching'", () => {
+    expect(describeLookupName("NSUserDefaults")).toBe("'NSUserDefaults'");
+    expect(describeLookupName("NSURL*")).toBe("matching 'NSURL*'");
+  });
+});
+
+describe("sanitizeHookSettings()", () => {
+  let warnSpy: Mock;
+
+  beforeEach(() => {
+    warnSpy = spyOn(logger, "warn");
+  });
+
+  afterEach(() => {
+    warnSpy.mockRestore();
+  });
+
+  const javaSupported: SupportedHookSettings = {
+    maxStackFrames: true,
+    nativeStackTrace: false,
+    javaStackTrace: true,
+    callerFilter: true,
+    early: false,
+  };
+
+  function hookWith(overrides: Partial<HookSettings> = {}): { method: string; hookSettings: HookSettings } {
+    return { method: "run", hookSettings: { ...DEFAULT_HOOK_SETTINGS, ...overrides } };
+  }
+
+  it("warns once per setting, kind and hook file and resets every affected hook", () => {
+    const sanitized = sanitizeHookSettings(
+      [hookWith({ early: true, nativeStackTrace: true, javaStackTrace: true }), hookWith({ early: true, nativeStackTrace: true })],
+      "Java",
+      javaSupported,
+      "hooks.yaml",
+    );
+
+    expect(warnSpy.mock.calls.map((call) => String(call[0]))).toEqual([
+      "Ignoring 'nativeStackTrace: true' on Java hooks of hooks.yaml: Java hooks have no native call context",
+      "Ignoring 'early: true' on Java hooks of hooks.yaml: only native hooks on Android wait for targetReady",
+    ]);
+    expect(sanitized.map((hook) => hook.hookSettings)).toEqual([{ ...DEFAULT_HOOK_SETTINGS, javaStackTrace: true }, DEFAULT_HOOK_SETTINGS]);
+  });
+
+  it("does not warn when hooks are empty or only supported settings are enabled", () => {
+    expect(sanitizeHookSettings([], "Java", javaSupported, "hooks.yaml")).toEqual([]);
+    const supported = [hookWith({ javaStackTrace: true, maxStackFrames: 12, callerFilter: ["^com\\.app\\."] })];
+    expect(sanitizeHookSettings(supported, "Java", javaSupported, "hooks.yaml")).toEqual(supported);
+    expect(warnSpy).not.toHaveBeenCalled();
+  });
+
+  it("runs once when invoked through normalizeKindHooks()", () => {
+    const result = normalizeKindHooks(
+      {
+        name: "Objective-C",
+        supportedSettings: { maxStackFrames: true, nativeStackTrace: true, javaStackTrace: false, callerFilter: true, early: false },
+        normalizer: {
+          normalizeHooks: () => [hookWith({ javaStackTrace: true, early: true }), hookWith({ javaStackTrace: true })],
+          getPlatformHookCollections: () => [],
+        },
+      },
+      { hookCollections: [] },
+      defaultSettings,
+      "ios.yaml",
+    );
+
+    expect(warnSpy.mock.calls.map((call) => String(call[0]))).toEqual([
+      "Ignoring 'javaStackTrace: true' on Objective-C hooks of ios.yaml: iOS has no Java runtime",
+      "Ignoring 'early: true' on Objective-C hooks of ios.yaml: only native hooks on Android wait for targetReady",
+    ]);
+    expect(result.map((hook) => hook.hookSettings)).toEqual([DEFAULT_HOOK_SETTINGS, DEFAULT_HOOK_SETTINGS]);
+  });
+});
