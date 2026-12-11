@@ -72,7 +72,6 @@ hookCollections:
 Requirements:
 
 - Python 3.12 or later on the host
-- A Frida target (`frida-server`, `frida-gadget`, debuggable app, or local iOS Simulator) running a 64-bit app process (`arm64` or `x86_64`)
 
 Install the `frooky` CLI via `uv` or `pip`:
 
@@ -80,6 +79,16 @@ Install the `frooky` CLI via `uv` or `pip`:
 uv tool install frooky
 # or
 pip install frooky
+```
+
+Build it yourself (requires [uv](https://docs.astral.sh/uv/) and Node.js):
+
+```bash
+git clone https://github.com/bernhste/frooky.git
+cd frooky
+uv sync
+uv run scripts/compile_agent.py
+uv run frooky -h
 ```
 
 ## Usage
