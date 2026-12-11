@@ -13,13 +13,13 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import urllib.request
 from pathlib import Path
 
 IOS_DIR = Path(__file__).resolve().parent
 REPO_ROOT = IOS_DIR.parents[2]
 UV_LOCK = REPO_ROOT / "uv.lock"
-DEVICES_CONFIG = REPO_ROOT / ".frooky-devices.yaml"
 CACHE_DIR = Path.home() / ".cache" / "frooky" / "frida-gadget"
 
 RELEASE_API = "https://api.github.com/repos/frida/frida/releases/tags/{version}"
@@ -89,27 +89,6 @@ def download_gadget(version: str, platform: str, cache_dir: Path = CACHE_DIR) ->
     return dylib_path
 
 
-# Parses simple key/value device blocks without PyYAML so macOS system python3 works out of the box.
-def parse_ios_device_entries(config_path: Path = DEVICES_CONFIG) -> list[dict[str, str]]:
-    if not config_path.is_file():
-        return []
-    entries: list[dict[str, str]] = []
-    current: dict[str, str] | None = None
-    for raw_line in config_path.read_text(encoding="utf-8").splitlines():
-        line = raw_line.split("#", 1)[0].rstrip()
-        if not line.strip():
-            continue
-        item_match = re.match(r"^\s*-\s+([A-Za-z0-9_]+)\s*:\s*(.+?)\s*$", line)
-        if item_match:
-            current = {item_match.group(1): item_match.group(2).strip("\"'")}
-            entries.append(current)
-            continue
-        kv_match = re.match(r"^\s+([A-Za-z0-9_]+)\s*:\s*(.+?)\s*$", line)
-        if kv_match and current is not None:
-            current[kv_match.group(1)] = kv_match.group(2).strip("\"'")
-    return [entry for entry in entries if entry.get("platform", "").lower() == "ios" and entry.get("kind", "device").lower() == "device"]
-
-
 def _clean_placeholder(value: str | None) -> str | None:
     if not value or (value.startswith("<") and value.endswith(">")):
         return None
@@ -129,18 +108,10 @@ def detect_keychain_team_id() -> str | None:
     return None
 
 
-def resolve_team_id(cli_team_id: str | None = None, config_path: Path = DEVICES_CONFIG) -> str:
-    team_id = _clean_placeholder(cli_team_id)
+def resolve_team_id(cli_team_id: str | None = None) -> str:
+    team_id = _clean_placeholder(cli_team_id) or detect_keychain_team_id()
     if not team_id:
-        for entry in parse_ios_device_entries(config_path):
-            candidate = _clean_placeholder(entry.get("teamId"))
-            if candidate:
-                team_id = candidate
-                break
-    if not team_id:
-        team_id = detect_keychain_team_id()
-    if not team_id:
-        raise BuildError("Physical iOS device builds require an Apple Development Team ID: set teamId in .frooky-devices.yaml or pass TEAM_ID=<10-char ID>")
+        raise BuildError("Physical iOS device builds require an Apple Development signing identity in Keychain (Xcode -> Settings -> Accounts) or --team-id / TEAM_ID=<10-char ID>")
     if not TEAM_ID_PATTERN.match(team_id):
         raise BuildError(f"Invalid Apple Team ID {team_id!r}; expected 10 uppercase letters/digits")
     return team_id
@@ -160,25 +131,23 @@ def find_signing_identity(team_id: str) -> str:
     return "Apple Development"
 
 
-def resolve_device_udid(cli_udid: str | None = None, config_path: Path = DEVICES_CONFIG) -> str:
+def resolve_device_udid(cli_udid: str | None = None) -> str:
     udid = _clean_placeholder(cli_udid)
-    if not udid:
-        for entry in parse_ios_device_entries(config_path):
-            candidate = _clean_placeholder(entry.get("appiumUdid"))
-            if candidate:
-                udid = candidate
-                break
     if udid:
         return udid
 
-    tmp_json = Path("/tmp/frooky-devicectl-devices.json")
-    subprocess.run(["xcrun", "devicectl", "list", "devices", "--json-output", str(tmp_json)], check=True)
-    data = json.loads(tmp_json.read_text(encoding="utf-8"))
+    with tempfile.TemporaryDirectory(prefix="frooky-devicectl-") as tmp_dir:
+        tmp_json = Path(tmp_dir) / "devices.json"
+        subprocess.run(["xcrun", "devicectl", "list", "devices", "--json-output", str(tmp_json)], check=True)
+        data = json.loads(tmp_json.read_text(encoding="utf-8"))
     for dev in data.get("result", {}).get("devices", []):
         props = dev.get("hardwareProperties", {})
-        if props.get("platform") == "iOS" and props.get("udid"):
+        cp = dev.get("connectionProperties", {})
+        if cp.get("tunnelState") == "unavailable" and not cp.get("transportType"):
+            continue
+        if props.get("platform") in ("iOS", "iPadOS") and props.get("udid"):
             return props["udid"]
-    raise BuildError("No connected physical iOS device found; pass DEVICE_UDID=<udid> or set appiumUdid in .frooky-devices.yaml")
+    raise BuildError("No connected physical iOS device found; plug in an iOS device or pass DEVICE_UDID=<udid>")
 
 
 def _resolve_gum_graft(platform: str, gum_graft: bool | None) -> bool:

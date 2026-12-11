@@ -1,8 +1,10 @@
 from __future__ import annotations
 
+import argparse
 import importlib.util
 import socket
 import sys
+import tempfile
 import threading
 from pathlib import Path
 from unittest.mock import MagicMock, patch
@@ -32,38 +34,69 @@ sys.modules["devices_cli"] = devices_cli
 spec_cli.loader.exec_module(devices_cli)
 
 
-class TestConfiguredDevices:
-    def test_loads_team_id_and_strips_angle_bracket_placeholders(self, tmp_path):
-        cfg = tmp_path / ".frooky-devices.yaml"
-        cfg.write_text(
-            "devices:\n"
-            "  - id: ios-sim\n"
-            "    platform: ios\n"
-            "    kind: simulator\n"
-            "    fridaMode: gadget\n"
-            "    fridaHost: host.docker.internal:27042\n"
-            "    appiumUdid: <IOS_SIMULATOR_UDID>\n"
-            "    teamId: <APPLE_TEAM_ID>\n"
-            "  - id: ios-phone\n"
-            "    platform: ios\n"
-            "    kind: device\n"
-            "    fridaMode: gadget\n"
-            "    fridaHost: 192.168.1.50:27042\n"
-            "    appiumUdid: 00008110-0011223344556677\n"
-            "    teamId: AB12CD34EF\n",
-            encoding="utf-8",
+class TestSelectionAndShorthands:
+    def test_selects_shorthand_targets_and_enriches_adhoc_wifi_frida_host(self):
+        sim = _devices.Device(
+            id="SIM-UDID-1",
+            platform="ios",
+            kind="simulator",
+            frida_mode="gadget",
+            frida_host="host.docker.internal:27042",
+            appium_udid="SIM-UDID-1",
+        )
+        phone = _devices.Device(
+            id="00008110-0011223344556677",
+            platform="ios",
+            kind="device",
+            frida_mode="gadget",
+            frida_host="host.docker.internal:27043",
+            appium_udid="00008110-0011223344556677",
+            team_id="AB12CD34EF",
         )
 
-        sim, phone = _devices.load_configured_devices(cfg, probe=False)
+        with patch.object(devices_cli, "discover_devices", return_value=[sim, phone]):
+            args_sim = argparse.Namespace(devices=["ios-simulator"], platform=None, appium=None, frida_host=None, all=False)
+            assert devices_cli._select_devices(args_sim, default_all=False, probe_remote=False) == [sim]
 
-        assert sim.appium_udid is None
-        assert sim.team_id is None
-        assert phone.appium_udid == "00008110-0011223344556677"
-        assert phone.team_id == "AB12CD34EF"
-        env = devices_cli._integration_env(phone, "http://host.docker.internal:4723")
+            args_dev = argparse.Namespace(devices=["ios-device"], platform=None, appium=None, frida_host=None, all=False)
+            assert devices_cli._select_devices(args_dev, default_all=False, probe_remote=False) == [phone]
+
+            args_wifi = argparse.Namespace(
+                devices=None,
+                platform="ios",
+                kind="device",
+                frida_host="192.168.1.50",
+                frida_target="Gadget",
+                udid=None,
+                team_id=None,
+                bundle_id=None,
+                appium=None,
+                all=False,
+            )
+            [adhoc] = devices_cli._select_devices(args_wifi, default_all=False, probe_remote=False)
+
+        assert adhoc.frida_host == "192.168.1.50:27042"
+        assert adhoc.appium_udid == "00008110-0011223344556677"
+        assert adhoc.team_id == "AB12CD34EF"
+        env = devices_cli._integration_env(adhoc, "http://host.docker.internal:4723")
+        assert env["DEVICE_UDID"] == "00008110-0011223344556677"
         assert env["IOS_TEAM_ID"] == "AB12CD34EF"
         assert env["IOS_FRIDA_HOST"] == "192.168.1.50:27042"
         assert env["IOS_FRIDA_TARGET"] == "Gadget"
+
+    def test_rejects_ambiguous_shorthand_and_removed_config_flag(self):
+        emu1 = _devices.Device(id="emulator-5554", platform="android", kind="emulator", frida_mode="server")
+        emu2 = _devices.Device(id="emulator-5556", platform="android", kind="emulator", frida_mode="server")
+        with (
+            patch.object(devices_cli, "discover_devices", return_value=[emu1, emu2]),
+            pytest.raises(SystemExit, match="Ambiguous device shorthand 'emulator'"),
+        ):
+            args = argparse.Namespace(devices=["emulator"], platform=None, appium=None, frida_host=None, all=False)
+            devices_cli._select_devices(args, default_all=False, probe_remote=False)
+
+        parser = devices_cli.build_parser()
+        with pytest.raises(SystemExit):
+            parser.parse_args(["list", "--config", "foo.yaml"])
 
 
 class TestAppiumRestartGadget:
@@ -379,7 +412,7 @@ class TestIosHostDiscovery:
             }
         ]
 
-    def test_http_discovery_server_discovers_and_enriches_offline_gadget_targets(self, tmp_path):
+    def test_http_discovery_server_exposes_usb_gadget_relay_and_team_id(self):
         fake_items = [
             {
                 "id": "SIM-UDID-1",
@@ -391,13 +424,26 @@ class TestIosHostDiscovery:
                 "udid": "SIM-UDID-1",
             },
             {
-                "id": "PHONE-UDID-1",
+                "id": "USB-PHONE-UDID",
+                "kind": "device",
+                "name": "iPhone 16",
+                "os_version": "18.4",
+                "arch": "arm64e",
+                "state": "connected",
+                "udid": "USB-PHONE-UDID",
+                "usb": True,
+                "gadget_relay_port": 27043,
+                "team_id": "AB12CD34EF",
+            },
+            {
+                "id": "WIFI-PHONE-UDID",
                 "kind": "device",
                 "name": "iPhone 15",
                 "os_version": "18.2",
                 "arch": "arm64e",
                 "state": "connected",
-                "udid": "PHONE-UDID-1",
+                "udid": "WIFI-PHONE-UDID",
+                "team_id": "AB12CD34EF",
             },
         ]
 
@@ -409,26 +455,99 @@ class TestIosHostDiscovery:
             threading.Thread(target=server.serve_forever, daemon=True).start()
             try:
                 url = f"http://127.0.0.1:{port}"
-                cfg = tmp_path / ".frooky-devices.yaml"
-                cfg.write_text(
-                    "devices:\n  - id: ios-simulator\n    platform: ios\n    kind: simulator\n    fridaMode: gadget\n    fridaHost: 127.0.0.1:27042\n    appiumUdid: <IOS_SIMULATOR_UDID>\n",
-                    encoding="utf-8",
-                )
                 with (
                     patch.dict("os.environ", {"IOS_DISCOVERY_URL": url}, clear=False),
                     patch.object(_devices.shutil, "which", return_value=None),
                     patch.object(_devices, "_probe_frida_websocket", return_value="closed"),
                 ):
-                    unconfigured = _devices.discover_devices(config_path=tmp_path / "missing.yaml", platform="ios")
-                    enriched = _devices.discover_devices(config_path=cfg, platform="ios")
+                    discovered = _devices.discover_devices(platform="ios")
             finally:
                 server.shutdown()
 
-        assert [(d.id, d.kind, d.frida_mode, d.frida_host, d.state, d.name) for d in unconfigured] == [
-            ("SIM-UDID-1", "simulator", "gadget", "127.0.0.1:27042", "booted (gadget offline)", "iPhone 16 Pro"),
-            ("PHONE-UDID-1", "device", "gadget", None, "connected (configure fridaHost)", "iPhone 15"),
+        assert [(d.id, d.kind, d.frida_mode, d.frida_host, d.team_id, d.state) for d in discovered] == [
+            ("SIM-UDID-1", "simulator", "gadget", "127.0.0.1:27042", None, "booted (gadget offline)"),
+            ("USB-PHONE-UDID", "device", "gadget", "127.0.0.1:27043", "AB12CD34EF", "connected (gadget offline)"),
+            ("WIFI-PHONE-UDID", "device", "gadget", None, "AB12CD34EF", "connected (plug in via USB or pass --frida-host)"),
         ]
-        assert [(d.id, d.appium_udid, d.os_version, d.arch, d.state, d.name) for d in enriched] == [
-            ("PHONE-UDID-1", "PHONE-UDID-1", "18.2", "arm64e", "connected (configure fridaHost)", "iPhone 15"),
-            ("ios-simulator", "SIM-UDID-1", "18.4", "arm64", "booted (gadget offline)", "iPhone 16 Pro"),
-        ]
+        usb_env = devices_cli._integration_env(discovered[1], "http://host.docker.internal:4723")
+        assert usb_env["DEVICE_UDID"] == "USB-PHONE-UDID"
+        assert usb_env["IOS_TEAM_ID"] == "AB12CD34EF"
+        assert usb_env["IOS_FRIDA_HOST"] == "127.0.0.1:27043"
+        assert usb_env["IOS_FRIDA_TARGET"] == "Gadget"
+
+    @pytest.mark.skipif(not hasattr(socket, "AF_UNIX"), reason="AF_UNIX not supported")
+    def test_usbmux_relay_forwards_websocket_and_closes_when_gadget_offline(self):
+        # Keep AF_UNIX path short (<104 chars on macOS, where $TMPDIR can be long).
+        with tempfile.TemporaryDirectory(prefix="ux-", dir="/tmp") as sock_dir:
+            sock_path = f"{sock_dir}/usbmuxd"
+            state = {"gadget_online": True, "seen_connect_ports": []}
+            mux_srv = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+            mux_srv.bind(sock_path)
+            mux_srv.listen(8)
+
+            def handle_mux_conn(conn: socket.socket) -> None:
+                with conn:
+                    req = _ios_host_discovery._usbmux_recv_plist(conn)
+                    msg_type = req.get("MessageType")
+                    if msg_type == "ListDevices":
+                        _ios_host_discovery._usbmux_send_plist(
+                            conn,
+                            {
+                                "DeviceList": [
+                                    {
+                                        "DeviceID": 7,
+                                        "Properties": {
+                                            "ConnectionType": "USB",
+                                            "SerialNumber": "000081100011223344556677",
+                                        },
+                                    },
+                                    {
+                                        "DeviceID": 8,
+                                        "Properties": {
+                                            "ConnectionType": "Network",
+                                            "SerialNumber": "WIFI-ONLY-SERIAL",
+                                        },
+                                    },
+                                ]
+                            },
+                        )
+                    elif msg_type == "Connect":
+                        state["seen_connect_ports"].append(req.get("PortNumber"))
+                        if not state["gadget_online"]:
+                            _ios_host_discovery._usbmux_send_plist(conn, {"MessageType": "Result", "Number": 3})
+                            return
+                        _ios_host_discovery._usbmux_send_plist(conn, {"MessageType": "Result", "Number": 0})
+                        http_req = conn.recv(1024)
+                        if b"Upgrade: websocket" in http_req:
+                            conn.sendall(b"HTTP/1.1 101 Switching Protocols\r\n\r\n")
+
+            def accept_mux() -> None:
+                while True:
+                    try:
+                        conn, _ = mux_srv.accept()
+                    except OSError:
+                        break
+                    threading.Thread(target=handle_mux_conn, args=(conn,), daemon=True).start()
+
+            threading.Thread(target=accept_mux, daemon=True).start()
+            manager = _ios_host_discovery.UsbmuxRelayManager(bind_host="127.0.0.1", base_port=0, socket_path=sock_path)
+            try:
+                usb_map = _ios_host_discovery.list_usbmux_usb_devices(socket_path=sock_path)
+                assert usb_map == {"000081100011223344556677": 7}
+
+                # Hyphenated devicectl ECID UDID matches unhyphenated usbmuxd SerialNumber.
+                udid = "00008110-0011223344556677"
+                ports = manager.sync_devices([udid])
+                addr = f"127.0.0.1:{ports[udid]}"
+
+                assert _devices._probe_frida_websocket(addr, timeout=2.0) == "open"
+                assert state["seen_connect_ports"] == [socket.htons(27042)]
+
+                state["gadget_online"] = False
+                assert _devices._probe_frida_websocket(addr, timeout=2.0) == "closed"
+                assert _devices.wait_for_tcp_closed(addr, timeout=2.0) is True
+
+                assert manager.sync_devices([]) == {}
+            finally:
+                manager.close()
+                mux_srv.close()

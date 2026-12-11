@@ -40,8 +40,6 @@ htmlcov/
 # local environment of the VS Code Python extension, e.g. ANDROID_SERIAL for the Testing view
 .env
 
-# local device config for scripts/devices.py (network Frida Gadget targets, etc.)
-.frooky-devices.yaml
 .platform-check/
 
 # screenshots and crash logs of failed integration tests

@@ -16,7 +16,6 @@ from _devices import (
     APPIUM_DEFAULT,
     APPIUM_DEFAULT_PORT,
     DEFAULT_ANDROID_PACKAGE_ID,
-    DEFAULT_CONFIG_PATH,
     DEFAULT_IOS_BUNDLE_ID,
     IOS_TARGET_APPS_DIR,
     ROOT,
@@ -75,8 +74,17 @@ FRIDA_TEST_VALUE_FLAGS = {
 }
 
 
+SHORTHAND_FILTERS: dict[str, tuple[str, str]] = {
+    "ios-simulator": ("ios", "simulator"),
+    "simulator": ("ios", "simulator"),
+    "ios-device": ("ios", "device"),
+    "android-emulator": ("android", "emulator"),
+    "emulator": ("android", "emulator"),
+    "android-device": ("android", "device"),
+}
+
+
 def _add_common_args(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("--config", type=Path, default=DEFAULT_CONFIG_PATH, help=f"Device config YAML (default: {DEFAULT_CONFIG_PATH.name})")
     parser.add_argument("--adb-host", metavar="IP[:PORT]", help=f"Remote adb server (default port {ADB_DEFAULT_PORT}; overrides $ADB_SERVER_SOCKET)")
     parser.add_argument("--appium", metavar="IP[:PORT]|URL", help=f"Appium server (default: $APPIUM_URL, else {APPIUM_DEFAULT}:{APPIUM_DEFAULT_PORT})")
 
@@ -103,22 +111,27 @@ def _select_devices(args: argparse.Namespace, *, default_all: bool, probe_remote
     if getattr(args, "frida_host", None):
         plat = args.platform or "ios"
         host = with_port(args.frida_host, 27042)
+        udid = args.udid
+        team_id = getattr(args, "team_id", None)
+        if plat == "ios" and (not udid or not team_id):
+            candidates = [d for d in discover_devices(platform="ios", probe_remote=False, appium=getattr(args, "appium", None)) if d.kind == args.kind]
+            if len(candidates) == 1:
+                udid = udid or candidates[0].appium_udid
+                team_id = team_id or candidates[0].team_id
         dev = Device(
-            id=args.udid or host,
+            id=udid or host,
             platform=plat,
             kind=args.kind,
             frida_mode="gadget",
             frida_host=host,
             frida_target=args.frida_target,
-            appium_udid=args.udid,
-            team_id=getattr(args, "team_id", None),
+            appium_udid=udid,
+            team_id=team_id,
             bundle_id=args.bundle_id or (DEFAULT_IOS_BUNDLE_ID if plat == "ios" else None),
-            source="cli",
         )
         return [probe_remote_frida(dev) if probe_remote else dev]
 
     all_devices = discover_devices(
-        config_path=args.config,
         platform=args.platform,
         probe_remote=probe_remote,
         appium=getattr(args, "appium", None),
@@ -128,14 +141,18 @@ def _select_devices(args: argparse.Namespace, *, default_all: bool, probe_remote
         selected: list[Device] = []
         missing: list[str] = []
         for req in args.devices:
-            if req in by_id:
-                selected.append(by_id[req])
-            else:
-                match = next((d for d in all_devices if d.appium_udid == req or d.frida_host == req), None)
-                if match:
+            match = by_id.get(req) or next((d for d in all_devices if d.appium_udid == req or d.frida_host == req), None)
+            if match is None and (shorthand := SHORTHAND_FILTERS.get(req.lower())):
+                matches = [d for d in all_devices if (d.platform, d.kind) == shorthand]
+                if len(matches) > 1:
+                    sys.exit(f"Ambiguous device shorthand '{req}'; pass -d <id> ({', '.join(d.id for d in matches)})")
+                if len(matches) == 1:
+                    match = matches[0]
+            if match is not None:
+                if all(existing.id != match.id for existing in selected):
                     selected.append(match)
-                else:
-                    missing.append(req)
+            else:
+                missing.append(req)
         if missing:
             available = ", ".join(d.id for d in all_devices) or "none"
             sys.exit(f"Unknown device(s): {', '.join(missing)} (available: {available})")
@@ -157,11 +174,9 @@ def _select_devices(args: argparse.Namespace, *, default_all: bool, probe_remote
 
 def cmd_list(args: argparse.Namespace) -> int:
     _apply_adb_host(args.adb_host)
-    devices = discover_devices(config_path=args.config, platform=args.platform, probe_remote=True, appium=args.appium)
+    devices = discover_devices(platform=args.platform, probe_remote=True, appium=args.appium)
     if not devices:
         print("No devices found.")
-        if not args.config.is_file():
-            print(f"Tip: copy {DEFAULT_CONFIG_PATH.name}.example to {DEFAULT_CONFIG_PATH.name} to configure remote iOS Gadget targets.")
         return 1
 
     header = ["ID", "PLATFORM", "KIND", "STATE", "OS", "ARCH", "FRIDA", "MODEL"]
@@ -181,9 +196,6 @@ def cmd_list(args: argparse.Namespace) -> int:
     widths = [max(len(row[i]) for row in [header, *rows]) for i in range(len(header))]
     for row in [header, *rows]:
         print("  ".join(val.ljust(width) for val, width in zip(row, widths)).rstrip())
-
-    if not args.config.is_file():
-        print(f"\nTip: copy {DEFAULT_CONFIG_PATH.name}.example to {DEFAULT_CONFIG_PATH.name} to include remote iOS Gadget targets.")
     return 0
 
 
@@ -273,7 +285,7 @@ def _ios_build_hint(device: Device, ios_platform: str) -> str:
 
 def _ios_target_udid(device: Device, ios_platform: str) -> str:
     if ios_platform == "simulator":
-        return device.appium_udid or (device.id if device.source == "discovered" else "booted")
+        return device.appium_udid or (device.id if ":" not in device.id else "booted")
     return device.appium_udid or ""
 
 
@@ -640,7 +652,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest="command", required=True)
 
-    p_list = sub.add_parser("list", help="List discovered and configured Android/iOS devices")
+    p_list = sub.add_parser("list", help="List discovered Android and iOS devices")
     _add_common_args(p_list)
     p_list.add_argument("--platform", choices=("android", "ios"), help="Limit to one platform")
 

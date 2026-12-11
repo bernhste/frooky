@@ -26,7 +26,7 @@ uv run pytest tests/agent/unit          # agent tests through pytest, same tests
 uv run ruff check . && uv run ruff format --check .   # Python lint/format (config in pyproject.toml)
 uv run scripts/target_apps.py build -p android   # build Android target apps (cached; --gadget for Gadget, -c clean)
 uv run scripts/target_apps.py build -p ios       # Mac: build iOS apps (--sdk simulator|device, --gadget, --gum-graft)
-uv run scripts/devices.py list          # Android devices/emulators, iOS Simulators/devices, and .frooky-devices.yaml targets
+uv run scripts/devices.py list          # Android devices/emulators and iOS Simulators/devices
 uv run scripts/devices.py prepare       # root, SELinux permissive, install and start frida-server on Android devices (-d <id> for one)
 uv run scripts/devices.py install       # install built target apps onto selected devices (-d <id>, --platform, -f)
 uv run scripts/devices.py delete        # uninstall target apps from selected devices (-d <id>, --platform)

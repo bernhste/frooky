@@ -66,9 +66,9 @@ uv run scripts/target_apps.py build -p ios --gadget
 # iOS physical device without Gadget (e.g. jailbroken device with frida-server):
 uv run scripts/target_apps.py build -p ios --sdk device
 
-# Non-jailbroken physical iOS device with Frida Gadget + gum-graft (signs with --team-id / .frooky-devices.yaml teamId;
-# pass --gadget-address 0.0.0.0 when connecting over Wi-Fi/LAN instead of USB iproxy):
-uv run scripts/target_apps.py build -p ios --sdk device --gadget --gum-graft --gadget-address 0.0.0.0
+# Non-jailbroken physical iOS device with Frida Gadget + gum-graft (listens on 127.0.0.1:27042 over USB by default;
+# signs with Keychain Apple Development teamId or --team-id; pass --gadget-address 0.0.0.0 only for Wi-Fi/LAN):
+uv run scripts/target_apps.py build -p ios --sdk device --gadget --gum-graft
 
 # Install or delete built iOS target apps on macOS:
 uv run scripts/devices.py install --platform ios

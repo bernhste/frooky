@@ -11,11 +11,11 @@ In the devcontainer, adb and Appium run on the **host machine**, managed on the 
 
 - `ADB_SERVER_SOCKET=tcp:host.docker.internal:5037`
 - `APPIUM_URL=http://host.docker.internal:4723`
-- `IOS_DISCOVERY_URL=http://host.docker.internal:4724` (started by `host-services.sh` on macOS hosts to expose `xcrun simctl` + `devicectl` discovery)
+- `IOS_DISCOVERY_URL=http://host.docker.internal:4724` (started by `host-services.sh` on macOS hosts to expose `xcrun simctl` + `devicectl` discovery, Keychain `teamId`, and USB `usbmuxd` Gadget relays)
 
 ```bash
 timeout 10 adb devices                                  # expect e.g. "emulator-5554  device"
-uv run scripts/devices.py list                          # list Android & iOS targets (and .frooky-devices.yaml)
+uv run scripts/devices.py list                          # list Android & iOS targets
 adb shell 'ps -A | grep -i frida'                       # frida-server must run (name may carry a version suffix)
 frida-ps -U | head -3                                   # host frida can talk to it
 frida --version; adb shell 'for f in /data/local/tmp/frida-server*; do $f --version; done'   # mismatch is the usual cause of connect errors

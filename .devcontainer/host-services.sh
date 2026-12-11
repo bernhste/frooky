@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Manage host-side adb, Appium, and macOS iOS discovery (plus Linux Docker bridge relays) for the devcontainer.
+# Manage host-side adb, Appium, and macOS iOS discovery + USB Gadget relays (plus Linux Docker bridge relays) for the devcontainer.
 # Always run on the host: .devcontainer/host-services.sh {status|start|stop|restart|check}
 set -uo pipefail
 

@@ -1,5 +1,6 @@
 import json
 import os
+import plistlib
 import re
 import signal
 import socket
@@ -530,6 +531,26 @@ def _launch_ios_app_once(driver, app_bundle_id, timeout):
     return pid
 
 
+def _ios_simulator_app_id(pid):
+    if not pid:
+        return None
+    try:
+        processes = frida.get_local_device().enumerate_processes(pids=[int(pid)], scope="full")
+    except Exception:
+        return None
+    for proc in processes:
+        exe_path = proc.parameters.get("path")
+        if not exe_path:
+            continue
+        info_plist = Path(exe_path).parent / "Info.plist"
+        if info_plist.is_file():
+            try:
+                return plistlib.loads(info_plist.read_bytes()).get("CFBundleIdentifier")
+            except Exception:
+                return None
+    return None
+
+
 def _on_device_app_id(platform, pid):
     if platform == "android":
         if not pid:
@@ -537,16 +558,18 @@ def _on_device_app_id(platform, pid):
         cmdline = _adb("shell", f"tr '\\0' ' ' < /proc/{pid}/cmdline").strip()
         return cmdline.split(" ")[0] if cmdline else None
 
+    # Read Simulator bundle IDs from Info.plist instead of attaching/detaching Frida while AXBundleLoadQueue dlopens.
+    if not IOS_FRIDA_HOST and not IOS_FRIDA_DEVICE:
+        return _ios_simulator_app_id(pid)
+
     session = None
     try:
         if IOS_FRIDA_HOST:
             device = frida.get_device_manager().add_remote_device(IOS_FRIDA_HOST)
             session = device.attach(IOS_FRIDA_TARGET or "Gadget")
-        elif IOS_FRIDA_DEVICE:
+        else:
             device = frida.get_device(IOS_FRIDA_DEVICE, timeout=10)
             session = device.attach(int(pid))
-        else:
-            session = frida.get_local_device().attach(int(pid))
         script = session.create_script(READ_IOS_BUNDLE_ID_JS)
         script.load()
         return script.exports_sync.bundle_id()
