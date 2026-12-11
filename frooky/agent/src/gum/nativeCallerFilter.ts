@@ -1,27 +1,12 @@
 import { logger } from "../shared/logger";
 import { compileCallerFilter } from "../shared/platformStackTrace";
+import { moduleRegistry } from "./moduleRegistry";
 
 type ModuleRange = { name: string; base: NativePointer; end: NativePointer };
 
-// Tracked via a module observer because enumerating modules is unsafe inside the linker while a module loads.
-const loadedModules = new Map<string, Module>();
 const activeFilters = new Set<NativeCallerFilter>();
-let moduleObserver: ModuleObserver | undefined;
-
-function observeModules(): void {
-  // Attaching invokes onAdded() for every already-loaded module.
-  moduleObserver ??= Process.attachModuleObserver({
-    // Runs on the loading thread inside the linker before module constructors.
-    onAdded: (module) => {
-      loadedModules.set(module.base.toString(), module);
-      activeFilters.forEach((filter) => filter.addModule(module));
-    },
-    onRemoved: (module) => {
-      loadedModules.delete(module.base.toString());
-      activeFilters.forEach((filter) => filter.removeModule(module));
-    },
-  });
-}
+let stopLoad: (() => void) | undefined;
+let stopUnload: (() => void) | undefined;
 
 export class NativeCallerFilter {
   private readonly regExps: RegExp[];
@@ -33,9 +18,13 @@ export class NativeCallerFilter {
     private readonly target: string,
   ) {
     this.regExps = compileCallerFilter(patterns);
-    observeModules();
-    loadedModules.forEach((module) => this.addModule(module, false));
+    // Seed from ModuleRegistry because enumerating modules is unsafe inside the linker while a module loads.
+    for (const module of moduleRegistry.modules()) this.addModule(module, false);
     activeFilters.add(this);
+    if (!stopLoad) {
+      stopLoad = moduleRegistry.onLoadSync((m) => activeFilters.forEach((f) => f.addModule(m)), "ranges");
+      stopUnload = moduleRegistry.onUnloadSync((m) => activeFilters.forEach((f) => f.removeModule(m)));
+    }
   }
 
   describe(): string {
@@ -60,6 +49,11 @@ export class NativeCallerFilter {
 
   dispose(): void {
     activeFilters.delete(this);
+    if (activeFilters.size === 0) {
+      stopLoad?.();
+      stopUnload?.();
+      stopLoad = stopUnload = undefined;
+    }
     this.ranges = [];
     this.onChange = undefined;
   }

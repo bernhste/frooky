@@ -93,7 +93,7 @@ The symbol caches of `swiftMethodSymbols.ts` are cleared after each resolution p
 **Sources:**
 
 - [`swiftHookManager.ts`](../../frooky/agent/src/ios/swift/hook/swiftHookManager.ts) (`resolveHooks()`, `findTypes()`)
-- [`typeLookup.ts`](../../frooky/agent/src/ios/typeLookup.ts) (`lookUpTypes()`), [`moduleLoads.ts`](../../frooky/agent/src/ios/moduleLoads.ts)
+- [`typeLookup.ts`](../../frooky/agent/src/ios/typeLookup.ts) (`lookUpTypes()`), [`moduleRegistry.ts`](../../frooky/agent/src/gum/moduleRegistry.ts) (`onLoadSettled()`)
 - [`swiftRuntimeTypes.ts`](../../frooky/agent/src/ios/swift/swiftRuntimeTypes.ts) (`indexModules()`, `refreshTypeIndex()`, `typeEntriesMatchingName()`, `typeEntriesOf()`)
 
 ### Resolve the Method

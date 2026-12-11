@@ -1,4 +1,4 @@
-import { cachedModuleMap } from "./cachedModuleMap";
+import { moduleRegistry } from "./moduleRegistry";
 
 // Frida 17 accepts { backtracer, limit } (not in @types/frida-gum yet).
 type BacktraceWithOptions = (context: CpuContext | undefined, options: { backtracer: Backtracer; limit: number }) => NativePointer[];
@@ -64,7 +64,7 @@ export function swizzledCaller(limit: number): SwizzledBacktrace {
     const fetchLimit = Math.max(limit, 1) + SWIZZLE_DETOUR_FRAMES;
     let raw = forceFuzzyBacktracer ? [] : backtrace(undefined, { backtracer: Backtracer.ACCURATE, limit: fetchLimit });
     if (raw.length === 0) raw = backtrace(undefined, { backtracer: Backtracer.FUZZY, limit: fetchLimit });
-    const modules = cachedModuleMap();
+    const modules = moduleRegistry.moduleMap();
     let firstCaller = -1;
     for (let i = 0; i < raw.length; i++) {
       if (modules.has(raw[i])) {

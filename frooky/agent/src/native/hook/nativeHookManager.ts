@@ -1,6 +1,7 @@
 import { FrookyAgent } from "../../FrookyAgent";
 import { FunctionHook, FunctionListeners, NativeFiltering } from "../../gum/functionListeners";
 import { HookedCodeIndex, INTERCEPTOR_PATCH_BYTES } from "../../gum/hookedCodeIndex";
+import { moduleRegistry } from "../../gum/moduleRegistry";
 import { NativeCallerFilter } from "../../gum/nativeCallerFilter";
 import { compileFilteredListener } from "../../gum/nativeFilteredListener";
 import { collectArgs, planArgSlots, planFloatRetTypeSlot, readFloatArgBits, usesSeparateFloatRegisterFile } from "../../gum/nativeFloatArgs";
@@ -95,6 +96,7 @@ export class NativeHookManager extends HookManager<NativeHookDeclaration, Native
 
     const results: Resolution<NativeHook[] | null>[] = new Array(inputHooks.length);
     if (patternIndices.length > 0) this.resolveModulePatterns(inputHooks, patternIndices, results, source, laterHooks);
+    if (hookIndicesByModule.size > 0) moduleRegistry.ensureObserved();
     for (const [moduleName, hookIndices] of hookIndicesByModule) {
       const loadedModule = Process.findModuleByName(moduleName);
       if (loadedModule) {
@@ -149,15 +151,12 @@ export class NativeHookManager extends HookManager<NativeHookDeclaration, Native
         stopped: false,
       });
     }
-    // Track resolved module paths so the watcher does not hook the same module twice.
-    const resolvedModules = new Set<string>();
     const matching = (module: Module) => patternHooks.filter((patternHook) => !patternHook.stopped && patternHook.pattern.test(module.name));
 
     const loadedHooks = new Map<ModulePatternHook, NativeHook[]>();
-    for (const module of Process.enumerateModules()) {
+    for (const module of moduleRegistry.modules()) {
       const matches = matching(module);
       if (matches.length === 0) continue;
-      resolvedModules.add(module.path);
       const exports = moduleExports(module, true);
       for (const patternHook of matches) {
         const hooks = resolveNativeHookInMatchingModule(patternHook.inputHook, module, exports);
@@ -187,9 +186,8 @@ export class NativeHookManager extends HookManager<NativeHookDeclaration, Native
       if (patternHooks.every((other) => other.stopped)) stop();
     };
     stop = this.moduleWatcher.whenEachLoaded(
-      (module) => !resolvedModules.has(module.path) && matching(module).length > 0,
+      (module) => matching(module).length > 0,
       (module) => {
-        resolvedModules.add(module.path);
         const exports = moduleExports(module, false);
         let waitingForTargetReady = 0;
         for (const patternHook of matching(module)) {

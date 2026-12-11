@@ -1,4 +1,5 @@
 import { INTERCEPTOR_PATCH_BYTES } from "../gum/hookedCodeIndex";
+import { moduleRegistry } from "../gum/moduleRegistry";
 import { logger } from "../shared/logger";
 
 const COMMIT_TIMEOUT_MS = 1000;
@@ -16,7 +17,7 @@ function sameBytes(a: ArrayBuffer | null, b: ArrayBuffer): boolean {
 export class NativeModuleWatcher {
   private readonly moduleWaiters = new Map<string, ((module: Module) => void)[]>();
   private readonly matchWatchers = new Set<{ matches: (module: Module) => boolean; onLoaded: (module: Module) => void }>();
-  private moduleObserver?: ModuleObserver;
+  private stopObserving?: () => void;
   private pendingCommits: PendingCommit[] | null = null;
 
   whenLoaded<T>(moduleName: string, onLoaded: (module: Module) => T): { loaded: Promise<T>; cancel: () => void } {
@@ -40,6 +41,7 @@ export class NativeModuleWatcher {
       logger.debug(`Stopped waiting for native module ${moduleName}.`);
       if (waiters.length > 0) this.moduleWaiters.set(moduleName, waiters);
       else this.moduleWaiters.delete(moduleName);
+      this.stopIfIdle();
     };
     return { loaded, cancel };
   }
@@ -48,7 +50,10 @@ export class NativeModuleWatcher {
     const watcher = { matches, onLoaded };
     this.matchWatchers.add(watcher);
     this.observeModules();
-    return () => this.matchWatchers.delete(watcher);
+    return () => {
+      this.matchWatchers.delete(watcher);
+      this.stopIfIdle();
+    };
   }
 
   beforePatch(address: NativePointer): void {
@@ -58,28 +63,35 @@ export class NativeModuleWatcher {
     } catch (_) {}
   }
 
-  // Attached once and kept: attaching calls onAdded() for every loaded module.
   private observeModules(): void {
-    this.moduleObserver ??= Process.attachModuleObserver({
-      // Runs on the loading thread inside the linker before module constructors.
-      onAdded: (module) => {
-        const waiters = this.moduleWaiters.get(module.name) ?? this.moduleWaiters.get(module.path) ?? [];
-        this.moduleWaiters.delete(module.name);
-        this.moduleWaiters.delete(module.path);
-        for (const watcher of this.matchWatchers) {
-          if (watcher.matches(module)) waiters.push(watcher.onLoaded);
-        }
-        if (waiters.length === 0) return;
-        this.pendingCommits = [];
-        try {
-          for (const waiter of waiters) waiter(module);
-        } finally {
-          const pending = this.pendingCommits;
-          this.pendingCommits = null;
-          this.waitUntilCommitted(pending, module.name);
-        }
-      },
-    });
+    this.stopObserving ??= moduleRegistry.onLoadSync((module) => this.handleLoaded(module), "hooks");
+  }
+
+  private stopIfIdle(): void {
+    if (this.moduleWaiters.size > 0 || this.matchWatchers.size > 0) return;
+    this.stopObserving?.();
+    this.stopObserving = undefined;
+  }
+
+  private handleLoaded(module: Module): void {
+    const byName = this.moduleWaiters.get(module.name);
+    const byPath = module.path !== module.name ? this.moduleWaiters.get(module.path) : undefined;
+    if (byName) this.moduleWaiters.delete(module.name);
+    if (byPath) this.moduleWaiters.delete(module.path);
+    let waiters = byName && byPath ? [...byName, ...byPath] : (byName ?? byPath);
+    for (const watcher of this.matchWatchers) {
+      if (watcher.matches(module)) waiters = waiters ? [...waiters, watcher.onLoaded] : [watcher.onLoaded];
+    }
+    if (!waiters || waiters.length === 0) return;
+    this.pendingCommits = [];
+    try {
+      for (const waiter of waiters) waiter(module);
+    } finally {
+      const pending = this.pendingCommits;
+      this.pendingCommits = null;
+      this.stopIfIdle();
+      this.waitUntilCommitted(pending, module.name);
+    }
   }
 
   // Frida commits Interceptor patches only when no thread is in a hook callback.

@@ -1,5 +1,5 @@
 import Swift, { isSwiftSymbol } from "frida-swift-bridge";
-import { findCachedModuleByAddress } from "../../gum/cachedModuleMap";
+import { moduleRegistry } from "../../gum/moduleRegistry";
 import { closingBracket, withoutStatic, withoutSymbolPrefix } from "./swiftMethodDeclaration";
 
 export type SwiftMethodDetails = {
@@ -151,7 +151,7 @@ export function findMethodBySymbol(module: Module, typeName: string, mangledName
 // Uses the module symbol table because DebugSymbol returns demangled names on Darwin.
 export function mangledNameAt(address: NativePointer): string | undefined {
   const stripped = address.strip();
-  const module = findCachedModuleByAddress(stripped);
+  const module = moduleRegistry.findByAddress(stripped);
   if (!module) return undefined;
   let mangledNames = mangledNamesCache.get(module.path);
   if (!mangledNames) {

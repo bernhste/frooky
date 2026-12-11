@@ -1,6 +1,6 @@
 import ObjC from "frida-objc-bridge";
 import { FrookyAgent } from "../../../FrookyAgent";
-import { findCachedModuleByAddress } from "../../../gum/cachedModuleMap";
+import { moduleRegistry } from "../../../gum/moduleRegistry";
 import { FunctionHook, FunctionListeners, NativeFiltering } from "../../../gum/functionListeners";
 import { HookedCodeIndex, HookedCodeRange, INTERCEPTOR_PATCH_BYTES } from "../../../gum/hookedCodeIndex";
 import { collectArgs, planArgSlots, planFloatRetTypeSlot, readFloatArgBits } from "../../../gum/nativeFloatArgs";
@@ -432,7 +432,7 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
       this.listeners.add(implementation, installedHook);
     } catch (e) {
       if (!swizzlable) throw e;
-      const module = findCachedModuleByAddress(implementation.strip());
+      const module = moduleRegistry.findByAddress(implementation.strip());
       if (module) this.unpatchableModules.add(module.path);
       return swizzle(`the Interceptor can't patch its implementation: ${e instanceof Error ? e.message : e}`);
     }
@@ -446,7 +446,7 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
   private swizzleReason(implementation: NativePointer): string | undefined {
     if (this.mechanism === "swizzle") return "swizzling is forced";
     if (this.codeSigningPolicy === "required") return "code signing is required, where the Interceptor is unavailable";
-    const module = findCachedModuleByAddress(implementation.strip());
+    const module = moduleRegistry.findByAddress(implementation.strip());
     if (module && this.unpatchableModules.has(module.path)) return `the Interceptor failed to patch an implementation in ${module.name}`;
     return undefined;
   }

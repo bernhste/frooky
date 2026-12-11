@@ -71,7 +71,7 @@ A lookup that found its class and has no pattern and no `includeSubclasses` stop
 
 - [`objcHookManager.ts`](../../frooky/agent/src/ios/objc/hook/objcHookManager.ts) (`resolveHooks()`, `loadedClassesMatching()`)
 - [`typeLookup.ts`](../../frooky/agent/src/ios/typeLookup.ts) (`lookUpTypes()`)
-- [`moduleLoads.ts`](../../frooky/agent/src/ios/moduleLoads.ts)
+- [`moduleRegistry.ts`](../../frooky/agent/src/gum/moduleRegistry.ts) (`onLoadSettled()`)
 - [`objcSubclasses.ts`](../../frooky/agent/src/ios/objc/objcSubclasses.ts) (`loadedSubclasses()`)
 
 ### Resolve the Method

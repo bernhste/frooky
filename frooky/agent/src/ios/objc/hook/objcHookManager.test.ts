@@ -1,6 +1,6 @@
 import ObjC from "frida-objc-bridge";
 import { FrookyAgent } from "../../../FrookyAgent";
-import { findCachedModuleByAddress } from "../../../gum/cachedModuleMap";
+import { moduleRegistry } from "../../../gum/moduleRegistry";
 import { DEFAULT_BASE_DECODER_SETTINGS, DEFAULT_DECODER_SETTINGS, DEFAULT_HOOK_SETTINGS } from "../../../shared/defaultValues";
 import { filteredCallCount } from "../../../shared/hook/hook";
 import { ObjcHookDeclaration } from "../../../shared/hook/hookDeclaration";
@@ -518,7 +518,7 @@ describe("ObjcHookManager", () => {
       const { swizzled, debug } = await install({ attach }, declarations, () => ObjC.classes.NSString.stringWithString_(nsString("fallback")));
 
       const modules = [ObjC.classes.NSString["+ stringWithUTF8String:"], ObjC.classes.NSString["+ stringWithString:"]].map(
-        (method: ObjC.ObjectMethod) => findCachedModuleByAddress(method.implementation.strip())?.name,
+        (method: ObjC.ObjectMethod) => moduleRegistry.findByAddress(method.implementation.strip())?.name,
       );
       expect(modules[1]).toBe(modules[0]);
       expect(swizzled).toEqual([true, true]);
@@ -668,7 +668,7 @@ describe("ObjcHookManager", () => {
 
   describe("caller filters", () => {
     // NSInvocation's -invoke sends the message from its framework's code, so that module is the caller of -scale:
-    const invokingModule = (): string => findCachedModuleByAddress(ObjC.classes.NSInvocation["- invoke"].implementation.strip())!.name;
+    const invokingModule = (): string => moduleRegistry.findByAddress(ObjC.classes.NSInvocation["- invoke"].implementation.strip())!.name;
 
     function invokeScale(value: number): number {
       const selector = ObjC.selector("scale:");

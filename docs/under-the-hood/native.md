@@ -91,19 +91,20 @@ flowchart LR
 A **module**, e.g. `libc.so` or `libnative-lib.so`, is looked up:
 
 1. In the loaded modules with `Process.findModuleByName()`. The system libraries, e.g. `libc.so`, are found right away.
-2. Otherwise `NativeModuleWatcher` attaches a module observer (`Process.attachModuleObserver()`, once) and waits for a module with this name or path (`whenLoaded()`). Its `onAdded` callback runs on the thread that loads the module, inside the linker (Android) or dyld (iOS), before the module's constructors and, on Android, `JNI_OnLoad` run.
+2. Otherwise `NativeModuleWatcher` subscribes to `ModuleRegistry.onLoadSync()` (which attaches one `Process.attachModuleObserver()` for the whole agent) and waits for a module with this name or path (`whenLoaded()`). Its `onAdded` callback runs on the thread that loads the module, inside the linker (Android) or dyld (iOS), before the module's constructors and, on Android, `JNI_OnLoad` run.
 3. At `targetReady`, frooky doesn't look again, it only checks whether the observer has seen the module. If not, the declaration is `waiting` until it loads.
 
-A **wildcard pattern**, e.g. `libssl*.so`, can match several modules: `resolveModulePatterns()` matches it against the loaded modules (`Process.enumerateModules()`), then `NativeModuleWatcher.whenEachLoaded()` against each module that loads, while it loads, for the rest of the session. The hooks of later matches are added to the same declaration. The exports of each module are read once for all patterns. A pattern without a match by `targetReady` is `waiting` until its first match.
+A **wildcard pattern**, e.g. `libssl*.so`, can match several modules: `resolveModulePatterns()` matches it against the loaded modules (`ModuleRegistry.modules()`), then `NativeModuleWatcher.whenEachLoaded()` against each module that loads, while it loads, for the rest of the session. The hooks of later matches are added to the same declaration. The exports of each module are read once for all patterns. A pattern without a match by `targetReady` is `waiting` until its first match.
 
 As soon as the module is found, frooky resolves the [symbol or offset](#resolve-the-symbol-or-offset) in it, in the same callback: for a module that loads later, on the app's thread, before the app runs its code. That's also true for a hook that is then only installed at `targetReady`, so a misspelled name fails right away.
 
-`NativeModuleWatcher` keeps its observer for the rest of the session: attaching an observer calls `onAdded()` for every loaded module, which would be costly to repeat. `NativeCallerFilter` attaches a second observer of its own, see [Keeping the Module Ranges Current](#keeping-the-module-ranges-current).
+`ModuleRegistry` keeps its single observer for the rest of the session because re-attaching replays `onAdded()` for every loaded module, and runs callbacks in fixed order: update the loaded-module map, update `NativeCallerFilter` ranges (see [Keeping the Module Ranges Current](#keeping-the-module-ranges-current)), run `NativeModuleWatcher` hook installation, and schedule settled iOS type lookups.
 
 **Sources:**
 
 - [`nativeHookManager.ts`](../../frooky/agent/src/native/hook/nativeHookManager.ts) (`resolveHooks()`, `resolveModulePatterns()`)
 - [`nativeModuleWatcher.ts`](../../frooky/agent/src/native/nativeModuleWatcher.ts) (`whenLoaded()`, `whenEachLoaded()`)
+- [`moduleRegistry.ts`](../../frooky/agent/src/gum/moduleRegistry.ts) (`ModuleRegistry`)
 
 ### Resolve the Symbol or Offset
 
@@ -263,7 +264,7 @@ A hook is installed as soon as its module is found: before the app is resumed (s
 
 Stage 2 relies on Frida's module observer (`Process.attachModuleObserver()`), which calls back on the loading thread for every module the linker loads. frooky uses it like this:
 
-- `NativeModuleWatcher` attaches one observer when the first hook waits for a module (`observeModules()`) and keeps it for the rest of the session.
+- `ModuleRegistry` attaches one observer and keeps it for the rest of the session; `NativeModuleWatcher` subscribes to `onLoadSync()` while hooks wait for modules.
 - Each waiting hook is registered under the module name (or path) it declares (`whenLoaded()`). When a module with that name or path loads, the callback removes the waiting hooks and calls them.
 - They resolve the symbol or offset and, with `early: true` or after `targetReady`, install the hooks right there (`installWhileLoading()`).
 - Before the callback returns, it waits until Frida has committed the new hooks (`waitUntilCommitted()`). Frida commits Interceptor changes only once no other thread is in a hook callback, of frooky or of a `-l` script. Otherwise a thread that entered one at that moment would delay the commit until after the module's constructors ran, and their calls would be missed. The callback gives up the JS lock in 1ms steps until the hooked functions' code is patched, for up to 1s, and logs a warning if that isn't enough. The loading thread holds the linker's lock meanwhile, so other threads' hooks use only the fuzzy backtracer (`linker-busy`), which doesn't need it.
@@ -274,7 +275,8 @@ The normalizer warns about an `early: true` hook on a high-frequency function of
 **Sources:**
 
 - [`nativeHookManager.ts`](../../frooky/agent/src/native/hook/nativeHookManager.ts) (`early`, `installWhileLoading()`)
-- [`nativeModuleWatcher.ts`](../../frooky/agent/src/native/nativeModuleWatcher.ts) (`observeModules()`, `whenLoaded()`, `waitUntilCommitted()`)
+- [`nativeModuleWatcher.ts`](../../frooky/agent/src/native/nativeModuleWatcher.ts) (`whenLoaded()`, `waitUntilCommitted()`)
+- [`moduleRegistry.ts`](../../frooky/agent/src/gum/moduleRegistry.ts) (`onLoadSync()`)
 - [`nativeHookNormalizer.ts`](../../frooky/agent/src/native/hook/nativeHookNormalizer.ts) (`warnOnHighFrequencyLibcHook()`, `noteEarlyPlatformStackTrace()`)
 - [`Process.attachModuleObserver()`](https://frida.re/docs/javascript-api/#process) (Frida's module observer)
 

@@ -1,5 +1,5 @@
 import { CrashHookLookup } from "../shared/crashReporter";
-import { findCachedModuleByAddress } from "./cachedModuleMap";
+import { moduleRegistry } from "./moduleRegistry";
 
 // Maximum bytes Interceptor overwrites at a hooked entry (absolute jump on x86_64/arm64).
 export const INTERCEPTOR_PATCH_BYTES = 16;
@@ -52,7 +52,7 @@ export class HookedCodeIndex<THook extends object> implements CrashHookLookup {
 
   add(hook: THook, code: HookedCode): void {
     this.delete(hook);
-    const module = code.module !== undefined ? code.module : findCachedModuleByAddress(code.address.strip());
+    const module = code.module !== undefined ? code.module : moduleRegistry.findByAddress(code.address.strip());
     let moduleRange: AddressRange | undefined;
     if (module !== null) {
       const key = module.base.toString();

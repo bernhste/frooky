@@ -1,6 +1,9 @@
+import { moduleRegistry } from "../gum/moduleRegistry";
 import { LaterHooks, Resolution } from "../shared/hook/hookManager";
 import { watchLookup } from "../shared/hook/watchLookup";
-import { moduleLoads } from "./moduleLoads";
+
+// The module observer fires while dyld maps a module, before the Objective-C and Swift runtimes register its classes.
+const SETTLE_MS = 50;
 
 export type TypeLookup<TType, THook> = {
   indices: number[];
@@ -30,6 +33,7 @@ export function lookUpTypes<TType, THook>(lookup: TypeLookup<TType, THook>): Res
     indices,
     keepMatching: isPattern,
     findNow: () => {
+      moduleRegistry.ensureObserved();
       const first = takeNewTypes();
       return first.length > 0 ? first : null;
     },
@@ -38,7 +42,7 @@ export function lookUpTypes<TType, THook>(lookup: TypeLookup<TType, THook>): Res
     laterHooks,
     subscribe: ({ onFound, markWaiting }) => {
       markWaiting();
-      return moduleLoads.onLoad((addedModules) => {
+      return moduleRegistry.onLoadSettled((addedModules) => {
         const types = takeNewTypes(addedModules);
         if (types.length === 0) return;
         try {
@@ -46,7 +50,7 @@ export function lookUpTypes<TType, THook>(lookup: TypeLookup<TType, THook>): Res
         } finally {
           afterModuleLoad?.();
         }
-      });
+      }, SETTLE_MS);
     },
   });
 }

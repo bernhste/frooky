@@ -1,4 +1,5 @@
 import Swift, { SwiftTypeFacade } from "frida-swift-bridge";
+import { moduleRegistry } from "../../gum/moduleRegistry";
 import { SwiftTypeKind } from "../../shared/hook/hookDeclaration";
 import { seedFrozenSdkTypes } from "./swiftBridgeWorkarounds";
 
@@ -70,7 +71,7 @@ export function indexModules(modules: readonly Module[]): void {
 
 export function refreshTypeIndex(): void {
   typeIndexBuilt = true;
-  indexModules(Process.enumerateModules());
+  indexModules([...moduleRegistry.modules()]);
 }
 
 function ensureTypeIndex(): void {

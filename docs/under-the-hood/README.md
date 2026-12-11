@@ -150,13 +150,13 @@ iOS has no `targetReady` point yet: the iOS agent uses `ImmediateReadiness`, so 
 - Native hooks don't wait: `early: true` is ignored with a warning, and frooky doesn't hold back any thread of the app.
 - Stack traces are never skipped as `before-ready`; iOS stack traces have no Java frames anyway (`javaStackTrace` is ignored with a warning).
 
-Without a point at which to look again, a class or type that isn't loaded yet is looked up whenever a module loads. `ModuleLoads` attaches one module observer (`Process.attachModuleObserver()`) when something first waits and keeps it for the session, as attaching reports every loaded module, and a listener that is added later would look up the classes of all of them again. It calls its listeners on Frida's JS thread 50ms after the last module load, with the modules that loaded meanwhile. The observer calls back while dyld maps a module, before the Objective-C and Swift runtimes have registered its classes, so the lookups wait until loading settles. They therefore run after the module's code may already have run: unlike a native hook on Android, an Objective-C or Swift hook on a class or type of a framework that loads later can miss the framework's first calls. Native hooks on iOS don't use `ModuleLoads`: they are installed inside the module observer's callback, see [Native Hooks](./native.md#resolve-the-module).
+Without a point at which to look again, a class or type that isn't loaded yet is looked up whenever a module loads. `ModuleRegistry` attaches one module observer (`Process.attachModuleObserver()`) and keeps it for the session, as re-attaching replays `onAdded()` for every loaded module. For settled subscribers (`onLoadSettled()`), it calls back on Frida's JS thread 50ms after the last module load, with the modules that loaded meanwhile. The observer calls back while dyld maps a module, before the Objective-C and Swift runtimes have registered its classes, so the lookups wait until loading settles. They therefore run after the module's code may already have run: unlike a native hook on Android, an Objective-C or Swift hook on a class or type of a framework that loads later can miss the framework's first calls. Native hooks on iOS don't wait for loading to settle: they use `ModuleRegistry.onLoadSync()` inside the module observer's callback, see [Native Hooks](./native.md#resolve-the-module).
 
 **Sources:**
 
 - [`targetReady.ts`](../../frooky/agent/src/android/targetReady.ts) (`targetReady` on Android, holding the main thread back)
 - [`platform.ts`](../../frooky/agent/src/shared/platform.ts) and [`ios/platform.ts`](../../frooky/agent/src/ios/platform.ts) (`Readiness` and `ImmediateReadiness` on iOS)
-- [`moduleLoads.ts`](../../frooky/agent/src/ios/moduleLoads.ts) (module loads on iOS)
+- [`moduleRegistry.ts`](../../frooky/agent/src/gum/moduleRegistry.ts) (`ModuleRegistry`, `onLoadSettled()`)
 - [`FrookyAgent.ts`](../../frooky/agent/src/FrookyAgent.ts) (`targetReady`, `whenTargetReadyHandled()`)
 
 ## Life of a Hook
@@ -288,7 +288,7 @@ Every hook manager implements `resolveHooks()`, which returns one **`Resolution`
 
 **`LaterHooks`** takes the hooks a declaration gets after its resolution settled, e.g. the classes a wildcard matches in a class loader the app creates later, or a module a module pattern matches that loads later. `wanted()` tells a hook manager whether the declaration still exists; `onRemoved()` takes what stops its lookup, see [Keeping Hooks Current](#keeping-hooks-current).
 
-Each hook manager groups the declarations by their class, type or module and looks each one up once, no matter how many declarations target it. frooky doesn't poll for classes, types or modules and doesn't wait a fixed time for them: on Android, a class or module that isn't loaded yet is found while the app loads it; on iOS, when a module load brings it (see [iOS](#ios-beta)). On iOS, the Objective-C and Swift hook managers use `lookUpTypes()`, which implements this for a class or type name or pattern on top of `ModuleLoads`.
+Each hook manager groups the declarations by their class, type or module and looks each one up once, no matter how many declarations target it. frooky doesn't poll for classes, types or modules and doesn't wait a fixed time for them: on Android, a class or module that isn't loaded yet is found while the app loads it; on iOS, when a module load brings it (see [iOS](#ios-beta)). On iOS, the Objective-C and Swift hook managers use `lookUpTypes()`, which implements this for a class or type name or pattern on top of `ModuleRegistry.onLoadSettled()`.
 
 **Sources:**
 
@@ -331,7 +331,7 @@ flowchart TD
 
 A changed declaration has a new fingerprint, so it is removed and added again: its old hooks are unhooked and its new version is resolved and installed. The summary counts such a pair with the same target (method or symbol) as `updated`. The diff runs before the first `await`, so reloads that come in quick succession apply in order.
 
-A removed declaration that still waits for its class, type or module, or a wildcard declaration that still looks for more, stops looking (`LaterHooks.onRemoved()`): its class lookup, its waiter in `NativeModuleWatcher` or its `ModuleLoads` listener is dropped once no other declaration waits for the same class or module, so nothing is hooked when it loads later. Hooks that a lookup installs while the declaration is being removed are unhooked again as soon as they arrive. A retried declaration stops its previous lookup before it is resolved again.
+A removed declaration that still waits for its class, type or module, or a wildcard declaration that still looks for more, stops looking (`LaterHooks.onRemoved()`): its class lookup, its waiter in `NativeModuleWatcher` or its `ModuleRegistry` listener is dropped once no other declaration waits for the same class or module, so nothing is hooked when it loads later. Hooks that a lookup installs while the declaration is being removed are unhooked again as soon as they arrive. A retried declaration stops its previous lookup before it is resolved again.
 
 How unhooking works differs by kind: native, Objective-C and Swift hooks detach their Interceptor listener or restore the original implementation; a Java overload is reverted, but its replacement is kept until no thread can be inside it, see [Java Hooks: Unhooking](./java.md#unhooking).
 
