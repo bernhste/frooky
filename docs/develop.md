@@ -45,6 +45,20 @@ This document describes how to set up a local development environment for the re
 
 ## Testing
 
+### Tested Environments
+
+| Platform                                                   | Version                           | Frida mode                                            |
+| ---------------------------------------------------------- | --------------------------------- | ----------------------------------------------------- |
+| Android emulator (`google_apis`, arm64 and x86_64)         | Android 12 to 16 (API 31 to 36)   | `frida-server` (rooted)                               |
+| Android emulator on GitHub Actions (`google_apis`, x86_64) | Android 15 and 16 (API 35 and 36) | `frida-server` (rooted)                               |
+| iOS Simulator on GitHub Actions (`macos-15`, arm64), beta  | iOS 26.2, Xcode 26.3              | Local (no Gadget)                                     |
+| iOS Simulator (iPhone 18) on a Mac, beta                   | iOS 27.2, Xcode 27.2              | Local (no Gadget), and Gadget (from the devcontainer) |
+| iPhone SE (2nd generation), not jailbroken, beta           | iOS 27.2, Xcode 27.2              | Frida Gadget, grafted with `gum-graft`                |
+
+Android 17 isn't supported yet: with Frida 17.31.1, a debuggable app crashes once a hooked Java method runs, and when Frida spawns it (see [Blocked Functions](./additional-features.md#blocked-functions)).
+
+### Overview
+
 The project consists of two testable components: a Frida agent written in TypeScript and a Python host.
 
 The agent has its own dedicated unit tests that run directly on a target device, as the agent's functionality is tied to the runtime environment Frida operates in.
