@@ -67,6 +67,21 @@ hookCollections:
 }
 ```
 
+## Installation
+
+Requirements:
+
+- Python 3.12 or later on the host
+- A Frida target (`frida-server`, `frida-gadget`, debuggable app, or local iOS Simulator) running a 64-bit app process (`arm64` or `x86_64`)
+
+Install the `frooky` CLI via `uv` or `pip`:
+
+```bash
+uv tool install frooky
+# or
+pip install frooky
+```
+
 ## Usage
 
 `frooky` uses the same CLI arguemnts as Frida. All you have to do is provide the hook file. A few examples:
@@ -102,21 +117,6 @@ See `frooky -h` for all CLI options.
 > **iOS support is in beta.** It is not fully tested yet and should be considered a feature preview (Swift hooks are built against the [`frida-swift-bridge`](https://github.com/frida/frida-swift-bridge) v4 preview, `4.0.0-preview.1`). Expect hooks that don't install, missing or wrong events, and changes to the Objective-C and Swift hook formats. Feedback and bug reports are welcome.
 
 For details on tested OS versions and environments, see [Tested Environments](./docs/develop.md#tested-environments).
-
-## Installation
-
-Requirements:
-
-- Python 3.12 or later on the host
-- A Frida target (`frida-server`, `frida-gadget`, debuggable app, or local iOS Simulator) running a 64-bit app process (`arm64` or `x86_64`)
-
-Install the `frooky` CLI via `uv` or `pip`:
-
-```bash
-uv tool install frooky
-# or
-pip install frooky
-```
 
 ## More Information
 
