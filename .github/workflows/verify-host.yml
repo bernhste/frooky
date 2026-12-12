@@ -90,7 +90,7 @@ jobs:
         if: ${{ !cancelled() }}
         working-directory: frooky/agent
         run: |
-          find ../../docs/examples/android ../../docs/examples/native -name '*.y*ml' -print0 | sort -z | xargs -0 node build.js android -t frida
+          find ../../docs/examples/android -name '*.y*ml' -print0 | sort -z | xargs -0 node build.js android -t frida
           find ../../docs/examples/ios -name '*.y*ml' -print0 | sort -z | xargs -0 node build.js ios -t frida
 
   verify-host:

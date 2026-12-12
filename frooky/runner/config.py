@@ -92,7 +92,7 @@ def _hook_file_loader() -> type:
 
 _HOOK_FILE_LOADER = _hook_file_loader()
 
-# Well above any realistic hook file (e.g. 13 KB for docs/examples/android/api_examples.yaml).
+# Well above any realistic hook file (e.g. 13 KB for docs/examples/android/java/api_examples.yaml).
 MAX_HOOK_FILE_CHARS = 4 * 1024 * 1024
 
 

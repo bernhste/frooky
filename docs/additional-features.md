@@ -140,7 +140,7 @@ hookCollections:
 
 For `receiveString`, the event has 3 Java stack frames: the hook's `maxStackFrames` wins, and `javaStackTrace: true` still comes from the file. The argument is decoded up to 25 characters (parameter level), the return value up to 30 (return value level).
 
-The examples in [`examples/android/06_settings_precedence/`](./examples/android/06_settings_precedence/) and [`examples/native/06_settings_precedence/`](./examples/native/06_settings_precedence/) add one level per file and document the resulting event. They hook the target apps in `tests/target-apps/android`.
+The examples in [`examples/android/java/06_settings_precedence/`](./examples/android/java/06_settings_precedence/) and [`examples/android/native/06_settings_precedence/`](./examples/android/native/06_settings_precedence/) add one level per file and document the resulting event. They hook the target apps in `tests/target-apps/android`.
 
 ## Multiple Hooks on the Same Method or Function
 
@@ -169,7 +169,7 @@ hookCollections:
 
 A call to `init(int, Key)` produces two events: one from the first hook with the raw `opmode` (e.g. `1`), and one from the second hook with the constant name (e.g. `"ENCRYPT_MODE"`). Calls to other `init` overloads produce one event.
 
-See [`examples/android/07_multiple_hooks/`](./examples/android/07_multiple_hooks/), [`examples/native/07_multiple_hooks/`](./examples/native/07_multiple_hooks/), [`examples/ios/objc/07_multiple_hooks/`](./examples/ios/objc/07_multiple_hooks/) and [`examples/ios/swift/07_multiple_hooks/`](./examples/ios/swift/07_multiple_hooks/) for full examples.
+See [`examples/android/java/07_multiple_hooks/`](./examples/android/java/07_multiple_hooks/), [`examples/android/native/07_multiple_hooks/`](./examples/android/native/07_multiple_hooks/), [`examples/ios/objc/07_multiple_hooks/`](./examples/ios/objc/07_multiple_hooks/) and [`examples/ios/swift/07_multiple_hooks/`](./examples/ios/swift/07_multiple_hooks/) for full examples.
 
 ## Stack Traces
 
@@ -242,7 +242,7 @@ frooky distinguishes between Java frames and native C/C++ frames:
 - **Independent Limits:**
   - `maxStackFrames` applies to `javaStackTrace` and `nativeStackTrace` independently. If both are enabled and `maxStackFrames: 2`, the event contains up to 2 Java frames and up to 2 native frames (4 frames total).
 
-See [`examples/android/05_hook_settings/01_java_stack_trace.yaml`](./examples/android/05_hook_settings/01_java_stack_trace.yaml) and [`examples/native/05_hook_settings/01_native_and_java_stack_traces.yaml`](./examples/native/05_hook_settings/01_native_and_java_stack_traces.yaml) for complete examples.
+See [`examples/android/java/05_hook_settings/01_java_stack_trace.yaml`](./examples/android/java/05_hook_settings/01_java_stack_trace.yaml) and [`examples/android/native/05_hook_settings/01_native_and_java_stack_traces.yaml`](./examples/android/native/05_hook_settings/01_native_and_java_stack_traces.yaml) for complete examples.
 
 ## Caller Filters
 
@@ -344,7 +344,7 @@ On iOS (beta), the same holds for Objective-C and Swift methods that frooky hook
 - **Inlined calls:** compilers replace small calls such as `memset(buf, 0, 16)` with a few instructions. These never reach libc and can't be hooked.
 - **Tail calls:** if a function ends with `return memset(...)`, the compiler can jump to `memset` instead of calling it. The return address then belongs to the caller's caller.
 
-See [`examples/android/05_hook_settings/02_caller_filter.yaml`](./examples/android/05_hook_settings/02_caller_filter.yaml), [`examples/native/05_hook_settings/02_caller_filter.yaml`](./examples/native/05_hook_settings/02_caller_filter.yaml), [`examples/ios/objc/05_hook_settings/02_caller_filter.yaml`](./examples/ios/objc/05_hook_settings/02_caller_filter.yaml) and [`examples/ios/swift/05_hook_settings/02_caller_filter.yaml`](./examples/ios/swift/05_hook_settings/02_caller_filter.yaml) for full examples.
+See [`examples/android/java/05_hook_settings/02_caller_filter.yaml`](./examples/android/java/05_hook_settings/02_caller_filter.yaml), [`examples/android/native/05_hook_settings/02_caller_filter.yaml`](./examples/android/native/05_hook_settings/02_caller_filter.yaml), [`examples/ios/objc/05_hook_settings/02_caller_filter.yaml`](./examples/ios/objc/05_hook_settings/02_caller_filter.yaml) and [`examples/ios/swift/05_hook_settings/02_caller_filter.yaml`](./examples/ios/swift/05_hook_settings/02_caller_filter.yaml) for full examples.
 
 ## Early Hooking
 
@@ -376,7 +376,7 @@ When attaching, the app is already past `targetReady` and nothing waits. In Unde
 
 ### `early: true`
 
-By default, native hooks wait for `targetReady`, since hooks on functions like `read` or `close` can deadlock the runtime (ART) while it starts its own threads. For most apps, nothing is lost by waiting: an app loads its native libraries after `targetReady`, from its `Application` class, a content provider or an activity. A hook on such a library is installed while the linker loads it, before its constructors and `JNI_OnLoad` run, with or without `early` (see [`02_calls_while_loading.yaml`](./examples/native/08_early_hooking/02_calls_while_loading.yaml)).
+By default, native hooks wait for `targetReady`, since hooks on functions like `read` or `close` can deadlock the runtime (ART) while it starts its own threads. For most apps, nothing is lost by waiting: an app loads its native libraries after `targetReady`, from its `Application` class, a content provider or an activity. A hook on such a library is installed while the linker loads it, before its constructors and `JNI_OnLoad` run, with or without `early` (see [`02_calls_while_loading.yaml`](./examples/android/native/08_early_hooking/02_calls_while_loading.yaml)).
 
 With `early: true` in `hookSettings`, native hooks don't wait: a hook on a library that is already loaded, e.g. `libc.so`, is installed before the app is resumed, and a hook on a library that loads before `targetReady` is installed while the linker loads it. Only these hooks record what runs before `targetReady`:
 
@@ -404,7 +404,7 @@ When using `early: true`:
 - **Expect fewer stack frames before `targetReady`.** A native hook's calls before `targetReady` get native frames only (`skipped: before-ready`), see [Skipped Stack Traces](#skipped-stack-traces).
 - **Hook the loader with care.** Hooking `android_dlopen_ext` in `libdl.so` shows which libraries the app loads, but intercepting the dynamic linker can break loads across Android linker namespaces.
 
-See [`04_before_target_ready.yaml`](./examples/native/08_early_hooking/04_before_target_ready.yaml) for an app whose component factory loads a library, with and without `early: true`. [`01_spawn_vs_attach.yaml`](./examples/native/08_early_hooking/01_spawn_vs_attach.yaml), [`02_calls_while_loading.yaml`](./examples/native/08_early_hooking/02_calls_while_loading.yaml) and [`03_stack_traces_while_loading.yaml`](./examples/native/08_early_hooking/03_stack_traces_while_loading.yaml) record an app's startup without it. [Timing](./under-the-hood/native.md#timing) in Under the Hood shows what can be hooked in each stage of the startup.
+See [`04_before_target_ready.yaml`](./examples/android/native/08_early_hooking/04_before_target_ready.yaml) for an app whose component factory loads a library, with and without `early: true`. [`01_spawn_vs_attach.yaml`](./examples/android/native/08_early_hooking/01_spawn_vs_attach.yaml), [`02_calls_while_loading.yaml`](./examples/android/native/08_early_hooking/02_calls_while_loading.yaml) and [`03_stack_traces_while_loading.yaml`](./examples/android/native/08_early_hooking/03_stack_traces_while_loading.yaml) record an app's startup without it. [Timing](./under-the-hood/native.md#timing) in Under the Hood shows what can be hooked in each stage of the startup.
 
 ## Dangerous Low-Level and High-Frequency Hooks
 
@@ -450,7 +450,7 @@ A hook that declares `overloads` loses the blocked ones; a hook on every overloa
 
 Why each one is blocked is explained in [Blocked Native Functions](./under-the-hood/native.md#danger-zone-blocked-native-functions) and [Blocked Java Methods](./under-the-hood/java.md#danger-zone-blocked-java-methods) in Under the Hood.
 
-See [`03_low_level_functions.yaml`](./examples/native/05_hook_settings/03_low_level_functions.yaml).
+See [`03_low_level_functions.yaml`](./examples/android/native/05_hook_settings/03_low_level_functions.yaml).
 
 ## Custom User Scripts
 
@@ -605,7 +605,7 @@ perform(() => {
 
 See [User Scripts](./under-the-hood/README.md#user-scripts) in Under the Hood for how frooky loads them.
 
-See [`examples/native/09_custom_scripts/`](./examples/native/09_custom_scripts/) for an example using custom scripts.
+See [`examples/android/native/09_custom_scripts/`](./examples/android/native/09_custom_scripts/) for an example using custom scripts.
 
 ## JavaScript Runtime: QuickJS vs. V8
 

@@ -1,0 +1,77 @@
+metadata:
+  name: "Decoders (Native): Strings and Buffers"
+  description: |
+    `char *` is read as a NUL-terminated string. A `void *` buffer without a terminator needs its length,
+    passed as `length`, and is shown as hex, or as text with `decoder: string`.
+    If the function returns the length, as `read` does, `length: $ret` passes it.
+    `decoder: base64` shows the bytes that base64 text encodes.
+  version: 1
+  author: frooky dev
+  platform: Android
+
+# Target: tests/target-apps/android/value-passing-native (cpp/*.c), press "Start".
+# Run:    frooky -U -f value_passing_native.frooky.target.app docs/examples/android/native/03_decoders/01_strings_and_buffers.yaml
+# See:    docs/decoders.md#length-and-offset-of-native-decoders
+
+hookCollections:
+  # const char *receive_utf8(const char *s)
+  - module: libreceiveString.so
+    hooks:
+      - symbol: receive_utf8
+        params:
+          - ["char *", s]
+
+      # int receive_utf16(const char16_t *s, int len) gets the 6 UTF-16 code units of "Grüezi" without a
+      # terminator, like a `const jchar *` of JNI. `char16_t`, `jchar`, `unichar`, `UniChar` and `UChar` pointers
+      # are decoded as UTF-16, with `length` in code units.
+      # Docs: https://docs.oracle.com/javase/8/docs/technotes/guides/jni/spec/functions.html#GetStringChars
+      - symbol: receive_utf16
+        params:
+          - ["const char16_t *", s, { length: len }]
+          - [int, len]
+
+      # int receive_utf16_cstring(const char16_t *s) gets "Hello UTF-16", which ends with a 0 code unit
+      - symbol: receive_utf16_cstring
+        params:
+          - ["const char16_t *", s]
+
+      # int receive_base64(const char *encoded, int len) gets `len` bytes of base64 text, followed by bytes that
+      # aren't part of it. `base64` shows the decoded bytes as text if they're printable, otherwise as hex.
+      # Docs: https://docs.openssl.org/3.0/man3/EVP_EncodeInit/
+      - symbol: receive_base64
+        params:
+          - ["const char *", encoded, { decoder: base64, length: len }]
+          - [int, len]
+
+  # int send_message(const void *buf, int len) is called with the 12 bytes of "Hello frooky", like write(2)
+  - module: libreceiveFundamentalReference.so
+    hooks:
+      - symbol: send_message
+        params:
+          - ["void *", buf, { length: len }]
+          - [int, len]
+      - symbol: send_message
+        params:
+          - ["void *", text, { length: len, decoder: string }]
+          - [int, len]
+
+      # int read_message(char *buf, int len) writes the 12 bytes of "Hello frooky" into a 32-byte buffer and
+      # returns 12, like read(2). With `$ret` only those 12 bytes are decoded, with `len` all 32 would be.
+      - symbol: read_message
+        returns: int
+        params:
+          - ["void *", buf, { direction: out, length: $ret, decoder: string }]
+          - [int, len]
+      # `hex` shows the bytes of any pointer, even a `char *`, which is otherwise decoded as text
+      - symbol: read_message
+        params:
+          - ["char *", bytes, { direction: out, length: 12, decoder: hex }]
+          - [int, len]
+
+# Expected values (argsIn[0].value):
+#   receive_utf8: "Welcome the first OWASP MASCon 📱❤️"
+#   receive_utf16: "Grüezi", receive_utf16_cstring: "Hello UTF-16"
+#   receive_base64: "Hello frooky" and "0x000102030405060708090a0b0c0d0e0f", one event per call
+#   send_message: "0x48656c6c6f2066726f6f6b79" (hex) and "Hello frooky" (decoder: string), one event per hook
+#   read_message: argsOut [{name: buf, value: "Hello frooky"}], returnValue 12, and
+#                 argsOut [{name: bytes, value: "0x48656c6c6f2066726f6f6b79"}] (decoder: hex)

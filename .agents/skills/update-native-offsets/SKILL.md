@@ -15,8 +15,8 @@ Find them with `grep -rn "offset:" docs/examples`.
 
 Current files:
 
-- `docs/examples/native/01_basic_hooking/02_hook_by_offset.yaml`: `receive_int` and `receive_short` in `libreceiveFundamentalValue.so`. Also update the offsets in its `# Expected` comment.
-- `docs/examples/native/09_custom_scripts/01_crash.yaml`: `receive_cstring` and `receive_utf8` in `libreceiveString.so`, plus one offset that must lie in `.rodata` so frooky rejects it.
+- `docs/examples/android/native/01_basic_hooking/02_hook_by_offset.yaml`: `receive_int` and `receive_short` in `libreceiveFundamentalValue.so`. Also update the offsets in its `# Expected` comment.
+- `docs/examples/android/native/09_custom_scripts/01_crash.yaml`: `receive_cstring` and `receive_utf8` in `libreceiveString.so`, plus one offset that must lie in `.rodata` so frooky rejects it.
 
 Each offset hook names its function in a comment next to it. Keep that so the next update knows which symbol to look up.
 

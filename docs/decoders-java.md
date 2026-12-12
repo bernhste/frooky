@@ -20,7 +20,7 @@ frooky picks the Java decoder by the object's runtime class, not by the type dec
 3. **An interface decoder** for an interface the class implements, such as `java.util.Map` or `java.lang.Iterable`. If there are several, the most specific one wins: an interface that extends another one, e.g. `java.util.Collection` over `java.lang.Iterable`. If unrelated interfaces remain, e.g. a class that implements both `Map` and `Iterable`, the first one in frooky's list wins (`Map` before `Iterable`) and frooky logs a warning. Set `decoder` to choose another one.
 4. **`toString()`** of the object.
 
-Primitives, `java.lang.String` and arrays are decoded by their declared type. With `-v`, frooky logs which decoder it picked for each runtime class and why. See [`04_decoder_resolution.yaml`](examples/android/03_decoders/04_decoder_resolution.yaml).
+Primitives, `java.lang.String` and arrays are decoded by their declared type. With `-v`, frooky logs which decoder it picked for each runtime class and why. See [`04_decoder_resolution.yaml`](examples/android/java/03_decoders/04_decoder_resolution.yaml).
 
 Decoders never change the state of the object they decode. For example, frooky never reads the elements of an `Iterator`, which would use them up, and the decoders of `Cipher`, `Mac` and `Signature` never make them choose a provider early.
 
@@ -62,11 +62,11 @@ Interface decoders, in the order that decides between unrelated interfaces:
 | `java.lang.Iterable`                        | Elements                                                                                    |
 | `java.lang.CharSequence`                    | Its text (`toString()`), e.g. of a `StringBuilder`                                          |
 
-The spec decoders show a `byte[]` as hex and a `char[]` as text. `Cipher`, `Mac` and `Signature` choose their provider when they are initialized, depending on the key. Their decoders never make them choose one early, so they show the provider only once it is chosen. See [`01_java_types.yaml`](examples/android/03_decoders/01_java_types.yaml), [`02_android_types.yaml`](examples/android/03_decoders/02_android_types.yaml) and [`05_crypto_types.yaml`](examples/android/03_decoders/05_crypto_types.yaml).
+The spec decoders show a `byte[]` as hex and a `char[]` as text. `Cipher`, `Mac` and `Signature` choose their provider when they are initialized, depending on the key. Their decoders never make them choose one early, so they show the provider only once it is chosen. See [`01_java_types.yaml`](examples/android/java/03_decoders/01_java_types.yaml), [`02_android_types.yaml`](examples/android/java/03_decoders/02_android_types.yaml) and [`05_crypto_types.yaml`](examples/android/java/03_decoders/05_crypto_types.yaml).
 
 ## Java-Only Decoders
 
-Java hooks have the [shared decoders](./decoders.md#shared-decoders) `string`, `base64`, `hex`, `constants` and `bitmask`, and these two. See [`03_custom_decoders.yaml`](examples/android/03_decoders/03_custom_decoders.yaml).
+Java hooks have the [shared decoders](./decoders.md#shared-decoders) `string`, `base64`, `hex`, `constants` and `bitmask`, and these two. See [`03_custom_decoders.yaml`](examples/android/java/03_decoders/03_custom_decoders.yaml).
 
 ### `getters`
 

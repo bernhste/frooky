@@ -1,0 +1,82 @@
+metadata:
+  name: "Torture (Native) Level 5, Filtered: Allocator, Strings and Locks"
+  description: |
+    The part of level 5 that the app survives during startup: the allocator, strcmp and pthread mutexes,
+    recorded only when the app's own libraries call them. Shows how far `callerFilter` goes on functions that
+    run millions of times, and what a native stack trace on one of them costs.
+  version: 1
+  author: frooky dev
+  platform: Android
+
+# See 01_level_1.yaml for how to run and what to watch.
+# Run:    frooky -U -f value_passing_native.frooky.target.app docs/examples/android/native/99_torture/05_level_5_filtered.yaml
+#
+# Guardrails exercised:
+# - `callerFilter` in native code (calloc, realloc, free, strcmp, the mutexes): a call from outside the app's
+#   libraries never enters the JS runtime. frooky -vv logs "checked in native code" per function.
+# - `callerFilter` in JS (malloc): its native stack traces need the call's CPU context, so every call enters
+#   the JS runtime twice before the filter drops it. This alone takes ~3 s of the app's startup under QuickJS;
+#   remove its hookSettings to see the difference. See docs/under-the-hood/native.md#caller-filters.
+# - The high-frequency warning for `malloc`, whose stack traces are only built for calls that pass the filter.
+#
+# Level 5's memcpy, memmove, memset and strlen are left out: they run even more often, and V8 skips memset.
+# An `argFilter` instead of `callerFilter` would drop calls only after decoding the parameters before the
+# filtered one, and can't drop `free(NULL)`: a NULL pointer is null, which always passes an `argFilter`.
+#
+# Expected: the app starts and stays usable (press Start), under QuickJS and V8, with all hooks installed.
+# No events: the app's own libraries don't call these functions, so the filter drops every call. Add a
+# library to `callerFilter` to see its calls, e.g. '^libEGL\.so$' records a few thousand during startup.
+
+hookSettings:
+  # the app's own libraries (System.loadLibrary in MastgTest.kt)
+  callerFilter:
+    - '^lib(receive[A-Za-z]+|loadTime)\.so$'
+decoderSettings:
+  maxItems: 1024
+
+hookCollections:
+  # Docs: https://www.man7.org/linux/man-pages/man3/malloc.3.html
+  - module: libc.so
+    hooks:
+      - symbol: malloc
+        hookSettings:
+          nativeStackTrace: true
+          javaStackTrace: true
+          maxStackFrames: 16
+        returns: "void *"
+        params:
+          - [size_t, size]
+      - symbol: calloc
+        returns: "void *"
+        params:
+          - [size_t, nmemb]
+          - [size_t, size]
+      - symbol: realloc
+        returns: "void *"
+        params:
+          - ["void *", ptr]
+          - [size_t, size]
+      - symbol: free
+        params:
+          - ["void *", ptr]
+
+  # Docs: https://www.man7.org/linux/man-pages/man3/strcmp.3.html
+  - module: libc.so
+    hooks:
+      - symbol: strcmp
+        returns: int
+        params:
+          - ["const char *", s1]
+          - ["const char *", s2]
+
+  # Docs: https://www.man7.org/linux/man-pages/man3/pthread_mutex_lock.3p.html
+  - module: libc.so
+    hooks:
+      - symbol: pthread_mutex_lock
+        returns: int
+        params:
+          - ["pthread_mutex_t *", mutex]
+      - symbol: pthread_mutex_unlock
+        returns: int
+        params:
+          - ["pthread_mutex_t *", mutex]

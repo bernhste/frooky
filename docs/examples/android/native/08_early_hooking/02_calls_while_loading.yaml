@@ -1,0 +1,41 @@
+metadata:
+  name: "Early Hooking (Native): Calls While a Library Loads"
+  description: |
+    A library can run code while it loads, from a constructor or from JNI_OnLoad, e.g. calls of its
+    own functions or into another library. frooky hooks a library as soon as the linker loads it,
+    before its constructors run, so these calls are recorded too.
+  version: 1
+  author: frooky dev
+  platform: Android
+
+# Target: tests/target-apps/android/value-passing-native (cpp/loadTime.c, cpp/loadStage.c), which loads
+#         libloadStage.so and then libloadTime.so at startup. libloadTime.so's constructor calls its own
+#         load_time_constructor, which calls report_load_stage; JNI_OnLoad calls report_load_stage too.
+# Run:    frooky -U -f value_passing_native.frooky.target.app docs/examples/android/native/08_early_hooking/02_calls_while_loading.yaml
+# See:    docs/additional-features.md#early-true
+#
+# The library loads at startup, so this needs spawn (-f). A library the app loads later, e.g. after
+# pressing "Start", is hooked the same way when it loads.
+#
+# This needs no `early: true`: the app loads these libraries after targetReady, like most apps do. See
+# 04_before_target_ready.yaml for a library that loads before.
+
+hookCollections:
+  # a function of the loading library itself, hooked before its constructor runs
+  - module: libloadTime.so
+    hooks:
+      # void load_time_constructor(void)
+      - symbol: load_time_constructor
+
+  # a function of a library loaded before
+  - module: libloadStage.so
+    hooks:
+      # const char *report_load_stage(const char *stage)
+      - symbol: report_load_stage
+        params:
+          - ["char *", stage]
+
+# Expected events:
+#   load_time_constructor: one event, without arguments
+#   report_load_stage:     argsIn [{type: "char *", name: stage, value: "constructor"}], then
+#                          argsIn [{type: "char *", name: stage, value: "JNI_OnLoad"}]

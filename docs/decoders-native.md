@@ -73,7 +73,7 @@ A string is always read up to its `\0`. `decoder: nullTerminatedArray` adds the 
 
 For a pointee frooky doesn't know, e.g. `FILE **`, the elements are shown as addresses. On a single pointer such as `char *`, `nullTerminatedArray` has no effect: the string is read up to its `\0`, as without the decoder.
 
-See [`02_pointers_and_arrays.yaml`](examples/native/03_decoders/02_pointers_and_arrays.yaml).
+See [`02_pointers_and_arrays.yaml`](examples/android/native/03_decoders/02_pointers_and_arrays.yaml).
 
 ## UTF-16 Strings
 
@@ -97,7 +97,7 @@ This decodes `s` as `"Grüezi"`, from its 6 code units.
 
 At most `maxItems` code units are decoded. A cut string ends with `...` and never ends with half of a character that takes two code units, such as an emoji. `wchar_t` isn't UTF-16 on Android, but 4 bytes per character, so `wchar_t *` isn't decoded as UTF-16.
 
-See [`01_strings_and_buffers.yaml`](examples/native/03_decoders/01_strings_and_buffers.yaml).
+See [`01_strings_and_buffers.yaml`](examples/android/native/03_decoders/01_strings_and_buffers.yaml).
 
 ## File Descriptors
 
@@ -131,7 +131,7 @@ hooks:
       - [ size_t, count ]
 ```
 
-See [`03_file_descriptors.yaml`](examples/native/03_decoders/03_file_descriptors.yaml).
+See [`03_file_descriptors.yaml`](examples/android/native/03_decoders/03_file_descriptors.yaml).
 
 ## Constant Presets
 
@@ -160,7 +160,7 @@ hooks:
       - [ mode_t, mode ]
 ```
 
-See [`04_constants_and_bitmasks.yaml`](examples/native/03_decoders/04_constants_and_bitmasks.yaml).
+See [`04_constants_and_bitmasks.yaml`](examples/android/native/03_decoders/04_constants_and_bitmasks.yaml).
 
 ## errno
 
@@ -189,7 +189,7 @@ hooks:
       - [ int, addrlen ]
 ```
 
-See [`05_errno.yaml`](examples/native/03_decoders/05_errno.yaml).
+See [`05_errno.yaml`](examples/android/native/03_decoders/05_errno.yaml).
 
 ## Return Values
 

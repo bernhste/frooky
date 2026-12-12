@@ -177,7 +177,7 @@ frida-java-bridge finds a method that a class inherits as a method of the class 
 - If a class pattern also matches the declaring class, the inheriting class isn't hooked again: the declaring class's hook records these calls already.
 - An inherited static method is skipped with a warning: a static call has no instance to tell the calls through the subclass apart by. Hook it on the declaring class.
 
-See [`07_inherited_methods.yaml`](../examples/android/01_basic_hooking/07_inherited_methods.yaml).
+See [`07_inherited_methods.yaml`](../examples/android/java/01_basic_hooking/07_inherited_methods.yaml).
 
 ### Danger Zone: Blocked Java Methods
 

@@ -1,0 +1,42 @@
+metadata:
+  name: "Decoder Settings (Android): length and offset"
+  description: |
+    `length` and `offset` pass the values of other parameters to a decoder. With
+    `offset` and `length`, an array is decoded only from `offset` for `length` elements, e.g. the key
+    that a method takes from the middle of a larger buffer.
+  version: 1
+  author: frooky dev
+  platform: Android
+
+# Target: tests/target-apps/android/value-passing-java (MastgTest.kt), press "Start".
+# Run:    frooky -U -f value_passing_java.frooky.target.app docs/examples/android/java/04_decoder_settings/04_decoder_args.yaml
+# See:    docs/decoders.md#length-and-offset-pass-other-values-to-the-decoder
+
+hookCollections:
+  # SecretKeySpec(byte[] key, int offset, int len, String algorithm) uses only `len` bytes of `key` from `offset`.
+  # Without them, the whole buffer would be shown as the key.
+  # Docs: https://developer.android.com/reference/javax/crypto/spec/SecretKeySpec#SecretKeySpec(byte[],%20int,%20int,%20java.lang.String)
+  - javaClass: javax.crypto.spec.SecretKeySpec
+    hooks:
+      - method: $init
+        overloads:
+          - params:
+              - ["[B", key, { offset: offset, length: len }]
+              - [int, offset]
+              - [int, len]
+              - [java.lang.String, algorithm]
+
+  # sendPacket(byte[] buffer, int offset, int length) sends "hello frooky", the 12 bytes from offset 7 of
+  # "HEADER|hello frooky|TRAILER". `decoder: string` accepts them too and decodes the slice as text.
+  - javaClass: org.owasp.mastestapp.MastgTest
+    hooks:
+      - method: sendPacket
+        overloads:
+          - params:
+              - ["[B", buffer, { decoder: string, offset: offset, length: length }]
+              - [int, offset]
+              - [int, length]
+
+# Expected values (argsIn):
+#   SecretKeySpec.$init: key "0x101112131415161718191a1b1c1d1e1f" (the 16 bytes from offset 16), offset 16, len 16, algorithm "AES"
+#   sendPacket:          buffer "hello frooky", offset 7, length 12

@@ -11,7 +11,6 @@ on:
       - tests/host/integration/android/**
       - tests/target-apps/android/**
       - docs/examples/android/**
-      - docs/examples/native/**
       - pyproject.toml
       - uv.lock
       - MANIFEST.in

@@ -112,7 +112,7 @@ hooks:
 
 The event records `data` both on entry (`"frooky"` in `argsIn`) and on return (`"FROOKY"` in `argsOut`).
 
-See [`02_output_parameters.yaml` (Java)](examples/android/02_parameters_and_return_values/02_output_parameters.yaml) and [`02_output_parameters.yaml` (native)](examples/native/02_parameters_and_return_values/02_output_parameters.yaml).
+See [`02_output_parameters.yaml` (Java)](examples/android/java/02_parameters_and_return_values/02_output_parameters.yaml) and [`02_output_parameters.yaml` (native)](examples/android/native/02_parameters_and_return_values/02_output_parameters.yaml).
 
 ### `length` and `offset`: Pass Other Values to the Decoder
 
@@ -133,7 +133,7 @@ The value of `length` or `offset` is one of:
 
 A value that isn't a non-negative integer when the hook fires, such as `-1` when `read` fails, decodes the parameter as `null`. `length` and `offset` are only supported on parameters, not on the return value.
 
-See [`04_decoder_args.yaml`](examples/android/04_decoder_settings/04_decoder_args.yaml) and [`01_strings_and_buffers.yaml`](examples/native/03_decoders/01_strings_and_buffers.yaml).
+See [`04_decoder_args.yaml`](examples/android/java/04_decoder_settings/04_decoder_args.yaml) and [`01_strings_and_buffers.yaml`](examples/android/native/03_decoders/01_strings_and_buffers.yaml).
 
 #### `length` and `offset` of Java Decoders
 
@@ -397,7 +397,7 @@ hooks:
 
 This decodes `buf` as `"Hello frooky"` instead of `"0x48656c6c6f2066726f6f6b79"`.
 
-At most `maxItems` bytes or characters are decoded, and a longer string ends with `...`. See [`03_custom_decoders.yaml`](examples/android/03_decoders/03_custom_decoders.yaml) and [`01_strings_and_buffers.yaml`](examples/native/03_decoders/01_strings_and_buffers.yaml).
+At most `maxItems` bytes or characters are decoded, and a longer string ends with `...`. See [`03_custom_decoders.yaml`](examples/android/java/03_decoders/03_custom_decoders.yaml) and [`01_strings_and_buffers.yaml`](examples/android/native/03_decoders/01_strings_and_buffers.yaml).
 
 ### `base64`: Decode Base64 Text
 
@@ -429,7 +429,7 @@ hooks:
 
 This decodes the first 16 bytes of `"SGVsbG8gZnJvb2t5|trailer"` as `"Hello frooky"`, and `"AAECAwQFBgcICQoLDA0ODw=="` as `"0x000102030405060708090a0b0c0d0e0f"`.
 
-At most `maxItems` decoded bytes are shown, and longer output ends with `...`. See [`03_custom_decoders.yaml`](examples/android/03_decoders/03_custom_decoders.yaml) and [`01_strings_and_buffers.yaml`](examples/native/03_decoders/01_strings_and_buffers.yaml).
+At most `maxItems` decoded bytes are shown, and longer output ends with `...`. See [`03_custom_decoders.yaml`](examples/android/java/03_decoders/03_custom_decoders.yaml) and [`01_strings_and_buffers.yaml`](examples/android/native/03_decoders/01_strings_and_buffers.yaml).
 
 ### `hex`: Decode Bytes and Numbers as Hex
 
@@ -461,7 +461,7 @@ hooks:
 
 This decodes `INT_MIN` and `INT_MAX` as `"0x80000000"` and `"0x7fffffff"`. On `receive_double`, `-DBL_MAX` is `"0xffefffffffffffff"`.
 
-At most `maxItems` bytes or array elements are decoded. A cut hex string ends with `...`, a cut list with a `"[truncated at N]"` marker. See [`03_custom_decoders.yaml`](examples/android/03_decoders/03_custom_decoders.yaml), [`01_strings_and_buffers.yaml`](examples/native/03_decoders/01_strings_and_buffers.yaml) and [`04_constants_and_bitmasks.yaml`](examples/native/03_decoders/04_constants_and_bitmasks.yaml).
+At most `maxItems` bytes or array elements are decoded. A cut hex string ends with `...`, a cut list with a `"[truncated at N]"` marker. See [`03_custom_decoders.yaml`](examples/android/java/03_decoders/03_custom_decoders.yaml), [`01_strings_and_buffers.yaml`](examples/android/native/03_decoders/01_strings_and_buffers.yaml) and [`04_constants_and_bitmasks.yaml`](examples/android/native/03_decoders/04_constants_and_bitmasks.yaml).
 
 ### `constants` and `bitmask`: Decode Named Constants
 
@@ -564,7 +564,7 @@ frooky looks the class up when it installs the hook: in the app's default class 
 
 Other common bitmasks: the `flags` of `PendingIntent.getActivity()` (`{ fields: "FLAG_*" }` on `PendingIntent`), of `Context.registerReceiver()` (`{ class: android.content.Context, fields: "RECEIVER_*" }`) and of `Window.setFlags()` (`{ class: android.view.WindowManager$LayoutParams, fields: "FLAG_*" }`).
 
-See [`03_custom_decoders.yaml`](examples/android/03_decoders/03_custom_decoders.yaml) and [`04_constants_and_bitmasks.yaml`](examples/native/03_decoders/04_constants_and_bitmasks.yaml).
+See [`03_custom_decoders.yaml`](examples/android/java/03_decoders/03_custom_decoders.yaml) and [`04_constants_and_bitmasks.yaml`](examples/android/native/03_decoders/04_constants_and_bitmasks.yaml).
 
 ## Decoders for Return Types
 

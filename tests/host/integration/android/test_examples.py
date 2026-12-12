@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 
-EXAMPLES = Path(__file__).parents[4] / "docs" / "examples"
+EXAMPLES = Path(__file__).parents[4] / "docs" / "examples" / "android"
 JAVA_APP = "value-passing-java"
 NATIVE_APP = "value-passing-native"
 MASTG_CLASS = "org.owasp.mastestapp.MastgTest"
@@ -23,7 +23,7 @@ class TestAndroidExamples:
         return find_matched_events({"javaClass": java_class, "method": method})
 
     def test_api_examples(self, run_frooky, find_matched_events):
-        run_frooky(_example("android/api_examples.yaml"), JAVA_APP)
+        run_frooky(_example("java/api_examples.yaml"), JAVA_APP)
 
         [user] = [event for event in find_matched_events({"javaClass": "android.os.Bundle", "method": "putString"}) if _values(event["argsIn"]) == ["user", "alice"]]
         assert user["declaringClass"] == "android.os.BaseBundle"
@@ -37,13 +37,13 @@ class TestAndroidExamples:
         assert {"name": "host", "type": "java.lang.String", "value": "example.org"} in uri["returnValue"]["value"]
 
     def test_early_hooking_with_spawn(self, run_frooky_spawn, find_matched_events):
-        run_frooky_spawn(_example("android/08_early_hooking/01_spawn_vs_attach.yaml"), JAVA_APP)
+        run_frooky_spawn(_example("java/08_early_hooking/01_spawn_vs_attach.yaml"), JAVA_APP)
 
         [event] = self._events(find_matched_events, "onCreate", "org.owasp.mastestapp.MainActivity")
         assert event["argsIn"] == [{"type": "android.os.Bundle", "name": "savedInstanceState", "value": None}]
 
     def test_early_hooking_with_attach(self, run_frooky, find_matched_events):
-        run_frooky(_example("android/08_early_hooking/01_spawn_vs_attach.yaml"), JAVA_APP, expect_events=False)
+        run_frooky(_example("java/08_early_hooking/01_spawn_vs_attach.yaml"), JAVA_APP, expect_events=False)
 
         assert self._events(find_matched_events, "onCreate", "org.owasp.mastestapp.MainActivity") == []
 

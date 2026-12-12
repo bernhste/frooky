@@ -39,7 +39,7 @@ The methods are then called with the according arguments.
 
 This app can be used to test frooky's built-in argument decoders.
 
-For the examples in `docs/examples/android/`, the app also has:
+For the examples in `docs/examples/android/java/`, the app also has:
 
 - Overloads (`receiveOverloaded`), a constructor (`Secret`) and a static method (the top-level `receiveStatic`)
 - Methods that write into their arguments (`fillSecret`, `toggleCase`)

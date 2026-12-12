@@ -2,7 +2,7 @@
 
 The app implements a native c library which passes various native values to functions which in turn return the same value again.
 
-For the examples in `docs/examples/native/`, the libraries also have:
+For the examples in `docs/examples/android/native/`, the libraries also have:
 
 - `get_secret`, which writes into an output buffer, and `send_message`, which takes a buffer without a terminator
 - `receive_base64`, which takes base64 text with its length, once text and once a key

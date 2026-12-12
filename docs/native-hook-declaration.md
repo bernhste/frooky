@@ -99,7 +99,7 @@ hooks:
 - If several matching names belong to one function (e.g. `memcpy` and `memmove` in some libcs), frooky hooks it once, under the first name.
 - Functions that frooky never hooks (e.g. `pthread_getspecific`, see [Blocked Functions](./additional-features.md#blocked-functions)) are skipped with a warning, also when a pattern matches them. A broad pattern on `libc.so` can still match functions the app calls very often, which slows it down.
 
-See [`03_symbol_wildcards.yaml`](./examples/native/01_basic_hooking/03_symbol_wildcards.yaml).
+See [`03_symbol_wildcards.yaml`](./examples/android/native/01_basic_hooking/03_symbol_wildcards.yaml).
 
 ## Module Wildcards
 
@@ -118,7 +118,7 @@ hooks:
 - A broad pattern, e.g. `lib*.so`, reads the exports of every module it matches, which takes time at startup and whenever a matching module loads.
 - The [hook statistics](./additional-features.md#hook-statistics-s--s-key) list each hooked function with its module.
 
-See [`04_module_wildcards.yaml`](./examples/native/01_basic_hooking/04_module_wildcards.yaml).
+See [`04_module_wildcards.yaml`](./examples/android/native/01_basic_hooking/04_module_wildcards.yaml).
 
 ## Hooking Functions Without a Symbol
 

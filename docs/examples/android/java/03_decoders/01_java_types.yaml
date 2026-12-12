@@ -1,0 +1,61 @@
+metadata:
+  name: "Decoders (Android): Java Types"
+  description: |
+    frooky picks a decoder by the runtime type of a value: primitives, strings, arrays and nested
+    arrays, collections, maps and their entries, enums, byte buffers, other text types, and any other
+    object via `toString()`.
+  version: 1
+  author: frooky dev
+  platform: Android
+
+# Target: tests/target-apps/android/value-passing-java (MastgTest.kt), press "Start".
+# Run:    frooky -U -f value_passing_java.frooky.target.app docs/examples/android/java/03_decoders/01_java_types.yaml
+# See:    docs/decoders-java.md#class-and-interface-decoders
+
+hookCollections:
+  - javaClass: org.owasp.mastestapp.MastgTest
+    hooks:
+      # primitives
+      - receiveBoolean
+      - receiveChar
+      - receiveLong
+      - receiveDouble
+      # arrays
+      - receiveStringArray
+      - receiveCharArray
+      - receiveNestedPrimitivesArray
+      # collections
+      - receiveList
+      - receiveMap
+      - receiveSet
+      - receiveMapEntry
+      # enums by their declared name, even if they override toString()
+      - receiveEnum
+      - receiveLevel
+      # Docs: https://developer.android.com/reference/java/nio/ByteBuffer
+      - receiveByteBuffer
+      # text types other than String, e.g. StringBuilder
+      - receiveCharSequence
+      # objects without a dedicated decoder use toString()
+      - receiveBigDecimal
+
+# Expected values (argsIn[0]):
+#   receiveBoolean:               true
+#   receiveChar:                  "A"
+#   receiveLong:                  "9223372036854775807" (a string: JSON numbers can't hold every long)
+#   receiveDouble:                3.141592653589793
+#   receiveStringArray:           ["a", "b", "c"]
+#   receiveCharArray:             ["x", "y", "z"]
+#   receiveNestedPrimitivesArray: [[[1, 2, 3], [4, 5, 6]], [[7, 8, 9], [10, 11, 12]]]
+#   receiveEnum:                  {type: org.owasp.mastestapp.MastgTest$Direction, value: "NORTH"}
+#   receiveLevel:                 {type: org.owasp.mastestapp.Level$HIGH, value: "HIGH"} (toString() would be "high!")
+#   receiveByteBuffer:            {type: java.nio.HeapByteBuffer, value: {position: 2, limit: 6, capacity: 6, direct: false, readOnly: false, remaining: "0x6f6f6b79"}}
+#   receiveCharSequence:          {type: java.lang.StringBuilder, value: "built text"}
+#   receiveBigDecimal:            {type: java.math.BigDecimal, value: "3.141592653589793238462643383"}
+#   receiveList:                  {type: java.util.Arrays$ArrayList, value: [{type: java.lang.String, value: "a"}, ... "b", "c"]}
+#   receiveSet:                   {type: java.util.LinkedHashSet, value: [... "a", "b", "c"]}
+#   receiveMap:                   {type: java.util.Collections$SingletonMap, value: {key: {type: java.lang.String, value: "value"}}}
+#   receiveMapEntry:              {type: java.util.AbstractMap$SimpleImmutableEntry, value: [{name: key, value: "token"}, {name: value, value: "abc123"}]}
+#
+# A value whose runtime class differs from its declared type (e.g. a java.util.List interface or a subclass)
+# is wrapped in {type: <runtime class>, value: ...}.

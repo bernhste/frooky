@@ -92,7 +92,7 @@ A `**` matches across package segments, e.g. `android.**` hooks all matching cla
 - frooky also hooks the matching classes of every class loader the app creates later, while it is created. If no class matched before, the declaration waits until one does.
 - Reading the class names of a large app takes up to about a second. For a class loader created later, frooky reads them while it is created, which delays it by up to about 0.1 seconds.
 
-See [`06_class_wildcards.yaml`](./examples/android/01_basic_hooking/06_class_wildcards.yaml).
+See [`06_class_wildcards.yaml`](./examples/android/java/01_basic_hooking/06_class_wildcards.yaml).
 
 ## Method Wildcards
 
@@ -111,7 +111,7 @@ hooks:
 - Methods that frooky never hooks (e.g. `System.loadLibrary`, see [Blocked Functions](./additional-features.md#blocked-functions)) are skipped with a warning, also when a pattern matches them.
 - Method and class wildcards can be combined, e.g. `javaClass: org.owasp.*.HttpClient` with `send*`.
 
-See [`05_method_wildcards.yaml`](./examples/android/01_basic_hooking/05_method_wildcards.yaml).
+See [`05_method_wildcards.yaml`](./examples/android/java/01_basic_hooking/05_method_wildcards.yaml).
 
 ## Method Overloads
 
@@ -160,7 +160,7 @@ An inherited method exists once, in the class that declares it, so frooky hooks 
 - Without `overloads`, frooky hooks the overloads of the nearest class that declares the method name, not the ones only a class further up has.
 - To record the calls on every object, hook the declaring class itself, e.g. `javaClass: java.util.HashMap`.
 
-See [`07_inherited_methods.yaml`](./examples/android/01_basic_hooking/07_inherited_methods.yaml).
+See [`07_inherited_methods.yaml`](./examples/android/java/01_basic_hooking/07_inherited_methods.yaml).
 
 ## Class Loaders
 
@@ -183,7 +183,7 @@ hooks:
   - greet
 ```
 
-See [`04_custom_class_loaders.yaml`](./examples/android/01_basic_hooking/04_custom_class_loaders.yaml).
+See [`04_custom_class_loaders.yaml`](./examples/android/java/01_basic_hooking/04_custom_class_loaders.yaml).
 
 ## Hook and Decoder Settings
 
