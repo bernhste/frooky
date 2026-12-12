@@ -104,7 +104,7 @@ function formatSwiftException(error: unknown): string {
 
 export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHook, SwiftHookValue> {
   private readonly installedHooks = new Map<SwiftHook, InstalledSwiftHook>();
-  private readonly hookIndex = new HookedCodeIndex<SwiftHook>();
+  private readonly hookIndex = new HookedCodeIndex<SwiftHook>("swift");
   private readonly listeners = new FunctionListeners<unknown[], SwiftLeaveResult, InstalledSwiftHook>((address, callbacks, installedHook) =>
     attachSwiftHook(address, installedHook.hook.signature, {
       onEnter: callbacks.onEnter,

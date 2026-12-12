@@ -60,7 +60,7 @@ const NATIVE_FILTERING: NativeFiltering<InstalledNativeHook> = {
 };
 
 export class NativeHookManager extends HookManager<NativeHookDeclaration, NativeHook, NativePointer> {
-  public readonly hookIndex = new HookedCodeIndex<NativeHook>();
+  public readonly hookIndex = new HookedCodeIndex<NativeHook>("native");
   private readonly installedHooks = new Map<NativeHook, InstalledNativeHook>();
   private readonly moduleWatcher = new NativeModuleWatcher();
   private readonly listeners = new FunctionListeners<InvocationArguments, InvocationReturnValue, InstalledNativeHook>(

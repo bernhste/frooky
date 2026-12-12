@@ -113,7 +113,7 @@ function implementsOwnSelector(cls: NativePointer, sel: NativePointer): boolean 
 
 export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, NativePointer> {
   private readonly installedHooks = new Map<ObjcHook, InstalledObjcHook>();
-  private readonly hookIndex = new HookedCodeIndex<ObjcHook>();
+  private readonly hookIndex = new HookedCodeIndex<ObjcHook>("objc");
   private readonly listeners: FunctionListeners<InvocationArguments, InvocationReturnValue, InstalledObjcHook>;
   private readonly swizzler = new ObjcSwizzler<ObjcHookCall>();
   private readonly mechanism: ObjcHookMechanism;

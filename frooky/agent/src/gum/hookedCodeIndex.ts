@@ -1,4 +1,6 @@
 import { CrashHookLookup } from "../shared/crashReporter";
+import { HookKind } from "../shared/hook/hook";
+import { hookedAddresses } from "./hookedAddresses";
 import { moduleRegistry } from "./moduleRegistry";
 
 // Maximum bytes Interceptor overwrites at a hooked entry (absolute jump on x86_64/arm64).
@@ -46,6 +48,8 @@ export class HookedCodeIndex<THook extends object> implements CrashHookLookup {
   private readonly moduleRanges: AddressRange[] = [];
   private readonly outsideRanges: AddressRange[] = [];
 
+  constructor(private readonly kind?: HookKind) {}
+
   has(hook: THook): boolean {
     return this.entries.has(hook);
   }
@@ -67,12 +71,14 @@ export class HookedCodeIndex<THook extends object> implements CrashHookLookup {
     const outsideRanges = ranges.filter((range) => moduleRange === undefined || !contains(moduleRange, range.start));
     this.outsideRanges.push(...outsideRanges);
     this.entries.set(hook, { description: code.description, address: code.address.strip(), module, moduleRange, ranges, outsideRanges });
+    if (this.kind) hookedAddresses.add(this.kind, hook, code.address, code.description);
   }
 
   delete(hook: THook): void {
     const entry = this.entries.get(hook);
     if (!entry) return;
     this.entries.delete(hook);
+    if (this.kind) hookedAddresses.delete(hook);
     for (const range of entry.outsideRanges) this.outsideRanges.splice(this.outsideRanges.indexOf(range), 1);
     if (entry.module === null) return;
     const key = entry.module.base.toString();

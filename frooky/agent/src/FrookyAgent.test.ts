@@ -1,4 +1,5 @@
 import { FrookyAgent } from "./FrookyAgent";
+import { hookedAddresses } from "./gum/hookedAddresses";
 import { detectUnsafeContext } from "./gum/unsafeContext";
 import { nativeHookKind } from "./native/nativeHookKind";
 import { DEFAULT_BASE_DECODER_SETTINGS, DEFAULT_HOOK_SETTINGS } from "./shared/defaultValues";
@@ -14,7 +15,7 @@ import { InputJavaHookCollection, isJavaHookCollection } from "./shared/inputPar
 import { logger, LogLevel } from "./shared/logger";
 import { ImmediateReadiness, Readiness } from "./shared/platform";
 import { PlatformStackTrace } from "./shared/platformStackTrace";
-import { runOnNewThread, waitUntil, within } from "./shared/testSupport";
+import { LIBC, runOnNewThread, waitUntil, within } from "./shared/testSupport";
 
 class TestEvent extends HookEvent {
   readonly type = "hook-test";
@@ -867,6 +868,43 @@ describe("FrookyAgent", () => {
         { hooked: 1, resolving: 1, waiting: 0, notFound: 0 },
         { hooked: 3, resolving: 0, waiting: 0, notFound: 0 },
       ]);
+    });
+  });
+
+  describe("hookStatistics() across hook kinds", () => {
+    // a native hook on libc's atoi() and a hook of another kind that its manager installed on the same address
+    it("lists the hooks of another kind on the same function and warns about them", async () => {
+      const atoi = Process.getModuleByName(LIBC).getExportByName("atoi");
+      const rawManager = fakeResolvingHookManager();
+      const javaHooks: Hook[] = [];
+      rawManager.registerHooks.mockImplementation((hooks: Hook[]) => {
+        javaHooks.push(...hooks);
+        for (const hook of hooks) hookedAddresses.add("java", hook, atoi, "com.example.A.atoi");
+        return hooks.length;
+      });
+      rawManager.unregisterHooks.mockImplementation((hooks: Hook[]) => hooks.forEach((hook) => hookedAddresses.delete(hook)));
+      rawManager.describeInstalledHook.mockReturnValue("com.example.A.atoi");
+      const { agent } = createAgent(fakeNormalizeCollection(["com.example.A.atoi"]), rawManager as unknown as HookManager<any, any, any>);
+      const config = makeConfig({
+        hookCollections: [
+          { javaClass: "com.example.A", hooks: [] },
+          { module: LIBC, hooks: ["atoi"] },
+        ],
+      });
+      try {
+        await agent.loadFrookyConfig(config, "hooks.yaml");
+
+        const alsoHookedBy = agent.hookStatistics().map(({ target, alsoHookedBy }) => [target, alsoHookedBy.map(({ target }) => target)]);
+        expect(alsoHookedBy).toEqual([
+          ["com.example.A.atoi", [`${LIBC}!atoi`]],
+          [`${LIBC}!atoi`, ["com.example.A.atoi"]],
+        ]);
+        expect(warnSpy.mock.calls.map((call) => String(call[0])).filter((msg) => msg.includes("is the same function as"))).toHaveLength(1);
+      } finally {
+        await agent.loadFrookyConfig(makeConfig({ hookCollections: [] }), "hooks.yaml");
+      }
+      expect(javaHooks).toHaveLength(1);
+      expect(hookedAddresses.hooksOfOtherKindsAt(javaHooks[0])).toEqual([]);
     });
   });
 
