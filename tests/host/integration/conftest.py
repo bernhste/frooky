@@ -59,6 +59,7 @@ MAIN_ACTIVITY = "org.owasp.mastestapp.MainActivity"
 MASTG_LOG_TAG = "frooky-target"
 IOS_LOG_POLL_INTERVAL = 1
 IOS_LOG_STREAM_START_TIMEOUT = 10
+IOS_START_TAP_RETRY_TIMEOUT = 10
 MASTG_STARTED = "mastgTest started"
 MASTG_FINISHED = "mastgTest finished"
 
@@ -712,14 +713,38 @@ class _IosSimulatorMastgLog:
             self._process.kill()
 
 
-def _click_start(driver, locator):
+def _click_start(driver, locator, timeout=UI_TIMEOUT):
     for attempt in (1, 2):
         try:
-            WebDriverWait(driver, UI_TIMEOUT).until(EC.element_to_be_clickable(locator)).click()
+            WebDriverWait(driver, timeout).until(EC.element_to_be_clickable(locator)).click()
             return
         except StaleElementReferenceException:
             if attempt == 2:
                 raise
+
+
+def _tap_ios_simulator_start(driver, locator, log, process=None, chunks=None):
+    # The first synthetic tap on a newly activated iOS Simulator scene can be consumed by focus
+    # acquisition (systemGestureStateChange=1) without firing the SwiftUI Button action.
+    deadline = time.monotonic() + UI_TIMEOUT
+    while True:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            _fail(f"timed out after {UI_TIMEOUT} s waiting for the tap on Start to arrive: mastgTest() didn't start", chunks)
+        try:
+            _click_start(driver, locator, timeout=max(1.0, remaining))
+        except TimeoutException:
+            if time.monotonic() >= deadline:
+                _fail(f"timed out after {UI_TIMEOUT} s waiting for the tap on Start to arrive: mastgTest() didn't start", chunks)
+            raise
+        attempt_deadline = min(deadline, time.monotonic() + IOS_START_TAP_RETRY_TIMEOUT)
+        while True:
+            if log.logged(MASTG_STARTED):
+                return
+            if process is not None and process.poll() is not None:
+                _fail(f"frooky exited with {process.returncode} while waiting for the tap on Start to arrive: mastgTest() didn't start", chunks)
+            if time.monotonic() >= attempt_deadline:
+                break
 
 
 def _run_mastg_test(driver, platform, app_bundle_id, process=None, chunks=None):
@@ -729,11 +754,9 @@ def _run_mastg_test(driver, platform, app_bundle_id, process=None, chunks=None):
             _click_start(driver, start)
             time.sleep(MASTG_RESULT_FALLBACK_WAIT)
             return
-        # XCUITest's click waits for the main run loop to idle, so mastgTest() logs before _click_start returns.
         log = _IosSimulatorMastgLog()
         try:
-            _click_start(driver, start)
-            _wait_for(lambda: log.logged(MASTG_STARTED), "the tap on Start to arrive: mastgTest() didn't start", UI_TIMEOUT, process, chunks)
+            _tap_ios_simulator_start(driver, start, log, process, chunks)
             _wait_for(lambda: log.logged(MASTG_FINISHED), "mastgTest() to finish", MASTG_TEST_TIMEOUT, process, chunks)
         finally:
             log.close()

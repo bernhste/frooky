@@ -1,5 +1,6 @@
 import ObjC from "frida-objc-bridge";
 import { SwiftTypeKind } from "../shared/hook/hookDeclaration";
+import { compileNamePattern } from "../shared/utils";
 
 // System libraries and frameworks rarely loaded by default; each loads once per process, so each call picks the next unloaded one.
 
@@ -87,27 +88,40 @@ function canLoad(path: string): boolean {
   return dlopenPreflight(Memory.allocUtf8String(path)) !== 0;
 }
 
-function unavailable(name: string, objcClass?: string): string | null {
+function unavailable(name: string, objcClass?: string, pattern?: string, loadedClasses?: () => string[]): string | null {
   const path = frameworkPath(name);
   if (used.has(path)) return `${name} used`;
   const module = Process.findModuleByName(name);
   if (module !== null) return `${name} loaded (${module.path})`;
   if (objcClass !== undefined && objcClass in ObjC.classes) return `${name}: class ${objcClass} known`;
+  if (pattern !== undefined) {
+    const compiled = compileNamePattern(pattern);
+    const match = loadedClasses!().find((cls) => compiled.test(cls));
+    if (match !== undefined) return `${name}: ${pattern} matches ${match}`;
+  }
   if (!canLoad(path)) return `${name} absent`;
   return null;
 }
 
-export function unloadedFramework(): { name: string; objcClass: string; load: () => Module } {
+export function unloadedFramework(patternOf?: (objcClass: string) => string): {
+  name: string;
+  objcClass: string;
+  pattern: string;
+  load: () => Module;
+} {
   const reasons: string[] = [];
+  let classes: string[] | undefined;
+  const loadedClasses = () => (classes ??= Object.values(ObjC.enumerateLoadedClassesSync()).flat());
   const framework = FRAMEWORKS.find(({ name, objcClass }) => {
-    const reason = unavailable(name, objcClass);
+    const reason = unavailable(name, objcClass, patternOf?.(objcClass), loadedClasses);
     if (reason !== null) reasons.push(reason);
     return reason === null;
   });
   if (!framework) throw new Error(`The test needs a framework that isn't loaded, but none is: ${reasons.join("; ")}`);
   const path = frameworkPath(framework.name);
   used.add(path);
-  return { ...framework, load: () => Module.load(path) };
+  const pattern = patternOf ? patternOf(framework.objcClass) : framework.objcClass;
+  return { ...framework, pattern, load: () => Module.load(path) };
 }
 
 // Ordered oldest iOS first.

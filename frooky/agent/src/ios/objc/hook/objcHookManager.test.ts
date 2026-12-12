@@ -344,15 +344,15 @@ describe("ObjcHookManager", () => {
     });
 
     it("matches a class pattern once a framework with a matching class loads", async () => {
-      const framework = unloadedFramework();
+      // Other loaded frameworks may share a short vendor prefix (e.g. PK* across PassKit and PencilKit).
+      const framework = unloadedFramework((objcClass) => `${objcClass.slice(0, 6)}*`);
       const manager = new ObjcHookManager(stackTrace, {} as FrookyAgent);
-      const pattern = `${framework.objcClass.slice(0, 4)}*`;
 
-      const [resolution] = await manager.resolveHooks([objcHook("-*", { objcClass: pattern })]);
+      const [resolution] = await manager.resolveHooks([objcHook("-*", { objcClass: framework.pattern })]);
       const result = await resolution;
-      if (!isWaiting(result)) throw new Error(`expected the hook to wait for ${pattern}`);
+      if (!isWaiting(result)) throw new Error(`expected the hook to wait for ${framework.pattern}`);
       framework.load();
-      const hooks = await within(result.waiting, 5000, `Waiting for ${pattern}`);
+      const hooks = await within(result.waiting, 5000, `Waiting for ${framework.pattern}`);
 
       expect(hooks!.map((hook) => hook.objcClass)).toContain(framework.objcClass);
     });
