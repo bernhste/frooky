@@ -1,3 +1,4 @@
+import { hookedAddresses } from "./gum/hookedAddresses";
 import { setReadiness, watchLinker } from "./gum/unsafeContext";
 import { combineCrashHookLookups, CrashHookLookup, CrashReport, installCrashReporter } from "./shared/crashReporter";
 import { DEFAULT_BASE_DECODER_SETTINGS, DEFAULT_HOOK_SETTINGS, DEFAULT_SETTING_LOG_LEVEL, PROGRESS_INTERVAL_MS } from "./shared/defaultValues";
@@ -387,6 +388,12 @@ export class FrookyAgent {
   }
 
   public hookStatistics(): HookStatistic[] {
-    return this.registry.statistics((kind) => this.kindOf(kind).manager);
+    return this.registry.statistics((kind) => {
+      const manager = this.kindOf(kind).manager;
+      return {
+        describeInstalledHook: (hook) => manager.describeInstalledHook(hook),
+        otherHooksOnSameFunction: (hook) => [...manager.otherHooksOnSameFunction(hook), ...(hookedAddresses.hooksOfOtherKindsAt(hook) as Hook[])],
+      };
+    });
   }
 }
