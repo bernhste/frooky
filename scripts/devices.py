@@ -8,6 +8,8 @@ import hashlib
 import os
 import subprocess
 import sys
+import threading
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
 from _devices import (
@@ -36,7 +38,13 @@ INTEGRATION_TESTS_DIR = ROOT / "tests" / "host" / "integration"
 ADB_DEFAULT_PORT = 5037
 INSTALL_TIMEOUT = 300
 DEVICE_TIMEOUT = 10
-IOS_AGENT_TEST_PATHS = ["./src/ios", "./src/shared", "./src/gum", "./src/native", "./src/FrookyAgent.test.ts"]
+APPIUM_BASE_SYSTEM_PORT = 8210
+SHARED_AGENT_TEST_PATHS = ["./src/shared", "./src/FrookyAgent.test.ts"]
+NATIVE_AGENT_TEST_PATHS = ["./src/gum", "./src/native"]
+ANDROID_ONLY_TEST_PATHS = ["./src/android", *NATIVE_AGENT_TEST_PATHS]
+IOS_ONLY_TEST_PATHS = ["./src/ios", *NATIVE_AGENT_TEST_PATHS]
+ANDROID_AGENT_TEST_PATHS = ["./src/android", "./src/shared", *NATIVE_AGENT_TEST_PATHS, "./src/FrookyAgent.test.ts"]
+IOS_AGENT_TEST_PATHS = ["./src/ios", "./src/shared", *NATIVE_AGENT_TEST_PATHS, "./src/FrookyAgent.test.ts"]
 FRIDA_TEST_VALUE_FLAGS = {
     "-D",
     "--device",
@@ -93,7 +101,7 @@ def _add_selection_args(parser: argparse.ArgumentParser, allow_all: bool = False
     parser.add_argument("-d", "-s", "--device", dest="devices", action="append", help="Target device ID/serial (repeatable)")
     parser.add_argument("--platform", choices=("android", "ios"), help="Limit to one platform")
     if allow_all:
-        parser.add_argument("-a", "--all", action="store_true", help="Run on every matching device, one after another")
+        parser.add_argument("-a", "--all", action="store_true", help="Run on every matching device")
     parser.add_argument("--frida-host", metavar="HOST[:PORT]", help="Ad-hoc remote Frida host (e.g. 192.168.86.209:27042 or host.docker.internal:27042)")
     parser.add_argument("--frida-target", default="Gadget", help="Process name for --frida-host Gadget targets (default: Gadget)")
     parser.add_argument("--udid", help="Appium UDID for an ad-hoc --frida-host target")
@@ -473,6 +481,57 @@ def _has_frida_test_paths(args: list[str] | None) -> bool:
     return False
 
 
+def _has_shared_report_arg(args: list[str] | None) -> bool:
+    for arg in args or []:
+        if arg in ("-o", "--out", "--report-log", "--junitxml") or arg.startswith(("--out=", "--report-log=", "--junitxml=")):
+            return True
+    return False
+
+
+def _effective_jobs(requested_jobs: int, device_count: int, pass_through_args: list[str] | None) -> int:
+    if device_count <= 1:
+        return 1
+    if requested_jobs <= 0:
+        return 1 if _has_shared_report_arg(pass_through_args) else device_count
+    return min(requested_jobs, device_count)
+
+
+def _run_across_devices(
+    devices: list[Device],
+    jobs: int,
+    run_one,
+) -> int:
+    titles = [device.title() for device in devices]
+    if jobs <= 1 or len(devices) == 1:
+        results: dict[str, int] = {}
+        for index, (device, title) in enumerate(zip(devices, titles)):
+            if len(devices) > 1:
+                print(f"===== {title} =====", flush=True)
+            code, _ = run_one(index, device, title, False)
+            results[title] = code
+    else:
+        print(f"Running across {len(devices)} devices in parallel (jobs={jobs})...", flush=True)
+        print_lock = threading.Lock()
+        results_by_index: dict[int, int] = {}
+        with ThreadPoolExecutor(max_workers=jobs) as pool:
+            futures = {pool.submit(run_one, index, device, title, True): (index, title) for index, (device, title) in enumerate(zip(devices, titles))}
+            for future in as_completed(futures):
+                index, title = futures[future]
+                code, output = future.result()
+                results_by_index[index] = code
+                with print_lock:
+                    print(f"===== {title} =====", flush=True)
+                    if output:
+                        print(output, end="" if output.endswith("\n") else "\n", flush=True)
+        results = {titles[index]: results_by_index[index] for index in range(len(devices))}
+
+    if len(results) > 1:
+        print("===== Summary =====")
+        for title, code in results.items():
+            print(f"{'passed' if code == 0 else 'FAILED'}  {title}")
+    return 0 if all(code == 0 for code in results.values()) else 1
+
+
 def _agent_test_command(
     device: Device,
     appium_url: str,
@@ -481,6 +540,7 @@ def _agent_test_command(
     report: Path | None = None,
     extra_args: list[str] | None = None,
     restart_gadget: bool = True,
+    include_shared: bool = True,
 ) -> tuple[list[str], dict[str, str], str]:
     env = dict(os.environ)
     extra = list(extra_args or [])
@@ -507,9 +567,9 @@ def _agent_test_command(
         if has_paths:
             cmd += extra
         elif device.platform == "ios":
-            cmd += [*extra, *IOS_AGENT_TEST_PATHS]
+            cmd += [*extra, *(IOS_AGENT_TEST_PATHS if include_shared else IOS_ONLY_TEST_PATHS)]
         else:
-            cmd += [*extra, "./src/android", "./src/shared", "./src/gum", "./src/native", "./src/FrookyAgent.test.ts"]
+            cmd += [*extra, *(ANDROID_AGENT_TEST_PATHS if include_shared else ANDROID_ONLY_TEST_PATHS)]
         return cmd, env, f"app {bundle_id} (gadget {device.frida_host})"
 
     if device.platform == "android":
@@ -521,21 +581,27 @@ def _agent_test_command(
             apps = _android_installed_apps(frida_id)
             if apps and target_pkg not in apps:
                 raise RuntimeError(f"Target app {target_pkg} is not installed on {device.id} (build and install with: `uv run scripts/target_apps.py build -p android value-passing-java && uv run scripts/devices.py install value-passing-java -d {device.id}`)")
-        npm_script = "frida-test:android" if has_paths else "test:android"
-        return ["npm", "run", npm_script, "--", "-D", frida_id, *extra], env, ""
+        if has_paths or include_shared:
+            npm_script = "frida-test:android" if has_paths else "test:android"
+            return ["npm", "run", npm_script, "--", "-D", frida_id, *extra], env, ""
+        return ["npm", "run", "frida-test:android", "--", "-D", frida_id, *extra, *ANDROID_ONLY_TEST_PATHS], env, "platform + native suites"
 
     if device.frida_mode == "local":
         if device.bundle_id:
             env.setdefault("FRIDA_TEST_APP", device.bundle_id)
-        npm_script = "frida-test:ios:simulator" if has_paths else "test:ios:simulator"
-        return ["npm", "run", npm_script, "--", *extra], env, "simulator local"
+        if has_paths or include_shared:
+            npm_script = "frida-test:ios:simulator" if has_paths else "test:ios:simulator"
+            return ["npm", "run", npm_script, "--", *extra], env, "simulator local"
+        return ["npm", "run", "frida-test:ios:simulator", "--", *extra, *IOS_ONLY_TEST_PATHS], env, "simulator local, platform + native suites"
 
     # Jailbroken iOS USB device with frida-server.
     dev_args = ["-D", device.frida_device or device.id]
     if device.bundle_id:
         env.setdefault("FRIDA_TEST_APP", device.bundle_id)
-    npm_script = "frida-test:ios" if has_paths else "test:ios"
-    return ["npm", "run", npm_script, "--", *dev_args, *extra], env, ""
+    if has_paths or include_shared:
+        npm_script = "frida-test:ios" if has_paths else "test:ios"
+        return ["npm", "run", npm_script, "--", *dev_args, *extra], env, ""
+    return ["npm", "run", "frida-test:ios", "--", *dev_args, *extra, *IOS_ONLY_TEST_PATHS], env, "platform + native suites"
 
 
 def cmd_test_agent(args: argparse.Namespace, extra_args: list[str]) -> int:
@@ -545,26 +611,34 @@ def cmd_test_agent(args: argparse.Namespace, extra_args: list[str]) -> int:
     if not selected:
         sys.exit("No matching device found (run `uv run scripts/devices.py list`)")
 
-    results: dict[str, int] = {}
-    for device in selected:
-        title = device.title()
-        if len(selected) > 1:
-            print(f"===== {title} =====", flush=True)
-        try:
-            cmd, env, note = _agent_test_command(device, appium_url, pattern=args.pattern, extra_args=extra_args, restart_gadget=not args.no_restart)
-        except RuntimeError as err:
-            print(f"ERROR ({title}): {err}", file=sys.stderr)
-            results[title] = 1
-            continue
-        target_app_id = env.get("FRIDA_TEST_APP") or device.bundle_id or (DEFAULT_ANDROID_PACKAGE_ID if device.platform == "android" else DEFAULT_IOS_BUNDLE_ID)
-        print(f"Target app: {target_app_id}" + (f" ({note})" if note else ""), flush=True)
-        results[title] = subprocess.run(cmd, cwd=AGENT_DIR, env=env).returncode
+    dedup_shared = len(selected) > 1 and not getattr(args, "full", False) and not _has_frida_test_paths(extra_args)
+    jobs = _effective_jobs(getattr(args, "jobs", 0), len(selected), extra_args)
 
-    if len(results) > 1:
-        print("===== Summary =====")
-        for title, code in results.items():
-            print(f"{'passed' if code == 0 else 'FAILED'}  {title}")
-    return 0 if all(code == 0 for code in results.values()) else 1
+    def run_one(index: int, device: Device, title: str, capture: bool) -> tuple[int, str]:
+        include_shared = not dedup_shared or index == 0
+        try:
+            cmd, env, note = _agent_test_command(
+                device,
+                appium_url,
+                pattern=args.pattern,
+                extra_args=extra_args,
+                restart_gadget=not args.no_restart,
+                include_shared=include_shared,
+            )
+        except RuntimeError as err:
+            msg = f"ERROR ({title}): {err}\n"
+            if not capture:
+                sys.stderr.write(msg)
+            return 1, msg
+        target_app_id = env.get("FRIDA_TEST_APP") or device.bundle_id or (DEFAULT_ANDROID_PACKAGE_ID if device.platform == "android" else DEFAULT_IOS_BUNDLE_ID)
+        header = f"Target app: {target_app_id}" + (f" ({note})" if note else "") + "\n"
+        if not capture:
+            print(header, end="", flush=True)
+            return subprocess.run(cmd, cwd=AGENT_DIR, env=env).returncode, ""
+        proc = subprocess.run(cmd, cwd=AGENT_DIR, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        return proc.returncode, header + proc.stdout
+
+    return _run_across_devices(selected, jobs, run_one)
 
 
 def cmd_restart(args: argparse.Namespace) -> int:
@@ -592,13 +666,25 @@ def cmd_restart(args: argparse.Namespace) -> int:
     return 0 if ok_all else 1
 
 
-def _integration_env(device: Device, appium_url: str) -> dict[str, str]:
-    drop = {"DEVICE_UDID", "ANDROID_SERIAL", "IOS_FRIDA_DEVICE", "IOS_FRIDA_HOST", "IOS_FRIDA_TARGET", "IOS_APP_BUNDLE_ID", "IOS_IS_SIMULATOR", "IOS_TEAM_ID"}
+def _integration_env(device: Device, appium_url: str, *, system_port: int | None = None) -> dict[str, str]:
+    drop = {
+        "DEVICE_UDID",
+        "ANDROID_SERIAL",
+        "APPIUM_SYSTEM_PORT",
+        "IOS_FRIDA_DEVICE",
+        "IOS_FRIDA_HOST",
+        "IOS_FRIDA_TARGET",
+        "IOS_APP_BUNDLE_ID",
+        "IOS_IS_SIMULATOR",
+        "IOS_TEAM_ID",
+    }
     env = {k: v for k, v in os.environ.items() if k not in drop}
     env["APPIUM_URL"] = appium_url
 
     if device.platform == "android":
         env["ANDROID_SERIAL"] = device.id
+        if system_port is not None:
+            env["APPIUM_SYSTEM_PORT"] = str(system_port)
     else:
         if device.appium_udid:
             env["DEVICE_UDID"] = device.appium_udid
@@ -616,12 +702,22 @@ def _integration_env(device: Device, appium_url: str) -> dict[str, str]:
     return env
 
 
-def _run_pytest_for_device(device: Device, appium_url: str, pytest_args: list[str]) -> int:
-    env = _integration_env(device, appium_url)
+def _run_pytest_for_device(
+    device: Device,
+    appium_url: str,
+    pytest_args: list[str],
+    *,
+    system_port: int | None = None,
+    capture: bool = False,
+) -> tuple[int, str]:
+    env = _integration_env(device, appium_url, system_port=system_port)
     default_dir = INTEGRATION_TESTS_DIR / device.platform
     has_path = any(not arg.startswith("-") and Path(arg.split("::")[0]).exists() for arg in pytest_args)
     cmd = [sys.executable, "-m", "pytest", *([] if has_path else [str(default_dir)]), *pytest_args]
-    return subprocess.run(cmd, env=env).returncode
+    if not capture:
+        return subprocess.run(cmd, env=env).returncode, ""
+    proc = subprocess.run(cmd, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    return proc.returncode, proc.stdout
 
 
 def cmd_test_integration(args: argparse.Namespace, pytest_args: list[str]) -> int:
@@ -634,18 +730,25 @@ def cmd_test_integration(args: argparse.Namespace, pytest_args: list[str]) -> in
     if not selected:
         sys.exit("No matching device found (run `uv run scripts/devices.py list`)")
 
-    results: dict[str, int] = {}
-    for device in selected:
-        title = device.title()
-        if len(selected) > 1:
-            print(f"===== {title} =====", flush=True)
-        results[title] = _run_pytest_for_device(device, appium_url, pytest_args)
+    requested_jobs = getattr(args, "jobs", 0)
+    android_devices = [d for d in selected if d.platform == "android"]
+    # Multiple Android devices share one adb server; serialize them unless -j > 1 is explicit.
+    serialize_adb = requested_jobs <= 0 and len(android_devices) > 1
+    if serialize_adb and len(android_devices) == len(selected):
+        jobs = 1
+    else:
+        jobs = _effective_jobs(requested_jobs, len(selected), pytest_args)
+    android_ports = {device.id: APPIUM_BASE_SYSTEM_PORT + idx for idx, device in enumerate(android_devices)} if len(android_devices) > 1 else {}
+    adb_lock = threading.Lock()
 
-    if len(results) > 1:
-        print("===== Summary =====")
-        for title, code in results.items():
-            print(f"{'passed' if code == 0 else 'FAILED'}  {title}")
-    return 0 if all(code == 0 for code in results.values()) else 1
+    def run_one(_index: int, device: Device, _title: str, capture: bool) -> tuple[int, str]:
+        port = android_ports.get(device.id)
+        if serialize_adb and device.platform == "android":
+            with adb_lock:
+                return _run_pytest_for_device(device, appium_url, pytest_args, system_port=port, capture=capture)
+        return _run_pytest_for_device(device, appium_url, pytest_args, system_port=port, capture=capture)
+
+    return _run_across_devices(selected, jobs, run_one)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -681,10 +784,13 @@ def build_parser() -> argparse.ArgumentParser:
     _add_selection_args(p_agent, allow_all=True)
     p_agent.add_argument("-g", dest="pattern", help="Regex matching test names (passed to frida-test -g)")
     p_agent.add_argument("--no-restart", action="store_true", help="Do not restart the app via Appium before attaching to a Gadget target")
+    p_agent.add_argument("--full", action="store_true", help="Run shared JS suites on every device even in multi-device runs")
+    p_agent.add_argument("-j", "--jobs", type=int, default=0, metavar="N", help="Max parallel devices (default: all selected; 1 for sequential)")
 
     p_int = sub.add_parser("test-integration", help="Run host integration tests (pytest) on selected device(s)")
     _add_common_args(p_int)
     _add_selection_args(p_int, allow_all=True)
+    p_int.add_argument("-j", "--jobs", type=int, default=0, metavar="N", help="Max parallel devices (default: all selected; 1 for sequential)")
 
     return parser
 

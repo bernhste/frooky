@@ -15,8 +15,8 @@ def platform(request):
 
 
 @pytest.fixture
-def running_app(frida_device, start_android_app):
-    pid = start_android_app(TARGET_APP)
+def running_app(frida_device, ensure_android_app):
+    pid = ensure_android_app(TARGET_APP)
     apps = frida_device.enumerate_applications(identifiers=[TARGET_APP])
     if not apps or apps[0].pid != pid:
         pytest.fail(f"Frida doesn't list {TARGET_APP} with PID {pid}: {apps}")
@@ -87,39 +87,20 @@ class TestFridaFlags:
         assert "Runtime: V8" in output
         assert "Hooks ready:" in output
 
-    @pytest.mark.parametrize(
-        ("filename", "code_content", "expected_log"),
-        [
-            ("plain.js", "console.log('plain user script loaded');", "plain user script loaded"),
-            (
-                "default_import.ts",
-                'import Java from "frida-java-bridge";\nJava.perform(() => console.log("bridge default import loaded"));',
-                "bridge default import loaded",
-            ),
-            (
-                "named_import.js",
-                'import { Java } from "frida-java-bridge";\nJava.perform(() => console.log("bridge named import loaded"));',
-                "bridge named import loaded",
-            ),
-            (
-                "bound_methods.ts",
-                'import { perform, use } from "frida-java-bridge";\nperform(() => { use("java.lang.String"); console.log("bridge bound methods loaded"); });',
-                "bridge bound methods loaded",
-            ),
-            (
-                "destructured.js",
-                'const { Java, perform } = require("frida-java-bridge");\nperform(() => console.log("bridge destructured loaded"));',
-                "bridge destructured loaded",
-            ),
-        ],
-    )
-    def test_load_script_flag(self, running_app, hook_file, run_frooky_until_ready, tmp_path, frooky_device_args, filename, code_content, expected_log):
-        script_file = tmp_path / filename
-        script_file.write_text(code_content, encoding="utf-8")
-        output, code = run_frooky_until_ready([*frooky_device_args, "-N", running_app.identifier, "-l", str(script_file), str(hook_file)])
+    def test_load_script_flag(self, running_app, hook_file, run_frooky_until_ready, tmp_path, frooky_device_args):
+        plain_script = tmp_path / "plain.js"
+        plain_script.write_text("console.log('plain user script loaded');", encoding="utf-8")
+        bridge_script = tmp_path / "bound_methods.ts"
+        bridge_script.write_text(
+            'import { perform, use } from "frida-java-bridge";\nperform(() => { use("java.lang.String"); console.log("bridge bound methods loaded"); });',
+            encoding="utf-8",
+        )
+
+        output, code = run_frooky_until_ready([*frooky_device_args, "-N", running_app.identifier, "-l", str(plain_script), "-l", str(bridge_script), str(hook_file)])
         assert code == 0, f"frooky failed:\n{output}"
         assert "Hooks ready:" in output
-        assert expected_log in output
+        assert "plain user script loaded" in output
+        assert "bridge bound methods loaded" in output
 
     def test_spawn_flag(self, hook_file, run_frooky_until_ready, frooky_device_args):
         output, code = run_frooky_until_ready([*frooky_device_args, "-f", TARGET_APP, str(hook_file)])

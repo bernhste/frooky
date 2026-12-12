@@ -3,6 +3,12 @@ import { plural } from "../utils";
 
 export type HookProgress = { hooked: number; resolving: number; waiting: number; notFound: number };
 
+export type CheckedHook = {
+  config: string;
+  target: string;
+  state: "resolved" | "waiting" | "notFound";
+};
+
 export type HookStatistic = {
   config: string;
   target: string;

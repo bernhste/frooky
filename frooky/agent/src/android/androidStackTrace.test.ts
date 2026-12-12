@@ -155,4 +155,32 @@ describe("AndroidStackTrace.build() with Java frames", () => {
     expect(built.javaStackTrace).toHaveLength(2);
     expect(built.javaStackTrace[0]).toMatch(/^.+\..+ \(.*:-?\d+\)$/);
   });
+
+  it("caps Java and native stack traces separately in a native hook on a Java thread", async () => {
+    AndroidStackTrace.prepare?.();
+    const limit = 2;
+    const markerPath = "/dev/frooky-stack-cap";
+    let built: HookResult["built"][number];
+    const faccessat = Process.getModuleByName("libc.so").getExportByName("faccessat");
+    const listener = Interceptor.attach(faccessat, {
+      onEnter(args) {
+        if (args[1].readUtf8String() !== markerPath) return;
+        built = AndroidStackTrace.build(
+          { ...settings, maxStackFrames: limit, nativeStackTrace: true, javaStackTrace: true },
+          { ctx: this.context, filterCallers: false },
+        );
+      },
+    });
+    try {
+      await untilHooked(
+        () => Java.performNow(() => void Java.use("java.io.File").$new(markerPath).exists()),
+        () => built !== undefined,
+      );
+    } finally {
+      listener.detach();
+    }
+    const trace = built as { javaStackTrace: string[]; nativeStackTrace: string[] };
+    expect(trace.javaStackTrace).toHaveLength(limit);
+    expect(trace.nativeStackTrace).toHaveLength(limit);
+  });
 });

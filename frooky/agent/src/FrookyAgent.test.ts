@@ -948,6 +948,45 @@ describe("FrookyAgent", () => {
       await agentB.prepareDetach();
       expect(sentB).toEqual([eventB]);
     });
+
+    it("flushes a scheduled progress report before detaching", async () => {
+      const reports: HookProgress[] = [];
+      const rawManager = fakeResolvingHookManager();
+      rawManager.resolveHooks.mockImplementationOnce(async () => [[fakeHook()]]);
+      const { agent } = createAgent(
+        fakeNormalizeCollection([{ javaClass: "com.example.A", method: "one" }]),
+        rawManager as unknown as HookManager<any, any, any>,
+        (progress) => reports.push(progress),
+      );
+
+      await agent.loadFrookyConfig(makeConfig(), "hooks.yaml");
+      expect(reports).toEqual([]);
+
+      await agent.prepareDetach();
+
+      expect(reports).toEqual([{ hooked: 1, resolving: 0, waiting: 0, notFound: 0 }]);
+    });
+
+    it("checkFrookyConfigs() resolves declarations without registering hooks", async () => {
+      const rawManager = fakeResolvingHookManager();
+      const pending = new Promise<Hook[] | null>(() => {});
+      rawManager.resolveHooks.mockImplementationOnce(async () => [[fakeHook()], { waiting: pending }, null]);
+      const declarations = [
+        { javaClass: "com.example.A", method: "found" },
+        { javaClass: "com.example.B", method: "late" },
+        { javaClass: "com.example.A", method: "missing" },
+      ];
+      const { agent } = createAgent(fakeNormalizeCollection(declarations), rawManager as unknown as HookManager<any, any, any>);
+
+      const checked = await agent.checkFrookyConfigs([makeConfig()], ["a/b.yaml"]);
+
+      expect(rawManager.registerHooks).not.toHaveBeenCalled();
+      expect(checked).toEqual([
+        { config: "a/b.yaml", target: "com.example.A.found", state: "resolved" },
+        { config: "a/b.yaml", target: "com.example.B.late", state: "waiting" },
+        { config: "a/b.yaml", target: "com.example.A.missing", state: "notFound" },
+      ]);
+    });
   });
 });
 

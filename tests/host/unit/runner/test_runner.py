@@ -229,6 +229,19 @@ class TestPrintSummary:
         finally:
             runner._stop_live_terminal()
 
+    def test_reports_final_hook_counts_when_resolved(self, tmp_path, capsys):
+        runner = make_runner(tmp_path)
+        try:
+            runner._output_opened = True
+            runner._hook_status.update(42, 0, not_found=1, waiting=2)
+
+            runner._print_summary()
+
+            out = capsys.readouterr().out
+            assert "  Hooks: 42 hooked, 2 waiting, 1 not found" in out
+        finally:
+            runner._stop_live_terminal()
+
     def test_reports_hooks_in_the_crashing_modules_when_no_hooked_function_crashed(self, tmp_path, capsys):
         runner = make_runner(tmp_path)
         try:

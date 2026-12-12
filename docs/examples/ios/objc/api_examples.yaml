@@ -69,7 +69,7 @@ hookCollections:
           - [NSInteger, policy, { decoder: constants, decoderOptions: { constants: { deviceOwnerAuthenticationWithBiometrics: 1, deviceOwnerAuthentication: 2 } } }]
           - [NSError **, error, { direction: out }]
 
-# Expected events (iOS beta, not yet fully tested):
+# Expected events:
 #   -[NSUserDefaults setObject:forKey:]: argsIn "secret-token" and "authToken"; -stringForKey: argsIn "authToken",
 #                                        returnValue "secret-token"
 #   -writeToFile:atomically::           objcClass NSData or the private subclass whose implementation ran (the app

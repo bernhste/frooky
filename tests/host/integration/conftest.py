@@ -7,6 +7,7 @@ import socket
 import subprocess
 import threading
 import time
+from importlib.resources import files
 from pathlib import Path
 
 import frida
@@ -19,6 +20,8 @@ from appium.webdriver.common.appiumby import AppiumBy
 from selenium.common.exceptions import StaleElementReferenceException, TimeoutException, WebDriverException
 from selenium.webdriver.support import expected_conditions as EC
 from selenium.webdriver.support.ui import WebDriverWait
+
+from frooky.runner.config import load_hook_configs
 
 APPIUM_URL = os.environ.get("APPIUM_URL", "http://127.0.0.1:4723")
 
@@ -85,10 +88,20 @@ rpc.exports.bundleId = () => {
 
 def _adb(*args):
     serial = ["-s", ANDROID_SERIAL] if ANDROID_SERIAL else []
-    try:
-        return subprocess.run(["adb", *serial, *args], capture_output=True, text=True, timeout=30, check=False).stdout
-    except (OSError, subprocess.SubprocessError):
-        return ""
+    for attempt in (1, 2, 3):
+        try:
+            proc = subprocess.run(["adb", *serial, *args], capture_output=True, text=True, timeout=10, check=False)
+            # Retry when a forwarded ADB_SERVER_SOCKET resets or fails to reach the host adb server.
+            if proc.returncode != 0 and proc.stderr and attempt < 3:
+                time.sleep(0.2)
+                continue
+            return proc.stdout
+        except subprocess.TimeoutExpired:
+            if attempt == 3:
+                return ""
+        except (OSError, subprocess.SubprocessError):
+            return ""
+    return ""
 
 
 def _android_pid(app_bundle_id):
@@ -137,7 +150,9 @@ def _wait_for_app_window(app_bundle_id, pid, process=None, chunks=None):
 
     def focused():
         if _android_pid(app_bundle_id) != pid:
-            _fail(f"{app_bundle_id} (PID {pid}) is no longer running", chunks)
+            time.sleep(0.2)
+            if _android_pid(app_bundle_id) != pid:
+                _fail(f"{app_bundle_id} (PID {pid}) is no longer running", chunks)
         name, window_pid = _focused_window()
         if name and ("Not Responding" in name or "Application Error" in name):
             _fail(f"a system dialog has the focus instead of {app_bundle_id}: {name}", chunks)
@@ -159,9 +174,21 @@ def _start_android_app(app_bundle_id):
     return pid
 
 
+def _ensure_android_app(app_bundle_id):
+    pid = _android_pid(app_bundle_id)
+    if pid is not None and _focused_window() == (f"{app_bundle_id}/{MAIN_ACTIVITY}", pid):
+        return pid
+    return _start_android_app(app_bundle_id)
+
+
 @pytest.fixture
 def start_android_app():
     return _start_android_app
+
+
+@pytest.fixture
+def ensure_android_app():
+    return _ensure_android_app
 
 
 @pytest.fixture(scope="session", autouse=True)
@@ -397,6 +424,8 @@ def _build_options(platform, app_bundle_id):
         options = UiAutomator2Options()
         options.app_package = app_bundle_id
         options.app_activity = MAIN_ACTIVITY
+        if system_port := os.environ.get("APPIUM_SYSTEM_PORT"):
+            options.system_port = int(system_port)
     else:
         options = XCUITestOptions()
         options.bundle_id = app_bundle_id
@@ -714,7 +743,7 @@ def _run_mastg_test(driver, platform, app_bundle_id, process=None, chunks=None):
         _fail(f"{app_bundle_id} isn't running", chunks)
     _wait_for_app_window(app_bundle_id, pid, process, chunks)
     runs = _mastg_lines(pid).count(MASTG_STARTED)
-    WebDriverWait(driver, UI_TIMEOUT).until(EC.element_to_be_clickable(_start_button(platform, app_bundle_id))).click()
+    _click_start(driver, _start_button(platform, app_bundle_id))
     _wait_for(lambda: _mastg_lines(pid).count(MASTG_STARTED) > runs, "the tap on Start to arrive: mastgTest() didn't start", UI_TIMEOUT, process, chunks)
     _wait_for(lambda: _mastg_lines(pid).count(MASTG_FINISHED) > runs, "mastgTest() to finish", MASTG_TEST_TIMEOUT, process, chunks)
 
@@ -838,11 +867,15 @@ def run_frooky(platform, output_file_path, app_session, tmp_path):
         app_bundle_id = _app_bundle_id(target_app, platform)
         driver, target_app_pid = app_session(app_bundle_id)
 
-        # Write raw YAML text so frooky's YAML loader is exercised end to end.
-        hook_path = tmp_path / "hooks.yaml"
-        hook_path.write_text(hook_file_yaml, encoding="utf8")
+        if isinstance(hook_file_yaml, str):
+            # Write raw YAML text so frooky's YAML loader is exercised end to end.
+            hook_path = tmp_path / "hooks.yaml"
+            hook_path.write_text(hook_file_yaml, encoding="utf8")
+            hook_args = [str(hook_path)]
+        else:
+            hook_args = [str(path) for path in hook_file_yaml]
 
-        process, chunks, pump = _start_frooky([*_frooky_device_args(platform), *_frooky_attach_args(platform, target_app_pid), "-o", str(output_file_path), str(hook_path)], tmp_path)
+        process, chunks, pump = _start_frooky([*_frooky_device_args(platform), *_frooky_attach_args(platform, target_app_pid), "-o", str(output_file_path), *hook_args], tmp_path)
         try:
             _wait_for_frooky(process, chunks)
             _run_mastg_test(driver, platform, app_bundle_id, process, chunks)
@@ -958,3 +991,50 @@ def run_frooky_watch(platform, output_file_path, app_session, tmp_path):
 
     for process in processes:
         _stop_frooky(process)
+
+
+@pytest.fixture
+def check_example_configs(platform, app_session):
+    def _check(paths, target_app, *, base_dir=None, press_start_before=False):
+        app_bundle_id = _app_bundle_id(target_app, platform)
+        driver, target_app_pid = app_session(app_bundle_id)
+        if press_start_before:
+            _run_mastg_test(driver, platform, app_bundle_id)
+
+        if platform == "android":
+            device = frida.get_device(ANDROID_SERIAL, timeout=10) if ANDROID_SERIAL else frida.get_usb_device(timeout=10)
+            session = device.attach(int(target_app_pid))
+        elif IOS_FRIDA_HOST:
+            device = frida.get_device_manager().add_remote_device(IOS_FRIDA_HOST)
+            session = device.attach(IOS_FRIDA_TARGET or "Gadget")
+        elif IOS_FRIDA_DEVICE:
+            device = frida.get_device(IOS_FRIDA_DEVICE, timeout=10)
+            session = device.attach(int(target_app_pid))
+        else:
+            device = frida.get_local_device()
+            session = device.attach(int(target_app_pid))
+
+        script_source = (files("frooky") / "agent" / "dist" / f"agent-{platform}.js").read_text(encoding="utf-8")
+        config_ids = [path.relative_to(base_dir).as_posix() if base_dir else path.name for path in paths]
+        script = None
+        try:
+            script = session.create_script(script_source)
+            script.load()
+            script.exports_sync.init_frooky_agent("warn", False)
+            return script.exports_sync.check_frooky_configs(load_hook_configs(paths), config_ids)
+        finally:
+            if script is not None:
+                try:
+                    script.exports_sync.prepare_detach()
+                except Exception:
+                    pass
+                try:
+                    script.unload()
+                except Exception:
+                    pass
+            try:
+                session.detach()
+            except Exception:
+                pass
+
+    return _check

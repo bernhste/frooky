@@ -298,6 +298,90 @@ class TestAgentTestCommand:
             "./src/FrookyAgent.test.ts",
         ]
 
+    def test_deduplicates_shared_suites_across_multiple_devices_and_runs_in_parallel(self):
+        emu1 = _devices.Device(id="emulator-5554", platform="android", kind="emulator", frida_mode="server")
+        emu2 = _devices.Device(id="emulator-5556", platform="android", kind="emulator", frida_mode="server")
+        ios_gadget = _devices.Device(id="ios-sim", platform="ios", kind="simulator", frida_mode="gadget", frida_host="127.0.0.1:27042")
+
+        cmds: list[list[str]] = []
+        lock = threading.Lock()
+
+        def fake_run(cmd, **_kwargs):
+            with lock:
+                cmds.append(list(cmd))
+            return MagicMock(returncode=0, stdout="ok\n")
+
+        args = argparse.Namespace(
+            adb_host=None,
+            appium=None,
+            devices=None,
+            platform=None,
+            all=True,
+            frida_host=None,
+            pattern=None,
+            no_restart=True,
+            full=False,
+            jobs=0,
+        )
+        with (
+            patch.object(devices_cli, "_select_devices", return_value=[emu1, emu2, ios_gadget]),
+            patch.object(devices_cli, "_android_installed_apps", return_value={_devices.DEFAULT_ANDROID_PACKAGE_ID}),
+            patch.object(devices_cli, "frida_gadget_bundle_id", return_value="value_passing.frooky.target.app"),
+            patch("subprocess.run", side_effect=fake_run),
+        ):
+            assert devices_cli.cmd_test_agent(args, []) == 0
+
+        by_first_flag = {" ".join(cmd[:5]): cmd for cmd in cmds}
+        assert ["npm", "run", "test:android", "--", "-D", "emulator-5554"] in cmds
+        assert ["npm", "run", "frida-test:android", "--", "-D", "emulator-5556", "./src/android", "./src/gum", "./src/native"] in cmds
+        assert by_first_flag["npx frida-test -H 127.0.0.1:27042 -n"] == [
+            "npx",
+            "frida-test",
+            "-H",
+            "127.0.0.1:27042",
+            "-n",
+            "Gadget",
+            "./src/ios",
+            "./src/gum",
+            "./src/native",
+        ]
+
+    def test_parallel_integration_assigns_distinct_appium_system_ports_and_serializes_adb_by_default(self):
+        emu1 = _devices.Device(id="emulator-5554", platform="android", kind="emulator", frida_mode="server")
+        emu2 = _devices.Device(id="emulator-5556", platform="android", kind="emulator", frida_mode="server")
+        ios_sim = _devices.Device(id="ios-sim", platform="ios", kind="simulator", frida_mode="gadget", frida_host="127.0.0.1:27042")
+        seen_envs: dict[str, str | None] = {}
+        active_android = 0
+        max_active_android = 0
+        lock = threading.Lock()
+
+        def fake_run(_cmd, *, env=None, **_kwargs):
+            nonlocal active_android, max_active_android
+            serial = env.get("ANDROID_SERIAL")
+            if serial:
+                with lock:
+                    seen_envs[serial] = env.get("APPIUM_SYSTEM_PORT")
+                    active_android += 1
+                    max_active_android = max(max_active_android, active_android)
+                try:
+                    threading.Event().wait(0.02)
+                finally:
+                    with lock:
+                        active_android -= 1
+            return MagicMock(returncode=0, stdout="passed\n")
+
+        args = argparse.Namespace(adb_host=None, appium=None, devices=None, platform=None, all=True, frida_host=None, jobs=0)
+        with (
+            patch.object(devices_cli, "appium_reachable", return_value=True),
+            patch.object(devices_cli, "_select_devices", return_value=[emu1, emu2, ios_sim]),
+            patch("subprocess.run", side_effect=fake_run),
+        ):
+            assert devices_cli.cmd_test_integration(args, []) == 0
+
+        assert seen_envs == {"emulator-5554": "8210", "emulator-5556": "8211"}
+        assert max_active_android == 1
+        assert devices_cli._effective_jobs(0, 2, ["--report-log=results.json"]) == 1
+
 
 class TestSocketAndFridaProbes:
     def test_proxy_immediate_eof_is_treated_as_closed_port(self):

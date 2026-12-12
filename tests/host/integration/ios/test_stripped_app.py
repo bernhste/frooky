@@ -25,6 +25,15 @@ class TestStrippedApp:
               - swiftClass: MastgSwiftService
                 hooks:
                   - greet
+              - module: libcommonCrypto.dylib
+                hookSettings:
+                  callerFilter: ["^MASTestApp"]
+                hooks:
+                  - symbol: CC_SHA256
+                    params:
+                      - [const void *, data, { length: len, decoder: string }]
+                      - [uint32_t, len]
+                      - [unsigned char *, md, { direction: out, length: 32, decoder: hex }]
             """)
 
         run_frooky(hook_file, TARGET_APP)
@@ -34,6 +43,9 @@ class TestStrippedApp:
         received = find_matched_events({"objcClass": "MastgObjcTest", "method": "receiveString:"})
         received_args = [event.get("argsIn") for event in received]
         assert [{"type": "id", "value": {"type": "NSString", "value": "Welcome OWASP MASCon"}}] in received_args, received_args
+        [digest] = find_matched_events({"module": "libcommonCrypto.dylib", "symbol": "CC_SHA256"})
+        assert [arg.get("value") for arg in digest["argsIn"]] == ["frooky", 6]
+        assert digest["argsOut"][0]["value"] == "0xe710c5b88dc209bb723ca261d2a1828cc1089fd23f9f81e92a079e0111219afc"
         assert not find_matched_events({"swiftType": f"{MODULE}.MastgSwiftService"})
 
         # Collapse terminal line wraps before substring checks.

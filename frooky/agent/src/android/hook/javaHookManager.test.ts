@@ -1162,6 +1162,42 @@ describe("JavaHookManager", () => {
         manager.unregisterHooks(hooks);
       }
     });
+
+    it("decodes Android framework Bundle.putString with declaringClass and Uri.parse getters", async () => {
+      const events: JavaHookEvent[] = [];
+      const agent = { addEventToLog: (event: JavaHookEvent) => events.push(event) } as unknown as FrookyAgent;
+      const manager = new JavaHookManager(stackTrace, agent);
+      const declarations: JavaHookDeclaration[] = [
+        javaHook("android.os.Bundle", "putString"),
+        {
+          ...javaHook("android.net.Uri", "parse"),
+          overloads: [
+            {
+              params: normalizeInputParams(["java.lang.String"], DEFAULT_DECODER_SETTINGS),
+              returns: { ...DEFAULT_DECODER_SETTINGS, decoder: "getters" },
+            },
+          ],
+        },
+      ];
+      const hooks = (await resultsOf(await manager.resolveHooks(declarations))).flatMap((resolved) => resolved as JavaHook[]);
+      const Bundle = Java.use("android.os.Bundle");
+      const Uri = Java.use("android.net.Uri");
+
+      try {
+        expect(manager.registerHooks(hooks)).toBe(hooks.length);
+        Bundle.$new().putString("frooky_unit_user", "alice");
+        Uri.parse("https://example.org/frooky-unit");
+      } finally {
+        manager.unregisterHooks(hooks);
+      }
+
+      const bundleEvent = events.find((e) => e.javaClass === "android.os.Bundle" && e.argsIn?.[0]?.value === "frooky_unit_user");
+      expect(bundleEvent?.declaringClass).toBe("android.os.BaseBundle");
+      expect(bundleEvent?.argsIn?.map((arg) => arg.value)).toEqual(["frooky_unit_user", "alice"]);
+
+      const uriEvent = events.find((e) => e.javaClass === "android.net.Uri" && e.argsIn?.[0]?.value === "https://example.org/frooky-unit");
+      expect(uriEvent?.returnValue?.value).toContainEqual({ name: "host", type: "java.lang.String", value: "example.org" });
+    });
   });
 });
 

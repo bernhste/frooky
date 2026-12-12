@@ -8,7 +8,7 @@ import { InputFrookyConfig } from "./shared/frookyConfig";
 import { FrookySettings } from "./shared/frookySettings";
 import { diffConfig, HookToResolve, LoadedHookEntry } from "./shared/hook/configDiff";
 import { Hook, HookKind } from "./shared/hook/hook";
-import { describeConfig, describeLoad, HookProgress, HookStatistic, LoadSummary } from "./shared/hook/hookDescriptions";
+import { CheckedHook, describeConfig, describeLoad, HookProgress, HookStatistic, LoadSummary } from "./shared/hook/hookDescriptions";
 import { COLLECTION_KINDS, HookKindDefinition, normalizeKindHooks } from "./shared/hook/hookKind";
 import { HookManager, isWaiting, LaterHooks, Resolution } from "./shared/hook/hookManager";
 import { HookRegistry } from "./shared/hook/hookRegistry";
@@ -46,6 +46,7 @@ export class FrookyAgent {
   private readonly targetReadyLookups: Promise<void>[] = [];
   private readonly lookupCancellations = new WeakMap<LoadedHookEntry, (() => void)[]>();
   private progressReportScheduled = false;
+  private progressStopped = false;
 
   constructor(options: FrookyAgentOptions) {
     const {
@@ -364,10 +365,11 @@ export class FrookyAgent {
 
   private scheduleProgressReport(): void {
     const reportProgress = this.reportProgress;
-    if (!reportProgress || this.progressReportScheduled) return;
+    if (!reportProgress || this.progressReportScheduled || this.progressStopped) return;
     this.progressReportScheduled = true;
     // May be called from app threads (e.g. at targetReady).
     setTimeoutOnJsThread(() => {
+      if (!this.progressReportScheduled || this.progressStopped) return;
       this.progressReportScheduled = false;
       reportProgress(this.hookProgress());
     }, PROGRESS_INTERVAL_MS);
@@ -382,11 +384,51 @@ export class FrookyAgent {
     await Promise.all(this.hookKinds.map(({ manager }) => manager.prepareDetach()));
     setReadiness(ImmediateReadiness);
     logger.flush();
+    if (this.progressReportScheduled && this.reportProgress) {
+      this.progressReportScheduled = false;
+      this.reportProgress(this.hookProgress());
+    }
+    this.progressStopped = true;
     this.eventSender.stop();
     this.eventSender.flushNow();
   }
 
   public hookStatistics(): HookStatistic[] {
     return this.registry.statistics((kind) => this.kindOf(kind).manager);
+  }
+
+  // Resolves declarations across configs in one pass per kind without installing hooks.
+  public async checkFrookyConfigs(inputFrookyConfigs: InputFrookyConfig[], configIds?: string[]): Promise<CheckedHook[]> {
+    const results: CheckedHook[] = [];
+    for (const hookKind of this.hookKinds) {
+      const items: { config: string; target: string; declaration: unknown }[] = [];
+      inputFrookyConfigs.forEach((inputFrookyConfig, i) => {
+        const config = configIds?.[i] ?? describeConfig(inputFrookyConfig);
+        const frookySettings: FrookySettings = {
+          hookSettings: { ...DEFAULT_HOOK_SETTINGS, ...inputFrookyConfig.hookSettings },
+          decoderSettings: { ...DEFAULT_BASE_DECODER_SETTINGS, ...inputFrookyConfig.decoderSettings },
+        };
+        for (const declaration of normalizeKindHooks(hookKind, inputFrookyConfig, frookySettings, config)) {
+          items.push({ config, target: hookKind.describeTarget(declaration), declaration });
+        }
+      });
+      if (items.length === 0) continue;
+      const resolutions = await hookKind.manager.resolveHooks(items.map((item) => item.declaration));
+      for (let i = 0; i < items.length; i++) {
+        const { config, target } = items[i];
+        try {
+          const result = await resolutions[i];
+          if (isWaiting(result)) {
+            result.waiting.catch(() => {});
+            results.push({ config, target, state: "waiting" });
+          } else {
+            results.push({ config, target, state: result && result.length > 0 ? "resolved" : "notFound" });
+          }
+        } catch {
+          results.push({ config, target, state: "notFound" });
+        }
+      }
+    }
+    return results;
   }
 }

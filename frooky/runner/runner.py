@@ -182,6 +182,8 @@ class FrookyRunner:
         for line in self._crash_details():
             self.feed.print(line)
         if self._output_opened:
+            if hooks_summary := self._hook_status.summary():
+                self.feed.print(f"  Hooks: {hooks_summary}")
             self.feed.print(f"  Events captured: {self.output.event_count:,}")
             self.feed.print(f"  Output written to: {self.options.output_path}")
         self.feed.print()

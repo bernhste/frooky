@@ -86,6 +86,12 @@ class HookStatus:
         counts = self._counts
         return _describe_unhooked(counts[2], counts[3]) if counts else []
 
+    def summary(self) -> Optional[str]:
+        counts = self._counts
+        if counts is None or counts[1] > 0:
+            return None
+        return ", ".join([f"{counts[0]:,} hooked", *_describe_unhooked(counts[2], counts[3])])
+
 
 def _describe_unhooked(not_found: int, waiting: int) -> list[str]:
     parts = []

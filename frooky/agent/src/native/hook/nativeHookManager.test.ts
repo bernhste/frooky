@@ -627,6 +627,43 @@ describe("NativeHookManager", () => {
       expect(builds).toBe(0);
     });
 
+    it("drops a call whose argument doesn't match the argFilter before building a stack trace", async () => {
+      const events: NativeHookEvent[] = [];
+      const agent = { addEventToLog: (event: NativeHookEvent) => events.push(event) } as unknown as FrookyAgent;
+      let builds = 0;
+      const countingStackTrace: PlatformStackTrace = {
+        build: () => {
+          builds++;
+          return { javaStackTrace: [], nativeStackTrace: ["0x1"] };
+        },
+      };
+      const manager = new NativeHookManager(countingStackTrace, agent);
+      const params = normalizeInputParams([["int", "n", { argFilter: ["^42$"] }]], DEFAULT_DECODER_SETTINGS);
+      const hookSettings = { ...DEFAULT_HOOK_SETTINGS, nativeStackTrace: true };
+      const [hooks] = await resultsOf(await manager.resolveHooks([nativeHook(LIBC, "atoi", { params, hookSettings })]));
+      const hook: NativeHook = { ...hooks![0], symbolName: "add_one", address: cm.add_one };
+
+      manager.registerHooks([hook]);
+      try {
+        const addOne = new NativeFunction(cm.add_one, "int", ["int"]);
+        await untilHooked(
+          () => {
+            addOne(7);
+            addOne(42);
+          },
+          () => events.length > 0,
+        );
+      } finally {
+        manager.unregisterHooks([hook]);
+      }
+
+      expect(builds).toBe(events.length);
+      for (const event of events) {
+        expect(event.argsIn).toEqual([{ type: "int", name: "n", value: 42 }]);
+        expect(event.stackTrace?.nativeStackTrace).toEqual(["0x1"]);
+      }
+    });
+
     it("checks the callerFilter in native code and decodes the calls from matching modules", async () => {
       const events: NativeHookEvent[] = [];
       const agent = { addEventToLog: (event: NativeHookEvent) => events.push(event) } as unknown as FrookyAgent;
@@ -843,6 +880,44 @@ describe("NativeHookManager", () => {
       expect(events.map((event) => event.returnValue!.value)).toEqual([
         { value: 0, errno: null },
         { value: -1, errno: { number: 2, name: "ENOENT", message: "No such file or directory" } },
+      ]);
+    });
+
+    itOnIos("decodes CommonCrypto CC_SHA256 input and out digest buffer", async () => {
+      const events: NativeHookEvent[] = [];
+      const agent = { addEventToLog: (event: NativeHookEvent) => events.push(event) } as unknown as FrookyAgent;
+      const manager = new NativeHookManager(stackTrace, agent);
+      const params = normalizeInputParams(
+        [
+          ["const void *", "data", { length: "len", decoder: "string" }],
+          ["uint32_t", "len"],
+          ["unsigned char *", "md", { direction: "out", length: 32, decoder: "hex" }],
+        ],
+        DEFAULT_DECODER_SETTINGS,
+      );
+      const [hooks] = await resultsOf(await manager.resolveHooks([nativeHook("libcommonCrypto.dylib", "CC_SHA256", { params })]));
+      expect(hooks).not.toBeNull();
+      const sha256 = new NativeFunction(hooks![0].address, "pointer", ["pointer", "uint32", "pointer"]);
+      const input = Memory.allocUtf8String("frooky");
+      const digest = Memory.alloc(32);
+
+      manager.registerHooks(hooks!);
+      try {
+        await untilHooked(
+          () => sha256(input, 6, digest),
+          () => events.some((e) => e.argsIn?.[0]?.value === "frooky"),
+        );
+      } finally {
+        manager.unregisterHooks(hooks!);
+      }
+
+      const match = events.find((e) => e.argsIn?.[0]?.value === "frooky")!;
+      expect(match.argsIn).toEqual([
+        { type: "const void *", name: "data", value: "frooky" },
+        { type: "uint32_t", name: "len", value: 6 },
+      ]);
+      expect(match.argsOut).toEqual([
+        { type: "unsigned char *", name: "md", value: "0xe710c5b88dc209bb723ca261d2a1828cc1089fd23f9f81e92a079e0111219afc" },
       ]);
     });
 

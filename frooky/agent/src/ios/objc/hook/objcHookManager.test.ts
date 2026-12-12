@@ -750,6 +750,66 @@ describe("ObjcHookManager", () => {
       }
     });
   });
+
+  describe("Apple framework APIs", () => {
+    it("decodes NSURL -initWithString: and NSUserDefaults -setObject:forKey:", async () => {
+      const urlString = "https://example.org/frooky-objc-unit";
+      const defaultsKey = "frookyObjcUnitKey";
+      const events = await eventsOf(
+        [
+          objcHook("-initWithString:", {
+            objcClass: "NSURL",
+            params: normalizeInputParams([["NSString *", "URLString"]], DEFAULT_DECODER_SETTINGS),
+          }),
+          objcHook("-setObject:forKey:", { objcClass: "NSUserDefaults" }),
+        ],
+        () => {
+          ObjC.classes.NSURL.alloc().initWithString_(nsString(urlString));
+          ObjC.classes.NSUserDefaults.standardUserDefaults().setObject_forKey_(nsString("secret-token"), nsString(defaultsKey));
+        },
+      );
+
+      const urlEvent = events.find((e) => e.objcClass === "NSURL" && e.argsIn?.[0]?.value === urlString);
+      expect(urlEvent?.argsIn?.[0]).toEqual({ type: "NSString *", name: "URLString", value: urlString });
+      const defaultsEvent = events.find(
+        (e) =>
+          e.objcClass === "NSUserDefaults" &&
+          Array.isArray(e.argsIn) &&
+          (e.argsIn[1]?.value as { value?: string } | undefined)?.value === defaultsKey,
+      );
+      expect(defaultsEvent?.argsIn?.map((arg) => (arg.value as { value?: string }).value)).toEqual(["secret-token", defaultsKey]);
+    });
+
+    it("decodes LAContext -canEvaluatePolicy:error: policy constants and NSError ** out parameter", async () => {
+      const events = await eventsOf(
+        objcHook("-canEvaluatePolicy:error:", {
+          objcClass: "LAContext",
+          params: normalizeInputParams(
+            [
+              [
+                "NSInteger",
+                "policy",
+                {
+                  decoder: "constants",
+                  decoderOptions: { constants: { deviceOwnerAuthenticationWithBiometrics: 1, deviceOwnerAuthentication: 2 } },
+                },
+              ],
+              ["NSError **", "error", { direction: "out" }],
+            ],
+            DEFAULT_DECODER_SETTINGS,
+          ),
+        }),
+        () => {
+          const errPtr = Memory.alloc(Process.pointerSize);
+          errPtr.writePointer(NULL);
+          ObjC.classes.LAContext.alloc().init().canEvaluatePolicy_error_(1, errPtr);
+        },
+      );
+
+      expect(events[0].argsIn).toEqual([{ type: "NSInteger", name: "policy", value: "deviceOwnerAuthenticationWithBiometrics" }]);
+      expect(events[0].argsOut).toHaveLength(1);
+    });
+  });
 });
 
 export {};

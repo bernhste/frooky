@@ -56,6 +56,9 @@ export function createRpcExports(spec: PlatformSpec): RpcExports {
     hookStatistics() {
       return initializedFrookyAgent().hookStatistics();
     },
+    checkFrookyConfigs(frookyConfigs: InputFrookyConfig[], configIds?: string[]) {
+      return initializedFrookyAgent().checkFrookyConfigs(frookyConfigs, configIds);
+    },
     prepareDetach() {
       return frookyAgent?.prepareDetach();
     },

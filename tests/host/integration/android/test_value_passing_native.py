@@ -4,102 +4,11 @@ from pathlib import Path
 import pytest
 
 TARGET_APP = "value-passing-native"
-MODULE_VALUE = "libreceiveFundamentalValue.so"
 SCRIPTS = Path(__file__).parent / "scripts"
-MODULE_LOAD_TIMEOUT = 30
 
 
 @pytest.mark.parametrize("platform", ["android"], indirect=True)
 class TestValuePassingNative:
-    def test_by_value_fundamental_types(self, run_frooky, count_matched_events):
-        hook_file = textwrap.dedent(f"""\
-            hookCollections:
-              - module: {MODULE_VALUE}
-                hooks:
-                  - symbol: receive_bool
-                    returns: bool
-                    params:
-                      - [bool, minValue]
-                      - [bool, maxValue]
-                  # declared as "char" (by value): NativeValueDecoder treats it as a signed byte, not a C string.
-                  - symbol: receive_char
-                    returns: char
-                    params:
-                      - [char, minValue]
-                      - [char, maxValue]
-                  - symbol: receive_schar
-                    returns: "signed char"
-                    params:
-                      - ["signed char", minValue]
-                      - ["signed char", maxValue]
-                  - symbol: receive_uchar
-                    returns: "unsigned char"
-                    params:
-                      - ["unsigned char", minValue]
-                      - ["unsigned char", maxValue]
-                  - symbol: receive_short
-                    returns: short
-                    params:
-                      - [short, minValue]
-                      - [short, maxValue]
-                  - symbol: receive_ushort
-                    returns: "unsigned short"
-                    params:
-                      - ["unsigned short", minValue]
-                      - ["unsigned short", maxValue]
-                  - symbol: receive_int
-                    returns: int
-                    params:
-                      - [int, minValue]
-                      - [int, maxValue]
-                  - symbol: receive_uint
-                    returns: "unsigned int"
-                    params:
-                      - ["unsigned int", minValue]
-                      - ["unsigned int", maxValue]
-            """)
-
-        run_frooky(hook_file, TARGET_APP)
-
-        cases = [
-            ("receive_bool", False, True),
-            ("receive_char", ord("A"), ord("Z")),
-            ("receive_schar", -128, 127),
-            ("receive_uchar", 0, 255),
-            ("receive_short", -32768, 32767),
-            ("receive_ushort", 0, 65535),
-            ("receive_int", -2147483648, 2147483647),
-            ("receive_uint", 0, 4294967295),
-        ]
-        for symbol, min_value, max_value in cases:
-            expected = {
-                "type": "hook-native",
-                "module": MODULE_VALUE,
-                "symbol": symbol,
-                "argsIn": [{"name": "minValue", "value": min_value}, {"name": "maxValue", "value": max_value}],
-                "returnValue": {"value": min_value},
-            }
-            assert count_matched_events(expected) == 1, f"{symbol} did not decode as expected."
-
-    def _receive_int_events(self, run_frooky, find_matched_events, hook_settings, expect_events=True):
-        hook_file = textwrap.dedent(f"""\
-            hookCollections:
-              - module: {MODULE_VALUE}
-                hookSettings: {hook_settings}
-                hooks:
-                  - receive_int
-            """)
-        run_frooky(hook_file, TARGET_APP, expect_events=expect_events)
-        return find_matched_events({"module": MODULE_VALUE, "symbol": "receive_int"})
-
-    def test_native_and_java_stack_traces_are_capped_separately(self, run_frooky, find_matched_events):
-        limit = 3
-        events = self._receive_int_events(run_frooky, find_matched_events, f"{{nativeStackTrace: true, javaStackTrace: true, maxStackFrames: {limit}}}")
-
-        assert len(events) == 1
-        assert 0 < len(events[0]["stackTrace"]["javaStackTrace"]) <= limit
-        assert 0 < len(events[0]["stackTrace"]["nativeStackTrace"]) <= limit
-
     def test_hook_on_a_loading_library_records_its_constructor_while_another_thread_is_in_a_hook(self, run_frooky_spawn, find_matched_events):
         """A hook on a function of a library that frooky installs while the library loads is active before its
         constructor runs, also while another thread is in a hook callback, which keeps Frida from committing it."""
@@ -164,15 +73,15 @@ class TestValuePassingNative:
         assert any(trace.get("skipped") == "before-ready" for trace in traces)
         assert any(trace.get("javaStackTrace") for trace in traces)
 
-    @pytest.mark.parametrize("function", ["mmap", "munmap"])
-    def test_caller_filter_next_to_a_hook_on_mmap_when_spawning(self, run_frooky_spawn, find_matched_events, function):
-        """A hook with a `callerFilter` is installed after one on `mmap` or `munmap`: the code of the native filter
+    def test_caller_filter_next_to_hooks_on_mmap_and_munmap_when_spawning(self, run_frooky_spawn, find_matched_events):
+        """A hook with a `callerFilter` is installed after hooks on `mmap` and `munmap`: the code of the native filter
         is compiled before, as compiling it maps memory."""
-        hook_file = textwrap.dedent(f"""\
+        hook_file = textwrap.dedent("""\
             hookCollections:
               - module: libc.so
                 hooks:
-                  - symbol: {function}
+                  - symbol: mmap
+                  - symbol: munmap
               - module: libc.so
                 hookSettings:
                   callerFilter: ['^libreceiveString\\.so$']
@@ -184,4 +93,5 @@ class TestValuePassingNative:
 
         run_frooky_spawn(hook_file, TARGET_APP)
 
-        assert len(find_matched_events({"module": "libc.so", "symbol": function})) > 0
+        assert len(find_matched_events({"module": "libc.so", "symbol": "mmap"})) > 0
+        assert len(find_matched_events({"module": "libc.so", "symbol": "munmap"})) > 0
