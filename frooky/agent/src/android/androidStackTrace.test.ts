@@ -161,10 +161,12 @@ describe("AndroidStackTrace.build() with Java frames", () => {
     const limit = 2;
     const markerPath = "/dev/frooky-stack-cap";
     let built: HookResult["built"][number];
-    const faccessat = Process.getModuleByName("libc.so").getExportByName("faccessat");
-    const listener = Interceptor.attach(faccessat, {
+    // SQLiteDatabase.openDatabase() traverses several Java frames and several libsqlite.so frames before
+    // libc open(), giving both accurate (x86_64) and fuzzy (arm64) backtracers more than `limit` frames.
+    const open = Process.getModuleByName("libc.so").getExportByName("open");
+    const listener = Interceptor.attach(open, {
       onEnter(args) {
-        if (args[1].readUtf8String() !== markerPath) return;
+        if (args[0].readUtf8String() !== markerPath) return;
         built = AndroidStackTrace.build(
           { ...settings, maxStackFrames: limit, nativeStackTrace: true, javaStackTrace: true },
           { ctx: this.context, filterCallers: false },
@@ -173,7 +175,12 @@ describe("AndroidStackTrace.build() with Java frames", () => {
     });
     try {
       await untilHooked(
-        () => Java.performNow(() => void Java.use("java.io.File").$new(markerPath).exists()),
+        () =>
+          Java.performNow(() => {
+            try {
+              Java.use("android.database.sqlite.SQLiteDatabase").openDatabase(markerPath, null, 1);
+            } catch (_) {}
+          }),
         () => built !== undefined,
       );
     } finally {
