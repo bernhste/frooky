@@ -715,6 +715,21 @@ class TestRunSpawn:
 
         assert "Failed to kill the suspended process 4321: unable to find process with pid 4321" in capsys.readouterr().out
 
+    def test_logs_simulator_launch_and_attach_when_not_spawned_suspended(self, monkeypatch, tmp_path, capsys):
+        monkeypatch.setenv("COLUMNS", "200")
+        runner, script, device = self._make_wired_runner(monkeypatch, tmp_path)
+        session = MagicMock()
+        session.create_script.return_value = script
+        monkeypatch.setattr("frooky.runner.runner.attach_or_spawn", lambda d, o: (session, None))
+        monkeypatch.setattr("frooky.runner.runner.detect_platform", lambda d, pid=None: "ios")
+
+        TestRunWatch()._run_editing(monkeypatch, runner, [])
+
+        device.resume.assert_not_called()
+        out = capsys.readouterr().out
+        assert "org.example.app (launched, attached)" in out
+        assert "Launched org.example.app in the iOS Simulator via simctl and attached" in out
+
 
 def _rewrite(path, content):
     # Bump mtime because a same-tick rewrite might otherwise keep the same timestamp.

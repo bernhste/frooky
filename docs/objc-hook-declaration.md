@@ -5,7 +5,7 @@
 
 An Objective-C hook collection hooks methods of one Objective-C class, or of every class matching a pattern.
 
-How frooky finds the classes and methods, swizzles or intercepts them and decodes their values is in [Under the Hood: Objective-C Hooks](./under-the-hood/objc.md).
+How frooky reaches an iOS app (Simulator on macOS, Frida Gadget, or `frida-server`) is covered in [Reaching iOS Apps](./additional-features.md#reaching-ios-apps-beta); how it finds the classes and methods, swizzles or intercepts them and decodes their values is in [Under the Hood: Objective-C Hooks](./under-the-hood/objc.md).
 
 <!-- TOC -->
 

@@ -222,7 +222,7 @@ class FrookyRunner:
         }
         session_info = {
             "Device": escape_controls(self.device.name + (f" ({self.device.id})" if self.device.id else "")),
-            "Target": escape_controls(describe_target(self.device, self.options)),
+            "Target": escape_controls(describe_target(self.device, self.options, spawned=self.spawned_pid is not None)),
             "Output": escape_controls(str(self.options.output_path)),
             "Runtime": {"qjs": "QuickJS", "v8": "V8"}[self.options.runtime or "qjs"],
             "Keys": "R reload  S stats  E events  ^C stop" if self._key_listener.active else "^C stop",
@@ -347,6 +347,11 @@ class FrookyRunner:
             self._key_listener.start()
             self._print_header()
             self.feed.hook_status(self._hook_status)
+            if self.options.spawn and self.spawned_pid is None:
+                self.feed.log(
+                    "info",
+                    f"Launched {self.options.spawn} in the iOS Simulator via simctl and attached (not suspended; first startup calls may be missed)",
+                )
 
             self.script = self.session.create_script(script_source, runtime=self.options.runtime)
             self.script.on(

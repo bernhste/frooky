@@ -152,7 +152,7 @@ def get_device_frida_version(session: frida.Session, timeout: float = 5.0) -> st
     return result.get("version", "unknown")
 
 
-def describe_target(device: frida.Device, options: RunnerOptions) -> str:
+def describe_target(device: frida.Device, options: RunnerOptions, spawned: bool = True) -> str:
     if options.attach_frontmost:
         app = device.get_frontmost_application()
         if app:
@@ -165,5 +165,5 @@ def describe_target(device: frida.Device, options: RunnerOptions) -> str:
     elif options.attach_pid:
         return str(options.attach_pid)
     elif options.spawn:
-        return f"{options.spawn} (spawned)"
+        return f"{options.spawn} (spawned)" if spawned else f"{options.spawn} (launched, attached)"
     return "unknown target"

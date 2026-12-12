@@ -39,6 +39,10 @@ class TestDescribeTarget:
         options = make_options(spawn="/path/to/app")
         assert describe_target(MagicMock(), options) == "/path/to/app (spawned)"
 
+    def test_spawn_launched_and_attached(self):
+        options = make_options(spawn="value_passing.frooky.target.app")
+        assert describe_target(MagicMock(), options, spawned=False) == "value_passing.frooky.target.app (launched, attached)"
+
     def test_unknown_target(self):
         options = make_options()
         assert describe_target(MagicMock(), options) == "unknown target"

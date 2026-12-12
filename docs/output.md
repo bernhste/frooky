@@ -19,11 +19,11 @@ The `type` field of an event tells its kind: `hook-java`, `hook-native`, and on 
 
 Every event carries these fields:
 
-| Field       | Type     | Description                             |
-| ----------- | -------- | --------------------------------------- |
-| `id`        | `string` | Unique identifier for the event (UUID). |
-| `timestamp` | `string` | Event timestamp in ISO 8601 format.     |
-| `type`      | `string` | Type of the event.                      |
+| Field       | Type     | Description                                                                                                                                                                                                                                                                             |
+| ----------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`        | `string` | Unique identifier for the event (UUID).                                                                                                                                                                                                                                                 |
+| `timestamp` | `string` | Event timestamp in ISO 8601 UTC format, set when the call returns (or throws, or completes for `async` Swift methods) — except for native, Objective-C and synchronous non-throwing Swift hooks that decode neither a return value nor `out`/`inout` parameters, which record on entry. |
+| `type`      | `string` | Type of the event.                                                                                                                                                                                                                                                                      |
 
 Hook events additionally carry:
 

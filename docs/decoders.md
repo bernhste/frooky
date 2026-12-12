@@ -35,6 +35,8 @@ This page covers what applies to every hook: the decoder settings, including `le
 
 - [Decoders for Android Java Hooks](./decoders-java.md)
 - [Decoders for Native Hooks](./decoders-native.md)
+- [Decoders for Objective-C Hooks (iOS, Beta)](./decoders-objc.md)
+- [Decoders for Swift Hooks (iOS, Beta)](./decoders-swift.md)
 
 ## Decoder Settings
 
@@ -256,7 +258,7 @@ If the decoder can't decode a value:
 - **Java hooks**: frooky logs a warning, once per parameter, and decodes the value with the decoder it would pick without `decoder`. For example, `decoder: hex` on a `String` gives the string, and `decoder: base64` on a `String` that isn't base64 gives the string.
 - **Native hooks**: there is no fallback. A NULL pointer, or a `length` or `offset` that isn't a non-negative integer, is decoded as `null`. Only `base64` falls back: text that isn't base64 is decoded like with `string`.
 
-A hook only accepts the decoders of its platform; frooky rejects a hook file with a decoder of the other platform, e.g. `decoder: fd` in a Java hook, listing the valid names. The [JSON schema](./schema/frooky-config.schema.json) offers the names for autocompletion: the Java decoders below `javaClass`, the native decoders below `module`, and both in the top-level `decoderSettings`.
+A hook only accepts the decoders of its kind; frooky rejects a hook file with a decoder of another kind, e.g. `decoder: fd` in a Java hook or `decoder: getters` in a native hook, listing the valid names. The [JSON schema](./schema/frooky-config.schema.json) offers the names for autocompletion: the Java decoders below `javaClass`, the native decoders below `module`, the Objective-C and native decoders below `objcClass`, the Swift decoders below `swiftClass`/`swiftStruct`/`swiftEnum`, and all of them in the top-level `decoderSettings`.
 
 ### `maxItems` and `maxDepth`: Limit Large and Nested Values
 
@@ -350,20 +352,20 @@ hooks:
 
 These decoders can be selected with `decoder`, on a parameter and on a return value (see [Decoders for Return Types](#decoders-for-return-types)). `errno` only works on a return value.
 
-| Decoder                                                               | Java | Native | Description                                                               |
-| --------------------------------------------------------------------- | ---- | ------ | ------------------------------------------------------------------------- |
-| [`string`](#string-decode-bytes-as-text)                              | ✓    | ✓      | Bytes as text                                                             |
-| [`base64`](#base64-decode-base64-text)                                | ✓    | ✓      | Base64 text as the bytes it encodes                                       |
-| [`hex`](#hex-decode-bytes-and-numbers-as-hex)                         | ✓    | ✓      | Bytes or a number as hex                                                  |
-| [`constants`](#constants-and-bitmask-decode-named-constants)          | ✓    | ✓      | An integer as the name of its constant                                    |
-| [`bitmask`](#constants-and-bitmask-decode-named-constants)            | ✓    | ✓      | An integer as the names of the constants whose bits are set               |
-| [`getters`](./decoders-java.md#getters)                               | ✓    |        | An object through its public `get*()` and `is*()` methods                 |
-| [`hashCode`](./decoders-java.md#hashcode)                             | ✓    |        | An object as `<class>@<identity hash code>`, the `hashCode` of its events |
-| [`utf16`](./decoders-native.md#utf-16-strings)                        |      | ✓      | A pointer as a UTF-16 string                                              |
-| [`nullTerminatedArray`](./decoders-native.md#pointers-and-arrays)     |      | ✓      | A pointer to pointers as an array that ends at a NULL pointer             |
-| [`fd`](./decoders-native.md#file-descriptors)                         |      | ✓      | An `int` file descriptor as the file, socket or pipe it refers to         |
-| [`errno`](./decoders-native.md#errno)                                 |      | ✓      | On the return value, adds the `errno` of a call that failed               |
-| [`openFlags`, `mmapProt`, ...](./decoders-native.md#constant-presets) |      | ✓      | `constants` and `bitmask` with the constants of system calls built in     |
+| Decoder                                                               | Java | Native | ObjC (beta) | Swift (beta) | Description                                                               |
+| --------------------------------------------------------------------- | ---- | ------ | ----------- | ------------ | ------------------------------------------------------------------------- |
+| [`string`](#string-decode-bytes-as-text)                              | ✓    | ✓      | ✓           | ✓            | Bytes as text (or `-description` / `Swift.String`)                        |
+| [`base64`](#base64-decode-base64-text)                                | ✓    | ✓      | ✓           | ✓            | Base64 text or bytes as the bytes it encodes                              |
+| [`hex`](#hex-decode-bytes-and-numbers-as-hex)                         | ✓    | ✓      | ✓           | ✓            | Bytes or a number as hex                                                  |
+| [`constants`](#constants-and-bitmask-decode-named-constants)          | ✓    | ✓      | ✓           | ✓            | An integer as the name of its constant                                    |
+| [`bitmask`](#constants-and-bitmask-decode-named-constants)            | ✓    | ✓      | ✓           | ✓            | An integer as the names of the constants whose bits are set               |
+| [`getters`](./decoders-java.md#getters)                               | ✓    |        |             |              | An object through its public `get*()` and `is*()` methods                 |
+| [`hashCode`](./decoders-java.md#hashcode)                             | ✓    |        |             |              | An object as `<class>@<identity hash code>`, the `hashCode` of its events |
+| [`utf16`](./decoders-native.md#utf-16-strings)                        |      | ✓      | C types     |              | A pointer as a UTF-16 string                                              |
+| [`nullTerminatedArray`](./decoders-native.md#pointers-and-arrays)     |      | ✓      | C types     |              | A pointer to pointers as an array that ends at a NULL pointer             |
+| [`fd`](./decoders-native.md#file-descriptors)                         |      | ✓      | C types     |              | An `int` file descriptor as the file, socket or pipe it refers to         |
+| [`errno`](./decoders-native.md#errno)                                 |      | ✓      | C types     |              | On the return value, adds the `errno` of a call that failed               |
+| [`openFlags`, `mmapProt`, ...](./decoders-native.md#constant-presets) |      | ✓      | C types     |              | `constants` and `bitmask` with the constants of system calls built in     |
 
 ## Shared Decoders
 

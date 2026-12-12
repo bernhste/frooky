@@ -17,11 +17,12 @@ How to work with a running frooky, the settings that apply to every hook (stack 
   - [Java vs. Native Stack Traces](#java-vs-native-stack-traces)
 - [Caller Filters](#caller-filters)
   - [Java Hooks](#java-hooks)
-  - [Native Hooks](#native-hooks)
+  - [Native, Objective-C and Swift Hooks](#native-objective-c-and-swift-hooks)
   - [Performance](#performance)
   - [Pitfalls](#pitfalls)
 - [Early Hooking](#early-hooking)
   - [Spawn vs. Attach](#spawn-vs-attach)
+  - [Reaching iOS Apps (Beta)](#reaching-ios-apps-beta)
   - [`targetReady`](#targetready)
   - [`early: true`](#early-true)
 - [Dangerous Low-Level and High-Frequency Hooks](#dangerous-low-level-and-high-frequency-hooks)
@@ -179,13 +180,13 @@ Capturing stack traces provides visibility into the execution path leading up to
 
 `hookSettings` controls stack traces and which callers a hook records, independent of argument/return value decoding:
 
-| Setting            | Type       | Default | Description                                                                                                                                                                                                                                                           |
-| ------------------ | ---------- | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `maxStackFrames`   | `number`   | `5`     | A whole number, at least `0`. Limits the number of frames captured per event, separately for the native and the Java stack trace. It doesn't limit the caller filters.                                                                                                |
-| `nativeStackTrace` | `boolean`  | `false` | Whether to capture native (C/C++) stack frames. Native, Objective-C and Swift (iOS, beta) hooks only: Java hooks have no native context, so frooky ignores it on them with a warning.                                                                                 |
-| `javaStackTrace`   | `boolean`  | `false` | Whether to capture the Java stack frames that led to the call. Android only (for a native hook, the Java frames that led to the native call, if called from Java); ignored with a warning on iOS.                                                                     |
-| `callerFilter`     | `string[]` | `[]`    | Regular expressions; a call is only recorded if its caller matches one of them. Java hooks match the methods on the Java stack (e.g. `'^com\.myapp\.'`), native hooks the module of the direct caller (e.g. `'^libapp\.so$'`). See [Caller Filters](#caller-filters). |
-| `early`            | `boolean`  | `false` | Whether Android native hooks are installed before [`targetReady`](#targetready) instead of waiting for it, so they record what runs before it, e.g. the libraries an app's component factory loads. Ignored with a warning on Java hooks and on iOS.                  |
+| Setting            | Type       | Default | Description                                                                                                                                                                                                                                                                                                                   |
+| ------------------ | ---------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `maxStackFrames`   | `number`   | `5`     | A whole number, at least `0`. Limits the number of frames captured per event, separately for the native and the Java stack trace. It doesn't limit the caller filters.                                                                                                                                                        |
+| `nativeStackTrace` | `boolean`  | `false` | Whether to capture native (C/C++) stack frames. Native, Objective-C and Swift (iOS, beta) hooks only: Java hooks have no native context, so frooky ignores it on them with a warning.                                                                                                                                         |
+| `javaStackTrace`   | `boolean`  | `false` | Whether to capture the Java stack frames that led to the call. Android only (for a native hook, the Java frames that led to the native call, if called from Java); ignored with a warning on iOS.                                                                                                                             |
+| `callerFilter`     | `string[]` | `[]`    | Regular expressions; a call is only recorded if its caller matches one of them. Java hooks match the methods on the Java stack (e.g. `'^com\.myapp\.'`); native, Objective-C and Swift (iOS, beta) hooks match the module of the direct caller (e.g. `'^libapp\.so$'` or `'^MyApp$'`). See [Caller Filters](#caller-filters). |
+| `early`            | `boolean`  | `false` | Whether Android native hooks are installed before [`targetReady`](#targetready) instead of waiting for it, so they record what runs before it, e.g. the libraries an app's component factory loads. Ignored with a warning on Java hooks and on iOS.                                                                          |
 
 In the output events, captured stack traces appear in the `stackTrace` object with separate arrays for `javaStackTrace` and `nativeStackTrace` (see [Output Format](./output.md)):
 
@@ -204,12 +205,12 @@ Stack traces are disabled by default (`nativeStackTrace: false`, `javaStackTrace
 
 Some calls happen where walking the stack can crash or hang the app. frooky detects these per call and leaves out the frames it can't capture safely. If requested frames are missing, the `stackTrace` object has a `skipped` field with the reason:
 
-| `skipped`      | When                                                                                                  | Frames captured                                                       |
-| -------------- | ----------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
-| `signal-stack` | The call runs in a signal handler, on its small alternate signal stack.                               | none                                                                  |
-| `linker-busy`  | Another thread is loading or unloading a library (`dlopen()`/`dlclose()`), e.g. while the app starts. | approximate native frames; Java frames from shortly after start-up on |
-| `low-stack`    | Less than 64KB are left on the thread's stack. Native hooks only.                                     | none                                                                  |
-| `before-ready` | The call happens before [`targetReady`](#targetready), while a spawned app starts.                    | native hooks: native frames only; Java hooks: everything              |
+| `skipped`      | When                                                                                                                | Frames captured                                                       |
+| -------------- | ------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
+| `signal-stack` | The call runs in a signal handler, on its small alternate signal stack.                                             | none                                                                  |
+| `linker-busy`  | Android only: another thread is loading or unloading a library (`dlopen()`/`dlclose()`), e.g. while the app starts. | approximate native frames; Java frames from shortly after start-up on |
+| `low-stack`    | Less than 64KB are left on the thread's stack. Native, Objective-C and Swift (iOS, beta) hooks only.                | none                                                                  |
+| `before-ready` | Android only: the call happens before [`targetReady`](#targetready), while a spawned app starts.                    | native hooks: native frames only; Java hooks: everything              |
 
 At `linker-busy`, the `skipped` field is only set if the Java frames are missing. The native frames are approximate and can include addresses that aren't return addresses. Calls from a library's constructor, inside `dlopen()` on their own thread, get full stack traces. See [Native Hooks: Stack Traces](./under-the-hood/native.md#stack-traces) for how frooky detects these calls and why a stack walk in them is unsafe.
 
@@ -219,7 +220,7 @@ At `linker-busy`, the `skipped` field is only set if the Java frames are missing
 }
 ```
 
-A Java hook with a `callerFilter` drops a call whose Java stack can't be walked, as the filter can't be checked, e.g. at `linker-busy` right after start-up. Before `targetReady` (`before-ready`), the filter is checked as usual. A native hook's `callerFilter` needs no stack walk and is checked in every call.
+A Java hook or a [swizzled](./under-the-hood/objc.md#swizzling) Objective-C hook (iOS, beta) with a `callerFilter` drops a call whose stack can't be walked, as the filter can't be checked, e.g. at `linker-busy` right after start-up on Android or on `signal-stack`/`low-stack`. Before `targetReady` (`before-ready`), a Java hook's filter is checked as usual. Native, Swift and Interceptor Objective-C hooks check the direct caller's return address without a stack walk, in every call.
 
 ### Java vs. Native Stack Traces
 
@@ -248,14 +249,15 @@ See [`examples/android/java/05_hook_settings/01_java_stack_trace.yaml`](./exampl
 
 Widely used methods and functions (such as `SharedPreferences`, crypto APIs, or libc's `fopen` and `strstr`) generate a lot of noise, because the framework, system libraries and third-party SDKs call them constantly. `callerFilter` records a call only if it comes from code you are interested in, usually the app's own packages or native libraries. It is a list of regular expressions under `hookSettings`, none of them empty. They aren't anchored: `libapp.so` also matches `mylibapp.so`, so write `'^libapp\.so$'` to match one module exactly. What they match depends on the hook:
 
-| Hook        | Matches                            | Searches               | Cost per call                                  |
-| ----------- | ---------------------------------- | ---------------------- | ---------------------------------------------- |
-| Java hook   | Java methods as `<class>.<method>` | The whole Java stack   | A walk of the Java stack up to the first match |
-| Native hook | Module names, e.g. `libapp.so`     | The direct caller only | A few address comparisons                      |
+| Hook                                                                   | Matches                                 | Searches                                               | Cost per call                                                                   |
+| ---------------------------------------------------------------------- | --------------------------------------- | ------------------------------------------------------ | ------------------------------------------------------------------------------- |
+| Java                                                                   | Java methods as `<class>.<method>`      | Any Java frame on the stack (except the hooked method) | A walk of the Java stack up to the first match                                  |
+| Native, Objective-C (Interceptor, iOS beta), Swift (iOS beta)          | Module names, e.g. `libapp.so`, `MyApp` | The direct caller's return address only                | Address comparisons (in native C code for Native and Objective-C when eligible) |
+| Objective-C ([swizzled](./under-the-hood/objc.md#swizzling), iOS beta) | Module names, e.g. `MyApp`              | The direct caller only                                 | A native stack walk inside the swizzled callback                                |
 
 A call that doesn't match is dropped before its values are decoded and before any stack trace is built. `callerFilter` doesn't need `nativeStackTrace` or `javaStackTrace`; those only decide what the recorded event contains. An empty list means no filter.
 
-A file-level `callerFilter` can mix both kinds of patterns, e.g. `['^com\.myapp\.', '^libapp\.so$']`: a package pattern never matches a module name, and a module pattern never matches a Java method.
+A file-level `callerFilter` can mix both kinds of patterns, e.g. `['^com\.myapp\.', '^libapp\.so$']`: a package pattern never matches a module name, and a module pattern never matches a Java method. Because one field currently selects two different matching modes, splitting it into `callerFilter` (direct-caller module) and `javaCallerFilter` (Java stack) is a possible future format change.
 
 ### Java Hooks
 
@@ -281,14 +283,14 @@ The app calls `trackEvent` directly from `mastgTest` and through `ThirdPartySdk.
 
 The same applies to library code the app uses: `EncryptedSharedPreferences` (Google Tink) calls `SharedPreferences.Editor.putString` when it creates its keyset. With `callerFilter: [org.owasp.mastestapp]`, that call is recorded if the app called `EncryptedSharedPreferences.create`. A `putString` of a framework component on its own thread has no app method on its stack and is dropped.
 
-### Native Hooks
+### Native, Objective-C and Swift Hooks
 
-For a native hook, `callerFilter` checks the module of the call's return address, i.e. the module that called the function directly:
+For a native hook, and on iOS (beta) for an Objective-C or Swift hook, `callerFilter` checks the module of the call's return address, i.e. the module that called the function or method directly:
 
-- It needs no stack walk, so it's cheap and is also checked in the calls whose stack traces are [skipped](#skipped-stack-traces).
+- It needs no stack walk (except on [swizzled](./under-the-hood/objc.md#swizzling) Objective-C methods, where Apple's `dyld` shared cache cannot be patched by Frida's Interceptor), so it's cheap and is also checked in the calls whose stack traces are [skipped](#skipped-stack-traces).
 - Only the modules loaded at the time of the call count. Before a matching module is loaded, no call is recorded.
-- The patterns are matched against module names (e.g. `libreceiveString.so`), not paths.
-- Java frames aren't searched: a native function that Java code calls through JNI has `libart.so`, the JNI method's library or JIT-compiled code as its caller.
+- The patterns are matched against module names (e.g. `libreceiveString.so` on Android, or the app binary `MyApp`, `Foundation` or `libsystem_c.dylib` on iOS), not paths.
+- Java frames aren't searched: on Android, a native function that Java code calls through JNI has `libart.so`, the JNI method's library or JIT-compiled code as its caller. On iOS, messages sent via `objc_msgSend` have their sender's module as the direct caller, while calls made inside a framework method have that framework as the caller.
 
 **Example:** record the files the app's own native library opens, and drop every `fopen` and `unlink` of ART, the framework and the system libraries:
 
@@ -333,7 +335,7 @@ The figures below are orders of magnitude on an arm64 device, not measurements:
 
 On a native hook, a call that `callerFilter` drops is never decoded, gets no stack walk and no event. It is cheapest, without entering the JavaScript engine at all, if every hook of the function has a `callerFilter`, none records native stack traces and none decodes `float` or `double` values. This makes hooks on functions that run millions of times, such as `malloc` or `free`, affordable. Otherwise every call still costs a few µs, which is fine for functions such as `open` or `strstr` but takes seconds of CPU time per second on `malloc`.
 
-On iOS (beta), the same holds for Objective-C and Swift methods that frooky hooks with Frida's Interceptor, e.g. a hot method like `-[NSString length]`: if every hook of the method has a `callerFilter` and none records stack traces, the dropped calls never enter JavaScript. A swizzled Objective-C method walks the stack to find its caller instead, see [Objective-C Hooks](./under-the-hood/objc.md#caller-filters).
+On iOS (beta), the same holds for Objective-C methods that frooky hooks with Frida's Interceptor, e.g. a hot method like `-[NSString length]`: if every hook of the method has a `callerFilter` and none records stack traces, the dropped calls never enter JavaScript. Swift hooks check the direct caller's return address in JavaScript via `Swift.Interceptor`, and a swizzled Objective-C method walks the stack to find its caller instead, see [Objective-C Hooks](./under-the-hood/objc.md#caller-filters).
 
 `frooky -vv` logs which case applies to a function. See [Caller Filters in Under the Hood](./under-the-hood/README.md#caller-filters) for how it works.
 
@@ -352,8 +354,20 @@ Many checks that matter for a security analysis run while the app starts, before
 
 ### Spawn vs. Attach
 
-- **Spawn (`-f`):** frooky starts the app suspended, installs the hooks, and resumes it. Only a spawned app's startup can be recorded.
+- **Spawn (`-f`):** on Android and on jailbroken iOS devices with `frida-server`, frooky starts the app suspended, installs the hooks, and resumes it. Only a suspended spawn records the app's earliest startup.
 - **Attach (`-p`, `-n`, `-N`, `-F`):** frooky attaches to an app that already runs. Its startup code has already run and isn't recorded.
+
+### Reaching iOS Apps (Beta)
+
+How frooky reaches an iOS app depends on where the app runs:
+
+| Target (iOS, beta)                          | CLI example                                  | `-f` (spawn)                                                                             | Startup & constraints                                                                                                                                                           |
+| ------------------------------------------- | -------------------------------------------- | ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **iOS Simulator on macOS** (local, no `-U`) | `frooky -f com.example.app hooks.yaml`       | Launches via `xcrun simctl launch` and attaches right away (logged once at CLI startup). | Process is **not** suspended, so the first startup calls are missed. Attach to a running app with `-N <bundle-id>` or `-p <pid>`.                                               |
+| **Frida Gadget app** (device or Simulator)  | `frooky -H <host:port> -n Gadget hooks.yaml` | **No** — attach only (`-n Gadget`).                                                      | Start the app first; **only one Gadget app can listen on a port at a time** (default `27042`). Non-jailbroken devices need `gum-graft` for C/Swift `Interceptor` hooks.         |
+| **Jailbroken iOS device** (`frida-server`)  | `frooky -U -f com.example.app hooks.yaml`    | **Yes** — starts suspended and resumes after hooks on loaded modules are installed.      | Attach (`-U -n` / `-N` / `-p`) and `-U -F` also work. Dynamically loaded frameworks register Objective-C/Swift types ~50 ms after load settles, so their `+load` can be missed. |
+
+See [Testing on iOS](./develop.md#testing-on-ios-beta) for building Gadget apps and connecting from the devcontainer.
 
 ### `targetReady`
 

@@ -105,7 +105,7 @@ frooky -U -n org.owasp.mastestapp resilience.yaml -e -w
 # Attach to the frontmost app, merge multiple hook files, and load an extra Frida script (-l)
 frooky -U -F storage.yaml crypto.yaml -l unpin.js
 
-# Hook an app in the booted iOS Simulator on macOS (leave out -U)
+# Hook an app in the booted iOS Simulator on macOS (leave out -U; launches via simctl and attaches)
 frooky -f org.owasp.mastestapp keychain.yaml -e
 ```
 
