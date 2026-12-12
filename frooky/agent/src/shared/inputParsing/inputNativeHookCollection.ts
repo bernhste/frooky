@@ -1,4 +1,4 @@
-import { BaseDecoderSettings, HookSettings } from "../frookySettings";
+import { BaseDecoderOptions, BaseDecoderSettings, HookSettings, NativeDecoderName, NativeParamDecoderName } from "../frookySettings";
 import { NativeHookDeclaration } from "../hook/hookDeclaration";
 import { InputParam, InputReturn, NativeValueType, normalizeInputParams, normalizeInputReturn } from "./inputDecodableTypes";
 import { isJavaHookCollection } from "./inputJavaHookCollection";
@@ -13,7 +13,7 @@ import { isSwiftHookCollection } from "./inputSwiftHookCollection";
  */
 export interface InputNativeHookBase {
   /** Parameters of the function, in order. */
-  params?: InputParam<NativeValueType>[];
+  params?: InputParam<NativeValueType, NativeParamDecoderName, BaseDecoderOptions>[];
 
   /** Return type of the function. Without it, the return value isn't decoded. */
   returns?: InputReturn;
@@ -22,7 +22,7 @@ export interface InputNativeHookBase {
   hookSettings?: InputHookSettings;
 
   /** Decoder settings for this function. Override the collection's settings. */
-  decoderSettings?: InputDecoderSettings;
+  decoderSettings?: InputDecoderSettings<NativeDecoderName>;
 }
 
 /**
@@ -96,7 +96,7 @@ export type InputNativeHookDetails = InputNativeSymbolHook | InputNativeOffsetHo
  *
  * @public
  */
-export type InputNativeHook = NativeSymbolName | [NativeSymbolName, InputDecoderSettings] | InputNativeHookDetails;
+export type InputNativeHook = NativeSymbolName | [NativeSymbolName, InputDecoderSettings<NativeDecoderName>] | InputNativeHookDetails;
 
 /**
  * Collection of hooks on functions of one native module.
@@ -120,7 +120,7 @@ export interface InputNativeHookCollection {
   hookSettings?: InputHookSettings;
 
   /** Decoder settings for all hooks in this collection. */
-  decoderSettings?: InputDecoderSettings;
+  decoderSettings?: InputDecoderSettings<NativeDecoderName>;
 }
 
 const NON_NATIVE_COLLECTION_PREDICATES: readonly ((collection: object) => boolean)[] = [

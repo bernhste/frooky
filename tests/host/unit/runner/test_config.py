@@ -127,7 +127,15 @@ class TestLoadHookConfigs:
         with pytest.raises(ValueError, match="decoder"):
             validate_hook_config({"hookCollections": [{"javaClass": "com.example.Foo", "hooks": [["bar", {"decoder": "fd"}]]}]})
         with pytest.raises(ValueError, match="decoder"):
+            validate_hook_config({"hookCollections": [{"module": "libc.so", "hooks": [{"symbol": "open", "params": [["const char *", "path", {"decoder": "getters"}]]}]}]})
+        with pytest.raises(ValueError, match="decoder"):
+            validate_hook_config({"hookCollections": [{"objcClass": "NSData", "hooks": [["-bytes", {"decoder": "getters"}]]}]})
+        with pytest.raises(ValueError, match="decoder"):
+            validate_hook_config({"hookCollections": [{"swiftStruct": "Foo", "hooks": [["bar", {"decoder": "fd"}]]}]})
+        with pytest.raises(ValueError, match="decoder"):
             validate_hook_config({"hookCollections": [{"module": "libc.so", "hooks": [{"symbol": "unlink", "params": [["const char *", "path", {"decoder": "errno"}]]}]}]})
+        with pytest.raises(ValueError, match="class"):
+            validate_hook_config({"hookCollections": [{"module": "libc.so", "hooks": [{"symbol": "open", "params": [["int", "flags", {"decoder": "bitmask", "decoderOptions": {"class": "a.B"}}]]}]}]})
 
         bad = tmp_path / "broken.yaml"
         bad.write_text("unknownKey: 1\nhookCollections: []\n")

@@ -31,7 +31,7 @@ cd frooky/agent
 npm run build:jsonSchema   # -> docs/schema/frooky-config.schema.json & frooky/frooky-config.schema.json
 ```
 
-`scripts/generateJsonSchema.ts` generates the JSON schema directly from `InputFrookyConfig` and post-processes it: it offers each collection only the decoder names of its platform, and rejects unknown properties (`additionalProperties: false`).
+`scripts/generateJsonSchema.ts` generates the JSON schema directly from `InputFrookyConfig` (whose collection and parameter types parameterize allowed `decoder` names and `decoderOptions` per hook kind), flattens nested string-literal unions into `enum`s, and rejects unknown properties (`additionalProperties: false`).
 
 ## 3. Wire up runtime behavior
 

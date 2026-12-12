@@ -1,5 +1,14 @@
 import { Direction } from "../decoders/decodable";
-import { BaseDecoderSettings, DecoderArgValue, DecoderOptions, FilterPattern, FrookySettings, HookSettings } from "../frookySettings";
+import {
+  BaseDecoderOptions,
+  BaseDecoderSettings,
+  DecoderArgValue,
+  DecoderName,
+  DecoderOptions,
+  FilterPattern,
+  FrookySettings,
+  HookSettings,
+} from "../frookySettings";
 
 /**
  * Hook settings in a hook file. Every field is optional; missing fields are inherited.
@@ -13,19 +22,22 @@ export type InputHookSettings = Partial<HookSettings>;
  *
  * @public
  */
-export type InputDecoderSettings = Partial<BaseDecoderSettings>;
+export type InputDecoderSettings<TDecoder extends DecoderName = DecoderName> = Partial<BaseDecoderSettings<TDecoder>>;
 
 /**
  * Decoder settings of a return value. Every field is optional; missing fields are inherited.
  *
  * @public
  */
-export interface InputReturnSettings extends InputDecoderSettings {
+export interface InputReturnSettings<
+  TDecoder extends DecoderName = DecoderName,
+  TOptions extends BaseDecoderOptions = DecoderOptions,
+> extends InputDecoderSettings<TDecoder> {
   /**
    * Options of the decoder selected with `decoder:`, e.g. `{ constants: { O_CREAT: 0x40 } }`. Each decoder accepts some
    * options; any other option makes the hook invalid.
    */
-  decoderOptions?: DecoderOptions;
+  decoderOptions?: TOptions;
 }
 
 /**
@@ -33,7 +45,10 @@ export interface InputReturnSettings extends InputDecoderSettings {
  *
  * @public
  */
-export interface InputParamSettings extends InputReturnSettings {
+export interface InputParamSettings<
+  TDecoder extends DecoderName = DecoderName,
+  TOptions extends BaseDecoderOptions = DecoderOptions,
+> extends InputReturnSettings<TDecoder, TOptions> {
   /** When the parameter is decoded. Default: `"in"`. */
   direction?: Direction;
 
@@ -69,8 +84,12 @@ export function mergeCollectionSettings(
   };
 }
 
-export function normalizeHookShorthand<TDetails extends { hookSettings?: InputHookSettings; decoderSettings?: InputDecoderSettings }, TResult>(
-  inputHook: string | [string, InputDecoderSettings] | TDetails,
+export function normalizeHookShorthand<
+  TDecoder extends DecoderName,
+  TDetails extends { hookSettings?: InputHookSettings; decoderSettings?: InputDecoderSettings<TDecoder> },
+  TResult,
+>(
+  inputHook: string | [string, InputDecoderSettings<TDecoder>] | TDetails,
   hookSettings: HookSettings,
   decoderSettings: BaseDecoderSettings,
   fromTarget: (name: string, hookSettings: HookSettings, decoderSettings: BaseDecoderSettings) => TResult,

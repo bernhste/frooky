@@ -1,4 +1,4 @@
-import { BaseDecoderSettings, HookSettings } from "../frookySettings";
+import { BaseDecoderOptions, BaseDecoderSettings, HookSettings, ObjcParamDecoderName, ObjcValueDecoderName } from "../frookySettings";
 import { ObjcHookDeclaration } from "../hook/hookDeclaration";
 import { InputParam, normalizeInputParams, normalizeInputReturnSettings, ObjcValueType } from "./inputDecodableTypes";
 import { InputDecoderSettings, InputHookSettings, InputReturnSettings, normalizeHookShorthand } from "./inputSettings";
@@ -28,19 +28,19 @@ export interface InputObjcHookDetails {
    * read from the method's type encoding. Declared parameters name the values and set their decoders; there must be
    * one per argument of the method.
    */
-  params?: InputParam<ObjcValueType>[];
+  params?: InputParam<ObjcValueType, ObjcParamDecoderName, BaseDecoderOptions>[];
 
   /**
    * Decoder settings for the return value. The return type is read from the method's type encoding; no type is
    * declared.
    */
-  returns?: InputReturnSettings;
+  returns?: InputReturnSettings<ObjcValueDecoderName, BaseDecoderOptions>;
 
   /** Hook settings for this method. Override the collection's settings. */
   hookSettings?: InputHookSettings;
 
   /** Decoder settings for this method. Override the collection's settings. */
-  decoderSettings?: InputDecoderSettings;
+  decoderSettings?: InputDecoderSettings<ObjcValueDecoderName>;
 }
 
 /**
@@ -48,7 +48,7 @@ export interface InputObjcHookDetails {
  *
  * @public
  */
-export type InputObjcHook = ObjcMethodName | [ObjcMethodName, InputDecoderSettings] | InputObjcHookDetails;
+export type InputObjcHook = ObjcMethodName | [ObjcMethodName, InputDecoderSettings<ObjcValueDecoderName>] | InputObjcHookDetails;
 
 /**
  * Collection of hooks on methods of one Objective-C class.
@@ -80,7 +80,7 @@ export interface InputObjcHookCollection {
   hookSettings?: InputHookSettings;
 
   /** Decoder settings for all hooks in this collection. */
-  decoderSettings?: InputDecoderSettings;
+  decoderSettings?: InputDecoderSettings<ObjcValueDecoderName>;
 }
 
 export function isObjcHookCollection(hookCollection: object): hookCollection is InputObjcHookCollection {

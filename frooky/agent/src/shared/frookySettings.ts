@@ -46,7 +46,7 @@ export interface HookSettings {
  *
  * @public
  */
-export interface BaseDecoderSettings {
+export interface BaseDecoderSettings<TDecoder extends DecoderName = DecoderName> {
   /**
    * Maximum number of nested levels decoded, a whole number. Default: `10`.
    *
@@ -69,7 +69,7 @@ export interface BaseDecoderSettings {
    * hooks each have their own decoders, see {@link JavaDecoderName}, {@link NativeDecoderName},
    * {@link ObjcDecoderName} and {@link SwiftDecoderName}.
    */
-  decoder?: DecoderName;
+  decoder?: TDecoder;
 }
 
 /**
@@ -112,13 +112,20 @@ export interface DecoderSettings extends BaseDecoderSettings {
  *
  * @public
  */
-export interface DecoderOptions {
+export interface BaseDecoderOptions {
   /**
    * Names of the values of an integer, e.g. `{ O_CREAT: 0x40 }`, for `decoder: constants` and `decoder: bitmask`. In Java
    * hooks, it can't be combined with `class` and `fields`.
    */
   constants?: Record<string, number>;
+}
 
+/**
+ * Options of a decoder, set with `decoderOptions:` next to `decoder:`.
+ *
+ * @public
+ */
+export interface JavaDecoderOptions extends BaseDecoderOptions {
   /**
    * Java hooks: the class whose `static final` fields are the constants of `decoder: constants` and `decoder: bitmask`,
    * e.g. `javax.crypto.Cipher`. Only the fields of the type of the value are used. Default: the hooked class.
@@ -135,6 +142,13 @@ export interface DecoderOptions {
    */
   fields?: string;
 }
+
+/**
+ * Options of a decoder, set with `decoderOptions:` next to `decoder:`.
+ *
+ * @public
+ */
+export type DecoderOptions = JavaDecoderOptions;
 
 /**
  * Decoders of Java hooks, selected with `decoder:`: the decoders of every platform (`string`, `base64`, `hex`,
@@ -159,23 +173,29 @@ export type NativeBitmaskPresetName = "openFlags" | "mmapProt" | "mmapFlags" | "
 export type NativeConstantsPresetName = "socketDomain";
 
 /**
- * Decoders of native hooks, selected with `decoder:`: the decoders of every platform (`string`, `base64`, `hex`,
- * `constants`, `bitmask`), `utf16`, `errno`, `fd`, `nullTerminatedArray` and the presets. See docs/decoders.md.
+ * Decoders of native hooks accepted on parameters, selected with `decoder:` (`errno` is only set once the call returns).
  *
  * @public
  */
-export type NativeDecoderName =
+export type NativeParamDecoderName =
   | "string"
   | "base64"
   | "hex"
   | "utf16"
-  | "errno"
   | "fd"
   | "constants"
   | "bitmask"
   | "nullTerminatedArray"
   | NativeBitmaskPresetName
   | NativeConstantsPresetName;
+
+/**
+ * Decoders of native hooks, selected with `decoder:`: the decoders of every platform (`string`, `base64`, `hex`,
+ * `constants`, `bitmask`), `utf16`, `errno`, `fd`, `nullTerminatedArray` and the presets. See docs/decoders.md.
+ *
+ * @public
+ */
+export type NativeDecoderName = NativeParamDecoderName | "errno";
 
 /**
  * Decoders of Objective-C hooks, selected with `decoder:`: `string` decodes an `NSData` as UTF-8 text and any other
@@ -185,6 +205,22 @@ export type NativeDecoderName =
  * @public
  */
 export type ObjcDecoderName = "string" | "base64" | "hex" | "constants" | "bitmask";
+
+/**
+ * Decoders accepted in Objective-C hook collections and return values: Objective-C object decoders plus native decoders
+ * for C-typed values.
+ *
+ * @public
+ */
+export type ObjcValueDecoderName = ObjcDecoderName | NativeDecoderName;
+
+/**
+ * Decoders accepted on Objective-C parameters: Objective-C object decoders plus native parameter decoders for C-typed
+ * values (`errno` is return-only).
+ *
+ * @public
+ */
+export type ObjcParamDecoderName = ObjcDecoderName | NativeParamDecoderName;
 
 /**
  * Decoders of Swift hooks, selected with `decoder:`: `string` decodes a `Foundation.Data` (or `Optional<Foundation.Data>`)

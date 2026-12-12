@@ -98,7 +98,6 @@
             "bitmask",
             "getters",
             "utf16",
-            "errno",
             "fd",
             "nullTerminatedArray",
             "openFlags",
@@ -106,7 +105,8 @@
             "mmapFlags",
             "dlopenFlags",
             "socketType",
-            "socketDomain"
+            "socketDomain",
+            "errno"
           ],
           "description": "Name of the decoder to use instead of the one chosen from the declared type. Java, native, Objective-C and Swift hooks each have their own decoders, see  {@link  JavaDecoderName } ,  {@link  NativeDecoderName } ,  {@link  ObjcDecoderName }  and  {@link  SwiftDecoderName } ."
         }
@@ -829,7 +829,6 @@
                                 "base64",
                                 "hex",
                                 "utf16",
-                                "errno",
                                 "fd",
                                 "constants",
                                 "bitmask",
@@ -839,7 +838,8 @@
                                 "mmapFlags",
                                 "dlopenFlags",
                                 "socketType",
-                                "socketDomain"
+                                "socketDomain",
+                                "errno"
                               ],
                               "description": "Name of the decoder to use instead of the one chosen from the declared type. Java, native, Objective-C and Swift hooks each have their own decoders, see  {@link  JavaDecoderName } ,  {@link  NativeDecoderName } ,  {@link  ObjcDecoderName }  and  {@link  SwiftDecoderName } ."
                             }
@@ -1261,7 +1261,6 @@
                                             "base64",
                                             "hex",
                                             "utf16",
-                                            "errno",
                                             "fd",
                                             "constants",
                                             "bitmask",
@@ -1271,7 +1270,8 @@
                                             "mmapFlags",
                                             "dlopenFlags",
                                             "socketType",
-                                            "socketDomain"
+                                            "socketDomain",
+                                            "errno"
                                           ],
                                           "description": "Name of the decoder to use instead of the one chosen from the declared type. Java, native, Objective-C and Swift hooks each have their own decoders, see  {@link  JavaDecoderName } ,  {@link  NativeDecoderName } ,  {@link  ObjcDecoderName }  and  {@link  SwiftDecoderName } ."
                                         },
@@ -1316,7 +1316,6 @@
                                         "base64",
                                         "hex",
                                         "utf16",
-                                        "errno",
                                         "fd",
                                         "constants",
                                         "bitmask",
@@ -1326,7 +1325,8 @@
                                         "mmapFlags",
                                         "dlopenFlags",
                                         "socketType",
-                                        "socketDomain"
+                                        "socketDomain",
+                                        "errno"
                                       ],
                                       "description": "Name of the decoder to use instead of the one chosen from the declared type. Java, native, Objective-C and Swift hooks each have their own decoders, see  {@link  JavaDecoderName } ,  {@link  NativeDecoderName } ,  {@link  ObjcDecoderName }  and  {@link  SwiftDecoderName } ."
                                     },
@@ -1417,7 +1417,6 @@
                                     "base64",
                                     "hex",
                                     "utf16",
-                                    "errno",
                                     "fd",
                                     "constants",
                                     "bitmask",
@@ -1427,7 +1426,8 @@
                                     "mmapFlags",
                                     "dlopenFlags",
                                     "socketType",
-                                    "socketDomain"
+                                    "socketDomain",
+                                    "errno"
                                   ],
                                   "description": "Name of the decoder to use instead of the one chosen from the declared type. Java, native, Objective-C and Swift hooks each have their own decoders, see  {@link  JavaDecoderName } ,  {@link  NativeDecoderName } ,  {@link  ObjcDecoderName }  and  {@link  SwiftDecoderName } ."
                                 }
@@ -1856,7 +1856,6 @@
                                             "base64",
                                             "hex",
                                             "utf16",
-                                            "errno",
                                             "fd",
                                             "constants",
                                             "bitmask",
@@ -1866,7 +1865,8 @@
                                             "mmapFlags",
                                             "dlopenFlags",
                                             "socketType",
-                                            "socketDomain"
+                                            "socketDomain",
+                                            "errno"
                                           ],
                                           "description": "Name of the decoder to use instead of the one chosen from the declared type. Java, native, Objective-C and Swift hooks each have their own decoders, see  {@link  JavaDecoderName } ,  {@link  NativeDecoderName } ,  {@link  ObjcDecoderName }  and  {@link  SwiftDecoderName } ."
                                         },
@@ -1911,7 +1911,6 @@
                                         "base64",
                                         "hex",
                                         "utf16",
-                                        "errno",
                                         "fd",
                                         "constants",
                                         "bitmask",
@@ -1921,7 +1920,8 @@
                                         "mmapFlags",
                                         "dlopenFlags",
                                         "socketType",
-                                        "socketDomain"
+                                        "socketDomain",
+                                        "errno"
                                       ],
                                       "description": "Name of the decoder to use instead of the one chosen from the declared type. Java, native, Objective-C and Swift hooks each have their own decoders, see  {@link  JavaDecoderName } ,  {@link  NativeDecoderName } ,  {@link  ObjcDecoderName }  and  {@link  SwiftDecoderName } ."
                                     },
@@ -2012,7 +2012,6 @@
                                     "base64",
                                     "hex",
                                     "utf16",
-                                    "errno",
                                     "fd",
                                     "constants",
                                     "bitmask",
@@ -2022,7 +2021,8 @@
                                     "mmapFlags",
                                     "dlopenFlags",
                                     "socketType",
-                                    "socketDomain"
+                                    "socketDomain",
+                                    "errno"
                                   ],
                                   "description": "Name of the decoder to use instead of the one chosen from the declared type. Java, native, Objective-C and Swift hooks each have their own decoders, see  {@link  JavaDecoderName } ,  {@link  NativeDecoderName } ,  {@link  ObjcDecoderName }  and  {@link  SwiftDecoderName } ."
                                 }
@@ -2113,7 +2113,6 @@
                       "base64",
                       "hex",
                       "utf16",
-                      "errno",
                       "fd",
                       "constants",
                       "bitmask",
@@ -2123,7 +2122,8 @@
                       "mmapFlags",
                       "dlopenFlags",
                       "socketType",
-                      "socketDomain"
+                      "socketDomain",
+                      "errno"
                     ],
                     "description": "Name of the decoder to use instead of the one chosen from the declared type. Java, native, Objective-C and Swift hooks each have their own decoders, see  {@link  JavaDecoderName } ,  {@link  NativeDecoderName } ,  {@link  ObjcDecoderName }  and  {@link  SwiftDecoderName } ."
                   }
@@ -2191,7 +2191,6 @@
                                 "constants",
                                 "bitmask",
                                 "utf16",
-                                "errno",
                                 "fd",
                                 "nullTerminatedArray",
                                 "openFlags",
@@ -2199,7 +2198,8 @@
                                 "mmapFlags",
                                 "dlopenFlags",
                                 "socketType",
-                                "socketDomain"
+                                "socketDomain",
+                                "errno"
                               ],
                               "description": "Name of the decoder to use instead of the one chosen from the declared type. Java, native, Objective-C and Swift hooks each have their own decoders, see  {@link  JavaDecoderName } ,  {@link  NativeDecoderName } ,  {@link  ObjcDecoderName }  and  {@link  SwiftDecoderName } ."
                             }
@@ -2610,7 +2610,6 @@
                                 "constants",
                                 "bitmask",
                                 "utf16",
-                                "errno",
                                 "fd",
                                 "nullTerminatedArray",
                                 "openFlags",
@@ -2618,7 +2617,8 @@
                                 "mmapFlags",
                                 "dlopenFlags",
                                 "socketType",
-                                "socketDomain"
+                                "socketDomain",
+                                "errno"
                               ],
                               "description": "Name of the decoder to use instead of the one chosen from the declared type. Java, native, Objective-C and Swift hooks each have their own decoders, see  {@link  JavaDecoderName } ,  {@link  NativeDecoderName } ,  {@link  ObjcDecoderName }  and  {@link  SwiftDecoderName } ."
                             },
@@ -2695,7 +2695,6 @@
                                 "constants",
                                 "bitmask",
                                 "utf16",
-                                "errno",
                                 "fd",
                                 "nullTerminatedArray",
                                 "openFlags",
@@ -2703,7 +2702,8 @@
                                 "mmapFlags",
                                 "dlopenFlags",
                                 "socketType",
-                                "socketDomain"
+                                "socketDomain",
+                                "errno"
                               ],
                               "description": "Name of the decoder to use instead of the one chosen from the declared type. Java, native, Objective-C and Swift hooks each have their own decoders, see  {@link  JavaDecoderName } ,  {@link  NativeDecoderName } ,  {@link  ObjcDecoderName }  and  {@link  SwiftDecoderName } ."
                             }
@@ -2778,7 +2778,6 @@
                       "constants",
                       "bitmask",
                       "utf16",
-                      "errno",
                       "fd",
                       "nullTerminatedArray",
                       "openFlags",
@@ -2786,7 +2785,8 @@
                       "mmapFlags",
                       "dlopenFlags",
                       "socketType",
-                      "socketDomain"
+                      "socketDomain",
+                      "errno"
                     ],
                     "description": "Name of the decoder to use instead of the one chosen from the declared type. Java, native, Objective-C and Swift hooks each have their own decoders, see  {@link  JavaDecoderName } ,  {@link  NativeDecoderName } ,  {@link  ObjcDecoderName }  and  {@link  SwiftDecoderName } ."
                   }

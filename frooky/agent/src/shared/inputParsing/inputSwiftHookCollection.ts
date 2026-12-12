@@ -1,4 +1,4 @@
-import { BaseDecoderSettings, HookSettings } from "../frookySettings";
+import { BaseDecoderOptions, BaseDecoderSettings, HookSettings, SwiftDecoderName } from "../frookySettings";
 import { SwiftHookDeclaration, SwiftTypeKind } from "../hook/hookDeclaration";
 import { InputParam, normalizeInputParams, normalizeInputReturnSettings, SwiftValueType } from "./inputDecodableTypes";
 import { InputDecoderSettings, InputHookSettings, InputReturnSettings, normalizeHookShorthand } from "./inputSettings";
@@ -38,16 +38,16 @@ export interface InputSwiftHookDetails {
    * the method's symbol. Declared parameters name the values and set their decoders; there must be one per argument of
    * the method.
    */
-  params?: InputParam<SwiftValueType>[];
+  params?: InputParam<SwiftValueType, SwiftDecoderName, BaseDecoderOptions>[];
 
   /** Decoder settings for the return value. The return type is read from the method's symbol; no type is declared. */
-  returns?: InputReturnSettings;
+  returns?: InputReturnSettings<SwiftDecoderName, BaseDecoderOptions>;
 
   /** Hook settings for this method. Override the collection's settings. */
   hookSettings?: InputHookSettings;
 
   /** Decoder settings for this method. Override the collection's settings. */
-  decoderSettings?: InputDecoderSettings;
+  decoderSettings?: InputDecoderSettings<SwiftDecoderName>;
 }
 
 /**
@@ -55,7 +55,7 @@ export interface InputSwiftHookDetails {
  *
  * @public
  */
-export type InputSwiftHook = SwiftMethodName | [SwiftMethodName, InputDecoderSettings] | InputSwiftHookDetails;
+export type InputSwiftHook = SwiftMethodName | [SwiftMethodName, InputDecoderSettings<SwiftDecoderName>] | InputSwiftHookDetails;
 
 /**
  * Fields of every Swift hook collection.
@@ -70,7 +70,7 @@ export interface InputSwiftHookCollectionBase {
   hookSettings?: InputHookSettings;
 
   /** Decoder settings for all hooks in this collection. */
-  decoderSettings?: InputDecoderSettings;
+  decoderSettings?: InputDecoderSettings<SwiftDecoderName>;
 }
 
 /**

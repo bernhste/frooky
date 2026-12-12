@@ -1,5 +1,5 @@
 import { DEFAULT_BASE_DECODER_SETTINGS, DEFAULT_DECODER_SETTINGS, DEFAULT_HOOK_SETTINGS } from "../defaultValues";
-import { DecoderSettings, FrookySettings } from "../frookySettings";
+import { FrookySettings } from "../frookySettings";
 import { logger } from "../logger";
 import { normalizeInputParams } from "./inputDecodableTypes";
 import { InputJavaHookCollection, InputJavaHookDetails, isJavaHookCollection, normalizeJavaHook } from "./inputJavaHookCollection";
@@ -75,7 +75,10 @@ describe("inputJavaHookCollection", () => {
     });
 
     it("normalizes a [method, decoderSettings] tuple, merging its decoderSettings on top of the collection's", () => {
-      const hook = normalizeJavaHook("com.example.Foo", ["bar", { decoder: "string" }] as [string, DecoderSettings], hookSettings, {
+      // @ts-expect-error Native-only decoders are rejected on Java hooks at compile time.
+      const _invalidHook: InputJavaHookCollection = { javaClass: "com.example.Foo", hooks: [["bar", { decoder: "fd" }]] };
+      void _invalidHook;
+      const hook = normalizeJavaHook("com.example.Foo", ["bar", { decoder: "string" }], hookSettings, {
         ...decoderSettings,
         maxDepth: 30,
       });

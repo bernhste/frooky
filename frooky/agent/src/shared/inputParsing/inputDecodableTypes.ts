@@ -1,6 +1,6 @@
 import { Param, RetType } from "../decoders/decodable";
 import { DEFAULT_DECODE_AT, DEFAULT_BASE_DECODER_SETTINGS } from "../defaultValues";
-import { DecoderSettings, BaseDecoderSettings } from "../frookySettings";
+import { BaseDecoderOptions, BaseDecoderSettings, DecoderName, DecoderOptions, DecoderSettings, NativeDecoderName } from "../frookySettings";
 import { InputParamSettings, InputReturnSettings } from "./inputSettings";
 
 /**
@@ -58,7 +58,11 @@ export type ValueName = string;
  *
  * @public
  */
-export interface InputParamObject<T extends ValueType = ValueType> extends InputParamSettings {
+export interface InputParamObject<
+  T extends ValueType = ValueType,
+  TDecoder extends DecoderName = DecoderName,
+  TOptions extends BaseDecoderOptions = DecoderOptions,
+> extends InputParamSettings<TDecoder, TOptions> {
   /** Declared type, e.g. `int`, `java.lang.String`, `[B` or `char *`. */
   type: T;
 
@@ -79,8 +83,16 @@ export interface InputParamObject<T extends ValueType = ValueType> extends Input
  *
  * @public
  */
-export type InputParam<T extends ValueType = ValueType> =
-  T | [T, ValueName] | [T, InputParamSettings] | [T, ValueName, InputParamSettings] | InputParamObject<T>;
+export type InputParam<
+  T extends ValueType = ValueType,
+  TDecoder extends DecoderName = DecoderName,
+  TOptions extends BaseDecoderOptions = DecoderOptions,
+> =
+  | T
+  | [T, ValueName]
+  | [T, InputParamSettings<TDecoder, TOptions>]
+  | [T, ValueName, InputParamSettings<TDecoder, TOptions>]
+  | InputParamObject<T, TDecoder, TOptions>;
 
 function normalizeInputParam(input: InputParam, decoderSettings: BaseDecoderSettings): Param {
   const toParam = (type: string, name?: string, { direction, ...paramSettings }: InputParamSettings = {}): Param => ({
@@ -116,7 +128,7 @@ export function normalizeInputParams(inputs: InputParam[], decoderSettings: Base
  *
  * @public
  */
-export interface InputReturnObject extends InputReturnSettings {
+export interface InputReturnObject extends InputReturnSettings<NativeDecoderName, BaseDecoderOptions> {
   /** Declared type, e.g. `int` or `char *`. */
   type: NativeValueType;
 
@@ -135,7 +147,7 @@ export interface InputReturnObject extends InputReturnSettings {
  *
  * @public
  */
-export type InputReturn = NativeValueType | [NativeValueType, InputReturnSettings] | InputReturnObject;
+export type InputReturn = NativeValueType | [NativeValueType, InputReturnSettings<NativeDecoderName, BaseDecoderOptions>] | InputReturnObject;
 
 export function normalizeInputReturn(input: InputReturn, decoderSettings: BaseDecoderSettings = DEFAULT_BASE_DECODER_SETTINGS): RetType {
   const toRetType = (type: string, name?: string, settings: InputReturnSettings = {}): RetType => ({

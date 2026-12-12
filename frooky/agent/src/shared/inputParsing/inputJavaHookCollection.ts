@@ -1,4 +1,4 @@
-import { BaseDecoderSettings, HookSettings } from "../frookySettings";
+import { BaseDecoderSettings, HookSettings, JavaDecoderName, JavaDecoderOptions } from "../frookySettings";
 import { JavaHookDeclaration, JavaOverloadDeclaration } from "../hook/hookDeclaration";
 import { InputParam, JavaValueType, normalizeInputParams, normalizeInputReturnSettings } from "./inputDecodableTypes";
 import { InputDecoderSettings, InputHookSettings, InputReturnSettings, normalizeHookShorthand } from "./inputSettings";
@@ -12,12 +12,12 @@ export interface InputOverload {
   /**
    * Parameters of the overload, in order. Their types select the overload.
    */
-  params: InputParam<JavaValueType>[];
+  params: InputParam<JavaValueType, JavaDecoderName, JavaDecoderOptions>[];
 
   /**
    * Decoder settings for the return value. The return type is resolved via reflection; no type is declared.
    */
-  returns?: InputReturnSettings;
+  returns?: InputReturnSettings<JavaDecoderName, JavaDecoderOptions>;
 }
 
 /**
@@ -48,7 +48,7 @@ export interface InputJavaHookDetails {
   hookSettings?: InputHookSettings;
 
   /** Decoder settings for this method. Override the collection's settings. */
-  decoderSettings?: InputDecoderSettings;
+  decoderSettings?: InputDecoderSettings<JavaDecoderName>;
 }
 
 /**
@@ -57,7 +57,7 @@ export interface InputJavaHookDetails {
  *
  * @public
  */
-export type InputJavaHook = JavaMethodName | [JavaMethodName, InputDecoderSettings] | InputJavaHookDetails;
+export type InputJavaHook = JavaMethodName | [JavaMethodName, InputDecoderSettings<JavaDecoderName>] | InputJavaHookDetails;
 
 /**
  * Collection of hooks on methods of one Java class.
@@ -91,7 +91,7 @@ export interface InputJavaHookCollection {
   hookSettings?: InputHookSettings;
 
   /** Decoder settings for all hooks in this collection. */
-  decoderSettings?: InputDecoderSettings;
+  decoderSettings?: InputDecoderSettings<JavaDecoderName>;
 }
 
 export function isJavaHookCollection(hookCollection: object): hookCollection is InputJavaHookCollection {
