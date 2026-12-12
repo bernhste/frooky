@@ -9,6 +9,7 @@ on:
       - "!frooky/agent/**/*.test.ts"
       - tests/host/integration/*.py
       - tests/host/integration/android/**
+      - conftest.py
       - tests/target-apps/android/**
       - docs/examples/android/**
       - pyproject.toml

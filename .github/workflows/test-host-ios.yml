@@ -10,6 +10,7 @@ on:
       - "!frooky/agent/**/*.test.ts"
       - tests/host/integration/*.py
       - tests/host/integration/ios/**
+      - conftest.py
       - tests/target-apps/ios/**
       - docs/examples/ios/**
       - pyproject.toml

@@ -713,7 +713,7 @@ def _run_pytest_for_device(
     env = _integration_env(device, appium_url, system_port=system_port)
     default_dir = INTEGRATION_TESTS_DIR / device.platform
     has_path = any(not arg.startswith("-") and Path(arg.split("::")[0]).exists() for arg in pytest_args)
-    cmd = [sys.executable, "-m", "pytest", *([] if has_path else [str(default_dir)]), *pytest_args]
+    cmd = [sys.executable, "-P", "-m", "pytest", *([] if has_path else [str(default_dir)]), *pytest_args]
     if not capture:
         return subprocess.run(cmd, env=env).returncode, ""
     proc = subprocess.run(cmd, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
