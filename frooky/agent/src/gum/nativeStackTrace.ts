@@ -40,11 +40,13 @@ const forceFuzzyBacktracer = requiresFuzzyBacktracer();
 
 // `fuzzyOnly` avoids Backtracer.ACCURATE, which takes the linker lock via dl_iterate_phdr().
 export function nativeStackFrames(ctx: CpuContext, limit: number, fuzzyOnly = false): string[] {
+  if (limit <= 0) return [];
   try {
-    // Fall back to FUZZY only when ACCURATE yields nothing or is unsafe, since FUZZY can produce false frames.
+    // GumFuzzyBacktracer on arm64 pushes lr before checking `depth == limit`, so limit=1 misses the check and walks
+    // the full stack; request at least 2 from FUZZY and slice to `limit`.
     let frames = fuzzyOnly || forceFuzzyBacktracer ? [] : backtrace(ctx, { backtracer: Backtracer.ACCURATE, limit });
-    if (frames.length === 0) frames = backtrace(ctx, { backtracer: Backtracer.FUZZY, limit });
-    return frames.map(formatNativeFrame);
+    if (frames.length === 0) frames = backtrace(ctx, { backtracer: Backtracer.FUZZY, limit: Math.max(limit, 2) });
+    return frames.slice(0, limit).map(formatNativeFrame);
   } catch (_) {
     return [];
   }

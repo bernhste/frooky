@@ -74,7 +74,7 @@ async function buildInNativeHook(limit: number, variants: Variant[] = [{}]): Pro
 // time to be committed
 describe("AndroidStackTrace.build() of a native hook in an unsafe context", () => {
   it("captures no frames on a small stack, only fuzzy native frames while another thread is in the linker, and no Java frames before the app is ready", async () => {
-    AndroidStackTrace.prepare?.();
+    await onMainThread(() => AndroidStackTrace.prepare?.());
     const { built, native, fuzzy } = await buildInNativeHook(4, [
       { unsafeContext: "signal-stack" },
       { unsafeContext: "low-stack", callerFilter: [".*"] },
@@ -157,16 +157,16 @@ describe("AndroidStackTrace.build() with Java frames", () => {
   });
 
   it("caps Java and native stack traces separately in a native hook on a Java thread", async () => {
-    AndroidStackTrace.prepare?.();
-    const limit = 2;
-    const markerPath = "/dev/frooky-stack-cap";
+    await onMainThread(() => AndroidStackTrace.prepare?.());
+    // On Android 15 x86_64, system libraries omit .eh_frame/frame pointers so Backtracer.ACCURATE stops after 1 frame
+    // (the caller at [rsp]); limit=1 still verifies independent budgets (1 Java + 1 native = 2 frames total).
+    const limit = 1;
+    const markerPriority = 13;
     let built: HookResult["built"][number];
-    // SQLiteDatabase.openDatabase() traverses several Java frames and several libsqlite.so frames before
-    // libc open(), giving both accurate (x86_64) and fuzzy (arm64) backtracers more than `limit` frames.
-    const open = Process.getModuleByName("libc.so").getExportByName("open");
-    const listener = Interceptor.attach(open, {
+    const setpriority = Process.getModuleByName("libc.so").getExportByName("setpriority");
+    const listener = Interceptor.attach(setpriority, {
       onEnter(args) {
-        if (args[0].readUtf8String() !== markerPath) return;
+        if (built !== undefined || args[2].toInt32() !== markerPriority) return;
         built = AndroidStackTrace.build(
           { ...settings, maxStackFrames: limit, nativeStackTrace: true, javaStackTrace: true },
           { ctx: this.context, filterCallers: false },
@@ -176,10 +176,11 @@ describe("AndroidStackTrace.build() with Java frames", () => {
     try {
       await untilHooked(
         () =>
-          Java.performNow(() => {
-            try {
-              Java.use("android.database.sqlite.SQLiteDatabase").openDatabase(markerPath, null, 1);
-            } catch (_) {}
+          onMainThread(() => {
+            const ht = Java.use("android.os.HandlerThread").$new("frooky-stack-cap", markerPriority);
+            ht.start();
+            ht.quit();
+            ht.join();
           }),
         () => built !== undefined,
       );

@@ -9,7 +9,7 @@ async function framesInNativeHook(limit: number): Promise<string[][]> {
   const results: string[][] = [];
   const listener = Interceptor.attach(cm.identity, {
     onEnter() {
-      results.push(nativeStackFrames(this.context, limit), nativeStackFrames(this.context, limit, true));
+      results.push(nativeStackFrames(this.context, limit), nativeStackFrames(this.context, limit, true), nativeStackFrames(this.context, 1, true));
     },
   });
   try {
@@ -31,12 +31,13 @@ async function framesInNativeHook(limit: number): Promise<string[][]> {
 // time to be committed
 describe("nativeStackFrames()", () => {
   it("captures at most limit frames, formatted as 'symbol (module:address)', the same for repeated calls from the same site, also with only the fuzzy backtracer", async () => {
-    const [first, fuzzy, second] = await framesInNativeHook(2);
+    const [first, fuzzy, singleFuzzy, second] = await framesInNativeHook(2);
     for (const frames of [first, fuzzy]) {
       expect(frames.length).toBeGreaterThan(0);
       expect(frames.length).toBeLessThan(3);
       for (const frame of frames) expect(frame).toMatch(/ \(.*:0x[0-9a-f]+\)$/);
     }
+    expect(singleFuzzy).toHaveLength(1);
     expect(second).toEqual(first);
   });
 });
