@@ -181,7 +181,6 @@ describe("ObjcHookManager", () => {
       for (const hook of hooks!) expect(hook.methodType).toBe("instance");
     });
 
-    // a pattern only matches the classes of modules, so not the test's class registered at run time
     it("matches a class name pattern against the classes that implement the method", async () => {
       const manager = new ObjcHookManager(stackTrace, {} as FrookyAgent);
 
@@ -344,8 +343,7 @@ describe("ObjcHookManager", () => {
     });
 
     it("matches a class pattern once a framework with a matching class loads", async () => {
-      // Other loaded frameworks may share a short vendor prefix (e.g. PK* across PassKit and PencilKit).
-      const framework = unloadedFramework((objcClass) => `${objcClass.slice(0, 6)}*`);
+      const framework = unloadedFramework((objcClass) => `${objcClass.slice(0, -1)}*`);
       const manager = new ObjcHookManager(stackTrace, {} as FrookyAgent);
 
       const [resolution] = await manager.resolveHooks([objcHook("-*", { objcClass: framework.pattern })]);

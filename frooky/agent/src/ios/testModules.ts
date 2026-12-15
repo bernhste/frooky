@@ -1,6 +1,7 @@
 import ObjC from "frida-objc-bridge";
 import { SwiftTypeKind } from "../shared/hook/hookDeclaration";
 import { compileNamePattern } from "../shared/utils";
+import { loadedObjcClassNames } from "./objc/objcClasses";
 
 // System libraries and frameworks rarely loaded by default; each loads once per process, so each call picks the next unloaded one.
 
@@ -88,7 +89,7 @@ function canLoad(path: string): boolean {
   return dlopenPreflight(Memory.allocUtf8String(path)) !== 0;
 }
 
-function unavailable(name: string, objcClass?: string, pattern?: string, loadedClasses?: () => string[]): string | null {
+function unavailable(name: string, objcClass?: string, pattern?: string, loadedClasses?: () => readonly string[]): string | null {
   const path = frameworkPath(name);
   if (used.has(path)) return `${name} used`;
   const module = Process.findModuleByName(name);
@@ -110,8 +111,8 @@ export function unloadedFramework(patternOf?: (objcClass: string) => string): {
   load: () => Module;
 } {
   const reasons: string[] = [];
-  let classes: string[] | undefined;
-  const loadedClasses = () => (classes ??= Object.values(ObjC.enumerateLoadedClassesSync()).flat());
+  let classes: readonly string[] | undefined;
+  const loadedClasses = () => (classes ??= loadedObjcClassNames());
   const framework = FRAMEWORKS.find(({ name, objcClass }) => {
     const reason = unavailable(name, objcClass, patternOf?.(objcClass), loadedClasses);
     if (reason !== null) reasons.push(reason);

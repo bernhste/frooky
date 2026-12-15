@@ -19,6 +19,7 @@ import { EMPTY_STACK_TRACE, HookStackTrace, needsStackTrace, PlatformStackTrace 
 import { addressHashCode, compileNamePattern, fromSource, NamePattern, plural } from "../../../shared/utils";
 import { lookUpTypes } from "../../typeLookup";
 import { ObjcDecoderResolver } from "../decoders/objcDecoderResolver";
+import { loadedObjcClassNames, objcClassNamesInModules } from "../objcClasses";
 import { ownMethodsByImplementation } from "../objcMethodImplementations";
 import { loadedSubclasses, subclassesOverriding } from "../objcSubclasses";
 import { parseObjcMethodEncoding } from "../objcTypeEncoding";
@@ -81,18 +82,13 @@ function inFloatRegister(type: string): boolean {
   return argSlotType(type) !== "void *";
 }
 
-function loadedClassesMatching(pattern: NamePattern, loadedClassNames?: string[], addedModules?: readonly Module[]): Map<string, ObjC.Object> {
+function loadedClassesMatching(
+  pattern: NamePattern,
+  loadedClassNames?: readonly string[],
+  addedModules?: readonly Module[],
+): Map<string, ObjC.Object> {
   const classes = new Map<string, ObjC.Object>();
-  let names: string[];
-  if (addedModules && addedModules.length > 0) {
-    const addedPaths = new Set(addedModules.map((m) => m.path));
-    const owned = ObjC.enumerateLoadedClassesSync({ ownedBy: new ModuleMap((m) => addedPaths.has(m.path)) });
-    names = Object.values(owned).flat();
-  } else if (loadedClassNames) {
-    names = loadedClassNames;
-  } else {
-    names = Object.values(ObjC.enumerateLoadedClassesSync()).flat();
-  }
+  const names = addedModules && addedModules.length > 0 ? objcClassNamesInModules(addedModules) : (loadedClassNames ?? loadedObjcClassNames());
   for (let i = 0; i < names.length; i++) {
     const name = names[i];
     if (!pattern.test(name)) continue;
@@ -153,7 +149,7 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
     });
 
     const ownMethodsCache = new Map<string, Map<string, string[]>>();
-    let loadedClassNames: string[] | undefined;
+    let loadedClassNames: readonly string[] | undefined;
 
     const results: Resolution<ObjcHook[] | null>[] = new Array(declarations.length);
     for (const indices of indicesByLookup.values()) {
@@ -161,7 +157,7 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
       const pattern = className.includes("*") ? compileNamePattern(className) : undefined;
       const findClasses = (addedModules?: readonly Module[]): Map<string, ObjC.Object> => {
         if (pattern) {
-          if (!addedModules) loadedClassNames ??= Object.values(ObjC.enumerateLoadedClassesSync()).flat();
+          if (!addedModules) loadedClassNames ??= loadedObjcClassNames();
           return loadedClassesMatching(pattern, loadedClassNames, addedModules);
         }
         const objcClass = ObjC.classes[className];

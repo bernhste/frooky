@@ -62,14 +62,15 @@ flowchart LR
 `ObjcHookManager.resolveHooks()` groups the declarations by their class, and by `includeSubclasses`, and looks each group up once, no matter how many hooks target it. The lookup goes through `lookUpTypes()`, which looks the class up right away and, if needed, again whenever a module loads (see [iOS](./README.md#ios-beta)):
 
 - **A class name**, e.g. `NSUserDefaults`, is looked up in the runtime with `ObjC.classes[name]`. If it isn't registered, the declaration is `waiting` until a module load brings it. A class registered at run time without a module load, e.g. with `objc_allocateClassPair()`, isn't found until the next module load.
-- **A class pattern**, e.g. `MyApp*Controller`, is matched against the names of every loaded class (`ObjC.enumerateLoadedClassesSync()`), listed once per resolution pass and shared by all patterns of the hook file. After that, it keeps matching for the rest of the session: on each module load, against the classes of the newly loaded modules only (`ownedBy` a `ModuleMap` of them). The hooks of later matches are added to the same declaration.
-- **`includeSubclasses: true`** adds every loaded subclass of the class, direct or not, also subclasses registered at run time, which `enumerateLoadedClassesSync()` doesn't list (`loadedSubclasses()`). It keeps looking on module loads like a pattern, so subclasses that load later are hooked too.
+- **A class pattern**, e.g. `MyApp*Controller`, is matched against the names of every registered class (`objc_getClassList()` via `loadedObjcClassNames()`), listed once per resolution pass and shared by all patterns of the hook file; `ObjC.enumerateLoadedClassesSync()` isn't used because `ModuleMap.findPath(class_getName(cls))` misses dyld shared cache classes whose name strings live in `__OBJC_RO`. After that, it keeps matching for the rest of the session: on each module load, against the classes of the newly loaded images only (`objc_copyImageNames()` and `objc_copyClassNamesForImage()` in `objcClassNamesInModules()`). The hooks of later matches are added to the same declaration.
+- **`includeSubclasses: true`** adds every loaded subclass of the class, direct or not, including subclasses registered at run time (`loadedSubclasses()`). It keeps looking on module loads like a pattern, so subclasses that load later are hooked too.
 
 A lookup that found its class and has no pattern and no `includeSubclasses` stops: it doesn't listen to module loads any more.
 
 **Sources:**
 
 - [`objcHookManager.ts`](../../frooky/agent/src/ios/objc/hook/objcHookManager.ts) (`resolveHooks()`, `loadedClassesMatching()`)
+- [`objcClasses.ts`](../../frooky/agent/src/ios/objc/objcClasses.ts) (`loadedObjcClassNames()`, `objcClassNamesInModules()`)
 - [`typeLookup.ts`](../../frooky/agent/src/ios/typeLookup.ts) (`lookUpTypes()`)
 - [`moduleRegistry.ts`](../../frooky/agent/src/gum/moduleRegistry.ts) (`onLoadSettled()`)
 - [`objcSubclasses.ts`](../../frooky/agent/src/ios/objc/objcSubclasses.ts) (`loadedSubclasses()`)
