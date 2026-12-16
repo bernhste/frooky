@@ -109,7 +109,7 @@ function removableLaterHooks(
 }
 
 // System libraries of iOS that the target app doesn't load by itself, each with a function it exports. A library loads
-// once per process, so each test takes the next one of which no module is loaded yet.
+// once per process, so each test takes the next one of which no module is loaded yet; iOS versions lack some of them.
 const IOS_LIBRARIES = [
   { path: "/usr/lib/libbz2.1.0.dylib", symbol: "BZ2_bzlibVersion" },
   { path: "/usr/lib/liblzma.5.dylib", symbol: "lzma_version_string" },
@@ -119,17 +119,26 @@ const IOS_LIBRARIES = [
   { path: "/usr/lib/libform.5.4.dylib", symbol: "new_form" },
   { path: "/usr/lib/libexslt.0.dylib", symbol: "exsltRegisterAll" },
   { path: "/usr/lib/libxslt.1.dylib", symbol: "xsltCleanupGlobals" },
+  { path: "/usr/lib/libmecab.dylib", symbol: "mecab_version" },
+  { path: "/usr/lib/libbsm.0.dylib", symbol: "au_open" },
 ];
+
+let dlopenPreflight: NativeFunction<number, [NativePointer]> | undefined;
 
 // `pattern` matches the library's file name and no module that is loaded
 function unloadedIosLibrary(): { name: string; path: string; symbol: string; pattern: string } {
+  dlopenPreflight ??= new NativeFunction(Module.getGlobalExportByName("dlopen_preflight"), "bool", ["pointer"]);
   const loaded = Process.enumerateModules().map((module) => module.name);
+  const reasons: string[] = [];
   for (const library of IOS_LIBRARIES) {
     const name = library.path.slice(library.path.lastIndexOf("/") + 1);
     const prefix = name.slice(0, name.indexOf("."));
-    if (!loaded.some((other) => other.startsWith(prefix))) return { ...library, name, pattern: `${prefix}*.dylib` };
+    const loadedMatch = loaded.find((other) => other.startsWith(prefix));
+    if (loadedMatch !== undefined) reasons.push(`${loadedMatch} loaded`);
+    else if (dlopenPreflight(Memory.allocUtf8String(library.path)) === 0) reasons.push(`${name} absent`);
+    else return { ...library, name, pattern: `${prefix}*.dylib` };
   }
-  throw new Error(`The test needs a system library that isn't loaded, but each of ${IOS_LIBRARIES.map(({ path }) => path).join(", ")} is`);
+  throw new Error(`The test needs a system library that isn't loaded, but none is: ${reasons.join("; ")}`);
 }
 
 // what a Resolution that waits for its class or module waits on: `waiting` settles once that loads

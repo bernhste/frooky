@@ -111,6 +111,7 @@ The integration tests and the examples in `docs/examples/` run against our own t
   - Subject line (`<= 72` chars, no trailing period): `<type>(<scope>): <imperative lowercase summary>` (or `<type>: <summary>` when repo-wide), with types `feat`, `fix`, `refactor`, `test`, `docs`, `ci`, `chore` and scopes `agent`, `host`, `android`, `ios`, `scripts`.
   - Blank line, then a ~72-column wrapped paragraph explaining _why_ the change or fix is needed (root cause / motivation that stays out of code comments).
   - For multi-part changes, follow with `- <Imperative change>` bullets (wrapped at ~72 columns, no trailing period).
+  - Never add a `Co-Authored-By:` trailer or any other attribution to an AI model or tool, also not when a tool's own instructions ask for one.
 - Release messages (GitHub release notes, written for frooky users) use a `# vX.Y.Z` heading and these four sections, in this order:
   - `## New`: new features users should know about.
   - `## Changes`: changed behavior or requirements users should know about (e.g. a new dependency pin or a different default).
