@@ -448,19 +448,25 @@ describe("NativeHookManager", () => {
       expect(await isPending(waiting)).toBe(true);
     });
 
-    itOnIos("installs the hooks of a library that loads later while dyld loads it", async () => {
-      const { name, path, symbol } = unloadedIosLibrary();
+    // One test for a hook by name and one by pattern, as a test process has few system libraries that nothing loaded.
+    itOnIos("installs the hooks of a library that loads later while dyld loads it, by its name and by a pattern", async () => {
+      const { name, path, symbol, pattern } = unloadedIosLibrary();
       const manager = new NativeHookManager(stackTrace, frookyAgent);
+      const patternManager = new NativeHookManager(stackTrace, frookyAgent);
 
       const pending = await manager.resolveHooks([nativeHook(name, symbol)]);
+      const [byPattern] = await patternManager.resolveHooks([nativeHook(pattern, symbol)], undefined, removableLaterHooks());
+      const { waiting } = await waitingOf(byPattern);
       const module = Module.load(path);
 
-      // no await since Module.load(): the hook was installed while dyld loaded the library
+      // no await since Module.load(): the hook by name was installed while dyld loaded the library
       expect(module.name).toBe(name);
       expect(manager.hookIndex.describeHooksInModulesOf([module.base])).toEqual([`${name}!${symbol}`]);
       expect(manager.hookIndex.isInHookedCode(module.base)).toBe(true);
       const hooks = await eventually(pending[0]);
+      const patternHooks = (await waiting)!;
       expect(hooks![0].address.strip().equals(module.getExportByName(symbol).strip())).toBe(true);
+      expect(patternHooks.map((hook) => `${hook.moduleName}!${hook.symbolName}`)).toEqual([`${name}!${symbol}`]);
       expect(manager.registerHooks(hooks!)).toBe(1);
       manager.unregisterHooks(hooks!);
     });
@@ -591,23 +597,6 @@ describe("NativeHookManager", () => {
       expect(later.wantedCalls).toBe(1);
       expect(manager.hookIndex.isInHookedCode(module.base)).toBe(false);
       expect(await isPending(waiting)).toBe(true);
-    });
-
-    itOnIos("waits for the first library that the pattern matches and that loads with the function", async () => {
-      const { name, path, symbol, pattern } = unloadedIosLibrary();
-      const manager = new NativeHookManager(stackTrace, frookyAgent);
-
-      const [result] = await manager.resolveHooks([nativeHook(pattern, symbol)], undefined, laterHooks());
-      const { waiting } = await waitingOf(result);
-      Module.load(path);
-      const hooks = (await waiting)!;
-
-      try {
-        expect(targetsOf(hooks)).toEqual([`${name}!${symbol}`]);
-        expect(manager.registerHooks(hooks)).toBe(1);
-      } finally {
-        manager.unregisterHooks(hooks);
-      }
     });
   });
 
