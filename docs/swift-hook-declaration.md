@@ -31,8 +31,8 @@ hooks:
   - <method>                                          # short form
   - [<method>, { <decoder settings> }]                # short form with settings
   - method: <method>                                  # expanded form
-    params:                           # Optional. One per argument, without self
-      - <parameter declaration>
+    params:                           # Optional. One per argument, without self. Types select overloads
+      - <parameter declaration>       # the object form can leave out the type
     returns: <decoder settings>       # Optional
     hookSettings:                     # Optional. Override the collection's settings for this hook
       <hook settings>
@@ -79,6 +79,7 @@ A method is written as in Swift's documentation:
 | `logout()`                     | The overload without arguments                               |
 | `pass*`                        | Every overload of every method whose name starts with `pass` |
 
+- Overloads with the same argument labels, e.g. `format(_ value: Int)` and `format(_ value: String)`, are told apart by the types in [`params`](#parameters-and-return-values), or by their [mangled symbols](#mangled-symbols).
 - Class, struct and enum methods are found by the symbols and exports of their module: instance methods, `class` and `static` methods, `final` methods, and initializers. The public methods of a framework, e.g. Apple's `Foundation.Date` or `CryptoKit.Insecure.MD5`, are exported, so they are always found. Those of an app are only found if its symbols are not stripped (see [Limitations](#limitations)).
 - Events set `methodType` to `static` (for `static` and `class` methods) or `instance`; events of class instance methods also carry a `hashCode` of the instance (`self`).
 
@@ -99,17 +100,20 @@ hooks:
 
 ## Parameters and Return Values
 
-Without `params`, every argument is decoded by its type from the method's symbol and named by its argument label. Declare `params` to name the arguments, set their decoders or filter calls by their values. There must be one per argument; otherwise frooky skips the method with a warning.
+Without `params`, every argument is decoded by its type from the method's symbol and named by its argument label. Declare `params` to name the arguments, set their decoders, filter calls by their values or select overloads by their types. There must be one per argument, without `self`.
 
 ```yaml
 swiftStruct: MastgTest
 hooks:
   - method: passInt64(_:)
     params:
-      - { type: Int64, name: value, argFilter: ["> 100"] }
+      - { name: value, argFilter: ["> 100"] }
 ```
 
-- The declared type is the one the value is decoded as. Use the method's types. Types of the standard library can be written without `Swift.`, e.g. `Int64` for `Swift.Int64`.
+- A parameter takes the [forms](./parameter-declaration.md#forms) of every platform, and its object form can leave out `type`: `{ name: value }`, or `{}` for an argument decoded as without `params`. A parameter without a `name` is named by its argument label, and one without a `direction` is decoded on entry, or on entry and on leave if it is `inout`.
+- A declared type selects the overloads whose argument has it, e.g. `[Int, value]` hooks `format(_ value: Int)` but not `format(_ value: String)`. A type matches the symbol's type by the end of its module-qualified name and with Swift's sugar, so `String` matches `Swift.String`, `Credentials` matches `MyApp.Credentials`, `[Int]` matches `Swift.Array<Swift.Int>` and `Int?` matches `Swift.Optional<Swift.Int>`. Type aliases aren't resolved, e.g. `NSErrorPointer`, and a C type imported from Objective-C has its C name, e.g. `__C.NSDataWritingOptions` for `Data.WritingOptions`; leave out such a type. A generic parameter of the method (`T`) matches every type.
+- A method whose argument count or types differ from `params` isn't hooked. If no method of the name takes them, frooky warns about each with the types it takes.
+- Events show the type from the method's symbol, e.g. `Swift.String`, except for a generic parameter, which shows the declared type.
 - `returns` takes only decoder settings. A method returning nothing (`()`) has no `returnValue`.
 - See [Decoders for Swift Hooks](./decoders-swift.md) for the types frooky decodes.
 

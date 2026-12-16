@@ -64,5 +64,20 @@ describe("inputSwiftHookCollection", () => {
       expect([hook.params![0].type, hook.params![0].name]).toEqual(["Int64", "value"]);
       expect(hook.params![0].settings.argFilter).toEqual(["> 100"]);
     });
+
+    it("leaves the type, name and direction of a param to the method's symbol unless they are declared", () => {
+      const hook = normalizeSwiftHook(
+        type,
+        { method: "authenticate(user:password:)", params: [{}, { name: "secret", maxItems: 3 }, ["Int", { direction: "out" }]] },
+        hookSettings,
+        decoderSettings,
+      );
+
+      expect(hook.params).toEqual([
+        { settings: decoderSettings },
+        { name: "secret", settings: { ...decoderSettings, maxItems: 3 } },
+        { type: "Int", direction: "out", settings: decoderSettings },
+      ]);
+    });
   });
 });

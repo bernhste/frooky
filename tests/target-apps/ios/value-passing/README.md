@@ -56,6 +56,7 @@ Like the `call...` functions of `MastgAbiCatalog`: each calls one function above
 | ---------------------------------------------------------- | --------------------------------------------------------------------- |
 | `init(name:)`                                              | An initializer, called with `"frooky"`                                |
 | `greet(_:)`, `greet(_:times:)`                             | Two overloads, told apart by their argument labels (`"MAS"`, `2`)     |
+| `format(_:)`                                               | Two overloads, told apart by their argument's type (`7`, `"seven"`)   |
 | `authenticate(user:password:)`                             | Labeled arguments (`"admin"`, `"s3cr3t"`), returns `true`             |
 | `log(_:)`                                                  | A method that returns nothing (`"logged in"`)                         |
 | `token()`                                                  | A `final` method, not in the vtable: hooked by its mangled symbol     |

@@ -1,9 +1,10 @@
 metadata:
   name: "Parameters (iOS, Swift, beta): Named Parameters"
   description: |
-    Without `params`, the arguments are named by their argument labels. `params` names them and sets
-    their decoders; there must be one per argument, without self. The declared type is the one the
-    value is decoded as; standard library types can be written without `Swift.`.
+    Without `params`, the arguments are named by their argument labels and decoded by the types of the
+    method's symbol. `params` names them and sets their decoders; there must be one per argument, without
+    self. The type can be left out in the object form, as frooky takes it from the symbol; a declared
+    type selects the overloads whose argument has it. Standard library types can be written without `Swift.`.
   version: 1
   author: frooky dev
   platform: iOS
@@ -16,10 +17,10 @@ metadata:
 hookCollections:
   - swiftStruct: MastgTest
     hooks:
-      # tuple form: [type, name]
+      # object form without a type: only the name
       - method: passString(_:)
         params:
-          - [String, text]
+          - { name: text }
       # skipped with a warning: passBool takes one argument, not two
       - method: passBool
         params:
@@ -28,15 +29,21 @@ hookCollections:
 
   - swiftClass: MastgSwiftService
     hooks:
-      # object form and tuple form with per-parameter settings
+      # `{}` keeps the argument as without params (named `user`), the second one gets a name and settings
       - method: authenticate(user:password:)
         params:
-          - { type: String, name: username }
-          - [String, secret, { maxItems: 3 }]
+          - {}
+          - { name: secret, maxItems: 3 }
+      # tuple form [type, name]: the type selects format(_ value: String), not format(_ value: Int)
+      - method: format(_:)
+        params:
+          - [String, text]
 
-# Expected events:
+# Expected events (iOS beta, not yet fully tested):
 #   passString:   argsIn [{type: Swift.String, name: text, value: "Test String"}]
-#   authenticate: argsIn [{type: Swift.String, name: username, value: "admin"},
+#   authenticate: argsIn [{type: Swift.String, name: user, value: "admin"},
 #                         {type: Swift.String, name: secret, value: "s3c..."}]
+#   format:       one event, argsIn [{type: Swift.String, name: text, value: "seven"}], returnValue "'seven'".
+#                 None for format(7).
 #   passBool:     none; frooky warns "Skipping 'MASTestApp.MastgTest.passBool(Swift.Bool) -> Swift.Bool':
 #                 2 params declared, but the method takes 1 (without self)"

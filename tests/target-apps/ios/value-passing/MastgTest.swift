@@ -63,6 +63,9 @@ class MastgSwiftService {
     // two overloads of greet, told apart by their argument labels: greet(_:) and greet(_:times:)
     func greet(_ who: String) -> String { "Hello \(who) from \(name)" }
     func greet(_ who: String, times: Int) -> String { Array(repeating: greet(who), count: times).joined(separator: " ") }
+    // two overloads of format(_:) with the same argument label, told apart by the argument's type only
+    func format(_ value: Int) -> String { "#\(value)" }
+    func format(_ value: String) -> String { "'\(value)'" }
     // authenticate(user:password:) with labeled arguments
     func authenticate(user: String, password: String) -> Bool { user == "admin" && password == "s3cr3t" }
     // returns nothing: frooky records the call when the method is entered
@@ -611,6 +614,8 @@ struct MastgTest {
         let service = MastgSwiftService(name: "frooky")
         r.add(status: .pass, message: service.greet("MAS"))
         r.add(status: .pass, message: service.greet("MAS", times: 2))
+        r.add(status: .pass, message: service.format(7))
+        r.add(status: .pass, message: service.format("seven"))
         r.add(status: .pass, message: String(service.authenticate(user: "admin", password: "s3cr3t")))
         service.log("logged in")
         r.add(status: .pass, message: service.token())

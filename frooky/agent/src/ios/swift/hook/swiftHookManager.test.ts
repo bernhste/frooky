@@ -3,7 +3,7 @@ import { FrookyAgent } from "../../../FrookyAgent";
 import { DEFAULT_BASE_DECODER_SETTINGS, DEFAULT_DECODER_SETTINGS, DEFAULT_HOOK_SETTINGS } from "../../../shared/defaultValues";
 import { SwiftHookDeclaration, SwiftTypeKind } from "../../../shared/hook/hookDeclaration";
 import { isWaiting, Resolution } from "../../../shared/hook/hookManager";
-import { normalizeInputParams } from "../../../shared/inputParsing/inputDecodableTypes";
+import { normalizeInputSwiftParams } from "../../../shared/inputParsing/inputSwiftHookCollection";
 import { logger } from "../../../shared/logger";
 import { PlatformStackTrace } from "../../../shared/platformStackTrace";
 import { exactName, HANG_TIMEOUT_MS, untilHooked } from "../../../shared/testSupport";
@@ -313,7 +313,7 @@ describe("SwiftHookManager", () => {
     });
 
     it("skips a method with another number of params than it takes", async () => {
-      const params = normalizeInputParams(
+      const params = normalizeInputSwiftParams(
         [
           ["Swift.Int32", "a"],
           ["Swift.Int32", "b"],
@@ -325,6 +325,42 @@ describe("SwiftHookManager", () => {
 
       expect(hooks).toBeNull();
       expect(warnings[0]).toContain("2 params declared, but the method takes 1 (without self)");
+    });
+
+    it("selects the overload whose argument has the declared type, and decodes it as the symbol's type", async () => {
+      const params = normalizeInputSwiftParams([["String", "text"]], DEFAULT_DECODER_SETTINGS);
+
+      const all = await resolve(swiftHook("class", "MastgSwiftService", "format(_:)"));
+      const { hooks, warnings } = await resolve(swiftHook("class", "MastgSwiftService", "format(_:)", { params }));
+
+      expect(all.hooks!.map((hook) => hook.params[0].type).sort()).toEqual(["Swift.Int", "Swift.String"]);
+      expect(hooks!.map((hook) => [hook.methodSymbol, hook.params.map((param) => [param.type, param.name])])).toEqual([
+        [`${SERVICE}.format(Swift.String) -> Swift.String`, [["Swift.String", "text"]]],
+      ]);
+      expect(warnings).toEqual([]);
+    });
+
+    it("warns about each overload when none takes the declared types", async () => {
+      const params = normalizeInputSwiftParams([["Bool", "flag"]], DEFAULT_DECODER_SETTINGS);
+
+      const { hooks, warnings } = await resolve(swiftHook("class", "MastgSwiftService", "format(_:)", { params }));
+
+      expect(hooks).toBeNull();
+      expect(warnings.filter((warning) => warning.startsWith("Skipping")).sort()).toEqual([
+        `Skipping '${SERVICE}.format(Swift.Int) -> Swift.String': param 1 'flag' is declared as 'Bool', but the method takes 'Swift.Int'`,
+        `Skipping '${SERVICE}.format(Swift.String) -> Swift.String': param 1 'flag' is declared as 'Bool', but the method takes 'Swift.String'`,
+      ]);
+    });
+
+    it("takes the type and the label of a param declared without them from the symbol", async () => {
+      const params = normalizeInputSwiftParams([{}, { name: "secret", maxItems: 3 }], DEFAULT_DECODER_SETTINGS);
+
+      const { hooks } = await resolve(swiftHook("class", "MastgSwiftService", "authenticate(user:password:)", { params }));
+
+      expect(hooks![0].params.map((param) => [param.type, param.name, param.direction, param.settings.maxItems])).toEqual([
+        ["Swift.String", "user", "in", DEFAULT_DECODER_SETTINGS.maxItems],
+        ["Swift.String", "secret", "in", 3],
+      ]);
     });
 
     it("waits for a type that isn't loaded, and warns that it does", async () => {
@@ -780,6 +816,17 @@ describe("SwiftHookManager", () => {
       ]);
     });
 
+    it("decodes an inout argument on entry and on leave also when its param is declared", async () => {
+      const params = normalizeInputSwiftParams([{ name: "counter" }], DEFAULT_DECODER_SETTINGS);
+
+      const events = await eventsOfCallers(swiftHook("enum", CATALOG, "passInoutIncrement", { params }), ["callInoutIncrement"]);
+
+      expect([events[0].argsIn, events[0].argsOut]).toEqual([
+        [{ type: "Swift.Int", name: "counter", value: CATALOG_INT_1 }],
+        [{ type: "Swift.Int", name: "counter", value: CATALOG_INTS[1] }],
+      ]);
+    });
+
     it(
       "decodes the Optional<URL> Foundation.URL.init(string:) returns at x8",
       async () => {
@@ -1083,7 +1130,7 @@ describe("SwiftHookManager", () => {
     it(
       "records a call that matches the argFilter of a declared param",
       async () => {
-        const params = normalizeInputParams([{ type: "Int8", name: "value", argFilter: ["> 100"] }], DEFAULT_DECODER_SETTINGS);
+        const params = normalizeInputSwiftParams([{ type: "Int8", name: "value", argFilter: ["> 100"] }], DEFAULT_DECODER_SETTINGS);
 
         const recorded = await recordCalls([swiftHook("struct", "MastgTest", "passInt8(_:)", { params })], "passInt8", (address) =>
           new NativeFunction(address, "int8", ["int8"])(127),
@@ -1097,7 +1144,7 @@ describe("SwiftHookManager", () => {
     it(
       "records a call once per hook: by name, by a pattern with native stack traces, and with an argFilter",
       async () => {
-        const params = normalizeInputParams([{ type: "Int64", name: "value", argFilter: ["> 100"] }], DEFAULT_DECODER_SETTINGS);
+        const params = normalizeInputSwiftParams([{ type: "Int64", name: "value", argFilter: ["> 100"] }], DEFAULT_DECODER_SETTINGS);
         const withStackTrace = { ...DEFAULT_HOOK_SETTINGS, nativeStackTrace: true, maxStackFrames: 4 };
 
         const recorded = await recordCalls(

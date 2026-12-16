@@ -1,4 +1,4 @@
-import { Param, RetType } from "../decoders/decodable";
+import { Direction, Param, RetType } from "../decoders/decodable";
 import { DecoderSettings, HookSettings, BaseDecoderSettings } from "../frookySettings";
 
 export interface JavaOverloadDeclaration {
@@ -47,11 +47,19 @@ export interface ObjcHookDeclaration {
 
 export type SwiftTypeKind = "class" | "struct" | "enum";
 
+// Without `type`, `name` or `direction`, the hook takes them from the method's symbol.
+export interface SwiftParamDeclaration {
+  type?: string;
+  name?: string;
+  direction?: Direction;
+  settings: DecoderSettings;
+}
+
 export interface SwiftHookDeclaration {
   swiftType: string;
   swiftKind: SwiftTypeKind;
   method: string;
-  params?: Param[];
+  params?: SwiftParamDeclaration[];
   returns?: DecoderSettings;
   hookSettings: HookSettings;
   decoderSettings: BaseDecoderSettings;

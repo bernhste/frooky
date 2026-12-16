@@ -94,29 +94,30 @@ export type InputParam<
   | [T, ValueName, InputParamSettings<TDecoder, TOptions>]
   | InputParamObject<T, TDecoder, TOptions>;
 
+type InputParamParts = { type?: string; name?: string; settings: InputParamSettings };
+
+export function inputParamParts(
+  input:
+    string | [string, string | InputParamSettings] | [string, string, InputParamSettings] | ({ type?: string; name?: string } & InputParamSettings),
+): InputParamParts {
+  if (typeof input === "string") return { type: input, settings: {} };
+  if (Array.isArray(input)) {
+    if (input.length === 3) return { type: input[0], name: input[1], settings: input[2] };
+    return typeof input[1] === "string" ? { type: input[0], name: input[1], settings: {} } : { type: input[0], settings: input[1] };
+  }
+  const { type, name, ...settings } = input;
+  return { ...(type !== undefined && { type }), ...(name !== undefined && { name }), settings };
+}
+
 function normalizeInputParam(input: InputParam, decoderSettings: BaseDecoderSettings): Param {
-  const toParam = (type: string, name?: string, { direction, ...paramSettings }: InputParamSettings = {}): Param => ({
-    type,
+  const { type, name, settings } = inputParamParts(input);
+  const { direction, ...paramSettings } = settings;
+  return {
+    type: type!,
     ...(name !== undefined && { name }),
     direction: direction ?? DEFAULT_DECODE_AT,
     settings: { ...decoderSettings, ...paramSettings },
-  });
-
-  if (typeof input === "string") {
-    return toParam(input);
-  }
-  if (Array.isArray(input)) {
-    if (input.length === 2 && typeof input[1] === "string") {
-      return toParam(input[0], input[1]);
-    }
-    if (input.length === 2) {
-      return toParam(input[0], undefined, input[1] as InputParamSettings);
-    }
-    const [type, name, paramSettings] = input as [string, string, InputParamSettings];
-    return toParam(type, name, paramSettings);
-  }
-  const { type, name, ...paramSettings } = input;
-  return toParam(type, name, paramSettings);
+  };
 }
 
 export function normalizeInputParams(inputs: InputParam[], decoderSettings: BaseDecoderSettings = DEFAULT_BASE_DECODER_SETTINGS): Param[] {

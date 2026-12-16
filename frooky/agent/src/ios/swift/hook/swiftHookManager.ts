@@ -8,7 +8,7 @@ import { Param } from "../../../shared/decoders/decodable";
 import { DecodedValue } from "../../../shared/decoders/decodedValue";
 import { countFilteredCall } from "../../../shared/hook/hook";
 import { enterHookCode, leaveHookCode } from "../../../shared/hook/hookCodeGuard";
-import { SwiftHookDeclaration, SwiftTypeKind } from "../../../shared/hook/hookDeclaration";
+import { SwiftHookDeclaration, SwiftParamDeclaration, SwiftTypeKind } from "../../../shared/hook/hookDeclaration";
 import { DecodedArgs, HookManager, LaterHooks, ParamDecoder, Resolution } from "../../../shared/hook/hookManager";
 import { logger } from "../../../shared/logger";
 import { EMPTY_STACK_TRACE, HookStackTrace, needsStackTrace, PlatformStackTrace } from "../../../shared/platformStackTrace";
@@ -23,9 +23,11 @@ import {
   matchesSwiftMethodName,
   parseSwiftMethodSignature,
   returnsVoid,
+  SwiftMethodSignature,
   withoutInout,
 } from "../swiftMethodDeclaration";
 import { clearSymbolCaches, findMethodBySymbol, findTypeMethods, hasSwiftSymbols, mangledNameAt, SwiftMethodDetails } from "../swiftMethodSymbols";
+import { isSwiftGenericParameter, matchesSwiftType } from "../swiftTypeNames";
 import { refreshTypeIndex, TypeEntry, typeEntriesMatchingName, typeEntriesOf } from "../swiftRuntimeTypes";
 import { attachSwiftHook, describeSwiftHook, SwiftHook } from "./swiftHook";
 import { SwiftHookEvent } from "./swiftHookEvent";
@@ -51,6 +53,19 @@ function findTypes(kind: SwiftTypeKind, declaredName: string, addedModules?: rea
     }
   }
   return found;
+}
+
+function paramMismatch(params: SwiftParamDeclaration[], signature: SwiftMethodSignature): string | undefined {
+  if (params.length !== signature.argTypeNames.length) {
+    return `${plural(params.length, "param")} declared, but the method takes ${signature.argTypeNames.length} (without self)`;
+  }
+  for (const [i, param] of params.entries()) {
+    const symbolType = withoutInout(signature.argTypeNames[i]);
+    if (param.type !== undefined && !matchesSwiftType(param.type, symbolType)) {
+      return `param ${i + 1}${param.name ? ` '${param.name}'` : ""} is declared as '${param.type}', but the method takes '${symbolType}'`;
+    }
+  }
+  return undefined;
 }
 
 function strippedReason(entries: TypeEntry[]): string {
@@ -196,6 +211,7 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
     const { decoderSettings } = declaration;
     const hooks: SwiftHook[] = [];
     const bySymbol = isMangledSwiftSymbol(declaration.method);
+    const paramMismatches: string[] = [];
     for (const method of this.candidateMethods(entry, declaration)) {
       const signature = parseSwiftMethodSignature(method.name);
       if (!signature) {
@@ -206,24 +222,23 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
       }
       if (!bySymbol && !matchesSwiftMethodDeclaration(signature, declaration.method)) continue;
 
-      let params: Param[];
-      if (declaration.params) {
-        if (declaration.params.length !== signature.argTypeNames.length) {
-          logger.warn(
-            `Skipping '${method.name}': ${plural(declaration.params.length, "param")} declared, but the method takes ${signature.argTypeNames.length} (without self)`,
-          );
-          continue;
-        }
-        params = declaration.params.map((param) => ({ ...param, declaringClass: typeName }));
-      } else {
-        params = signature.argTypeNames.map((type, i) => ({
-          type: withoutInout(type),
-          ...(signature.argLabels[i] && { name: signature.argLabels[i] }),
-          direction: isInout(type) ? "inout" : "in",
-          declaringClass: typeName,
-          settings: decoderSettings,
-        }));
+      const declaredParams: SwiftParamDeclaration[] = declaration.params ?? signature.argTypeNames.map(() => ({ settings: decoderSettings }));
+      const mismatch = paramMismatch(declaredParams, signature);
+      if (mismatch) {
+        paramMismatches.push(`Skipping '${method.name}': ${mismatch}`);
+        continue;
       }
+      const params: Param[] = declaredParams.map((param, i) => {
+        const symbolType = withoutInout(signature.argTypeNames[i]);
+        const name = param.name ?? signature.argLabels[i];
+        return {
+          type: param.type !== undefined && isSwiftGenericParameter(symbolType) ? param.type : symbolType,
+          ...(name && { name }),
+          direction: param.direction ?? (isInout(signature.argTypeNames[i]) ? "inout" : "in"),
+          declaringClass: typeName,
+          settings: param.settings,
+        };
+      });
 
       hooks.push({
         swiftType: typeName,
@@ -245,6 +260,8 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
         decoderSettings,
       });
     }
+    // An overload that the declared params rule out is no mistake as long as another one takes them.
+    for (const message of paramMismatches) (hooks.length === 0 ? logger.warn : logger.debug)(message);
     return hooks;
   }
 
