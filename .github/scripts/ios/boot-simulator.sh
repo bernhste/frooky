@@ -1,15 +1,19 @@
 #!/usr/bin/env bash
-# Boots an available iPhone simulator of the newest iOS runtime (any iOS simulator if there is no iPhone) and waits
-# until it has booted. Prints its UDID to $GITHUB_OUTPUT as `udid` when run in a workflow.
+# Boots an available iPhone simulator (any iOS simulator if there is no iPhone) of the iOS version in
+# $IOS_SIMULATOR_VERSION, e.g. 27.2, or of the newest iOS runtime without it, and waits until it has booted. Prints its
+# UDID to $GITHUB_OUTPUT as `udid` when run in a workflow.
 set -euo pipefail
 
+version="${IOS_SIMULATOR_VERSION:-}"
 devices="$(xcrun simctl list devices available -j)"
 # runtimes are keyed e.g. `com.apple.CoreSimulator.SimRuntime.iOS-26-2`, in no particular order
-udid="$(jq -r '[.devices | to_entries[] | select(.key | test("\\.iOS-[0-9-]+$"))]
+udid="$(jq -r --arg version "${version//./-}" '[.devices | to_entries[] | select(.key | test("\\.iOS-[0-9-]+$"))
+  | select($version == "" or (.key | endswith(".iOS-" + $version)))]
   | sort_by(.key | capture("\\.iOS-(?<v>[0-9-]+)$").v | split("-") | map(tonumber)) | reverse
   | [.[].value[]] | (map(select(.name | startswith("iPhone"))) + .) | first | .udid' <<<"$devices")"
 if [ -z "$udid" ] || [ "$udid" = "null" ]; then
-  echo "No available iOS simulator" >&2
+  echo "No available iOS ${version:-} simulator; available runtimes:" >&2
+  xcrun simctl list runtimes >&2
   exit 1
 fi
 

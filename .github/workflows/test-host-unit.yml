@@ -15,7 +15,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON(github.event_name == 'push' && '["ubuntu-24.04"]' || '["ubuntu-24.04", "avrea-macos-26-8-vcpu", "windows-2025"]') }}
+        os: ${{ fromJSON(github.event_name == 'push' && '["ubuntu-24.04"]' || '["ubuntu-24.04", "avrea-macos-27-8-vcpu", "windows-2025"]') }}
         python: ${{ fromJSON(github.event_name == 'push' && '["3.14"]' || '["3.12", "3.14"]') }}
     defaults:
       run:

@@ -47,13 +47,13 @@ This document describes how to set up a local development environment for the re
 
 ### Tested Environments
 
-| Platform                                                                     | Version                                           | Frida mode                                            |
-| ---------------------------------------------------------------------------- | ------------------------------------------------- | ----------------------------------------------------- |
-| Android emulator (`google_apis`, arm64 and x86_64)                           | Android 12 to 16 (API 31 to 36)                   | `frida-server` (rooted)                               |
-| Android emulator on GitHub Actions (`google_apis`, x86_64)                   | Android 15 and 16 (API 35 and 36)                 | `frida-server` (rooted)                               |
-| iOS Simulator on GitHub Actions (Avrea `avrea-macos-26-8-vcpu`, arm64), beta | Default Xcode and newest iOS runtime of the image | Local (no Gadget)                                     |
-| iOS Simulator (iPhone 18) on a Mac, beta                                     | iOS 27.2, Xcode 27.2                              | Local (no Gadget), and Gadget (from the devcontainer) |
-| iPhone SE (2nd generation), not jailbroken, beta                             | iOS 27.2, Xcode 27.2                              | Frida Gadget, grafted with `gum-graft`                |
+| Platform                                                                     | Version                           | Frida mode                                            |
+| ---------------------------------------------------------------------------- | --------------------------------- | ----------------------------------------------------- |
+| Android emulator (`google_apis`, arm64 and x86_64)                           | Android 12 to 16 (API 31 to 36)   | `frida-server` (rooted)                               |
+| Android emulator on GitHub Actions (`google_apis`, x86_64)                   | Android 15 and 16 (API 35 and 36) | `frida-server` (rooted)                               |
+| iOS Simulator on GitHub Actions (Avrea `avrea-macos-27-8-vcpu`, arm64), beta | iOS 27.2, Xcode 27.2              | Local (no Gadget)                                     |
+| iOS Simulator (iPhone 18) on a Mac, beta                                     | iOS 27.2, Xcode 27.2              | Local (no Gadget), and Gadget (from the devcontainer) |
+| iPhone SE (2nd generation), not jailbroken, beta                             | iOS 27.2, Xcode 27.2              | Frida Gadget, grafted with `gum-graft`                |
 
 Android 17 isn't supported yet: with Frida 17.31.1, a debuggable app crashes once a hooked Java method runs, and when Frida spawns it (see [Blocked Functions](./additional-features.md#blocked-functions)).
 
@@ -291,7 +291,7 @@ A push runs the tests on Linux with Python 3.14 for the host unit tests, x86_64 
 
 **Verify frooky host** runs on every push. The emulator and simulator workflows run only when a file their tests use changes, as listed in the `paths:` of each workflow, e.g. a change to `frooky/agent/src/ios/` runs no Android tests, a change to an Android example runs only **Test host Android**, and a change to Markdown files alone runs none of them. When a test starts to depend on another file, add it there.
 
-The target apps are cached: their build runs only when the app's sources, its build workflow (`build-target-apps-android.yml`, `build-target-apps-ios.yml`) or the newest commit of the upstream base app change. For iOS, a Linux job looks the apps up, so a cached build takes no macOS runner. The macOS jobs and that lookup run on [Avrea](https://docs.avrea.com/runners/) runners (`avrea-macos-26-8-vcpu`, `avrea-ubuntu-24.04-1-vcpu`), whose `actions/cache` is Avrea's own cache: a job that saves or restores what a macOS job cached must run on Avrea too.
+The target apps are cached: their build runs only when the app's sources, its build workflow (`build-target-apps-android.yml`, `build-target-apps-ios.yml`) or the newest commit of the upstream base app change. For iOS, a Linux job looks the apps up, so a cached build takes no macOS runner. The macOS jobs and that lookup run on [Avrea](https://docs.avrea.com/runners/) runners (`avrea-macos-27-8-vcpu`, `avrea-ubuntu-24.04-1-vcpu`), whose `actions/cache` is Avrea's own cache: a job that saves or restores what a macOS job cached must run on Avrea too. The iOS jobs pin macOS 27 (the runner label), Xcode 27.2 (`DEVELOPER_DIR`) and the iOS 27.2 Simulator (`IOS_SIMULATOR_VERSION`, read by `.github/scripts/ios/boot-simulator.sh`), so an update of the runner image doesn't change them. Change them together: changing `build-target-apps-ios.yml` also rebuilds the iOS target apps.
 
 **Verify frooky host** also runs the static checks, which you can run locally from `frooky/agent` after `npm ci`:
 

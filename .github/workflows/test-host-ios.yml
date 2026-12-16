@@ -56,7 +56,12 @@ jobs:
 
   test-host-ios:
     name: Test host iOS (Simulator)
-    runs-on: avrea-macos-26-8-vcpu
+    runs-on: avrea-macos-27-8-vcpu
+    # pinned, so an image update doesn't change the build or the tests: the macOS of the runner label, the Xcode of the
+    # build and of the tests, whose simulator runtimes must match, and the simulator's iOS version (boot-simulator.sh)
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+      IOS_SIMULATOR_VERSION: "27.2"
     needs:
       - build-host
       - build-target-apps-ios

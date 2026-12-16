@@ -60,7 +60,11 @@ jobs:
       group: build-target-apps-ios-${{ needs.look-up-target-apps-ios.outputs.key }}
       cancel-in-progress: false
     # Apple silicon: the simulator apps are arm64, which the Swift bridge needs
-    runs-on: avrea-macos-26-8-vcpu
+    runs-on: avrea-macos-27-8-vcpu
+    # pinned, so an image update doesn't change the build: the macOS of the runner label and the Xcode of the build and
+    # of the tests, whose simulator runtimes must match
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
     timeout-minutes: 30
 
     steps:
