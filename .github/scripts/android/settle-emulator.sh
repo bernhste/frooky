@@ -4,6 +4,9 @@
 # runner "System UI isn't responding" can take the focus from the target app.
 set -euo pipefail
 
+# no DeviceConfig flag pushes by Google Play services, which on API 36 flood system_server with
+# SettingsToPropertiesMapper errors while the tests run; the command exists from API 30
+adb shell device_config set_sync_disabled_for_tests persistent || true
 # no crash or ANR dialog covers the target app; the tests detect a crashed or hanging app themselves
 adb shell settings put global hide_error_dialogs 1
 # the screen on and unlocked, so taps reach the app

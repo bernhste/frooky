@@ -526,8 +526,16 @@ def _driver_with_app_stopped(platform, appium_drivers, active_apps, app_bundle_i
     if driver is not None:
         try:
             _stop_apps(driver, platform, previous_app, app_bundle_id)
+            if platform == "android":
+                # terminate_app runs over adb, so only a call proxied to UiAutomator2 shows that its instrumentation
+                # still runs; it dies with every adb reconnect.
+                driver.execute_script("mobile: deviceInfo")
         except (WebDriverException, urllib3.exceptions.HTTPError):
             # Session is gone (e.g. after a UiAutomator2/WDA crash); recreate it below.
+            try:
+                driver.quit()
+            except Exception:
+                pass
             appium_drivers.pop(platform, None)
             driver = None
     if driver is None:

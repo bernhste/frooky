@@ -25,13 +25,13 @@
     "lint:md": "cd ../.. && markdownlint-cli2"
   },
   "devDependencies": {
-    "@types/frida-gum": "^19.14.0",
+    "@types/frida-gum": "^19.15.0",
     "@types/node": "^26.6.11",
     "ajv": "^8.20.0",
     "chokidar": "^6.0.0",
-    "frida": "^17.31.1",
+    "frida": "17.31.1",
     "frida-compile": "^19.1.0",
-    "frida-test": "^0.8.1",
+    "frida-test": "^0.8.2",
     "js-yaml": "^5.5.0",
     "markdownlint-cli2": "0.24.2",
     "prettier": "3.10.2",
