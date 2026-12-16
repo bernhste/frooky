@@ -194,7 +194,8 @@ async function main(): Promise<number> {
       await waitUntilReady(script);
     }
     const report = await script.exports.run();
-    const mode = opts.simulator ? "simulator" : "device";
+    const isSimulator = opts.simulator || Boolean((report.environment as Record<string, unknown> | undefined)?.simulator);
+    const mode = isSimulator ? "simulator" : "device";
     const meta = { app: app.appName, date: new Date().toISOString(), mode, host: host(), ...(app.device && { device: app.device }) };
     fs.writeFileSync(opts.output, `${JSON.stringify({ ...meta, ...report }, null, 2)}\n`);
 
