@@ -108,19 +108,20 @@ function removableLaterHooks(
   return later;
 }
 
-// System libraries of iOS that the target app doesn't load by itself, each with a function it exports. A library loads
-// once per process, so each test takes the next one of which no module is loaded yet; iOS versions lack some of them.
+// System libraries of iOS that the target app doesn't load by itself, each with a function it exports; the iOS tests
+// load frameworks only (ios/testModules.ts) and leave these to this file. A library loads once per process, so each test
+// takes the next one of which no module is loaded yet; iOS versions lack some of them.
 const IOS_LIBRARIES = [
-  { path: "/usr/lib/libbz2.1.0.dylib", symbol: "BZ2_bzlibVersion" },
-  { path: "/usr/lib/liblzma.5.dylib", symbol: "lzma_version_string" },
-  { path: "/usr/lib/libpcap.A.dylib", symbol: "pcap_lib_version" },
-  { path: "/usr/lib/libarchive.2.dylib", symbol: "archive_version_string" },
   { path: "/usr/lib/libncurses.5.4.dylib", symbol: "curses_version" },
   { path: "/usr/lib/libform.5.4.dylib", symbol: "new_form" },
   { path: "/usr/lib/libexslt.0.dylib", symbol: "exsltRegisterAll" },
   { path: "/usr/lib/libxslt.1.dylib", symbol: "xsltCleanupGlobals" },
   { path: "/usr/lib/libmecab.dylib", symbol: "mecab_version" },
   { path: "/usr/lib/libbsm.0.dylib", symbol: "au_open" },
+  { path: "/usr/lib/libarchive.2.dylib", symbol: "archive_version_string" },
+  { path: "/usr/lib/libbz2.1.0.dylib", symbol: "BZ2_bzlibVersion" },
+  { path: "/usr/lib/liblzma.5.dylib", symbol: "lzma_version_string" },
+  { path: "/usr/lib/libpcap.A.dylib", symbol: "pcap_lib_version" },
 ];
 
 let dlopenPreflight: NativeFunction<number, [NativePointer]> | undefined;

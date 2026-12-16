@@ -3,7 +3,7 @@ import { SwiftTypeKind } from "../shared/hook/hookDeclaration";
 import { compileNamePattern } from "../shared/utils";
 import { loadedObjcClassNames } from "./objc/objcClasses";
 
-// System libraries and frameworks rarely loaded by default; each loads once per process, so each call picks the next unloaded one.
+// Frameworks rarely loaded by default; each loads once per process, so each call picks the next unloaded one.
 
 const FRAMEWORKS = [
   { name: "EventKit", objcClass: "EKEventStore" },
@@ -20,22 +20,8 @@ const FRAMEWORKS = [
   { name: "CoreAudioKit", objcClass: "CABTMIDICentralViewController" },
 ];
 
-const LIBRARIES = [
-  "/usr/lib/libexslt.0.dylib",
-  "/usr/lib/libffi.dylib",
-  "/usr/lib/libform.5.4.dylib",
-  "/usr/lib/libFosl_dynamic.dylib",
-  "/usr/lib/libpcap.A.dylib",
-  "/usr/lib/libxslt.1.dylib",
-  "/usr/lib/libmecab.dylib",
-  "/usr/lib/libbsm.0.dylib",
-  "/usr/lib/libncurses.5.4.dylib",
-  "/usr/lib/libarchive.2.dylib",
-  "/usr/lib/libbz2.1.0.dylib",
-  "/usr/lib/liblzma.5.dylib",
-];
-
-// Large pool because loading one framework also loads its dependencies; frameworks absent on the current iOS version are skipped.
+// Large pool because loading one framework also loads its dependencies; frameworks absent on the current iOS version are
+// skipped. No system library of /usr/lib: the native hook tests (nativeHookManager.test.ts) need ones that nothing loaded.
 const MORE_FRAMEWORKS = [
   "AdServices",
   "DeviceCheck",
@@ -151,7 +137,7 @@ export function unloadedSwiftFramework(): { name: string; swiftKind: SwiftTypeKi
 }
 
 export function loadAnotherModule(): Module {
-  const candidates = [...LIBRARIES, ...MORE_FRAMEWORKS.map(frameworkPath)];
+  const candidates = MORE_FRAMEWORKS.map(frameworkPath);
   const loadedPaths = new Set(Process.enumerateModules().map(({ path }) => path));
   const reasons: string[] = [];
   for (const path of candidates) {
