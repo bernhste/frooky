@@ -5,7 +5,7 @@ import { DEFAULT_BASE_DECODER_SETTINGS, DEFAULT_DECODER_SETTINGS, DEFAULT_HOOK_S
 import { filteredCallCount } from "../../../shared/hook/hook";
 import { ObjcHookDeclaration } from "../../../shared/hook/hookDeclaration";
 import { isWaiting, LaterHooks, Resolution } from "../../../shared/hook/hookManager";
-import { normalizeInputParams } from "../../../shared/inputParsing/inputDecodableTypes";
+import { InputParam, normalizeInputParams } from "../../../shared/inputParsing/inputDecodableTypes";
 import { logger } from "../../../shared/logger";
 import { PlatformStackTrace } from "../../../shared/platformStackTrace";
 import { exactName, untilHooked } from "../../../shared/testSupport";
@@ -752,6 +752,120 @@ describe("ObjcHookManager", () => {
         restore();
         manager.unregisterHooks(hooks);
       }
+    });
+  });
+
+  // Swift classes of the target app (tests/target-apps/ios/value-passing) whose `@objc dynamic` methods Swift bridges
+  // its String, Data, Array, Dictionary and URL for.
+  describe("MastgObjcTest of the target app", () => {
+    const appHook = (method: string, params?: InputParam[], objcClass = "MastgObjcTest") =>
+      objcHook(method, params ? { objcClass, params: normalizeInputParams(params, DEFAULT_DECODER_SETTINGS) } : { objcClass });
+
+    const valuesOf = (events: ObjcHookEvent[]) => [events[0].argsIn!.map((arg) => arg.value), events[0].returnValue?.value];
+
+    let app: ObjC.Object;
+
+    beforeAll(() => {
+      app = ObjC.classes.MastgObjcTest.alloc().init();
+    });
+
+    it("decodes the bridged objects of the methods by their declared types, and their return values as id", async () => {
+      const dictionary = ObjC.classes.NSMutableDictionary.dictionary();
+      dictionary.setObject_forKey_(nsString("admin"), nsString("user"));
+      dictionary.setObject_forKey_(
+        ObjC.classes.NSDictionary.dictionaryWithObject_forKey_(ObjC.classes.NSNumber.numberWithInt_(3), nsString("max")),
+        nsString("limits"),
+      );
+      const data = ObjC.classes.NSData.dataWithBytes_length_(Memory.allocUtf8String("frooky"), 6);
+      const url = ObjC.classes.NSURL.URLWithString_(nsString("https://mas.owasp.org/MASTG/"));
+      const array = ObjC.classes.NSArray.arrayWithObject_(nsString("alpha"));
+      const number = ObjC.classes.NSNumber.numberWithLongLong_(int64("9007199254740993"));
+      const dictionaryValue = {
+        user: { type: "NSString", value: "admin" },
+        limits: { type: "NSDictionary", value: { max: { type: "NSNumber", value: 3 } } },
+      };
+
+      const string = await eventsOf(appHook("-receiveString:", [["NSString *", "value"]]), () =>
+        app.receiveString_(nsString("Welcome OWASP MASCon")),
+      );
+      const bytes = await eventsOf(appHook("-receiveData:", [["NSData *", "value"]]), () => app.receiveData_(data));
+      const big = await eventsOf(appHook("-receiveNumber:", [["NSNumber *", "value"]]), () => app.receiveNumber_(number));
+      const items = await eventsOf(appHook("-receiveArray:", [["NSArray *", "value"]]), () => app.receiveArray_(array));
+      const info = await eventsOf(appHook("-receiveDictionary:", [["NSDictionary *", "value"]]), () => app.receiveDictionary_(dictionary));
+      const link = await eventsOf(appHook("-receiveURL:", [["NSURL *", "value"]]), () => app.receiveURL_(url));
+
+      expect([valuesOf(string), valuesOf(bytes), valuesOf(big), valuesOf(items), valuesOf(info), valuesOf(link)]).toEqual([
+        [["Welcome OWASP MASCon"], { type: "NSString", value: "Welcome OWASP MASCon" }],
+        [["0x66726f6f6b79"], { type: "NSData", value: "0x66726f6f6b79" }],
+        [["9007199254740993"], { type: "NSNumber", value: "9007199254740993" }],
+        [[[{ type: "NSString", value: "alpha" }]], { type: "NSArray", value: [{ type: "NSString", value: "alpha" }] }],
+        [[dictionaryValue], { type: "NSDictionary", value: dictionaryValue }],
+        [["https://mas.owasp.org/MASTG/"], { type: "NSURL", value: "https://mas.owasp.org/MASTG/" }],
+      ]);
+    });
+
+    it("decodes C values by the types of the type encoding when the hook declares no params", async () => {
+      const int = await eventsOf(appHook("-receiveInt:"), () => app.receiveInt_(2147483647));
+      const bool = await eventsOf(appHook("-receiveBool:"), () => app.receiveBool_(true));
+      const double = await eventsOf(appHook("-receiveDouble:"), () => app.receiveDouble_(3.25));
+      const token = await eventsOf(appHook("+makeToken:"), () => ObjC.classes.MastgObjcTest.makeToken_(8));
+
+      expect([valuesOf(int), valuesOf(bool), valuesOf(double), valuesOf(token)]).toEqual([
+        [["2147483647"], "2147483647"],
+        [[true], true],
+        [[3.25], 3.25],
+        [["8"], { type: "NSString", value: "tttttttt" }],
+      ]);
+      expect([int[0].argsIn![0].type, double[0].argsIn![0].type, token[0].methodType]).toEqual(["long long", "double", "class"]);
+    });
+
+    it("leaves a struct passed by value and the arguments after it undecoded", async () => {
+      const events = await eventsOf(appHook("-receiveRect:label:"), () =>
+        app.receiveRect_label_(
+          [
+            [1, 2],
+            [3, 4],
+          ],
+          nsString("rect"),
+        ),
+      );
+
+      expect(events[0].argsIn).toEqual([
+        { type: "struct CGRect", value: "[struct CGRect not decoded]" },
+        { type: "id", value: null },
+      ]);
+      expect(events[0].returnValue).toEqual({ type: "id", value: { type: "NSString", value: "rect: 3.0x4.0" } });
+    });
+
+    it("decodes with decoder: bitmask and base64, and the NSError a method writes into its out parameter", async () => {
+      const flags = await eventsOf(
+        appHook("-receiveFlags:", [
+          ["NSInteger", "flags", { decoder: "bitmask", decoderOptions: { constants: { READ: 0x1, WRITE: 0x2, SHARE: 0x4 } } }],
+        ]),
+        () => app.receiveFlags_(5),
+      );
+      const base64 = await eventsOf(appHook("-receiveBase64:", [["NSString *", "text", { decoder: "base64" }]]), () =>
+        app.receiveBase64_(nsString("ZnJvb2t5")),
+      );
+      const out = Memory.alloc(Process.pointerSize);
+      const secret = await eventsOf(appHook("-fillSecret:", [["NSError **", "error", { direction: "out" }]]), () => {
+        out.writePointer(NULL);
+        app.fillSecret_(out);
+      });
+
+      expect([flags[0].argsIn![0].value, base64[0].argsIn![0].value]).toEqual([["READ", "SHARE"], "frooky"]);
+      const error = secret[0].argsOut![0].value as { type: string; value: string };
+      expect([error.type, error.value.includes("Code=42"), secret[0].returnValue?.value]).toEqual(["NSError", true, false]);
+    });
+
+    it("records a subclass's override of a method under the subclass", async () => {
+      const child = ObjC.classes.MastgObjcChild.alloc().init();
+
+      const events = await eventsOf(appHook("-receiveString:", [["NSString *", "value"]], "MastgObjcChild"), () =>
+        child.receiveString_(nsString("child")),
+      );
+
+      expect([events[0].objcClass, ...valuesOf(events)]).toEqual(["MastgObjcChild", ["child"], { type: "NSString", value: "CHILD" }]);
     });
   });
 

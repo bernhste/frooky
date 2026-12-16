@@ -1,0 +1,92 @@
+import Swift, { CallResult, isSwiftObject, SwiftObject, SwiftValue } from "frida-swift-bridge";
+import {
+  asSwiftObject,
+  ClassInstance,
+  enumerateTupleElements,
+  getUnlabelledTupleTypeMetadata,
+  Metadata,
+  MetadataKind,
+  metadataFor,
+  metadataOf,
+  readValue,
+  ValueInstance,
+  writeValue,
+} from "frida-swift-bridge/abi";
+import { DEFAULT_DECODER_SETTINGS } from "../../../shared/defaultValues";
+import { DecoderSettings } from "../../../shared/frookySettings";
+import { SwiftDecoderResolver } from "./swiftDecoderResolver";
+
+// Real Swift values for the decoder tests, handed over as a hook gets them from Swift.Interceptor.
+
+const DECODER_VALUES = "MASTestApp.MastgTest";
+
+export function swiftMetadata(typeName: string): Metadata {
+  const type = Swift.type(typeName);
+  if (type === null) throw new Error(`no Swift type ${typeName}`);
+  return metadataOf(type);
+}
+
+export const optionalMetadata = (wrapped: string | Metadata): Metadata =>
+  metadataFor("Swift.Optional", [typeof wrapped === "string" ? swiftMetadata(wrapped) : wrapped])!;
+
+export const tupleMetadata = (...elementTypeNames: string[]): Metadata => getUnlabelledTupleTypeMetadata(elementTypeNames.map(swiftMetadata));
+
+// What Swift.Interceptor passes a hook for the value at `address`: decodeBorrowedValue() of frida-swift-bridge's
+// runtime/interceptor.ts, which it doesn't export. Its embedsManagedReference() check is left out: a value type that
+// isn't POD holds a reference unless it only has weak or unowned fields, which no value of these tests has.
+export function asInterceptorValue(metadata: Metadata, address: NativePointer): unknown {
+  if (metadata.kind === MetadataKind.Tuple) {
+    return [...enumerateTupleElements(metadata)].map((element) => asInterceptorValue(element.type, address.add(element.offset)));
+  }
+  if (metadata.kind === MetadataKind.Class) return asSwiftObject(new ClassInstance(address.readPointer()));
+  if (metadata.kind === MetadataKind.ObjCClassWrapper) return address.readPointer();
+  if (!metadata.valueWitnesses.isPOD && metadata.kind !== MetadataKind.Existential) {
+    return asSwiftObject(ValueInstance.borrow(metadata, address));
+  }
+  return readValue(metadata, address);
+}
+
+function instanceFromJS(metadata: Metadata, value: SwiftValue): ValueInstance {
+  if (metadata.kind !== MetadataKind.Tuple) return ValueInstance.fromJS(metadata, value);
+  const storage = Memory.alloc(metadata.typeLayout.stride);
+  [...enumerateTupleElements(metadata)].forEach((element, i) => writeValue(element.type, storage.add(element.offset), (value as SwiftValue[])[i]));
+  return ValueInstance.adopt(metadata, storage);
+}
+
+// Writes `value` as a Swift value of the type into memory (retaining its strings and buffers) and passes `use` what a
+// hook gets for it.
+export function withSwiftValue<T>(type: string | Metadata, value: SwiftValue, use: (hookValue: unknown) => T): T {
+  const metadata = typeof type === "string" ? swiftMetadata(type) : type;
+  const instance = instanceFromJS(metadata, value);
+  try {
+    return use(asInterceptorValue(metadata, instance.handle));
+  } finally {
+    instance.dispose();
+  }
+}
+
+// Calls a function of MastgTest of the target app for a value the bridge can't write from JS (Data, URL, Set,
+// Dictionary, a class instance) and passes `use` what a hook gets for it.
+export function withAppValue<T>(functionName: string, use: (hookValue: unknown) => T): T {
+  const result = Swift.struct(DECODER_VALUES)!.$call(functionName) as CallResult;
+  if (!isSwiftObject(result)) throw new Error(`${DECODER_VALUES}.${functionName}() returned no Swift object`);
+  const object = result as SwiftObject;
+  try {
+    const address = object.$kind === "object" ? Memory.alloc(Process.pointerSize).writePointer(object.$handle) : object.$handle;
+    return use(asInterceptorValue(metadataOf(object.$type), address));
+  } finally {
+    object.$dispose();
+  }
+}
+
+export const decoderFor = (type: string, settings: Partial<DecoderSettings> = {}) =>
+  SwiftDecoderResolver.resolveDecoder({ type, settings: { ...DEFAULT_DECODER_SETTINGS, ...settings } });
+
+// Decodes a value written from JS as a hook of the declared `type` does; `metadata` is the type of the value when
+// `type` isn't the name of one, e.g. `Int?` or `(code: Int, ratio: Double)`.
+export function decode(type: string, value: SwiftValue, settings: Partial<DecoderSettings> = {}, metadata: string | Metadata = type): unknown {
+  return withSwiftValue(metadata, value, (hookValue) => decoderFor(type, settings).decode(hookValue).value);
+}
+
+export const decodeAppValue = (type: string, functionName: string, settings: Partial<DecoderSettings> = {}): unknown =>
+  withAppValue(functionName, (hookValue) => decoderFor(type, settings).decode(hookValue).value);

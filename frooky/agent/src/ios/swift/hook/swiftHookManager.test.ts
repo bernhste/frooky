@@ -101,15 +101,20 @@ async function eventsOf(
   return events;
 }
 
-async function appCaller(type: string, name: string): Promise<() => void> {
-  const [caller] = (await resolve(swiftHook("enum", type, name))).hooks!;
+async function appCaller(kind: SwiftTypeKind, type: string, name: string): Promise<() => void> {
+  const [caller] = (await resolve(swiftHook(kind, type, name))).hooks!;
   const call = new NativeFunction(caller.address, "int64", []);
   return () => call();
 }
 
-async function eventsOfCallers(declaration: SwiftHookDeclaration, callerNames: string[], callerType = CATALOG): Promise<SwiftHookEvent[]> {
+async function eventsOfCallers(
+  declaration: SwiftHookDeclaration,
+  callerNames: string[],
+  callerType = CATALOG,
+  callerKind: SwiftTypeKind = "enum",
+): Promise<SwiftHookEvent[]> {
   const callers: (() => void)[] = [];
-  for (const name of callerNames) callers.push(await appCaller(callerType, name));
+  for (const name of callerNames) callers.push(await appCaller(callerKind, callerType, name));
   const events = await eventsOf(
     declaration,
     () => callers.forEach((call) => call()),
@@ -123,7 +128,7 @@ async function eventsOfApi(
   callerName: string,
   recorded: (event: SwiftHookEvent) => boolean,
 ): Promise<SwiftHookEvent[]> {
-  const caller = await appCaller(SWIFT_APIS, callerName);
+  const caller = await appCaller("enum", SWIFT_APIS, callerName);
   return eventsOf(declaration, caller, (events) => events.some(recorded));
 }
 
@@ -574,6 +579,127 @@ describe("SwiftHookManager", () => {
       expect(dictEvents[0].argsIn![0].value).toEqual({ [CATALOG_INTS[0]]: CATALOG_INTS[1] });
     });
 
+    it(
+      "decodes integers of each width and sign, a Bool, a Double, a Float and a String",
+      async () => {
+        const values: [method: string, caller: string, value: unknown][] = [
+          ["passInt", "callInt", CATALOG_INT_1],
+          ["passInt8", "callInt8", -2],
+          ["passInt16", "callInt16", -4],
+          ["passInt32", "callInt32", -3],
+          ["passInt64", "callInt64", CATALOG_INT_1],
+          ["passUInt", "callUInt", "9946773765235542529"],
+          ["passUInt8", "callUInt8", 250],
+          ["passBool", "callBool", true],
+          ["passDouble", "callDouble", 1.5],
+          ["passFloat", "callFloat", 2.5],
+          ["passString", "callString", "frooky"],
+        ];
+
+        const decoded: unknown[] = [];
+        for (const [method, caller] of values) decoded.push(valuesOf(await eventsOfCallers(swiftHook("enum", CATALOG, method), [caller])));
+
+        expect(decoded).toEqual(values.map(([, , value]) => [[[value], value]]));
+      },
+      RECORD_TEST_TIMEOUT_MS,
+    );
+
+    it("decodes a struct of four Ints, in four x registers", async () => {
+      const value = Object.fromEntries(["a", "b", "c", "d"].map((field, i) => [field, CATALOG_INTS[i]]));
+
+      const events = await eventsOfCallers(swiftHook("enum", CATALOG, "passFourInts"), ["callFourInts"]);
+
+      expect(valuesOf(events)).toEqual([[[value], value]]);
+    });
+
+    it("decodes Ints, Doubles, a Bool and a String in each order, from the x and d registers they take", async () => {
+      const intDoubleInt = await eventsOfCallers(swiftHook("enum", CATALOG, "passIntDoubleInt"), ["callIntDoubleInt"]);
+      const doubleIntInt = await eventsOfCallers(swiftHook("enum", CATALOG, "passDoubleIntInt"), ["callDoubleIntInt"]);
+      const boolStringDouble = await eventsOfCallers(swiftHook("enum", CATALOG, "passBoolStringDouble"), ["callBoolStringDouble"]);
+
+      expect([valuesOf(intDoubleInt), valuesOf(doubleIntInt), valuesOf(boolStringDouble)]).toEqual([
+        [[[CATALOG_INT_1, 1.5, CATALOG_INTS[1]], CATALOG_INTS[1]]],
+        [[[1.5, CATALOG_INT_1, CATALOG_INTS[1]], CATALOG_INTS[1]]],
+        [[[true, "frooky", 1.5], 1.5]],
+      ]);
+    });
+
+    it("decodes a class instance as its reference", async () => {
+      const events = await eventsOfCallers(swiftHook("enum", CATALOG, "passBox"), ["callBox"]);
+
+      expect(events[0].argsIn![0].type).toBe(`${TARGET_APP}.MastgBox`);
+      expect(String(events[0].argsIn![0].value)).toMatch(/^0x[0-9a-f]+$/);
+      expect(events[0].returnValue?.value).toBe(events[0].argsIn![0].value);
+    });
+
+    it("decodes a closure as the address of its function, and the value it returns", async () => {
+      const events = await eventsOfCallers(swiftHook("enum", CATALOG, "passClosure"), ["callClosure"]);
+
+      expect(String(events[0].argsIn![0].value)).toMatch(/^0x[0-9a-f]+$/);
+      expect(events[0].returnValue?.value).toBe("42");
+    });
+
+    it("decodes an inout argument the function doesn't change, on entry and on leave", async () => {
+      const events = await eventsOfCallers(swiftHook("enum", CATALOG, "passInout"), ["callInout"]);
+
+      expect([events[0].argsIn, events[0].argsOut, events[0].returnValue?.value]).toEqual([
+        [{ type: "Swift.Int", value: CATALOG_INT_1 }],
+        [{ type: "Swift.Int", value: CATALOG_INT_1 }],
+        CATALOG_INT_1,
+      ]);
+    });
+
+    it(
+      "decodes the Arrays of MastgTest element by element, each by the size of its element type",
+      async () => {
+        const values: [method: string, caller: string, value: unknown][] = [
+          ["passBoolArray", "callBoolArray", [true, false]],
+          ["passInt8Array", "callInt8Array", [-2, 127]],
+          ["passInt16Array", "callInt16Array", [-4, 32767]],
+          ["passInt32Array", "callInt32Array", [-3, 2147483647]],
+          ["passInt64Array", "callInt64Array", ["-1", "9223372036854775807"]],
+          ["passFloatArray", "callFloatArray", [2.5, -0.5]],
+          ["passDoubleArray", "callDoubleArray", [1.5, -2.25]],
+          ["passCharArray", "callCharArray", ["x", "é"]],
+          ["passList", "callList", ["a", "b", "c"]],
+        ];
+
+        const decoded: unknown[] = [];
+        for (const [method, caller] of values) {
+          decoded.push(valuesOf(await eventsOfCallers(swiftHook("struct", STRUCT, method), [caller], STRUCT, "struct")));
+        }
+
+        expect(decoded).toEqual(values.map(([, , value]) => [[[value], value]]));
+      },
+      RECORD_TEST_TIMEOUT_MS,
+    );
+
+    it(
+      "decodes the Character, Dictionary, Set, enum, labeled tuple and Objective-C object of MastgTest",
+      async () => {
+        const char = await eventsOfCallers(swiftHook("struct", STRUCT, "passChar"), ["callChar"], STRUCT, "struct");
+        const map = await eventsOfCallers(swiftHook("struct", STRUCT, "passMap"), ["callMap"], STRUCT, "struct");
+        const set = await eventsOfCallers(swiftHook("struct", STRUCT, "passSet"), ["callSet"], STRUCT, "struct");
+        const direction = await eventsOfCallers(swiftHook("struct", STRUCT, "passEnum"), ["callEnum"], STRUCT, "struct");
+        const user = await eventsOfCallers(swiftHook("struct", STRUCT, "echoUser"), ["callEchoUser"], STRUCT, "struct");
+        const decimal = await eventsOfCallers(swiftHook("struct", STRUCT, "passDecimalNumber"), ["callDecimalNumber"], STRUCT, "struct");
+
+        expect([valuesOf(char), valuesOf(map), valuesOf(set), valuesOf(direction), valuesOf(user)]).toEqual([
+          [[["é"], "é"]],
+          [[[{ key: "value" }], { key: "value" }]],
+          [[[["a"]], ["a"]]],
+          [[["north"], "north"]],
+          [[[{ name: "admin", isAdmin: true }], { name: "admin", isAdmin: true }]],
+        ]);
+        expect(direction[0].argsIn![0].type).toBe(`${STRUCT}.Direction`);
+        expect([decimal[0].argsIn, decimal[0].returnValue]).toEqual([
+          [{ type: "__C.NSDecimalNumber", value: { type: "NSNumber", value: 12.5 } }],
+          { type: "__C.NSDecimalNumber", value: { type: "NSNumber", value: 12.5 } },
+        ]);
+      },
+      RECORD_TEST_TIMEOUT_MS,
+    );
+
     it("decodes generic functions, constrained generic parameters, and generic CryptoKit HMAC", async () => {
       const generic = await eventsOfCallers(swiftHook("enum", CATALOG, "passGeneric"), ["callGeneric"]);
       const hashable = await eventsOfCallers(swiftHook("enum", CATALOG, "passHashable"), ["callHashable"]);
@@ -636,6 +762,13 @@ describe("SwiftHookManager", () => {
         [[["2001-01-01T00:00:01.500Z"], "2001-01-01T00:00:01.500Z"]],
         [[["https://mas.owasp.org/MASTG/"], "https://mas.owasp.org/MASTG/"]],
       ]);
+    });
+
+    it("decodes Foundation's Data with decoder: hex up to maxItems bytes", async () => {
+      const returns = { ...DEFAULT_DECODER_SETTINGS, decoder: "hex" as const, maxItems: 3 };
+      const events = await eventsOfCallers(swiftHook("enum", CATALOG, "passData", { returns }), ["callData"]);
+
+      expect(events[0].returnValue).toEqual({ type: "Foundation.Data", value: "0x66726f..." });
     });
 
     it("decodes an inout argument on entry and on leave", async () => {

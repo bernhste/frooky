@@ -1,6 +1,6 @@
 # Value Passing (iOS)
 
-The iOS target app for frooky's Objective-C, Swift and native hooks (beta). `MastgTest.swift` replaces the file of the same name in [`mas-app-ios`](https://github.com/cpholguera/mas-app-ios), in the module `MASTestApp`. Pressing "Start" runs `MastgTest.mastgTest`, which calls every method below once, with the values in the tables. The examples in [`docs/examples/ios`](../../../../docs/examples/ios) hook them. It logs "mastgTest started" and "mastgTest finished" (subsystem `frooky-target`), which the integration tests wait for in the simulator's log.
+The iOS target app for frooky's Objective-C, Swift and native hooks (beta). `MastgTest.swift` replaces the file of the same name in [`mas-app-ios`](https://github.com/cpholguera/mas-app-ios), in the module `MASTestApp`. Pressing "Start" runs `MastgTest.mastgTest`, which calls every method below once, with the values in the tables, except the functions for the agent tests, whose sections say so. The examples in [`docs/examples/ios`](../../../../docs/examples/ios) hook them. It logs "mastgTest started" and "mastgTest finished" (subsystem `frooky-target`), which the integration tests wait for in the simulator's log.
 
 The app id is `value_passing.frooky.target.app`. The Makefile builds the Debug configuration, which keeps the symbols frooky finds Swift struct and enum methods and mangled symbols by, and doesn't inline the methods. [`value-passing-release`](../value-passing-release/README.md) is the same app as a stripped Release build.
 
@@ -20,6 +20,35 @@ The app id is `value_passing.frooky.target.app`. The Makefile builds the Debug c
 | `area(of:)`                                                                                                        | An existential, `any MastgShape`: a `MastgSquare` of side `3`, returns `9`                                     |
 | `parsePort(_:)`                                                                                                    | A throwing method: returns `8080` for `"8080"`, throws `MastgTest.PortError.notANumber` for `"http"`           |
 | `fetchToken(user:)`                                                                                                | An `async` method: called with `"admin"`, sleeps 10 ms, returns `"token-admin"`; `mastgTest` finishes after it |
+
+### Values for the Swift decoder tests
+
+Functions without arguments that return a value frida-swift-bridge can't write from JS, for the agent tests of frooky's Swift decoders, which call them through the bridge. `mastgTest` doesn't call them.
+
+| Function       | Returns                                       |
+| -------------- | --------------------------------------------- |
+| `textData()`   | `Data("frooky".utf8)`                         |
+| `binaryData()` | `Data([0x00, 0xFF, 0x41])`, not UTF-8 text    |
+| `base64Data()` | `Data("ZnJvb2t5".utf8)`, base64 of `"frooky"` |
+| `url()`        | `URL(string: "https://mas.owasp.org/MASTG/")` |
+| `intSet()`     | `[7]` as `Set<Int>`                           |
+| `dictionary()` | `["port": 8080]` as `[String: Int]`           |
+| `box()`        | a `MastgBox` with `7`, a class instance       |
+
+### Callers for the Swift hook tests
+
+Like the `call...` functions of `MastgAbiCatalog`: each calls one function above and returns `1` if the values came back unchanged, so that the agent tests of frooky's Swift hooks see a call from Swift code. `mastgTest` doesn't call them.
+
+| Function                                                                      | Calls                       | With                                                                     |
+| ----------------------------------------------------------------------------- | --------------------------- | ------------------------------------------------------------------------ |
+| `callChar()`, `callCharArray()`                                               | `passChar`, `passCharArray` | `"é"`, `["x", "é"]`                                                      |
+| `callDecimalNumber()`                                                         | `passDecimalNumber`         | `NSDecimalNumber(string: "12.5")`                                        |
+| `callList()`, `callMap()`, `callSet()`                                        | `passList`, `passMap`, ...  | `["a", "b", "c"]`, `["key": "value"]`, `["a"]` as `Set<String>`          |
+| `callEnum()`                                                                  | `passEnum`                  | `.north`                                                                 |
+| `callBoolArray()`                                                             | `passBoolArray`             | `[true, false]`                                                          |
+| `callInt8Array()`, `callInt16Array()`, `callInt32Array()`, `callInt64Array()` | `passInt8Array`, ...        | a negative number and the type's `.max`: `[-2, 127]`, `[-4, 32767]`, ... |
+| `callFloatArray()`, `callDoubleArray()`                                       | `passFloatArray`, ...       | `[2.5, -0.5]`, `[1.5, -2.25]`                                            |
+| `callEchoUser()`                                                              | `echoUser(_:)`              | `(name: "admin", isAdmin: true)`                                         |
 
 ## `MastgSwiftService` (Swift class) and `MastgDirection` (Swift enum)
 

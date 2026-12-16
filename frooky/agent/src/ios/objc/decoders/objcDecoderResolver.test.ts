@@ -95,6 +95,58 @@ describe("ObjcDecoderResolver", () => {
 
     it("decodes nil as null", () => {
       expect(decode("NSString *", NULL)).toBeNull();
+      expect(decode("id", NULL)).toBeNull();
+    });
+
+    it("decodes an NSNumber by its objCType: a char, a short, a float, an unsigned 64-bit integer, NaN and infinity", () => {
+      const NSNumber = ObjC.classes.NSNumber;
+      expect(decode("NSNumber *", NSNumber.numberWithBool_(false))).toBe(false);
+      expect(decode("NSNumber *", NSNumber.numberWithChar_(-5))).toBe(-5);
+      expect(decode("NSNumber *", NSNumber.numberWithShort_(-300))).toBe(-300);
+      expect(decode("NSNumber *", NSNumber.numberWithFloat_(2.5))).toBe(2.5);
+      expect(decode("NSNumber *", NSNumber.numberWithUnsignedLongLong_(uint64("18446744073709551615")))).toBe("18446744073709551615");
+      expect(decode("NSNumber *", NSNumber.numberWithDouble_(NaN))).toBe("nan");
+      expect(decode("NSNumber *", NSNumber.numberWithDouble_(Infinity))).toBe("inf");
+    });
+
+    it("decodes an NSSet and an NSOrderedSet element by element, at most maxItems", () => {
+      const set = ObjC.classes.NSSet.setWithArray_(nsArray(nsNumber(1), nsNumber(2), nsNumber(3)));
+      const ordered = ObjC.classes.NSOrderedSet.orderedSetWithArray_(nsArray(nsString("a"), nsString("b")));
+
+      const elements = decode("NSSet *", set) as { type: string; value: number }[];
+      expect(elements.map((element) => element.value).sort()).toEqual([1, 2, 3]);
+      expect(decode("NSSet *", set, { maxItems: 2 })).toHaveLength(3);
+      expect((decode("NSSet *", set, { maxItems: 2 }) as unknown[])[2]).toBe("[truncated at 2]");
+      expect(decode("NSSet *", set, { maxDepth: 0 })).toBe(MAX_DEPTH_MARKER);
+      expect(decode("id", ordered)).toEqual({
+        type: "NSOrderedSet",
+        value: [
+          { type: "NSString", value: "a" },
+          { type: "NSString", value: "b" },
+        ],
+      });
+    });
+
+    it("decodes at most maxItems entries of an NSDictionary", () => {
+      const dictionary = ObjC.classes.NSMutableDictionary.dictionary();
+      dictionary.setObject_forKey_(nsNumber(1), nsString("one"));
+      dictionary.setObject_forKey_(nsNumber(2), nsString("two"));
+
+      const entries = decode("NSDictionary *", dictionary, { maxItems: 1 }) as Record<string, unknown>;
+
+      expect(Object.keys(entries)).toHaveLength(2);
+      expect(entries["..."]).toBe("[truncated at 1]");
+    });
+
+    it("names an object of a private subclass by its public class, and cuts its description at maxItems", () => {
+      const date = ObjC.classes.NSDate.dateWithTimeIntervalSince1970_(0);
+
+      expect(decode("id", date)).toEqual({ type: "NSDate", value: String(date) });
+      expect(decode("NSDate *", date, { maxItems: 4 })).toBe(`${String(date).slice(0, 4)}...`);
+    });
+
+    it("decodes a class passed as id as its name", () => {
+      expect(decode("id", ObjC.classes.NSString)).toEqual({ type: "Class", value: "NSString" });
     });
   });
 
@@ -123,6 +175,26 @@ describe("ObjcDecoderResolver", () => {
       expect(decode("NSNumber *", nsNumber(42), { decoder: "string" })).toBe("42");
     });
 
+    it("hex decodes at most maxItems bytes, and another object by the UTF-8 of its description", () => {
+      expect(decode("NSString *", nsString("frooky"), { decoder: "hex", maxItems: 3 })).toBe("0x66726f...");
+      expect(decode("NSData *", nsData([0x01, 0x02, 0x03]), { decoder: "hex", maxItems: 2 })).toBe("0x0102...");
+      expect(decode("NSNumber *", nsNumber(42), { decoder: "hex" })).toBe("0x3432");
+      expect(decode("NSString *", NULL, { decoder: "hex" })).toBeNull();
+    });
+
+    it("base64 decodes the text in an NSData, binary bytes as hex", () => {
+      const text = (value: string) => nsData([...value].map((c) => c.charCodeAt(0)));
+      expect(decode("NSData *", text("ZnJvb2t5"), { decoder: "base64" })).toBe("frooky");
+      expect(decode("NSString *", nsString("AP8="), { decoder: "base64" })).toBe("0x00ff");
+      expect(decode("NSString *", NULL, { decoder: "base64" })).toBeNull();
+    });
+
+    it("string decodes at most maxItems bytes of an NSData, without a cut UTF-8 character", () => {
+      expect(decode("NSData *", nsData([0x66, 0x72, 0x6f, 0x6f]), { decoder: "string", maxItems: 3 })).toBe("fro...");
+      expect(decode("NSData *", nsData([0x61, 0xc3, 0xa9]), { decoder: "string", maxItems: 2 })).toBe("a...");
+      expect(decode("NSData *", NULL, { decoder: "string" })).toBeNull();
+    });
+
     it("throws for a decoder that doesn't decode the type", () => {
       expect(() => decoderFor("SEL", { decoder: "hex" })).toThrow();
     });
@@ -144,6 +216,7 @@ describe("ObjcDecoderResolver", () => {
     it("decodes a selector and a class as their names", () => {
       expect(decode("SEL", ObjC.selector("setObject:forKey:"))).toBe("setObject:forKey:");
       expect(decode("Class", ObjC.classes.NSString)).toBe("NSString");
+      expect([decode("SEL", NULL), decode("Class", NULL)]).toEqual([null, null]);
     });
 
     it("doesn't decode a struct passed by value", () => {

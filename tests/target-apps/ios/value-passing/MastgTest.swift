@@ -522,6 +522,37 @@ struct MastgTest {
         return "token-" + user
     }
 
+    // Not called by mastgTest(), for frooky's agent tests of Swift values. Values that frida-swift-bridge can't write
+    // from JS: a decoder test calls one through the bridge and decodes the value it returns.
+    static func textData() -> Data { Data("frooky".utf8) }
+    static func binaryData() -> Data { Data([0x00, 0xFF, 0x41]) }
+    static func base64Data() -> Data { Data("ZnJvb2t5".utf8) }
+    static func url() -> URL { URL(string: "https://mas.owasp.org/MASTG/")! }
+    static func intSet() -> Set<Int> { [7] }
+    static func dictionary() -> [String: Int] { ["port": 8080] }
+    static func box() -> MastgBox { MastgBox(value: 7) }
+
+    // Callers for the Swift hook tests, like the `call...` functions of MastgAbiCatalog: each calls one function above
+    // with the values below, so that the hook sees a call from Swift code, and returns 1 if they came back unchanged.
+    static func callChar() -> Int { passChar("é") == "é" ? 1 : 0 }
+    static func callDecimalNumber() -> Int { passDecimalNumber(NSDecimalNumber(string: "12.5")) == NSDecimalNumber(string: "12.5") ? 1 : 0 }
+    static func callList() -> Int { passList(["a", "b", "c"]) == ["a", "b", "c"] ? 1 : 0 }
+    static func callMap() -> Int { passMap(["key": "value"]) == ["key": "value"] ? 1 : 0 }
+    static func callSet() -> Int { passSet(["a"]) == ["a"] ? 1 : 0 }
+    static func callEnum() -> Int { passEnum(.north) == .north ? 1 : 0 }
+    static func callBoolArray() -> Int { passBoolArray([true, false]) == [true, false] ? 1 : 0 }
+    static func callInt8Array() -> Int { passInt8Array([-2, .max]) == [-2, .max] ? 1 : 0 }
+    static func callInt16Array() -> Int { passInt16Array([-4, .max]) == [-4, .max] ? 1 : 0 }
+    static func callInt32Array() -> Int { passInt32Array([-3, .max]) == [-3, .max] ? 1 : 0 }
+    static func callInt64Array() -> Int { passInt64Array([-1, .max]) == [-1, .max] ? 1 : 0 }
+    static func callFloatArray() -> Int { passFloatArray([2.5, -0.5]) == [2.5, -0.5] ? 1 : 0 }
+    static func callDoubleArray() -> Int { passDoubleArray([1.5, -2.25]) == [1.5, -2.25] ? 1 : 0 }
+    static func callCharArray() -> Int { passCharArray(["x", "é"]) == ["x", "é"] ? 1 : 0 }
+    static func callEchoUser() -> Int {
+        let user = echoUser((name: "admin", isAdmin: true))
+        return user.name == "admin" && user.isAdmin ? 1 : 0
+    }
+
     static func mastgTest(completion: @escaping (String) -> Void) {
         testLog.notice("mastgTest started")
         let r = DemoResults(demoId: "basic-parameter")

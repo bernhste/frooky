@@ -108,6 +108,30 @@ function removableLaterHooks(
   return later;
 }
 
+// System libraries of iOS that the target app doesn't load by itself, each with a function it exports. A library loads
+// once per process, so each test takes the next one of which no module is loaded yet.
+const IOS_LIBRARIES = [
+  { path: "/usr/lib/libbz2.1.0.dylib", symbol: "BZ2_bzlibVersion" },
+  { path: "/usr/lib/liblzma.5.dylib", symbol: "lzma_version_string" },
+  { path: "/usr/lib/libpcap.A.dylib", symbol: "pcap_lib_version" },
+  { path: "/usr/lib/libarchive.2.dylib", symbol: "archive_version_string" },
+  { path: "/usr/lib/libncurses.5.4.dylib", symbol: "curses_version" },
+  { path: "/usr/lib/libform.5.4.dylib", symbol: "new_form" },
+  { path: "/usr/lib/libexslt.0.dylib", symbol: "exsltRegisterAll" },
+  { path: "/usr/lib/libxslt.1.dylib", symbol: "xsltCleanupGlobals" },
+];
+
+// `pattern` matches the library's file name and no module that is loaded
+function unloadedIosLibrary(): { name: string; path: string; symbol: string; pattern: string } {
+  const loaded = Process.enumerateModules().map((module) => module.name);
+  for (const library of IOS_LIBRARIES) {
+    const name = library.path.slice(library.path.lastIndexOf("/") + 1);
+    const prefix = name.slice(0, name.indexOf("."));
+    if (!loaded.some((other) => other.startsWith(prefix))) return { ...library, name, pattern: `${prefix}*.dylib` };
+  }
+  throw new Error(`The test needs a system library that isn't loaded, but each of ${IOS_LIBRARIES.map(({ path }) => path).join(", ")} is`);
+}
+
 // what a Resolution that waits for its class or module waits on: `waiting` settles once that loads
 async function waitingOf<T>(resolution: Resolution<T>): Promise<Waiting<T>> {
   const result = await resolution;
@@ -414,6 +438,38 @@ describe("NativeHookManager", () => {
       expect(await isPending(waiting)).toBe(true);
     });
 
+    itOnIos("installs the hooks of a library that loads later while dyld loads it", async () => {
+      const { name, path, symbol } = unloadedIosLibrary();
+      const manager = new NativeHookManager(stackTrace, frookyAgent);
+
+      const pending = await manager.resolveHooks([nativeHook(name, symbol)]);
+      const module = Module.load(path);
+
+      // no await since Module.load(): the hook was installed while dyld loaded the library
+      expect(module.name).toBe(name);
+      expect(manager.hookIndex.describeHooksInModulesOf([module.base])).toEqual([`${name}!${symbol}`]);
+      expect(manager.hookIndex.isInHookedCode(module.base)).toBe(true);
+      const hooks = await eventually(pending[0]);
+      expect(hooks![0].address.strip().equals(module.getExportByName(symbol).strip())).toBe(true);
+      expect(manager.registerHooks(hooks!)).toBe(1);
+      manager.unregisterHooks(hooks!);
+    });
+
+    itOnIos("stops waiting for a library once its declaration is removed, and hooks nothing when it loads", async () => {
+      const { name, path, symbol } = unloadedIosLibrary();
+      const manager = new NativeHookManager(stackTrace, frookyAgent);
+      const later = removableLaterHooks();
+
+      const [result] = await manager.resolveHooks([nativeHook(name, symbol)], undefined, later);
+      const { waiting } = await waitingOf(result);
+      later.remove();
+      const module = Module.load(path);
+
+      expect(later.cancelled).toBe(1);
+      expect(manager.hookIndex.isInHookedCode(module.base)).toBe(false);
+      expect(await isPending(waiting)).toBe(true);
+    });
+
     it("resolves the hooks of a loaded module while another module of the batch is still waited for", async () => {
       const manager = new NativeHookManager(stackTrace, frookyAgent);
 
@@ -525,6 +581,23 @@ describe("NativeHookManager", () => {
       expect(later.wantedCalls).toBe(1);
       expect(manager.hookIndex.isInHookedCode(module.base)).toBe(false);
       expect(await isPending(waiting)).toBe(true);
+    });
+
+    itOnIos("waits for the first library that the pattern matches and that loads with the function", async () => {
+      const { name, path, symbol, pattern } = unloadedIosLibrary();
+      const manager = new NativeHookManager(stackTrace, frookyAgent);
+
+      const [result] = await manager.resolveHooks([nativeHook(pattern, symbol)], undefined, laterHooks());
+      const { waiting } = await waitingOf(result);
+      Module.load(path);
+      const hooks = (await waiting)!;
+
+      try {
+        expect(targetsOf(hooks)).toEqual([`${name}!${symbol}`]);
+        expect(manager.registerHooks(hooks)).toBe(1);
+      } finally {
+        manager.unregisterHooks(hooks);
+      }
     });
   });
 
