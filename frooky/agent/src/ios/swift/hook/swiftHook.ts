@@ -1,7 +1,11 @@
+import ObjC from "frida-objc-bridge";
+import Swift, { SwiftError, SwiftInvocationContext } from "frida-swift-bridge";
 import { Param } from "../../../shared/decoders/decodable";
 import { Hook, MethodType } from "../../../shared/hook/hook";
 import { SwiftTypeKind } from "../../../shared/hook/hookDeclaration";
+import { attachWithImportedCFallback, isUnresolvedImportedCType } from "../swiftBridgeWorkarounds";
 import { SwiftMethodSignature } from "../swiftMethodDeclaration";
+import { seedFrozenSdkTypes } from "../swiftRuntimeTypes";
 
 export interface SwiftHook extends Hook {
   swiftType: string;
@@ -22,4 +26,73 @@ export interface SwiftHook extends Hook {
 export function describeSwiftHook(hook: SwiftHook): string {
   const labels = hook.argLabels.map((label) => `${label || "_"}:`).join("");
   return `${hook.swiftType}.${hook.methodName}(${labels})`;
+}
+
+export type SwiftAttachCallbacks = {
+  onEnter?: (this: InvocationContext, args: unknown[]) => void;
+  onLeave?: (this: InvocationContext, retval: unknown, error?: unknown) => void;
+};
+
+// The bridge gives an Objective-C error as a bare pointer; on Darwin every untyped Swift error in x21 bridges to `NSError`.
+function describeThrownError(context: InvocationContext, error: unknown): unknown {
+  const x21 = (context.context as unknown as Record<string, NativePointer | undefined>).x21;
+  if (x21 && !x21.isNull()) {
+    try {
+      return ObjC.available ? String(new ObjC.Object(x21)) : x21.toString();
+    } catch {
+      return x21.toString();
+    }
+  }
+  return error instanceof SwiftError ? String(error.value ?? error.message) : error;
+}
+
+// `attachAsync()` calls `onComplete` with a new `this`, so a call's state is kept under its async context, which
+// `onEnter` gets as an argument and `onComplete` finds in x22.
+function attachAsyncSwiftHook(address: NativePointer, callbacks: SwiftAttachCallbacks): InvocationListener {
+  const pendingByAsyncCtx = new Map<string, Record<string, unknown>>();
+  return Swift.Interceptor.attachAsync(address, {
+    onEnter: callbacks.onEnter
+      ? function (this: SwiftInvocationContext, args: unknown[], asyncCtx: NativePointer) {
+          const state: Record<string, unknown> = { context: this.context, returnAddress: this.returnAddress, threadId: this.threadId };
+          callbacks.onEnter!.call(state as unknown as InvocationContext, args);
+          if (callbacks.onLeave && state.hookCalls !== undefined) {
+            pendingByAsyncCtx.set(asyncCtx.toString(), state);
+          }
+        }
+      : undefined,
+    onComplete: callbacks.onLeave
+      ? function (retval: unknown, error?: unknown) {
+          const asyncCtx = ((this.context as unknown as Record<string, NativePointer>).x22 ?? NULL).toString();
+          const state = pendingByAsyncCtx.get(asyncCtx);
+          if (!state) return;
+          pendingByAsyncCtx.delete(asyncCtx);
+          state.context = this.context;
+          callbacks.onLeave!.call(state as unknown as InvocationContext, retval, error);
+        }
+      : undefined,
+  });
+}
+
+export function attachSwiftHook(address: NativePointer, signature: SwiftMethodSignature, callbacks: SwiftAttachCallbacks): InvocationListener {
+  seedFrozenSdkTypes();
+  if (signature.isAsync) return attachAsyncSwiftHook(address, callbacks);
+
+  const syncCallbacks: SwiftAttachCallbacks = {
+    onEnter: callbacks.onEnter,
+    onLeave: callbacks.onLeave
+      ? function (retval, error) {
+          if (error !== undefined) {
+            callbacks.onLeave!.call(this, null, describeThrownError(this, error));
+            return;
+          }
+          callbacks.onLeave!.call(this, retval);
+        }
+      : undefined,
+  };
+  try {
+    return Swift.Interceptor.attach(address, syncCallbacks);
+  } catch (e) {
+    if (isUnresolvedImportedCType(e)) return attachWithImportedCFallback(address, signature, syncCallbacks);
+    throw e;
+  }
 }

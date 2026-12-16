@@ -1,6 +1,11 @@
 import ObjC from "frida-objc-bridge";
-import Swift, { SwiftValueObject } from "frida-swift-bridge";
-import { isSwiftBridgeObject, withReconstructedSwiftStruct } from "../swiftBridgeWorkarounds";
+import Swift, { CallResult, isSwiftObject, SwiftObject, SwiftValue, SwiftValueObject } from "frida-swift-bridge";
+import { asSwiftObject, MetadataKind, resolveType, ValueInstance } from "frida-swift-bridge/abi";
+
+// `isSwiftObject()` only accepts a `CallResult`, not the `unknown` values of hook callbacks.
+export function isSwiftBridgeObject(value: unknown): value is SwiftObject {
+  return isSwiftObject(value as CallResult);
+}
 
 const CONTAINER_PREFIXES = ["Swift.Array", "Swift.ContiguousArray", "Swift.Set", "Swift.Dictionary", "Swift.String"];
 const bridgingByType = new Map<string, boolean>();
@@ -40,4 +45,21 @@ export function bridgedObject<T>(value: SwiftValueObject, use: (object: ObjC.Obj
 export function bridgedSnapshotFields<T>(typeName: string, fields: Record<string, unknown>, use: (object: ObjC.Object) => T): T | undefined {
   if (!ObjC.available || !typeBridgesToObjc(typeName)) return undefined;
   return withReconstructedSwiftStruct(typeName, fields, (value) => bridgedObject(value, use));
+}
+
+// The bridge copies a struct whose fields are only `String`s and primitives (e.g. `Foundation.URLQueryItem`) out into
+// a plain field object; rebuild it as a value to call its methods.
+function withReconstructedSwiftStruct<T>(typeName: string, fields: Record<string, unknown>, use: (value: SwiftValueObject) => T): T | undefined {
+  try {
+    const metadata = resolveType(typeName);
+    if (!metadata || metadata.kind !== MetadataKind.Struct) return undefined;
+    const instance = ValueInstance.fromJS(metadata, fields as SwiftValue);
+    try {
+      return use(asSwiftObject(instance));
+    } finally {
+      instance.dispose();
+    }
+  } catch {
+    return undefined;
+  }
 }

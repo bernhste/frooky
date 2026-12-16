@@ -8,16 +8,9 @@ import { childSettings, expansionLimit } from "../../../shared/decoders/recursiv
 import { DecoderSettings } from "../../../shared/frookySettings";
 import { addEntry, base64ReadLimit, bytesToString, decodeBase64Value, toHex, trimIncompleteUtf8Tail } from "../../../shared/utils";
 import { decodeObject, nsDataBytes } from "../../objc/decoders/objcObjectDecoder";
-import {
-  importedCKindOf,
-  ImportedCKind,
-  isSwiftBridgeObject,
-  unwrapInterceptorValue,
-  unwrapOptionalTypeDeclaration,
-  unwrapSwiftCharacter,
-} from "../swiftBridgeWorkarounds";
-import { closingBracket, splitTopLevel } from "../swiftMethodDeclaration";
-import { bridgedObject, bridgedSnapshotFields } from "./swiftBridging";
+import { importedCKindOf, ImportedCKind, unwrapInterceptorValue, unwrapSwiftCharacter } from "../swiftBridgeWorkarounds";
+import { closingBracket, splitTopLevel, unwrapOptionalTypeDeclaration } from "../swiftMethodDeclaration";
+import { bridgedObject, bridgedSnapshotFields, isSwiftBridgeObject } from "./swiftBridging";
 
 export type SwiftHookValue = unknown;
 

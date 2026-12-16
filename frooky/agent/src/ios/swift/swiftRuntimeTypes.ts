@@ -1,7 +1,7 @@
 import Swift, { SwiftTypeFacade } from "frida-swift-bridge";
 import { moduleRegistry } from "../../gum/moduleRegistry";
 import { SwiftTypeKind } from "../../shared/hook/hookDeclaration";
-import { seedFrozenSdkTypes } from "./swiftBridgeWorkarounds";
+import { FROZEN_SWIFT_TYPES } from "./frozenSwiftTypes";
 
 export type SwiftType = SwiftTypeFacade;
 
@@ -46,6 +46,20 @@ function addTypeEntry(facade: SwiftType, module: Module, moduleEntries: TypeEntr
       suffixMap.set(name, list);
     }
     list.push(entry);
+  }
+}
+
+// A binary doesn't record which public structs of a library are `@frozen`, so without this list the bridge passes
+// some `@frozen` structs of Apple's frameworks by address instead of in registers.
+let frozenTypesSeeded = false;
+
+export function seedFrozenSdkTypes(): void {
+  if (frozenTypesSeeded) return;
+  frozenTypesSeeded = true;
+  for (const [module, names] of Object.entries(FROZEN_SWIFT_TYPES)) {
+    for (const name of names) {
+      Swift.markFrozen(`${module}.${name}`);
+    }
   }
 }
 

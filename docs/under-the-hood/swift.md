@@ -62,21 +62,25 @@ flowchart LR
 
 The iOS agent checks `Swift.available` only when a hook file has Swift hooks (`ensureSwiftAvailable()`). If the Swift runtime is unavailable in the process, every Swift declaration is `not found` with a warning.
 
-[`swiftBridgeWorkarounds.ts`](../../frooky/agent/src/ios/swift/swiftBridgeWorkarounds.ts) isolates temporary workarounds for `frida-swift-bridge` (`4.0.0-preview.1`); see [Where the Swift Bridge Falls Short](../swift-abi.md#where-the-swift-bridge-falls-short) for the full list of upstream preview bugs and gaps (both worked-around and open):
+[`swiftBridgeWorkarounds.ts`](../../frooky/agent/src/ios/swift/swiftBridgeWorkarounds.ts) works around bugs of `frida-swift-bridge` (`4.0.0-preview.1`) until upstream fixes them; see [Where the Swift Bridge Falls Short](../swift-abi.md#where-the-swift-bridge-falls-short) for these, the open bugs, and possible upstream enhancements:
 
-- **`@frozen` SDK types:** seeds `Swift.markFrozen()` from the generated [`frozenSwiftTypes.ts`](../../frooky/agent/src/ios/swift/frozenSwiftTypes.ts) table so generic and `@inlinable`-only `@frozen` structs in Apple's library-evolution frameworks are lowered directly in registers rather than treated as resilient.
 - **`Optional<T>` interceptor values:** unwraps `MetadataKind.Optional` values (`"none"` / `{ some: value }` and non-POD `SwiftValueObject`s of `Swift.Optional<T>`) that `Swift.Interceptor` leaves wrapped.
 - **Metadata-less imported C types (`__C.*`):** falls back to a register reader backed by [`importedCTypes.ts`](../../frooky/agent/src/ios/swift/importedCTypes.ts) when `Swift.Interceptor.attach` cannot resolve a C enum, option set, or typed constant that has no Swift type descriptor.
-- **Non-POD `String`-field struct snapshots:** reconstructs a temporary `ValueInstance` for structs such as `Foundation.URLQueryItem` when `Swift.Interceptor` returns a plain field object instead of a `SwiftValueObject` facade, allowing `_bridgeToObjectiveC()` bridging.
 - **`Swift.Character` values:** unwraps the `{ _str: string }` field object the bridge returns for a `Character` into its string.
-- **Thrown errors:** describes the error in `x21` as the `NSError` it bridges to, as the bridge passes it as a bare pointer.
-- **`async` calls:** keeps a call's state from enter to completion by its `AsyncContext` (`x22`), as `attachAsync` calls `onComplete` with a fresh `this`.
-- **Methods without exports:** finds an app's `internal` and `private` methods in its symbol table (`LC_SYMTAB`, `findTypeMethods()` in `swiftMethodSymbols.ts`), which the bridge doesn't search.
+
+frooky's own code adds what the bridge doesn't do by design:
+
+- **`@frozen` SDK types:** seeds `Swift.markFrozen()` from the generated [`frozenSwiftTypes.ts`](../../frooky/agent/src/ios/swift/frozenSwiftTypes.ts) table so generic and `@inlinable`-only `@frozen` structs in Apple's library-evolution frameworks are lowered directly in registers rather than treated as resilient (`seedFrozenSdkTypes()` in `swiftRuntimeTypes.ts`).
+- **Non-POD `String`-field struct snapshots:** reconstructs a temporary `ValueInstance` for structs such as `Foundation.URLQueryItem` when `Swift.Interceptor` returns a plain field object instead of a `SwiftValueObject` facade, allowing `_bridgeToObjectiveC()` bridging (`swiftBridging.ts`).
+- **Thrown errors:** describes the error in `x21` as the `NSError` it bridges to, as the bridge passes an Objective-C object as a bare pointer (`hook/swiftHook.ts`).
+- **`async` calls:** keeps a call's state from enter to completion by its `AsyncContext` (`x22`), as `attachAsync` calls `onComplete` with a fresh `this` (`hook/swiftHook.ts`).
+- **Methods without exports:** finds an app's `internal` and `private` methods in its symbol table (`LC_SYMTAB`, `findTypeMethods()` in `swiftMethodSymbols.ts`), which the bridge's member index doesn't read.
 
 **Sources:**
 
 - [`swiftHookManager.ts`](../../frooky/agent/src/ios/swift/hook/swiftHookManager.ts) (`ensureSwiftAvailable()`)
 - [`swiftBridgeWorkarounds.ts`](../../frooky/agent/src/ios/swift/swiftBridgeWorkarounds.ts)
+- [`swiftHook.ts`](../../frooky/agent/src/ios/swift/hook/swiftHook.ts) (`attachSwiftHook()`), [`swiftBridging.ts`](../../frooky/agent/src/ios/swift/decoders/swiftBridging.ts), [`swiftRuntimeTypes.ts`](../../frooky/agent/src/ios/swift/swiftRuntimeTypes.ts) (`seedFrozenSdkTypes()`)
 
 ### Resolve the Type
 
@@ -134,7 +138,7 @@ Swift hooks are never swizzled: Swift methods have no `Method` to swizzle, and a
 **Source:**
 
 - [`swiftHookManager.ts`](../../frooky/agent/src/ios/swift/hook/swiftHookManager.ts) (`install()`, `createCallbacks()`)
-- [`swiftBridgeWorkarounds.ts`](../../frooky/agent/src/ios/swift/swiftBridgeWorkarounds.ts) (`attachSwiftHook()`)
+- [`swiftHook.ts`](../../frooky/agent/src/ios/swift/hook/swiftHook.ts) (`attachSwiftHook()`)
 
 ### Timing
 
@@ -204,7 +208,7 @@ A synchronous method without a return value, without `throws` and without `out` 
 **Sources:**
 
 - [`swiftHookManager.ts`](../../frooky/agent/src/ios/swift/hook/swiftHookManager.ts) (`createCallbacks()`, `leave()`, `formatSwiftException()`)
-- [`swiftBridgeWorkarounds.ts`](../../frooky/agent/src/ios/swift/swiftBridgeWorkarounds.ts) (`attachSwiftHook()`)
+- [`swiftHook.ts`](../../frooky/agent/src/ios/swift/hook/swiftHook.ts) (`attachSwiftHook()`)
 - [`swiftHookEvent.ts`](../../frooky/agent/src/ios/swift/hook/swiftHookEvent.ts)
 
 ## Stack Traces

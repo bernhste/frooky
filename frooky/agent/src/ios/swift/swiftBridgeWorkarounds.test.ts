@@ -1,5 +1,6 @@
 import Swift from "frida-swift-bridge";
-import { decodeImportedCMemory, importedCKindOf, seedFrozenSdkTypes, unwrapInterceptorValue, unwrapSwiftCharacter } from "./swiftBridgeWorkarounds";
+import { decodeImportedCMemory, importedCKindOf, unwrapInterceptorValue, unwrapSwiftCharacter } from "./swiftBridgeWorkarounds";
+import { seedFrozenSdkTypes } from "./swiftRuntimeTypes";
 
 describe("swiftBridgeWorkarounds", () => {
   describe("unwrapInterceptorValue()", () => {

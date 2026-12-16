@@ -30,6 +30,17 @@ export function withoutInout(typeName: string): string {
   return typeName.replace(INOUT, "");
 }
 
+export function unwrapOptionalTypeDeclaration(typeName: string): string | undefined {
+  const trimmed = typeName.trim();
+  if (trimmed.endsWith("?")) return trimmed.slice(0, -1).trim();
+  for (const prefix of ["Swift.Optional<", "Optional<"]) {
+    if (trimmed.startsWith(prefix) && trimmed.endsWith(">")) {
+      return trimmed.slice(prefix.length, -1).trim();
+    }
+  }
+  return undefined;
+}
+
 export function returnsVoid(signature: SwiftMethodSignature): boolean {
   return ["()", "void", "Swift.Void", "Swift.()"].includes(signature.retTypeName);
 }

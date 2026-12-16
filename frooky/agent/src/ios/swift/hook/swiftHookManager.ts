@@ -16,7 +16,6 @@ import { addressHashCode, compileNamePattern, fromSource, plural } from "../../.
 import { lookUpTypes } from "../../typeLookup";
 import { SwiftDecoderResolver } from "../decoders/swiftDecoderResolver";
 import { SwiftHookValue } from "../decoders/swiftDecoders";
-import { attachSwiftHook } from "../swiftBridgeWorkarounds";
 import {
   isInout,
   isMangledSwiftSymbol,
@@ -28,7 +27,7 @@ import {
 } from "../swiftMethodDeclaration";
 import { clearSymbolCaches, findMethodBySymbol, findTypeMethods, hasSwiftSymbols, mangledNameAt, SwiftMethodDetails } from "../swiftMethodSymbols";
 import { refreshTypeIndex, TypeEntry, typeEntriesMatchingName, typeEntriesOf } from "../swiftRuntimeTypes";
-import { describeSwiftHook, SwiftHook } from "./swiftHook";
+import { attachSwiftHook, describeSwiftHook, SwiftHook } from "./swiftHook";
 import { SwiftHookEvent } from "./swiftHookEvent";
 
 export { typeNameSuffixes } from "../swiftRuntimeTypes";
