@@ -41,8 +41,10 @@ function matchesAnyModulePath(imagePath: string, exactPaths: Set<string>, suffix
   return false;
 }
 
-export function objcClassNamesInModules(modules: readonly Module[]): string[] {
-  if (modules.length === 0) return [];
+export function objcClassNamesInModules(modules: readonly Module[]): string[];
+export function objcClassNamesInModules(modules: readonly Module[], maxImages: number): string[] | null;
+export function objcClassNamesInModules(modules: readonly Module[], maxImages = Infinity): string[] | null {
+  if (modules.length === 0 || maxImages <= 0) return modules.length === 0 ? [] : null;
   copyImageNamesFn ??= new NativeFunction(Module.getGlobalExportByName("objc_copyImageNames"), "pointer", ["pointer"]);
   copyClassNamesForImageFn ??= new NativeFunction(Module.getGlobalExportByName("objc_copyClassNamesForImage"), "pointer", ["pointer", "pointer"]);
   const freeFn = ObjC.api.free as (ptr: NativePointer) => void;
@@ -55,17 +57,23 @@ export function objcClassNamesInModules(modules: readonly Module[]): string[] {
   }
 
   const imageCountPtr = Memory.alloc(4);
-  const classCountPtr = Memory.alloc(4);
   const images = copyImageNamesFn(imageCountPtr);
   if (images.isNull()) return [];
 
   const names: string[] = [];
   try {
     const imageCount = imageCountPtr.readU32();
+    const matchedImages: NativePointer[] = [];
     for (let i = 0; i < imageCount; i++) {
       const imagePtr = images.add(i * Process.pointerSize).readPointer();
       const imagePath = imagePtr.readUtf8String();
       if (!imagePath || !matchesAnyModulePath(imagePath, exactPaths, suffixes)) continue;
+      if (matchedImages.length >= maxImages) return null;
+      matchedImages.push(imagePtr);
+    }
+
+    const classCountPtr = Memory.alloc(4);
+    for (const imagePtr of matchedImages) {
       const classes = copyClassNamesForImageFn(imagePtr, classCountPtr);
       if (classes.isNull()) continue;
       try {

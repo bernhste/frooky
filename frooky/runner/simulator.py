@@ -5,12 +5,17 @@ from __future__ import annotations
 import re
 import shutil
 import subprocess
+import time
 from typing import Optional
 
 import frida
 
 # Simulator container path segment, e.g. ~/Library/Developer/CoreSimulator/Devices/<UDID>/data/...
 _SIMULATOR_DATA = "/CoreSimulator/Devices/"
+
+# Newly launched simulator apps start under macOS's arm64e dyld before entering dyld_sim, which can crash frida-helper on macOS 26.
+_ATTACH_RETRY_TIMEOUT = 5.0
+_ATTACH_RETRY_DELAY = 0.1
 
 
 def is_mac(device: frida.Device) -> bool:
@@ -61,6 +66,24 @@ def launch(bundle_id: str) -> int:
     if match is None:
         raise RuntimeError(f"Could not launch {bundle_id} in the booted iOS Simulator (xcrun simctl launch)")
     return int(match.group(1))
+
+
+def attach(
+    device: frida.Device,
+    pid: int,
+    timeout: float = _ATTACH_RETRY_TIMEOUT,
+    delay: float = _ATTACH_RETRY_DELAY,
+) -> frida.Session:
+    deadline = time.monotonic() + timeout
+    while True:
+        try:
+            return device.attach(pid)
+        except Exception as error:
+            remaining = deadline - time.monotonic()
+            if "frida-helper" not in str(error) or remaining <= 0:
+                raise
+            time.sleep(min(delay, remaining))
+            delay = min(delay * 2, 0.5)
 
 
 def find_running_app(bundle_id: str) -> Optional[int]:

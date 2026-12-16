@@ -1,5 +1,6 @@
 import os
 import re
+import signal
 import threading
 from unittest.mock import MagicMock
 
@@ -354,6 +355,25 @@ class TestRunSessionLoss:
         monkeypatch.setattr("frooky.runner.runner.time.sleep", fake_sleep)
 
         exit_code = runner.run()
+
+        assert exit_code == 0
+        assert "Stopped: stopped by user (Ctrl+C)" in capsys.readouterr().out
+
+    def test_handles_sigint_when_started_with_sigint_ignored(self, monkeypatch, tmp_path, capsys):
+        runner, _session = self._make_wired_runner(monkeypatch, tmp_path)
+        previous = signal.signal(signal.SIGINT, signal.SIG_IGN)
+        try:
+
+            def send_sigint(seconds):
+                signal.raise_signal(signal.SIGINT)
+
+            monkeypatch.setattr("frooky.runner.runner.time.sleep", send_sigint)
+
+            exit_code = runner.run()
+
+            assert signal.getsignal(signal.SIGINT) == signal.SIG_IGN
+        finally:
+            signal.signal(signal.SIGINT, previous)
 
         assert exit_code == 0
         assert "Stopped: stopped by user (Ctrl+C)" in capsys.readouterr().out

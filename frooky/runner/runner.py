@@ -1,8 +1,10 @@
 from __future__ import annotations
 
 import json
+import signal
 import threading
 import time
+from contextlib import contextmanager
 from importlib.resources import files
 from pathlib import Path
 from typing import Optional
@@ -34,6 +36,19 @@ from .watcher import HookFileWatcher, describe_reload_error
 # How long unloading the scripts and detaching may take. Both need the agent, which never responds again when the app
 # deadlocks inside a hook. Under heavy load, a normal stop takes up to ~8 s, plus 1 to 3 s for prepareDetach().
 DETACH_TIMEOUT_SECONDS = 13.0
+
+
+@contextmanager
+def _default_sigint_handler():
+    # Non-interactive service runners may start processes with SIGINT ignored, preventing graceful Ctrl+C stops.
+    if threading.current_thread() is not threading.main_thread() or signal.getsignal(signal.SIGINT) != signal.SIG_IGN:
+        yield
+        return
+    signal.signal(signal.SIGINT, signal.default_int_handler)
+    try:
+        yield
+    finally:
+        signal.signal(signal.SIGINT, signal.SIG_IGN)
 
 
 class FrookyRunner:
@@ -327,97 +342,98 @@ class FrookyRunner:
             self.feed.log("warn", f"Failed to kill the suspended process {self.spawned_pid}: {e}")
 
     def run(self) -> int:
-        try:
-            self.feed.start()
-            watcher = HookFileWatcher(self.options.hook_paths, self._on_reload_error) if self.options.watch else None
-            hook_configs = watcher.configs if watcher else load_hook_configs(self.options.hook_paths)
+        with _default_sigint_handler():
+            try:
+                self.feed.start()
+                watcher = HookFileWatcher(self.options.hook_paths, self._on_reload_error) if self.options.watch else None
+                hook_configs = watcher.configs if watcher else load_hook_configs(self.options.hook_paths)
 
-            self.output.truncate()
-            self.output.open()
-            self._output_opened = True
+                self.output.truncate()
+                self.output.open()
+                self._output_opened = True
 
-            self.device = get_device(self.options, choose=self._choose_device)
-            self.session, self.spawned_pid = attach_or_spawn(self.device, self.options)
-            # Detect after attaching so iOS Simulator processes can be distinguished from macOS apps.
-            self.platform = detect_platform(self.device, self.spawned_pid or session_pid(self.session))
-            self.session.on("detached", self._on_session_detached)
-            self.device_frida_version = get_device_frida_version(self.session)
+                self.device = get_device(self.options, choose=self._choose_device)
+                self.session, self.spawned_pid = attach_or_spawn(self.device, self.options)
+                # Detect after attaching so iOS Simulator processes can be distinguished from macOS apps.
+                self.platform = detect_platform(self.device, self.spawned_pid or session_pid(self.session))
+                self.session.on("detached", self._on_session_detached)
+                self.device_frida_version = get_device_frida_version(self.session)
 
-            script_path = files("frooky") / "agent" / "dist" / f"agent-{self.platform}.js"
-            script_source = script_path.read_text(encoding="utf-8")
+                script_path = files("frooky") / "agent" / "dist" / f"agent-{self.platform}.js"
+                script_source = script_path.read_text(encoding="utf-8")
 
-            self._key_listener.start()
-            self._print_header()
-            self.feed.hook_status(self._hook_status)
-            if self.options.spawn and self.spawned_pid is None:
-                self.feed.log(
-                    "info",
-                    f"Launched {self.options.spawn} in the iOS Simulator via simctl and attached (not suspended; first startup calls may be missed)",
+                self._key_listener.start()
+                self._print_header()
+                self.feed.hook_status(self._hook_status)
+                if self.options.spawn and self.spawned_pid is None:
+                    self.feed.log(
+                        "info",
+                        f"Launched {self.options.spawn} in the iOS Simulator via simctl and attached (not suspended; first startup calls may be missed)",
+                    )
+
+                self.script = self.session.create_script(script_source, runtime=self.options.runtime)
+                self.script.on(
+                    "message",
+                    create_message_handler(
+                        self.output,
+                        self.feed,
+                        lambda: self._print_events,
+                        on_progress=self._on_progress,
+                        on_crash=self._on_agent_crash,
+                        on_batch=self._update_status_line,
+                    ),
                 )
+                self.script.set_log_handler(create_log_handler(self.feed))
+                self.script.load()
 
-            self.script = self.session.create_script(script_source, runtime=self.options.runtime)
-            self.script.on(
-                "message",
-                create_message_handler(
-                    self.output,
-                    self.feed,
-                    lambda: self._print_events,
-                    on_progress=self._on_progress,
-                    on_crash=self._on_agent_crash,
-                    on_batch=self._update_status_line,
-                ),
-            )
-            self.script.set_log_handler(create_log_handler(self.feed))
-            self.script.load()
+                self.user_scripts = load_user_scripts(self.session, self.script, self.options.user_scripts, self.feed, self.platform, self.options.runtime)
 
-            self.user_scripts = load_user_scripts(self.session, self.script, self.options.user_scripts, self.feed, self.platform, self.options.runtime)
+                self.script.exports_sync.init_frooky_agent(self.options.agent_log_level, self.options.keep_empty_fields)
 
-            self.script.exports_sync.init_frooky_agent(self.options.agent_log_level, self.options.keep_empty_fields)
+                # Use file paths as config IDs so the agent can replace them on reload.
+                config_ids = [str(path) for path in self.options.hook_paths]
+                self.script.exports_sync.load_frooky_configs(hook_configs, config_ids)
 
-            # Use file paths as config IDs so the agent can replace them on reload.
-            config_ids = [str(path) for path in self.options.hook_paths]
-            self.script.exports_sync.load_frooky_configs(hook_configs, config_ids)
+                # Apps launched in the iOS Simulator are already running (spawned_pid is None).
+                if self.spawned_pid is not None:
+                    self.device.resume(self.spawned_pid)
+                    self._spawned_resumed = True
 
-            # Apps launched in the iOS Simulator are already running (spawned_pid is None).
-            if self.spawned_pid is not None:
-                self.device.resume(self.spawned_pid)
-                self._spawned_resumed = True
+                # Re-check _stop_event after sleep before making RPC calls to a detached agent.
+                while not self._stop_event.is_set():
+                    time.sleep(0.5)
+                    if self._stop_event.is_set():
+                        break
+                    if self._statistics_requested.is_set():
+                        self._statistics_requested.clear()
+                        self._print_hook_statistics()
+                    if self._reload_requested.is_set():
+                        self._reload_requested.clear()
+                        self._reload_hook_files(watcher)
+                    elif watcher:
+                        self._apply_hook_file_changes(watcher)
 
-            # Re-check _stop_event after sleep before making RPC calls to a detached agent.
-            while not self._stop_event.is_set():
-                time.sleep(0.5)
-                if self._stop_event.is_set():
-                    break
-                if self._statistics_requested.is_set():
-                    self._statistics_requested.clear()
-                    self._print_hook_statistics()
-                if self._reload_requested.is_set():
-                    self._reload_requested.clear()
-                    self._reload_hook_files(watcher)
-                elif watcher:
-                    self._apply_hook_file_changes(watcher)
+            except KeyboardInterrupt:
+                print("\b\b  ", end="", flush=True)
+                self._stop_reason = "user interrupt"
 
-        except KeyboardInterrupt:
-            print("\b\b  ", end="", flush=True)
-            self._stop_reason = "user interrupt"
+            except Exception as e:
+                self.feed.log("error", f"Error: {e}")
+                # Prefer a session-detached reason (e.g. crash during load) over the resulting RPC error.
+                if not self._stop_event.is_set():
+                    self._stop_reason = f"error: {e}"
 
-        except Exception as e:
-            self.feed.log("error", f"Error: {e}")
-            # Prefer a session-detached reason (e.g. crash during load) over the resulting RPC error.
-            if not self._stop_event.is_set():
-                self._stop_reason = f"error: {e}"
-
-        finally:
-            self._key_listener.stop()
-            if not self._detach():
-                self.feed.log(
-                    "warn",
-                    f"The agent didn't respond within {DETACH_TIMEOUT_SECONDS:g} s, e.g. because the app hangs inside a hook. Stopped without detaching; restart the app if it stays frozen.",
-                )
-            self._kill_unresumed_spawn()
-            self.output.close()
-            self._stop_live_terminal()
-            self._print_summary()
+            finally:
+                self._key_listener.stop()
+                if not self._detach():
+                    self.feed.log(
+                        "warn",
+                        f"The agent didn't respond within {DETACH_TIMEOUT_SECONDS:g} s, e.g. because the app hangs inside a hook. Stopped without detaching; restart the app if it stays frozen.",
+                    )
+                self._kill_unresumed_spawn()
+                self.output.close()
+                self._stop_live_terminal()
+                self._print_summary()
 
         return self._exit_code_for_stop_reason()
 

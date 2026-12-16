@@ -82,13 +82,19 @@ function inFloatRegister(type: string): boolean {
   return argSlotType(type) !== "void *";
 }
 
-function loadedClassesMatching(
+// Each objc_copyClassNamesForImage call scans the entire Objective-C class table, so beyond two images a single
+// cached objc_getClassList pass is faster.
+const MAX_PER_IMAGE_CLASS_LOOKUPS = 2;
+
+export function loadedClassesMatching(
   pattern: NamePattern,
   loadedClassNames?: readonly string[],
   addedModules?: readonly Module[],
 ): Map<string, ObjC.Object> {
   const classes = new Map<string, ObjC.Object>();
-  const names = addedModules && addedModules.length > 0 ? objcClassNamesInModules(addedModules) : (loadedClassNames ?? loadedObjcClassNames());
+  const names = addedModules
+    ? (objcClassNamesInModules(addedModules, MAX_PER_IMAGE_CLASS_LOOKUPS) ?? loadedObjcClassNames())
+    : (loadedClassNames ?? loadedObjcClassNames());
   for (let i = 0; i < names.length; i++) {
     const name = names[i];
     if (!pattern.test(name)) continue;

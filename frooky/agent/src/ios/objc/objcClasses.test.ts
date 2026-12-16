@@ -21,4 +21,8 @@ describe("objcClasses", () => {
   it("returns an empty array when given no modules", () => {
     expect(objcClassNamesInModules([])).toEqual([]);
   });
+
+  it("returns null when more Objective-C images match than maxImages allows", () => {
+    expect(objcClassNamesInModules(Process.enumerateModules(), 2)).toBeNull();
+  });
 });

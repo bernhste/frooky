@@ -9,10 +9,10 @@ import { normalizeInputParams } from "../../../shared/inputParsing/inputDecodabl
 import { logger } from "../../../shared/logger";
 import { PlatformStackTrace } from "../../../shared/platformStackTrace";
 import { exactName, untilHooked } from "../../../shared/testSupport";
-import { sleepMilliseconds } from "../../../shared/utils";
+import { compileNamePattern, sleepMilliseconds } from "../../../shared/utils";
 import { ObjcHook } from "./objcHook";
 import { ObjcHookEvent } from "./objcHookEvent";
-import { ObjcHookManager, ObjcHookOptions } from "./objcHookManager";
+import { loadedClassesMatching, ObjcHookManager, ObjcHookOptions } from "./objcHookManager";
 import { unloadedFramework, within } from "../../testModules";
 
 const CLASS_NAME = "FrookyObjcHookManagerTest";
@@ -353,6 +353,12 @@ describe("ObjcHookManager", () => {
       const hooks = await within(result.waiting, 5000, `Waiting for ${framework.pattern}`);
 
       expect(hooks!.map((hook) => hook.objcClass)).toContain(framework.objcClass);
+    });
+
+    it("falls back to a fresh runtime class scan when a module load brings many Objective-C images", () => {
+      const matched = loadedClassesMatching(compileNamePattern("NSStrin*"), [], Process.enumerateModules());
+
+      expect([...matched.keys()]).toContain("NSString");
     });
   });
 

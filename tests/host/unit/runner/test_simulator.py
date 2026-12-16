@@ -1,6 +1,7 @@
 import subprocess
 from unittest.mock import MagicMock, patch
 
+import frida
 import pytest
 
 from frooky.runner import simulator
@@ -84,3 +85,30 @@ class TestBundleIdIsNoOption:
             with pytest.raises(RuntimeError, match="Not a bundle ID"):
                 simulator.launch("-x")
         run.assert_not_called()
+
+
+class TestAttach:
+    def test_retries_when_frida_helper_crashes_during_bootstrap(self):
+        device = MagicMock()
+        session = MagicMock()
+        crash = frida.PermissionDeniedError("oops, frida-helper appears to have crashed.")
+        device.attach.side_effect = [crash, crash, session]
+
+        assert simulator.attach(device, 4242, timeout=1.0, delay=0.005) is session
+        assert device.attach.call_count == 3
+
+    def test_propagates_non_helper_errors_immediately(self):
+        device = MagicMock()
+        device.attach.side_effect = frida.ProcessNotFoundError("unable to find process with pid 4242")
+
+        with pytest.raises(frida.ProcessNotFoundError):
+            simulator.attach(device, 4242, timeout=1.0, delay=0.5)
+        assert device.attach.call_count == 1
+
+    def test_raises_when_frida_helper_keeps_crashing_past_timeout(self):
+        device = MagicMock()
+        device.attach.side_effect = frida.PermissionDeniedError("oops, frida-helper appears to have crashed.")
+
+        with pytest.raises(frida.PermissionDeniedError, match="frida-helper"):
+            simulator.attach(device, 4242, timeout=0.05, delay=0.005)
+        assert device.attach.call_count >= 2

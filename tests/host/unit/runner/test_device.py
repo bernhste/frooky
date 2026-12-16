@@ -140,6 +140,21 @@ class TestAttachOrSpawnInSimulator:
             attach_or_spawn(device, make_options(attach_identifier="value_passing.frooky.target.app"))
         device.attach.assert_called_once_with(4242)
 
+    def test_spawn_retries_attach_when_frida_helper_crashes_during_startup(self):
+        device = MagicMock()
+        session = MagicMock()
+        device.attach.side_effect = [frida.PermissionDeniedError("oops, frida-helper appears to have crashed."), session]
+        with (
+            patch("frooky.runner.simulator.is_mac", return_value=True),
+            patch("frooky.runner.simulator.is_installed", return_value=True),
+            patch("frooky.runner.simulator.launch", return_value=4242),
+        ):
+            result_session, spawned_pid = attach_or_spawn(device, make_options(spawn="value_passing.frooky.target.app"))
+
+        assert result_session is session
+        assert spawned_pid is None
+        assert device.attach.call_count == 2
+
 
 class TestAttachOrSpawn:
     def test_attach_frontmost(self):
