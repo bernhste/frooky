@@ -93,7 +93,7 @@ uv run frooky -h
 
 ## Usage
 
-`frooky` uses the same CLI arguemnts as Frida. All you have to do is provide the hook file. A few examples:
+`frooky` uses the same CLI arguments as Frida. All you have to do is provide the hook file. A few examples:
 
 ```bash
 # Spawn an app and write events to output.json

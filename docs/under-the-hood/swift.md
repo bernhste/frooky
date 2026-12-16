@@ -68,6 +68,10 @@ The iOS agent checks `Swift.available` only when a hook file has Swift hooks (`e
 - **`Optional<T>` interceptor values:** unwraps `MetadataKind.Optional` values (`"none"` / `{ some: value }` and non-POD `SwiftValueObject`s of `Swift.Optional<T>`) that `Swift.Interceptor` leaves wrapped.
 - **Metadata-less imported C types (`__C.*`):** falls back to a register reader backed by [`importedCTypes.ts`](../../frooky/agent/src/ios/swift/importedCTypes.ts) when `Swift.Interceptor.attach` cannot resolve a C enum, option set, or typed constant that has no Swift type descriptor.
 - **Non-POD `String`-field struct snapshots:** reconstructs a temporary `ValueInstance` for structs such as `Foundation.URLQueryItem` when `Swift.Interceptor` returns a plain field object instead of a `SwiftValueObject` facade, allowing `_bridgeToObjectiveC()` bridging.
+- **`Swift.Character` values:** unwraps the `{ _str: string }` field object the bridge returns for a `Character` into its string.
+- **Thrown errors:** describes the error in `x21` as the `NSError` it bridges to, as the bridge passes it as a bare pointer.
+- **`async` calls:** keeps a call's state from enter to completion by its `AsyncContext` (`x22`), as `attachAsync` calls `onComplete` with a fresh `this`.
+- **Methods without exports:** finds an app's `internal` and `private` methods in its symbol table (`LC_SYMTAB`, `findTypeMethods()` in `swiftMethodSymbols.ts`), which the bridge doesn't search.
 
 **Sources:**
 
@@ -216,13 +220,13 @@ A Swift hook captures native frames only, with `nativeStackTrace: true`; `javaSt
 
 Besides the [shared caches](./README.md#caching):
 
-| What                                                              | Cached per                                               | Where                                  |
-| ----------------------------------------------------------------- | -------------------------------------------------------- | -------------------------------------- |
-| Type index: every type of the loaded modules by each of its names | module, read once: at a resolution pass or a module load | `swiftRuntimeTypes.ts`                 |
-| Symbols and exports of a module, type methods, mangled names      | module, up to 8; cleared after each lookup pass          | `swiftMethodSymbols.ts`                |
-| Demangled symbols                                                 | symbol, up to 10,000; cleared after each lookup pass     | `swiftMethodSymbols.ts`                |
-| Struct field types and enum case payload types                    | type name                                                | `swiftDecoders.ts` (`memberTypesOf()`) |
-| Decoders and caller filters                                       | hook, when it is installed                               | `SwiftHookManager.install()`           |
-| Whether a type declares `_bridgeToObjectiveC()`                   | type name                                                | `swiftBridging.ts`                     |
+| What                                                              | Cached per                                                          | Where                                   |
+| ----------------------------------------------------------------- | ------------------------------------------------------------------- | --------------------------------------- |
+| Type index: every type of the loaded modules by each of its names | module, read once: at a resolution pass or a module load            | `swiftRuntimeTypes.ts`                  |
+| Symbols and exports of a module, type methods, mangled names      | module (symbols of up to 8 modules); cleared after each lookup pass | `swiftMethodSymbols.ts`                 |
+| Demangled symbols                                                 | symbol, for the session                                             | `frida-swift-bridge` (`Swift.demangle`) |
+| Struct field types and enum case payload types                    | type name                                                           | `swiftDecoders.ts` (`memberTypesOf()`)  |
+| Decoders and caller filters                                       | hook, when it is installed                                          | `SwiftHookManager.install()`            |
+| Whether a type declares `_bridgeToObjectiveC()`                   | type name                                                           | `swiftBridging.ts`                      |
 
 **Source:** the files in the `Where` column

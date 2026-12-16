@@ -4,14 +4,14 @@ These pages explain how frooky works internally: what happens to a hook from the
 
 This page covers what all hook kinds share. Each kind of hook has a page of its own, with the same sections: overview, life of a hook, filters, decoders, stack traces and caching.
 
-| Page                                        | Platforms    | Hooks                                                                      |
-| ------------------------------------------- | ------------ | -------------------------------------------------------------------------- |
-| This page                                   | Android, iOS | What all hooks share: the agent, `targetReady`, reloads, events, scripts   |
-| [Native Hooks](./native.md)                 | Android, iOS | Functions of native libraries by symbol or offset (`module`)               |
-| [Java Hooks](./java.md)                     | Android      | Methods of Java and Kotlin classes (`javaClass`)                           |
-| [Objective-C Hooks](./objc.md)              | iOS (beta)   | Methods of Objective-C classes (`objcClass`)                               |
-| [Swift Hooks](./swift.md)                   | iOS (beta)   | Methods of Swift classes, structs and enums (`swiftClass`, `swiftStruct`)  |
-| [Swift Calling Convention](../swift-abi.md) | iOS (beta)   | Developer notes: where Swift passes its values, and how frooky measures it |
+| Page                                        | Platforms    | Hooks                                                                                  |
+| ------------------------------------------- | ------------ | -------------------------------------------------------------------------------------- |
+| This page                                   | Android, iOS | What all hooks share: the agent, `targetReady`, reloads, events, scripts               |
+| [Native Hooks](./native.md)                 | Android, iOS | Functions of native libraries by symbol or offset (`module`)                           |
+| [Java Hooks](./java.md)                     | Android      | Methods of Java and Kotlin classes (`javaClass`)                                       |
+| [Objective-C Hooks](./objc.md)              | iOS (beta)   | Methods of Objective-C classes (`objcClass`)                                           |
+| [Swift Hooks](./swift.md)                   | iOS (beta)   | Methods of Swift classes, structs and enums (`swiftClass`, `swiftStruct`, `swiftEnum`) |
+| [Swift Calling Convention](../swift-abi.md) | iOS (beta)   | Developer notes: where Swift passes its values, and how frooky measures it             |
 
 <!-- TOC -->
 
