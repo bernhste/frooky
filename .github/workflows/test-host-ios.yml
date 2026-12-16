@@ -56,10 +56,7 @@ jobs:
 
   test-host-ios:
     name: Test host iOS (Simulator)
-    runs-on: macos-15
-    # the Xcode of the build and of the tests, whose simulator runtimes must match; macos-15 defaults to Xcode 16
-    env:
-      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+    runs-on: avrea-macos-26-8-vcpu
     needs:
       - build-host
       - build-target-apps-ios
@@ -71,7 +68,7 @@ jobs:
         with:
           persist-credentials: false
 
-      # the apps of build-target-apps-ios.yml, cached on macOS
+      # the apps of build-target-apps-ios.yml, cached on macOS in Avrea's cache
       - name: Restore iOS target apps
         uses: actions/cache/restore@v6.1.0
         with:
