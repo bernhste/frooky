@@ -25,12 +25,42 @@ Developer notes on what frooky needs to hook Swift functions: where a Swift func
 
 To record a call of a Swift method, frooky does four tasks, one after the other. Each one is a layer: it needs the result of the layer before it. Every layer uses `frida-swift-bridge`, imported as `Swift`, for access to the Swift runtime; frooky adds what the bridge doesn't do.
 
-| Layer     | Task                                                                           | Bridge API                                                                                                                                                                                                                             | What frooky adds                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
-| --------- | ------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Locate    | Find the method's code.                                                        | `Swift.enumerateTypes()` gives the types of each loaded Swift module, from the type descriptors of its `__swift5_types` section.                                                                                                       | Finds each type's methods and their addresses in the module's symbols and exported functions, also methods the module doesn't export (`findTypeMethods()` in [`swiftMethodSymbols.ts`](../frooky/agent/src/ios/swift/swiftMethodSymbols.ts), see [Possible Upstream Enhancements](#possible-upstream-enhancements)), and matches them to the hook file's declarations.                                                                                                                                     |
-| Signature | Get the types of its arguments and return value.                               | `Swift.demangle()` demangles the method's symbol, e.g. `$s10Foundation4DataV5write2to7optionsyAA3URLV_So20NSDataWritingOptionsVtKF` to `Foundation.Data.write(to: Foundation.URL, options: __C.NSDataWritingOptions) throws -> ()`.    | Parses the demangled symbol into argument labels, parameter types and the return type (`parseSwiftMethodSignature()` in [`swiftMethodDeclaration.ts`](../frooky/agent/src/ios/swift/swiftMethodDeclaration.ts)).                                                                                                                                                                                                                                                                                           |
-| ABI       | Find each value in the registers or memory when the method starts and returns. | `Swift.Interceptor.attach` (`attachAsync` for an `async` method) hooks the method and finds each value by the layout of its type, from the Swift runtime's metadata in the app, and [the rules](#the-rules) of the calling convention. | Two tables of the iOS SDK for what the app can't tell: which of Apple's types are `@frozen`, passed to `Swift.markFrozen()`, and the C types of imported C enums ([Passed Directly or by Address](#passed-directly-or-by-address)). The workaround of Issue 2 in [`swiftBridgeWorkarounds.ts`](../frooky/agent/src/ios/swift/swiftBridgeWorkarounds.ts) ([Bugs Worked Around in frooky](#bugs-worked-around-in-frooky)): a register reader for methods with imported C types, which the bridge can't hook. |
-| Decode    | Turn each value into the event's JSON.                                         | The bridge reads each value into JavaScript: a number or string, an object of a struct's fields, or a `SwiftObject` that refers to the value in memory.                                                                                | frooky's Swift decoders ([`swiftDecoders.ts`](../frooky/agent/src/ios/swift/decoders/swiftDecoders.ts)) turn that into the event's JSON, e.g. a `Data` into hex or a `URL` into its string. The workarounds of Issues 1 and 3 ([Bugs Worked Around in frooky](#bugs-worked-around-in-frooky)): unwrapping `Optional`s and `Character`s, which the bridge leaves wrapped.                                                                                                                                   |
+| Layer                   | Task                                                                           | Bridge API                                | What frooky adds                                        |
+| ----------------------- | ------------------------------------------------------------------------------ | ----------------------------------------- | ------------------------------------------------------- |
+| [Locate](#locate)       | Find the method's code.                                                        | `Swift.enumerateTypes()`                  | `findTypeMethods()`, matching to the hook file          |
+| [Signature](#signature) | Get the types of its arguments and return value.                               | `Swift.demangle()`                        | `parseSwiftMethodSignature()`                           |
+| [ABI](#abi)             | Find each value in the registers or memory when the method starts and returns. | `Swift.Interceptor.attach`, `attachAsync` | Two SDK tables, a register reader for imported C types  |
+| [Decode](#decode)       | Turn each value into the event's JSON.                                         | Reads each value into JavaScript          | Swift decoders, unwrapping `Optional`s and `Character`s |
+
+### Locate
+
+- **Bridge:** `Swift.enumerateTypes()` gives the types of each loaded Swift module, from the type descriptors of its `__swift5_types` section.
+- **frooky:** finds each type's methods and their addresses in the module's symbols and exported functions, also methods the module doesn't export (`findTypeMethods()` in [`swiftMethodSymbols.ts`](../frooky/agent/src/ios/swift/swiftMethodSymbols.ts), see [Possible Upstream Enhancements](#possible-upstream-enhancements)), and matches them to the hook file's declarations.
+
+### Signature
+
+- **Bridge:** `Swift.demangle()` demangles the method's symbol, e.g.
+
+  ```text
+  $s10Foundation4DataV5write2to7optionsyAA3URLV_So20NSDataWritingOptionsVtKF
+  Foundation.Data.write(to: Foundation.URL, options: __C.NSDataWritingOptions) throws -> ()
+  ```
+
+- **frooky:** parses the demangled symbol into argument labels, parameter types and the return type (`parseSwiftMethodSignature()` in [`swiftMethodDeclaration.ts`](../frooky/agent/src/ios/swift/swiftMethodDeclaration.ts)).
+
+### ABI
+
+- **Bridge:** `Swift.Interceptor.attach` (`attachAsync` for an `async` method) hooks the method and finds each value by the layout of its type, from the Swift runtime's metadata in the app, and [the rules](#the-rules) of the calling convention.
+- **frooky:**
+  - Two tables of the iOS SDK for what the app can't tell: which of Apple's types are `@frozen`, passed to `Swift.markFrozen()`, and the C types of imported C enums ([Passed Directly or by Address](#passed-directly-or-by-address)).
+  - The workaround of Issue 2 in [`swiftBridgeWorkarounds.ts`](../frooky/agent/src/ios/swift/swiftBridgeWorkarounds.ts) ([Bugs Worked Around in frooky](#bugs-worked-around-in-frooky)): a register reader for methods with imported C types, which the bridge can't hook.
+
+### Decode
+
+- **Bridge:** reads each value into JavaScript: a number or string, an object of a struct's fields, or a `SwiftObject` that refers to the value in memory.
+- **frooky:**
+  - Swift decoders ([`swiftDecoders.ts`](../frooky/agent/src/ios/swift/decoders/swiftDecoders.ts)) turn that into the event's JSON, e.g. a `Data` into hex or a `URL` into its string.
+  - The workarounds of Issues 1 and 3 ([Bugs Worked Around in frooky](#bugs-worked-around-in-frooky)): unwrapping `Optional`s and `Character`s, which the bridge leaves wrapped.
 
 The rest of this page is about the ABI layer: the rules of the calling convention, the measurements that checked them, and where the bridge falls short. How frooky locates methods and decodes values is in [Under the Hood: Swift Hooks](./under-the-hood/swift.md).
 
