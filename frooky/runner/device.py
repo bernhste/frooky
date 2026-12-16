@@ -79,7 +79,7 @@ def detect_platform(device: frida.Device, pid: Optional[int] = None) -> str:
     return os_id
 
 
-def attach_or_spawn(device: frida.Device, options: RunnerOptions) -> tuple[frida.Session, Optional[int]]:
+def attach_or_spawn(device: frida.Device, options: RunnerOptions, log: Optional[Callable[[str], None]] = None) -> tuple[frida.Session, Optional[int]]:
     if options.attach_frontmost:
         app = device.get_frontmost_application()
         if app is None:
@@ -100,7 +100,7 @@ def attach_or_spawn(device: frida.Device, options: RunnerOptions) -> tuple[frida
         if simulator.is_mac(device):
             pid = simulator.find_running_app(options.attach_identifier)
             if pid is not None:
-                return simulator.attach(device, pid), None
+                return simulator.attach(device, pid, log=log), None
         return device.attach(options.attach_identifier), None
 
     elif options.attach_pid:
@@ -109,7 +109,7 @@ def attach_or_spawn(device: frida.Device, options: RunnerOptions) -> tuple[frida
     elif options.spawn:
         # Frida cannot spawn iOS Simulator apps; launch and attach immediately (process is not suspended).
         if simulator.is_mac(device) and simulator.is_installed(options.spawn):
-            return simulator.attach(device, simulator.launch(options.spawn)), None
+            return simulator.attach(device, simulator.launch(options.spawn), log=log), None
         pid = device.spawn(options.spawn)
         try:
             session = device.attach(pid)

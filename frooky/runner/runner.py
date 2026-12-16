@@ -353,7 +353,7 @@ class FrookyRunner:
                 self._output_opened = True
 
                 self.device = get_device(self.options, choose=self._choose_device)
-                self.session, self.spawned_pid = attach_or_spawn(self.device, self.options)
+                self.session, self.spawned_pid = attach_or_spawn(self.device, self.options, lambda message: self.feed.log("info", message))
                 # Detect after attaching so iOS Simulator processes can be distinguished from macOS apps.
                 self.platform = detect_platform(self.device, self.spawned_pid or session_pid(self.session))
                 self.session.on("detached", self._on_session_detached)

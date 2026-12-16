@@ -322,7 +322,7 @@ class TestRunSessionLoss:
 
         monkeypatch.setattr("frooky.runner.runner.get_device", lambda options, choose: device)
         monkeypatch.setattr("frooky.runner.runner.detect_platform", lambda d, pid=None: "android")
-        monkeypatch.setattr("frooky.runner.runner.attach_or_spawn", lambda d, o: (session, None))
+        monkeypatch.setattr("frooky.runner.runner.attach_or_spawn", lambda d, o, log=None: (session, None))
         monkeypatch.setattr("frooky.runner.runner.get_device_frida_version", lambda s: "16.0.0")
         monkeypatch.setattr("frooky.runner.runner.load_user_scripts", lambda session, agent, paths, feed, platform, runtime: [])
         monkeypatch.setattr("frooky.runner.runner.load_hook_configs", lambda paths: [])
@@ -471,7 +471,7 @@ class TestRunWatch:
 
         monkeypatch.setattr("frooky.runner.runner.get_device", lambda options, choose: device)
         monkeypatch.setattr("frooky.runner.runner.detect_platform", lambda d, pid=None: "android")
-        monkeypatch.setattr("frooky.runner.runner.attach_or_spawn", lambda d, o: (session, None))
+        monkeypatch.setattr("frooky.runner.runner.attach_or_spawn", lambda d, o, log=None: (session, None))
         monkeypatch.setattr("frooky.runner.runner.get_device_frida_version", lambda s: "16.0.0")
         monkeypatch.setattr("frooky.runner.runner.load_user_scripts", lambda session, agent, paths, feed, platform, runtime: [])
 
@@ -705,7 +705,7 @@ class TestRunSpawn:
         device.name = "Test Device"
         device.id = "test-device"
         monkeypatch.setattr("frooky.runner.runner.get_device", lambda options, choose: device)
-        monkeypatch.setattr("frooky.runner.runner.attach_or_spawn", lambda d, o: (session, 4321))
+        monkeypatch.setattr("frooky.runner.runner.attach_or_spawn", lambda d, o, log=None: (session, 4321))
         return runner, script, device
 
     def test_kills_the_spawned_process_when_setup_fails(self, monkeypatch, tmp_path, capsys):
@@ -753,7 +753,7 @@ class TestRunSpawn:
         runner, script, device = self._make_wired_runner(monkeypatch, tmp_path)
         session = MagicMock()
         session.create_script.return_value = script
-        monkeypatch.setattr("frooky.runner.runner.attach_or_spawn", lambda d, o: (session, None))
+        monkeypatch.setattr("frooky.runner.runner.attach_or_spawn", lambda d, o, log=None: (session, None))
         monkeypatch.setattr("frooky.runner.runner.detect_platform", lambda d, pid=None: "ios")
 
         TestRunWatch()._run_editing(monkeypatch, runner, [])

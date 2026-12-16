@@ -86,17 +86,6 @@ jobs:
           sudo DevToolsSecurity -enable
           sudo dseditgroup -o edit -a "$(whoami)" -t user _developer
 
-      # what restricts Frida's access to other processes on this runner: SIP, boot arguments such as
-      # arm64e_preview_abi (frida/frida-core#524) and developer mode
-      - name: Show macOS security settings
-        continue-on-error: true
-        run: |
-          sw_vers
-          csrutil status || true
-          sysctl -n kern.bootargs || true
-          nvram boot-args 2>&1 || true
-          DevToolsSecurity -status || true
-
       # in the target app, whose Swift types the Swift hook tests hook; test:ios:simulator launches it in the booted
       # simulator and attaches to it
       - name: Run tests

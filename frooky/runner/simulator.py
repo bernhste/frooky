@@ -6,7 +6,7 @@ import re
 import shutil
 import subprocess
 import time
-from typing import Optional
+from typing import Callable, Optional
 
 import frida
 
@@ -73,17 +73,24 @@ def attach(
     pid: int,
     timeout: float = _ATTACH_RETRY_TIMEOUT,
     delay: float = _ATTACH_RETRY_DELAY,
+    log: Optional[Callable[[str], None]] = None,
 ) -> frida.Session:
     deadline = time.monotonic() + timeout
+    crashes = 0
     while True:
         try:
-            return device.attach(pid)
+            session = device.attach(pid)
         except Exception as error:
             remaining = deadline - time.monotonic()
             if "frida-helper" not in str(error) or remaining <= 0:
                 raise
+            crashes += 1
             time.sleep(min(delay, remaining))
             delay = min(delay * 2, 0.5)
+            continue
+        if crashes and log:
+            log(f"Attached to PID {pid} after frida-helper crashed {crashes}x while the simulator app was starting")
+        return session
 
 
 def find_running_app(bundle_id: str) -> Optional[int]:

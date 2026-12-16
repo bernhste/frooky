@@ -94,8 +94,18 @@ class TestAttach:
         crash = frida.PermissionDeniedError("oops, frida-helper appears to have crashed.")
         device.attach.side_effect = [crash, crash, session]
 
-        assert simulator.attach(device, 4242, timeout=1.0, delay=0.005) is session
+        messages = []
+
+        assert simulator.attach(device, 4242, timeout=1.0, delay=0.005, log=messages.append) is session
         assert device.attach.call_count == 3
+        assert messages == ["Attached to PID 4242 after frida-helper crashed 2x while the simulator app was starting"]
+
+    def test_logs_nothing_when_the_first_attach_succeeds(self):
+        device = MagicMock()
+        messages = []
+
+        simulator.attach(device, 4242, log=messages.append)
+        assert messages == []
 
     def test_propagates_non_helper_errors_immediately(self):
         device = MagicMock()

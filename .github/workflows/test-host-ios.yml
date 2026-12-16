@@ -116,17 +116,6 @@ jobs:
           sudo DevToolsSecurity -enable
           sudo dseditgroup -o edit -a "$(whoami)" -t user _developer
 
-      # what restricts Frida's access to other processes on this runner: SIP, boot arguments such as
-      # arm64e_preview_abi (frida/frida-core#524) and developer mode
-      - name: Show macOS security settings
-        continue-on-error: true
-        run: |
-          sw_vers
-          csrutil status || true
-          sysctl -n kern.bootargs || true
-          nvram boot-args 2>&1 || true
-          DevToolsSecurity -status || true
-
       # one attach before the tests, which shows Frida's error and, if the app crashes, its crash report and where it
       # crashes under lldb; the tests run either way
       - name: Check Frida attach
