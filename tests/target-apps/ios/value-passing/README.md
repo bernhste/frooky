@@ -42,7 +42,7 @@ Like the `call...` functions of `MastgAbiCatalog`: each calls one function above
 | Function                                                                      | Calls                       | With                                                                     |
 | ----------------------------------------------------------------------------- | --------------------------- | ------------------------------------------------------------------------ |
 | `callChar()`, `callCharArray()`                                               | `passChar`, `passCharArray` | `"é"`, `["x", "é"]`                                                      |
-| `callDecimalNumber()`                                                         | `passDecimalNumber`         | `NSDecimalNumber(string: "12.5")`                                        |
+| `callDecimalNumber()`                                                         | `passDecimalNumber`         | `NSDecimalNumber(string: "3.141592653589793238462643383")`               |
 | `callList()`, `callMap()`, `callSet()`                                        | `passList`, `passMap`, ...  | `["a", "b", "c"]`, `["key": "value"]`, `["a"]` as `Set<String>`          |
 | `callEnum()`                                                                  | `passEnum`                  | `.north`                                                                 |
 | `callBoolArray()`                                                             | `passBoolArray`             | `[true, false]`                                                          |

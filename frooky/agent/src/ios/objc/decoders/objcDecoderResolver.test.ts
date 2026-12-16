@@ -109,6 +109,14 @@ describe("ObjcDecoderResolver", () => {
       expect(decode("NSNumber *", NSNumber.numberWithDouble_(Infinity))).toBe("inf");
     });
 
+    it("decodes an NSDecimalNumber as its decimal string, with the digits a double can't hold", () => {
+      const decimal = ObjC.classes.NSDecimalNumber.decimalNumberWithString_(nsString("3.141592653589793238462643383"));
+
+      expect(decode("NSDecimalNumber *", decimal)).toBe("3.141592653589793238462643383");
+      expect(decode("id", decimal)).toEqual({ type: "NSDecimalNumber", value: "3.141592653589793238462643383" });
+      expect(decode("NSNumber *", ObjC.classes.NSDecimalNumber.notANumber())).toBe("NaN");
+    });
+
     it("decodes an NSSet and an NSOrderedSet element by element, at most maxItems", () => {
       const set = ObjC.classes.NSSet.setWithArray_(nsArray(nsNumber(1), nsNumber(2), nsNumber(3)));
       const ordered = ObjC.classes.NSOrderedSet.orderedSetWithArray_(nsArray(nsString("a"), nsString("b")));

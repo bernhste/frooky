@@ -55,7 +55,7 @@ hookCollections:
       - authenticationCode(for:using:)
 
 # Expected events:
-#   passDecimalNumber:           argsIn [{type: __C.NSDecimalNumber, value: {type: NSNumber, value: 3.141592653589793}}]
+#   passDecimalNumber:           argsIn [{type: __C.NSDecimalNumber, value: {type: NSDecimalNumber, value: "3.141592653589793238462643383"}}]
 #   URL init(string:):           2 events, returnValue {type: Swift.Optional<Foundation.URL>,
 #                                value: "https://mas.owasp.org/?token=abc"} and "https://mas.owasp.org/MASTG/"
 #   Data init(contentsOf:options:): argsIn [..., {type: __C.NSDataReadingOptions, name: options, value: "0"}],

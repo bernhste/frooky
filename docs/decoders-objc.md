@@ -34,6 +34,7 @@ The declared type of an object says little (`id`, or `NSArray *` for any array),
 | `NSString`                         | The string, up to `maxItems` characters                                               |
 | `NSData`                           | Hex, up to `maxItems` bytes                                                           |
 | `NSNumber`                         | A number, or `true`/`false` for a boolean; an integer beyond 2^53 as a decimal string |
+| `NSDecimalNumber`                  | Its decimal string, with every digit, e.g. `"3.141592653589793238462643383"`          |
 | `NSArray`, `NSOrderedSet`, `NSSet` | A list of the decoded elements, up to `maxItems` and `maxDepth` deep                  |
 | `NSDictionary`                     | An object of the decoded values, keyed by each key's `-description`                   |
 | `NSURL`                            | Its absolute string                                                                   |

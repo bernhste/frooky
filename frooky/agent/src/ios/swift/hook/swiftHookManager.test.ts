@@ -693,8 +693,8 @@ describe("SwiftHookManager", () => {
         ]);
         expect(direction[0].argsIn![0].type).toBe(`${STRUCT}.Direction`);
         expect([decimal[0].argsIn, decimal[0].returnValue]).toEqual([
-          [{ type: "__C.NSDecimalNumber", value: { type: "NSNumber", value: 12.5 } }],
-          { type: "__C.NSDecimalNumber", value: { type: "NSNumber", value: 12.5 } },
+          [{ type: "__C.NSDecimalNumber", value: { type: "NSDecimalNumber", value: "3.141592653589793238462643383" } }],
+          { type: "__C.NSDecimalNumber", value: { type: "NSDecimalNumber", value: "3.141592653589793238462643383" } },
         ]);
       },
       RECORD_TEST_TIMEOUT_MS,

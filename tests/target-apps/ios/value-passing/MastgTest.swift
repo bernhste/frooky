@@ -535,7 +535,10 @@ struct MastgTest {
     // Callers for the Swift hook tests, like the `call...` functions of MastgAbiCatalog: each calls one function above
     // with the values below, so that the hook sees a call from Swift code, and returns 1 if they came back unchanged.
     static func callChar() -> Int { passChar("é") == "é" ? 1 : 0 }
-    static func callDecimalNumber() -> Int { passDecimalNumber(NSDecimalNumber(string: "12.5")) == NSDecimalNumber(string: "12.5") ? 1 : 0 }
+    static func callDecimalNumber() -> Int {
+        let value = NSDecimalNumber(string: "3.141592653589793238462643383")
+        return passDecimalNumber(value) == value ? 1 : 0
+    }
     static func callList() -> Int { passList(["a", "b", "c"]) == ["a", "b", "c"] ? 1 : 0 }
     static func callMap() -> Int { passMap(["key": "value"]) == ["key": "value"] ? 1 : 0 }
     static func callSet() -> Int { passSet(["a"]) == ["a"] ? 1 : 0 }

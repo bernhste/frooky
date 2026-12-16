@@ -16,12 +16,14 @@ import {
 
 const NS_UTF8_STRING_ENCODING = 4;
 
-type ObjectFamily = "string" | "data" | "number" | "array" | "set" | "dictionary" | "url" | "null" | "other";
+type ObjectFamily = "string" | "data" | "number" | "decimal" | "array" | "set" | "dictionary" | "url" | "null" | "other";
 
 const FAMILY_BY_CLASS: Record<string, ObjectFamily> = {
   NSString: "string",
   NSData: "data",
   NSNumber: "number",
+  // A subclass of NSNumber, but its decimal string keeps the digits a double can't hold.
+  NSDecimalNumber: "decimal",
   NSArray: "array",
   NSOrderedSet: "array",
   NSSet: "set",
@@ -114,6 +116,8 @@ export function decodeObject(object: ObjC.Object, settings: DecoderSettings): De
     }
     case "number":
       return { type: publicName, value: numberValue(object) };
+    case "decimal":
+      return { type: publicName, value: String(object.stringValue()) };
     case "url": {
       const url = object.absoluteString();
       return { type: publicName, value: url === null ? null : String(url) };
@@ -176,7 +180,7 @@ function decodeObjectOrNull(object: ObjC.Object | null, settings: DecoderSetting
 export class ObjcObjectDecoder extends Decoder<NativePointer> {
   readonly decoderName = "ObjcObjectDecoder";
   readonly description =
-    "Decodes an object by its class: NSString as a string, NSData as hex, NSNumber as a number, NSArray, NSSet and NSDictionary element by element, NSURL as its absolute string, anything else as its `-description`.";
+    "Decodes an object by its class: NSString as a string, NSData as hex, NSNumber as a number, NSDecimalNumber as its decimal string, NSArray, NSSet and NSDictionary element by element, NSURL as its absolute string, anything else as its `-description`.";
 
   private readonly isUntyped = /^(id|instancetype)\b/.test(this.type.trim());
 
