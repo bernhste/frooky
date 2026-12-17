@@ -8,7 +8,13 @@ import {
 
 describe("swiftGenerics", () => {
   it("names generic parameters by depth and index as Swift's demangler does", () => {
-    expect([genericParamName(0, 0), genericParamName(0, 1), genericParamName(1, 0), genericParamName(2, 1)]).toEqual(["A", "B", "A1", "B1"]);
+    expect([genericParamName(0, 0), genericParamName(0, 1), genericParamName(1, 0), genericParamName(1, 1), genericParamName(2, 1)]).toEqual([
+      "A",
+      "B",
+      "A1",
+      "B1",
+      "B2",
+    ]);
   });
 
   it("detects generic parameter tokens without matching module-qualified nominal types", () => {
