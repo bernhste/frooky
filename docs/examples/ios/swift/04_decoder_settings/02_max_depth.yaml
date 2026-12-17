@@ -19,7 +19,7 @@ hookCollections:
         overloads:
           # func encode<T>(_ value: T) throws -> Data where T : Encodable
           - params:
-              - [T, results, { maxDepth: 1, maxItems: 2 }]
+              - [T, value, { maxDepth: 1, maxItems: 2 }]
 
   # Docs: https://developer.apple.com/documentation/cryptokit/symmetrickey/init(size:)
   - swiftStruct: CryptoKit.SymmetricKey
@@ -33,9 +33,9 @@ hookCollections:
             returns: { maxDepth: 1 }
 
 # Expected events:
-#   encode(_:): argsIn [{type: Swift.Array<MASTestApp.DemoResult>, name: results,
+#   encode(_:): argsIn [{type: Swift.Array<MASTestApp.DemoResult>, name: value,
 #               value: ["[max depth reached]", "[max depth reached]", "[truncated at 2]"]}],
 #               the [DemoResult] of DemoResults.toJson(); and one for the app's ["user": "admin", "token": "frooky-token"],
 #               which fits into maxDepth 1 with strings cut by maxItems 2:
-#               argsIn [{type: "Swift.Dictionary<Swift.String, Swift.String>", name: results, value: {to...: "fr...", us...: "ad..."}}]
+#               argsIn [{type: "Swift.Dictionary<Swift.String, Swift.String>", name: value, value: {to...: "fr...", us...: "ad..."}}]
 #   SymmetricKey init(size:): returnValue {type: CryptoKit.SymmetricKey, value: {sb: "[max depth reached]"}}
