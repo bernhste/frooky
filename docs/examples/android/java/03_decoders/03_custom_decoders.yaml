@@ -14,7 +14,7 @@ metadata:
 hookCollections:
   - javaClass: org.owasp.mastestapp.MastgTest
     hooks:
-      # `string`: a byte[] as text, instead of hex
+      # `string`: a byte[] always as text, even with non-printable bytes
       - method: receiveTextBytes
         overloads:
           - params:
@@ -26,7 +26,7 @@ hookCollections:
           - params:
               - ["[C", password, { decoder: string }]
 
-      # `hex`: a byte[] as one hex string (also the default for byte[])
+      # `hex`: a byte[] always as one hex string
       - method: receiveByteArray
         overloads:
           - params:

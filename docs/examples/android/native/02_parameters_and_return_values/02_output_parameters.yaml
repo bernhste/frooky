@@ -29,4 +29,4 @@ hookCollections:
 
 # Expected events:
 #   get_secret:         argsIn [{name: out_len, value: 16}], argsOut [{name: out, value: "s3cr3t"}], returnValue 6
-#   receive_byte_array: argsIn data "0x48656c6c6f" ("Hello"), argsOut data "0xb79a939390"
+#   receive_byte_array: argsIn data "Hello", argsOut data "0xb79a939390"

@@ -23,8 +23,8 @@ hookCollections:
       - open(_:using:)
 
 # Expected events:
-#   seal: methodType static, argsIn [{type: Foundation.Data, value: "0x66726f6f6b7920736563726574"} ("frooky secret"),
+#   seal: methodType static, argsIn [{type: Foundation.Data, value: "frooky secret"},
 #         {type: CryptoKit.SymmetricKey, name: using, ...}, {type: Swift.Optional<CryptoKit.AES.GCM.Nonce>, name: nonce,
 #         value: null}], returnValue {type: CryptoKit.AES.GCM.SealedBox, value: {...}}
 #   open: methodType static, argsIn [{type: CryptoKit.AES.GCM.SealedBox, ...}, {type: CryptoKit.SymmetricKey, name: using, ...}],
-#         returnValue {type: Foundation.Data, value: "0x66726f6f6b7920736563726574"}
+#         returnValue {type: Foundation.Data, value: "frooky secret"}

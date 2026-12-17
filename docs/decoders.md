@@ -12,6 +12,7 @@
   - [`maxItems` and `maxDepth`: Limit Large and Nested Values](#maxitems-and-maxdepth-limit-large-and-nested-values)
     - [Limits of Java Decoders](#limits-of-java-decoders)
     - [Limits of Native Decoders](#limits-of-native-decoders)
+  - [`byteFormat`: Choose How Byte Buffers Are Decoded](#byteformat-choose-how-byte-buffers-are-decoded)
   - [`argFilter`: Capture Only Matching Values](#argfilter-capture-only-matching-values)
 - [Built-in Decoders](#built-in-decoders)
 - [Shared Decoders](#shared-decoders)
@@ -50,9 +51,10 @@ A decoder's behavior is controlled by its decoder settings:
 | `decoderOptions`   | `object`           | `undefined` | Options of the decoder selected with `decoder`. For `decoder: constants` and `decoder: bitmask`, `constants` maps names to values, e.g. `{ constants: { O_CREAT: 0x40 } }`; in Java hooks, `class` and `fields` read them from a class instead, e.g. `{ class: javax.crypto.Cipher, fields: "*_MODE" }`. See [`constants` and `bitmask`](#constants-and-bitmask-decode-named-constants). Any other decoder accepts no `decoderOptions`. |
 | `maxDepth`         | `number`           | `10`        | Maximum number of nested levels decoded (arrays, lists, maps, bundles, etc.). A whole number, at least `1`, see [limits](#maxitems-and-maxdepth-limit-large-and-nested-values).                                                                                                                                                                                                                                                         |
 | `maxItems`         | `number`           | `100`       | Maximum number of elements decoded per array, list, map, etc., bytes per buffer, or characters per Java string. A whole number, at least `1`, see [limits](#maxitems-and-maxdepth-limit-large-and-nested-values).                                                                                                                                                                                                                       |
+| `byteFormat`       | `string`           | `"auto"`    | How byte buffers are decoded: `"auto"` (printable UTF-8 text, else `"0x..."` hex), `"hex"` (always `"0x..."` hex), or `"string"` (always text, replacing non-printable bytes with `.`). See [`byteFormat`](#byteformat-choose-how-byte-buffers-are-decoded).                                                                                                                                                                            |
 | `argFilter`        | `string[]`         | `undefined` | Regular expressions or numeric comparisons matched against the decoded argument value (not the parameter's type or name). The event is only captured if the value matches one of them. Only available on parameters, see [`argFilter`](#argfilter-capture-only-matching-values).                                                                                                                                                        |
 
-`maxDepth`, `maxItems` and `decoder` can be declared at multiple levels of a hook file (file-level, hook collection, individual hook, or per-parameter/return-value). `direction`, `length`, `offset` and `argFilter` can only be set on a single parameter, `decoderOptions` on a parameter or a return value. Anywhere else, frooky rejects them. On a parameter, the settings are the third element of the parameter declaration tuple:
+`maxDepth`, `maxItems`, `byteFormat` and `decoder` can be declared at multiple levels of a hook file (file-level, hook collection, individual hook, or per-parameter/return-value). `direction`, `length`, `offset` and `argFilter` can only be set on a single parameter, `decoderOptions` on a parameter or a return value. Anywhere else, frooky rejects them. On a parameter, the settings are the third element of the parameter declaration tuple:
 
 ```yaml
 params:
@@ -193,16 +195,16 @@ hooks:
 
 These native decoders accept `length` and `offset`:
 
-| Decoder of the parameter                                                                          | `length`                                                                                   | `offset`                         |
-| ------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ | -------------------------------- |
-| `void *`, `unsigned char *`, `uint8_t *`                                                          | Bytes of the buffer, decoded as hex                                                        | Bytes to skip                    |
-| `char *`, and `decoder: string` on any pointer                                                    | Bytes of the string. NUL bytes in it don't end it.                                         | Bytes to skip                    |
-| `decoder: base64`                                                                                 | Bytes of the base64 text                                                                   | Bytes to skip                    |
-| `decoder: hex` on a pointer                                                                       | Bytes to decode as hex. NUL bytes in it don't end it.                                      | Bytes to skip                    |
-| Other pointers (`int *`, `char **`, ...)                                                          | Elements of the array, see [Pointers and Arrays](./decoders-native.md#pointers-and-arrays) | Elements to skip                 |
-| `decoder: nullTerminatedArray`                                                                    | –                                                                                          | Elements to skip, e.g. `argv[0]` |
-| UTF-16 pointers (`const jchar *`, ...), and `decoder: utf16`                                      | Code units of the string (2 bytes each). 0 units in it don't end it.                       | Code units to skip               |
-| Values passed by value, unknown types, and the other decoders (`fd`, `constants`, `bitmask`, ...) | –                                                                                          | –                                |
+| Decoder of the parameter                                                                          | `length`                                                                                                  | `offset`                         |
+| ------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- | -------------------------------- |
+| `void *`, `unsigned char *`, `uint8_t *`, `int8_t *`, `jbyte *`                                   | Bytes of the buffer, decoded according to [`byteFormat`](#byteformat-choose-how-byte-buffers-are-decoded) | Bytes to skip                    |
+| `char *`, and `decoder: string` on any pointer                                                    | Bytes of the string. NUL bytes in it don't end it.                                                        | Bytes to skip                    |
+| `decoder: base64`                                                                                 | Bytes of the base64 text                                                                                  | Bytes to skip                    |
+| `decoder: hex` on a pointer                                                                       | Bytes to decode as hex. NUL bytes in it don't end it.                                                     | Bytes to skip                    |
+| Other pointers (`int *`, `char **`, ...)                                                          | Elements of the array, see [Pointers and Arrays](./decoders-native.md#pointers-and-arrays)                | Elements to skip                 |
+| `decoder: nullTerminatedArray`                                                                    | –                                                                                                         | Elements to skip, e.g. `argv[0]` |
+| UTF-16 pointers (`const jchar *`, ...), and `decoder: utf16`                                      | Code units of the string (2 bytes each). 0 units in it don't end it.                                      | Code units to skip               |
+| Values passed by value, unknown types, and the other decoders (`fd`, `constants`, `bitmask`, ...) | –                                                                                                         | –                                |
 
 Without `offset`, decoding starts at the pointer. Without `length`, a `char *` ends at its `\0`, and other pointers are read as one element. C usually passes a slice as a pointer to its start (`buf + off`), so `offset` is only needed for APIs that pass the start and the offset separately.
 
@@ -309,14 +311,36 @@ hooks:
 
 What `maxItems` limits for each native decoder. Native decoders don't nest, so `maxDepth` doesn't apply.
 
-| Decoder                                            | `maxItems` limits          |
-| -------------------------------------------------- | -------------------------- |
-| `char *`, `unsigned char *`, `uint8_t *`, `void *` | Bytes read from the buffer |
-| Other pointers with `length`                       | Elements of the array      |
-| `nullTerminatedArray`                              | Elements of the array      |
-| UTF-16 pointers, `utf16`                           | Code units of the string   |
+| Decoder                                                                   | `maxItems` limits          |
+| ------------------------------------------------------------------------- | -------------------------- |
+| `char *`, `unsigned char *`, `uint8_t *`, `int8_t *`, `jbyte *`, `void *` | Bytes read from the buffer |
+| Other pointers with `length`                                              | Elements of the array      |
+| `nullTerminatedArray`                                                     | Elements of the array      |
+| UTF-16 pointers, `utf16`                                                  | Code units of the string   |
 
 Strings and buffers decoded as hex end with `...` when they're cut, arrays end with a `"[truncated at N]"` marker.
+
+### `byteFormat`: Choose How Byte Buffers Are Decoded
+
+Byte buffers often carry UTF-8 text (JSON, JWTs, HTTP bodies, Keychain items) just as often as binary data. `byteFormat` controls how frooky decodes general-purpose byte buffers — Java `byte[]` (`[B`) and `ByteBuffer`, Objective-C `NSData`, Swift `Foundation.Data`, and native `void *`, `unsigned char *`, `uint8_t *`, `int8_t *` and `jbyte *` buffers with `length`:
+
+- `"auto"` (default): decodes the buffer as UTF-8 text if all bytes are printable UTF-8 (printable ASCII, `\t`, `\n`, `\r`, or valid multi-byte UTF-8 characters), and falls back to `"0x..."` hex otherwise. An empty 0-byte buffer is decoded as `""`.
+- `"hex"`: always decodes the buffer as `"0x..."` hex, even when its bytes are printable text (an empty 0-byte buffer is `"0x"`).
+- `"string"`: always decodes the buffer as text — UTF-8 if valid, otherwise ASCII with `.` for non-printable bytes — which is useful when inspecting binary payloads with embedded strings.
+
+Unlike `decoder: hex` or `decoder: string`, which replace the top-level decoder of a parameter or return value, `byteFormat` cascades into nested containers (`Bundle`, `ContentValues`, `Map`, `NSArray`, `NSDictionary`, and Swift structs, enums and collections). Cryptographic key, IV and salt fields (`Key.getEncoded()`, `Cipher.getIV()`, `KeySpec` and `AlgorithmParameterSpec` getters) always stay hex. An explicit `decoder:` on a parameter or return value overrides `byteFormat` for that value (`decoder: base64` always decodes printable UTF-8 as text and binary bytes as hex).
+
+```yaml
+decoderSettings:
+  byteFormat: hex
+
+hookCollections:
+  - swiftClass: Foundation.JSONEncoder
+    hooks:
+      - encode(_:)
+```
+
+See [`05_byte_format.yaml` (Java)](examples/android/java/04_decoder_settings/05_byte_format.yaml), [`03_byte_format.yaml` (native)](examples/android/native/04_decoder_settings/03_byte_format.yaml), [`04_byte_format.yaml` (Objective-C)](examples/ios/objc/04_decoder_settings/04_byte_format.yaml) and [`04_byte_format.yaml` (Swift)](examples/ios/swift/04_decoder_settings/04_byte_format.yaml).
 
 ### `argFilter`: Capture Only Matching Values
 
@@ -373,7 +397,7 @@ These decoders can be selected with `decoder`, on a parameter and on a return va
 
 `decoder: string` decodes bytes as text: as UTF-8, or as ASCII if the bytes aren't valid UTF-8.
 
-**In Java hooks**, it decodes a `byte[]` or a `char[]` as text (otherwise hex or a list of characters). It calls `toString()` on any other reference type. `offset` and `length` can select a slice of a `[B` or `[C` (see [`length` and `offset` of Java decoders](#length-and-offset-of-java-decoders)).
+**In Java hooks**, it decodes a `byte[]` or a `char[]` as text (even when a `byte[]` contains non-printable bytes that `byteFormat: auto` would show as hex, or a `char[]` that would otherwise be a list of characters). It calls `toString()` on any other reference type. `offset` and `length` can select a slice of a `[B` or `[C` (see [`length` and `offset` of Java decoders](#length-and-offset-of-java-decoders)).
 
 ```yaml
 javaClass: org.owasp.mastestapp.MastgTest
@@ -384,7 +408,7 @@ hooks:
           - ["[B", text, { decoder: string }]
 ```
 
-This decodes `text` as `"Hello frooky"` instead of `"0x48656c6c6f2066726f6f6b79"`.
+This decodes `text` as `"Hello frooky"` (and replaces non-printable bytes with `.` instead of falling back to hex as `byteFormat: auto` does).
 
 **In native hooks**, it decodes the memory a pointer (`void *`, ...) points to. Without `length`, the string ends at its NUL terminator. With it, NUL bytes inside the buffer don't end the string; they are decoded like any other byte (as `.` when decoded as ASCII). `char *` is always decoded this way, and so is `unsigned char *` without `length`, so they don't need `decoder: string`. See [`length` and `offset` of native decoders](#length-and-offset-of-native-decoders).
 
@@ -397,7 +421,7 @@ hooks:
       - [int, len]
 ```
 
-This decodes `buf` as `"Hello frooky"` instead of `"0x48656c6c6f2066726f6f6b79"`.
+This decodes `buf` as `"Hello frooky"` (and replaces non-printable bytes with `.` instead of falling back to hex as `byteFormat: auto` does).
 
 At most `maxItems` bytes or characters are decoded, and a longer string ends with `...`. See [`03_custom_decoders.yaml`](examples/android/java/03_decoders/03_custom_decoders.yaml) and [`01_strings_and_buffers.yaml`](examples/android/native/03_decoders/01_strings_and_buffers.yaml).
 
@@ -437,7 +461,7 @@ At most `maxItems` decoded bytes are shown, and longer output ends with `...`. S
 
 `decoder: hex` decodes a value as hexadecimal, e.g. `"0x48656c6c6f"`. A number is shown with the bits of its type: `-1` is `"0xffffffff"` as an `int` and `"0xff"` as a `byte`, and a `float` or `double` is shown as its IEEE 754 bits, e.g. `1.5` as a `float` is `"0x3fc00000"`.
 
-**In Java hooks**, it decodes a `byte[]` as one hex string (which is also its default), a number (`byte`, `short`, `char`, `int`, `long`, `float`, `double`) as hex, and an array of other numbers (`short[]`, `char[]`, `int[]`, `long[]`, `float[]`, `double[]`) as a list of them in hex, e.g. `["0x48", "0xffffffff"]`. `offset` and `length` can select a slice of an array. Any other value is decoded as if no `decoder` were set.
+**In Java hooks**, it decodes a `byte[]` as one hex string (even when `byteFormat` is `"auto"` or `"string"`), a number (`byte`, `short`, `char`, `int`, `long`, `float`, `double`) as hex, and an array of other numbers (`short[]`, `char[]`, `int[]`, `long[]`, `float[]`, `double[]`) as a list of them in hex, e.g. `["0x48", "0xffffffff"]`. `offset` and `length` can select a slice of an array. Any other value is decoded as if no `decoder` were set.
 
 ```yaml
 javaClass: org.owasp.mastestapp.MastgTest

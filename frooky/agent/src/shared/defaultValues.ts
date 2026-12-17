@@ -6,6 +6,7 @@ export const DEFAULT_DECODE_AT: Direction = "in";
 export const DEFAULT_BASE_DECODER_SETTINGS: BaseDecoderSettings = {
   maxDepth: 10,
   maxItems: 100,
+  byteFormat: "auto",
   decoder: undefined,
 };
 

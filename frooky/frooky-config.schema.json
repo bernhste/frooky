@@ -87,6 +87,15 @@
           "description": "Maximum number of elements decoded per array, list or map, bytes per buffer, or characters per Java string (also for each string in a list or map). A whole number. Default: `100`.",
           "minimum": 1
         },
+        "byteFormat": {
+          "type": "string",
+          "enum": [
+            "auto",
+            "hex",
+            "string"
+          ],
+          "description": "How byte buffers (`byte[]`, `ByteBuffer`, `Foundation.Data`, `NSData`, and native byte buffers with `length`) are decoded: `\"auto\"` decodes printable UTF-8 text as a string and falls back to `\"0x...\"` hex, `\"hex\"` always decodes as hex, and `\"string\"` always decodes as text (UTF-8, or ASCII with `.` for non-printable bytes). Default: `\"auto\"`."
+        },
         "decoder": {
           "type": "string",
           "enum": [
@@ -161,6 +170,15 @@
                               "type": "integer",
                               "description": "Maximum number of elements decoded per array, list or map, bytes per buffer, or characters per Java string (also for each string in a list or map). A whole number. Default: `100`.",
                               "minimum": 1
+                            },
+                            "byteFormat": {
+                              "type": "string",
+                              "enum": [
+                                "auto",
+                                "hex",
+                                "string"
+                              ],
+                              "description": "How byte buffers (`byte[]`, `ByteBuffer`, `Foundation.Data`, `NSData`, and native byte buffers with `length`) are decoded: `\"auto\"` decodes printable UTF-8 text as a string and falls back to `\"0x...\"` hex, `\"hex\"` always decodes as hex, and `\"string\"` always decodes as text (UTF-8, or ASCII with `.` for non-printable bytes). Default: `\"auto\"`."
                             },
                             "decoder": {
                               "type": "string",
@@ -242,6 +260,15 @@
                                               "type": "integer",
                                               "description": "Maximum number of elements decoded per array, list or map, bytes per buffer, or characters per Java string (also for each string in a list or map). A whole number. Default: `100`.",
                                               "minimum": 1
+                                            },
+                                            "byteFormat": {
+                                              "type": "string",
+                                              "enum": [
+                                                "auto",
+                                                "hex",
+                                                "string"
+                                              ],
+                                              "description": "How byte buffers (`byte[]`, `ByteBuffer`, `Foundation.Data`, `NSData`, and native byte buffers with `length`) are decoded: `\"auto\"` decodes printable UTF-8 text as a string and falls back to `\"0x...\"` hex, `\"hex\"` always decodes as hex, and `\"string\"` always decodes as text (UTF-8, or ASCII with `.` for non-printable bytes). Default: `\"auto\"`."
                                             },
                                             "decoder": {
                                               "type": "string",
@@ -362,6 +389,15 @@
                                               "description": "Maximum number of elements decoded per array, list or map, bytes per buffer, or characters per Java string (also for each string in a list or map). A whole number. Default: `100`.",
                                               "minimum": 1
                                             },
+                                            "byteFormat": {
+                                              "type": "string",
+                                              "enum": [
+                                                "auto",
+                                                "hex",
+                                                "string"
+                                              ],
+                                              "description": "How byte buffers (`byte[]`, `ByteBuffer`, `Foundation.Data`, `NSData`, and native byte buffers with `length`) are decoded: `\"auto\"` decodes printable UTF-8 text as a string and falls back to `\"0x...\"` hex, `\"hex\"` always decodes as hex, and `\"string\"` always decodes as text (UTF-8, or ASCII with `.` for non-printable bytes). Default: `\"auto\"`."
+                                            },
                                             "decoder": {
                                               "type": "string",
                                               "enum": [
@@ -466,6 +502,15 @@
                                           "type": "integer",
                                           "description": "Maximum number of elements decoded per array, list or map, bytes per buffer, or characters per Java string (also for each string in a list or map). A whole number. Default: `100`.",
                                           "minimum": 1
+                                        },
+                                        "byteFormat": {
+                                          "type": "string",
+                                          "enum": [
+                                            "auto",
+                                            "hex",
+                                            "string"
+                                          ],
+                                          "description": "How byte buffers (`byte[]`, `ByteBuffer`, `Foundation.Data`, `NSData`, and native byte buffers with `length`) are decoded: `\"auto\"` decodes printable UTF-8 text as a string and falls back to `\"0x...\"` hex, `\"hex\"` always decodes as hex, and `\"string\"` always decodes as text (UTF-8, or ASCII with `.` for non-printable bytes). Default: `\"auto\"`."
                                         },
                                         "decoder": {
                                           "type": "string",
@@ -587,6 +632,15 @@
                                     "description": "Maximum number of elements decoded per array, list or map, bytes per buffer, or characters per Java string (also for each string in a list or map). A whole number. Default: `100`.",
                                     "minimum": 1
                                   },
+                                  "byteFormat": {
+                                    "type": "string",
+                                    "enum": [
+                                      "auto",
+                                      "hex",
+                                      "string"
+                                    ],
+                                    "description": "How byte buffers (`byte[]`, `ByteBuffer`, `Foundation.Data`, `NSData`, and native byte buffers with `length`) are decoded: `\"auto\"` decodes printable UTF-8 text as a string and falls back to `\"0x...\"` hex, `\"hex\"` always decodes as hex, and `\"string\"` always decodes as text (UTF-8, or ASCII with `.` for non-printable bytes). Default: `\"auto\"`."
+                                  },
                                   "decoder": {
                                     "type": "string",
                                     "enum": [
@@ -683,6 +737,15 @@
                               "description": "Maximum number of elements decoded per array, list or map, bytes per buffer, or characters per Java string (also for each string in a list or map). A whole number. Default: `100`.",
                               "minimum": 1
                             },
+                            "byteFormat": {
+                              "type": "string",
+                              "enum": [
+                                "auto",
+                                "hex",
+                                "string"
+                              ],
+                              "description": "How byte buffers (`byte[]`, `ByteBuffer`, `Foundation.Data`, `NSData`, and native byte buffers with `length`) are decoded: `\"auto\"` decodes printable UTF-8 text as a string and falls back to `\"0x...\"` hex, `\"hex\"` always decodes as hex, and `\"string\"` always decodes as text (UTF-8, or ASCII with `.` for non-printable bytes). Default: `\"auto\"`."
+                            },
                             "decoder": {
                               "type": "string",
                               "enum": [
@@ -758,6 +821,15 @@
                     "description": "Maximum number of elements decoded per array, list or map, bytes per buffer, or characters per Java string (also for each string in a list or map). A whole number. Default: `100`.",
                     "minimum": 1
                   },
+                  "byteFormat": {
+                    "type": "string",
+                    "enum": [
+                      "auto",
+                      "hex",
+                      "string"
+                    ],
+                    "description": "How byte buffers (`byte[]`, `ByteBuffer`, `Foundation.Data`, `NSData`, and native byte buffers with `length`) are decoded: `\"auto\"` decodes printable UTF-8 text as a string and falls back to `\"0x...\"` hex, `\"hex\"` always decodes as hex, and `\"string\"` always decodes as text (UTF-8, or ASCII with `.` for non-printable bytes). Default: `\"auto\"`."
+                  },
                   "decoder": {
                     "type": "string",
                     "enum": [
@@ -821,6 +893,15 @@
                               "type": "integer",
                               "description": "Maximum number of elements decoded per array, list or map, bytes per buffer, or characters per Java string (also for each string in a list or map). A whole number. Default: `100`.",
                               "minimum": 1
+                            },
+                            "byteFormat": {
+                              "type": "string",
+                              "enum": [
+                                "auto",
+                                "hex",
+                                "string"
+                              ],
+                              "description": "How byte buffers (`byte[]`, `ByteBuffer`, `Foundation.Data`, `NSData`, and native byte buffers with `length`) are decoded: `\"auto\"` decodes printable UTF-8 text as a string and falls back to `\"0x...\"` hex, `\"hex\"` always decodes as hex, and `\"string\"` always decodes as text (UTF-8, or ASCII with `.` for non-printable bytes). Default: `\"auto\"`."
                             },
                             "decoder": {
                               "type": "string",
@@ -902,6 +983,15 @@
                                             "type": "integer",
                                             "description": "Maximum number of elements decoded per array, list or map, bytes per buffer, or characters per Java string (also for each string in a list or map). A whole number. Default: `100`.",
                                             "minimum": 1
+                                          },
+                                          "byteFormat": {
+                                            "type": "string",
+                                            "enum": [
+                                              "auto",
+                                              "hex",
+                                              "string"
+                                            ],
+                                            "description": "How byte buffers (`byte[]`, `ByteBuffer`, `Foundation.Data`, `NSData`, and native byte buffers with `length`) are decoded: `\"auto\"` decodes printable UTF-8 text as a string and falls back to `\"0x...\"` hex, `\"hex\"` always decodes as hex, and `\"string\"` always decodes as text (UTF-8, or ASCII with `.` for non-printable bytes). Default: `\"auto\"`."
                                           },
                                           "decoder": {
                                             "type": "string",
@@ -1019,6 +1109,15 @@
                                             "description": "Maximum number of elements decoded per array, list or map, bytes per buffer, or characters per Java string (also for each string in a list or map). A whole number. Default: `100`.",
                                             "minimum": 1
                                           },
+                                          "byteFormat": {
+                                            "type": "string",
+                                            "enum": [
+                                              "auto",
+                                              "hex",
+                                              "string"
+                                            ],
+                                            "description": "How byte buffers (`byte[]`, `ByteBuffer`, `Foundation.Data`, `NSData`, and native byte buffers with `length`) are decoded: `\"auto\"` decodes printable UTF-8 text as a string and falls back to `\"0x...\"` hex, `\"hex\"` always decodes as hex, and `\"string\"` always decodes as text (UTF-8, or ASCII with `.` for non-printable bytes). Default: `\"auto\"`."
+                                          },
                                           "decoder": {
                                             "type": "string",
                                             "enum": [
@@ -1120,6 +1219,15 @@
                                         "type": "integer",
                                         "description": "Maximum number of elements decoded per array, list or map, bytes per buffer, or characters per Java string (also for each string in a list or map). A whole number. Default: `100`.",
                                         "minimum": 1
+                                      },
+                                      "byteFormat": {
+                                        "type": "string",
+                                        "enum": [
+                                          "auto",
+                                          "hex",
+                                          "string"
+                                        ],
+                                        "description": "How byte buffers (`byte[]`, `ByteBuffer`, `Foundation.Data`, `NSData`, and native byte buffers with `length`) are decoded: `\"auto\"` decodes printable UTF-8 text as a string and falls back to `\"0x...\"` hex, `\"hex\"` always decodes as hex, and `\"string\"` always decodes as text (UTF-8, or ASCII with `.` for non-printable bytes). Default: `\"auto\"`."
                                       },
                                       "decoder": {
                                         "type": "string",
@@ -1254,6 +1362,15 @@
                                           "description": "Maximum number of elements decoded per array, list or map, bytes per buffer, or characters per Java string (also for each string in a list or map). A whole number. Default: `100`.",
                                           "minimum": 1
                                         },
+                                        "byteFormat": {
+                                          "type": "string",
+                                          "enum": [
+                                            "auto",
+                                            "hex",
+                                            "string"
+                                          ],
+                                          "description": "How byte buffers (`byte[]`, `ByteBuffer`, `Foundation.Data`, `NSData`, and native byte buffers with `length`) are decoded: `\"auto\"` decodes printable UTF-8 text as a string and falls back to `\"0x...\"` hex, `\"hex\"` always decodes as hex, and `\"string\"` always decodes as text (UTF-8, or ASCII with `.` for non-printable bytes). Default: `\"auto\"`."
+                                        },
                                         "decoder": {
                                           "type": "string",
                                           "enum": [
@@ -1308,6 +1425,15 @@
                                       "type": "integer",
                                       "description": "Maximum number of elements decoded per array, list or map, bytes per buffer, or characters per Java string (also for each string in a list or map). A whole number. Default: `100`.",
                                       "minimum": 1
+                                    },
+                                    "byteFormat": {
+                                      "type": "string",
+                                      "enum": [
+                                        "auto",
+                                        "hex",
+                                        "string"
+                                      ],
+                                      "description": "How byte buffers (`byte[]`, `ByteBuffer`, `Foundation.Data`, `NSData`, and native byte buffers with `length`) are decoded: `\"auto\"` decodes printable UTF-8 text as a string and falls back to `\"0x...\"` hex, `\"hex\"` always decodes as hex, and `\"string\"` always decodes as text (UTF-8, or ASCII with `.` for non-printable bytes). Default: `\"auto\"`."
                                     },
                                     "decoder": {
                                       "type": "string",
@@ -1409,6 +1535,15 @@
                                   "type": "integer",
                                   "description": "Maximum number of elements decoded per array, list or map, bytes per buffer, or characters per Java string (also for each string in a list or map). A whole number. Default: `100`.",
                                   "minimum": 1
+                                },
+                                "byteFormat": {
+                                  "type": "string",
+                                  "enum": [
+                                    "auto",
+                                    "hex",
+                                    "string"
+                                  ],
+                                  "description": "How byte buffers (`byte[]`, `ByteBuffer`, `Foundation.Data`, `NSData`, and native byte buffers with `length`) are decoded: `\"auto\"` decodes printable UTF-8 text as a string and falls back to `\"0x...\"` hex, `\"hex\"` always decodes as hex, and `\"string\"` always decodes as text (UTF-8, or ASCII with `.` for non-printable bytes). Default: `\"auto\"`."
                                 },
                                 "decoder": {
                                   "type": "string",
@@ -1498,6 +1633,15 @@
                                             "description": "Maximum number of elements decoded per array, list or map, bytes per buffer, or characters per Java string (also for each string in a list or map). A whole number. Default: `100`.",
                                             "minimum": 1
                                           },
+                                          "byteFormat": {
+                                            "type": "string",
+                                            "enum": [
+                                              "auto",
+                                              "hex",
+                                              "string"
+                                            ],
+                                            "description": "How byte buffers (`byte[]`, `ByteBuffer`, `Foundation.Data`, `NSData`, and native byte buffers with `length`) are decoded: `\"auto\"` decodes printable UTF-8 text as a string and falls back to `\"0x...\"` hex, `\"hex\"` always decodes as hex, and `\"string\"` always decodes as text (UTF-8, or ASCII with `.` for non-printable bytes). Default: `\"auto\"`."
+                                          },
                                           "decoder": {
                                             "type": "string",
                                             "enum": [
@@ -1614,6 +1758,15 @@
                                             "description": "Maximum number of elements decoded per array, list or map, bytes per buffer, or characters per Java string (also for each string in a list or map). A whole number. Default: `100`.",
                                             "minimum": 1
                                           },
+                                          "byteFormat": {
+                                            "type": "string",
+                                            "enum": [
+                                              "auto",
+                                              "hex",
+                                              "string"
+                                            ],
+                                            "description": "How byte buffers (`byte[]`, `ByteBuffer`, `Foundation.Data`, `NSData`, and native byte buffers with `length`) are decoded: `\"auto\"` decodes printable UTF-8 text as a string and falls back to `\"0x...\"` hex, `\"hex\"` always decodes as hex, and `\"string\"` always decodes as text (UTF-8, or ASCII with `.` for non-printable bytes). Default: `\"auto\"`."
+                                          },
                                           "decoder": {
                                             "type": "string",
                                             "enum": [
@@ -1715,6 +1868,15 @@
                                         "type": "integer",
                                         "description": "Maximum number of elements decoded per array, list or map, bytes per buffer, or characters per Java string (also for each string in a list or map). A whole number. Default: `100`.",
                                         "minimum": 1
+                                      },
+                                      "byteFormat": {
+                                        "type": "string",
+                                        "enum": [
+                                          "auto",
+                                          "hex",
+                                          "string"
+                                        ],
+                                        "description": "How byte buffers (`byte[]`, `ByteBuffer`, `Foundation.Data`, `NSData`, and native byte buffers with `length`) are decoded: `\"auto\"` decodes printable UTF-8 text as a string and falls back to `\"0x...\"` hex, `\"hex\"` always decodes as hex, and `\"string\"` always decodes as text (UTF-8, or ASCII with `.` for non-printable bytes). Default: `\"auto\"`."
                                       },
                                       "decoder": {
                                         "type": "string",
@@ -1849,6 +2011,15 @@
                                           "description": "Maximum number of elements decoded per array, list or map, bytes per buffer, or characters per Java string (also for each string in a list or map). A whole number. Default: `100`.",
                                           "minimum": 1
                                         },
+                                        "byteFormat": {
+                                          "type": "string",
+                                          "enum": [
+                                            "auto",
+                                            "hex",
+                                            "string"
+                                          ],
+                                          "description": "How byte buffers (`byte[]`, `ByteBuffer`, `Foundation.Data`, `NSData`, and native byte buffers with `length`) are decoded: `\"auto\"` decodes printable UTF-8 text as a string and falls back to `\"0x...\"` hex, `\"hex\"` always decodes as hex, and `\"string\"` always decodes as text (UTF-8, or ASCII with `.` for non-printable bytes). Default: `\"auto\"`."
+                                        },
                                         "decoder": {
                                           "type": "string",
                                           "enum": [
@@ -1903,6 +2074,15 @@
                                       "type": "integer",
                                       "description": "Maximum number of elements decoded per array, list or map, bytes per buffer, or characters per Java string (also for each string in a list or map). A whole number. Default: `100`.",
                                       "minimum": 1
+                                    },
+                                    "byteFormat": {
+                                      "type": "string",
+                                      "enum": [
+                                        "auto",
+                                        "hex",
+                                        "string"
+                                      ],
+                                      "description": "How byte buffers (`byte[]`, `ByteBuffer`, `Foundation.Data`, `NSData`, and native byte buffers with `length`) are decoded: `\"auto\"` decodes printable UTF-8 text as a string and falls back to `\"0x...\"` hex, `\"hex\"` always decodes as hex, and `\"string\"` always decodes as text (UTF-8, or ASCII with `.` for non-printable bytes). Default: `\"auto\"`."
                                     },
                                     "decoder": {
                                       "type": "string",
@@ -2004,6 +2184,15 @@
                                   "type": "integer",
                                   "description": "Maximum number of elements decoded per array, list or map, bytes per buffer, or characters per Java string (also for each string in a list or map). A whole number. Default: `100`.",
                                   "minimum": 1
+                                },
+                                "byteFormat": {
+                                  "type": "string",
+                                  "enum": [
+                                    "auto",
+                                    "hex",
+                                    "string"
+                                  ],
+                                  "description": "How byte buffers (`byte[]`, `ByteBuffer`, `Foundation.Data`, `NSData`, and native byte buffers with `length`) are decoded: `\"auto\"` decodes printable UTF-8 text as a string and falls back to `\"0x...\"` hex, `\"hex\"` always decodes as hex, and `\"string\"` always decodes as text (UTF-8, or ASCII with `.` for non-printable bytes). Default: `\"auto\"`."
                                 },
                                 "decoder": {
                                   "type": "string",
@@ -2106,6 +2295,15 @@
                     "description": "Maximum number of elements decoded per array, list or map, bytes per buffer, or characters per Java string (also for each string in a list or map). A whole number. Default: `100`.",
                     "minimum": 1
                   },
+                  "byteFormat": {
+                    "type": "string",
+                    "enum": [
+                      "auto",
+                      "hex",
+                      "string"
+                    ],
+                    "description": "How byte buffers (`byte[]`, `ByteBuffer`, `Foundation.Data`, `NSData`, and native byte buffers with `length`) are decoded: `\"auto\"` decodes printable UTF-8 text as a string and falls back to `\"0x...\"` hex, `\"hex\"` always decodes as hex, and `\"string\"` always decodes as text (UTF-8, or ASCII with `.` for non-printable bytes). Default: `\"auto\"`."
+                  },
                   "decoder": {
                     "type": "string",
                     "enum": [
@@ -2181,6 +2379,15 @@
                               "type": "integer",
                               "description": "Maximum number of elements decoded per array, list or map, bytes per buffer, or characters per Java string (also for each string in a list or map). A whole number. Default: `100`.",
                               "minimum": 1
+                            },
+                            "byteFormat": {
+                              "type": "string",
+                              "enum": [
+                                "auto",
+                                "hex",
+                                "string"
+                              ],
+                              "description": "How byte buffers (`byte[]`, `ByteBuffer`, `Foundation.Data`, `NSData`, and native byte buffers with `length`) are decoded: `\"auto\"` decodes printable UTF-8 text as a string and falls back to `\"0x...\"` hex, `\"hex\"` always decodes as hex, and `\"string\"` always decodes as text (UTF-8, or ASCII with `.` for non-printable bytes). Default: `\"auto\"`."
                             },
                             "decoder": {
                               "type": "string",
@@ -2265,6 +2472,15 @@
                                         "type": "integer",
                                         "description": "Maximum number of elements decoded per array, list or map, bytes per buffer, or characters per Java string (also for each string in a list or map). A whole number. Default: `100`.",
                                         "minimum": 1
+                                      },
+                                      "byteFormat": {
+                                        "type": "string",
+                                        "enum": [
+                                          "auto",
+                                          "hex",
+                                          "string"
+                                        ],
+                                        "description": "How byte buffers (`byte[]`, `ByteBuffer`, `Foundation.Data`, `NSData`, and native byte buffers with `length`) are decoded: `\"auto\"` decodes printable UTF-8 text as a string and falls back to `\"0x...\"` hex, `\"hex\"` always decodes as hex, and `\"string\"` always decodes as text (UTF-8, or ASCII with `.` for non-printable bytes). Default: `\"auto\"`."
                                       },
                                       "decoder": {
                                         "type": "string",
@@ -2382,6 +2598,15 @@
                                         "description": "Maximum number of elements decoded per array, list or map, bytes per buffer, or characters per Java string (also for each string in a list or map). A whole number. Default: `100`.",
                                         "minimum": 1
                                       },
+                                      "byteFormat": {
+                                        "type": "string",
+                                        "enum": [
+                                          "auto",
+                                          "hex",
+                                          "string"
+                                        ],
+                                        "description": "How byte buffers (`byte[]`, `ByteBuffer`, `Foundation.Data`, `NSData`, and native byte buffers with `length`) are decoded: `\"auto\"` decodes printable UTF-8 text as a string and falls back to `\"0x...\"` hex, `\"hex\"` always decodes as hex, and `\"string\"` always decodes as text (UTF-8, or ASCII with `.` for non-printable bytes). Default: `\"auto\"`."
+                                      },
                                       "decoder": {
                                         "type": "string",
                                         "enum": [
@@ -2483,6 +2708,15 @@
                                     "type": "integer",
                                     "description": "Maximum number of elements decoded per array, list or map, bytes per buffer, or characters per Java string (also for each string in a list or map). A whole number. Default: `100`.",
                                     "minimum": 1
+                                  },
+                                  "byteFormat": {
+                                    "type": "string",
+                                    "enum": [
+                                      "auto",
+                                      "hex",
+                                      "string"
+                                    ],
+                                    "description": "How byte buffers (`byte[]`, `ByteBuffer`, `Foundation.Data`, `NSData`, and native byte buffers with `length`) are decoded: `\"auto\"` decodes printable UTF-8 text as a string and falls back to `\"0x...\"` hex, `\"hex\"` always decodes as hex, and `\"string\"` always decodes as text (UTF-8, or ASCII with `.` for non-printable bytes). Default: `\"auto\"`."
                                   },
                                   "decoder": {
                                     "type": "string",
@@ -2601,6 +2835,15 @@
                               "description": "Maximum number of elements decoded per array, list or map, bytes per buffer, or characters per Java string (also for each string in a list or map). A whole number. Default: `100`.",
                               "minimum": 1
                             },
+                            "byteFormat": {
+                              "type": "string",
+                              "enum": [
+                                "auto",
+                                "hex",
+                                "string"
+                              ],
+                              "description": "How byte buffers (`byte[]`, `ByteBuffer`, `Foundation.Data`, `NSData`, and native byte buffers with `length`) are decoded: `\"auto\"` decodes printable UTF-8 text as a string and falls back to `\"0x...\"` hex, `\"hex\"` always decodes as hex, and `\"string\"` always decodes as text (UTF-8, or ASCII with `.` for non-printable bytes). Default: `\"auto\"`."
+                            },
                             "decoder": {
                               "type": "string",
                               "enum": [
@@ -2686,6 +2929,15 @@
                               "description": "Maximum number of elements decoded per array, list or map, bytes per buffer, or characters per Java string (also for each string in a list or map). A whole number. Default: `100`.",
                               "minimum": 1
                             },
+                            "byteFormat": {
+                              "type": "string",
+                              "enum": [
+                                "auto",
+                                "hex",
+                                "string"
+                              ],
+                              "description": "How byte buffers (`byte[]`, `ByteBuffer`, `Foundation.Data`, `NSData`, and native byte buffers with `length`) are decoded: `\"auto\"` decodes printable UTF-8 text as a string and falls back to `\"0x...\"` hex, `\"hex\"` always decodes as hex, and `\"string\"` always decodes as text (UTF-8, or ASCII with `.` for non-printable bytes). Default: `\"auto\"`."
+                            },
                             "decoder": {
                               "type": "string",
                               "enum": [
@@ -2769,6 +3021,15 @@
                     "description": "Maximum number of elements decoded per array, list or map, bytes per buffer, or characters per Java string (also for each string in a list or map). A whole number. Default: `100`.",
                     "minimum": 1
                   },
+                  "byteFormat": {
+                    "type": "string",
+                    "enum": [
+                      "auto",
+                      "hex",
+                      "string"
+                    ],
+                    "description": "How byte buffers (`byte[]`, `ByteBuffer`, `Foundation.Data`, `NSData`, and native byte buffers with `length`) are decoded: `\"auto\"` decodes printable UTF-8 text as a string and falls back to `\"0x...\"` hex, `\"hex\"` always decodes as hex, and `\"string\"` always decodes as text (UTF-8, or ASCII with `.` for non-printable bytes). Default: `\"auto\"`."
+                  },
                   "decoder": {
                     "type": "string",
                     "enum": [
@@ -2836,6 +3097,15 @@
                               "description": "Maximum number of elements decoded per array, list or map, bytes per buffer, or characters per Java string (also for each string in a list or map). A whole number. Default: `100`.",
                               "minimum": 1
                             },
+                            "byteFormat": {
+                              "type": "string",
+                              "enum": [
+                                "auto",
+                                "hex",
+                                "string"
+                              ],
+                              "description": "How byte buffers (`byte[]`, `ByteBuffer`, `Foundation.Data`, `NSData`, and native byte buffers with `length`) are decoded: `\"auto\"` decodes printable UTF-8 text as a string and falls back to `\"0x...\"` hex, `\"hex\"` always decodes as hex, and `\"string\"` always decodes as text (UTF-8, or ASCII with `.` for non-printable bytes). Default: `\"auto\"`."
+                            },
                             "decoder": {
                               "type": "string",
                               "enum": [
@@ -2914,6 +3184,15 @@
                                               "type": "integer",
                                               "description": "Maximum number of elements decoded per array, list or map, bytes per buffer, or characters per Java string (also for each string in a list or map). A whole number. Default: `100`.",
                                               "minimum": 1
+                                            },
+                                            "byteFormat": {
+                                              "type": "string",
+                                              "enum": [
+                                                "auto",
+                                                "hex",
+                                                "string"
+                                              ],
+                                              "description": "How byte buffers (`byte[]`, `ByteBuffer`, `Foundation.Data`, `NSData`, and native byte buffers with `length`) are decoded: `\"auto\"` decodes printable UTF-8 text as a string and falls back to `\"0x...\"` hex, `\"hex\"` always decodes as hex, and `\"string\"` always decodes as text (UTF-8, or ASCII with `.` for non-printable bytes). Default: `\"auto\"`."
                                             },
                                             "decoder": {
                                               "type": "string",
@@ -3022,6 +3301,15 @@
                                               "description": "Maximum number of elements decoded per array, list or map, bytes per buffer, or characters per Java string (also for each string in a list or map). A whole number. Default: `100`.",
                                               "minimum": 1
                                             },
+                                            "byteFormat": {
+                                              "type": "string",
+                                              "enum": [
+                                                "auto",
+                                                "hex",
+                                                "string"
+                                              ],
+                                              "description": "How byte buffers (`byte[]`, `ByteBuffer`, `Foundation.Data`, `NSData`, and native byte buffers with `length`) are decoded: `\"auto\"` decodes printable UTF-8 text as a string and falls back to `\"0x...\"` hex, `\"hex\"` always decodes as hex, and `\"string\"` always decodes as text (UTF-8, or ASCII with `.` for non-printable bytes). Default: `\"auto\"`."
+                                            },
                                             "decoder": {
                                               "type": "string",
                                               "enum": [
@@ -3114,6 +3402,15 @@
                                           "type": "integer",
                                           "description": "Maximum number of elements decoded per array, list or map, bytes per buffer, or characters per Java string (also for each string in a list or map). A whole number. Default: `100`.",
                                           "minimum": 1
+                                        },
+                                        "byteFormat": {
+                                          "type": "string",
+                                          "enum": [
+                                            "auto",
+                                            "hex",
+                                            "string"
+                                          ],
+                                          "description": "How byte buffers (`byte[]`, `ByteBuffer`, `Foundation.Data`, `NSData`, and native byte buffers with `length`) are decoded: `\"auto\"` decodes printable UTF-8 text as a string and falls back to `\"0x...\"` hex, `\"hex\"` always decodes as hex, and `\"string\"` always decodes as text (UTF-8, or ASCII with `.` for non-printable bytes). Default: `\"auto\"`."
                                         },
                                         "decoder": {
                                           "type": "string",
@@ -3223,6 +3520,15 @@
                                     "description": "Maximum number of elements decoded per array, list or map, bytes per buffer, or characters per Java string (also for each string in a list or map). A whole number. Default: `100`.",
                                     "minimum": 1
                                   },
+                                  "byteFormat": {
+                                    "type": "string",
+                                    "enum": [
+                                      "auto",
+                                      "hex",
+                                      "string"
+                                    ],
+                                    "description": "How byte buffers (`byte[]`, `ByteBuffer`, `Foundation.Data`, `NSData`, and native byte buffers with `length`) are decoded: `\"auto\"` decodes printable UTF-8 text as a string and falls back to `\"0x...\"` hex, `\"hex\"` always decodes as hex, and `\"string\"` always decodes as text (UTF-8, or ASCII with `.` for non-printable bytes). Default: `\"auto\"`."
+                                  },
                                   "decoder": {
                                     "type": "string",
                                     "enum": [
@@ -3307,6 +3613,15 @@
                               "description": "Maximum number of elements decoded per array, list or map, bytes per buffer, or characters per Java string (also for each string in a list or map). A whole number. Default: `100`.",
                               "minimum": 1
                             },
+                            "byteFormat": {
+                              "type": "string",
+                              "enum": [
+                                "auto",
+                                "hex",
+                                "string"
+                              ],
+                              "description": "How byte buffers (`byte[]`, `ByteBuffer`, `Foundation.Data`, `NSData`, and native byte buffers with `length`) are decoded: `\"auto\"` decodes printable UTF-8 text as a string and falls back to `\"0x...\"` hex, `\"hex\"` always decodes as hex, and `\"string\"` always decodes as text (UTF-8, or ASCII with `.` for non-printable bytes). Default: `\"auto\"`."
+                            },
                             "decoder": {
                               "type": "string",
                               "enum": [
@@ -3379,6 +3694,15 @@
                     "type": "integer",
                     "description": "Maximum number of elements decoded per array, list or map, bytes per buffer, or characters per Java string (also for each string in a list or map). A whole number. Default: `100`.",
                     "minimum": 1
+                  },
+                  "byteFormat": {
+                    "type": "string",
+                    "enum": [
+                      "auto",
+                      "hex",
+                      "string"
+                    ],
+                    "description": "How byte buffers (`byte[]`, `ByteBuffer`, `Foundation.Data`, `NSData`, and native byte buffers with `length`) are decoded: `\"auto\"` decodes printable UTF-8 text as a string and falls back to `\"0x...\"` hex, `\"hex\"` always decodes as hex, and `\"string\"` always decodes as text (UTF-8, or ASCII with `.` for non-printable bytes). Default: `\"auto\"`."
                   },
                   "decoder": {
                     "type": "string",
@@ -3442,6 +3766,15 @@
                               "description": "Maximum number of elements decoded per array, list or map, bytes per buffer, or characters per Java string (also for each string in a list or map). A whole number. Default: `100`.",
                               "minimum": 1
                             },
+                            "byteFormat": {
+                              "type": "string",
+                              "enum": [
+                                "auto",
+                                "hex",
+                                "string"
+                              ],
+                              "description": "How byte buffers (`byte[]`, `ByteBuffer`, `Foundation.Data`, `NSData`, and native byte buffers with `length`) are decoded: `\"auto\"` decodes printable UTF-8 text as a string and falls back to `\"0x...\"` hex, `\"hex\"` always decodes as hex, and `\"string\"` always decodes as text (UTF-8, or ASCII with `.` for non-printable bytes). Default: `\"auto\"`."
+                            },
                             "decoder": {
                               "type": "string",
                               "enum": [
@@ -3520,6 +3853,15 @@
                                               "type": "integer",
                                               "description": "Maximum number of elements decoded per array, list or map, bytes per buffer, or characters per Java string (also for each string in a list or map). A whole number. Default: `100`.",
                                               "minimum": 1
+                                            },
+                                            "byteFormat": {
+                                              "type": "string",
+                                              "enum": [
+                                                "auto",
+                                                "hex",
+                                                "string"
+                                              ],
+                                              "description": "How byte buffers (`byte[]`, `ByteBuffer`, `Foundation.Data`, `NSData`, and native byte buffers with `length`) are decoded: `\"auto\"` decodes printable UTF-8 text as a string and falls back to `\"0x...\"` hex, `\"hex\"` always decodes as hex, and `\"string\"` always decodes as text (UTF-8, or ASCII with `.` for non-printable bytes). Default: `\"auto\"`."
                                             },
                                             "decoder": {
                                               "type": "string",
@@ -3628,6 +3970,15 @@
                                               "description": "Maximum number of elements decoded per array, list or map, bytes per buffer, or characters per Java string (also for each string in a list or map). A whole number. Default: `100`.",
                                               "minimum": 1
                                             },
+                                            "byteFormat": {
+                                              "type": "string",
+                                              "enum": [
+                                                "auto",
+                                                "hex",
+                                                "string"
+                                              ],
+                                              "description": "How byte buffers (`byte[]`, `ByteBuffer`, `Foundation.Data`, `NSData`, and native byte buffers with `length`) are decoded: `\"auto\"` decodes printable UTF-8 text as a string and falls back to `\"0x...\"` hex, `\"hex\"` always decodes as hex, and `\"string\"` always decodes as text (UTF-8, or ASCII with `.` for non-printable bytes). Default: `\"auto\"`."
+                                            },
                                             "decoder": {
                                               "type": "string",
                                               "enum": [
@@ -3720,6 +4071,15 @@
                                           "type": "integer",
                                           "description": "Maximum number of elements decoded per array, list or map, bytes per buffer, or characters per Java string (also for each string in a list or map). A whole number. Default: `100`.",
                                           "minimum": 1
+                                        },
+                                        "byteFormat": {
+                                          "type": "string",
+                                          "enum": [
+                                            "auto",
+                                            "hex",
+                                            "string"
+                                          ],
+                                          "description": "How byte buffers (`byte[]`, `ByteBuffer`, `Foundation.Data`, `NSData`, and native byte buffers with `length`) are decoded: `\"auto\"` decodes printable UTF-8 text as a string and falls back to `\"0x...\"` hex, `\"hex\"` always decodes as hex, and `\"string\"` always decodes as text (UTF-8, or ASCII with `.` for non-printable bytes). Default: `\"auto\"`."
                                         },
                                         "decoder": {
                                           "type": "string",
@@ -3829,6 +4189,15 @@
                                     "description": "Maximum number of elements decoded per array, list or map, bytes per buffer, or characters per Java string (also for each string in a list or map). A whole number. Default: `100`.",
                                     "minimum": 1
                                   },
+                                  "byteFormat": {
+                                    "type": "string",
+                                    "enum": [
+                                      "auto",
+                                      "hex",
+                                      "string"
+                                    ],
+                                    "description": "How byte buffers (`byte[]`, `ByteBuffer`, `Foundation.Data`, `NSData`, and native byte buffers with `length`) are decoded: `\"auto\"` decodes printable UTF-8 text as a string and falls back to `\"0x...\"` hex, `\"hex\"` always decodes as hex, and `\"string\"` always decodes as text (UTF-8, or ASCII with `.` for non-printable bytes). Default: `\"auto\"`."
+                                  },
                                   "decoder": {
                                     "type": "string",
                                     "enum": [
@@ -3913,6 +4282,15 @@
                               "description": "Maximum number of elements decoded per array, list or map, bytes per buffer, or characters per Java string (also for each string in a list or map). A whole number. Default: `100`.",
                               "minimum": 1
                             },
+                            "byteFormat": {
+                              "type": "string",
+                              "enum": [
+                                "auto",
+                                "hex",
+                                "string"
+                              ],
+                              "description": "How byte buffers (`byte[]`, `ByteBuffer`, `Foundation.Data`, `NSData`, and native byte buffers with `length`) are decoded: `\"auto\"` decodes printable UTF-8 text as a string and falls back to `\"0x...\"` hex, `\"hex\"` always decodes as hex, and `\"string\"` always decodes as text (UTF-8, or ASCII with `.` for non-printable bytes). Default: `\"auto\"`."
+                            },
                             "decoder": {
                               "type": "string",
                               "enum": [
@@ -3985,6 +4363,15 @@
                     "type": "integer",
                     "description": "Maximum number of elements decoded per array, list or map, bytes per buffer, or characters per Java string (also for each string in a list or map). A whole number. Default: `100`.",
                     "minimum": 1
+                  },
+                  "byteFormat": {
+                    "type": "string",
+                    "enum": [
+                      "auto",
+                      "hex",
+                      "string"
+                    ],
+                    "description": "How byte buffers (`byte[]`, `ByteBuffer`, `Foundation.Data`, `NSData`, and native byte buffers with `length`) are decoded: `\"auto\"` decodes printable UTF-8 text as a string and falls back to `\"0x...\"` hex, `\"hex\"` always decodes as hex, and `\"string\"` always decodes as text (UTF-8, or ASCII with `.` for non-printable bytes). Default: `\"auto\"`."
                   },
                   "decoder": {
                     "type": "string",
@@ -4048,6 +4435,15 @@
                               "description": "Maximum number of elements decoded per array, list or map, bytes per buffer, or characters per Java string (also for each string in a list or map). A whole number. Default: `100`.",
                               "minimum": 1
                             },
+                            "byteFormat": {
+                              "type": "string",
+                              "enum": [
+                                "auto",
+                                "hex",
+                                "string"
+                              ],
+                              "description": "How byte buffers (`byte[]`, `ByteBuffer`, `Foundation.Data`, `NSData`, and native byte buffers with `length`) are decoded: `\"auto\"` decodes printable UTF-8 text as a string and falls back to `\"0x...\"` hex, `\"hex\"` always decodes as hex, and `\"string\"` always decodes as text (UTF-8, or ASCII with `.` for non-printable bytes). Default: `\"auto\"`."
+                            },
                             "decoder": {
                               "type": "string",
                               "enum": [
@@ -4126,6 +4522,15 @@
                                               "type": "integer",
                                               "description": "Maximum number of elements decoded per array, list or map, bytes per buffer, or characters per Java string (also for each string in a list or map). A whole number. Default: `100`.",
                                               "minimum": 1
+                                            },
+                                            "byteFormat": {
+                                              "type": "string",
+                                              "enum": [
+                                                "auto",
+                                                "hex",
+                                                "string"
+                                              ],
+                                              "description": "How byte buffers (`byte[]`, `ByteBuffer`, `Foundation.Data`, `NSData`, and native byte buffers with `length`) are decoded: `\"auto\"` decodes printable UTF-8 text as a string and falls back to `\"0x...\"` hex, `\"hex\"` always decodes as hex, and `\"string\"` always decodes as text (UTF-8, or ASCII with `.` for non-printable bytes). Default: `\"auto\"`."
                                             },
                                             "decoder": {
                                               "type": "string",
@@ -4234,6 +4639,15 @@
                                               "description": "Maximum number of elements decoded per array, list or map, bytes per buffer, or characters per Java string (also for each string in a list or map). A whole number. Default: `100`.",
                                               "minimum": 1
                                             },
+                                            "byteFormat": {
+                                              "type": "string",
+                                              "enum": [
+                                                "auto",
+                                                "hex",
+                                                "string"
+                                              ],
+                                              "description": "How byte buffers (`byte[]`, `ByteBuffer`, `Foundation.Data`, `NSData`, and native byte buffers with `length`) are decoded: `\"auto\"` decodes printable UTF-8 text as a string and falls back to `\"0x...\"` hex, `\"hex\"` always decodes as hex, and `\"string\"` always decodes as text (UTF-8, or ASCII with `.` for non-printable bytes). Default: `\"auto\"`."
+                                            },
                                             "decoder": {
                                               "type": "string",
                                               "enum": [
@@ -4326,6 +4740,15 @@
                                           "type": "integer",
                                           "description": "Maximum number of elements decoded per array, list or map, bytes per buffer, or characters per Java string (also for each string in a list or map). A whole number. Default: `100`.",
                                           "minimum": 1
+                                        },
+                                        "byteFormat": {
+                                          "type": "string",
+                                          "enum": [
+                                            "auto",
+                                            "hex",
+                                            "string"
+                                          ],
+                                          "description": "How byte buffers (`byte[]`, `ByteBuffer`, `Foundation.Data`, `NSData`, and native byte buffers with `length`) are decoded: `\"auto\"` decodes printable UTF-8 text as a string and falls back to `\"0x...\"` hex, `\"hex\"` always decodes as hex, and `\"string\"` always decodes as text (UTF-8, or ASCII with `.` for non-printable bytes). Default: `\"auto\"`."
                                         },
                                         "decoder": {
                                           "type": "string",
@@ -4435,6 +4858,15 @@
                                     "description": "Maximum number of elements decoded per array, list or map, bytes per buffer, or characters per Java string (also for each string in a list or map). A whole number. Default: `100`.",
                                     "minimum": 1
                                   },
+                                  "byteFormat": {
+                                    "type": "string",
+                                    "enum": [
+                                      "auto",
+                                      "hex",
+                                      "string"
+                                    ],
+                                    "description": "How byte buffers (`byte[]`, `ByteBuffer`, `Foundation.Data`, `NSData`, and native byte buffers with `length`) are decoded: `\"auto\"` decodes printable UTF-8 text as a string and falls back to `\"0x...\"` hex, `\"hex\"` always decodes as hex, and `\"string\"` always decodes as text (UTF-8, or ASCII with `.` for non-printable bytes). Default: `\"auto\"`."
+                                  },
                                   "decoder": {
                                     "type": "string",
                                     "enum": [
@@ -4519,6 +4951,15 @@
                               "description": "Maximum number of elements decoded per array, list or map, bytes per buffer, or characters per Java string (also for each string in a list or map). A whole number. Default: `100`.",
                               "minimum": 1
                             },
+                            "byteFormat": {
+                              "type": "string",
+                              "enum": [
+                                "auto",
+                                "hex",
+                                "string"
+                              ],
+                              "description": "How byte buffers (`byte[]`, `ByteBuffer`, `Foundation.Data`, `NSData`, and native byte buffers with `length`) are decoded: `\"auto\"` decodes printable UTF-8 text as a string and falls back to `\"0x...\"` hex, `\"hex\"` always decodes as hex, and `\"string\"` always decodes as text (UTF-8, or ASCII with `.` for non-printable bytes). Default: `\"auto\"`."
+                            },
                             "decoder": {
                               "type": "string",
                               "enum": [
@@ -4591,6 +5032,15 @@
                     "type": "integer",
                     "description": "Maximum number of elements decoded per array, list or map, bytes per buffer, or characters per Java string (also for each string in a list or map). A whole number. Default: `100`.",
                     "minimum": 1
+                  },
+                  "byteFormat": {
+                    "type": "string",
+                    "enum": [
+                      "auto",
+                      "hex",
+                      "string"
+                    ],
+                    "description": "How byte buffers (`byte[]`, `ByteBuffer`, `Foundation.Data`, `NSData`, and native byte buffers with `length`) are decoded: `\"auto\"` decodes printable UTF-8 text as a string and falls back to `\"0x...\"` hex, `\"hex\"` always decodes as hex, and `\"string\"` always decodes as text (UTF-8, or ASCII with `.` for non-printable bytes). Default: `\"auto\"`."
                   },
                   "decoder": {
                     "type": "string",

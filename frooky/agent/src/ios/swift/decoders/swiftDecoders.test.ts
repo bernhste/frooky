@@ -98,13 +98,15 @@ describe("swiftDecoders", () => {
       ]).toEqual(["2001-01-01T00:00:01.500Z", "1970-01-01T00:00:00.000Z", "2001-01-01T00:00:00.000Z", 12.5]);
     });
 
-    it("decodes Data as hex, up to maxItems bytes, and a URL as its absolute string", () => {
+    it("decodes Data according to byteFormat, up to maxItems bytes, and a URL as its absolute string", () => {
       expect([
         decodeAppValue("Foundation.Data", "textData"),
         decodeAppValue("Foundation.Data", "textData", { maxItems: 3 }),
         decodeAppValue("Foundation.Data", "binaryData"),
+        decodeAppValue("Foundation.Data", "textData", { byteFormat: "hex" }),
+        decodeAppValue("Foundation.Data", "binaryData", { byteFormat: "string" }),
         decodeAppValue("Foundation.URL", "url"),
-      ]).toEqual(["0x66726f6f6b79", "0x66726f...", "0x00ff41", "https://mas.owasp.org/MASTG/"]);
+      ]).toEqual(["frooky", "fro...", "0x00ff41", "0x66726f6f6b79", "..A", "https://mas.owasp.org/MASTG/"]);
     });
   });
 

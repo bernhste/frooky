@@ -44,7 +44,7 @@ hookCollections:
 #   URLQueryItem init: argsIn [{type: Swift.String, name: name, value: "api_key"},
 #                              {type: Swift.Optional<Swift.String>, name: value, value: "s3cr3t"}]
 #   HMAC authenticationCode(for:using:): swiftType CryptoKit.HMAC<CryptoKit.SHA256>,
-#                              argsIn [{type: Foundation.Data, name: for, value: "0x66726f6f6b79"},
+#                              argsIn [{type: Foundation.Data, name: for, value: "frooky"},
 #                              {type: CryptoKit.SymmetricKey, name: using, ...}]
 #   echoUser:  argsIn [{type: "(name: Swift.String, isAdmin: Swift.Bool)", value: {name: "admin", isAdmin: true}}],
 #              returnValue {type: "(name: Swift.String, isAdmin: Swift.Bool)", value: {name: "admin", isAdmin: true}}

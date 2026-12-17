@@ -1,8 +1,8 @@
 import Java from "frida-java-bridge";
 import { DecodedValue } from "../../../shared/decoders/decodedValue";
-import { DecoderSettings } from "../../../shared/frookySettings";
+import { ByteFormat, DecoderSettings } from "../../../shared/frookySettings";
 import { logger } from "../../../shared/logger";
-import { formatHashCode, readBytesLimited, toHex } from "../../../shared/utils";
+import { formatBytes, formatHashCode, readBytesLimited } from "../../../shared/utils";
 import { classFactoryOf } from "../../javaClassFactories";
 import { JavaDecoderResolver } from "../javaDecoderResolver";
 
@@ -50,10 +50,14 @@ export function decodeFields(what: string, fields: Record<string, () => unknown>
   return result;
 }
 
-export function javaBytesToHex(bytes: Java.Wrapper | null, maxItems: number): string | null {
+export function formatJavaBytes(bytes: Java.Wrapper | null, maxItems: number, byteFormat: ByteFormat = "auto"): string | null {
   if (bytes == null) return null;
   const [data, truncated] = readBytesLimited(bytes as unknown as ArrayLike<number>, maxItems);
-  return toHex(data) + (truncated ? "..." : "");
+  return formatBytes(data, byteFormat, truncated);
+}
+
+export function javaBytesToHex(bytes: Java.Wrapper | null, maxItems: number): string | null {
+  return formatJavaBytes(bytes, maxItems, "hex");
 }
 
 // Computed via Frida Checksum instead of MessageDigest so MessageDigest hooks do not fire.

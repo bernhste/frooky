@@ -6,7 +6,7 @@ import { decoderArgsOf } from "../decoders/decoderArgs";
 describe("inputDecodableTypes", () => {
   describe("normalizeInputParams(), param formats", () => {
     const inlineSettings: InputParamSettings = { direction: "out", maxDepth: 10, maxItems: 10 };
-    const expectedSettings = { maxDepth: 10, maxItems: 10 };
+    const expectedSettings = { maxDepth: 10, maxItems: 10, byteFormat: "auto" as const };
 
     it("should normalize a valid string to Param", () => {
       expect(normalizeInputParams(["testParam"])[0]).toEqual({ type: "testParam", direction: "in", settings: DEFAULT_DECODER_SETTINGS });

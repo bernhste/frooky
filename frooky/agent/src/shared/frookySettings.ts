@@ -65,6 +65,14 @@ export interface BaseDecoderSettings<TDecoder extends DecoderName = DecoderName>
   maxItems: number;
 
   /**
+   * How byte buffers (`byte[]`, `ByteBuffer`, `Foundation.Data`, `NSData`, and native byte buffers with `length`) are
+   * decoded: `"auto"` decodes printable UTF-8 text as a string and falls back to `"0x..."` hex, `"hex"` always decodes
+   * as hex, and `"string"` always decodes as text (UTF-8, or ASCII with `.` for non-printable bytes). Default:
+   * `"auto"`.
+   */
+  byteFormat: ByteFormat;
+
+  /**
    * Name of the decoder to use instead of the one chosen from the declared type. Java, native, Objective-C and Swift
    * hooks each have their own decoders, see {@link JavaDecoderName}, {@link NativeDecoderName},
    * {@link ObjcDecoderName} and {@link SwiftDecoderName}.
@@ -149,6 +157,15 @@ export interface JavaDecoderOptions extends BaseDecoderOptions {
  * @public
  */
 export type DecoderOptions = JavaDecoderOptions;
+
+/**
+ * How byte buffers (`byte[]`, `ByteBuffer`, `Foundation.Data`, `NSData`, and native byte buffers with `length`) are
+ * decoded: `"auto"` decodes printable UTF-8 text as a string and falls back to `"0x..."` hex, `"hex"` always decodes
+ * as hex, and `"string"` always decodes as text (UTF-8, or ASCII with `.` for non-printable bytes).
+ *
+ * @public
+ */
+export type ByteFormat = "auto" | "hex" | "string";
 
 /**
  * Decoders of Java hooks, selected with `decoder:`: the decoders of every platform (`string`, `base64`, `hex`,

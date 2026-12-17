@@ -4,6 +4,7 @@ import { Decodable } from "../../shared/decoders/decodable";
 import { DEFAULT_DECODER_SETTINGS } from "../../shared/defaultValues";
 import { ArrayDecoder } from "./builtin/ArrayDecoder";
 import { BitmaskDecoder } from "./builtin/BitmaskDecoder";
+import { ByteArrayDecoder } from "./builtin/ByteArrayDecoder";
 import { ConstantsDecoder } from "./builtin/ConstantsDecoder";
 import { OverrideDecoder } from "./builtin/OverrideDecoder";
 import { PrimitiveDecoder } from "./builtin/PrimitiveDecoder";
@@ -58,7 +59,8 @@ describe("JavaDecoderResolver", () => {
       expect(call).toThrow("not.a.real.Decoder" as DecoderName);
     });
 
-    it("resolves JNI-style array types ('[' prefix) to ArrayDecoder", () => {
+    it("resolves '[B' to ByteArrayDecoder and other JNI array types to ArrayDecoder", () => {
+      expect(JavaDecoderResolver.resolveDecoder(decodableOf("[B"))).toBeInstanceOf(ByteArrayDecoder);
       const decoder = JavaDecoderResolver.resolveDecoder(decodableOf("[I"));
       expect(decoder).toBeInstanceOf(ArrayDecoder);
     });

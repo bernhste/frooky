@@ -5,8 +5,8 @@ import { decodeBitmask, decodeConstant } from "../../../shared/decoders/constant
 import { Decodable } from "../../../shared/decoders/decodable";
 import { DecodedValue } from "../../../shared/decoders/decodedValue";
 import { childSettings, expansionLimit } from "../../../shared/decoders/recursiveDecoder";
-import { DecoderSettings } from "../../../shared/frookySettings";
-import { addEntry, base64ReadLimit, bytesToString, decodeBase64Value, toHex, trimIncompleteUtf8Tail } from "../../../shared/utils";
+import { ByteFormat, DecoderSettings } from "../../../shared/frookySettings";
+import { addEntry, base64ReadLimit, bytesToString, decodeBase64Value, formatBytes, toHex, trimIncompleteUtf8Tail } from "../../../shared/utils";
 import { decodeObject, nsDataBytes } from "../../objc/decoders/objcObjectDecoder";
 import { importedCKindOf, ImportedCKind, unwrapInterceptorValue, unwrapSwiftCharacter } from "../swiftBridgeWorkarounds";
 import { closingBracket, splitTopLevel, unwrapOptionalTypeDeclaration } from "../swiftMethodDeclaration";
@@ -241,12 +241,11 @@ function extractSwiftText(raw: unknown, baseType: string): string | undefined {
   return typeof source === "string" ? source : undefined;
 }
 
-function decodeDataObject(value: SwiftValueObject, maxItems: number, asString: boolean): unknown {
+function decodeDataObject(value: SwiftValueObject, maxItems: number, byteFormat: ByteFormat): unknown {
   return (
     bridgedObject(value, (nsData) => {
       const [bytes, truncated] = nsDataBytes(nsData, maxItems);
-      if (!asString) return toHex(bytes) + (truncated ? "..." : "");
-      return (truncated ? bytesToString(trimIncompleteUtf8Tail(bytes)) : bytesToString(bytes)) + (truncated ? "..." : "");
+      return formatBytes(bytes, byteFormat, truncated);
     }) ?? value.$handle.toString()
   );
 }
@@ -324,7 +323,7 @@ export function decodeSwiftValue(raw: unknown, declaredType: string, settings: D
     }
     const valueObj = unwrapped as SwiftValueObject;
     if (effectiveType === "Foundation.Data") {
-      return decodeDataObject(valueObj, settings.maxItems, false);
+      return decodeDataObject(valueObj, settings.maxItems, settings.byteFormat);
     }
     const [containerBase] = genericArguments(effectiveType) ?? [effectiveType, []];
     if (ARRAY_BASES.has(containerBase) || containerBase === "Swift.Set" || containerBase === "Swift.Dictionary") {
@@ -545,7 +544,7 @@ export class SwiftStringDecoder extends Decoder<SwiftHookValue> {
     const unwrapped = unwrapInterceptorValue(value, this.type);
     if (unwrapped === null || unwrapped === undefined) return { type: this.type, name: this.name, value: null };
     if (isRuntimeDataObject(unwrapped)) {
-      return { type: this.type, name: this.name, value: decodeDataObject(unwrapped, this.settings.maxItems, true) };
+      return { type: this.type, name: this.name, value: decodeDataObject(unwrapped, this.settings.maxItems, "string") };
     }
     const text = extractSwiftText(unwrapped, this.baseType);
     if (text !== undefined) {
@@ -565,7 +564,7 @@ export class SwiftDataStringDecoder extends Decoder<SwiftHookValue> {
   decode(value: SwiftHookValue): DecodedValue {
     const unwrapped = unwrapInterceptorValue(value, this.type);
     if (unwrapped === null || unwrapped === undefined) return { type: this.type, name: this.name, value: null };
-    const decoded = isRuntimeDataObject(unwrapped) ? decodeDataObject(unwrapped, this.settings.maxItems, true) : String(unwrapped);
+    const decoded = isRuntimeDataObject(unwrapped) ? decodeDataObject(unwrapped, this.settings.maxItems, "string") : String(unwrapped);
     return { type: this.type, name: this.name, value: decoded };
   }
 }
@@ -672,7 +671,7 @@ export class SwiftBitmaskDecoder extends Decoder<SwiftHookValue> {
 export class SwiftValueDecoder extends Decoder<SwiftHookValue> {
   readonly decoderName = "SwiftValueDecoder";
   readonly description =
-    "Decodes a Swift value: standard library primitives and 64-bit decimal strings, structs as field objects, tuples as arrays (or objects when all elements are labeled), enums by case name and payload, Optionals as null or unwrapped value, Arrays/Sets/Dictionaries up to `maxItems`, Foundation types via Objective-C bridging (`URL` as absolute string, `Data` as hex) or `Date` as ISO 8601, Objective-C objects by class, and Swift class instances as their address.";
+    "Decodes a Swift value: standard library primitives and 64-bit decimal strings, structs as field objects, tuples as arrays (or objects when all elements are labeled), enums by case name and payload, Optionals as null or unwrapped value, Arrays/Sets/Dictionaries up to `maxItems`, Foundation types via Objective-C bridging (`URL` as absolute string, `Data` according to `byteFormat`) or `Date` as ISO 8601, Objective-C objects by class, and Swift class instances as their address.";
 
   decode(value: SwiftHookValue): DecodedValue {
     return { type: this.type, name: this.name, value: decodeSwiftValue(value, this.type, this.settings) };

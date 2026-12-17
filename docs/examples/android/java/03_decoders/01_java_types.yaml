@@ -47,7 +47,7 @@ hookCollections:
 #   receiveNestedPrimitivesArray: [[[1, 2, 3], [4, 5, 6]], [[7, 8, 9], [10, 11, 12]]]
 #   receiveEnum:                  "NORTH"
 #   receiveLevel:                 {type: org.owasp.mastestapp.Level$HIGH, value: "HIGH"} (toString() would be "high!")
-#   receiveByteBuffer:            {type: java.nio.HeapByteBuffer, value: {position: 2, limit: 6, capacity: 6, direct: false, readOnly: false, remaining: "0x6f6f6b79"}}
+#   receiveByteBuffer:            {type: java.nio.HeapByteBuffer, value: {position: 2, limit: 6, capacity: 6, direct: false, readOnly: false, remaining: "ooky"}}
 #   receiveCharSequence:          {type: java.lang.StringBuilder, value: "built text"}
 #   receiveBigDecimal:            "3.141592653589793238462643383"
 #   receiveList:                  {type: java.util.Arrays$ArrayList, value: [{type: java.lang.String, value: "a"}, ... "b", "c"]}

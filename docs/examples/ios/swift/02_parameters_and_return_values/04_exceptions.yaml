@@ -22,7 +22,7 @@ hookCollections:
 
 # Expected events:
 #   init(contentsOf:options:): argsIn [{type: Foundation.URL, name: contentsOf, value: "file:///.../tmp/frooky-read.txt"}, ...],
-#                              returnValue {type: Foundation.Data, value: "0x66726f6f6b792066696c65"}
+#                              returnValue {type: Foundation.Data, value: "frooky file"}
 #   init(contentsOf:options:): argsIn [{..., value: "file:///.../tmp/frooky-missing.txt"}, ...], no returnValue,
 #                              exception: NSCocoaErrorDomain, code 260, "The file “frooky-missing.txt” couldn’t be
 #                              opened because there is no such file."

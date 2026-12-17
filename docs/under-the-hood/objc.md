@@ -271,7 +271,7 @@ The declared type of an object says little (`id`, or a class cluster's public cl
 | Family                             | Output                                                                                       |
 | ---------------------------------- | -------------------------------------------------------------------------------------------- |
 | `NSString`                         | the text, at most `maxItems` UTF-16 code units, only that much copied out                    |
-| `NSData`                           | the bytes as hex, at most `maxItems`                                                         |
+| `NSData`                           | printable UTF-8 text or hex (`byteFormat`), at most `maxItems` bytes                         |
 | `NSNumber`                         | a boolean, a number, or a decimal string for a 64-bit integer beyond 2^53, by its `objCType` |
 | `NSArray`, `NSOrderedSet`, `NSSet` | the elements, each decoded by its class, up to `maxItems` and `maxDepth`                     |
 | `NSDictionary`                     | an object of the entries, the keys by their `-description`, up to `maxItems` and `maxDepth`  |

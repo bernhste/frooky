@@ -59,7 +59,7 @@ To record a call of a Swift method, frooky does four tasks, one after the other.
 
 - **Bridge:** reads each value into JavaScript: a number or string, an object of a struct's fields, or a `SwiftObject` that refers to the value in memory.
 - **frooky:**
-  - Swift decoders ([`swiftDecoders.ts`](../frooky/agent/src/ios/swift/decoders/swiftDecoders.ts)) turn that into the event's JSON, e.g. a `Data` into hex or a `URL` into its string.
+  - Swift decoders ([`swiftDecoders.ts`](../frooky/agent/src/ios/swift/decoders/swiftDecoders.ts)) turn that into the event's JSON, e.g. a `Data` into UTF-8 text or hex, or a `URL` into its string.
   - The workarounds of Issues 1 and 3 ([Bugs Worked Around in frooky](#bugs-worked-around-in-frooky)): unwrapping `Optional`s and `Character`s, which the bridge leaves wrapped.
 
 The rest of this page is about the ABI layer: the rules of the calling convention, the measurements that checked them, and where the bridge falls short. How frooky locates methods and decodes values is in [Under the Hood: Swift Hooks](./under-the-hood/swift.md).

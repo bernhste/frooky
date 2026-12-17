@@ -1,0 +1,36 @@
+metadata:
+  name: "Decoder Settings (Android): byteFormat"
+  description: |
+    `byteFormat` controls how byte buffers (`byte[]`, `ByteBuffer`, `Bundle` byte arrays) are decoded:
+    `auto` (default: printable UTF-8 text, else hex), `hex` (always hex) or `string` (always text,
+    replacing non-printable bytes with `.`).
+  version: 1
+  author: frooky dev
+  platform: Android
+
+# Target: tests/target-apps/android/value-passing-java (MastgTest.kt), press "Start".
+# Run:    frooky -U -f value_passing_java.frooky.target.app docs/examples/android/java/04_decoder_settings/05_byte_format.yaml
+# See:    docs/decoders.md#byteformat-choose-how-byte-buffers-are-decoded
+
+decoderSettings:
+  byteFormat: hex
+
+hookCollections:
+  - javaClass: org.owasp.mastestapp.MastgTest
+    hooks:
+      # "Hello frooky".toByteArray(): shown as hex instead of the default `auto` text
+      - receiveTextBytes
+
+      # Docs: https://developer.android.com/reference/java/nio/ByteBuffer
+      - receiveByteBuffer
+
+      # byteArrayOf(1, 2, 3): `byteFormat: string` forces text on binary bytes (`.` for non-printable bytes)
+      - method: receiveByteArray
+        overloads:
+          - params:
+              - ["[B", bytes, { byteFormat: string }]
+
+# Expected values:
+#   receiveTextBytes:  argsIn[0].value "0x48656c6c6f2066726f6f6b79", returnValue.value "0x48656c6c6f2066726f6f6b79"
+#   receiveByteBuffer: remaining "0x6f6f6b79"
+#   receiveByteArray:  argsIn[0].value "...", returnValue.value "0x010203" (inherits file-level `byteFormat: hex`)

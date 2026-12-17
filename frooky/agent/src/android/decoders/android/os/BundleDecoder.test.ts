@@ -84,11 +84,15 @@ describe("BundleDecoder", () => {
     expect(decodeSingleEntry(bundle)).toEqual({ type: "[Ljava.lang.String;", value: ["a", "b"] });
   });
 
-  it("should decode a byte array extra via the typed getter fast path (avoids reflect.Array per element)", () => {
+  it("should decode a byte array extra via the typed getter fast path, respecting byteFormat", () => {
     const bundle = Bundle.$new();
-    bundle.putByteArray("key", Java.array("byte", [0x41, 0x42, 0x43]));
+    bundle.putByteArray("text", Java.array("byte", [0x41, 0x42, 0x43]));
+    bundle.putByteArray("binary", Java.array("byte", [0x00, 0x41]));
 
-    expect(decodeSingleEntry(bundle)).toEqual({ type: "[B", value: "0x414243" });
+    expect(decodeSingleEntry(bundle, "text")).toEqual({ type: "[B", value: "ABC" });
+    expect(decodeSingleEntry(bundle, "binary")).toEqual({ type: "[B", value: "0x0041" });
+    const hexDecoder = new BundleDecoder({ type: "android.os.Bundle", settings: { ...DEFAULT_DECODER_SETTINGS, byteFormat: "hex" } });
+    expect((hexDecoder.decode(bundle).value as Record<string, DecodedValue>).text).toEqual({ type: "[B", value: "0x414243" });
   });
 
   it("should decode a boolean array extra via the typed getter fast path", () => {

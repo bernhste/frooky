@@ -19,6 +19,19 @@ describe("ContentValuesDecoder", () => {
     });
   });
 
+  it("should decode byte[] columns according to byteFormat", () => {
+    const values = ContentValues.$new();
+    values.put("text", Java.array("byte", [0x6f, 0x6b]));
+    values.put("blob", Java.array("byte", [0x00, 0x01]));
+    const hexDecoder = new ContentValuesDecoder({
+      type: "android.content.ContentValues",
+      settings: { ...DEFAULT_DECODER_SETTINGS, byteFormat: "hex" },
+    });
+
+    expect(decoder.decode(values).value).toEqual({ text: "ok", blob: "0x0001" });
+    expect(hexDecoder.decode(values).value).toEqual({ text: "0x6f6b", blob: "0x0001" });
+  });
+
   it("should decode a null value without throwing", () => {
     const values = ContentValues.$new();
     values.putNull("key");

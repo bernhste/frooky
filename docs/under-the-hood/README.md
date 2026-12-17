@@ -219,10 +219,10 @@ Every parameter becomes a `Param` object with its `type`, its `name` if it has o
 module: libcrypto.so
 symbol: EVP_EncryptInit_ex
 params:
-  - { type: "EVP_CIPHER_CTX *", direction: in, settings: { maxDepth: 10, maxItems: 32 } }
-  - { type: "const unsigned char *", name: key, direction: in, settings: { maxDepth: 10, maxItems: 16 } }
+  - { type: "EVP_CIPHER_CTX *", direction: in, settings: { maxDepth: 10, maxItems: 32, byteFormat: auto } }
+  - { type: "const unsigned char *", name: key, direction: in, settings: { maxDepth: 10, maxItems: 16, byteFormat: auto } }
 hookSettings: { maxStackFrames: 5, nativeStackTrace: false, javaStackTrace: false, callerFilter: [], early: false }
-decoderSettings: { maxDepth: 10, maxItems: 32 }
+decoderSettings: { maxDepth: 10, maxItems: 32, byteFormat: auto }
 ```
 
 Java, Objective-C and Swift hooks may leave out `params`. Their normalized declaration then has none, and the hook manager builds the parameters from the method it finds, see the language pages.

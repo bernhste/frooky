@@ -796,7 +796,7 @@ describe("ObjcHookManager", () => {
 
       expect([valuesOf(string), valuesOf(bytes), valuesOf(big), valuesOf(items), valuesOf(info), valuesOf(link)]).toEqual([
         [["Welcome OWASP MASCon"], { type: "NSString", value: "Welcome OWASP MASCon" }],
-        [["0x66726f6f6b79"], { type: "NSData", value: "0x66726f6f6b79" }],
+        [["frooky"], { type: "NSData", value: "frooky" }],
         [["9007199254740993"], { type: "NSNumber", value: "9007199254740993" }],
         [[[{ type: "NSString", value: "alpha" }]], { type: "NSArray", value: [{ type: "NSString", value: "alpha" }] }],
         [[dictionaryValue], { type: "NSDictionary", value: dictionaryValue }],

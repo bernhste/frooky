@@ -26,7 +26,7 @@ import { MapDecoder } from "../java/util/MapDecoder";
 import { MapEntryDecoder } from "../java/util/MapEntryDecoder";
 import { CipherDecoder } from "../javax/crypto/CipherDecoder";
 import { MacDecoder } from "../javax/crypto/MacDecoder";
-import { DecoderConstructor } from "../javaDecoderResolver";
+import { DecoderConstructor, JavaDecoderResolver } from "../javaDecoderResolver";
 import { StringDecoder } from "./StringDecoder";
 import { useJavaClass } from "../utils/javaValues";
 
@@ -158,7 +158,7 @@ export class ReferenceTypeDecoder extends Decoder<Java.Wrapper> {
       };
     }
 
-    const runtimeClass: string = value.$className;
+    const runtimeClass: string = value.$className ?? String(Java.cast(value, useJavaClass("java.lang.Object")).getClass().getName());
     const decoder = this.decoders.get(runtimeClass) ?? this.createDecoder(value, runtimeClass);
     const decoded = decoder.decode(value);
     return {
@@ -169,6 +169,14 @@ export class ReferenceTypeDecoder extends Decoder<Java.Wrapper> {
   }
 
   private createDecoder(value: Java.Wrapper, runtimeClass: string): Decoder<Java.Wrapper> {
+    if (runtimeClass.startsWith("[")) {
+      const decoder = JavaDecoderResolver.resolveDecoder({
+        type: runtimeClass,
+        settings: { ...this.settings, decoder: undefined, decoderOptions: undefined },
+      });
+      this.decoders.set(runtimeClass, decoder);
+      return decoder;
+    }
     let decoderClass = resolvedDecoderCache.get(runtimeClass);
     let resolution: DecoderResolution | undefined;
     if (decoderClass) {

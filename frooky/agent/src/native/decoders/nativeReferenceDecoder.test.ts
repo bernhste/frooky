@@ -134,33 +134,41 @@ describe("NativeReferenceDecoder", () => {
       expect(makeDecoder("uchar").decode(scratch)).toEqual({ type: "uchar*", value: "world" });
     });
 
-    it("should decode void* to hex using a numeric length", () => {
-      const scratch = Memory.alloc(4);
-      scratch.writeByteArray([0x41, 0x42, 0x43, 0x44]);
-      const result = makeDecoder("void").decode(scratch, lengthArg(4));
-      expect(result).toEqual({ type: "void*", value: "0x41424344" });
+    it("decodes void* with length according to byteFormat", () => {
+      const text = Memory.alloc(4);
+      text.writeByteArray([0x41, 0x42, 0x43, 0x44]);
+      const binary = Memory.alloc(4);
+      binary.writeByteArray([0x00, 0x42, 0x43, 0xff]);
+
+      expect(makeDecoder("void").decode(text, lengthArg(4))).toEqual({ type: "void*", value: "ABCD" });
+      expect(makeDecoder("void").decode(binary, lengthArg(4))).toEqual({ type: "void*", value: "0x004243ff" });
+      expect(makeDecoder("void").decode(text, lengthArg(0))).toEqual({ type: "void*", value: "" });
+      expect(makeDecoder("void", { ...DEFAULT_DECODER_SETTINGS, byteFormat: "hex" }).decode(text, lengthArg(4)).value).toBe("0x41424344");
+      expect(makeDecoder("void", { ...DEFAULT_DECODER_SETTINGS, byteFormat: "hex" }).decode(text, lengthArg(0)).value).toBe("0x");
+      expect(makeDecoder("void", { ...DEFAULT_DECODER_SETTINGS, byteFormat: "string" }).decode(binary, lengthArg(4)).value).toBe(".BC.");
     });
 
     it("should decode void* using a decimal-string length (64-bit size_t)", () => {
       const scratch = Memory.alloc(4);
-      scratch.writeByteArray([0x41, 0x42, 0x43, 0x44]);
+      scratch.writeByteArray([0x01, 0x02, 0x03, 0x04]);
       const result = makeDecoder("void").decode(scratch, lengthArg("4"));
-      expect(result).toEqual({ type: "void*", value: "0x41424344" });
+      expect(result).toEqual({ type: "void*", value: "0x01020304" });
     });
 
     it("should clamp a void* length to the configured maxItems and append an ellipsis", () => {
       const scratch = Memory.alloc(10);
-      scratch.writeByteArray([0x41, 0x42, 0x43, 0x44, 0x45, 0x46, 0x47, 0x48, 0x49, 0x4a]);
+      scratch.writeByteArray([0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0a]);
       const decoder = makeDecoder("void", { ...DEFAULT_DECODER_SETTINGS, maxItems: 3 });
-      const result = decoder.decode(scratch, lengthArg(10));
-      expect(result).toEqual({ type: "void*", value: "0x414243..." });
+      const result = makeDecoder("void", { ...DEFAULT_DECODER_SETTINGS, maxItems: 3 }).decode(scratch, lengthArg(10));
+      void decoder;
+      expect(result).toEqual({ type: "void*", value: "0x010203..." });
     });
 
     it("should not append an ellipsis when the void* length is exactly maxItems", () => {
       const scratch = Memory.alloc(3);
-      scratch.writeByteArray([0x41, 0x42, 0x43]);
+      scratch.writeByteArray([0x01, 0x02, 0x03]);
       const decoder = makeDecoder("void", { ...DEFAULT_DECODER_SETTINGS, maxItems: 3 });
-      expect(decoder.decode(scratch, lengthArg(3))).toEqual({ type: "void*", value: "0x414243" });
+      expect(decoder.decode(scratch, lengthArg(3))).toEqual({ type: "void*", value: "0x010203" });
     });
 
     it("should return null for void* when the length isn't a number or numeric string", () => {
@@ -169,18 +177,20 @@ describe("NativeReferenceDecoder", () => {
       expect(result).toEqual({ type: "void*", value: null });
     });
 
-    it("should decode uchar* to hex using a numeric length", () => {
-      const scratch = Memory.alloc(3);
-      scratch.writeByteArray([0x58, 0x59, 0x5a]);
-      const result = makeDecoder("uchar").decode(scratch, lengthArg(3));
-      expect(result).toEqual({ type: "uchar*", value: "0x58595a" });
-    });
+    it("decodes uchar*, uint8* and int8* (jbyte*) with length as byte buffers", () => {
+      const text = Memory.alloc(3);
+      text.writeByteArray([0x58, 0x59, 0x5a]);
+      const binary = Memory.alloc(3);
+      binary.writeByteArray([0x00, 0x59, 0xff]);
+      const hexSettings = { ...DEFAULT_DECODER_SETTINGS, byteFormat: "hex" as const };
 
-    it("should decode uint8* to hex using a numeric length", () => {
-      const scratch = Memory.alloc(3);
-      scratch.writeByteArray([0x58, 0x59, 0x5a]);
-      const result = makeDecoder("uint8").decode(scratch, lengthArg(3));
-      expect(result).toEqual({ type: "uint8*", value: "0x58595a" });
+      expect(makeDecoder("uchar").decode(text, lengthArg(3)).value).toBe("XYZ");
+      expect(makeDecoder("uchar", hexSettings).decode(text, lengthArg(3)).value).toBe("0x58595a");
+      expect(makeDecoder("uint8").decode(text, lengthArg(3)).value).toBe("XYZ");
+      expect(makeDecoder("uint8", hexSettings).decode(text, lengthArg(3)).value).toBe("0x58595a");
+      expect(makeDecoder("int8").decode(text, lengthArg(3)).value).toBe("XYZ");
+      expect(makeDecoder("int8").decode(binary, lengthArg(3)).value).toBe("0x0059ff");
+      expect(makeDecoder("int8", hexSettings).decode(text, lengthArg(3)).value).toBe("0x58595a");
     });
 
     it("should cache the value decoder on second call", () => {
@@ -321,7 +331,10 @@ describe("NativeReferenceDecoder", () => {
         const buffer = string("--secret--");
         expect(makeDeepDecoder("char", 1).decode(buffer, { offset: 2, length: 6 }).value).toBe("secret");
         expect(makeDeepDecoder("char", 1).decode(buffer, { offset: 2 }).value).toBe("secret--");
-        expect(makeDeepDecoder("void", 1).decode(buffer, { offset: 2, length: 2 }).value).toBe("0x7365");
+        expect(makeDeepDecoder("void", 1).decode(buffer, { offset: 2, length: 2 }).value).toBe("se");
+        expect(makeDeepDecoder("void", 1, { ...DEFAULT_DECODER_SETTINGS, byteFormat: "hex" }).decode(buffer, { offset: 2, length: 2 }).value).toBe(
+          "0x7365",
+        );
       });
 
       it("reads one element at the offset without a length", () => {

@@ -28,7 +28,6 @@ hookCollections:
         overloads:
           # init?(base64Encoded base64String: String, options: Data.Base64DecodingOptions = [])
           - params: [[String, text], [Data.Base64DecodingOptions, options]]
-            returns: { decoder: string }
           # init?(base64Encoded base64Data: Data, options: Data.Base64DecodingOptions = [])
           - params: [[Data, bytes, { maxItems: 4 }], [Data.Base64DecodingOptions, options]]
 
@@ -39,5 +38,5 @@ hookCollections:
 #   init(base64Encoded:options:):
 #                 argsIn [{type: Swift.String, name: text, value: "ZnJvb2t5"}, {type: __C.NSDataBase64DecodingOptions,
 #                 name: options, value: "0"}], returnValue {type: Swift.Optional<Foundation.Data>, value: "frooky"}
-#                 argsIn [{type: Foundation.Data, name: bytes, value: "0x5a6e4a76..."}, {..., name: options, value: "0"}],
-#                 returnValue {type: Swift.Optional<Foundation.Data>, value: "0x66726f6f6b79"}
+#                 argsIn [{type: Foundation.Data, name: bytes, value: "ZnJv..."}, {..., name: options, value: "0"}],
+#                 returnValue {type: Swift.Optional<Foundation.Data>, value: "frooky"}

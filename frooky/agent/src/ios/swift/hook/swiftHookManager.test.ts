@@ -588,7 +588,7 @@ describe("SwiftHookManager", () => {
           [[null], null],
         ],
         [
-          [["0x66726f6f6b79"], "0x66726f6f6b79"],
+          [["frooky"], "frooky"],
           [[null], null],
         ],
         [
@@ -761,12 +761,12 @@ describe("SwiftHookManager", () => {
       const generic = await eventsOfCallers(swiftHook("enum", CATALOG, "passGeneric"), ["callGeneric"]);
       const hashable = await eventsOfCallers(swiftHook("enum", CATALOG, "passHashable"), ["callHashable"]);
       const dataProto = await eventsOfCallers(swiftHook("enum", CATALOG, "passDataProtocol"), ["callDataProtocol"]);
-      const dataProtoAsString = await eventsOfCallers(
+      const dataProtoAsHex = await eventsOfCallers(
         swiftHook("enum", CATALOG, "passDataProtocol", {
           overloads: [
             {
-              params: normalizeInputSwiftParams([["Data", "plaintext", { decoder: "string" }]], DEFAULT_DECODER_SETTINGS),
-              returns: { ...DEFAULT_DECODER_SETTINGS, decoder: "string" },
+              params: normalizeInputSwiftParams([["Data", "plaintext", { byteFormat: "hex" }]], DEFAULT_DECODER_SETTINGS),
+              returns: { ...DEFAULT_DECODER_SETTINGS, byteFormat: "hex" },
             },
           ],
         }),
@@ -775,21 +775,21 @@ describe("SwiftHookManager", () => {
       const hmac = await apiEvent(
         swiftHook("struct", "CryptoKit.HMAC", "authenticationCode(for:using:)"),
         "callHMAC",
-        (e) => e.argsIn?.[0]?.value === "0x66726f6f6b79",
+        (e) => e.argsIn?.[0]?.value === "frooky",
       );
 
-      expect([valuesOf(generic), valuesOf(hashable), valuesOf(dataProto), valuesOf(dataProtoAsString)]).toEqual([
+      expect([valuesOf(generic), valuesOf(hashable), valuesOf(dataProto), valuesOf(dataProtoAsHex)]).toEqual([
         [[[CATALOG_INT_1], CATALOG_INT_1]],
         [[[CATALOG_INT_1], CATALOG_INT_1]],
-        [[["0x66726f6f6b79"], "0x66726f6f6b79"]],
         [[["frooky"], "frooky"]],
+        [[["0x66726f6f6b79"], "0x66726f6f6b79"]],
       ]);
       expect(generic[0].argsIn).toEqual([{ type: "Swift.Int", value: CATALOG_INT_1 }]);
-      expect(dataProtoAsString[0].argsIn).toEqual([{ type: "Foundation.Data", name: "plaintext", value: "frooky" }]);
-      expect(dataProtoAsString[0].returnValue).toEqual({ type: "Foundation.Data", value: "frooky" });
+      expect(dataProtoAsHex[0].argsIn).toEqual([{ type: "Foundation.Data", name: "plaintext", value: "0x66726f6f6b79" }]);
+      expect(dataProtoAsHex[0].returnValue).toEqual({ type: "Foundation.Data", value: "0x66726f6f6b79" });
       expect([hmac?.swiftType, hmac?.argsIn?.[0], hmac?.returnValue?.type, typeof hmac?.returnValue?.value]).toEqual([
         "CryptoKit.HMAC<CryptoKit.SHA256>",
-        { type: "Foundation.Data", name: "for", value: "0x66726f6f6b79" },
+        { type: "Foundation.Data", name: "for", value: "frooky" },
         "CryptoKit.HashedAuthenticationCode<CryptoKit.SHA256>",
         "object",
       ]);
@@ -828,13 +828,13 @@ describe("SwiftHookManager", () => {
       expect(valuesOf(events)).toEqual([[[CATALOG_INT_1], CATALOG_INT_1]]);
     });
 
-    it("decodes Foundation's Data as hex, a Date as ISO 8601 and a URL, passed by address, as its absolute string", async () => {
+    it("decodes Foundation's Data as text when printable, a Date as ISO 8601 and a URL, passed by address, as its absolute string", async () => {
       const data = await eventsOfCallers(swiftHook("enum", CATALOG, "passData"), ["callData"]);
       const date = await eventsOfCallers(swiftHook("enum", CATALOG, "passDate"), ["callPassDate"]);
       const url = await eventsOfCallers(swiftHook("enum", CATALOG, "passURL"), ["callPassURL"]);
 
       expect([valuesOf(data), valuesOf(date), valuesOf(url)]).toEqual([
-        [[["0x66726f6f6b79"], "0x66726f6f6b79"]],
+        [[["frooky"], "frooky"]],
         [[["2001-01-01T00:00:01.500Z"], "2001-01-01T00:00:01.500Z"]],
         [[["https://mas.owasp.org/MASTG/"], "https://mas.owasp.org/MASTG/"]],
       ]);
@@ -958,13 +958,13 @@ describe("SwiftHookManager", () => {
     );
 
     it(
-      "decodes the file Foundation.Data.init(contentsOf:options:) reads and its contents as hex",
+      "decodes the file Foundation.Data.init(contentsOf:options:) reads and its contents as text",
       async () => {
         const event = await apiEvent(swiftHook("struct", "Foundation.Data", "init(contentsOf:options:)"), "callReadFile", (e) =>
           String(firstArg(e)).endsWith("/frooky-read.txt"),
         );
 
-        expect([event?.argsIn?.[1]?.value, event?.returnValue]).toEqual(["0", { type: "Foundation.Data", value: "0x66726f6f6b792066696c65" }]);
+        expect([event?.argsIn?.[1]?.value, event?.returnValue]).toEqual(["0", { type: "Foundation.Data", value: "frooky file" }]);
       },
       RECORD_TEST_TIMEOUT_MS,
     );
@@ -978,7 +978,7 @@ describe("SwiftHookManager", () => {
           (e) => firstArg(e) === "ZnJvb2t5",
         );
 
-        expect(event?.returnValue).toEqual({ type: "Swift.Optional<Foundation.Data>", value: "0x66726f6f6b79" });
+        expect(event?.returnValue).toEqual({ type: "Swift.Optional<Foundation.Data>", value: "frooky" });
       },
       RECORD_TEST_TIMEOUT_MS,
     );
@@ -1001,7 +1001,7 @@ describe("SwiftHookManager", () => {
         const event = await apiEvent(
           swiftHook("enum", "CryptoKit.AES.GCM", "open(_:using:)"),
           "callAESGCMOpen",
-          (e) => e.returnValue?.value === "0x66726f6f6b7920736563726574",
+          (e) => e.returnValue?.value === "frooky secret",
         );
 
         expect(event?.argsIn?.map((arg) => [arg.type, arg.name, typeof arg.value])).toEqual([

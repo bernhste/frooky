@@ -2,7 +2,7 @@ metadata:
   name: "Decoders (Native): Strings and Buffers"
   description: |
     `char *` is read as a NUL-terminated string. A buffer without a terminator needs its `length` and is shown
-    as hex, or as text with `decoder: string`.
+    as text if printable UTF-8, else as hex (`byteFormat: auto`), or forced with `decoder: string` or `decoder: hex`.
   version: 1
   author: frooky dev
   platform: Android
@@ -47,7 +47,7 @@ hookCollections:
           - [int, len]
       - symbol: send_message
         params:
-          - ["void *", text, { length: len, decoder: string }]
+          - ["void *", hexBytes, { length: len, decoder: hex }]
           - [int, len]
 
       # int read_message(char *buf, int len), like read(2): `$ret` decodes only the bytes it read
@@ -66,6 +66,6 @@ hookCollections:
 #   receive_utf8: "Welcome the first OWASP MASCon 📱❤️"
 #   receive_utf16: "Grüezi", receive_utf16_cstring: "Hello UTF-16"
 #   receive_base64: "Hello frooky" and "0x000102030405060708090a0b0c0d0e0f", one event per call
-#   send_message: "0x48656c6c6f2066726f6f6b79" (hex) and "Hello frooky" (decoder: string), one event per hook
+#   send_message: "Hello frooky" (byteFormat: auto) and "0x48656c6c6f2066726f6f6b79" (decoder: hex), one event per hook
 #   read_message: argsOut [{name: buf, value: "Hello frooky"}], returnValue 12, and
 #                 argsOut [{name: bytes, value: "0x48656c6c6f2066726f6f6b79"}] (decoder: hex)

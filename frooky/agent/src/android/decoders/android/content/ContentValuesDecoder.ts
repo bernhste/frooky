@@ -2,6 +2,7 @@ import Java from "frida-java-bridge";
 import { addEntry } from "../../../../shared/utils";
 import { RecursiveDecoder } from "../../../../shared/decoders/recursiveDecoder";
 import { DecodedValue } from "../../../../shared/decoders/decodedValue";
+import { formatJavaBytes } from "../../utils/javaValues";
 
 export class ContentValuesDecoder extends RecursiveDecoder<Java.Wrapper> {
   readonly decoderName = "ContentValuesDecoder";
@@ -17,7 +18,13 @@ export class ContentValuesDecoder extends RecursiveDecoder<Java.Wrapper> {
     for (let i = 0; i < decodeLen; i++) {
       const key = keys[i].toString();
       const val = value.get(key);
-      addEntry(result, key, val != null ? val.toString() : null);
+      const formatted =
+        val == null
+          ? null
+          : val.$className === "[B"
+            ? formatJavaBytes(value.getAsByteArray(key), maxItems, this.settings.byteFormat)
+            : val.toString();
+      addEntry(result, key, formatted);
     }
     if (keys.length > decodeLen) {
       addEntry(result, "...", `[truncated at ${maxItems}]`);

@@ -18,7 +18,7 @@ hookCollections:
       - method: toggleCase
         overloads:
           - params: ["[B"]
-            returns: { decoder: string }
+            returns: { decoder: hex }
 
       # returns the BigInteger it received
       - method: receiveBigInteger
@@ -27,5 +27,5 @@ hookCollections:
             returns: { decoder: hashCode }
 
 # Expected events:
-#   toggleCase:        returnValue {type: "[B", value: "FROOKY"} (without the decoder: "0x46524f4f4b59")
+#   toggleCase:        returnValue {type: "[B", value: "0x46524f4f4b59"} (without the decoder: "FROOKY")
 #   receiveBigInteger: returnValue {type: java.math.BigInteger, value: "java.math.BigInteger@<hashCode>"}

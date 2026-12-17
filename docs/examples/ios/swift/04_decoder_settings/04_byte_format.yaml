@@ -1,0 +1,42 @@
+metadata:
+  name: "Decoder Settings (iOS, Swift, beta): byteFormat"
+  description: |
+    `byteFormat: hex` decodes Foundation.Data (also inside structs, enums and collections) as hex even
+    when its bytes are printable UTF-8 text.
+  version: 1
+  author: frooky dev
+  platform: iOS
+
+# Target: tests/target-apps/ios/value-passing (MastgTest.swift), press "Start".
+# Run:    frooky -U -f value_passing.frooky.target.app docs/examples/ios/swift/04_decoder_settings/04_byte_format.yaml   (iOS device)
+#         frooky -f value_passing.frooky.target.app docs/examples/ios/swift/04_decoder_settings/04_byte_format.yaml      (iOS Simulator on this Mac)
+# See:    docs/decoders.md#byteformat-choose-how-byte-buffers-are-decoded
+
+decoderSettings:
+  byteFormat: hex
+
+hookCollections:
+  # Docs: https://developer.apple.com/documentation/foundation/data/init(contentsof:options:)
+  - swiftStruct: Foundation.Data
+    hookSettings:
+      callerFilter: ["^MASTestApp"]
+    hooks:
+      - init(contentsOf:options:)
+
+  # Docs: https://developer.apple.com/documentation/foundation/jsonencoder/encode(_:)
+  - swiftClass: Foundation.JSONEncoder
+    hooks:
+      - encode(_:)
+
+  # Override file-level `byteFormat: hex` back to `auto` on one hook
+  # Docs: https://developer.apple.com/documentation/cryptokit/aes/gcm/open(_:using:)
+  - swiftEnum: CryptoKit.AES.GCM
+    hooks:
+      - [open(_:using:), { byteFormat: auto }]
+
+# Expected events:
+#   Data init(contentsOf:options:): returnValue {type: Foundation.Data, value: "0x66726f6f6b792066696c65"};
+#                                   and one for frooky-missing.txt, which threw: no returnValue
+#   JSONEncoder encode(_:):         returnValue {type: Foundation.Data, value: "0x7b22746f6b656e223a2266726f6f6b792d746f6b656e222c2275736572223a2261646d696e227d"}
+#                                   (and one for DemoResults.toJson(), truncated at 100 bytes)
+#   AES.GCM open(_:using:):         returnValue {type: Foundation.Data, value: "frooky secret"}

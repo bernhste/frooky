@@ -27,4 +27,4 @@ hookCollections:
 
 # Expected values (argsIn[0].value):
 #   receive_cstring: "Welcome..."
-#   send_message:    "0x48656c6c6f..." (the first 5 of 12 bytes)
+#   send_message:    "Hello..." (the first 5 of 12 bytes)

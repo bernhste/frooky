@@ -42,9 +42,14 @@ describe("ByteBufferDecoder", () => {
     });
   });
 
-  it("decodes an empty buffer", () => {
-    const decoder = new ByteBufferDecoder({ type: "java.nio.ByteBuffer", settings: DEFAULT_DECODER_SETTINGS });
+  it("decodes printable text in auto mode and respects byteFormat: hex, including empty buffers", () => {
+    const text = ByteBuffer().wrap(Java.array("byte", [0x68, 0x69]));
+    const autoDecoder = new ByteBufferDecoder({ type: "java.nio.ByteBuffer", settings: DEFAULT_DECODER_SETTINGS });
+    const hexDecoder = new ByteBufferDecoder({ type: "java.nio.ByteBuffer", settings: { ...DEFAULT_DECODER_SETTINGS, byteFormat: "hex" } });
 
-    expect((decoder.decode(ByteBuffer().allocate(0)).value as Record<string, unknown>).remaining).toBe("0x");
+    expect((autoDecoder.decode(text).value as Record<string, unknown>).remaining).toBe("hi");
+    expect((hexDecoder.decode(text).value as Record<string, unknown>).remaining).toBe("0x6869");
+    expect((autoDecoder.decode(ByteBuffer().allocate(0)).value as Record<string, unknown>).remaining).toBe("");
+    expect((hexDecoder.decode(ByteBuffer().allocate(0)).value as Record<string, unknown>).remaining).toBe("0x");
   });
 });

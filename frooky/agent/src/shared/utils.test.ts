@@ -3,6 +3,7 @@ import {
   base64ToBytes,
   decodeBase64Value,
   FilterMismatchError,
+  formatBytes,
   formatHashCode,
   compileNamePattern,
   sleepMilliseconds,
@@ -12,6 +13,7 @@ import {
   toUtf8,
   trimIncompleteUtf8Tail,
   truncateString,
+  tryUtf8Text,
   uuidv4,
   addEntry,
   compileClassPattern,
@@ -341,6 +343,40 @@ describe("Utils", () => {
     it("throws a RangeError for a negative length", () => {
       const bytes = Uint8Array.from([72]);
       expect(() => toAscii(bytes, -1)).toThrow("Length cannot be negative");
+    });
+  });
+
+  describe("tryUtf8Text() and formatBytes()", () => {
+    it("decodes printable ASCII and multi-byte UTF-8 in auto mode, and empty bytes as empty string", () => {
+      expect(tryUtf8Text(new Uint8Array([]))).toBe("");
+      expect(formatBytes(new Uint8Array([]), "auto")).toBe("");
+      expect(formatBytes(Uint8Array.from([0x48, 0x69, 0x09, 0x0a, 0x0d]), "auto")).toBe("Hi\t\n\r");
+      expect(formatBytes(Uint8Array.from([0x67, 0x72, 0xc3, 0xbc, 0x65, 0x7a, 0x69, 0x20, 0xf0, 0x9f, 0x99, 0x82]), "auto")).toBe("grüezi 🙂");
+    });
+
+    it("falls back to hex in auto mode on control bytes, C1 controls, and invalid UTF-8", () => {
+      expect(formatBytes(Uint8Array.from([0x48, 0x00, 0x69]), "auto")).toBe("0x480069");
+      expect(formatBytes(Uint8Array.from([0x7f]), "auto")).toBe("0x7f");
+      expect(formatBytes(Uint8Array.from([0xc2, 0x80]), "auto")).toBe("0xc280");
+      expect(formatBytes(Uint8Array.from([0xc0, 0xaf]), "auto")).toBe("0xc0af");
+      expect(formatBytes(Uint8Array.from([0xed, 0xa0, 0x80]), "auto")).toBe("0xeda080");
+      expect(formatBytes(Uint8Array.from([0x61, 0xff]), "auto")).toBe("0x61ff");
+    });
+
+    it("formats hex and string modes, keeping empty hex as 0x", () => {
+      const text = Uint8Array.from([0x66, 0x72, 0x6f]);
+      const mixed = Uint8Array.from([0x00, 0x48, 0x69, 0xff]);
+      expect(formatBytes(new Uint8Array([]), "hex")).toBe("0x");
+      expect(formatBytes(new Uint8Array([]), "string")).toBe("");
+      expect(formatBytes(text, "hex")).toBe("0x66726f");
+      expect(formatBytes(mixed, "string")).toBe(".Hi.");
+    });
+
+    it("trims a cut multi-byte UTF-8 tail when truncated, without hiding invalid trailing bytes", () => {
+      expect(formatBytes(Uint8Array.from([0x61, 0xc3]), "auto", true)).toBe("a...");
+      expect(formatBytes(Uint8Array.from([0x61, 0xc0]), "auto", true)).toBe("0x61c0...");
+      expect(formatBytes(Uint8Array.from([0x61, 0xf5]), "auto", true)).toBe("0x61f5...");
+      expect(formatBytes(Uint8Array.from([0x00, 0xc3]), "auto", true)).toBe("0x00c3...");
     });
   });
 

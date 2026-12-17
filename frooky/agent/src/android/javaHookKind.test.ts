@@ -84,7 +84,7 @@ describe("javaHookKind()", () => {
 
     expect([plain.method, overridden.method, baz.method]).toEqual(["plain", "overridden", "baz"]);
     expect(plain.hookSettings).toEqual({ ...DEFAULT_HOOK_SETTINGS, maxStackFrames: 20, callerFilter: ["^file"] });
-    expect(plain.decoderSettings).toEqual({ maxDepth: 3, maxItems: 7 });
+    expect(plain.decoderSettings).toEqual({ maxDepth: 3, maxItems: 7, byteFormat: "auto" });
     expect(overridden.hookSettings).toEqual({ ...DEFAULT_HOOK_SETTINGS, maxStackFrames: 30, callerFilter: ["^file"] });
     expect(overridden.overloads![0].params[0].settings).toEqual({
       ...DEFAULT_DECODER_SETTINGS,
@@ -93,7 +93,7 @@ describe("javaHookKind()", () => {
       decoder: "bitmask",
       decoderOptions: { constants: { B: 2 } },
     });
-    expect(overridden.overloads![0].returns).toEqual({ maxDepth: 3, maxItems: 9, decoder: "bitmask" });
+    expect(overridden.overloads![0].returns).toEqual({ maxDepth: 3, maxItems: 9, byteFormat: "auto", decoder: "bitmask" });
     expect(warnSpy).not.toHaveBeenCalled();
   });
 

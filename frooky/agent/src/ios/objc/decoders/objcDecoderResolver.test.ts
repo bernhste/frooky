@@ -13,6 +13,7 @@ const decode = (type: string, value: ObjC.Object | NativePointer, settings: Part
 const nsString = (text: string): ObjC.Object => ObjC.classes.NSString.stringWithUTF8String_(Memory.allocUtf8String(text));
 
 const nsData = (bytes: number[]): ObjC.Object => {
+  if (bytes.length === 0) return ObjC.classes.NSData.data();
   const buffer = Memory.alloc(bytes.length);
   buffer.writeByteArray(bytes);
   return ObjC.classes.NSData.dataWithBytes_length_(buffer, bytes.length);
@@ -41,9 +42,22 @@ describe("ObjcDecoderResolver", () => {
       expect(decode("NSString *", nsString("frooky"), { maxItems: 3 })).toBe("fro...");
     });
 
-    it("decodes an NSData as hex", () => {
-      expect(decode("NSData *", nsData([0x66, 0x72, 0x00, 0xff]))).toBe("0x667200ff");
+    it("decodes an NSData according to byteFormat, also inside an NSDictionary", () => {
+      const text = nsData([0x66, 0x72, 0x6f, 0x6f, 0x6b, 0x79]);
+      const binary = nsData([0x66, 0x72, 0x00, 0xff]);
+      const empty = nsData([]);
+      const dictionary = ObjC.classes.NSMutableDictionary.dictionary();
+      dictionary.setObject_forKey_(text, nsString("token"));
+
+      expect(decode("NSData *", text)).toBe("frooky");
+      expect(decode("NSData *", binary)).toBe("0x667200ff");
+      expect(decode("NSData *", empty)).toBe("");
+      expect(decode("NSData *", text, { byteFormat: "hex" })).toBe("0x66726f6f6b79");
+      expect(decode("NSData *", empty, { byteFormat: "hex" })).toBe("0x");
+      expect(decode("NSData *", binary, { byteFormat: "string" })).toBe("fr..");
       expect(decode("NSData *", nsData([0x01, 0x02, 0x03]), { maxItems: 2 })).toBe("0x0102...");
+      expect(decode("NSDictionary *", dictionary)).toEqual({ token: { type: "NSData", value: "frooky" } });
+      expect(decode("NSDictionary *", dictionary, { byteFormat: "hex" })).toEqual({ token: { type: "NSData", value: "0x66726f6f6b79" } });
     });
 
     it("decodes an NSNumber as a boolean, a number or, beyond 2^53, a decimal string", () => {

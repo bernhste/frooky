@@ -108,7 +108,7 @@ Every hook has two kinds of settings: `hookSettings` configure how events are ca
 
 Each level only needs to set the fields it wants to override; anything it leaves out falls through to the next level out. The closest level always wins for the fields it sets.
 
-Of the decoder settings, only `maxDepth`, `maxItems` and `decoder` are passed down through these levels. `direction`, `length`, `offset` and `argFilter` describe one parameter and `decoderOptions` one parameter or return value, so they are only set there (see [Decoder Settings](./decoders.md#decoder-settings)).
+Of the decoder settings, only `maxDepth`, `maxItems`, `byteFormat` and `decoder` are passed down through these levels. `direction`, `length`, `offset` and `argFilter` describe one parameter and `decoderOptions` one parameter or return value, so they are only set there (see [Decoder Settings](./decoders.md#decoder-settings)).
 
 A setting frooky doesn't know, e.g. a misspelled `callerFilters`, or one with an invalid value is an error, not a default: frooky rejects the hook file before connecting to the device (or keeps the previous version on a reload), naming the invalid field. Only `metadata` may contain custom fields of your own.
 

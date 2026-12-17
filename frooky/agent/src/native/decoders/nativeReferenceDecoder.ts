@@ -2,27 +2,27 @@ import { Decoder } from "../../shared/decoders/baseDecoder";
 import { Decodable } from "../../shared/decoders/decodable";
 import { DecodedValue } from "../../shared/decoders/decodedValue";
 import { DecoderSettings } from "../../shared/frookySettings";
-import { toHex } from "../../shared/utils";
+import { formatBytes } from "../../shared/utils";
 import { countArg, DecoderArgValues, logDecodeFailure } from "../../shared/decoders/decoderArgs";
 import { FridaFundamentalType, FridaReferenceType } from "./nativeFridaType";
 import { decodeNativeString } from "./nativeStringDecoder";
 
 type ReferenceDecoder = (input: NativePointer, setting: DecoderSettings, length?: number) => any;
 
-const readHex = (input: NativePointer, length: number, maxItems: number): string | null => {
-  const rawBytes = input.readByteArray(Math.min(length, maxItems));
+const readBuffer = (input: NativePointer, length: number, setting: DecoderSettings): string | null => {
+  const rawBytes = input.readByteArray(Math.min(length, setting.maxItems));
   if (rawBytes === null) return null;
-  return toHex(new Uint8Array(rawBytes)) + (length > maxItems ? "..." : "");
+  return formatBytes(new Uint8Array(rawBytes), setting.byteFormat, length > setting.maxItems);
 };
 
 const referenceDecoders: Record<FridaFundamentalType, ReferenceDecoder> = {
-  void: (input, setting, length) => (length === undefined ? input.toString() : readHex(input, length, setting.maxItems)),
+  void: (input, setting, length) => (length === undefined ? input.toString() : readBuffer(input, length, setting)),
   bool: (input) => input.readU8() !== 0,
   char: (input, setting, length) => decodeNativeString(input, setting, length === undefined ? undefined : { length }, "char *"),
-  int8: (input) => input.readS8(),
+  int8: (input, setting, length) => (length === undefined ? input.readS8() : readBuffer(input, length, setting)),
   uchar: (input, setting, length) =>
-    length === undefined ? decodeNativeString(input, setting, undefined, "unsigned char *") : readHex(input, length, setting.maxItems),
-  uint8: (input, setting, length) => (length === undefined ? input.readU8() : readHex(input, length, setting.maxItems)),
+    length === undefined ? decodeNativeString(input, setting, undefined, "unsigned char *") : readBuffer(input, length, setting),
+  uint8: (input, setting, length) => (length === undefined ? input.readU8() : readBuffer(input, length, setting)),
   int16: (input) => input.readS16(),
   uint16: (input) => input.readU16(),
   int: (input) => input.readS32(),
@@ -65,7 +65,7 @@ const POINTEE_SIZES: Record<FridaFundamentalType, () => number> = {
 };
 
 // For these pointees, `length` is a byte count rather than an element count.
-const BUFFER_POINTEES = new Set<FridaFundamentalType>(["void", "char", "uchar", "uint8"]);
+const BUFFER_POINTEES = new Set<FridaFundamentalType>(["void", "char", "uchar", "int8", "uint8"]);
 
 export class NativeReferenceDecoder extends Decoder<NativePointer> {
   readonly decoderName: string = "NativeReferenceDecoder";

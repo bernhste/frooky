@@ -1,0 +1,36 @@
+metadata:
+  name: "Decoder Settings (Native): byteFormat"
+  description: |
+    `byteFormat` controls how native byte buffers (`void *`, `unsigned char *`, `uint8_t *`, `int8_t *`,
+    `jbyte *` with `length`) are decoded: `auto` (default), `hex` (always hex) or `string` (always text).
+  version: 1
+  author: frooky dev
+  platform: Android
+
+# Target: tests/target-apps/android/value-passing-native (cpp/*.c), press "Start".
+# Run:    frooky -U -f value_passing_native.frooky.target.app docs/examples/android/native/04_decoder_settings/03_byte_format.yaml
+# See:    docs/decoders.md#byteformat-choose-how-byte-buffers-are-decoded
+
+decoderSettings:
+  byteFormat: hex
+
+hookCollections:
+  - module: libreceiveFundamentalReference.so
+    hooks:
+      # int send_message(const void *buf, int len), called with "Hello frooky": forced to hex
+      # Docs: https://www.man7.org/linux/man-pages/man2/write.2.html
+      - symbol: send_message
+        params:
+          - ["void *", buf, { length: len }]
+          - [int, len]
+
+      # unsigned char *receive_byte_array(unsigned char *data, int length) XORs "Hello" with 0xFF in place:
+      # `byteFormat: string` renders non-printable bytes as `.` instead of falling back to hex.
+      - symbol: receive_byte_array
+        params:
+          - ["unsigned char *", data, { direction: inout, length: length, byteFormat: string }]
+          - [int, length]
+
+# Expected events:
+#   send_message:       argsIn[0].value "0x48656c6c6f2066726f6f6b79"
+#   receive_byte_array: argsIn data "Hello", argsOut data "....."

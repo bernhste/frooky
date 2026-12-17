@@ -32,4 +32,4 @@ hookCollections:
 
 # Expected events:
 #   URL init(string:):         2 events, argsIn [{type: Swift.String, name: string, value: "https://..."}]
-#   init(contentsOf:options:): returnValue {type: Foundation.Data, value: "0x66726f6f6b79..."}
+#   init(contentsOf:options:): returnValue {type: Foundation.Data, value: "frooky..."}

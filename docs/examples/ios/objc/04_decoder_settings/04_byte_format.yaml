@@ -1,0 +1,27 @@
+metadata:
+  name: "Decoder Settings (iOS, Objective-C, beta): byteFormat"
+  description: |
+    `byteFormat: hex` decodes NSData (also inside NSArray and NSDictionary) as hex even when its bytes
+    are printable UTF-8 text.
+  version: 1
+  author: frooky dev
+  platform: iOS
+
+# Target: tests/target-apps/ios/value-passing (MastgTest.swift), press "Start".
+# Run:    frooky -U -f value_passing.frooky.target.app docs/examples/ios/objc/04_decoder_settings/04_byte_format.yaml   (iOS device)
+#         frooky -f value_passing.frooky.target.app docs/examples/ios/objc/04_decoder_settings/04_byte_format.yaml      (iOS Simulator on this Mac)
+# See:    docs/decoders.md#byteformat-choose-how-byte-buffers-are-decoded
+
+decoderSettings:
+  byteFormat: hex
+
+hookCollections:
+  # Docs: https://developer.apple.com/documentation/foundation/nsdata?language=objc
+  - objcClass: MastgObjcTest
+    hooks:
+      - "-receiveData:"
+      - ["-receiveData:", { byteFormat: auto }]
+
+# Expected events:
+#   -receiveData: (byteFormat: hex):  argsIn and returnValue {type: id, value: {type: NSData, value: "0x66726f6f6b79"}}
+#   -receiveData: (byteFormat: auto): argsIn and returnValue {type: id, value: {type: NSData, value: "frooky"}}

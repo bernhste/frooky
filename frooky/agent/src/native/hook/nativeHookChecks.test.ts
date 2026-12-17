@@ -99,10 +99,10 @@ describe("native hook normalization and checks", () => {
     const [plain, overridden] = normalizeNative({ hookCollections: [nativeCollection] }, fileSettings);
 
     expect(plain.hookSettings).toEqual({ ...DEFAULT_HOOK_SETTINGS, maxStackFrames: 20, callerFilter: ["^file"] });
-    expect(plain.decoderSettings).toEqual({ maxDepth: 3, maxItems: 7 });
+    expect(plain.decoderSettings).toEqual({ maxDepth: 3, maxItems: 7, byteFormat: "auto" });
     expect(overridden.hookSettings).toEqual({ ...DEFAULT_HOOK_SETTINGS, maxStackFrames: 30, callerFilter: ["^file"] });
-    expect(overridden.params![0].settings).toEqual({ maxDepth: 3, maxItems: 7, decoder: "fd" });
-    expect(overridden.returns!.settings).toEqual({ maxDepth: 3, maxItems: 9, decoder: "fd" });
+    expect(overridden.params![0].settings).toEqual({ maxDepth: 3, maxItems: 7, byteFormat: "auto", decoder: "fd" });
+    expect(overridden.returns!.settings).toEqual({ maxDepth: 3, maxItems: 9, byteFormat: "auto", decoder: "fd" });
   });
 
   it("normalizes params and returns using the merged decoder settings", () => {

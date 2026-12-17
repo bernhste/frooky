@@ -1,3 +1,5 @@
+import { ByteFormat } from "./frookySettings";
+
 export class FilterMismatchError extends Error {
   static readonly INSTANCE = new FilterMismatchError();
 }
@@ -195,20 +197,26 @@ export function readBytesLimited(
   return [bytes, total > limit];
 }
 
+const PRINTABLE_ASCII = new Uint8Array(128);
+for (let b = 32; b <= 126; b++) PRINTABLE_ASCII[b] = 1;
+PRINTABLE_ASCII[9] = PRINTABLE_ASCII[10] = PRINTABLE_ASCII[13] = 1;
+
 function isPrintable(byte: number): boolean {
-  return (byte >= 32 && byte <= 126) || byte === 9 || byte === 10 || byte === 13;
+  return byte < 128 && PRINTABLE_ASCII[byte] === 1;
 }
 
 export function toHex(bytes: Uint8Array, length: number = Infinity): string {
   const [lengthToDecode, ellipsis] = getDecodeBounds(bytes.length, length);
-  const hexArray = new Array(lengthToDecode);
-
-  for (let i = 0; i < lengthToDecode; i++) {
-    const byte = bytes[i];
-    hexArray[i] = HEX_TABLE[byte];
+  let out = "0x";
+  let i = 0;
+  const end4 = lengthToDecode - 3;
+  for (; i < end4; i += 4) {
+    out += HEX_TABLE[bytes[i]] + HEX_TABLE[bytes[i + 1]] + HEX_TABLE[bytes[i + 2]] + HEX_TABLE[bytes[i + 3]];
   }
-
-  return "0x" + hexArray.join("") + ellipsis;
+  for (; i < lengthToDecode; i++) {
+    out += HEX_TABLE[bytes[i]];
+  }
+  return out + ellipsis;
 }
 
 export function toAscii(bytes: Uint8Array, length: number = Infinity, placeholder: string = "."): string {
@@ -306,10 +314,96 @@ export function trimIncompleteUtf8Tail(bytes: Uint8Array): Uint8Array {
   for (let i = bytes.length - 1; i >= Math.max(0, bytes.length - 4); i--) {
     const byte = bytes[i];
     if ((byte & 0xc0) === 0x80) continue;
-    const sequenceLength = byte < 0x80 ? 1 : (byte & 0xe0) === 0xc0 ? 2 : (byte & 0xf0) === 0xe0 ? 3 : (byte & 0xf8) === 0xf0 ? 4 : 1;
+    const sequenceLength = byte >= 0xc2 && byte <= 0xdf ? 2 : byte >= 0xe0 && byte <= 0xef ? 3 : byte >= 0xf0 && byte <= 0xf4 ? 4 : 1;
     return i + sequenceLength > bytes.length ? bytes.subarray(0, i) : bytes;
   }
   return bytes;
+}
+
+function asciiBytesToString(bytes: Uint8Array): string {
+  const len = bytes.length;
+  if (len <= 4096) return String.fromCharCode.apply(null, bytes as unknown as number[]);
+  let out = "";
+  for (let start = 0; start < len; start += 4096) {
+    out += String.fromCharCode.apply(null, bytes.subarray(start, Math.min(start + 4096, len)) as unknown as number[]);
+  }
+  return out;
+}
+
+// Single-pass printable UTF-8 decoder; returns null immediately on the first non-printable or invalid byte.
+export function tryUtf8Text(bytes: Uint8Array): string | null {
+  const n = bytes.length;
+  if (n === 0) return "";
+  const b0 = bytes[0];
+  if (b0 < 0x80 && !PRINTABLE_ASCII[b0]) return null;
+
+  let i = 0;
+  while (i < n) {
+    const b = bytes[i];
+    if (b >= 0x80) break;
+    if (!PRINTABLE_ASCII[b]) return null;
+    i++;
+  }
+  if (i === n) return asciiBytesToString(bytes);
+
+  const units: number[] = [];
+  for (let k = 0; k < i; k++) units.push(bytes[k]);
+  while (i < n) {
+    const b1 = bytes[i];
+    if (b1 < 0x80) {
+      if (!PRINTABLE_ASCII[b1]) return null;
+      units.push(b1);
+      i++;
+    } else if (b1 >= 0xc2 && b1 <= 0xdf) {
+      if (i + 1 >= n) return null;
+      const b2 = bytes[i + 1];
+      if ((b2 & 0xc0) !== 0x80) return null;
+      const cp = ((b1 & 0x1f) << 6) | (b2 & 0x3f);
+      if (cp <= 0x9f) return null;
+      units.push(cp);
+      i += 2;
+    } else if ((b1 & 0xf0) === 0xe0) {
+      if (i + 2 >= n) return null;
+      const b2 = bytes[i + 1];
+      const b3 = bytes[i + 2];
+      if ((b2 & 0xc0) !== 0x80 || (b3 & 0xc0) !== 0x80) return null;
+      const cp = ((b1 & 0x0f) << 12) | ((b2 & 0x3f) << 6) | (b3 & 0x3f);
+      if (cp < 0x800 || (cp >= 0xd800 && cp <= 0xdfff)) return null;
+      units.push(cp);
+      i += 3;
+    } else if (b1 >= 0xf0 && b1 <= 0xf4) {
+      if (i + 3 >= n) return null;
+      const b2 = bytes[i + 1];
+      const b3 = bytes[i + 2];
+      const b4 = bytes[i + 3];
+      if ((b2 & 0xc0) !== 0x80 || (b3 & 0xc0) !== 0x80 || (b4 & 0xc0) !== 0x80) return null;
+      const cp = ((b1 & 0x07) << 18) | ((b2 & 0x3f) << 12) | ((b3 & 0x3f) << 6) | (b4 & 0x3f);
+      if (cp < 0x10000 || cp > 0x10ffff) return null;
+      const u = cp - 0x10000;
+      units.push(0xd800 | (u >> 10), 0xdc00 | (u & 0x3ff));
+      i += 4;
+    } else {
+      return null;
+    }
+  }
+  if (units.length <= 4096) return String.fromCharCode.apply(null, units);
+  let out = "";
+  for (let start = 0; start < units.length; start += 4096) {
+    out += String.fromCharCode.apply(null, units.slice(start, Math.min(start + 4096, units.length)));
+  }
+  return out;
+}
+
+export function formatBytes(bytes: Uint8Array, byteFormat: ByteFormat = "auto", truncated: boolean = false): string {
+  const suffix = truncated ? "..." : "";
+  if (byteFormat === "hex") {
+    return toHex(bytes) + suffix;
+  }
+  const textSlice = truncated ? trimIncompleteUtf8Tail(bytes) : bytes;
+  if (byteFormat === "string") {
+    return bytesToString(textSlice) + suffix;
+  }
+  return (tryUtf8Text(textSlice) ?? toHex(bytes)) + suffix;
 }
 
 export function formatHashCode(hashCode: number): string {
@@ -413,13 +507,7 @@ export function decodeBase64Value(encoded: string, maxItems: number, inputTrunca
   const bytes = base64ToBytes(clean);
   const truncated = inputTruncated || bytes.length > maxItems;
   const shown = bytes.subarray(0, Math.min(bytes.length, maxItems));
-  // Trim a cut multi-byte character so truncated UTF-8 does not look binary.
-  const text = truncated ? trimIncompleteUtf8Tail(shown) : shown;
-  return (isText(text) ? bytesToString(text) : toHex(shown)) + (truncated ? "..." : "");
-}
-
-function isText(bytes: Uint8Array): boolean {
-  return bytes.every((byte) => byte >= 0x80 || isPrintable(byte)) && isValidUtf8(bytes);
+  return formatBytes(shown, "auto", truncated);
 }
 
 export function fromSource(source?: string): string {

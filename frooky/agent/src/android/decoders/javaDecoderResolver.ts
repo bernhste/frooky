@@ -5,6 +5,7 @@ import { DecoderResolver } from "../../shared/decoders/decoderResolver";
 import { JavaDecoderName } from "../../shared/frookySettings";
 import { ArrayDecoder } from "./builtin/ArrayDecoder";
 import { Base64Decoder } from "./builtin/Base64Decoder";
+import { ByteArrayDecoder } from "./builtin/ByteArrayDecoder";
 import { ConstantsDecoder } from "./builtin/ConstantsDecoder";
 import { BitmaskDecoder } from "./builtin/BitmaskDecoder";
 import { GetterDecoder } from "./builtin/GetterDecoder";
@@ -35,7 +36,7 @@ export const JAVA_PRIMITIVE_TYPES = new Set(["int", "long", "short", "byte", "ch
 
 function resolveTypeDecoder(decodable: Decodable): Decoder<Java.Wrapper> {
   if (decodable.type === "[B") {
-    return new HexDecoder(decodable);
+    return new ByteArrayDecoder(decodable);
   } else if (decodable.type.startsWith("[")) {
     return new ArrayDecoder(decodable);
   } else if (JAVA_PRIMITIVE_TYPES.has(decodable.type) || decodable.type === "void" || decodable.type === "java.lang.String") {

@@ -195,6 +195,12 @@ describe("ReferenceTypeDecoder", () => {
           value: [{ type: "java.lang.String", value: "a" }],
         },
       });
+
+      const bytes = Java.array("byte", [0x68, 0x69]);
+      expect(decoder.decode(bytes as unknown as Java.Wrapper)).toEqual({
+        type: "java.lang.Object",
+        value: { type: "[B", value: "hi" },
+      });
     });
 
     it("should decode a null value without throwing", () => {

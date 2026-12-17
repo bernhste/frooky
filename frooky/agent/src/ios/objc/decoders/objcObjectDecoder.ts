@@ -3,16 +3,7 @@ import { Decoder } from "../../../shared/decoders/baseDecoder";
 import { DecodedValue } from "../../../shared/decoders/decodedValue";
 import { childSettings, expansionLimit } from "../../../shared/decoders/recursiveDecoder";
 import { DecoderSettings } from "../../../shared/frookySettings";
-import {
-  addEntry,
-  base64ReadLimit,
-  bytesToString,
-  decodeBase64Value,
-  toHex,
-  toUtf8,
-  trimIncompleteUtf8Tail,
-  truncateString,
-} from "../../../shared/utils";
+import { addEntry, base64ReadLimit, decodeBase64Value, formatBytes, toHex, toUtf8, truncateString } from "../../../shared/utils";
 
 const NS_UTF8_STRING_ENCODING = 4;
 
@@ -112,7 +103,7 @@ export function decodeObject(object: ObjC.Object, settings: DecoderSettings): De
       return { type: publicName, value: nsStringValue(object, maxItems) };
     case "data": {
       const [bytes, truncated] = nsDataBytes(object, maxItems);
-      return { type: publicName, value: toHex(bytes) + (truncated ? "..." : "") };
+      return { type: publicName, value: formatBytes(bytes, settings.byteFormat, truncated) };
     }
     case "number":
       return { type: publicName, value: numberValue(object) };
@@ -180,7 +171,7 @@ function decodeObjectOrNull(object: ObjC.Object | null, settings: DecoderSetting
 export class ObjcObjectDecoder extends Decoder<NativePointer> {
   readonly decoderName = "ObjcObjectDecoder";
   readonly description =
-    "Decodes an object by its class: NSString as a string, NSData as hex, NSNumber as a number, NSDecimalNumber as its decimal string, NSArray, NSSet and NSDictionary element by element, NSURL as its absolute string, anything else as its `-description`.";
+    "Decodes an object by its class: NSString as a string, NSData according to `byteFormat`, NSNumber as a number, NSDecimalNumber as its decimal string, NSArray, NSSet and NSDictionary element by element, NSURL as its absolute string, anything else as its `-description`.";
 
   private readonly isUntyped = /^(id|instancetype)\b/.test(this.type.trim());
 
@@ -200,8 +191,7 @@ export class ObjcDescriptionDecoder extends Decoder<NativePointer> {
     const object = new ObjC.Object(value);
     if (classInfo(object).family === "data") {
       const [bytes, truncated] = nsDataBytes(object, this.settings.maxItems);
-      const text = (truncated ? bytesToString(trimIncompleteUtf8Tail(bytes)) : bytesToString(bytes)) + (truncated ? "..." : "");
-      return { type: this.type, name: this.name, value: text };
+      return { type: this.type, name: this.name, value: formatBytes(bytes, "string", truncated) };
     }
     return { type: this.type, name: this.name, value: description(object, this.settings.maxItems) };
   }
