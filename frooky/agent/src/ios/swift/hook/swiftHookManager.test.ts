@@ -447,7 +447,8 @@ describe("SwiftHookManager", () => {
       );
 
       const event = events[0];
-      expect([event.swiftType, event.swiftKind, event.method, event.methodType]).toEqual([STRUCT, "struct", "passInt32", "static"]);
+      expect([event.swiftType, event.swiftKind, event.method, event.methodType]).toEqual([STRUCT, "struct", "passInt32(_:)", "static"]);
+      expect(String(event.symbol)).toMatch(/^\$s10MASTestApp9MastgTestV9passInt32/);
       expect(event.argsIn!.map((arg) => [arg.type, arg.value])).toEqual([["Swift.Int32", 2147483647]]);
       expect(event.returnValue!.value).toBe(2147483647);
       expect(event.hashCode).toBeUndefined();
@@ -471,7 +472,7 @@ describe("SwiftHookManager", () => {
       );
 
       const event = events[0];
-      expect([event.swiftType, event.swiftKind, event.method, event.methodType]).toEqual([CHECKSUM, "struct", "of", "static"]);
+      expect([event.swiftType, event.swiftKind, event.method, event.methodType]).toEqual([CHECKSUM, "struct", "of(_:)", "static"]);
       expect(event.argsIn!.map((arg) => [arg.type, arg.value])).toEqual([["Swift.String", "frooky"]]);
       expect(event.returnValue).toEqual({ type: "Swift.Int", value: "3028871706" });
     });
@@ -783,9 +784,15 @@ describe("SwiftHookManager", () => {
         [[["0x66726f6f6b79"], "0x66726f6f6b79"]],
         [[["frooky"], "frooky"]],
       ]);
-      expect(dataProtoAsString[0].argsIn).toEqual([{ type: "A", name: "plaintext", value: "frooky" }]);
-      expect(hmac?.argsIn?.[0]?.value).toBe("0x66726f6f6b79");
-      expect(typeof hmac?.returnValue?.value).toBe("object");
+      expect(generic[0].argsIn).toEqual([{ type: "Swift.Int", value: CATALOG_INT_1 }]);
+      expect(dataProtoAsString[0].argsIn).toEqual([{ type: "Foundation.Data", name: "plaintext", value: "frooky" }]);
+      expect(dataProtoAsString[0].returnValue).toEqual({ type: "Foundation.Data", value: "frooky" });
+      expect([hmac?.swiftType, hmac?.argsIn?.[0], hmac?.returnValue?.type, typeof hmac?.returnValue?.value]).toEqual([
+        "CryptoKit.HMAC<CryptoKit.SHA256>",
+        { type: "Foundation.Data", name: "for", value: "0x66726f6f6b79" },
+        "CryptoKit.HashedAuthenticationCode<CryptoKit.SHA256>",
+        "object",
+      ]);
     });
 
     it("decodes opaque and class-only existentials", async () => {

@@ -184,16 +184,15 @@ The stack trace only has native frames.
 
 In addition to the [common fields](#common-event-fields), `hook-swift` events of [Swift hooks](./swift-hook-declaration.md) carry:
 
-| Field           | Type     | Description                                                                                                                                                  |
-| --------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `swiftType`     | `string` | The module-qualified name of the type, e.g. `MyApp.LoginViewModel`, with the types a nested type is in, e.g. `CryptoKit.Insecure.MD5`.                       |
-| `swiftKind`     | `string` | `class`, `struct` or `enum`.                                                                                                                                 |
-| `method`        | `string` | The method's name, e.g. `authenticate`.                                                                                                                      |
-| `methodType`    | `string` | `static` (for `static` and `class` methods) or `instance`.                                                                                                   |
-| `symbol`        | `string` | The demangled symbol of the hooked overload, with the argument labels and types, without `static`.                                                           |
-| `mangledSymbol` | `string` | The mangled symbol of the hooked overload, e.g. to [declare the hook by it](./swift-hook-declaration.md#mangled-symbols). Only if the app's symbols name it. |
+| Field        | Type     | Description                                                                                                                                                                             |
+| ------------ | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `swiftType`  | `string` | The module-qualified name of the type, e.g. `MyApp.LoginViewModel`, with enclosing types (`CryptoKit.Insecure.MD5`) and runtime generic arguments (`CryptoKit.HMAC<CryptoKit.SHA256>`). |
+| `swiftKind`  | `string` | `class`, `struct` or `enum`.                                                                                                                                                            |
+| `method`     | `string` | The method with its argument labels, e.g. `authenticate(user:password:)`, `passString(_:)` or `init()`.                                                                                 |
+| `methodType` | `string` | `static` (for `static` and `class` methods) or `instance`.                                                                                                                              |
+| `symbol`     | `string` | The mangled symbol in the binary (without a leading `_`), e.g. to [declare the hook by it](./swift-hook-declaration.md#mangled-symbols). Only if the binary's symbols name it.          |
 
-The arguments are named by their argument labels. The stack trace only has native frames.
+The arguments are named by their argument labels, and generic type parameters are specialized to the call's concrete runtime types. The stack trace only has native frames.
 
 **Example** (iOS beta, of the documented format):
 
@@ -204,10 +203,9 @@ The arguments are named by their argument labels. The stack trace only has nativ
   "type": "hook-swift",
   "swiftType": "MASTestApp.MastgTest",
   "swiftKind": "struct",
-  "method": "passString",
+  "method": "passString(_:)",
   "methodType": "static",
-  "symbol": "MASTestApp.MastgTest.passString(Swift.String) -> Swift.String",
-  "mangledSymbol": "$s10MASTestApp9MastgTestV10passStringyS2SFZ",
+  "symbol": "$s10MASTestApp9MastgTestV10passStringyS2SFZ",
   "argsIn": [{ "type": "Swift.String", "value": "Hello" }],
   "returnValue": { "type": "Swift.String", "value": "Hello" }
 }

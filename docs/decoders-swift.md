@@ -5,7 +5,7 @@
 
 How frooky decodes the parameters and return values of [Swift hooks](./swift-hook-declaration.md). The decoder settings are described in [Decoders](./decoders.md).
 
-A value's type is the one from the method's demangled symbol, e.g. `Swift.String`, or `A` for a generic parameter; a type declared in `params` only [selects the overloads](./swift-hook-declaration.md#parameters-and-return-values). frooky reads values via the [frida-swift-bridge](https://github.com/frida/frida-swift-bridge) v4 preview (`4.0.0-preview.1`), which lays each value out by its type's metadata in the Swift runtime, and decodes:
+A value's type is the one from the method's demangled symbol, specialized with the call's concrete runtime type arguments on generic methods, e.g. `Swift.String` or `Foundation.Data`; a type declared in `params` only [selects the overloads](./swift-hook-declaration.md#parameters-and-return-values). frooky reads values via the [frida-swift-bridge](https://github.com/frida/frida-swift-bridge) v4 preview (`4.0.0-preview.1`), which lays each value out by its type's metadata in the Swift runtime, and decodes:
 
 | Type                                                                                                                     | Decoded as                                                                                                                                                                                                                                                                       |
 | ------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -38,6 +38,6 @@ Nested values count against `maxDepth`. Swift hooks support the shared decoders:
 | `constants` | A Swift integer or imported C enum as the name of its constant (`decoderOptions.constants`)                                                |
 | `bitmask`   | A Swift integer or imported C option set as the names of the constants whose bits are set (`decoderOptions.constants`)                     |
 
-On a generic parameter (e.g. `A`) or existential (`Any`), these decoders inspect the concrete runtime value (e.g. `decoder: string` decodes a `Foundation.Data` passed as a generic `DataProtocol` argument into UTF-8 text).
+On a generic parameter or existential (`Any`), these decoders inspect the concrete runtime value (e.g. `decoder: string` decodes a `Foundation.Data` passed as a generic `DataProtocol` argument into UTF-8 text).
 
 A method whose signature or type layout cannot be lowered by the Swift bridge is skipped with a warning when frooky installs its hook (see [Limitations](./swift-hook-declaration.md#limitations)).

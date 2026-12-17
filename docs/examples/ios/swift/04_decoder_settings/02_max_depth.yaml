@@ -33,7 +33,8 @@ hookCollections:
             returns: { maxDepth: 1 }
 
 # Expected events:
-#   encode(_:): argsIn [{type: A, name: results, value: ["[max depth reached]", "[max depth reached]", "[truncated at 2]"]}],
+#   encode(_:): argsIn [{type: Swift.Array<MASTestApp.DemoResult>, name: results,
+#               value: ["[max depth reached]", "[max depth reached]", "[truncated at 2]"]}],
 #               the [DemoResult] of DemoResults.toJson(); and one for the app's ["user": "admin", "token": "frooky-token"],
 #               which fits into maxDepth 1 (iOS beta, not yet fully tested)
 #   SymmetricKey init(size:): returnValue {type: CryptoKit.SymmetricKey, value: {sb: "[max depth reached]"}}

@@ -38,7 +38,7 @@ class TestStrippedApp:
 
         run_frooky(hook_file, TARGET_APP)
 
-        urls = {url["argsIn"][0]["value"] for url in find_matched_events({"swiftType": "Foundation.URL", "method": "init"})}
+        urls = {url["argsIn"][0]["value"] for url in find_matched_events({"swiftType": "Foundation.URL", "method": "init(string:)"})}
         assert {"https://mas.owasp.org/?token=abc", "https://mas.owasp.org/MASTG/"} <= urls, urls
         received = find_matched_events({"objcClass": "MastgObjcTest", "method": "receiveString:"})
         received_args = [event.get("argsIn") for event in received]
@@ -69,9 +69,9 @@ class TestStrippedApp:
 
         run_frooky(hook_file, TARGET_APP)
 
-        [init_event] = find_matched_events({"swiftType": "MastgSDK.MastgAnalytics", "method": "init"})
+        [init_event] = find_matched_events({"swiftType": "MastgSDK.MastgAnalytics", "method": "init(apiKey:)"})
         assert [arg.get("value") for arg in init_event["argsIn"]] == ["frooky-api-key"], init_event
-        [track] = find_matched_events({"swiftType": "MastgSDK.MastgAnalytics", "method": "track"})
+        [track] = find_matched_events({"swiftType": "MastgSDK.MastgAnalytics", "method": "track(event:properties:)"})
         assert [arg.get("value") for arg in track["argsIn"]] == ["login", {"user": "admin"}], track
         assert track["returnValue"]["value"] is True, track
         assert init_event["hashCode"] == track["hashCode"], (init_event, track)

@@ -27,10 +27,10 @@ class TestDescribeEvent:
         event = {
             "type": "hook-swift",
             "swiftType": "MyApp.LoginViewModel",
-            "method": "authenticate",
-            "symbol": "MyApp.LoginViewModel.authenticate() -> ()",
+            "method": "authenticate()",
+            "symbol": "$s5MyApp14LoginViewModelC12authenticateyyF",
         }
-        assert describe_event(event) == "MyApp.LoginViewModel.authenticate"
+        assert describe_event(event) == "MyApp.LoginViewModel.authenticate()"
 
     @pytest.mark.parametrize("event", [{}, {"type": "log", "msg": "m"}, {"module": "libc.so", "symbol": "strcpy"}, {"type": ["hook-java"]}])
     def test_event_of_unknown_type_has_no_description(self, event):

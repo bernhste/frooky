@@ -25,6 +25,6 @@ hookCollections:
 
 # Expected events (iOS beta, not yet fully tested):
 #   init:   hashCode of the new instance, returnValue {type: Foundation.JSONEncoder, value: "0x..."}
-#   encode: the same hashCode, argsIn [{type: A, value: {user: "admin", token: "frooky-token"}}] (A: the generic
-#           parameter), returnValue {type: Foundation.Data, value: "0x7b22746f6b656e223a...", the JSON}
+#   encode: the same hashCode, argsIn [{type: Swift.Dictionary<Swift.String, Swift.String>,
+#           value: {user: "admin", token: "frooky-token"}}], returnValue {type: Foundation.Data, value: "0x7b22746f6b656e223a...", the JSON}
 #   And an init and an encode event of the encoder in DemoResults.toJson().

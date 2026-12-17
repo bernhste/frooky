@@ -68,7 +68,7 @@ See [`docs/examples/ios/swift/api_examples.yaml`](./examples/ios/swift/api_examp
 - `LoginViewModel`, without a module, is the type of that name in every module.
 - A type nested in other types has their names in front of its own, e.g. `CryptoKit.Insecure.MD5`, the struct `MD5` in the enum `Insecure` of the module `CryptoKit`. Its name can be shortened from the front: `Insecure.MD5` and `MD5` name it too, the latter with every other type named `MD5`.
 - A `*` matches any characters, also none, e.g. `MyApp.*ViewModel`. frooky hooks every type whose name, or a name shortened from the front, matches.
-- Events name a type by its full name, with its module and the types it is nested in, e.g. `CryptoKit.Insecure.MD5`.
+- Events name a type by its full name, with its module, the types it is nested in, and any runtime generic type arguments, e.g. `CryptoKit.Insecure.MD5` or `CryptoKit.HMAC<CryptoKit.SHA256>`.
 
 See [`docs/examples/ios/swift/01_basic_hooking/08_nested_types.yaml`](./examples/ios/swift/01_basic_hooking/08_nested_types.yaml).
 
@@ -105,7 +105,7 @@ A method is written as in Swift's documentation:
 
 ## Mangled Symbols
 
-A method can also be declared by its mangled symbol, as a symbol table, a disassembler or the `mangledSymbol` field of an event shows it. The symbol hooks exactly that method:
+A method can also be declared by its mangled symbol, as a symbol table, a disassembler or the `symbol` field of an event shows it. The symbol hooks exactly that method:
 
 ```yaml
 swiftStruct: Foundation.URL
@@ -136,7 +136,7 @@ hooks:
 - A parameter has its type in any of the [forms](./parameter-declaration.md#forms), e.g. `String`, `["String?", secret]` or `{ type: Int, argFilter: ["> 100"] }`. Quote an Optional type inside `[...]`, as some YAML parsers reject the `?` there. A parameter without a `name` is named by its argument label, and one without a `direction` is decoded on entry, or on entry and on leave if it is `inout`.
 - The declared types select the overloads whose arguments have them, e.g. `[Int, value]` hooks `format(_ value: Int)` but not `format(_ value: String)`. They don't change how the values are read or decoded. A type matches the symbol's type by the end of its module-qualified name and with Swift's sugar, so `String` matches `Swift.String`, `Credentials` matches `MyApp.Credentials`, `[Int]` matches `Swift.Array<Swift.Int>` `Int?` matches `Swift.Optional<Swift.Int>` and `inout Int` matches an `inout` argument of `Swift.Int`. A C type imported from Objective-C matches by the name in Apple's documentation too: the symbol has its C name, e.g. `__C.NSDataWritingOptions`, which `Data.WritingOptions`, `NSData.WritingOptions` and `NSDataWritingOptions` all match. Foundation's `TimeInterval` matches `Swift.Double`; other type aliases aren't resolved, e.g. `NSErrorPointer`. A generic parameter of the method matches every type.
 - An overload hooks every method of the name whose argument count and types match its `params`. If no method takes an overload's `params`, frooky warns about each method with the types it takes (only in the debug log for a method name with `*`).
-- Events show the type from the method's symbol, e.g. `Swift.String`, or `A` for a generic parameter.
+- Events show the type from the method's symbol, specialized with the call's concrete runtime type arguments on generic methods, e.g. `Swift.String` or `Foundation.Data`.
 - `returns` takes only decoder settings, as its type comes from the symbol. To set it, list the overload with its `params`, e.g. `params: [URL, Data.ReadingOptions]` for `init(contentsOf url: URL, options: Data.ReadingOptions = [])`, or set the hook's `decoderSettings`, which apply to the arguments too. A method returning nothing (`()`) has no `returnValue`.
 - See [Decoders for Swift Hooks](./decoders-swift.md) for the types frooky decodes.
 

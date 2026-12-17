@@ -4,7 +4,7 @@ import { HookedCodeIndex, INTERCEPTOR_PATCH_BYTES } from "../../../gum/hookedCod
 import { NativeCallerFilter } from "../../../gum/nativeCallerFilter";
 import { detectUnsafeContext } from "../../../gum/unsafeContext";
 import { Decoder } from "../../../shared/decoders/baseDecoder";
-import { Param } from "../../../shared/decoders/decodable";
+import { Decodable, Param } from "../../../shared/decoders/decodable";
 import { DecodedValue } from "../../../shared/decoders/decodedValue";
 import { countFilteredCall } from "../../../shared/hook/hook";
 import { enterHookCode, leaveHookCode } from "../../../shared/hook/hookCodeGuard";
@@ -18,6 +18,14 @@ import { isSwiftBridgeObject } from "../decoders/swiftBridging";
 import { SwiftDecoderResolver } from "../decoders/swiftDecoderResolver";
 import { SwiftHookValue } from "../decoders/swiftDecoders";
 import { unwrapInterceptorValue } from "../swiftBridgeWorkarounds";
+import {
+  buildGenericSpecialization,
+  mentionsGenericSwiftParam,
+  readRuntimeTypeArguments,
+  resolveSwiftGenericShape,
+  substituteGenericSwiftParams,
+  SwiftGenericShape,
+} from "../swiftGenerics";
 import {
   isInout,
   isMangledSwiftSymbol,
@@ -95,6 +103,13 @@ async function ensureSwiftAvailable(): Promise<boolean> {
 
 type SwiftLeaveResult = { retval: unknown; error?: unknown };
 
+type SpecializedSwiftCall = {
+  swiftType: string;
+  inArgDecoders: ParamDecoder<SwiftHookValue>[];
+  outArgDecoders: ParamDecoder<SwiftHookValue>[];
+  retTypeDecoder?: Decoder<SwiftHookValue>;
+};
+
 type InstalledSwiftHook = FunctionHook<unknown[], SwiftLeaveResult, SwiftHookCall> & {
   hook: SwiftHook;
   target: string;
@@ -102,6 +117,7 @@ type InstalledSwiftHook = FunctionHook<unknown[], SwiftLeaveResult, SwiftHookCal
   outArgDecoders: ParamDecoder<SwiftHookValue>[];
   retTypeDecoder?: Decoder<SwiftHookValue>;
   callerFilter?: NativeCallerFilter;
+  specialize?: (context: InvocationContext) => SpecializedSwiftCall | undefined;
   allocatingHook?: InstalledSwiftHook;
 };
 
@@ -126,12 +142,62 @@ function returnedClassHashCode(raw: unknown, declaredType?: string): string | un
 
 type SwiftHookCall = {
   logTarget: string;
+  swiftType: string;
   hashCode?: string;
   args: unknown[];
   argsIn: DecodedValue[];
+  outArgDecoders: ParamDecoder<SwiftHookValue>[];
+  retTypeDecoder?: Decoder<SwiftHookValue>;
   stackTrace: HookStackTrace;
   decodeMs: number;
 };
+
+function resolveConcreteDecoder(decodable: Decodable): Decoder<SwiftHookValue> {
+  try {
+    return SwiftDecoderResolver.resolveDecoder(decodable);
+  } catch {
+    return SwiftDecoderResolver.resolveDecoder({ ...decodable, settings: { ...decodable.settings, decoder: undefined } });
+  }
+}
+
+function createGenericSpecializer(
+  hook: SwiftHook,
+  shape: SwiftGenericShape,
+  inArgDecoders: ParamDecoder<SwiftHookValue>[],
+  outArgDecoders: ParamDecoder<SwiftHookValue>[],
+  retTypeDecoder?: Decoder<SwiftHookValue>,
+): (context: InvocationContext) => SpecializedSwiftCall | undefined {
+  const cache = new Map<string, SpecializedSwiftCall>();
+  const specializeParamDecoders = (decoders: ParamDecoder<SwiftHookValue>[], typeMap: ReadonlyMap<string, string>) =>
+    decoders.map((paramDecoder) => {
+      const param = hook.params[paramDecoder.argIndex];
+      if (!mentionsGenericSwiftParam(param.type)) return paramDecoder;
+      const { direction: _direction, ...decodable } = param;
+      return { ...paramDecoder, decoder: resolveConcreteDecoder({ ...decodable, type: substituteGenericSwiftParams(param.type, typeMap) }) };
+    });
+
+  return (context: InvocationContext) => {
+    const typeArguments = readRuntimeTypeArguments(context);
+    if (!typeArguments || typeArguments.length === 0) return undefined;
+    const cacheKey = typeArguments.join("|");
+    let specialized = cache.get(cacheKey);
+    if (!specialized) {
+      const built = buildGenericSpecialization(hook.swiftType, shape, typeArguments);
+      if (!built) return undefined;
+      specialized = {
+        swiftType: built.swiftType,
+        inArgDecoders: specializeParamDecoders(inArgDecoders, built.typeMap),
+        outArgDecoders: specializeParamDecoders(outArgDecoders, built.typeMap),
+        retTypeDecoder:
+          hook.returns && mentionsGenericSwiftParam(hook.returns.type)
+            ? resolveConcreteDecoder({ ...hook.returns, type: substituteGenericSwiftParams(hook.returns.type, built.typeMap) })
+            : retTypeDecoder,
+      };
+      cache.set(cacheKey, specialized);
+    }
+    return specialized;
+  };
+}
 
 function formatSwiftException(error: unknown): string {
   if (typeof error === "string") return error;
@@ -366,14 +432,19 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
 
   private install(hook: SwiftHook, target: string): void {
     const argDecoders = this.resolveArgDecoders(hook.params);
+    const retTypeDecoder = hook.returns ? this.resolveRetTypeDecoder(hook.returns) : undefined;
+    const genericShape = resolveSwiftGenericShape(hook.swiftType, hook.methodSymbol, hook.signature.argTypeNames, hook.signature.retTypeName);
     const { callerFilter } = hook.hookSettings;
     const installedHook = this.createCallbacks({
       hook,
       target,
       inArgDecoders: argDecoders.in,
       outArgDecoders: argDecoders.out,
-      retTypeDecoder: hook.returns ? this.resolveRetTypeDecoder(hook.returns) : undefined,
+      retTypeDecoder,
       callerFilter: callerFilter.length > 0 ? new NativeCallerFilter(callerFilter, target) : undefined,
+      ...(genericShape && {
+        specialize: createGenericSpecializer(hook, genericShape, argDecoders.in, argDecoders.out, retTypeDecoder),
+      }),
     });
     try {
       this.listeners.add(hook.address, installedHook);
@@ -434,12 +505,17 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
             : EMPTY_STACK_TRACE;
           const logTarget = hookManager.callLogTarget(target);
           const decodeStart = Date.now();
-          const argsIn = installedHook.inArgDecoders.length > 0 ? hookManager.decodeArgs(args, installedHook.inArgDecoders, logTarget) : [];
+          const specialized = installedHook.specialize?.(context);
+          const inArgDecoders = specialized ? specialized.inArgDecoders : installedHook.inArgDecoders;
+          const argsIn = inArgDecoders.length > 0 ? hookManager.decodeArgs(args, inArgDecoders, logTarget) : [];
           const call: SwiftHookCall = {
             logTarget,
+            swiftType: specialized?.swiftType ?? hook.swiftType,
             hashCode: self && !self.isNull() ? addressHashCode(self) : undefined,
             args,
             argsIn,
+            outArgDecoders: specialized ? specialized.outArgDecoders : installedHook.outArgDecoders,
+            retTypeDecoder: specialized ? specialized.retTypeDecoder : installedHook.retTypeDecoder,
             stackTrace,
             decodeMs: Date.now() - decodeStart,
           };
@@ -486,7 +562,8 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
     hasReturnValue: boolean,
     exception?: string,
   ): void {
-    const { hook, target, outArgDecoders, retTypeDecoder } = installedHook;
+    const { hook, target } = installedHook;
+    const { outArgDecoders, retTypeDecoder } = call;
     const decodeStart = Date.now();
     let decodedRetValue: DecodedValue | undefined;
     if (retTypeDecoder && hasReturnValue) {
@@ -507,8 +584,8 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
       }
     }
     const hashCode =
-      call.hashCode ?? (exception === undefined && isClassInit(hook) ? returnedClassHashCode(returnValue, hook.returns?.type) : undefined);
-    const event = new SwiftHookEvent(hook, hashCode, decodedArgs, decodedRetValue, call.stackTrace, exception);
+      call.hashCode ?? (exception === undefined && isClassInit(hook) ? returnedClassHashCode(returnValue, retTypeDecoder?.declaredType) : undefined);
+    const event = new SwiftHookEvent(hook, call.swiftType, hashCode, decodedArgs, decodedRetValue, call.stackTrace, exception);
     this.frookyAgent.addEventToLog(event, hook, call.decodeMs + Date.now() - decodeStart);
   }
 }

@@ -43,7 +43,8 @@ hookCollections:
 # Expected events:
 #   URLQueryItem init: argsIn [{type: Swift.String, name: name, value: "api_key"},
 #                              {type: Swift.Optional<Swift.String>, name: value, value: "s3cr3t"}]
-#   HMAC authenticationCode(for:using:): argsIn [{type: A1, name: for, value: "0x66726f6f6b79"},
+#   HMAC authenticationCode(for:using:): swiftType CryptoKit.HMAC<CryptoKit.SHA256>,
+#                              argsIn [{type: Foundation.Data, name: for, value: "0x66726f6f6b79"},
 #                              {type: CryptoKit.SymmetricKey, name: using, ...}] (iOS beta, not yet fully tested)
 #   echoUser:  argsIn [{name: "admin", isAdmin: true}], returnValue {name: "admin", isAdmin: true} (iOS beta, not yet fully tested)
 #   transform: argsIn ["21", {name: with, value: "0x..."}], returnValue "42" (iOS beta, not yet fully tested)

@@ -5,7 +5,7 @@ import { SwiftTypeKind } from "../../../shared/hook/hookDeclaration";
 import { DecodedArgs } from "../../../shared/hook/hookManager";
 import { describeSwiftTarget } from "../../../shared/inputParsing/inputSwiftHookCollection";
 import { HookStackTrace } from "../../../shared/platformStackTrace";
-import { SwiftHook } from "./swiftHook";
+import { formatSwiftMethodSelector, SwiftHook } from "./swiftHook";
 
 export class SwiftHookEvent extends HookEvent {
   readonly type = "hook-swift";
@@ -13,11 +13,11 @@ export class SwiftHookEvent extends HookEvent {
   readonly swiftKind: SwiftTypeKind;
   readonly method: string;
   readonly methodType: MethodType;
-  readonly symbol: string;
-  readonly mangledSymbol?: string;
+  readonly symbol?: string;
 
   constructor(
     hook: SwiftHook,
+    swiftType: string,
     hashCode: string | undefined,
     decodedArgs?: DecodedArgs,
     returnValue?: DecodedValue,
@@ -25,12 +25,11 @@ export class SwiftHookEvent extends HookEvent {
     exception?: string,
   ) {
     super(decodedArgs, returnValue, stackTrace, exception);
-    this.swiftType = hook.swiftType;
+    this.swiftType = swiftType;
     this.swiftKind = hook.swiftKind;
-    this.method = hook.methodName;
+    this.method = formatSwiftMethodSelector(hook.methodName, hook.argLabels);
     this.methodType = hook.methodType;
-    this.symbol = hook.methodSymbol;
-    this.mangledSymbol = hook.mangledSymbol;
+    this.symbol = hook.mangledSymbol;
     this.hashCode = hashCode;
   }
 
@@ -40,8 +39,7 @@ export class SwiftHookEvent extends HookEvent {
       swiftKind: this.swiftKind,
       method: this.method,
       methodType: this.methodType,
-      symbol: this.symbol,
-      ...(this.mangledSymbol && { mangledSymbol: this.mangledSymbol }),
+      ...(this.symbol && { symbol: this.symbol }),
     };
   }
 

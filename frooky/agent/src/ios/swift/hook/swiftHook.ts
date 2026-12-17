@@ -24,9 +24,13 @@ export interface SwiftHook extends Hook {
   isAsync?: boolean;
 }
 
+export function formatSwiftMethodSelector(methodName: string, argLabels: readonly string[]): string {
+  const labels = argLabels.map((label) => `${label || "_"}:`).join("");
+  return `${methodName}(${labels})`;
+}
+
 export function describeSwiftHook(hook: SwiftHook): string {
-  const labels = hook.argLabels.map((label) => `${label || "_"}:`).join("");
-  return `${hook.swiftType}.${hook.methodName}(${labels})`;
+  return `${hook.swiftType}.${formatSwiftMethodSelector(hook.methodName, hook.argLabels)}`;
 }
 
 export type SwiftAttachCallbacks = {
@@ -54,7 +58,17 @@ function attachAsyncSwiftHook(address: NativePointer, callbacks: SwiftAttachCall
   return Swift.Interceptor.attachAsync(address, {
     onEnter: callbacks.onEnter
       ? function (this: SwiftInvocationContext, args: unknown[], asyncCtx: NativePointer) {
-          const state: Record<string, unknown> = { context: this.context, returnAddress: this.returnAddress, threadId: this.threadId };
+          const source = this as SwiftInvocationContext & { generics?: readonly { handle: NativePointer }[] };
+          const state: Record<string, unknown> = {
+            context: this.context,
+            returnAddress: this.returnAddress,
+            threadId: this.threadId,
+            generics: source.generics,
+          };
+          Object.defineProperty(state, "typeArguments", {
+            configurable: true,
+            get: () => source.typeArguments,
+          });
           callbacks.onEnter!.call(state as unknown as InvocationContext, args);
           if (callbacks.onLeave && state.hookCalls !== undefined) {
             pendingByAsyncCtx.set(asyncCtx.toString(), state);

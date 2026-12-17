@@ -406,21 +406,41 @@ class TestFormatHookEvent:
     def test_swift_hook_prints_type_and_method_in_the_swift_color(self):
         hook = {
             "type": "hook-swift",
-            "swiftType": "MyApp.LoginViewModel",
-            "swiftKind": "class",
-            "method": "authenticate",
-            "methodType": "instance",
-            "symbol": "MyApp.LoginViewModel.authenticate(user: Swift.String) -> Swift.Bool",
-            "argsIn": [{"type": "Swift.String", "name": "user"}],
+            "swiftType": "CryptoKit.AES.GCM",
+            "swiftKind": "enum",
+            "method": "seal(_:using:nonce:)",
+            "methodType": "static",
+            "symbol": "$s9CryptoKit3AESO3GCMO4seal_5using5nonceAE9SealedBoxVx_AA12SymmetricKeyVAE5NonceVSgtK10Foundation12DataProtocolRzlFZ",
+            "argsIn": [
+                {"type": "Foundation.Data", "value": "0x66726f6f6b79"},
+                {"type": "CryptoKit.SymmetricKey", "name": "using", "value": {"sb": "0x1"}},
+                {"type": "Swift.Optional<CryptoKit.AES.GCM.Nonce>", "name": "nonce", "value": None},
+            ],
+            "returnValue": {"type": "Swift.Optional<CryptoKit.AES.GCM.SealedBox>", "value": {"nonceByteCount": "12"}},
         }
 
-        text = format_hook_event(hook, width=100)
+        text = format_hook_event(hook, width=120)
         lines = _plain(text)
 
-        assert lines[0].startswith("┌─ swift (class, instance) ─")
-        assert _style_of(text.split()[0], " swift (class, instance) ") == EVENT_SWIFT_STYLE
-        assert "│ type:         MyApp.LoginViewModel" in lines
-        assert "│ method:       authenticate(Swift.String user)" in lines
+        assert lines[0].startswith("┌─ swift (enum, static) ─")
+        assert _style_of(text.split()[0], " swift (enum, static) ") == EVENT_SWIFT_STYLE
+        assert "│ type:         CryptoKit.AES.GCM" in lines
+        assert "│ method:       seal(_: Foundation.Data, using: CryptoKit.SymmetricKey, nonce: CryptoKit.AES.GCM.Nonce?)" in lines
+        assert "│     _: Foundation.Data" in lines
+        assert "│     using: CryptoKit.SymmetricKey" in lines
+        assert "│     nonce: CryptoKit.AES.GCM.Nonce?" in lines
+        assert "│     CryptoKit.AES.GCM.SealedBox?" in lines
+
+    def test_swift_zero_arg_method_keeps_empty_parentheses(self):
+        hook = {
+            "type": "hook-swift",
+            "swiftType": "CryptoKit.Insecure.MD5",
+            "swiftKind": "struct",
+            "method": "init()",
+            "methodType": "static",
+        }
+
+        assert "│ method:       init()" in _plain(format_hook_event(hook, width=100))
 
     def test_parameter_without_a_type_is_shown_as_a_question_mark(self):
         hook = {"type": "hook-java", "javaClass": "C", "method": "m", "argsIn": [{"name": "x"}]}

@@ -141,16 +141,36 @@ def _unwrap(v):
     return v
 
 
-def _format_param(a: dict) -> str:
-    return f"{a.get('type', '?')} {a['name']}" if a.get("name") else a.get("type", "?")
+def _swift_display_type(t: str) -> str:
+    prefix = "Swift.Optional<"
+    if t.startswith(prefix) and t.endswith(">"):
+        depth = 0
+        for i in range(len(prefix) - 1, len(t)):
+            if t[i] == "<":
+                depth += 1
+            elif t[i] == ">" and t[i - 1] != "-":
+                depth -= 1
+                if depth == 0:
+                    if i == len(t) - 1:
+                        inner = _swift_display_type(t[len(prefix) : -1])
+                        return f"({inner})?" if " -> " in inner else f"{inner}?"
+                    break
+    return t
 
 
-def _signature_spans(name: str, args: list, styles: list[str]) -> list[_Span]:
+def _format_param(a: dict, *, is_swift: bool = False) -> str:
+    t = a.get("type", "?")
+    if is_swift:
+        return f"{a.get('name') or '_'}: {_swift_display_type(t)}"
+    return f"{t} {a['name']}" if a.get("name") else t
+
+
+def _signature_spans(name: str, args: list, styles: list[str], *, is_swift: bool = False) -> list[_Span]:
     spans: list[_Span] = [(f"{name}(", _VALUE_STYLE)]
     for i, (a, style) in enumerate(zip(args, styles)):
         if i:
             spans.append((", ", _VALUE_STYLE))
-        spans.append((_format_param(a), style))
+        spans.append((_format_param(a, is_swift=is_swift), style))
     spans.append((")", _VALUE_STYLE))
     return spans
 
@@ -184,8 +204,11 @@ def _value_lines(v, width: int) -> list[str]:
     return _pprint.pformat(v, width=max(width, 20), compact=True).splitlines()
 
 
-def _add_item(out: _Box, style: str, t: str, name: str | None, v) -> None:
-    head = f"{t} {name}" if name else t
+def _add_item(out: _Box, style: str, t: str, name: str | None, v, *, is_swift_param: bool = False) -> None:
+    if is_swift_param:
+        head = f"{name or '_'}: {_swift_display_type(t)}"
+    else:
+        head = f"{t} {name}" if name else t
     out.add_wrapped([(head, style)], _ITEM_PREFIX + _WRAP_INDENT, _ITEM_PREFIX)
     if v is None:
         return
@@ -194,19 +217,19 @@ def _add_item(out: _Box, style: str, t: str, name: str | None, v) -> None:
         out.add_wrapped(line, _VALUE_INDENT + _WRAP_INDENT, _VALUE_INDENT)
 
 
-def _add_arguments(out: _Box, label: str, args: list, styles: list[str]) -> None:
+def _add_arguments(out: _Box, label: str, args: list, styles: list[str], *, is_swift: bool = False) -> None:
     out.add()
     out.add([(label, EVENT_KEY_STYLE)])
     for a, style in zip(args, styles):
-        _add_item(out, style, a.get("type", "?"), a.get("name"), _unwrap(a.get("value")))
+        _add_item(out, style, a.get("type", "?"), a.get("name"), _unwrap(a.get("value")), is_swift_param=is_swift)
 
 
-def _add_return(out: _Box, return_val: dict) -> None:
+def _add_return(out: _Box, return_val: dict, *, is_swift: bool = False) -> None:
     t = return_val.get("type", "?")
     v = _unwrap(return_val.get("value")) if t != "void" else None
     out.add()
     out.add([(_LABEL_RET, EVENT_KEY_STYLE)])
-    _add_item(out, EVENT_KEY_STYLE, t, None, v)
+    _add_item(out, EVENT_KEY_STYLE, _swift_display_type(t) if is_swift else t, None, v)
 
 
 def _add_lines(out: _Box, head: str, lines: list[str]) -> None:
@@ -260,6 +283,7 @@ def _local_time(timestamp: object) -> object:
 
 
 def _format_hook(out: _Box, hook: dict, kind: EventKind) -> None:
+    is_swift = hook.get("type") == "hook-swift"
     args_in = hook.get("argsIn") or []
     args_out = hook.get("argsOut") or []
     return_val = hook.get("returnValue")
@@ -270,7 +294,12 @@ def _format_hook(out: _Box, hook: dict, kind: EventKind) -> None:
     if "declaringClass" in hook:
         _add_field(out, "declared in", hook["declaringClass"])
     styles_in, styles_out = _param_styles(args_in, args_out)
-    signature = _signature_spans(str(hook.get(kind.function_key(hook), "?")), args_in, styles_in)
+    raw_fn = str(hook.get(kind.function_key(hook), "?"))
+    if is_swift and not args_in and "(" in raw_fn:
+        signature: str | list[_Span] = raw_fn
+    else:
+        fn_name = raw_fn.split("(", 1)[0] if is_swift else raw_fn
+        signature = _signature_spans(fn_name, args_in, styles_in, is_swift=is_swift)
     head = f"{kind.function_label + ':':<{_KEY_WIDTH}}"
     out.add_wrapped(signature, " " * len(head) + _WRAP_INDENT, head, EVENT_KEY_STYLE)
     if "address" in hook:
@@ -279,11 +308,11 @@ def _format_hook(out: _Box, hook: dict, kind: EventKind) -> None:
         _add_field(out, "hashCode", hook["hashCode"])
 
     if args_in:
-        _add_arguments(out, _LABEL_ARGS_IN, args_in, styles_in)
+        _add_arguments(out, _LABEL_ARGS_IN, args_in, styles_in, is_swift=is_swift)
     if args_out:
-        _add_arguments(out, _LABEL_ARGS_OUT, args_out, styles_out)
+        _add_arguments(out, _LABEL_ARGS_OUT, args_out, styles_out, is_swift=is_swift)
     if return_val:
-        _add_return(out, return_val)
+        _add_return(out, return_val, is_swift=is_swift)
     if "exception" in hook:
         out.add()
         _add_field(out, "throws", hook["exception"])

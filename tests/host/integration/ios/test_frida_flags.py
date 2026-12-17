@@ -63,5 +63,5 @@ class TestFridaFlagsIos:
         # On a physical device Frida spawns the app suspended, so the agent loads before app code runs.
         run_frooky_spawn(SWIFT_HOOK_FILE, TARGET_APP, press_start=True)
 
-        [event] = find_matched_events({"swiftType": "MASTestApp.MastgTest", "method": "passString"})
+        [event] = find_matched_events({"swiftType": "MASTestApp.MastgTest", "method": "passString(_:)"})
         assert event["argsIn"] == [{"type": "Swift.String", "value": "Test String"}]
