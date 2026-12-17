@@ -117,5 +117,5 @@ hookCollections:
 #   receiveMode:       mode "MODE_DECRYPT", and opmode "DECRYPT" (a second event)
 #   Builder.$init:     keystoreAlias "TestKeyPair", purposes ["PURPOSE_SIGN", "PURPOSE_VERIFY"]
 #   Cipher.init:       opmode "ENCRYPT_MODE"
-#   setFlags:          [FLAG_GRANT_READ_URI_PERMISSION, ..., FLAG_ACTIVITY_NEW_TASK, FLAG_ACTIVITY_CLEAR_TASK]
-#   parseUri:          flags [URI_INTENT_SCHEME]
+#   setFlags:          ["FLAG_ACTIVITY_CLEAR_TASK", "FLAG_ACTIVITY_NEW_TASK", "FLAG_GRANT_PERSISTABLE_URI_PERMISSION", ...]
+#   parseUri:          flags ["URI_INTENT_SCHEME"]
