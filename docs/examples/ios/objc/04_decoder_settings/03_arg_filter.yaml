@@ -22,6 +22,6 @@ hookCollections:
         params:
           - [NSInteger, value, { argFilter: ["> 1000"] }]
 
-# Expected events (iOS beta, not yet fully tested):
+# Expected events:
 #   -trackEvent: only name "button_click"
 #   -receiveInt: value "2147483647"

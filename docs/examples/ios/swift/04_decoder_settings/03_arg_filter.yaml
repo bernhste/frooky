@@ -41,7 +41,7 @@ hookCollections:
           # init(name: String, value: String?)
           - params: [[String, { argFilter: ["^password$"] }], "String?"]
 
-# Expected events (iOS beta, not yet fully tested):
+# Expected events:
 #   URL init(string:):  only "https://mas.owasp.org/?token=abc"
 #   Calendar date(...): argsIn [..., {type: Swift.Int, name: value, value: "7"}, ...]
 #   URLQueryItem init:  none (the app's only item is api_key)

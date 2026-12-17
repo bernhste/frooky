@@ -14,8 +14,6 @@ metadata:
 hookCollections:
   # Docs: https://developer.apple.com/documentation/foundation/jsonencoder
   - swiftClass: Foundation.JSONEncoder
-    hookSettings:
-      callerFilter: ["^MASTestApp"]
     hooks:
       # Docs: https://developer.apple.com/documentation/foundation/jsonencoder/init()
       - init()
@@ -23,8 +21,8 @@ hookCollections:
       # Docs: https://developer.apple.com/documentation/foundation/jsonencoder/encode(_:)
       - encode(_:)
 
-# Expected events (iOS beta, not yet fully tested):
-#   init:   hashCode of the new instance, returnValue {type: Foundation.JSONEncoder, value: "0x..."}
-#   encode: the same hashCode, argsIn [{type: Swift.Dictionary<Swift.String, Swift.String>,
-#           value: {user: "admin", token: "frooky-token"}}], returnValue {type: Foundation.Data, value: "0x7b22746f6b656e223a...", the JSON}
-#   And an init and an encode event of the encoder in DemoResults.toJson().
+# Expected events:
+#   init():     hashCode of the new instance, returnValue {type: Foundation.JSONEncoder, value: "0x..."}
+#   encode(_:): the same hashCode, argsIn [{type: "Swift.Dictionary<Swift.String, Swift.String>",
+#               value: {token: "frooky-token", user: "admin"}}], returnValue {type: Foundation.Data, value: "0x7b22746f6b656e223a...", the JSON}
+#   And an init() and an encode(_:) event of the encoder in DemoResults.toJson().

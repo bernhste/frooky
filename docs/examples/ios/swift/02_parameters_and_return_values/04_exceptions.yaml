@@ -20,7 +20,7 @@ hookCollections:
     hooks:
       - init(contentsOf:options:)
 
-# Expected events (iOS beta, not yet fully tested):
+# Expected events:
 #   init(contentsOf:options:): argsIn [{type: Foundation.URL, name: contentsOf, value: "file:///.../tmp/frooky-read.txt"}, ...],
 #                              returnValue {type: Foundation.Data, value: "0x66726f6f6b792066696c65"}
 #   init(contentsOf:options:): argsIn [{..., value: "file:///.../tmp/frooky-missing.txt"}, ...], no returnValue,

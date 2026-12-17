@@ -18,6 +18,6 @@ hookCollections:
     hooks:
       - "-receiveString:"
 
-# Expected events (iOS beta, not yet fully tested):
+# Expected events:
 #   objcClass MastgObjcTest:  value "Welcome OWASP MASCon"
 #   objcClass MastgObjcChild: argsIn value "child", returnValue value "CHILD"

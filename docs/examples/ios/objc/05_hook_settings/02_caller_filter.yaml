@@ -19,5 +19,5 @@ hookCollections:
     hooks:
       - "-setObject:forKey:"
 
-# Expected events (iOS beta, not yet fully tested):
+# Expected events:
 #   only the app's call: argsIn "secret-token" and "authToken"; none of the system's

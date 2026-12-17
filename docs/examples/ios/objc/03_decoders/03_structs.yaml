@@ -17,6 +17,6 @@ hookCollections:
     hooks:
       - "-receiveRect:label:"
 
-# Expected events (iOS beta, not yet fully tested):
+# Expected events:
 #   argsIn [{type: struct CGRect, value: "[struct CGRect not decoded]"}, {type: id, value: null}],
 #   returnValue {type: id, value: {type: NSString, value: "rect: 3.0x4.0"}}

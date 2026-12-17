@@ -20,5 +20,5 @@ hookCollections:
     hooks:
       - base64*
 
-# Expected events (iOS beta, not yet fully tested):
+# Expected events:
 #   base64EncodedString: 2 events, returnValue "ZnJvb2t5" and "ZnJvb2t5IGtleQ=="

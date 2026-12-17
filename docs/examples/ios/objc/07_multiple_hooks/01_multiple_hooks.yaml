@@ -29,6 +29,6 @@ hookCollections:
         params:
           - [NSString *, flush, { argFilter: ["flush"] }]
 
-# Expected events (iOS beta, not yet fully tested):
+# Expected events:
 #   -receiveString: 2 events per call with the same hashCode, `first` "Welcome OWASP MASCon" and `second` "Welco..."
 #   -trackEvent:    3 events: anyEvent "button_click", anyEvent "sdk_flush" and flush "sdk_flush"

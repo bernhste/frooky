@@ -144,15 +144,13 @@ hookCollections:
 #                                      {type: __C.NSDataReadingOptions, name: options, value: "0"}],
 #                              returnValue {type: Foundation.Data, value: "0x66726f6f6b792066696c65"} ("frooky file");
 #                              and one for <tmp>/frooky-missing.txt, which threw: no returnValue, an `exception`
-#                              (iOS beta, not yet fully tested)
 #   Data init(base64Encoded:options:): argsIn [{type: Swift.String, name: base64Encoded, value: "ZnJvb2t5"},
 #                                      {type: __C.NSDataBase64DecodingOptions, name: options, value: "0"}],
 #                              returnValue {type: Swift.Optional<Foundation.Data>, value: "frooky"}; and one of the
 #                              overload for a Data, argsIn [{type: Foundation.Data, name: base64Encoded, value: "0x5a6e4a7662327435"}, ...],
 #                              returnValue "frooky"
-#                              (iOS beta, not yet fully tested)
-#   Data base64EncodedString(options:): argsIn [{type: __C.NSDataBase64EncodingOptions, name: options, value: "33"}]
-#                              (iOS beta, not yet fully tested), returnValue {type: Swift.String, value: "ZnJvb2t5IGtleQ=="}
+#   Data base64EncodedString(options:): argsIn [{type: __C.NSDataBase64EncodingOptions, name: options, value: "33"}],
+#                              returnValue {type: Swift.String, value: "ZnJvb2t5IGtleQ=="}
 #                              ("frooky key"), and the Base64 of other data the app encodes
 #   Date init(timeIntervalSinceNow:): argsIn [{type: Swift.Double, name: timeIntervalSinceNow, value: 60}],
 #                              returnValue {type: Foundation.Date, value: "<now + 60 s as ISO 8601>"}

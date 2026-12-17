@@ -30,6 +30,6 @@ hookCollections:
           - params: [AES.GCM.SealedBox, SymmetricKey]
             returns: { decoder: string }
 
-# Expected events (iOS beta, not yet fully tested):
+# Expected events:
 #   URL init(string:):      "https://mas.owasp.org/?token=abc" and "https://mas.owasp.org/MASTG/"
 #   AES.GCM open(_:using:): returnValue {type: Foundation.Data, value: "frooky secret"}

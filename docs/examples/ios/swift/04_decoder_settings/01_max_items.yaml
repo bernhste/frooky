@@ -31,5 +31,5 @@ hookCollections:
       - init(contentsOf:options:)
 
 # Expected events:
-#   URL init(string:):         2 events, argsIn [{type: Swift.String, name: string, value: "https://..."}] (iOS beta, not yet fully tested)
+#   URL init(string:):         2 events, argsIn [{type: Swift.String, name: string, value: "https://..."}]
 #   init(contentsOf:options:): returnValue {type: Foundation.Data, value: "0x66726f6f6b79..."}

@@ -20,6 +20,6 @@ hookCollections:
     hooks:
       - "-receiveString:"
 
-# Expected events (iOS beta, not yet fully tested):
-#   stackTrace {nativeStackTrace: up to 4 frames, the first in the app's binary (MASTestApp, or
-#   MASTestApp.debug.dylib in a Debug build), named by its mangled Swift symbol, e.g. `$s10MASTestApp9MastgTestV...`}
+# Expected events:
+#   stackTrace {nativeStackTrace: up to 4 frames, starting with "static MastgTest.mastgTest(completion:) (MASTestApp...:0x...)"
+#   in the app's binary (MASTestApp, or MASTestApp.debug.dylib in a Debug build)}

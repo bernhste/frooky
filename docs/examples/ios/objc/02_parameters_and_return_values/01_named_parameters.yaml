@@ -27,7 +27,7 @@ hookCollections:
           - [NSURL *, url]
           - [NSString *, extra]
 
-# Expected events (iOS beta, not yet fully tested):
+# Expected events:
 #   -receiveString: argsIn [{type: NSString *, name: greeting, value: "Welcome OWASP MASCon"}]
 #   -receiveInt:    argsIn [{type: NSInteger, name: count, value: "2147483647"}]
 #   -receiveURL:    none; frooky warns "2 params declared, but the method takes 1 (without self and _cmd)"

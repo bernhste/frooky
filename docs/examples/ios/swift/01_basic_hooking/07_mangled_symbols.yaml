@@ -28,6 +28,6 @@ hookCollections:
     hooks:
       - _$s9CryptoKit12SymmetricKeyV4sizeAcA0cD4SizeV_tcfC
 
-# Expected events (iOS beta, not yet fully tested):
+# Expected events:
 #   URL init:          "https://mas.owasp.org/?token=abc" and "https://mas.owasp.org/MASTG/"
 #   SymmetricKey init: argsIn [{type: CryptoKit.SymmetricKeySize, name: size, value: {bitCount: "256"}}]

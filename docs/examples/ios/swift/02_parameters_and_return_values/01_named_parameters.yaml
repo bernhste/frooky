@@ -34,7 +34,7 @@ hookCollections:
               - [String, zone]
               - [String, other]
 
-# Expected events (iOS beta, not yet fully tested):
+# Expected events:
 #   URLQueryItem init: argsIn [{type: Swift.String, name: name, value: "api_key"},
 #                              {type: Swift.Optional<Swift.String>, name: secret, value: "s3c..."}]
 #   TimeZone init:     none; warning "Skipping '...' for the overload (String, String): 2 params declared,

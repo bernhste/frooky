@@ -30,7 +30,7 @@ hookCollections:
         params:
           - [NSString *, text, { maxItems: 3 }]
 
-# Expected events (iOS beta, not yet fully tested):
+# Expected events:
 #   -receiveString: argsIn and returnValue "Welcome OWASP M..."
 #   +makeToken:     returnValue "ttttt..."
 #   -receiveBase64: argsIn "ZnJ...", returnValue "ZnJvb2t5"

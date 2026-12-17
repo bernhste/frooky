@@ -43,7 +43,7 @@ hookCollections:
     hooks:
       - [init(identifier:), { maxItems: 6 }]
 
-# Expected events (iOS beta, not yet fully tested):
+# Expected events:
 #   URL init(string:):  maxItems 6 (collection), 1 stack frame (file): "https:..."
 #   URLQueryItem init:  maxItems 10 (file) and 3 (param), 2 stack frames (hook): "api_key" and "s3c..."
 #   TimeZone init:      maxItems 6 (hook), 1 stack frame (file): "Europe..."

@@ -18,6 +18,6 @@ hookCollections:
         params:
           - [NSDictionary *, info, { maxDepth: 1 }]
 
-# Expected events (iOS beta, not yet fully tested):
-#   value {user: {type: NSString, value: admin}, roles: {type: NSArray, value: <max depth marker>},
-#          limits: {type: NSDictionary, value: <max depth marker>}}
+# Expected events:
+#   value {user: {type: NSString, value: "admin"}, roles: {type: NSArray, value: "[max depth reached]"},
+#          limits: {type: NSDictionary, value: "[max depth reached]"}}

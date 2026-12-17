@@ -20,7 +20,7 @@ hookCollections:
         returns: { maxItems: 4 }
       - "-trackEvent:"
 
-# Expected events (iOS beta, not yet fully tested):
+# Expected events:
 #   -receiveDouble: returnValue {type: double, value: 3.141592653589793}
 #   +makeToken:     returnValue {type: id, value: {type: NSString, value: "tttt..."}}
 #   -trackEvent:    2 events, argsIn "button_click" and "sdk_flush", no returnValue

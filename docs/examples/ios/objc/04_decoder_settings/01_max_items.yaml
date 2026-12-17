@@ -22,7 +22,7 @@ hookCollections:
       - "-receiveArray:"
       - "-receiveData:"
 
-# Expected events (iOS beta, not yet fully tested):
+# Expected events:
 #   -receiveString: value {type: NSString, value: "We..."}
-#   -receiveArray:  value {type: NSArray, value: [{..., value: alpha}, {..., value: beta}, "[truncated at 2]"]}
-#   -receiveData:   value {type: NSData, value: "6672..."}
+#   -receiveArray:  value {type: NSArray, value: [{type: NSString, value: "al..."}, {type: NSString, value: "be..."}, "[truncated at 2]"]}
+#   -receiveData:   value {type: NSData, value: "0x6672..."}

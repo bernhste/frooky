@@ -18,5 +18,5 @@ hookCollections:
       # increment(_ counter: inout Int), called with 41
       - increment
 
-# Expected events (iOS beta, not yet fully tested):
+# Expected events:
 #   increment: argsIn [{type: Swift.Int, value: "41"}], argsOut [{type: Swift.Int, value: "42"}], no returnValue

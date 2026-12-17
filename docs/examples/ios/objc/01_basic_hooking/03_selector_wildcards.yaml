@@ -17,5 +17,5 @@ hookCollections:
       # -receiveString:, -receiveInt:, -receiveBool:, ... (12 methods)
       - "-receive*"
 
-# Expected events (iOS beta, not yet fully tested): one per call of each of the 12 methods, e.g.
+# Expected events: one per call of each of the 12 methods, e.g.
 #   -receiveDouble: argsIn [{type: double, value: 3.141592653589793}], read from the floating point register

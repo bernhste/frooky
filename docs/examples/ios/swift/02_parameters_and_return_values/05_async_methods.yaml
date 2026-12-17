@@ -18,5 +18,5 @@ hookCollections:
       # fetchToken(user: String) async -> String
       - fetchToken
 
-# Expected events (iOS beta, not yet fully tested):
+# Expected events:
 #   fetchToken: argsIn [{type: Swift.String, name: user, value: "admin"}], returnValue {type: Swift.String, value: "token-admin"}

@@ -45,7 +45,9 @@ hookCollections:
 #                              {type: Swift.Optional<Swift.String>, name: value, value: "s3cr3t"}]
 #   HMAC authenticationCode(for:using:): swiftType CryptoKit.HMAC<CryptoKit.SHA256>,
 #                              argsIn [{type: Foundation.Data, name: for, value: "0x66726f6f6b79"},
-#                              {type: CryptoKit.SymmetricKey, name: using, ...}] (iOS beta, not yet fully tested)
-#   echoUser:  argsIn [{name: "admin", isAdmin: true}], returnValue {name: "admin", isAdmin: true} (iOS beta, not yet fully tested)
-#   transform: argsIn ["21", {name: with, value: "0x..."}], returnValue "42" (iOS beta, not yet fully tested)
-#   area:      argsIn [{name: of, value: {side: "3"}}], returnValue "9" (iOS beta, not yet fully tested)
+#                              {type: CryptoKit.SymmetricKey, name: using, ...}]
+#   echoUser:  argsIn [{type: "(name: Swift.String, isAdmin: Swift.Bool)", value: {name: "admin", isAdmin: true}}],
+#              returnValue {type: "(name: Swift.String, isAdmin: Swift.Bool)", value: {name: "admin", isAdmin: true}}
+#   transform: argsIn [{type: Swift.Int, value: "21"}, {type: "(Swift.Int) -> Swift.Int", name: with, value: "0x..."}],
+#              returnValue {type: Swift.Int, value: "42"}
+#   area:      argsIn [{type: MASTestApp.MastgShape, name: of, value: {side: "3"}}], returnValue {type: Swift.Int, value: "9"}

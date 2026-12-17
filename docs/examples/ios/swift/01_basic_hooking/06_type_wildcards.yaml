@@ -21,6 +21,6 @@ hookCollections:
     hooks:
       - init(string:)
 
-# Expected events (iOS beta, not yet fully tested):
+# Expected events:
 #   init(string:): swiftType Foundation.URL, "https://mas.owasp.org/?token=abc" and "https://mas.owasp.org/MASTG/"
 #   init(string:): swiftType Foundation.URLComponents, "https://mas.owasp.org/api"

@@ -19,7 +19,7 @@ hookCollections:
       # the instance method, as there is no class method of that name
       - "receiveBool:"
 
-# Expected events (iOS beta, not yet fully tested):
+# Expected events:
 #   +makeToken:    methodType class, no hashCode, argsIn [{type: long long, value: "8"}],
 #                  returnValue {type: id, value: {type: NSString, value: "tttttttt"}}
 #   -receiveBool:  methodType instance, argsIn [{type: BOOL, value: true}], returnValue {type: BOOL, value: true}

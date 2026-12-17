@@ -54,7 +54,7 @@ hookCollections:
     hooks:
       - init(identifier:)
 
-# Expected events (iOS beta, not yet fully tested):
+# Expected events:
 #   URLQueryItem init: 2 events: key "api_key", value "s3cr3t"; parameter "0x6170695f6b6579", secret "s3c..."
 #   URL init(string:): 3 events: 2 from the first hook, 1 from the second (tokenUrl, with a native stack trace)
 #   TimeZone init:     1 event, identifier "Europe/Zurich"

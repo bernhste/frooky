@@ -36,7 +36,7 @@ hookCollections:
 #   appendingPathComponent(_:isDirectory:): argsIn [{type: Swift.String, value: "keys"},
 #                 {type: Swift.Bool, name: isDirectory, value: true}], returnValue "file:///.../tmp/keys/";
 #                 none for appendingPathComponent(_:)
-#   init(base64Encoded:options:) (iOS beta, not yet fully tested):
+#   init(base64Encoded:options:):
 #                 argsIn [{type: Swift.String, name: text, value: "ZnJvb2t5"}, {type: __C.NSDataBase64DecodingOptions,
 #                 name: options, value: "0"}], returnValue {type: Swift.Optional<Foundation.Data>, value: "frooky"}
 #                 argsIn [{type: Foundation.Data, name: bytes, value: "0x5a6e4a76..."}, {..., name: options, value: "0"}],
