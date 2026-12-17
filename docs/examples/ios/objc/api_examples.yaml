@@ -1,20 +1,17 @@
 metadata:
   name: "API Examples (iOS, Objective-C, beta)"
   description: |
-    Objective-C hooks on Foundation and LocalAuthentication APIs, as the iOS target app calls them. A
-    method is `-` (instance method) or `+` (class method) and its selector, as in Apple's documentation.
+    Objective-C hooks on Foundation and LocalAuthentication APIs, by their selectors as in Apple's
+    documentation.
   version: 1
   author: frooky dev
   platform: iOS
 
-# Target: tests/target-apps/ios/value-passing (MastgTest.swift), press "Start". The APIs are those of any iOS app.
+# Target: tests/target-apps/ios/value-passing (MastgTest.swift), press "Start".
 # Run:    frooky -U -f value_passing.frooky.target.app docs/examples/ios/objc/api_examples.yaml   (iOS device)
 #         frooky -f value_passing.frooky.target.app docs/examples/ios/objc/api_examples.yaml      (iOS Simulator on this Mac)
 # See:    docs/objc-hook-declaration.md
-#
-# Foundation implements many methods in private subclasses (class clusters), e.g. __NSCFData for NSData. A hook on
-# the public class only sees the methods it implements itself; `includeSubclasses: true` hooks the subclasses that
-# implement them again, and frooky warns about such subclasses without it.
+# `includeSubclasses: true` hooks the private subclasses of Foundation's class clusters, e.g. __NSCFData.
 
 hookCollections:
   # Docs: https://developer.apple.com/documentation/foundation/userdefaults/set(_:forkey:)-8ab6d?language=objc
@@ -28,7 +25,7 @@ hookCollections:
       - "-stringForKey:"
 
   # Docs: https://developer.apple.com/documentation/foundation/nsdata/write(tofile:atomically:)?language=objc
-  # A path in an app's container is longer than the default maxItems of 100 characters.
+  # A path in the app's container is longer than the default maxItems: 100.
   - objcClass: NSData
     includeSubclasses: true
     hooks:
@@ -37,7 +34,6 @@ hookCollections:
           - [NSString *, path, { maxItems: 1000 }]
           - [BOOL, useAuxiliaryFile]
 
-  # An NSError ** out parameter, decoded when the method returns.
   # Docs: https://developer.apple.com/documentation/foundation/nsstring/writetofile:atomically:encoding:error:?language=objc
   - objcClass: NSString
     includeSubclasses: true
@@ -57,7 +53,7 @@ hookCollections:
         params:
           - [NSString *, URLString]
 
-  # Native stack traces show which code asked, e.g. the app's MastgSystemApis.run().
+  # With native stack traces: which code asked
   # Docs: https://developer.apple.com/documentation/localauthentication/lacontext/canevaluatepolicy(_:error:)?language=objc
   - objcClass: LAContext
     hookSettings:
@@ -72,8 +68,7 @@ hookCollections:
 # Expected events:
 #   -[NSUserDefaults setObject:forKey:]: argsIn "secret-token" and "authToken"; -stringForKey: argsIn "authToken",
 #                                        returnValue "secret-token"
-#   -writeToFile:atomically::           objcClass NSData or the private subclass whose implementation ran (the app
-#                                        writes a Swift Data bridged to NSData), path ".../tmp/frooky.txt",
+#   -writeToFile:atomically::           objcClass NSData or a private subclass, path ".../tmp/frooky.txt",
 #                                        useAuxiliaryFile true, returnValue true
 #   -[NSString writeToFile:...]:         path ".../tmp/frooky.txt", enc "4" (UTF-8), returnValue true, error null
 #   -[NSURL initWithString:]:            URLString "https://mas.owasp.org/?token=abc"

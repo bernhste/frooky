@@ -1,10 +1,7 @@
 metadata:
   name: "Parameters (iOS, Swift, beta): Return Values"
   description: |
-    The return type comes from the method's symbol, so `returns` only takes decoder settings. A
-    synchronous method that returns nothing and cannot throw has no returnValue, and its event is
-    recorded when it is entered; a throwing method records `exception` instead of `returnValue` when
-    it throws.
+    `returns` sets the decoder settings of the return value; a method returning nothing has none.
   version: 1
   author: frooky dev
   platform: iOS
@@ -15,25 +12,29 @@ metadata:
 # See:    docs/swift-hook-declaration.md#parameters-and-return-values
 
 hookCollections:
-  - swiftClass: MastgSwiftService
-    hooks:
-      # the returned String cut after 5 bytes
-      - method: greet(_:)
-        returns: { maxItems: 5 }
-      # returns nothing
-      - log
-
-  # throws -> Foundation.Data; `decoder: string` decodes the returned bytes as UTF-8 text
-  # Docs: https://developer.apple.com/documentation/foundation/data/init(contentsof:options:)
   - swiftStruct: Foundation.Data
     hookSettings:
       callerFilter: ["^MASTestApp"]
     hooks:
+      # Docs: https://developer.apple.com/documentation/foundation/data/init(contentsof:options:)
       - method: init(contentsOf:options:)
-        returns: { decoder: string }
+        overloads:
+          # init(contentsOf url: URL, options: Data.ReadingOptions = []) throws
+          - params: [URL, Data.ReadingOptions]
+            returns: { decoder: string }
+      # Docs: https://developer.apple.com/documentation/foundation/data/base64encodedstring(options:)
+      - method: base64EncodedString(options:)
+        overloads:
+          # func base64EncodedString(options: Data.Base64EncodingOptions = []) -> String
+          - params: [Data.Base64EncodingOptions]
+            returns: { maxItems: 5 }
+      # func write(to url: URL, options: Data.WritingOptions = []) throws
+      # Docs: https://developer.apple.com/documentation/foundation/data/write(to:options:)
+      - write(to:options:)
 
 # Expected events:
-#   greet(_:):                2 events (1 call of its own, 1 from greet(_:times:)),
-#                             returnValue {type: Swift.String, value: "Hello..."}
-#   log:                      argsIn [{type: Swift.String, value: "logged in"}], no returnValue
-#   init(contentsOf:options:): returnValue {type: Foundation.Data, value: "frooky file"}
+#   init(contentsOf:options:): returnValue {type: Foundation.Data, value: "frooky file"};
+#                              and one for frooky-missing.txt, which threw: no returnValue
+#   base64EncodedString:       2 events, returnValue {type: Swift.String, value: "ZnJvb..."} (iOS beta, not yet fully tested)
+#   write(to:options:):        argsIn [{type: Foundation.URL, name: to, value: "file:///.../tmp/frooky-swift.txt"},
+#                              {type: __C.NSDataWritingOptions, name: options, value: "0"}], no returnValue

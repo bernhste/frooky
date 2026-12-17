@@ -1,26 +1,17 @@
 metadata:
   name: Test Android Native Crash (x86_64)
   description: |
-    Crashes tests/target-apps/android/value-passing-native intentionally to test
-    frooky's native crash reporting and backtrace summarization.
+    Crashes the app on purpose to test frooky's crash report.
   version: 1
   author: frooky dev
   platform: Android
 
-# Crashes tests/target-apps/android/value-passing-native on purpose, to test
-# the crash report in frooky's summary. The companion script corrupts a string
-# the app passes to JNI, so ART aborts the app when you tap "Start":
-#
+# The script corrupts a string the app passes to JNI, so ART aborts the app on "Start". The offsets are those of
+# the x86_64 build (nm -D --defined-only libreceiveString.so).
 #   frooky -U -f value_passing_native.frooky.target.app \
 #     -l docs/examples/android/native/09_custom_scripts/01_crash.js \
 #     docs/examples/android/native/09_custom_scripts/01_crash.yaml
-#
-# The summary then shows "Stopped: process crashed (abort at ...)", the
-# backtrace of the crashing thread, and the hooks below as the native hooks in
-# the crashing code.
-#
-# The offsets are only valid for the x86_64 build of the app
-# (nm -D --defined-only libreceiveString.so).
+# Expected: "Stopped: process crashed (abort at ...)", the crashing thread's backtrace and these hooks.
 
 hookCollections:
   - module: libreceiveString.so
@@ -34,9 +25,7 @@ hookCollections:
         params:
           - ["char *", string]
 
-      # Rejected, not hooked: 0x822 lies in .rodata, which this small library
-      # maps into its executable segment. Hooking it would overwrite a string
-      # literal, which causes the same crash as the script.
+      # rejected: 0x822 is in .rodata, mapped executable in this library
       - offset: 0x822
         params:
           - ["char *", string]

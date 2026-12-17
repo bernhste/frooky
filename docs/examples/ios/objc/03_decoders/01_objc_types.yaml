@@ -1,9 +1,8 @@
 metadata:
   name: "Decoders (iOS, Objective-C, beta): Objective-C Types"
   description: |
-    Objects are decoded by their runtime class: NSString as a string, NSData as hex, NSNumber as a
-    number, NSArray and NSDictionary element by element, NSURL as its absolute string. C values such as
-    BOOL and NSInteger are decoded like native values.
+    Objects are decoded by their runtime class, e.g. NSData as hex, NSURL as its string; C values like native
+    ones.
   version: 1
   author: frooky dev
   platform: iOS

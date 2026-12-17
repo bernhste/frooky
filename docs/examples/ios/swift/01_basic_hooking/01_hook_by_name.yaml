@@ -1,8 +1,7 @@
 metadata:
   name: "Basic Hooking (iOS, Swift, beta): Hook Methods by Name"
   description: |
-    The short form lists method names only. frooky hooks every overload of each method of the type and
-    decodes all arguments and the return value, with the types from the method's demangled symbol.
+    A method name hooks every overload of it. Argument and return types come from the method's symbol.
   version: 1
   author: frooky dev
   platform: iOS
@@ -12,15 +11,27 @@ metadata:
 #         frooky -f value_passing.frooky.target.app docs/examples/ios/swift/01_basic_hooking/01_hook_by_name.yaml      (iOS Simulator on this Mac)
 # See:    docs/swift-hook-declaration.md#basic-usage
 
+# Only the app's own calls: Apple's frameworks call these APIs too.
+hookSettings:
+  callerFilter: ["^MASTestApp"]
+
 hookCollections:
-  # the static methods of the struct MastgTest; `swiftStruct` says it is a struct
-  - swiftStruct: MastgTest
+  # Docs: https://developer.apple.com/documentation/foundation/data/base64encodedstring(options:)
+  - swiftStruct: Foundation.Data
     hooks:
-      - passString
-      - passInt64
+      - base64EncodedString
+
+  # appendingPathComponent(_:) and appendingPathComponent(_:isDirectory:)
+  # Docs: https://developer.apple.com/documentation/foundation/url/appendingpathcomponent(_:)
+  - swiftStruct: Foundation.URL
+    hooks:
+      - appendingPathComponent
 
 # Expected events:
-#   passString: swiftType MASTestApp.MastgTest, swiftKind struct, method passString, methodType static,
-#               symbol "MASTestApp.MastgTest.passString(Swift.String) -> Swift.String",
-#               argsIn [{type: Swift.String, value: "Test String"}], the same returnValue. No name: the argument is unlabeled.
-#   passInt64:  argsIn [{type: Swift.Int64, value: "9223372036854775807"}] (64 bits as a string)
+#   base64EncodedString:    swiftType Foundation.Data, swiftKind struct, methodType instance,
+#                           argsIn [{type: __C.NSDataBase64EncodingOptions, name: options, value: "0"}],
+#                           returnValue {type: Swift.String, value: "ZnJvb2t5"};
+#                           and one with options "33", returnValue "ZnJvb2t5IGtleQ==" (iOS beta, not yet fully tested)
+#   appendingPathComponent: argsIn [{type: Swift.String, value: "frooky-secret.key"}] (unlabeled, so no name),
+#                           returnValue {type: Foundation.URL, value: "file:///.../tmp/frooky-secret.key"};
+#                           and one with "keys" and isDirectory true (iOS beta, not yet fully tested)

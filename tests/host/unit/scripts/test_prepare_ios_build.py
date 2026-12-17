@@ -219,3 +219,62 @@ class TestFinalizeApp:
         assert cfg["code_signing"] == "optional"
         assert not any("gum-graft" in str(call.args[0][0]) for call in run_mock.call_args_list)
         assert any("--entitlements" in call.args[0] for call in run_mock.call_args_list if call.args[0][0] == "codesign")
+
+
+class TestSdkFramework:
+    def test_builds_both_simulator_slices_strips_local_symbols_and_writes_a_framework_info_plist(self, tmp_path):
+        source = tmp_path / "MastgSDK.swift"
+        source.write_text("public enum MastgTokenVault {}", encoding="utf-8")
+
+        with patch("subprocess.run", return_value=MagicMock(returncode=0)) as run_mock:
+            framework = ios_build.build_sdk("simulator", source, tmp_path / "sdk", "17.0")
+
+        commands = [call.args[0] for call in run_mock.call_args_list]
+        swiftc = [cmd for cmd in commands if "swiftc" in cmd]
+        assert [cmd[cmd.index("-target") + 1] for cmd in swiftc] == ["arm64-apple-ios17.0-simulator", "x86_64-apple-ios17.0-simulator"]
+        assert all("-enable-library-evolution" in cmd and "@rpath/MastgSDK.framework/MastgSDK" in cmd for cmd in swiftc)
+        assert ["xcrun", "strip", "-x", str(framework / "MastgSDK")] in commands
+        assert framework == tmp_path / "sdk" / "MastgSDK.framework"
+        info = plistlib.loads((framework / "Info.plist").read_bytes())
+        assert info["CFBundleExecutable"] == "MastgSDK"
+        assert info["CFBundlePackageType"] == "FMWK"
+        assert info["MinimumOSVersion"] == "17.0"
+        assert info["CFBundleSupportedPlatforms"] == ["iPhoneSimulator"]
+
+    def test_builds_only_arm64_for_a_device(self, tmp_path):
+        with patch("subprocess.run", return_value=MagicMock(returncode=0)) as run_mock:
+            ios_build.build_sdk("device", tmp_path / "MastgSDK.swift", tmp_path / "sdk", "17.0")
+
+        targets = [cmd[cmd.index("-target") + 1] for cmd in (call.args[0] for call in run_mock.call_args_list) if "swiftc" in cmd]
+        assert targets == ["arm64-apple-ios17.0"]
+
+    def test_reads_the_deployment_target_of_the_apps_project(self, tmp_path):
+        settings = json.dumps([{"target": "MASTestApp", "buildSettings": {"IPHONEOS_DEPLOYMENT_TARGET": "17.6"}}])
+        with patch("subprocess.run", return_value=MagicMock(stdout=settings)) as run_mock:
+            assert ios_build.deployment_target(tmp_path, "Release", "simulator") == "17.6"
+
+        assert run_mock.call_args.args[0][-2:] == ["-sdk", "iphonesimulator"]
+
+    def test_embeds_the_framework_without_its_modules_and_resigns_framework_then_app(self, tmp_path):
+        framework = tmp_path / "sdk" / "MastgSDK.framework"
+        (framework / "Modules" / "MastgSDK.swiftmodule").mkdir(parents=True)
+        (framework / "MastgSDK").write_bytes(b"framework binary")
+        (framework / "Info.plist").write_bytes(plistlib.dumps({"CFBundleExecutable": "MastgSDK"}))
+        app = tmp_path / "MASTestApp.app"
+        app.mkdir()
+
+        with patch("subprocess.run", return_value=MagicMock(returncode=0)) as run_mock:
+            ios_build.embed_sdk(platform="simulator", app_bundle=app, sdk_dir=tmp_path / "sdk")
+
+        embedded = app / "Frameworks" / "MastgSDK.framework"
+        assert (embedded / "MastgSDK").read_bytes() == b"framework binary"
+        assert not (embedded / "Modules").exists()
+        signed = [call.args[0][-1] for call in run_mock.call_args_list if call.args[0][0] == "codesign"]
+        assert signed == [str(embedded), str(app)]
+
+    def test_refuses_to_embed_a_framework_that_is_not_built(self, tmp_path):
+        app = tmp_path / "MASTestApp.app"
+        app.mkdir()
+
+        with pytest.raises(ios_build.BuildError, match="run build-sdk first"):
+            ios_build.embed_sdk(platform="simulator", app_bundle=app, sdk_dir=tmp_path / "sdk")

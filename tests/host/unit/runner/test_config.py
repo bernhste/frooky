@@ -132,6 +132,8 @@ class TestLoadHookConfigs:
             validate_hook_config({"hookCollections": [{"objcClass": "NSData", "hooks": [["-bytes", {"decoder": "getters"}]]}]})
         with pytest.raises(ValueError, match="decoder"):
             validate_hook_config({"hookCollections": [{"swiftStruct": "Foo", "hooks": [["bar", {"decoder": "fd"}]]}]})
+        with pytest.raises(ValueError, match="params"):
+            validate_hook_config({"hookCollections": [{"swiftStruct": "Foo", "hooks": [{"method": "bar(_:)", "overloads": [{"params": [{"name": "value"}]}]}]}]})
         with pytest.raises(ValueError, match="decoder"):
             validate_hook_config({"hookCollections": [{"module": "libc.so", "hooks": [{"symbol": "unlink", "params": [["const char *", "path", {"decoder": "errno"}]]}]}]})
         with pytest.raises(ValueError, match="class"):

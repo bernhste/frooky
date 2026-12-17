@@ -1,20 +1,16 @@
 metadata:
-  name: Native Multiple Hooks Testing (value-passing-native)
+  name: "Multiple Hooks (Native)"
   description: |
-    Hooks the same native functions more than once. Every hook records its
-    own event per call, decoded with its own params and filters; the function
-    itself still runs once. See docs/additional-features.md.
-    Run frooky with:
-      frooky -U -f value_passing_native.frooky.target.app docs/examples/android/native/07_multiple_hooks/01_multiple_hooks.yaml
+    Several hooks on one function each record their own event per call, with their own params and settings.
   version: 1
   author: frooky dev
   platform: Android
 
+# Target: tests/target-apps/android/value-passing-native (cpp/*.c), press "Start".
+# Run:    frooky -U -f value_passing_native.frooky.target.app docs/examples/android/native/07_multiple_hooks/01_multiple_hooks.yaml
+# See:    docs/additional-features.md#multiple-hooks-on-the-same-method-or-function
+
 hookCollections:
-  # Two hooks on receive_int: each call produces two events, one decoding
-  # only the first argument and one decoding both arguments and the return value.
-  # Both events carry the same `address` and hashCode: they are about the
-  # same function.
   - module: libreceiveFundamentalValue.so
     hooks:
       - symbol: receive_int
@@ -26,8 +22,7 @@ hookCollections:
           - [int, minValue]
           - [int, maxValue]
 
-  # Record every receive_long call, and additionally flag the value -2147483648 with a stack trace.
-  # A filter only applies to its own hook, the other one records every call.
+  # A filter and a stack trace only apply to their own hook.
   - module: libreceiveFundamentalValue.so
     hooks:
       - symbol: receive_long
@@ -39,10 +34,15 @@ hookCollections:
         params:
           - [long, minValue, { argFilter: ["== -2147483648"] }]
 
-  # An identical repeated declaration is hooked only once: one event per call.
+  # An identical declaration is hooked once.
   - module: libreceiveFundamentalValue.so
     hooks:
       - receive_bool
   - module: libreceiveFundamentalValue.so
     hooks:
       - receive_bool
+
+# Expected events:
+#   receive_int:  2 per call, with the same address: one with minValue, one with both values and the returnValue
+#   receive_long: every call from the first hook; the call with -2147483648 also from the second, with a stack trace
+#   receive_bool: 1 per call

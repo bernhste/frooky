@@ -1,0 +1,27 @@
+metadata:
+  name: "Stripped Apps (iOS, beta): The App's Swift Functions by Offset"
+  description: |
+    In a stripped app, hook the app's own Swift functions as native functions by offset, with C types.
+  version: 1
+  author: frooky dev
+  platform: iOS
+
+# Target: tests/target-apps/ios/value-passing-release (MastgTest.swift), press "Start".
+# Run:    frooky -U -f value_passing_release.frooky.target.app docs/examples/ios/swift/08_stripped_apps/04_offsets.yaml   (iOS device)
+#         frooky -f value_passing_release.frooky.target.app docs/examples/ios/swift/08_stripped_apps/04_offsets.yaml      (iOS Simulator on this Mac)
+# See:    docs/native-hook-declaration.md#hooking-functions-without-a-symbol
+# The offset is valid for one build only: see the update-native-offsets skill.
+
+hookCollections:
+  - module: MASTestApp
+    hooks:
+      # static MastgLicense.isValid(_ code: Int) -> Bool
+      # TODO: the offset of the iOS Simulator build, to be read on a Mac with the update-native-offsets skill.
+      # Until then frooky skips this hook: 0x0 points into the module's header.
+      - offset: 0x0
+        params:
+          - [long, code]
+        returns: bool
+
+# Expected events (iOS beta, not yet fully tested):
+#   the offset: argsIn [{type: long, name: code, value: "9701"}], returnValue {type: bool, value: true}

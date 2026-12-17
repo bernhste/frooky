@@ -1,5 +1,5 @@
 import { BaseDecoderOptions, BaseDecoderSettings, HookSettings, SwiftDecoderName } from "../frookySettings";
-import { SwiftHookDeclaration, SwiftParamDeclaration, SwiftTypeKind } from "../hook/hookDeclaration";
+import { SwiftHookDeclaration, SwiftOverloadDeclaration, SwiftParamDeclaration, SwiftTypeKind } from "../hook/hookDeclaration";
 import { inputParamParts, normalizeInputReturnSettings, SwiftValueType, ValueName } from "./inputDecodableTypes";
 import { InputDecoderSettings, InputHookSettings, InputParamSettings, InputReturnSettings, normalizeHookShorthand } from "./inputSettings";
 
@@ -25,17 +25,16 @@ export type SwiftMethodName = string;
 export type SwiftTypeName = string;
 
 /**
- * A parameter of a Swift method declared as an object. Every field is optional, so `{}` stands for an argument decoded
- * as without `params`.
+ * A parameter of a Swift method declared as an object.
  *
  * @public
  */
 export interface InputSwiftParamObject extends InputParamSettings<SwiftDecoderName, BaseDecoderOptions> {
   /**
-   * The parameter's type, e.g. `String`, `[Int]`, `Int?` or `MyApp.Credentials`. Only the overloads whose parameter has
-   * this type are hooked. Default: the type in the method's symbol.
+   * The parameter's type as in the method's declaration, e.g. `String`, `[Int]`, `Int?`, `Data.Base64DecodingOptions`
+   * or `MyApp.Credentials`.
    */
-  type?: SwiftValueType;
+  type: SwiftValueType;
 
   /** Name shown for the value in events. Default: the argument label. */
   name?: ValueName;
@@ -43,7 +42,7 @@ export interface InputSwiftParamObject extends InputParamSettings<SwiftDecoderNa
 
 /**
  * A parameter of a Swift method: its type, a `[type, name]`, `[type, settings]` or `[type, name, settings]` tuple, or
- * an object, which can leave out the type.
+ * an object.
  *
  * @public
  */
@@ -55,6 +54,22 @@ export type InputSwiftParam =
   | InputSwiftParamObject;
 
 /**
+ * A specific overload of a Swift method.
+ *
+ * @public
+ */
+export interface InputSwiftOverload {
+  /**
+   * Parameters of the overload, in order, without the implicit `self`: one per argument, each with its type as in the
+   * method's declaration. Their types select the overload.
+   */
+  params: InputSwiftParam[];
+
+  /** Decoder settings for the return value. The return type is read from the method's symbol; no type is declared. */
+  returns?: InputReturnSettings<SwiftDecoderName, BaseDecoderOptions>;
+}
+
+/**
  * Detailed declaration of a Swift method hook.
  *
  * @public
@@ -64,14 +79,10 @@ export interface InputSwiftHookDetails {
   method: SwiftMethodName;
 
   /**
-   * Parameters of the method, in order, without the implicit `self`. Without them, every argument is decoded by its
-   * type in the method's symbol and named by its argument label. Declared parameters name the values, set their
-   * decoders and select the overloads with their types; there must be one per argument of the method.
+   * Overloads to hook. If omitted, all overloads are hooked, and every argument is decoded by its type in the method's
+   * symbol and named by its argument label.
    */
-  params?: InputSwiftParam[];
-
-  /** Decoder settings for the return value. The return type is read from the method's symbol; no type is declared. */
-  returns?: InputReturnSettings<SwiftDecoderName, BaseDecoderOptions>;
+  overloads?: InputSwiftOverload[];
 
   /** Hook settings for this method. Override the collection's settings. */
   hookSettings?: InputHookSettings;
@@ -161,12 +172,19 @@ export function normalizeInputSwiftParams(inputs: InputSwiftParam[], decoderSett
     const { type, name, settings } = inputParamParts(input);
     const { direction, ...paramSettings } = settings;
     return {
-      ...(type !== undefined && { type }),
+      type: type!,
       ...(name !== undefined && { name }),
       ...(direction !== undefined && { direction }),
       settings: { ...decoderSettings, ...paramSettings },
     };
   });
+}
+
+function normalizeSwiftOverload(overload: InputSwiftOverload, decoderSettings: BaseDecoderSettings): SwiftOverloadDeclaration {
+  return {
+    params: normalizeInputSwiftParams(overload.params, decoderSettings),
+    ...(overload.returns && { returns: normalizeInputReturnSettings(overload.returns, decoderSettings) }),
+  };
 }
 
 // Strip the Mach-O leading `_` so `_$s...` and `$s...` produce the same fingerprint.
@@ -190,8 +208,7 @@ export function normalizeSwiftHook(
     (details, hookSettings, decoderSettings) => ({
       ...owner,
       method: normalizeSwiftMethod(details.method),
-      ...(details.params && { params: normalizeInputSwiftParams(details.params, decoderSettings) }),
-      ...(details.returns && { returns: normalizeInputReturnSettings(details.returns, decoderSettings) }),
+      ...(details.overloads && { overloads: details.overloads.map((overload) => normalizeSwiftOverload(overload, decoderSettings)) }),
       hookSettings,
       decoderSettings,
     }),

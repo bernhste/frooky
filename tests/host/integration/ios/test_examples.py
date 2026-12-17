@@ -6,11 +6,14 @@ import pytest
 
 EXAMPLES = Path(__file__).parents[4] / "docs" / "examples" / "ios"
 TARGET_APP = "value-passing"
+STRIPPED_APP = "value-passing-release"
+# Its offset fits one build of the app only (update-native-offsets skill).
+BUILD_SPECIFIC = {"04_offsets.yaml"}
 
 # Examples that intentionally demonstrate skipped declarations with wrong parameter counts.
 EXPECTED_SKIPPED = {
     ("objc/02_parameters_and_return_values/01_named_parameters.yaml", "-[MastgObjcTest receiveURL:]"),
-    ("swift/02_parameters_and_return_values/01_named_parameters.yaml", "MastgTest.passBool"),
+    ("swift/02_parameters_and_return_values/01_named_parameters.yaml", "Foundation.TimeZone.init(identifier:)"),
 }
 
 
@@ -30,3 +33,10 @@ class TestIosExamples:
         assert not_found == EXPECTED_SKIPPED
         unexpected_waiting = [(item["config"], item["target"]) for item in checked if item["state"] == "waiting"]
         assert unexpected_waiting == []
+
+    def test_stripped_app_examples_resolve(self, check_example_configs):
+        paths = [path for path in sorted(EXAMPLES.glob("swift/08_stripped_apps/*.yaml")) if path.name not in BUILD_SPECIFIC]
+        checked = check_example_configs(paths, STRIPPED_APP, base_dir=EXAMPLES)
+
+        unresolved = [(item["config"], item["target"], item["state"]) for item in checked if item["state"] in ("notFound", "waiting")]
+        assert unresolved == []

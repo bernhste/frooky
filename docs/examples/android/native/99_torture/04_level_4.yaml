@@ -1,27 +1,17 @@
 metadata:
   name: "Torture (Native) Level 4: Stack Traces on High-Frequency libc Functions"
   description: |
-    Deep native stack traces on every call of the high-frequency libc file functions, and native and Java stack traces
-    as deep as they go on the app's own functions. Symbolizing a native frame reads /proc/self/maps with the
-    hooked `open` and `read`.
+    Deep native stack traces on every call of the busiest libc file functions, and the deepest native and Java
+    stack traces on the app's own functions.
   version: 1
   author: frooky dev
   platform: Android
 
-# See 01_level_1.yaml for how to run and what to watch.
+# See 01_level_1.yaml for how to run it.
 # Run:    frooky -U -f value_passing_native.frooky.target.app docs/examples/android/native/99_torture/04_level_4.yaml
-#
-# Guardrails exercised:
-# - One warning per hook: "Capturing stack traces on high-frequency libc function ...".
-# - Calls on an alternate signal stack (`sigaltstack`) skip the backtrace: their events have empty stack traces.
-# - `callerFilter` on `close` never matches: every call is dropped before decoding and the stack walk.
-#
-# Known gap: no `javaStackTrace` on the libc functions. A Java stack trace enters the Java VM from inside
-# the call; with `write` this hangs the app during startup (ANR), as the caller can hold a lock that the VM
-# then waits for.
-#
-# Expected: heavy stutter, possibly an ANR. ~35 us per symbolized native frame x 32 frames x thousands of calls/s.
-# A crash here (SIGSEGV / SEGV_ACCERR on a small thread stack) is a finding; try `--runtime v8` next.
+# Exercises: the high-frequency warning; no backtrace on a sigaltstack; a callerFilter that drops every call.
+# No javaStackTrace on libc functions: from inside `write` it can hang the app (ANR).
+# Expected: heavy stutter, possibly an ANR. A crash (SIGSEGV on a small stack) is a finding; try `--runtime v8`.
 
 hookSettings:
   nativeStackTrace: true

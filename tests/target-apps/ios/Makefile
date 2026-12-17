@@ -1,5 +1,7 @@
 REPO_URL       := https://github.com/cpholguera/mas-app-ios
 PREPARE_SCRIPT := $(CURDIR)/prepare_ios_build.py
+# A third-party SDK that every app embeds as a dynamic framework
+SDK_SOURCE     := $(CURDIR)/MastgSDK/MastgSDK.swift
 
 # PLATFORM: simulator (default) | device
 PLATFORM       ?= simulator
@@ -42,6 +44,7 @@ ifdef TARGET_APP
   CLONE_DIR    := $(BUILD_DIR)/mas-app-ios
   DERIVED_DATA := $(BUILD_DIR)/derived-data-$(PLATFORM)
   GADGET_STAGE := $(BUILD_DIR)/gadget-$(PLATFORM)
+  SDK_DIR      := $(BUILD_DIR)/sdk-$(PLATFORM)
   SDK_SUFFIX   := $(if $(filter device,$(PLATFORM)),iphoneos,iphonesimulator)
   IOS_APP_SRC  := $(DERIVED_DATA)/Build/Products/$(CONFIGURATION)-$(SDK_SUFFIX)
   APP_DST      := $(DIST_DIR)/$(TARGET_APP).app
@@ -81,12 +84,21 @@ build: $(BUILD_DIR) $(DIST_DIR)
 	@printf '\nINFOPLIST_KEY_CFBundleDisplayName = frooky: %s\n' "$(TARGET_APP)" >> "$(CLONE_DIR)/Local.xcconfig" && \
 		echo "Set CFBundleDisplayName to frooky: $(TARGET_APP)"
 
+	python3 "$(PREPARE_SCRIPT)" build-sdk \
+		--platform "$(PLATFORM)" \
+		--source "$(SDK_SOURCE)" \
+		--out-dir "$(SDK_DIR)" \
+		--project-dir "$(CLONE_DIR)" \
+		--configuration "$(CONFIGURATION)"
+	@printf 'FRAMEWORK_SEARCH_PATHS = $$(inherited) "%s"\nFROOKY_SDK_LDFLAGS = -framework MastgSDK -Wl,-rpath,@executable_path/Frameworks\nOTHER_LDFLAGS = $$(inherited) $$(FROOKY_SDK_LDFLAGS) $$(FROOKY_GADGET_LDFLAGS)\n' "$(SDK_DIR)" >> "$(CLONE_DIR)/Local.xcconfig" && \
+		echo "Configured MastgSDK.framework link flags ($(SDK_DIR))"
+
 	@if [ "$(GADGET)" = "1" ]; then \
 		STAGED=$$(python3 "$(PREPARE_SCRIPT)" stage-gadget \
 			--platform "$(PLATFORM)" \
 			--stage-dir "$(GADGET_STAGE)" \
 			$(if $(FRIDA_VERSION),--frida-version "$(FRIDA_VERSION)")) && \
-		printf 'OTHER_LDFLAGS = $$(inherited) -Wl,-rpath,@executable_path/Frameworks -Wl,-needed_library,"%s"\n' "$$STAGED" >> "$(CLONE_DIR)/Local.xcconfig" && \
+		printf 'FROOKY_GADGET_LDFLAGS = -Wl,-needed_library,"%s"\n' "$$STAGED" >> "$(CLONE_DIR)/Local.xcconfig" && \
 		if [ "$(GADGET_ADDRESS)" != "127.0.0.1" ] && [ "$(GADGET_ADDRESS)" != "localhost" ] && [ "$(GADGET_ADDRESS)" != "::1" ]; then \
 			printf 'INFOPLIST_KEY_NSLocalNetworkUsageDescription = Frida Gadget local network listener\n' >> "$(CLONE_DIR)/Local.xcconfig"; \
 		fi && \
@@ -134,6 +146,12 @@ build: $(BUILD_DIR) $(DIST_DIR)
 	mkdir -p $(DIST_DIR)
 	rm -rf $(APP_DST)
 	cp -r $(IOS_APP_SRC)/*.app $(APP_DST)
+
+	python3 "$(PREPARE_SCRIPT)" embed-sdk \
+		--platform "$(PLATFORM)" \
+		--app "$(APP_DST)" \
+		--sdk-dir "$(SDK_DIR)" \
+		$(if $(TEAM_ID),--team-id "$(TEAM_ID)")
 
 	@if [ "$(GADGET)" = "1" ]; then \
 		python3 "$(PREPARE_SCRIPT)" finalize-app \

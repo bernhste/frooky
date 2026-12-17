@@ -1,10 +1,7 @@
 metadata:
   name: "Parameters (iOS, Swift, beta): Named Parameters"
   description: |
-    Without `params`, the arguments are named by their argument labels and decoded by the types of the
-    method's symbol. `params` names them and sets their decoders; there must be one per argument, without
-    self. The type can be left out in the object form, as frooky takes it from the symbol; a declared
-    type selects the overloads whose argument has it. Standard library types can be written without `Swift.`.
+    An `overloads` entry, declared as in Swift's documentation, names arguments and sets their decoder settings.
   version: 1
   author: frooky dev
   platform: iOS
@@ -15,35 +12,30 @@ metadata:
 # See:    docs/swift-hook-declaration.md#parameters-and-return-values
 
 hookCollections:
-  - swiftStruct: MastgTest
+  # Docs: https://developer.apple.com/documentation/foundation/urlqueryitem/init(name:value:)
+  - swiftStruct: Foundation.URLQueryItem
+    hookSettings:
+      callerFilter: ["^MASTestApp"]
     hooks:
-      # object form without a type: only the name
-      - method: passString(_:)
-        params:
-          - { name: text }
-      # skipped with a warning: passBool takes one argument, not two
-      - method: passBool
-        params:
-          - [Bool, flag]
-          - [Bool, other]
+      - method: init(name:value:)
+        overloads:
+          # init(name: String, value: String?)
+          - params:
+              - [String, name]
+              - ["String?", secret, { maxItems: 3 }]
 
-  - swiftClass: MastgSwiftService
+  # Docs: https://developer.apple.com/documentation/foundation/timezone/init(identifier:)
+  - swiftStruct: Foundation.TimeZone
     hooks:
-      # `{}` keeps the argument as without params (named `user`), the second one gets a name and settings
-      - method: authenticate(user:password:)
-        params:
-          - {}
-          - { name: secret, maxItems: 3 }
-      # tuple form [type, name]: the type selects format(_ value: String), not format(_ value: Int)
-      - method: format(_:)
-        params:
-          - [String, text]
+      # init?(identifier: String): skipped, as the overload declares 2 params
+      - method: init(identifier:)
+        overloads:
+          - params:
+              - [String, zone]
+              - [String, other]
 
 # Expected events (iOS beta, not yet fully tested):
-#   passString:   argsIn [{type: Swift.String, name: text, value: "Test String"}]
-#   authenticate: argsIn [{type: Swift.String, name: user, value: "admin"},
-#                         {type: Swift.String, name: secret, value: "s3c..."}]
-#   format:       one event, argsIn [{type: Swift.String, name: text, value: "seven"}], returnValue "'seven'".
-#                 None for format(7).
-#   passBool:     none; frooky warns "Skipping 'MASTestApp.MastgTest.passBool(Swift.Bool) -> Swift.Bool':
-#                 2 params declared, but the method takes 1 (without self)"
+#   URLQueryItem init: argsIn [{type: Swift.String, name: name, value: "api_key"},
+#                              {type: Swift.Optional<Swift.String>, name: secret, value: "s3c..."}]
+#   TimeZone init:     none; warning "Skipping '...' for the overload (String, String): 2 params declared,
+#                      but the method takes 1 (without self)"

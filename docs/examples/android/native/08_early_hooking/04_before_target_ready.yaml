@@ -1,9 +1,8 @@
 metadata:
   name: "Early Hooking (Native): Code That Runs Before targetReady"
   description: |
-    An app's component factory (android:appComponentFactory) is the one piece of its code that Android
-    runs before targetReady. A native hook only records the libraries it loads and the calls it makes
-    with early: true.
+    An app's component factory runs before targetReady. A native hook records its library loads and calls only
+    with `early: true`.
   version: 1
   author: frooky dev
   platform: Android
@@ -13,15 +12,10 @@ metadata:
 #           libstartupFactory.so      from its component factory, before targetReady
 #           libstartupApplication.so  from the static initializer of its Application class, right after targetReady
 #           libstartupProvider.so     from a content provider's onCreate()
-#         Each calls getenv() and its own startup_step() from its constructor and from JNI_OnLoad.
 # Run:    frooky -U -f value_passing_native.frooky.target.app docs/examples/android/native/08_early_hooking/04_before_target_ready.yaml
 # See:    docs/additional-features.md#early-true
-#
-# Change both hooks to `early: false` and run it again: the events of the "factory" stage are gone, the others
-# stay. Only code that runs before targetReady needs `early: true`.
 
 hookCollections:
-  # the app's own libraries, hooked while the linker loads them
   - module: "libstartup*.so"
     hookSettings:
       early: true
@@ -35,12 +29,11 @@ hookCollections:
           - ["char *", stage]
           - ["char *", step]
 
-  # a library that is loaded already when the app is spawned
   # Docs: https://man7.org/linux/man-pages/man3/getenv.3.html
   - module: libc.so
     hookSettings:
       early: true
-      # the runtime calls getenv() itself while the app starts
+      # the runtime calls getenv() too
       callerFilter: ['^libstartup\w+\.so$']
     hooks:
       - symbol: getenv
@@ -54,7 +47,7 @@ hookCollections:
 #   getenv:       as above
 #   startup_step: as above, with step "JNI_OnLoad"
 #
-# The stack traces of startup_step. Before targetReady, a native hook gets no Java frames:
+# The stack traces of startup_step:
 #   "factory":     nativeStackTrace   starts with "startup_constructor+0x... (libstartupFactory.so:0x...)" or
 #                                     "JNI_OnLoad+0x... (libstartupFactory.so:0x...)"
 #                  no javaStackTrace, with skipped: "before-ready"

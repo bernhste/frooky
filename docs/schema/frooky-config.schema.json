@@ -2862,242 +2862,355 @@
                           "description": "The method, e.g. `authenticate`, `authenticate(user:password:)` or a mangled symbol such as `$s5MyApp...F`.",
                           "pattern": "^([A-Za-z_*][A-Za-z0-9_*]*(\\(([A-Za-z_][A-Za-z0-9_]*:)*\\))?|_?(\\$[sS]|_T0)[A-Za-z0-9_$]+)$"
                         },
-                        "params": {
+                        "overloads": {
                           "type": "array",
                           "items": {
-                            "anyOf": [
-                              {
-                                "type": "string",
-                                "description": "A Swift type, e.g. `Swift.String`, `String`, `[Int]` or `MyApp.Credentials`.",
-                                "pattern": "^[^\\s\\x00-\\x1f\\x7f-\\x9f](?:[^\\x00-\\x1f\\x7f-\\x9f]*[^\\s\\x00-\\x1f\\x7f-\\x9f])?$"
-                              },
-                              {
+                            "type": "object",
+                            "properties": {
+                              "params": {
                                 "type": "array",
-                                "minItems": 2,
-                                "items": [
-                                  {
-                                    "type": "string",
-                                    "description": "A Swift type, e.g. `Swift.String`, `String`, `[Int]` or `MyApp.Credentials`.",
-                                    "pattern": "^[^\\s\\x00-\\x1f\\x7f-\\x9f](?:[^\\x00-\\x1f\\x7f-\\x9f]*[^\\s\\x00-\\x1f\\x7f-\\x9f])?$"
-                                  },
-                                  {
-                                    "type": "string",
-                                    "description": "The name of a parameter or return value, shown in events and used by `length` and `offset` of other parameters: an identifier, e.g. `buf` or `out_len`. `$ret` is the return value and can't be used as a name.",
-                                    "pattern": "^(?!\\$ret$)[A-Za-z_$][A-Za-z0-9_$]*$"
-                                  }
-                                ],
-                                "maxItems": 2
-                              },
-                              {
-                                "type": "array",
-                                "minItems": 2,
-                                "items": [
-                                  {
-                                    "type": "string",
-                                    "description": "A Swift type, e.g. `Swift.String`, `String`, `[Int]` or `MyApp.Credentials`.",
-                                    "pattern": "^[^\\s\\x00-\\x1f\\x7f-\\x9f](?:[^\\x00-\\x1f\\x7f-\\x9f]*[^\\s\\x00-\\x1f\\x7f-\\x9f])?$"
-                                  },
-                                  {
-                                    "type": "object",
-                                    "properties": {
-                                      "maxDepth": {
-                                        "type": "integer",
-                                        "description": "Maximum number of nested levels decoded, a whole number. Default: `10`.",
-                                        "minimum": 1
-                                      },
-                                      "maxItems": {
-                                        "type": "integer",
-                                        "description": "Maximum number of elements decoded per array, list or map, bytes per buffer, or characters per Java string (also for each string in a list or map). A whole number. Default: `100`.",
-                                        "minimum": 1
-                                      },
-                                      "decoder": {
-                                        "type": "string",
-                                        "enum": [
-                                          "string",
-                                          "base64",
-                                          "hex",
-                                          "constants",
-                                          "bitmask"
-                                        ],
-                                        "description": "Name of the decoder to use instead of the one chosen from the declared type. Java, native, Objective-C and Swift hooks each have their own decoders, see  {@link  JavaDecoderName } ,  {@link  NativeDecoderName } ,  {@link  ObjcDecoderName }  and  {@link  SwiftDecoderName } ."
-                                      },
-                                      "decoderOptions": {
-                                        "type": "object",
-                                        "properties": {
-                                          "constants": {
-                                            "type": "object",
-                                            "additionalProperties": {
-                                              "type": "number"
-                                            },
-                                            "description": "Names of the values of an integer, e.g. `{ O_CREAT: 0x40 }`, for `decoder: constants` and `decoder: bitmask`. In Java hooks, it can't be combined with `class` and `fields`."
-                                          }
-                                        },
-                                        "additionalProperties": false,
-                                        "description": "Options of the decoder selected with `decoder:`, e.g. `{ constants: { O_CREAT: 0x40 } }`. Each decoder accepts some options; any other option makes the hook invalid."
-                                      },
-                                      "direction": {
-                                        "type": "string",
-                                        "enum": [
-                                          "in",
-                                          "out",
-                                          "inout"
-                                        ],
-                                        "description": "When the parameter is decoded. Default: `\"in\"`."
-                                      },
-                                      "length": {
-                                        "anyOf": [
-                                          {
-                                            "type": "string",
-                                            "description": "The name of another parameter as the value of `length` or `offset`, or `$ret` for the return value (only for a parameter with `direction: out`).",
-                                            "pattern": "^(\\$ret|[A-Za-z_$][A-Za-z0-9_$]*)$"
-                                          },
-                                          {
-                                            "type": "integer",
-                                            "description": "A fixed number of elements as the value of `length` or `offset`: a whole number, not negative.",
-                                            "minimum": 0
-                                          }
-                                        ],
-                                        "description": "How many elements to decode, e.g. the number of bytes of a buffer or of elements of an array: the name of another parameter, `$ret` for the return value (only with `direction: out`), or a number. A decoder that doesn't accept a length makes the hook invalid."
-                                      },
-                                      "offset": {
-                                        "anyOf": [
-                                          {
-                                            "type": "string",
-                                            "description": "The name of another parameter as the value of `length` or `offset`, or `$ret` for the return value (only for a parameter with `direction: out`).",
-                                            "pattern": "^(\\$ret|[A-Za-z_$][A-Za-z0-9_$]*)$"
-                                          },
-                                          {
-                                            "type": "integer",
-                                            "description": "A fixed number of elements as the value of `length` or `offset`: a whole number, not negative.",
-                                            "minimum": 0
-                                          }
-                                        ],
-                                        "description": "How many elements to skip before decoding, e.g. where a slice starts in a Java `byte[]`: the name of another parameter, `$ret` for the return value (only with `direction: out`), or a number. A decoder that doesn't accept an offset makes the hook invalid."
-                                      },
-                                      "argFilter": {
-                                        "type": "array",
-                                        "items": {
-                                          "type": "string",
-                                          "description": "A `callerFilter` or `argFilter` pattern: a regular expression, or for `argFilter` also a numeric comparison such as `> 100`. Not empty.",
-                                          "minLength": 1
-                                        },
-                                        "description": "Filter patterns matched against the decoded value: numeric comparisons (`> 100`, `>= 0`, `< 10`, `<= 50`, `== 42`, `!= -1`) against numbers, or regular expressions against strings and numbers. The event is only captured if at least one matches. Lists, booleans and `null` always pass."
-                                      }
+                                "items": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "description": "A Swift type, e.g. `Swift.String`, `String`, `[Int]` or `MyApp.Credentials`.",
+                                      "pattern": "^[^\\s\\x00-\\x1f\\x7f-\\x9f](?:[^\\x00-\\x1f\\x7f-\\x9f]*[^\\s\\x00-\\x1f\\x7f-\\x9f])?$"
                                     },
-                                    "additionalProperties": false,
-                                    "description": "Settings of a single parameter. Every field is optional; missing fields are inherited."
-                                  }
-                                ],
-                                "maxItems": 2
-                              },
-                              {
-                                "type": "array",
-                                "minItems": 3,
-                                "items": [
-                                  {
-                                    "type": "string",
-                                    "description": "A Swift type, e.g. `Swift.String`, `String`, `[Int]` or `MyApp.Credentials`.",
-                                    "pattern": "^[^\\s\\x00-\\x1f\\x7f-\\x9f](?:[^\\x00-\\x1f\\x7f-\\x9f]*[^\\s\\x00-\\x1f\\x7f-\\x9f])?$"
-                                  },
-                                  {
-                                    "type": "string",
-                                    "description": "The name of a parameter or return value, shown in events and used by `length` and `offset` of other parameters: an identifier, e.g. `buf` or `out_len`. `$ret` is the return value and can't be used as a name.",
-                                    "pattern": "^(?!\\$ret$)[A-Za-z_$][A-Za-z0-9_$]*$"
-                                  },
-                                  {
-                                    "type": "object",
-                                    "properties": {
-                                      "maxDepth": {
-                                        "type": "integer",
-                                        "description": "Maximum number of nested levels decoded, a whole number. Default: `10`.",
-                                        "minimum": 1
-                                      },
-                                      "maxItems": {
-                                        "type": "integer",
-                                        "description": "Maximum number of elements decoded per array, list or map, bytes per buffer, or characters per Java string (also for each string in a list or map). A whole number. Default: `100`.",
-                                        "minimum": 1
-                                      },
-                                      "decoder": {
-                                        "type": "string",
-                                        "enum": [
-                                          "string",
-                                          "base64",
-                                          "hex",
-                                          "constants",
-                                          "bitmask"
-                                        ],
-                                        "description": "Name of the decoder to use instead of the one chosen from the declared type. Java, native, Objective-C and Swift hooks each have their own decoders, see  {@link  JavaDecoderName } ,  {@link  NativeDecoderName } ,  {@link  ObjcDecoderName }  and  {@link  SwiftDecoderName } ."
-                                      },
-                                      "decoderOptions": {
-                                        "type": "object",
-                                        "properties": {
-                                          "constants": {
-                                            "type": "object",
-                                            "additionalProperties": {
-                                              "type": "number"
-                                            },
-                                            "description": "Names of the values of an integer, e.g. `{ O_CREAT: 0x40 }`, for `decoder: constants` and `decoder: bitmask`. In Java hooks, it can't be combined with `class` and `fields`."
-                                          }
-                                        },
-                                        "additionalProperties": false,
-                                        "description": "Options of the decoder selected with `decoder:`, e.g. `{ constants: { O_CREAT: 0x40 } }`. Each decoder accepts some options; any other option makes the hook invalid."
-                                      },
-                                      "direction": {
-                                        "type": "string",
-                                        "enum": [
-                                          "in",
-                                          "out",
-                                          "inout"
-                                        ],
-                                        "description": "When the parameter is decoded. Default: `\"in\"`."
-                                      },
-                                      "length": {
-                                        "anyOf": [
-                                          {
-                                            "type": "string",
-                                            "description": "The name of another parameter as the value of `length` or `offset`, or `$ret` for the return value (only for a parameter with `direction: out`).",
-                                            "pattern": "^(\\$ret|[A-Za-z_$][A-Za-z0-9_$]*)$"
-                                          },
-                                          {
-                                            "type": "integer",
-                                            "description": "A fixed number of elements as the value of `length` or `offset`: a whole number, not negative.",
-                                            "minimum": 0
-                                          }
-                                        ],
-                                        "description": "How many elements to decode, e.g. the number of bytes of a buffer or of elements of an array: the name of another parameter, `$ret` for the return value (only with `direction: out`), or a number. A decoder that doesn't accept a length makes the hook invalid."
-                                      },
-                                      "offset": {
-                                        "anyOf": [
-                                          {
-                                            "type": "string",
-                                            "description": "The name of another parameter as the value of `length` or `offset`, or `$ret` for the return value (only for a parameter with `direction: out`).",
-                                            "pattern": "^(\\$ret|[A-Za-z_$][A-Za-z0-9_$]*)$"
-                                          },
-                                          {
-                                            "type": "integer",
-                                            "description": "A fixed number of elements as the value of `length` or `offset`: a whole number, not negative.",
-                                            "minimum": 0
-                                          }
-                                        ],
-                                        "description": "How many elements to skip before decoding, e.g. where a slice starts in a Java `byte[]`: the name of another parameter, `$ret` for the return value (only with `direction: out`), or a number. A decoder that doesn't accept an offset makes the hook invalid."
-                                      },
-                                      "argFilter": {
-                                        "type": "array",
-                                        "items": {
+                                    {
+                                      "type": "array",
+                                      "minItems": 2,
+                                      "items": [
+                                        {
                                           "type": "string",
-                                          "description": "A `callerFilter` or `argFilter` pattern: a regular expression, or for `argFilter` also a numeric comparison such as `> 100`. Not empty.",
-                                          "minLength": 1
+                                          "description": "A Swift type, e.g. `Swift.String`, `String`, `[Int]` or `MyApp.Credentials`.",
+                                          "pattern": "^[^\\s\\x00-\\x1f\\x7f-\\x9f](?:[^\\x00-\\x1f\\x7f-\\x9f]*[^\\s\\x00-\\x1f\\x7f-\\x9f])?$"
                                         },
-                                        "description": "Filter patterns matched against the decoded value: numeric comparisons (`> 100`, `>= 0`, `< 10`, `<= 50`, `== 42`, `!= -1`) against numbers, or regular expressions against strings and numbers. The event is only captured if at least one matches. Lists, booleans and `null` always pass."
-                                      }
+                                        {
+                                          "type": "string",
+                                          "description": "The name of a parameter or return value, shown in events and used by `length` and `offset` of other parameters: an identifier, e.g. `buf` or `out_len`. `$ret` is the return value and can't be used as a name.",
+                                          "pattern": "^(?!\\$ret$)[A-Za-z_$][A-Za-z0-9_$]*$"
+                                        }
+                                      ],
+                                      "maxItems": 2
                                     },
-                                    "additionalProperties": false,
-                                    "description": "Settings of a single parameter. Every field is optional; missing fields are inherited."
-                                  }
-                                ],
-                                "maxItems": 3
+                                    {
+                                      "type": "array",
+                                      "minItems": 2,
+                                      "items": [
+                                        {
+                                          "type": "string",
+                                          "description": "A Swift type, e.g. `Swift.String`, `String`, `[Int]` or `MyApp.Credentials`.",
+                                          "pattern": "^[^\\s\\x00-\\x1f\\x7f-\\x9f](?:[^\\x00-\\x1f\\x7f-\\x9f]*[^\\s\\x00-\\x1f\\x7f-\\x9f])?$"
+                                        },
+                                        {
+                                          "type": "object",
+                                          "properties": {
+                                            "maxDepth": {
+                                              "type": "integer",
+                                              "description": "Maximum number of nested levels decoded, a whole number. Default: `10`.",
+                                              "minimum": 1
+                                            },
+                                            "maxItems": {
+                                              "type": "integer",
+                                              "description": "Maximum number of elements decoded per array, list or map, bytes per buffer, or characters per Java string (also for each string in a list or map). A whole number. Default: `100`.",
+                                              "minimum": 1
+                                            },
+                                            "decoder": {
+                                              "type": "string",
+                                              "enum": [
+                                                "string",
+                                                "base64",
+                                                "hex",
+                                                "constants",
+                                                "bitmask"
+                                              ],
+                                              "description": "Name of the decoder to use instead of the one chosen from the declared type. Java, native, Objective-C and Swift hooks each have their own decoders, see  {@link  JavaDecoderName } ,  {@link  NativeDecoderName } ,  {@link  ObjcDecoderName }  and  {@link  SwiftDecoderName } ."
+                                            },
+                                            "decoderOptions": {
+                                              "type": "object",
+                                              "properties": {
+                                                "constants": {
+                                                  "type": "object",
+                                                  "additionalProperties": {
+                                                    "type": "number"
+                                                  },
+                                                  "description": "Names of the values of an integer, e.g. `{ O_CREAT: 0x40 }`, for `decoder: constants` and `decoder: bitmask`. In Java hooks, it can't be combined with `class` and `fields`."
+                                                }
+                                              },
+                                              "additionalProperties": false,
+                                              "description": "Options of the decoder selected with `decoder:`, e.g. `{ constants: { O_CREAT: 0x40 } }`. Each decoder accepts some options; any other option makes the hook invalid."
+                                            },
+                                            "direction": {
+                                              "type": "string",
+                                              "enum": [
+                                                "in",
+                                                "out",
+                                                "inout"
+                                              ],
+                                              "description": "When the parameter is decoded. Default: `\"in\"`."
+                                            },
+                                            "length": {
+                                              "anyOf": [
+                                                {
+                                                  "type": "string",
+                                                  "description": "The name of another parameter as the value of `length` or `offset`, or `$ret` for the return value (only for a parameter with `direction: out`).",
+                                                  "pattern": "^(\\$ret|[A-Za-z_$][A-Za-z0-9_$]*)$"
+                                                },
+                                                {
+                                                  "type": "integer",
+                                                  "description": "A fixed number of elements as the value of `length` or `offset`: a whole number, not negative.",
+                                                  "minimum": 0
+                                                }
+                                              ],
+                                              "description": "How many elements to decode, e.g. the number of bytes of a buffer or of elements of an array: the name of another parameter, `$ret` for the return value (only with `direction: out`), or a number. A decoder that doesn't accept a length makes the hook invalid."
+                                            },
+                                            "offset": {
+                                              "anyOf": [
+                                                {
+                                                  "type": "string",
+                                                  "description": "The name of another parameter as the value of `length` or `offset`, or `$ret` for the return value (only for a parameter with `direction: out`).",
+                                                  "pattern": "^(\\$ret|[A-Za-z_$][A-Za-z0-9_$]*)$"
+                                                },
+                                                {
+                                                  "type": "integer",
+                                                  "description": "A fixed number of elements as the value of `length` or `offset`: a whole number, not negative.",
+                                                  "minimum": 0
+                                                }
+                                              ],
+                                              "description": "How many elements to skip before decoding, e.g. where a slice starts in a Java `byte[]`: the name of another parameter, `$ret` for the return value (only with `direction: out`), or a number. A decoder that doesn't accept an offset makes the hook invalid."
+                                            },
+                                            "argFilter": {
+                                              "type": "array",
+                                              "items": {
+                                                "type": "string",
+                                                "description": "A `callerFilter` or `argFilter` pattern: a regular expression, or for `argFilter` also a numeric comparison such as `> 100`. Not empty.",
+                                                "minLength": 1
+                                              },
+                                              "description": "Filter patterns matched against the decoded value: numeric comparisons (`> 100`, `>= 0`, `< 10`, `<= 50`, `== 42`, `!= -1`) against numbers, or regular expressions against strings and numbers. The event is only captured if at least one matches. Lists, booleans and `null` always pass."
+                                            }
+                                          },
+                                          "additionalProperties": false,
+                                          "description": "Settings of a single parameter. Every field is optional; missing fields are inherited."
+                                        }
+                                      ],
+                                      "maxItems": 2
+                                    },
+                                    {
+                                      "type": "array",
+                                      "minItems": 3,
+                                      "items": [
+                                        {
+                                          "type": "string",
+                                          "description": "A Swift type, e.g. `Swift.String`, `String`, `[Int]` or `MyApp.Credentials`.",
+                                          "pattern": "^[^\\s\\x00-\\x1f\\x7f-\\x9f](?:[^\\x00-\\x1f\\x7f-\\x9f]*[^\\s\\x00-\\x1f\\x7f-\\x9f])?$"
+                                        },
+                                        {
+                                          "type": "string",
+                                          "description": "The name of a parameter or return value, shown in events and used by `length` and `offset` of other parameters: an identifier, e.g. `buf` or `out_len`. `$ret` is the return value and can't be used as a name.",
+                                          "pattern": "^(?!\\$ret$)[A-Za-z_$][A-Za-z0-9_$]*$"
+                                        },
+                                        {
+                                          "type": "object",
+                                          "properties": {
+                                            "maxDepth": {
+                                              "type": "integer",
+                                              "description": "Maximum number of nested levels decoded, a whole number. Default: `10`.",
+                                              "minimum": 1
+                                            },
+                                            "maxItems": {
+                                              "type": "integer",
+                                              "description": "Maximum number of elements decoded per array, list or map, bytes per buffer, or characters per Java string (also for each string in a list or map). A whole number. Default: `100`.",
+                                              "minimum": 1
+                                            },
+                                            "decoder": {
+                                              "type": "string",
+                                              "enum": [
+                                                "string",
+                                                "base64",
+                                                "hex",
+                                                "constants",
+                                                "bitmask"
+                                              ],
+                                              "description": "Name of the decoder to use instead of the one chosen from the declared type. Java, native, Objective-C and Swift hooks each have their own decoders, see  {@link  JavaDecoderName } ,  {@link  NativeDecoderName } ,  {@link  ObjcDecoderName }  and  {@link  SwiftDecoderName } ."
+                                            },
+                                            "decoderOptions": {
+                                              "type": "object",
+                                              "properties": {
+                                                "constants": {
+                                                  "type": "object",
+                                                  "additionalProperties": {
+                                                    "type": "number"
+                                                  },
+                                                  "description": "Names of the values of an integer, e.g. `{ O_CREAT: 0x40 }`, for `decoder: constants` and `decoder: bitmask`. In Java hooks, it can't be combined with `class` and `fields`."
+                                                }
+                                              },
+                                              "additionalProperties": false,
+                                              "description": "Options of the decoder selected with `decoder:`, e.g. `{ constants: { O_CREAT: 0x40 } }`. Each decoder accepts some options; any other option makes the hook invalid."
+                                            },
+                                            "direction": {
+                                              "type": "string",
+                                              "enum": [
+                                                "in",
+                                                "out",
+                                                "inout"
+                                              ],
+                                              "description": "When the parameter is decoded. Default: `\"in\"`."
+                                            },
+                                            "length": {
+                                              "anyOf": [
+                                                {
+                                                  "type": "string",
+                                                  "description": "The name of another parameter as the value of `length` or `offset`, or `$ret` for the return value (only for a parameter with `direction: out`).",
+                                                  "pattern": "^(\\$ret|[A-Za-z_$][A-Za-z0-9_$]*)$"
+                                                },
+                                                {
+                                                  "type": "integer",
+                                                  "description": "A fixed number of elements as the value of `length` or `offset`: a whole number, not negative.",
+                                                  "minimum": 0
+                                                }
+                                              ],
+                                              "description": "How many elements to decode, e.g. the number of bytes of a buffer or of elements of an array: the name of another parameter, `$ret` for the return value (only with `direction: out`), or a number. A decoder that doesn't accept a length makes the hook invalid."
+                                            },
+                                            "offset": {
+                                              "anyOf": [
+                                                {
+                                                  "type": "string",
+                                                  "description": "The name of another parameter as the value of `length` or `offset`, or `$ret` for the return value (only for a parameter with `direction: out`).",
+                                                  "pattern": "^(\\$ret|[A-Za-z_$][A-Za-z0-9_$]*)$"
+                                                },
+                                                {
+                                                  "type": "integer",
+                                                  "description": "A fixed number of elements as the value of `length` or `offset`: a whole number, not negative.",
+                                                  "minimum": 0
+                                                }
+                                              ],
+                                              "description": "How many elements to skip before decoding, e.g. where a slice starts in a Java `byte[]`: the name of another parameter, `$ret` for the return value (only with `direction: out`), or a number. A decoder that doesn't accept an offset makes the hook invalid."
+                                            },
+                                            "argFilter": {
+                                              "type": "array",
+                                              "items": {
+                                                "type": "string",
+                                                "description": "A `callerFilter` or `argFilter` pattern: a regular expression, or for `argFilter` also a numeric comparison such as `> 100`. Not empty.",
+                                                "minLength": 1
+                                              },
+                                              "description": "Filter patterns matched against the decoded value: numeric comparisons (`> 100`, `>= 0`, `< 10`, `<= 50`, `== 42`, `!= -1`) against numbers, or regular expressions against strings and numbers. The event is only captured if at least one matches. Lists, booleans and `null` always pass."
+                                            }
+                                          },
+                                          "additionalProperties": false,
+                                          "description": "Settings of a single parameter. Every field is optional; missing fields are inherited."
+                                        }
+                                      ],
+                                      "maxItems": 3
+                                    },
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "maxDepth": {
+                                          "type": "integer",
+                                          "description": "Maximum number of nested levels decoded, a whole number. Default: `10`.",
+                                          "minimum": 1
+                                        },
+                                        "maxItems": {
+                                          "type": "integer",
+                                          "description": "Maximum number of elements decoded per array, list or map, bytes per buffer, or characters per Java string (also for each string in a list or map). A whole number. Default: `100`.",
+                                          "minimum": 1
+                                        },
+                                        "decoder": {
+                                          "type": "string",
+                                          "enum": [
+                                            "string",
+                                            "base64",
+                                            "hex",
+                                            "constants",
+                                            "bitmask"
+                                          ],
+                                          "description": "Name of the decoder to use instead of the one chosen from the declared type. Java, native, Objective-C and Swift hooks each have their own decoders, see  {@link  JavaDecoderName } ,  {@link  NativeDecoderName } ,  {@link  ObjcDecoderName }  and  {@link  SwiftDecoderName } ."
+                                        },
+                                        "decoderOptions": {
+                                          "type": "object",
+                                          "properties": {
+                                            "constants": {
+                                              "type": "object",
+                                              "additionalProperties": {
+                                                "type": "number"
+                                              },
+                                              "description": "Names of the values of an integer, e.g. `{ O_CREAT: 0x40 }`, for `decoder: constants` and `decoder: bitmask`. In Java hooks, it can't be combined with `class` and `fields`."
+                                            }
+                                          },
+                                          "additionalProperties": false,
+                                          "description": "Options of the decoder selected with `decoder:`, e.g. `{ constants: { O_CREAT: 0x40 } }`. Each decoder accepts some options; any other option makes the hook invalid."
+                                        },
+                                        "direction": {
+                                          "type": "string",
+                                          "enum": [
+                                            "in",
+                                            "out",
+                                            "inout"
+                                          ],
+                                          "description": "When the parameter is decoded. Default: `\"in\"`."
+                                        },
+                                        "length": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "description": "The name of another parameter as the value of `length` or `offset`, or `$ret` for the return value (only for a parameter with `direction: out`).",
+                                              "pattern": "^(\\$ret|[A-Za-z_$][A-Za-z0-9_$]*)$"
+                                            },
+                                            {
+                                              "type": "integer",
+                                              "description": "A fixed number of elements as the value of `length` or `offset`: a whole number, not negative.",
+                                              "minimum": 0
+                                            }
+                                          ],
+                                          "description": "How many elements to decode, e.g. the number of bytes of a buffer or of elements of an array: the name of another parameter, `$ret` for the return value (only with `direction: out`), or a number. A decoder that doesn't accept a length makes the hook invalid."
+                                        },
+                                        "offset": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "description": "The name of another parameter as the value of `length` or `offset`, or `$ret` for the return value (only for a parameter with `direction: out`).",
+                                              "pattern": "^(\\$ret|[A-Za-z_$][A-Za-z0-9_$]*)$"
+                                            },
+                                            {
+                                              "type": "integer",
+                                              "description": "A fixed number of elements as the value of `length` or `offset`: a whole number, not negative.",
+                                              "minimum": 0
+                                            }
+                                          ],
+                                          "description": "How many elements to skip before decoding, e.g. where a slice starts in a Java `byte[]`: the name of another parameter, `$ret` for the return value (only with `direction: out`), or a number. A decoder that doesn't accept an offset makes the hook invalid."
+                                        },
+                                        "argFilter": {
+                                          "type": "array",
+                                          "items": {
+                                            "type": "string",
+                                            "description": "A `callerFilter` or `argFilter` pattern: a regular expression, or for `argFilter` also a numeric comparison such as `> 100`. Not empty.",
+                                            "minLength": 1
+                                          },
+                                          "description": "Filter patterns matched against the decoded value: numeric comparisons (`> 100`, `>= 0`, `< 10`, `<= 50`, `== 42`, `!= -1`) against numbers, or regular expressions against strings and numbers. The event is only captured if at least one matches. Lists, booleans and `null` always pass."
+                                        },
+                                        "type": {
+                                          "type": "string",
+                                          "description": "The parameter's type as in the method's declaration, e.g. `String`, `[Int]`, `Int?`, `Data.Base64DecodingOptions` or `MyApp.Credentials`.",
+                                          "pattern": "^[^\\s\\x00-\\x1f\\x7f-\\x9f](?:[^\\x00-\\x1f\\x7f-\\x9f]*[^\\s\\x00-\\x1f\\x7f-\\x9f])?$"
+                                        },
+                                        "name": {
+                                          "type": "string",
+                                          "description": "Name shown for the value in events. Default: the argument label.",
+                                          "pattern": "^(?!\\$ret$)[A-Za-z_$][A-Za-z0-9_$]*$"
+                                        }
+                                      },
+                                      "required": [
+                                        "type"
+                                      ],
+                                      "additionalProperties": false,
+                                      "description": "A parameter of a Swift method declared as an object."
+                                    }
+                                  ],
+                                  "description": "A parameter of a Swift method: its type, a `[type, name]`, `[type, settings]` or `[type, name, settings]` tuple, or an object."
+                                },
+                                "description": "Parameters of the overload, in order, without the implicit `self`: one per argument, each with its type as in the method's declaration. Their types select the overload."
                               },
-                              {
+                              "returns": {
                                 "type": "object",
                                 "properties": {
                                   "maxDepth": {
@@ -3134,115 +3247,19 @@
                                     },
                                     "additionalProperties": false,
                                     "description": "Options of the decoder selected with `decoder:`, e.g. `{ constants: { O_CREAT: 0x40 } }`. Each decoder accepts some options; any other option makes the hook invalid."
-                                  },
-                                  "direction": {
-                                    "type": "string",
-                                    "enum": [
-                                      "in",
-                                      "out",
-                                      "inout"
-                                    ],
-                                    "description": "When the parameter is decoded. Default: `\"in\"`."
-                                  },
-                                  "length": {
-                                    "anyOf": [
-                                      {
-                                        "type": "string",
-                                        "description": "The name of another parameter as the value of `length` or `offset`, or `$ret` for the return value (only for a parameter with `direction: out`).",
-                                        "pattern": "^(\\$ret|[A-Za-z_$][A-Za-z0-9_$]*)$"
-                                      },
-                                      {
-                                        "type": "integer",
-                                        "description": "A fixed number of elements as the value of `length` or `offset`: a whole number, not negative.",
-                                        "minimum": 0
-                                      }
-                                    ],
-                                    "description": "How many elements to decode, e.g. the number of bytes of a buffer or of elements of an array: the name of another parameter, `$ret` for the return value (only with `direction: out`), or a number. A decoder that doesn't accept a length makes the hook invalid."
-                                  },
-                                  "offset": {
-                                    "anyOf": [
-                                      {
-                                        "type": "string",
-                                        "description": "The name of another parameter as the value of `length` or `offset`, or `$ret` for the return value (only for a parameter with `direction: out`).",
-                                        "pattern": "^(\\$ret|[A-Za-z_$][A-Za-z0-9_$]*)$"
-                                      },
-                                      {
-                                        "type": "integer",
-                                        "description": "A fixed number of elements as the value of `length` or `offset`: a whole number, not negative.",
-                                        "minimum": 0
-                                      }
-                                    ],
-                                    "description": "How many elements to skip before decoding, e.g. where a slice starts in a Java `byte[]`: the name of another parameter, `$ret` for the return value (only with `direction: out`), or a number. A decoder that doesn't accept an offset makes the hook invalid."
-                                  },
-                                  "argFilter": {
-                                    "type": "array",
-                                    "items": {
-                                      "type": "string",
-                                      "description": "A `callerFilter` or `argFilter` pattern: a regular expression, or for `argFilter` also a numeric comparison such as `> 100`. Not empty.",
-                                      "minLength": 1
-                                    },
-                                    "description": "Filter patterns matched against the decoded value: numeric comparisons (`> 100`, `>= 0`, `< 10`, `<= 50`, `== 42`, `!= -1`) against numbers, or regular expressions against strings and numbers. The event is only captured if at least one matches. Lists, booleans and `null` always pass."
-                                  },
-                                  "type": {
-                                    "type": "string",
-                                    "description": "The parameter's type, e.g. `String`, `[Int]`, `Int?` or `MyApp.Credentials`. Only the overloads whose parameter has this type are hooked. Default: the type in the method's symbol.",
-                                    "pattern": "^[^\\s\\x00-\\x1f\\x7f-\\x9f](?:[^\\x00-\\x1f\\x7f-\\x9f]*[^\\s\\x00-\\x1f\\x7f-\\x9f])?$"
-                                  },
-                                  "name": {
-                                    "type": "string",
-                                    "description": "Name shown for the value in events. Default: the argument label.",
-                                    "pattern": "^(?!\\$ret$)[A-Za-z_$][A-Za-z0-9_$]*$"
                                   }
                                 },
                                 "additionalProperties": false,
-                                "description": "A parameter of a Swift method declared as an object. Every field is optional, so `{}` stands for an argument decoded as without `params`."
+                                "description": "Decoder settings for the return value. The return type is read from the method's symbol; no type is declared."
                               }
+                            },
+                            "required": [
+                              "params"
                             ],
-                            "description": "A parameter of a Swift method: its type, a `[type, name]`, `[type, settings]` or `[type, name, settings]` tuple, or an object, which can leave out the type."
+                            "additionalProperties": false,
+                            "description": "A specific overload of a Swift method."
                           },
-                          "description": "Parameters of the method, in order, without the implicit `self`. Without them, every argument is decoded by its type in the method's symbol and named by its argument label. Declared parameters name the values, set their decoders and select the overloads with their types; there must be one per argument of the method."
-                        },
-                        "returns": {
-                          "type": "object",
-                          "properties": {
-                            "maxDepth": {
-                              "type": "integer",
-                              "description": "Maximum number of nested levels decoded, a whole number. Default: `10`.",
-                              "minimum": 1
-                            },
-                            "maxItems": {
-                              "type": "integer",
-                              "description": "Maximum number of elements decoded per array, list or map, bytes per buffer, or characters per Java string (also for each string in a list or map). A whole number. Default: `100`.",
-                              "minimum": 1
-                            },
-                            "decoder": {
-                              "type": "string",
-                              "enum": [
-                                "string",
-                                "base64",
-                                "hex",
-                                "constants",
-                                "bitmask"
-                              ],
-                              "description": "Name of the decoder to use instead of the one chosen from the declared type. Java, native, Objective-C and Swift hooks each have their own decoders, see  {@link  JavaDecoderName } ,  {@link  NativeDecoderName } ,  {@link  ObjcDecoderName }  and  {@link  SwiftDecoderName } ."
-                            },
-                            "decoderOptions": {
-                              "type": "object",
-                              "properties": {
-                                "constants": {
-                                  "type": "object",
-                                  "additionalProperties": {
-                                    "type": "number"
-                                  },
-                                  "description": "Names of the values of an integer, e.g. `{ O_CREAT: 0x40 }`, for `decoder: constants` and `decoder: bitmask`. In Java hooks, it can't be combined with `class` and `fields`."
-                                }
-                              },
-                              "additionalProperties": false,
-                              "description": "Options of the decoder selected with `decoder:`, e.g. `{ constants: { O_CREAT: 0x40 } }`. Each decoder accepts some options; any other option makes the hook invalid."
-                            }
-                          },
-                          "additionalProperties": false,
-                          "description": "Decoder settings for the return value. The return type is read from the method's symbol; no type is declared."
+                          "description": "Overloads to hook. If omitted, all overloads are hooked, and every argument is decoded by its type in the method's symbol and named by its argument label."
                         },
                         "hookSettings": {
                           "type": "object",
@@ -3451,242 +3468,355 @@
                           "description": "The method, e.g. `authenticate`, `authenticate(user:password:)` or a mangled symbol such as `$s5MyApp...F`.",
                           "pattern": "^([A-Za-z_*][A-Za-z0-9_*]*(\\(([A-Za-z_][A-Za-z0-9_]*:)*\\))?|_?(\\$[sS]|_T0)[A-Za-z0-9_$]+)$"
                         },
-                        "params": {
+                        "overloads": {
                           "type": "array",
                           "items": {
-                            "anyOf": [
-                              {
-                                "type": "string",
-                                "description": "A Swift type, e.g. `Swift.String`, `String`, `[Int]` or `MyApp.Credentials`.",
-                                "pattern": "^[^\\s\\x00-\\x1f\\x7f-\\x9f](?:[^\\x00-\\x1f\\x7f-\\x9f]*[^\\s\\x00-\\x1f\\x7f-\\x9f])?$"
-                              },
-                              {
+                            "type": "object",
+                            "properties": {
+                              "params": {
                                 "type": "array",
-                                "minItems": 2,
-                                "items": [
-                                  {
-                                    "type": "string",
-                                    "description": "A Swift type, e.g. `Swift.String`, `String`, `[Int]` or `MyApp.Credentials`.",
-                                    "pattern": "^[^\\s\\x00-\\x1f\\x7f-\\x9f](?:[^\\x00-\\x1f\\x7f-\\x9f]*[^\\s\\x00-\\x1f\\x7f-\\x9f])?$"
-                                  },
-                                  {
-                                    "type": "string",
-                                    "description": "The name of a parameter or return value, shown in events and used by `length` and `offset` of other parameters: an identifier, e.g. `buf` or `out_len`. `$ret` is the return value and can't be used as a name.",
-                                    "pattern": "^(?!\\$ret$)[A-Za-z_$][A-Za-z0-9_$]*$"
-                                  }
-                                ],
-                                "maxItems": 2
-                              },
-                              {
-                                "type": "array",
-                                "minItems": 2,
-                                "items": [
-                                  {
-                                    "type": "string",
-                                    "description": "A Swift type, e.g. `Swift.String`, `String`, `[Int]` or `MyApp.Credentials`.",
-                                    "pattern": "^[^\\s\\x00-\\x1f\\x7f-\\x9f](?:[^\\x00-\\x1f\\x7f-\\x9f]*[^\\s\\x00-\\x1f\\x7f-\\x9f])?$"
-                                  },
-                                  {
-                                    "type": "object",
-                                    "properties": {
-                                      "maxDepth": {
-                                        "type": "integer",
-                                        "description": "Maximum number of nested levels decoded, a whole number. Default: `10`.",
-                                        "minimum": 1
-                                      },
-                                      "maxItems": {
-                                        "type": "integer",
-                                        "description": "Maximum number of elements decoded per array, list or map, bytes per buffer, or characters per Java string (also for each string in a list or map). A whole number. Default: `100`.",
-                                        "minimum": 1
-                                      },
-                                      "decoder": {
-                                        "type": "string",
-                                        "enum": [
-                                          "string",
-                                          "base64",
-                                          "hex",
-                                          "constants",
-                                          "bitmask"
-                                        ],
-                                        "description": "Name of the decoder to use instead of the one chosen from the declared type. Java, native, Objective-C and Swift hooks each have their own decoders, see  {@link  JavaDecoderName } ,  {@link  NativeDecoderName } ,  {@link  ObjcDecoderName }  and  {@link  SwiftDecoderName } ."
-                                      },
-                                      "decoderOptions": {
-                                        "type": "object",
-                                        "properties": {
-                                          "constants": {
-                                            "type": "object",
-                                            "additionalProperties": {
-                                              "type": "number"
-                                            },
-                                            "description": "Names of the values of an integer, e.g. `{ O_CREAT: 0x40 }`, for `decoder: constants` and `decoder: bitmask`. In Java hooks, it can't be combined with `class` and `fields`."
-                                          }
-                                        },
-                                        "additionalProperties": false,
-                                        "description": "Options of the decoder selected with `decoder:`, e.g. `{ constants: { O_CREAT: 0x40 } }`. Each decoder accepts some options; any other option makes the hook invalid."
-                                      },
-                                      "direction": {
-                                        "type": "string",
-                                        "enum": [
-                                          "in",
-                                          "out",
-                                          "inout"
-                                        ],
-                                        "description": "When the parameter is decoded. Default: `\"in\"`."
-                                      },
-                                      "length": {
-                                        "anyOf": [
-                                          {
-                                            "type": "string",
-                                            "description": "The name of another parameter as the value of `length` or `offset`, or `$ret` for the return value (only for a parameter with `direction: out`).",
-                                            "pattern": "^(\\$ret|[A-Za-z_$][A-Za-z0-9_$]*)$"
-                                          },
-                                          {
-                                            "type": "integer",
-                                            "description": "A fixed number of elements as the value of `length` or `offset`: a whole number, not negative.",
-                                            "minimum": 0
-                                          }
-                                        ],
-                                        "description": "How many elements to decode, e.g. the number of bytes of a buffer or of elements of an array: the name of another parameter, `$ret` for the return value (only with `direction: out`), or a number. A decoder that doesn't accept a length makes the hook invalid."
-                                      },
-                                      "offset": {
-                                        "anyOf": [
-                                          {
-                                            "type": "string",
-                                            "description": "The name of another parameter as the value of `length` or `offset`, or `$ret` for the return value (only for a parameter with `direction: out`).",
-                                            "pattern": "^(\\$ret|[A-Za-z_$][A-Za-z0-9_$]*)$"
-                                          },
-                                          {
-                                            "type": "integer",
-                                            "description": "A fixed number of elements as the value of `length` or `offset`: a whole number, not negative.",
-                                            "minimum": 0
-                                          }
-                                        ],
-                                        "description": "How many elements to skip before decoding, e.g. where a slice starts in a Java `byte[]`: the name of another parameter, `$ret` for the return value (only with `direction: out`), or a number. A decoder that doesn't accept an offset makes the hook invalid."
-                                      },
-                                      "argFilter": {
-                                        "type": "array",
-                                        "items": {
-                                          "type": "string",
-                                          "description": "A `callerFilter` or `argFilter` pattern: a regular expression, or for `argFilter` also a numeric comparison such as `> 100`. Not empty.",
-                                          "minLength": 1
-                                        },
-                                        "description": "Filter patterns matched against the decoded value: numeric comparisons (`> 100`, `>= 0`, `< 10`, `<= 50`, `== 42`, `!= -1`) against numbers, or regular expressions against strings and numbers. The event is only captured if at least one matches. Lists, booleans and `null` always pass."
-                                      }
+                                "items": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "description": "A Swift type, e.g. `Swift.String`, `String`, `[Int]` or `MyApp.Credentials`.",
+                                      "pattern": "^[^\\s\\x00-\\x1f\\x7f-\\x9f](?:[^\\x00-\\x1f\\x7f-\\x9f]*[^\\s\\x00-\\x1f\\x7f-\\x9f])?$"
                                     },
-                                    "additionalProperties": false,
-                                    "description": "Settings of a single parameter. Every field is optional; missing fields are inherited."
-                                  }
-                                ],
-                                "maxItems": 2
-                              },
-                              {
-                                "type": "array",
-                                "minItems": 3,
-                                "items": [
-                                  {
-                                    "type": "string",
-                                    "description": "A Swift type, e.g. `Swift.String`, `String`, `[Int]` or `MyApp.Credentials`.",
-                                    "pattern": "^[^\\s\\x00-\\x1f\\x7f-\\x9f](?:[^\\x00-\\x1f\\x7f-\\x9f]*[^\\s\\x00-\\x1f\\x7f-\\x9f])?$"
-                                  },
-                                  {
-                                    "type": "string",
-                                    "description": "The name of a parameter or return value, shown in events and used by `length` and `offset` of other parameters: an identifier, e.g. `buf` or `out_len`. `$ret` is the return value and can't be used as a name.",
-                                    "pattern": "^(?!\\$ret$)[A-Za-z_$][A-Za-z0-9_$]*$"
-                                  },
-                                  {
-                                    "type": "object",
-                                    "properties": {
-                                      "maxDepth": {
-                                        "type": "integer",
-                                        "description": "Maximum number of nested levels decoded, a whole number. Default: `10`.",
-                                        "minimum": 1
-                                      },
-                                      "maxItems": {
-                                        "type": "integer",
-                                        "description": "Maximum number of elements decoded per array, list or map, bytes per buffer, or characters per Java string (also for each string in a list or map). A whole number. Default: `100`.",
-                                        "minimum": 1
-                                      },
-                                      "decoder": {
-                                        "type": "string",
-                                        "enum": [
-                                          "string",
-                                          "base64",
-                                          "hex",
-                                          "constants",
-                                          "bitmask"
-                                        ],
-                                        "description": "Name of the decoder to use instead of the one chosen from the declared type. Java, native, Objective-C and Swift hooks each have their own decoders, see  {@link  JavaDecoderName } ,  {@link  NativeDecoderName } ,  {@link  ObjcDecoderName }  and  {@link  SwiftDecoderName } ."
-                                      },
-                                      "decoderOptions": {
-                                        "type": "object",
-                                        "properties": {
-                                          "constants": {
-                                            "type": "object",
-                                            "additionalProperties": {
-                                              "type": "number"
-                                            },
-                                            "description": "Names of the values of an integer, e.g. `{ O_CREAT: 0x40 }`, for `decoder: constants` and `decoder: bitmask`. In Java hooks, it can't be combined with `class` and `fields`."
-                                          }
-                                        },
-                                        "additionalProperties": false,
-                                        "description": "Options of the decoder selected with `decoder:`, e.g. `{ constants: { O_CREAT: 0x40 } }`. Each decoder accepts some options; any other option makes the hook invalid."
-                                      },
-                                      "direction": {
-                                        "type": "string",
-                                        "enum": [
-                                          "in",
-                                          "out",
-                                          "inout"
-                                        ],
-                                        "description": "When the parameter is decoded. Default: `\"in\"`."
-                                      },
-                                      "length": {
-                                        "anyOf": [
-                                          {
-                                            "type": "string",
-                                            "description": "The name of another parameter as the value of `length` or `offset`, or `$ret` for the return value (only for a parameter with `direction: out`).",
-                                            "pattern": "^(\\$ret|[A-Za-z_$][A-Za-z0-9_$]*)$"
-                                          },
-                                          {
-                                            "type": "integer",
-                                            "description": "A fixed number of elements as the value of `length` or `offset`: a whole number, not negative.",
-                                            "minimum": 0
-                                          }
-                                        ],
-                                        "description": "How many elements to decode, e.g. the number of bytes of a buffer or of elements of an array: the name of another parameter, `$ret` for the return value (only with `direction: out`), or a number. A decoder that doesn't accept a length makes the hook invalid."
-                                      },
-                                      "offset": {
-                                        "anyOf": [
-                                          {
-                                            "type": "string",
-                                            "description": "The name of another parameter as the value of `length` or `offset`, or `$ret` for the return value (only for a parameter with `direction: out`).",
-                                            "pattern": "^(\\$ret|[A-Za-z_$][A-Za-z0-9_$]*)$"
-                                          },
-                                          {
-                                            "type": "integer",
-                                            "description": "A fixed number of elements as the value of `length` or `offset`: a whole number, not negative.",
-                                            "minimum": 0
-                                          }
-                                        ],
-                                        "description": "How many elements to skip before decoding, e.g. where a slice starts in a Java `byte[]`: the name of another parameter, `$ret` for the return value (only with `direction: out`), or a number. A decoder that doesn't accept an offset makes the hook invalid."
-                                      },
-                                      "argFilter": {
-                                        "type": "array",
-                                        "items": {
+                                    {
+                                      "type": "array",
+                                      "minItems": 2,
+                                      "items": [
+                                        {
                                           "type": "string",
-                                          "description": "A `callerFilter` or `argFilter` pattern: a regular expression, or for `argFilter` also a numeric comparison such as `> 100`. Not empty.",
-                                          "minLength": 1
+                                          "description": "A Swift type, e.g. `Swift.String`, `String`, `[Int]` or `MyApp.Credentials`.",
+                                          "pattern": "^[^\\s\\x00-\\x1f\\x7f-\\x9f](?:[^\\x00-\\x1f\\x7f-\\x9f]*[^\\s\\x00-\\x1f\\x7f-\\x9f])?$"
                                         },
-                                        "description": "Filter patterns matched against the decoded value: numeric comparisons (`> 100`, `>= 0`, `< 10`, `<= 50`, `== 42`, `!= -1`) against numbers, or regular expressions against strings and numbers. The event is only captured if at least one matches. Lists, booleans and `null` always pass."
-                                      }
+                                        {
+                                          "type": "string",
+                                          "description": "The name of a parameter or return value, shown in events and used by `length` and `offset` of other parameters: an identifier, e.g. `buf` or `out_len`. `$ret` is the return value and can't be used as a name.",
+                                          "pattern": "^(?!\\$ret$)[A-Za-z_$][A-Za-z0-9_$]*$"
+                                        }
+                                      ],
+                                      "maxItems": 2
                                     },
-                                    "additionalProperties": false,
-                                    "description": "Settings of a single parameter. Every field is optional; missing fields are inherited."
-                                  }
-                                ],
-                                "maxItems": 3
+                                    {
+                                      "type": "array",
+                                      "minItems": 2,
+                                      "items": [
+                                        {
+                                          "type": "string",
+                                          "description": "A Swift type, e.g. `Swift.String`, `String`, `[Int]` or `MyApp.Credentials`.",
+                                          "pattern": "^[^\\s\\x00-\\x1f\\x7f-\\x9f](?:[^\\x00-\\x1f\\x7f-\\x9f]*[^\\s\\x00-\\x1f\\x7f-\\x9f])?$"
+                                        },
+                                        {
+                                          "type": "object",
+                                          "properties": {
+                                            "maxDepth": {
+                                              "type": "integer",
+                                              "description": "Maximum number of nested levels decoded, a whole number. Default: `10`.",
+                                              "minimum": 1
+                                            },
+                                            "maxItems": {
+                                              "type": "integer",
+                                              "description": "Maximum number of elements decoded per array, list or map, bytes per buffer, or characters per Java string (also for each string in a list or map). A whole number. Default: `100`.",
+                                              "minimum": 1
+                                            },
+                                            "decoder": {
+                                              "type": "string",
+                                              "enum": [
+                                                "string",
+                                                "base64",
+                                                "hex",
+                                                "constants",
+                                                "bitmask"
+                                              ],
+                                              "description": "Name of the decoder to use instead of the one chosen from the declared type. Java, native, Objective-C and Swift hooks each have their own decoders, see  {@link  JavaDecoderName } ,  {@link  NativeDecoderName } ,  {@link  ObjcDecoderName }  and  {@link  SwiftDecoderName } ."
+                                            },
+                                            "decoderOptions": {
+                                              "type": "object",
+                                              "properties": {
+                                                "constants": {
+                                                  "type": "object",
+                                                  "additionalProperties": {
+                                                    "type": "number"
+                                                  },
+                                                  "description": "Names of the values of an integer, e.g. `{ O_CREAT: 0x40 }`, for `decoder: constants` and `decoder: bitmask`. In Java hooks, it can't be combined with `class` and `fields`."
+                                                }
+                                              },
+                                              "additionalProperties": false,
+                                              "description": "Options of the decoder selected with `decoder:`, e.g. `{ constants: { O_CREAT: 0x40 } }`. Each decoder accepts some options; any other option makes the hook invalid."
+                                            },
+                                            "direction": {
+                                              "type": "string",
+                                              "enum": [
+                                                "in",
+                                                "out",
+                                                "inout"
+                                              ],
+                                              "description": "When the parameter is decoded. Default: `\"in\"`."
+                                            },
+                                            "length": {
+                                              "anyOf": [
+                                                {
+                                                  "type": "string",
+                                                  "description": "The name of another parameter as the value of `length` or `offset`, or `$ret` for the return value (only for a parameter with `direction: out`).",
+                                                  "pattern": "^(\\$ret|[A-Za-z_$][A-Za-z0-9_$]*)$"
+                                                },
+                                                {
+                                                  "type": "integer",
+                                                  "description": "A fixed number of elements as the value of `length` or `offset`: a whole number, not negative.",
+                                                  "minimum": 0
+                                                }
+                                              ],
+                                              "description": "How many elements to decode, e.g. the number of bytes of a buffer or of elements of an array: the name of another parameter, `$ret` for the return value (only with `direction: out`), or a number. A decoder that doesn't accept a length makes the hook invalid."
+                                            },
+                                            "offset": {
+                                              "anyOf": [
+                                                {
+                                                  "type": "string",
+                                                  "description": "The name of another parameter as the value of `length` or `offset`, or `$ret` for the return value (only for a parameter with `direction: out`).",
+                                                  "pattern": "^(\\$ret|[A-Za-z_$][A-Za-z0-9_$]*)$"
+                                                },
+                                                {
+                                                  "type": "integer",
+                                                  "description": "A fixed number of elements as the value of `length` or `offset`: a whole number, not negative.",
+                                                  "minimum": 0
+                                                }
+                                              ],
+                                              "description": "How many elements to skip before decoding, e.g. where a slice starts in a Java `byte[]`: the name of another parameter, `$ret` for the return value (only with `direction: out`), or a number. A decoder that doesn't accept an offset makes the hook invalid."
+                                            },
+                                            "argFilter": {
+                                              "type": "array",
+                                              "items": {
+                                                "type": "string",
+                                                "description": "A `callerFilter` or `argFilter` pattern: a regular expression, or for `argFilter` also a numeric comparison such as `> 100`. Not empty.",
+                                                "minLength": 1
+                                              },
+                                              "description": "Filter patterns matched against the decoded value: numeric comparisons (`> 100`, `>= 0`, `< 10`, `<= 50`, `== 42`, `!= -1`) against numbers, or regular expressions against strings and numbers. The event is only captured if at least one matches. Lists, booleans and `null` always pass."
+                                            }
+                                          },
+                                          "additionalProperties": false,
+                                          "description": "Settings of a single parameter. Every field is optional; missing fields are inherited."
+                                        }
+                                      ],
+                                      "maxItems": 2
+                                    },
+                                    {
+                                      "type": "array",
+                                      "minItems": 3,
+                                      "items": [
+                                        {
+                                          "type": "string",
+                                          "description": "A Swift type, e.g. `Swift.String`, `String`, `[Int]` or `MyApp.Credentials`.",
+                                          "pattern": "^[^\\s\\x00-\\x1f\\x7f-\\x9f](?:[^\\x00-\\x1f\\x7f-\\x9f]*[^\\s\\x00-\\x1f\\x7f-\\x9f])?$"
+                                        },
+                                        {
+                                          "type": "string",
+                                          "description": "The name of a parameter or return value, shown in events and used by `length` and `offset` of other parameters: an identifier, e.g. `buf` or `out_len`. `$ret` is the return value and can't be used as a name.",
+                                          "pattern": "^(?!\\$ret$)[A-Za-z_$][A-Za-z0-9_$]*$"
+                                        },
+                                        {
+                                          "type": "object",
+                                          "properties": {
+                                            "maxDepth": {
+                                              "type": "integer",
+                                              "description": "Maximum number of nested levels decoded, a whole number. Default: `10`.",
+                                              "minimum": 1
+                                            },
+                                            "maxItems": {
+                                              "type": "integer",
+                                              "description": "Maximum number of elements decoded per array, list or map, bytes per buffer, or characters per Java string (also for each string in a list or map). A whole number. Default: `100`.",
+                                              "minimum": 1
+                                            },
+                                            "decoder": {
+                                              "type": "string",
+                                              "enum": [
+                                                "string",
+                                                "base64",
+                                                "hex",
+                                                "constants",
+                                                "bitmask"
+                                              ],
+                                              "description": "Name of the decoder to use instead of the one chosen from the declared type. Java, native, Objective-C and Swift hooks each have their own decoders, see  {@link  JavaDecoderName } ,  {@link  NativeDecoderName } ,  {@link  ObjcDecoderName }  and  {@link  SwiftDecoderName } ."
+                                            },
+                                            "decoderOptions": {
+                                              "type": "object",
+                                              "properties": {
+                                                "constants": {
+                                                  "type": "object",
+                                                  "additionalProperties": {
+                                                    "type": "number"
+                                                  },
+                                                  "description": "Names of the values of an integer, e.g. `{ O_CREAT: 0x40 }`, for `decoder: constants` and `decoder: bitmask`. In Java hooks, it can't be combined with `class` and `fields`."
+                                                }
+                                              },
+                                              "additionalProperties": false,
+                                              "description": "Options of the decoder selected with `decoder:`, e.g. `{ constants: { O_CREAT: 0x40 } }`. Each decoder accepts some options; any other option makes the hook invalid."
+                                            },
+                                            "direction": {
+                                              "type": "string",
+                                              "enum": [
+                                                "in",
+                                                "out",
+                                                "inout"
+                                              ],
+                                              "description": "When the parameter is decoded. Default: `\"in\"`."
+                                            },
+                                            "length": {
+                                              "anyOf": [
+                                                {
+                                                  "type": "string",
+                                                  "description": "The name of another parameter as the value of `length` or `offset`, or `$ret` for the return value (only for a parameter with `direction: out`).",
+                                                  "pattern": "^(\\$ret|[A-Za-z_$][A-Za-z0-9_$]*)$"
+                                                },
+                                                {
+                                                  "type": "integer",
+                                                  "description": "A fixed number of elements as the value of `length` or `offset`: a whole number, not negative.",
+                                                  "minimum": 0
+                                                }
+                                              ],
+                                              "description": "How many elements to decode, e.g. the number of bytes of a buffer or of elements of an array: the name of another parameter, `$ret` for the return value (only with `direction: out`), or a number. A decoder that doesn't accept a length makes the hook invalid."
+                                            },
+                                            "offset": {
+                                              "anyOf": [
+                                                {
+                                                  "type": "string",
+                                                  "description": "The name of another parameter as the value of `length` or `offset`, or `$ret` for the return value (only for a parameter with `direction: out`).",
+                                                  "pattern": "^(\\$ret|[A-Za-z_$][A-Za-z0-9_$]*)$"
+                                                },
+                                                {
+                                                  "type": "integer",
+                                                  "description": "A fixed number of elements as the value of `length` or `offset`: a whole number, not negative.",
+                                                  "minimum": 0
+                                                }
+                                              ],
+                                              "description": "How many elements to skip before decoding, e.g. where a slice starts in a Java `byte[]`: the name of another parameter, `$ret` for the return value (only with `direction: out`), or a number. A decoder that doesn't accept an offset makes the hook invalid."
+                                            },
+                                            "argFilter": {
+                                              "type": "array",
+                                              "items": {
+                                                "type": "string",
+                                                "description": "A `callerFilter` or `argFilter` pattern: a regular expression, or for `argFilter` also a numeric comparison such as `> 100`. Not empty.",
+                                                "minLength": 1
+                                              },
+                                              "description": "Filter patterns matched against the decoded value: numeric comparisons (`> 100`, `>= 0`, `< 10`, `<= 50`, `== 42`, `!= -1`) against numbers, or regular expressions against strings and numbers. The event is only captured if at least one matches. Lists, booleans and `null` always pass."
+                                            }
+                                          },
+                                          "additionalProperties": false,
+                                          "description": "Settings of a single parameter. Every field is optional; missing fields are inherited."
+                                        }
+                                      ],
+                                      "maxItems": 3
+                                    },
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "maxDepth": {
+                                          "type": "integer",
+                                          "description": "Maximum number of nested levels decoded, a whole number. Default: `10`.",
+                                          "minimum": 1
+                                        },
+                                        "maxItems": {
+                                          "type": "integer",
+                                          "description": "Maximum number of elements decoded per array, list or map, bytes per buffer, or characters per Java string (also for each string in a list or map). A whole number. Default: `100`.",
+                                          "minimum": 1
+                                        },
+                                        "decoder": {
+                                          "type": "string",
+                                          "enum": [
+                                            "string",
+                                            "base64",
+                                            "hex",
+                                            "constants",
+                                            "bitmask"
+                                          ],
+                                          "description": "Name of the decoder to use instead of the one chosen from the declared type. Java, native, Objective-C and Swift hooks each have their own decoders, see  {@link  JavaDecoderName } ,  {@link  NativeDecoderName } ,  {@link  ObjcDecoderName }  and  {@link  SwiftDecoderName } ."
+                                        },
+                                        "decoderOptions": {
+                                          "type": "object",
+                                          "properties": {
+                                            "constants": {
+                                              "type": "object",
+                                              "additionalProperties": {
+                                                "type": "number"
+                                              },
+                                              "description": "Names of the values of an integer, e.g. `{ O_CREAT: 0x40 }`, for `decoder: constants` and `decoder: bitmask`. In Java hooks, it can't be combined with `class` and `fields`."
+                                            }
+                                          },
+                                          "additionalProperties": false,
+                                          "description": "Options of the decoder selected with `decoder:`, e.g. `{ constants: { O_CREAT: 0x40 } }`. Each decoder accepts some options; any other option makes the hook invalid."
+                                        },
+                                        "direction": {
+                                          "type": "string",
+                                          "enum": [
+                                            "in",
+                                            "out",
+                                            "inout"
+                                          ],
+                                          "description": "When the parameter is decoded. Default: `\"in\"`."
+                                        },
+                                        "length": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "description": "The name of another parameter as the value of `length` or `offset`, or `$ret` for the return value (only for a parameter with `direction: out`).",
+                                              "pattern": "^(\\$ret|[A-Za-z_$][A-Za-z0-9_$]*)$"
+                                            },
+                                            {
+                                              "type": "integer",
+                                              "description": "A fixed number of elements as the value of `length` or `offset`: a whole number, not negative.",
+                                              "minimum": 0
+                                            }
+                                          ],
+                                          "description": "How many elements to decode, e.g. the number of bytes of a buffer or of elements of an array: the name of another parameter, `$ret` for the return value (only with `direction: out`), or a number. A decoder that doesn't accept a length makes the hook invalid."
+                                        },
+                                        "offset": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "description": "The name of another parameter as the value of `length` or `offset`, or `$ret` for the return value (only for a parameter with `direction: out`).",
+                                              "pattern": "^(\\$ret|[A-Za-z_$][A-Za-z0-9_$]*)$"
+                                            },
+                                            {
+                                              "type": "integer",
+                                              "description": "A fixed number of elements as the value of `length` or `offset`: a whole number, not negative.",
+                                              "minimum": 0
+                                            }
+                                          ],
+                                          "description": "How many elements to skip before decoding, e.g. where a slice starts in a Java `byte[]`: the name of another parameter, `$ret` for the return value (only with `direction: out`), or a number. A decoder that doesn't accept an offset makes the hook invalid."
+                                        },
+                                        "argFilter": {
+                                          "type": "array",
+                                          "items": {
+                                            "type": "string",
+                                            "description": "A `callerFilter` or `argFilter` pattern: a regular expression, or for `argFilter` also a numeric comparison such as `> 100`. Not empty.",
+                                            "minLength": 1
+                                          },
+                                          "description": "Filter patterns matched against the decoded value: numeric comparisons (`> 100`, `>= 0`, `< 10`, `<= 50`, `== 42`, `!= -1`) against numbers, or regular expressions against strings and numbers. The event is only captured if at least one matches. Lists, booleans and `null` always pass."
+                                        },
+                                        "type": {
+                                          "type": "string",
+                                          "description": "The parameter's type as in the method's declaration, e.g. `String`, `[Int]`, `Int?`, `Data.Base64DecodingOptions` or `MyApp.Credentials`.",
+                                          "pattern": "^[^\\s\\x00-\\x1f\\x7f-\\x9f](?:[^\\x00-\\x1f\\x7f-\\x9f]*[^\\s\\x00-\\x1f\\x7f-\\x9f])?$"
+                                        },
+                                        "name": {
+                                          "type": "string",
+                                          "description": "Name shown for the value in events. Default: the argument label.",
+                                          "pattern": "^(?!\\$ret$)[A-Za-z_$][A-Za-z0-9_$]*$"
+                                        }
+                                      },
+                                      "required": [
+                                        "type"
+                                      ],
+                                      "additionalProperties": false,
+                                      "description": "A parameter of a Swift method declared as an object."
+                                    }
+                                  ],
+                                  "description": "A parameter of a Swift method: its type, a `[type, name]`, `[type, settings]` or `[type, name, settings]` tuple, or an object."
+                                },
+                                "description": "Parameters of the overload, in order, without the implicit `self`: one per argument, each with its type as in the method's declaration. Their types select the overload."
                               },
-                              {
+                              "returns": {
                                 "type": "object",
                                 "properties": {
                                   "maxDepth": {
@@ -3723,115 +3853,19 @@
                                     },
                                     "additionalProperties": false,
                                     "description": "Options of the decoder selected with `decoder:`, e.g. `{ constants: { O_CREAT: 0x40 } }`. Each decoder accepts some options; any other option makes the hook invalid."
-                                  },
-                                  "direction": {
-                                    "type": "string",
-                                    "enum": [
-                                      "in",
-                                      "out",
-                                      "inout"
-                                    ],
-                                    "description": "When the parameter is decoded. Default: `\"in\"`."
-                                  },
-                                  "length": {
-                                    "anyOf": [
-                                      {
-                                        "type": "string",
-                                        "description": "The name of another parameter as the value of `length` or `offset`, or `$ret` for the return value (only for a parameter with `direction: out`).",
-                                        "pattern": "^(\\$ret|[A-Za-z_$][A-Za-z0-9_$]*)$"
-                                      },
-                                      {
-                                        "type": "integer",
-                                        "description": "A fixed number of elements as the value of `length` or `offset`: a whole number, not negative.",
-                                        "minimum": 0
-                                      }
-                                    ],
-                                    "description": "How many elements to decode, e.g. the number of bytes of a buffer or of elements of an array: the name of another parameter, `$ret` for the return value (only with `direction: out`), or a number. A decoder that doesn't accept a length makes the hook invalid."
-                                  },
-                                  "offset": {
-                                    "anyOf": [
-                                      {
-                                        "type": "string",
-                                        "description": "The name of another parameter as the value of `length` or `offset`, or `$ret` for the return value (only for a parameter with `direction: out`).",
-                                        "pattern": "^(\\$ret|[A-Za-z_$][A-Za-z0-9_$]*)$"
-                                      },
-                                      {
-                                        "type": "integer",
-                                        "description": "A fixed number of elements as the value of `length` or `offset`: a whole number, not negative.",
-                                        "minimum": 0
-                                      }
-                                    ],
-                                    "description": "How many elements to skip before decoding, e.g. where a slice starts in a Java `byte[]`: the name of another parameter, `$ret` for the return value (only with `direction: out`), or a number. A decoder that doesn't accept an offset makes the hook invalid."
-                                  },
-                                  "argFilter": {
-                                    "type": "array",
-                                    "items": {
-                                      "type": "string",
-                                      "description": "A `callerFilter` or `argFilter` pattern: a regular expression, or for `argFilter` also a numeric comparison such as `> 100`. Not empty.",
-                                      "minLength": 1
-                                    },
-                                    "description": "Filter patterns matched against the decoded value: numeric comparisons (`> 100`, `>= 0`, `< 10`, `<= 50`, `== 42`, `!= -1`) against numbers, or regular expressions against strings and numbers. The event is only captured if at least one matches. Lists, booleans and `null` always pass."
-                                  },
-                                  "type": {
-                                    "type": "string",
-                                    "description": "The parameter's type, e.g. `String`, `[Int]`, `Int?` or `MyApp.Credentials`. Only the overloads whose parameter has this type are hooked. Default: the type in the method's symbol.",
-                                    "pattern": "^[^\\s\\x00-\\x1f\\x7f-\\x9f](?:[^\\x00-\\x1f\\x7f-\\x9f]*[^\\s\\x00-\\x1f\\x7f-\\x9f])?$"
-                                  },
-                                  "name": {
-                                    "type": "string",
-                                    "description": "Name shown for the value in events. Default: the argument label.",
-                                    "pattern": "^(?!\\$ret$)[A-Za-z_$][A-Za-z0-9_$]*$"
                                   }
                                 },
                                 "additionalProperties": false,
-                                "description": "A parameter of a Swift method declared as an object. Every field is optional, so `{}` stands for an argument decoded as without `params`."
+                                "description": "Decoder settings for the return value. The return type is read from the method's symbol; no type is declared."
                               }
+                            },
+                            "required": [
+                              "params"
                             ],
-                            "description": "A parameter of a Swift method: its type, a `[type, name]`, `[type, settings]` or `[type, name, settings]` tuple, or an object, which can leave out the type."
+                            "additionalProperties": false,
+                            "description": "A specific overload of a Swift method."
                           },
-                          "description": "Parameters of the method, in order, without the implicit `self`. Without them, every argument is decoded by its type in the method's symbol and named by its argument label. Declared parameters name the values, set their decoders and select the overloads with their types; there must be one per argument of the method."
-                        },
-                        "returns": {
-                          "type": "object",
-                          "properties": {
-                            "maxDepth": {
-                              "type": "integer",
-                              "description": "Maximum number of nested levels decoded, a whole number. Default: `10`.",
-                              "minimum": 1
-                            },
-                            "maxItems": {
-                              "type": "integer",
-                              "description": "Maximum number of elements decoded per array, list or map, bytes per buffer, or characters per Java string (also for each string in a list or map). A whole number. Default: `100`.",
-                              "minimum": 1
-                            },
-                            "decoder": {
-                              "type": "string",
-                              "enum": [
-                                "string",
-                                "base64",
-                                "hex",
-                                "constants",
-                                "bitmask"
-                              ],
-                              "description": "Name of the decoder to use instead of the one chosen from the declared type. Java, native, Objective-C and Swift hooks each have their own decoders, see  {@link  JavaDecoderName } ,  {@link  NativeDecoderName } ,  {@link  ObjcDecoderName }  and  {@link  SwiftDecoderName } ."
-                            },
-                            "decoderOptions": {
-                              "type": "object",
-                              "properties": {
-                                "constants": {
-                                  "type": "object",
-                                  "additionalProperties": {
-                                    "type": "number"
-                                  },
-                                  "description": "Names of the values of an integer, e.g. `{ O_CREAT: 0x40 }`, for `decoder: constants` and `decoder: bitmask`. In Java hooks, it can't be combined with `class` and `fields`."
-                                }
-                              },
-                              "additionalProperties": false,
-                              "description": "Options of the decoder selected with `decoder:`, e.g. `{ constants: { O_CREAT: 0x40 } }`. Each decoder accepts some options; any other option makes the hook invalid."
-                            }
-                          },
-                          "additionalProperties": false,
-                          "description": "Decoder settings for the return value. The return type is read from the method's symbol; no type is declared."
+                          "description": "Overloads to hook. If omitted, all overloads are hooked, and every argument is decoded by its type in the method's symbol and named by its argument label."
                         },
                         "hookSettings": {
                           "type": "object",
@@ -4040,242 +4074,355 @@
                           "description": "The method, e.g. `authenticate`, `authenticate(user:password:)` or a mangled symbol such as `$s5MyApp...F`.",
                           "pattern": "^([A-Za-z_*][A-Za-z0-9_*]*(\\(([A-Za-z_][A-Za-z0-9_]*:)*\\))?|_?(\\$[sS]|_T0)[A-Za-z0-9_$]+)$"
                         },
-                        "params": {
+                        "overloads": {
                           "type": "array",
                           "items": {
-                            "anyOf": [
-                              {
-                                "type": "string",
-                                "description": "A Swift type, e.g. `Swift.String`, `String`, `[Int]` or `MyApp.Credentials`.",
-                                "pattern": "^[^\\s\\x00-\\x1f\\x7f-\\x9f](?:[^\\x00-\\x1f\\x7f-\\x9f]*[^\\s\\x00-\\x1f\\x7f-\\x9f])?$"
-                              },
-                              {
+                            "type": "object",
+                            "properties": {
+                              "params": {
                                 "type": "array",
-                                "minItems": 2,
-                                "items": [
-                                  {
-                                    "type": "string",
-                                    "description": "A Swift type, e.g. `Swift.String`, `String`, `[Int]` or `MyApp.Credentials`.",
-                                    "pattern": "^[^\\s\\x00-\\x1f\\x7f-\\x9f](?:[^\\x00-\\x1f\\x7f-\\x9f]*[^\\s\\x00-\\x1f\\x7f-\\x9f])?$"
-                                  },
-                                  {
-                                    "type": "string",
-                                    "description": "The name of a parameter or return value, shown in events and used by `length` and `offset` of other parameters: an identifier, e.g. `buf` or `out_len`. `$ret` is the return value and can't be used as a name.",
-                                    "pattern": "^(?!\\$ret$)[A-Za-z_$][A-Za-z0-9_$]*$"
-                                  }
-                                ],
-                                "maxItems": 2
-                              },
-                              {
-                                "type": "array",
-                                "minItems": 2,
-                                "items": [
-                                  {
-                                    "type": "string",
-                                    "description": "A Swift type, e.g. `Swift.String`, `String`, `[Int]` or `MyApp.Credentials`.",
-                                    "pattern": "^[^\\s\\x00-\\x1f\\x7f-\\x9f](?:[^\\x00-\\x1f\\x7f-\\x9f]*[^\\s\\x00-\\x1f\\x7f-\\x9f])?$"
-                                  },
-                                  {
-                                    "type": "object",
-                                    "properties": {
-                                      "maxDepth": {
-                                        "type": "integer",
-                                        "description": "Maximum number of nested levels decoded, a whole number. Default: `10`.",
-                                        "minimum": 1
-                                      },
-                                      "maxItems": {
-                                        "type": "integer",
-                                        "description": "Maximum number of elements decoded per array, list or map, bytes per buffer, or characters per Java string (also for each string in a list or map). A whole number. Default: `100`.",
-                                        "minimum": 1
-                                      },
-                                      "decoder": {
-                                        "type": "string",
-                                        "enum": [
-                                          "string",
-                                          "base64",
-                                          "hex",
-                                          "constants",
-                                          "bitmask"
-                                        ],
-                                        "description": "Name of the decoder to use instead of the one chosen from the declared type. Java, native, Objective-C and Swift hooks each have their own decoders, see  {@link  JavaDecoderName } ,  {@link  NativeDecoderName } ,  {@link  ObjcDecoderName }  and  {@link  SwiftDecoderName } ."
-                                      },
-                                      "decoderOptions": {
-                                        "type": "object",
-                                        "properties": {
-                                          "constants": {
-                                            "type": "object",
-                                            "additionalProperties": {
-                                              "type": "number"
-                                            },
-                                            "description": "Names of the values of an integer, e.g. `{ O_CREAT: 0x40 }`, for `decoder: constants` and `decoder: bitmask`. In Java hooks, it can't be combined with `class` and `fields`."
-                                          }
-                                        },
-                                        "additionalProperties": false,
-                                        "description": "Options of the decoder selected with `decoder:`, e.g. `{ constants: { O_CREAT: 0x40 } }`. Each decoder accepts some options; any other option makes the hook invalid."
-                                      },
-                                      "direction": {
-                                        "type": "string",
-                                        "enum": [
-                                          "in",
-                                          "out",
-                                          "inout"
-                                        ],
-                                        "description": "When the parameter is decoded. Default: `\"in\"`."
-                                      },
-                                      "length": {
-                                        "anyOf": [
-                                          {
-                                            "type": "string",
-                                            "description": "The name of another parameter as the value of `length` or `offset`, or `$ret` for the return value (only for a parameter with `direction: out`).",
-                                            "pattern": "^(\\$ret|[A-Za-z_$][A-Za-z0-9_$]*)$"
-                                          },
-                                          {
-                                            "type": "integer",
-                                            "description": "A fixed number of elements as the value of `length` or `offset`: a whole number, not negative.",
-                                            "minimum": 0
-                                          }
-                                        ],
-                                        "description": "How many elements to decode, e.g. the number of bytes of a buffer or of elements of an array: the name of another parameter, `$ret` for the return value (only with `direction: out`), or a number. A decoder that doesn't accept a length makes the hook invalid."
-                                      },
-                                      "offset": {
-                                        "anyOf": [
-                                          {
-                                            "type": "string",
-                                            "description": "The name of another parameter as the value of `length` or `offset`, or `$ret` for the return value (only for a parameter with `direction: out`).",
-                                            "pattern": "^(\\$ret|[A-Za-z_$][A-Za-z0-9_$]*)$"
-                                          },
-                                          {
-                                            "type": "integer",
-                                            "description": "A fixed number of elements as the value of `length` or `offset`: a whole number, not negative.",
-                                            "minimum": 0
-                                          }
-                                        ],
-                                        "description": "How many elements to skip before decoding, e.g. where a slice starts in a Java `byte[]`: the name of another parameter, `$ret` for the return value (only with `direction: out`), or a number. A decoder that doesn't accept an offset makes the hook invalid."
-                                      },
-                                      "argFilter": {
-                                        "type": "array",
-                                        "items": {
-                                          "type": "string",
-                                          "description": "A `callerFilter` or `argFilter` pattern: a regular expression, or for `argFilter` also a numeric comparison such as `> 100`. Not empty.",
-                                          "minLength": 1
-                                        },
-                                        "description": "Filter patterns matched against the decoded value: numeric comparisons (`> 100`, `>= 0`, `< 10`, `<= 50`, `== 42`, `!= -1`) against numbers, or regular expressions against strings and numbers. The event is only captured if at least one matches. Lists, booleans and `null` always pass."
-                                      }
+                                "items": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "description": "A Swift type, e.g. `Swift.String`, `String`, `[Int]` or `MyApp.Credentials`.",
+                                      "pattern": "^[^\\s\\x00-\\x1f\\x7f-\\x9f](?:[^\\x00-\\x1f\\x7f-\\x9f]*[^\\s\\x00-\\x1f\\x7f-\\x9f])?$"
                                     },
-                                    "additionalProperties": false,
-                                    "description": "Settings of a single parameter. Every field is optional; missing fields are inherited."
-                                  }
-                                ],
-                                "maxItems": 2
-                              },
-                              {
-                                "type": "array",
-                                "minItems": 3,
-                                "items": [
-                                  {
-                                    "type": "string",
-                                    "description": "A Swift type, e.g. `Swift.String`, `String`, `[Int]` or `MyApp.Credentials`.",
-                                    "pattern": "^[^\\s\\x00-\\x1f\\x7f-\\x9f](?:[^\\x00-\\x1f\\x7f-\\x9f]*[^\\s\\x00-\\x1f\\x7f-\\x9f])?$"
-                                  },
-                                  {
-                                    "type": "string",
-                                    "description": "The name of a parameter or return value, shown in events and used by `length` and `offset` of other parameters: an identifier, e.g. `buf` or `out_len`. `$ret` is the return value and can't be used as a name.",
-                                    "pattern": "^(?!\\$ret$)[A-Za-z_$][A-Za-z0-9_$]*$"
-                                  },
-                                  {
-                                    "type": "object",
-                                    "properties": {
-                                      "maxDepth": {
-                                        "type": "integer",
-                                        "description": "Maximum number of nested levels decoded, a whole number. Default: `10`.",
-                                        "minimum": 1
-                                      },
-                                      "maxItems": {
-                                        "type": "integer",
-                                        "description": "Maximum number of elements decoded per array, list or map, bytes per buffer, or characters per Java string (also for each string in a list or map). A whole number. Default: `100`.",
-                                        "minimum": 1
-                                      },
-                                      "decoder": {
-                                        "type": "string",
-                                        "enum": [
-                                          "string",
-                                          "base64",
-                                          "hex",
-                                          "constants",
-                                          "bitmask"
-                                        ],
-                                        "description": "Name of the decoder to use instead of the one chosen from the declared type. Java, native, Objective-C and Swift hooks each have their own decoders, see  {@link  JavaDecoderName } ,  {@link  NativeDecoderName } ,  {@link  ObjcDecoderName }  and  {@link  SwiftDecoderName } ."
-                                      },
-                                      "decoderOptions": {
-                                        "type": "object",
-                                        "properties": {
-                                          "constants": {
-                                            "type": "object",
-                                            "additionalProperties": {
-                                              "type": "number"
-                                            },
-                                            "description": "Names of the values of an integer, e.g. `{ O_CREAT: 0x40 }`, for `decoder: constants` and `decoder: bitmask`. In Java hooks, it can't be combined with `class` and `fields`."
-                                          }
-                                        },
-                                        "additionalProperties": false,
-                                        "description": "Options of the decoder selected with `decoder:`, e.g. `{ constants: { O_CREAT: 0x40 } }`. Each decoder accepts some options; any other option makes the hook invalid."
-                                      },
-                                      "direction": {
-                                        "type": "string",
-                                        "enum": [
-                                          "in",
-                                          "out",
-                                          "inout"
-                                        ],
-                                        "description": "When the parameter is decoded. Default: `\"in\"`."
-                                      },
-                                      "length": {
-                                        "anyOf": [
-                                          {
-                                            "type": "string",
-                                            "description": "The name of another parameter as the value of `length` or `offset`, or `$ret` for the return value (only for a parameter with `direction: out`).",
-                                            "pattern": "^(\\$ret|[A-Za-z_$][A-Za-z0-9_$]*)$"
-                                          },
-                                          {
-                                            "type": "integer",
-                                            "description": "A fixed number of elements as the value of `length` or `offset`: a whole number, not negative.",
-                                            "minimum": 0
-                                          }
-                                        ],
-                                        "description": "How many elements to decode, e.g. the number of bytes of a buffer or of elements of an array: the name of another parameter, `$ret` for the return value (only with `direction: out`), or a number. A decoder that doesn't accept a length makes the hook invalid."
-                                      },
-                                      "offset": {
-                                        "anyOf": [
-                                          {
-                                            "type": "string",
-                                            "description": "The name of another parameter as the value of `length` or `offset`, or `$ret` for the return value (only for a parameter with `direction: out`).",
-                                            "pattern": "^(\\$ret|[A-Za-z_$][A-Za-z0-9_$]*)$"
-                                          },
-                                          {
-                                            "type": "integer",
-                                            "description": "A fixed number of elements as the value of `length` or `offset`: a whole number, not negative.",
-                                            "minimum": 0
-                                          }
-                                        ],
-                                        "description": "How many elements to skip before decoding, e.g. where a slice starts in a Java `byte[]`: the name of another parameter, `$ret` for the return value (only with `direction: out`), or a number. A decoder that doesn't accept an offset makes the hook invalid."
-                                      },
-                                      "argFilter": {
-                                        "type": "array",
-                                        "items": {
+                                    {
+                                      "type": "array",
+                                      "minItems": 2,
+                                      "items": [
+                                        {
                                           "type": "string",
-                                          "description": "A `callerFilter` or `argFilter` pattern: a regular expression, or for `argFilter` also a numeric comparison such as `> 100`. Not empty.",
-                                          "minLength": 1
+                                          "description": "A Swift type, e.g. `Swift.String`, `String`, `[Int]` or `MyApp.Credentials`.",
+                                          "pattern": "^[^\\s\\x00-\\x1f\\x7f-\\x9f](?:[^\\x00-\\x1f\\x7f-\\x9f]*[^\\s\\x00-\\x1f\\x7f-\\x9f])?$"
                                         },
-                                        "description": "Filter patterns matched against the decoded value: numeric comparisons (`> 100`, `>= 0`, `< 10`, `<= 50`, `== 42`, `!= -1`) against numbers, or regular expressions against strings and numbers. The event is only captured if at least one matches. Lists, booleans and `null` always pass."
-                                      }
+                                        {
+                                          "type": "string",
+                                          "description": "The name of a parameter or return value, shown in events and used by `length` and `offset` of other parameters: an identifier, e.g. `buf` or `out_len`. `$ret` is the return value and can't be used as a name.",
+                                          "pattern": "^(?!\\$ret$)[A-Za-z_$][A-Za-z0-9_$]*$"
+                                        }
+                                      ],
+                                      "maxItems": 2
                                     },
-                                    "additionalProperties": false,
-                                    "description": "Settings of a single parameter. Every field is optional; missing fields are inherited."
-                                  }
-                                ],
-                                "maxItems": 3
+                                    {
+                                      "type": "array",
+                                      "minItems": 2,
+                                      "items": [
+                                        {
+                                          "type": "string",
+                                          "description": "A Swift type, e.g. `Swift.String`, `String`, `[Int]` or `MyApp.Credentials`.",
+                                          "pattern": "^[^\\s\\x00-\\x1f\\x7f-\\x9f](?:[^\\x00-\\x1f\\x7f-\\x9f]*[^\\s\\x00-\\x1f\\x7f-\\x9f])?$"
+                                        },
+                                        {
+                                          "type": "object",
+                                          "properties": {
+                                            "maxDepth": {
+                                              "type": "integer",
+                                              "description": "Maximum number of nested levels decoded, a whole number. Default: `10`.",
+                                              "minimum": 1
+                                            },
+                                            "maxItems": {
+                                              "type": "integer",
+                                              "description": "Maximum number of elements decoded per array, list or map, bytes per buffer, or characters per Java string (also for each string in a list or map). A whole number. Default: `100`.",
+                                              "minimum": 1
+                                            },
+                                            "decoder": {
+                                              "type": "string",
+                                              "enum": [
+                                                "string",
+                                                "base64",
+                                                "hex",
+                                                "constants",
+                                                "bitmask"
+                                              ],
+                                              "description": "Name of the decoder to use instead of the one chosen from the declared type. Java, native, Objective-C and Swift hooks each have their own decoders, see  {@link  JavaDecoderName } ,  {@link  NativeDecoderName } ,  {@link  ObjcDecoderName }  and  {@link  SwiftDecoderName } ."
+                                            },
+                                            "decoderOptions": {
+                                              "type": "object",
+                                              "properties": {
+                                                "constants": {
+                                                  "type": "object",
+                                                  "additionalProperties": {
+                                                    "type": "number"
+                                                  },
+                                                  "description": "Names of the values of an integer, e.g. `{ O_CREAT: 0x40 }`, for `decoder: constants` and `decoder: bitmask`. In Java hooks, it can't be combined with `class` and `fields`."
+                                                }
+                                              },
+                                              "additionalProperties": false,
+                                              "description": "Options of the decoder selected with `decoder:`, e.g. `{ constants: { O_CREAT: 0x40 } }`. Each decoder accepts some options; any other option makes the hook invalid."
+                                            },
+                                            "direction": {
+                                              "type": "string",
+                                              "enum": [
+                                                "in",
+                                                "out",
+                                                "inout"
+                                              ],
+                                              "description": "When the parameter is decoded. Default: `\"in\"`."
+                                            },
+                                            "length": {
+                                              "anyOf": [
+                                                {
+                                                  "type": "string",
+                                                  "description": "The name of another parameter as the value of `length` or `offset`, or `$ret` for the return value (only for a parameter with `direction: out`).",
+                                                  "pattern": "^(\\$ret|[A-Za-z_$][A-Za-z0-9_$]*)$"
+                                                },
+                                                {
+                                                  "type": "integer",
+                                                  "description": "A fixed number of elements as the value of `length` or `offset`: a whole number, not negative.",
+                                                  "minimum": 0
+                                                }
+                                              ],
+                                              "description": "How many elements to decode, e.g. the number of bytes of a buffer or of elements of an array: the name of another parameter, `$ret` for the return value (only with `direction: out`), or a number. A decoder that doesn't accept a length makes the hook invalid."
+                                            },
+                                            "offset": {
+                                              "anyOf": [
+                                                {
+                                                  "type": "string",
+                                                  "description": "The name of another parameter as the value of `length` or `offset`, or `$ret` for the return value (only for a parameter with `direction: out`).",
+                                                  "pattern": "^(\\$ret|[A-Za-z_$][A-Za-z0-9_$]*)$"
+                                                },
+                                                {
+                                                  "type": "integer",
+                                                  "description": "A fixed number of elements as the value of `length` or `offset`: a whole number, not negative.",
+                                                  "minimum": 0
+                                                }
+                                              ],
+                                              "description": "How many elements to skip before decoding, e.g. where a slice starts in a Java `byte[]`: the name of another parameter, `$ret` for the return value (only with `direction: out`), or a number. A decoder that doesn't accept an offset makes the hook invalid."
+                                            },
+                                            "argFilter": {
+                                              "type": "array",
+                                              "items": {
+                                                "type": "string",
+                                                "description": "A `callerFilter` or `argFilter` pattern: a regular expression, or for `argFilter` also a numeric comparison such as `> 100`. Not empty.",
+                                                "minLength": 1
+                                              },
+                                              "description": "Filter patterns matched against the decoded value: numeric comparisons (`> 100`, `>= 0`, `< 10`, `<= 50`, `== 42`, `!= -1`) against numbers, or regular expressions against strings and numbers. The event is only captured if at least one matches. Lists, booleans and `null` always pass."
+                                            }
+                                          },
+                                          "additionalProperties": false,
+                                          "description": "Settings of a single parameter. Every field is optional; missing fields are inherited."
+                                        }
+                                      ],
+                                      "maxItems": 2
+                                    },
+                                    {
+                                      "type": "array",
+                                      "minItems": 3,
+                                      "items": [
+                                        {
+                                          "type": "string",
+                                          "description": "A Swift type, e.g. `Swift.String`, `String`, `[Int]` or `MyApp.Credentials`.",
+                                          "pattern": "^[^\\s\\x00-\\x1f\\x7f-\\x9f](?:[^\\x00-\\x1f\\x7f-\\x9f]*[^\\s\\x00-\\x1f\\x7f-\\x9f])?$"
+                                        },
+                                        {
+                                          "type": "string",
+                                          "description": "The name of a parameter or return value, shown in events and used by `length` and `offset` of other parameters: an identifier, e.g. `buf` or `out_len`. `$ret` is the return value and can't be used as a name.",
+                                          "pattern": "^(?!\\$ret$)[A-Za-z_$][A-Za-z0-9_$]*$"
+                                        },
+                                        {
+                                          "type": "object",
+                                          "properties": {
+                                            "maxDepth": {
+                                              "type": "integer",
+                                              "description": "Maximum number of nested levels decoded, a whole number. Default: `10`.",
+                                              "minimum": 1
+                                            },
+                                            "maxItems": {
+                                              "type": "integer",
+                                              "description": "Maximum number of elements decoded per array, list or map, bytes per buffer, or characters per Java string (also for each string in a list or map). A whole number. Default: `100`.",
+                                              "minimum": 1
+                                            },
+                                            "decoder": {
+                                              "type": "string",
+                                              "enum": [
+                                                "string",
+                                                "base64",
+                                                "hex",
+                                                "constants",
+                                                "bitmask"
+                                              ],
+                                              "description": "Name of the decoder to use instead of the one chosen from the declared type. Java, native, Objective-C and Swift hooks each have their own decoders, see  {@link  JavaDecoderName } ,  {@link  NativeDecoderName } ,  {@link  ObjcDecoderName }  and  {@link  SwiftDecoderName } ."
+                                            },
+                                            "decoderOptions": {
+                                              "type": "object",
+                                              "properties": {
+                                                "constants": {
+                                                  "type": "object",
+                                                  "additionalProperties": {
+                                                    "type": "number"
+                                                  },
+                                                  "description": "Names of the values of an integer, e.g. `{ O_CREAT: 0x40 }`, for `decoder: constants` and `decoder: bitmask`. In Java hooks, it can't be combined with `class` and `fields`."
+                                                }
+                                              },
+                                              "additionalProperties": false,
+                                              "description": "Options of the decoder selected with `decoder:`, e.g. `{ constants: { O_CREAT: 0x40 } }`. Each decoder accepts some options; any other option makes the hook invalid."
+                                            },
+                                            "direction": {
+                                              "type": "string",
+                                              "enum": [
+                                                "in",
+                                                "out",
+                                                "inout"
+                                              ],
+                                              "description": "When the parameter is decoded. Default: `\"in\"`."
+                                            },
+                                            "length": {
+                                              "anyOf": [
+                                                {
+                                                  "type": "string",
+                                                  "description": "The name of another parameter as the value of `length` or `offset`, or `$ret` for the return value (only for a parameter with `direction: out`).",
+                                                  "pattern": "^(\\$ret|[A-Za-z_$][A-Za-z0-9_$]*)$"
+                                                },
+                                                {
+                                                  "type": "integer",
+                                                  "description": "A fixed number of elements as the value of `length` or `offset`: a whole number, not negative.",
+                                                  "minimum": 0
+                                                }
+                                              ],
+                                              "description": "How many elements to decode, e.g. the number of bytes of a buffer or of elements of an array: the name of another parameter, `$ret` for the return value (only with `direction: out`), or a number. A decoder that doesn't accept a length makes the hook invalid."
+                                            },
+                                            "offset": {
+                                              "anyOf": [
+                                                {
+                                                  "type": "string",
+                                                  "description": "The name of another parameter as the value of `length` or `offset`, or `$ret` for the return value (only for a parameter with `direction: out`).",
+                                                  "pattern": "^(\\$ret|[A-Za-z_$][A-Za-z0-9_$]*)$"
+                                                },
+                                                {
+                                                  "type": "integer",
+                                                  "description": "A fixed number of elements as the value of `length` or `offset`: a whole number, not negative.",
+                                                  "minimum": 0
+                                                }
+                                              ],
+                                              "description": "How many elements to skip before decoding, e.g. where a slice starts in a Java `byte[]`: the name of another parameter, `$ret` for the return value (only with `direction: out`), or a number. A decoder that doesn't accept an offset makes the hook invalid."
+                                            },
+                                            "argFilter": {
+                                              "type": "array",
+                                              "items": {
+                                                "type": "string",
+                                                "description": "A `callerFilter` or `argFilter` pattern: a regular expression, or for `argFilter` also a numeric comparison such as `> 100`. Not empty.",
+                                                "minLength": 1
+                                              },
+                                              "description": "Filter patterns matched against the decoded value: numeric comparisons (`> 100`, `>= 0`, `< 10`, `<= 50`, `== 42`, `!= -1`) against numbers, or regular expressions against strings and numbers. The event is only captured if at least one matches. Lists, booleans and `null` always pass."
+                                            }
+                                          },
+                                          "additionalProperties": false,
+                                          "description": "Settings of a single parameter. Every field is optional; missing fields are inherited."
+                                        }
+                                      ],
+                                      "maxItems": 3
+                                    },
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "maxDepth": {
+                                          "type": "integer",
+                                          "description": "Maximum number of nested levels decoded, a whole number. Default: `10`.",
+                                          "minimum": 1
+                                        },
+                                        "maxItems": {
+                                          "type": "integer",
+                                          "description": "Maximum number of elements decoded per array, list or map, bytes per buffer, or characters per Java string (also for each string in a list or map). A whole number. Default: `100`.",
+                                          "minimum": 1
+                                        },
+                                        "decoder": {
+                                          "type": "string",
+                                          "enum": [
+                                            "string",
+                                            "base64",
+                                            "hex",
+                                            "constants",
+                                            "bitmask"
+                                          ],
+                                          "description": "Name of the decoder to use instead of the one chosen from the declared type. Java, native, Objective-C and Swift hooks each have their own decoders, see  {@link  JavaDecoderName } ,  {@link  NativeDecoderName } ,  {@link  ObjcDecoderName }  and  {@link  SwiftDecoderName } ."
+                                        },
+                                        "decoderOptions": {
+                                          "type": "object",
+                                          "properties": {
+                                            "constants": {
+                                              "type": "object",
+                                              "additionalProperties": {
+                                                "type": "number"
+                                              },
+                                              "description": "Names of the values of an integer, e.g. `{ O_CREAT: 0x40 }`, for `decoder: constants` and `decoder: bitmask`. In Java hooks, it can't be combined with `class` and `fields`."
+                                            }
+                                          },
+                                          "additionalProperties": false,
+                                          "description": "Options of the decoder selected with `decoder:`, e.g. `{ constants: { O_CREAT: 0x40 } }`. Each decoder accepts some options; any other option makes the hook invalid."
+                                        },
+                                        "direction": {
+                                          "type": "string",
+                                          "enum": [
+                                            "in",
+                                            "out",
+                                            "inout"
+                                          ],
+                                          "description": "When the parameter is decoded. Default: `\"in\"`."
+                                        },
+                                        "length": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "description": "The name of another parameter as the value of `length` or `offset`, or `$ret` for the return value (only for a parameter with `direction: out`).",
+                                              "pattern": "^(\\$ret|[A-Za-z_$][A-Za-z0-9_$]*)$"
+                                            },
+                                            {
+                                              "type": "integer",
+                                              "description": "A fixed number of elements as the value of `length` or `offset`: a whole number, not negative.",
+                                              "minimum": 0
+                                            }
+                                          ],
+                                          "description": "How many elements to decode, e.g. the number of bytes of a buffer or of elements of an array: the name of another parameter, `$ret` for the return value (only with `direction: out`), or a number. A decoder that doesn't accept a length makes the hook invalid."
+                                        },
+                                        "offset": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "description": "The name of another parameter as the value of `length` or `offset`, or `$ret` for the return value (only for a parameter with `direction: out`).",
+                                              "pattern": "^(\\$ret|[A-Za-z_$][A-Za-z0-9_$]*)$"
+                                            },
+                                            {
+                                              "type": "integer",
+                                              "description": "A fixed number of elements as the value of `length` or `offset`: a whole number, not negative.",
+                                              "minimum": 0
+                                            }
+                                          ],
+                                          "description": "How many elements to skip before decoding, e.g. where a slice starts in a Java `byte[]`: the name of another parameter, `$ret` for the return value (only with `direction: out`), or a number. A decoder that doesn't accept an offset makes the hook invalid."
+                                        },
+                                        "argFilter": {
+                                          "type": "array",
+                                          "items": {
+                                            "type": "string",
+                                            "description": "A `callerFilter` or `argFilter` pattern: a regular expression, or for `argFilter` also a numeric comparison such as `> 100`. Not empty.",
+                                            "minLength": 1
+                                          },
+                                          "description": "Filter patterns matched against the decoded value: numeric comparisons (`> 100`, `>= 0`, `< 10`, `<= 50`, `== 42`, `!= -1`) against numbers, or regular expressions against strings and numbers. The event is only captured if at least one matches. Lists, booleans and `null` always pass."
+                                        },
+                                        "type": {
+                                          "type": "string",
+                                          "description": "The parameter's type as in the method's declaration, e.g. `String`, `[Int]`, `Int?`, `Data.Base64DecodingOptions` or `MyApp.Credentials`.",
+                                          "pattern": "^[^\\s\\x00-\\x1f\\x7f-\\x9f](?:[^\\x00-\\x1f\\x7f-\\x9f]*[^\\s\\x00-\\x1f\\x7f-\\x9f])?$"
+                                        },
+                                        "name": {
+                                          "type": "string",
+                                          "description": "Name shown for the value in events. Default: the argument label.",
+                                          "pattern": "^(?!\\$ret$)[A-Za-z_$][A-Za-z0-9_$]*$"
+                                        }
+                                      },
+                                      "required": [
+                                        "type"
+                                      ],
+                                      "additionalProperties": false,
+                                      "description": "A parameter of a Swift method declared as an object."
+                                    }
+                                  ],
+                                  "description": "A parameter of a Swift method: its type, a `[type, name]`, `[type, settings]` or `[type, name, settings]` tuple, or an object."
+                                },
+                                "description": "Parameters of the overload, in order, without the implicit `self`: one per argument, each with its type as in the method's declaration. Their types select the overload."
                               },
-                              {
+                              "returns": {
                                 "type": "object",
                                 "properties": {
                                   "maxDepth": {
@@ -4312,115 +4459,19 @@
                                     },
                                     "additionalProperties": false,
                                     "description": "Options of the decoder selected with `decoder:`, e.g. `{ constants: { O_CREAT: 0x40 } }`. Each decoder accepts some options; any other option makes the hook invalid."
-                                  },
-                                  "direction": {
-                                    "type": "string",
-                                    "enum": [
-                                      "in",
-                                      "out",
-                                      "inout"
-                                    ],
-                                    "description": "When the parameter is decoded. Default: `\"in\"`."
-                                  },
-                                  "length": {
-                                    "anyOf": [
-                                      {
-                                        "type": "string",
-                                        "description": "The name of another parameter as the value of `length` or `offset`, or `$ret` for the return value (only for a parameter with `direction: out`).",
-                                        "pattern": "^(\\$ret|[A-Za-z_$][A-Za-z0-9_$]*)$"
-                                      },
-                                      {
-                                        "type": "integer",
-                                        "description": "A fixed number of elements as the value of `length` or `offset`: a whole number, not negative.",
-                                        "minimum": 0
-                                      }
-                                    ],
-                                    "description": "How many elements to decode, e.g. the number of bytes of a buffer or of elements of an array: the name of another parameter, `$ret` for the return value (only with `direction: out`), or a number. A decoder that doesn't accept a length makes the hook invalid."
-                                  },
-                                  "offset": {
-                                    "anyOf": [
-                                      {
-                                        "type": "string",
-                                        "description": "The name of another parameter as the value of `length` or `offset`, or `$ret` for the return value (only for a parameter with `direction: out`).",
-                                        "pattern": "^(\\$ret|[A-Za-z_$][A-Za-z0-9_$]*)$"
-                                      },
-                                      {
-                                        "type": "integer",
-                                        "description": "A fixed number of elements as the value of `length` or `offset`: a whole number, not negative.",
-                                        "minimum": 0
-                                      }
-                                    ],
-                                    "description": "How many elements to skip before decoding, e.g. where a slice starts in a Java `byte[]`: the name of another parameter, `$ret` for the return value (only with `direction: out`), or a number. A decoder that doesn't accept an offset makes the hook invalid."
-                                  },
-                                  "argFilter": {
-                                    "type": "array",
-                                    "items": {
-                                      "type": "string",
-                                      "description": "A `callerFilter` or `argFilter` pattern: a regular expression, or for `argFilter` also a numeric comparison such as `> 100`. Not empty.",
-                                      "minLength": 1
-                                    },
-                                    "description": "Filter patterns matched against the decoded value: numeric comparisons (`> 100`, `>= 0`, `< 10`, `<= 50`, `== 42`, `!= -1`) against numbers, or regular expressions against strings and numbers. The event is only captured if at least one matches. Lists, booleans and `null` always pass."
-                                  },
-                                  "type": {
-                                    "type": "string",
-                                    "description": "The parameter's type, e.g. `String`, `[Int]`, `Int?` or `MyApp.Credentials`. Only the overloads whose parameter has this type are hooked. Default: the type in the method's symbol.",
-                                    "pattern": "^[^\\s\\x00-\\x1f\\x7f-\\x9f](?:[^\\x00-\\x1f\\x7f-\\x9f]*[^\\s\\x00-\\x1f\\x7f-\\x9f])?$"
-                                  },
-                                  "name": {
-                                    "type": "string",
-                                    "description": "Name shown for the value in events. Default: the argument label.",
-                                    "pattern": "^(?!\\$ret$)[A-Za-z_$][A-Za-z0-9_$]*$"
                                   }
                                 },
                                 "additionalProperties": false,
-                                "description": "A parameter of a Swift method declared as an object. Every field is optional, so `{}` stands for an argument decoded as without `params`."
+                                "description": "Decoder settings for the return value. The return type is read from the method's symbol; no type is declared."
                               }
+                            },
+                            "required": [
+                              "params"
                             ],
-                            "description": "A parameter of a Swift method: its type, a `[type, name]`, `[type, settings]` or `[type, name, settings]` tuple, or an object, which can leave out the type."
+                            "additionalProperties": false,
+                            "description": "A specific overload of a Swift method."
                           },
-                          "description": "Parameters of the method, in order, without the implicit `self`. Without them, every argument is decoded by its type in the method's symbol and named by its argument label. Declared parameters name the values, set their decoders and select the overloads with their types; there must be one per argument of the method."
-                        },
-                        "returns": {
-                          "type": "object",
-                          "properties": {
-                            "maxDepth": {
-                              "type": "integer",
-                              "description": "Maximum number of nested levels decoded, a whole number. Default: `10`.",
-                              "minimum": 1
-                            },
-                            "maxItems": {
-                              "type": "integer",
-                              "description": "Maximum number of elements decoded per array, list or map, bytes per buffer, or characters per Java string (also for each string in a list or map). A whole number. Default: `100`.",
-                              "minimum": 1
-                            },
-                            "decoder": {
-                              "type": "string",
-                              "enum": [
-                                "string",
-                                "base64",
-                                "hex",
-                                "constants",
-                                "bitmask"
-                              ],
-                              "description": "Name of the decoder to use instead of the one chosen from the declared type. Java, native, Objective-C and Swift hooks each have their own decoders, see  {@link  JavaDecoderName } ,  {@link  NativeDecoderName } ,  {@link  ObjcDecoderName }  and  {@link  SwiftDecoderName } ."
-                            },
-                            "decoderOptions": {
-                              "type": "object",
-                              "properties": {
-                                "constants": {
-                                  "type": "object",
-                                  "additionalProperties": {
-                                    "type": "number"
-                                  },
-                                  "description": "Names of the values of an integer, e.g. `{ O_CREAT: 0x40 }`, for `decoder: constants` and `decoder: bitmask`. In Java hooks, it can't be combined with `class` and `fields`."
-                                }
-                              },
-                              "additionalProperties": false,
-                              "description": "Options of the decoder selected with `decoder:`, e.g. `{ constants: { O_CREAT: 0x40 } }`. Each decoder accepts some options; any other option makes the hook invalid."
-                            }
-                          },
-                          "additionalProperties": false,
-                          "description": "Decoder settings for the return value. The return type is read from the method's symbol; no type is declared."
+                          "description": "Overloads to hook. If omitted, all overloads are hooked, and every argument is decoded by its type in the method's symbol and named by its argument label."
                         },
                         "hookSettings": {
                           "type": "object",

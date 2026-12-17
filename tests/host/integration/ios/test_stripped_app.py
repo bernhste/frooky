@@ -52,3 +52,25 @@ class TestStrippedApp:
         output = " ".join((tmp_path / FROOKY_LOG).read_text(encoding="utf8", errors="replace").split())
         assert "No hookable method of Swift class 'MastgSwiftService' matches greet: " in output, output
         assert "has no Swift symbols, as a build for release strips them" in output, output
+
+    def test_hooks_of_an_embedded_frameworks_api_and_of_an_objc_method_of_a_swift_class_work(self, run_frooky, find_matched_events):
+        hook_file = textwrap.dedent("""\
+            hookCollections:
+              # the framework exports its public API, also when the app is stripped
+              - swiftClass: MastgSDK.MastgAnalytics
+                hooks:
+                  - track(event:properties:)
+              # an @objc method of a Swift class, by the class's mangled Objective-C name
+              - objcClass: _TtC10MASTestApp12MastgSession
+                hooks:
+                  - "-didLogIn:"
+            """)
+
+        run_frooky(hook_file, TARGET_APP)
+
+        [track] = find_matched_events({"swiftType": "MastgSDK.MastgAnalytics", "method": "track"})
+        assert [arg.get("value") for arg in track["argsIn"]] == ["login", {"user": "admin"}], track
+        assert track["returnValue"]["value"] is True, track
+        # Only the call through NotificationCenter: Swift code calls the method's Swift implementation directly.
+        [login] = find_matched_events({"objcClass": "_TtC10MASTestApp12MastgSession", "method": "didLogIn:"})
+        assert "MastgSessionDidLogIn" in str(login["argsIn"]), login

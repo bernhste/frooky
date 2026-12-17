@@ -1,7 +1,7 @@
 metadata:
   name: "Basic Hooking (iOS, Swift, beta): Method Wildcards"
   description: |
-    A `*` in a method name matches any characters. frooky hooks every overload of each matching method.
+    A `*` in a method name hooks every method of the type whose name matches.
   version: 1
   author: frooky dev
   platform: iOS
@@ -12,14 +12,13 @@ metadata:
 # See:    docs/swift-hook-declaration.md#methods-and-overloads
 
 hookCollections:
-  - swiftStruct: MastgTest
+  # base64EncodedString(options:) and base64EncodedData(options:)
+  # Docs: https://developer.apple.com/documentation/foundation/data
+  - swiftStruct: Foundation.Data
+    hookSettings:
+      callerFilter: ["^MASTestApp"]
     hooks:
-      # passString, passBool, passInt8, ..., passDouble, passChar, passDecimalNumber (an Objective-C class), the
-      # methods with collections, e.g. passList and passStringArray, and passEnum (the enum MastgTest.Direction)
-      - pass*
+      - base64*
 
-# Expected events: one per call of each of the 23 hooked methods, e.g.
-#   passInt8:        argsIn [{type: Swift.Int8, value: 127}]
-#   passStringArray: argsIn [{type: Swift.Array<Swift.String>, value: ["a", "b", "c"]}]
-#   passMap:         argsIn [{type: Swift.Dictionary<Swift.String, Swift.String>, value: {key: "value"}}]
-#   passEnum:        argsIn [{type: MASTestApp.MastgTest.Direction, value: "north"}]
+# Expected events (iOS beta, not yet fully tested):
+#   base64EncodedString: 2 events, returnValue "ZnJvb2t5" and "ZnJvb2t5IGtleQ=="

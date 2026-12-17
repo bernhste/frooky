@@ -1,8 +1,7 @@
 metadata:
   name: "Decoder Settings (Android): maxItems"
   description: |
-    `maxItems` limits how many elements of an array or collection, or characters of a string, are
-    decoded. Hooks run inside the app on every call, so large values slow the app down.
+    `maxItems` limits the elements of an array or collection and the characters of a string.
   version: 1
   author: frooky dev
   platform: Android
@@ -23,7 +22,6 @@ hookCollections:
         overloads:
           - params:
               - [java.lang.String, greeting, { maxItems: 7 }]
-      # the elements of a container are decoded with the same maxItems
       - method: receiveList
         overloads:
           - params:

@@ -1,8 +1,7 @@
 metadata:
   name: "Basic Hooking (iOS, Swift, beta): Type Wildcards"
   description: |
-    A `*` in the type name matches every type of the collection's kind whose name matches. Without a
-    module, the pattern matches the type's own name in every module.
+    A `*` in a type name hooks the method in every type whose name matches.
   version: 1
   author: frooky dev
   platform: iOS
@@ -13,10 +12,15 @@ metadata:
 # See:    docs/swift-hook-declaration.md#type-names
 
 hookCollections:
-  # every class whose name starts with Mastg and ends with Service: MastgSwiftService
-  - swiftClass: Mastg*Service
+  # Foundation.URL and Foundation.URLComponents
+  # Docs: https://developer.apple.com/documentation/foundation/url/init(string:)
+  # Docs: https://developer.apple.com/documentation/foundation/urlcomponents/init(string:)
+  - swiftStruct: Foundation.URL*
+    hookSettings:
+      callerFilter: ["^MASTestApp"]
     hooks:
-      - authenticate
+      - init(string:)
 
-# Expected events:
-#   authenticate: swiftType MASTestApp.MastgSwiftService, returnValue {type: Swift.Bool, value: true}
+# Expected events (iOS beta, not yet fully tested):
+#   init(string:): swiftType Foundation.URL, "https://mas.owasp.org/?token=abc" and "https://mas.owasp.org/MASTG/"
+#   init(string:): swiftType Foundation.URLComponents, "https://mas.owasp.org/api"

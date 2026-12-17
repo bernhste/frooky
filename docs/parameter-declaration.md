@@ -1,6 +1,6 @@
 # Parameter Declaration
 
-`params` lists the parameters of a method or function, in order. In Java hooks, their types select the [overload](./java-hook-declaration.md#method-overloads). In native hooks, they tell frooky how to read the arguments, since a native function has no type information at runtime. In Swift hooks (iOS, beta), the types are optional and select overloads, see [Swift Parameters and Return Values](./swift-hook-declaration.md#parameters-and-return-values).
+`params` lists the parameters of a method or function, in order. In Java hooks, their types select the [overload](./java-hook-declaration.md#method-overloads). In native hooks, they tell frooky how to read the arguments, since a native function has no type information at runtime. In Swift hooks (iOS, beta), they are listed per overload as in Java hooks, each with its type as in Swift's documentation, see [Swift Parameters and Return Values](./swift-hook-declaration.md#parameters-and-return-values).
 
 <!-- TOC -->
 

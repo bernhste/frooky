@@ -1,0 +1,29 @@
+metadata:
+  name: "Stripped Apps (iOS, Swift, beta): APIs of an Embedded Framework"
+  description: |
+    An embedded framework exports its public API, also in a stripped app; its internal methods have no symbols.
+  version: 1
+  author: frooky dev
+  platform: iOS
+
+# Target: tests/target-apps/ios/value-passing-release (MastgTest.swift), press "Start".
+# Run:    frooky -U -f value_passing_release.frooky.target.app docs/examples/ios/swift/08_stripped_apps/02_framework_apis.yaml   (iOS device)
+#         frooky -f value_passing_release.frooky.target.app docs/examples/ios/swift/08_stripped_apps/02_framework_apis.yaml      (iOS Simulator on this Mac)
+# See:    docs/swift-hook-declaration.md#limitations
+# SDK:    tests/target-apps/ios/MastgSDK, built and embedded into the app by the Makefile.
+
+hookCollections:
+  - swiftClass: MastgSDK.MastgAnalytics
+    hooks:
+      - init(apiKey:)
+      - track(event:properties:)
+
+  - swiftEnum: MastgSDK.MastgTokenVault
+    hooks:
+      - store(token:account:)
+
+# Expected events (iOS beta, not yet fully tested):
+#   init(apiKey:):            argsIn ["frooky-api-key"], returnValue {type: MastgSDK.MastgAnalytics, value: "0x..."}
+#   track(event:properties:): the same hashCode, argsIn [{..., name: event, value: "login"},
+#                             {..., name: properties, value: {user: "admin"}}], returnValue true
+#   store(token:account:):    methodType static, argsIn ["frooky-token", "admin"], returnValue "vault/admin/12"

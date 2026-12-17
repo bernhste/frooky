@@ -3,6 +3,7 @@ import Foundation
 import CommonCrypto
 import CryptoKit
 import LocalAuthentication
+import MastgSDK
 import os
 
 // The integration tests wait for these lines of mastgTest() in the simulator's log (subsystem frooky-target): "mastgTest
@@ -68,12 +69,28 @@ class MastgSwiftService {
     func format(_ value: String) -> String { "'\(value)'" }
     // authenticate(user:password:) with labeled arguments
     func authenticate(user: String, password: String) -> Bool { user == "admin" && password == "s3cr3t" }
-    // returns nothing: frooky records the call when the method is entered
-    func log(_ message: String) {}
     // `final`: not in the vtable, so only found by its mangled symbol
     final func token() -> String { "tkn-42" }
     // a class method, in the vtable
     class func version() -> Int { 2 }
+}
+
+// A Swift class with an Objective-C method, as an app has for a selector: `@objc` without `dynamic`. The Objective-C
+// runtime names the class by its mangled name, _TtC10MASTestApp12MastgSession, also in a stripped build.
+// NotificationCenter calls didLogIn(_:) through objc_msgSend, which runs its Objective-C implementation; Swift code
+// calls its Swift implementation directly.
+class MastgSession: NSObject {
+    static let loginNotification = Notification.Name("MastgSessionDidLogIn")
+    private(set) var logins = 0
+
+    @objc func didLogIn(_ notification: Notification) { logins += 1 }
+}
+
+// A function of the app for frooky's native hooks by offset: in a stripped build its machine code has no symbol.
+// @inline(never) and @_optimize(none) keep it a function of its own that takes the Int in x0 and returns the Bool in w0.
+enum MastgLicense {
+    @inline(never) @_optimize(none)
+    static func isValid(_ code: Int) -> Bool { code % 97 == 1 }
 }
 
 // A top-level Swift enum with methods for frooky's swiftEnum hooks
@@ -207,6 +224,11 @@ enum MastgSwiftApis {
     static func callAppendPath() -> Int {
         URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("frooky-secret.key").lastPathComponent.count
     }
+    // URL.appendingPathComponent("keys", isDirectory: true), the overload with another label; returns the length of the
+    // name, 4
+    static func callAppendDirectory() -> Int {
+        URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("keys", isDirectory: true).lastPathComponent.count
+    }
     // Data.init(contentsOf:options:) of <tmp>/frooky-read.txt, which holds "frooky file"; returns its length, 11
     static func callReadFile() -> Int {
         let path = NSTemporaryDirectory() + "frooky-read.txt"
@@ -215,6 +237,41 @@ enum MastgSwiftApis {
     }
     // Data.init(base64Encoded: "ZnJvb2t5"), the bytes of "frooky"; returns their count, 6
     static func callBase64() -> Int { Data(base64Encoded: "ZnJvb2t5")?.count ?? 0 }
+    // Data.init(base64Encoded:) of the Data "ZnJvb2t5", the overload with the same labels for a Data instead of a String;
+    // returns the count of the decoded bytes, 6
+    static func callBase64Data() -> Int { Data(base64Encoded: Data("ZnJvb2t5".utf8))?.count ?? 0 }
+    // Data.init(contentsOf:options:) of <tmp>/frooky-missing.txt, which doesn't exist, so it throws; returns 1 if it threw
+    static func callReadMissingFile() -> Int {
+        (try? Data(contentsOf: URL(fileURLWithPath: NSTemporaryDirectory() + "frooky-missing.txt"))) == nil ? 1 : 0
+    }
+    // JSONEncoder.init() and encode(_:) of ["user": "admin", "token": "frooky-token"] with sorted keys, a class of
+    // Foundation and a generic method; returns the length of {"token":"frooky-token","user":"admin"}, 39
+    static func callJSONEncoder() -> Int {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        return (try? encoder.encode(["user": "admin", "token": "frooky-token"]))?.count ?? 0
+    }
+    // MastgSession.didLogIn(_:) through NotificationCenter, with userInfo ["user": "admin"], and once from Swift, with
+    // ["user": "swift"]; returns the number of logins, 2
+    static func callSession() -> Int {
+        let session = MastgSession()
+        let center = NotificationCenter.default
+        center.addObserver(session, selector: #selector(MastgSession.didLogIn(_:)), name: MastgSession.loginNotification, object: nil)
+        center.post(name: MastgSession.loginNotification, object: nil, userInfo: ["user": "admin"])
+        center.removeObserver(session)
+        session.didLogIn(Notification(name: MastgSession.loginNotification, object: nil, userInfo: ["user": "swift"]))
+        return session.logins
+    }
+    // MastgAnalytics.init(apiKey: "frooky-api-key") and track(event: "login", properties: ["user": "admin"]) of the
+    // MastgSDK framework; returns 1 if the event was queued
+    static func callAnalytics() -> Int {
+        MastgAnalytics(apiKey: "frooky-api-key").track(event: "login", properties: ["user": "admin"]) ? 1 : 0
+    }
+    // MastgTokenVault.store(token: "frooky-token", account: "admin") of the MastgSDK framework; returns the length of
+    // the key it returns, "vault/admin/12", 14
+    static func callTokenVault() -> Int { MastgTokenVault.store(token: "frooky-token", account: "admin").count }
+    // MastgLicense.isValid(9701), 9701 % 97 == 1; returns 1 if valid
+    static func callLicense() -> Int { MastgLicense.isValid(9701) ? 1 : 0 }
     // UUID.init(uuidString:); returns the length of its string, 36
     static func callUUID() -> Int { UUID(uuidString: "E621E1F8-C36C-495A-93FC-0C247A3E6E5F")?.uuidString.count ?? 0 }
     // AES.GCM.open(_:using:) of "frooky secret", sealed with a key of 32 bytes 0x02; returns the plaintext's length, 13
@@ -223,8 +280,11 @@ enum MastgSwiftApis {
         guard let box = try? AES.GCM.seal(Data("frooky secret".utf8), using: key) else { return 0 }
         return (try? AES.GCM.open(box, using: key))?.count ?? 0
     }
-    // Data.base64EncodedString(options:) of "frooky key", "ZnJvb2t5IGtleQ=="; returns the length of the string, 16
-    static func callBase64Encode() -> Int { Data("frooky key".utf8).base64EncodedString().count }
+    // Data.base64EncodedString(options:) of "frooky key" with the options lineLength64Characters (1) and
+    // endLineWithLineFeed (32), 33, which don't change a string this short: "ZnJvb2t5IGtleQ=="; returns its length, 16
+    static func callBase64Encode() -> Int {
+        Data("frooky key".utf8).base64EncodedString(options: [.lineLength64Characters, .endLineWithLineFeed]).count
+    }
 
     // Calendar.date(byAdding: .day, value: 7, to: 2001-01-01) of the Gregorian calendar: a Swift enum of Foundation that
     // isn't @frozen, an Int, a Date and a Bool, with self by address. Neither type is in frooky or its ABI probe: frooky
@@ -249,6 +309,8 @@ enum MastgSwiftApis {
             callCalendarAdd(), callCalendarRange(), callTimeZone(),
             callPassMixed(), callScaled(), callDate(), callURL(), callMD5(), callSymmetricKey(), callDataWrite(), callChecksum(), callHMAC(),
             callURLRequest(), callAppendPath(), callReadFile(), callBase64(), callUUID(), callAESGCMOpen(), callBase64Encode(),
+            callAppendDirectory(), callBase64Data(), callReadMissingFile(), callJSONEncoder(), callSession(), callAnalytics(),
+            callTokenVault(), callLicense(),
         ].map { String($0) }
     }
 }
@@ -508,18 +570,12 @@ struct MastgTest {
     static func passDoubleArray(_ arg: [Double]) -> [Double] { arg }
     static func passCharArray(_ arg: [Character]) -> [Character] { arg }
 
-    // Swift language features
-    enum PortError: Error { case notANumber }
+    // Swift language features that no Swift API of Apple's frameworks shows: Apple's APIs show optionals, generics and
+    // errors
     static func increment(_ counter: inout Int) { counter += 1 }
-    static func lookUp(_ key: String?) -> String? { key == "authToken" ? "secret-token" : nil }
     static func echoUser(_ user: (name: String, isAdmin: Bool)) -> (name: String, isAdmin: Bool) { user }
     static func transform(_ value: Int, with f: (Int) -> Int) -> Int { f(value) }
-    static func echoGeneric<T>(_ value: T) -> T { value }
     static func area(of shape: any MastgShape) -> Int { shape.area() }
-    static func parsePort(_ text: String) throws -> Int {
-        guard let port = Int(text) else { throw PortError.notANumber }
-        return port
-    }
     static func fetchToken(user: String) async -> String {
         try? await Task.sleep(nanoseconds: 10_000_000)
         return "token-" + user
@@ -617,7 +673,6 @@ struct MastgTest {
         r.add(status: .pass, message: service.format(7))
         r.add(status: .pass, message: service.format("seven"))
         r.add(status: .pass, message: String(service.authenticate(user: "admin", password: "s3cr3t")))
-        service.log("logged in")
         r.add(status: .pass, message: service.token())
         r.add(status: .pass, message: String(MastgSwiftService.version()))
         r.add(status: .pass, message: MastgDirection.named("SOUTH").turnedRight().rawValue)
@@ -625,22 +680,17 @@ struct MastgTest {
         // system APIs
         r.add(status: .pass, message: MastgSystemApis.run().joined(separator: ", "))
 
-        // Swift APIs of Apple's frameworks, nested types and value types split into registers
+        // Swift APIs of Apple's frameworks and of the MastgSDK framework, nested types, value types split into registers,
+        // an Objective-C method of a Swift class and a function for a native hook by offset
         r.add(status: .pass, message: MastgSwiftApis.run().joined(separator: ", "))
 
         // Swift language features
         var counter = 41
         increment(&counter)
         r.add(status: .pass, message: String(counter))
-        r.add(status: .pass, message: lookUp("authToken") ?? "nil")
-        r.add(status: .pass, message: lookUp(nil) ?? "nil")
         r.add(status: .pass, message: echoUser((name: "admin", isAdmin: true)).name)
         r.add(status: .pass, message: String(transform(21, with: { $0 * 2 })))
-        r.add(status: .pass, message: echoGeneric("frooky"))
-        r.add(status: .pass, message: String(echoGeneric(7)))
         r.add(status: .pass, message: String(area(of: MastgSquare(side: 3))))
-        r.add(status: .pass, message: String((try? parsePort("8080")) ?? -1))
-        r.add(status: .pass, message: String((try? parsePort("http")) ?? -1))
 
         // An async method: mastgTest() finishes once it has completed. nonisolated(unsafe) lets the Task capture the
         // results and the completion, which aren't Sendable, under Swift 6's strict concurrency checking.

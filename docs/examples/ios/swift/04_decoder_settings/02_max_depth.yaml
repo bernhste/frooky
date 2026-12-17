@@ -1,8 +1,7 @@
 metadata:
   name: "Decoder Settings (iOS, Swift, beta): maxDepth"
   description: |
-    `maxDepth` limits how many nested levels of collections, structs, tuples and enums are decoded.
-    The hooked value itself is level 1; deeper values are replaced by "[max depth reached]".
+    `maxDepth` limits how many nested levels are decoded; the hooked value is level 1.
   version: 1
   author: frooky dev
   platform: iOS
@@ -13,26 +12,28 @@ metadata:
 # See:    docs/decoders.md#maxitems-and-maxdepth-limit-large-and-nested-values
 
 hookCollections:
-  # DemoResults.toJson() encodes [DemoResult], an Array of DemoResult structs: the Array is level 1,
-  # each DemoResult struct in it is level 2.
   # Docs: https://developer.apple.com/documentation/foundation/jsonencoder/encode(_:)
   - swiftClass: Foundation.JSONEncoder
     hooks:
       - method: encode(_:)
-        params:
-          - ["[MASTestApp.DemoResult]", results, { maxDepth: 1, maxItems: 2 }]
+        overloads:
+          # func encode<T>(_ value: T) throws -> Data where T : Encodable
+          - params:
+              - [T, results, { maxDepth: 1, maxItems: 2 }]
 
-  # SymmetricKey wraps a nested backing struct: the outer struct is level 1, its field is level 2.
   # Docs: https://developer.apple.com/documentation/cryptokit/symmetrickey/init(size:)
   - swiftStruct: CryptoKit.SymmetricKey
     hookSettings:
       callerFilter: ["^MASTestApp"]
     hooks:
       - method: init(size:)
-        returns: { maxDepth: 1 }
+        overloads:
+          # init(size: SymmetricKeySize)
+          - params: [SymmetricKeySize]
+            returns: { maxDepth: 1 }
 
 # Expected events:
-#   JSONEncoder encode(_:): argsIn [{type: "[MASTestApp.DemoResult]", name: results,
-#                           value: ["[max depth reached]", "[max depth reached]", "[truncated at 2]"]}].
-#                           With maxDepth: 2 or more, each DemoResult struct's fields are decoded.
+#   encode(_:): argsIn [{type: A, name: results, value: ["[max depth reached]", "[max depth reached]", "[truncated at 2]"]}],
+#               the [DemoResult] of DemoResults.toJson(); and one for the app's ["user": "admin", "token": "frooky-token"],
+#               which fits into maxDepth 1 (iOS beta, not yet fully tested)
 #   SymmetricKey init(size:): returnValue {type: CryptoKit.SymmetricKey, value: {sb: "[max depth reached]"}}

@@ -1,8 +1,7 @@
 metadata:
   name: "Basic Hooking (iOS, Swift, beta): Classes"
   description: |
-    `swiftClass` hooks the methods of a class: its instance methods, class and static methods,
-    final methods and initializers. Events of instance methods carry a hashCode of the instance.
+    `swiftClass` hooks the methods of a class. Events of instance methods carry a hashCode of the instance.
   version: 1
   author: frooky dev
   platform: iOS
@@ -13,25 +12,19 @@ metadata:
 # See:    docs/swift-hook-declaration.md#methods-and-overloads
 
 hookCollections:
-  # MASTestApp.MastgSwiftService: the module-qualified name finds the class in this module only
-  - swiftClass: MASTestApp.MastgSwiftService
+  # Docs: https://developer.apple.com/documentation/foundation/jsonencoder
+  - swiftClass: Foundation.JSONEncoder
+    hookSettings:
+      callerFilter: ["^MASTestApp"]
     hooks:
-      # an initializer: returns the new instance's address
-      - init(name:)
-      # every overload: greet(_:) and greet(_:times:), which calls greet(_:) twice
-      - greet
-      - authenticate(user:password:)
-      # a final method: not in the vtable, found by the module's symbols
-      - token
-      # a class method
-      - version
+      # Docs: https://developer.apple.com/documentation/foundation/jsonencoder/init()
+      - init()
+      # func encode<T>(_ value: T) throws -> Data where T : Encodable
+      # Docs: https://developer.apple.com/documentation/foundation/jsonencoder/encode(_:)
+      - encode(_:)
 
-# Expected events:
-#   init:         methodType instance, hashCode of the new instance, argsIn [{type: Swift.String, name: name, value: "frooky"}],
-#                 returnValue {type: MASTestApp.MastgSwiftService, value: "0x..."}
-#   greet:        3 events, all methodType instance with that same hashCode: greet(_:) for its own call and the call from greet(_:times:),
-#                 and greet(_:times:) itself
-#   authenticate: methodType instance, same hashCode, argsIn [{type: Swift.String, name: user, value: "admin"},
-#                 {type: Swift.String, name: password, value: "s3cr3t"}], returnValue {type: Swift.Bool, value: true}
-#   token:        methodType instance, same hashCode, returnValue {type: Swift.String, value: "tkn-42"}
-#   version:      methodType static, no hashCode, returnValue {type: Swift.Int, value: "2"}
+# Expected events (iOS beta, not yet fully tested):
+#   init:   hashCode of the new instance, returnValue {type: Foundation.JSONEncoder, value: "0x..."}
+#   encode: the same hashCode, argsIn [{type: A, value: {user: "admin", token: "frooky-token"}}] (A: the generic
+#           parameter), returnValue {type: Foundation.Data, value: "0x7b22746f6b656e223a...", the JSON}
+#   And an init and an encode event of the encoder in DemoResults.toJson().

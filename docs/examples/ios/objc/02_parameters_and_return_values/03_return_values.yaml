@@ -1,8 +1,7 @@
 metadata:
   name: "Parameters (iOS, Objective-C, beta): Return Values"
   description: |
-    The return type comes from the type encoding, so `returns` only takes decoder settings. A float or
-    double return value is read from the floating point register. A method returning void has no
+    `returns` takes only decoder settings, as the type comes from the type encoding. A void method has no
     returnValue.
   version: 1
   author: frooky dev
@@ -17,10 +16,8 @@ hookCollections:
   - objcClass: MastgObjcTest
     hooks:
       - "-receiveDouble:"
-      # the returned NSString cut after 4 characters
       - method: "+makeToken:"
         returns: { maxItems: 4 }
-      # void
       - "-trackEvent:"
 
 # Expected events (iOS beta, not yet fully tested):

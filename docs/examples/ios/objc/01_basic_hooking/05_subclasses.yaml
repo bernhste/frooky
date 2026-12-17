@@ -1,9 +1,8 @@
 metadata:
   name: "Basic Hooking (iOS, Objective-C, beta): Subclasses"
   description: |
-    `includeSubclasses: true` also hooks the subclasses that implement a method themselves, e.g. the private
-    subclasses of class clusters such as NSData or NSString. A subclass that inherits the method runs the
-    class's own implementation, which is hooked anyway.
+    `includeSubclasses: true` also hooks the subclasses that implement the method themselves, e.g. the private
+    subclasses of NSData.
   version: 1
   author: frooky dev
   platform: iOS
@@ -14,13 +13,13 @@ metadata:
 # See:    docs/objc-hook-declaration.md#subclasses-and-class-clusters
 
 hookCollections:
-  # MastgObjcTest and its subclass MastgObjcChild, which implements -receiveString: again
+  # MastgObjcTest and MastgObjcChild, which overrides -receiveString:
   - objcClass: MastgObjcTest
     includeSubclasses: true
     hooks:
       - "-receiveString:"
 
-  # A class cluster: the NSData objects of an app are private subclasses that implement most methods themselves.
+  # A class cluster: an app's NSData objects are of private subclasses.
   # Docs: https://developer.apple.com/documentation/foundation/nsdata/write(tofile:atomically:)?language=objc
   - objcClass: NSData
     includeSubclasses: true
@@ -30,7 +29,5 @@ hookCollections:
 # Expected events (iOS beta, not yet fully tested):
 #   objcClass MastgObjcTest:  argsIn value "Welcome OWASP MASCon"
 #   objcClass MastgObjcChild: argsIn value "child", returnValue value "CHILD"
-#   -writeToFile:atomically:  objcClass NSData or the private subclass whose implementation ran, argsIn path
-#                             ".../tmp/frooky.txt", returnValue true
-# Without includeSubclasses, frooky hooks MastgObjcTest only and warns that 1 loaded subclass implements
-# -[MastgObjcTest receiveString:] itself.
+#   -writeToFile:atomically:  objcClass NSData or a private subclass, path ".../tmp/frooky.txt", returnValue true
+# Without includeSubclasses: MastgObjcTest only, with a warning about the subclass.

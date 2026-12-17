@@ -1,8 +1,8 @@
 metadata:
   name: "Decoders (Android): Android Types"
   description: |
-    Android types that carry data between components, such as Intent, Bundle, ContentValues and
-    ClipData, have dedicated decoders that show their contents, as do locations and WebView requests.
+    Intent, Bundle, ContentValues, ClipData, Location, WebResourceRequest and other Android types have
+    decoders that show their contents.
   version: 1
   author: frooky dev
   platform: Android

@@ -1,8 +1,8 @@
 metadata:
   name: "Decoders (Native): errno"
   description: |
-    `decoder: errno` on the return value decodes the return value and, if it reports an error by the
-    POSIX convention (-1, or NULL for a pointer), the `errno` the function set, e.g. ENOENT.
+    `decoder: errno` on the return value adds the `errno` the function set when it reports an error (-1 or
+    NULL).
   version: 1
   author: frooky dev
   platform: Android

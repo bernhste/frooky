@@ -1,8 +1,7 @@
 metadata:
   name: "Decoder Settings (iOS, Swift, beta): maxItems"
   description: |
-    `maxItems` limits the UTF-8 bytes of a Swift String (leaving out any cut multi-byte character),
-    the elements of an Array, Set or Dictionary, and the bytes of Foundation.Data.
+    `maxItems` limits the UTF-8 bytes of a String, the elements of a collection and the bytes of Data.
   version: 1
   author: frooky dev
   platform: iOS
@@ -12,29 +11,25 @@ metadata:
 #         frooky -f value_passing.frooky.target.app docs/examples/ios/swift/04_decoder_settings/01_max_items.yaml      (iOS Simulator on this Mac)
 # See:    docs/decoders.md#maxitems-and-maxdepth-limit-large-and-nested-values
 
+# Only the app's own calls: Apple's frameworks call these APIs too.
+hookSettings:
+  callerFilter: ["^MASTestApp"]
+
 hookCollections:
-  - swiftClass: MastgSwiftService
+  # Docs: https://developer.apple.com/documentation/foundation/url/init(string:)
+  - swiftStruct: Foundation.URL
     decoderSettings:
       maxItems: 8
     hooks:
-      - greet(_:times:)
-
-  - swiftStruct: MastgTest
-    decoderSettings:
-      maxItems: 2
-    hooks:
-      - passStringArray
+      - init(string:)
 
   # Docs: https://developer.apple.com/documentation/foundation/data/init(contentsof:options:)
   - swiftStruct: Foundation.Data
-    hookSettings:
-      callerFilter: ["^MASTestApp"]
     decoderSettings:
       maxItems: 6
     hooks:
       - init(contentsOf:options:)
 
 # Expected events:
-#   greet(_:times:):          returnValue {type: Swift.String, value: "Hello MA..."}
-#   passStringArray:          argsIn [{type: Swift.Array<Swift.String>, value: ["a", "b", "[truncated at 2]"]}]
+#   URL init(string:):         2 events, argsIn [{type: Swift.String, name: string, value: "https://..."}] (iOS beta, not yet fully tested)
 #   init(contentsOf:options:): returnValue {type: Foundation.Data, value: "0x66726f6f6b79..."}

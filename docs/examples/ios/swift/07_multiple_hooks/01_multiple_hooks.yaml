@@ -1,8 +1,7 @@
 metadata:
   name: "Multiple Hooks (iOS, Swift, beta)"
   description: |
-    Hooks the same Swift methods more than once. Every hook records its own event per call, decoded
-    with its own params, returns, decoderSettings and hookSettings; the method itself still runs once.
+    Several hooks on one method each record their own event per call, with their own settings.
   version: 1
   author: frooky dev
   platform: iOS
@@ -12,46 +11,50 @@ metadata:
 #         frooky -f value_passing.frooky.target.app docs/examples/ios/swift/07_multiple_hooks/01_multiple_hooks.yaml      (iOS Simulator on this Mac)
 # See:    docs/additional-features.md#multiple-hooks-on-the-same-method-or-function
 
-hookCollections:
-  # Two hooks on greet(_:times:): each call produces two events with the same instance hashCode.
-  - swiftClass: MastgSwiftService
-    hooks:
-      - method: greet(_:times:)
-        params:
-          - [String, who]
-          - [Int, times]
-      - method: greet(_:times:)
-        params:
-          - [String, recipient, { decoder: hex }]
-          - [Int, count]
-        returns: { maxItems: 5 }
+# Only the app's own calls: Apple's frameworks call these APIs too.
+hookSettings:
+  callerFilter: ["^MASTestApp"]
 
-  # A filter and stack trace only apply to their own hook; the first hook still records every call.
+hookCollections:
+  # Docs: https://developer.apple.com/documentation/foundation/urlqueryitem/init(name:value:)
+  - swiftStruct: Foundation.URLQueryItem
+    hooks:
+      - method: init(name:value:)
+        overloads:
+          # init(name: String, value: String?)
+          - params:
+              - [String, key]
+              - String?
+      - method: init(name:value:)
+        overloads:
+          # init(name: String, value: String?)
+          - params:
+              - [String, parameter, { decoder: hex }]
+              - ["String?", secret, { maxItems: 3 }]
+
   # Docs: https://developer.apple.com/documentation/foundation/url/init(string:)
   - swiftStruct: Foundation.URL
-    hookSettings:
-      callerFilter: ["^MASTestApp"]
     hooks:
       - init(string:)
       - method: init(string:)
         hookSettings:
           nativeStackTrace: true
           maxStackFrames: 3
-        params:
-          - [String, tokenUrl, { argFilter: ["token="] }]
+        overloads:
+          # init?(string: String)
+          - params:
+              - [String, tokenUrl, { argFilter: ["token="] }]
 
-  # An identical repeated declaration is hooked only once: one event per call.
-  - swiftClass: MastgSwiftService
+  # An identical declaration is hooked once.
+  # Docs: https://developer.apple.com/documentation/foundation/timezone/init(identifier:)
+  - swiftStruct: Foundation.TimeZone
     hooks:
-      - version
-  - swiftClass: MastgSwiftService
+      - init(identifier:)
+  - swiftStruct: Foundation.TimeZone
     hooks:
-      - version
+      - init(identifier:)
 
-# Expected events:
-#   greet(_:times:): 2 events with the same hashCode: one with `who` "MAS" and full returnValue, and one
-#                    with `recipient` "0x4d4153" and returnValue "Hello..."
-#   URL init(string:): 3 events: 2 from the first hook ("https://mas.owasp.org/?token=abc" and
-#                    "https://mas.owasp.org/MASTG/") and 1 from the second (`tokenUrl`
-#                    "https://mas.owasp.org/?token=abc", with a native stack trace)
-#   version:         1 event (returnValue "2")
+# Expected events (iOS beta, not yet fully tested):
+#   URLQueryItem init: 2 events: key "api_key", value "s3cr3t"; parameter "0x6170695f6b6579", secret "s3c..."
+#   URL init(string:): 3 events: 2 from the first hook, 1 from the second (tokenUrl, with a native stack trace)
+#   TimeZone init:     1 event, identifier "Europe/Zurich"

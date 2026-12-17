@@ -1,8 +1,8 @@
 metadata:
   name: "Hook Settings (Native): Native and Platform Stack Traces"
   description: |
-    `nativeStackTrace` captures the C/C++ frames from the hook's CPU context, `javaStackTrace` the
-    Java frames of the calling thread, if the call came from Java. `maxStackFrames` caps each of them.
+    `nativeStackTrace` records the native frames, `javaStackTrace` the Java frames if Java made the call, each
+    up to `maxStackFrames`.
   version: 1
   author: frooky dev
   platform: Android
@@ -10,12 +10,9 @@ metadata:
 # Target: tests/target-apps/android/value-passing-native (cpp/*.c), press "Start".
 # Run:    frooky -U -f value_passing_native.frooky.target.app docs/examples/android/native/05_hook_settings/01_native_and_java_stack_traces.yaml
 # See:    docs/additional-features.md#java-vs-native-stack-traces
-#
-# A native frame is "<symbol>+<offset> (<module>:<address>)". It starts with the caller of the hooked
-# function; the hooked function itself is not part of the trace.
+# A native frame is "<symbol>+<offset> (<module>:<address>)", starting with the caller.
 
 hookCollections:
-  # track_event is called by the JNI method ("button_click") and by sdk_flush ("sdk_flush")
   - module: libreceiveString.so
     hookSettings:
       nativeStackTrace: true

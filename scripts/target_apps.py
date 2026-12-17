@@ -18,6 +18,8 @@ ROOT = Path(__file__).resolve().parent.parent
 TARGET_APPS_DIR = ROOT / "tests" / "target-apps"
 ANDROID_DIR = TARGET_APPS_DIR / "android"
 IOS_DIR = TARGET_APPS_DIR / "ios"
+# The sources of the SDK framework every iOS app embeds
+IOS_SDK = "MastgSDK"
 UV_LOCK = ROOT / "uv.lock"
 
 SKIP_SOURCE_NAMES = {"build", "__pycache__", ".DS_Store"}
@@ -66,6 +68,8 @@ def source_fingerprint(platform: str, app: str) -> str:
         infra_path = base / infra
         if infra_path.is_file():
             files.append((f"infra/{infra}", infra_path))
+    if platform == "ios":
+        files.extend((f"sdk/{rel}", path) for rel, path in _iter_app_sources(IOS_DIR / IOS_SDK))
     return _hash_files(files)
 
 
@@ -113,6 +117,9 @@ def artifact_fingerprint(path: Path) -> str | None:
         gadget = path / "Frameworks" / "FridaGadget.dylib"
         if gadget.is_file():
             files.append(("Frameworks/FridaGadget.dylib", gadget))
+        sdk = path / "Frameworks" / f"{IOS_SDK}.framework" / IOS_SDK
+        if sdk.is_file():
+            files.append((f"Frameworks/{IOS_SDK}.framework/{IOS_SDK}", sdk))
         return _hash_files(files)
     return None
 

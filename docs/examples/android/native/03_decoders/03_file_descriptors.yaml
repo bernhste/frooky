@@ -1,8 +1,8 @@
 metadata:
   name: "Decoders (Native): File Descriptors"
   description: |
-    `decoder: fd` decodes an `int` file descriptor to the file, socket or pipe it refers to. For a socket,
-    it also shows the address family, the socket type, and the local and peer address.
+    `decoder: fd` shows the file, socket or pipe of a file descriptor, and for a socket its family, type and
+    addresses.
   version: 1
   author: frooky dev
   platform: Android
@@ -14,8 +14,7 @@ metadata:
 hookCollections:
   - module: libreceiveFundamentalValue.so
     hooks:
-      # int write_log(int fd, const void *buf, int len) writes like write(2), once to /dev/null and once to a
-      # UDP socket connected to 127.0.0.1:9
+      # int write_log(int fd, const void *buf, int len), to /dev/null and to a UDP socket
       # Docs: https://www.man7.org/linux/man-pages/man2/write.2.html
       - symbol: write_log
         params:
@@ -23,7 +22,7 @@ hookCollections:
           - ["const void *", buf, { length: len, decoder: string }]
           - [int, len]
 
-      # int open_log(const char *path, int flags) returns the fd it opened, like open(2)
+      # int open_log(const char *path, int flags), like open(2)
       - symbol: open_log
         returns: [int, { decoder: fd }]
         params:

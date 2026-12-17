@@ -1,8 +1,7 @@
 metadata:
   name: "Basic Hooking (iOS, Swift, beta): Enums"
   description: |
-    `swiftEnum` hooks the methods of an enum. Like struct methods, they are found by the symbols of
-    the enum's module, so the app's symbols must not be stripped.
+    `swiftEnum` hooks the methods of an enum, e.g. CryptoKit's AES.GCM, an enum without cases used as a namespace.
   version: 1
   author: frooky dev
   platform: iOS
@@ -10,17 +9,22 @@ metadata:
 # Target: tests/target-apps/ios/value-passing (MastgTest.swift), press "Start".
 # Run:    frooky -U -f value_passing.frooky.target.app docs/examples/ios/swift/01_basic_hooking/04_enums.yaml   (iOS device)
 #         frooky -f value_passing.frooky.target.app docs/examples/ios/swift/01_basic_hooking/04_enums.yaml      (iOS Simulator on this Mac)
-# See:    docs/swift-hook-declaration.md#methods-and-overloads
+# See:    docs/swift-hook-declaration.md#basic-usage
 
 hookCollections:
-  - swiftEnum: MastgDirection
+  # Docs: https://developer.apple.com/documentation/cryptokit/aes/gcm
+  - swiftEnum: CryptoKit.AES.GCM
+    hookSettings:
+      callerFilter: ["^MASTestApp"]
     hooks:
-      # static func named(_ name: String) -> MastgDirection
-      - named(_:)
-      # func turnedRight() -> MastgDirection
-      - turnedRight()
+      # Docs: https://developer.apple.com/documentation/cryptokit/aes/gcm/seal(_:using:nonce:)
+      - seal(_:using:nonce:)
+      # Docs: https://developer.apple.com/documentation/cryptokit/aes/gcm/open(_:using:)
+      - open(_:using:)
 
 # Expected events:
-#   named:       methodType static, argsIn [{type: Swift.String, value: "SOUTH"}], returnValue {type: MASTestApp.MastgDirection, value: "south"}
-#   turnedRight: methodType instance, returnValue {type: MASTestApp.MastgDirection, value: "west"}. An enum is decoded as the name
-#                of its case; `self`, the enum turnedRight() is called on, isn't recorded.
+#   seal: methodType static, argsIn [{type: A, value: "0x66726f6f6b7920736563726574"} ("frooky secret"),
+#         {type: CryptoKit.SymmetricKey, name: using, ...}, {type: Swift.Optional<CryptoKit.AES.GCM.Nonce>, name: nonce,
+#         value: null}], returnValue {type: CryptoKit.AES.GCM.SealedBox, value: {...}} (iOS beta, not yet fully tested)
+#   open: methodType static, argsIn [{type: CryptoKit.AES.GCM.SealedBox, ...}, {type: CryptoKit.SymmetricKey, name: using, ...}],
+#         returnValue {type: Foundation.Data, value: "0x66726f6f6b7920736563726574"}

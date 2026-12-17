@@ -1,24 +1,16 @@
 metadata:
   name: "Torture (Android) Level 4: Stack Traces on High-Frequency Methods"
   description: |
-    Level 3 with deep Java stack traces on every call. A Java backtrace walks the whole stack, even
-    with a limit, so this costs the same on every call no matter how many frames are kept.
+    Level 3 with deep Java stack traces on every call, which walk the whole stack whatever the limit.
   version: 1
   author: frooky dev
   platform: Android
 
-# See 01_level_1.yaml for how to run and what to watch.
+# See 01_level_1.yaml for how to run it.
 # Run:    frooky -U -f value_passing_java.frooky.target.app docs/examples/android/java/99_torture/04_level_4.yaml
-#
-# Guardrails exercised:
-# - The first Java backtrace initializes the Java bridge; hooks that fire meanwhile skip the Java frames
-#   instead of recursing.
-# - `callerFilter` on app frames (`org.owasp.`): every call pays for a walk of the whole Java stack, but
-#   only calls with an app method on it are sent.
-# - `nativeStackTrace` is ignored with a warning for Java hooks (omitted unless --keep-empty-fields is set).
-#
-# Expected: the app crawls; startup may hit an ANR. Compare the Event Rate with level 3: a much lower rate
-# at the same load shows the cost of the stack traces.
+# Exercises: hooks firing while the first backtrace initializes the Java bridge; callerFilter on app frames;
+# nativeStackTrace ignored for Java hooks.
+# Expected: the app crawls, startup may hit an ANR; a lower Event Rate than level 3.
 
 hookSettings:
   javaStackTrace: true

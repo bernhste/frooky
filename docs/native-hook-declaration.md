@@ -149,6 +149,8 @@ Take the function's address from your disassembler and subtract the image base t
 
 Ghidra shows the image base in _Window → Memory Map_, where you can also set it to `0` to copy addresses unchanged. Check the image base of other tools before copying addresses.
 
+On iOS, an app's main binary is usually loaded at `0x100000000` by disassemblers, as its `__TEXT` segment says (`otool -l`): subtract that. The app's own Swift functions in a stripped app are hooked this way, with their arguments read as C values by the Swift calling convention, see [`docs/examples/ios/swift/08_stripped_apps/04_offsets.yaml`](./examples/ios/swift/08_stripped_apps/04_offsets.yaml).
+
 - **Use the virtual address, not the file offset.** A hex editor shows positions in the file, which often differ from the virtual address of the code.
 - **An offset only fits one build and one ABI of the module.** After an app update, or for the `arm64-v8a` and `x86_64` copies of a library, the offsets differ. frooky skips a hook whose offset is outside the module, in its file header (ELF on Android, Mach-O on iOS) or not in code, but can't detect an offset that points to the wrong code.
 

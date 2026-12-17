@@ -8,7 +8,7 @@ const IGNORED_KEYWORDS = new Set(["inout", "any", "some", "__shared", "__owned",
 const EFFECTS = new Set(["async", "throws", "rethrows"]);
 const ATTRIBUTES_WITH_ARGUMENTS = new Set(["convention", "differentiable"]);
 // Generic parameters and their associated types, as the demangler names them: `A`, `B1`, `A.Element`, `Self`.
-const GENERIC_PARAMETER = /^(?:[A-Z]\d*|Self|τ_\d+_\d+|qd__)$/;
+export const GENERIC_PARAMETER = /^(?:[A-Z]\d*|Self|τ_\d+_\d+|qd__)$/;
 const IDENTIFIER = /^[^\s.,:;<>()[\]?!&@-]+/;
 
 function tokenize(text: string): string[] | undefined {
@@ -181,9 +181,40 @@ function isGenericParameter(type: TypeNode): boolean {
   return type.kind === "named" && GENERIC_PARAMETER.test(type.components[0].name);
 }
 
+type NamedType = Extract<TypeNode, { kind: "named" }>;
+
+// Swift imports a C type by its prefix as a nested type, e.g. NSDataBase64DecodingOptions as NSData.Base64DecodingOptions,
+// and Foundation aliases that, e.g. Data.Base64DecodingOptions. Demangled symbols keep the C name, `__C.<name>`, and
+// aliases leave no trace in them, so the names in Apple's documentation are matched by this naming rule.
+function matchesImportedCName(declared: NamedType, actual: NamedType): boolean {
+  if (actual.components.length !== 2 || actual.components[0].name !== "__C") return false;
+  const cName = actual.components[1].name;
+  const names = declared.components.map((component) => component.name);
+  if (declared.components.some((component) => component.args.length > 0)) return false;
+  for (let start = 0; start < names.length - 1; start++) {
+    const joined = names.slice(start).join("");
+    if (cName === joined || cName === `NS${joined}`) return true;
+  }
+  return false;
+}
+
+// Type aliases of Apple's documentation, which leave no trace in symbols.
+const TYPE_ALIASES: Record<string, string> = {
+  TimeInterval: "Swift.Double",
+  "Foundation.TimeInterval": "Swift.Double",
+};
+
+function resolveAlias(declared: NamedType): TypeNode {
+  if (declared.components.some((component) => component.args.length > 0)) return declared;
+  const aliased = TYPE_ALIASES[declared.components.map((component) => component.name).join(".")];
+  return (aliased && parseSwiftType(aliased)) || declared;
+}
+
 function matches(declared: TypeNode, actual: TypeNode): boolean {
   if (isGenericParameter(actual)) return true;
+  if (declared.kind === "named") declared = resolveAlias(declared);
   if (declared.kind === "named" && actual.kind === "named") {
+    if (matchesImportedCName(declared, actual)) return true;
     const offset = actual.components.length - declared.components.length;
     if (offset < 0) return false;
     return declared.components.every((component, i) => {
@@ -215,11 +246,6 @@ function matches(declared: TypeNode, actual: TypeNode): boolean {
     );
   }
   return false;
-}
-
-export function isSwiftGenericParameter(symbolType: string): boolean {
-  const type = parseSwiftType(symbolType);
-  return type !== undefined && isGenericParameter(type);
 }
 
 // Whether a declared type names the type of a demangled symbol, e.g. `[Int]` for `Swift.Array<Swift.Int>` or

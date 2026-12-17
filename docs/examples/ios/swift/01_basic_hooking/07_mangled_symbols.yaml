@@ -1,8 +1,7 @@
 metadata:
   name: "Basic Hooking (iOS, Swift, beta): Mangled Symbols"
   description: |
-    A method can be declared by its mangled symbol, e.g. from a disassembler or the `mangledSymbol`
-    field of an event. It hooks that exact method without matching other overloads.
+    A mangled symbol, e.g. from an event's `mangledSymbol`, hooks exactly that method.
   version: 1
   author: frooky dev
   platform: iOS
@@ -12,17 +11,23 @@ metadata:
 #         frooky -f value_passing.frooky.target.app docs/examples/ios/swift/01_basic_hooking/07_mangled_symbols.yaml      (iOS Simulator on this Mac)
 # See:    docs/swift-hook-declaration.md#mangled-symbols
 
+# Only the app's own calls: Apple's frameworks call these APIs too.
+hookSettings:
+  callerFilter: ["^MASTestApp"]
+
 hookCollections:
-  # final func token() -> String
-  - swiftClass: MastgSwiftService
+  # init?(string: String)
+  # Docs: https://developer.apple.com/documentation/foundation/url/init(string:)
+  - swiftStruct: Foundation.URL
     hooks:
-      - $s10MASTestApp17MastgSwiftServiceC5tokenSSyF
+      - $s10Foundation3URLV6stringACSgSSh_tcfC
 
-  # static func passString(_: String) -> String, with the `_` of the Mach-O symbol table
-  - swiftStruct: MastgTest
+  # init(size: SymmetricKeySize), with the leading `_` of the Mach-O symbol table
+  # Docs: https://developer.apple.com/documentation/cryptokit/symmetrickey/init(size:)
+  - swiftStruct: CryptoKit.SymmetricKey
     hooks:
-      - _$s10MASTestApp9MastgTestV10passStringyS2SFZ
+      - _$s9CryptoKit12SymmetricKeyV4sizeAcA0cD4SizeV_tcfC
 
-# Expected events:
-#   token:      method token, methodType instance, mangledSymbol "$s10MASTestApp17MastgSwiftServiceC5tokenSSyF", returnValue "tkn-42"
-#   passString: methodType static, mangledSymbol "$s10MASTestApp9MastgTestV10passStringyS2SFZ", argsIn "Test String"
+# Expected events (iOS beta, not yet fully tested):
+#   URL init:          "https://mas.owasp.org/?token=abc" and "https://mas.owasp.org/MASTG/"
+#   SymmetricKey init: argsIn [{type: CryptoKit.SymmetricKeySize, name: size, value: {bitCount: "256"}}]

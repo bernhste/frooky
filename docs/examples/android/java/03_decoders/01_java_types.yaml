@@ -1,9 +1,7 @@
 metadata:
   name: "Decoders (Android): Java Types"
   description: |
-    frooky picks a decoder by the runtime type of a value: primitives, strings, arrays and nested
-    arrays, collections, maps and their entries, enums, byte buffers, other text types, and any other
-    object via `toString()`.
+    frooky picks a decoder by a value's runtime type; an object without one is decoded by its toString().
   version: 1
   author: frooky dev
   platform: Android
@@ -29,14 +27,14 @@ hookCollections:
       - receiveMap
       - receiveSet
       - receiveMapEntry
-      # enums by their declared name, even if they override toString()
+      # enums by their name, even if they override toString()
       - receiveEnum
       - receiveLevel
       # Docs: https://developer.android.com/reference/java/nio/ByteBuffer
       - receiveByteBuffer
       # text types other than String, e.g. StringBuilder
       - receiveCharSequence
-      # objects without a dedicated decoder use toString()
+      # an object without a decoder: its toString()
       - receiveBigDecimal
 
 # Expected values (argsIn[0]):
@@ -56,6 +54,4 @@ hookCollections:
 #   receiveSet:                   {type: java.util.LinkedHashSet, value: [... "a", "b", "c"]}
 #   receiveMap:                   {type: java.util.Collections$SingletonMap, value: {key: {type: java.lang.String, value: "value"}}}
 #   receiveMapEntry:              {type: java.util.AbstractMap$SimpleImmutableEntry, value: [{name: key, value: "token"}, {name: value, value: "abc123"}]}
-#
-# A value whose runtime class differs from its declared type (e.g. a java.util.List interface or a subclass)
-# is wrapped in {type: <runtime class>, value: ...}.
+# A value whose runtime class differs from its declared type is wrapped in {type: <runtime class>, value: ...}.

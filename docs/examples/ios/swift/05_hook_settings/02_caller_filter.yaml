@@ -1,9 +1,7 @@
 metadata:
   name: "Hook Settings (iOS, Swift, beta): callerFilter"
   description: |
-    `callerFilter` only records the calls whose direct caller is in a module that matches one of the
-    regular expressions, e.g. to keep the app's own calls to Foundation APIs and drop those of system
-    frameworks. It needs no stack trace.
+    `callerFilter` only records calls whose direct caller is in a matching module, e.g. the app's own calls.
   version: 1
   author: frooky dev
   platform: iOS
@@ -13,32 +11,30 @@ metadata:
 #         frooky -f value_passing.frooky.target.app docs/examples/ios/swift/05_hook_settings/02_caller_filter.yaml      (iOS Simulator on this Mac)
 # See:    docs/additional-features.md#caller-filters
 
+# A Debug build has the app's code in MASTestApp.debug.dylib, a Release build in MASTestApp: this matches both.
+hookSettings:
+  callerFilter: ["^MASTestApp"]
+
 hookCollections:
-  # A Debug build puts the app's code into MASTestApp.debug.dylib, a Release build into MASTestApp:
-  # `^MASTestApp` matches both.
   # Docs: https://developer.apple.com/documentation/foundation/url/init(string:)
   - swiftStruct: Foundation.URL
-    hookSettings:
-      callerFilter: ["^MASTestApp"]
     hooks:
       - init(string:)
 
   # Docs: https://developer.apple.com/documentation/foundation/data/base64encodedstring(options:)
   - swiftStruct: Foundation.Data
-    hookSettings:
-      callerFilter: ["^MASTestApp"]
     hooks:
       - base64EncodedString(options:)
 
-  # Called from MASTestApp, which doesn't match `^OtherFramework$`: dropped before decoding.
-  - swiftStruct: MastgTest
+  # The collection's filter overrides the file's: the app's calls don't match.
+  # Docs: https://developer.apple.com/documentation/foundation/uuid/init(uuidstring:)
+  - swiftStruct: Foundation.UUID
     hookSettings:
       callerFilter: ["^OtherFramework$"]
     hooks:
-      - passString
+      - init(uuidString:)
 
 # Expected events:
-#   URL init(string:):          only the app's 2 calls ("https://mas.owasp.org/?token=abc" and
-#                               "https://mas.owasp.org/MASTG/"); none of the system frameworks' calls
-#   base64EncodedString:        only the app's calls ("ZnJvb2t5" and "ZnJvb2t5IGtleQ==")
-#   passString:                 none
+#   URL init(string:):      only the app's 2 calls, none of the system's
+#   base64EncodedString:    only the app's calls ("ZnJvb2t5" and "ZnJvb2t5IGtleQ==")
+#   UUID init(uuidString:): none

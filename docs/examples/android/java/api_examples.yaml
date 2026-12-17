@@ -13,12 +13,8 @@ metadata:
 # Target: any app, e.g. the Phone or Clock app. All classes are framework classes.
 # Run:    frooky -U -f com.google.android.deskclock docs/examples/android/java/api_examples.yaml -e
 # See:    docs/java-hook-declaration.md
-#
-# Not in this file, as it needs a class of a certain app: `classLoader`, for the classes of a custom class
-# loader, see 01_basic_hooking/04_custom_class_loaders.yaml.
 
-# Settings of the file: defaults for every hook collection, which a collection, a hook, a parameter or a
-# return value can override. See docs/additional-features.md#settings-precedence.
+# The file's settings, which collections, hooks, params and return values override.
 hookSettings:
   maxStackFrames: 8
 decoderSettings:
@@ -67,8 +63,7 @@ hookCollections:
         - [java.lang.String, name]
         - ["[B", value]
 
-  # A static method. `decoder: constants` with a map names the priority: android.util.Log has several
-  # constants with the same value, so its own fields wouldn't tell them apart.
+  # A static method. `constants` with a map, as several Log constants share a value.
   # Docs: https://developer.android.com/reference/android/util/Log#println(int,%20java.lang.String,%20java.lang.String)
   - javaClass: android.util.Log
     hooks:
@@ -79,14 +74,13 @@ hookCollections:
         - [java.lang.String, tag]
         - [java.lang.String, msg]
 
-  # A method wildcard: putString, putInt, putBoolean, putStringSet, ... of the editor of SharedPreferences.
-  # Only the methods the class declares itself match.
+  # A method wildcard: putString, putInt, putBoolean, ...
   # Docs: https://developer.android.com/reference/android/content/SharedPreferences.Editor
   - javaClass: android.app.SharedPreferencesImpl$EditorImpl
     hooks:
     - put*
 
-  # A class wildcard: `*` matches within a package segment, here SecretKeySpec, PBEKeySpec, DESKeySpec, ...
+  # A class wildcard: SecretKeySpec, PBEKeySpec, DESKeySpec, ...
   # Docs: https://developer.android.com/reference/javax/crypto/spec/package-summary
   - javaClass: javax.crypto.spec.*KeySpec
     hooks:
@@ -99,8 +93,7 @@ hookCollections:
     - execute*
     - simpleQuery*
 
-  # An inherited method: Bundle inherits putString() from BaseBundle. Only the calls on a Bundle are recorded,
-  # not those on a PersistableBundle. The events have `declaringClass: android.os.BaseBundle`.
+  # An inherited method: only calls on a Bundle, not on a PersistableBundle; declaringClass BaseBundle.
   # Docs: https://developer.android.com/reference/android/os/BaseBundle#putString(java.lang.String,%20java.lang.String)
   - javaClass: android.os.Bundle
     hooks:
@@ -183,9 +176,7 @@ hookCollections:
       - params:
         - ["[B", input, { decoder: hex, length: 4 }]
 
-  # A call that throws is recorded with its `exception` instead of a `returnValue`: the classes an app looks
-  # up, also the ones that don't exist, e.g. of an optional library. The overload with only a name is one of
-  # the methods frooky never hooks, see docs/additional-features.md#blocked-functions.
+  # A call that throws has an `exception` instead of a `returnValue`, e.g. for a class that doesn't exist.
   # Docs: https://developer.android.com/reference/java/lang/Class#forName(java.lang.String,%20boolean,%20java.lang.ClassLoader)
   - javaClass: java.lang.Class
     hooks:
@@ -210,8 +201,7 @@ hookCollections:
         - [int, flags, { decoder: bitmask, decoderOptions: { fields: "*" } }]
         returns: { decoder: string }
 
-  # `decoder: constants` with the constants of the hooked class whose names match `fields`, and
-  # `decoder: hashCode` to tell the key objects apart without decoding the key.
+  # `constants` with `fields`, and `hashCode` to tell keys apart without decoding them.
   # Docs: https://developer.android.com/reference/javax/crypto/Cipher#init(int,%20java.security.Key)
   - javaClass: javax.crypto.Cipher
     hooks:
@@ -231,8 +221,7 @@ hookCollections:
         - [java.lang.String, keystoreAlias]
         - [int, purposes, { decoder: bitmask, decoderOptions: { class: android.security.keystore.KeyProperties, fields: "PURPOSE_*" } }]
 
-  # `decoder: getters`: an object through its get*() and is*() methods, here the parts of a parsed Uri
-  # (scheme, host, path, ...).
+  # `decoder: getters`: the parts of a parsed Uri by its getters.
   # Docs: https://developer.android.com/reference/android/net/Uri#parse(java.lang.String)
   - javaClass: android.net.Uri
     hooks:
@@ -273,9 +262,7 @@ hookCollections:
         - [java.net.InetAddress, addr]
         - [int, port, { argFilter: ["<= 1024"] }]
 
-  # `callerFilter`: only the calls with a method outside the Android framework on the Java stack, i.e. made
-  # by the app's own code or one of its libraries. For one app, use its package, e.g. '^com\.example\.app\.'.
-  # `javaStackTrace` adds the frames to the event.
+  # `callerFilter`: only calls from code outside the Android framework, with their stack trace.
   # Docs: https://developer.android.com/reference/android/provider/Settings.Secure#getString(android.content.ContentResolver,%20java.lang.String)
   - javaClass: android.provider.Settings$Secure
     hookSettings:
@@ -291,8 +278,7 @@ hookCollections:
 
   # ---- Several hooks on one method ----
 
-  # Each declaration records its own event per call: every SQL statement, and the ones that change data
-  # also with the stack trace of the caller.
+  # Each hook records its own event: every SQL statement, and those that change data with a stack trace.
   # Docs: https://developer.android.com/reference/android/database/sqlite/SQLiteDatabase#execSQL(java.lang.String)
   - javaClass: android.database.sqlite.SQLiteDatabase
     hooks:

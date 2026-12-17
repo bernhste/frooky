@@ -1,27 +1,17 @@
 metadata:
   name: "Torture (Native) Level 1: Filtered High-Frequency libc Functions"
   description: |
-    Hooks the busiest libc file functions with an `argFilter` that almost never matches. Every call pays
-    for the trampoline and the decoding of the filtered value, but hardly any events are sent. This is the
-    baseline cost of a hook that stays silent.
+    Hooks the busiest libc file functions with an `argFilter` that almost never matches: the baseline cost of
+    a silent hook.
   version: 1
   author: frooky dev
   platform: Android
 
-# Torture levels: each one adds load on top of the previous one. They have no fixed expected events and are
-# not run by the integration tests. Run them by hand and watch:
-# - Event Rate in the status bar (events/s, averaged over 1 s)
-# - whether the app stays responsive (scroll, tap Start several times, no ANR dialog)
-# - whether the app or frooky crashes (crash report, "Process terminated")
-# Repeat with `--runtime v8` to compare it with the default QuickJS runtime.
-#
-# Target: any app; value-passing-native keeps runs comparable. Press Start, use the app for ~30 s.
+# Torture levels add load level by level, run by hand, not by the tests. Use the app for ~30 s and watch the
+# Event Rate, whether the app stays responsive and whether anything crashes. Compare with `--runtime v8`.
+# Target: any app; value-passing-native keeps runs comparable.
 # Run:    frooky -U -f value_passing_native.frooky.target.app docs/examples/android/native/99_torture/01_level_1.yaml
-#
-# Guardrails exercised:
-# - `argFilter` is checked before any stack trace is built, so non-matching calls stay cheap.
-#
-# Expected: app as smooth as without frooky, Event Rate near 0/s (one `open` of /proc/self/status per Start).
+# Expected: the app as smooth as without frooky, Event Rate near 0/s.
 
 hookCollections:
   # Docs: https://www.man7.org/linux/man-pages/man2/openat.2.html

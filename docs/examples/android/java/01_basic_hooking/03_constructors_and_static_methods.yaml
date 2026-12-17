@@ -1,9 +1,8 @@
 metadata:
   name: "Basic Hooking (Android): Constructors and Static Methods"
   description: |
-    `$init` hooks the constructors of a class. Static methods are hooked like instance methods;
-    the event's `methodType` tells them apart. Kotlin top-level functions are static methods of the
-    class `<File>Kt`.
+    `$init` hooks constructors; static methods, also Kotlin top-level functions of `<File>Kt`, are hooked by
+    name.
   version: 1
   author: frooky dev
   platform: Android

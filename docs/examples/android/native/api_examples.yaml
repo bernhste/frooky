@@ -13,16 +13,9 @@ metadata:
 # Target: any app, e.g. the Phone or Clock app. All modules are system libraries.
 # Run:    frooky -U -f com.google.android.deskclock docs/examples/android/native/api_examples.yaml -e
 # See:    docs/native-hook-declaration.md
-#
-# The libc functions an app calls thousands of times while it starts (open, openat, read, write, mmap) have an
-# `argFilter` or a `callerFilter` here, so the events show what the app does with its own files.
-# See docs/additional-features.md#dangerous-low-level-and-high-frequency-hooks.
-#
-# Not in this file, as it only fits one build of one library: `offset`, for functions without an exported
-# symbol, see 01_basic_hooking/02_hook_by_offset.yaml.
+# The busiest libc functions have an `argFilter` or `callerFilter`, to show what the app does with its own files.
 
-# Settings of the file: defaults for every hook collection, which a collection, a hook, a parameter or a
-# return value can override. See docs/additional-features.md#settings-precedence.
+# The file's settings, which collections, hooks, params and return values override.
 hookSettings:
   maxStackFrames: 8
 decoderSettings:
@@ -59,15 +52,13 @@ hookCollections:
       - ["const char *", path, { argFilter: ['^/data/'] }]
       - [int, mode, { decoder: bitmask, decoderOptions: { constants: { F_OK: 0, X_OK: 1, W_OK: 2, R_OK: 4 } } }]
 
-  # A symbol wildcard: inet_addr, inet_aton, inet_ntop, inet_pton, ... Parameters apply to every match, so
-  # only use them for functions with the same signature.
+  # A symbol wildcard: inet_addr, inet_aton, inet_ntop, inet_pton, ...
   # Docs: https://www.man7.org/linux/man-pages/man3/inet_pton.3.html
   - module: libc.so
     hooks:
     - inet_*
 
-  # A module wildcard: the function in every matching module, e.g. libssl.so of the system and a libssl of
-  # the app's own. The server name of a TLS connection (SNI).
+  # A module wildcard: the system's libssl and the app's own. The server name of a TLS connection (SNI).
   # Docs: https://docs.openssl.org/master/man3/SSL_CTX_set_tlsext_servername_callback/
   - module: libssl*.so
     hooks:
@@ -79,9 +70,7 @@ hookCollections:
 
   # ---- Parameters and return values ----
 
-  # The forms of a parameter and of `returns`: type, [type, name], [type, name, {settings}] and an object.
-  # Parameters after the last one to decode can be left out (`zVfs`). The databases an app opens, also through
-  # android.database.sqlite.
+  # The forms of a parameter and of `returns`. Trailing parameters can be left out. The databases an app opens.
   # Docs: https://sqlite.org/c3ref/open.html
   - module: libsqlite.so
     hooks:
@@ -92,8 +81,7 @@ hookCollections:
       - "sqlite3 **"
       - { type: int, name: flags, decoder: bitmask, decoderOptions: { constants: { SQLITE_OPEN_READONLY: 1, SQLITE_OPEN_READWRITE: 2, SQLITE_OPEN_CREATE: 4, SQLITE_OPEN_URI: 0x40, SQLITE_OPEN_MEMORY: 0x80, SQLITE_OPEN_NOMUTEX: 0x8000, SQLITE_OPEN_FULLMUTEX: 0x10000 } } }
 
-  # `direction: out`: the function writes the value, so it is decoded on return. The system properties an app
-  # reads, e.g. ro.build.fingerprint or ro.debuggable.
+  # `direction: out`: decoded on return. The system properties an app reads, e.g. ro.debuggable.
   # Docs: https://android.googlesource.com/platform/bionic/+/refs/heads/main/libc/include/sys/system_properties.h
   - module: libc.so
     hooks:
@@ -103,8 +91,7 @@ hookCollections:
       - ["const char *", name]
       - ["char *", value, { direction: out }]
 
-  # `length` with the name of another parameter, for a buffer without a terminator. `decoder: hex` shows the
-  # random bytes the app gets, e.g. for keys and nonces.
+  # `length` by another parameter: the random bytes an app gets, e.g. for keys, as hex.
   # Docs: https://docs.openssl.org/master/man3/RAND_bytes/
   - module: libcrypto.so
     hooks:
@@ -114,8 +101,7 @@ hookCollections:
       - ["unsigned char *", buf, { direction: out, length: num, decoder: hex, maxItems: 64 }]
       - [int, num]
 
-  # `length: $ret`: the return value is the number of bytes the call wrote into `buf`. The plaintext an app
-  # receives over TLS, before it's parsed. A return value of -1 (an error) decodes `buf` as null.
+  # `length: $ret`: the plaintext an app receives over TLS; null when the call fails.
   # Docs: https://docs.openssl.org/master/man3/SSL_read/
   - module: libssl.so
     hooks:
@@ -126,7 +112,7 @@ hookCollections:
       - ["void *", buf, { direction: out, length: $ret, decoder: string }]
       - [int, num]
 
-  # `direction: inout` on a value the function reads and writes: the size of `addr`. `length` with a number.
+  # `direction: inout`: the size of `addr`, read and written. `length` with a number.
   # Docs: https://www.man7.org/linux/man-pages/man2/getsockname.2.html
   - module: libc.so
     hooks:
@@ -137,9 +123,7 @@ hookCollections:
       - ["void *", addr, { direction: out, length: 16 }]
       - ["unsigned int *", addrlen, { direction: inout }]
 
-  # A pointer that the function sets to its result is decoded on return too: `out` and `outl` of an encryption.
-  # `key` and `iv` of EVP_EncryptInit_ex have no length parameter (it depends on the cipher), so as `void *`
-  # they are shown as their addresses.
+  # Outputs of an encryption, decoded on return; `key` and `iv` have no length, so they show as addresses.
   # Docs: https://docs.openssl.org/master/man3/EVP_EncryptInit/
   - module: libcrypto.so
     hooks:
@@ -162,7 +146,7 @@ hookCollections:
 
   # ---- Decoders ----
 
-  # `decoder: constants` with a map: the priority of what an app writes to logcat, also with android.util.Log.
+  # `decoder: constants` with a map: the priority of what an app writes to logcat.
   # Docs: https://developer.android.com/ndk/reference/group/logging#__android_log_buf_write
   - module: liblog.so
     hooks:
@@ -174,8 +158,7 @@ hookCollections:
       - ["const char *", tag]
       - ["const char *", text, { maxItems: 500 }]
 
-  # A `char16_t *` is decoded as UTF-16 (use `decoder: utf16` for other pointer types), with its length in code
-  # units. The strings an app sends to system services over Binder: Parcel::writeString16(const char16_t *, size_t).
+  # `char16_t *` as UTF-16, `length` in code units: the strings an app sends to system services over Binder.
   # Docs: https://android.googlesource.com/platform/frameworks/native/+/refs/heads/main/libs/binder/include/binder/Parcel.h
   - module: libbinder.so
     hooks:
@@ -196,8 +179,7 @@ hookCollections:
       - ["const unsigned char *", src, { decoder: base64, length: src_len }]
       - [size_t, src_len]
 
-  # `decoder: fd` shows the file, socket or pipe of a file descriptor, and `argFilter` matches its path: what
-  # an app reads from and writes to its own data directory, without pipes, sockets and system files.
+  # `decoder: fd` with an `argFilter` on its path: what an app reads from and writes to its data directory.
   # Docs: https://www.man7.org/linux/man-pages/man2/read.2.html
   # Docs: https://www.man7.org/linux/man-pages/man2/write.2.html
   - module: libc.so
@@ -215,8 +197,7 @@ hookCollections:
       - ["const void *", buf, { length: count, decoder: string, maxItems: 200 }]
       - [size_t, count]
 
-  # The presets for the flags and enums of system calls, e.g. `open` flags as ["O_WRONLY", "O_CREAT"].
-  # `openat` and `mmap` are filtered to the files of the app's data directory and of its APK.
+  # Presets for the flags of system calls, e.g. ["O_WRONLY", "O_CREAT"], filtered to the app's own files.
   # Docs: https://www.man7.org/linux/man-pages/man2/openat.2.html
   # Docs: https://www.man7.org/linux/man-pages/man2/mmap.2.html
   # Docs: https://www.man7.org/linux/man-pages/man2/socket.2.html
@@ -256,8 +237,7 @@ hookCollections:
       - ["const void *", addr]
       - [int, addrlen]
 
-  # `decoder: nullTerminatedArray`: an array of pointers that ends at a NULL pointer, like `argv` and `envp` of
-  # the programs an app starts. `offset: 1` skips argv[0], the program name.
+  # `decoder: nullTerminatedArray`: argv and envp of the programs an app starts; `offset: 1` skips argv[0].
   # Docs: https://www.man7.org/linux/man-pages/man2/execve.2.html
   - module: libc.so
     hooks:
@@ -281,9 +261,7 @@ hookCollections:
       - ["const void *", buf, { length: len, maxItems: 64 }]
       - [size_t, len, { argFilter: ["> 1024"] }]
 
-  # `callerFilter`: only the calls of one library, here SQLite, i.e. the databases and journals an app opens.
-  # It is checked first and only compares the return address, so the calls of every other module stay cheap.
-  # Use the app's own library, e.g. '^libapp\.so$', to record what its native code opens.
+  # `callerFilter`: only the calls of SQLite, i.e. the databases and journals an app opens.
   # Docs: https://www.man7.org/linux/man-pages/man2/open.2.html
   - module: libc.so
     hookSettings:
@@ -297,8 +275,7 @@ hookCollections:
       - [int, flags, { decoder: openFlags }]
       - [mode_t, mode]
 
-  # Stack traces: the native callers of a function and the Java methods that led to the call. Who resolves
-  # which host name.
+  # Native and Java stack traces: who resolves which host name.
   # Docs: https://www.man7.org/linux/man-pages/man3/getaddrinfo.3.html
   - module: libc.so
     hookSettings:
@@ -312,8 +289,7 @@ hookCollections:
       - ["const char *", node]
       - ["const char *", service]
 
-  # `early: true`: hooked before the app's own code runs, to record what happens while it starts. The
-  # libraries an app loads, with the flags as names (`dlopenFlags`).
+  # `early: true`: hooked before the app's code runs. The libraries an app loads.
   # Docs: https://developer.android.com/ndk/reference/group/libdl#android_dlopen_ext
   - module: libdl.so
     hookSettings:
@@ -326,8 +302,7 @@ hookCollections:
 
   # ---- Several hooks on one function ----
 
-  # Each declaration records its own event per call: the plaintext an app sends over TLS as text, and its
-  # first bytes as hex with the stack trace of the sender.
+  # Each hook records its own event: the TLS plaintext as text, and its first bytes as hex with a stack trace.
   # Docs: https://docs.openssl.org/master/man3/SSL_write/
   - module: libssl.so
     hooks:

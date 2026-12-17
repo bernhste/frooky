@@ -1,8 +1,8 @@
 metadata:
   name: "Parameters (Native): Values and Pointers"
   description: |
-    Parameters are declared with their C type. Pointers to numbers are dereferenced, `char *` is read
-    as a NUL-terminated string, and names make the decoded arguments easier to read.
+    Parameters are declared with their C type. Pointers to numbers are dereferenced, `char *` is read as a
+    string.
   version: 1
   author: frooky dev
   platform: Android

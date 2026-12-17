@@ -10,6 +10,7 @@ import { addEntry, base64ReadLimit, bytesToString, decodeBase64Value, toHex, tri
 import { decodeObject, nsDataBytes } from "../../objc/decoders/objcObjectDecoder";
 import { importedCKindOf, ImportedCKind, unwrapInterceptorValue, unwrapSwiftCharacter } from "../swiftBridgeWorkarounds";
 import { closingBracket, splitTopLevel, unwrapOptionalTypeDeclaration } from "../swiftMethodDeclaration";
+import { GENERIC_PARAMETER } from "../swiftTypeNames";
 import { bridgedObject, bridgedSnapshotFields, isSwiftBridgeObject } from "./swiftBridging";
 
 export type SwiftHookValue = unknown;
@@ -57,9 +58,10 @@ const C_KIND_FLOAT_SIZES: Partial<Record<ImportedCKind, number>> = {
   double: 8,
 };
 
+// Demangled symbols leave only generic parameters and `Any` without a module.
 export function qualifySwiftType(type: string): string {
   const trimmed = type.trim();
-  return /^[A-Za-z_]\w*$/.test(trimmed) ? `Swift.${trimmed}` : trimmed;
+  return /^[A-Za-z_]\w*$/.test(trimmed) && trimmed !== "Any" && !GENERIC_PARAMETER.test(trimmed) ? `Swift.${trimmed}` : trimmed;
 }
 
 export function stripOptionalLayers(typeName: string): string {

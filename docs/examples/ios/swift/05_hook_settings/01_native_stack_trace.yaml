@@ -1,8 +1,7 @@
 metadata:
   name: "Hook Settings (iOS, Swift, beta): Native Stack Traces"
   description: |
-    On iOS, stack traces only have native frames: Swift and Objective-C methods are native code and
-    show up by their demangled symbols. `javaStackTrace` is ignored with a warning.
+    On iOS, stack traces have native frames only; Swift methods show up by their demangled symbols.
   version: 1
   author: frooky dev
   platform: iOS
@@ -13,13 +12,14 @@ metadata:
 # See:    docs/additional-features.md#stack-traces
 
 hookCollections:
-  - swiftClass: MastgSwiftService
+  # Docs: https://developer.apple.com/documentation/foundation/uuid/init(uuidstring:)
+  - swiftStruct: Foundation.UUID
     hookSettings:
+      callerFilter: ["^MASTestApp"]
       nativeStackTrace: true
       maxStackFrames: 3
     hooks:
-      - authenticate
+      - init(uuidString:)
 
-# Expected events:
-#   authenticate: stackTrace {nativeStackTrace: up to 3 frames, starting with static MastgTest.mastgTest(...)
-#                 in the app's binary (MASTestApp.debug.dylib in a Debug build, MASTestApp in a Release build)}
+# Expected events (iOS beta, not yet fully tested):
+#   init(uuidString:): up to 3 native frames, starting with static MastgSwiftApis.callUUID() in the app's binary

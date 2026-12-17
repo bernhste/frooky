@@ -188,7 +188,7 @@ make build TARGET_APP=value-passing   # writes dist/value-passing.app
 make install TARGET_APP=value-passing
 ```
 
-`make build-all` and `make install-all` also build and install `value-passing-release`, the same app as a stripped Release build, which `tests/host/integration/ios/test_stripped_app.py` runs. An app's `app.mk` sets its build configuration and extra build settings.
+`make build-all` and `make install-all` also build and install `value-passing-release`, the same app as a stripped Release build, which `tests/host/integration/ios/test_stripped_app.py` runs. An app's `app.mk` sets its build configuration and extra build settings. Every app embeds `MastgSDK.framework`, a third-party SDK that the Makefile builds from `tests/target-apps/ios/MastgSDK` with `swiftc` before the app and embeds into it afterwards (`prepare_ios_build.py build-sdk` and `embed-sdk`).
 
 Then, on macOS from `frooky/agent` and the repository root:
 

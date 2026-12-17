@@ -1,8 +1,7 @@
 metadata:
   name: "Decoders (iOS, Objective-C, beta): Custom Decoders"
   description: |
-    `decoder` overrides the default decoder: `string`, `hex` and `base64` for objects, and the native
-    decoders, e.g. `constants` and `bitmask`, for C values such as NSInteger.
+    `decoder` overrides the default: `string`, `hex` and `base64` for objects, native decoders for C values.
   version: 1
   author: frooky dev
   platform: iOS
@@ -15,23 +14,18 @@ metadata:
 hookCollections:
   - objcClass: MastgObjcTest
     hooks:
-      # the base64 text "ZnJvb2t5" decoded
       - method: "-receiveBase64:"
         params:
           - [NSString *, encoded, { decoder: base64 }]
-      # the UTF-8 bytes of the string as hex
       - method: "-receiveString:"
         params:
           - [NSString *, text, { decoder: hex }]
-      # the NSData bytes as UTF-8 text instead of hex
       - method: "-receiveData:"
         params:
           - [NSData *, data, { decoder: string }]
-      # the -description of the NSURL
       - method: "-receiveURL:"
         params:
           - [NSURL *, url, { decoder: string }]
-      # 5 = 0b101
       - method: "-receiveFlags:"
         params:
           - [NSInteger, flags, { decoder: bitmask, decoderOptions: { constants: { READ: 0x1, WRITE: 0x2, SHARE: 0x4 } } }]

@@ -1,8 +1,8 @@
 metadata:
   name: "Decoder Settings (Android): argFilter"
   description: |
-    `argFilter` only records a call if the decoded argument matches one of the regular expressions or numeric comparisons.
-    It matches the decoded value as it appears in the event, so after `maxItems` cut it.
+    `argFilter` only records a call if the decoded argument matches one of the regular expressions or
+    comparisons.
   version: 1
   author: frooky dev
   platform: Android
@@ -14,19 +14,17 @@ metadata:
 hookCollections:
   - javaClass: org.owasp.mastestapp.MastgTest
     hooks:
-      # trackEvent is called with "button_click" and "sdk_flush"
       - method: trackEvent
         overloads:
           - params:
               - [java.lang.String, name, { argFilter: ["^button_"] }]
 
-      # a numeric filter captures values matching a comparison operator (>, >=, <, <=, ==, !=)
+      # comparisons: >, >=, <, <=, ==, !=
       - method: receiveInt
         overloads:
           - params:
               - [int, value, { argFilter: ["> 1000"] }]
-      # whole numbers are compared exactly, also a long beyond 2^53: receiveLong is called with Long.MAX_VALUE,
-      # 9223372036854775807, so only the first of these two hooks records it
+      # longs are compared exactly: only the first hook matches Long.MAX_VALUE
       - method: receiveLong
         overloads:
           - params:

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Host-side macOS helper for staging Frida Gadget, grafting, signing, and installing iOS target apps."""
+"""Host-side macOS helper for building the SDK framework, staging Frida Gadget, grafting, signing, and installing iOS target apps."""
 
 from __future__ import annotations
 
@@ -26,6 +26,9 @@ RELEASE_API = "https://api.github.com/repos/frida/frida/releases/tags/{version}"
 RELEASE_URL = "https://github.com/frida/frida/releases/download/{version}/{asset}"
 VERSION_PATTERN = re.compile(r"^\d+\.\d+\.\d+$")
 TEAM_ID_PATTERN = re.compile(r"^[A-Z0-9]{10}$")
+SDK_NAME = "MastgSDK"
+SIMULATOR_ARCHS = ("arm64", "x86_64")
+DEVICE_ARCHS = ("arm64",)
 
 
 class BuildError(Exception):
@@ -225,6 +228,123 @@ def _nested_dylibs(app_bundle: Path) -> list[Path]:
     return dylibs
 
 
+def sign_app(platform: str, app_bundle: Path, nested: list[Path], entitlements_path: Path | None, team_id: str | None) -> None:
+    if platform == "simulator":
+        for code in nested:
+            subprocess.run(["codesign", "--force", "--sign", "-", "--timestamp=none", str(code)], check=True)
+        subprocess.run(["codesign", "--force", "--sign", "-", "--timestamp=none", str(app_bundle)], check=True)
+    else:
+        resolved_team = resolve_team_id(team_id)
+        identity = find_signing_identity(resolved_team)
+        for code in nested:
+            subprocess.run(["codesign", "--force", "--sign", identity, "--timestamp=none", str(code)], check=True)
+        subprocess.run(
+            ["codesign", "--force", "--sign", identity, "--timestamp=none", "--entitlements", str(entitlements_path), str(app_bundle)],
+            check=True,
+        )
+        subprocess.run(["codesign", "--verify", "--deep", "--strict", str(app_bundle)], check=True)
+
+
+def deployment_target(project_dir: Path, configuration: str, platform: str) -> str:
+    sdk = "iphonesimulator" if platform == "simulator" else "iphoneos"
+    out = subprocess.run(
+        ["xcodebuild", "-showBuildSettings", "-json", "-project", "MASTestApp.xcodeproj", "-configuration", configuration, "-sdk", sdk],
+        cwd=project_dir,
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout
+    for target in json.loads(out):
+        version = target.get("buildSettings", {}).get("IPHONEOS_DEPLOYMENT_TARGET")
+        if version:
+            return version
+    raise BuildError(f"No IPHONEOS_DEPLOYMENT_TARGET in the build settings of {project_dir / 'MASTestApp.xcodeproj'}")
+
+
+def sdk_triple(arch: str, platform: str, version: str = "") -> str:
+    return f"{arch}-apple-ios{version}{'-simulator' if platform == 'simulator' else ''}"
+
+
+def framework_info(min_os: str, platform: str) -> dict:
+    return {
+        "CFBundleDevelopmentRegion": "en",
+        "CFBundleExecutable": SDK_NAME,
+        "CFBundleIdentifier": f"org.owasp.mastestapp.{SDK_NAME.lower()}",
+        "CFBundleInfoDictionaryVersion": "6.0",
+        "CFBundleName": SDK_NAME,
+        "CFBundlePackageType": "FMWK",
+        "CFBundleShortVersionString": "1.0",
+        "CFBundleSupportedPlatforms": ["iPhoneSimulator" if platform == "simulator" else "iPhoneOS"],
+        "CFBundleVersion": "1",
+        "MinimumOSVersion": min_os,
+    }
+
+
+# Builds the SDK as a vendor ships a binary framework: with library evolution, and stripped of its local symbols as
+# Xcode strips a framework (STRIP_STYLE=non-global), so only its exported public API keeps symbols.
+def build_sdk(platform: str, source: Path, out_dir: Path, min_os: str) -> Path:
+    sdk = "iphonesimulator" if platform == "simulator" else "iphoneos"
+    framework = out_dir / f"{SDK_NAME}.framework"
+    if framework.exists():
+        shutil.rmtree(framework)
+    modules = framework / "Modules" / f"{SDK_NAME}.swiftmodule"
+    modules.mkdir(parents=True)
+    slices: list[Path] = []
+    for arch in SIMULATOR_ARCHS if platform == "simulator" else DEVICE_ARCHS:
+        arch_dir = out_dir / "slices" / arch
+        arch_dir.mkdir(parents=True, exist_ok=True)
+        binary = arch_dir / SDK_NAME
+        subprocess.run(
+            [
+                "xcrun",
+                "--sdk",
+                sdk,
+                "swiftc",
+                str(source),
+                "-module-name",
+                SDK_NAME,
+                "-parse-as-library",
+                "-O",
+                "-enable-library-evolution",
+                "-target",
+                sdk_triple(arch, platform, min_os),
+                "-emit-library",
+                "-o",
+                str(binary),
+                "-emit-module",
+                "-emit-module-path",
+                str(modules / f"{sdk_triple(arch, platform)}.swiftmodule"),
+                "-Xlinker",
+                "-install_name",
+                "-Xlinker",
+                f"@rpath/{SDK_NAME}.framework/{SDK_NAME}",
+            ],
+            check=True,
+        )
+        slices.append(binary)
+    binary = framework / SDK_NAME
+    subprocess.run(["xcrun", "lipo", "-create", *map(str, slices), "-output", str(binary)], check=True)
+    subprocess.run(["xcrun", "strip", "-x", str(binary)], check=True)
+    (framework / "Info.plist").write_bytes(plistlib.dumps(framework_info(min_os, platform)))
+    return framework
+
+
+def embed_sdk(*, platform: str, app_bundle: Path, sdk_dir: Path, team_id: str | None = None) -> None:
+    framework = sdk_dir / f"{SDK_NAME}.framework"
+    if not (framework / SDK_NAME).is_file():
+        raise BuildError(f"{framework} is not built; run build-sdk first")
+    embedded = app_bundle / "Frameworks" / framework.name
+    if embedded.exists():
+        shutil.rmtree(embedded)
+    embedded.parent.mkdir(parents=True, exist_ok=True)
+    # The app links the framework but doesn't need its module files at run time.
+    shutil.copytree(framework, embedded, ignore=shutil.ignore_patterns("Modules"))
+    entitlements_path = None
+    if platform == "device":
+        entitlements_path = _extract_entitlements(app_bundle, sdk_dir / "app.entitlements")
+    sign_app(platform, app_bundle, [embedded], entitlements_path, team_id)
+
+
 def finalize_app(
     *,
     platform: str,
@@ -262,20 +382,7 @@ def finalize_app(
         encoding="utf-8",
     )
 
-    if platform == "simulator":
-        for dylib in _nested_dylibs(app_bundle):
-            subprocess.run(["codesign", "--force", "--sign", "-", "--timestamp=none", str(dylib)], check=True)
-        subprocess.run(["codesign", "--force", "--sign", "-", "--timestamp=none", str(app_bundle)], check=True)
-    else:
-        resolved_team = resolve_team_id(team_id)
-        identity = find_signing_identity(resolved_team)
-        for dylib in _nested_dylibs(app_bundle):
-            subprocess.run(["codesign", "--force", "--sign", identity, "--timestamp=none", str(dylib)], check=True)
-        subprocess.run(
-            ["codesign", "--force", "--sign", identity, "--timestamp=none", "--entitlements", str(entitlements_path), str(app_bundle)],
-            check=True,
-        )
-        subprocess.run(["codesign", "--verify", "--deep", "--strict", str(app_bundle)], check=True)
+    sign_app(platform, app_bundle, _nested_dylibs(app_bundle), entitlements_path, team_id)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -299,6 +406,19 @@ def build_parser() -> argparse.ArgumentParser:
     p_stage.add_argument("--platform", choices=("simulator", "device"), required=True)
     p_stage.add_argument("--stage-dir", type=Path, required=True)
     p_stage.add_argument("--frida-version")
+
+    p_sdk_build = sub.add_parser("build-sdk", help="Build the MastgSDK framework the target apps embed")
+    p_sdk_build.add_argument("--platform", choices=("simulator", "device"), required=True)
+    p_sdk_build.add_argument("--source", type=Path, required=True)
+    p_sdk_build.add_argument("--out-dir", type=Path, required=True)
+    p_sdk_build.add_argument("--project-dir", type=Path, required=True, help="The app's Xcode project, for its deployment target")
+    p_sdk_build.add_argument("--configuration", default="Debug")
+
+    p_sdk_embed = sub.add_parser("embed-sdk", help="Embed the built MastgSDK framework into the app and re-sign it")
+    p_sdk_embed.add_argument("--platform", choices=("simulator", "device"), required=True)
+    p_sdk_embed.add_argument("--app", type=Path, required=True)
+    p_sdk_embed.add_argument("--sdk-dir", type=Path, required=True)
+    p_sdk_embed.add_argument("--team-id")
 
     p_fin = sub.add_parser("finalize-app", help="Embed staged Gadget, optionally run gum-graft, and re-sign")
     p_fin.add_argument("--platform", choices=("simulator", "device"), required=True)
@@ -328,6 +448,11 @@ def main() -> int:
             print(resolve_device_udid(args.device_udid))
         elif args.command == "stage-gadget":
             print(stage_gadget(args.platform, args.stage_dir, args.frida_version))
+        elif args.command == "build-sdk":
+            min_os = deployment_target(args.project_dir, args.configuration, args.platform)
+            print(build_sdk(args.platform, args.source, args.out_dir, min_os))
+        elif args.command == "embed-sdk":
+            embed_sdk(platform=args.platform, app_bundle=args.app, sdk_dir=args.sdk_dir, team_id=args.team_id)
         elif args.command == "finalize-app":
             finalize_app(
                 platform=args.platform,

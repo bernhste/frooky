@@ -1,9 +1,8 @@
 metadata:
   name: "Basic Hooking (Native): Hook Functions by Symbol"
   description: |
-    A native function has no type information at runtime. The short form hooks a function by its
-    exported symbol and records each call without decoding anything. Declare `params` and `returns`
-    to decode arguments and the return value.
+    The short form hooks a function by its symbol and decodes nothing: native functions need `params` and
+    `returns`.
   version: 1
   author: frooky dev
   platform: Android

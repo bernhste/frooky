@@ -1,34 +1,18 @@
 metadata:
   name: "API Examples (Swift, beta)"
   description: |
-    Swift hooks on public Swift APIs of Apple's frameworks, which any app can call: Foundation and CryptoKit, to
-    parse URLs, build API requests, read and write files, encode Base64, create keys and decrypt data. frooky finds
-    each by the name in Apple's documentation, by the framework's exports, also in an app whose own symbols are
-    stripped. The parameter and return types come from the method's demangled symbol; frooky lays the values out by
-    their types' metadata at run time.
+    Swift hooks on public APIs of Foundation and CryptoKit, which any app can call: URLs, API requests,
+    files, Base64, dates, keys and decryption. They also work in an app whose own symbols are stripped.
   version: 1
   author: frooky dev
   platform: iOS
 
-# Target: tests/target-apps/ios/value-passing (MastgSwiftApis in MastgTest.swift), press "Start". The APIs are those of
-#         any iOS app.
+# Target: tests/target-apps/ios/value-passing (MastgSwiftApis in MastgTest.swift), press "Start".
 # Run:    frooky -U -f value_passing.frooky.target.app docs/examples/ios/swift/api_examples.yaml   (iOS device)
 #         frooky -f value_passing.frooky.target.app docs/examples/ios/swift/api_examples.yaml      (iOS Simulator on this Mac)
 # See:    docs/swift-hook-declaration.md, docs/decoders-swift.md
-#
-# frooky reads each value where the Swift calling convention puts it, by its type (docs/swift-abi.md):
-# - a String in two x registers, a Double in a d register, an option set imported from C in an x register
-# - Apple's structs and enums that aren't @frozen, e.g. Date, URL, URLRequest, SymmetricKeySize and Calendar.Component,
-#   by address; a method returns one at the address its caller put in x8
-# - those that are @frozen, e.g. the standard library's Range, in registers, by their fields
-# Apple's structs that bridge to an Objective-C class are decoded as that object: a URL as its absolute string, others,
-# e.g. URLRequest, by their description. A Date is decoded as ISO 8601, Data as hex. Other structs are decoded as an
-# object of their fields, enums as the name of their case, by their metadata: for one that isn't @frozen, e.g. MD5,
-# SymmetricKey and AES.GCM.SealedBox, the fields are private to its framework and may differ between iOS versions. A
-# framework without reflection metadata gives its values' addresses instead.
-#
-# The callerFilter keeps the calls the app makes itself: the system calls these APIs too.
 
+# Only the app's own calls: Apple's frameworks call these APIs too.
 hookSettings:
   callerFilter: ["^MASTestApp"]
 
@@ -71,32 +55,32 @@ hookCollections:
       # reads a file: its URL in, its contents out
       # Docs: https://developer.apple.com/documentation/foundation/data/init(contentsof:options:)
       - init(contentsOf:options:)
-      # decodes Base64, e.g. a stored key or token; hooks both overloads, of a String and of a Data.
-      # `decoder: string` decodes the returned Optional<Foundation.Data> as UTF-8 text instead of hex.
+      # decodes Base64, e.g. a stored key or token; the decoded Data as UTF-8 text
       # Docs: https://developer.apple.com/documentation/foundation/data/init(base64encoded:options:)
       - method: init(base64Encoded:options:)
-        returns: { decoder: string }
+        overloads:
+          # init?(base64Encoded base64String: String, options: Data.Base64DecodingOptions = [])
+          - params: [String, Data.Base64DecodingOptions]
+            returns: { decoder: string }
+          # init?(base64Encoded base64Data: Data, options: Data.Base64DecodingOptions = [])
+          - params: [Data, Data.Base64DecodingOptions]
+            returns: { decoder: string }
       # encodes Base64, e.g. a token or key before it is stored or sent
       # Docs: https://developer.apple.com/documentation/foundation/data/base64encodedstring(options:)
       - base64EncodedString(options:)
 
-  # a date relative to now, e.g. the expiry of a token; its Double argument is in d0
+  # a date relative to now, e.g. the expiry of a token
   # Docs: https://developer.apple.com/documentation/foundation/date/init(timeintervalsincenow:)
   - swiftStruct: Foundation.Date
     hooks:
       - init(timeIntervalSinceNow:)
 
-  # Calendar and TimeZone are in no part of frooky and were never measured by its ABI probe: frooky lays their values
-  # out by their types' metadata alone.
   - swiftStruct: Foundation.Calendar
     hooks:
-      # adds to a date, e.g. to compute when a token or license expires: a Calendar.Component, an enum of Foundation
-      # that isn't @frozen, by address, an Int, a Date by address, a Bool; returns an Optional<Date> at x8; self, the
-      # Calendar, by address in x20
+      # adds to a date, e.g. to compute when a token or license expires
       # Docs: https://developer.apple.com/documentation/foundation/calendar/date(byadding:value:to:wrappingcomponents:)
       - date(byAdding:value:to:wrappingComponents:)
-      # the range of a component in a larger one, e.g. the days of a month: an Optional<Range<Int>>, Range a @frozen
-      # struct of the standard library, returned in x0 to x2
+      # the range of a component in a larger one, e.g. the days of a month
       # Docs: https://developer.apple.com/documentation/foundation/calendar/range(of:in:for:)
       - range(of:in:for:)
 
@@ -112,8 +96,7 @@ hookCollections:
     hooks:
       - init(uuidString:)
 
-  # MD5 is broken and must not protect anything. MD5 is a struct nested in the enum Insecure, so `Insecure.MD5`, as in
-  # Swift, or `CryptoKit.Insecure.MD5` names it.
+  # MD5, which is broken and must not protect anything
   # Docs: https://developer.apple.com/documentation/cryptokit/insecure/md5
   - swiftStruct: Insecure.MD5
     hooks:
@@ -126,14 +109,15 @@ hookCollections:
     hooks:
       - init(size:)
 
-  # decrypts with AES-GCM. AES and GCM are enums used as namespaces. `open(_:using:)` selects the Data overload rather
-  # than `open(_:using:authenticating:)`. `decoder: string` decodes the decrypted Foundation.Data as UTF-8 text instead
-  # of hex.
+  # decrypts with AES-GCM; the decrypted Data as UTF-8 text
   # Docs: https://developer.apple.com/documentation/cryptokit/aes/gcm/open(_:using:)
   - swiftEnum: CryptoKit.AES.GCM
     hooks:
       - method: open(_:using:)
-        returns: { decoder: string }
+        overloads:
+          # static func open(_ sealedBox: AES.GCM.SealedBox, using key: SymmetricKey) throws -> Data
+          - params: [AES.GCM.SealedBox, SymmetricKey]
+            returns: { decoder: string }
 
 # Expected events:
 #   URL init(string:):         argsIn [{type: Swift.String, name: string, value: "https://mas.owasp.org/?token=abc"}],
@@ -158,13 +142,18 @@ hookCollections:
 #                                      {type: __C.NSDataWritingOptions, name: options, value: "0"}]
 #   Data init(contentsOf:options:): argsIn [{type: Foundation.URL, name: contentsOf, value: "file:///.../tmp/frooky-read.txt"},
 #                                      {type: __C.NSDataReadingOptions, name: options, value: "0"}],
-#                              returnValue {type: Foundation.Data, value: "0x66726f6f6b792066696c65"} ("frooky file")
+#                              returnValue {type: Foundation.Data, value: "0x66726f6f6b792066696c65"} ("frooky file");
+#                              and one for <tmp>/frooky-missing.txt, which threw: no returnValue, an `exception`
+#                              (iOS beta, not yet fully tested)
 #   Data init(base64Encoded:options:): argsIn [{type: Swift.String, name: base64Encoded, value: "ZnJvb2t5"},
 #                                      {type: __C.NSDataBase64DecodingOptions, name: options, value: "0"}],
-#                              returnValue {type: Swift.Optional<Foundation.Data>, value: "frooky"}
-#   Data base64EncodedString(options:): argsIn [{type: __C.NSDataBase64EncodingOptions, name: options, value: "0"}],
-#                              returnValue {type: Swift.String, value: "ZnJvb2t5IGtleQ=="} ("frooky key"), and the
-#                              Base64 of other data the app encodes
+#                              returnValue {type: Swift.Optional<Foundation.Data>, value: "frooky"}; and one of the
+#                              overload for a Data, argsIn [{type: Foundation.Data, name: base64Encoded, value: "0x5a6e4a7662327435"}, ...],
+#                              returnValue "frooky"
+#                              (iOS beta, not yet fully tested)
+#   Data base64EncodedString(options:): argsIn [{type: __C.NSDataBase64EncodingOptions, name: options, value: "33"}]
+#                              (iOS beta, not yet fully tested), returnValue {type: Swift.String, value: "ZnJvb2t5IGtleQ=="}
+#                              ("frooky key"), and the Base64 of other data the app encodes
 #   Date init(timeIntervalSinceNow:): argsIn [{type: Swift.Double, name: timeIntervalSinceNow, value: 60}],
 #                              returnValue {type: Foundation.Date, value: "<now + 60 s as ISO 8601>"}
 #   Calendar date(byAdding:value:to:wrappingComponents:):

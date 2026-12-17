@@ -1,20 +1,16 @@
 metadata:
-  name: Android Multiple Hooks Testing (value-passing-java)
+  name: "Multiple Hooks (Android)"
   description: |
-    Hooks the same Java methods more than once. Every hook records its own
-    event per call, decoded with its own params and filters; the method
-    itself still runs once. See docs/additional-features.md.
-    Run frooky with:
-      frooky -U -f value_passing_java.frooky.target.app docs/examples/android/java/07_multiple_hooks/01_multiple_hooks.yaml
+    Several hooks on one method each record their own event per call, with their own params and settings.
   version: 1
   author: frooky dev
   platform: Android
 
+# Target: tests/target-apps/android/value-passing-java (MastgTest.kt), press "Start".
+# Run:    frooky -U -f value_passing_java.frooky.target.app docs/examples/android/java/07_multiple_hooks/01_multiple_hooks.yaml
+# See:    docs/additional-features.md#multiple-hooks-on-the-same-method-or-function
+
 hookCollections:
-  # Two hooks on receiveString: each call produces two events, one with the
-  # param named `first` and the full string, and one with `second` and the
-  # string cut after 5 characters (`Welco...`). Both events carry the same
-  # hashCode: they are about the same MastgTest instance.
   - javaClass: org.owasp.mastestapp.MastgTest
     hooks:
       - method: receiveString
@@ -26,8 +22,7 @@ hookCollections:
           - params:
               - [java.lang.String, second, { maxItems: 5 }]
 
-  # Record every receiveInt call, and additionally flag Integer.MAX_VALUE.
-  # A filter only applies to its own hook, the other one records every call.
+  # A filter and a stack trace only apply to their own hook.
   - javaClass: org.owasp.mastestapp.MastgTest
     hooks:
       - method: receiveInt
@@ -41,10 +36,15 @@ hookCollections:
           - params:
               - [int, maxValue, { argFilter: ["== 2147483647"] }]
 
-  # An identical repeated declaration is hooked only once: one event per call.
+  # An identical declaration is hooked once.
   - javaClass: org.owasp.mastestapp.MastgTest
     hooks:
       - receiveBoolean
   - javaClass: org.owasp.mastestapp.MastgTest
     hooks:
       - receiveBoolean
+
+# Expected events:
+#   receiveString:  2 per call, with the same hashCode: `first` with the full string, `second` cut to "Welco..."
+#   receiveInt:     every call from the first hook; the call with Integer.MAX_VALUE also from the second, with a stack trace
+#   receiveBoolean: 1 per call

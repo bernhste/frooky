@@ -1,8 +1,8 @@
 metadata:
   name: "Parameters (iOS, Objective-C, beta): Output Parameters"
   description: |
-    An `NSError **` argument is where the method writes its error. With `direction: out` it is decoded
-    when the method returns, as the object it then points to.
+    With `direction: out`, an `NSError **` argument is decoded when the method returns, as the error it points
+    to.
   version: 1
   author: frooky dev
   platform: iOS
@@ -15,7 +15,6 @@ metadata:
 hookCollections:
   - objcClass: MastgObjcTest
     hooks:
-      # -fillSecret: writes an NSError (code 42, "no secret") into its argument and returns NO
       - method: "-fillSecret:"
         params:
           - [NSError **, error, { direction: out }]

@@ -1,10 +1,8 @@
 metadata:
   name: "Decoders (iOS, Swift, beta): Optionals, Tuples, Closures, Generics and Existentials"
   description: |
-    frooky decodes an Optional as null for nil and else as its value, a tuple as an object if every
-    element has a label and else as an array, and a closure as the address of its code. A generic
-    parameter (`T`) and an existential (`any P`) are decoded as the value of the concrete type they
-    hold at the call.
+    Optionals decode as their value or null, tuples as objects or arrays, closures as their code address, and
+    generics and existentials as the concrete value they hold.
   version: 1
   author: frooky dev
   platform: iOS
@@ -13,26 +11,40 @@ metadata:
 # Run:    frooky -U -f value_passing.frooky.target.app docs/examples/ios/swift/03_decoders/04_language_types.yaml   (iOS device)
 #         frooky -f value_passing.frooky.target.app docs/examples/ios/swift/03_decoders/04_language_types.yaml      (iOS Simulator on this Mac)
 # See:    docs/decoders-swift.md
+# Needs:  the app's own symbols for the MastgTest hooks (a Debug build).
+
+# Only the app's own calls: Apple's frameworks call these APIs too.
+hookSettings:
+  callerFilter: ["^MASTestApp"]
 
 hookCollections:
+  # an Optional<String> argument
+  # Docs: https://developer.apple.com/documentation/foundation/urlqueryitem/init(name:value:)
+  - swiftStruct: Foundation.URLQueryItem
+    hooks:
+      - init(name:value:)
+
+  # a generic method of a generic struct
+  # Docs: https://developer.apple.com/documentation/cryptokit/hmac/authenticationcode(for:using:)
+  - swiftStruct: CryptoKit.HMAC
+    hooks:
+      - authenticationCode(for:using:)
+
+  # No Apple API the app calls takes these types: the app's own methods.
   - swiftStruct: MastgTest
     hooks:
-      # lookUp(_ key: String?) -> String?, called with "authToken" and with nil
-      - lookUp
-      # echoUser(_ user: (name: String, isAdmin: Bool)), a tuple with labels
+      # echoUser(_ user: (name: String, isAdmin: Bool))
       - echoUser
-      # transform(_ value: Int, with f: (Int) -> Int), called with 21 and { $0 * 2 }
+      # transform(_ value: Int, with f: (Int) -> Int)
       - transform
-      # echoGeneric<T>(_ value: T) -> T, called with the String "frooky" and the Int 7
-      - echoGeneric
-      # area(of shape: any MastgShape) -> Int, called with a MastgSquare of side 3
+      # area(of shape: any MastgShape) -> Int
       - area
 
-# Expected events (iOS beta, not yet fully tested):
-#   lookUp:      argsIn ["authToken"], returnValue "secret-token"
-#   lookUp:      argsIn [null], returnValue null
-#   echoUser:    argsIn [{name: "admin", isAdmin: true}], returnValue {name: "admin", isAdmin: true}
-#   transform:   argsIn ["21", {name: with, value: "0x..."} (the closure's code)], returnValue "42"
-#   echoGeneric: argsIn ["frooky"], returnValue "frooky"
-#   echoGeneric: argsIn ["7"], returnValue "7"
-#   area:        argsIn [{name: of, value: {side: "3"}}], returnValue "9"
+# Expected events:
+#   URLQueryItem init: argsIn [{type: Swift.String, name: name, value: "api_key"},
+#                              {type: Swift.Optional<Swift.String>, name: value, value: "s3cr3t"}]
+#   HMAC authenticationCode(for:using:): argsIn [{type: A1, name: for, value: "0x66726f6f6b79"},
+#                              {type: CryptoKit.SymmetricKey, name: using, ...}] (iOS beta, not yet fully tested)
+#   echoUser:  argsIn [{name: "admin", isAdmin: true}], returnValue {name: "admin", isAdmin: true} (iOS beta, not yet fully tested)
+#   transform: argsIn ["21", {name: with, value: "0x..."}], returnValue "42" (iOS beta, not yet fully tested)
+#   area:      argsIn [{name: of, value: {side: "3"}}], returnValue "9" (iOS beta, not yet fully tested)

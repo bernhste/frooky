@@ -1,9 +1,7 @@
 metadata:
   name: "Basic Hooking (iOS, Swift, beta): Select Overloads"
   description: |
-    A method name with argument labels, as in Swift's documentation, hooks only the overload with these
-    labels. `_` stands for an unlabeled argument, `()` for no arguments. Overloads with the same labels
-    are told apart by the types declared in `params`.
+    Argument labels select overloads. Overloads with the same labels are selected by `overloads`, as in Java.
   version: 1
   author: frooky dev
   platform: iOS
@@ -13,18 +11,33 @@ metadata:
 #         frooky -f value_passing.frooky.target.app docs/examples/ios/swift/01_basic_hooking/02_select_overloads.yaml      (iOS Simulator on this Mac)
 # See:    docs/swift-hook-declaration.md#methods-and-overloads
 
+# Only the app's own calls: Apple's frameworks call these APIs too.
+hookSettings:
+  callerFilter: ["^MASTestApp"]
+
 hookCollections:
-  - swiftClass: MastgSwiftService
+  # Docs: https://developer.apple.com/documentation/foundation/url/appendingpathcomponent(_:isdirectory:)
+  - swiftStruct: Foundation.URL
     hooks:
-      # greet(_ who: String, times: Int), not greet(_ who: String)
-      - greet(_:times:)
-      # format(_ value: Int), not format(_ value: String): both are format(_:)
-      - method: format(_:)
-        params:
-          - [Int, value]
+      - appendingPathComponent(_:isDirectory:)
+
+  # Docs: https://developer.apple.com/documentation/foundation/data/init(base64encoded:options:)
+  - swiftStruct: Foundation.Data
+    hooks:
+      - method: init(base64Encoded:options:)
+        overloads:
+          # init?(base64Encoded base64String: String, options: Data.Base64DecodingOptions = [])
+          - params: [[String, text], [Data.Base64DecodingOptions, options]]
+            returns: { decoder: string }
+          # init?(base64Encoded base64Data: Data, options: Data.Base64DecodingOptions = [])
+          - params: [[Data, bytes, { maxItems: 4 }], [Data.Base64DecodingOptions, options]]
 
 # Expected events:
-#   greet(_:times:): one event, argsIn [{type: Swift.String, value: "MAS"}, {type: Swift.Int, name: times, value: "2"}],
-#                    returnValue "Hello MAS from frooky Hello MAS from frooky". None for greet(_:).
-#   format(_:):      one event, argsIn [{type: Swift.Int, name: value, value: "7"}], returnValue "#7"
-#                    (iOS beta, not yet fully tested). None for format("seven").
+#   appendingPathComponent(_:isDirectory:): argsIn [{type: Swift.String, value: "keys"},
+#                 {type: Swift.Bool, name: isDirectory, value: true}], returnValue "file:///.../tmp/keys/";
+#                 none for appendingPathComponent(_:)
+#   init(base64Encoded:options:) (iOS beta, not yet fully tested):
+#                 argsIn [{type: Swift.String, name: text, value: "ZnJvb2t5"}, {type: __C.NSDataBase64DecodingOptions,
+#                 name: options, value: "0"}], returnValue {type: Swift.Optional<Foundation.Data>, value: "frooky"}
+#                 argsIn [{type: Foundation.Data, name: bytes, value: "0x5a6e4a76..."}, {..., name: options, value: "0"}],
+#                 returnValue {type: Swift.Optional<Foundation.Data>, value: "0x66726f6f6b79"}

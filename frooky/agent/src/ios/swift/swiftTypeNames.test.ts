@@ -1,4 +1,4 @@
-import { isSwiftGenericParameter, matchesSwiftType } from "./swiftTypeNames";
+import { matchesSwiftType } from "./swiftTypeNames";
 
 describe("swiftTypeNames", () => {
   describe("matchesSwiftType()", () => {
@@ -10,6 +10,23 @@ describe("swiftTypeNames", () => {
       expect(matchesSwiftType("Int", "Swift.String")).toBe(false);
       expect(matchesSwiftType("Int64", "Swift.Int")).toBe(false);
       expect(matchesSwiftType("Other.Checksum", "MyApp.Crypto.Legacy.Checksum")).toBe(false);
+    });
+
+    it("matches an imported C type by the names of Apple's documentation", () => {
+      expect(matchesSwiftType("Data.Base64DecodingOptions", "__C.NSDataBase64DecodingOptions")).toBe(true);
+      expect(matchesSwiftType("Foundation.Data.Base64DecodingOptions", "__C.NSDataBase64DecodingOptions")).toBe(true);
+      expect(matchesSwiftType("NSData.Base64DecodingOptions", "__C.NSDataBase64DecodingOptions")).toBe(true);
+      expect(matchesSwiftType("URLRequest.CachePolicy", "__C.NSURLRequestCachePolicy")).toBe(true);
+      expect(matchesSwiftType("Data.WritingOptions", "__C.NSDataBase64DecodingOptions")).toBe(false);
+      expect(matchesSwiftType("Base64DecodingOptions", "__C.NSDataBase64DecodingOptions")).toBe(false);
+      expect(matchesSwiftType("Data.Base64DecodingOptions", "Foundation.Data")).toBe(false);
+    });
+
+    it("matches Foundation's TimeInterval, an alias, by the type it names", () => {
+      expect(matchesSwiftType("TimeInterval", "Swift.Double")).toBe(true);
+      expect(matchesSwiftType("Foundation.TimeInterval", "Swift.Double")).toBe(true);
+      expect(matchesSwiftType("[TimeInterval]", "Swift.Array<Swift.Double>")).toBe(true);
+      expect(matchesSwiftType("TimeInterval", "Swift.Int")).toBe(false);
     });
 
     it("reads the sugar of arrays, dictionaries, Optionals and variadic arguments on both sides", () => {
@@ -51,12 +68,7 @@ describe("swiftTypeNames", () => {
     it("matches every type to a generic parameter of the symbol", () => {
       expect(matchesSwiftType("[MyApp.DemoResult]", "A")).toBe(true);
       expect(matchesSwiftType("Int", "A.Element")).toBe(true);
-    });
-  });
-
-  describe("isSwiftGenericParameter()", () => {
-    it("is true for the demangler's names of generic parameters and their associated types", () => {
-      expect(["A", "B1", "A.Element", "Self", "Swift.Int", "Any"].map(isSwiftGenericParameter)).toEqual([true, true, true, true, false, false]);
+      expect(matchesSwiftType("Int", "Self")).toBe(true);
     });
   });
 });

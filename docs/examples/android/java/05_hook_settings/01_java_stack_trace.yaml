@@ -1,8 +1,7 @@
 metadata:
   name: "Hook Settings (Android): Platform Stack Trace"
   description: |
-    `javaStackTrace` captures the Java frames that led to the call, innermost (the hooked method)
-    first, up to `maxStackFrames`. Stack traces are off by default because they are expensive.
+    `javaStackTrace` records the Java frames of the call, innermost first, up to `maxStackFrames`.
   version: 1
   author: frooky dev
   platform: Android
@@ -10,8 +9,6 @@ metadata:
 # Target: tests/target-apps/android/value-passing-java (MastgTest.kt), press "Start".
 # Run:    frooky -U -f value_passing_java.frooky.target.app docs/examples/android/java/05_hook_settings/01_java_stack_trace.yaml
 # See:    docs/additional-features.md#general-settings
-#
-# A Java hook has no CPU context, so `nativeStackTrace` has no effect here (omitted unless --keep-empty-fields is set).
 
 hookCollections:
   - javaClass: org.owasp.mastestapp.MastgTest
@@ -19,7 +16,6 @@ hookCollections:
       javaStackTrace: true
       maxStackFrames: 3
     hooks:
-      # trackEvent is called by MastgTest.mastgTest ("button_click") and by ThirdPartySdk.flush ("sdk_flush")
       - trackEvent
 
 # Expected events, stackTrace.javaStackTrace:

@@ -52,30 +52,45 @@ describe("inputSwiftHookCollection", () => {
       expect(hook.decoderSettings).toEqual({ ...decoderSettings, decoder: "string" });
     });
 
-    it("normalizes the params of the expanded form with the merged settings", () => {
+    it("normalizes the params and returns of each overload with the merged settings", () => {
       const hook = normalizeSwiftHook(
         type,
-        { method: "passInt64(_:)", params: [{ type: "Int64", name: "value", argFilter: ["> 100"] }], hookSettings: { nativeStackTrace: true } },
+        {
+          method: "format(_:)",
+          overloads: [{ params: [{ type: "Int", name: "value", argFilter: ["> 100"] }] }, { params: [["String", "text"]], returns: { maxItems: 5 } }],
+          hookSettings: { nativeStackTrace: true },
+        },
         hookSettings,
         decoderSettings,
       );
 
       expect(hook.hookSettings.nativeStackTrace).toBe(true);
-      expect([hook.params![0].type, hook.params![0].name]).toEqual(["Int64", "value"]);
-      expect(hook.params![0].settings.argFilter).toEqual(["> 100"]);
+      expect(hook.overloads!.map((overload) => overload.params.map((param) => [param.type, param.name]))).toEqual([
+        [["Int", "value"]],
+        [["String", "text"]],
+      ]);
+      expect(hook.overloads![0].params[0].settings.argFilter).toEqual(["> 100"]);
+      expect(hook.overloads![1].returns).toEqual({ ...decoderSettings, maxItems: 5 });
     });
 
-    it("leaves the type, name and direction of a param to the method's symbol unless they are declared", () => {
+    it("hooks every overload without `overloads`", () => {
+      expect(normalizeSwiftHook(type, { method: "format(_:)" }, hookSettings, decoderSettings)).not.toHaveProperty("overloads");
+    });
+
+    it("leaves the name and direction of a param to the method's symbol unless they are declared", () => {
       const hook = normalizeSwiftHook(
         type,
-        { method: "authenticate(user:password:)", params: [{}, { name: "secret", maxItems: 3 }, ["Int", { direction: "out" }]] },
+        {
+          method: "authenticate(user:password:)",
+          overloads: [{ params: ["String", { type: "String", name: "secret", maxItems: 3 }, ["Int", { direction: "out" }]] }],
+        },
         hookSettings,
         decoderSettings,
       );
 
-      expect(hook.params).toEqual([
-        { settings: decoderSettings },
-        { name: "secret", settings: { ...decoderSettings, maxItems: 3 } },
+      expect(hook.overloads![0].params).toEqual([
+        { type: "String", settings: decoderSettings },
+        { type: "String", name: "secret", settings: { ...decoderSettings, maxItems: 3 } },
         { type: "Int", direction: "out", settings: decoderSettings },
       ]);
     });

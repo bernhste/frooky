@@ -186,3 +186,18 @@ class TestTargetAppsCli:
             args = target_apps_cli.build_parser().parse_args(bad_args)
             with pytest.raises(SystemExit, match="--sdk device"):
                 target_apps_cli.cmd_build(args)
+
+    def test_ios_source_fingerprint_covers_the_sdk_framework_every_app_embeds(self, tmp_path, monkeypatch):
+        ios_dir = tmp_path / "ios"
+        (ios_dir / "value-passing").mkdir(parents=True)
+        (ios_dir / "value-passing" / "MastgTest.swift").write_text("struct MastgTest {}", encoding="utf-8")
+        (ios_dir / "MastgSDK").mkdir()
+        sdk_source = ios_dir / "MastgSDK" / "MastgSDK.swift"
+        sdk_source.write_text("public enum MastgSDK {}", encoding="utf-8")
+        monkeypatch.setattr(target_apps_cli, "IOS_DIR", ios_dir)
+
+        before = target_apps_cli.source_fingerprint("ios", "value-passing")
+        sdk_source.write_text("public enum MastgSDK { case changed }", encoding="utf-8")
+
+        assert target_apps_cli.source_fingerprint("ios", "value-passing") != before
+        assert target_apps_cli.available_apps("ios") == ["value-passing"]

@@ -1,8 +1,7 @@
 metadata:
   name: "Settings Precedence (iOS, Objective-C, beta)"
   description: |
-    Settings cascade from the defaults over the file, the hook collection and the hook to the parameter
-    or return value; the closer one wins. Objective-C hooks use the same levels as Java and native hooks.
+    Settings cascade from the file over the collection and the hook to the parameter; the closest one wins.
   version: 1
   author: frooky dev
   platform: iOS

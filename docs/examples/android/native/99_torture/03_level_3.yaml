@@ -1,27 +1,17 @@
 metadata:
   name: "Torture (Native) Level 3: Recursion Bait and Duplicate Hooks"
   description: |
-    Level 2 plus the functions frooky itself calls while decoding (`readlink`/`readlinkat` for
-    `decoder: fd`, `getsockname`/`getpeername`/`getsockopt` for sockets, `strerror` for `decoder: errno`),
-    and three hooks on `read` that all
-    decode its buffer. Each `read` call now produces three events, and decoding one event calls hooked
-    functions again.
+    Level 2 plus the functions frooky calls while decoding, and three hooks on `read`: decoding an event calls
+    hooked functions again.
   version: 1
   author: frooky dev
   platform: Android
 
-# See 01_level_1.yaml for how to run and what to watch.
+# See 01_level_1.yaml for how to run it.
 # Run:    frooky -U -f value_passing_native.frooky.target.app docs/examples/android/native/99_torture/03_level_3.yaml
-#
-# Guardrails exercised:
-# - Re-entrancy: decoding an fd inside the `read` hook calls `readlink` (bionic: `readlinkat`), which is
-#   hooked too. Frida's Interceptor must not call a listener again from within a listener on the same
-#   thread; if it does, the app hangs or crashes with a stack overflow.
-# - Several hooks on one function: every hook records its own event, the function still runs once.
-# - Per-call state lives on Frida's invocation context, so interleaved calls on many threads must not mix up
-#   argsIn and returnValue (check that `read` events have a `buf` matching their `fd`).
-#
-# Expected: roughly 3x the Event Rate of level 2 for `read`, stutter, no crash.
+# Exercises: re-entrancy (decoding an fd in `read` calls the hooked readlinkat); several hooks on one function;
+# per-call state across threads (each `read` event's buf matches its fd).
+# Expected: roughly 3x level 2's Event Rate for `read`, stutter, no crash.
 
 hookCollections:
   # Docs: https://www.man7.org/linux/man-pages/man2/readlink.2.html

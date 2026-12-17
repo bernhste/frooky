@@ -47,20 +47,24 @@ export interface ObjcHookDeclaration {
 
 export type SwiftTypeKind = "class" | "struct" | "enum";
 
-// Without `type`, `name` or `direction`, the hook takes them from the method's symbol.
+// Without `name` or `direction`, the hook takes them from the method's symbol.
 export interface SwiftParamDeclaration {
-  type?: string;
+  type: string;
   name?: string;
   direction?: Direction;
   settings: DecoderSettings;
+}
+
+export interface SwiftOverloadDeclaration {
+  params: SwiftParamDeclaration[];
+  returns?: DecoderSettings;
 }
 
 export interface SwiftHookDeclaration {
   swiftType: string;
   swiftKind: SwiftTypeKind;
   method: string;
-  params?: SwiftParamDeclaration[];
-  returns?: DecoderSettings;
+  overloads?: SwiftOverloadDeclaration[];
   hookSettings: HookSettings;
   decoderSettings: BaseDecoderSettings;
 }

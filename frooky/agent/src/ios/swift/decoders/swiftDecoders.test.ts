@@ -288,13 +288,17 @@ describe("swiftDecoders", () => {
 
   describe("type names and UTF-8 limits", () => {
     it("qualifies a type of the standard library declared without its module, and leaves other types as they are", () => {
-      expect(["Int", " String ", "Foundation.Data", "[Int]", "Int?", "__C.NSString"].map(qualifySwiftType)).toEqual([
+      expect(["Int", " String ", "Foundation.Data", "[Int]", "Int?", "__C.NSString", "A", "B1", "Self", "Any"].map(qualifySwiftType)).toEqual([
         "Swift.Int",
         "Swift.String",
         "Foundation.Data",
         "[Int]",
         "Int?",
         "__C.NSString",
+        "A",
+        "B1",
+        "Self",
+        "Any",
       ]);
     });
 

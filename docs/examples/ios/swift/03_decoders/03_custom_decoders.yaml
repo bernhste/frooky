@@ -1,10 +1,7 @@
 metadata:
   name: "Decoders (iOS, Swift, beta): Custom Decoders"
   description: |
-    `decoder` overrides the default decoder: `string` decodes Foundation.Data as UTF-8 text and other
-    values as text, `hex` decodes strings, Data and numbers as hex, `base64` decodes Base64 text in a
-    String or Data, and `constants` and `bitmask` decode Swift integers and imported C enums or
-    option sets by name.
+    `decoder` overrides the default decoder, e.g. `string`, `hex`, `base64`, `constants` or `bitmask`.
   version: 1
   author: frooky dev
   platform: iOS
@@ -14,66 +11,71 @@ metadata:
 #         frooky -f value_passing.frooky.target.app docs/examples/ios/swift/03_decoders/03_custom_decoders.yaml      (iOS Simulator on this Mac)
 # See:    docs/decoders-swift.md
 
+hookSettings:
+  callerFilter: ["^MASTestApp"]
+
 hookCollections:
-  - swiftStruct: MastgTest
+  # Docs: https://developer.apple.com/documentation/foundation/urlcomponents/init(string:)
+  - swiftStruct: Foundation.URLComponents
     hooks:
-      # `hex` on a String: its UTF-8 bytes as hex
-      - method: passString(_:)
-        params:
-          - [String, text, { decoder: hex }]
-      # `hex` on an integer: its bits as hex (Int32.max = 0x7fffffff)
-      - method: passInt32(_:)
-        params:
-          - [Int32, number, { decoder: hex }]
+      - method: init(string:)
+        overloads:
+          # init?(string: String)
+          - params:
+              - [String, { decoder: hex }]
 
-  - swiftClass: MastgSwiftService
+  # Docs: https://developer.apple.com/documentation/foundation/timezone/secondsfromgmt(for:)
+  - swiftStruct: Foundation.TimeZone
     hooks:
-      # `constants` on a Swift Int: MastgSwiftService.version() returns 2
-      - method: version
-        returns:
-          decoder: constants
-          decoderOptions:
-            constants: { V1: 1, V2: 2 }
-
-  - swiftStruct: MastgMixed
-    hooks:
-      # `bitmask` on a Swift Int: scaled(by: 3), where 3 = 0b11
-      - method: scaled(by:)
-        params:
-          - [Int, flags, { decoder: bitmask, decoderOptions: { constants: { READ: 0x1, WRITE: 0x2, SHARE: 0x4 } } }]
+      - method: secondsFromGMT(for:)
+        overloads:
+          # func secondsFromGMT(for date: Date = Date()) -> Int
+          - params: [Date]
+            returns:
+              decoder: constants
+              decoderOptions:
+                constants: { CET: 3600, CEST: 7200 }
 
   - swiftStruct: Foundation.Data
-    hookSettings:
-      callerFilter: ["^MASTestApp"]
     hooks:
-      # `string` on Foundation.Data: UTF-8 text instead of hex
       # Docs: https://developer.apple.com/documentation/foundation/data/init(contentsof:options:)
       - method: init(contentsOf:options:)
-        returns: { decoder: string }
-      # `base64` on a String parameter: "ZnJvb2t5" decoded to "frooky"
+        overloads:
+          # init(contentsOf url: URL, options: Data.ReadingOptions = []) throws
+          - params: [URL, Data.ReadingOptions]
+            returns: { decoder: string }
       # Docs: https://developer.apple.com/documentation/foundation/data/init(base64encoded:options:)
       - method: init(base64Encoded:options:)
-        params:
-          - [String, base64Encoded, { decoder: base64 }]
-          - [__C.NSDataBase64DecodingOptions, options]
+        overloads:
+          # init?(base64Encoded base64String: String, options: Data.Base64DecodingOptions = [])
+          - params:
+              - [String, { decoder: base64 }]
+              - Data.Base64DecodingOptions
+      # Docs: https://developer.apple.com/documentation/foundation/data/base64encodedstring(options:)
+      - method: base64EncodedString(options:)
+        overloads:
+          # func base64EncodedString(options: Data.Base64EncodingOptions = []) -> String
+          - params:
+              - type: Data.Base64EncodingOptions
+                decoder: bitmask
+                decoderOptions:
+                  constants: { lineLength64Characters: 1, lineLength76Characters: 2, endLineWithCarriageReturn: 16, endLineWithLineFeed: 32 }
 
-  # `constants` on an imported C enum (__C.NSURLRequestCachePolicy)
   # Docs: https://developer.apple.com/documentation/foundation/urlrequest/init(url:cachepolicy:timeoutinterval:)
   - swiftStruct: Foundation.URLRequest
-    hookSettings:
-      callerFilter: ["^MASTestApp"]
     hooks:
       - method: init(url:cachePolicy:timeoutInterval:)
-        params:
-          - [Foundation.URL, url]
-          - [__C.NSURLRequestCachePolicy, cachePolicy, { decoder: constants, decoderOptions: { constants: { useProtocolCachePolicy: 0, reloadIgnoringLocalCacheData: 1 } } }]
-          - [Double, timeoutInterval]
+        overloads:
+          # init(url: URL, cachePolicy: URLRequest.CachePolicy = .useProtocolCachePolicy, timeoutInterval: TimeInterval = 60.0)
+          - params:
+              - URL
+              - [URLRequest.CachePolicy, { decoder: constants, decoderOptions: { constants: { useProtocolCachePolicy: 0, reloadIgnoringLocalCacheData: 1 } } }]
+              - TimeInterval
 
 # Expected events:
-#   passString:                  argsIn [{..., name: text, value: "0x5465737420537472696e67"}]
-#   passInt32:                   argsIn [{..., name: number, value: "0x7fffffff"}]
-#   version:                     returnValue {type: Swift.Int, value: "V2"}
-#   scaled(by:):                 argsIn [{..., name: flags, value: ["READ", "WRITE"]}], returnValue "12"
+#   URLComponents init(string:):  argsIn ["0x68747470733a2f2f6d61732e6f776173702e6f72672f617069"] (iOS beta, not yet fully tested)
+#   TimeZone secondsFromGMT(for:): returnValue {type: Swift.Int, value: "CET"} (iOS beta, not yet fully tested)
 #   Data init(contentsOf:options:): returnValue {type: Foundation.Data, value: "frooky file"}
 #   Data init(base64Encoded:options:): argsIn [{..., name: base64Encoded, value: "frooky"}, ...]
-#   URLRequest init(...):        cachePolicy "reloadIgnoringLocalCacheData"
+#   Data base64EncodedString(options:): options [] and ["lineLength64Characters", "endLineWithLineFeed"] (iOS beta, not yet fully tested)
+#   URLRequest init(...):         cachePolicy "reloadIgnoringLocalCacheData"

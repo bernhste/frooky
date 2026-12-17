@@ -1,0 +1,24 @@
+metadata:
+  name: "Stripped Apps (iOS, Swift, beta): Objective-C Methods of Swift Classes"
+  description: |
+    The Objective-C runtime keeps the names of `@objc` methods of Swift classes, also in a stripped app. The hook
+    only sees calls through the runtime, not direct Swift calls (unless the method is `@objc dynamic`).
+  version: 1
+  author: frooky dev
+  platform: iOS
+
+# Target: tests/target-apps/ios/value-passing-release (MastgTest.swift), press "Start".
+# Run:    frooky -U -f value_passing_release.frooky.target.app docs/examples/ios/swift/08_stripped_apps/03_objc_methods.yaml   (iOS device)
+#         frooky -f value_passing_release.frooky.target.app docs/examples/ios/swift/08_stripped_apps/03_objc_methods.yaml      (iOS Simulator on this Mac)
+# See:    docs/objc-hook-declaration.md
+
+hookCollections:
+  # MastgSession of the module MASTestApp, by its mangled Objective-C name
+  - objcClass: _TtC10MASTestApp12MastgSession
+    hooks:
+      # @objc func didLogIn(_ notification: Notification)
+      - "-didLogIn:"
+
+# Expected events (iOS beta, not yet fully tested):
+#   -didLogIn:: 1 event, the call through NotificationCenter: argsIn [{type: id, value: {type: NSConcreteNotification,
+#               value: "... {name = MastgSessionDidLogIn; userInfo = {user = admin;}}"}}]; none for the direct Swift call

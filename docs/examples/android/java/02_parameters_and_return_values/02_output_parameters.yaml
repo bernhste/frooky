@@ -1,9 +1,7 @@
 metadata:
   name: "Parameters (Android): Output Parameters"
   description: |
-    Arguments are decoded when the method is called. A method that writes its result into an argument
-    needs `direction: out` (decoded after the call, in `argsOut`) or `direction: inout` (decoded
-    before and after the call).
+    `direction: out` decodes an argument after the call, into `argsOut`; `direction: inout` before and after.
   version: 1
   author: frooky dev
   platform: Android
