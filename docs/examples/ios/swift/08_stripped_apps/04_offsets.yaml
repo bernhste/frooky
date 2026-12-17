@@ -16,12 +16,10 @@ hookCollections:
   - module: MASTestApp
     hooks:
       # static MastgLicense.isValid(_ code: Int) -> Bool
-      # TODO: the offset of the iOS Simulator build, to be read on a Mac with the update-native-offsets skill.
-      # Until then frooky skips this hook: 0x0 points into the module's header.
-      - offset: 0x0
+      - offset: 0x1bf8
         params:
           - [long, code]
         returns: bool
 
-# Expected events (iOS beta, not yet fully tested):
-#   the offset: argsIn [{type: long, name: code, value: "9701"}], returnValue {type: bool, value: true}
+# Expected events:
+#   offset 0x1bf8: argsIn [{type: long, name: code, value: "9701"}], returnValue {type: bool, value: true}
