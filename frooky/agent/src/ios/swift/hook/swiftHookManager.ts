@@ -14,8 +14,10 @@ import { logger } from "../../../shared/logger";
 import { EMPTY_STACK_TRACE, HookStackTrace, needsStackTrace, PlatformStackTrace } from "../../../shared/platformStackTrace";
 import { addressHashCode, compileNamePattern, fromSource, plural } from "../../../shared/utils";
 import { lookUpTypes } from "../../typeLookup";
+import { isSwiftBridgeObject } from "../decoders/swiftBridging";
 import { SwiftDecoderResolver } from "../decoders/swiftDecoderResolver";
 import { SwiftHookValue } from "../decoders/swiftDecoders";
+import { unwrapInterceptorValue } from "../swiftBridgeWorkarounds";
 import {
   isInout,
   isMangledSwiftSymbol,
@@ -100,7 +102,27 @@ type InstalledSwiftHook = FunctionHook<unknown[], SwiftLeaveResult, SwiftHookCal
   outArgDecoders: ParamDecoder<SwiftHookValue>[];
   retTypeDecoder?: Decoder<SwiftHookValue>;
   callerFilter?: NativeCallerFilter;
+  allocatingHook?: InstalledSwiftHook;
 };
+
+function hookAddresses(hook: SwiftHook): NativePointer[] {
+  return hook.allocatingAddress ? [hook.address, hook.allocatingAddress] : [hook.address];
+}
+
+function isClassInit(hook: SwiftHook): boolean {
+  return hook.swiftKind === "class" && (hook.methodName === "init" || hook.methodName === "__allocating_init");
+}
+
+function returnedClassHashCode(raw: unknown, declaredType?: string): string | undefined {
+  const unwrapped = declaredType ? unwrapInterceptorValue(raw, declaredType) : raw;
+  if (isSwiftBridgeObject(unwrapped) && unwrapped.$kind === "object" && !unwrapped.$handle.isNull()) {
+    return addressHashCode(unwrapped.$handle);
+  }
+  if (unwrapped instanceof NativePointer && !unwrapped.isNull()) {
+    return addressHashCode(unwrapped);
+  }
+  return undefined;
+}
 
 type SwiftHookCall = {
   logTarget: string;
@@ -276,6 +298,7 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
       methodSymbol: method.name,
       mangledSymbol: method.mangledName ?? mangledNameAt(method.address),
       address: method.address,
+      ...(method.allocatingAddress && { allocatingAddress: method.allocatingAddress }),
       argLabels: signature.argLabels,
       signature,
       params,
@@ -314,6 +337,9 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
       const installedHook = this.installedHooks.get(hook);
       if (!installedHook) continue;
       this.listeners.remove(hook.address, installedHook);
+      if (hook.allocatingAddress && installedHook.allocatingHook) {
+        this.listeners.remove(hook.allocatingAddress, installedHook.allocatingHook);
+      }
       installedHook.callerFilter?.dispose();
       this.installedHooks.delete(hook);
       this.hookIndex.delete(hook);
@@ -329,10 +355,13 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
   }
 
   otherHooksOnSameFunction(hook: SwiftHook): SwiftHook[] {
-    return this.listeners
-      .hooksAt(hook.address)
-      .map((installedHook) => installedHook.hook)
-      .filter((other) => other !== hook);
+    const others = new Set<SwiftHook>();
+    for (const address of hookAddresses(hook)) {
+      for (const installedHook of this.listeners.hooksAt(address)) {
+        if (installedHook.hook !== hook) others.add(installedHook.hook);
+      }
+    }
+    return [...others];
   }
 
   private install(hook: SwiftHook, target: string): void {
@@ -348,78 +377,106 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
     });
     try {
       this.listeners.add(hook.address, installedHook);
+      if (hook.allocatingAddress && installedHook.allocatingHook) {
+        try {
+          this.listeners.add(hook.allocatingAddress, installedHook.allocatingHook);
+        } catch (e) {
+          this.listeners.remove(hook.address, installedHook);
+          throw e;
+        }
+      }
     } catch (e) {
       installedHook.callerFilter?.dispose();
       throw e;
     }
     this.installedHooks.set(hook, installedHook);
-    this.hookIndex.add(hook, { description: target, address: hook.address, ranges: [{ start: hook.address, size: INTERCEPTOR_PATCH_BYTES }] });
+    this.hookIndex.add(hook, {
+      description: target,
+      address: hook.address,
+      ranges: hookAddresses(hook).map((address) => ({ start: address, size: INTERCEPTOR_PATCH_BYTES })),
+    });
     if (installedHook.callerFilter) {
       logger.debug(installedHook.callerFilter.describe());
       logger.debug(`Caller filter on ${target}: checked in JS, via Swift.Interceptor`);
     }
   }
 
-  private createCallbacks(installedHook: Omit<InstalledSwiftHook, "enter" | "leave">): InstalledSwiftHook {
+  private createCallbacks(installedHook: Omit<InstalledSwiftHook, "enter" | "leave" | "allocatingHook">): InstalledSwiftHook {
     const hookManager = this;
     const { hook, target } = installedHook;
     const recordsStackTrace = needsStackTrace(hook.hookSettings);
-    const recordsOnLeave = hook.returns !== undefined || hook.throws === true || hook.isAsync === true || installedHook.outArgDecoders.length > 0;
+    const classInit = isClassInit(hook);
+    const recordsOnLeave =
+      hook.returns !== undefined || hook.throws === true || hook.isAsync === true || installedHook.outArgDecoders.length > 0 || classInit;
+    // Release callers invoke `init` directly while unoptimized/vtable callers invoke `__allocating_init`, which may
+    // either inline `init` or delegate to it; suppress the delegated `init` entry on the same thread.
+    const pendingInnerInit = hook.allocatingAddress ? new Set<number>() : undefined;
 
-    const enter = (context: InvocationContext, args: unknown[]): SwiftHookCall | undefined => {
-      if (installedHook.callerFilter && !installedHook.callerFilter.matches(context.returnAddress)) {
-        countFilteredCall(hook);
-        return undefined;
-      }
-      const tid = enterHookCode();
-      if (tid === undefined) return undefined;
-      try {
-        // Class instance methods pass the instance reference in x20 on arm64.
-        const registers = context.context as unknown as Record<string, NativePointer | undefined>;
-        const self = hook.swiftKind === "class" && hook.methodType === "instance" ? registers[SWIFT_SELF_REGISTER] : undefined;
-        const stackTrace = recordsStackTrace
-          ? hookManager.stackTrace.build(hook.hookSettings, {
-              ctx: context.context,
-              unsafeContext: detectUnsafeContext(context.context),
-              filterCallers: false,
-            })
-          : EMPTY_STACK_TRACE;
-        const logTarget = hookManager.callLogTarget(target);
-        const decodeStart = Date.now();
-        const argsIn = installedHook.inArgDecoders.length > 0 ? hookManager.decodeArgs(args, installedHook.inArgDecoders, logTarget) : [];
-        const call: SwiftHookCall = {
-          logTarget,
-          hashCode: self && !self.isNull() ? addressHashCode(self) : undefined,
-          args,
-          argsIn,
-          stackTrace,
-          decodeMs: Date.now() - decodeStart,
-        };
-        if (recordsOnLeave) return call;
-        hookManager.leave(installedHook, call, undefined, false);
-      } catch (e) {
-        hookManager.reportHookError(hook, e, `Decoder error during 'onEnter' argument decoding of ${target}`);
-      } finally {
-        leaveHookCode(tid);
-      }
-      return undefined;
-    };
-
-    const leave = (_context: InvocationContext, { retval, error }: SwiftLeaveResult, call: SwiftHookCall) => {
-      const tid = enterHookCode();
-      if (tid === undefined) return;
-      try {
-        if (error !== undefined) {
-          hookManager.leave(installedHook, call, undefined, false, formatSwiftException(error));
-          return;
+    const buildHooks = (isAllocatingEntry: boolean): Pick<InstalledSwiftHook, "enter" | "leave"> => {
+      const enter = (context: InvocationContext, args: unknown[]): SwiftHookCall | undefined => {
+        if (!isAllocatingEntry && pendingInnerInit?.delete(context.threadId)) return undefined;
+        if (installedHook.callerFilter && !installedHook.callerFilter.matches(context.returnAddress)) {
+          countFilteredCall(hook);
+          return undefined;
         }
-        hookManager.leave(installedHook, call, retval, hook.returns !== undefined);
-      } finally {
-        leaveHookCode(tid);
-      }
+        const tid = enterHookCode();
+        if (tid === undefined) return undefined;
+        try {
+          // Class instance methods pass the instance reference in x20 on arm64; class initializers derive hashCode from the returned instance.
+          const registers = context.context as unknown as Record<string, NativePointer | undefined>;
+          const self = hook.swiftKind === "class" && hook.methodType === "instance" && !classInit ? registers[SWIFT_SELF_REGISTER] : undefined;
+          const stackTrace = recordsStackTrace
+            ? hookManager.stackTrace.build(hook.hookSettings, {
+                ctx: context.context,
+                unsafeContext: detectUnsafeContext(context.context),
+                filterCallers: false,
+              })
+            : EMPTY_STACK_TRACE;
+          const logTarget = hookManager.callLogTarget(target);
+          const decodeStart = Date.now();
+          const argsIn = installedHook.inArgDecoders.length > 0 ? hookManager.decodeArgs(args, installedHook.inArgDecoders, logTarget) : [];
+          const call: SwiftHookCall = {
+            logTarget,
+            hashCode: self && !self.isNull() ? addressHashCode(self) : undefined,
+            args,
+            argsIn,
+            stackTrace,
+            decodeMs: Date.now() - decodeStart,
+          };
+          if (recordsOnLeave) {
+            if (isAllocatingEntry) pendingInnerInit!.add(context.threadId);
+            return call;
+          }
+          hookManager.leave(installedHook, call, undefined, false);
+        } catch (e) {
+          hookManager.reportHookError(hook, e, `Decoder error during 'onEnter' argument decoding of ${target}`);
+        } finally {
+          leaveHookCode(tid);
+        }
+        return undefined;
+      };
+
+      const leave = (context: InvocationContext, { retval, error }: SwiftLeaveResult, call: SwiftHookCall) => {
+        if (isAllocatingEntry) pendingInnerInit!.delete(context.threadId);
+        const tid = enterHookCode();
+        if (tid === undefined) return;
+        try {
+          if (error !== undefined) {
+            hookManager.leave(installedHook, call, undefined, false, formatSwiftException(error));
+            return;
+          }
+          hookManager.leave(installedHook, call, retval, hook.returns !== undefined);
+        } finally {
+          leaveHookCode(tid);
+        }
+      };
+
+      return { enter, ...(recordsOnLeave && { leave }) };
     };
 
-    return { ...installedHook, enter, ...(recordsOnLeave && { leave }) };
+    const primary = buildHooks(false);
+    const allocatingHook: InstalledSwiftHook | undefined = hook.allocatingAddress ? { ...installedHook, ...buildHooks(true) } : undefined;
+    return { ...installedHook, ...primary, ...(allocatingHook && { allocatingHook }) };
   }
 
   private leave(
@@ -449,7 +506,9 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
         return;
       }
     }
-    const event = new SwiftHookEvent(hook, call.hashCode, decodedArgs, decodedRetValue, call.stackTrace, exception);
+    const hashCode =
+      call.hashCode ?? (exception === undefined && isClassInit(hook) ? returnedClassHashCode(returnValue, hook.returns?.type) : undefined);
+    const event = new SwiftHookEvent(hook, hashCode, decodedArgs, decodedRetValue, call.stackTrace, exception);
     this.frookyAgent.addEventToLog(event, hook, call.decodeMs + Date.now() - decodeStart);
   }
 }

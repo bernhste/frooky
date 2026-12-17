@@ -61,7 +61,7 @@ hooks:
 
 See [`docs/examples/ios/objc/api_examples.yaml`](./examples/ios/objc/api_examples.yaml).
 
-A Swift class derived from `NSObject` is an Objective-C class too, with its `@objc` methods, also in a stripped app. Without `@objc(Name)`, its Objective-C name is its mangled name, `_TtC` with the lengths and names of its module and class, e.g. `_TtC10MASTestApp12MastgSession` for `MastgSession` of the module `MASTestApp`. The hook records the calls that go through the Objective-C runtime, e.g. from `NotificationCenter`, a selector or Objective-C code; Swift code calls the method's Swift implementation directly, unless it is `@objc dynamic`. See [`docs/examples/ios/swift/08_stripped_apps/03_objc_methods.yaml`](./examples/ios/swift/08_stripped_apps/03_objc_methods.yaml).
+A Swift class derived from `NSObject` is an Objective-C class too, with its `@objc` methods, also in a stripped app. Without `@objc(Name)`, the binary stores its mangled name (`_TtC` with the lengths and names of its module and class, e.g. `_TtC10MASTestApp12MastgSession`), while the Objective-C runtime resolves both `MASTestApp.MastgSession` and `_TtC10MASTestApp12MastgSession` and reports `MASTestApp.MastgSession` in events. The hook records the calls that go through the Objective-C runtime, e.g. from `NotificationCenter`, a selector or Objective-C code; Swift code calls the method's Swift implementation directly, unless it is `@objc dynamic`. See [`docs/examples/ios/swift/08_stripped_apps/03_objc_methods.yaml`](./examples/ios/swift/08_stripped_apps/03_objc_methods.yaml).
 
 ## Instance and Class Methods
 

@@ -38,4 +38,6 @@ Nested values count against `maxDepth`. Swift hooks support the shared decoders:
 | `constants` | A Swift integer or imported C enum as the name of its constant (`decoderOptions.constants`)                                                |
 | `bitmask`   | A Swift integer or imported C option set as the names of the constants whose bits are set (`decoderOptions.constants`)                     |
 
+On a generic parameter (e.g. `A`) or existential (`Any`), these decoders inspect the concrete runtime value (e.g. `decoder: string` decodes a `Foundation.Data` passed as a generic `DataProtocol` argument into UTF-8 text).
+
 A method whose signature or type layout cannot be lowered by the Swift bridge is skipped with a warning when frooky installs its hook (see [Limitations](./swift-hook-declaration.md#limitations)).

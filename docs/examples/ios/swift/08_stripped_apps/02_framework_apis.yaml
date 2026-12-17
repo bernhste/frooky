@@ -22,8 +22,12 @@ hookCollections:
     hooks:
       - store(token:account:)
 
-# Expected events (iOS beta, not yet fully tested):
-#   init(apiKey:):            argsIn ["frooky-api-key"], returnValue {type: MastgSDK.MastgAnalytics, value: "0x..."}
-#   track(event:properties:): the same hashCode, argsIn [{..., name: event, value: "login"},
-#                             {..., name: properties, value: {user: "admin"}}], returnValue true
-#   store(token:account:):    methodType static, argsIn ["frooky-token", "admin"], returnValue "vault/admin/12"
+# Expected events:
+#   init(apiKey:):            hashCode of the new instance, argsIn [{type: Swift.String, name: apiKey, value: "frooky-api-key"}],
+#                             returnValue {type: MastgSDK.MastgAnalytics, value: "0x..."}
+#   track(event:properties:): the same hashCode, argsIn [{type: Swift.String, name: event, value: "login"},
+#                             {type: "Swift.Dictionary<Swift.String, Swift.String>", name: properties, value: {user: "admin"}}],
+#                             returnValue {type: Swift.Bool, value: true}
+#   store(token:account:):    methodType static, argsIn [{type: Swift.String, name: token, value: "frooky-token"},
+#                             {type: Swift.String, name: account, value: "admin"}],
+#                             returnValue {type: Swift.String, value: "vault/admin/12"}

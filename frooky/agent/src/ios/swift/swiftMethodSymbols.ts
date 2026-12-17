@@ -5,6 +5,7 @@ import { closingBracket, withoutStatic, withoutSymbolPrefix } from "./swiftMetho
 export type SwiftMethodDetails = {
   name: string;
   address: NativePointer;
+  allocatingAddress?: NativePointer;
   mangledName?: string;
   isStatic?: boolean;
 };
@@ -68,6 +69,21 @@ function memberTailOf(demangledWithoutStatic: string, typeName: string): string 
   return undefined;
 }
 
+const IDENTIFIER_SUBWORDS = /[A-Z]+(?=[A-Z][a-z])|[A-Z]?[a-z]+|[A-Z]+|[0-9]+/g;
+const STDLIB_SUBSTITUTION_SYMBOL = /^_?(?:\$[sS]|_T0)S/;
+
+// Word substitutions (`0A...`) only refer to words spelled earlier in the same symbol, so every subword of an ASCII
+// type name still appears verbatim unless the type uses a standard-library `S...` substitution.
+export function typeSymbolFilter(typeName: string, leafName: string): (symbolName: string) => boolean {
+  const allowStdlibSubstitution = typeName.startsWith("Swift.") || typeName.startsWith("_Concurrency.");
+  const subwords = /^[A-Za-z0-9_$]+$/.test(leafName) ? [...new Set(leafName.match(IDENTIFIER_SUBWORDS) ?? [])] : [];
+  return (symbolName: string) => {
+    if (!isSwiftSymbol(symbolName)) return false;
+    if (allowStdlibSubstitution && STDLIB_SUBSTITUTION_SYMBOL.test(symbolName)) return true;
+    return subwords.every((word) => symbolName.includes(word));
+  };
+}
+
 // Scans the symbol table too: the bridge's member index (`enumerateMethods()`) only reads exports and initializers,
 // which misses an app's `internal` and `private` methods.
 export function findTypeMethods(module: Module, typeName: string, leafName: string): SwiftMethodDetails[] {
@@ -75,17 +91,16 @@ export function findTypeMethods(module: Module, typeName: string, leafName: stri
   const cached = typeMethodsCache.get(cacheKey);
   if (cached) return cached;
 
-  // Mangled identifiers are length-prefixed; pre-filter before calling swift_demangle.
-  const mangledIdentifier = `${leafName.length}${leafName}`;
+  const mayBelongToType = typeSymbolFilter(typeName, leafName);
   // Exclude nested types and property accessors.
   const methodStart = /^[A-Za-z_]\w*(<.*>)?\(/;
 
   const methods = new Map<string, SwiftMethodDetails>();
-  const allocatingInits: SwiftMethodDetails[] = [];
-  const initSignatures = new Set<string>();
+  const initsBySignature = new Map<string, SwiftMethodDetails>();
+  const allocatingInits: { name: string; address: NativePointer; mangledName: string }[] = [];
 
   for (const symbol of moduleSymbols(module)) {
-    if (symbol.address.isNull() || !symbol.name.includes(mangledIdentifier)) continue;
+    if (symbol.address.isNull() || !mayBelongToType(symbol.name)) continue;
     const demangled = Swift.demangle(symbol.name);
     if (!demangled) continue;
     const stripped = withoutStatic(demangled);
@@ -95,21 +110,34 @@ export function findTypeMethods(module: Module, typeName: string, leafName: stri
     const mangledName = withoutSymbolPrefix(symbol.name);
     if (tail.startsWith("__allocating_init(")) {
       const normalized = `${typeName}.${tail.replace(/^__allocating_/, "")}`;
-      allocatingInits.push({ name: normalized, address, mangledName, isStatic: true });
+      allocatingInits.push({ name: normalized, address, mangledName });
       continue;
     }
-    if (tail.startsWith("init(")) initSignatures.add(`${typeName}.${tail}`);
-    methods.set(address.toString(), {
+    const detail: SwiftMethodDetails = {
       name: stripped,
       address,
       mangledName,
       isStatic: /^(?:static|class) /.test(demangled),
-    });
+    };
+    methods.set(address.toString(), detail);
+    if (tail.startsWith("init(")) initsBySignature.set(stripped, detail);
   }
 
-  for (const init of allocatingInits) {
-    if (!initSignatures.has(init.name) && !methods.has(init.address.toString())) {
-      methods.set(init.address.toString(), init);
+  for (const alloc of allocatingInits) {
+    const init = initsBySignature.get(alloc.name);
+    if (init) {
+      if (!init.allocatingAddress && !init.address.equals(alloc.address)) {
+        init.allocatingAddress = alloc.address;
+      }
+    } else if (!methods.has(alloc.address.toString())) {
+      const detail: SwiftMethodDetails = {
+        name: alloc.name,
+        address: alloc.address,
+        mangledName: alloc.mangledName,
+        isStatic: false,
+      };
+      methods.set(alloc.address.toString(), detail);
+      initsBySignature.set(alloc.name, detail);
     }
   }
 

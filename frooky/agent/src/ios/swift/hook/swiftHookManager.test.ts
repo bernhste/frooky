@@ -298,6 +298,9 @@ describe("SwiftHookManager", () => {
       const md5Finalize = await resolve(swiftHook("struct", "Insecure.MD5", "finalize"));
       const dataWrite = await resolve(swiftHook("struct", "Foundation.Data", "write(to:options:)"));
       const hmac = await resolve(swiftHook("struct", "CryptoKit.HMAC", "authenticationCode(for:using:)"));
+      const analyticsInit = await resolve(swiftHook("class", "MastgSDK.MastgAnalytics", "init(apiKey:)"));
+      const analyticsTrack = await resolve(swiftHook("class", "MastgSDK.MastgAnalytics", "track(event:properties:)"));
+      const vaultStore = await resolve(swiftHook("enum", "MastgSDK.MastgTokenVault", "store(token:account:)"));
 
       expect(symKey.hooks!.map((h) => [describeSwiftHook(h), h.returns?.type])).toEqual([
         ["CryptoKit.SymmetricKey.init(size:)", "CryptoKit.SymmetricKey"],
@@ -310,6 +313,11 @@ describe("SwiftHookManager", () => {
       ]);
       expect(dataWrite.hooks!.map((h) => [describeSwiftHook(h), h.throws])).toEqual([["Foundation.Data.write(to:options:)", true]]);
       expect(targetsOf(hmac.hooks)).toContain("CryptoKit.HMAC.authenticationCode(for:using:)");
+      expect([targetsOf(analyticsInit.hooks), targetsOf(analyticsTrack.hooks), targetsOf(vaultStore.hooks)]).toEqual([
+        ["MastgSDK.MastgAnalytics.init(apiKey:)"],
+        ["MastgSDK.MastgAnalytics.track(event:properties:)"],
+        ["MastgSDK.MastgTokenVault.store(token:account:)"],
+      ]);
     });
 
     it("skips a method with another number of params than it takes", async () => {
@@ -752,17 +760,30 @@ describe("SwiftHookManager", () => {
       const generic = await eventsOfCallers(swiftHook("enum", CATALOG, "passGeneric"), ["callGeneric"]);
       const hashable = await eventsOfCallers(swiftHook("enum", CATALOG, "passHashable"), ["callHashable"]);
       const dataProto = await eventsOfCallers(swiftHook("enum", CATALOG, "passDataProtocol"), ["callDataProtocol"]);
+      const dataProtoAsString = await eventsOfCallers(
+        swiftHook("enum", CATALOG, "passDataProtocol", {
+          overloads: [
+            {
+              params: normalizeInputSwiftParams([["Data", "plaintext", { decoder: "string" }]], DEFAULT_DECODER_SETTINGS),
+              returns: { ...DEFAULT_DECODER_SETTINGS, decoder: "string" },
+            },
+          ],
+        }),
+        ["callDataProtocol"],
+      );
       const hmac = await apiEvent(
         swiftHook("struct", "CryptoKit.HMAC", "authenticationCode(for:using:)"),
         "callHMAC",
         (e) => e.argsIn?.[0]?.value === "0x66726f6f6b79",
       );
 
-      expect([valuesOf(generic), valuesOf(hashable), valuesOf(dataProto)]).toEqual([
+      expect([valuesOf(generic), valuesOf(hashable), valuesOf(dataProto), valuesOf(dataProtoAsString)]).toEqual([
         [[[CATALOG_INT_1], CATALOG_INT_1]],
         [[[CATALOG_INT_1], CATALOG_INT_1]],
         [[["0x66726f6f6b79"], "0x66726f6f6b79"]],
+        [[["frooky"], "frooky"]],
       ]);
+      expect(dataProtoAsString[0].argsIn).toEqual([{ type: "A", name: "plaintext", value: "frooky" }]);
       expect(hmac?.argsIn?.[0]?.value).toBe("0x66726f6f6b79");
       expect(typeof hmac?.returnValue?.value).toBe("object");
     });
@@ -1083,12 +1104,63 @@ describe("SwiftHookManager", () => {
         );
 
         expect([event?.argsIn, event?.returnValue]).toEqual([
-          [{ type: "__C.NSDataBase64EncodingOptions", name: "options", value: "0" }],
+          [{ type: "__C.NSDataBase64EncodingOptions", name: "options", value: "33" }],
           { type: "Swift.String", value: "ZnJvb2t5IGtleQ==" },
         ]);
       },
       RECORD_TEST_TIMEOUT_MS,
     );
+
+    it(
+      "decodes embedded framework methods whose mangled type names use word substitutions",
+      async () => {
+        const initEvent = await apiEvent(
+          swiftHook("class", "MastgSDK.MastgAnalytics", "init(apiKey:)"),
+          "callAnalytics",
+          (e) => firstArg(e) === "frooky-api-key",
+        );
+        const trackEvent = await apiEvent(
+          swiftHook("class", "MastgSDK.MastgAnalytics", "track(event:properties:)"),
+          "callAnalytics",
+          (e) => firstArg(e) === "login",
+        );
+        const vaultEvent = await apiEvent(
+          swiftHook("enum", "MastgSDK.MastgTokenVault", "store(token:account:)"),
+          "callTokenVault",
+          (e) => firstArg(e) === "frooky-token",
+        );
+
+        expect(initEvent?.argsIn).toEqual([{ type: "Swift.String", name: "apiKey", value: "frooky-api-key" }]);
+        expect(String(initEvent?.returnValue?.value)).toMatch(/^0x[0-9a-f]+$/);
+        expect(initEvent?.hashCode).toBe(trackEvent?.hashCode);
+        expect([trackEvent?.argsIn, trackEvent?.returnValue]).toEqual([
+          [
+            { type: "Swift.String", name: "event", value: "login" },
+            { type: "Swift.Dictionary<Swift.String, Swift.String>", name: "properties", value: { user: "admin" } },
+          ],
+          { type: "Swift.Bool", value: true },
+        ]);
+        expect([vaultEvent?.methodType, vaultEvent?.argsIn, vaultEvent?.returnValue]).toEqual([
+          "static",
+          [
+            { type: "Swift.String", name: "token", value: "frooky-token" },
+            { type: "Swift.String", name: "account", value: "admin" },
+          ],
+          { type: "Swift.String", value: "vault/admin/12" },
+        ]);
+      },
+      RECORD_TEST_TIMEOUT_MS,
+    );
+
+    it("records one event when __allocating_init delegates to init on an unoptimized class", async () => {
+      const [boxFn] = (await resolve(swiftHook("struct", "MastgTest", "box"))).hooks!;
+      const makeBox = new NativeFunction(boxFn.address, "pointer", []);
+
+      const events = await eventsOf(swiftHook("class", "MastgBox", "init(value:)"), () => makeBox());
+
+      expect(events).toHaveLength(1);
+      expect([events[0].argsIn, typeof events[0].hashCode]).toEqual([[{ type: "Swift.Int", name: "value", value: "7" }], "string"]);
+    });
 
     it("records the hashCode of an instance method's self, in x20", async () => {
       const [callBoxEcho] = (await resolve(swiftHook("enum", CATALOG, "callBoxEcho"))).hooks!;

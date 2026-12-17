@@ -59,6 +59,7 @@ class TestStrippedApp:
               # the framework exports its public API, also when the app is stripped
               - swiftClass: MastgSDK.MastgAnalytics
                 hooks:
+                  - init(apiKey:)
                   - track(event:properties:)
               # an @objc method of a Swift class, by the class's mangled Objective-C name
               - objcClass: _TtC10MASTestApp12MastgSession
@@ -68,9 +69,12 @@ class TestStrippedApp:
 
         run_frooky(hook_file, TARGET_APP)
 
+        [init_event] = find_matched_events({"swiftType": "MastgSDK.MastgAnalytics", "method": "init"})
+        assert [arg.get("value") for arg in init_event["argsIn"]] == ["frooky-api-key"], init_event
         [track] = find_matched_events({"swiftType": "MastgSDK.MastgAnalytics", "method": "track"})
         assert [arg.get("value") for arg in track["argsIn"]] == ["login", {"user": "admin"}], track
         assert track["returnValue"]["value"] is True, track
+        assert init_event["hashCode"] == track["hashCode"], (init_event, track)
         # Only the call through NotificationCenter: Swift code calls the method's Swift implementation directly.
-        [login] = find_matched_events({"objcClass": "_TtC10MASTestApp12MastgSession", "method": "didLogIn:"})
+        [login] = find_matched_events({"objcClass": "MASTestApp.MastgSession", "method": "didLogIn:"})
         assert "MastgSessionDidLogIn" in str(login["argsIn"]), login

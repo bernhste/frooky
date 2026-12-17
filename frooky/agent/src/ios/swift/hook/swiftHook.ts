@@ -16,6 +16,7 @@ export interface SwiftHook extends Hook {
   // Without the Mach-O '_' prefix.
   mangledSymbol?: string;
   address: NativePointer;
+  allocatingAddress?: NativePointer;
   argLabels: string[];
   signature: SwiftMethodSignature;
   params: Param[];

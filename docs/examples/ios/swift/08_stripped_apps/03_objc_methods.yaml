@@ -19,6 +19,7 @@ hookCollections:
       # @objc func didLogIn(_ notification: Notification)
       - "-didLogIn:"
 
-# Expected events (iOS beta, not yet fully tested):
-#   -didLogIn:: 1 event, the call through NotificationCenter: argsIn [{type: id, value: {type: NSConcreteNotification,
-#               value: "... {name = MastgSessionDidLogIn; userInfo = {user = admin;}}"}}]; none for the direct Swift call
+# Expected events:
+#   -[MASTestApp.MastgSession didLogIn:]: 1 event, the call through NotificationCenter:
+#     argsIn [{type: id, value: {type: NSConcreteNotification, value: "... {name = MastgSessionDidLogIn; userInfo = {\n    user = admin;\n}}"}}];
+#     none for the direct Swift call

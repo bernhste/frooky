@@ -73,6 +73,11 @@ export function stripOptionalLayers(typeName: string): string {
   }
 }
 
+export function isDynamicSwiftType(typeName: string): boolean {
+  const base = stripOptionalLayers(typeName);
+  return base === "Any" || base.startsWith("any ") || GENERIC_PARAMETER.test(base.split(".")[0]);
+}
+
 export function utf8EncodeLimited(text: string, limit: number): [bytes: Uint8Array, truncated: boolean] {
   const out: number[] = [];
   let truncated = false;
@@ -215,9 +220,21 @@ function extractSingleNumberField(raw: unknown, fieldName: string): number | und
   return undefined;
 }
 
+function isCharacterSnapshot(value: unknown): boolean {
+  if (value === null || typeof value !== "object" || isSwiftBridgeObject(value) || value instanceof NativePointer || Array.isArray(value)) {
+    return false;
+  }
+  const keys = Object.keys(value);
+  return keys.length === 1 && keys[0] === "_str" && typeof (value as Record<string, unknown>)._str === "string";
+}
+
+function isRuntimeDataObject(value: unknown): value is SwiftValueObject {
+  return isSwiftBridgeObject(value) && value.$kind === "value" && stripOptionalLayers(value.$type.name) === "Foundation.Data";
+}
+
 function extractSwiftText(raw: unknown, baseType: string): string | undefined {
   const effectiveType = isSwiftBridgeObject(raw) ? raw.$type.name : baseType;
-  if (effectiveType === "Swift.Character" || baseType === "Swift.Character") {
+  if (effectiveType === "Swift.Character" || baseType === "Swift.Character" || (isDynamicSwiftType(baseType) && isCharacterSnapshot(raw))) {
     return unwrapSwiftCharacter(raw);
   }
   const source = isSwiftBridgeObject(raw) && raw.$kind === "value" ? raw.$fields : raw;
@@ -394,8 +411,8 @@ function readDataOrStringBytes(unwrapped: unknown, baseType: string, limit: numb
   if (text !== undefined) {
     return utf8EncodeLimited(text, limit);
   }
-  if (isSwiftBridgeObject(unwrapped) && unwrapped.$kind === "value") {
-    return bridgedObject(unwrapped as SwiftValueObject, (nsData) => nsDataBytes(nsData, limit));
+  if (isRuntimeDataObject(unwrapped)) {
+    return bridgedObject(unwrapped, (nsData) => nsDataBytes(nsData, limit));
   }
   return undefined;
 }
@@ -426,21 +443,29 @@ function unsignedBitsOfNumber(raw: unknown, size: number, isFloat = false): UInt
   }
   if (typeof value === "number") {
     if (size === 1) {
-      scratch.writeS8(value);
+      if (value < 0) scratch.writeS8(value);
+      else scratch.writeU8(value);
       return uint64(scratch.readU8());
     }
     if (size === 2) {
-      scratch.writeS16(value);
+      if (value < 0) scratch.writeS16(value);
+      else scratch.writeU16(value);
       return uint64(scratch.readU16());
     }
     if (size === 4) {
-      scratch.writeS32(value);
+      if (value < 0) scratch.writeS32(value);
+      else scratch.writeU32(value);
       return uint64(scratch.readU32());
     }
-    scratch.writeS64(value);
+    if (value < 0) scratch.writeS64(value);
+    else scratch.writeU64(value);
     return scratch.readU64();
   }
   return undefined;
+}
+
+function runtimeBaseType(raw: unknown, baseType: string): string {
+  return isSwiftBridgeObject(raw) ? stripOptionalLayers(raw.$type.name) : baseType;
 }
 
 function integerInfoOf(baseType: string): { size: number; signed: boolean } | undefined {
@@ -450,6 +475,21 @@ function integerInfoOf(baseType: string): { size: number; signed: boolean } | un
   return cKind ? C_KIND_INT_INFO[cKind] : undefined;
 }
 
+function integerInfoForValue(raw: unknown, baseType: string): { size: number; signed: boolean } | undefined {
+  const effective = runtimeBaseType(raw, baseType);
+  const known = integerInfoOf(effective);
+  if (known) return known;
+  if (!isDynamicSwiftType(effective)) return undefined;
+  const inner = isSwiftBridgeObject(raw) && raw.$kind === "value" ? raw.$fields : raw;
+  if (inner instanceof Int64) return { size: 8, signed: true };
+  if (inner instanceof UInt64) return { size: 8, signed: false };
+  if (typeof inner === "number" && Number.isInteger(inner)) {
+    const fits32 = inner >= -0x80000000 && inner <= 0xffffffff;
+    return { size: fits32 ? 4 : 8, signed: inner < 0 };
+  }
+  return undefined;
+}
+
 function floatSizeOf(baseType: string): number | undefined {
   const prim = PRIMITIVE_FLOAT_SIZES[baseType];
   if (prim) return prim;
@@ -457,8 +497,17 @@ function floatSizeOf(baseType: string): number | undefined {
   return cKind ? C_KIND_FLOAT_SIZES[cKind] : undefined;
 }
 
+function floatSizeForValue(raw: unknown, baseType: string): number | undefined {
+  const effective = runtimeBaseType(raw, baseType);
+  const known = floatSizeOf(effective);
+  if (known) return known;
+  if (!isDynamicSwiftType(effective)) return undefined;
+  const inner = isSwiftBridgeObject(raw) && raw.$kind === "value" ? raw.$fields : raw;
+  return typeof inner === "number" && !Number.isInteger(inner) ? 8 : undefined;
+}
+
 function readIntegerForConstants(raw: unknown, baseType: string): { value: number | string; bits: UInt64 } | undefined {
-  const info = integerInfoOf(baseType);
+  const info = integerInfoForValue(raw, baseType);
   if (!info) return undefined;
   const inner = isSwiftBridgeObject(raw) && raw.$kind === "value" ? raw.$fields : raw;
   const bits = unsignedBitsOfNumber(inner, info.size);
@@ -473,6 +522,7 @@ function readIntegerForConstants(raw: unknown, baseType: string): { value: numbe
 }
 
 export function supportsCustomDecoderType(typeName: string, decoder: "hex" | "base64" | "constants" | "bitmask"): boolean {
+  if (isDynamicSwiftType(typeName)) return true;
   const base = stripOptionalLayers(typeName);
   if (decoder === "constants" || decoder === "bitmask") return integerInfoOf(base) !== undefined;
   if (decoder === "base64") return base === "Swift.String" || base === "Swift.Character" || base === "Foundation.Data";
@@ -487,13 +537,16 @@ export function supportsCustomDecoderType(typeName: string, decoder: "hex" | "ba
 
 export class SwiftStringDecoder extends Decoder<SwiftHookValue> {
   readonly decoderName = "SwiftStringDecoder";
-  readonly description = "Decodes a `Swift.String` or `Swift.Character` as a string, up to `maxItems` bytes.";
+  readonly description = "Decodes a `Swift.String`, `Swift.Character` or runtime `Foundation.Data` as text, up to `maxItems` bytes.";
 
   private readonly baseType = stripOptionalLayers(this.type);
 
   decode(value: SwiftHookValue): DecodedValue {
     const unwrapped = unwrapInterceptorValue(value, this.type);
     if (unwrapped === null || unwrapped === undefined) return { type: this.type, name: this.name, value: null };
+    if (isRuntimeDataObject(unwrapped)) {
+      return { type: this.type, name: this.name, value: decodeDataObject(unwrapped, this.settings.maxItems, true) };
+    }
     const text = extractSwiftText(unwrapped, this.baseType);
     if (text !== undefined) {
       return { type: this.type, name: this.name, value: truncateUtf8String(text, this.settings.maxItems) };
@@ -512,10 +565,7 @@ export class SwiftDataStringDecoder extends Decoder<SwiftHookValue> {
   decode(value: SwiftHookValue): DecodedValue {
     const unwrapped = unwrapInterceptorValue(value, this.type);
     if (unwrapped === null || unwrapped === undefined) return { type: this.type, name: this.name, value: null };
-    const decoded =
-      isSwiftBridgeObject(unwrapped) && unwrapped.$kind === "value"
-        ? decodeDataObject(unwrapped as SwiftValueObject, this.settings.maxItems, true)
-        : String(unwrapped);
+    const decoded = isRuntimeDataObject(unwrapped) ? decodeDataObject(unwrapped, this.settings.maxItems, true) : String(unwrapped);
     return { type: this.type, name: this.name, value: decoded };
   }
 }
@@ -534,17 +584,17 @@ export class SwiftHexDecoder extends Decoder<SwiftHookValue> {
       const [bytes, truncated] = byteResult;
       return { type: this.type, name: this.name, value: toHex(bytes) + (truncated ? "..." : "") };
     }
-    const intInfo = integerInfoOf(this.baseType);
+    const intInfo = integerInfoForValue(unwrapped, this.baseType);
     if (intInfo) {
       const bits = unsignedBitsOfNumber(unwrapped, intInfo.size);
       if (bits) return { type: this.type, name: this.name, value: "0x" + bits.toString(16) };
     }
-    const floatSize = floatSizeOf(this.baseType);
+    const floatSize = floatSizeForValue(unwrapped, this.baseType);
     if (floatSize) {
       const bits = unsignedBitsOfNumber(unwrapped, floatSize, true);
       if (bits) return { type: this.type, name: this.name, value: "0x" + bits.toString(16) };
     }
-    return { type: this.type, name: this.name, value: String(unwrapped) };
+    return { type: this.type, name: this.name, value: decodeSwiftValue(unwrapped, runtimeBaseType(unwrapped, this.baseType), this.settings) };
   }
 }
 
@@ -559,7 +609,9 @@ export class SwiftBase64Decoder extends Decoder<SwiftHookValue> {
     if (unwrapped === null || unwrapped === undefined) return { type: this.type, name: this.name, value: null };
     const { maxItems } = this.settings;
     const byteResult = readDataOrStringBytes(unwrapped, this.baseType, base64ReadLimit(maxItems));
-    if (!byteResult) return { type: this.type, name: this.name, value: String(unwrapped) };
+    if (!byteResult) {
+      return { type: this.type, name: this.name, value: decodeSwiftValue(unwrapped, runtimeBaseType(unwrapped, this.baseType), this.settings) };
+    }
     const [bytes, truncated] = byteResult;
     return { type: this.type, name: this.name, value: decodeBase64Value(bytesToString(bytes), maxItems, truncated) };
   }
@@ -583,7 +635,11 @@ export class SwiftConstantsDecoder extends Decoder<SwiftHookValue> {
     const unwrapped = unwrapInterceptorValue(value, this.type);
     if (unwrapped === null || unwrapped === undefined) return { type: this.type, name: this.name, value: null };
     const int = readIntegerForConstants(unwrapped, this.baseType);
-    return { type: this.type, name: this.name, value: int ? decodeConstant(int.value, this.constants) : String(unwrapped) };
+    return {
+      type: this.type,
+      name: this.name,
+      value: int ? decodeConstant(int.value, this.constants) : decodeSwiftValue(unwrapped, runtimeBaseType(unwrapped, this.baseType), this.settings),
+    };
   }
 }
 
@@ -605,7 +661,11 @@ export class SwiftBitmaskDecoder extends Decoder<SwiftHookValue> {
     const unwrapped = unwrapInterceptorValue(value, this.type);
     if (unwrapped === null || unwrapped === undefined) return { type: this.type, name: this.name, value: null };
     const int = readIntegerForConstants(unwrapped, this.baseType);
-    return { type: this.type, name: this.name, value: int ? decodeBitmask(int.bits, this.constantSet) : String(unwrapped) };
+    return {
+      type: this.type,
+      name: this.name,
+      value: int ? decodeBitmask(int.bits, this.constantSet) : decodeSwiftValue(unwrapped, runtimeBaseType(unwrapped, this.baseType), this.settings),
+    };
   }
 }
 

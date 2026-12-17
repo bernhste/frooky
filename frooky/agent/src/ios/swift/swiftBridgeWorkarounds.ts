@@ -80,12 +80,13 @@ function unwrapOptionalAt(metadata: Metadata, address: NativePointer): unknown {
 }
 export function unwrapInterceptorValue(raw: unknown, declaredType: string): unknown {
   if (raw === null || raw === undefined) return null;
+  if (isSwiftBridgeObject(raw) && raw.$kind === "value" && raw.$type.name.startsWith("Swift.Optional<")) {
+    const inner = unwrapOptionalTypeDeclaration(declaredType) ?? unwrapOptionalTypeDeclaration(raw.$type.name) ?? "";
+    return unwrapInterceptorValue(unwrapOptionalAt(metadataOf((raw as SwiftValueObject).$type), raw.$handle), inner);
+  }
   const innerType = unwrapOptionalTypeDeclaration(declaredType);
   if (innerType === undefined) return raw;
   if (raw === "none") return null;
-  if (isSwiftBridgeObject(raw) && raw.$kind === "value" && raw.$type.name.startsWith("Swift.Optional<")) {
-    return unwrapInterceptorValue(unwrapOptionalAt(metadataOf((raw as SwiftValueObject).$type), raw.$handle), innerType);
-  }
   if (typeof raw === "object" && !isSwiftBridgeObject(raw) && !(raw instanceof NativePointer) && !Array.isArray(raw)) {
     const entries = Object.entries(raw as Record<string, unknown>);
     if (entries.length === 1 && entries[0][0] === "some") {
