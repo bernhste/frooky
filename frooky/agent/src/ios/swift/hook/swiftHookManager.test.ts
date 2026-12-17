@@ -431,6 +431,41 @@ describe("SwiftHookManager", () => {
       expect(warnings).toHaveLength(1);
       expect(warnings[0]).toContain(`No hookable method of Swift ${framework.swiftKind} '${framework.swiftType}' matches ${MISSING_METHOD}`);
     });
+
+    it("matches wildcard type patterns on qualified and suffix names", async () => {
+      const foundationUrls = await resolve(swiftHook("struct", "Foundation.URL*", "init(string:)"));
+      const checksums = await resolve(swiftHook("struct", "*Checksum", "of"));
+
+      expect(targetsOf(foundationUrls.hooks)).toEqual(["Foundation.URL.init(string:)", "Foundation.URLComponents.init(string:)"]);
+      expect(targetsOf(checksums.hooks)).toEqual([`${CHECKSUM}.of(_:)`]);
+    });
+
+    it("installs mangled-symbol and concrete type hooks before wildcard type groups when laterHooks is given", async () => {
+      const manager = new SwiftHookManager(stackTrace, {} as FrookyAgent);
+      const infoSpy = spyOn(logger, "info");
+      let resolved: (SwiftHook[] | null)[] = [];
+      try {
+        const resolutions = await manager.resolveHooks(
+          [
+            swiftHook("struct", "*Checksum", "of"),
+            swiftHook("struct", "MastgTest", "passInt32"),
+            swiftHook("class", "MastgSwiftService", "$s10MASTestApp17MastgSwiftServiceC5tokenSSyF"),
+          ],
+          undefined,
+          { wanted: () => true, installed: () => {}, onRemoved: () => {} },
+        );
+        resolved = await resultsOf(resolutions);
+        const hookedLogs = infoSpy.mock.calls.map(([msg]) => String(msg)).filter((msg) => msg.startsWith("Hooked "));
+        expect(hookedLogs).toEqual([`Hooked ${SERVICE}.token()`, `Hooked ${STRUCT}.passInt32(_:)`, `Hooked ${CHECKSUM}.of(_:)`]);
+        for (const hooks of resolved) {
+          expect(manager.registerHooks(hooks!)).toBe(hooks!.length);
+        }
+        expect(infoSpy.mock.calls.map(([msg]) => String(msg)).filter((msg) => msg.startsWith("Hooked "))).toHaveLength(3);
+      } finally {
+        infoSpy.mockRestore();
+        manager.unregisterHooks(resolved.flatMap((hooks) => hooks ?? []));
+      }
+    });
   });
 
   describe("typeNameSuffixes()", () => {

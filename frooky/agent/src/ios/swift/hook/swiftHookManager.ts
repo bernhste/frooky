@@ -10,9 +10,10 @@ import { countFilteredCall } from "../../../shared/hook/hook";
 import { enterHookCode, leaveHookCode } from "../../../shared/hook/hookCodeGuard";
 import { SwiftHookDeclaration, SwiftOverloadDeclaration, SwiftParamDeclaration, SwiftTypeKind } from "../../../shared/hook/hookDeclaration";
 import { DecodedArgs, HookManager, LaterHooks, ParamDecoder, Resolution } from "../../../shared/hook/hookManager";
+import { setTimeoutOnJsThread } from "../../../shared/jsThread";
 import { logger } from "../../../shared/logger";
 import { EMPTY_STACK_TRACE, HookStackTrace, needsStackTrace, PlatformStackTrace } from "../../../shared/platformStackTrace";
-import { addressHashCode, compileNamePattern, fromSource, plural } from "../../../shared/utils";
+import { addressHashCode, fromSource, plural } from "../../../shared/utils";
 import { lookUpTypes } from "../../typeLookup";
 import { isSwiftBridgeObject } from "../decoders/swiftBridging";
 import { SwiftDecoderResolver } from "../decoders/swiftDecoderResolver";
@@ -36,33 +37,31 @@ import {
   SwiftMethodSignature,
   withoutInout,
 } from "../swiftMethodDeclaration";
-import { clearSymbolCaches, findMethodBySymbol, findTypeMethods, hasSwiftSymbols, mangledNameAt, SwiftMethodDetails } from "../swiftMethodSymbols";
+import {
+  clearSymbolCaches,
+  findMethodBySymbol,
+  findTypeMethods,
+  hasSwiftSymbols,
+  mangledNameAt,
+  releaseSymbolCaches,
+  retainSymbolCaches,
+  SwiftMethodDetails,
+} from "../swiftMethodSymbols";
+import { findSwiftTypes, TypeEntry } from "../swiftRuntimeTypes";
 import { matchesSwiftType } from "../swiftTypeNames";
-import { refreshTypeIndex, TypeEntry, typeEntriesMatchingName, typeEntriesOf } from "../swiftRuntimeTypes";
 import { attachSwiftHook, describeSwiftHook, SwiftHook } from "./swiftHook";
 import { SwiftHookEvent } from "./swiftHookEvent";
 
 export { typeNameSuffixes } from "../swiftRuntimeTypes";
 
 const SWIFT_SELF_REGISTER = "x20";
+const YIELD_AFTER_MS = 15;
 
-// Matches qualified names or dot-separated suffixes (e.g. MD5 matches CryptoKit.Insecure.MD5).
-function findTypes(kind: SwiftTypeKind, declaredName: string, addedModules?: readonly Module[]): Map<string, TypeEntry> {
-  const found = new Map<string, TypeEntry>();
-  if (!declaredName.includes("*")) {
-    const entries = addedModules
-      ? typeEntriesOf(kind, addedModules).filter((entry) => entry.names.includes(declaredName))
-      : typeEntriesMatchingName(kind, declaredName);
-    for (const entry of entries) found.set(entry.qualifiedName, entry);
-    return found;
-  }
-  const pattern = compileNamePattern(declaredName);
-  for (const entry of typeEntriesOf(kind, addedModules)) {
-    if (entry.names.some((name) => pattern.test(name))) {
-      found.set(entry.qualifiedName, entry);
-    }
-  }
-  return found;
+function groupPriority(declarations: SwiftHookDeclaration[], indices: number[]): number {
+  const { swiftType } = declarations[indices[0]];
+  if (swiftType.includes("*")) return 2;
+  if (indices.every((i) => isMangledSwiftSymbol(declarations[i].method))) return 0;
+  return 1;
 }
 
 function paramMismatch(params: SwiftParamDeclaration[], signature: SwiftMethodSignature): string | undefined {
@@ -210,6 +209,7 @@ function formatSwiftException(error: unknown): string {
 
 export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHook, SwiftHookValue> {
   private readonly installedHooks = new Map<SwiftHook, InstalledSwiftHook>();
+  private readonly failedHooks = new WeakSet<SwiftHook>();
   private readonly hookIndex = new HookedCodeIndex<SwiftHook>("swift");
   private readonly listeners = new FunctionListeners<unknown[], SwiftLeaveResult, InstalledSwiftHook>((address, callbacks, installedHook) =>
     attachSwiftHook(address, installedHook.hook.signature, {
@@ -251,16 +251,25 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
       list.push(i);
     });
 
+    const groups = [...indicesByType.values()].sort((a, b) => groupPriority(declarations, a) - groupPriority(declarations, b));
     const results: Resolution<SwiftHook[] | null>[] = new Array(declarations.length);
+    retainSymbolCaches();
     try {
-      refreshTypeIndex();
-      for (const indices of indicesByType.values()) {
+      let sliceStart = Date.now();
+      let yieldedBeforeWildcards = false;
+      for (let g = 0; g < groups.length; g++) {
+        const indices = groups[g];
         const { swiftKind, swiftType } = declarations[indices[0]];
+        if (laterHooks && !yieldedBeforeWildcards && swiftType.includes("*")) {
+          yieldedBeforeWildcards = true;
+          await new Promise<void>((resolve) => setTimeoutOnJsThread(resolve, 0));
+          sliceStart = Date.now();
+        }
         const resolutions = lookUpTypes<TypeEntry, SwiftHook>({
           indices,
           isPattern: swiftType.includes("*"),
           find: (addedModules) => {
-            const found = findTypes(swiftKind, swiftType, addedModules);
+            const found = findSwiftTypes(swiftKind, swiftType, addedModules);
             if (!addedModules && found.size === 0) {
               logger.warn(
                 `No loaded Swift ${swiftKind} matches '${swiftType}'${fromSource(source)}: its hooks wait until a module that has it loads. Check its name if the app has loaded it already.`,
@@ -279,13 +288,24 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
           },
           install: (hooks) => this.registerHooks(hooks, source),
           laterHooks,
-          // Release large framework symbol tables between lookups.
+          // Release large framework symbol tables after late module loads.
           afterModuleLoad: clearSymbolCaches,
         });
-        indices.forEach((index, i) => (results[index] = resolutions[i]));
+        let installedInGroup = 0;
+        indices.forEach((index, i) => {
+          const resolution = resolutions[i];
+          results[index] = resolution;
+          if (laterHooks && Array.isArray(resolution) && laterHooks.wanted(index)) {
+            installedInGroup += this.registerHooks(resolution, source);
+          }
+        });
+        if (laterHooks && g + 1 < groups.length && (installedInGroup > 0 || Date.now() - sliceStart >= YIELD_AFTER_MS)) {
+          await new Promise<void>((resolve) => setTimeoutOnJsThread(resolve, 0));
+          sliceStart = Date.now();
+        }
       }
     } finally {
-      clearSymbolCaches();
+      releaseSymbolCaches();
     }
     return results;
   }
@@ -385,10 +405,12 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
         countSuccessfulHooks++;
         continue;
       }
+      if (this.failedHooks.has(hook)) continue;
       const target = describeSwiftHook(hook);
       try {
         this.install(hook, target);
       } catch (e) {
+        this.failedHooks.add(hook);
         logger.warn(`Failed to hook ${target} (${hook.methodSymbol}): ${e}`);
         continue;
       }
@@ -400,6 +422,7 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
 
   unregisterHooks(hooks: SwiftHook[]): void {
     for (const hook of hooks) {
+      this.failedHooks.delete(hook);
       const installedHook = this.installedHooks.get(hook);
       if (!installedHook) continue;
       this.listeners.remove(hook.address, installedHook);

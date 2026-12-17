@@ -1,9 +1,16 @@
-import Swift, { SwiftTypeFacade } from "frida-swift-bridge";
+import Swift from "frida-swift-bridge";
+import {
+  ContextDescriptor,
+  ContextDescriptorKind,
+  enumerateTypeContextDescriptors,
+  swiftClasses,
+  swiftEnums,
+  swiftStructs,
+} from "frida-swift-bridge/abi";
 import { moduleRegistry } from "../../gum/moduleRegistry";
 import { SwiftTypeKind } from "../../shared/hook/hookDeclaration";
+import { compileNamePattern } from "../../shared/utils";
 import { FROZEN_SWIFT_TYPES } from "./frozenSwiftTypes";
-
-export type SwiftType = SwiftTypeFacade;
 
 export type TypeEntry = {
   kind: SwiftTypeKind;
@@ -11,41 +18,44 @@ export type TypeEntry = {
   leafName: string;
   names: string[];
   module: Module;
-  type: SwiftType;
 };
 
-const KINDS: readonly SwiftTypeKind[] = ["class", "struct", "enum"];
-const VALID_KINDS = new Set<string>(KINDS);
-
-const typeEntries = new Map<SwiftTypeKind, TypeEntry[]>(KINDS.map((k) => [k, []]));
-const typeEntriesBySuffix = new Map<SwiftTypeKind, Map<string, TypeEntry[]>>(KINDS.map((k) => [k, new Map()]));
 const typeEntriesByModule = new Map<string, TypeEntry[]>();
-let typeIndexBuilt = false;
+let unloadSubscribed = false;
 
 export function typeNameSuffixes(qualifiedName: string): string[] {
   const parts = qualifiedName.split(".");
   return parts.map((_, i) => parts.slice(i).join("."));
 }
 
-function addTypeEntry(facade: SwiftType, module: Module, moduleEntries: TypeEntry[]): void {
-  const rawKind = facade.$type.kind;
-  if (!VALID_KINDS.has(rawKind)) return;
-  const kind = rawKind as SwiftTypeKind;
-  const qualifiedName = facade.$type.name;
-  if (!qualifiedName) return;
+function descriptorKind(descriptor: ContextDescriptor): SwiftTypeKind | undefined {
+  switch (descriptor.kind) {
+    case ContextDescriptorKind.Class:
+      return "class";
+    case ContextDescriptorKind.Struct:
+      return "struct";
+    case ContextDescriptorKind.Enum:
+      return "enum";
+    default:
+      return undefined;
+  }
+}
+
+function toTypeEntry(descriptor: ContextDescriptor, kind: SwiftTypeKind, module: Module): TypeEntry | undefined {
+  const qualifiedName = descriptor.fullTypeName;
+  if (!qualifiedName) return undefined;
   const names = typeNameSuffixes(qualifiedName);
-  const leafName = names[names.length - 1];
-  const entry: TypeEntry = { kind, qualifiedName, leafName, names, module, type: facade };
-  typeEntries.get(kind)!.push(entry);
-  moduleEntries.push(entry);
-  const suffixMap = typeEntriesBySuffix.get(kind)!;
-  for (const name of names) {
-    let list = suffixMap.get(name);
-    if (!list) {
-      list = [];
-      suffixMap.set(name, list);
-    }
-    list.push(entry);
+  return { kind, qualifiedName, leafName: names[names.length - 1], names, module };
+}
+
+function swiftDescriptorsOfKind(kind: SwiftTypeKind, filter: string): Generator<ContextDescriptor> {
+  switch (kind) {
+    case "class":
+      return swiftClasses(filter);
+    case "struct":
+      return swiftStructs(filter);
+    case "enum":
+      return swiftEnums(filter);
   }
 }
 
@@ -63,43 +73,84 @@ export function seedFrozenSdkTypes(): void {
   }
 }
 
-export function indexModules(modules: readonly Module[]): void {
-  seedFrozenSdkTypes();
-  const unindexed = modules.filter((module) => !typeEntriesByModule.has(module.path));
-  if (unindexed.length === 0) return;
-  const swiftModulePaths = new Set<string>();
-  for (const image of Swift.images()) swiftModulePaths.add(image.path);
-  for (const module of unindexed) {
-    const moduleEntries: TypeEntry[] = [];
-    typeEntriesByModule.set(module.path, moduleEntries);
-    if (!swiftModulePaths.has(module.path)) continue;
+function ensureUnloadTracked(): void {
+  if (unloadSubscribed) return;
+  unloadSubscribed = true;
+  moduleRegistry.onUnloadSync((module) => typeEntriesByModule.delete(`${module.path}@${module.base}`));
+}
+
+// Reads `__swift5_types` and `__swift5_types2` directly for late-loaded modules so `ApiResolver("swift")` does not
+// re-index every image in the process on each module load.
+function entriesInModule(module: Module): readonly TypeEntry[] {
+  ensureUnloadTracked();
+  const key = `${module.path}@${module.base}`;
+  let entries = typeEntriesByModule.get(key);
+  if (!entries) {
+    seedFrozenSdkTypes();
+    const scanned: TypeEntry[] = [];
     try {
-      for (const facade of Swift.enumerateTypes(module)) {
-        addTypeEntry(facade, module, moduleEntries);
+      for (const ptr of enumerateTypeContextDescriptors(module)) {
+        const descriptor = new ContextDescriptor(ptr);
+        const kind = descriptorKind(descriptor);
+        if (!kind) continue;
+        const entry = toTypeEntry(descriptor, kind, module);
+        if (entry) scanned.push(entry);
       }
     } catch {
       // Module may have been unloaded concurrently.
+      return scanned;
+    }
+    entries = scanned;
+    typeEntriesByModule.set(key, entries);
+  }
+  return entries;
+}
+
+// The resolver spells nested types in cross-module extensions as `(extension in M):Outer<A>.Inner`; allowing `*`
+// before each `.` and before the first segment matches qualified names, suffixes, and generic outer contexts in C.
+function resolverFiltersFor(declaredName: string): string[] {
+  if (declaredName.includes("*")) {
+    return [`*${declaredName.replace(/\./g, "*.")}`.replace(/\*+/g, "*")];
+  }
+  const base = declaredName.replace(/\./g, "*.");
+  return [base, `*.${base}`, `*:${base}`];
+}
+
+// Matches qualified names or dot-separated suffixes (e.g. MD5 matches CryptoKit.Insecure.MD5).
+export function findSwiftTypes(kind: SwiftTypeKind, declaredName: string, addedModules?: readonly Module[]): Map<string, TypeEntry> {
+  const found = new Map<string, TypeEntry>();
+  const isPattern = declaredName.includes("*");
+  const matches = isPattern
+    ? (() => {
+        const pattern = compileNamePattern(declaredName);
+        return (names: readonly string[]) => names.some((name) => pattern.test(name));
+      })()
+    : (names: readonly string[]) => names.includes(declaredName);
+
+  if (addedModules) {
+    for (const module of addedModules) {
+      for (const entry of entriesInModule(module)) {
+        if (entry.kind === kind && matches(entry.names)) found.set(entry.qualifiedName, entry);
+      }
+    }
+    return found;
+  }
+
+  seedFrozenSdkTypes();
+  const seenHandles = new Set<string>();
+  for (const filter of resolverFiltersFor(declaredName)) {
+    for (const descriptor of swiftDescriptorsOfKind(kind, filter)) {
+      const handleKey = descriptor.handle.toString();
+      if (seenHandles.has(handleKey)) continue;
+      seenHandles.add(handleKey);
+      const qualifiedName = descriptor.fullTypeName;
+      if (!qualifiedName || found.has(qualifiedName)) continue;
+      const names = typeNameSuffixes(qualifiedName);
+      if (!matches(names)) continue;
+      const module = moduleRegistry.findByAddress(descriptor.handle.strip());
+      if (!module) continue;
+      found.set(qualifiedName, { kind, qualifiedName, leafName: names[names.length - 1], names, module });
     }
   }
-}
-
-export function refreshTypeIndex(): void {
-  typeIndexBuilt = true;
-  indexModules([...moduleRegistry.modules()]);
-}
-
-function ensureTypeIndex(): void {
-  if (!typeIndexBuilt) refreshTypeIndex();
-}
-
-export function typeEntriesOf(kind: SwiftTypeKind, modules?: readonly Module[]): readonly TypeEntry[] {
-  ensureTypeIndex();
-  if (!modules) return typeEntries.get(kind)!;
-  indexModules(modules);
-  return modules.flatMap((module) => (typeEntriesByModule.get(module.path) ?? []).filter((entry) => entry.kind === kind));
-}
-
-export function typeEntriesMatchingName(kind: SwiftTypeKind, declaredName: string): readonly TypeEntry[] {
-  ensureTypeIndex();
-  return typeEntriesBySuffix.get(kind)!.get(declaredName) ?? [];
+  return found;
 }

@@ -1,5 +1,6 @@
 import Swift, { isSwiftSymbol } from "frida-swift-bridge";
 import { moduleRegistry } from "../../gum/moduleRegistry";
+import { setTimeoutOnJsThread } from "../../shared/jsThread";
 import { closingBracket, withoutStatic, withoutSymbolPrefix } from "./swiftMethodDeclaration";
 
 export type SwiftMethodDetails = {
@@ -16,11 +17,28 @@ const MAX_CACHED_MODULES = 8;
 const moduleSymbolsCache = new Map<string, NamedAddress[]>();
 const typeMethodsCache = new Map<string, SwiftMethodDetails[]>();
 const mangledNamesCache = new Map<string, Map<string, string>>();
+let activeSymbolLookups = 0;
+let cacheReleaseScheduled = false;
 
 export function clearSymbolCaches(): void {
   moduleSymbolsCache.clear();
   typeMethodsCache.clear();
   mangledNamesCache.clear();
+}
+
+export function retainSymbolCaches(): void {
+  activeSymbolLookups++;
+}
+
+// Defers eviction until concurrent config loads finish so sibling hook files reuse scanned framework symbol tables.
+export function releaseSymbolCaches(): void {
+  activeSymbolLookups = Math.max(0, activeSymbolLookups - 1);
+  if (activeSymbolLookups > 0 || cacheReleaseScheduled) return;
+  cacheReleaseScheduled = true;
+  setTimeoutOnJsThread(() => {
+    cacheReleaseScheduled = false;
+    if (activeSymbolLookups === 0) clearSymbolCaches();
+  }, 0);
 }
 
 // Includes function exports because dyld shared cache frameworks omit public methods from their symbol tables.
@@ -32,15 +50,21 @@ function moduleSymbols(module: Module): NamedAddress[] {
     symbols = [];
     for (let i = 0; i < rawSymbols.length; i++) {
       const sym = rawSymbols[i];
-      symbols.push(sym);
-      if (!sym.address.isNull()) seen.add(`${sym.address.strip()}:${withoutSymbolPrefix(sym.name)}`);
+      // Imported symbols (e.g. from libswiftCore) have address 0.
+      if (sym.address.isNull() || !isSwiftSymbol(sym.name)) continue;
+      const address = sym.address.strip();
+      const name = withoutSymbolPrefix(sym.name);
+      seen.add(`${address}:${name}`);
+      symbols.push({ name, address });
     }
     const rawExports = module.enumerateExports();
     for (let i = 0; i < rawExports.length; i++) {
       const exp = rawExports[i];
-      if (exp.type !== "function") continue;
-      if (!exp.address.isNull() && seen.has(`${exp.address.strip()}:${exp.name}`)) continue;
-      symbols.push(exp);
+      if (exp.type !== "function" || exp.address.isNull() || !isSwiftSymbol(exp.name)) continue;
+      const address = exp.address.strip();
+      const name = withoutSymbolPrefix(exp.name);
+      if (seen.has(`${address}:${name}`)) continue;
+      symbols.push({ name, address });
     }
     if (moduleSymbolsCache.size >= MAX_CACHED_MODULES) {
       const oldest = moduleSymbolsCache.keys().next().value;
@@ -52,8 +76,7 @@ function moduleSymbols(module: Module): NamedAddress[] {
 }
 
 export function hasSwiftSymbols(module: Module): boolean {
-  // Imported symbols (e.g. from libswiftCore) have address 0.
-  return moduleSymbols(module).some((symbol) => !symbol.address.isNull() && isSwiftSymbol(symbol.name));
+  return moduleSymbols(module).length > 0;
 }
 
 function memberTailOf(demangledWithoutStatic: string, typeName: string): string | undefined {
@@ -72,15 +95,22 @@ function memberTailOf(demangledWithoutStatic: string, typeName: string): string 
 const IDENTIFIER_SUBWORDS = /[A-Z]+(?=[A-Z][a-z])|[A-Z]?[a-z]+|[A-Z]+|[0-9]+/g;
 const STDLIB_SUBSTITUTION_SYMBOL = /^_?(?:\$[sS]|_T0)S/;
 
+function typeSubwords(leafName: string): string[] {
+  return /^[A-Za-z0-9_$]+$/.test(leafName) ? [...new Set(leafName.match(IDENTIFIER_SUBWORDS) ?? [])].sort((a, b) => b.length - a.length) : [];
+}
+
 // Word substitutions (`0A...`) only refer to words spelled earlier in the same symbol, so every subword of an ASCII
 // type name still appears verbatim unless the type uses a standard-library `S...` substitution.
 export function typeSymbolFilter(typeName: string, leafName: string): (symbolName: string) => boolean {
   const allowStdlibSubstitution = typeName.startsWith("Swift.") || typeName.startsWith("_Concurrency.");
-  const subwords = /^[A-Za-z0-9_$]+$/.test(leafName) ? [...new Set(leafName.match(IDENTIFIER_SUBWORDS) ?? [])] : [];
+  const subwords = typeSubwords(leafName);
   return (symbolName: string) => {
     if (!isSwiftSymbol(symbolName)) return false;
     if (allowStdlibSubstitution && STDLIB_SUBSTITUTION_SYMBOL.test(symbolName)) return true;
-    return subwords.every((word) => symbolName.includes(word));
+    for (let i = 0; i < subwords.length; i++) {
+      if (!symbolName.includes(subwords[i])) return false;
+    }
+    return true;
   };
 }
 
@@ -91,23 +121,35 @@ export function findTypeMethods(module: Module, typeName: string, leafName: stri
   const cached = typeMethodsCache.get(cacheKey);
   if (cached) return cached;
 
-  const mayBelongToType = typeSymbolFilter(typeName, leafName);
+  const allowStdlibSubstitution = typeName.startsWith("Swift.") || typeName.startsWith("_Concurrency.");
+  const subwords = typeSubwords(leafName);
   // Exclude nested types and property accessors.
   const methodStart = /^[A-Za-z_]\w*(<.*>)?\(/;
 
   const methods = new Map<string, SwiftMethodDetails>();
   const initsBySignature = new Map<string, SwiftMethodDetails>();
   const allocatingInits: { name: string; address: NativePointer; mangledName: string }[] = [];
+  const symbols = moduleSymbols(module);
 
-  for (const symbol of moduleSymbols(module)) {
-    if (symbol.address.isNull() || !mayBelongToType(symbol.name)) continue;
-    const demangled = Swift.demangle(symbol.name);
+  for (let i = 0; i < symbols.length; i++) {
+    const symbol = symbols[i];
+    const mangledName = symbol.name;
+    if (!(allowStdlibSubstitution && STDLIB_SUBSTITUTION_SYMBOL.test(mangledName))) {
+      let matchesSubwords = true;
+      for (let j = 0; j < subwords.length; j++) {
+        if (!mangledName.includes(subwords[j])) {
+          matchesSubwords = false;
+          break;
+        }
+      }
+      if (!matchesSubwords) continue;
+    }
+    const demangled = Swift.demangle(mangledName);
     if (!demangled) continue;
     const stripped = withoutStatic(demangled);
     const tail = memberTailOf(stripped, typeName);
     if (!tail || !methodStart.test(tail)) continue;
-    const address = symbol.address.strip();
-    const mangledName = withoutSymbolPrefix(symbol.name);
+    const { address } = symbol;
     if (tail.startsWith("__allocating_init(")) {
       const normalized = `${typeName}.${tail.replace(/^__allocating_/, "")}`;
       allocatingInits.push({ name: normalized, address, mangledName });
@@ -149,12 +191,16 @@ export function findTypeMethods(module: Module, typeName: string, leafName: stri
 // Falls back to global lookup for cross-module extensions.
 export function findMethodBySymbol(module: Module, typeName: string, mangledName: string): SwiftMethodDetails | undefined {
   const symbol = withoutSymbolPrefix(mangledName);
-  // Frida may include or omit the leading Mach-O '_' depending on the lookup API.
+  // Frida may include or omit the leading Mach-O '_' depending on the lookup API; check the Mach-O export trie first.
   const names = [symbol, `_${symbol}`];
   let address: NativePointer | null = null;
   for (const name of names) {
-    address = module.findSymbolByName(name) ?? module.findExportByName(name) ?? null;
+    address = module.findExportByName(name);
     if (address) break;
+  }
+  for (const name of names) {
+    if (address) break;
+    address = module.findSymbolByName(name);
   }
   for (const name of names) {
     if (address) break;
@@ -178,9 +224,8 @@ export function mangledNameAt(address: NativePointer): string | undefined {
   if (!mangledNames) {
     mangledNames = new Map();
     for (const symbol of moduleSymbols(module)) {
-      if (symbol.address.isNull() || !isSwiftSymbol(symbol.name)) continue;
-      const key = symbol.address.strip().toString();
-      if (!mangledNames.has(key)) mangledNames.set(key, withoutSymbolPrefix(symbol.name));
+      const key = symbol.address.toString();
+      if (!mangledNames.has(key)) mangledNames.set(key, symbol.name);
     }
     mangledNamesCache.set(module.path, mangledNames);
   }
