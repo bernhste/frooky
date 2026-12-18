@@ -6,7 +6,7 @@ import { decodeFields, javaBytesToHex, useJavaClass } from "../../utils/javaValu
 export class KeyDecoder extends Decoder<Java.Wrapper> {
   readonly decoderName = "KeyDecoder";
   readonly description =
-    "Decodes any `java.security.Key` (SecretKey, PublicKey, PrivateKey): its algorithm, encoding format and encoded key material as hex, up to `maxItems` bytes.";
+    "Decodes any `java.security.Key` (SecretKey, PublicKey, PrivateKey): its algorithm, encoding format and encoded key material as hex, up to `maxLength` bytes.";
 
   decode(value: Java.Wrapper): DecodedValue {
     if (value == null) return { type: this.type, name: this.name, value: null };
@@ -17,7 +17,7 @@ export class KeyDecoder extends Decoder<Java.Wrapper> {
       value: decodeFields(this.type, {
         algorithm: () => key.getAlgorithm(),
         format: () => key.getFormat(),
-        encoded: () => javaBytesToHex(key.getEncoded(), this.settings.maxItems),
+        encoded: () => javaBytesToHex(key.getEncoded(), this.settings.maxLength),
       }),
     };
   }

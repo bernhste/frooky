@@ -139,6 +139,18 @@ class TestLoadHookConfigs:
             with pytest.raises(ValueError, match="argFilter"):
                 validate_hook_config(config)
 
+    @pytest.mark.parametrize("collection", [{"javaClass": "a.B"}, {"module": "a.so"}, {"objcClass": "A"}, {"swiftClass": "a.B"}])
+    def test_accepts_a_decoder_only_on_hooks_and_values(self, collection):
+        key = "symbol" if "module" in collection else "method"
+        hook = {key: "run", "decoderSettings": {"decoder": "hex"}}
+        config = {"decoderSettings": {"maxLength": 10}, "hookCollections": [{**collection, "decoderSettings": {"maxItems": 5}, "hooks": [hook]}]}
+
+        assert validate_hook_config(config) == config
+        with pytest.raises(ValueError, match="'decoder' was unexpected"):
+            validate_hook_config({**config, "decoderSettings": {"decoder": "hex"}})
+        with pytest.raises(ValueError, match="'decoder' was unexpected"):
+            validate_hook_config({**config, "hookCollections": [{**config["hookCollections"][0], "decoderSettings": {"decoder": "hex"}}]})
+
     def test_validates_against_json_schema(self, tmp_path):
         validate_hook_config({"schemaVersion": 1, "metadata": {"custom": 42}, "hookCollections": []})
 

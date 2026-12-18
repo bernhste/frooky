@@ -16,7 +16,7 @@ A native hook only records the return value if it declares `returns`, as a C typ
 | Form            | Example                                                |
 | --------------- | ------------------------------------------------------ |
 | Type            | `returns: int`                                         |
-| Type + settings | `returns: ["char *", { maxItems: 256 }]`               |
+| Type + settings | `returns: ["char *", { maxLength: 256 }]`              |
 | Object          | `returns: { type: int, name: result, decoder: errno }` |
 
 ```yaml
@@ -36,11 +36,11 @@ This hooks [`EVP_DigestFinal_ex`](https://docs.openssl.org/3.0/man3/EVP_DigestIn
 int EVP_DigestFinal_ex(EVP_MD_CTX *ctx, unsigned char *md, unsigned int *s);
 ```
 
-A parameter can use the return value as its length with `length: $ret`, which needs `returns`. The return value itself takes `maxDepth`, `maxItems`, `decoder` and `decoderOptions`; the settings of a parameter (`direction`, `length`, `offset`, `argFilter`) are rejected on it. See [Return Values](./decoders-native.md#return-values) for decoding options.
+A parameter can use the return value as its length with `length: $ret`, which needs `returns`. The return value itself takes `maxDepth`, `maxItems`, `maxLength`, `byteFormat`, `decoder` and `decoderOptions`; the settings of a parameter (`direction`, `length`, `offset`, `argFilter`) are rejected on it. See [Return Values](./decoders-native.md#return-values) for decoding options.
 
 ## Java Return Types
 
-Java hooks get the return type by reflection, so `returns` declares no type, only the decoder settings of the return value (`maxDepth`, `maxItems`, `decoder`, `decoderOptions`), on an overload:
+Java hooks get the return type by reflection, so `returns` declares no type, only the decoder settings of the return value (`maxDepth`, `maxItems`, `maxLength`, `byteFormat`, `decoder`, `decoderOptions`), on an overload:
 
 ```yaml
 javaClass: org.owasp.mastestapp.MastgTest

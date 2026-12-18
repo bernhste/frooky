@@ -84,10 +84,10 @@ export function decodeNativeString(input: NativePointer, settings: DecoderSettin
   }
 
   try {
-    const maxItems = settings.maxItems;
+    const maxLength = settings.maxLength;
     const start = input.add(countArg(args, "offset") ?? 0);
     const length = countArg(args, "length");
-    const [bytes, truncated] = length !== undefined ? readBoundedString(start, length, maxItems) : readCString(start, maxItems);
+    const [bytes, truncated] = length !== undefined ? readBoundedString(start, length, maxLength) : readCString(start, maxLength);
     // A cut multi-byte character would make the whole string fall back to ASCII.
     return truncated ? bytesToString(trimIncompleteUtf8Tail(bytes)) + "..." : bytesToString(bytes);
   } catch (e) {

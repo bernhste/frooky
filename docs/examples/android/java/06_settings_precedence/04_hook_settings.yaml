@@ -17,25 +17,25 @@ hookSettings:
   callerFilter:
     - org.owasp.mastestapp
 decoderSettings:
-  maxItems: 10
+  maxLength: 10
 
 hookCollections:
   - javaClass: org.owasp.mastestapp.MastgTest
     hookSettings:
       maxStackFrames: 2
     decoderSettings:
-      maxItems: 15
+      maxLength: 15
     hooks:
       - method: receiveString
         hookSettings:
           maxStackFrames: 3
         decoderSettings:
-          maxItems: 20
+          maxLength: 20
         overloads:
           - params:
               - [java.lang.String, arg]
 
 # Expected event after pressing Start:
 #   stackTrace:        3 frames in javaStackTrace (hook: maxStackFrames 3); the callerFilter keeps the event, as org.owasp.mastestapp code calls receiveString
-#   argsIn[0].value:   "Welcome the first OW..."                (hook: maxItems 20)
-#   returnValue.value: "Welcome the first OW..."                (hook: maxItems 20)
+#   argsIn[0].value:   "Welcome the first OW..."                (hook: maxLength 20)
+#   returnValue.value: "Welcome the first OW..."                (hook: maxLength 20)

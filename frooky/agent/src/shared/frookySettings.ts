@@ -56,13 +56,21 @@ export interface BaseDecoderSettings<TDecoder extends DecoderName = DecoderName>
   maxDepth: number;
 
   /**
-   * Maximum number of elements decoded per array, list or map, bytes per buffer, or characters per Java string (also for
-   * each string in a list or map). A whole number. Default: `100`.
+   * Maximum number of elements decoded per array, list or map. A whole number. Default: `100`.
    *
    * @minimum 1
    * @asType integer
    */
   maxItems: number;
+
+  /**
+   * Maximum number of characters decoded per text, or bytes per buffer, also for each text or buffer in a list or map. A
+   * whole number. Default: `1000`.
+   *
+   * @minimum 1
+   * @asType integer
+   */
+  maxLength: number;
 
   /**
    * How byte buffers (`byte[]`, `ByteBuffer`, `Foundation.Data`, `NSData`, and native byte buffers with `length`) are
@@ -250,8 +258,7 @@ export type ObjcParamDecoderName = ObjcDecoderName | NativeParamDecoderName;
 export type SwiftDecoderName = "string" | "base64" | "hex" | "constants" | "bitmask";
 
 /**
- * Name of a decoder of any platform. Settings outside a hook collection, e.g. the top-level `decoderSettings`, accept
- * all of them; a hook only the decoders of its kind.
+ * Name of a decoder of any platform. A hook accepts only the decoders of its kind.
  *
  * @public
  */

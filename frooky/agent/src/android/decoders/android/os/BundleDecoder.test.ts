@@ -111,6 +111,19 @@ describe("BundleDecoder", () => {
     expect(decodeSingleEntry(bundle)).toEqual({ type: "[Ljava.lang.CharSequence;", value: ["x", "y"] });
   });
 
+  it("should cut the text of String and String array extras at maxLength", () => {
+    const bundle = Bundle.$new();
+    bundle.putString("text", "abcdef");
+    bundle.putStringArray("array", Java.array("java.lang.String", ["abcdef", "ab"]));
+
+    const limitedDecoder = new BundleDecoder({ type: "android.os.Bundle", settings: { ...DEFAULT_DECODER_SETTINGS, maxLength: 3 } });
+
+    expect(limitedDecoder.decode(bundle).value).toEqual({
+      text: { type: "java.lang.String", value: "abc..." },
+      array: { type: "[Ljava.lang.String;", value: ["abc...", "ab"] },
+    });
+  });
+
   it("should truncate an int array extra at maxItems and append a truncation marker (typed getter path)", () => {
     const bundle = Bundle.$new();
     bundle.putIntArray("key", Java.array("int", [1, 2, 3, 4, 5]));

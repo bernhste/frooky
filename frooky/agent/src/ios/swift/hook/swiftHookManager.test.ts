@@ -373,12 +373,12 @@ describe("SwiftHookManager", () => {
     });
 
     it("names a param by its argument label unless the param declares a name", async () => {
-      const params = normalizeInputSwiftParams(["String", { type: "String", name: "secret", maxItems: 3 }], DEFAULT_DECODER_SETTINGS);
+      const params = normalizeInputSwiftParams(["String", { type: "String", name: "secret", maxLength: 3 }], DEFAULT_DECODER_SETTINGS);
 
       const { hooks } = await resolve(swiftHook("class", "MastgSwiftService", "authenticate(user:password:)", { overloads: [{ params }] }));
 
-      expect(hooks![0].params.map((param) => [param.type, param.name, param.direction, param.settings.maxItems])).toEqual([
-        ["Swift.String", "user", "in", DEFAULT_DECODER_SETTINGS.maxItems],
+      expect(hooks![0].params.map((param) => [param.type, param.name, param.direction, param.settings.maxLength])).toEqual([
+        ["Swift.String", "user", "in", DEFAULT_DECODER_SETTINGS.maxLength],
         ["Swift.String", "secret", "in", 3],
       ]);
     });
@@ -875,8 +875,8 @@ describe("SwiftHookManager", () => {
       ]);
     });
 
-    it("decodes Foundation's Data with decoder: hex up to maxItems bytes", async () => {
-      const returns = { ...DEFAULT_DECODER_SETTINGS, decoder: "hex" as const, maxItems: 3 };
+    it("decodes Foundation's Data with decoder: hex up to maxLength bytes", async () => {
+      const returns = { ...DEFAULT_DECODER_SETTINGS, decoder: "hex" as const, maxLength: 3 };
       const events = await eventsOfCallers(
         swiftHook("enum", CATALOG, "passData", { overloads: [{ params: normalizeInputSwiftParams(["Data"], DEFAULT_DECODER_SETTINGS), returns }] }),
         ["callData"],

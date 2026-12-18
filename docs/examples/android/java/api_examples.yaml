@@ -18,7 +18,8 @@ metadata:
 hookSettings:
   maxStackFrames: 8
 decoderSettings:
-  maxItems: 256
+  maxItems: 50
+  maxLength: 500
   maxDepth: 4
 
 hookCollections:
@@ -110,7 +111,7 @@ hookCollections:
       - params:
         - [java.lang.String, table]
         - ["java.lang.String[]", { maxItems: 20 }]
-        - [java.lang.String, selection, { maxItems: 500 }]
+        - [java.lang.String, selection, { maxLength: 1000 }]
         - { type: "java.lang.String[]", name: selectionArgs, maxItems: 20 }
         - java.lang.String
         - java.lang.String
@@ -143,7 +144,7 @@ hookCollections:
     - method: nextBytes
       overloads:
       - params:
-        - ["byte[]", bytes, { direction: inout, decoder: hex, maxItems: 32 }]
+        - ["byte[]", bytes, { direction: inout, decoder: hex, maxLength: 32 }]
 
   # `offset` and `length` select the slice of an array a method uses: by the names of other parameters, ...
   # Docs: https://developer.android.com/reference/java/io/FileOutputStream#write(byte[],%20int,%20int)
@@ -152,7 +153,7 @@ hookCollections:
     - method: write
       overloads:
       - params:
-        - ["byte[]", b, { decoder: string, offset: off, length: len, maxItems: 200 }]
+        - ["byte[]", b, { decoder: string, offset: off, length: len, maxLength: 200 }]
         - [int, off]
         - [int, len]
 
@@ -163,7 +164,7 @@ hookCollections:
     - method: read
       overloads:
       - params:
-        - ["byte[]", b, { direction: out, decoder: string, offset: off, length: $ret, maxItems: 200 }]
+        - ["byte[]", b, { direction: out, decoder: string, offset: off, length: $ret, maxLength: 200 }]
         - [int, off]
         - [int, len]
 
@@ -231,7 +232,7 @@ hookCollections:
         - [java.lang.String, uriString]
         returns: { decoder: getters }
 
-  # `maxDepth` and `maxItems` limit nested and large values: the extras of the Intent a broadcast is sent with.
+  # `maxDepth` and `maxItems` limit nested and long values: the extras of the Intent a broadcast is sent with.
   # Docs: https://developer.android.com/reference/android/content/ContextWrapper#sendBroadcast(android.content.Intent)
   - javaClass: android.content.ContextWrapper
     hooks:

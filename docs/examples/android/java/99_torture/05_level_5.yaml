@@ -10,7 +10,7 @@ metadata:
 # See 01_level_1.yaml for how to run it.
 # Run:    frooky -U -f value_passing_java.frooky.target.app docs/examples/android/java/99_torture/05_level_5.yaml
 # Exercises: re-entrancy through decoders (getters, toString()); loadClass() hooked by frooky and the file;
-# getters bounded only by maxDepth/maxItems; ArrayList and StringBuilder, which the agent itself calls, recursing
+# getters bounded only by maxDepth/maxItems/maxLength; ArrayList and StringBuilder, which the agent itself calls, recursing
 # into a stack overflow; how many events/s the host keeps up with.
 # Expected: the app freezes, ANRs or crashes. A clean exit, a crash report and a usable output.json pass; a hung
 # frooky or a lost output.json are findings.
@@ -20,6 +20,7 @@ hookSettings:
   maxStackFrames: 16
 decoderSettings:
   maxItems: 1000
+  maxLength: 1000
   maxDepth: 10
 
 hookCollections:

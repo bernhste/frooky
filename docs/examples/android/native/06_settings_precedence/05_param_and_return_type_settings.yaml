@@ -18,25 +18,25 @@ hookSettings:
   callerFilter:
     - libreceiveString.so
 decoderSettings:
-  maxItems: 10
+  maxLength: 10
 
 hookCollections:
   - module: libreceiveString.so
     hookSettings:
       maxStackFrames: 2
     decoderSettings:
-      maxItems: 15
+      maxLength: 15
     hooks:
       - symbol: receive_cstring
         hookSettings:
           maxStackFrames: 3
         decoderSettings:
-          maxItems: 20
+          maxLength: 20
         params:
-          - ["char *", s, { maxItems: 25 }]
-        returns: ["char *", { maxItems: 30 }]
+          - ["char *", s, { maxLength: 25 }]
+        returns: ["char *", { maxLength: 30 }]
 
 # Expected event after pressing Start:
 #   stackTrace:        3 frames in javaStackTrace and nativeStackTrace (hook: maxStackFrames 3); the callerFilter keeps the event, as libreceiveString.so calls receive_cstring
-#   argsIn[0].value:   "Welcome the first OWASP M..."           (parameter: maxItems 25)
-#   returnValue.value: "Welcome the first OWASP MASCon..."      (return type: maxItems 30)
+#   argsIn[0].value:   "Welcome the first OWASP M..."           (parameter: maxLength 25)
+#   returnValue.value: "Welcome the first OWASP MASCon..."      (return type: maxLength 30)

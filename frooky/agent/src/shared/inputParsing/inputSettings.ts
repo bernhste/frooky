@@ -18,7 +18,15 @@ import {
 export type InputHookSettings = Partial<HookSettings>;
 
 /**
- * Decoder settings of the file, a hook collection or a hook. Every field is optional; missing fields are inherited.
+ * Decoder settings of the file or a hook collection, which apply to values of every type and so have no `decoder`. Every
+ * field is optional; missing fields are inherited.
+ *
+ * @public
+ */
+export type InputDefaultDecoderSettings = Omit<Partial<BaseDecoderSettings>, "decoder">;
+
+/**
+ * Decoder settings of a hook. Every field is optional; missing fields are inherited.
  *
  * @public
  */
@@ -75,7 +83,7 @@ export interface InputParamSettings<
 }
 
 export function mergeCollectionSettings(
-  hookCollection: { hookSettings?: InputHookSettings; decoderSettings?: InputDecoderSettings },
+  hookCollection: { hookSettings?: InputHookSettings; decoderSettings?: InputDefaultDecoderSettings },
   settings: FrookySettings,
 ): FrookySettings {
   return {

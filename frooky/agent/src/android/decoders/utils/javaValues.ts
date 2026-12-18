@@ -50,14 +50,14 @@ export function decodeFields(what: string, fields: Record<string, () => unknown>
   return result;
 }
 
-export function formatJavaBytes(bytes: Java.Wrapper | null, maxItems: number, byteFormat: ByteFormat = "auto"): string | null {
+export function formatJavaBytes(bytes: Java.Wrapper | null, maxLength: number, byteFormat: ByteFormat = "auto"): string | null {
   if (bytes == null) return null;
-  const [data, truncated] = readBytesLimited(bytes as unknown as ArrayLike<number>, maxItems);
+  const [data, truncated] = readBytesLimited(bytes as unknown as ArrayLike<number>, maxLength);
   return formatBytes(data, byteFormat, truncated);
 }
 
-export function javaBytesToHex(bytes: Java.Wrapper | null, maxItems: number): string | null {
-  return formatJavaBytes(bytes, maxItems, "hex");
+export function javaBytesToHex(bytes: Java.Wrapper | null, maxLength: number): string | null {
+  return formatJavaBytes(bytes, maxLength, "hex");
 }
 
 // Computed via Frida Checksum instead of MessageDigest so MessageDigest hooks do not fire.

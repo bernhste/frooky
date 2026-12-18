@@ -2,6 +2,7 @@ import Java from "frida-java-bridge";
 import { RecursiveDecoder } from "../../../../../shared/decoders/recursiveDecoder";
 import { DecoderSettings } from "../../../../../shared/frookySettings";
 import { DecodedValue } from "../../../../../shared/decoders/decodedValue";
+import { truncateString } from "../../../../../shared/utils";
 import { IntentDecoder } from "../IntentDecoder";
 
 export class ClipDataItemDecoder extends RecursiveDecoder<Java.Wrapper> {
@@ -20,8 +21,8 @@ export class ClipDataItemDecoder extends RecursiveDecoder<Java.Wrapper> {
     return {
       type: "android.content.ClipData.Item",
       value: {
-        htmlText: htmlText != null ? htmlText.toString() : null,
-        text: text != null ? text.toString() : null,
+        htmlText: htmlText != null ? truncateString(htmlText.toString(), this.settings.maxLength) : null,
+        text: text != null ? truncateString(text.toString(), this.settings.maxLength) : null,
         uri: uri != null ? uri.toString() : null,
         intent,
       },

@@ -1,7 +1,8 @@
 metadata:
-  name: "Decoder Settings (iOS, Swift, beta): maxItems"
+  name: "Decoder Settings (iOS, Swift, beta): maxLength"
   description: |
-    `maxItems` limits the UTF-8 bytes of a String, the elements of a collection and the bytes of Data.
+    `maxLength` limits the UTF-8 bytes of a String and the bytes of Data; `maxItems` the elements of a collection, see
+    02_max_depth.yaml.
   version: 1
   author: frooky dev
   platform: iOS
@@ -9,7 +10,7 @@ metadata:
 # Target: tests/target-apps/ios/value-passing (MastgTest.swift), press "Start".
 # Run:    frooky -U -f value_passing.frooky.target.app docs/examples/ios/swift/04_decoder_settings/01_max_items.yaml   (iOS device)
 #         frooky -f value_passing.frooky.target.app docs/examples/ios/swift/04_decoder_settings/01_max_items.yaml      (iOS Simulator on this Mac)
-# See:    docs/decoders.md#maxitems-and-maxdepth-limit-large-and-nested-values
+# See:    docs/decoders.md#maxitems-maxlength-and-maxdepth-limit-large-and-nested-values
 
 # Only the app's own calls: Apple's frameworks call these APIs too.
 hookSettings:
@@ -19,14 +20,14 @@ hookCollections:
   # Docs: https://developer.apple.com/documentation/foundation/url/init(string:)
   - swiftStruct: Foundation.URL
     decoderSettings:
-      maxItems: 8
+      maxLength: 8
     hooks:
       - init(string:)
 
   # Docs: https://developer.apple.com/documentation/foundation/data/init(contentsof:options:)
   - swiftStruct: Foundation.Data
     decoderSettings:
-      maxItems: 6
+      maxLength: 6
     hooks:
       - init(contentsOf:options:)
 

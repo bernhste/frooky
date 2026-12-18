@@ -10,9 +10,9 @@ import { decodeNativeString } from "./nativeStringDecoder";
 type ReferenceDecoder = (input: NativePointer, setting: DecoderSettings, length?: number) => any;
 
 const readBuffer = (input: NativePointer, length: number, setting: DecoderSettings): string | null => {
-  const rawBytes = input.readByteArray(Math.min(length, setting.maxItems));
+  const rawBytes = input.readByteArray(Math.min(length, setting.maxLength));
   if (rawBytes === null) return null;
-  return formatBytes(new Uint8Array(rawBytes), setting.byteFormat, length > setting.maxItems);
+  return formatBytes(new Uint8Array(rawBytes), setting.byteFormat, length > setting.maxLength);
 };
 
 const referenceDecoders: Record<FridaFundamentalType, ReferenceDecoder> = {

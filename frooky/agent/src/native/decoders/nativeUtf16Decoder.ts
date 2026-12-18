@@ -16,8 +16,8 @@ export function isUtf16PointerType(type: string): boolean {
 
 const isHighSurrogate = (unit: number): boolean => unit >= 0xd800 && unit <= 0xdbff;
 
-function readUnits(input: NativePointer, maxItems: number, length: number | undefined): [units: Uint16Array, truncated: boolean] {
-  const limit = length === undefined ? maxItems + 1 : Math.min(length, maxItems);
+function readUnits(input: NativePointer, maxLength: number, length: number | undefined): [units: Uint16Array, truncated: boolean] {
+  const limit = length === undefined ? maxLength + 1 : Math.min(length, maxLength);
   const pageSize = Process.pageSize;
   const chunks: Uint16Array[] = [];
   let count = 0;
@@ -40,9 +40,9 @@ function readUnits(input: NativePointer, maxItems: number, length: number | unde
     if (end !== -1) break;
   }
   const units = chunks.length === 1 ? chunks[0] : concatUnits(chunks, count);
-  if (length !== undefined) return [units, length > maxItems];
-  const truncated = units.length > maxItems;
-  return [truncated ? units.subarray(0, maxItems) : units, truncated];
+  if (length !== undefined) return [units, length > maxLength];
+  const truncated = units.length > maxLength;
+  return [truncated ? units.subarray(0, maxLength) : units, truncated];
 }
 
 function concatUnits(chunks: Uint16Array[], count: number): Uint16Array {
@@ -58,7 +58,7 @@ function concatUnits(chunks: Uint16Array[], count: number): Uint16Array {
 export function decodeUtf16String(input: NativePointer, settings: DecoderSettings, args: DecoderArgValues | undefined): string | null {
   if (input.isNull()) return null;
   const start = input.add((countArg(args, "offset") ?? 0) * 2);
-  const [units, truncated] = readUnits(start, settings.maxItems, countArg(args, "length"));
+  const [units, truncated] = readUnits(start, settings.maxLength, countArg(args, "length"));
   // Drop a trailing high surrogate left by truncation.
   const end = truncated && units.length > 0 && isHighSurrogate(units[units.length - 1]) ? units.length - 1 : units.length;
   let text = "";

@@ -1,7 +1,7 @@
 import { BaseDecoderOptions, BaseDecoderSettings, HookSettings, ObjcParamDecoderName, ObjcValueDecoderName } from "../frookySettings";
 import { ObjcHookDeclaration } from "../hook/hookDeclaration";
 import { InputParam, normalizeInputParams, normalizeInputReturnSettings, ObjcValueType } from "./inputDecodableTypes";
-import { InputDecoderSettings, InputHookSettings, InputReturnSettings, normalizeHookShorthand } from "./inputSettings";
+import { InputDecoderSettings, InputDefaultDecoderSettings, InputHookSettings, InputReturnSettings, normalizeHookShorthand } from "./inputSettings";
 
 /**
  * An Objective-C method: `-` for an instance method or `+` for a class method, then its selector, e.g.
@@ -80,7 +80,7 @@ export interface InputObjcHookCollection {
   hookSettings?: InputHookSettings;
 
   /** Decoder settings for all hooks in this collection. */
-  decoderSettings?: InputDecoderSettings<ObjcValueDecoderName>;
+  decoderSettings?: InputDefaultDecoderSettings;
 }
 
 export function isObjcHookCollection(hookCollection: object): hookCollection is InputObjcHookCollection {

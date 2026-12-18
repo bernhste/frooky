@@ -17,7 +17,7 @@ hookSettings:
   nativeStackTrace: true
   maxStackFrames: 32
 decoderSettings:
-  maxItems: 256
+  maxLength: 256
 
 hookCollections:
   # Docs: https://www.man7.org/linux/man-pages/man2/openat.2.html

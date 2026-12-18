@@ -19,7 +19,7 @@ metadata:
 hookSettings:
   maxStackFrames: 8
 decoderSettings:
-  maxItems: 256
+  maxLength: 256
 
 hookCollections:
   # ---- Hook declarations ----
@@ -77,7 +77,7 @@ hookCollections:
     - symbol: sqlite3_open_v2
       returns: { type: int, name: resultCode }
       params:
-      - ["const char *", filename, { maxItems: 500 }]
+      - ["const char *", filename, { maxLength: 500 }]
       - "sqlite3 **"
       - { type: int, name: flags, decoder: bitmask, decoderOptions: { constants: { SQLITE_OPEN_READONLY: 1, SQLITE_OPEN_READWRITE: 2, SQLITE_OPEN_CREATE: 4, SQLITE_OPEN_URI: 0x40, SQLITE_OPEN_MEMORY: 0x80, SQLITE_OPEN_NOMUTEX: 0x8000, SQLITE_OPEN_FULLMUTEX: 0x10000 } } }
 
@@ -98,7 +98,7 @@ hookCollections:
     - symbol: RAND_bytes
       returns: int
       params:
-      - ["unsigned char *", buf, { direction: out, length: num, decoder: hex, maxItems: 64 }]
+      - ["unsigned char *", buf, { direction: out, length: num, decoder: hex, maxLength: 64 }]
       - [int, num]
 
   # `length: $ret`: the plaintext an app receives over TLS; null when the call fails.
@@ -156,7 +156,7 @@ hookCollections:
       - [int, bufID]
       - [int, prio, { decoder: constants, decoderOptions: { constants: { VERBOSE: 2, DEBUG: 3, INFO: 4, WARN: 5, ERROR: 6, FATAL: 7 } } }]
       - ["const char *", tag]
-      - ["const char *", text, { maxItems: 500 }]
+      - ["const char *", text, { maxLength: 500 }]
 
   # `char16_t *` as UTF-16, `length` in code units: the strings an app sends to system services over Binder.
   # Docs: https://android.googlesource.com/platform/frameworks/native/+/refs/heads/main/libs/binder/include/binder/Parcel.h
@@ -165,7 +165,7 @@ hookCollections:
     - symbol: _ZN7android6Parcel13writeString16EPKDsm
       params:
       - ["Parcel *", parcel]
-      - ["const char16_t *", str, { length: len, maxItems: 200, argFilter: { not: { matches: "^(android|com\\.android\\.internal)\\." } } }]
+      - ["const char16_t *", str, { length: len, maxLength: 200, argFilter: { not: { matches: "^(android|com\\.android\\.internal)\\." } } }]
       - [size_t, len]
 
   # `decoder: base64` shows what base64 text encodes: as text if it is printable, else as hex.
@@ -188,13 +188,13 @@ hookCollections:
       returns: ssize_t
       params:
       - [int, fd, { decoder: fd, argFilter: { matches: '^/data/(user|data)/' } }]
-      - ["void *", buf, { direction: out, length: $ret, decoder: string, maxItems: 100 }]
+      - ["void *", buf, { direction: out, length: $ret, decoder: string, maxLength: 100 }]
       - [size_t, count]
     - symbol: write
       returns: ssize_t
       params:
       - [int, fd, { decoder: fd, argFilter: { matches: '^/data/(user|data)/' } }]
-      - ["const void *", buf, { length: count, decoder: string, maxItems: 200 }]
+      - ["const void *", buf, { length: count, decoder: string, maxLength: 200 }]
       - [size_t, count]
 
   # Presets for the flags of system calls, e.g. ["O_WRONLY", "O_CREAT"], filtered to the app's own files.
@@ -258,7 +258,7 @@ hookCollections:
       returns: ssize_t
       params:
       - [int, sockfd, { decoder: fd }]
-      - ["const void *", buf, { length: len, maxItems: 64 }]
+      - ["const void *", buf, { length: len, maxLength: 64 }]
       - [size_t, len, { argFilter: { min: 1025 } }]
 
   # `callerFilter`: only the calls of SQLite, i.e. the databases and journals an app opens.
@@ -297,7 +297,7 @@ hookCollections:
     hooks:
     - symbol: android_dlopen_ext
       params:
-      - ["const char *", filename, { maxItems: 500, argFilter: { matches: '^/data/' } }]
+      - ["const char *", filename, { maxLength: 500, argFilter: { matches: '^/data/' } }]
       - [int, flags, { decoder: dlopenFlags }]
 
   # ---- Several hooks on one function ----
@@ -318,5 +318,5 @@ hookCollections:
         javaStackTrace: true
       params:
       - ["SSL *", ssl]
-      - ["const void *", bytes, { length: num, decoder: hex, maxItems: 16 }]
+      - ["const void *", bytes, { length: num, decoder: hex, maxLength: 16 }]
       - [int, num]

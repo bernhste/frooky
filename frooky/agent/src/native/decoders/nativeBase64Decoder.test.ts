@@ -21,14 +21,14 @@ describe("NativeBase64Decoder", () => {
       expect(makeDecoder().decode(Memory.allocUtf8String("Z3LDvGV6aSDwn5mC")).value).toBe("grüezi 🙂");
     });
 
-    it("should truncate decoded output longer than maxItems and append an ellipsis", () => {
+    it("should truncate decoded output longer than maxLength and append an ellipsis", () => {
       // "Hello World" -> "SGVsbG8gV29ybGQ="
-      const decoder = makeDecoder({ ...DEFAULT_DECODER_SETTINGS, maxItems: 5 });
+      const decoder = makeDecoder({ ...DEFAULT_DECODER_SETTINGS, maxLength: 5 });
       expect(decoder.decode(Memory.allocUtf8String("SGVsbG8gV29ybGQ=")).value).toBe("Hello...");
     });
 
-    it("should not append an ellipsis when the decoded string is exactly maxItems long", () => {
-      const decoder = makeDecoder({ ...DEFAULT_DECODER_SETTINGS, maxItems: 5 });
+    it("should not append an ellipsis when the decoded string is exactly maxLength long", () => {
+      const decoder = makeDecoder({ ...DEFAULT_DECODER_SETTINGS, maxLength: 5 });
       expect(decoder.decode(Memory.allocUtf8String("SGVsbG8=")).value).toBe("Hello");
     });
 
@@ -52,9 +52,9 @@ describe("NativeBase64Decoder", () => {
       expect(makeDecoder().decode(Memory.allocUtf8String("AAECAwQFBgcICQoLDA0ODw==")).value).toBe("0x000102030405060708090a0b0c0d0e0f");
     });
 
-    it("should read only as much of the buffer as maxItems needs", () => {
+    it("should read only as much of the buffer as maxLength needs", () => {
       // a length far beyond the allocation would fault if it was read in full
-      const decoder = makeDecoder({ ...DEFAULT_DECODER_SETTINGS, maxItems: 4 });
+      const decoder = makeDecoder({ ...DEFAULT_DECODER_SETTINGS, maxLength: 4 });
       expect(decoder.decode(Memory.allocUtf8String("SGVsbG8gV29ybGQ="), lengthArg(1_000_000_000)).value).toBe("Hell...");
     });
 

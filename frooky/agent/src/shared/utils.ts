@@ -497,16 +497,16 @@ export function base64ToBytes(base64: string): Uint8Array {
 }
 
 // Doubled (8 instead of 4 per 3 bytes) to allow for whitespace such as MIME line breaks.
-export function base64ReadLimit(maxItems: number): number {
-  return Math.ceil((maxItems + 1) / 3) * 8;
+export function base64ReadLimit(maxLength: number): number {
+  return Math.ceil((maxLength + 1) / 3) * 8;
 }
 
-export function decodeBase64Value(encoded: string, maxItems: number, inputTruncated: boolean = false): string {
+export function decodeBase64Value(encoded: string, maxLength: number, inputTruncated: boolean = false): string {
   let clean = encoded.replace(/\s+/g, "");
   if (inputTruncated) clean = clean.slice(0, clean.length - (clean.length % 4));
   const bytes = base64ToBytes(clean);
-  const truncated = inputTruncated || bytes.length > maxItems;
-  const shown = bytes.subarray(0, Math.min(bytes.length, maxItems));
+  const truncated = inputTruncated || bytes.length > maxLength;
+  const shown = bytes.subarray(0, Math.min(bytes.length, maxLength));
   return formatBytes(shown, "auto", truncated);
 }
 

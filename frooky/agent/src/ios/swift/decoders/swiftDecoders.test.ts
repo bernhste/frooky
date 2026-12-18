@@ -40,13 +40,13 @@ describe("swiftDecoders", () => {
       ]);
     });
 
-    it("decodes a String kept in its two words and one on the heap, up to maxItems bytes, and a Character", () => {
+    it("decodes a String kept in its two words and one on the heap, up to maxLength bytes, and a Character", () => {
       expect([
         decode("Swift.String", "frooky"),
         decode("Swift.String", "Welcome OWASP MASCon"),
-        decode("Swift.String", "Welcome OWASP MASCon", { maxItems: 7 }),
+        decode("Swift.String", "Welcome OWASP MASCon", { maxLength: 7 }),
         decode("Swift.Character", { _str: "A" }),
-        decode("Swift.Character", { _str: "ü" }, { maxItems: 1 }),
+        decode("Swift.Character", { _str: "ü" }, { maxLength: 1 }),
       ]).toEqual(["frooky", "Welcome OWASP MASCon", "Welcome...", "A", "..."]);
     });
 
@@ -98,10 +98,10 @@ describe("swiftDecoders", () => {
       ]).toEqual(["2001-01-01T00:00:01.500Z", "1970-01-01T00:00:00.000Z", "2001-01-01T00:00:00.000Z", 12.5]);
     });
 
-    it("decodes Data according to byteFormat, up to maxItems bytes, and a URL as its absolute string", () => {
+    it("decodes Data according to byteFormat, up to maxLength bytes, and a URL as its absolute string", () => {
       expect([
         decodeAppValue("Foundation.Data", "textData"),
-        decodeAppValue("Foundation.Data", "textData", { maxItems: 3 }),
+        decodeAppValue("Foundation.Data", "textData", { maxLength: 3 }),
         decodeAppValue("Foundation.Data", "binaryData"),
         decodeAppValue("Foundation.Data", "textData", { byteFormat: "hex" }),
         decodeAppValue("Foundation.Data", "binaryData", { byteFormat: "string" }),
@@ -173,30 +173,30 @@ describe("swiftDecoders", () => {
   });
 
   describe("decoder: string", () => {
-    it("decodes Data as UTF-8 text, a value that isn't text as its decoded value in JSON, up to maxItems bytes, and nil as null", () => {
+    it("decodes Data as UTF-8 text, a value that isn't text as its decoded value in JSON, up to maxLength bytes, and nil as null", () => {
       expect([
         decodeAppValue("Foundation.Data", "textData", { decoder: "string" }),
         decodeAppValue("A", "textData", { decoder: "string" }),
-        decodeAppValue("A", "textData", { decoder: "string", maxItems: 3 }),
+        decodeAppValue("A", "textData", { decoder: "string", maxLength: 3 }),
         decode("A", { _str: "ü" }, { decoder: "string" }, "Swift.Character"),
         decode("Swift.Int", int64(42), { decoder: "string" }),
         decode("MASTestApp.MastgPair32", { a: -3, b: 7 }, { decoder: "string" }),
-        decode("MASTestApp.MastgPair32", { a: -3, b: 7 }, { decoder: "string", maxItems: 5 }),
+        decode("MASTestApp.MastgPair32", { a: -3, b: 7 }, { decoder: "string", maxLength: 5 }),
         decode("Swift.String?", null, { decoder: "string" }, optionalMetadata("Swift.String")),
       ]).toEqual(["frooky", "frooky", "fro...", "ü", "42", '{"a":-3,"b":7}', '{"a":...', null]);
     });
   });
 
   describe("decoder: hex", () => {
-    it("decodes a String, a Character and Data as the hex of their bytes, up to maxItems bytes, also on generic parameters", () => {
+    it("decodes a String, a Character and Data as the hex of their bytes, up to maxLength bytes, also on generic parameters", () => {
       expect([
-        decode("Swift.String", "frooky", { decoder: "hex", maxItems: 3 }),
+        decode("Swift.String", "frooky", { decoder: "hex", maxLength: 3 }),
         decode("Swift.Character", { _str: "é" }, { decoder: "hex" }),
         decode("Swift.String?", { some: "A" }, { decoder: "hex" }, optionalMetadata("Swift.String")),
         decodeAppValue("Foundation.Data", "binaryData", { decoder: "hex" }),
-        decodeAppValue("Foundation.Data", "textData", { decoder: "hex", maxItems: 3 }),
+        decodeAppValue("Foundation.Data", "textData", { decoder: "hex", maxLength: 3 }),
         decodeAppValue("A", "binaryData", { decoder: "hex" }),
-        decode("A", "frooky", { decoder: "hex", maxItems: 3 }, "Swift.String"),
+        decode("A", "frooky", { decoder: "hex", maxLength: 3 }, "Swift.String"),
         decode("A", { _str: "é" }, { decoder: "hex" }, "Swift.Character"),
         decodeAppValue("A", "url", { decoder: "hex" }),
       ]).toEqual(["0x66726f...", "0xc3a9", "0x41", "0x00ff41", "0x66726f...", "0x00ff41", "0x66726f...", "0xc3a9", "https://mas.owasp.org/MASTG/"]);
@@ -227,7 +227,7 @@ describe("swiftDecoders", () => {
   });
 
   describe("decoder: base64", () => {
-    it("decodes a String and Data as text, bytes that aren't text as hex, up to maxItems bytes, and nil as null", () => {
+    it("decodes a String and Data as text, bytes that aren't text as hex, up to maxLength bytes, and nil as null", () => {
       expect([
         decode("Swift.String", "ZnJvb2t5", { decoder: "base64" }),
         decode("Swift.String?", { some: "ZnJvb2t5" }, { decoder: "base64" }, optionalMetadata("Swift.String")),
@@ -235,7 +235,7 @@ describe("swiftDecoders", () => {
         decodeAppValue("A", "base64Data", { decoder: "base64" }),
         decode("A", "ZnJvb2t5", { decoder: "base64" }, "Swift.String"),
         decode("Swift.String", "AP8=", { decoder: "base64" }),
-        decode("Swift.String", "ZnJvb2t5", { decoder: "base64", maxItems: 3 }),
+        decode("Swift.String", "ZnJvb2t5", { decoder: "base64", maxLength: 3 }),
         decode("Swift.String?", null, { decoder: "base64" }, optionalMetadata("Swift.String")),
       ]).toEqual(["frooky", "frooky", "frooky", "frooky", "frooky", "0x00ff", "fro...", null]);
     });

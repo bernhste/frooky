@@ -22,7 +22,7 @@ hookCollections:
           # init(name: String, value: String?)
           - params:
               - [String, name]
-              - ["String?", secret, { maxItems: 3 }]
+              - ["String?", secret, { maxLength: 3 }]
 
   # Docs: https://developer.apple.com/documentation/foundation/timezone/init(identifier:)
   - swiftStruct: Foundation.TimeZone

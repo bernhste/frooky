@@ -29,6 +29,6 @@ hookCollections:
 # Expected events:
 #   objcClass MastgObjcTest:  argsIn value "Welcome OWASP MASCon"
 #   objcClass MastgObjcChild: argsIn value "child", returnValue value "CHILD"
-#   -writeToFile:atomically:  objcClass NSData or a private subclass, path ".../tmp/frooky.txt" (cut at 100 chars if longer),
+#   -writeToFile:atomically:  objcClass NSData or a private subclass, path ".../tmp/frooky.txt" (cut at 1000 chars if longer),
 #                             returnValue true
 # Without includeSubclasses: MastgObjcTest only, with a warning about the subclass.

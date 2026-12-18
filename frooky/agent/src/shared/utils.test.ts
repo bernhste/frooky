@@ -473,13 +473,13 @@ describe("Utils", () => {
       expect(decodeBase64Value("AAECAwQFBgcICQoLDA0ODw==", 100)).toBe("0x000102030405060708090a0b0c0d0e0f");
     });
 
-    it("cuts the decoded bytes at maxItems and appends an ellipsis", () => {
+    it("cuts the decoded bytes at maxLength and appends an ellipsis", () => {
       expect(decodeBase64Value("SGVsbG8gV29ybGQ=", 5)).toBe("Hello...");
       expect(decodeBase64Value("AAECAwQFBgcICQoLDA0ODw==", 4)).toBe("0x00010203...");
       expect(decodeBase64Value("SGVsbG8=", 5)).toBe("Hello");
     });
 
-    it("drops a multi-byte character cut at maxItems", () => {
+    it("drops a multi-byte character cut at maxLength", () => {
       // "grü": the ü is 2 bytes, the third and fourth byte
       expect(decodeBase64Value("Z3LDvGV6aSDwn5mC", 3)).toBe("gr...");
     });

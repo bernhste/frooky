@@ -26,7 +26,7 @@ export class CipherDecoder extends Decoder<Java.Wrapper> {
         initialized: () => initialized,
         opmode: () => (initialized ? constantName(Cipher, OPMODES, cipher.opmode.value) : null),
         provider: () => chosenProviderName(cipher),
-        iv: () => (initialized ? javaBytesToHex(cipher.getIV(), this.settings.maxItems) : null),
+        iv: () => (initialized ? javaBytesToHex(cipher.getIV(), this.settings.maxLength) : null),
         blockSize: () => (hasSpi ? cipher.getBlockSize() : null),
       }),
     };

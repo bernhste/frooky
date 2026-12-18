@@ -16,13 +16,13 @@ hookSettings:
   nativeStackTrace: true
   maxStackFrames: 1
 decoderSettings:
-  maxItems: 10
+  maxLength: 10
 
 hookCollections:
   # Docs: https://developer.apple.com/documentation/foundation/url/init(string:)
   - swiftStruct: Foundation.URL
     decoderSettings:
-      maxItems: 6
+      maxLength: 6
     hooks:
       - init(string:)
 
@@ -36,14 +36,14 @@ hookCollections:
           # init(name: String, value: String?)
           - params:
               - String
-              - ["String?", secret, { maxItems: 3 }]
+              - ["String?", secret, { maxLength: 3 }]
 
   # Docs: https://developer.apple.com/documentation/foundation/timezone/init(identifier:)
   - swiftStruct: Foundation.TimeZone
     hooks:
-      - [init(identifier:), { maxItems: 6 }]
+      - [init(identifier:), { maxLength: 6 }]
 
 # Expected events:
-#   URL init(string:):  maxItems 6 (collection), 1 stack frame (file): "https:..."
-#   URLQueryItem init:  maxItems 10 (file) and 3 (param), 2 stack frames (hook): "api_key" and "s3c..."
-#   TimeZone init:      maxItems 6 (hook), 1 stack frame (file): "Europe..."
+#   URL init(string:):  maxLength 6 (collection), 1 stack frame (file): "https:..."
+#   URLQueryItem init:  maxLength 10 (file) and 3 (param), 2 stack frames (hook): "api_key" and "s3c..."
+#   TimeZone init:      maxLength 6 (hook), 1 stack frame (file): "Europe..."

@@ -22,7 +22,7 @@ The analyzed app shares its process with the frooky agent, so it can detect froo
 
 The agent limits what values of the app can make it do:
 
-- A decoded value expands at most 20,000 elements in all (see [`maxItems` and `maxDepth`](./decoders.md#maxitems-and-maxdepth-limit-large-and-nested-values)), so a collection that contains itself can't hang or crash the app.
+- A decoded value expands at most 20,000 elements in all (see [limits](./decoders.md#maxitems-maxlength-and-maxdepth-limit-large-and-nested-values)), so a collection that contains itself can't hang or crash the app.
 - Keys of maps and dictionaries are kept as they are, also `__proto__`. Keys whose text is equal get a number, e.g. `null #2`, instead of replacing each other.
 - Names are matched against wildcard patterns in time proportional to the pattern's length times the name's.
 

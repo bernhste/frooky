@@ -12,23 +12,23 @@ metadata:
 # See:    docs/additional-features.md#settings-precedence
 
 decoderSettings:
-  maxItems: 10
+  maxLength: 10
 
 hookCollections:
   - objcClass: MastgObjcTest
     decoderSettings:
-      maxItems: 15
+      maxLength: 15
     hooks:
-      # the collection's maxItems: 15
+      # the collection's maxLength: 15
       - "-receiveString:"
-      # the hook's maxItems: 5
+      # the hook's maxLength: 5
       - method: "+makeToken:"
         decoderSettings:
-          maxItems: 5
-      # the parameter's maxItems: 3, the return value keeps the collection's 15
+          maxLength: 5
+      # the parameter's maxLength: 3, the return value keeps the collection's 15
       - method: "-receiveBase64:"
         params:
-          - [NSString *, text, { maxItems: 3 }]
+          - [NSString *, text, { maxLength: 3 }]
 
 # Expected events:
 #   -receiveString: argsIn and returnValue "Welcome OWASP M..."

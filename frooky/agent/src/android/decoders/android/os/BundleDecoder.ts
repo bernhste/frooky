@@ -1,5 +1,5 @@
 import Java from "frida-java-bridge";
-import { addEntry } from "../../../../shared/utils";
+import { addEntry, truncateString } from "../../../../shared/utils";
 import { childSettings, expansionLimit, RecursiveDecoder } from "../../../../shared/decoders/recursiveDecoder";
 import { DecodedValue } from "../../../../shared/decoders/decodedValue";
 import { DecoderSettings } from "../../../../shared/frookySettings";
@@ -122,10 +122,10 @@ export class BundleDecoder extends RecursiveDecoder<Java.Wrapper> {
       const getter: Java.MethodDispatcher = bundle[typedGetter];
       const typedArray = getter.call(bundle, key) as ArrayLike<unknown> | null;
       if (className === "[B") {
-        return { type: className, value: formatJavaBytes(typedArray as Java.Wrapper | null, maxItems, settings.byteFormat) };
+        return { type: className, value: formatJavaBytes(typedArray as Java.Wrapper | null, settings.maxLength, settings.byteFormat) };
       }
       const items = typedArray == null ? [] : this.takeLimited(typedArray, typedArray.length, maxItems, className);
-      return { type: className, value: items };
+      return { type: className, value: items.map((item) => (typeof item === "string" ? truncateString(item, settings.maxLength) : item)) };
     }
 
     const reflectArray = useJavaClass("java.lang.reflect.Array");

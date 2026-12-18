@@ -32,12 +32,12 @@ describe("ByteArrayDecoder", () => {
     expect(makeDecoder({ byteFormat: "string" }).decode(embedded as unknown as Java.Wrapper).value).toBe(".KEY.");
   });
 
-  it("supports offset, length and maxItems truncation", () => {
+  it("supports offset, length and maxLength truncation", () => {
     const slice = Java.array("byte", [0x2d, 0x68, 0x69, 0x2d]);
     const utf8 = Java.array("byte", [0x61, -61, -68]); // "aü"
 
     expect(makeDecoder().decode(slice as unknown as Java.Wrapper, { offset: 1, length: 2 }).value).toBe("hi");
-    expect(makeDecoder({ maxItems: 2 }).decode(utf8 as unknown as Java.Wrapper).value).toBe("a...");
+    expect(makeDecoder({ maxLength: 2 }).decode(utf8 as unknown as Java.Wrapper).value).toBe("a...");
     expect(makeDecoder().decode(slice as unknown as Java.Wrapper, { length: -1 }).value).toBeNull();
   });
 });

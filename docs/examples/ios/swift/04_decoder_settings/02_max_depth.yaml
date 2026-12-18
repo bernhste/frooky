@@ -9,7 +9,7 @@ metadata:
 # Target: tests/target-apps/ios/value-passing (MastgTest.swift), press "Start".
 # Run:    frooky -U -f value_passing.frooky.target.app docs/examples/ios/swift/04_decoder_settings/02_max_depth.yaml   (iOS device)
 #         frooky -f value_passing.frooky.target.app docs/examples/ios/swift/04_decoder_settings/02_max_depth.yaml      (iOS Simulator on this Mac)
-# See:    docs/decoders.md#maxitems-and-maxdepth-limit-large-and-nested-values
+# See:    docs/decoders.md#maxitems-maxlength-and-maxdepth-limit-large-and-nested-values
 
 hookCollections:
   # Docs: https://developer.apple.com/documentation/foundation/jsonencoder/encode(_:)
@@ -19,7 +19,7 @@ hookCollections:
         overloads:
           # func encode<T>(_ value: T) throws -> Data where T : Encodable
           - params:
-              - [T, value, { maxDepth: 1, maxItems: 2 }]
+              - [T, value, { maxDepth: 1, maxItems: 2, maxLength: 2 }]
 
   # Docs: https://developer.apple.com/documentation/cryptokit/symmetrickey/init(size:)
   - swiftStruct: CryptoKit.SymmetricKey
@@ -36,6 +36,6 @@ hookCollections:
 #   encode(_:): argsIn [{type: Swift.Array<MASTestApp.DemoResult>, name: value,
 #               value: ["[max depth reached]", "[max depth reached]", "[truncated at 2]"]}],
 #               the [DemoResult] of DemoResults.toJson(); and one for the app's ["user": "admin", "token": "frooky-token"],
-#               which fits into maxDepth 1 with strings cut by maxItems 2:
+#               which fits into maxDepth 1 with strings cut by maxLength 2:
 #               argsIn [{type: "Swift.Dictionary<Swift.String, Swift.String>", name: value, value: {to...: "fr...", us...: "ad..."}}]
 #   SymmetricKey init(size:): returnValue {type: CryptoKit.SymmetricKey, value: {sb: "[max depth reached]"}}

@@ -20,7 +20,7 @@ hookCollections:
           - [NSString *, first]
       - method: "-receiveString:"
         params:
-          - [NSString *, second, { maxItems: 5 }]
+          - [NSString *, second, { maxLength: 5 }]
       # a filter only applies to its own hook
       - method: "-trackEvent:"
         params:

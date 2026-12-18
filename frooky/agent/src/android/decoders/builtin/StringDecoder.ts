@@ -15,7 +15,7 @@ export function javaToString(value: Java.Wrapper): string {
 export class StringDecoder extends Decoder<Java.Wrapper> {
   readonly decoderName = "StringDecoder";
   readonly description =
-    "Decodes a value with its Java `toString()`, a `byte[]` as text (UTF-8 if valid, otherwise ASCII) and a `char[]` as text, up to `maxItems` characters or bytes.";
+    "Decodes a value with its Java `toString()`, a `byte[]` as text (UTF-8 if valid, otherwise ASCII) and a `char[]` as text, up to `maxLength` characters or bytes.";
 
   decode(value: Java.Wrapper, args?: DecoderArgValues): DecodedValue {
     var decodedValue: any;
@@ -29,15 +29,15 @@ export class StringDecoder extends Decoder<Java.Wrapper> {
       decodedValue = null;
     } else if (this.type == "[B") {
       const { start, end } = bounds!;
-      const [bytes, truncated] = readBytesLimited(value as unknown as ArrayLike<number>, this.settings.maxItems, start, end);
+      const [bytes, truncated] = readBytesLimited(value as unknown as ArrayLike<number>, this.settings.maxLength, start, end);
       decodedValue = truncated ? bytesToString(trimIncompleteUtf8Tail(bytes)) + "..." : bytesToString(bytes);
     } else if (this.type == "[C") {
       const chars = value as unknown as ArrayLike<string>;
       const { start, end } = bounds!;
-      const decodeLen = Math.min(end - start, this.settings.maxItems);
+      const decodeLen = Math.min(end - start, this.settings.maxLength);
       decodedValue = decodePrimitiveArray(chars, "[C", decodeLen, start).join("") + (end - start > decodeLen ? "..." : "");
     } else {
-      decodedValue = truncateString(javaToString(value), this.settings.maxItems);
+      decodedValue = truncateString(javaToString(value), this.settings.maxLength);
     }
     return {
       type: this.type,

@@ -15,9 +15,9 @@ describe("StringDecoder", () => {
       expect(result).toEqual({ type: "java.math.BigInteger", value: value.toString() });
     });
 
-    it("should cut the toString() of an object at maxItems characters", () => {
+    it("should cut the toString() of an object at maxLength characters", () => {
       const value = Java.use("java.math.BigInteger").$new("123456789");
-      const decoder = new StringDecoder({ type: "java.math.BigInteger", settings: { ...DEFAULT_DECODER_SETTINGS, maxItems: 4 } });
+      const decoder = new StringDecoder({ type: "java.math.BigInteger", settings: { ...DEFAULT_DECODER_SETTINGS, maxLength: 4 } });
 
       expect(decoder.decode(value)).toEqual({ type: "java.math.BigInteger", value: "1234..." });
     });
@@ -38,7 +38,7 @@ describe("StringDecoder", () => {
 
       const result = decoder.decode(bytes as unknown as Java.Wrapper);
 
-      const expectedAscii = toAscii(new Uint8Array([0x41, 0x42, 0x43]), DEFAULT_DECODER_SETTINGS.maxItems);
+      const expectedAscii = toAscii(new Uint8Array([0x41, 0x42, 0x43]), DEFAULT_DECODER_SETTINGS.maxLength);
       expect(result).toEqual({ type: "[B", value: expectedAscii });
     });
 
@@ -53,7 +53,7 @@ describe("StringDecoder", () => {
 
       const result = decoder.decode(bytes as unknown as Java.Wrapper);
 
-      const expectedUtf8 = toUtf8(new Uint8Array(utf8Bytes), DEFAULT_DECODER_SETTINGS.maxItems);
+      const expectedUtf8 = toUtf8(new Uint8Array(utf8Bytes), DEFAULT_DECODER_SETTINGS.maxLength);
       expect(result).toEqual({ type: "[B", value: expectedUtf8 });
       expect(result.value).toBe("héllo");
     });
@@ -69,14 +69,14 @@ describe("StringDecoder", () => {
 
       const result = decoder.decode(bytes as unknown as Java.Wrapper);
 
-      const expectedAscii = toAscii(new Uint8Array(invalidUtf8Bytes), DEFAULT_DECODER_SETTINGS.maxItems);
+      const expectedAscii = toAscii(new Uint8Array(invalidUtf8Bytes), DEFAULT_DECODER_SETTINGS.maxLength);
       expect(result).toEqual({ type: "[B", value: expectedAscii });
     });
 
-    it("should truncate a '[B' byte array longer than maxItems and append an ellipsis", () => {
+    it("should truncate a '[B' byte array longer than maxLength and append an ellipsis", () => {
       const rawBytes = [0x41, 0x42, 0x43, 0x44, 0x45]; // "ABCDE"
       const bytes = Java.array("byte", rawBytes);
-      const decoder = new StringDecoder({ type: "[B", settings: { ...DEFAULT_DECODER_SETTINGS, maxItems: 3 } });
+      const decoder = new StringDecoder({ type: "[B", settings: { ...DEFAULT_DECODER_SETTINGS, maxLength: 3 } });
 
       const result = decoder.decode(bytes as unknown as Java.Wrapper);
 
@@ -144,8 +144,8 @@ describe("StringDecoder", () => {
       expect(decoder.decode(Java.array("char", ["p", "w", "d"]) as unknown as Java.Wrapper)).toEqual({ type: "[C", value: "pwd" });
     });
 
-    it("limits a char[] to maxItems characters", () => {
-      const decoder = new StringDecoder({ type: "[C", settings: { ...DEFAULT_DECODER_SETTINGS, maxItems: 2 } });
+    it("limits a char[] to maxLength characters", () => {
+      const decoder = new StringDecoder({ type: "[C", settings: { ...DEFAULT_DECODER_SETTINGS, maxLength: 2 } });
 
       expect(decoder.decode(Java.array("char", ["p", "w", "d"]) as unknown as Java.Wrapper).value).toBe("pw...");
     });

@@ -6,7 +6,7 @@ import { FrookySettings, HookSettings } from "../frookySettings";
 import { isJavaHookCollection } from "../inputParsing/inputJavaHookCollection";
 import { isNativeHookCollection } from "../inputParsing/inputNativeHookCollection";
 import { isObjcHookCollection } from "../inputParsing/inputObjcHookCollection";
-import { InputDecoderSettings, InputHookSettings, mergeCollectionSettings } from "../inputParsing/inputSettings";
+import { InputDefaultDecoderSettings, InputHookSettings, mergeCollectionSettings } from "../inputParsing/inputSettings";
 import { isSwiftHookCollection } from "../inputParsing/inputSwiftHookCollection";
 import { logger } from "../logger";
 import { compileArgFilter } from "./argFilter";
@@ -18,7 +18,7 @@ export type SupportedHookSettings = Readonly<Record<keyof HookSettings, boolean>
 export type HookCollectionBase = {
   hooks: unknown[];
   hookSettings?: InputHookSettings;
-  decoderSettings?: InputDecoderSettings;
+  decoderSettings?: InputDefaultDecoderSettings;
 };
 
 export type HookKindMeta<TDeclaration = any> = {

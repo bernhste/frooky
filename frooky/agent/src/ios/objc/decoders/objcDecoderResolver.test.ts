@@ -38,8 +38,8 @@ describe("ObjcDecoderResolver", () => {
       expect(decode("id", nsNumber(42))).toEqual({ type: "NSNumber", value: 42 });
     });
 
-    it("cuts an NSString at maxItems", () => {
-      expect(decode("NSString *", nsString("frooky"), { maxItems: 3 })).toBe("fro...");
+    it("cuts an NSString at maxLength", () => {
+      expect(decode("NSString *", nsString("frooky"), { maxLength: 3 })).toBe("fro...");
     });
 
     it("decodes an NSData according to byteFormat, also inside an NSDictionary", () => {
@@ -55,7 +55,7 @@ describe("ObjcDecoderResolver", () => {
       expect(decode("NSData *", text, { byteFormat: "hex" })).toBe("0x66726f6f6b79");
       expect(decode("NSData *", empty, { byteFormat: "hex" })).toBe("0x");
       expect(decode("NSData *", binary, { byteFormat: "string" })).toBe("fr..");
-      expect(decode("NSData *", nsData([0x01, 0x02, 0x03]), { maxItems: 2 })).toBe("0x0102...");
+      expect(decode("NSData *", nsData([0x01, 0x02, 0x03]), { maxLength: 2 })).toBe("0x0102...");
       expect(decode("NSDictionary *", dictionary)).toEqual({ token: { type: "NSData", value: "frooky" } });
       expect(decode("NSDictionary *", dictionary, { byteFormat: "hex" })).toEqual({ token: { type: "NSData", value: "0x66726f6f6b79" } });
     });
@@ -160,11 +160,11 @@ describe("ObjcDecoderResolver", () => {
       expect(entries["..."]).toBe("[truncated at 1]");
     });
 
-    it("names an object of a private subclass by its public class, and cuts its description at maxItems", () => {
+    it("names an object of a private subclass by its public class, and cuts its description at maxLength", () => {
       const date = ObjC.classes.NSDate.dateWithTimeIntervalSince1970_(0);
 
       expect(decode("id", date)).toEqual({ type: "NSDate", value: String(date) });
-      expect(decode("NSDate *", date, { maxItems: 4 })).toBe(`${String(date).slice(0, 4)}...`);
+      expect(decode("NSDate *", date, { maxLength: 4 })).toBe(`${String(date).slice(0, 4)}...`);
     });
 
     it("decodes a class passed as id as its name", () => {
@@ -197,9 +197,9 @@ describe("ObjcDecoderResolver", () => {
       expect(decode("NSNumber *", nsNumber(42), { decoder: "string" })).toBe("42");
     });
 
-    it("hex decodes at most maxItems bytes, and another object by the UTF-8 of its description", () => {
-      expect(decode("NSString *", nsString("frooky"), { decoder: "hex", maxItems: 3 })).toBe("0x66726f...");
-      expect(decode("NSData *", nsData([0x01, 0x02, 0x03]), { decoder: "hex", maxItems: 2 })).toBe("0x0102...");
+    it("hex decodes at most maxLength bytes, and another object by the UTF-8 of its description", () => {
+      expect(decode("NSString *", nsString("frooky"), { decoder: "hex", maxLength: 3 })).toBe("0x66726f...");
+      expect(decode("NSData *", nsData([0x01, 0x02, 0x03]), { decoder: "hex", maxLength: 2 })).toBe("0x0102...");
       expect(decode("NSNumber *", nsNumber(42), { decoder: "hex" })).toBe("0x3432");
       expect(decode("NSString *", NULL, { decoder: "hex" })).toBeNull();
     });
@@ -211,9 +211,9 @@ describe("ObjcDecoderResolver", () => {
       expect(decode("NSString *", NULL, { decoder: "base64" })).toBeNull();
     });
 
-    it("string decodes at most maxItems bytes of an NSData, without a cut UTF-8 character", () => {
-      expect(decode("NSData *", nsData([0x66, 0x72, 0x6f, 0x6f]), { decoder: "string", maxItems: 3 })).toBe("fro...");
-      expect(decode("NSData *", nsData([0x61, 0xc3, 0xa9]), { decoder: "string", maxItems: 2 })).toBe("a...");
+    it("string decodes at most maxLength bytes of an NSData, without a cut UTF-8 character", () => {
+      expect(decode("NSData *", nsData([0x66, 0x72, 0x6f, 0x6f]), { decoder: "string", maxLength: 3 })).toBe("fro...");
+      expect(decode("NSData *", nsData([0x61, 0xc3, 0xa9]), { decoder: "string", maxLength: 2 })).toBe("a...");
       expect(decode("NSData *", NULL, { decoder: "string" })).toBeNull();
     });
 

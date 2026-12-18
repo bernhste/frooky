@@ -2,7 +2,7 @@ import { BaseDecoderSettings, HookSettings, JavaDecoderName, JavaDecoderOptions 
 import { JavaHookDeclaration, JavaOverloadDeclaration } from "../hook/hookDeclaration";
 import { InputParam, normalizeInputParams, normalizeInputReturnSettings } from "./inputDecodableTypes";
 import { JavaValueType, toFridaTypeName, toJavaCallerPattern } from "./inputJavaNames";
-import { InputDecoderSettings, InputHookSettings, InputReturnSettings, normalizeHookShorthand } from "./inputSettings";
+import { InputDecoderSettings, InputDefaultDecoderSettings, InputHookSettings, InputReturnSettings, normalizeHookShorthand } from "./inputSettings";
 
 /**
  * A specific overload of a Java method.
@@ -93,7 +93,7 @@ export interface InputJavaHookCollection {
   hookSettings?: InputHookSettings;
 
   /** Decoder settings for all hooks in this collection. */
-  decoderSettings?: InputDecoderSettings<JavaDecoderName>;
+  decoderSettings?: InputDefaultDecoderSettings;
 }
 
 export function isJavaHookCollection(hookCollection: object): hookCollection is InputJavaHookCollection {

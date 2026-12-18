@@ -95,7 +95,7 @@ hooks:
 
 This decodes `s` as `"Grüezi"`, from its 6 code units.
 
-At most `maxItems` code units are decoded. A cut string ends with `...` and never ends with half of a character that takes two code units, such as an emoji. `wchar_t` isn't UTF-16 on Android, but 4 bytes per character, so `wchar_t *` isn't decoded as UTF-16.
+At most `maxLength` code units are decoded. A cut string ends with `...` and never ends with half of a character that takes two code units, such as an emoji. `wchar_t` isn't UTF-16 on Android, but 4 bytes per character, so `wchar_t *` isn't decoded as UTF-16.
 
 See [`01_strings_and_buffers.yaml`](examples/android/native/03_decoders/01_strings_and_buffers.yaml).
 
@@ -199,9 +199,9 @@ Use a `[ type, {decoderSettings} ]` tuple instead of a plain type:
 module: libc.so
 hooks:
   - symbol: getenv
-    returns: [ "char *", { maxItems: 256 } ]
+    returns: [ "char *", { maxLength: 5000 } ]
     params:
       - [ "char *", name ]
 ```
 
-This example hooks [`getenv`](https://www.man7.org/linux/man-pages/man3/getenv.3.html) and decodes up to 256 characters of the returned value, instead of the default 100.
+This example hooks [`getenv`](https://www.man7.org/linux/man-pages/man3/getenv.3.html) and decodes up to 5000 characters of the returned value, instead of the default 1000.

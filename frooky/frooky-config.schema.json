@@ -84,7 +84,12 @@
         },
         "maxItems": {
           "type": "integer",
-          "description": "Maximum number of elements decoded per array, list or map, bytes per buffer, or characters per Java string (also for each string in a list or map). A whole number. Default: `100`.",
+          "description": "Maximum number of elements decoded per array, list or map. A whole number. Default: `100`.",
+          "minimum": 1
+        },
+        "maxLength": {
+          "type": "integer",
+          "description": "Maximum number of characters decoded per text, or bytes per buffer, also for each text or buffer in a list or map. A whole number. Default: `1000`.",
           "minimum": 1
         },
         "byteFormat": {
@@ -95,29 +100,6 @@
             "string"
           ],
           "description": "How byte buffers (`byte[]`, `ByteBuffer`, `Foundation.Data`, `NSData`, and native byte buffers with `length`) are decoded: `\"auto\"` decodes printable UTF-8 text as a string and falls back to `\"0x...\"` hex, `\"hex\"` always decodes as hex, and `\"string\"` always decodes as text (UTF-8, or ASCII with `.` for non-printable bytes). Default: `\"auto\"`."
-        },
-        "decoder": {
-          "type": "string",
-          "enum": [
-            "string",
-            "base64",
-            "hex",
-            "hashCode",
-            "constants",
-            "bitmask",
-            "getters",
-            "utf16",
-            "fd",
-            "nullTerminatedArray",
-            "openFlags",
-            "mmapProt",
-            "mmapFlags",
-            "dlopenFlags",
-            "socketType",
-            "socketDomain",
-            "errno"
-          ],
-          "description": "Name of the decoder to use instead of the one chosen from the declared type. Java, native, Objective-C and Swift hooks each have their own decoders, see  {@link  JavaDecoderName } ,  {@link  NativeDecoderName } ,  {@link  ObjcDecoderName }  and  {@link  SwiftDecoderName } ."
         }
       },
       "additionalProperties": false,
@@ -168,7 +150,12 @@
                             },
                             "maxItems": {
                               "type": "integer",
-                              "description": "Maximum number of elements decoded per array, list or map, bytes per buffer, or characters per Java string (also for each string in a list or map). A whole number. Default: `100`.",
+                              "description": "Maximum number of elements decoded per array, list or map. A whole number. Default: `100`.",
+                              "minimum": 1
+                            },
+                            "maxLength": {
+                              "type": "integer",
+                              "description": "Maximum number of characters decoded per text, or bytes per buffer, also for each text or buffer in a list or map. A whole number. Default: `1000`.",
                               "minimum": 1
                             },
                             "byteFormat": {
@@ -195,7 +182,7 @@
                             }
                           },
                           "additionalProperties": false,
-                          "description": "Decoder settings of the file, a hook collection or a hook. Every field is optional; missing fields are inherited."
+                          "description": "Decoder settings of a hook. Every field is optional; missing fields are inherited."
                         }
                       ],
                       "maxItems": 2
@@ -258,7 +245,12 @@
                                             },
                                             "maxItems": {
                                               "type": "integer",
-                                              "description": "Maximum number of elements decoded per array, list or map, bytes per buffer, or characters per Java string (also for each string in a list or map). A whole number. Default: `100`.",
+                                              "description": "Maximum number of elements decoded per array, list or map. A whole number. Default: `100`.",
+                                              "minimum": 1
+                                            },
+                                            "maxLength": {
+                                              "type": "integer",
+                                              "description": "Maximum number of characters decoded per text, or bytes per buffer, also for each text or buffer in a list or map. A whole number. Default: `1000`.",
                                               "minimum": 1
                                             },
                                             "byteFormat": {
@@ -556,7 +548,12 @@
                                             },
                                             "maxItems": {
                                               "type": "integer",
-                                              "description": "Maximum number of elements decoded per array, list or map, bytes per buffer, or characters per Java string (also for each string in a list or map). A whole number. Default: `100`.",
+                                              "description": "Maximum number of elements decoded per array, list or map. A whole number. Default: `100`.",
+                                              "minimum": 1
+                                            },
+                                            "maxLength": {
+                                              "type": "integer",
+                                              "description": "Maximum number of characters decoded per text, or bytes per buffer, also for each text or buffer in a list or map. A whole number. Default: `1000`.",
                                               "minimum": 1
                                             },
                                             "byteFormat": {
@@ -840,7 +837,12 @@
                                         },
                                         "maxItems": {
                                           "type": "integer",
-                                          "description": "Maximum number of elements decoded per array, list or map, bytes per buffer, or characters per Java string (also for each string in a list or map). A whole number. Default: `100`.",
+                                          "description": "Maximum number of elements decoded per array, list or map. A whole number. Default: `100`.",
+                                          "minimum": 1
+                                        },
+                                        "maxLength": {
+                                          "type": "integer",
+                                          "description": "Maximum number of characters decoded per text, or bytes per buffer, also for each text or buffer in a list or map. A whole number. Default: `1000`.",
                                           "minimum": 1
                                         },
                                         "byteFormat": {
@@ -1125,7 +1127,7 @@
                                       "description": "A parameter declared as an object: its type, its name and its settings."
                                     }
                                   ],
-                                  "description": "A parameter in a hook file, normalized to a  {@link  Param } .\n\n| Case | Form                   | Example                                                        | |------|------------------------|----------------------------------------------------------------| | 1    | Type only              | `\"java.lang.String\"`                                           | | 2    | Type + name            | `[\"java.lang.String\", \"value\"]`                                | | 3    | Type + settings        | `[\"int[]\", { direction: \"in\", maxDepth: 5 }]`                  | | 4    | Type + name + settings | `[\"byte[]\", \"encrypted\", { direction: \"in\", maxItems: 32 }]`   | | 5    | Object                 | `{ type: int, name: age, direction: \"in\", maxItems: 32 }`      |"
+                                  "description": "A parameter in a hook file, normalized to a  {@link  Param } .\n\n| Case | Form                   | Example                                                        | |------|------------------------|----------------------------------------------------------------| | 1    | Type only              | `\"java.lang.String\"`                                           | | 2    | Type + name            | `[\"java.lang.String\", \"value\"]`                                | | 3    | Type + settings        | `[\"int[]\", { direction: \"in\", maxDepth: 5 }]`                  | | 4    | Type + name + settings | `[\"byte[]\", \"encrypted\", { direction: \"in\", maxLength: 32 }]`  | | 5    | Object                 | `{ type: int, name: age, direction: \"in\", maxLength: 32 }`     |"
                                 },
                                 "description": "Parameters of the overload, in order. Their types select the overload."
                               },
@@ -1139,7 +1141,12 @@
                                   },
                                   "maxItems": {
                                     "type": "integer",
-                                    "description": "Maximum number of elements decoded per array, list or map, bytes per buffer, or characters per Java string (also for each string in a list or map). A whole number. Default: `100`.",
+                                    "description": "Maximum number of elements decoded per array, list or map. A whole number. Default: `100`.",
+                                    "minimum": 1
+                                  },
+                                  "maxLength": {
+                                    "type": "integer",
+                                    "description": "Maximum number of characters decoded per text, or bytes per buffer, also for each text or buffer in a list or map. A whole number. Default: `1000`.",
                                     "minimum": 1
                                   },
                                   "byteFormat": {
@@ -1244,7 +1251,12 @@
                             },
                             "maxItems": {
                               "type": "integer",
-                              "description": "Maximum number of elements decoded per array, list or map, bytes per buffer, or characters per Java string (also for each string in a list or map). A whole number. Default: `100`.",
+                              "description": "Maximum number of elements decoded per array, list or map. A whole number. Default: `100`.",
+                              "minimum": 1
+                            },
+                            "maxLength": {
+                              "type": "integer",
+                              "description": "Maximum number of characters decoded per text, or bytes per buffer, also for each text or buffer in a list or map. A whole number. Default: `1000`.",
                               "minimum": 1
                             },
                             "byteFormat": {
@@ -1328,7 +1340,12 @@
                   },
                   "maxItems": {
                     "type": "integer",
-                    "description": "Maximum number of elements decoded per array, list or map, bytes per buffer, or characters per Java string (also for each string in a list or map). A whole number. Default: `100`.",
+                    "description": "Maximum number of elements decoded per array, list or map. A whole number. Default: `100`.",
+                    "minimum": 1
+                  },
+                  "maxLength": {
+                    "type": "integer",
+                    "description": "Maximum number of characters decoded per text, or bytes per buffer, also for each text or buffer in a list or map. A whole number. Default: `1000`.",
                     "minimum": 1
                   },
                   "byteFormat": {
@@ -1339,19 +1356,6 @@
                       "string"
                     ],
                     "description": "How byte buffers (`byte[]`, `ByteBuffer`, `Foundation.Data`, `NSData`, and native byte buffers with `length`) are decoded: `\"auto\"` decodes printable UTF-8 text as a string and falls back to `\"0x...\"` hex, `\"hex\"` always decodes as hex, and `\"string\"` always decodes as text (UTF-8, or ASCII with `.` for non-printable bytes). Default: `\"auto\"`."
-                  },
-                  "decoder": {
-                    "type": "string",
-                    "enum": [
-                      "string",
-                      "base64",
-                      "hex",
-                      "hashCode",
-                      "constants",
-                      "bitmask",
-                      "getters"
-                    ],
-                    "description": "Name of the decoder to use instead of the one chosen from the declared type. Java, native, Objective-C and Swift hooks each have their own decoders, see  {@link  JavaDecoderName } ,  {@link  NativeDecoderName } ,  {@link  ObjcDecoderName }  and  {@link  SwiftDecoderName } ."
                   }
                 },
                 "additionalProperties": false,
@@ -1401,7 +1405,12 @@
                             },
                             "maxItems": {
                               "type": "integer",
-                              "description": "Maximum number of elements decoded per array, list or map, bytes per buffer, or characters per Java string (also for each string in a list or map). A whole number. Default: `100`.",
+                              "description": "Maximum number of elements decoded per array, list or map. A whole number. Default: `100`.",
+                              "minimum": 1
+                            },
+                            "maxLength": {
+                              "type": "integer",
+                              "description": "Maximum number of characters decoded per text, or bytes per buffer, also for each text or buffer in a list or map. A whole number. Default: `1000`.",
                               "minimum": 1
                             },
                             "byteFormat": {
@@ -1436,7 +1445,7 @@
                             }
                           },
                           "additionalProperties": false,
-                          "description": "Decoder settings of the file, a hook collection or a hook. Every field is optional; missing fields are inherited."
+                          "description": "Decoder settings of a hook. Every field is optional; missing fields are inherited."
                         }
                       ],
                       "maxItems": 2
@@ -1491,7 +1500,12 @@
                                           },
                                           "maxItems": {
                                             "type": "integer",
-                                            "description": "Maximum number of elements decoded per array, list or map, bytes per buffer, or characters per Java string (also for each string in a list or map). A whole number. Default: `100`.",
+                                            "description": "Maximum number of elements decoded per array, list or map. A whole number. Default: `100`.",
+                                            "minimum": 1
+                                          },
+                                          "maxLength": {
+                                            "type": "integer",
+                                            "description": "Maximum number of characters decoded per text, or bytes per buffer, also for each text or buffer in a list or map. A whole number. Default: `1000`.",
                                             "minimum": 1
                                           },
                                           "byteFormat": {
@@ -1786,7 +1800,12 @@
                                           },
                                           "maxItems": {
                                             "type": "integer",
-                                            "description": "Maximum number of elements decoded per array, list or map, bytes per buffer, or characters per Java string (also for each string in a list or map). A whole number. Default: `100`.",
+                                            "description": "Maximum number of elements decoded per array, list or map. A whole number. Default: `100`.",
+                                            "minimum": 1
+                                          },
+                                          "maxLength": {
+                                            "type": "integer",
+                                            "description": "Maximum number of characters decoded per text, or bytes per buffer, also for each text or buffer in a list or map. A whole number. Default: `1000`.",
                                             "minimum": 1
                                           },
                                           "byteFormat": {
@@ -2067,7 +2086,12 @@
                                       },
                                       "maxItems": {
                                         "type": "integer",
-                                        "description": "Maximum number of elements decoded per array, list or map, bytes per buffer, or characters per Java string (also for each string in a list or map). A whole number. Default: `100`.",
+                                        "description": "Maximum number of elements decoded per array, list or map. A whole number. Default: `100`.",
+                                        "minimum": 1
+                                      },
+                                      "maxLength": {
+                                        "type": "integer",
+                                        "description": "Maximum number of characters decoded per text, or bytes per buffer, also for each text or buffer in a list or map. A whole number. Default: `1000`.",
                                         "minimum": 1
                                       },
                                       "byteFormat": {
@@ -2349,7 +2373,7 @@
                                     "description": "A parameter declared as an object: its type, its name and its settings."
                                   }
                                 ],
-                                "description": "A parameter in a hook file, normalized to a  {@link  Param } .\n\n| Case | Form                   | Example                                                        | |------|------------------------|----------------------------------------------------------------| | 1    | Type only              | `\"java.lang.String\"`                                           | | 2    | Type + name            | `[\"java.lang.String\", \"value\"]`                                | | 3    | Type + settings        | `[\"int[]\", { direction: \"in\", maxDepth: 5 }]`                  | | 4    | Type + name + settings | `[\"byte[]\", \"encrypted\", { direction: \"in\", maxItems: 32 }]`   | | 5    | Object                 | `{ type: int, name: age, direction: \"in\", maxItems: 32 }`      |"
+                                "description": "A parameter in a hook file, normalized to a  {@link  Param } .\n\n| Case | Form                   | Example                                                        | |------|------------------------|----------------------------------------------------------------| | 1    | Type only              | `\"java.lang.String\"`                                           | | 2    | Type + name            | `[\"java.lang.String\", \"value\"]`                                | | 3    | Type + settings        | `[\"int[]\", { direction: \"in\", maxDepth: 5 }]`                  | | 4    | Type + name + settings | `[\"byte[]\", \"encrypted\", { direction: \"in\", maxLength: 32 }]`  | | 5    | Object                 | `{ type: int, name: age, direction: \"in\", maxLength: 32 }`     |"
                               },
                               "description": "Parameters of the function, in order."
                             },
@@ -2379,7 +2403,12 @@
                                         },
                                         "maxItems": {
                                           "type": "integer",
-                                          "description": "Maximum number of elements decoded per array, list or map, bytes per buffer, or characters per Java string (also for each string in a list or map). A whole number. Default: `100`.",
+                                          "description": "Maximum number of elements decoded per array, list or map. A whole number. Default: `100`.",
+                                          "minimum": 1
+                                        },
+                                        "maxLength": {
+                                          "type": "integer",
+                                          "description": "Maximum number of characters decoded per text, or bytes per buffer, also for each text or buffer in a list or map. A whole number. Default: `1000`.",
                                           "minimum": 1
                                         },
                                         "byteFormat": {
@@ -2443,7 +2472,12 @@
                                     },
                                     "maxItems": {
                                       "type": "integer",
-                                      "description": "Maximum number of elements decoded per array, list or map, bytes per buffer, or characters per Java string (also for each string in a list or map). A whole number. Default: `100`.",
+                                      "description": "Maximum number of elements decoded per array, list or map. A whole number. Default: `100`.",
+                                      "minimum": 1
+                                    },
+                                    "maxLength": {
+                                      "type": "integer",
+                                      "description": "Maximum number of characters decoded per text, or bytes per buffer, also for each text or buffer in a list or map. A whole number. Default: `1000`.",
                                       "minimum": 1
                                     },
                                     "byteFormat": {
@@ -2553,7 +2587,12 @@
                                 },
                                 "maxItems": {
                                   "type": "integer",
-                                  "description": "Maximum number of elements decoded per array, list or map, bytes per buffer, or characters per Java string (also for each string in a list or map). A whole number. Default: `100`.",
+                                  "description": "Maximum number of elements decoded per array, list or map. A whole number. Default: `100`.",
+                                  "minimum": 1
+                                },
+                                "maxLength": {
+                                  "type": "integer",
+                                  "description": "Maximum number of characters decoded per text, or bytes per buffer, also for each text or buffer in a list or map. A whole number. Default: `1000`.",
                                   "minimum": 1
                                 },
                                 "byteFormat": {
@@ -2650,7 +2689,12 @@
                                           },
                                           "maxItems": {
                                             "type": "integer",
-                                            "description": "Maximum number of elements decoded per array, list or map, bytes per buffer, or characters per Java string (also for each string in a list or map). A whole number. Default: `100`.",
+                                            "description": "Maximum number of elements decoded per array, list or map. A whole number. Default: `100`.",
+                                            "minimum": 1
+                                          },
+                                          "maxLength": {
+                                            "type": "integer",
+                                            "description": "Maximum number of characters decoded per text, or bytes per buffer, also for each text or buffer in a list or map. A whole number. Default: `1000`.",
                                             "minimum": 1
                                           },
                                           "byteFormat": {
@@ -2945,7 +2989,12 @@
                                           },
                                           "maxItems": {
                                             "type": "integer",
-                                            "description": "Maximum number of elements decoded per array, list or map, bytes per buffer, or characters per Java string (also for each string in a list or map). A whole number. Default: `100`.",
+                                            "description": "Maximum number of elements decoded per array, list or map. A whole number. Default: `100`.",
+                                            "minimum": 1
+                                          },
+                                          "maxLength": {
+                                            "type": "integer",
+                                            "description": "Maximum number of characters decoded per text, or bytes per buffer, also for each text or buffer in a list or map. A whole number. Default: `1000`.",
                                             "minimum": 1
                                           },
                                           "byteFormat": {
@@ -3226,7 +3275,12 @@
                                       },
                                       "maxItems": {
                                         "type": "integer",
-                                        "description": "Maximum number of elements decoded per array, list or map, bytes per buffer, or characters per Java string (also for each string in a list or map). A whole number. Default: `100`.",
+                                        "description": "Maximum number of elements decoded per array, list or map. A whole number. Default: `100`.",
+                                        "minimum": 1
+                                      },
+                                      "maxLength": {
+                                        "type": "integer",
+                                        "description": "Maximum number of characters decoded per text, or bytes per buffer, also for each text or buffer in a list or map. A whole number. Default: `1000`.",
                                         "minimum": 1
                                       },
                                       "byteFormat": {
@@ -3508,7 +3562,7 @@
                                     "description": "A parameter declared as an object: its type, its name and its settings."
                                   }
                                 ],
-                                "description": "A parameter in a hook file, normalized to a  {@link  Param } .\n\n| Case | Form                   | Example                                                        | |------|------------------------|----------------------------------------------------------------| | 1    | Type only              | `\"java.lang.String\"`                                           | | 2    | Type + name            | `[\"java.lang.String\", \"value\"]`                                | | 3    | Type + settings        | `[\"int[]\", { direction: \"in\", maxDepth: 5 }]`                  | | 4    | Type + name + settings | `[\"byte[]\", \"encrypted\", { direction: \"in\", maxItems: 32 }]`   | | 5    | Object                 | `{ type: int, name: age, direction: \"in\", maxItems: 32 }`      |"
+                                "description": "A parameter in a hook file, normalized to a  {@link  Param } .\n\n| Case | Form                   | Example                                                        | |------|------------------------|----------------------------------------------------------------| | 1    | Type only              | `\"java.lang.String\"`                                           | | 2    | Type + name            | `[\"java.lang.String\", \"value\"]`                                | | 3    | Type + settings        | `[\"int[]\", { direction: \"in\", maxDepth: 5 }]`                  | | 4    | Type + name + settings | `[\"byte[]\", \"encrypted\", { direction: \"in\", maxLength: 32 }]`  | | 5    | Object                 | `{ type: int, name: age, direction: \"in\", maxLength: 32 }`     |"
                               },
                               "description": "Parameters of the function, in order."
                             },
@@ -3538,7 +3592,12 @@
                                         },
                                         "maxItems": {
                                           "type": "integer",
-                                          "description": "Maximum number of elements decoded per array, list or map, bytes per buffer, or characters per Java string (also for each string in a list or map). A whole number. Default: `100`.",
+                                          "description": "Maximum number of elements decoded per array, list or map. A whole number. Default: `100`.",
+                                          "minimum": 1
+                                        },
+                                        "maxLength": {
+                                          "type": "integer",
+                                          "description": "Maximum number of characters decoded per text, or bytes per buffer, also for each text or buffer in a list or map. A whole number. Default: `1000`.",
                                           "minimum": 1
                                         },
                                         "byteFormat": {
@@ -3602,7 +3661,12 @@
                                     },
                                     "maxItems": {
                                       "type": "integer",
-                                      "description": "Maximum number of elements decoded per array, list or map, bytes per buffer, or characters per Java string (also for each string in a list or map). A whole number. Default: `100`.",
+                                      "description": "Maximum number of elements decoded per array, list or map. A whole number. Default: `100`.",
+                                      "minimum": 1
+                                    },
+                                    "maxLength": {
+                                      "type": "integer",
+                                      "description": "Maximum number of characters decoded per text, or bytes per buffer, also for each text or buffer in a list or map. A whole number. Default: `1000`.",
                                       "minimum": 1
                                     },
                                     "byteFormat": {
@@ -3712,7 +3776,12 @@
                                 },
                                 "maxItems": {
                                   "type": "integer",
-                                  "description": "Maximum number of elements decoded per array, list or map, bytes per buffer, or characters per Java string (also for each string in a list or map). A whole number. Default: `100`.",
+                                  "description": "Maximum number of elements decoded per array, list or map. A whole number. Default: `100`.",
+                                  "minimum": 1
+                                },
+                                "maxLength": {
+                                  "type": "integer",
+                                  "description": "Maximum number of characters decoded per text, or bytes per buffer, also for each text or buffer in a list or map. A whole number. Default: `1000`.",
                                   "minimum": 1
                                 },
                                 "byteFormat": {
@@ -3822,7 +3891,12 @@
                   },
                   "maxItems": {
                     "type": "integer",
-                    "description": "Maximum number of elements decoded per array, list or map, bytes per buffer, or characters per Java string (also for each string in a list or map). A whole number. Default: `100`.",
+                    "description": "Maximum number of elements decoded per array, list or map. A whole number. Default: `100`.",
+                    "minimum": 1
+                  },
+                  "maxLength": {
+                    "type": "integer",
+                    "description": "Maximum number of characters decoded per text, or bytes per buffer, also for each text or buffer in a list or map. A whole number. Default: `1000`.",
                     "minimum": 1
                   },
                   "byteFormat": {
@@ -3833,27 +3907,6 @@
                       "string"
                     ],
                     "description": "How byte buffers (`byte[]`, `ByteBuffer`, `Foundation.Data`, `NSData`, and native byte buffers with `length`) are decoded: `\"auto\"` decodes printable UTF-8 text as a string and falls back to `\"0x...\"` hex, `\"hex\"` always decodes as hex, and `\"string\"` always decodes as text (UTF-8, or ASCII with `.` for non-printable bytes). Default: `\"auto\"`."
-                  },
-                  "decoder": {
-                    "type": "string",
-                    "enum": [
-                      "string",
-                      "base64",
-                      "hex",
-                      "utf16",
-                      "fd",
-                      "constants",
-                      "bitmask",
-                      "nullTerminatedArray",
-                      "openFlags",
-                      "mmapProt",
-                      "mmapFlags",
-                      "dlopenFlags",
-                      "socketType",
-                      "socketDomain",
-                      "errno"
-                    ],
-                    "description": "Name of the decoder to use instead of the one chosen from the declared type. Java, native, Objective-C and Swift hooks each have their own decoders, see  {@link  JavaDecoderName } ,  {@link  NativeDecoderName } ,  {@link  ObjcDecoderName }  and  {@link  SwiftDecoderName } ."
                   }
                 },
                 "additionalProperties": false,
@@ -3907,7 +3960,12 @@
                             },
                             "maxItems": {
                               "type": "integer",
-                              "description": "Maximum number of elements decoded per array, list or map, bytes per buffer, or characters per Java string (also for each string in a list or map). A whole number. Default: `100`.",
+                              "description": "Maximum number of elements decoded per array, list or map. A whole number. Default: `100`.",
+                              "minimum": 1
+                            },
+                            "maxLength": {
+                              "type": "integer",
+                              "description": "Maximum number of characters decoded per text, or bytes per buffer, also for each text or buffer in a list or map. A whole number. Default: `1000`.",
                               "minimum": 1
                             },
                             "byteFormat": {
@@ -3942,7 +4000,7 @@
                             }
                           },
                           "additionalProperties": false,
-                          "description": "Decoder settings of the file, a hook collection or a hook. Every field is optional; missing fields are inherited."
+                          "description": "Decoder settings of a hook. Every field is optional; missing fields are inherited."
                         }
                       ],
                       "maxItems": 2
@@ -4000,7 +4058,12 @@
                                       },
                                       "maxItems": {
                                         "type": "integer",
-                                        "description": "Maximum number of elements decoded per array, list or map, bytes per buffer, or characters per Java string (also for each string in a list or map). A whole number. Default: `100`.",
+                                        "description": "Maximum number of elements decoded per array, list or map. A whole number. Default: `100`.",
+                                        "minimum": 1
+                                      },
+                                      "maxLength": {
+                                        "type": "integer",
+                                        "description": "Maximum number of characters decoded per text, or bytes per buffer, also for each text or buffer in a list or map. A whole number. Default: `1000`.",
                                         "minimum": 1
                                       },
                                       "byteFormat": {
@@ -4295,7 +4358,12 @@
                                       },
                                       "maxItems": {
                                         "type": "integer",
-                                        "description": "Maximum number of elements decoded per array, list or map, bytes per buffer, or characters per Java string (also for each string in a list or map). A whole number. Default: `100`.",
+                                        "description": "Maximum number of elements decoded per array, list or map. A whole number. Default: `100`.",
+                                        "minimum": 1
+                                      },
+                                      "maxLength": {
+                                        "type": "integer",
+                                        "description": "Maximum number of characters decoded per text, or bytes per buffer, also for each text or buffer in a list or map. A whole number. Default: `1000`.",
                                         "minimum": 1
                                       },
                                       "byteFormat": {
@@ -4576,7 +4644,12 @@
                                   },
                                   "maxItems": {
                                     "type": "integer",
-                                    "description": "Maximum number of elements decoded per array, list or map, bytes per buffer, or characters per Java string (also for each string in a list or map). A whole number. Default: `100`.",
+                                    "description": "Maximum number of elements decoded per array, list or map. A whole number. Default: `100`.",
+                                    "minimum": 1
+                                  },
+                                  "maxLength": {
+                                    "type": "integer",
+                                    "description": "Maximum number of characters decoded per text, or bytes per buffer, also for each text or buffer in a list or map. A whole number. Default: `1000`.",
                                     "minimum": 1
                                   },
                                   "byteFormat": {
@@ -4858,7 +4931,7 @@
                                 "description": "A parameter declared as an object: its type, its name and its settings."
                               }
                             ],
-                            "description": "A parameter in a hook file, normalized to a  {@link  Param } .\n\n| Case | Form                   | Example                                                        | |------|------------------------|----------------------------------------------------------------| | 1    | Type only              | `\"java.lang.String\"`                                           | | 2    | Type + name            | `[\"java.lang.String\", \"value\"]`                                | | 3    | Type + settings        | `[\"int[]\", { direction: \"in\", maxDepth: 5 }]`                  | | 4    | Type + name + settings | `[\"byte[]\", \"encrypted\", { direction: \"in\", maxItems: 32 }]`   | | 5    | Object                 | `{ type: int, name: age, direction: \"in\", maxItems: 32 }`      |"
+                            "description": "A parameter in a hook file, normalized to a  {@link  Param } .\n\n| Case | Form                   | Example                                                        | |------|------------------------|----------------------------------------------------------------| | 1    | Type only              | `\"java.lang.String\"`                                           | | 2    | Type + name            | `[\"java.lang.String\", \"value\"]`                                | | 3    | Type + settings        | `[\"int[]\", { direction: \"in\", maxDepth: 5 }]`                  | | 4    | Type + name + settings | `[\"byte[]\", \"encrypted\", { direction: \"in\", maxLength: 32 }]`  | | 5    | Object                 | `{ type: int, name: age, direction: \"in\", maxLength: 32 }`     |"
                           },
                           "description": "Parameters of the method, in order, without the implicit `self` and `_cmd`. Without them, the parameter types are read from the method's type encoding. Declared parameters name the values and set their decoders; there must be one per argument of the method."
                         },
@@ -4872,7 +4945,12 @@
                             },
                             "maxItems": {
                               "type": "integer",
-                              "description": "Maximum number of elements decoded per array, list or map, bytes per buffer, or characters per Java string (also for each string in a list or map). A whole number. Default: `100`.",
+                              "description": "Maximum number of elements decoded per array, list or map. A whole number. Default: `100`.",
+                              "minimum": 1
+                            },
+                            "maxLength": {
+                              "type": "integer",
+                              "description": "Maximum number of characters decoded per text, or bytes per buffer, also for each text or buffer in a list or map. A whole number. Default: `1000`.",
                               "minimum": 1
                             },
                             "byteFormat": {
@@ -4966,7 +5044,12 @@
                             },
                             "maxItems": {
                               "type": "integer",
-                              "description": "Maximum number of elements decoded per array, list or map, bytes per buffer, or characters per Java string (also for each string in a list or map). A whole number. Default: `100`.",
+                              "description": "Maximum number of elements decoded per array, list or map. A whole number. Default: `100`.",
+                              "minimum": 1
+                            },
+                            "maxLength": {
+                              "type": "integer",
+                              "description": "Maximum number of characters decoded per text, or bytes per buffer, also for each text or buffer in a list or map. A whole number. Default: `1000`.",
                               "minimum": 1
                             },
                             "byteFormat": {
@@ -5058,7 +5141,12 @@
                   },
                   "maxItems": {
                     "type": "integer",
-                    "description": "Maximum number of elements decoded per array, list or map, bytes per buffer, or characters per Java string (also for each string in a list or map). A whole number. Default: `100`.",
+                    "description": "Maximum number of elements decoded per array, list or map. A whole number. Default: `100`.",
+                    "minimum": 1
+                  },
+                  "maxLength": {
+                    "type": "integer",
+                    "description": "Maximum number of characters decoded per text, or bytes per buffer, also for each text or buffer in a list or map. A whole number. Default: `1000`.",
                     "minimum": 1
                   },
                   "byteFormat": {
@@ -5069,27 +5157,6 @@
                       "string"
                     ],
                     "description": "How byte buffers (`byte[]`, `ByteBuffer`, `Foundation.Data`, `NSData`, and native byte buffers with `length`) are decoded: `\"auto\"` decodes printable UTF-8 text as a string and falls back to `\"0x...\"` hex, `\"hex\"` always decodes as hex, and `\"string\"` always decodes as text (UTF-8, or ASCII with `.` for non-printable bytes). Default: `\"auto\"`."
-                  },
-                  "decoder": {
-                    "type": "string",
-                    "enum": [
-                      "string",
-                      "base64",
-                      "hex",
-                      "constants",
-                      "bitmask",
-                      "utf16",
-                      "fd",
-                      "nullTerminatedArray",
-                      "openFlags",
-                      "mmapProt",
-                      "mmapFlags",
-                      "dlopenFlags",
-                      "socketType",
-                      "socketDomain",
-                      "errno"
-                    ],
-                    "description": "Name of the decoder to use instead of the one chosen from the declared type. Java, native, Objective-C and Swift hooks each have their own decoders, see  {@link  JavaDecoderName } ,  {@link  NativeDecoderName } ,  {@link  ObjcDecoderName }  and  {@link  SwiftDecoderName } ."
                   }
                 },
                 "additionalProperties": false,
@@ -5134,7 +5201,12 @@
                             },
                             "maxItems": {
                               "type": "integer",
-                              "description": "Maximum number of elements decoded per array, list or map, bytes per buffer, or characters per Java string (also for each string in a list or map). A whole number. Default: `100`.",
+                              "description": "Maximum number of elements decoded per array, list or map. A whole number. Default: `100`.",
+                              "minimum": 1
+                            },
+                            "maxLength": {
+                              "type": "integer",
+                              "description": "Maximum number of characters decoded per text, or bytes per buffer, also for each text or buffer in a list or map. A whole number. Default: `1000`.",
                               "minimum": 1
                             },
                             "byteFormat": {
@@ -5159,7 +5231,7 @@
                             }
                           },
                           "additionalProperties": false,
-                          "description": "Decoder settings of the file, a hook collection or a hook. Every field is optional; missing fields are inherited."
+                          "description": "Decoder settings of a hook. Every field is optional; missing fields are inherited."
                         }
                       ],
                       "maxItems": 2
@@ -5222,7 +5294,12 @@
                                             },
                                             "maxItems": {
                                               "type": "integer",
-                                              "description": "Maximum number of elements decoded per array, list or map, bytes per buffer, or characters per Java string (also for each string in a list or map). A whole number. Default: `100`.",
+                                              "description": "Maximum number of elements decoded per array, list or map. A whole number. Default: `100`.",
+                                              "minimum": 1
+                                            },
+                                            "maxLength": {
+                                              "type": "integer",
+                                              "description": "Maximum number of characters decoded per text, or bytes per buffer, also for each text or buffer in a list or map. A whole number. Default: `1000`.",
                                               "minimum": 1
                                             },
                                             "byteFormat": {
@@ -5508,7 +5585,12 @@
                                             },
                                             "maxItems": {
                                               "type": "integer",
-                                              "description": "Maximum number of elements decoded per array, list or map, bytes per buffer, or characters per Java string (also for each string in a list or map). A whole number. Default: `100`.",
+                                              "description": "Maximum number of elements decoded per array, list or map. A whole number. Default: `100`.",
+                                              "minimum": 1
+                                            },
+                                            "maxLength": {
+                                              "type": "integer",
+                                              "description": "Maximum number of characters decoded per text, or bytes per buffer, also for each text or buffer in a list or map. A whole number. Default: `1000`.",
                                               "minimum": 1
                                             },
                                             "byteFormat": {
@@ -5780,7 +5862,12 @@
                                         },
                                         "maxItems": {
                                           "type": "integer",
-                                          "description": "Maximum number of elements decoded per array, list or map, bytes per buffer, or characters per Java string (also for each string in a list or map). A whole number. Default: `100`.",
+                                          "description": "Maximum number of elements decoded per array, list or map. A whole number. Default: `100`.",
+                                          "minimum": 1
+                                        },
+                                        "maxLength": {
+                                          "type": "integer",
+                                          "description": "Maximum number of characters decoded per text, or bytes per buffer, also for each text or buffer in a list or map. A whole number. Default: `1000`.",
                                           "minimum": 1
                                         },
                                         "byteFormat": {
@@ -6067,7 +6154,12 @@
                                   },
                                   "maxItems": {
                                     "type": "integer",
-                                    "description": "Maximum number of elements decoded per array, list or map, bytes per buffer, or characters per Java string (also for each string in a list or map). A whole number. Default: `100`.",
+                                    "description": "Maximum number of elements decoded per array, list or map. A whole number. Default: `100`.",
+                                    "minimum": 1
+                                  },
+                                  "maxLength": {
+                                    "type": "integer",
+                                    "description": "Maximum number of characters decoded per text, or bytes per buffer, also for each text or buffer in a list or map. A whole number. Default: `1000`.",
                                     "minimum": 1
                                   },
                                   "byteFormat": {
@@ -6160,7 +6252,12 @@
                             },
                             "maxItems": {
                               "type": "integer",
-                              "description": "Maximum number of elements decoded per array, list or map, bytes per buffer, or characters per Java string (also for each string in a list or map). A whole number. Default: `100`.",
+                              "description": "Maximum number of elements decoded per array, list or map. A whole number. Default: `100`.",
+                              "minimum": 1
+                            },
+                            "maxLength": {
+                              "type": "integer",
+                              "description": "Maximum number of characters decoded per text, or bytes per buffer, also for each text or buffer in a list or map. A whole number. Default: `1000`.",
                               "minimum": 1
                             },
                             "byteFormat": {
@@ -6242,7 +6339,12 @@
                   },
                   "maxItems": {
                     "type": "integer",
-                    "description": "Maximum number of elements decoded per array, list or map, bytes per buffer, or characters per Java string (also for each string in a list or map). A whole number. Default: `100`.",
+                    "description": "Maximum number of elements decoded per array, list or map. A whole number. Default: `100`.",
+                    "minimum": 1
+                  },
+                  "maxLength": {
+                    "type": "integer",
+                    "description": "Maximum number of characters decoded per text, or bytes per buffer, also for each text or buffer in a list or map. A whole number. Default: `1000`.",
                     "minimum": 1
                   },
                   "byteFormat": {
@@ -6253,17 +6355,6 @@
                       "string"
                     ],
                     "description": "How byte buffers (`byte[]`, `ByteBuffer`, `Foundation.Data`, `NSData`, and native byte buffers with `length`) are decoded: `\"auto\"` decodes printable UTF-8 text as a string and falls back to `\"0x...\"` hex, `\"hex\"` always decodes as hex, and `\"string\"` always decodes as text (UTF-8, or ASCII with `.` for non-printable bytes). Default: `\"auto\"`."
-                  },
-                  "decoder": {
-                    "type": "string",
-                    "enum": [
-                      "string",
-                      "base64",
-                      "hex",
-                      "constants",
-                      "bitmask"
-                    ],
-                    "description": "Name of the decoder to use instead of the one chosen from the declared type. Java, native, Objective-C and Swift hooks each have their own decoders, see  {@link  JavaDecoderName } ,  {@link  NativeDecoderName } ,  {@link  ObjcDecoderName }  and  {@link  SwiftDecoderName } ."
                   }
                 },
                 "additionalProperties": false,
@@ -6313,7 +6404,12 @@
                             },
                             "maxItems": {
                               "type": "integer",
-                              "description": "Maximum number of elements decoded per array, list or map, bytes per buffer, or characters per Java string (also for each string in a list or map). A whole number. Default: `100`.",
+                              "description": "Maximum number of elements decoded per array, list or map. A whole number. Default: `100`.",
+                              "minimum": 1
+                            },
+                            "maxLength": {
+                              "type": "integer",
+                              "description": "Maximum number of characters decoded per text, or bytes per buffer, also for each text or buffer in a list or map. A whole number. Default: `1000`.",
                               "minimum": 1
                             },
                             "byteFormat": {
@@ -6338,7 +6434,7 @@
                             }
                           },
                           "additionalProperties": false,
-                          "description": "Decoder settings of the file, a hook collection or a hook. Every field is optional; missing fields are inherited."
+                          "description": "Decoder settings of a hook. Every field is optional; missing fields are inherited."
                         }
                       ],
                       "maxItems": 2
@@ -6401,7 +6497,12 @@
                                             },
                                             "maxItems": {
                                               "type": "integer",
-                                              "description": "Maximum number of elements decoded per array, list or map, bytes per buffer, or characters per Java string (also for each string in a list or map). A whole number. Default: `100`.",
+                                              "description": "Maximum number of elements decoded per array, list or map. A whole number. Default: `100`.",
+                                              "minimum": 1
+                                            },
+                                            "maxLength": {
+                                              "type": "integer",
+                                              "description": "Maximum number of characters decoded per text, or bytes per buffer, also for each text or buffer in a list or map. A whole number. Default: `1000`.",
                                               "minimum": 1
                                             },
                                             "byteFormat": {
@@ -6687,7 +6788,12 @@
                                             },
                                             "maxItems": {
                                               "type": "integer",
-                                              "description": "Maximum number of elements decoded per array, list or map, bytes per buffer, or characters per Java string (also for each string in a list or map). A whole number. Default: `100`.",
+                                              "description": "Maximum number of elements decoded per array, list or map. A whole number. Default: `100`.",
+                                              "minimum": 1
+                                            },
+                                            "maxLength": {
+                                              "type": "integer",
+                                              "description": "Maximum number of characters decoded per text, or bytes per buffer, also for each text or buffer in a list or map. A whole number. Default: `1000`.",
                                               "minimum": 1
                                             },
                                             "byteFormat": {
@@ -6959,7 +7065,12 @@
                                         },
                                         "maxItems": {
                                           "type": "integer",
-                                          "description": "Maximum number of elements decoded per array, list or map, bytes per buffer, or characters per Java string (also for each string in a list or map). A whole number. Default: `100`.",
+                                          "description": "Maximum number of elements decoded per array, list or map. A whole number. Default: `100`.",
+                                          "minimum": 1
+                                        },
+                                        "maxLength": {
+                                          "type": "integer",
+                                          "description": "Maximum number of characters decoded per text, or bytes per buffer, also for each text or buffer in a list or map. A whole number. Default: `1000`.",
                                           "minimum": 1
                                         },
                                         "byteFormat": {
@@ -7246,7 +7357,12 @@
                                   },
                                   "maxItems": {
                                     "type": "integer",
-                                    "description": "Maximum number of elements decoded per array, list or map, bytes per buffer, or characters per Java string (also for each string in a list or map). A whole number. Default: `100`.",
+                                    "description": "Maximum number of elements decoded per array, list or map. A whole number. Default: `100`.",
+                                    "minimum": 1
+                                  },
+                                  "maxLength": {
+                                    "type": "integer",
+                                    "description": "Maximum number of characters decoded per text, or bytes per buffer, also for each text or buffer in a list or map. A whole number. Default: `1000`.",
                                     "minimum": 1
                                   },
                                   "byteFormat": {
@@ -7339,7 +7455,12 @@
                             },
                             "maxItems": {
                               "type": "integer",
-                              "description": "Maximum number of elements decoded per array, list or map, bytes per buffer, or characters per Java string (also for each string in a list or map). A whole number. Default: `100`.",
+                              "description": "Maximum number of elements decoded per array, list or map. A whole number. Default: `100`.",
+                              "minimum": 1
+                            },
+                            "maxLength": {
+                              "type": "integer",
+                              "description": "Maximum number of characters decoded per text, or bytes per buffer, also for each text or buffer in a list or map. A whole number. Default: `1000`.",
                               "minimum": 1
                             },
                             "byteFormat": {
@@ -7421,7 +7542,12 @@
                   },
                   "maxItems": {
                     "type": "integer",
-                    "description": "Maximum number of elements decoded per array, list or map, bytes per buffer, or characters per Java string (also for each string in a list or map). A whole number. Default: `100`.",
+                    "description": "Maximum number of elements decoded per array, list or map. A whole number. Default: `100`.",
+                    "minimum": 1
+                  },
+                  "maxLength": {
+                    "type": "integer",
+                    "description": "Maximum number of characters decoded per text, or bytes per buffer, also for each text or buffer in a list or map. A whole number. Default: `1000`.",
                     "minimum": 1
                   },
                   "byteFormat": {
@@ -7432,17 +7558,6 @@
                       "string"
                     ],
                     "description": "How byte buffers (`byte[]`, `ByteBuffer`, `Foundation.Data`, `NSData`, and native byte buffers with `length`) are decoded: `\"auto\"` decodes printable UTF-8 text as a string and falls back to `\"0x...\"` hex, `\"hex\"` always decodes as hex, and `\"string\"` always decodes as text (UTF-8, or ASCII with `.` for non-printable bytes). Default: `\"auto\"`."
-                  },
-                  "decoder": {
-                    "type": "string",
-                    "enum": [
-                      "string",
-                      "base64",
-                      "hex",
-                      "constants",
-                      "bitmask"
-                    ],
-                    "description": "Name of the decoder to use instead of the one chosen from the declared type. Java, native, Objective-C and Swift hooks each have their own decoders, see  {@link  JavaDecoderName } ,  {@link  NativeDecoderName } ,  {@link  ObjcDecoderName }  and  {@link  SwiftDecoderName } ."
                   }
                 },
                 "additionalProperties": false,
@@ -7492,7 +7607,12 @@
                             },
                             "maxItems": {
                               "type": "integer",
-                              "description": "Maximum number of elements decoded per array, list or map, bytes per buffer, or characters per Java string (also for each string in a list or map). A whole number. Default: `100`.",
+                              "description": "Maximum number of elements decoded per array, list or map. A whole number. Default: `100`.",
+                              "minimum": 1
+                            },
+                            "maxLength": {
+                              "type": "integer",
+                              "description": "Maximum number of characters decoded per text, or bytes per buffer, also for each text or buffer in a list or map. A whole number. Default: `1000`.",
                               "minimum": 1
                             },
                             "byteFormat": {
@@ -7517,7 +7637,7 @@
                             }
                           },
                           "additionalProperties": false,
-                          "description": "Decoder settings of the file, a hook collection or a hook. Every field is optional; missing fields are inherited."
+                          "description": "Decoder settings of a hook. Every field is optional; missing fields are inherited."
                         }
                       ],
                       "maxItems": 2
@@ -7580,7 +7700,12 @@
                                             },
                                             "maxItems": {
                                               "type": "integer",
-                                              "description": "Maximum number of elements decoded per array, list or map, bytes per buffer, or characters per Java string (also for each string in a list or map). A whole number. Default: `100`.",
+                                              "description": "Maximum number of elements decoded per array, list or map. A whole number. Default: `100`.",
+                                              "minimum": 1
+                                            },
+                                            "maxLength": {
+                                              "type": "integer",
+                                              "description": "Maximum number of characters decoded per text, or bytes per buffer, also for each text or buffer in a list or map. A whole number. Default: `1000`.",
                                               "minimum": 1
                                             },
                                             "byteFormat": {
@@ -7866,7 +7991,12 @@
                                             },
                                             "maxItems": {
                                               "type": "integer",
-                                              "description": "Maximum number of elements decoded per array, list or map, bytes per buffer, or characters per Java string (also for each string in a list or map). A whole number. Default: `100`.",
+                                              "description": "Maximum number of elements decoded per array, list or map. A whole number. Default: `100`.",
+                                              "minimum": 1
+                                            },
+                                            "maxLength": {
+                                              "type": "integer",
+                                              "description": "Maximum number of characters decoded per text, or bytes per buffer, also for each text or buffer in a list or map. A whole number. Default: `1000`.",
                                               "minimum": 1
                                             },
                                             "byteFormat": {
@@ -8138,7 +8268,12 @@
                                         },
                                         "maxItems": {
                                           "type": "integer",
-                                          "description": "Maximum number of elements decoded per array, list or map, bytes per buffer, or characters per Java string (also for each string in a list or map). A whole number. Default: `100`.",
+                                          "description": "Maximum number of elements decoded per array, list or map. A whole number. Default: `100`.",
+                                          "minimum": 1
+                                        },
+                                        "maxLength": {
+                                          "type": "integer",
+                                          "description": "Maximum number of characters decoded per text, or bytes per buffer, also for each text or buffer in a list or map. A whole number. Default: `1000`.",
                                           "minimum": 1
                                         },
                                         "byteFormat": {
@@ -8425,7 +8560,12 @@
                                   },
                                   "maxItems": {
                                     "type": "integer",
-                                    "description": "Maximum number of elements decoded per array, list or map, bytes per buffer, or characters per Java string (also for each string in a list or map). A whole number. Default: `100`.",
+                                    "description": "Maximum number of elements decoded per array, list or map. A whole number. Default: `100`.",
+                                    "minimum": 1
+                                  },
+                                  "maxLength": {
+                                    "type": "integer",
+                                    "description": "Maximum number of characters decoded per text, or bytes per buffer, also for each text or buffer in a list or map. A whole number. Default: `1000`.",
                                     "minimum": 1
                                   },
                                   "byteFormat": {
@@ -8518,7 +8658,12 @@
                             },
                             "maxItems": {
                               "type": "integer",
-                              "description": "Maximum number of elements decoded per array, list or map, bytes per buffer, or characters per Java string (also for each string in a list or map). A whole number. Default: `100`.",
+                              "description": "Maximum number of elements decoded per array, list or map. A whole number. Default: `100`.",
+                              "minimum": 1
+                            },
+                            "maxLength": {
+                              "type": "integer",
+                              "description": "Maximum number of characters decoded per text, or bytes per buffer, also for each text or buffer in a list or map. A whole number. Default: `1000`.",
                               "minimum": 1
                             },
                             "byteFormat": {
@@ -8600,7 +8745,12 @@
                   },
                   "maxItems": {
                     "type": "integer",
-                    "description": "Maximum number of elements decoded per array, list or map, bytes per buffer, or characters per Java string (also for each string in a list or map). A whole number. Default: `100`.",
+                    "description": "Maximum number of elements decoded per array, list or map. A whole number. Default: `100`.",
+                    "minimum": 1
+                  },
+                  "maxLength": {
+                    "type": "integer",
+                    "description": "Maximum number of characters decoded per text, or bytes per buffer, also for each text or buffer in a list or map. A whole number. Default: `1000`.",
                     "minimum": 1
                   },
                   "byteFormat": {
@@ -8611,17 +8761,6 @@
                       "string"
                     ],
                     "description": "How byte buffers (`byte[]`, `ByteBuffer`, `Foundation.Data`, `NSData`, and native byte buffers with `length`) are decoded: `\"auto\"` decodes printable UTF-8 text as a string and falls back to `\"0x...\"` hex, `\"hex\"` always decodes as hex, and `\"string\"` always decodes as text (UTF-8, or ASCII with `.` for non-printable bytes). Default: `\"auto\"`."
-                  },
-                  "decoder": {
-                    "type": "string",
-                    "enum": [
-                      "string",
-                      "base64",
-                      "hex",
-                      "constants",
-                      "bitmask"
-                    ],
-                    "description": "Name of the decoder to use instead of the one chosen from the declared type. Java, native, Objective-C and Swift hooks each have their own decoders, see  {@link  JavaDecoderName } ,  {@link  NativeDecoderName } ,  {@link  ObjcDecoderName }  and  {@link  SwiftDecoderName } ."
                   }
                 },
                 "additionalProperties": false,

@@ -97,7 +97,7 @@ A method is written as in Swift's documentation:
         - params: [[String, text], [Data.Base64DecodingOptions, options]]
           returns: { decoder: string }
         # init?(base64Encoded base64Data: Data, options: Data.Base64DecodingOptions = [])
-        - params: [[Data, bytes, { maxItems: 4 }], [Data.Base64DecodingOptions, options]]
+        - params: [[Data, bytes, { maxLength: 4 }], [Data.Base64DecodingOptions, options]]
   ```
 
 - Class, struct and enum methods are found by the symbols and exports of their module: instance methods, `class` and `static` methods, `final` methods, and initializers. The public methods of a framework, e.g. Apple's `Foundation.Date` or `CryptoKit.Insecure.MD5`, are exported, so they are always found. Those of an app are only found if its symbols are not stripped (see [Limitations](#limitations)).

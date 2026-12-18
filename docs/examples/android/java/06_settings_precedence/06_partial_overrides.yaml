@@ -18,7 +18,7 @@ hookSettings:
 hookCollections:
   - javaClass: org.owasp.mastestapp.MastgTest
     decoderSettings:
-      maxItems: 15
+      maxLength: 15
     hooks:
       - method: receiveString
         hookSettings:
@@ -26,9 +26,9 @@ hookCollections:
         overloads:
           - params:
               - [java.lang.String, arg]
-            returns: { maxItems: 30 }
+            returns: { maxLength: 30 }
 
 # Expected event after pressing Start:
 #   stackTrace:        3 frames in javaStackTrace (hook: maxStackFrames 3); turning the stack traces on still comes from the file
-#   argsIn[0].value:   "Welcome the fir..."                     (hook collection: maxItems 15)
-#   returnValue.value: "Welcome the first OWASP MASCon..."      (return type: maxItems 30)
+#   argsIn[0].value:   "Welcome the fir..."                     (hook collection: maxLength 15)
+#   returnValue.value: "Welcome the first OWASP MASCon..."      (return type: maxLength 30)

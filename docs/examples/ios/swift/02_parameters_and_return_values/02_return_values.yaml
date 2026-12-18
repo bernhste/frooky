@@ -27,7 +27,7 @@ hookCollections:
         overloads:
           # func base64EncodedString(options: Data.Base64EncodingOptions = []) -> String
           - params: [Data.Base64EncodingOptions]
-            returns: { maxItems: 5 }
+            returns: { maxLength: 5 }
       # func write(to url: URL, options: Data.WritingOptions = []) throws
       # Docs: https://developer.apple.com/documentation/foundation/data/write(to:options:)
       - write(to:options:)

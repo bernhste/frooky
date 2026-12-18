@@ -18,25 +18,25 @@ hookSettings:
   callerFilter:
     - libreceiveString.so
 decoderSettings:
-  maxItems: 10
+  maxLength: 10
 
 hookCollections:
   - module: libreceiveString.so
     hookSettings:
       maxStackFrames: 2
     decoderSettings:
-      maxItems: 15
+      maxLength: 15
     hooks:
       - symbol: receive_cstring
         hookSettings:
           maxStackFrames: 3
         decoderSettings:
-          maxItems: 20
+          maxLength: 20
         params:
           - ["char *", s]
         returns: "char *"
 
 # Expected event after pressing Start:
 #   stackTrace:        3 frames in javaStackTrace and nativeStackTrace (hook: maxStackFrames 3); the callerFilter keeps the event, as libreceiveString.so calls receive_cstring
-#   argsIn[0].value:   "Welcome the first OW..."                (hook: maxItems 20)
-#   returnValue.value: "Welcome the first OW..."                (hook: maxItems 20)
+#   argsIn[0].value:   "Welcome the first OW..."                (hook: maxLength 20)
+#   returnValue.value: "Welcome the first OW..."                (hook: maxLength 20)

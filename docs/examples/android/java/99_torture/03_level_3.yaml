@@ -9,11 +9,12 @@ metadata:
 # See 01_level_1.yaml for how to run it.
 # Run:    frooky -U -f value_passing_java.frooky.target.app docs/examples/android/java/99_torture/03_level_3.yaml
 # Exercises: every overload by reflection; re-entrancy (putAll decodes its Map through the hooked entrySet());
-# maxItems/maxDepth caps; event batching.
+# maxItems/maxLength/maxDepth caps; event batching.
 # Expected: thousands of events/s, the app becomes sluggish; an ANR is possible during startup.
 
 decoderSettings:
   maxItems: 500
+  maxLength: 500
   maxDepth: 5
 
 hookCollections:

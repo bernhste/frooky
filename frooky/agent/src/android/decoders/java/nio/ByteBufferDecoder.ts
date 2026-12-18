@@ -7,7 +7,7 @@ import { decodeFields, useJavaClass } from "../../utils/javaValues";
 export class ByteBufferDecoder extends Decoder<Java.Wrapper> {
   readonly decoderName = "ByteBufferDecoder";
   readonly description =
-    "Decodes a `java.nio.ByteBuffer`: position, limit, capacity and the remaining bytes according to `byteFormat`, up to `maxItems` bytes, without moving its position.";
+    "Decodes a `java.nio.ByteBuffer`: position, limit, capacity and the remaining bytes according to `byteFormat`, up to `maxLength` bytes, without moving its position.";
 
   decode(value: Java.Wrapper): DecodedValue {
     if (value == null) return { type: this.type, name: this.name, value: null };
@@ -29,7 +29,7 @@ export class ByteBufferDecoder extends Decoder<Java.Wrapper> {
   }
 
   private readRemaining(buffer: Java.Wrapper, remaining: number): string {
-    const length = Math.min(remaining, this.settings.maxItems);
+    const length = Math.min(remaining, this.settings.maxLength);
     if (length === 0) return formatBytes(new Uint8Array(0), this.settings.byteFormat, remaining > 0);
     const bytes = Java.array("byte", new Array(length).fill(0));
     // duplicate() returns an implementation subclass (e.g. HeapByteBuffer) whose wrapper lacks get(byte[]).

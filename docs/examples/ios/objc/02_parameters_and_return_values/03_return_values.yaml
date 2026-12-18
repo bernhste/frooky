@@ -17,7 +17,7 @@ hookCollections:
     hooks:
       - "-receiveDouble:"
       - method: "+makeToken:"
-        returns: { maxItems: 4 }
+        returns: { maxLength: 4 }
       - "-trackEvent:"
 
 # Expected events:

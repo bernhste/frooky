@@ -16,7 +16,7 @@ const numberBits = (value: unknown, type: string): UInt64 | undefined =>
 export class HexDecoder extends Decoder<Java.Wrapper> {
   readonly decoderName = "HexDecoder";
   readonly description =
-    "Decodes a `byte[]` as a hex string, up to `maxItems` bytes, a number as hex of its bits, and an array of other numbers as a list of them in hex.";
+    "Decodes a `byte[]` as a hex string, up to `maxLength` bytes, a number as hex of its bits, and an array of other numbers as a list of them in hex.";
 
   decode(value: Java.Wrapper, args?: DecoderArgValues): DecodedValue {
     return { type: this.type, name: this.name, value: value == null ? null : this.toHex(value, args) };
@@ -34,9 +34,9 @@ export class HexDecoder extends Decoder<Java.Wrapper> {
     const bounds = arraySliceBounds(value, args, `${this.type}${this.name ? ` '${this.name}'` : ""}`);
     if (bounds === null) return null;
     const { start, end } = bounds;
-    const maxItems = this.settings.maxItems;
+    const { maxItems, maxLength } = this.settings;
     if (this.type === "[B") {
-      const [bytes, truncated] = readBytesLimited(value as unknown as ArrayLike<number>, maxItems, start, end);
+      const [bytes, truncated] = readBytesLimited(value as unknown as ArrayLike<number>, maxLength, start, end);
       return toHex(bytes) + (truncated ? "..." : "");
     }
     const decodeLen = Math.min(end - start, maxItems);

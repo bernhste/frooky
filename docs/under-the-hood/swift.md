@@ -159,7 +159,7 @@ A Swift hook's `callerFilter` matches the module of the **direct caller** by the
 
 | Type                              | Decoder              | Output                                                                                        |
 | --------------------------------- | -------------------- | --------------------------------------------------------------------------------------------- |
-| `Swift.String`, `Swift.Character` | `SwiftStringDecoder` | the text, truncated cleanly on UTF-8 code-point boundaries at `maxItems` bytes                |
+| `Swift.String`, `Swift.Character` | `SwiftStringDecoder` | the text, truncated cleanly on UTF-8 code-point boundaries at `maxLength` bytes               |
 | Any other Swift or C type         | `SwiftValueDecoder`  | the value formatted by `decodeSwiftValue()` (see [Values and Bridging](#values-and-bridging)) |
 
 A `decoder:` overrides the table: `string` (`SwiftDataStringDecoder` for `Data` or `Optional<Data>` as UTF-8 text, `SwiftStringDecoder` otherwise, which also decodes a runtime `Data` in a generic or existential parameter as UTF-8 text), `hex` (`SwiftHexDecoder` for `Data`, `String`, integers and floats), `base64` (`SwiftBase64Decoder` for `String` and `Data`), and `constants` / `bitmask` (`SwiftConstantsDecoder` / `SwiftBitmaskDecoder` for Swift integers and imported C enums or option sets). On generic parameters (`A`) and existentials (`Any`), the custom decoders inspect the runtime value.
@@ -178,9 +178,9 @@ A `decoder:` overrides the table: `string` (`SwiftDataStringDecoder` for `Data` 
 | `Int`, `Int64`, `UInt`, `UInt64`, `Int128`       | a decimal string (`Int64`/`UInt64`/`bigint` `.toString()`)                                                                                                                 |
 | Narrow integers, `Float`, `Double`, `CGFloat`    | a number (`CGFloat`'s `native` field unwrapped)                                                                                                                            |
 | `Bool`                                           | `true` or `false`                                                                                                                                                          |
-| `String`, `Character`                            | the string, up to `maxItems` UTF-8 bytes                                                                                                                                   |
+| `String`, `Character`                            | the string, up to `maxLength` UTF-8 bytes                                                                                                                                  |
 | `Foundation.Date`                                | ISO 8601 from `_time` + `978307200` seconds                                                                                                                                |
-| `Foundation.Data`                                | printable UTF-8 text or hex (`byteFormat`), up to `maxItems` bytes, read from its bridged `NSData`                                                                         |
+| `Foundation.Data`                                | printable UTF-8 text or hex (`byteFormat`), up to `maxLength` bytes, read from its bridged `NSData`                                                                        |
 | `Array`, `ContiguousArray`, `Set`, `Dictionary`  | elements or `{key: value}` entries from `value.$container()`, up to `maxItems` and `maxDepth`; Cocoa-backed storage decoded via the Objective-C decoders                   |
 | Bridged Apple structs (`URL`, `URLRequest`, ...) | the Objective-C object returned by `value.$call("_bridgeToObjectiveC")` (checked via `instanceMethods()` so non-bridged structs aren't boxed into `_SwiftValue`), released |
 | Structs, tuples, enums, `Optional`s              | structs as field objects, labeled tuples as objects and unlabeled tuples as arrays, enums as case name or `{case: payload}`, `Optional`s as `null` or the unwrapped value  |

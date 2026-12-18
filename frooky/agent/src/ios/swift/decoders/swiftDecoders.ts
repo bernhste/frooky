@@ -102,8 +102,8 @@ export function utf8EncodeLimited(text: string, limit: number): [bytes: Uint8Arr
   return [new Uint8Array(out), truncated];
 }
 
-export function truncateUtf8String(text: string, maxItems: number): string {
-  const [bytes, truncated] = utf8EncodeLimited(text, maxItems);
+export function truncateUtf8String(text: string, maxLength: number): string {
+  const [bytes, truncated] = utf8EncodeLimited(text, maxLength);
   return truncated ? bytesToString(trimIncompleteUtf8Tail(bytes)) + "..." : text;
 }
 
@@ -241,10 +241,10 @@ function extractSwiftText(raw: unknown, baseType: string): string | undefined {
   return typeof source === "string" ? source : undefined;
 }
 
-function decodeDataObject(value: SwiftValueObject, maxItems: number, byteFormat: ByteFormat): unknown {
+function decodeDataObject(value: SwiftValueObject, maxLength: number, byteFormat: ByteFormat): unknown {
   return (
     bridgedObject(value, (nsData) => {
-      const [bytes, truncated] = nsDataBytes(nsData, maxItems);
+      const [bytes, truncated] = nsDataBytes(nsData, maxLength);
       return formatBytes(bytes, byteFormat, truncated);
     }) ?? value.$handle.toString()
   );
@@ -314,7 +314,7 @@ export function decodeSwiftValue(raw: unknown, declaredType: string, settings: D
 
   if (effectiveType === "Swift.Character" || baseType === "Swift.Character") {
     const char = unwrapSwiftCharacter(unwrapped);
-    if (char !== undefined) return truncateUtf8String(char, settings.maxItems);
+    if (char !== undefined) return truncateUtf8String(char, settings.maxLength);
   }
 
   if (isSwiftBridgeObject(unwrapped)) {
@@ -323,7 +323,7 @@ export function decodeSwiftValue(raw: unknown, declaredType: string, settings: D
     }
     const valueObj = unwrapped as SwiftValueObject;
     if (effectiveType === "Foundation.Data") {
-      return decodeDataObject(valueObj, settings.maxItems, settings.byteFormat);
+      return decodeDataObject(valueObj, settings.maxLength, settings.byteFormat);
     }
     const [containerBase] = genericArguments(effectiveType) ?? [effectiveType, []];
     if (ARRAY_BASES.has(containerBase) || containerBase === "Swift.Set" || containerBase === "Swift.Dictionary") {
@@ -355,7 +355,7 @@ export function decodeSwiftValue(raw: unknown, declaredType: string, settings: D
   }
 
   if (typeof unwrapped === "string") {
-    return truncateUtf8String(unwrapped, settings.maxItems);
+    return truncateUtf8String(unwrapped, settings.maxLength);
   }
 
   if (typeof unwrapped === "boolean" || typeof unwrapped === "number") {
@@ -536,7 +536,7 @@ export function supportsCustomDecoderType(typeName: string, decoder: "hex" | "ba
 
 export class SwiftStringDecoder extends Decoder<SwiftHookValue> {
   readonly decoderName = "SwiftStringDecoder";
-  readonly description = "Decodes a `Swift.String`, `Swift.Character` or runtime `Foundation.Data` as text, up to `maxItems` bytes.";
+  readonly description = "Decodes a `Swift.String`, `Swift.Character` or runtime `Foundation.Data` as text, up to `maxLength` bytes.";
 
   private readonly baseType = stripOptionalLayers(this.type);
 
@@ -544,41 +544,41 @@ export class SwiftStringDecoder extends Decoder<SwiftHookValue> {
     const unwrapped = unwrapInterceptorValue(value, this.type);
     if (unwrapped === null || unwrapped === undefined) return { type: this.type, name: this.name, value: null };
     if (isRuntimeDataObject(unwrapped)) {
-      return { type: this.type, name: this.name, value: decodeDataObject(unwrapped, this.settings.maxItems, "string") };
+      return { type: this.type, name: this.name, value: decodeDataObject(unwrapped, this.settings.maxLength, "string") };
     }
     const text = extractSwiftText(unwrapped, this.baseType);
     if (text !== undefined) {
-      return { type: this.type, name: this.name, value: truncateUtf8String(text, this.settings.maxItems) };
+      return { type: this.type, name: this.name, value: truncateUtf8String(text, this.settings.maxLength) };
     }
     const decoded = decodeSwiftValue(unwrapped, this.baseType, this.settings);
     if (decoded === null) return { type: this.type, name: this.name, value: null };
     const str = typeof decoded === "string" ? decoded : typeof decoded === "object" ? JSON.stringify(decoded) : String(decoded);
-    return { type: this.type, name: this.name, value: truncateUtf8String(str, this.settings.maxItems) };
+    return { type: this.type, name: this.name, value: truncateUtf8String(str, this.settings.maxLength) };
   }
 }
 
 export class SwiftDataStringDecoder extends Decoder<SwiftHookValue> {
   readonly decoderName = "SwiftDataStringDecoder";
-  readonly description = "Decodes a `Foundation.Data` (or `Optional<Foundation.Data>`) as UTF-8 text, up to `maxItems` bytes.";
+  readonly description = "Decodes a `Foundation.Data` (or `Optional<Foundation.Data>`) as UTF-8 text, up to `maxLength` bytes.";
 
   decode(value: SwiftHookValue): DecodedValue {
     const unwrapped = unwrapInterceptorValue(value, this.type);
     if (unwrapped === null || unwrapped === undefined) return { type: this.type, name: this.name, value: null };
-    const decoded = isRuntimeDataObject(unwrapped) ? decodeDataObject(unwrapped, this.settings.maxItems, "string") : String(unwrapped);
+    const decoded = isRuntimeDataObject(unwrapped) ? decodeDataObject(unwrapped, this.settings.maxLength, "string") : String(unwrapped);
     return { type: this.type, name: this.name, value: decoded };
   }
 }
 
 export class SwiftHexDecoder extends Decoder<SwiftHookValue> {
   readonly decoderName = "SwiftHexDecoder";
-  readonly description = "Decodes a `Foundation.Data`, `Swift.String` or number as hex, up to `maxItems` bytes.";
+  readonly description = "Decodes a `Foundation.Data`, `Swift.String` or number as hex, up to `maxLength` bytes.";
 
   private readonly baseType = stripOptionalLayers(this.type);
 
   decode(value: SwiftHookValue): DecodedValue {
     const unwrapped = unwrapInterceptorValue(value, this.type);
     if (unwrapped === null || unwrapped === undefined) return { type: this.type, name: this.name, value: null };
-    const byteResult = readDataOrStringBytes(unwrapped, this.baseType, this.settings.maxItems);
+    const byteResult = readDataOrStringBytes(unwrapped, this.baseType, this.settings.maxLength);
     if (byteResult) {
       const [bytes, truncated] = byteResult;
       return { type: this.type, name: this.name, value: toHex(bytes) + (truncated ? "..." : "") };
@@ -599,20 +599,20 @@ export class SwiftHexDecoder extends Decoder<SwiftHookValue> {
 
 export class SwiftBase64Decoder extends Decoder<SwiftHookValue> {
   readonly decoderName = "SwiftBase64Decoder";
-  readonly description = "Base64-decodes a `Swift.String` or `Foundation.Data`, as text if printable, otherwise as hex, up to `maxItems` bytes.";
+  readonly description = "Base64-decodes a `Swift.String` or `Foundation.Data`, as text if printable, otherwise as hex, up to `maxLength` bytes.";
 
   private readonly baseType = stripOptionalLayers(this.type);
 
   decode(value: SwiftHookValue): DecodedValue {
     const unwrapped = unwrapInterceptorValue(value, this.type);
     if (unwrapped === null || unwrapped === undefined) return { type: this.type, name: this.name, value: null };
-    const { maxItems } = this.settings;
-    const byteResult = readDataOrStringBytes(unwrapped, this.baseType, base64ReadLimit(maxItems));
+    const { maxLength } = this.settings;
+    const byteResult = readDataOrStringBytes(unwrapped, this.baseType, base64ReadLimit(maxLength));
     if (!byteResult) {
       return { type: this.type, name: this.name, value: decodeSwiftValue(unwrapped, runtimeBaseType(unwrapped, this.baseType), this.settings) };
     }
     const [bytes, truncated] = byteResult;
-    return { type: this.type, name: this.name, value: decodeBase64Value(bytesToString(bytes), maxItems, truncated) };
+    return { type: this.type, name: this.name, value: decodeBase64Value(bytesToString(bytes), maxLength, truncated) };
   }
 }
 

@@ -36,7 +36,7 @@ Otherwise:
    - Never change the state of the object: no calls that consume (`Iterator`, `Enumeration`, `InputStream`), move a position, or initialize something lazily (`Cipher.getProvider()` chooses a provider, see `utils/cryptoEngines.ts`). Read private fields instead where needed.
    - Don't subclass `GetterDecoder` or reference it at module level: it imports the resolver, which imports the class registry, which would import your decoder (an import cycle). Call `decodeGetterValues()` from a `RecursiveDecoder` instead.
    - Decode nested values by delegating to `JavaDecoderResolver.resolveDecoder(...)` or `ReferenceTypeDecoder`, passing `this.settings` along. Don't reimplement primitive or array handling.
-   - Respect `settings.maxItems` (append `"[truncated at N]"`).
+   - Respect `settings.maxItems` for elements (append `"[truncated at N]"`) and `settings.maxLength` for text and bytes (append `...`, see `truncateString()` and `formatJavaBytes()`).
    - If the value contains other values (elements, entries, properties), extend `RecursiveDecoder` from `frooky/agent/src/shared/decoders/recursiveDecoder.ts` instead of `Decoder`. It enforces `settings.maxDepth`; implement `decodeRecursive(value, childSettings)` and decode the nested values with `childSettings`.
    - Handle `null` and falsy values (`0`, `false`) explicitly, so they aren't treated as absent.
    - Return `long` values as decimal strings to avoid precision loss.

@@ -28,8 +28,8 @@ describe("NativeHexDecoder", () => {
     expect(decode("uint8_t *", writeBytes([0x00, 0x00, 0xab, 0xcd]), { offset: 2, length: 2 })).toBe("0xabcd");
   });
 
-  it("decodes at most maxItems bytes and appends an ellipsis", () => {
-    expect(decode("SSL *", writeBytes([0x01, 0x02, 0x03, 0x04]), { length: 4 }, { maxItems: 2 })).toBe("0x0102...");
+  it("decodes at most maxLength bytes and appends an ellipsis", () => {
+    expect(decode("SSL *", writeBytes([0x01, 0x02, 0x03, 0x04]), { length: 4 }, { maxLength: 2 })).toBe("0x0102...");
   });
 
   it("decodes NULL as null", () => {

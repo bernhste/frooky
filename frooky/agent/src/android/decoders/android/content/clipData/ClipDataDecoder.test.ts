@@ -88,6 +88,12 @@ describe("ClipDataDecoder", () => {
     ]);
   });
 
+  it("should cut the text of an item at maxLength", () => {
+    const limitedDecoder = new ClipDataDecoder({ type: "android.content.ClipData", settings: { ...DEFAULT_DECODER_SETTINGS, maxLength: 3 } });
+
+    expect(limitedDecoder.decode(newPlainText("label", "abcdef")).value.items[0].value.text).toBe("abc...");
+  });
+
   it("should replace an item's Intent with a max depth marker once maxDepth is used up", () => {
     const clip = newIntentClip("label", Intent.$new("android.intent.action.VIEW"));
 

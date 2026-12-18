@@ -19,8 +19,8 @@ describe("KeyDecoder", () => {
     });
   });
 
-  it("limits the key material to maxItems bytes", () => {
-    const decoder = new KeyDecoder({ type: "javax.crypto.spec.SecretKeySpec", settings: { ...DEFAULT_DECODER_SETTINGS, maxItems: 4 } });
+  it("limits the key material to maxLength bytes", () => {
+    const decoder = new KeyDecoder({ type: "javax.crypto.spec.SecretKeySpec", settings: { ...DEFAULT_DECODER_SETTINGS, maxLength: 4 } });
 
     expect((decoder.decode(aesKey()).value as Record<string, unknown>).encoded).toBe("0x01020304...");
   });

@@ -3,7 +3,7 @@ import { InputJavaHookCollection } from "./inputParsing/inputJavaHookCollection"
 import { InputNativeHookCollection } from "./inputParsing/inputNativeHookCollection";
 import { InputObjcHookCollection } from "./inputParsing/inputObjcHookCollection";
 import { InputSwiftHookCollection } from "./inputParsing/inputSwiftHookCollection";
-import { InputDecoderSettings, InputHookSettings } from "./inputParsing/inputSettings";
+import { InputDefaultDecoderSettings, InputHookSettings } from "./inputParsing/inputSettings";
 
 export const SCHEMA_VERSION = 1;
 
@@ -32,7 +32,7 @@ export interface InputFrookyConfig {
    * Default decoder settings for all parameters and return values in this file. Can be overridden per hook collection,
    * hook, parameter or return value.
    */
-  decoderSettings?: InputDecoderSettings;
+  decoderSettings?: InputDefaultDecoderSettings;
 
   /**
    * Hook collections to install: Java (Android), native (Android and iOS), Objective-C and Swift (iOS, beta).

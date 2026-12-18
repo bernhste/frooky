@@ -17,26 +17,26 @@ hookSettings:
   callerFilter:
     - org.owasp.mastestapp
 decoderSettings:
-  maxItems: 10
+  maxLength: 10
 
 hookCollections:
   - javaClass: org.owasp.mastestapp.MastgTest
     hookSettings:
       maxStackFrames: 2
     decoderSettings:
-      maxItems: 15
+      maxLength: 15
     hooks:
       - method: receiveString
         hookSettings:
           maxStackFrames: 3
         decoderSettings:
-          maxItems: 20
+          maxLength: 20
         overloads:
           - params:
-              - [java.lang.String, arg, { maxItems: 25 }]
-            returns: { maxItems: 30 }
+              - [java.lang.String, arg, { maxLength: 25 }]
+            returns: { maxLength: 30 }
 
 # Expected event after pressing Start:
 #   stackTrace:        3 frames in javaStackTrace (hook: maxStackFrames 3); the callerFilter keeps the event, as org.owasp.mastestapp code calls receiveString
-#   argsIn[0].value:   "Welcome the first OWASP M..."           (parameter: maxItems 25)
-#   returnValue.value: "Welcome the first OWASP MASCon..."      (return type: maxItems 30)
+#   argsIn[0].value:   "Welcome the first OWASP M..."           (parameter: maxLength 25)
+#   returnValue.value: "Welcome the first OWASP MASCon..."      (return type: maxLength 30)

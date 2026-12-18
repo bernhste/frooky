@@ -70,8 +70,8 @@ describe("Base64Decoder", () => {
       expect(result).toEqual({ type: "java.lang.String", value: "grüezi 🙂" });
     });
 
-    it("should truncate decoded output longer than maxItems and append an ellipsis", () => {
-      const decoder = new Base64Decoder({ type: "java.lang.String", settings: { ...DEFAULT_DECODER_SETTINGS, maxItems: 4 } });
+    it("should truncate decoded output longer than maxLength and append an ellipsis", () => {
+      const decoder = new Base64Decoder({ type: "java.lang.String", settings: { ...DEFAULT_DECODER_SETTINGS, maxLength: 4 } });
 
       const result = decoder.decode("SGVsbG8gV29ybGQ=" as unknown as Java.Wrapper);
 
@@ -88,7 +88,7 @@ describe("Base64Decoder", () => {
     });
 
     it("should decode only the start of a long value", () => {
-      // 3000 bytes "frooky..." encoded, far more than maxItems: 4 needs
+      // 3000 bytes "frooky..." encoded, far more than maxLength: 4 needs
       const base64 = Java.use("android.util.Base64").encodeToString(
         Java.array(
           "byte",
@@ -100,7 +100,7 @@ describe("Base64Decoder", () => {
         "byte",
         Array.from(base64 as string, (c) => c.charCodeAt(0)),
       );
-      const settings = { ...DEFAULT_DECODER_SETTINGS, maxItems: 4 };
+      const settings = { ...DEFAULT_DECODER_SETTINGS, maxLength: 4 };
 
       expect(new Base64Decoder({ type: "java.lang.String", settings }).decode(base64).value).toBe("froo...");
       expect(new Base64Decoder({ type: "[B", settings }).decode(bytes as unknown as Java.Wrapper).value).toBe("froo...");
@@ -115,7 +115,7 @@ describe("Base64Decoder", () => {
         ),
         0,
       );
-      const decoder = new Base64Decoder({ type: "java.lang.String", settings: DEFAULT_DECODER_SETTINGS });
+      const decoder = new Base64Decoder({ type: "java.lang.String", settings: { ...DEFAULT_DECODER_SETTINGS, maxLength: 100 } });
 
       expect(base64).toContain("\n");
       expect(decoder.decode(base64).value).toBe("frooky".repeat(16) + "froo...");

@@ -9,7 +9,7 @@
     - [`length` and `offset` of Java Decoders](#length-and-offset-of-java-decoders)
     - [`length` and `offset` of Native Decoders](#length-and-offset-of-native-decoders)
   - [`decoder`: Override the Default Decoder](#decoder-override-the-default-decoder)
-  - [`maxItems` and `maxDepth`: Limit Large and Nested Values](#maxitems-and-maxdepth-limit-large-and-nested-values)
+  - [`maxItems`, `maxLength` and `maxDepth`: Limit Large and Nested Values](#maxitems-maxlength-and-maxdepth-limit-large-and-nested-values)
     - [Limits of Java Decoders](#limits-of-java-decoders)
     - [Limits of Native Decoders](#limits-of-native-decoders)
   - [`byteFormat`: Choose How Byte Buffers Are Decoded](#byteformat-choose-how-byte-buffers-are-decoded)
@@ -49,12 +49,13 @@ A decoder's behavior is controlled by its decoder settings:
 | `decoder`          | `string`           | `undefined` | Overrides the type decoder with a registered custom decoder, see [`decoder`](#decoder-override-the-default-decoder).                                                                                                                                                                                                                                                                                                                    |
 | `length`, `offset` | `string`, `number` | `undefined` | Other values the decoder needs: how many elements to decode and how many to skip before, e.g. `{ length: len }`. Each is the name of another parameter, `$ret` or a number. Only available on parameters, see [`length` and `offset`](#length-and-offset-pass-other-values-to-the-decoder).                                                                                                                                             |
 | `decoderOptions`   | `object`           | `undefined` | Options of the decoder selected with `decoder`. For `decoder: constants` and `decoder: bitmask`, `constants` maps names to values, e.g. `{ constants: { O_CREAT: 0x40 } }`; in Java hooks, `class` and `fields` read them from a class instead, e.g. `{ class: javax.crypto.Cipher, fields: "*_MODE" }`. See [`constants` and `bitmask`](#constants-and-bitmask-decode-named-constants). Any other decoder accepts no `decoderOptions`. |
-| `maxDepth`         | `number`           | `10`        | Maximum number of nested levels decoded (arrays, lists, maps, bundles, etc.). A whole number, at least `1`, see [limits](#maxitems-and-maxdepth-limit-large-and-nested-values).                                                                                                                                                                                                                                                         |
-| `maxItems`         | `number`           | `100`       | Maximum number of elements decoded per array, list, map, etc., bytes per buffer, or characters per Java string. A whole number, at least `1`, see [limits](#maxitems-and-maxdepth-limit-large-and-nested-values).                                                                                                                                                                                                                       |
+| `maxDepth`         | `number`           | `10`        | Maximum number of nested levels decoded (arrays, lists, maps, bundles, etc.). A whole number, at least `1`, see [limits](#maxitems-maxlength-and-maxdepth-limit-large-and-nested-values).                                                                                                                                                                                                                                               |
+| `maxItems`         | `number`           | `100`       | Maximum number of elements decoded per array, list, map, etc. A whole number, at least `1`, see [limits](#maxitems-maxlength-and-maxdepth-limit-large-and-nested-values).                                                                                                                                                                                                                                                               |
+| `maxLength`        | `number`           | `1000`      | Maximum number of characters decoded per text, or bytes per buffer. A whole number, at least `1`, see [limits](#maxitems-maxlength-and-maxdepth-limit-large-and-nested-values).                                                                                                                                                                                                                                                         |
 | `byteFormat`       | `string`           | `"auto"`    | How byte buffers are decoded: `"auto"` (printable UTF-8 text, else `"0x..."` hex), `"hex"` (always `"0x..."` hex), or `"string"` (always text, replacing non-printable bytes with `.`). See [`byteFormat`](#byteformat-choose-how-byte-buffers-are-decoded).                                                                                                                                                                            |
 | `argFilter`        | `object`           | `undefined` | Only captures the event if the decoded argument value matches a condition, e.g. `{ equals: 7 }`, `{ min: 1, max: 1024 }`, `{ contains: token }` or `{ matches: "^button_" }`, or doesn't match it, e.g. `{ not: { equals: 7 } }`. Only available on parameters, see [`argFilter`](#argfilter-capture-only-matching-values).                                                                                                             |
 
-`maxDepth`, `maxItems`, `byteFormat` and `decoder` can be declared at multiple levels of a hook file (file-level, hook collection, individual hook, or per-parameter/return-value). `direction`, `length`, `offset` and `argFilter` can only be set on a single parameter, `decoderOptions` on a parameter or a return value. Anywhere else, frooky rejects them. On a parameter, the settings are the third element of the parameter declaration tuple:
+`maxDepth`, `maxItems`, `maxLength` and `byteFormat` can be declared at multiple levels of a hook file (file-level, hook collection, individual hook, or per-parameter/return-value). `decoder` depends on the type of a value, so it can only be set on a hook, a parameter or a return value. `direction`, `length`, `offset` and `argFilter` can only be set on a single parameter, `decoderOptions` on a parameter or a return value. Anywhere else, frooky rejects them. On a parameter, the settings are the third element of the parameter declaration tuple:
 
 ```yaml
 params:
@@ -151,7 +152,7 @@ Java can't pass a pointer into the middle of an array, so many APIs take an arra
 | `decoder: hex` on an array of numbers (`byte[]`, `int[]`, ...) | Elements to skip            | Elements to decode as hex              |
 | All other types and decoders                                   | –                           | –                                      |
 
-Without `offset`, the slice starts at index 0. Without `length`, it ends at the end of the array. A slice that reaches past the end of the array is cut to the array. At most `maxItems` elements of the slice are decoded. On any other parameter, e.g. on a `java.lang.String` or with `decoder: getters`, they make the hook invalid.
+Without `offset`, the slice starts at index 0. Without `length`, it ends at the end of the array. A slice that reaches past the end of the array is cut to the array. At most `maxLength` bytes or `maxItems` elements of the slice are decoded. On any other parameter, e.g. on a `java.lang.String` or with `decoder: getters`, they make the hook invalid.
 
 [`SecretKeySpec(byte[] key, int offset, int len, String algorithm)`](<https://developer.android.com/reference/javax/crypto/spec/SecretKeySpec#SecretKeySpec(byte[],%20int,%20int,%20java.lang.String)>) takes the key from the middle of a larger buffer. With `offset` and `length`, only the key is decoded, not the whole buffer:
 
@@ -260,15 +261,15 @@ If the decoder can't decode a value:
 - **Java hooks**: frooky logs a warning, once per parameter, and decodes the value with the decoder it would pick without `decoder`. For example, `decoder: hex` on a `String` gives the string, and `decoder: base64` on a `String` that isn't base64 gives the string.
 - **Native hooks**: there is no fallback. A NULL pointer, or a `length` or `offset` that isn't a non-negative integer, is decoded as `null`. Only `base64` falls back: text that isn't base64 is decoded like with `string`.
 
-A hook only accepts the decoders of its kind; frooky rejects a hook file with a decoder of another kind, e.g. `decoder: fd` in a Java hook or `decoder: getters` in a native hook, listing the valid names. The [JSON schema](./schema/frooky-config.schema.json) offers the names for autocompletion: the Java decoders below `javaClass`, the native decoders below `module`, the Objective-C and native decoders below `objcClass`, the Swift decoders below `swiftClass`/`swiftStruct`/`swiftEnum`, and all of them in the top-level `decoderSettings`.
+A hook only accepts the decoders of its kind; frooky rejects a hook file with a decoder of another kind, e.g. `decoder: fd` in a Java hook or `decoder: getters` in a native hook, listing the valid names. The [JSON schema](./schema/frooky-config.schema.json) offers the names for autocompletion: the Java decoders below `javaClass`, the native decoders below `module`, the Objective-C and native decoders below `objcClass` and the Swift decoders below `swiftClass`/`swiftStruct`/`swiftEnum`.
 
-### `maxItems` and `maxDepth`: Limit Large and Nested Values
+### `maxItems`, `maxLength` and `maxDepth`: Limit Large and Nested Values
 
 Hooks run inside the target app on every call, so frooky bounds how much of a value it decodes.
 
-`maxItems` limits the number of elements decoded from a single array, collection or buffer. Anything beyond it is dropped and a `"[truncated at N]"` marker is appended in its place. Text and hex end with `...` instead.
+`maxItems` limits the number of elements decoded from a single array, list or map. Anything beyond it is dropped and a `"[truncated at N]"` marker is appended in its place.
 
-The elements of a container are decoded with the same `maxItems`, so `maxItems: 5` on a `List<String>` decodes at most 5 elements and cuts each string after 5 characters. An `argFilter` is compared with the cut value.
+`maxLength` limits the characters of a text and the bytes of a buffer. A cut text or hex value ends with `...`. It also applies to each text and buffer in a list or map: `{ maxItems: 5, maxLength: 500 }` on a `List<String>` decodes at most 5 elements, each with at most 500 characters. An `argFilter` is compared with the cut value.
 
 `maxDepth` limits how many nested levels are decoded. The hooked value itself is level 1, and each container (array, collection, map, bundle, object decoded through its getters) decodes its elements one level deeper. A container found below `maxDepth` is not expanded; its value is replaced by `"[max depth reached]"`. Leaf values, such as primitives and strings, are always decoded. With `maxDepth: 1`, a `List<List<String>>` shows the outer list, but each inner list is replaced by the marker.
 
@@ -278,22 +279,22 @@ What each decoder counts is listed for [Java](#limits-of-java-decoders) and [nat
 
 #### Limits of Java Decoders
 
-What `maxItems` limits for each Java decoder, and whether it counts as a `maxDepth` level:
+What limits each Java decoder, and whether it counts as a `maxDepth` level:
 
-| Decoder                                                                                                                                           | `maxItems` limits                    | Counts as a `maxDepth` level |
-| ------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------ | ---------------------------- |
-| Java arrays (`int[]`, `java.lang.String[]`, ...)                                                                                                  | Elements                             | Yes                          |
-| `java.lang.Iterable` (lists, sets, ...)                                                                                                           | Elements                             | Yes                          |
-| `java.util.Map`                                                                                                                                   | Keys and values                      | Yes                          |
-| `android.os.Bundle`                                                                                                                               | Extras, and elements of array extras | Yes, array extras too        |
-| `android.content.ContentValues`                                                                                                                   | Key/value pairs                      | Yes                          |
-| `android.content.ClipData`                                                                                                                        | Items                                | Yes, and each item           |
-| `android.content.Intent`                                                                                                                          | -                                    | Yes                          |
-| `getters`, [classes decoded through their getters](./decoders-java.md#classes-decoded-through-their-getters), `KeySpec`, `AlgorithmParameterSpec` | -                                    | Yes                          |
-| `java.security.Key`, `Cipher`, `Mac`                                                                                                              | Bytes of the key or IV               | No                           |
-| `java.nio.ByteBuffer`                                                                                                                             | Remaining bytes                      | No                           |
-| `X509Certificate`                                                                                                                                 | Subject alternative names            | No                           |
-| `java.lang.String`, other values via `toString()`                                                                                                 | Characters                           | No                           |
+| Decoder                                                                                                                                           | `maxItems` limits                    | `maxLength` limits                  | Counts as a `maxDepth` level |
+| ------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------ | ----------------------------------- | ---------------------------- |
+| Java arrays (`int[]`, `java.lang.String[]`, ...)                                                                                                  | Elements                             | Each text                           | Yes                          |
+| `java.lang.Iterable` (lists, sets, ...)                                                                                                           | Elements                             | Each text                           | Yes                          |
+| `java.util.Map`                                                                                                                                   | Entries                              | Each key and text                   | Yes                          |
+| `android.os.Bundle`                                                                                                                               | Extras, and elements of array extras | Each text and `byte[]`              | Yes, array extras too        |
+| `android.content.ContentValues`                                                                                                                   | Key/value pairs                      | Each text and `byte[]`              | Yes                          |
+| `android.content.ClipData`                                                                                                                        | Items                                | The text and HTML text of each item | Yes, and each item           |
+| `android.content.Intent`                                                                                                                          | -                                    | -                                   | Yes                          |
+| `getters`, [classes decoded through their getters](./decoders-java.md#classes-decoded-through-their-getters), `KeySpec`, `AlgorithmParameterSpec` | -                                    | Each text and `byte[]`              | Yes                          |
+| `byte[]`, `java.nio.ByteBuffer`                                                                                                                   | -                                    | Bytes                               | No                           |
+| `java.security.Key`, `Cipher`, `Mac`                                                                                                              | -                                    | Bytes of the key or IV              | No                           |
+| `X509Certificate`                                                                                                                                 | Subject alternative names            | -                                   | No                           |
+| `java.lang.String`, other values via `toString()`                                                                                                 | -                                    | Characters                          | No                           |
 
 For key/value objects (`Map`, `Bundle`, `ContentValues`, `NSDictionary`), the truncation marker is added under the key `"..."` (`"...": "[truncated at N]"`). Java strings and other values decoded with their `toString()` end with `...` when they're cut.
 
@@ -308,14 +309,14 @@ hooks:
 
 #### Limits of Native Decoders
 
-What `maxItems` limits for each native decoder. Native decoders don't nest, so `maxDepth` doesn't apply.
+What limits each native decoder. Native decoders don't nest, so `maxDepth` doesn't apply.
 
-| Decoder                                                                   | `maxItems` limits          |
-| ------------------------------------------------------------------------- | -------------------------- |
-| `char *`, `unsigned char *`, `uint8_t *`, `int8_t *`, `jbyte *`, `void *` | Bytes read from the buffer |
-| Other pointers with `length`                                              | Elements of the array      |
-| `nullTerminatedArray`                                                     | Elements of the array      |
-| UTF-16 pointers, `utf16`                                                  | Code units of the string   |
+| Decoder                                                                   | `maxItems` limits     | `maxLength` limits         |
+| ------------------------------------------------------------------------- | --------------------- | -------------------------- |
+| `char *`, `unsigned char *`, `uint8_t *`, `int8_t *`, `jbyte *`, `void *` | -                     | Bytes read from the buffer |
+| Other pointers with `length`                                              | Elements of the array | Bytes of each string       |
+| `nullTerminatedArray`                                                     | Elements of the array | Bytes of each string       |
+| UTF-16 pointers, `utf16`                                                  | -                     | Code units of the string   |
 
 Strings and buffers decoded as hex end with `...` when they're cut, arrays end with a `"[truncated at N]"` marker.
 
@@ -430,7 +431,7 @@ hooks:
 
 This decodes `buf` as `"Hello frooky"` (and replaces non-printable bytes with `.` instead of falling back to hex as `byteFormat: auto` does).
 
-At most `maxItems` bytes or characters are decoded, and a longer string ends with `...`. See [`03_custom_decoders.yaml`](examples/android/java/03_decoders/03_custom_decoders.yaml) and [`01_strings_and_buffers.yaml`](examples/android/native/03_decoders/01_strings_and_buffers.yaml).
+At most `maxLength` bytes or characters are decoded, and a longer string ends with `...`. See [`03_custom_decoders.yaml`](examples/android/java/03_decoders/03_custom_decoders.yaml) and [`01_strings_and_buffers.yaml`](examples/android/native/03_decoders/01_strings_and_buffers.yaml).
 
 ### `base64`: Decode Base64 Text
 
@@ -462,7 +463,7 @@ hooks:
 
 This decodes the first 16 bytes of `"SGVsbG8gZnJvb2t5|trailer"` as `"Hello frooky"`, and `"AAECAwQFBgcICQoLDA0ODw=="` as `"0x000102030405060708090a0b0c0d0e0f"`.
 
-At most `maxItems` decoded bytes are shown, and longer output ends with `...`. See [`03_custom_decoders.yaml`](examples/android/java/03_decoders/03_custom_decoders.yaml) and [`01_strings_and_buffers.yaml`](examples/android/native/03_decoders/01_strings_and_buffers.yaml).
+At most `maxLength` decoded bytes are shown, and longer output ends with `...`. See [`03_custom_decoders.yaml`](examples/android/java/03_decoders/03_custom_decoders.yaml) and [`01_strings_and_buffers.yaml`](examples/android/native/03_decoders/01_strings_and_buffers.yaml).
 
 ### `hex`: Decode Bytes and Numbers as Hex
 
@@ -494,7 +495,7 @@ hooks:
 
 This decodes `INT_MIN` and `INT_MAX` as `"0x80000000"` and `"0x7fffffff"`. On `receive_double`, `-DBL_MAX` is `"0xffefffffffffffff"`.
 
-At most `maxItems` bytes or array elements are decoded. A cut hex string ends with `...`, a cut list with a `"[truncated at N]"` marker. See [`03_custom_decoders.yaml`](examples/android/java/03_decoders/03_custom_decoders.yaml), [`01_strings_and_buffers.yaml`](examples/android/native/03_decoders/01_strings_and_buffers.yaml) and [`04_constants_and_bitmasks.yaml`](examples/android/native/03_decoders/04_constants_and_bitmasks.yaml).
+At most `maxLength` bytes or `maxItems` array elements are decoded. A cut hex string ends with `...`, a cut list with a `"[truncated at N]"` marker. See [`03_custom_decoders.yaml`](examples/android/java/03_decoders/03_custom_decoders.yaml), [`01_strings_and_buffers.yaml`](examples/android/native/03_decoders/01_strings_and_buffers.yaml) and [`04_constants_and_bitmasks.yaml`](examples/android/native/03_decoders/04_constants_and_bitmasks.yaml).
 
 ### `constants` and `bitmask`: Decode Named Constants
 

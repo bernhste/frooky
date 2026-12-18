@@ -117,6 +117,19 @@ describe("IterableDecoder", () => {
       });
     });
 
+    it("should limit the elements by maxItems and the text of each by maxLength", () => {
+      const list = Java.use("java.util.ArrayList").$new();
+      ["first", "second", "third"].forEach((text) => list.add(text));
+
+      const decoder = new IterableDecoder({ type: "java.util.List", settings: { ...DEFAULT_DECODER_SETTINGS, maxItems: 2, maxLength: 3 } });
+
+      expect(decoder.decode(list).value).toEqual([
+        { type: "java.lang.String", value: "fir..." },
+        { type: "java.lang.String", value: "sec..." },
+        "[truncated at 2]",
+      ]);
+    });
+
     it("should replace a nested collection with a max depth marker once maxDepth is used up", () => {
       const ArrayList = Java.use("java.util.ArrayList");
       const inner = ArrayList.$new();

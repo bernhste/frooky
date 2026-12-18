@@ -105,7 +105,12 @@ def _hook_config_validator() -> Draft7Validator:
 def _leaf_errors(error) -> list:
     if not error.context:
         return [error]
-    return [leaf for sub in error.context for leaf in _leaf_errors(sub)]
+    branches: dict[Any, list] = {}
+    for sub in error.context:
+        branches.setdefault(sub.schema_path[0], []).append(sub)
+    # A union branch of another type or without its required keys is another form, e.g. a native collection for `javaClass`.
+    meant = [subs for subs in branches.values() if not any(sub.validator in ("type", "required") and not sub.path for sub in subs)]
+    return [leaf for subs in meant or branches.values() for sub in subs for leaf in _leaf_errors(sub)]
 
 
 def _format_schema_path(path: list[Any]) -> str:

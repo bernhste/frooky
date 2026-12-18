@@ -10,7 +10,7 @@ import { arraySliceBounds, javaToString } from "./StringDecoder";
 export class Base64Decoder extends Decoder<Java.Wrapper> {
   readonly decoderName = "Base64Decoder";
   readonly description =
-    "Base64-decodes a `String`, a `byte[]` or `char[]`, or the `toString()` of a value, as text if the bytes are printable text, otherwise as hex, up to `maxItems` bytes.";
+    "Base64-decodes a `String`, a `byte[]` or `char[]`, or the `toString()` of a value, as text if the bytes are printable text, otherwise as hex, up to `maxLength` bytes.";
 
   decode(value: Java.Wrapper, args?: DecoderArgValues): DecodedValue {
     let decodedValue: string | null = null;
@@ -19,8 +19,8 @@ export class Base64Decoder extends Decoder<Java.Wrapper> {
         ? arraySliceBounds(value, args, `${this.type}${this.name ? ` '${this.name}'` : ""}`)
         : undefined;
     if (value != null && bounds !== null) {
-      const [encoded, inputTruncated] = this.readEncoded(value, bounds, base64ReadLimit(this.settings.maxItems));
-      decodedValue = decodeBase64Value(encoded, this.settings.maxItems, inputTruncated);
+      const [encoded, inputTruncated] = this.readEncoded(value, bounds, base64ReadLimit(this.settings.maxLength));
+      decodedValue = decodeBase64Value(encoded, this.settings.maxLength, inputTruncated);
     }
     return {
       type: this.type,

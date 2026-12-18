@@ -62,6 +62,15 @@ describe("MapDecoder", () => {
       expect(result["..."]).toBe("[truncated at 2]");
     });
 
+    it("should cut each key and text at maxLength", () => {
+      const map = Java.use("java.util.HashMap").$new();
+      map.put("session", "abcdef");
+
+      const decoder = new MapDecoder({ type: "java.util.Map", settings: { ...DEFAULT_DECODER_SETTINGS, maxLength: 3 } });
+
+      expect(decoder.decode(map).value).toEqual({ "ses...": { type: "java.lang.String", value: "abc..." } });
+    });
+
     it("should decode the values one level below the map (maxDepth)", () => {
       const HashMap = Java.use("java.util.HashMap");
       const ArrayList = Java.use("java.util.ArrayList");

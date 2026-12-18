@@ -21,7 +21,7 @@ hookCollections:
   # Docs: https://www.man7.org/linux/man-pages/man2/mprotect.2.html
   - module: libc.so
     decoderSettings:
-      maxItems: 256
+      maxLength: 256
     hooks:
       - symbol: open
         returns: [int, { decoder: fd }]

@@ -20,9 +20,9 @@ describe("ByteBufferDecoder", () => {
     expect(base.position()).toBe(2);
   });
 
-  it("limits the remaining bytes to maxItems", () => {
+  it("limits the remaining bytes to maxLength", () => {
     const buffer = ByteBuffer().wrap(Java.array("byte", [1, 2, 3, 4]));
-    const decoder = new ByteBufferDecoder({ type: "java.nio.ByteBuffer", settings: { ...DEFAULT_DECODER_SETTINGS, maxItems: 2 } });
+    const decoder = new ByteBufferDecoder({ type: "java.nio.ByteBuffer", settings: { ...DEFAULT_DECODER_SETTINGS, maxLength: 2 } });
 
     expect((decoder.decode(buffer).value as Record<string, unknown>).remaining).toBe("0x0102...");
   });

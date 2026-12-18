@@ -1,8 +1,8 @@
 metadata:
-  name: "Decoder Settings (iOS, Objective-C, beta): maxItems"
+  name: "Decoder Settings (iOS, Objective-C, beta): maxItems and maxLength"
   description: |
-    `maxItems` limits the characters of a string, the bytes of NSData and the elements of an NSArray or
-    NSDictionary.
+    `maxItems` limits the elements of an NSArray or NSDictionary, `maxLength` the characters of a string and the
+    bytes of NSData.
   version: 1
   author: frooky dev
   platform: iOS
@@ -10,10 +10,11 @@ metadata:
 # Target: tests/target-apps/ios/value-passing (MastgTest.swift), press "Start".
 # Run:    frooky -U -f value_passing.frooky.target.app docs/examples/ios/objc/04_decoder_settings/01_max_items.yaml   (iOS device)
 #         frooky -f value_passing.frooky.target.app docs/examples/ios/objc/04_decoder_settings/01_max_items.yaml      (iOS Simulator on this Mac)
-# See:    docs/decoders.md#maxitems-and-maxdepth-limit-large-and-nested-values
+# See:    docs/decoders.md#maxitems-maxlength-and-maxdepth-limit-large-and-nested-values
 
 decoderSettings:
   maxItems: 2
+  maxLength: 3
 
 hookCollections:
   - objcClass: MastgObjcTest
@@ -23,6 +24,6 @@ hookCollections:
       - "-receiveData:"
 
 # Expected events:
-#   -receiveString: value {type: NSString, value: "We..."}
-#   -receiveArray:  value {type: NSArray, value: [{type: NSString, value: "al..."}, {type: NSString, value: "be..."}, "[truncated at 2]"]}
-#   -receiveData:   value {type: NSData, value: "fr..."}
+#   -receiveString: value {type: NSString, value: "Wel..."}
+#   -receiveArray:  value {type: NSArray, value: [{type: NSString, value: "alp..."}, {type: NSString, value: "bet..."}, "[truncated at 2]"]}
+#   -receiveData:   value {type: NSData, value: "fro..."}

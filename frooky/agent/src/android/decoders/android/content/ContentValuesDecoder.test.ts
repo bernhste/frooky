@@ -64,6 +64,19 @@ describe("ContentValuesDecoder", () => {
     expect(Object.keys(result)).toHaveLength(3);
     expect(result["..."]).toBe("[truncated at 2]");
   });
+
+  it("should cut each text and byte[] at maxLength", () => {
+    const values = ContentValues.$new();
+    values.put("text", "abcdef");
+    values.put("blob", Java.array("byte", [1, 2, 3, 4]));
+
+    const limitedDecoder = new ContentValuesDecoder({
+      type: "android.content.ContentValues",
+      settings: { ...DEFAULT_DECODER_SETTINGS, maxLength: 3 },
+    });
+
+    expect(limitedDecoder.decode(values).value).toEqual({ text: "abc...", blob: "0x010203..." });
+  });
 });
 
 export {};

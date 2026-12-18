@@ -1,7 +1,7 @@
 metadata:
-  name: "Decoder Settings (Native): maxItems"
+  name: "Decoder Settings (Native): maxItems and maxLength"
   description: |
-    `maxItems` limits how many bytes of a string or buffer are read. Native values have no nested
+    `maxLength` limits how many bytes of a string or buffer are read. Native values have no nested
     containers, so `maxDepth` has no effect on native hooks.
   version: 1
   author: frooky dev
@@ -9,20 +9,20 @@ metadata:
 
 # Target: tests/target-apps/android/value-passing-native (cpp/*.c), press "Start".
 # Run:    frooky -U -f value_passing_native.frooky.target.app docs/examples/android/native/04_decoder_settings/01_max_items.yaml
-# See:    docs/decoders.md#maxitems-and-maxdepth-limit-large-and-nested-values
+# See:    docs/decoders.md#maxitems-maxlength-and-maxdepth-limit-large-and-nested-values
 
 hookCollections:
   - module: libreceiveString.so
     hooks:
       - symbol: receive_cstring
         params:
-          - ["char *", s, { maxItems: 7 }]
+          - ["char *", s, { maxLength: 7 }]
 
   - module: libreceiveFundamentalReference.so
     hooks:
       - symbol: send_message
         params:
-          - ["void *", buf, { length: len, maxItems: 5 }]
+          - ["void *", buf, { length: len, maxLength: 5 }]
           - [int, len]
 
 # Expected values (argsIn[0].value):

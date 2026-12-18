@@ -30,7 +30,7 @@ hookCollections:
           # init(name: String, value: String?)
           - params:
               - [String, parameter, { decoder: hex }]
-              - ["String?", secret, { maxItems: 3 }]
+              - ["String?", secret, { maxLength: 3 }]
 
   # Docs: https://developer.apple.com/documentation/foundation/url/init(string:)
   - swiftStruct: Foundation.URL

@@ -49,20 +49,20 @@ function classInfo(object: ObjC.Object): ClassInfo {
   return info;
 }
 
-export function nsStringValue(nsString: ObjC.Object, maxItems: number): string {
+export function nsStringValue(nsString: ObjC.Object, maxLength: number): string {
   const length = Number(nsString.length());
-  return truncateString(String(length > maxItems ? nsString.substringToIndex_(maxItems + 1) : nsString), maxItems);
+  return truncateString(String(length > maxLength ? nsString.substringToIndex_(maxLength + 1) : nsString), maxLength);
 }
 
-export function nsDataBytes(nsData: ObjC.Object, maxItems: number): [bytes: Uint8Array, truncated: boolean] {
+export function nsDataBytes(nsData: ObjC.Object, maxLength: number): [bytes: Uint8Array, truncated: boolean] {
   const length = Number(nsData.length());
-  const readLength = Math.min(length, maxItems);
+  const readLength = Math.min(length, maxLength);
   const raw = readLength > 0 ? (nsData.bytes() as NativePointer).readByteArray(readLength) : null;
   return [raw === null ? new Uint8Array(0) : new Uint8Array(raw), length > readLength];
 }
 
-function description(object: ObjC.Object, maxItems: number): string {
-  return truncateString(String(object), maxItems);
+function description(object: ObjC.Object, maxLength: number): string {
+  return truncateString(String(object), maxLength);
 }
 
 function numberValue(number: ObjC.Object): boolean | number | string {
@@ -96,13 +96,13 @@ function numberValue(number: ObjC.Object): boolean | number | string {
 export function decodeObject(object: ObjC.Object, settings: DecoderSettings): DecodedValue {
   if (object.$kind !== "instance") return { type: "Class", value: object.$className };
   const { family, publicName } = classInfo(object);
-  const { maxItems } = settings;
+  const { maxItems, maxLength } = settings;
 
   switch (family) {
     case "string":
-      return { type: publicName, value: nsStringValue(object, maxItems) };
+      return { type: publicName, value: nsStringValue(object, maxLength) };
     case "data": {
-      const [bytes, truncated] = nsDataBytes(object, maxItems);
+      const [bytes, truncated] = nsDataBytes(object, maxLength);
       return { type: publicName, value: formatBytes(bytes, settings.byteFormat, truncated) };
     }
     case "number":
@@ -153,13 +153,13 @@ export function decodeObject(object: ObjC.Object, settings: DecoderSettings): De
       for (let i = 0; i < limit; i++) {
         const key: ObjC.Object | null = enumerator.nextObject();
         if (key === null) break;
-        addEntry(entries, description(key, maxItems), decodeObjectOrNull(object.objectForKey_(key), entrySettings));
+        addEntry(entries, description(key, maxLength), decodeObjectOrNull(object.objectForKey_(key), entrySettings));
       }
       if (count > maxItems) addEntry(entries, "...", `[truncated at ${maxItems}]`);
       return { type: publicName, value: entries };
     }
     default:
-      return { type: publicName, value: description(object, maxItems) };
+      return { type: publicName, value: description(object, maxLength) };
   }
 }
 
@@ -184,16 +184,16 @@ export class ObjcObjectDecoder extends Decoder<NativePointer> {
 
 export class ObjcDescriptionDecoder extends Decoder<NativePointer> {
   readonly decoderName = "ObjcDescriptionDecoder";
-  readonly description = "Decodes an `NSData` as UTF-8 text and any other object as its `-description`, up to `maxItems` bytes or characters.";
+  readonly description = "Decodes an `NSData` as UTF-8 text and any other object as its `-description`, up to `maxLength` bytes or characters.";
 
   decode(value: NativePointer): DecodedValue {
     if (value.isNull()) return { type: this.type, name: this.name, value: null };
     const object = new ObjC.Object(value);
     if (classInfo(object).family === "data") {
-      const [bytes, truncated] = nsDataBytes(object, this.settings.maxItems);
+      const [bytes, truncated] = nsDataBytes(object, this.settings.maxLength);
       return { type: this.type, name: this.name, value: formatBytes(bytes, "string", truncated) };
     }
-    return { type: this.type, name: this.name, value: description(object, this.settings.maxItems) };
+    return { type: this.type, name: this.name, value: description(object, this.settings.maxLength) };
   }
 }
 
@@ -213,11 +213,11 @@ function objectBytes(object: ObjC.Object, limit: number): [bytes: Uint8Array, tr
 export class ObjcHexDecoder extends Decoder<NativePointer> {
   readonly decoderName = "ObjcHexDecoder";
   readonly description =
-    "Decodes the bytes of an NSData (or the UTF-8 of an NSString or another object's `-description`) as hex, up to `maxItems` bytes.";
+    "Decodes the bytes of an NSData (or the UTF-8 of an NSString or another object's `-description`) as hex, up to `maxLength` bytes.";
 
   decode(value: NativePointer): DecodedValue {
     if (value.isNull()) return { type: this.type, name: this.name, value: null };
-    const [bytes, truncated] = objectBytes(new ObjC.Object(value), this.settings.maxItems);
+    const [bytes, truncated] = objectBytes(new ObjC.Object(value), this.settings.maxLength);
     return { type: this.type, name: this.name, value: toHex(bytes) + (truncated ? "..." : "") };
   }
 }
@@ -225,13 +225,13 @@ export class ObjcHexDecoder extends Decoder<NativePointer> {
 export class ObjcBase64Decoder extends Decoder<NativePointer> {
   readonly decoderName = "ObjcBase64Decoder";
   readonly description =
-    "Base64-decodes an NSString (or the text in an NSData), as text if the bytes are printable text, otherwise as hex, up to `maxItems` bytes.";
+    "Base64-decodes an NSString (or the text in an NSData), as text if the bytes are printable text, otherwise as hex, up to `maxLength` bytes.";
 
   decode(value: NativePointer): DecodedValue {
     if (value.isNull()) return { type: this.type, name: this.name, value: null };
-    const { maxItems } = this.settings;
-    const [bytes, truncated] = objectBytes(new ObjC.Object(value), base64ReadLimit(maxItems));
-    return { type: this.type, name: this.name, value: decodeBase64Value(toUtf8(bytes), maxItems, truncated) };
+    const { maxLength } = this.settings;
+    const [bytes, truncated] = objectBytes(new ObjC.Object(value), base64ReadLimit(maxLength));
+    return { type: this.type, name: this.name, value: decodeBase64Value(toUtf8(bytes), maxLength, truncated) };
   }
 }
 

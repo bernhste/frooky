@@ -20,7 +20,7 @@ hookCollections:
       - method: receiveString
         overloads:
           - params:
-              - [java.lang.String, second, { maxItems: 5 }]
+              - [java.lang.String, second, { maxLength: 5 }]
 
   # A filter and a stack trace only apply to their own hook.
   - javaClass: org.owasp.mastestapp.MastgTest

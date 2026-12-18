@@ -16,7 +16,7 @@ hookCollections:
     hooks:
       # const char *receive_cstring(const char *s) returns `s`
       - symbol: receive_cstring
-        returns: ["char *", { maxItems: 7 }]
+        returns: ["char *", { maxLength: 7 }]
 
   - module: libreceiveFundamentalValue.so
     hooks:

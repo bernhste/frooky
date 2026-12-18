@@ -112,7 +112,7 @@ export function decodeGetterValues(instance: Java.Wrapper, settings: DecoderSett
           value: needsUnwrap ? raw.toString() : raw,
         });
       } else if (options.compactArrays && returnType === "[B") {
-        values.push({ type: returnType, name: propertyName, value: javaBytesToHex(raw, settings.maxItems) });
+        values.push({ type: returnType, name: propertyName, value: javaBytesToHex(raw, settings.maxLength) });
       } else if (options.compactArrays && returnType === "[C") {
         values.push(new StringDecoder({ type: returnType, name: propertyName, settings }).decode(raw));
       } else {

@@ -19,8 +19,7 @@ hookCollections:
     hooks:
       - symbol: android_dlopen_ext
         params:
-          # a longer maxItems than the default 100, as argFilter matches the cut value
-          - ["char *", filename, { maxItems: 500, argFilter: { matches: '/libreceive\w+\.so$' } }]
+          - ["char *", filename, { argFilter: { matches: '/libreceive\w+\.so$' } }]
           - [int, flags, { decoder: dlopenFlags }]
 
 # Expected events:

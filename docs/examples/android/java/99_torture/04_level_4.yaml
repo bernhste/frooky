@@ -18,6 +18,7 @@ hookSettings:
   maxStackFrames: 64
 decoderSettings:
   maxItems: 500
+  maxLength: 500
   maxDepth: 5
 
 hookCollections:

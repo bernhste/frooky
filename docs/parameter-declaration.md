@@ -13,13 +13,13 @@
 
 ## Forms
 
-| Form                   | Example                                                       |
-| ---------------------- | ------------------------------------------------------------- |
-| Type                   | `int`                                                         |
-| Type + name            | `[int, len]`                                                  |
-| Type + settings        | `["byte[]", { maxItems: 32 }]`                                |
-| Type + name + settings | `["void *", buf, { direction: out, length: len }]`            |
-| Object                 | `{ type: "void *", name: buf, direction: out, maxItems: 32 }` |
+| Form                   | Example                                                        |
+| ---------------------- | -------------------------------------------------------------- |
+| Type                   | `int`                                                          |
+| Type + name            | `[int, len]`                                                   |
+| Type + settings        | `["byte[]", { maxLength: 32 }]`                                |
+| Type + name + settings | `["void *", buf, { direction: out, length: len }]`             |
+| Object                 | `{ type: "void *", name: buf, direction: out, maxLength: 32 }` |
 
 The object form has the same settings as the tuple forms, next to `type` and `name`.
 
@@ -93,7 +93,7 @@ The settings of a parameter override the decoder settings of its hook, collectio
 
 ```yaml
 params:
-  - [<type>, <name>, { direction: out, length: $ret, maxItems: 256 }]
+  - [<type>, <name>, { direction: out, length: $ret, maxLength: 256 }]
 ```
 
 See [Decoder Settings](./decoders.md#decoder-settings) for every setting.

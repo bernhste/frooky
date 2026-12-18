@@ -115,10 +115,10 @@ describe("NativeReferenceDecoder", () => {
       expect(makeDecoder("char").decode(scratch)).toEqual({ type: "char*", value: "hello" });
     });
 
-    it("should cap an unbounded char* read at the configured maxItems and append an ellipsis", () => {
+    it("should cap an unbounded char* read at the configured maxLength and append an ellipsis", () => {
       const scratch = Memory.alloc(16);
       scratch.writeUtf8String("hello world");
-      const decoder = makeDecoder("char", { ...DEFAULT_DECODER_SETTINGS, maxItems: 5 });
+      const decoder = makeDecoder("char", { ...DEFAULT_DECODER_SETTINGS, maxLength: 5 });
       expect(decoder.decode(scratch)).toEqual({ type: "char*", value: "hello..." });
     });
 
@@ -155,19 +155,19 @@ describe("NativeReferenceDecoder", () => {
       expect(result).toEqual({ type: "void*", value: "0x01020304" });
     });
 
-    it("should clamp a void* length to the configured maxItems and append an ellipsis", () => {
+    it("should clamp a void* length to the configured maxLength and append an ellipsis", () => {
       const scratch = Memory.alloc(10);
       scratch.writeByteArray([0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0a]);
-      const decoder = makeDecoder("void", { ...DEFAULT_DECODER_SETTINGS, maxItems: 3 });
-      const result = makeDecoder("void", { ...DEFAULT_DECODER_SETTINGS, maxItems: 3 }).decode(scratch, lengthArg(10));
+      const decoder = makeDecoder("void", { ...DEFAULT_DECODER_SETTINGS, maxLength: 3 });
+      const result = makeDecoder("void", { ...DEFAULT_DECODER_SETTINGS, maxLength: 3 }).decode(scratch, lengthArg(10));
       void decoder;
       expect(result).toEqual({ type: "void*", value: "0x010203..." });
     });
 
-    it("should not append an ellipsis when the void* length is exactly maxItems", () => {
+    it("should not append an ellipsis when the void* length is exactly maxLength", () => {
       const scratch = Memory.alloc(3);
       scratch.writeByteArray([0x01, 0x02, 0x03]);
-      const decoder = makeDecoder("void", { ...DEFAULT_DECODER_SETTINGS, maxItems: 3 });
+      const decoder = makeDecoder("void", { ...DEFAULT_DECODER_SETTINGS, maxLength: 3 });
       expect(decoder.decode(scratch, lengthArg(3))).toEqual({ type: "void*", value: "0x010203" });
     });
 

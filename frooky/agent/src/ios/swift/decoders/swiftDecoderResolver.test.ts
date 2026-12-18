@@ -4,13 +4,13 @@ import { truncateUtf8String } from "./swiftDecoders";
 import { decode, decoderFor, optionalMetadata, tupleMetadata } from "./swiftTestValues";
 
 describe("truncateUtf8String", () => {
-  it("keeps strings within maxItems bytes intact", () => {
+  it("keeps strings within maxLength bytes intact", () => {
     expect(truncateUtf8String("abc", 100)).toBe("abc");
     expect(truncateUtf8String("Welcome OWASP", 100)).toBe("Welcome OWASP");
     expect(truncateUtf8String("", 100)).toBe("");
   });
 
-  it("truncates strings exceeding maxItems UTF-8 bytes without splitting multi-byte characters", () => {
+  it("truncates strings exceeding maxLength UTF-8 bytes without splitting multi-byte characters", () => {
     expect(truncateUtf8String("Welcome OWASP MASCon", 7)).toBe("Welcome...");
     // "ü" takes 2 UTF-8 bytes at offsets 7 and 8.
     expect(truncateUtf8String("Welcomeü to MASCon", 8)).toBe("Welcome...");
@@ -26,7 +26,7 @@ describe("SwiftDecoderResolver", () => {
       decode("Swift.String", "abc"),
       decode("String", "abc", {}, "Swift.String"),
       decode("Swift.Character", { _str: "A" }),
-      decode("Character", { _str: "ü" }, { maxItems: 2 }, "Swift.Character"),
+      decode("Character", { _str: "ü" }, { maxLength: 2 }, "Swift.Character"),
     ]).toEqual(["abc", "abc", "A", "ü"]);
   });
 

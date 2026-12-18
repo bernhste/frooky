@@ -3,7 +3,7 @@ import { NativeHookDeclaration } from "../hook/hookDeclaration";
 import { InputParam, InputReturn, NativeValueType, normalizeInputParams, normalizeInputReturn } from "./inputDecodableTypes";
 import { isJavaHookCollection } from "./inputJavaHookCollection";
 import { isObjcHookCollection } from "./inputObjcHookCollection";
-import { InputDecoderSettings, InputHookSettings, normalizeHookShorthand } from "./inputSettings";
+import { InputDecoderSettings, InputDefaultDecoderSettings, InputHookSettings, normalizeHookShorthand } from "./inputSettings";
 import { isSwiftHookCollection } from "./inputSwiftHookCollection";
 
 /**
@@ -120,7 +120,7 @@ export interface InputNativeHookCollection {
   hookSettings?: InputHookSettings;
 
   /** Decoder settings for all hooks in this collection. */
-  decoderSettings?: InputDecoderSettings<NativeDecoderName>;
+  decoderSettings?: InputDefaultDecoderSettings;
 }
 
 const NON_NATIVE_COLLECTION_PREDICATES: readonly ((collection: object) => boolean)[] = [

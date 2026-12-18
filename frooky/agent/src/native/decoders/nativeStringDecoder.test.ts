@@ -29,24 +29,24 @@ describe("NativeStringDecoder", () => {
       expect(makeDecoder().decode(writeBytes([0x41, 0xff, 0x42, 0x00])).value).toBe("A.B");
     });
 
-    it("should truncate a C string longer than maxItems and append an ellipsis", () => {
-      const decoder = makeDecoder({ ...DEFAULT_DECODER_SETTINGS, maxItems: 3 });
+    it("should truncate a C string longer than maxLength and append an ellipsis", () => {
+      const decoder = makeDecoder({ ...DEFAULT_DECODER_SETTINGS, maxLength: 3 });
       expect(decoder.decode(Memory.allocUtf8String("abcdef")).value).toBe("abc...");
     });
 
-    it("should drop a multi-byte UTF-8 character cut in half by maxItems instead of falling back to ASCII", () => {
+    it("should drop a multi-byte UTF-8 character cut in half by maxLength instead of falling back to ASCII", () => {
       // "aü" is 0x61 0xc3 0xbc - a limit of 2 bytes cuts "ü" in half
-      const decoder = makeDecoder({ ...DEFAULT_DECODER_SETTINGS, maxItems: 2 });
+      const decoder = makeDecoder({ ...DEFAULT_DECODER_SETTINGS, maxLength: 2 });
       expect(decoder.decode(Memory.allocUtf8String("aüb")).value).toBe("a...");
     });
 
-    it("should keep a multi-byte UTF-8 character that ends exactly at maxItems", () => {
-      const decoder = makeDecoder({ ...DEFAULT_DECODER_SETTINGS, maxItems: 3 });
+    it("should keep a multi-byte UTF-8 character that ends exactly at maxLength", () => {
+      const decoder = makeDecoder({ ...DEFAULT_DECODER_SETTINGS, maxLength: 3 });
       expect(decoder.decode(Memory.allocUtf8String("aüb")).value).toBe("aü...");
     });
 
-    it("should not append an ellipsis when the C string is exactly maxItems long", () => {
-      const decoder = makeDecoder({ ...DEFAULT_DECODER_SETTINGS, maxItems: 3 });
+    it("should not append an ellipsis when the C string is exactly maxLength long", () => {
+      const decoder = makeDecoder({ ...DEFAULT_DECODER_SETTINGS, maxLength: 3 });
       expect(decoder.decode(Memory.allocUtf8String("abc")).value).toBe("abc");
     });
 
@@ -65,9 +65,9 @@ describe("NativeStringDecoder", () => {
       expect(makeDecoder().decode(buffer, lengthArg(5)).value).toBe("ab.cd");
     });
 
-    it("should cap the length at maxItems and append an ellipsis", () => {
+    it("should cap the length at maxLength and append an ellipsis", () => {
       const buffer = writeBytes([0x61, 0x62, 0x63, 0x64, 0x65]);
-      const decoder = makeDecoder({ ...DEFAULT_DECODER_SETTINGS, maxItems: 2 });
+      const decoder = makeDecoder({ ...DEFAULT_DECODER_SETTINGS, maxLength: 2 });
       expect(decoder.decode(buffer, lengthArg(5)).value).toBe("ab...");
     });
 
@@ -110,31 +110,31 @@ describe("NativeStringDecoder", () => {
       expect(makeDecoder().decode(Memory.allocUtf8String("")).value).toBe("");
     });
 
-    it("should decode an empty C string when maxItems is 0", () => {
-      const decoder = makeDecoder({ ...DEFAULT_DECODER_SETTINGS, maxItems: 0 });
+    it("should decode an empty C string when maxLength is 0", () => {
+      const decoder = makeDecoder({ ...DEFAULT_DECODER_SETTINGS, maxLength: 0 });
       expect(decoder.decode(Memory.allocUtf8String("")).value).toBe("");
     });
 
-    it("should truncate a non-empty C string when maxItems is 0", () => {
-      const decoder = makeDecoder({ ...DEFAULT_DECODER_SETTINGS, maxItems: 0 });
+    it("should truncate a non-empty C string when maxLength is 0", () => {
+      const decoder = makeDecoder({ ...DEFAULT_DECODER_SETTINGS, maxLength: 0 });
       expect(decoder.decode(Memory.allocUtf8String("abc")).value).toBe("...");
     });
 
-    it("should truncate a single-character C string to 1 item when maxItems is 1", () => {
-      const decoder = makeDecoder({ ...DEFAULT_DECODER_SETTINGS, maxItems: 1 });
+    it("should truncate a single-character C string to 1 byte when maxLength is 1", () => {
+      const decoder = makeDecoder({ ...DEFAULT_DECODER_SETTINGS, maxLength: 1 });
       expect(decoder.decode(Memory.allocUtf8String("a")).value).toBe("a");
       expect(decoder.decode(Memory.allocUtf8String("ab")).value).toBe("a...");
     });
 
     it("should decode a large C string that crosses memory page boundaries", () => {
       const largeText = "x".repeat(5000);
-      const decoder = makeDecoder({ ...DEFAULT_DECODER_SETTINGS, maxItems: 6000 });
+      const decoder = makeDecoder({ ...DEFAULT_DECODER_SETTINGS, maxLength: 6000 });
       expect(decoder.decode(Memory.allocUtf8String(largeText)).value).toBe(largeText);
     });
 
     it("should truncate a large C string that crosses page boundaries", () => {
       const largeText = "x".repeat(5000);
-      const decoder = makeDecoder({ ...DEFAULT_DECODER_SETTINGS, maxItems: 4500 });
+      const decoder = makeDecoder({ ...DEFAULT_DECODER_SETTINGS, maxLength: 4500 });
       expect(decoder.decode(Memory.allocUtf8String(largeText)).value).toBe("x".repeat(4500) + "...");
     });
 
@@ -149,10 +149,10 @@ describe("NativeStringDecoder", () => {
 
       expect(makeDecoder().decode(strPtr).value).toBe("ABCDEFGHIJ");
 
-      const truncDecoder = makeDecoder({ ...DEFAULT_DECODER_SETTINGS, maxItems: 6 });
+      const truncDecoder = makeDecoder({ ...DEFAULT_DECODER_SETTINGS, maxLength: 6 });
       expect(truncDecoder.decode(strPtr).value).toBe("ABCDEF...");
 
-      const exactPageDecoder = makeDecoder({ ...DEFAULT_DECODER_SETTINGS, maxItems: 4 });
+      const exactPageDecoder = makeDecoder({ ...DEFAULT_DECODER_SETTINGS, maxLength: 4 });
       expect(exactPageDecoder.decode(strPtr).value).toBe("ABCD...");
 
       strPtr.writeUtf8String("ABCD");

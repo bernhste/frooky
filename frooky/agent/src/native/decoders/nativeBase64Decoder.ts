@@ -8,7 +8,7 @@ import { decodeNativeString, readBoundedString, readCString } from "./nativeStri
 export class NativeBase64Decoder extends Decoder<NativePointer> {
   readonly decoderName = "NativeBase64Decoder";
   readonly description =
-    "Base64-decodes the string a pointer points to, as text if the bytes are printable text, otherwise as hex, up to `maxItems` bytes.";
+    "Base64-decodes the string a pointer points to, as text if the bytes are printable text, otherwise as hex, up to `maxLength` bytes.";
 
   private warned = false;
 
@@ -28,7 +28,7 @@ export class NativeBase64Decoder extends Decoder<NativePointer> {
     let encoded: Uint8Array;
     let inputTruncated: boolean;
     try {
-      const limit = base64ReadLimit(this.settings.maxItems);
+      const limit = base64ReadLimit(this.settings.maxLength);
       const start = input.add(countArg(args, "offset") ?? 0);
       const length = countArg(args, "length");
       [encoded, inputTruncated] = length !== undefined ? readBoundedString(start, length, limit) : readCString(start, limit);
@@ -38,7 +38,7 @@ export class NativeBase64Decoder extends Decoder<NativePointer> {
     }
 
     try {
-      return decodeBase64Value(bytesToString(encoded), this.settings.maxItems, inputTruncated);
+      return decodeBase64Value(bytesToString(encoded), this.settings.maxLength, inputTruncated);
     } catch (e) {
       // Warn once per parameter because a hook can fire very often.
       const message = `Decoder 'base64' failed on ${this.type}${this.name ? ` '${this.name}'` : ""}, decoding it as a string: ${e}`;

@@ -35,7 +35,7 @@ class TestEarlyHooking:
                 hooks:
                   - symbol: android_dlopen_ext
                     params:
-                      - ["const char *", filename, { maxItems: 500, argFilter: { matches: '^/data/' } }]
+                      - ["const char *", filename, { argFilter: { matches: '^/data/' } }]
                       - [int, flags, { decoder: dlopenFlags }]
             """)
         run_frooky_spawn(hook_file, NATIVE_APP)

@@ -70,8 +70,8 @@ export interface InputParamObject<
  * | 1    | Type only              | `"java.lang.String"`                                           |
  * | 2    | Type + name            | `["java.lang.String", "value"]`                                |
  * | 3    | Type + settings        | `["int[]", { direction: "in", maxDepth: 5 }]`                  |
- * | 4    | Type + name + settings | `["byte[]", "encrypted", { direction: "in", maxItems: 32 }]`   |
- * | 5    | Object                 | `{ type: int, name: age, direction: "in", maxItems: 32 }`      |
+ * | 4    | Type + name + settings | `["byte[]", "encrypted", { direction: "in", maxLength: 32 }]`  |
+ * | 5    | Object                 | `{ type: int, name: age, direction: "in", maxLength: 32 }`     |
  *
  * @public
  */
@@ -132,11 +132,11 @@ export interface InputReturnObject extends InputReturnSettings<NativeDecoderName
 /**
  * The return value of a native hook, normalized to a {@link RetType}.
  *
- * | Case | Form                    | Example                         |
- * |------|-------------------------|---------------------------------|
- * | 1    | Type only               | `"int"`                         |
- * | 2    | Type + decoder settings | `["char *", { maxItems: 256 }]` |
- * | 3    | Object                  | `{ type: int, decoder: errno }` |
+ * | Case | Form                    | Example                          |
+ * |------|-------------------------|----------------------------------|
+ * | 1    | Type only               | `"int"`                          |
+ * | 2    | Type + decoder settings | `["char *", { maxLength: 256 }]` |
+ * | 3    | Object                  | `{ type: int, decoder: errno }`  |
  *
  * @public
  */

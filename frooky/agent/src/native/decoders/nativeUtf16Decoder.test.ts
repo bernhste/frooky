@@ -29,16 +29,16 @@ describe("NativeUtf16Decoder", () => {
     expect(decode(utf16("--hello\0"), { offset: 2 })).toBe("hello");
   });
 
-  it("cuts a string at maxItems code units, without splitting a surrogate pair", () => {
-    expect(decode(utf16("abcdef\0"), undefined, { maxItems: 3 })).toBe("abc...");
-    expect(decode(utf16("ab📱cd\0"), undefined, { maxItems: 3 })).toBe("ab...");
-    expect(decode(utf16("abcdef"), { length: 6 }, { maxItems: 4 })).toBe("abcd...");
+  it("cuts a string at maxLength code units, without splitting a surrogate pair", () => {
+    expect(decode(utf16("abcdef\0"), undefined, { maxLength: 3 })).toBe("abc...");
+    expect(decode(utf16("ab📱cd\0"), undefined, { maxLength: 3 })).toBe("ab...");
+    expect(decode(utf16("abcdef"), { length: 6 }, { maxLength: 4 })).toBe("abcd...");
   });
 
   it("decodes a string that spans several pages", () => {
     const text = "0123456789abcdef".repeat(Process.pageSize / 8);
-    expect(decode(utf16(text + "\0"), undefined, { maxItems: text.length })).toBe(text);
-    expect(decode(utf16(text), { length: text.length }, { maxItems: text.length })).toBe(text);
+    expect(decode(utf16(text + "\0"), undefined, { maxLength: text.length })).toBe(text);
+    expect(decode(utf16(text), { length: text.length }, { maxLength: text.length })).toBe(text);
   });
 
   it("decodes a string at an odd address across a page boundary", () => {

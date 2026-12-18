@@ -27,7 +27,7 @@ export class MapDecoder extends RecursiveDecoder<Java.Wrapper> {
       const k = entry.getKey();
       const v = entry.getValue();
 
-      const key = k === null ? "null" : truncateString(String(k), maxItems);
+      const key = k === null ? "null" : truncateString(String(k), this.settings.maxLength);
 
       if (v === null) {
         addEntry(entries, key, { type: "null", value: null });

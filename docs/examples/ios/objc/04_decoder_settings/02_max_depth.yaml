@@ -9,7 +9,7 @@ metadata:
 # Target: tests/target-apps/ios/value-passing (MastgTest.swift), press "Start".
 # Run:    frooky -U -f value_passing.frooky.target.app docs/examples/ios/objc/04_decoder_settings/02_max_depth.yaml   (iOS device)
 #         frooky -f value_passing.frooky.target.app docs/examples/ios/objc/04_decoder_settings/02_max_depth.yaml      (iOS Simulator on this Mac)
-# See:    docs/decoders.md#maxitems-and-maxdepth-limit-large-and-nested-values
+# See:    docs/decoders.md#maxitems-maxlength-and-maxdepth-limit-large-and-nested-values
 
 hookCollections:
   - objcClass: MastgObjcTest

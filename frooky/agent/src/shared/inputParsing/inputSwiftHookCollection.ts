@@ -1,7 +1,14 @@
 import { BaseDecoderOptions, BaseDecoderSettings, HookSettings, SwiftDecoderName } from "../frookySettings";
 import { SwiftHookDeclaration, SwiftOverloadDeclaration, SwiftParamDeclaration, SwiftTypeKind } from "../hook/hookDeclaration";
 import { inputParamParts, normalizeInputReturnSettings, SwiftValueType, ValueName } from "./inputDecodableTypes";
-import { InputDecoderSettings, InputHookSettings, InputParamSettings, InputReturnSettings, normalizeHookShorthand } from "./inputSettings";
+import {
+  InputDecoderSettings,
+  InputDefaultDecoderSettings,
+  InputHookSettings,
+  InputParamSettings,
+  InputReturnSettings,
+  normalizeHookShorthand,
+} from "./inputSettings";
 
 /**
  * A Swift method: its name, e.g. `authenticate`, which hooks every overload, or its name with the argument labels as
@@ -111,7 +118,7 @@ export interface InputSwiftHookCollectionBase {
   hookSettings?: InputHookSettings;
 
   /** Decoder settings for all hooks in this collection. */
-  decoderSettings?: InputDecoderSettings<SwiftDecoderName>;
+  decoderSettings?: InputDefaultDecoderSettings;
 }
 
 /**

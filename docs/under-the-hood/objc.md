@@ -270,14 +270,14 @@ The declared type of an object says little (`id`, or a class cluster's public cl
 
 | Family                             | Output                                                                                       |
 | ---------------------------------- | -------------------------------------------------------------------------------------------- |
-| `NSString`                         | the text, at most `maxItems` UTF-16 code units, only that much copied out                    |
-| `NSData`                           | printable UTF-8 text or hex (`byteFormat`), at most `maxItems` bytes                         |
+| `NSString`                         | the text, at most `maxLength` UTF-16 code units, only that much copied out                   |
+| `NSData`                           | printable UTF-8 text or hex (`byteFormat`), at most `maxLength` bytes                        |
 | `NSNumber`                         | a boolean, a number, or a decimal string for a 64-bit integer beyond 2^53, by its `objCType` |
 | `NSArray`, `NSOrderedSet`, `NSSet` | the elements, each decoded by its class, up to `maxItems` and `maxDepth`                     |
 | `NSDictionary`                     | an object of the entries, the keys by their `-description`, up to `maxItems` and `maxDepth`  |
 | `NSURL`                            | its `absoluteString`                                                                         |
 | `NSNull`                           | `null`                                                                                       |
-| anything else                      | its `-description`, at most `maxItems` characters                                            |
+| anything else                      | its `-description`, at most `maxLength` characters                                           |
 
 A value declared as `id` or `instancetype` keeps its class in the output, e.g. `{ type: "NSString", value: "abc" }`; a value declared with a class, e.g. `NSString *`, is just its value. A class object (as opposed to an instance) is output as `{ type: "Class", value: "<name>" }`.
 

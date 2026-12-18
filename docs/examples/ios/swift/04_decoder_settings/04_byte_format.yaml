@@ -38,5 +38,5 @@ hookCollections:
 #   Data init(contentsOf:options:): returnValue {type: Foundation.Data, value: "0x66726f6f6b792066696c65"};
 #                                   and one for frooky-missing.txt, which threw: no returnValue
 #   JSONEncoder encode(_:):         returnValue {type: Foundation.Data, value: "0x7b22746f6b656e223a2266726f6f6b792d746f6b656e222c2275736572223a2261646d696e227d"}
-#                                   (and one for DemoResults.toJson(), truncated at 100 bytes)
+#                                   (and one for DemoResults.toJson(), truncated at 1000 bytes)
 #   AES.GCM open(_:using:):         returnValue {type: Foundation.Data, value: "frooky secret"}

@@ -16,7 +16,7 @@ const bitsTypeOf = (type: string): string => {
 
 export class NativeHexDecoder extends Decoder<NativePointer> {
   readonly decoderName = "NativeHexDecoder";
-  readonly description = "Decodes the bytes a pointer points to, up to `maxItems` bytes, or a number as hex of its bits.";
+  readonly description = "Decodes the bytes a pointer points to, up to `maxLength` bytes, or a number as hex of its bits.";
   private readonly bitsType = nativeIntType(bitsTypeOf(this.type));
   private readonly isPointer = isNativePointerType(this.type);
 
@@ -36,10 +36,10 @@ export class NativeHexDecoder extends Decoder<NativePointer> {
   private readBytes(input: NativePointer, args: DecoderArgValues | undefined): string | null {
     if (input.isNull()) return null;
     try {
-      const maxItems = this.settings.maxItems;
+      const maxLength = this.settings.maxLength;
       const start = input.add(countArg(args, "offset") ?? 0);
       const length = countArg(args, "length");
-      const [bytes, truncated] = length !== undefined ? readBoundedString(start, length, maxItems) : readCString(start, maxItems);
+      const [bytes, truncated] = length !== undefined ? readBoundedString(start, length, maxLength) : readCString(start, maxLength);
       return toHex(bytes) + (truncated ? "..." : "");
     } catch (e) {
       logDecodeFailure(`Unable to decode ${this.type} as hex`, e);
