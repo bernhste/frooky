@@ -1,4 +1,3 @@
-import { Param } from "../../shared/decoders/decodable";
 import { DecodedValue } from "../../shared/decoders/decodedValue";
 import { toJavaTypeName } from "../../shared/inputParsing/inputJavaNames";
 import { addEntry } from "../../shared/utils";
@@ -21,8 +20,6 @@ function withJavaTypes(value: unknown): unknown {
   return result;
 }
 
-// Types as written in the hook file for `param`, else as in Java.
-export function toJavaOutput(decoded: DecodedValue, param?: Param): DecodedValue {
-  const type = param?.declaredType !== undefined && decoded.type === param.type ? param.declaredType : toJavaTypeName(decoded.type);
-  return { ...decoded, type, value: decoded.type === CONTENT_VALUES ? decoded.value : withJavaTypes(decoded.value) };
+export function toJavaOutput(decoded: DecodedValue): DecodedValue {
+  return { ...decoded, type: toJavaTypeName(decoded.type), value: decoded.type === CONTENT_VALUES ? decoded.value : withJavaTypes(decoded.value) };
 }

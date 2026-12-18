@@ -44,7 +44,7 @@ export function diffConfig(
     for (const declaration of declarations) {
       const fingerprint = `${kind}:${stableStringify(declaration)}`;
       if (entries.has(fingerprint)) {
-        logger.debug(`Skipping duplicate hook declaration: ${fingerprint}`);
+        logger.debug(`Skipping duplicate hook declaration: ${hookKind.describeTarget(declaration)}`);
         continue;
       }
       const previousEntry = previousEntries?.get(fingerprint);

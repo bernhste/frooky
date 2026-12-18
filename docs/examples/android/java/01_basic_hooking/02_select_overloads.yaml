@@ -1,7 +1,8 @@
 metadata:
   name: "Basic Hooking (Android): Select Overloads"
   description: |
-    `overloads` hooks only the overloads with the listed parameter types. Here `receiveOverloaded(String)`
+    `overloads` hooks only the overloads with the listed parameter types. A class can be written without its
+    package. Here `receiveOverloaded(String)`
     is not hooked.
   version: 1
   author: frooky dev
@@ -16,8 +17,8 @@ hookCollections:
     hooks:
       - method: receiveOverloaded
         overloads:
-          - params: [int]                     # receiveOverloaded(int)
-          - params: [java.lang.String, int]   # receiveOverloaded(String, int)
+          - params: [int]           # receiveOverloaded(int)
+          - params: [String, int]   # or java.lang.String
 
 # Expected events:
 #   receiveOverloaded: argsIn [{type: int, value: 42}]

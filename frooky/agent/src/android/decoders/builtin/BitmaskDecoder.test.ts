@@ -92,8 +92,8 @@ describe("BitmaskDecoder", () => {
     const flags = Java.array("int", [1, 2]);
     const list = Java.use("java.util.ArrayList").$new();
 
-    expect(() => decode("[I", flags)).toThrow("[I is no primitive value");
-    expect(() => decode("[Z", Java.array("boolean", [true]))).toThrow("[Z is no primitive value");
+    expect(() => decode("[I", flags)).toThrow("int[] is no primitive value");
+    expect(() => decode("[Z", Java.array("boolean", [true]))).toThrow("boolean[] is no primitive value");
     expect(() => decode("java.util.List", list)).toThrow("java.util.List is no primitive value");
   });
 });

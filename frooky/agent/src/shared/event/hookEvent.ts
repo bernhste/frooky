@@ -22,7 +22,7 @@ export abstract class HookEvent extends BaseEvent {
     this.exception = exception;
   }
 
-  protected abstract targetFields(): Record<string, unknown>;
+  protected abstract targetFields(fridaTypes: boolean): Record<string, unknown>;
   public abstract describeTarget(): string;
 
   // Values as shown in events; hook kinds override it to write types in their own syntax.
@@ -37,7 +37,7 @@ export abstract class HookEvent extends BaseEvent {
         id: this.id,
         timestamp: this.timestamp,
         type: this.type,
-        ...this.targetFields(),
+        ...this.targetFields(fridaTypes),
         hashCode: this.hashCode,
         argsIn,
         argsOut,
@@ -50,7 +50,7 @@ export abstract class HookEvent extends BaseEvent {
       id: this.id,
       timestamp: this.timestamp,
       type: this.type,
-      ...this.targetFields(),
+      ...this.targetFields(fridaTypes),
       hashCode: this.hashCode,
       argsIn: argsIn && argsIn.length > 0 ? argsIn : undefined,
       argsOut: argsOut && argsOut.length > 0 ? argsOut : undefined,

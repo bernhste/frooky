@@ -1,8 +1,8 @@
 import { CallerFilter, CallerFilterCondition } from "../frookySettings";
 
 /**
- * A Java type as written in Java, with full class names, e.g. `int`, `java.lang.String`, `byte[]`,
- * `java.lang.String...` or `android.content.ClipData.Item`. Also accepts the syntax of Frida, e.g. `[B`,
+ * A Java type as written in Java, with or without the package of a class, e.g. `int`, `String`, `java.lang.String`,
+ * `byte[]`, `String...` or `android.content.ClipData.Item`. Also accepts the syntax of Frida, e.g. `[B`,
  * `[Ljava.lang.String;` or `android.content.ClipData$Item`.
  *
  * @pattern ^(?:\[+(?:[ZBCSIJFD]|L[^\s./;\[\]<>():,\x00-\x1f\x7f-\x9f]+(?:\.[^\s./;\[\]<>():,\x00-\x1f\x7f-\x9f]+)*;)|[^\s./;\[\]<>():,\x00-\x1f\x7f-\x9f]+(?:\.[^\s./;\[\]<>():,\x00-\x1f\x7f-\x9f]+)*(?:\[\])*(?:\.\.\.)?)$
@@ -59,6 +59,11 @@ export function classNameCandidates(name: string): string[] {
 
 export function isSameTypeName(a: string, b: string): boolean {
   return a.replace(/\$/g, ".") === b.replace(/\$/g, ".");
+}
+
+// Also without the package: `String` is `java.lang.String`, `ClipData.Item[]` is `android.content.ClipData$Item[]`.
+export function isTypeNameWithoutPackage(name: string, type: string): boolean {
+  return isSameTypeName(name, type.replace(/^(\[+L)?.*\./, "$1"));
 }
 
 const escapeRegExp = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");

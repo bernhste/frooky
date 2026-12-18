@@ -5,6 +5,7 @@ import { DecoderSettings } from "../../../shared/frookySettings";
 import { DecodedValue } from "../../../shared/decoders/decodedValue";
 import { DecoderArgValues, logDecodeFailure, sliceBounds } from "../../../shared/decoders/decoderArgs";
 import { JAVA_PRIMITIVE_TYPES, JavaDecoderResolver } from "../javaDecoderResolver";
+import { describeTypedValue } from "../../../shared/logTypeName";
 
 function elementTypeFromSignature(element: string): string {
   if (element.length === 1) {
@@ -167,7 +168,7 @@ export class ArrayDecoder extends RecursiveDecoder<Java.Wrapper> {
     try {
       ({ start, end } = sliceBounds(args, arrayLike.length));
     } catch (e) {
-      logDecodeFailure(`Unable to decode ${this.type}${this.name ? ` '${this.name}'` : ""}`, e);
+      logDecodeFailure(`Unable to decode ${describeTypedValue(this.type, this.name)}`, e);
       return { type: this.type, name: this.name, value: null };
     }
     const total = end - start;

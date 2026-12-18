@@ -1,5 +1,6 @@
 import { JavaHookDeclaration } from "../../shared/hook/hookDeclaration";
 import { logger } from "../../shared/logger";
+import { logTypeName, logTypeNames } from "../../shared/logTypeName";
 
 type BlockedMethod = {
   javaClass: string;
@@ -55,8 +56,8 @@ export function findBlockedMethod(javaClass: string, method: string, paramTypes?
 }
 
 export function warnBlockedMethod(javaClass: string, method: string, blocked: BlockedMethod, paramTypes?: string[]): void {
-  const target = blocked.params && paramTypes ? `${method}(${paramTypes.join(", ")})` : method;
-  logger.warn(`Skipping hook for java method '${target}' from class '${javaClass}': ${blocked.reason}.`);
+  const target = blocked.params && paramTypes ? `${method}(${logTypeNames(paramTypes)})` : method;
+  logger.warn(`Skipping hook for java method '${target}' from class '${logTypeName(javaClass)}': ${blocked.reason}.`);
 }
 
 export function filterBlockedMethods(hook: JavaHookDeclaration): JavaHookDeclaration | null {

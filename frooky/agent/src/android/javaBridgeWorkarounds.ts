@@ -4,6 +4,7 @@ import { getApi, getArtMethodSpec, getArtThreadFromEnv, makeArtClassVisitor, wit
 import Env from "frida-java-bridge/lib/env.js";
 import { toFridaTypeName } from "../shared/inputParsing/inputJavaNames";
 import { logger } from "../shared/logger";
+import { logTypeName } from "../shared/logTypeName";
 
 declare module "frida-java-bridge/lib/android.js" {
   export function getArtMethodSpec(vm: Java.VM): { size: number; offset: { jniCode: number; quickCode: number; accessFlags: number } };
@@ -245,9 +246,9 @@ export function initializeClass(method: Java.Method): void {
   const className = holder.$className;
   try {
     Java.use("java.lang.Class").forName(className, true, holder.class.getClassLoader());
-    logger.debug(`${className} is initialized before hooking it`);
+    logger.debug(`${logTypeName(className)} is initialized before hooking it`);
   } catch (e) {
-    logger.warn(`Couldn't initialize ${className} before hooking it, its hooks may miss calls: ${e}`);
+    logger.warn(`Couldn't initialize ${logTypeName(className)} before hooking it, its hooks may miss calls: ${e}`);
   }
 }
 

@@ -8,6 +8,7 @@ import { DecodedArgs, HookManager, LaterHooks, ParamDecoder, Resolution } from "
 import { JavaHookDeclaration } from "../../shared/hook/hookDeclaration";
 import { watchLookup } from "../../shared/hook/watchLookup";
 import { logger } from "../../shared/logger";
+import { logTypeName, logTypeNames } from "../../shared/logTypeName";
 import { HookStackTrace, needsStackTrace, PlatformStackTrace, UnsafeContext } from "../../shared/platformStackTrace";
 import { fromSource, plural } from "../../shared/utils";
 import { detectUnsafeContext } from "../../gum/unsafeContext";
@@ -112,13 +113,13 @@ export class JavaHookManager extends HookManager<JavaHookDeclaration, JavaHook, 
   }
 
   observe(method: Java.Method, methodName: string, observer: MethodObserver): void {
-    const overload = this.hookedOverload(method, `${method.holder.$className}.${methodName}`);
+    const overload = this.hookedOverload(method, `${logTypeName(method.holder.$className)}.${methodName}`);
     overload.observers = [...overload.observers, observer];
   }
 
   holdBack(method: Java.Method, methodName: string, wait: () => void): () => void {
     const key = method.handle.toString();
-    const overload = this.hookedOverload(method, `${method.holder.$className}.${methodName}`);
+    const overload = this.hookedOverload(method, `${logTypeName(method.holder.$className)}.${methodName}`);
     overload.barriers = [...overload.barriers, wait];
     return () => {
       if (this.hookedOverloads.get(key) !== overload) return;
@@ -164,12 +165,12 @@ export class JavaHookManager extends HookManager<JavaHookDeclaration, JavaHook, 
         continue;
       }
       if (this.failedHooks.has(hook)) continue;
-      const target = `${hookedClassName(hook)}.${hook.methodName}`;
+      const target = `${logTypeName(hookedClassName(hook))}.${hook.methodName}`;
       let installedHook: InstalledJavaHook;
       let overload: HookedOverload;
       try {
         installedHook = this.prepareHook(hook, target);
-        overload = this.hookedOverload(hook.method, `${hook.method.holder.$className}.${hook.methodName}`);
+        overload = this.hookedOverload(hook.method, `${logTypeName(hook.method.holder.$className)}.${hook.methodName}`);
       } catch (e) {
         this.failedHooks.add(hook);
         logger.warn(`Failed to hook ${target}: ${e}`);
@@ -177,7 +178,7 @@ export class JavaHookManager extends HookManager<JavaHookDeclaration, JavaHook, 
       }
       // Copy-on-write so an in-flight call finishes with the hooks it started with.
       overload.hooks = [...overload.hooks, installedHook];
-      logger.info(`Hooked ${target}(${hook.method.argumentTypes.map((t) => t.className ?? t.name).join(", ")})${fromSource(source)}`);
+      logger.info(`Hooked ${target}(${logTypeNames(hook.method.argumentTypes.map((t) => t.className ?? t.name))})${fromSource(source)}`);
       const { callerFilter } = hook.hookSettings;
       if (callerFilter) {
         logger.debug(`Caller filter on ${target}: records calls by their Java callers: ${JSON.stringify(callerFilter)}`);

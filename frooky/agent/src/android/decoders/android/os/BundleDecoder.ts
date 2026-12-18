@@ -7,6 +7,7 @@ import { ArrayDecoder, decodePrimitiveArray } from "../../builtin/ArrayDecoder";
 import { ReferenceTypeDecoder } from "../../builtin/ReferenceTypeDecoder";
 import { JavaDecoderResolver } from "../../javaDecoderResolver";
 import { logger } from "../../../../shared/logger";
+import { logTypeName } from "../../../../shared/logTypeName";
 import { formatJavaBytes, useClassOf, useJavaClass } from "../../utils/javaValues";
 
 const boxedPrimitiveTypeCache = new Map<string, string | null>();
@@ -15,7 +16,7 @@ const boxedPrimitiveTypeCache = new Map<string, string | null>();
 function getBoxedPrimitiveType(entry: Java.Wrapper, className: string): string | null {
   const cached = boxedPrimitiveTypeCache.get(className);
   if (cached !== undefined) {
-    if (logger.isEnabled("debug")) logger.debug(`Boxed primitive cache hit: ${className} -> ${cached ?? "not boxed"}`);
+    if (logger.isEnabled("debug")) logger.debug(`Boxed primitive cache hit: ${logTypeName(className)} -> ${cached ?? "not boxed"}`);
     return cached;
   }
 
@@ -29,7 +30,7 @@ function getBoxedPrimitiveType(entry: Java.Wrapper, className: string): string |
   } catch {}
 
   boxedPrimitiveTypeCache.set(className, primitiveType);
-  logger.debug(`Boxed primitive cache miss: ${className} -> ${primitiveType ?? "not boxed"}`);
+  logger.debug(`Boxed primitive cache miss: ${logTypeName(className)} -> ${primitiveType ?? "not boxed"}`);
   return primitiveType;
 }
 

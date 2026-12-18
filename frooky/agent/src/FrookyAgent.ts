@@ -16,6 +16,7 @@ import { HookManager, isWaiting, LaterHooks, Resolution } from "./shared/hook/ho
 import { HookRegistry } from "./shared/hook/hookRegistry";
 import { setTimeoutOnJsThread } from "./shared/jsThread";
 import { logger, LogLevel } from "./shared/logger";
+import { setFridaTypesInLogs } from "./shared/logTypeName";
 import { ImmediateReadiness, platformDisplayName, Readiness, TargetPlatform } from "./shared/platform";
 import { PlatformStackTrace } from "./shared/platformStackTrace";
 import { plural } from "./shared/utils";
@@ -72,6 +73,7 @@ export class FrookyAgent {
     }
     this.eventSender = new EventSender({ ...(sendEvents ? { sendFn: sendEvents } : {}), keepEmptyFields, fridaTypes });
     logger.setVerbosity(logLevel);
+    setFridaTypesInLogs(fridaTypes);
     logger.info(`Agent init: ${platformDisplayName(platform)} (${Process.platform}/${Process.arch}), pid ${Process.id}, Frida ${Frida.version}`);
     if (logger.isEnabled("debug")) logger.debug(`Target process:\n${JSON.stringify(Process, null, 2)}`);
 

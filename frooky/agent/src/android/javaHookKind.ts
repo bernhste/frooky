@@ -5,6 +5,7 @@ import { KNOWN_FUNCTIONS } from "./androidKnownFunctions";
 import { AndroidStackTrace } from "./androidStackTrace";
 import { filterBlockedMethods } from "./hook/javaBlockedMethods";
 import { JavaHookManager } from "./hook/javaHookManager";
+import { logTypeName } from "../shared/logTypeName";
 
 export function javaHookKind(): HookKindDefinition {
   return defineHookKind({
@@ -25,9 +26,10 @@ export function javaHookKind(): HookKindDefinition {
         .map(filterBlockedMethods)
         .filter((hook) => hook !== null),
     createManager: (frookyAgent) => new JavaHookManager(AndroidStackTrace, frookyAgent),
-    describeTarget: (hook) => `${hook.javaClass}.${hook.method}`,
+    describeTarget: (hook) => `${logTypeName(hook.javaClass)}.${hook.method}`,
     lookupKey: (hook) => (hook.classLoader ? `${hook.javaClass}@${hook.classLoader}` : hook.javaClass),
-    describeLookup: (hook) => `Java class '${hook.javaClass}'${hook.classLoader ? ` from class loader '${hook.classLoader}'` : ""}`,
+    describeLookup: (hook) =>
+      `Java class '${logTypeName(hook.javaClass)}'${hook.classLoader ? ` from class loader '${logTypeName(hook.classLoader)}'` : ""}`,
   });
 }
 

@@ -74,7 +74,7 @@ def _add_common_args(parser: argparse.ArgumentParser) -> None:
         "--frida-types",
         action="store_true",
         default=False,
-        help="Write all types of Java values in the syntax of Frida, e.g. `[B` and `Outer$Inner`, instead of as in the hook file or in Java (`byte[]`, `Outer.Inner`)",
+        help="Write Java types and classes in events and log messages in the syntax of Frida (`[B`, `Outer$Inner`) instead of as in Java (`byte[]`, `Outer.Inner`)",
     )
     parser.add_argument(
         "--format",

@@ -1,7 +1,10 @@
 import Java from "frida-java-bridge";
 import { DEFAULT_BASE_DECODER_SETTINGS, DEFAULT_DECODER_SETTINGS, DEFAULT_HOOK_SETTINGS } from "../../shared/defaultValues";
 import { JavaHookDeclaration } from "../../shared/hook/hookDeclaration";
+import { toFridaTypeName } from "../../shared/inputParsing/inputJavaNames";
 import { logger } from "../../shared/logger";
+import { setFridaTypesInLogs } from "../../shared/logTypeName";
+import { registerTestClass } from "../decoders/utils/registerTestClass";
 import { resolveMethodHooks } from "./javaMethodResolver";
 
 function javaHook(method: string, overrides: Partial<JavaHookDeclaration> = {}): JavaHookDeclaration {
@@ -43,6 +46,77 @@ describe("resolveMethodHooks()", () => {
     expect(direct.map((hook) => hook.params![0].type)).toEqual(["android.content.ClipData$Item"]);
     expect(array.map((hook) => hook.params![0].type)).toEqual(["[Landroid.app.Notification$Action;"]);
     expect(inherited.map((hook) => hook.params![0].type)).toEqual(["android.app.Application$ActivityLifecycleCallbacks"]);
+  });
+
+  describe("with types written without their package", () => {
+    const resolve = (javaClass: string, method: string, ...types: string[]) => {
+      const params = types.map((type) => ({ type: toFridaTypeName(type), direction: "in" as const, settings: DEFAULT_DECODER_SETTINGS }));
+      const warnSpy = spyOn(logger, "warn");
+      try {
+        const hooks = resolveMethodHooks([Java.use(javaClass)], javaHook(method, { javaClass, overloads: [{ params }] })) ?? [];
+        return {
+          types: hooks.map((hook) => hook.params!.map(({ type }) => type)),
+          warnings: warnSpy.mock.calls.map(([message]) => message as string),
+        };
+      } finally {
+        warnSpy.mockRestore();
+      }
+    };
+
+    it("finds the overload that takes such a class, with the real types of the method", () => {
+      expect(resolve("java.lang.StringBuilder", "append", "String").types).toEqual([["java.lang.String"]]);
+      expect(resolve("android.content.Intent", "putExtra", "String", "java.lang.String[]").types).toEqual([
+        ["java.lang.String", "[Ljava.lang.String;"],
+      ]);
+      expect(resolve("android.content.Intent", "putExtra", "String", "Bundle").types).toEqual([["java.lang.String", "android.os.Bundle"]]);
+      expect(resolve("android.content.ClipData", "addItem", "ClipData.Item").types).toEqual([["android.content.ClipData$Item"]]);
+      expect(resolve("java.util.Stack", "addAll", "Collection").types).toEqual([["java.util.Collection"]]);
+    });
+
+    it("skips a blocked overload", () => {
+      const { types, warnings } = resolve("java.lang.Class", "forName", "String");
+
+      expect(types).toEqual([]);
+      expect(warnings).toHaveLength(1);
+      expect(warnings[0]).toContain("Skipping hook for java method 'forName(java.lang.String)' from class 'java.lang.Class':");
+    });
+
+    it("skips the hook if the type fits several overloads, and lists them", () => {
+      registerTestClass({
+        name: "org.owasp.frooky.test.Dates",
+        methods: {
+          add: [
+            { returnType: "void", argumentTypes: ["java.util.Date"], implementation: () => {} },
+            { returnType: "void", argumentTypes: ["java.sql.Date"], implementation: () => {} },
+          ],
+        },
+      });
+
+      expect(resolve("org.owasp.frooky.test.Dates", "add", "java.sql.Date").types).toEqual([["java.sql.Date"]]);
+      const { types, warnings } = resolve("org.owasp.frooky.test.Dates", "add", "Date");
+      expect(types).toEqual([]);
+      expect(warnings).toHaveLength(1);
+      expect(warnings[0]).toContain("Skipping overload for method 'add(Date)'. It fits ");
+      expect(warnings[0]).toContain("(java.util.Date)");
+      expect(warnings[0]).toContain("(java.sql.Date)");
+    });
+  });
+
+  it("writes types in log messages as in Java, or in the syntax of Frida if set", () => {
+    const params = [{ type: "[J", direction: "in" as const, settings: DEFAULT_DECODER_SETTINGS }];
+    const warnSpy = spyOn(logger, "warn");
+    try {
+      resolveMethodHooks([string()], javaHook("indexOf", { overloads: [{ params }] }));
+      setFridaTypesInLogs(true);
+      resolveMethodHooks([string()], javaHook("indexOf", { overloads: [{ params }] }));
+      expect(warnSpy.mock.calls.map(([message]) => message)).toEqual([
+        "Skipping overload for method 'indexOf(long[])'. The overload does not exist.",
+        "Skipping overload for method 'indexOf([J)'. The overload does not exist.",
+      ]);
+    } finally {
+      setFridaTypesInLogs(false);
+      warnSpy.mockRestore();
+    }
   });
 
   it("skips the blocked overloads of a method", () => {

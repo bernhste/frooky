@@ -5,6 +5,7 @@ import { decodePrimitiveArray } from "./ArrayDecoder";
 import { DecoderArgValues, logDecodeFailure, sliceBounds } from "../../../shared/decoders/decoderArgs";
 import { bytesToString, readBytesLimited, trimIncompleteUtf8Tail, truncateString } from "../../../shared/utils";
 import { useJavaClass } from "../utils/javaValues";
+import { describeTypedValue } from "../../../shared/logTypeName";
 
 // Interface wrappers lack a Java toString() dispatcher and fall back to Object.prototype.toString; cast to Object.
 export function javaToString(value: Java.Wrapper): string {
@@ -19,10 +20,7 @@ export class StringDecoder extends Decoder<Java.Wrapper> {
 
   decode(value: Java.Wrapper, args?: DecoderArgValues): DecodedValue {
     var decodedValue: any;
-    const bounds =
-      value != null && (this.type == "[B" || this.type == "[C")
-        ? arraySliceBounds(value, args, `${this.type}${this.name ? ` '${this.name}'` : ""}`)
-        : undefined;
+    const bounds = value != null && (this.type == "[B" || this.type == "[C") ? arraySliceBounds(value, args, this.type, this.name) : undefined;
     if (value == null) {
       decodedValue = value;
     } else if (bounds === null) {
@@ -47,11 +45,16 @@ export class StringDecoder extends Decoder<Java.Wrapper> {
   }
 }
 
-export function arraySliceBounds(value: Java.Wrapper, args: DecoderArgValues | undefined, what: string): { start: number; end: number } | null {
+export function arraySliceBounds(
+  value: Java.Wrapper,
+  args: DecoderArgValues | undefined,
+  type: string,
+  name?: string,
+): { start: number; end: number } | null {
   try {
     return sliceBounds(args, (value as unknown as ArrayLike<unknown>).length);
   } catch (e) {
-    logDecodeFailure(`Unable to decode ${what}`, e);
+    logDecodeFailure(`Unable to decode ${describeTypedValue(type, name)}`, e);
     return null;
   }
 }

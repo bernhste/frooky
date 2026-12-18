@@ -69,7 +69,7 @@ describe("inputJavaHookCollection", () => {
       });
     });
 
-    it("normalizes Java and Frida syntax to the same types and callerFilter, and keeps the declared types", () => {
+    it("normalizes Java and Frida syntax to the same types and callerFilter", () => {
       const normalize = (types: string[], callerFilter: CallerFilter) =>
         normalizeJavaHook("a.Foo", { method: "bar", overloads: [{ params: types }] }, { ...hookSettings, callerFilter }, decoderSettings);
 
@@ -79,8 +79,6 @@ describe("inputJavaHookCollection", () => {
       expect(java.hookSettings).toEqual(frida.hookSettings);
       expect(java.overloads![0].params.map(({ type }) => type)).toEqual(["[B", "[[I", "[Ljava.lang.String;"]);
       expect(frida.overloads![0].params.map(({ type }) => type)).toEqual(["[B", "[[I", "[Ljava.lang.String;"]);
-      expect(java.overloads![0].params.map(({ declaredType }) => declaredType)).toEqual(["byte[]", "int[][]", "java.lang.String..."]);
-      expect(frida.overloads![0].params.map(({ declaredType }) => declaredType)).toEqual(["[B", "[[I", "[Ljava.lang.String;"]);
     });
 
     it("keeps classLoader when set and omits it when undefined", () => {
@@ -130,10 +128,7 @@ describe("inputJavaHookCollection", () => {
       );
 
       expect(hook.overloads?.[0]).toEqual({
-        params: normalizeInputParams(["int", "java.lang.String"], { ...DEFAULT_DECODER_SETTINGS, maxDepth: 40, maxItems: 20 }).map((param) => ({
-          ...param,
-          declaredType: param.type,
-        })),
+        params: normalizeInputParams(["int", "java.lang.String"], { ...DEFAULT_DECODER_SETTINGS, maxDepth: 40, maxItems: 20 }),
         returns: { ...DEFAULT_DECODER_SETTINGS, maxDepth: 40, maxItems: 20, decoder: "hashCode" },
       });
       expect(hook.overloads?.[1].returns).toBeUndefined();

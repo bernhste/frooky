@@ -12,7 +12,7 @@ export class ByteArrayDecoder extends Decoder<Java.Wrapper> {
 
   decode(value: Java.Wrapper, args?: DecoderArgValues): DecodedValue {
     if (value == null) return { type: this.type, name: this.name, value: null };
-    const bounds = arraySliceBounds(value, args, `${this.type}${this.name ? ` '${this.name}'` : ""}`);
+    const bounds = arraySliceBounds(value, args, this.type, this.name);
     if (bounds === null) return { type: this.type, name: this.name, value: null };
     const [bytes, truncated] = readBytesLimited(value as unknown as ArrayLike<number>, this.settings.maxLength, bounds.start, bounds.end);
     return { type: this.type, name: this.name, value: formatBytes(bytes, this.settings.byteFormat, truncated) };

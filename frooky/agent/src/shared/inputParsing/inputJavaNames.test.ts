@@ -1,6 +1,14 @@
 import { CallerFilter } from "../frookySettings";
 import { compileCallerFilter } from "../hook/callerFilter";
-import { classNameCandidates, isSameTypeName, toFridaTypeName, toJavaCallerFilter, toJavaCallerPattern, toJavaTypeName } from "./inputJavaNames";
+import {
+  classNameCandidates,
+  isSameTypeName,
+  isTypeNameWithoutPackage,
+  toFridaTypeName,
+  toJavaCallerFilter,
+  toJavaCallerPattern,
+  toJavaTypeName,
+} from "./inputJavaNames";
 
 describe("toFridaTypeName()", () => {
   const CASES: [string, string][] = [
@@ -97,6 +105,21 @@ describe("isSameTypeName()", () => {
     expect(isSameTypeName("[La.Outer.Inner;", "[La.Outer$Inner;")).toBe(true);
     expect(isSameTypeName("a.Outer.Inner", "a.Outer$Other")).toBe(false);
     expect(isSameTypeName("a.Outer.Inner", "[La.Outer$Inner;")).toBe(false);
+  });
+});
+
+describe("isTypeNameWithoutPackage()", () => {
+  it("compares the name without its package, also of nested classes and arrays", () => {
+    expect(isTypeNameWithoutPackage("String", "java.lang.String")).toBe(true);
+    expect(isTypeNameWithoutPackage("ClipData.Item", "android.content.ClipData$Item")).toBe(true);
+    expect(isTypeNameWithoutPackage(toFridaTypeName("String[][]"), "[[Ljava.lang.String;")).toBe(true);
+  });
+
+  it("needs the whole name of the class", () => {
+    expect(isTypeNameWithoutPackage("Item", "android.content.ClipData$Item")).toBe(false);
+    expect(isTypeNameWithoutPackage("content.ClipData", "android.content.ClipData")).toBe(false);
+    expect(isTypeNameWithoutPackage("String", "[Ljava.lang.String;")).toBe(false);
+    expect(isTypeNameWithoutPackage("int", "java.lang.Integer")).toBe(false);
   });
 });
 

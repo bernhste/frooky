@@ -6,6 +6,7 @@ import { readBytesLimited, toHex } from "../../../shared/utils";
 import { javaBits, javaFloatBits } from "../utils/javaBits";
 import { decodePrimitiveArray } from "./ArrayDecoder";
 import { arraySliceBounds } from "./StringDecoder";
+import { logTypeName } from "../../../shared/logTypeName";
 
 const NUMBER_TYPES = new Set(["byte", "short", "char", "int", "long", "float", "double"]);
 const NUMBER_ARRAY_ELEMENTS: Record<string, string> = { "[S": "short", "[C": "char", "[I": "int", "[J": "long", "[F": "float", "[D": "double" };
@@ -25,13 +26,13 @@ export class HexDecoder extends Decoder<Java.Wrapper> {
   private toHex(value: Java.Wrapper, args: DecoderArgValues | undefined): string | unknown[] | null {
     if (NUMBER_TYPES.has(this.type)) {
       const bits = numberBits(value, this.type);
-      if (bits === undefined) throw new Error(`${value} is no ${this.type}`);
+      if (bits === undefined) throw new Error(`${value} is no ${logTypeName(this.type)}`);
       return "0x" + bits.toString(16);
     }
     const elementType = NUMBER_ARRAY_ELEMENTS[this.type];
-    if (this.type !== "[B" && !elementType) throw new Error(`${this.type} is no number or array of numbers`);
+    if (this.type !== "[B" && !elementType) throw new Error(`${logTypeName(this.type)} is no number or array of numbers`);
 
-    const bounds = arraySliceBounds(value, args, `${this.type}${this.name ? ` '${this.name}'` : ""}`);
+    const bounds = arraySliceBounds(value, args, this.type, this.name);
     if (bounds === null) return null;
     const { start, end } = bounds;
     const { maxItems, maxLength } = this.settings;

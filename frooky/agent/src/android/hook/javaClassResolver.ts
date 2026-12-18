@@ -3,6 +3,7 @@ import { LookupHandlers } from "../../shared/hook/watchLookup";
 import { classNameCandidates } from "../../shared/inputParsing/inputJavaNames";
 import { setTimeoutOnJsThread } from "../../shared/jsThread";
 import { logger } from "../../shared/logger";
+import { logTypeName } from "../../shared/logTypeName";
 import { compileClassPattern, NamePattern, plural } from "../../shared/utils";
 import { useJavaClass } from "../decoders/utils/javaValues";
 import { enumerateLoadedClassNames } from "../javaBridgeWorkarounds";
@@ -50,7 +51,7 @@ export class JavaClassResolver {
   findImmediate(javaClass: string, classLoader?: string): Java.Wrapper | null {
     if (javaClass.includes("*") || classLoader) return null;
     const javaClassWrapper = this.use(javaClass);
-    if (javaClassWrapper) logger.debug(`Java class '${javaClass}' resolved.`);
+    if (javaClassWrapper) logger.debug(`Java class '${logTypeName(javaClass)}' resolved.`);
     return javaClassWrapper;
   }
 
@@ -69,12 +70,12 @@ export class JavaClassResolver {
       },
     };
 
-    logger.debug(`Waiting for Java class '${javaClass}'${classLoader ? ` from class loader '${classLoader}'` : ""}.`);
+    logger.debug(`Waiting for Java class '${logTypeName(javaClass)}'${classLoader ? ` from class loader '${logTypeName(classLoader)}'` : ""}.`);
     this.lookups.add(lookup);
     this.lookUpAtTargetReady({ lookup, done: markWaiting });
     return () => {
       if (!this.lookups.delete(lookup)) return;
-      if (!matchedOnce) logger.debug(`Stopped waiting for Java class '${javaClass}'.`);
+      if (!matchedOnce) logger.debug(`Stopped waiting for Java class '${logTypeName(javaClass)}'.`);
       markWaiting();
     };
   }
@@ -155,7 +156,7 @@ export class JavaClassResolver {
       if (lookup.classLoader && !this.isInstanceOf(loader, lookup.classLoader)) continue;
       const javaClassWrapper = this.use(lookup.javaClass, loader);
       if (javaClassWrapper) {
-        logger.debug(`Java class '${lookup.javaClass}' resolved in class loader ${loader.$className}.`);
+        logger.debug(`Java class '${logTypeName(lookup.javaClass)}' resolved in class loader ${logTypeName(loader.$className)}.`);
         lookup.onFound([javaClassWrapper]);
         return;
       }
@@ -235,7 +236,7 @@ export class JavaClassResolver {
         if (!lookup.pattern!.test(name)) continue;
         const javaClassWrapper = this.use(name, loader);
         if (javaClassWrapper) classes.push(javaClassWrapper);
-        else logger.debug(`Failed to resolve matched Java class '${name}'.`);
+        else logger.debug(`Failed to resolve matched Java class '${logTypeName(name)}'.`);
       }
       if (classes.length === 0) continue;
       logger.debug(`${plural(classes.length, "Java class", "Java classes")} matching wildcard pattern '${lookup.javaClass}' resolved.`);
@@ -255,7 +256,7 @@ export class JavaClassResolver {
       }
       return names;
     } catch (e) {
-      logger.debug(`Failed to list the classes of class loader ${loader.$className}: ${e}`);
+      logger.debug(`Failed to list the classes of class loader ${logTypeName(loader.$className)}: ${e}`);
       return [];
     }
   }
@@ -265,7 +266,7 @@ export class JavaClassResolver {
     const loaderClass = this.use(classLoader) ?? this.findInEveryLoader(classLoader, existingLoaders());
     this.watchedLoaderClasses.set(classLoader, loaderClass);
     if (!loaderClass) {
-      logger.warn(`Class loader '${classLoader}' not found. Its classes are not hooked.`);
+      logger.warn(`Class loader '${logTypeName(classLoader)}' not found. Its classes are not hooked.`);
       return;
     }
     try {
@@ -273,7 +274,7 @@ export class JavaClassResolver {
         this.onLoadClass(classLoader, loader, args, loadedClass),
       );
     } catch (e) {
-      logger.warn(`Failed to watch class loader '${classLoader}': ${e}`);
+      logger.warn(`Failed to watch class loader '${logTypeName(classLoader)}': ${e}`);
     }
   }
 
@@ -297,7 +298,7 @@ export class JavaClassResolver {
       if (!declaringClass) break;
       return declaringClass.loadClass.overload("java.lang.String");
     }
-    throw new Error(`'${loaderClass.$className}' has no loadClass(String)`);
+    throw new Error(`'${logTypeName(loaderClass.$className)}' has no loadClass(String)`);
   }
 
   private onLoadClass(classLoader: string, loader: Java.Wrapper, args: any[], loadedClass: Java.Wrapper | null): void {
@@ -309,7 +310,7 @@ export class JavaClassResolver {
       if (lookup.pattern ? !lookup.pattern.test(name) : !lookup.names.includes(name)) continue;
       javaClassWrapper ??= this.use(loadedClass.getName(), loadedClass.getClassLoader());
       if (!javaClassWrapper) return;
-      logger.debug(`Java class '${name}' loaded by class loader '${classLoader}'.`);
+      logger.debug(`Java class '${logTypeName(name)}' loaded by class loader '${logTypeName(classLoader)}'.`);
       if (lookup.pattern) this.foundMatches(lookup, [javaClassWrapper]);
       else lookup.onFound([javaClassWrapper]);
     }

@@ -7,6 +7,7 @@ import { withItemBudget } from "../decoders/recursiveDecoder";
 import { CrashHookLookup } from "../crashReporter";
 import { DecoderArgRole, decoderArgsOf, DecoderArgValues, RETURN_VALUE_DECODER_ARG } from "../decoders/decoderArgs";
 import { logger } from "../logger";
+import { logTypeName } from "../logTypeName";
 import { PlatformStackTrace } from "../platformStackTrace";
 import { FilterMismatchError, previewValue } from "../utils";
 import { ArgMatcher, compileArgFilter } from "./argFilter";
@@ -89,7 +90,7 @@ export abstract class HookManager<TDeclaration, THook extends Hook, TValue> {
       };
       if (logger.isEnabled("debug")) {
         logger.debug(
-          `Decoder for param '${param.type} ${param.name}' resolved: ${JSON.stringify({ ...paramDecoder, decoder: paramDecoder.decoder.decoderName, settings: param.settings }, null, 2)}`,
+          `Decoder for param '${logTypeName(param.type)} ${param.name}' resolved: ${JSON.stringify({ ...paramDecoder, decoder: paramDecoder.decoder.decoderName, settings: param.settings }, null, 2)}`,
         );
       }
       return paramDecoder;
@@ -124,7 +125,7 @@ export abstract class HookManager<TDeclaration, THook extends Hook, TValue> {
         sources[role] = { kind: "returnValue" };
       } else {
         const index = params.findIndex((p) => p.name === value);
-        if (index === -1) throw Error(`'${role}: ${value}' of param '${param.name ?? param.type}' names no parameter of the hook`);
+        if (index === -1) throw Error(`'${role}: ${value}' of param '${param.name ?? logTypeName(param.type)}' names no parameter of the hook`);
         // Use the referenced param's own settings rather than the referencing buffer's decoder settings.
         const decoder = this.decoderResolver.resolveDecoder({ type: params[index].type, settings: params[index].settings });
         sources[role] = { kind: "param", name: value, index, decoder };
@@ -149,7 +150,7 @@ export abstract class HookManager<TDeclaration, THook extends Hook, TValue> {
   protected decodeValue(decoder: Decoder<TValue>, value: TValue, what: string, args?: DecoderArgValues): DecodedValue {
     const decodedValue = withItemBudget(() => decoder.decode(value, args));
     if (logger.isEnabled("debug")) {
-      logger.debug(`Decoded ${what} (${decoder.declaredType}, ${decoder.decoderName}): ${previewValue(decodedValue.value)}`);
+      logger.debug(`Decoded ${what} (${logTypeName(decoder.declaredType)}, ${decoder.decoderName}): ${previewValue(decodedValue.value)}`);
     }
     return decodedValue;
   }

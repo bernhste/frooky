@@ -95,20 +95,20 @@ hookCollections:
     hooks:
       - trackEvent
 
-# Expected events. Types are written as above; `--frida-types` writes all types of all hook files like this.
-#   receiveBooleanArray:          argsIn [{type: "[Z", value: [true, false]}]
-#   receiveByteArray:             argsIn [{type: "[B", value: "0x010203"}]
-#   receiveCharArray:             argsIn [{type: "[C", value: ["x", "y", "z"]}]
-#   receiveShortArray:            argsIn [{type: "[S", value: [1, 2, 3]}]
-#   receiveIntArray:              argsIn [{type: "[I", value: [1, 2, 3]}], and again as [1, 2, 3, "[truncated at 3]"]
-#   receiveLongArray:             argsIn [{type: "[J", value: ["9223372036854775805", "9223372036854775806", "9223372036854775807"]}]
-#   receiveFloatArray:            argsIn [{type: "[F", value: [1.100000023841858, 2.200000047683716]}]
-#   receiveDoubleArray:           argsIn [{type: "[D", value: [1.1, 2.2]}]
-#   receiveStringArray:           argsIn [{type: "[Ljava.lang.String;", value: ["a", "b", "c"]}]
-#   receiveNestedPrimitivesArray: argsIn [{type: "[[[I", value: [[[1, 2, 3], [4, 5, 6]], [[7, 8, 9], [10, 11, 12]]]}]
-#   receiveNestedObjectArray:     argsIn [{type: "[[[Ljava.lang.String;", value: [[["a", "b", "c"], ["d", "e", "f"]], ...]}]
-#   receiveEnum:                  argsIn [{type: org.owasp.mastestapp.MastgTest$Direction, value: "NORTH"}]
-#   receiveMapEntry:              argsIn [{type: java.util.Map$Entry, value: <key "token", value "abc123">}]
-#   KeyGenParameterSpec$Builder:  $init with purposes ["PURPOSE_SIGN", "PURPOSE_VERIFY"], setDigests ["SHA-256", "SHA-512"], setKeySize 2048
+# Expected events. Types are written as in Java, with `--frida-types` as in the hooks above.
+#   receiveBooleanArray:          argsIn [{type: "boolean[]", value: [true, false]}]
+#   receiveByteArray:             argsIn [{type: "byte[]", value: "0x010203"}]
+#   receiveCharArray:             argsIn [{type: "char[]", value: ["x", "y", "z"]}]
+#   receiveShortArray:            argsIn [{type: "short[]", value: [1, 2, 3]}]
+#   receiveIntArray:              argsIn [{type: "int[]", value: [1, 2, 3]}], and again as [1, 2, 3, "[truncated at 3]"]
+#   receiveLongArray:             argsIn [{type: "long[]", value: ["9223372036854775805", "9223372036854775806", "9223372036854775807"]}]
+#   receiveFloatArray:            argsIn [{type: "float[]", value: [1.100000023841858, 2.200000047683716]}]
+#   receiveDoubleArray:           argsIn [{type: "double[]", value: [1.1, 2.2]}]
+#   receiveStringArray:           argsIn [{type: "java.lang.String[]", value: ["a", "b", "c"]}]
+#   receiveNestedPrimitivesArray: argsIn [{type: "int[][][]", value: [[[1, 2, 3], [4, 5, 6]], [[7, 8, 9], [10, 11, 12]]]}]
+#   receiveNestedObjectArray:     argsIn [{type: "java.lang.String[][][]", value: [[["a", "b", "c"], ["d", "e", "f"]], ...]}]
+#   receiveEnum:                  argsIn [{type: org.owasp.mastestapp.MastgTest.Direction, value: "NORTH"}]
+#   receiveMapEntry:              argsIn [{type: java.util.Map.Entry, value: <key "token", value "abc123">}]
+#   KeyGenParameterSpec.Builder:  $init with purposes ["PURPOSE_SIGN", "PURPOSE_VERIFY"], setDigests ["SHA-256", "SHA-512"], setKeySize 2048
 #   receiveMode:                  argsIn [{type: int, name: mode, value: "BASE_1_1"}] (the API level with the value 2)
 #   trackEvent:                   "button_click" and "sdk_flush"

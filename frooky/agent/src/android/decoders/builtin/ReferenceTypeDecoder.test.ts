@@ -1,6 +1,7 @@
 import Java from "frida-java-bridge";
 import { DecodedValue } from "../../../shared/decoders/decodedValue";
 import { DEFAULT_DECODER_SETTINGS } from "../../../shared/defaultValues";
+import { logTypeName } from "../../../shared/logTypeName";
 import { IntentDecoder } from "../android/content/IntentDecoder";
 import { KeyDecoder } from "../java/security/KeyDecoder";
 import { SpecDecoder } from "../java/security/spec/SpecDecoder";
@@ -341,7 +342,7 @@ describe("ReferenceTypeDecoder", () => {
           continue;
         }
         const { decoderClass, reason } = resolveDecoderClass(javaClass);
-        expect(reason).toBe(`class decoder for ${className}`);
+        expect(reason).toBe(`class decoder for ${logTypeName(className)}`);
         expect(new decoderClass({ type: className, settings: DEFAULT_DECODER_SETTINGS }) instanceof GetterDecoder).toBe(true);
       }
     });

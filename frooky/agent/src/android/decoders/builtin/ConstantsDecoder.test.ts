@@ -150,7 +150,7 @@ describe("ConstantsDecoder", () => {
     };
 
     it("should throw for an array and an object, whose wrappers can't be sent in an event", () => {
-      expect(() => new ConstantsDecoder({ type: "[I", settings }).decode(intArray())).toThrow("[I is no primitive value");
+      expect(() => new ConstantsDecoder({ type: "[I", settings }).decode(intArray())).toThrow("int[] is no primitive value");
       expect(() => new ConstantsDecoder({ type: "java.util.List", settings }).decode(list())).toThrow("java.util.List is no primitive value");
     });
 
@@ -167,7 +167,7 @@ describe("ConstantsDecoder", () => {
           value: [{ type: "java.lang.String", value: "a" }],
         });
         expect(warnSpy.mock.calls.map(([message]) => message as string)).toContain(
-          "Decoder 'constants' failed on [I, using ArrayDecoder: Error: [I is no primitive value",
+          "Decoder 'constants' failed on int[], using ArrayDecoder: Error: int[] is no primitive value",
         );
       } finally {
         warnSpy.mockRestore();

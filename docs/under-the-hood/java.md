@@ -84,7 +84,7 @@ A **Java method** is resolved by `resolveMethodHooks()`:
 
 1. It looks up the method by name on the class (`javaClass[method]`). frida-java-bridge returns a method dispatcher with all overloads of that name. A method name with a wildcard is matched against the methods the class declares itself, not inherited methods or constructors.
 2. Without `overloads`, every overload is hooked, each as its own hook. Its parameters are built from the overload's argument types, e.g. `[B`, `int` or `java.lang.String`, each with the declaration's `decoderSettings`. The return type comes from the overload as well. So a Java hook needs no `params` or `returns` in the hook file.
-3. With `overloads`, only the declared ones are hooked (`method.overload(...types)`), with the parameters of the hook file. Array types (`byte[]`) were normalized to those of Frida (`[B`), and nested classes written with `.` are compared with the argument types of the overloads. A declared overload that doesn't exist is skipped with a warning.
+3. With `overloads`, only the declared ones are hooked (`method.overload(...types)`), with the parameters of the hook file. Array types (`byte[]`) were normalized to those of Frida (`[B`), and nested classes written with `.` and classes without their package (`String`) are compared with the argument types of the overloads. A declared overload that doesn't exist is skipped with a warning.
 
 frida-java-bridge also finds a method that the class inherits, as a method of the class that declares it. frooky hooks it there, with a check for the class, see [Inherited Methods](#inherited-methods).
 

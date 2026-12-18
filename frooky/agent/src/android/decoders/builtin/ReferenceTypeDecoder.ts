@@ -3,6 +3,7 @@ import { Decoder } from "../../../shared/decoders/baseDecoder";
 import { Decodable } from "../../../shared/decoders/decodable";
 import { DecodedValue } from "../../../shared/decoders/decodedValue";
 import { logger } from "../../../shared/logger";
+import { logTypeName, logTypeNames } from "../../../shared/logTypeName";
 import { ClipDataDecoder } from "../android/content/clipData/ClipDataDecoder";
 import { ClipDataItemDecoder } from "../android/content/clipData/ClipDataItemDecoder";
 import { ContentValuesDecoder } from "../android/content/ContentValuesDecoder";
@@ -133,7 +134,7 @@ function getInterfaceClass(name: string): Java.Wrapper | null {
     try {
       javaClass = useJavaClass(name).class as Java.Wrapper;
     } catch (e) {
-      logger.warn(`Interface ${name} of the decoder registry is not available: ${e}`);
+      logger.warn(`Interface ${logTypeName(name)} of the decoder registry is not available: ${e}`);
       javaClass = null;
     }
     interfaceClassCache.set(name, javaClass);
@@ -147,7 +148,8 @@ function resolveClassDecoder(runtimeClass: Java.Wrapper, registry: ClassDecoderR
     const className: string = javaClass.getName();
     const decoderClass = registry[className];
     if (decoderClass) {
-      const reason = className === runtimeClassName ? `class decoder for ${className}` : `class decoder for superclass ${className}`;
+      const reason =
+        className === runtimeClassName ? `class decoder for ${logTypeName(className)}` : `class decoder for superclass ${logTypeName(className)}`;
       return { decoderClass, reason };
     }
   }
@@ -167,7 +169,7 @@ function resolveInterfaceDecoder(runtimeClass: Java.Wrapper, registry: Interface
   const [chosen, ...others] = mostSpecific;
   return {
     decoderClass: chosen.decoderClass,
-    reason: `interface decoder for ${chosen.name}`,
+    reason: `interface decoder for ${logTypeName(chosen.name)}`,
     ambiguousWith: others.length > 0 ? others.map(({ name }) => name) : undefined,
   };
 }
@@ -223,9 +225,9 @@ export class ReferenceTypeDecoder extends Decoder<Java.Wrapper> {
     let decoderClass = resolvedDecoderCache.get(runtimeClass);
     let resolution: DecoderResolution | undefined;
     if (decoderClass) {
-      if (logger.isEnabled("debug")) logger.debug(`Decoder cache hit: ${runtimeClass}`);
+      if (logger.isEnabled("debug")) logger.debug(`Decoder cache hit: ${logTypeName(runtimeClass)}`);
     } else {
-      if (logger.isEnabled("debug")) logger.debug(`Decoder cache miss: ${runtimeClass}`);
+      if (logger.isEnabled("debug")) logger.debug(`Decoder cache miss: ${logTypeName(runtimeClass)}`);
       // getClass() returns the runtime class, whereas .class is the wrapper's static type; cast to Object because
       // interface wrappers have no getClass().
       resolution = resolveDecoderClass(Java.cast(value, useJavaClass("java.lang.Object")).getClass());
@@ -240,11 +242,12 @@ export class ReferenceTypeDecoder extends Decoder<Java.Wrapper> {
     this.decoders.set(runtimeClass, decoder);
 
     if (resolution) {
-      const types = runtimeClass === this.type ? this.type : `${this.type} (runtime class ${runtimeClass})`;
+      const type = logTypeName(this.type);
+      const types = runtimeClass === this.type ? type : `${type} (runtime class ${logTypeName(runtimeClass)})`;
       logger.info(`Decoder for ${types}: ${decoder.decoderName} (${resolution.reason})`);
       if (resolution.ambiguousWith) {
         logger.warn(
-          `${runtimeClass} also implements ${resolution.ambiguousWith.join(", ")}, using ${decoder.decoderName}. Set \`decoder:\` to choose another decoder.`,
+          `${logTypeName(runtimeClass)} also implements ${logTypeNames(resolution.ambiguousWith)}, using ${decoder.decoderName}. Set \`decoder:\` to choose another decoder.`,
         );
       }
     }

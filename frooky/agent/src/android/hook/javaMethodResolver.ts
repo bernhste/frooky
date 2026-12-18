@@ -3,8 +3,9 @@ import { Param, RetType } from "../../shared/decoders/decodable";
 import { BaseDecoderSettings, DecoderSettings } from "../../shared/frookySettings";
 import { MethodType } from "../../shared/hook/hook";
 import { JavaHookDeclaration } from "../../shared/hook/hookDeclaration";
-import { isSameTypeName } from "../../shared/inputParsing/inputJavaNames";
+import { isSameTypeName, isTypeNameWithoutPackage } from "../../shared/inputParsing/inputJavaNames";
 import { logger } from "../../shared/logger";
+import { logTypeName, logTypeNames } from "../../shared/logTypeName";
 import { compileNamePattern } from "../../shared/utils";
 import { classFactoryOf } from "../javaClassFactories";
 import { findBlockedMethod, warnBlockedMethod } from "./javaBlockedMethods";
@@ -23,7 +24,7 @@ export function resolveMethodHooks(javaClasses: Java.Wrapper[], declaration: Jav
         continue;
       }
       const methodNames = declaredMethodNames(javaClass).filter((name) => pattern.test(name));
-      if (methodNames.length === 0) logger.debug(`No method of class '${javaClass.$className}' matches '${declaration.method}'.`);
+      if (methodNames.length === 0) logger.debug(`No method of class '${logTypeName(javaClass.$className)}' matches '${declaration.method}'.`);
       for (const methodName of methodNames) {
         const method: Java.MethodDispatcher | undefined = javaClass[methodName];
         if (method) hooks.push(...resolveOverloads(method, { ...declaration, method: methodName }, true, javaClass));
@@ -50,47 +51,60 @@ function inheritingClass(
   const declaringClass = String(method.holder.$className);
   if (declaringClass === className) return undefined;
   if (classNames.has(declaringClass)) {
-    logger.debug(`'${className}' inherits '${declaration.method}' from '${declaringClass}', which is hooked too.`);
+    logger.debug(`'${logTypeName(className)}' inherits '${declaration.method}' from '${logTypeName(declaringClass)}', which is hooked too.`);
     return null;
   }
   if (method.overloads.some((overload) => overload.type === Java.MethodType.Static)) {
     warnInheritedStatic(className, declaration.method, declaringClass);
     return null;
   }
-  logger.info(
-    `'${className}' inherits '${declaration.method}' from '${declaringClass}'. Only the calls on instances of '${className}' are recorded.`,
-  );
+  noteInherited(className, declaration.method, declaringClass);
   return javaClass;
 }
 
-function warnInheritedStatic(className: string, method: string, declaringClass: string): void {
-  logger.warn(
-    `Skipping hook for '${method}'. '${className}' inherits this static method from '${declaringClass}': hook it there with 'javaClass: ${declaringClass}'.`,
+function noteInherited(className: string, method: string, declaringClass: string): void {
+  const hookedClass = logTypeName(className);
+  logger.info(
+    `'${hookedClass}' inherits '${method}' from '${logTypeName(declaringClass)}'. Only the calls on instances of '${hookedClass}' are recorded.`,
   );
 }
 
-function findOverload(dispatcher: Java.MethodDispatcher, paramTypes: string[]): Java.Method | undefined {
+function warnInheritedStatic(className: string, method: string, declaringClass: string): void {
+  declaringClass = logTypeName(declaringClass);
+  logger.warn(
+    `Skipping hook for '${method}'. '${logTypeName(className)}' inherits this static method from '${declaringClass}': hook it there with 'javaClass: ${declaringClass}'.`,
+  );
+}
+
+// More than one if a type without its package fits several classes, e.g. `Date`.
+function findOverloads(dispatcher: Java.MethodDispatcher, paramTypes: string[]): Java.Method[] {
   try {
-    return dispatcher.overload(...paramTypes);
+    return [dispatcher.overload(...paramTypes)];
   } catch (_) {
-    return dispatcher.overloads.find(
-      ({ argumentTypes }) =>
-        argumentTypes.length === paramTypes.length && argumentTypes.every((type, i) => isSameTypeName(type.className ?? type.name, paramTypes[i])),
-    );
+    const withTypes = (matches: (declared: string, actual: string) => boolean) =>
+      dispatcher.overloads.filter(
+        ({ argumentTypes }) =>
+          argumentTypes.length === paramTypes.length && argumentTypeNames(argumentTypes).every((type, i) => matches(paramTypes[i], type)),
+      );
+    const sameNames = withTypes(isSameTypeName);
+    if (sameNames.length > 0) return sameNames.slice(0, 1);
+    const fitting = withTypes((declared, actual) => isSameTypeName(declared, actual) || isTypeNameWithoutPackage(declared, actual));
+    // Bridge methods have the same parameters as the method they call.
+    return [...new Map(fitting.reverse().map((overload) => [argumentTypeNames(overload.argumentTypes).join(), overload])).values()].reverse();
   }
 }
 
 // frida-java-bridge only lists overloads of the nearest class declaring the name, missing overloads declared only on
 // a superclass (e.g. FilterInputStream.read(byte[]) on BufferedInputStream).
-function findInheritedOverload(javaClass: Java.Wrapper, methodName: string, paramTypes: string[]): Java.Method | undefined {
+function findInheritedOverloads(javaClass: Java.Wrapper, methodName: string, paramTypes: string[]): Java.Method[] {
   for (let superclass = javaClass.class.getSuperclass(); superclass !== null; superclass = superclass.getSuperclass()) {
     try {
       const dispatcher: Java.MethodDispatcher | undefined = classFactoryOf(superclass.getClassLoader()).use(superclass.getName())[methodName];
-      const overload = dispatcher && findOverload(dispatcher, paramTypes);
-      if (overload) return overload;
+      const overloads = dispatcher ? findOverloads(dispatcher, paramTypes) : [];
+      if (overloads.length > 0) return overloads;
     } catch (_) {}
   }
-  return undefined;
+  return [];
 }
 
 // Classes without constructors (interfaces, Kotlin file facades) cause Frida to fall back to Object.<init>.
@@ -123,6 +137,10 @@ function buildParamsFromArgumentTypes(argTypes: Java.Type[], decoderSettings: Ba
   }, []);
 }
 
+function argumentTypeNames(argumentTypes: Java.Type[]): string[] {
+  return argumentTypes.map((type) => type.className ?? type.name);
+}
+
 function methodTypeOf(method: Java.Method): MethodType {
   return method.type === Java.MethodType.Static ? "static" : "instance";
 }
@@ -133,13 +151,13 @@ function buildRetType(method: Java.Method, declaringClass: string, settings: Dec
 
 function resolveMethod(javaClass: Java.Wrapper, declaration: JavaHookDeclaration): Java.MethodDispatcher {
   if (declaration.method === "$init" && !hasDeclaredConstructors(javaClass)) {
-    throw Error(`Skipping hook for '$init'. Class '${javaClass.$className}' declares no constructors.`);
+    throw Error(`Skipping hook for '$init'. Class '${logTypeName(javaClass.$className)}' declares no constructors.`);
   }
   const resolvedMethod = javaClass[declaration.method];
   if (resolvedMethod) {
     return resolvedMethod;
   } else {
-    throw Error(`Skipping hook for '${declaration.method}'. This method does not exist in class '${javaClass.$className}'.`);
+    throw Error(`Skipping hook for '${declaration.method}'. This method does not exist in class '${logTypeName(javaClass.$className)}'.`);
   }
 }
 
@@ -159,35 +177,37 @@ function resolveOverloads(
     for (const overload of declaration.overloads) {
       const params: Param[] = overload.params.map((param) => ({ ...param, declaringClass: hookedClass }));
       const paramTypes: string[] = params.map((param) => param.type);
-      const blocked = findBlockedMethod(declaringClass, methodName, paramTypes);
-      if (blocked) {
-        warnBlockedMethod(declaringClass, methodName, blocked, paramTypes);
-        continue;
-      }
-      let overloadMethod = findOverload(method, paramTypes);
+      const signature = `${methodName}(${logTypeNames(paramTypes)})`;
+      let overloadMethods = findOverloads(method, paramTypes);
       // Wildcard patterns only match methods declared by the class itself.
-      if (!overloadMethod && !matched && methodName !== "$init") overloadMethod = findInheritedOverload(javaClass, methodName, paramTypes);
-      if (!overloadMethod) {
-        (matched ? logger.debug : logger.warn)(`Skipping overload for method '${declaration.method}(${paramTypes})'. The overload does not exist.`);
+      if (overloadMethods.length === 0 && !matched && methodName !== "$init") {
+        overloadMethods = findInheritedOverloads(javaClass, methodName, paramTypes);
+      }
+      if (overloadMethods.length === 0) {
+        (matched ? logger.debug : logger.warn)(`Skipping overload for method '${signature}'. The overload does not exist.`);
         continue;
       }
+      if (overloadMethods.length > 1) {
+        const candidates = overloadMethods.map(({ argumentTypes }) => `(${logTypeNames(argumentTypeNames(argumentTypes))})`).join(" and ");
+        logger.warn(`Skipping overload for method '${signature}'. It fits ${candidates}: write the types with their packages.`);
+        continue;
+      }
+      const [overloadMethod] = overloadMethods;
       const overloadClass = String(overloadMethod.holder.$className);
+      const overloadTypes = argumentTypeNames(overloadMethod.argumentTypes);
+      const blocked = findBlockedMethod(overloadClass, methodName, overloadTypes);
+      if (blocked) {
+        warnBlockedMethod(overloadClass, methodName, blocked, overloadTypes);
+        continue;
+      }
       const inherited = overloadClass !== String(javaClass.$className);
       if (inherited && overloadClass !== declaringClass) {
-        const blockedInherited = findBlockedMethod(overloadClass, methodName, paramTypes);
-        if (blockedInherited) {
-          warnBlockedMethod(overloadClass, methodName, blockedInherited, paramTypes);
-          continue;
-        }
         if (overloadMethod.type === Java.MethodType.Static) {
-          warnInheritedStatic(String(javaClass.$className), `${methodName}(${paramTypes})`, overloadClass);
+          warnInheritedStatic(String(javaClass.$className), signature, overloadClass);
           continue;
         }
-        logger.info(
-          `'${javaClass.$className}' inherits '${methodName}(${paramTypes})' from '${overloadClass}'. Only the calls on instances of '${javaClass.$className}' are recorded.`,
-        );
+        noteInherited(String(javaClass.$className), signature, overloadClass);
       }
-      const { argumentTypes } = overloadMethod;
       const effectiveInheritedBy = inherited ? (inheritedBy ?? javaClass) : undefined;
       const effectiveHookedClass = String((effectiveInheritedBy ?? overloadMethod.holder).$className);
       const returns = buildRetType(overloadMethod, effectiveHookedClass, overload.returns ?? declaration.decoderSettings);
@@ -198,7 +218,7 @@ function resolveOverloads(
         inheritedBy: effectiveInheritedBy,
         params: params.map((param, i) => ({
           ...param,
-          type: argumentTypes[i].className ?? param.type,
+          type: overloadTypes[i],
           ...(inherited && { declaringClass: String(javaClass.$className) }),
         })),
         ...(returns && { returns }),
@@ -208,7 +228,7 @@ function resolveOverloads(
     }
   } else {
     for (const javaMethod of method.overloads) {
-      const paramTypes = javaMethod.argumentTypes.map((type) => type.className ?? type.name);
+      const paramTypes = argumentTypeNames(javaMethod.argumentTypes);
       const blocked = findBlockedMethod(declaringClass, methodName, paramTypes);
       if (blocked) {
         warnBlockedMethod(declaringClass, methodName, blocked, paramTypes);

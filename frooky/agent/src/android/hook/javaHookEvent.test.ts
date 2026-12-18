@@ -1,30 +1,20 @@
 import Java from "frida-java-bridge";
-import { DEFAULT_BASE_DECODER_SETTINGS, DEFAULT_DECODER_SETTINGS, DEFAULT_HOOK_SETTINGS } from "../../shared/defaultValues";
-import { Param } from "../../shared/decoders/decodable";
+import { DEFAULT_BASE_DECODER_SETTINGS, DEFAULT_HOOK_SETTINGS } from "../../shared/defaultValues";
 import { DecodedValue } from "../../shared/decoders/decodedValue";
 import { JavaHook } from "./javaHook";
 import { JavaHookEvent } from "./javaHookEvent";
 
-function hookWith(params: Pick<Param, "type" | "declaredType" | "direction">[]): JavaHook {
-  return {
-    method: Java.use("java.lang.String").length.overload(),
-    methodName: "length",
-    methodType: "instance",
-    params: params.map((param) => ({ ...param, settings: DEFAULT_DECODER_SETTINGS })),
-    hookSettings: DEFAULT_HOOK_SETTINGS,
-    decoderSettings: DEFAULT_BASE_DECODER_SETTINGS,
-  };
-}
-
 const typesOf = (values: unknown) => (values as DecodedValue[]).map(({ type }) => type);
 
 describe("JavaHookEvent.toRecord()", () => {
-  const hook = hookWith([
-    { type: "[B", declaredType: "[B", direction: "in" },
-    { type: "[B", declaredType: "byte[]", direction: "out" },
-    { type: "[I", direction: "inout" },
-    { type: "a.Outer$Inner", declaredType: "a.Outer.Inner", direction: "in" },
-  ]);
+  const hook: JavaHook = {
+    method: Java.use("android.content.ClipData$Item").getText.overload(),
+    methodName: "getText",
+    methodType: "instance",
+    inheritedBy: Java.use("android.app.Notification$Builder"),
+    hookSettings: DEFAULT_HOOK_SETTINGS,
+    decoderSettings: DEFAULT_BASE_DECODER_SETTINGS,
+  };
   const value = (type: string): DecodedValue => ({ type, value: null });
   const event = new JavaHookEvent(
     hook,
@@ -33,17 +23,21 @@ describe("JavaHookEvent.toRecord()", () => {
     value("[Ljava.lang.String;"),
   );
 
-  it("writes types as in the hook file, and as in Java without one", () => {
-    const { argsIn, argsOut, returnValue } = event.toRecord();
+  it("writes all types and classes as in Java", () => {
+    const { javaClass, declaringClass, argsIn, argsOut, returnValue } = event.toRecord();
 
-    expect(typesOf(argsIn)).toEqual(["[B", "int[]", "a.Outer.Inner"]);
+    expect(javaClass).toBe("android.app.Notification.Builder");
+    expect(declaringClass).toBe("android.content.ClipData.Item");
+    expect(typesOf(argsIn)).toEqual(["byte[]", "int[]", "a.Outer.Inner"]);
     expect(typesOf(argsOut)).toEqual(["byte[]", "int[]"]);
     expect(returnValue).toEqual({ type: "java.lang.String[]", value: null });
   });
 
-  it("writes all types in the syntax of Frida with `fridaTypes`", () => {
-    const { argsIn, argsOut, returnValue } = event.toRecord(false, true);
+  it("writes all types and classes in the syntax of Frida with `fridaTypes`", () => {
+    const { javaClass, declaringClass, argsIn, argsOut, returnValue } = event.toRecord(false, true);
 
+    expect(javaClass).toBe("android.app.Notification$Builder");
+    expect(declaringClass).toBe("android.content.ClipData$Item");
     expect(typesOf(argsIn)).toEqual(["[B", "[I", "a.Outer$Inner"]);
     expect(typesOf(argsOut)).toEqual(["[B", "[I"]);
     expect(returnValue).toEqual({ type: "[Ljava.lang.String;", value: null });

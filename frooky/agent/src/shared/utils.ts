@@ -12,11 +12,17 @@ export interface NamePattern {
 
 type PatternToken =
   | { kind: "char"; char: string }
+  | { kind: "dot" }
   | { kind: "any" } // .*
   | { kind: "segment" } // [^.]+
   | { kind: "optionalPackages" } // (?:.*\.)?
   | { kind: "packages" } // \.(?:.*\.)?
   | { kind: "dotAny" }; // \..*
+
+// A `.`, or the `$` of a nested class that has a name in Java, e.g. `Outer$Inner` but not `Outer$1`.
+function isClassSeparator(name: string, index: number): boolean {
+  return name[index] === "." || (name[index] === "$" && /[A-Z]/.test(name[index + 1] ?? ""));
+}
 
 function compilePattern(tokens: PatternToken[]): NamePattern {
   return {
@@ -38,6 +44,9 @@ function compilePattern(tokens: PatternToken[]): NamePattern {
           case "char":
             for (let p = first; p < n; p++) if (reach[p] && name[p] === token.char) next[p + 1] = 1;
             break;
+          case "dot":
+            for (let p = first; p < n; p++) if (reach[p] && isClassSeparator(name, p)) next[p + 1] = 1;
+            break;
           case "any":
             next.fill(1, first);
             break;
@@ -54,7 +63,7 @@ function compilePattern(tokens: PatternToken[]): NamePattern {
           case "optionalPackages": {
             const from = new Uint8Array(n + 1);
             if (token.kind === "packages") {
-              for (let p = first; p < n; p++) if (reach[p] && name[p] === ".") from[p + 1] = 1;
+              for (let p = first; p < n; p++) if (reach[p] && isClassSeparator(name, p)) from[p + 1] = 1;
             } else from.set(reach);
             let start = -1;
             for (let p = 0; p <= n; p++) {
@@ -62,13 +71,13 @@ function compilePattern(tokens: PatternToken[]): NamePattern {
                 next[p] = 1;
                 if (start === -1) start = p;
               }
-              if (start !== -1 && p < n && name[p] === ".") next[p + 1] = 1;
+              if (start !== -1 && p < n && isClassSeparator(name, p)) next[p + 1] = 1;
             }
             break;
           }
           case "dotAny":
             for (let p = first; p < n; p++) {
-              if (reach[p] && name[p] === ".") {
+              if (reach[p] && isClassSeparator(name, p)) {
                 next.fill(1, p + 1);
                 break;
               }
@@ -82,7 +91,7 @@ function compilePattern(tokens: PatternToken[]): NamePattern {
   };
 }
 
-// `*` matches one dot-separated segment; `**` matches across package segments (including none).
+// `*` matches one dot-separated segment; `**` matches across package segments (including none). A `.` also separates nested classes.
 export function compileClassPattern(pattern: string): NamePattern {
   const marked = pattern
     .replace(/\.\*{2,}\./g, "\0packages\0")
@@ -93,7 +102,7 @@ export function compileClassPattern(pattern: string): NamePattern {
   const tokens: PatternToken[] = [];
   marked.split("\0").forEach((part, i) => {
     if (i % 2 === 1) tokens.push({ kind: part as Exclude<PatternToken["kind"], "char"> });
-    else for (const char of part) tokens.push({ kind: "char", char });
+    else for (const char of part) tokens.push(char === "." ? { kind: "dot" } : { kind: "char", char });
   });
   return compilePattern(tokens);
 }

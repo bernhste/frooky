@@ -57,18 +57,17 @@ A `DecodedValue` (used for each `argsIn`/`argsOut` entry and for `returnValue`) 
 
 ### Java Types in Events
 
-The `type` of a parameter declared in `overloads` is the one in the hook file, e.g. `byte[]` or `[B`. All other types, i.e. of parameters without a declaration, of return values and inside values, are written as in Java:
+Every `type`, `javaClass` and `declaringClass` is written as in Java with the full class name, however the hook file writes it:
 
-| In the hook file | `type`                       | With `--frida-types`         |
-| ---------------- | ---------------------------- | ---------------------------- |
-| `"byte[]"`       | `byte[]`                     | `[B`                         |
-| `"[B"`           | `[B`                         | `[B`                         |
-| -                | `byte[]`                     | `[B`                         |
-| -                | `java.util.Arrays.ArrayList` | `java.util.Arrays$ArrayList` |
+| In the hook file                | In the event                    | With `--frida-types`            |
+| ------------------------------- | ------------------------------- | ------------------------------- |
+| `"byte[]"` or `"[B"`            | `byte[]`                        | `[B`                            |
+| `String` or `java.lang.String`  | `java.lang.String`              | `java.lang.String`              |
+| `android.content.ClipData.Item` | `android.content.ClipData.Item` | `android.content.ClipData$Item` |
 
-Pass `--frida-types` to `frooky` to write all of them in the [syntax of Frida](./java-hook-declaration.md#frida-syntax), e.g. for a script that compares them. It applies to the output file and to `-e`/`--print-events`.
+Pass `--frida-types` to `frooky` to write them in the [syntax of Frida](./java-hook-declaration.md#frida-syntax), e.g. for a script that compares them. It applies to the output file, to `-e`/`--print-events` and to log messages, which use the Java style too.
 
-Classes without a name in Java, e.g. the anonymous class `MastgTest$run$1`, keep their `$`. So do all class names outside of `type`: `javaClass`, `declaringClass`, stack traces and decoded values are the names at runtime.
+Classes without a name in Java, e.g. the anonymous class `MastgTest$run$1`, keep their `$`. Stack traces and decoded values are never changed: they contain the names at runtime, e.g. `KeyProtection$Builder@d05dd8c` from `toString()`.
 
 ### Fields
 
@@ -271,7 +270,7 @@ Pass `--format json` to `frooky` to write all events as one JSON array that is f
 ```json
 [
   {
-    "javaClass": "android.security.keystore.KeyProtection$Builder",
+    "javaClass": "android.security.keystore.KeyProtection.Builder",
     "method": "setBlockModes",
     "argsIn": [{ "value": ["ECB"] }],
     "returnValue": { "value": "android.security.keystore.KeyProtection$Builder@d05dd8c" }

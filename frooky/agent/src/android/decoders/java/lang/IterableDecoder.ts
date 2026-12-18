@@ -6,6 +6,7 @@ import { DecodedValue } from "../../../../shared/decoders/decodedValue";
 import { JavaDecoderResolver } from "../../javaDecoderResolver";
 import { useJavaClass } from "../../utils/javaValues";
 import { logger } from "../../../../shared/logger";
+import { logTypeName, logTypeNames } from "../../../../shared/logTypeName";
 
 export class IterableDecoder extends RecursiveDecoder<Java.Wrapper> {
   readonly decoderName = "IterableDecoder";
@@ -46,7 +47,7 @@ export class IterableDecoder extends RecursiveDecoder<Java.Wrapper> {
 
     if (logger.isEnabled("debug")) {
       logger.debug(
-        `Decoded ${count} element(s) of ${this.type}: element decoder cache ${decoderCache.size} miss(es) (${[...decoderCache.keys()].join(", ")}), ${cacheHits} hit(s)`,
+        `Decoded ${count} element(s) of ${logTypeName(this.type)}: element decoder cache ${decoderCache.size} miss(es) (${logTypeNames([...decoderCache.keys()])}), ${cacheHits} hit(s)`,
       );
     }
 

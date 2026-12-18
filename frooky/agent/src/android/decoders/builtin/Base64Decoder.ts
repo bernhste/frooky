@@ -14,10 +14,7 @@ export class Base64Decoder extends Decoder<Java.Wrapper> {
 
   decode(value: Java.Wrapper, args?: DecoderArgValues): DecodedValue {
     let decodedValue: string | null = null;
-    const bounds =
-      value != null && (this.type == "[B" || this.type == "[C")
-        ? arraySliceBounds(value, args, `${this.type}${this.name ? ` '${this.name}'` : ""}`)
-        : undefined;
+    const bounds = value != null && (this.type == "[B" || this.type == "[C") ? arraySliceBounds(value, args, this.type, this.name) : undefined;
     if (value != null && bounds !== null) {
       const [encoded, inputTruncated] = this.readEncoded(value, bounds, base64ReadLimit(this.settings.maxLength));
       decodedValue = decodeBase64Value(encoded, this.settings.maxLength, inputTruncated);

@@ -2,6 +2,7 @@ import Java from "frida-java-bridge";
 import { Decodable } from "../../../shared/decoders/decodable";
 import { DecodedValue } from "../../../shared/decoders/decodedValue";
 import { logger } from "../../../shared/logger";
+import { logTypeName } from "../../../shared/logTypeName";
 import { compileNamePattern } from "../../../shared/utils";
 import { classFactoryOf, useDeclaredClass } from "../../javaClassFactories";
 
@@ -42,7 +43,7 @@ function useClassVisibleTo(className: string, visibleTo?: string): Java.Wrapper 
       return useDeclaredClass(classFactoryOf(loader), className);
     } catch {}
   }
-  throw new Error(`Class '${className}' not found, neither in the default class loader nor in the one of '${visibleTo}'`);
+  throw new Error(`Class '${logTypeName(className)}' not found, neither in the default class loader nor in the one of '${logTypeName(visibleTo)}'`);
 }
 
 // java.lang.reflect.Modifier.STATIC | java.lang.reflect.Modifier.FINAL.
@@ -52,7 +53,7 @@ export function decodeConstantValues(className: string, pattern = "*", visibleTo
   const cacheKey = `${className}#${pattern}`;
   const cached = constantCache.get(cacheKey);
   if (cached) {
-    if (logger.isEnabled("debug")) logger.debug(`Constant cache hit: ${cacheKey}, ${cached.length} constant(s)`);
+    if (logger.isEnabled("debug")) logger.debug(`Constant cache hit: ${logTypeName(className)}#${pattern}, ${cached.length} constant(s)`);
     return cached;
   }
 
@@ -71,7 +72,7 @@ export function decodeConstantValues(className: string, pattern = "*", visibleTo
   }
 
   constantCache.set(cacheKey, constants);
-  logger.debug(`Constant cache miss: ${cacheKey}, reflected ${constants.length} constant(s)`);
+  logger.debug(`Constant cache miss: ${logTypeName(className)}#${pattern}, reflected ${constants.length} constant(s)`);
   return constants;
 }
 
@@ -79,7 +80,7 @@ export function classConstants(className: string, pattern: string, type: string,
   try {
     const constants = decodeConstantValues(className, pattern, visibleTo).filter((constant) => constant.type === type);
     if (constants.length === 0) {
-      logger.warn(`'${className}' has no static final ${type} field matching '${pattern}', the value is decoded as it is.`);
+      logger.warn(`'${logTypeName(className)}' has no static final ${logTypeName(type)} field matching '${pattern}', the value is decoded as it is.`);
     }
     return constants;
   } catch (e) {

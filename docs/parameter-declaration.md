@@ -31,7 +31,7 @@ YAML needs quotes around a type that contains `[]` (`"byte[]"`, `"char *const []
 
 ## Java Parameters
 
-Java types are written as in Java, with full class names, e.g. `byte[]` or `java.lang.String`, see [Java Types](./java-hook-declaration.md#java-types):
+Java types are written as in Java, e.g. `byte[]`, `String` or `java.lang.String`, see [Java Types](./java-hook-declaration.md#java-types):
 
 ```yaml
 javaClass: android.webkit.WebView

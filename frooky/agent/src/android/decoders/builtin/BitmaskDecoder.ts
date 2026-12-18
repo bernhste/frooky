@@ -3,6 +3,7 @@ import { Decoder } from "../../../shared/decoders/baseDecoder";
 import { ConstantSet, decodeBitmask } from "../../../shared/decoders/constantNames";
 import { DecodedValue } from "../../../shared/decoders/decodedValue";
 import { logger } from "../../../shared/logger";
+import { logTypeName } from "../../../shared/logTypeName";
 import { configClassConstants } from "../utils/decodeConstants";
 import { javaBits } from "../utils/javaBits";
 import { assertPrimitiveValue } from "./ConstantsDecoder";
@@ -22,7 +23,7 @@ export class BitmaskDecoder extends Decoder<Java.Wrapper> {
     if (!constantSet || bits === undefined) {
       if (!constantSet && !this.warned) {
         logger.warn(
-          `decoder: bitmask on '${this.name ?? this.type}' needs 'decoderOptions.constants' or 'decoderOptions.class', it is decoded as a number.`,
+          `decoder: bitmask on '${this.name ?? logTypeName(this.type)}' needs 'decoderOptions.constants' or 'decoderOptions.class', it is decoded as a number.`,
         );
         this.warned = true;
       }

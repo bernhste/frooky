@@ -4,6 +4,7 @@ import { DecodedValue } from "../../../shared/decoders/decodedValue";
 import { DecoderSettings } from "../../../shared/frookySettings";
 import { JAVA_PRIMITIVE_TYPES, JavaDecoderResolver } from "../javaDecoderResolver";
 import { logger } from "../../../shared/logger";
+import { logTypeName } from "../../../shared/logTypeName";
 import { StringDecoder } from "../builtin/StringDecoder";
 import { javaBytesToHex, useClassOf, useJavaClass } from "./javaValues";
 
@@ -46,7 +47,7 @@ function getPublicNonArgumentMethodNames(JavaClass: Java.Wrapper, className: str
   const cacheKey = `${className}#${prefixes.join(",")}#${inherited}`;
   const cached = methodDescriptorCache.get(cacheKey);
   if (cached) {
-    if (logger.isEnabled("debug")) logger.debug(`Getter cache hit: ${cacheKey}, ${cached.length} getter(s)`);
+    if (logger.isEnabled("debug")) logger.debug(`Getter cache hit: ${logTypeName(className)}, ${cached.length} getter(s)`);
     return cached;
   }
 
@@ -82,7 +83,7 @@ function getPublicNonArgumentMethodNames(JavaClass: Java.Wrapper, className: str
   }
 
   methodDescriptorCache.set(cacheKey, descriptors);
-  logger.debug(`Getter cache miss: ${cacheKey}, reflected ${descriptors.length} getter(s)`);
+  logger.debug(`Getter cache miss: ${logTypeName(className)}, reflected ${descriptors.length} getter(s)`);
   return descriptors;
 }
 

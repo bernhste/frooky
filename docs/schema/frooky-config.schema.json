@@ -258,7 +258,7 @@
             "properties": {
               "javaClass": {
                 "type": "string",
-                "description": "Fully qualified name of the class to hook, e.g. `android.content.Intent`. A `*` matches within a single package segment, while `**` matches across package segments (e.g. `android.**` hooks all matching classes in `android` and its subpackages). A nested class is written with `.` or `$`, e.g. `android.content.ClipData.Item`, in a pattern only with `$`. Not written as a JVM descriptor such as `Landroid/content/Intent;`.",
+                "description": "Fully qualified name of the class to hook, e.g. `android.content.Intent`. A `*` matches within a single package segment, while `**` matches across package segments (e.g. `android.**` hooks all matching classes in `android` and its subpackages). A nested class is written with `.` or `$`, e.g. `android.content.ClipData.Item`. Not written as a JVM descriptor such as `Landroid/content/Intent;`.",
                 "pattern": "^[^\\s./;\\[\\]<>():,\\x00-\\x1f\\x7f-\\x9f]+(\\.[^\\s./;\\[\\]<>():,\\x00-\\x1f\\x7f-\\x9f]+)*$"
               },
               "classLoader": {
@@ -350,7 +350,7 @@
                                   "anyOf": [
                                     {
                                       "type": "string",
-                                      "description": "A Java type as written in Java, with full class names, e.g. `int`, `java.lang.String`, `byte[]`, `java.lang.String...` or `android.content.ClipData.Item`. Also accepts the syntax of Frida, e.g. `[B`, `[Ljava.lang.String;` or `android.content.ClipData$Item`.",
+                                      "description": "A Java type as written in Java, with or without the package of a class, e.g. `int`, `String`, `java.lang.String`, `byte[]`, `String...` or `android.content.ClipData.Item`. Also accepts the syntax of Frida, e.g. `[B`, `[Ljava.lang.String;` or `android.content.ClipData$Item`.",
                                       "pattern": "^(?:\\[+(?:[ZBCSIJFD]|L[^\\s./;\\[\\]<>():,\\x00-\\x1f\\x7f-\\x9f]+(?:\\.[^\\s./;\\[\\]<>():,\\x00-\\x1f\\x7f-\\x9f]+)*;)|[^\\s./;\\[\\]<>():,\\x00-\\x1f\\x7f-\\x9f]+(?:\\.[^\\s./;\\[\\]<>():,\\x00-\\x1f\\x7f-\\x9f]+)*(?:\\[\\])*(?:\\.\\.\\.)?)$"
                                     },
                                     {
@@ -359,7 +359,7 @@
                                       "items": [
                                         {
                                           "type": "string",
-                                          "description": "A Java type as written in Java, with full class names, e.g. `int`, `java.lang.String`, `byte[]`, `java.lang.String...` or `android.content.ClipData.Item`. Also accepts the syntax of Frida, e.g. `[B`, `[Ljava.lang.String;` or `android.content.ClipData$Item`.",
+                                          "description": "A Java type as written in Java, with or without the package of a class, e.g. `int`, `String`, `java.lang.String`, `byte[]`, `String...` or `android.content.ClipData.Item`. Also accepts the syntax of Frida, e.g. `[B`, `[Ljava.lang.String;` or `android.content.ClipData$Item`.",
                                           "pattern": "^(?:\\[+(?:[ZBCSIJFD]|L[^\\s./;\\[\\]<>():,\\x00-\\x1f\\x7f-\\x9f]+(?:\\.[^\\s./;\\[\\]<>():,\\x00-\\x1f\\x7f-\\x9f]+)*;)|[^\\s./;\\[\\]<>():,\\x00-\\x1f\\x7f-\\x9f]+(?:\\.[^\\s./;\\[\\]<>():,\\x00-\\x1f\\x7f-\\x9f]+)*(?:\\[\\])*(?:\\.\\.\\.)?)$"
                                         },
                                         {
@@ -376,7 +376,7 @@
                                       "items": [
                                         {
                                           "type": "string",
-                                          "description": "A Java type as written in Java, with full class names, e.g. `int`, `java.lang.String`, `byte[]`, `java.lang.String...` or `android.content.ClipData.Item`. Also accepts the syntax of Frida, e.g. `[B`, `[Ljava.lang.String;` or `android.content.ClipData$Item`.",
+                                          "description": "A Java type as written in Java, with or without the package of a class, e.g. `int`, `String`, `java.lang.String`, `byte[]`, `String...` or `android.content.ClipData.Item`. Also accepts the syntax of Frida, e.g. `[B`, `[Ljava.lang.String;` or `android.content.ClipData$Item`.",
                                           "pattern": "^(?:\\[+(?:[ZBCSIJFD]|L[^\\s./;\\[\\]<>():,\\x00-\\x1f\\x7f-\\x9f]+(?:\\.[^\\s./;\\[\\]<>():,\\x00-\\x1f\\x7f-\\x9f]+)*;)|[^\\s./;\\[\\]<>():,\\x00-\\x1f\\x7f-\\x9f]+(?:\\.[^\\s./;\\[\\]<>():,\\x00-\\x1f\\x7f-\\x9f]+)*(?:\\[\\])*(?:\\.\\.\\.)?)$"
                                         },
                                         {
@@ -704,7 +704,7 @@
                                       "items": [
                                         {
                                           "type": "string",
-                                          "description": "A Java type as written in Java, with full class names, e.g. `int`, `java.lang.String`, `byte[]`, `java.lang.String...` or `android.content.ClipData.Item`. Also accepts the syntax of Frida, e.g. `[B`, `[Ljava.lang.String;` or `android.content.ClipData$Item`.",
+                                          "description": "A Java type as written in Java, with or without the package of a class, e.g. `int`, `String`, `java.lang.String`, `byte[]`, `String...` or `android.content.ClipData.Item`. Also accepts the syntax of Frida, e.g. `[B`, `[Ljava.lang.String;` or `android.content.ClipData$Item`.",
                                           "pattern": "^(?:\\[+(?:[ZBCSIJFD]|L[^\\s./;\\[\\]<>():,\\x00-\\x1f\\x7f-\\x9f]+(?:\\.[^\\s./;\\[\\]<>():,\\x00-\\x1f\\x7f-\\x9f]+)*;)|[^\\s./;\\[\\]<>():,\\x00-\\x1f\\x7f-\\x9f]+(?:\\.[^\\s./;\\[\\]<>():,\\x00-\\x1f\\x7f-\\x9f]+)*(?:\\[\\])*(?:\\.\\.\\.)?)$"
                                         },
                                         {

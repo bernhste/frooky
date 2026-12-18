@@ -4,6 +4,7 @@ import { Decodable } from "../../../shared/decoders/decodable";
 import { DecodedValue } from "../../../shared/decoders/decodedValue";
 import { DecoderArgValues } from "../../../shared/decoders/decoderArgs";
 import { logger } from "../../../shared/logger";
+import { describeTypedValue } from "../../../shared/logTypeName";
 
 export class OverrideDecoder extends Decoder<Java.Wrapper> {
   readonly decoderName: string;
@@ -25,7 +26,7 @@ export class OverrideDecoder extends Decoder<Java.Wrapper> {
     try {
       return this.override.decode(value, args);
     } catch (e) {
-      const message = `Decoder '${this.settings.decoder}' failed on ${this.type}${this.name ? ` '${this.name}'` : ""}, using ${this.fallback.decoderName}: ${e}`;
+      const message = `Decoder '${this.settings.decoder}' failed on ${describeTypedValue(this.type, this.name)}, using ${this.fallback.decoderName}: ${e}`;
       if (this.warned) {
         logger.debug(message);
       } else {

@@ -138,6 +138,19 @@ describe("Utils", () => {
       expect(matchOf(pattern, "android.app.Test.Other")).toBeNull();
     });
 
+    it("matches a '.' against the '$' of a nested class, next to any wildcard", () => {
+      for (const pattern of ["a.Outer.*", "a.Outer$*", "a.*.Inner", "a.**.Inner", "**.Inner", "a.Outer.**", "*.Outer.Inner"]) {
+        expect([pattern, compileClassPattern(pattern).test("a.Outer$Inner")]).toEqual([pattern, true]);
+      }
+      expect(matchOf(compileClassPattern("a.Outer.*"), "a.Outer")).toBeNull();
+      expect(matchOf(compileClassPattern("a.Outer.*"), "a.OuterOther$Inner")).toBeNull();
+    });
+
+    it("matches a class without a name in Java only with its '$'", () => {
+      expect(matchOf(compileClassPattern("a.Outer.*"), "a.Outer$1")).toBeNull();
+      expect(matchOf(compileClassPattern("a.Outer$*"), "a.Outer$1")).toBe("a.Outer$1");
+    });
+
     it("matches the characters of regular expressions literally", () => {
       const pattern = compileClassPattern("Outer$Inner");
 

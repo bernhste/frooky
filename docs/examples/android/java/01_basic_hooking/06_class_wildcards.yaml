@@ -21,9 +21,15 @@ hookCollections:
   - javaClass: org.owasp.mastestapp.*Backup
     hooks:
       - upload
+  # Nested classes: KeyGenParameterSpec.Builder
+  # Docs: https://developer.android.com/reference/android/security/keystore/KeyGenParameterSpec.Builder
+  - javaClass: android.security.keystore.KeyGenParameterSpec.*
+    hooks:
+      - setKeySize
 
 # Expected events:
 #   MastgTest.receiveString: argsIn [{type: java.lang.String, value: "Welcome the first OWASP MASCon 📱❤️"}]
 #   MastgTest.receiveByte:   argsIn [{type: byte, value: 127}]
 #   CloudBackup.upload:      argsIn [{type: java.lang.String, value: notes}], returnValue "cloud:notes"
 #   LocalBackup.upload:      argsIn [{type: java.lang.String, value: notes}], returnValue "local:notes"
+#   KeyGenParameterSpec.Builder.setKeySize: argsIn [{type: int, value: 2048}]

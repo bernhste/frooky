@@ -2,6 +2,7 @@ import Java from "frida-java-bridge";
 import { Decoder } from "../../../shared/decoders/baseDecoder";
 import { DecodedValue } from "../../../shared/decoders/decodedValue";
 import { configClassConstants } from "../utils/decodeConstants";
+import { logTypeName } from "../../../shared/logTypeName";
 
 export class ConstantsDecoder extends Decoder<Java.Wrapper> {
   readonly decoderName = "ConstantsDecoder";
@@ -56,6 +57,6 @@ export class ConstantsDecoder extends Decoder<Java.Wrapper> {
 // Reject Java object/array wrappers: events only hold decoded values, and sending a raw wrapper fails or aborts.
 export function assertPrimitiveValue(value: unknown, type: string): void {
   if (typeof value === "object" && value !== null && !(value instanceof Int64) && !(value instanceof UInt64)) {
-    throw new Error(`${type} is no primitive value`);
+    throw new Error(`${logTypeName(type)} is no primitive value`);
   }
 }

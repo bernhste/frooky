@@ -9,6 +9,7 @@ import { isObjcHookCollection } from "../inputParsing/inputObjcHookCollection";
 import { InputDefaultDecoderSettings, InputHookSettings, mergeCollectionSettings } from "../inputParsing/inputSettings";
 import { isSwiftHookCollection } from "../inputParsing/inputSwiftHookCollection";
 import { logger } from "../logger";
+import { stringifyForLog } from "../logTypeName";
 import { compileArgFilter } from "./argFilter";
 import { compileCallerFilter } from "./callerFilter";
 import { Hook, HookKind } from "./hook";
@@ -154,6 +155,6 @@ export function normalizeKindHooks<TDeclaration, TCollection extends HookCollect
   const sanitized = sanitizeHookSettings(rawHooks, hookKind.name, hookKind.supportedSettings, configLabel);
   const valid = dropInvalidArgFilters(dropInvalidCallerFilters(sanitized, hookKind.name, configLabel), hookKind.name, configLabel);
   const normalized = hookKind.finalizeHook ? valid.map(hookKind.finalizeHook) : valid;
-  if (logger.isEnabled("debug")) logger.debug(`Normalized ${hookKind.name} hooks: ${JSON.stringify(normalized, null, 2)}`);
+  if (logger.isEnabled("debug")) logger.debug(`Normalized ${hookKind.name} hooks: ${stringifyForLog(normalized)}`);
   return normalized;
 }

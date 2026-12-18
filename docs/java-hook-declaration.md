@@ -92,7 +92,7 @@ A `**` matches across package segments, e.g. `android.**` hooks all matching cla
 
 - frooky hooks every matching class of the app and of its class loaders, also classes the app hasn't used yet.
 - frooky also hooks the matching classes of every class loader the app creates later, while it is created. If no class matched before, the declaration waits until one does.
-- A pattern matches the name of a nested class only with its `$`, e.g. `android.content.ClipData$*`.
+- A `.` in a pattern also matches the `$` of a [nested class](#nested-classes), e.g. `android.content.ClipData.*` matches `android.content.ClipData.Item`. Classes without a name in Java, e.g. the anonymous class `MastgTest$1`, need the `$`: `org.owasp.mastestapp.MastgTest$*`.
 - Reading the class names of a large app takes up to about a second. For a class loader created later, frooky reads them while it is created, which delays it by up to about 0.1 seconds.
 
 See [`06_class_wildcards.yaml`](./examples/android/java/01_basic_hooking/06_class_wildcards.yaml).
@@ -140,7 +140,7 @@ Intent.putExtra(name: String!, value: String?): Intent
 Intent.putExtra(name: String!, value: BooleanArray?): Intent
 ```
 
-The parameter types must match the method's exactly, written as [Java types](#java-types). An overload that doesn't exist is skipped with a warning.
+The parameter types must match the method's exactly, written as [Java types](#java-types) (`String` is enough for `java.lang.String`). An overload that doesn't exist is skipped with a warning.
 
 ## Inherited Methods
 
@@ -208,21 +208,22 @@ hooks:
 
 ## Java Types
 
-Parameter types are written as in Java and the [Android API reference](https://developer.android.com/reference), with full class names:
+Parameter types are written as in Java and the [Android API reference](https://developer.android.com/reference), with or without the package of a class:
 
-| Java type                 | In the hook file                              |
-| ------------------------- | --------------------------------------------- |
-| `int`, `boolean`          | `int`, `boolean`                              |
-| `String`                  | `java.lang.String`                            |
-| `byte[]`                  | `byte[]`                                      |
-| `int[][]`                 | `int[][]`                                     |
-| `String[]` or `String...` | `java.lang.String[]` or `java.lang.String...` |
-| `ClipData.Item`           | `android.content.ClipData.Item`               |
-| `List<String>`            | `java.util.List`                              |
+| Java type                 | In the hook file                                   |
+| ------------------------- | -------------------------------------------------- |
+| `int`, `boolean`          | `int`, `boolean`                                   |
+| `String`                  | `String` or `java.lang.String`                     |
+| `byte[]`                  | `byte[]`                                           |
+| `int[][]`                 | `int[][]`                                          |
+| `String[]` or `String...` | `String[]` or `String...`                          |
+| `ClipData.Item`           | `ClipData.Item` or `android.content.ClipData.Item` |
+| `List<String>`            | `List` or `java.util.List`                         |
 
 - Quote array types in YAML, e.g. `"byte[]"`.
 - Leave out type arguments: `java.util.List<java.lang.String>` isn't supported.
-- Events show the type of a parameter as you wrote it, see [Java Types in Events](./output.md#java-types-in-events).
+- Without a package, a type fits any class of that name the method takes, also one of the app. If several overloads fit, e.g. `Date` for `java.util.Date` and `java.sql.Date`, frooky skips the overload with a warning that lists them. `javaClass`, `classLoader` and `decoderOptions.class` always need the package.
+- Events show every type as in Java with its package, see [Java Types in Events](./output.md#java-types-in-events).
 
 ### Nested Classes
 
@@ -232,7 +233,7 @@ A nested class is written with `.` in `javaClass`, `classLoader`, `decoderOption
 2. `com.example.Main.Outer$Inner`
 3. `com.example.Main$Outer$Inner`
 
-[Class wildcards](#class-wildcards), and classes nested in one whose name starts with a lowercase letter (as in apps minified with R8, e.g. `a.b$c`), need the `$`.
+Classes nested in one whose name starts with a lowercase letter (as in apps minified with R8, e.g. `a.b$c`) need the `$`.
 
 ### Frida Syntax
 

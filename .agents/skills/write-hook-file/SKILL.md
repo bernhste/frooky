@@ -48,10 +48,10 @@ hookCollections:
 
 **Java (`javaClass`)**
 
-- Use fully qualified names. Write nested classes as in the API reference: `android.security.keystore.KeyGenParameterSpec.Builder`. Class wildcards, classes nested in lowercase (R8) ones and internal classes (`android.app.SharedPreferencesImpl$EditorImpl`) take the runtime name with `$`.
+- Use fully qualified names. Write nested classes as in the API reference: `android.security.keystore.KeyGenParameterSpec.Builder`. Classes nested in lowercase (R8) ones and internal classes (`android.app.SharedPreferencesImpl$EditorImpl`) take the runtime name with `$`.
 - Constructors are `$init`.
 - Java hooks declare **no return type**; it comes from reflection. `returns` on an overload only takes the decoder settings of the return value, e.g. `returns: { decoder: string }`.
-- Types as in Java, fully qualified and without type arguments: `int`, `java.lang.String`, `"byte[]"`, `"java.lang.String[]"`, `java.util.List`. Quote array types. frooky also accepts the syntax of Frida (`"[B"`, `"[Ljava.lang.String;"`, `Outer$Inner`), but write Java style.
+- Types as in Java, without type arguments: `int`, `java.lang.String`, `"byte[]"`, `"java.lang.String[]"`, `java.util.List`. The package can be left out (`String`, `List`) unless several overloads fit. Quote array types. frooky also accepts the syntax of Frida (`"[B"`, `"[Ljava.lang.String;"`, `Outer$Inner`), but write Java style.
 - Overloads: each entry under `overloads` is one `params:` list matching one exact signature.
 
 **Native (`module`)**
