@@ -54,7 +54,7 @@ def _add_common_args(parser: argparse.ArgumentParser) -> None:
     target_group.add_argument("-f", "--file", dest="spawn", metavar="TARGET", help="spawn TARGET")
 
     parser.add_argument("hooks", nargs="+", help="Path(s) to your input hook YAML file(s)")
-    parser.add_argument("-o", "--output", metavar="PATH", default="output.json", help="File PATH for the frooky event log, NDJSON unless --pretty is given (default: output.json)")
+    parser.add_argument("-o", "--output", metavar="PATH", default="output.json", help="File PATH for the frooky event log, see --format (default: output.json)")
     parser.add_argument("-e", "--print-events", action="store_true", default=False, help="Print the captured events to the terminal")
     event_fields = parser.add_mutually_exclusive_group()
     event_fields.add_argument(
@@ -71,10 +71,11 @@ def _add_common_args(parser: argparse.ArgumentParser) -> None:
         help="Keep empty fields (argsIn, argsOut, void returnValue, empty stackTrace) in the JSON output",
     )
     parser.add_argument(
-        "--pretty",
-        action="store_true",
-        default=False,
-        help="Write readable, multi-line JSON to the output file instead of NDJSON (one event per line)",
+        "--format",
+        dest="output_format",
+        choices=["ndjson", "json"],
+        default="ndjson",
+        help="Format of the output file: ndjson (one event per line) or json (one array of all events, formatted to be readable) (default: ndjson)",
     )
     parser.add_argument(
         "-w",
@@ -163,7 +164,7 @@ def _build_runner_options(args: argparse.Namespace, hook_paths: list[Path], scri
         print_events=args.print_events,
         keep_empty_fields=args.keep_empty_fields,
         minimal=args.minimal,
-        pretty=args.pretty,
+        output_format=args.output_format,
         watch=args.watch,
         runtime=args.runtime,
     )

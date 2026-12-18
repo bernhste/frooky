@@ -44,7 +44,7 @@ class TestArgumentParsing:
         assert args.print_events is False
         assert args.keep_empty_fields is False
         assert args.minimal is False
-        assert args.pretty is False
+        assert args.output_format == "ndjson"
         assert args.user_scripts == []
         assert args.v is False
         assert args.vv is False
@@ -138,12 +138,19 @@ class TestArgumentParsing:
         assert "not allowed with argument" in capsys.readouterr().err
 
     @pytest.mark.parametrize("other", [[], ["--minimal"], ["--keep-empty-fields"]])
-    def test_pretty_flag(self, other):
-        args = build_parser().parse_args(["-F", "--pretty", *other, "hooks.yaml"])
+    def test_format_json(self, other):
+        args = build_parser().parse_args(["-F", "--format", "json", *other, "hooks.yaml"])
 
-        assert args.pretty is True
+        assert args.output_format == "json"
         assert args.minimal is ("--minimal" in other)
         assert args.keep_empty_fields is ("--keep-empty-fields" in other)
+
+    def test_format_rejects_unknown_format(self, capsys):
+        with pytest.raises(SystemExit) as exc_info:
+            build_parser().parse_args(["-F", "--format", "xml", "hooks.yaml"])
+
+        assert exc_info.value.code == 2
+        assert "--format" in capsys.readouterr().err
 
     def test_watch_flag(self):
         parser = build_parser()
@@ -265,14 +272,14 @@ class TestMain:
 
         assert stub_runner.call_args.args[0].minimal is True
 
-    def test_pretty_is_passed_to_the_runner(self, monkeypatch, tmp_path, stub_runner):
+    def test_format_is_passed_to_the_runner(self, monkeypatch, tmp_path, stub_runner):
         hooks_file = tmp_path / "hooks.yaml"
         hooks_file.write_text("category: TEST\nhooks: []\n")
-        monkeypatch.setattr("sys.argv", ["frooky", "-F", "--pretty", str(hooks_file)])
+        monkeypatch.setattr("sys.argv", ["frooky", "-F", "--format", "json", str(hooks_file)])
 
         main()
 
-        assert stub_runner.call_args.args[0].pretty is True
+        assert stub_runner.call_args.args[0].output_format == "json"
 
     def test_builds_options_and_runs(self, monkeypatch, tmp_path, stub_runner):
         hooks_file = tmp_path / "hooks.yaml"

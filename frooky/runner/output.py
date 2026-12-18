@@ -5,11 +5,12 @@ import os
 import stat
 import threading
 from pathlib import Path
-from typing import Optional, TextIO
+from typing import Callable, Optional, TextIO
 
 from ..events import describe_event
+from .event_lines import split_events
+from .json_format import format_array_item
 from .minimal import minimize_ndjson
-from .pretty import prettify_ndjson
 
 
 def _open_output(path: Path, truncate: bool = False) -> TextIO:
@@ -28,16 +29,19 @@ def _open_output(path: Path, truncate: bool = False) -> TextIO:
 
 
 class OutputWriter:
-    """Thread-safe event writer: NDJSON, or multi-line JSON values with pretty.
+    """Thread-safe event writer for NDJSON or, with output_format "json", one JSON array.
 
     Writes and close() are serialized because Frida calls append() from its own thread even after a timed-out detach;
     close() drops subsequent appends instead of reopening the file.
     """
 
-    def __init__(self, output_path: Path, minimal: bool = False, pretty: bool = False):
+    def __init__(self, output_path: Path, minimal: bool = False, output_format: str = "ndjson", warn: Callable[[str], None] = lambda text: None):
         self.output_path = output_path
         self.minimal = minimal
-        self.pretty = pretty
+        self.output_format = output_format
+        self._warn = warn
+        # File size up to the last event, where the closing bracket of the array is overwritten; 0 without events.
+        self._array_end = 0
         self.event_count = 0
         self.last_event = "Waiting for events..."
         self._file: Optional[TextIO] = None
@@ -71,27 +75,55 @@ class OutputWriter:
         with self._lock:
             was_open = self._file is not None
             self._close_file()
-            _open_output(self.output_path, truncate=True).close()
+            with _open_output(self.output_path, truncate=True) as f:
+                if self.output_format == "json":
+                    self._array_end = 0
+                    f.write("[]\n")
             if was_open:
                 self._file = _open_output(self.output_path)
 
     def append(self, ndjson: str) -> bool:
         if self.minimal:
             ndjson = minimize_ndjson(ndjson)
-        text = prettify_ndjson(ndjson) if self.pretty else ndjson
-        if not text.endswith("\n"):
-            text += "\n"
+        if self.output_format == "json":
+            text = self._format_array_items(ndjson)
+        else:
+            text = ndjson if ndjson.endswith("\n") else ndjson + "\n"
 
         with self._lock:
             if self._closed:
                 return False
             if self._file is not None:
-                self._file.write(text)
-                self._file.flush()
+                self._write(self._file, text)
             else:
                 with _open_output(self.output_path) as f:
-                    f.write(text)
+                    self._write(f, text)
         return True
+
+    def _format_array_items(self, ndjson: str) -> str:
+        lines = split_events(ndjson)
+        items = [item for item in map(format_array_item, lines) if item is not None]
+        if len(items) < len(lines):
+            self._warn(f"Left {len(lines) - len(items)} event(s) out of the output file, because they aren't valid JSON objects")
+        return ",\n".join(items)
+
+    def _write(self, file: TextIO, text: str) -> None:
+        if self.output_format == "json":
+            self._write_array_items(file, text)
+        else:
+            file.write(text)
+            file.flush()
+
+    def _write_array_items(self, file: TextIO, items: str) -> None:
+        # The array is closed after every batch, so the file is valid JSON even if frooky gets killed.
+        if not items:
+            return
+        os.ftruncate(file.fileno(), self._array_end)
+        file.write((",\n" if self._array_end else "[\n") + items)
+        file.flush()
+        self._array_end = os.fstat(file.fileno()).st_size
+        file.write("\n]\n")
+        file.flush()
 
     def record_events(self, lines: list[str]) -> None:
         self.event_count += len(lines)

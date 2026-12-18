@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import json
 
-from .event_lines import rewrite_events
+from .event_lines import parse_event, serialize_event, split_events
 
 _KEPT_FIELDS = ("javaClass", "objcClass", "swiftType", "module", "method", "symbol", "offset", "argsIn", "argsOut", "returnValue", "exception", "stackTrace")
 
@@ -29,5 +29,10 @@ def _serialize_minimal(event: dict, ensure_ascii: bool) -> str:
     return json.dumps(minimal_event(event), ensure_ascii=ensure_ascii, separators=(",", ":"))
 
 
+def _minimize_line(line: str) -> str:
+    event = parse_event(line)
+    return line if event is None else serialize_event(event, _serialize_minimal)
+
+
 def minimize_ndjson(ndjson: str) -> str:
-    return rewrite_events(ndjson, _serialize_minimal)
+    return "\n".join(_minimize_line(line) for line in split_events(ndjson))

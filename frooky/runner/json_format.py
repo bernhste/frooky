@@ -1,9 +1,9 @@
 from __future__ import annotations
 
 import json
-from typing import Any
+from typing import Any, Optional
 
-from .event_lines import rewrite_events
+from .event_lines import parse_event, serialize_event
 
 _MAX_LINE_LENGTH = 100
 _INDENT = 2
@@ -17,7 +17,7 @@ def _one_line(value: Any, ensure_ascii: bool) -> str:
     return json.dumps(value, ensure_ascii=ensure_ascii)
 
 
-def _expanded(value: dict | list, ensure_ascii: bool, indent: int = 0) -> str:
+def _expanded(value: dict | list, ensure_ascii: bool, indent: int) -> str:
     child_indent = indent + _INDENT
     if isinstance(value, dict):
         opening, closing = "{", "}"
@@ -36,9 +36,10 @@ def _expanded(value: dict | list, ensure_ascii: bool, indent: int = 0) -> str:
     return opening + "\n" + ",\n".join(rows) + "\n" + " " * indent + closing
 
 
-def pretty_event(event: dict, ensure_ascii: bool = False) -> str:
-    return _expanded(event, ensure_ascii) if event else "{}"
+def _array_item(event: dict, ensure_ascii: bool) -> str:
+    return " " * _INDENT + (_expanded(event, ensure_ascii, _INDENT) if event else "{}")
 
 
-def prettify_ndjson(ndjson: str) -> str:
-    return rewrite_events(ndjson, pretty_event)
+def format_array_item(line: str) -> Optional[str]:
+    event = parse_event(line)
+    return None if event is None else serialize_event(event, _array_item)

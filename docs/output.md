@@ -10,7 +10,7 @@ frooky writes captured events to the file given via `-o`/`--output` (default `ou
 - [`hook-objc` Events (iOS, Beta)](#hook-objc-events-ios-beta)
 - [`hook-swift` Events (iOS, Beta)](#hook-swift-events-ios-beta)
 - [Minimal Output](#minimal-output)
-- [Pretty Output](#pretty-output)
+- [JSON Output](#json-output)
 - [Printing Events to the Terminal](#printing-events-to-the-terminal)
 
 <!-- /TOC -->
@@ -49,7 +49,7 @@ A `DecodedValue` (used for each `argsIn`/`argsOut` entry and for `returnValue`) 
 ```
 
 > [!TIP]
-> By default, each line in `output.json` is a self-contained JSON event object (NDJSON). Use `jq -c '.' output.json` or `jq . output.json` to inspect or pretty-print individual events, or let frooky write [pretty output](#pretty-output).
+> By default, each line in `output.json` is a self-contained JSON event object (NDJSON). Use `jq -c '.' output.json` or `jq . output.json` to inspect or pretty-print individual events, or let frooky write a [readable JSON array](#json-output).
 >
 > If you want to visualize them on a time line using tools like [Grafana](https://grafana.com/docs/grafana/latest/visualizations/simplified-exploration/logs/) or [Kibana](https://www.elastic.co/kibana) from the ELK-Stack - feed them the default one-event-per-line output directly.
 
@@ -247,25 +247,35 @@ Only the types around arguments and return values are removed. Types inside a de
 
 `--minimal` only changes the output file: `-e`/`--print-events` still prints the full events. It can't be combined with `--keep-empty-fields`.
 
-## Pretty Output
+## JSON Output
 
-Pass `--pretty` to `frooky` to write each event as readable, compact, multi-line JSON, e.g. together with `--minimal` for a demo or a report:
+Pass `--format json` to `frooky` to write all events as one JSON array that is formatted to be readable, e.g. together with `--minimal` for a demo or a report. The default is `--format ndjson`.
 
 ```json
-{
-  "javaClass": "android.security.keystore.KeyProtection$Builder",
-  "method": "setBlockModes",
-  "argsIn": [{ "value": ["ECB"] }],
-  "returnValue": { "value": "android.security.keystore.KeyProtection$Builder@d05dd8c" }
-}
+[
+  {
+    "javaClass": "android.security.keystore.KeyProtection$Builder",
+    "method": "setBlockModes",
+    "argsIn": [{ "value": ["ECB"] }],
+    "returnValue": { "value": "android.security.keystore.KeyProtection$Builder@d05dd8c" }
+  },
+  {
+    "javaClass": "org.owasp.mastestapp.MastgTest",
+    "method": "receiveInt",
+    "argsIn": [{ "name": "number", "value": "0x7fffffff" }],
+    "returnValue": { "value": 2147483647 }
+  }
+]
 ```
 
-Each field of an event is on its own line. A nested object or array stays on one line if it fits in 100 characters, and is expanded otherwise. Long strings are never cut or wrapped. Only the layout changes: the events have the same fields, values and order as without `--pretty`.
+Each field of an event is on its own line. A nested object or array stays on one line if it fits in 100 characters, and is expanded otherwise. Long strings are never cut or wrapped. The events have the same fields, values and order as in the default output. Without any events, the file contains `[]`.
+
+The file is a regular JSON document that any JSON parser reads, e.g. `jq length output.json` to count the events or `jq '.[].method' output.json` to list the methods. frooky closes the array after every batch of events, so the file stays valid if frooky is killed.
 
 > [!IMPORTANT]
-> With `--pretty`, the output file is not NDJSON, because an event spans several lines. Tools that read it line by line need the default output. The file is still a sequence of JSON values, which `jq` reads as usual, e.g. `jq -s length output.json` to count the events.
+> Tools that read one event per line, e.g. `tail -f` or a log collector, need the default output.
 
-`--pretty` can be combined with `--minimal` or `--keep-empty-fields`. It only changes the output file, not what `-e`/`--print-events` prints.
+`--format` can be combined with `--minimal` or `--keep-empty-fields`. It only changes the output file, not what `-e`/`--print-events` prints.
 
 ## Printing Events to the Terminal
 
