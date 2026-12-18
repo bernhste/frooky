@@ -1,5 +1,6 @@
 import Java from "frida-java-bridge";
 import { Decoder } from "../../../shared/decoders/baseDecoder";
+import { Decodable } from "../../../shared/decoders/decodable";
 import { DecodedValue } from "../../../shared/decoders/decodedValue";
 import { logger } from "../../../shared/logger";
 import { ClipDataDecoder } from "../android/content/clipData/ClipDataDecoder";
@@ -7,7 +8,6 @@ import { ClipDataItemDecoder } from "../android/content/clipData/ClipDataItemDec
 import { ContentValuesDecoder } from "../android/content/ContentValuesDecoder";
 import { IntentDecoder } from "../android/content/IntentDecoder";
 import { BundleDecoder } from "../android/os/BundleDecoder";
-import { KeyGenParameterSpecDecoder } from "../android/security/keystore/KeyGenParameterSpecDecoder";
 import { PackageSignatureDecoder } from "../android/content/pm/PackageSignatureDecoder";
 import { CryptoObjectDecoder } from "../android/hardware/biometrics/CryptoObjectDecoder";
 import { LocationDecoder } from "../android/location/LocationDecoder";
@@ -27,6 +27,7 @@ import { MapEntryDecoder } from "../java/util/MapEntryDecoder";
 import { CipherDecoder } from "../javax/crypto/CipherDecoder";
 import { MacDecoder } from "../javax/crypto/MacDecoder";
 import { DecoderConstructor, JavaDecoderResolver } from "../javaDecoderResolver";
+import { GetterDecoder } from "./GetterDecoder";
 import { StringDecoder } from "./StringDecoder";
 import { useJavaClass } from "../utils/javaValues";
 
@@ -35,13 +36,55 @@ export type ClassDecoderRegistry = Record<string, DecoderConstructor>;
 // Ordered: when a class implements several unrelated interfaces with a decoder, the earlier entry wins.
 export type InterfaceDecoderRegistry = [string, DecoderConstructor][];
 
+// Only add a class whose getters just return its state (no I/O, binder call or lazy initialization), don't lead to large or
+// cyclic object graphs, and whose toString() says nothing about the value.
+export const GETTER_DECODED_CLASSES = [
+  "android.app.job.JobParameters",
+  "android.content.pm.InstallSourceInfo",
+  "android.content.pm.SigningInfo",
+  "android.database.sqlite.SQLiteDatabase$OpenParams",
+  "android.hardware.biometrics.BiometricPrompt",
+  "android.hardware.biometrics.BiometricPrompt$AuthenticationResult",
+  "android.hardware.fingerprint.FingerprintManager$AuthenticationResult",
+  "android.hardware.fingerprint.FingerprintManager$CryptoObject",
+  "android.media.MediaDrm$KeyRequest",
+  "android.media.MediaDrm$KeyStatus",
+  "android.media.MediaDrm$ProvisionRequest",
+  "android.net.http.SslCertificate$DName",
+  "android.security.keystore.KeyGenParameterSpec",
+  "android.security.keystore.KeyInfo",
+  "android.security.keystore.KeyProtection",
+  "android.security.keystore.WrappedKeyEntry",
+  "android.telephony.SmsMessage",
+  "android.webkit.ClientCertRequest",
+  "android.webkit.PermissionRequest",
+  "android.webkit.WebChromeClient$FileChooserParams",
+  "android.webkit.WebMessage",
+  "android.webkit.WebResourceError",
+  "android.webkit.WebResourceResponse",
+  "android.webkit.WebView$HitTestResult",
+  "androidx.biometric.BiometricPrompt$AuthenticationResult",
+  "androidx.biometric.BiometricPrompt$PromptInfo",
+  "java.security.KeyPair",
+  "javax.net.ssl.SSLParameters",
+];
+
+// Reflects the listed class, so that getters which only a subclass (e.g. of the app) declares aren't called.
+function getterDecoderOf(className: string): DecoderConstructor {
+  return class extends GetterDecoder {
+    constructor(decodable: Decodable) {
+      super(decodable, { prefixes: ["get", "is"], inherited: true, className });
+    }
+  };
+}
+
 let classDecoderRegistry: ClassDecoderRegistry | undefined;
 function getClassDecoderRegistry(): ClassDecoderRegistry {
   return (classDecoderRegistry ??= {
+    ...Object.fromEntries(GETTER_DECODED_CLASSES.map((className) => [className, getterDecoderOf(className)])),
     "android.content.ClipData": ClipDataDecoder,
     "android.content.ClipData$Item": ClipDataItemDecoder,
     "android.os.BaseBundle": BundleDecoder,
-    "android.security.keystore.KeyGenParameterSpec": KeyGenParameterSpecDecoder,
     "android.content.ContentValues": ContentValuesDecoder,
     "android.content.Intent": IntentDecoder,
     "android.content.pm.Signature": PackageSignatureDecoder,

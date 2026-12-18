@@ -24,6 +24,10 @@ The resolution order is documented in `docs/decoders-java.md` ("How frooky Picks
 
 ## Java class and interface decoders
 
+If the public `get*()`/`is*()` methods of a class already give the output you want, don't write a decoder: add the class to `GETTER_DECODED_CLASSES` in `ReferenceTypeDecoder.ts` and to its list in `docs/decoders-java.md`. Read the source of its getters first: they must only return the object's state (no I/O, binder call or lazy initialization) and not lead to large or cyclic object graphs. If `toString()` already describes the value, leave the class out.
+
+Otherwise:
+
 1. Put the file in a folder that mirrors the Java package: `frooky/agent/src/android/decoders/<package path>/<SimpleName>Decoder.ts`. Examples: `android/os/BundleDecoder.ts`, `java/util/MapDecoder.ts`.
 2. Model the implementation on an existing one. `android/os/BundleDecoder.ts` shows the performance patterns to follow:
    - Cache `Java.use(...)` wrappers and reflective lookups at module level (`useJavaClass()` in `utils/javaValues.ts`). `decode()` runs on every hooked call inside the target app.

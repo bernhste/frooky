@@ -2,13 +2,14 @@ import Java from "frida-java-bridge";
 import { DecodedValue } from "../../../shared/decoders/decodedValue";
 import { DEFAULT_DECODER_SETTINGS } from "../../../shared/defaultValues";
 import { IntentDecoder } from "../android/content/IntentDecoder";
-import { KeyGenParameterSpecDecoder } from "../android/security/keystore/KeyGenParameterSpecDecoder";
 import { KeyDecoder } from "../java/security/KeyDecoder";
 import { SpecDecoder } from "../java/security/spec/SpecDecoder";
 import { IterableDecoder } from "../java/lang/IterableDecoder";
 import { MapDecoder } from "../java/util/MapDecoder";
+import { registerTestClass } from "../utils/registerTestClass";
+import { GetterDecoder } from "./GetterDecoder";
 import { HashCodeDecoder } from "./HashCodeDecoder";
-import { ReferenceTypeDecoder, resolveDecoderClass } from "./ReferenceTypeDecoder";
+import { GETTER_DECODED_CLASSES, ReferenceTypeDecoder, resolveDecoderClass } from "./ReferenceTypeDecoder";
 import { StringDecoder } from "./StringDecoder";
 
 describe("ReferenceTypeDecoder", () => {
@@ -304,7 +305,7 @@ describe("ReferenceTypeDecoder", () => {
       expect(resolve("java.util.ArrayList").decoderClass).toBe(IterableDecoder);
       expect(resolve("javax.crypto.spec.GCMParameterSpec").decoderClass).toBe(SpecDecoder);
       // a class decoder wins over the AlgorithmParameterSpec interface
-      expect(resolve("android.security.keystore.KeyGenParameterSpec").decoderClass).toBe(KeyGenParameterSpecDecoder);
+      expect(resolve("android.security.keystore.KeyGenParameterSpec").reason).toBe("class decoder for android.security.keystore.KeyGenParameterSpec");
       // Key comes before KeySpec in the registry
       const secretKeySpec = resolve("javax.crypto.spec.SecretKeySpec");
       expect(secretKeySpec.decoderClass).toBe(KeyDecoder);
@@ -316,6 +317,133 @@ describe("ReferenceTypeDecoder", () => {
         ambiguousWith: undefined,
       });
       expect(resolve("android.os.Bundle").reason).toBe("class decoder for superclass android.os.BaseBundle");
+    });
+  });
+
+  describe("classes decoded through their getters", () => {
+    const PURPOSE_ENCRYPT_DECRYPT = 3;
+    const strings = (...values: string[]) => Java.array("java.lang.String", values);
+
+    function decodeGetters(value: Java.Wrapper): Record<string, unknown> {
+      const type: string = value.$className;
+      const decoded = new ReferenceTypeDecoder({ type, settings: DEFAULT_DECODER_SETTINGS }).decode(value);
+      expect(decoded.type).toBe(type);
+      expect(Array.isArray(decoded.value)).toBe(true);
+      return Object.fromEntries((decoded.value as DecodedValue[]).map((property) => [property.name, property.value]));
+    }
+
+    it("resolves every listed platform class that this Android version has", () => {
+      for (const className of GETTER_DECODED_CLASSES.filter((name) => !name.startsWith("androidx."))) {
+        let javaClass: Java.Wrapper;
+        try {
+          javaClass = Java.use(className).class;
+        } catch {
+          continue;
+        }
+        const { decoderClass, reason } = resolveDecoderClass(javaClass);
+        expect(reason).toBe(`class decoder for ${className}`);
+        expect(new decoderClass({ type: className, settings: DEFAULT_DECODER_SETTINGS }) instanceof GetterDecoder).toBe(true);
+      }
+    });
+
+    it("decodes a KeyGenParameterSpec, with null for a getter that throws", () => {
+      const spec = Java.use("android.security.keystore.KeyGenParameterSpec$Builder")
+        .$new("test-alias", PURPOSE_ENCRYPT_DECRYPT)
+        .setKeySize(256)
+        .setBlockModes(strings("GCM"))
+        .build();
+
+      const properties = decodeGetters(spec);
+
+      expect(properties.keystoreAlias).toBe("test-alias");
+      expect(properties.keySize).toBe(256);
+      expect(properties.purposes).toBe(PURPOSE_ENCRYPT_DECRYPT);
+      expect(properties.blockModes).toEqual(["GCM"]);
+      // getDigests() throws IllegalStateException when no digests are set.
+      expect(properties.digests).toBeNull();
+      expect(properties.digestsSpecified).toBe(false);
+    });
+
+    it("decodes a KeyProtection", () => {
+      const protection = Java.use("android.security.keystore.KeyProtection$Builder")
+        .$new(PURPOSE_ENCRYPT_DECRYPT)
+        .setBlockModes(strings("GCM"))
+        .setEncryptionPaddings(strings("NoPadding"))
+        .setUserAuthenticationRequired(true)
+        .build();
+
+      const properties = decodeGetters(protection);
+
+      expect(properties.purposes).toBe(PURPOSE_ENCRYPT_DECRYPT);
+      expect(properties.blockModes).toEqual(["GCM"]);
+      expect(properties.encryptionPaddings).toEqual(["NoPadding"]);
+      expect(properties.userAuthenticationRequired).toBe(true);
+    });
+
+    it("decodes the CryptoObject of a biometric AuthenticationResult", () => {
+      const cipher = Java.use("javax.crypto.Cipher").getInstance("AES/GCM/NoPadding");
+      const crypto = Java.use("android.hardware.biometrics.BiometricPrompt$CryptoObject").$new(cipher);
+      const AuthenticationResult = Java.use("android.hardware.biometrics.BiometricPrompt$AuthenticationResult");
+
+      const properties = decodeGetters(AuthenticationResult.$new(crypto, 2));
+
+      expect(properties.authenticationType).toBe(2);
+      expect(JSON.stringify(properties.cryptoObject)).toContain("AES/GCM/NoPadding");
+    });
+
+    it("decodes the parts of a WebResourceResponse without reading its data", () => {
+      const data = Java.use("java.io.ByteArrayInputStream").$new(Java.array("byte", [1, 2, 3]));
+      const response = Java.use("android.webkit.WebResourceResponse").$new("text/html", "utf-8", data);
+
+      const properties = decodeGetters(response);
+
+      expect(properties.mimeType).toBe("text/html");
+      expect(properties.encoding).toBe("utf-8");
+      expect(data.available()).toBe(3);
+    });
+
+    it("decodes a KeyPair and SSLParameters", () => {
+      const generator = Java.use("java.security.KeyPairGenerator").getInstance("EC");
+      generator.initialize(256);
+      const sslParameters = Java.use("javax.net.ssl.SSLParameters").$new();
+      sslParameters.setProtocols(strings("TLSv1.3"));
+
+      const keyPair = decodeGetters(generator.generateKeyPair());
+
+      expect(JSON.stringify(keyPair.public)).toContain("X.509");
+      expect(JSON.stringify(keyPair.private)).toContain("PKCS#8");
+      expect(decodeGetters(sslParameters).protocols).toEqual(["TLSv1.3"]);
+    });
+
+    it("doesn't call the getters that only a subclass declares", () => {
+      let called = false;
+      const Subclass = registerTestClass({
+        name: "frooky.test.WebMessageSubclass",
+        superClass: Java.use("android.webkit.WebMessage"),
+        methods: {
+          $init: {
+            returnType: "void",
+            argumentTypes: ["java.lang.String"],
+            implementation: function (this: Java.Wrapper, data: string) {
+              this.$super.$init(data);
+            },
+          },
+          getExtra: {
+            returnType: "java.lang.String",
+            argumentTypes: [],
+            implementation: () => {
+              called = true;
+              return "extra";
+            },
+          },
+        },
+      });
+
+      const properties = decodeGetters(Subclass.$new("hello"));
+
+      expect(properties.data).toBe("hello");
+      expect("extra" in properties).toBe(false);
+      expect(called).toBe(false);
     });
   });
 });

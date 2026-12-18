@@ -28,26 +28,26 @@ Decoders never change the state of the object they decode. For example, frooky n
 
 Class decoders, also used for subclasses:
 
-| Class                                                      | Decoded as                                                                                                                                                                                          |
-| ---------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `android.content.Intent`                                   | Its getters (action, data, extras, ...), flags as `FLAG_*` names                                                                                                                                    |
-| `android.os.Bundle`, `android.os.PersistableBundle`        | Key/value pairs                                                                                                                                                                                     |
-| `android.content.ContentValues`                            | Column/value pairs (`byte[]` columns decoded according to [`byteFormat`](./decoders.md#byteformat-choose-how-byte-buffers-are-decoded))                                                             |
-| `android.content.ClipData`                                 | Description, item count and items                                                                                                                                                                   |
-| `android.content.ClipData$Item`                            | Text, HTML text, URI and Intent                                                                                                                                                                     |
-| `android.security.keystore.KeyGenParameterSpec`            | Its `get*()` and `is*()` getters                                                                                                                                                                    |
-| `android.content.pm.Signature`                             | The signing certificate, like `X509Certificate`                                                                                                                                                     |
-| `android.hardware.biometrics.BiometricPrompt$CryptoObject` | The Cipher, Signature or Mac it wraps                                                                                                                                                               |
-| `androidx.biometric.BiometricPrompt$CryptoObject`          | The same, for the AndroidX Biometric library (not found by name if the app is minified with R8)                                                                                                     |
-| `android.location.Location`                                | Provider, coordinates, accuracy, altitude, speed, bearing, time, whether it is mocked                                                                                                               |
-| `java.lang.Enum`                                           | The declared name (`name()`), even if the enum overrides `toString()`                                                                                                                               |
-| `java.nio.ByteBuffer`                                      | Position, limit, capacity, and the bytes between position and limit (decoded according to [`byteFormat`](./decoders.md#byteformat-choose-how-byte-buffers-are-decoded)). The position doesn't move. |
-| `java.security.cert.X509Certificate`                       | Subject, issuer, serial number, validity, algorithms, subject alternative names, SHA-256 fingerprint                                                                                                |
-| `java.security.cert.Certificate`                           | Other certificates than X.509: type, public key algorithm, SHA-256 fingerprint                                                                                                                      |
-| `javax.crypto.Cipher`                                      | Transformation, and once initialized its mode (`ENCRYPT_MODE`, ...), provider, IV and block size                                                                                                    |
-| `javax.crypto.Mac`                                         | Algorithm, and once initialized its provider and MAC length                                                                                                                                         |
-| `java.security.Signature`                                  | Algorithm, state (`UNINITIALIZED`, `SIGN`, `VERIFY`) and provider                                                                                                                                   |
-| `java.security.MessageDigest`                              | Algorithm, provider and digest length                                                                                                                                                               |
+| Class                                                                                                 | Decoded as                                                                                                                                                                                          |
+| ----------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `android.content.Intent`                                                                              | Its getters (action, data, extras, ...), flags as `FLAG_*` names                                                                                                                                    |
+| `android.os.Bundle`, `android.os.PersistableBundle`                                                   | Key/value pairs                                                                                                                                                                                     |
+| `android.content.ContentValues`                                                                       | Column/value pairs (`byte[]` columns decoded according to [`byteFormat`](./decoders.md#byteformat-choose-how-byte-buffers-are-decoded))                                                             |
+| `android.content.ClipData`                                                                            | Description, item count and items                                                                                                                                                                   |
+| `android.content.ClipData$Item`                                                                       | Text, HTML text, URI and Intent                                                                                                                                                                     |
+| The classes listed in [Classes Decoded Through Their Getters](#classes-decoded-through-their-getters) | Their `get*()` and `is*()` getters                                                                                                                                                                  |
+| `android.content.pm.Signature`                                                                        | The signing certificate, like `X509Certificate`                                                                                                                                                     |
+| `android.hardware.biometrics.BiometricPrompt$CryptoObject`                                            | The Cipher, Signature or Mac it wraps                                                                                                                                                               |
+| `androidx.biometric.BiometricPrompt$CryptoObject`                                                     | The same, for the AndroidX Biometric library (not found by name if the app is minified with R8)                                                                                                     |
+| `android.location.Location`                                                                           | Provider, coordinates, accuracy, altitude, speed, bearing, time, whether it is mocked                                                                                                               |
+| `java.lang.Enum`                                                                                      | The declared name (`name()`), even if the enum overrides `toString()`                                                                                                                               |
+| `java.nio.ByteBuffer`                                                                                 | Position, limit, capacity, and the bytes between position and limit (decoded according to [`byteFormat`](./decoders.md#byteformat-choose-how-byte-buffers-are-decoded)). The position doesn't move. |
+| `java.security.cert.X509Certificate`                                                                  | Subject, issuer, serial number, validity, algorithms, subject alternative names, SHA-256 fingerprint                                                                                                |
+| `java.security.cert.Certificate`                                                                      | Other certificates than X.509: type, public key algorithm, SHA-256 fingerprint                                                                                                                      |
+| `javax.crypto.Cipher`                                                                                 | Transformation, and once initialized its mode (`ENCRYPT_MODE`, ...), provider, IV and block size                                                                                                    |
+| `javax.crypto.Mac`                                                                                    | Algorithm, and once initialized its provider and MAC length                                                                                                                                         |
+| `java.security.Signature`                                                                             | Algorithm, state (`UNINITIALIZED`, `SIGN`, `VERIFY`) and provider                                                                                                                                   |
+| `java.security.MessageDigest`                                                                         | Algorithm, provider and digest length                                                                                                                                                               |
 
 Interface decoders, in the order that decides between unrelated interfaces:
 
@@ -63,6 +63,41 @@ Interface decoders, in the order that decides between unrelated interfaces:
 | `java.lang.CharSequence`                    | Its text (`toString()`), e.g. of a `StringBuilder`                                          |
 
 The spec decoders show a `byte[]` as hex and a `char[]` as text. `Cipher`, `Mac` and `Signature` choose their provider when they are initialized, depending on the key. Their decoders never make them choose one early, so they show the provider only once it is chosen. See [`01_java_types.yaml`](examples/android/java/03_decoders/01_java_types.yaml), [`02_android_types.yaml`](examples/android/java/03_decoders/02_android_types.yaml) and [`05_crypto_types.yaml`](examples/android/java/03_decoders/05_crypto_types.yaml).
+
+### Classes Decoded Through Their Getters
+
+The `toString()` of these classes says nothing about the value (`<class>@<hash>`), and their getters only return the state of the object. frooky decodes them through their public `get*()` and `is*()` methods, as with [`decoder: getters`](#getters). A getter that throws, e.g. `getDigests()` of a `KeyProtection` without digests, is decoded as `null`. On a subclass, frooky doesn't call the getters that only the subclass declares.
+
+- `android.app.job.JobParameters`
+- `android.content.pm.InstallSourceInfo`
+- `android.content.pm.SigningInfo`
+- `android.database.sqlite.SQLiteDatabase$OpenParams`
+- `android.hardware.biometrics.BiometricPrompt`
+- `android.hardware.biometrics.BiometricPrompt$AuthenticationResult`
+- `android.hardware.fingerprint.FingerprintManager$AuthenticationResult`
+- `android.hardware.fingerprint.FingerprintManager$CryptoObject`
+- `android.media.MediaDrm$KeyRequest`
+- `android.media.MediaDrm$KeyStatus`
+- `android.media.MediaDrm$ProvisionRequest`
+- `android.net.http.SslCertificate$DName`
+- `android.security.keystore.KeyGenParameterSpec`
+- `android.security.keystore.KeyInfo`
+- `android.security.keystore.KeyProtection`
+- `android.security.keystore.WrappedKeyEntry`
+- `android.telephony.SmsMessage`
+- `android.webkit.ClientCertRequest`
+- `android.webkit.PermissionRequest`
+- `android.webkit.WebChromeClient$FileChooserParams`
+- `android.webkit.WebMessage`
+- `android.webkit.WebResourceError`
+- `android.webkit.WebResourceResponse`
+- `android.webkit.WebView$HitTestResult`
+- `androidx.biometric.BiometricPrompt$AuthenticationResult`
+- `androidx.biometric.BiometricPrompt$PromptInfo`
+- `java.security.KeyPair`
+- `javax.net.ssl.SSLParameters`
+
+The AndroidX classes aren't found by name if the app is minified with R8. For any other class without a decoder, frooky doesn't call getters on its own, as they can do I/O or change the object. Set `decoder: getters` to decode it that way.
 
 ## Java-Only Decoders
 

@@ -280,21 +280,20 @@ What each decoder counts is listed for [Java](#limits-of-java-decoders) and [nat
 
 What `maxItems` limits for each Java decoder, and whether it counts as a `maxDepth` level:
 
-| Decoder                                           | `maxItems` limits                    | Counts as a `maxDepth` level |
-| ------------------------------------------------- | ------------------------------------ | ---------------------------- |
-| Java arrays (`[I`, `[Ljava.lang.String;`, ...)    | Elements                             | Yes                          |
-| `java.lang.Iterable` (lists, sets, ...)           | Elements                             | Yes                          |
-| `java.util.Map`                                   | Keys and values                      | Yes                          |
-| `android.os.Bundle`                               | Extras, and elements of array extras | Yes, array extras too        |
-| `android.content.ContentValues`                   | Key/value pairs                      | Yes                          |
-| `android.content.ClipData`                        | Items                                | Yes, and each item           |
-| `android.content.Intent`                          | -                                    | Yes                          |
-| `android.security.keystore.KeyGenParameterSpec`   | -                                    | Yes                          |
-| `getters`, `KeySpec`, `AlgorithmParameterSpec`    | -                                    | Yes                          |
-| `java.security.Key`, `Cipher`, `Mac`              | Bytes of the key or IV               | No                           |
-| `java.nio.ByteBuffer`                             | Remaining bytes                      | No                           |
-| `X509Certificate`                                 | Subject alternative names            | No                           |
-| `java.lang.String`, other values via `toString()` | Characters                           | No                           |
+| Decoder                                                                                                                                           | `maxItems` limits                    | Counts as a `maxDepth` level |
+| ------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------ | ---------------------------- |
+| Java arrays (`[I`, `[Ljava.lang.String;`, ...)                                                                                                    | Elements                             | Yes                          |
+| `java.lang.Iterable` (lists, sets, ...)                                                                                                           | Elements                             | Yes                          |
+| `java.util.Map`                                                                                                                                   | Keys and values                      | Yes                          |
+| `android.os.Bundle`                                                                                                                               | Extras, and elements of array extras | Yes, array extras too        |
+| `android.content.ContentValues`                                                                                                                   | Key/value pairs                      | Yes                          |
+| `android.content.ClipData`                                                                                                                        | Items                                | Yes, and each item           |
+| `android.content.Intent`                                                                                                                          | -                                    | Yes                          |
+| `getters`, [classes decoded through their getters](./decoders-java.md#classes-decoded-through-their-getters), `KeySpec`, `AlgorithmParameterSpec` | -                                    | Yes                          |
+| `java.security.Key`, `Cipher`, `Mac`                                                                                                              | Bytes of the key or IV               | No                           |
+| `java.nio.ByteBuffer`                                                                                                                             | Remaining bytes                      | No                           |
+| `X509Certificate`                                                                                                                                 | Subject alternative names            | No                           |
+| `java.lang.String`, other values via `toString()`                                                                                                 | Characters                           | No                           |
 
 For key/value objects (`Map`, `Bundle`, `ContentValues`, `NSDictionary`), the truncation marker is added under the key `"..."` (`"...": "[truncated at N]"`). Java strings and other values decoded with their `toString()` end with `...` when they're cut.
 
