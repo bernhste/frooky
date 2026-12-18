@@ -9,6 +9,7 @@ frooky writes captured events to the file given via `-o`/`--output` (default `ou
 - [`hook-native` Events](#hook-native-events)
 - [`hook-objc` Events (iOS, Beta)](#hook-objc-events-ios-beta)
 - [`hook-swift` Events (iOS, Beta)](#hook-swift-events-ios-beta)
+- [Minimal Output](#minimal-output)
 - [Printing Events to the Terminal](#printing-events-to-the-terminal)
 
 <!-- /TOC -->
@@ -210,6 +211,40 @@ The arguments are named by their argument labels, and generic type parameters ar
   "returnValue": { "type": "Swift.String", "value": "Hello" }
 }
 ```
+
+## Minimal Output
+
+Pass `-m`/`--minimal` to `frooky` to write only the essential fields of each event, e.g. for a demo or a report:
+
+| Field                                           | Description                                                                                                        |
+| ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `javaClass`, `objcClass`, `swiftType`, `module` | The hooked class, type or native module. Which one the event has tells the kind of hook.                           |
+| `method`, `symbol`, `offset`                    | The hooked method or native function. The mangled `symbol` of Swift hooks is left out.                             |
+| `argsIn`, `argsOut`                             | The arguments as `{ "name": ..., "value": ... }`, without their declared `type`. Unnamed arguments have no `name`. |
+| `returnValue`                                   | The decoded value itself, without the `type` and `value` fields around it.                                         |
+| `exception`, `stackTrace`                       | As in the full output. `stackTrace` is only there if the hook [enables it](./additional-features.md#stack-traces). |
+
+All other fields are left out, e.g. `id`, `timestamp`, `type` and `hashCode`. The events stay in the order in which frooky received them.
+
+The [`hook-java` example](#hook-java-events) above becomes:
+
+```json
+{
+  "javaClass": "org.owasp.mastestapp.MastgTest",
+  "method": "receiveString",
+  "argsIn": [{ "name": "receivedString", "value": "Welcome OWASP MASCon 📱❤️" }],
+  "stackTrace": {
+    "javaStackTrace": [
+      "org.owasp.mastestapp.MastgTest.receiveString (MastgTest.kt:-1)",
+      "org.owasp.mastestapp.MastgTest.mastgTest (MastgTest.kt:98)"
+    ]
+  }
+}
+```
+
+Only the types around arguments and return values are removed. Types inside a decoded value stay, e.g. `{ "type": "NSString", "value": "secret-token" }` for an Objective-C `id`.
+
+`--minimal` only changes the output file: `-e`/`--print-events` still prints the full events. It can't be combined with `--keep-empty-fields`.
 
 ## Printing Events to the Terminal
 

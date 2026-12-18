@@ -56,7 +56,15 @@ def _add_common_args(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("hooks", nargs="+", help="Path(s) to your input hook YAML file(s)")
     parser.add_argument("-o", "--output", metavar="PATH", default="output.json", help="File PATH for the frooky event log ndjson (default: output.json)")
     parser.add_argument("-e", "--print-events", action="store_true", default=False, help="Print the captured events to the terminal")
-    parser.add_argument(
+    event_fields = parser.add_mutually_exclusive_group()
+    event_fields.add_argument(
+        "-m",
+        "--minimal",
+        action="store_true",
+        default=False,
+        help="Write only the essential fields of each event to the JSON output: the hooked function, its arguments, return value, exception and stack trace",
+    )
+    event_fields.add_argument(
         "--keep-empty-fields",
         action="store_true",
         default=False,
@@ -148,6 +156,7 @@ def _build_runner_options(args: argparse.Namespace, hook_paths: list[Path], scri
         agent_option_very_verbose=args.vv,
         print_events=args.print_events,
         keep_empty_fields=args.keep_empty_fields,
+        minimal=args.minimal,
         watch=args.watch,
         runtime=args.runtime,
     )

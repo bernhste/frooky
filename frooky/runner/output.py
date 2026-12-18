@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Optional, TextIO
 
 from ..events import describe_event
+from .minimal import minimize_ndjson
 
 
 def _open_output(path: Path, truncate: bool = False) -> TextIO:
@@ -32,8 +33,9 @@ class OutputWriter:
     close() drops subsequent appends instead of reopening the file.
     """
 
-    def __init__(self, output_path: Path):
+    def __init__(self, output_path: Path, minimal: bool = False):
         self.output_path = output_path
+        self.minimal = minimal
         self.event_count = 0
         self.last_event = "Waiting for events..."
         self._file: Optional[TextIO] = None
@@ -72,6 +74,8 @@ class OutputWriter:
                 self._file = _open_output(self.output_path)
 
     def append(self, ndjson: str) -> bool:
+        if self.minimal:
+            ndjson = minimize_ndjson(ndjson)
         text = ndjson if ndjson.endswith("\n") else ndjson + "\n"
 
         with self._lock:

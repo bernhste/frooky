@@ -43,6 +43,7 @@ class TestArgumentParsing:
         assert args.output == "output.json"
         assert args.print_events is False
         assert args.keep_empty_fields is False
+        assert args.minimal is False
         assert args.user_scripts == []
         assert args.v is False
         assert args.vv is False
@@ -122,6 +123,18 @@ class TestArgumentParsing:
         args = parser.parse_args(["-F", "--keep-empty-fields", "hooks.yaml"])
 
         assert args.keep_empty_fields is True
+
+    @pytest.mark.parametrize("flag", ["-m", "--minimal"])
+    def test_minimal_flag(self, flag):
+        args = build_parser().parse_args(["-F", flag, "hooks.yaml"])
+
+        assert args.minimal is True
+
+    def test_minimal_and_keep_empty_fields_are_mutually_exclusive(self, capsys):
+        with pytest.raises(SystemExit):
+            build_parser().parse_args(["-F", "-m", "--keep-empty-fields", "hooks.yaml"])
+
+        assert "not allowed with argument" in capsys.readouterr().err
 
     def test_watch_flag(self):
         parser = build_parser()
@@ -233,6 +246,15 @@ class TestMain:
 
         options = stub_runner.call_args.args[0]
         assert options.runtime == "v8"
+
+    def test_minimal_is_passed_to_the_runner(self, monkeypatch, tmp_path, stub_runner):
+        hooks_file = tmp_path / "hooks.yaml"
+        hooks_file.write_text("category: TEST\nhooks: []\n")
+        monkeypatch.setattr("sys.argv", ["frooky", "-F", "-m", str(hooks_file)])
+
+        main()
+
+        assert stub_runner.call_args.args[0].minimal is True
 
     def test_builds_options_and_runs(self, monkeypatch, tmp_path, stub_runner):
         hooks_file = tmp_path / "hooks.yaml"
