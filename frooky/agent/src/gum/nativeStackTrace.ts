@@ -8,7 +8,7 @@ const backtrace = Thread.backtrace as unknown as BacktraceWithOptions;
 const MAX_CACHED_SYMBOLS = 10_000;
 const symbolCache = new Map<string, string>();
 
-function formatNativeFrame(address: NativePointer): string {
+export function formatNativeFrame(address: NativePointer): string {
   const key = address.toString();
   let frame = symbolCache.get(key);
   if (frame === undefined) {

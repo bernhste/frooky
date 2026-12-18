@@ -35,6 +35,7 @@ This page covers what all hook kinds share. Each kind of hook has a page of its 
   - [Capture an Event](#capture-an-event)
   - [Sending Event Batches to the Host](#sending-event-batches-to-the-host)
 - [Crash Reporter](#crash-reporter)
+- [Self-Termination Reporter](#self-termination-reporter)
 - [User Scripts](#user-scripts)
 - [JavaScript Runtimes](#javascript-runtimes)
 - [Detaching](#detaching)
@@ -507,6 +508,17 @@ Under V8, an installed exception handler makes a hook on e.g. libc's `strlen` cr
 - [`hookedCodeIndex.ts`](../../frooky/agent/src/gum/hookedCodeIndex.ts) (hooked modules and code of one hook manager)
 - [`FrookyAgent.ts`](../../frooky/agent/src/FrookyAgent.ts) (`reportCrashes()`), [`hookManager.ts`](../../frooky/agent/src/shared/hook/hookManager.ts) (`crashHookLookup()`)
 - [`nativeHookManager.ts`](../../frooky/agent/src/native/hook/nativeHookManager.ts), [`objcHookManager.ts`](../../frooky/agent/src/ios/objc/hook/objcHookManager.ts), [`swiftHookManager.ts`](../../frooky/agent/src/ios/swift/hook/swiftHookManager.ts) (what each hook adds to its index)
+
+## Self-Termination Reporter
+
+With `-v` or `-vv`, the host passes `reportSelfTermination` to `initFrookyAgent()`, and `watchSelfTermination()` attaches to the C library functions that end a process, before any hook file is loaded. The listener is a CModule that drops calls for other processes, harmless signals and calls in a forked child in native code: a child only has the thread that forked, so it would hang if another thread held the JavaScript lock at the fork.
+
+For a call that ends the app, the agent captures the stack, then sends pending logs, queued events and the report on Frida's JS thread. The app's thread waits for the host's `selfTerminationReceived` message, at most 500 ms, and then goes on. Each signal, and an exit, is reported once. Frida's backtracer needs a CPU context that a CModule listener can't pass on, so the native frames come from the frame pointers. Frames of ART are left out, as they only lead to the Java stack and the first symbol lookup takes ~400 ms.
+
+**Sources:**
+
+- [`selfTermination.ts`](../../frooky/agent/src/gum/selfTermination.ts)
+- [`FrookyAgent.ts`](../../frooky/agent/src/FrookyAgent.ts) (`reportSelfTermination()`)
 
 ## User Scripts
 

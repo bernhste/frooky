@@ -35,6 +35,7 @@ How to work with a running frooky, the settings that apply to every hook (stack 
     - [4. Hybrid Scripts](#4-hybrid-scripts)
 - [JavaScript Runtime: QuickJS vs. V8](#javascript-runtime-quickjs-vs-v8)
 - [Native Crash Reporter](#native-crash-reporter)
+- [Why the Session Ended](#why-the-session-ended)
 
 <!-- /TOC -->
 
@@ -661,3 +662,29 @@ When a crash occurs, frooky captures the native thread backtrace and matches the
 - Safe termination: frooky reports the crash reason and faulting context before allowing the OS process to terminate.
 
 The crash reporter is disabled under V8 (`--runtime v8`), see [Crash Reporter](./under-the-hood/README.md#crash-reporter) in Under the Hood for why. Frida still reports the crash signal, e.g. `process crashed (SIGTRAP SI_KERNEL)`, but without the backtrace and the hooked functions involved.
+
+## Why the Session Ended
+
+If the app terminates or frooky loses the connection to it, `-v` logs what is known about it before the summary. If the app ended itself, e.g. because it detected Frida, frooky also logs the call that ended it and its stack trace:
+
+```txt
+INFO   The app tries to end itself: kill(19240, SIGKILL)
+       Java stack trace:
+         android.os.Process.sendSignal (Process.java:-2)
+         android.os.Process.killProcess (Process.java:1377)
+         org.owasp.mastestapp.MastgTest.<init> (MastgTest.kt:22)
+         ...
+INFO   Session detached: process-terminated (pid 19240), 1.2 s after spawn, 0.6 s after hooks ready
+INFO   No crash reported by Frida or the agent
+```
+
+`-vv` also logs the full crash report if there is one, the type and time of the last message from the agent, and the RPC calls that failed because the session was gone.
+
+With `-v` or `-vv`, the agent watches the C library's `kill`, `tgkill`, `raise`, `exit`, `_exit`, `_Exit` and `quick_exit`, on Android and iOS (beta, not yet tested on iOS), from before the app is resumed. `Process.killProcess()`, `System.exit()` and Swift's `exit()` end up there too. What to expect:
+
+- **The app ends slightly later:** its call waits until the host has the report and the events captured so far, usually ~20 ms for a call from Java code and ~400 ms for one from native code, whose symbols are looked up, and at most ~1 s. Without `-v`, these events can be lost.
+- **The app can detect it:** like any native hook, it changes the first instructions of these functions.
+- **An uncaught Java exception** is reported as well, as Android ends the app with `Process.killProcess()` then. The stack trace contains `RuntimeInit$KillApplicationHandler`.
+- **Not reported:** an app that ends itself with a direct system call, and an app that the system or another process ends.
+- **The report names the code that ended the app, not what it detected.** Hook what the app may check, e.g. the files it reads, to find that out.
+- **Events of the ending call:** a hook on e.g. `Process.killProcess()` records no event for it, as the call never returns.

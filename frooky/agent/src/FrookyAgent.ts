@@ -1,4 +1,5 @@
 import { hookedAddresses } from "./gum/hookedAddresses";
+import { SelfTerminationReport, watchSelfTermination } from "./gum/selfTermination";
 import { setReadiness, watchLinker } from "./gum/unsafeContext";
 import { combineCrashHookLookups, CrashHookLookup, CrashReport, installCrashReporter } from "./shared/crashReporter";
 import { DEFAULT_BASE_DECODER_SETTINGS, DEFAULT_HOOK_SETTINGS, DEFAULT_SETTING_LOG_LEVEL, PROGRESS_INTERVAL_MS } from "./shared/defaultValues";
@@ -48,6 +49,8 @@ export class FrookyAgent {
   private readonly lookupCancellations = new WeakMap<LoadedHookEntry, (() => void)[]>();
   private progressReportScheduled = false;
   private progressStopped = false;
+  private readonly stackTrace: PlatformStackTrace;
+  private selfTerminationWatch?: { detach(): void };
 
   constructor(options: FrookyAgentOptions) {
     const {
@@ -72,6 +75,7 @@ export class FrookyAgent {
 
     this.eventSender.start();
 
+    this.stackTrace = stackTrace;
     this.platform = platform;
     this.reportProgress = reportProgress;
     this.targetReady = readiness.promise;
@@ -125,6 +129,18 @@ export class FrookyAgent {
       .map(({ manager }) => manager.crashHookLookup())
       .filter((lookup): lookup is CrashHookLookup => lookup !== undefined);
     installCrashReporter(combineCrashHookLookups(lookups), report);
+  }
+
+  public reportSelfTermination(report: (termination: SelfTerminationReport, received: () => void) => void): void {
+    this.selfTerminationWatch = watchSelfTermination({
+      stackTrace: this.stackTrace,
+      deliver: (termination, received) => {
+        // What is still queued is lost with the process.
+        logger.flush();
+        this.eventSender.flushNow();
+        report(termination, received);
+      },
+    });
   }
 
   // Resolves once initial lookups settle (spawn mode resumes the app then); targetReady and late hooks keep resolving.
@@ -382,6 +398,7 @@ export class FrookyAgent {
   }
 
   public async prepareDetach(): Promise<void> {
+    this.selfTerminationWatch?.detach();
     await Promise.all(this.hookKinds.map(({ manager }) => manager.prepareDetach()));
     setReadiness(ImmediateReadiness);
     logger.flush();

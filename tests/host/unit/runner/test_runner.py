@@ -502,7 +502,7 @@ class TestRunWatch:
 
         self._run_editing(monkeypatch, runner, [])
 
-        script.exports_sync.init_frooky_agent.assert_called_once_with("warn", False)
+        script.exports_sync.init_frooky_agent.assert_called_once_with("warn", False, False)
         script.exports_sync.load_frooky_configs.assert_called_once_with([{"hookCollections": []}], [str(hook_file)])
 
     def test_passes_keep_empty_fields_to_agent(self, monkeypatch, tmp_path):
@@ -510,7 +510,7 @@ class TestRunWatch:
 
         self._run_editing(monkeypatch, runner, [])
 
-        script.exports_sync.init_frooky_agent.assert_called_once_with("warn", True)
+        script.exports_sync.init_frooky_agent.assert_called_once_with("warn", True, False)
 
     def test_sends_changed_hook_file_to_agent(self, monkeypatch, tmp_path, capsys):
         runner, script, hook_file = self._make_wired_runner(monkeypatch, tmp_path, watch=True)
@@ -820,3 +820,110 @@ class TestCrashFromTheApp:
             assert "Failed to print the hook statistics" in runner.feed.log.call_args.args[1]
         finally:
             runner._stop_live_terminal()
+
+
+class TestReportDetachment:
+    def _run(self, monkeypatch, tmp_path, crash=None, lose_session=None, **options):
+        monkeypatch.setenv("COLUMNS", "200")
+        runner, session = TestRunSessionLoss()._make_wired_runner(monkeypatch, tmp_path, **options)
+
+        def fake_sleep(seconds):
+            if lose_session:
+                lose_session(runner)
+            session.create_script.return_value.exports_sync.prepare_detach.side_effect = frida.InvalidOperationError("script has been destroyed")
+            runner._on_session_detached("process-terminated", crash)
+
+        monkeypatch.setattr("frooky.runner.runner.time.sleep", fake_sleep)
+        assert runner.run() == 1
+
+    def test_default_output_has_no_new_lines(self, monkeypatch, tmp_path, capsys):
+        self._run(monkeypatch, tmp_path)
+
+        out = capsys.readouterr().out
+        assert "INFO" not in out
+        assert "DEBUG" not in out
+
+    def test_info_lines_come_before_the_summary(self, monkeypatch, tmp_path, capsys):
+        self._run(monkeypatch, tmp_path, lose_session=lambda runner: runner._on_progress({"hooked": 1}), agent_option_verbose=True)
+
+        out = capsys.readouterr().out
+        assert re.search(r"Session detached: process-terminated \(pid 1234\), \d+\.\d s after attach, \d+\.\d s after hooks ready\n", out)
+        assert "No crash reported by Frida or the agent" in out
+        assert out.index("Session detached") < out.index("No crash reported") < out.index("Stopped: Process terminated")
+        assert "DEBUG" not in out
+
+    def test_debug_lines_show_the_crash_and_the_last_agent_activity(self, monkeypatch, tmp_path, capsys):
+        crash = MagicMock(summary="SIGSEGV\x1b]52", report="line 1\nline 2\x07", parameters={}, pid=1234, process_name="app")
+
+        self._run(monkeypatch, tmp_path, crash=crash, lose_session=lambda runner: runner._on_agent_message("events"), agent_option_very_verbose=True)
+
+        out = capsys.readouterr().out
+        assert "before the hooks were ready" in out
+        assert "Crash reported by Frida: SIGSEGV\\x1b]52" in out
+        assert "line 2\\x07" in out
+        assert re.search(r"Last message from the agent: events at \d\d:\d\d:\d\d\.\d{3}, 0\.0 s before the session detached", out)
+        assert "RPC call failed because the session was gone: prepare_detach(): script has been destroyed" in out
+
+    def test_shows_the_crash_report_of_the_agent(self, monkeypatch, tmp_path, capsys):
+        self._run(
+            monkeypatch,
+            tmp_path,
+            lose_session=lambda runner: runner._on_agent_crash({"type": "abort", "address": "libc.so!abort+0xc0", "hooks": ["libfoo.so+0x7a0"]}),
+            agent_option_very_verbose=True,
+        )
+
+        out = capsys.readouterr().out
+        assert "Crash reported by the agent: abort at libc.so!abort+0xc0" in out
+        assert '"libfoo.so+0x7a0"' in out
+        assert "No crash reported" not in out
+
+    def test_silent_when_the_user_stopped(self, tmp_path, capsys):
+        runner = make_runner(tmp_path, agent_option_very_verbose=True)
+        runner._stop_reason = "user interrupt"
+        runner._on_session_detached("application-requested", None)
+
+        runner._report_detachment()
+
+        assert runner._detachment is None
+        assert capsys.readouterr().out == ""
+
+    def test_error_thrown_by_the_agent_is_no_lost_session(self, tmp_path):
+        runner = make_runner(tmp_path)
+        runner.script = MagicMock()
+        runner.script.exports_sync.hook_statistics.side_effect = frida.RPCException("Error: x")
+
+        runner._print_hook_statistics()
+
+        assert runner._failed_rpc_calls == []
+
+
+class TestSelfTermination:
+    def test_confirms_the_receipt_and_logs_the_escaped_stack(self, monkeypatch, tmp_path, capsys):
+        monkeypatch.setenv("COLUMNS", "200")
+        runner = make_runner(tmp_path, agent_option_verbose=True)
+        runner.script = MagicMock()
+
+        runner._on_self_termination({"call": "kill(1234, SIGKILL)", "javaStackTrace": ["a.B.c\x1b]52 (B.kt:1)"], "nativeStackTrace": [], "skipped": "before-ready"})
+
+        runner.script.post.assert_called_once_with({"type": "selfTerminationReceived"})
+        out = capsys.readouterr().out
+        assert "The app tries to end itself: kill(1234, SIGKILL)" in out
+        assert "a.B.c\\x1b]52 (B.kt:1)" in out
+        assert "Native stack trace" not in out
+        assert "Stack trace incomplete: before-ready" in out
+
+    def test_malformed_report_is_still_confirmed(self, tmp_path):
+        runner = make_runner(tmp_path, agent_option_verbose=True)
+        runner.script = MagicMock()
+
+        runner._on_self_termination({"javaStackTrace": "no list"})
+
+        runner.script.post.assert_called_once()
+
+    def test_the_agent_watches_only_with_v(self, monkeypatch, tmp_path):
+        runner, script, _hook_file = TestRunWatch()._make_wired_runner(monkeypatch, tmp_path, watch=False)
+        runner.options.agent_option_verbose = True
+
+        TestRunWatch()._run_editing(monkeypatch, runner, [])
+
+        script.exports_sync.init_frooky_agent.assert_called_once_with("info", False, True)

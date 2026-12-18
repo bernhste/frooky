@@ -27,8 +27,8 @@ def _add_common_args(parser: argparse.ArgumentParser) -> None:
     device_group.add_argument("--token", metavar="TOKEN", help="Authentication token for the frida-server on HOST (with -H), see frida-server's --token")
 
     agent_options = parser.add_argument_group("frooky agent options")
-    agent_options.add_argument("-v", action="store_true", help="also show info logs from the frooky agent: its phases, hook file parsing and hook resolving (warnings and errors are always shown).")
-    agent_options.add_argument("-vv", action="store_true", help="also show info and debug logs from the frooky agent, e.g. hook file contents and resolved decoders.")
+    agent_options.add_argument("-v", action="store_true", help="also show info logs from the frooky agent: its phases, hook file parsing and hook resolving, and why the session ended if the app terminates (warnings and errors are always shown).")
+    agent_options.add_argument("-vv", action="store_true", help="also show info and debug logs from the frooky agent, e.g. hook file contents and resolved decoders, and the details of a lost session.")
     agent_options.add_argument(
         "--runtime",
         choices=["qjs", "v8"],

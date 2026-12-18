@@ -25,7 +25,7 @@ export function detectUnsafeContext(ctx?: CpuContext): UnsafeContext | undefined
 const isIos = CURRENT_PLATFORM === "ios";
 
 // iOS spreads libSystem functions across libsystem_*.dylib, so use global export lookup.
-function findLibcFunction(name: string): NativePointer | null {
+export function findLibcFunction(name: string): NativePointer | null {
   if (isIos) return Module.findGlobalExportByName(name);
   return Process.findModuleByName("libc.so")?.findExportByName(name) ?? null;
 }

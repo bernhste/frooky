@@ -36,3 +36,4 @@ export const SEND_INTERVAL_MS = 100;
 export const SEND_BATCH_SIZE = 200;
 export const MAX_EVENT_QUEUE_SIZE = 10000;
 export const PROGRESS_INTERVAL_MS = 250;
+export const SELF_TERMINATION_RECEIPT_TIMEOUT_MS = 500;

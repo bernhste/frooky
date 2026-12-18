@@ -170,6 +170,17 @@ class TestCreateMessageHandler:
         feed.log.assert_not_called()
         assert not output.output_path.exists()
 
+    def test_self_termination_report_goes_to_its_callback(self, tmp_path):
+        feed = MagicMock()
+        on_self_termination = MagicMock()
+        on_message = create_message_handler(OutputWriter(tmp_path / "out.json"), feed, print_events=lambda: True, on_self_termination=on_self_termination)
+        report = {"frooky": "selfTermination", "call": "exit(0)"}
+
+        on_message({"type": "send", "payload": report}, None)
+
+        on_self_termination.assert_called_once_with(report)
+        feed.log.assert_not_called()
+
     def test_user_script_output_goes_to_the_feed_tagged_with_the_script_and_not_to_the_output(self, tmp_path):
         output = OutputWriter(tmp_path / "out.json")
         feed = MagicMock()
@@ -218,3 +229,29 @@ class TestCreateUserScriptMessageHandler:
         on_message({"type": "foo"}, None)
 
         assert "foo" in feed.log.call_args.args[1]
+
+
+class TestOnReceived:
+    @pytest.mark.parametrize(
+        ("message", "expected"),
+        [
+            ({"type": "send", "payload": {"frooky": "progress"}}, "progress"),
+            ({"type": "send", "payload": _ndjson({"symbol": "a"})}, "events"),
+            ({"type": "send", "payload": 1}, "send"),
+            ({"type": "error", "description": "boom"}, "error"),
+        ],
+    )
+    def test_reports_the_type_of_every_message(self, tmp_path, message, expected):
+        on_received = MagicMock()
+        on_message = create_message_handler(OutputWriter(tmp_path / "out.json"), MagicMock(), print_events=lambda: False, on_received=on_received)
+
+        on_message(message, None)
+
+        on_received.assert_called_once_with(expected)
+
+    def test_reports_logs(self):
+        on_received = MagicMock()
+
+        create_log_handler(MagicMock(), on_received=on_received)("info", "text")
+
+        on_received.assert_called_once_with("log")
