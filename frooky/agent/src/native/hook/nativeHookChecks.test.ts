@@ -77,7 +77,7 @@ describe("native hook normalization and checks", () => {
 
   it("cascades settings from file to collection to hook to params and returns", () => {
     const fileSettings: FrookySettings = {
-      hookSettings: { ...DEFAULT_HOOK_SETTINGS, maxStackFrames: 10, callerFilter: ["^file"] },
+      hookSettings: { ...DEFAULT_HOOK_SETTINGS, maxStackFrames: 10, callerFilter: { startsWith: "file" } },
       decoderSettings: { ...DEFAULT_BASE_DECODER_SETTINGS, maxDepth: 3 },
     };
     const nativeCollection: InputNativeHookCollection = {
@@ -98,9 +98,9 @@ describe("native hook normalization and checks", () => {
 
     const [plain, overridden] = normalizeNative({ hookCollections: [nativeCollection] }, fileSettings);
 
-    expect(plain.hookSettings).toEqual({ ...DEFAULT_HOOK_SETTINGS, maxStackFrames: 20, callerFilter: ["^file"] });
+    expect(plain.hookSettings).toEqual({ ...DEFAULT_HOOK_SETTINGS, maxStackFrames: 20, callerFilter: { startsWith: "file" } });
     expect(plain.decoderSettings).toEqual({ maxDepth: 3, maxItems: 7, maxLength: 1000, byteFormat: "auto" });
-    expect(overridden.hookSettings).toEqual({ ...DEFAULT_HOOK_SETTINGS, maxStackFrames: 30, callerFilter: ["^file"] });
+    expect(overridden.hookSettings).toEqual({ ...DEFAULT_HOOK_SETTINGS, maxStackFrames: 30, callerFilter: { startsWith: "file" } });
     expect(overridden.params![0].settings).toEqual({ maxDepth: 3, maxItems: 7, maxLength: 1000, byteFormat: "auto", decoder: "fd" });
     expect(overridden.returns!.settings).toEqual({ maxDepth: 3, maxItems: 9, maxLength: 1000, byteFormat: "auto", decoder: "fd" });
   });
@@ -212,22 +212,22 @@ describe("native hook normalization and checks", () => {
       it("keeps a hook without stack traces only under the runtime and with the early setting they break in", () => {
         const stackTraces = { nativeStackTrace: true, javaStackTrace: true };
         underRuntime("V8", () => {
-          const [early] = hooksOf("libc.so", ["mmap"], { ...stackTraces, early: true, callerFilter: ["^libapp\\.so$"] });
+          const [early] = hooksOf("libc.so", ["mmap"], { ...stackTraces, early: true, callerFilter: { equals: "libapp.so" } });
           const [late] = hooksOf("libc.so", ["mmap"], stackTraces);
           expect(early.hookSettings.nativeStackTrace).toBe(false);
           expect(early.hookSettings.javaStackTrace).toBe(false);
           expect(late.hookSettings.nativeStackTrace).toBe(true);
         });
-        expect(hooksOf("libc.so", ["mmap"], { ...stackTraces, early: true, callerFilter: ["^libapp\\.so$"] })[0].hookSettings.nativeStackTrace).toBe(
-          true,
-        );
+        expect(
+          hooksOf("libc.so", ["mmap"], { ...stackTraces, early: true, callerFilter: { equals: "libapp.so" } })[0].hookSettings.nativeStackTrace,
+        ).toBe(true);
         expect(warnings()).toContain(
           "No stack traces for native function 'mmap' from module 'libc.so': with early: true, a stack trace in it under V8 stops the app's start-up.",
         );
       });
 
       it("keeps a hook with a callerFilter, which needs no stack walk", () => {
-        expect(hooksOf("libc.so", ["sigprocmask"], { callerFilter: ["^libapp\\.so$"] })).toHaveLength(1);
+        expect(hooksOf("libc.so", ["sigprocmask"], { callerFilter: { equals: "libapp.so" } })).toHaveLength(1);
         expect(warnings()).toEqual([]);
       });
     });
@@ -259,7 +259,9 @@ describe("native hook normalization and checks", () => {
     });
 
     it("does not warn when early is true on a high-frequency libc function with a callerFilter", () => {
-      normalizeNative({ hookCollections: [{ module: "libc.so", hookSettings: { early: true, callerFilter: ["libapp.so"] }, hooks: ["open"] }] });
+      normalizeNative({
+        hookCollections: [{ module: "libc.so", hookSettings: { early: true, callerFilter: { equals: "libapp.so" } }, hooks: ["open"] }],
+      });
 
       expect(warnSpy).not.toHaveBeenCalled();
     });
@@ -344,7 +346,7 @@ describe("native hook checks on iOS", () => {
         {
           module: "libsystem_kernel.dylib",
           symbol: "mmap",
-          hookSettings: { ...DEFAULT_HOOK_SETTINGS, nativeStackTrace: true, early: true, callerFilter: ["^libapp\\.dylib$"] },
+          hookSettings: { ...DEFAULT_HOOK_SETTINGS, nativeStackTrace: true, early: true, callerFilter: { equals: "libapp.dylib" } },
           decoderSettings: DEFAULT_BASE_DECODER_SETTINGS,
         },
         "ios",

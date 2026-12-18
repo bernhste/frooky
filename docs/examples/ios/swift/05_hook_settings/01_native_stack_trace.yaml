@@ -15,7 +15,7 @@ hookCollections:
   # Docs: https://developer.apple.com/documentation/foundation/uuid/init(uuidstring:)
   - swiftStruct: Foundation.UUID
     hookSettings:
-      callerFilter: ["^MASTestApp"]
+      callerFilter: { startsWith: MASTestApp }
       nativeStackTrace: true
       maxStackFrames: 3
     hooks:

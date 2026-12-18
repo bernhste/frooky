@@ -84,7 +84,7 @@ class TestValuePassingNative:
                   - symbol: munmap
               - module: libc.so
                 hookSettings:
-                  callerFilter: ['^libreceiveString\\.so$']
+                  callerFilter: { equals: libreceiveString.so }
                 hooks:
                   - symbol: fopen
                     params:

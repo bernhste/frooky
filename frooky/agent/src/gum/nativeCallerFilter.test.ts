@@ -1,45 +1,91 @@
-import { exactName, LIBC, moduleDefining, onAndroid } from "../shared/testSupport";
+import { CallerFilter } from "../shared/frookySettings";
+import { logger } from "../shared/logger";
+import { LIBC, moduleDefining, onAndroid } from "../shared/testSupport";
 import { NativeCallerFilter } from "./nativeCallerFilter";
 
 describe("NativeCallerFilter", () => {
   const libc = Process.getModuleByName(LIBC);
   // another module next to the C library: libm.so on Android, libsystem_pthread.dylib on iOS
   const other = onAndroid ? Process.getModuleByName("libm.so") : moduleDefining("pthread_mutex_lock");
+  const filters: NativeCallerFilter[] = [];
+  const filterOn = (filter: CallerFilter, target = "test") => {
+    const callerFilter = new NativeCallerFilter(filter, target);
+    filters.push(callerFilter);
+    return callerFilter;
+  };
+
+  afterEach(() => filters.splice(0).forEach((filter) => filter.dispose()));
 
   it("matches addresses inside the modules whose name matches", () => {
-    const filter = new NativeCallerFilter([exactName(LIBC)], "test");
-    try {
+    for (const condition of [{ equals: LIBC }, { matches: `^${LIBC.replace(/\./g, "\\.")}$` }]) {
+      const filter = filterOn(condition);
       expect(filter.matches(libc.base)).toBe(true);
       expect(filter.matches(libc.base.add(libc.size - 1))).toBe(true);
       expect(filter.matches(libc.base.add(libc.size))).toBe(false);
       expect(filter.matches(other.base)).toBe(false);
-    } finally {
-      filter.dispose();
     }
+    expect(filterOn({ startsWith: LIBC.slice(0, -1) }).matches(libc.base)).toBe(true);
+    expect(filterOn({ startsWith: LIBC.slice(1) }).matches(libc.base)).toBe(false);
+    expect(filterOn({ contains: LIBC.slice(1) }).matches(libc.base)).toBe(true);
   });
 
-  it("describes the matching modules", () => {
-    const filter = new NativeCallerFilter([exactName(LIBC)], `${LIBC}!atoi`);
-    const none = new NativeCallerFilter(["^never\\.so$"], `${LIBC}!atol`);
-    try {
-      expect(filter.describe()).toBe(`Caller filter on ${LIBC}!atoi: records calls from ${LIBC}`);
-      expect(none.describe()).toContain("no loaded module matches ^never\\.so$");
-    } finally {
-      filter.dispose();
-      none.dispose();
-    }
+  it("matches all addresses outside the matching modules with 'not', also those of no module", () => {
+    const filter = filterOn({ not: { equals: LIBC } });
+    expect(filter.matches(libc.base)).toBe(false);
+    expect(filter.matches(libc.base.add(libc.size - 1))).toBe(false);
+    expect(filter.matches(libc.base.sub(1))).toBe(true);
+    expect(filter.matches(libc.base.add(libc.size))).toBe(true);
+    expect(filter.matches(other.base)).toBe(true);
+    expect(filter.matches(Memory.alloc(8))).toBe(true);
+    expect(filterOn({ not: { equals: "never.so" } }).matches(libc.base)).toBe(true);
+  });
+
+  it("describes what it records", () => {
+    expect(filterOn({ equals: LIBC }, `${LIBC}!atoi`).describe()).toBe(`Caller filter on ${LIBC}!atoi: records calls from ${LIBC}`);
+    expect(filterOn({ equals: "never.so" }).describe()).toContain('no loaded module matches {"equals":"never.so"}');
+    expect(filterOn({ not: { equals: LIBC } }).describe()).toBe(`Caller filter on test: records all calls except those from ${LIBC}`);
+    expect(filterOn({ not: { equals: "never.so" } }).describe()).toBe("Caller filter on test: records all calls");
   });
 
   it("matches nothing without a matching module, and after dispose()", () => {
-    const none = new NativeCallerFilter(["^never\\.so$"], "test");
-    const disposed = new NativeCallerFilter([exactName(LIBC), exactName(other.name)], "test");
-    expect(disposed.matches(other.base)).toBe(true);
-    disposed.dispose();
-    try {
-      expect(none.matches(libc.base)).toBe(false);
+    for (const condition of [{ equals: other.name }, { not: { equals: LIBC } }]) {
+      const disposed = filterOn(condition);
+      expect(disposed.matches(other.base)).toBe(true);
+      disposed.dispose();
       expect(disposed.matches(other.base)).toBe(false);
+    }
+    expect(filterOn({ equals: "never.so" }).matches(libc.base)).toBe(false);
+  });
+
+  it("follows the modules that are loaded and unloaded", () => {
+    const loaded = { name: "later.so", base: Memory.alloc(Process.pageSize), size: Process.pageSize } as Module;
+    const only = filterOn({ equals: "later.so" });
+    const except = filterOn({ not: { equals: "later.so" } });
+    const state = () => [only, except].map((filter) => filter.matches(loaded.base));
+    expect(state()).toEqual([false, true]);
+    for (const filter of [only, except]) filter.addModule(loaded);
+    expect(state()).toEqual([true, false]);
+    for (const filter of [only, except]) filter.removeModule(loaded);
+    expect(state()).toEqual([false, true]);
+  });
+
+  it("warns once per filter that matches no loaded module, and logs when one loads", () => {
+    const warnSpy = spyOn(logger, "warn");
+    const infoSpy = spyOn(logger, "info");
+    try {
+      const misspelled = filterOn({ equals: "warned.so" });
+      misspelled.report();
+      filterOn({ equals: "warned.so" }).report();
+      filterOn({ equals: LIBC }).report();
+      filterOn({ not: { equals: "warned.so" } }).report();
+      expect(warnSpy.mock.calls).toEqual([
+        ['No loaded module matches the callerFilter {"equals":"warned.so"}: its hooks drop all calls until one loads'],
+      ]);
+      misspelled.addModule({ name: "warned.so", base: Memory.alloc(8), size: 8 } as Module);
+      expect(infoSpy.mock.calls).toEqual([['The callerFilter {"equals":"warned.so"} now matches warned.so']]);
     } finally {
-      none.dispose();
+      warnSpy.mockRestore();
+      infoSpy.mockRestore();
     }
   });
 });

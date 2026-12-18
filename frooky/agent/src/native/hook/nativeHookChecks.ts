@@ -146,7 +146,7 @@ export function warnOnHighFrequencyLibcHook(hook: NativeHookDeclaration, platfor
     );
   }
 
-  if (hook.hookSettings.early && platform === "android" && hook.hookSettings.callerFilter.length === 0) {
+  if (hook.hookSettings.early && platform === "android" && hook.hookSettings.callerFilter === null) {
     logger.warn(
       `Early hooking enabled for high-frequency libc function '${hook.symbol}' in '${hook.module}' without a callerFilter. This can cause deadlocks or ANRs (Application Not Responding) during app bootstrap. Specify a callerFilter to restrict callers.`,
     );

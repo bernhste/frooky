@@ -13,7 +13,7 @@ metadata:
 
 # A Debug build has the app's code in MASTestApp.debug.dylib, a Release build in MASTestApp: this matches both.
 hookSettings:
-  callerFilter: ["^MASTestApp"]
+  callerFilter: { startsWith: MASTestApp }
 
 hookCollections:
   # Docs: https://developer.apple.com/documentation/foundation/url/init(string:)
@@ -30,7 +30,7 @@ hookCollections:
   # Docs: https://developer.apple.com/documentation/foundation/uuid/init(uuidstring:)
   - swiftStruct: Foundation.UUID
     hookSettings:
-      callerFilter: ["^OtherFramework$"]
+      callerFilter: { equals: OtherFramework }
     hooks:
       - init(uuidString:)
 

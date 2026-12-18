@@ -222,7 +222,7 @@ symbol: EVP_EncryptInit_ex
 params:
   - { type: "EVP_CIPHER_CTX *", direction: in, settings: { maxDepth: 10, maxItems: 100, maxLength: 32, byteFormat: auto } }
   - { type: "const unsigned char *", name: key, direction: in, settings: { maxDepth: 10, maxItems: 100, maxLength: 16, byteFormat: auto } }
-hookSettings: { maxStackFrames: 5, nativeStackTrace: false, javaStackTrace: false, callerFilter: [], early: false }
+hookSettings: { maxStackFrames: 5, nativeStackTrace: false, javaStackTrace: false, callerFilter: null, early: false }
 decoderSettings: { maxDepth: 10, maxItems: 100, maxLength: 32, byteFormat: auto }
 ```
 
@@ -351,23 +351,23 @@ Filters drop calls you aren't interested in. A dropped call still runs: frooky o
 
 A high-frequency function, e.g. `malloc`, is called mostly by code you aren't interested in: the runtime, the framework, system libraries and SDKs. A `callerFilter` drops these calls before frooky decodes any value, builds a stack trace or creates an event.
 
-`callerFilter` is a list of regular expressions, compiled once per hook (`new RegExp(pattern)`, not anchored). What the expressions are matched against depends on the hook:
+`callerFilter` is one condition, or `not` with one, as in an `argFilter`, compiled once per hook (`compileCallerFilter()`). What the condition is compared with depends on the hook:
 
-| Hook kind   | Matched against                                                    | Costs                                                                                          | Details                                       |
+| Hook kind   | Compared with                                                      | Costs                                                                                          | Details                                       |
 | ----------- | ------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------- | --------------------------------------------- |
 | Native      | the name of the module of the direct caller, by its return address | an address comparison, in native code (CModule) if possible                                    | [Native Hooks](./native.md#caller-filters)    |
 | Java        | each frame of the Java stack as `<class>.<method>`                 | a walk of the Java stack per call                                                              | [Java Hooks](./java.md#caller-filters)        |
 | Objective-C | the name of the module of the direct caller, by its return address | an address comparison, in native code (CModule) if possible; a stack walk for swizzled methods | [Objective-C Hooks](./objc.md#caller-filters) |
 | Swift       | the name of the module of the direct caller, by its return address | an address comparison in JS (`Swift.Interceptor`)                                              | [Swift Hooks](./swift.md#filters)             |
 
-The native, Objective-C and Swift filters share `NativeCallerFilter`, which turns the matching modules into address ranges and keeps them current while modules load and unload. Native and Objective-C Interceptor hooks also share the CModule listener (`NativeFilteredListener`) that compares the return address in native code, so a call no filter matches never enters JavaScript. A function or method only gets it if all of its hooks have a `callerFilter` and none needs Frida's own `CpuContext`, e.g. for a native stack trace; see [Native Hooks](./native.md#which-listener-a-function-gets), [Objective-C Hooks](./objc.md#which-listener-a-method-gets) and [Swift Hooks](./swift.md#filters). See [Caller Filters](../additional-features.md#caller-filters) for how to write them, examples and pitfalls.
+The native, Objective-C and Swift filters share `NativeCallerFilter`, which turns the matching modules into address ranges and keeps them current while modules load and unload. Native and Objective-C Interceptor hooks also share the CModule listener (`NativeFilteredListener`) that compares the return address in native code, so a call no filter matches never enters JavaScript. With `not`, the ranges are the addresses between the matching modules. A function or method only gets it if all of its hooks have a `callerFilter` and none needs Frida's own `CpuContext`, e.g. for a native stack trace; see [Native Hooks](./native.md#which-listener-a-function-gets), [Objective-C Hooks](./objc.md#which-listener-a-method-gets) and [Swift Hooks](./swift.md#filters). See [Caller Filters](../additional-features.md#caller-filters) for how to write them, examples and pitfalls.
 
 **Sources:**
 
 - [`nativeCallerFilter.ts`](../../frooky/agent/src/gum/nativeCallerFilter.ts) (native, Objective-C and Swift `callerFilter`)
 - [`nativeFilteredListener.ts`](../../frooky/agent/src/gum/nativeFilteredListener.ts) (`callerFilter` in native code)
 - [`functionListeners.ts`](../../frooky/agent/src/gum/functionListeners.ts) (which listener a native, Objective-C or Swift function gets)
-- [`platformStackTrace.ts`](../../frooky/agent/src/shared/platformStackTrace.ts) (`compileCallerFilter()`)
+- [`callerFilter.ts`](../../frooky/agent/src/shared/hook/callerFilter.ts) (`compileCallerFilter()`)
 
 ### Argument Filters
 
@@ -564,8 +564,8 @@ A hook runs inside the app's call, often thousands of times per second, and ever
 | What                                                                 | Cached per                                        | Where                                         |
 | -------------------------------------------------------------------- | ------------------------------------------------- | --------------------------------------------- |
 | Class, type or module lookup                                         | class, type or module, for all hooks that name it | each hook manager's `resolveHooks()`          |
-| Decoders, `length` and `offset` sources and `argFilter` expressions  | hook, when it is installed                        | `HookManager.resolveParamDecoders()`          |
-| `callerFilter` expressions                                           | hook                                              | `compileCallerFilter()`, `NativeCallerFilter` |
+| Decoders, `length` and `offset` sources and `argFilter` conditions   | hook, when it is installed                        | `HookManager.resolveParamDecoders()`          |
+| `callerFilter` conditions                                            | hook                                              | `compileCallerFilter()`, `NativeCallerFilter` |
 | Symbol of a native stack frame (`DebugSymbol.fromAddress()`, ~35 µs) | return address, up to 10,000                      | `nativeStackTrace.ts`                         |
 | Stack bounds of a thread, for `low-stack`                            | thread ID, up to 4,096                            | `unsafeContext.ts`                            |
 

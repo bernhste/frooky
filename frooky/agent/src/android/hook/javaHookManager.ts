@@ -176,8 +176,8 @@ export class JavaHookManager extends HookManager<JavaHookDeclaration, JavaHook, 
       overload.hooks = [...overload.hooks, installedHook];
       logger.info(`Hooked ${target}(${hook.method.argumentTypes.map((t) => t.className ?? t.name).join(", ")})${fromSource(source)}`);
       const { callerFilter } = hook.hookSettings;
-      if (callerFilter.length > 0) {
-        logger.debug(`Caller filter on ${target}: records calls with a Java caller matching ${callerFilter.join(", ")}`);
+      if (callerFilter) {
+        logger.debug(`Caller filter on ${target}: records calls by their Java callers: ${JSON.stringify(callerFilter)}`);
       }
 
       countSuccessfulHooks++;
@@ -264,7 +264,7 @@ export class JavaHookManager extends HookManager<JavaHookDeclaration, JavaHook, 
       inArgDecoders: argDecoders.in,
       outArgDecoders: argDecoders.out,
       retTypeDecoder,
-      needsStackTrace: needsStackTrace(hook.hookSettings) || hook.hookSettings.callerFilter.length > 0,
+      needsStackTrace: needsStackTrace(hook.hookSettings) || hook.hookSettings.callerFilter !== null,
       receiverClass: hook.inheritedBy ? Java.retain(hook.inheritedBy.class) : undefined,
     };
   }

@@ -14,8 +14,7 @@ hookSettings:
   javaStackTrace: true
   nativeStackTrace: true
   maxStackFrames: 1
-  callerFilter:
-    - libreceiveString.so
+  callerFilter: { equals: libreceiveString.so }
 decoderSettings:
   maxLength: 10
 

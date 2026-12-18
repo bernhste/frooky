@@ -41,8 +41,7 @@ hookCollections:
           - [mode_t, mode]
       - symbol: close
         hookSettings:
-          callerFilter:
-            - frooky-never-matches
+          callerFilter: { equals: frooky-never-matches }
         returns: int
         params:
           - [int, fd, { decoder: fd }]

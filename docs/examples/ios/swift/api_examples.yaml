@@ -14,7 +14,7 @@ metadata:
 
 # Only the app's own calls: Apple's frameworks call these APIs too.
 hookSettings:
-  callerFilter: ["^MASTestApp"]
+  callerFilter: { startsWith: MASTestApp }
 
 hookCollections:
   - swiftStruct: Foundation.URL

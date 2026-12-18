@@ -76,8 +76,6 @@ export function moduleDefining(name: string): Module {
 
 export const LIBC = moduleDefining("atoi").name;
 
-export const exactName = (moduleName: string): string => `^${moduleName.replace(/[.+?^${}()|[\]\\]/g, "\\$&")}$`;
-
 export const ERRNO_LOCATION = Module.getGlobalExportByName(onAndroid ? "__errno" : "__error");
 
 export function utf8Bytes(text: string): number[] {

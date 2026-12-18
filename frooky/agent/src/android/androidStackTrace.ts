@@ -1,7 +1,8 @@
 import Java from "frida-java-bridge";
 import { nativeStackFrames } from "../gum/nativeStackTrace";
 import { HookSettings } from "../shared/frookySettings";
-import { compileCallerFilter, HookStackTrace, PlatformStackTrace, StackTraceRequest } from "../shared/platformStackTrace";
+import { HookStackTrace, PlatformStackTrace, StackTraceRequest } from "../shared/platformStackTrace";
+import { CallerMatcher, compileCallerFilter } from "../shared/hook/callerFilter";
 import { FilterMismatchError } from "../shared/utils";
 
 let throwableClass: Java.Wrapper | undefined;
@@ -33,14 +34,15 @@ function captureJavaStack(): Java.Wrapper[] {
   return elements;
 }
 
-function matchesAnyCaller(elements: Java.Wrapper[], regExps: RegExp[]): boolean {
+function passesCallerFilter(elements: Java.Wrapper[], { matchesName, negated }: CallerMatcher): boolean {
+  // The stack could not be captured.
+  if (elements.length === 0) return false;
   // Skip index 0 (the hooked method itself).
   for (let i = 1; i < elements.length; i++) {
     const element = elements[i];
-    const name = `${element.getClassName()}.${element.getMethodName()}`;
-    if (regExps.some((regExp) => regExp.test(name))) return true;
+    if (matchesName(`${element.getClassName()}.${element.getMethodName()}`)) return !negated;
   }
-  return false;
+  return negated;
 }
 
 export const AndroidStackTrace: PlatformStackTrace = {
@@ -63,7 +65,7 @@ export const AndroidStackTrace: PlatformStackTrace = {
   build(settings: HookSettings, request: StackTraceRequest): HookStackTrace {
     const { maxStackFrames: limit, nativeStackTrace, javaStackTrace, callerFilter } = settings;
     const { ctx, unsafeContext } = request;
-    const filterCallers = request.filterCallers && callerFilter.length > 0;
+    const filterCallers = request.filterCallers && callerFilter !== null;
     const wantsNativeFrames = nativeStackTrace && ctx !== undefined && limit > 0;
     const wantsJavaFrames = javaStackTrace && limit > 0;
 
@@ -84,10 +86,7 @@ export const AndroidStackTrace: PlatformStackTrace = {
     if (filterCallers && !canWalkJava) throw FilterMismatchError.INSTANCE;
 
     const elements = canWalkJava && (wantsJavaFrames || filterCallers) ? captureJavaStack() : [];
-    if (filterCallers) {
-      const regExps = compileCallerFilter(callerFilter);
-      if (!matchesAnyCaller(elements, regExps)) throw FilterMismatchError.INSTANCE;
-    }
+    if (filterCallers && !passesCallerFilter(elements, compileCallerFilter(callerFilter))) throw FilterMismatchError.INSTANCE;
 
     const nativeFrames = wantsNativeFrames && ctx ? nativeStackFrames(ctx, limit, linkerBusy) : [];
     const javaFrames: string[] = [];

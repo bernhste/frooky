@@ -1,8 +1,8 @@
 metadata:
   name: "Decoder Settings (iOS, Swift, beta): argFilter"
   description: |
-    `argFilter` only records a call if the argument matches: `equals`, `min` and `max`, `contains` or `matches` (a
-    regular expression), or `not` with one of these.
+    `argFilter` only records a call if the decoded argument matches: `equals`, `min` and `max`, `startsWith`,
+    `contains` or `matches` (a regular expression), or `not` with one of these.
   version: 1
   author: frooky dev
   platform: iOS
@@ -14,7 +14,7 @@ metadata:
 
 # Only the app's own calls: Apple's frameworks call these APIs too.
 hookSettings:
-  callerFilter: ["^MASTestApp"]
+  callerFilter: { startsWith: MASTestApp }
 
 hookCollections:
   # Docs: https://developer.apple.com/documentation/foundation/url/init(string:)

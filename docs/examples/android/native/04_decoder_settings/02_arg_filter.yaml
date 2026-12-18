@@ -1,8 +1,9 @@
 metadata:
   name: "Decoder Settings (Native): argFilter"
   description: |
-    `argFilter` only records a call if the decoded argument matches: `equals`, `min` and `max`, `contains` or
-    `matches` (a regular expression), or `not` with one of these. With filters on several parameters, each must match.
+    `argFilter` only records a call if the decoded argument matches: `equals`, `min` and `max`, `startsWith`,
+    `contains` or `matches` (a regular expression), or `not` with one of these. With filters on several
+    parameters, each must match.
   version: 1
   author: frooky dev
   platform: Android
@@ -17,7 +18,7 @@ hookCollections:
     hooks:
       - symbol: track_event
         params:
-          - ["char *", name, { argFilter: { matches: "^button_" } }]
+          - ["char *", name, { argFilter: { startsWith: button_ } }]
   - module: libreceiveFundamentalValue.so
     hooks:
       # int receive_int(int minValue, int maxValue)

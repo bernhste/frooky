@@ -15,7 +15,7 @@ hookCollections:
   # Docs: https://developer.apple.com/documentation/foundation/urlqueryitem/init(name:value:)
   - swiftStruct: Foundation.URLQueryItem
     hookSettings:
-      callerFilter: ["^MASTestApp"]
+      callerFilter: { startsWith: MASTestApp }
     hooks:
       - method: init(name:value:)
         overloads:

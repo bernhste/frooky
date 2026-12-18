@@ -91,8 +91,7 @@ hookCollections:
   # A nested class as the caller: the lambda that runs mastgTest() after pressing "Start"
   - javaClass: org.owasp.mastestapp.MastgTest
     hookSettings:
-      callerFilter:
-        - org.owasp.mastestapp.MainActivityKt$$ExternalSyntheticLambda
+      callerFilter: { startsWith: org.owasp.mastestapp.MainActivityKt$$ExternalSyntheticLambda }
     hooks:
       - trackEvent
 

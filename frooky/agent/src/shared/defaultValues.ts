@@ -23,7 +23,7 @@ export const DEFAULT_HOOK_SETTINGS: HookSettings = {
   maxStackFrames: 5,
   nativeStackTrace: false,
   javaStackTrace: false,
-  callerFilter: [],
+  callerFilter: null,
   early: false,
 };
 

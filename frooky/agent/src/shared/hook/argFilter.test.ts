@@ -46,6 +46,14 @@ describe("compileArgFilter()", () => {
     }
   });
 
+  it("compares the start of the text with startsWith, also in numbers", () => {
+    expect(matches({ startsWith: "button_" }, "button_click")).toBe(true);
+    expect(matches({ startsWith: "button_" }, "a button_click")).toBe(false);
+    expect(matches({ startsWith: "b.tton" }, "button")).toBe(false);
+    expect(matches({ startsWith: "42" }, 4200)).toBe(true);
+    expect(matches({ not: { startsWith: "/data/" } }, "/proc/self")).toBe(true);
+  });
+
   it("finds text with contains and matches, also in numbers", () => {
     expect(matches({ contains: "token=" }, "https://mas.owasp.org/?token=abc")).toBe(true);
     expect(matches({ contains: "t.ken" }, "token")).toBe(false);

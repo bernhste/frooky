@@ -1,23 +1,33 @@
 import { logger } from "../shared/logger";
-import { compileCallerFilter } from "../shared/platformStackTrace";
+import { CallerMatcher, compileCallerFilter } from "../shared/hook/callerFilter";
+import { CallerFilter } from "../shared/frookySettings";
 import { moduleRegistry } from "./moduleRegistry";
 
 type ModuleRange = { name: string; base: NativePointer; end: NativePointer };
 
+const ADDRESS_SPACE_END = ptr("0xffffffffffffffff");
+
+// Filters reported as matching no module, until one of their modules loads.
+const warnedFilters = new Set<string>();
 const activeFilters = new Set<NativeCallerFilter>();
 let stopLoad: (() => void) | undefined;
 let stopUnload: (() => void) | undefined;
 
 export class NativeCallerFilter {
-  private readonly regExps: RegExp[];
+  private readonly matcher: CallerMatcher;
+  private readonly filterText: string;
+  private matchingModules: ModuleRange[] = [];
+  // Addresses whose calls are recorded: the matching modules, or with `not` everything between them.
   private ranges: ModuleRange[] = [];
   onChange?: () => void;
 
   constructor(
-    private readonly patterns: string[],
+    filter: CallerFilter,
     private readonly target: string,
   ) {
-    this.regExps = compileCallerFilter(patterns);
+    this.matcher = compileCallerFilter(filter);
+    this.filterText = JSON.stringify(filter);
+    this.updateRanges();
     // Seed from ModuleRegistry because enumerating modules is unsafe inside the linker while a module loads.
     for (const module of moduleRegistry.modules()) this.addModule(module, false);
     activeFilters.add(this);
@@ -27,11 +37,19 @@ export class NativeCallerFilter {
     }
   }
 
+  // Logs what the filter records, as a warning once per filter if that is nothing, e.g. because of a misspelled module name.
+  report(): void {
+    logger.debug(this.describe());
+    if (this.ranges.length > 0 || warnedFilters.has(this.filterText)) return;
+    warnedFilters.add(this.filterText);
+    logger.warn(`No loaded module matches the callerFilter ${this.filterText}: its hooks drop all calls until one loads`);
+  }
+
   describe(): string {
-    if (this.ranges.length === 0) {
-      return `Caller filter on ${this.target}: no loaded module matches ${this.patterns.join(", ")}, all calls are dropped until one loads`;
-    }
-    return `Caller filter on ${this.target}: records calls from ${this.ranges.map((range) => range.name).join(", ")}`;
+    const names = this.matchingModules.map((module) => module.name).join(", ");
+    if (this.matcher.negated) return `Caller filter on ${this.target}: records all calls${names && ` except those from ${names}`}`;
+    if (!names) return `Caller filter on ${this.target}: no loaded module matches ${this.filterText}, all calls are dropped until one loads`;
+    return `Caller filter on ${this.target}: records calls from ${names}`;
   }
 
   get moduleRanges(): readonly ModuleRange[] {
@@ -59,18 +77,36 @@ export class NativeCallerFilter {
   }
 
   addModule(module: Module, log = true): void {
-    if (!this.regExps.some((regExp) => regExp.test(module.name))) return;
-    if (this.ranges.some((range) => range.base.equals(module.base))) return;
-    this.ranges.push({ name: module.name, base: module.base, end: module.base.add(module.size) });
-    if (log) logger.debug(`Caller filter on ${this.target}: records calls from ${module.name}, which was loaded`);
+    if (!this.matcher.matchesName(module.name)) return;
+    if (this.matchingModules.some(({ base }) => base.equals(module.base))) return;
+    this.matchingModules.push({ name: module.name, base: module.base, end: module.base.add(module.size) });
+    this.updateRanges();
+    if (log) logger.debug(`Caller filter on ${this.target}: matches ${module.name}, which was loaded`);
+    if (warnedFilters.delete(this.filterText)) logger.info(`The callerFilter ${this.filterText} now matches ${module.name}`);
     this.onChange?.();
   }
 
   removeModule(module: Module): void {
-    const count = this.ranges.length;
-    this.ranges = this.ranges.filter((range) => !range.base.equals(module.base));
-    if (this.ranges.length === count) return;
+    const remaining = this.matchingModules.filter(({ base }) => !base.equals(module.base));
+    if (remaining.length === this.matchingModules.length) return;
+    this.matchingModules = remaining;
+    this.updateRanges();
     logger.debug(`Caller filter on ${this.target}: ${module.name} was unloaded`);
     this.onChange?.();
   }
+
+  private updateRanges(): void {
+    this.ranges = this.matcher.negated ? rangesBetween(this.matchingModules) : this.matchingModules;
+  }
+}
+
+function rangesBetween(modules: readonly ModuleRange[]): ModuleRange[] {
+  const ranges: ModuleRange[] = [];
+  let base = NULL;
+  for (const module of [...modules].sort((a, b) => a.base.compare(b.base))) {
+    ranges.push({ name: `before ${module.name}`, base, end: module.base });
+    base = module.end;
+  }
+  ranges.push({ name: "rest", base, end: ADDRESS_SPACE_END });
+  return ranges;
 }

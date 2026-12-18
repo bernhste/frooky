@@ -12,7 +12,7 @@ import { NativeHook } from "./nativeHook";
 import { NativeHookEvent } from "./nativeHookEvent";
 import { isWaiting, LaterHooks, Resolution, Waiting } from "../../shared/hook/hookManager";
 import { NativeHookManager } from "./nativeHookManager";
-import { ERRNO_LOCATION, exactName, itOnAndroid, itOnIos, LIBC, moduleDefining, onAndroid, untilHooked, waitUntil } from "../../shared/testSupport";
+import { ERRNO_LOCATION, itOnAndroid, itOnIos, LIBC, moduleDefining, onAndroid, untilHooked, waitUntil } from "../../shared/testSupport";
 
 // resolveHooks() installs nothing, so it can run against always-loaded exports of the C library like atoi
 const stackTrace: PlatformStackTrace = { build: () => ({ javaStackTrace: [], nativeStackTrace: [] }) };
@@ -424,7 +424,7 @@ describe("NativeHookManager", () => {
 
         expect(hooks).toBeNull();
         expect(String(warnSpy.mock.calls[0][0])).toBe(
-          "Skipping hook for 'malloc'. Module 'libcutils.so' doesn't define it but links it from 'libc.so': hook it there with 'module: libc.so', and with 'callerFilter: ['^libcutils\\.so$']' for its calls from 'libcutils.so' only.",
+          "Skipping hook for 'malloc'. Module 'libcutils.so' doesn't define it but links it from 'libc.so': hook it there with 'module: libc.so', and with 'callerFilter: { equals: libcutils.so }' for its calls from 'libcutils.so' only.",
         );
       } finally {
         warnSpy.mockRestore();
@@ -677,7 +677,7 @@ describe("NativeHookManager", () => {
       };
       const manager = new NativeHookManager(countingStackTrace, agent);
       const params = normalizeInputParams([["int", "n"]], DEFAULT_DECODER_SETTINGS);
-      const hookSettings = { ...DEFAULT_HOOK_SETTINGS, nativeStackTrace: true, callerFilter: ["^never\\.so$"] };
+      const hookSettings = { ...DEFAULT_HOOK_SETTINGS, nativeStackTrace: true, callerFilter: { equals: "never.so" } };
       const [hooks] = await resultsOf(await manager.resolveHooks([nativeHook(LIBC, "atoi", { params, hookSettings })]));
       const hook: NativeHook = { ...hooks![0], symbolName: "add_one", address: cm.add_one };
       // a hook without filter on the same function tells when the listener is committed
@@ -748,7 +748,7 @@ describe("NativeHookManager", () => {
         DEFAULT_DECODER_SETTINGS,
       );
       const returns = normalizeInputReturn(["int", { decoder: "errno" }], DEFAULT_DECODER_SETTINGS);
-      const hookSettings = { ...DEFAULT_HOOK_SETTINGS, callerFilter: [exactName(LIBC)] };
+      const hookSettings = { ...DEFAULT_HOOK_SETTINGS, callerFilter: { equals: LIBC } };
       const [hooks] = await resultsOf(await manager.resolveHooks([nativeHook(LIBC, "atoi", { params, returns, hookSettings })]));
       const hook: NativeHook = { ...hooks![0], symbolName: "compare_ints", address: cmCompare.compare_ints };
       const debugSpy = spyOn(logger, "debug");
@@ -787,7 +787,7 @@ describe("NativeHookManager", () => {
       const exp = new NativeFunction(libm.getExportByName("exp"), "double", ["double"]);
       const params = normalizeInputParams([["double", "x"]], DEFAULT_DECODER_SETTINGS);
       const returns = normalizeInputReturn("double", DEFAULT_DECODER_SETTINGS);
-      const hookSettings = { ...DEFAULT_HOOK_SETTINGS, callerFilter: [exactName(libm.name)] };
+      const hookSettings = { ...DEFAULT_HOOK_SETTINGS, callerFilter: { equals: libm.name } };
       const [hooks] = await resultsOf(await manager.resolveHooks([nativeHook(libm.name, "exp", { params, returns, hookSettings })]));
       const hook = hooks![0];
       const debugSpy = spyOn(logger, "debug");
@@ -820,7 +820,7 @@ describe("NativeHookManager", () => {
       const events: NativeHookEvent[] = [];
       const agent = { addEventToLog: (event: NativeHookEvent) => events.push(event) } as unknown as FrookyAgent;
       const manager = new NativeHookManager(stackTrace, agent);
-      const hookSettings = { ...DEFAULT_HOOK_SETTINGS, callerFilter: [exactName(LIBC)] };
+      const hookSettings = { ...DEFAULT_HOOK_SETTINGS, callerFilter: { equals: LIBC } };
       const [hooks] = await resultsOf(await manager.resolveHooks([nativeHook(LIBC, "atoi", { hookSettings })]));
       const hook: NativeHook = { ...hooks![0], symbolName: "compare_ints", address: cmCompare.compare_ints };
       const tracing: NativeHook = {

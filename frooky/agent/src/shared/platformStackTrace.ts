@@ -32,17 +32,6 @@ export interface PlatformStackTrace {
   build(settings: HookSettings, request: StackTraceRequest): HookStackTrace;
 }
 
-const filterCache = new WeakMap<string[], RegExp[]>();
-
-export function compileCallerFilter(patterns: string[]): RegExp[] {
-  let regExps = filterCache.get(patterns);
-  if (regExps === undefined) {
-    regExps = patterns.map((pattern) => new RegExp(pattern));
-    filterCache.set(patterns, regExps);
-  }
-  return regExps;
-}
-
 export function needsStackTrace(settings: HookSettings): boolean {
   return settings.javaStackTrace || settings.nativeStackTrace;
 }

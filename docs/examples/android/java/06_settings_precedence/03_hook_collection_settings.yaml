@@ -14,8 +14,7 @@ metadata:
 hookSettings:
   javaStackTrace: true
   maxStackFrames: 1
-  callerFilter:
-    - org.owasp.mastestapp
+  callerFilter: { startsWith: org.owasp.mastestapp. }
 decoderSettings:
   maxLength: 10
 

@@ -391,7 +391,7 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
       inArgDecoders: argDecoders.in,
       outArgDecoders: argDecoders.out,
       retTypeDecoder,
-      callerFilter: callerFilter.length > 0 ? new NativeCallerFilter(callerFilter, target) : undefined,
+      callerFilter: callerFilter ? new NativeCallerFilter(callerFilter, target) : undefined,
       swizzled: false,
       needsStackTrace: needsStackTrace(hook.hookSettings),
       maxStackFrames: hook.hookSettings.maxStackFrames,
@@ -408,7 +408,7 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
       ? { start: callback, size: SWIZZLE_CALLBACK_ENTRY_BYTES }
       : { start: hook.address, size: INTERCEPTOR_PATCH_BYTES };
     this.hookIndex.add(hook, { description: target, address: hook.address, ranges: [range] });
-    if (installedHook.callerFilter) logger.debug(installedHook.callerFilter.describe());
+    installedHook.callerFilter?.report();
   }
 
   private addHook(installedHook: InstalledObjcHook, target: string): boolean {

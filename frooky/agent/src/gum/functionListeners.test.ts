@@ -1,7 +1,7 @@
 import { DEFAULT_BASE_DECODER_SETTINGS, DEFAULT_HOOK_SETTINGS } from "../shared/defaultValues";
 import { countFilteredCall, filteredCallCount, Hook as FrookyHook } from "../shared/hook/hook";
 import { logger } from "../shared/logger";
-import { ERRNO_LOCATION, exactName, LIBC, untilHooked } from "../shared/testSupport";
+import { ERRNO_LOCATION, LIBC, untilHooked } from "../shared/testSupport";
 import { FunctionCallbacks, FunctionHook, FunctionListeners, NativeFiltering } from "./functionListeners";
 import { NativeCallerFilter } from "./nativeCallerFilter";
 
@@ -107,7 +107,7 @@ function filteredHook(name: string, options: { needsInvocationContext?: boolean;
   const hook: FilteredHook = {
     name,
     stats: { hookSettings: DEFAULT_HOOK_SETTINGS, decoderSettings: DEFAULT_BASE_DECODER_SETTINGS },
-    callerFilter: new NativeCallerFilter([exactName(LIBC)], name),
+    callerFilter: new NativeCallerFilter({ equals: LIBC }, name),
     seen: [],
     ...(options.readsRegisters && { registers: [] }),
     needsInvocationContext: options.needsInvocationContext,

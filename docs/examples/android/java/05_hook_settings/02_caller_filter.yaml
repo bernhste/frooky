@@ -1,8 +1,8 @@
 metadata:
   name: "Hook Settings (Android): callerFilter"
   description: |
-    `callerFilter` only records a call if a method on its Java stack, as `<class>.<method>`, matches one of
-    the regular expressions. `$` before a name is the one of a nested class or of `$init`.
+    `callerFilter` only records a call if a method on its Java stack, as `<class>.<method>`, matches: `equals`,
+    `startsWith`, `contains` or `matches` (a regular expression). `not` records the calls without such a method.
   version: 1
   author: frooky dev
   platform: Android
@@ -14,16 +14,14 @@ metadata:
 hookCollections:
   - javaClass: org.owasp.mastestapp.MastgTest
     hookSettings:
-      callerFilter:
-        - org.owasp.mastestapp.ThirdPartySdk
+      callerFilter: { startsWith: org.owasp.mastestapp.ThirdPartySdk. }
     hooks:
       - trackEvent
 
   # Docs: https://developer.android.com/reference/dalvik/system/DexFile
   - javaClass: dalvik.system.DexFile
     hookSettings:
-      callerFilter:
-        - org.owasp.mastestapp.PluginClassLoader.$init
+      callerFilter: { equals: org.owasp.mastestapp.PluginClassLoader.$init }
     hooks:
       - method: $init
         overloads:

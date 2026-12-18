@@ -54,7 +54,7 @@ describe("javaHookKind()", () => {
   it("collects hooks across Java collections, ignores non-Java collections and cascades settings to overloads", () => {
     const kind = javaHookKind();
     const fileSettings: FrookySettings = {
-      hookSettings: { ...DEFAULT_HOOK_SETTINGS, maxStackFrames: 10, callerFilter: ["^file"] },
+      hookSettings: { ...DEFAULT_HOOK_SETTINGS, maxStackFrames: 10, callerFilter: { startsWith: "file" } },
       decoderSettings: { ...DEFAULT_BASE_DECODER_SETTINGS, maxDepth: 3 },
     };
     const javaCollection: InputJavaHookCollection = {
@@ -83,9 +83,9 @@ describe("javaHookKind()", () => {
     const [plain, overridden, baz] = normalizeKindHooks(kind, config, fileSettings, "hooks.yaml");
 
     expect([plain.method, overridden.method, baz.method]).toEqual(["plain", "overridden", "baz"]);
-    expect(plain.hookSettings).toEqual({ ...DEFAULT_HOOK_SETTINGS, maxStackFrames: 20, callerFilter: ["^file"] });
+    expect(plain.hookSettings).toEqual({ ...DEFAULT_HOOK_SETTINGS, maxStackFrames: 20, callerFilter: { matches: "^file" } });
     expect(plain.decoderSettings).toEqual({ maxDepth: 3, maxItems: 7, maxLength: 1000, byteFormat: "auto" });
-    expect(overridden.hookSettings).toEqual({ ...DEFAULT_HOOK_SETTINGS, maxStackFrames: 30, callerFilter: ["^file"] });
+    expect(overridden.hookSettings).toEqual({ ...DEFAULT_HOOK_SETTINGS, maxStackFrames: 30, callerFilter: { matches: "^file" } });
     expect(overridden.overloads![0].params[0].settings).toEqual({
       ...DEFAULT_DECODER_SETTINGS,
       maxDepth: 3,

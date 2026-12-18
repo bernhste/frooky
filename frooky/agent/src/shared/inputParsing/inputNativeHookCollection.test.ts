@@ -87,11 +87,11 @@ describe("inputNativeHookCollection", () => {
       const hook = normalizeNativeHook(
         { symbol: "malloc", hookSettings: { maxStackFrames: 40 }, decoderSettings: { maxDepth: 40 } } as InputNativeHookDetails,
         "libc.so",
-        { ...hookSettings, maxStackFrames: 30, callerFilter: ["^collection"] },
+        { ...hookSettings, maxStackFrames: 30, callerFilter: { startsWith: "collection" } },
         { ...decoderSettings, maxDepth: 30, maxItems: 30 },
       );
 
-      expect(hook.hookSettings).toEqual({ ...hookSettings, maxStackFrames: 40, callerFilter: ["^collection"] });
+      expect(hook.hookSettings).toEqual({ ...hookSettings, maxStackFrames: 40, callerFilter: { startsWith: "collection" } });
       expect(hook.decoderSettings).toEqual({ ...decoderSettings, maxDepth: 40, maxItems: 30 });
     });
 

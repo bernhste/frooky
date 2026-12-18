@@ -1,3 +1,5 @@
+import { CallerFilter, CallerFilterCondition } from "../frookySettings";
+
 /**
  * A Java type as written in Java, with full class names, e.g. `int`, `java.lang.String`, `byte[]`,
  * `java.lang.String...` or `android.content.ClipData.Item`. Also accepts the syntax of Frida, e.g. `[B`,
@@ -57,6 +59,21 @@ export function classNameCandidates(name: string): string[] {
 
 export function isSameTypeName(a: string, b: string): boolean {
   return a.replace(/\$/g, ".") === b.replace(/\$/g, ".");
+}
+
+const escapeRegExp = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+// A nested class can be written with `.` or `$`, and a constructor as `$init`.
+function toJavaCallerCondition(condition: CallerFilterCondition): CallerFilterCondition {
+  if ("matches" in condition) return { matches: toJavaCallerPattern(condition.matches) };
+  const toPattern = (name: string) => escapeRegExp(name.replace(/\.\$init(?!\w)/g, ".<init>")).replace(/\\\./g, "[.$]");
+  if ("equals" in condition) return { matches: `^${toPattern(condition.equals)}$` };
+  if ("startsWith" in condition) return { matches: `^${toPattern(condition.startsWith)}` };
+  return { matches: toPattern(condition.contains) };
+}
+
+export function toJavaCallerFilter(filter: CallerFilter): CallerFilter {
+  return "not" in filter ? { not: toJavaCallerCondition(filter.not) } : toJavaCallerCondition(filter);
 }
 
 // In a callerFilter regex, `$` before a name can never match as an anchor, so it is the `$` of a nested class. Stack

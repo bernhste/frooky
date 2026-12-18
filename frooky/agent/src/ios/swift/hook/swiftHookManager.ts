@@ -464,7 +464,7 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
       inArgDecoders: argDecoders.in,
       outArgDecoders: argDecoders.out,
       retTypeDecoder,
-      callerFilter: callerFilter.length > 0 ? new NativeCallerFilter(callerFilter, target) : undefined,
+      callerFilter: callerFilter ? new NativeCallerFilter(callerFilter, target) : undefined,
       ...(genericShape && {
         specialize: createGenericSpecializer(hook, genericShape, argDecoders.in, argDecoders.out, retTypeDecoder),
       }),
@@ -490,7 +490,7 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
       ranges: hookAddresses(hook).map((address) => ({ start: address, size: INTERCEPTOR_PATCH_BYTES })),
     });
     if (installedHook.callerFilter) {
-      logger.debug(installedHook.callerFilter.describe());
+      installedHook.callerFilter.report();
       logger.debug(`Caller filter on ${target}: checked in JS, via Swift.Interceptor`);
     }
   }

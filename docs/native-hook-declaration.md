@@ -69,7 +69,7 @@ void ENGINE_cleanup(void);
 frooky only hooks a function that the module defines itself. A function the module calls from a library it links, e.g. `malloc` from `libc.so`, isn't the module's: a hook on it would record the calls of the whole process. frooky skips such a hook with a warning that names the library that defines it:
 
 ```text
-Skipping hook for 'malloc'. Module 'libfoo.so' doesn't define it but links it from 'libc.so': hook it there with 'module: libc.so', and with 'callerFilter: ['^libfoo\.so$']' for its calls from 'libfoo.so' only.
+Skipping hook for 'malloc'. Module 'libfoo.so' doesn't define it but links it from 'libc.so': hook it there with 'module: libc.so', and with 'callerFilter: { equals: libfoo.so }' for its calls from 'libfoo.so' only.
 ```
 
 To record the module's calls of such a function, hook it in the library that defines it, with a [caller filter](./additional-features.md#caller-filters) on the module:
@@ -77,7 +77,7 @@ To record the module's calls of such a function, hook it in the library that def
 ```yaml
 module: libc.so
 hookSettings:
-  callerFilter: ['^libfoo\.so$']
+  callerFilter: { equals: libfoo.so }
 hooks:
   - malloc
 ```
@@ -188,7 +188,7 @@ module: libssl.so
 hookSettings:
   nativeStackTrace: true
   maxStackFrames: 10
-  callerFilter: ['^libapp\.so$']
+  callerFilter: { equals: libapp.so }
 hooks:
   - symbol: SSL_write
     returns: int

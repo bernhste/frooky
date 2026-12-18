@@ -13,7 +13,7 @@ metadata:
 # Needs:  the app's own symbols for the MastgTest hook (a Debug build).
 
 hookSettings:
-  callerFilter: ["^MASTestApp"]
+  callerFilter: { startsWith: MASTestApp }
 
 hookCollections:
   # Docs: https://developer.apple.com/documentation/foundation/url/init(string:)

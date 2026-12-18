@@ -269,7 +269,7 @@ hookCollections:
     hookSettings:
       javaStackTrace: true
       callerFilter:
-        - '^(?!(android|androidx|com\.android\.internal|java|javax|kotlin|kotlinx|dalvik|libcore|sun)\.)'
+        matches: '^(?!(android|androidx|com\.android\.internal|java|javax|kotlin|kotlinx|dalvik|libcore|sun)\.)'
     hooks:
     - method: getString
       overloads:

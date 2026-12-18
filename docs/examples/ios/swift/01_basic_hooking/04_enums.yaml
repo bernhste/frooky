@@ -15,7 +15,7 @@ hookCollections:
   # Docs: https://developer.apple.com/documentation/cryptokit/aes/gcm
   - swiftEnum: CryptoKit.AES.GCM
     hookSettings:
-      callerFilter: ["^MASTestApp"]
+      callerFilter: { startsWith: MASTestApp }
     hooks:
       # Docs: https://developer.apple.com/documentation/cryptokit/aes/gcm/seal(_:using:nonce:)
       - seal(_:using:nonce:)

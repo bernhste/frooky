@@ -23,12 +23,14 @@ export interface HookSettings {
   javaStackTrace: boolean;
 
   /**
-   * Regular expressions; the call is only captured if its caller matches one of them. Java hooks match the methods
-   * on the Java stack as `<class>.<method>`, e.g. `'^com\.myapp\.'`; a `$` before a name is the one of a nested class or
-   * of `$init`, e.g. `com.myapp.Api$Client` or `com.myapp.Api.$init`. Native, Objective-C and Swift hooks match the name
-   * of the module that called the function or method directly, e.g. `'^libapp\.so$'` or `'^MyApp$'`. Default: `[]`.
+   * Only captures the call if its caller matches: `{ startsWith: com.myapp. }`, `{ equals: libapp.so }`,
+   * `{ contains: MastgTest }` or `{ matches: "^lib(app|crypto)\\.so$" }`, or the opposite with `{ not: { equals: libapp.so } }`.
+   * Java hooks compare the methods on the Java stack as `<class>.<method>`, where one match is enough, e.g.
+   * `com.myapp.Api.Client.send` or `com.myapp.Api.$init`. Native, Objective-C and Swift hooks compare the name of the
+   * module that called the function or method directly, e.g. `libapp.so` or `MyApp`. `null` is no filter, e.g. to remove
+   * an inherited one. Default: `null`.
    */
-  callerFilter: FilterPattern[];
+  callerFilter: CallerFilter | null;
 
   /**
    * Whether native hooks are installed before `targetReady`, the point in a spawned app's startup at which the app's
@@ -116,8 +118,8 @@ export interface DecoderSettings extends BaseDecoderSettings {
   decoderOptions?: DecoderOptions;
 
   /**
-   * Only records the call if the decoded value matches: `{ equals: 7 }`, `{ min: 1, max: 1024 }`, `{ contains: "token" }`
-   * or `{ matches: "^button_" }`, or the opposite with `{ not: { equals: 7 } }`. A list matches if one of its elements
+   * Only records the call if the decoded value matches: `{ equals: 7 }`, `{ min: 1, max: 1024 }`,
+   * `{ startsWith: button_ }`, `{ contains: token }` or `{ matches: "^(GET|POST)$" }`, or the opposite with `{ not: { equals: 7 } }`. A list matches if one of its elements
    * does, an object if one of its fields does. Parameters only.
    */
   argFilter?: ArgFilter;
@@ -299,6 +301,20 @@ export interface RangeCondition {
 }
 
 /**
+ * The value starts with this text.
+ *
+ * @public
+ */
+export interface StartsWithCondition {
+  /**
+   * The text the value starts with, case-sensitive.
+   *
+   * @minLength 1
+   */
+  startsWith: string;
+}
+
+/**
  * The value contains this text.
  *
  * @public
@@ -331,16 +347,16 @@ export interface MatchesCondition {
  *
  * @public
  */
-export type ArgFilterCondition = EqualsCondition | RangeCondition | ContainsCondition | MatchesCondition;
+export type ArgFilterCondition = EqualsCondition | RangeCondition | StartsWithCondition | ContainsCondition | MatchesCondition;
 
 /**
  * The opposite of a condition.
  *
  * @public
  */
-export interface NotCondition {
+export interface NotCondition<TCondition> {
   /** Records the calls that this condition wouldn't record. */
-  not: ArgFilterCondition;
+  not: TCondition;
 }
 
 /**
@@ -348,15 +364,35 @@ export interface NotCondition {
  *
  * @public
  */
-export type ArgFilter = ArgFilterCondition | NotCondition;
+export type ArgFilter = ArgFilterCondition | NotCondition<ArgFilterCondition>;
 
 /**
- * A `callerFilter` pattern: a regular expression. Not empty.
+ * The caller has this name.
  *
- * @minLength 1
  * @public
  */
-export type FilterPattern = string;
+export interface CallerEqualsCondition {
+  /**
+   * The whole name of a module, e.g. `libapp.so`, or of a Java method, e.g. `com.myapp.Api.send`.
+   *
+   * @minLength 1
+   */
+  equals: string;
+}
+
+/**
+ * One condition on the name of a caller.
+ *
+ * @public
+ */
+export type CallerFilterCondition = CallerEqualsCondition | StartsWithCondition | ContainsCondition | MatchesCondition;
+
+/**
+ * Whose calls are recorded: one condition, or `not` with one condition.
+ *
+ * @public
+ */
+export type CallerFilter = CallerFilterCondition | NotCondition<CallerFilterCondition>;
 
 /**
  * The name of another parameter as the value of `length` or `offset`, or `$ret` for the return value (only for a

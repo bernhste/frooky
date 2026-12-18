@@ -79,19 +79,19 @@ describe("sanitizeHookSettings()", () => {
 
   it("does not warn when hooks are empty or only supported settings are enabled", () => {
     expect(sanitizeHookSettings([], "Java", javaSupported, "hooks.yaml")).toEqual([]);
-    const supported = [hookWith({ javaStackTrace: true, maxStackFrames: 12, callerFilter: ["^com\\.app\\."] })];
+    const supported = [hookWith({ javaStackTrace: true, maxStackFrames: 12, callerFilter: { startsWith: "com.app." } })];
     expect(sanitizeHookSettings(supported, "Java", javaSupported, "hooks.yaml")).toEqual(supported);
     expect(warnSpy).not.toHaveBeenCalled();
   });
 
-  it("drops the hooks with an invalid callerFilter and warns once per pattern", () => {
-    const valid = hookWith({ callerFilter: ["org.owasp.*"] });
-    const invalid = hookWith({ callerFilter: ["org.owasp", "org.owasp.**"] });
+  it("drops the hooks with an invalid callerFilter and warns once per filter", () => {
+    const valid = hookWith({ callerFilter: { matches: "org.owasp.*" } });
+    const invalid = hookWith({ callerFilter: { not: { matches: "org.owasp.**" } } });
 
     expect(dropInvalidCallerFilters([valid, invalid, invalid, hookWith()], "Java", "hooks.yaml")).toEqual([valid, hookWith()]);
     const messages = warnSpy.mock.calls.map(([message]) => message as string);
     expect(messages).toHaveLength(1);
-    expect(messages[0]).toContain("Skipping the Java hooks of hooks.yaml with the callerFilter 'org.owasp.**'");
+    expect(messages[0]).toContain('Skipping the Java hooks of hooks.yaml with the invalid callerFilter {"not":{"matches":"org.owasp.**"}}');
   });
 
   it("drops the hooks with an invalid argFilter, in params and in overloads", () => {

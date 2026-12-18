@@ -34,7 +34,7 @@ hookCollections:
     hookSettings:
       early: true
       # the runtime calls getenv() too
-      callerFilter: ['^libstartup\w+\.so$']
+      callerFilter: { startsWith: libstartup }
     hooks:
       - symbol: getenv
         params:

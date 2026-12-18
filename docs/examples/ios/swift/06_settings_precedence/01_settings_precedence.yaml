@@ -12,7 +12,7 @@ metadata:
 # See:    docs/additional-features.md#settings-precedence
 
 hookSettings:
-  callerFilter: ["^MASTestApp"]
+  callerFilter: { startsWith: MASTestApp }
   nativeStackTrace: true
   maxStackFrames: 1
 decoderSettings:

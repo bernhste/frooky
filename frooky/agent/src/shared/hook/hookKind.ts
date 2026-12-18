@@ -10,6 +10,7 @@ import { InputDefaultDecoderSettings, InputHookSettings, mergeCollectionSettings
 import { isSwiftHookCollection } from "../inputParsing/inputSwiftHookCollection";
 import { logger } from "../logger";
 import { compileArgFilter } from "./argFilter";
+import { compileCallerFilter } from "./callerFilter";
 import { Hook, HookKind } from "./hook";
 import type { HookManager } from "./hookManager";
 
@@ -78,12 +79,6 @@ const UNSUPPORTED_SETTING_REASONS: Partial<Record<keyof HookSettings, string>> =
   early: "only native hooks on Android wait for targetReady",
 };
 
-function isNonDefaultSetting<K extends keyof HookSettings>(key: K, value: HookSettings[K]): boolean {
-  const defaultValue = DEFAULT_HOOK_SETTINGS[key];
-  if (Array.isArray(value) && Array.isArray(defaultValue)) return value.length !== defaultValue.length;
-  return value !== defaultValue;
-}
-
 export function sanitizeHookSettings<T>(hooks: T[], kindName: string, supportedSettings: SupportedHookSettings, configLabel: string): T[] {
   const warned = new Set<keyof HookSettings>();
   return hooks.map((hook) => {
@@ -92,7 +87,7 @@ export function sanitizeHookSettings<T>(hooks: T[], kindName: string, supportedS
     if (!current) return hook;
     let updated: HookSettings | undefined;
     for (const key of HOOK_SETTING_KEYS) {
-      if (supportedSettings[key] || !isNonDefaultSetting(key, current[key])) continue;
+      if (supportedSettings[key] || current[key] === DEFAULT_HOOK_SETTINGS[key]) continue;
       if (!warned.has(key)) {
         warned.add(key);
         const label = typeof current[key] === "boolean" ? `${key}: ${current[key]}` : key;
@@ -118,19 +113,13 @@ function errorMessage(compile: () => unknown): string | undefined {
 export function dropInvalidCallerFilters<T>(hooks: T[], kindName: string, configLabel: string): T[] {
   const warned = new Set<string>();
   return hooks.filter((hook) => {
-    const { hookSettings } = hook as { hookSettings?: HookSettings };
-    let valid = true;
-    for (const pattern of hookSettings?.callerFilter ?? []) {
-      const reason = errorMessage(() => new RegExp(pattern));
-      if (reason === undefined) continue;
-      valid = false;
-      if (warned.has(pattern)) continue;
-      warned.add(pattern);
-      logger.warn(
-        `Skipping the ${kindName} hooks of ${configLabel} with the callerFilter '${pattern}'. It is no valid regular expression (wildcards such as '**' are not supported): ${reason}`,
-      );
-    }
-    return valid;
+    const callerFilter = (hook as { hookSettings?: HookSettings }).hookSettings?.callerFilter;
+    const reason = callerFilter && errorMessage(() => compileCallerFilter(callerFilter));
+    if (!reason) return true;
+    const filter = JSON.stringify(callerFilter);
+    if (!warned.has(filter)) logger.warn(`Skipping the ${kindName} hooks of ${configLabel} with the invalid callerFilter ${filter}: ${reason}`);
+    warned.add(filter);
+    return false;
   });
 }
 

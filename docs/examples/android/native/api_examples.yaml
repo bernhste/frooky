@@ -49,7 +49,7 @@ hookCollections:
     - symbol: access
       returns: int
       params:
-      - ["const char *", path, { argFilter: { matches: '^/data/' } }]
+      - ["const char *", path, { argFilter: { startsWith: /data/ } }]
       - [int, mode, { decoder: bitmask, decoderOptions: { constants: { F_OK: 0, X_OK: 1, W_OK: 2, R_OK: 4 } } }]
 
   # A symbol wildcard: inet_addr, inet_aton, inet_ntop, inet_pton, ...
@@ -207,7 +207,7 @@ hookCollections:
       returns: [int, { decoder: fd }]
       params:
       - [int, dirfd]
-      - ["const char *", path, { argFilter: { matches: '^/data/' } }]
+      - ["const char *", path, { argFilter: { startsWith: /data/ } }]
       - [int, flags, { decoder: openFlags }]
       - [mode_t, mode]
     - symbol: mmap
@@ -217,7 +217,7 @@ hookCollections:
       - [size_t, length]
       - [int, prot, { decoder: mmapProt }]
       - [int, flags, { decoder: mmapFlags }]
-      - [int, fd, { decoder: fd, argFilter: { matches: '^/data/' } }]
+      - [int, fd, { decoder: fd, argFilter: { startsWith: /data/ } }]
       - [off_t, offset]
     - symbol: socket
       returns: [int, { decoder: fd }]
@@ -265,8 +265,7 @@ hookCollections:
   # Docs: https://www.man7.org/linux/man-pages/man2/open.2.html
   - module: libc.so
     hookSettings:
-      callerFilter:
-        - '^libsqlite\.so$'
+      callerFilter: { equals: libsqlite.so }
     hooks:
     - symbol: open
       returns: [int, { decoder: fd }]
@@ -297,7 +296,7 @@ hookCollections:
     hooks:
     - symbol: android_dlopen_ext
       params:
-      - ["const char *", filename, { maxLength: 500, argFilter: { matches: '^/data/' } }]
+      - ["const char *", filename, { maxLength: 500, argFilter: { startsWith: /data/ } }]
       - [int, flags, { decoder: dlopenFlags }]
 
   # ---- Several hooks on one function ----

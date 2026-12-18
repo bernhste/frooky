@@ -13,10 +13,13 @@ export function compileArgFilter(filter: ArgFilter): ArgMatcher {
   return (decodedValue) => scalarsOf(decodedValue).some(matchesScalar) !== negated;
 }
 
-function compileCondition(condition: ArgFilterCondition): (value: Scalar) => boolean {
+export function compileCondition(condition: ArgFilterCondition): (value: Scalar) => boolean {
   if ("equals" in condition) {
     const expected = String(condition.equals);
     return (value) => String(value) === expected;
+  }
+  if ("startsWith" in condition) {
+    return (value) => String(value).startsWith(condition.startsWith);
   }
   if ("contains" in condition) {
     return (value) => String(value).includes(condition.contains);

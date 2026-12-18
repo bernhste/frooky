@@ -15,7 +15,7 @@ hookCollections:
   # MASTestApp.debug.dylib in a Debug build, MASTestApp in a Release build
   - objcClass: NSUserDefaults
     hookSettings:
-      callerFilter: ["^MASTestApp"]
+      callerFilter: { startsWith: MASTestApp }
     hooks:
       - "-setObject:forKey:"
 

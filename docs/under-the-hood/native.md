@@ -351,7 +351,7 @@ If the CModule can't be compiled, every function falls back to the JS listener. 
 
 ### Keeping the Module Ranges Current
 
-A native `callerFilter` matches module names, but the listener compares addresses. Each filter keeps the address ranges of the loaded modules whose names match, and updates them when a module is loaded or unloaded:
+A native `callerFilter` matches module names, but the listener compares addresses. Each filter keeps the address ranges of the loaded modules whose names match, or with `not` the ranges between them, and updates them when a module is loaded or unloaded:
 
 ```mermaid
 sequenceDiagram
@@ -363,8 +363,8 @@ sequenceDiagram
     participant C as CModule (any thread)
 
     Linker->>MO: library loaded, e.g. libapp.so
-    MO->>CF: addModule(): name matches a pattern?
-    CF->>CF: add [base, base + size) to its ranges
+    MO->>CF: addModule(): name matches the condition?
+    CF->>CF: update its ranges with [base, base + size)
     CF->>FLs: onChange()
     FLs->>FL: setRanges(ranges of all hooks of the function)
     FL->>FL: write a new table: count, then start and end per module

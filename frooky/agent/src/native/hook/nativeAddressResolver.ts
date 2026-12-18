@@ -133,10 +133,8 @@ function resolveSymbol(symbol: string, module: Module, exports: ModuleExports): 
     const linked = exported ?? exports.findImport(symbol);
     if (!linked) throw Error(`Skipping hook for '${symbol}'. This symbol does not exist in module '${module.name}'.`);
     const owner = Process.findModuleByAddress(linked)?.name;
-    const escapedName = module.name.replace(/[.+?^${}()|[\]\\]/g, "\\$&");
-    const callerFilter = `'^${escapedName}$'`;
     throw Error(
-      `Skipping hook for '${symbol}'. Module '${module.name}' doesn't define it but links it from ${owner ? `'${owner}'` : "another library"}: hook it there${owner ? ` with 'module: ${owner}'` : ""}, and with 'callerFilter: [${callerFilter}]' for its calls from '${module.name}' only.`,
+      `Skipping hook for '${symbol}'. Module '${module.name}' doesn't define it but links it from ${owner ? `'${owner}'` : "another library"}: hook it there${owner ? ` with 'module: ${owner}'` : ""}, and with 'callerFilter: { equals: ${module.name} }' for its calls from '${module.name}' only.`,
     );
   }
   return address;

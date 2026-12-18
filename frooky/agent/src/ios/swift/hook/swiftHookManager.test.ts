@@ -6,7 +6,7 @@ import { isWaiting, Resolution } from "../../../shared/hook/hookManager";
 import { normalizeInputSwiftParams } from "../../../shared/inputParsing/inputSwiftHookCollection";
 import { logger } from "../../../shared/logger";
 import { PlatformStackTrace } from "../../../shared/platformStackTrace";
-import { exactName, HANG_TIMEOUT_MS, untilHooked } from "../../../shared/testSupport";
+import { HANG_TIMEOUT_MS, untilHooked } from "../../../shared/testSupport";
 import { IosStackTrace } from "../../iosStackTrace";
 import { unloadedSwiftFramework, within } from "../../testModules";
 import { describeSwiftHook, SwiftHook } from "./swiftHook";
@@ -1312,7 +1312,7 @@ describe("SwiftHookManager", () => {
   describe("caller filters", () => {
     async function filteredEventsOfCaller(type: string, method: string, callerName: string): Promise<{ events: SwiftHookEvent[]; debug: string[] }> {
       const [caller] = (await resolve(swiftHook("enum", type, callerName))).hooks!;
-      const hookSettings = { ...DEFAULT_HOOK_SETTINGS, callerFilter: [exactName(Process.getModuleByAddress(caller.address).name)] };
+      const hookSettings = { ...DEFAULT_HOOK_SETTINGS, callerFilter: { equals: Process.getModuleByAddress(caller.address).name } };
       const debugSpy = spyOn(logger, "debug");
       try {
         const events = await eventsOfCallers(swiftHook("enum", type, method, { hookSettings }), [callerName], type);

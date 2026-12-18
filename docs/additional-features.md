@@ -181,13 +181,13 @@ Capturing stack traces provides visibility into the execution path leading up to
 
 `hookSettings` controls stack traces and which callers a hook records, independent of argument/return value decoding:
 
-| Setting            | Type       | Default | Description                                                                                                                                                                                                                                                                                                                   |
-| ------------------ | ---------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `maxStackFrames`   | `number`   | `5`     | A whole number, at least `0`. Limits the number of frames captured per event, separately for the native and the Java stack trace. It doesn't limit the caller filters.                                                                                                                                                        |
-| `nativeStackTrace` | `boolean`  | `false` | Whether to capture native (C/C++) stack frames. Native, Objective-C and Swift (iOS, beta) hooks only: Java hooks have no native context, so frooky ignores it on them with a warning.                                                                                                                                         |
-| `javaStackTrace`   | `boolean`  | `false` | Whether to capture the Java stack frames that led to the call. Android only (for a native hook, the Java frames that led to the native call, if called from Java); ignored with a warning on iOS.                                                                                                                             |
-| `callerFilter`     | `string[]` | `[]`    | Regular expressions; a call is only recorded if its caller matches one of them. Java hooks match the methods on the Java stack (e.g. `'^com\.myapp\.'`); native, Objective-C and Swift (iOS, beta) hooks match the module of the direct caller (e.g. `'^libapp\.so$'` or `'^MyApp$'`). See [Caller Filters](#caller-filters). |
-| `early`            | `boolean`  | `false` | Whether Android native hooks are installed before [`targetReady`](#targetready) instead of waiting for it, so they record what runs before it, e.g. the libraries an app's component factory loads. Ignored with a warning on Java hooks and on iOS.                                                                          |
+| Setting            | Type      | Default | Description                                                                                                                                                                                                                                                                                                                                                        |
+| ------------------ | --------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `maxStackFrames`   | `number`  | `5`     | A whole number, at least `0`. Limits the number of frames captured per event, separately for the native and the Java stack trace. It doesn't limit the caller filters.                                                                                                                                                                                             |
+| `nativeStackTrace` | `boolean` | `false` | Whether to capture native (C/C++) stack frames. Native, Objective-C and Swift (iOS, beta) hooks only: Java hooks have no native context, so frooky ignores it on them with a warning.                                                                                                                                                                              |
+| `javaStackTrace`   | `boolean` | `false` | Whether to capture the Java stack frames that led to the call. Android only (for a native hook, the Java frames that led to the native call, if called from Java); ignored with a warning on iOS.                                                                                                                                                                  |
+| `callerFilter`     | `object`  | `null`  | Only records a call if its caller matches a condition, e.g. `{ startsWith: com.myapp. }` or `{ equals: libapp.so }`, or doesn't match it, e.g. `{ not: { equals: libapp.so } }`. Java hooks compare the methods on the Java stack; native, Objective-C and Swift (iOS, beta) hooks compare the module of the direct caller. See [Caller Filters](#caller-filters). |
+| `early`            | `boolean` | `false` | Whether Android native hooks are installed before [`targetReady`](#targetready) instead of waiting for it, so they record what runs before it, e.g. the libraries an app's component factory loads. Ignored with a warning on Java hooks and on iOS.                                                                                                               |
 
 In the output events, captured stack traces appear in the `stackTrace` object with separate arrays for `javaStackTrace` and `nativeStackTrace` (see [Output Format](./output.md)):
 
@@ -248,7 +248,18 @@ See [`examples/android/java/05_hook_settings/01_java_stack_trace.yaml`](./exampl
 
 ## Caller Filters
 
-Widely used methods and functions (such as `SharedPreferences`, crypto APIs, or libc's `fopen` and `strstr`) generate a lot of noise, because the framework, system libraries and third-party SDKs call them constantly. `callerFilter` records a call only if it comes from code you are interested in, usually the app's own packages or native libraries. It is a list of regular expressions under `hookSettings`, none of them empty. They aren't anchored: `libapp.so` also matches `mylibapp.so`, so write `'^libapp\.so$'` to match one module exactly. They aren't wildcards either: `org.owasp.**` is no valid regular expression, so frooky skips its hooks with a warning. What they match depends on the hook:
+Widely used methods and functions (such as `SharedPreferences`, crypto APIs, or libc's `fopen` and `strstr`) generate a lot of noise, because the framework, system libraries and third-party SDKs call them constantly. `callerFilter` records a call only if it comes from code you are interested in, usually the app's own packages or native libraries. It is set under `hookSettings` and has one condition on the name of the caller, with the same syntax as an [`argFilter`](./decoders.md#argfilter-capture-only-matching-values):
+
+| Condition                               | Matches                                                                                                    |
+| --------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `{ equals: libapp.so }`                 | The whole name                                                                                             |
+| `{ startsWith: com.myapp. }`            | A name that starts with this text                                                                          |
+| `{ contains: crypto }`                  | A name that contains this text                                                                             |
+| `{ matches: '^lib(app\|crypto)\.so$' }` | A JavaScript regular expression, anywhere in the name unless it uses `^` and `$`. Use it for several names |
+
+All of them are case-sensitive. `not` around a condition records exactly the calls the condition wouldn't, e.g. `{ not: { equals: libc.so } }`. `null`, the default, is no filter, e.g. on a hook that should not inherit the filter of its collection. An invalid regular expression, e.g. `org.owasp.**`, skips its hooks with a warning.
+
+What the condition is compared with depends on the hook:
 
 | Hook                                                                   | Matches                                 | Searches                                               | Cost per call                                                                   |
 | ---------------------------------------------------------------------- | --------------------------------------- | ------------------------------------------------------ | ------------------------------------------------------------------------------- |
@@ -256,51 +267,53 @@ Widely used methods and functions (such as `SharedPreferences`, crypto APIs, or 
 | Native, Objective-C (Interceptor, iOS beta), Swift (iOS beta)          | Module names, e.g. `libapp.so`, `MyApp` | The direct caller's return address only                | Address comparisons (in native C code for Native and Objective-C when eligible) |
 | Objective-C ([swizzled](./under-the-hood/objc.md#swizzling), iOS beta) | Module names, e.g. `MyApp`              | The direct caller only                                 | A native stack walk inside the swizzled callback                                |
 
-A call that doesn't match is dropped before its values are decoded and before any stack trace is built. `callerFilter` doesn't need `nativeStackTrace` or `javaStackTrace`; those only decide what the recorded event contains. An empty list means no filter.
+A call that doesn't match is dropped before its values are decoded and before any stack trace is built. `callerFilter` doesn't need `nativeStackTrace` or `javaStackTrace`; those only decide what the recorded event contains.
 
-A file-level `callerFilter` can mix both kinds of patterns, e.g. `['^com\.myapp\.', '^libapp\.so$']`: a package pattern never matches a module name, and a module pattern never matches a Java method. Because one field currently selects two different matching modes, splitting it into `callerFilter` (direct-caller module) and `javaCallerFilter` (Java stack) is a possible future format change.
+As Java hooks compare Java methods and all others compare modules, set the filter on the collections of a hook file that has both.
 
 ### Java Hooks
 
 For a Java hook, `callerFilter` searches the Java stack of the call for a matching method:
 
-- Each Java frame is matched as `<class>.<method>`, e.g. `org.owasp.mastestapp.MastgTest.mastgTest`, without file and line. A pattern on a package prefix (`'^org\.owasp\.mastestapp\.'`) selects an app's or SDK's code; a pattern on a method selects single call sites.
-- `$` before a name is the `$` of a nested class, not the end of the text, and `$init` after a dot is the constructor, which stack traces call `<init>`.
+- Each Java frame is compared as `<class>.<method>`, e.g. `org.owasp.mastestapp.MastgTest.mastgTest`, without file and line. `startsWith` with a package selects an app's or SDK's code, `equals` with a method selects single call sites.
+- A nested class can be written with `.` or `$`, and a constructor as `$init`, which stack traces call `<init>`. In a regular expression too, `$` before a name is the one of a nested class, not the end of the text.
 - The whole Java stack is searched, not only the direct caller, and `maxStackFrames` doesn't limit it. A call the app makes through a library (e.g. the app → OkHttp → Conscrypt → `Cipher.init`) is recorded, because the app's method is further down the stack.
+- With `not`, no method on the stack may match. `{ not: { startsWith: com.sdk. } }` drops the calls an SDK causes. `{ not: { startsWith: android. } }` drops nearly all calls, as the framework is at the bottom of most stacks.
 - The hooked method itself, on top of the stack, isn't searched.
 - It walks the Java stack in every call, which costs as much as `javaStackTrace: true`. In the calls in which the Java frames are left out, see [Skipped Stack Traces](#skipped-stack-traces), it can't be checked, and these calls are dropped.
 
-| Pattern                                                      | Matches callers in                                                                                    |
-| ------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------- |
-| `org.owasp.mastestapp.MastgTest`                             | The class, its nested classes, and classes whose name starts with it, e.g. `MastgTestKt`              |
-| `'^org\.owasp\.mastestapp\.MastgTest\.'`                     | Only the class                                                                                        |
-| `org.owasp.mastestapp.VulnerableActivity.onActivityResult`   | One method                                                                                            |
-| `org.owasp.mastestapp.PluginClassLoader.$init`               | The constructors                                                                                      |
-| `androidx.security.crypto.EncryptedSharedPreferences$Editor` | A nested class. `EncryptedSharedPreferences.Editor` works too, as `.` matches any character           |
-| `org.owasp.mastestapp.*`                                     | The package and its subpackages, and packages whose name starts with it, e.g. `org.owasp.mastestapp2` |
+| Condition                                                                     | Matches callers in               |
+| ----------------------------------------------------------------------------- | -------------------------------- |
+| `{ startsWith: org.owasp.mastestapp. }`                                       | The package and its subpackages  |
+| `{ startsWith: org.owasp.mastestapp.MastgTest. }`                             | The class and its nested classes |
+| `{ equals: org.owasp.mastestapp.VulnerableActivity.onActivityResult }`        | One method                       |
+| `{ equals: org.owasp.mastestapp.PluginClassLoader.$init }`                    | The constructors                 |
+| `{ startsWith: androidx.security.crypto.EncryptedSharedPreferences.Editor. }` | A nested class                   |
+| `{ matches: '^(com\.myapp\|com\.sdk)\.' }`                                    | One of two packages              |
+| `{ matches: '^(?!(android\|androidx\|java\|kotlin)\.)' }`                     | Any code outside these packages  |
 
 **Example:** record the `trackEvent` calls that go through an SDK:
 
 ```yaml
 javaClass: org.owasp.mastestapp.MastgTest
 hookSettings:
-  callerFilter:
-    - org.owasp.mastestapp.ThirdPartySdk
+  callerFilter: { startsWith: org.owasp.mastestapp.ThirdPartySdk. }
 hooks:
   - trackEvent
 ```
 
-The app calls `trackEvent` directly from `mastgTest` and through `ThirdPartySdk.flush`. Only the second call is recorded. `'org.owasp.mastestapp.MastgTest'` would record both, as `mastgTest` is on the stack of both.
+The app calls `trackEvent` directly from `mastgTest` and through `ThirdPartySdk.flush`. Only the second call is recorded. `{ startsWith: org.owasp.mastestapp.MastgTest. }` would record both, as `mastgTest` is on the stack of both.
 
-The same applies to library code the app uses: `EncryptedSharedPreferences` (Google Tink) calls `SharedPreferences.Editor.putString` when it creates its keyset. With `callerFilter: [org.owasp.mastestapp]`, that call is recorded if the app called `EncryptedSharedPreferences.create`. A `putString` of a framework component on its own thread has no app method on its stack and is dropped.
+The same applies to library code the app uses: `EncryptedSharedPreferences` (Google Tink) calls `SharedPreferences.Editor.putString` when it creates its keyset. With `callerFilter: { startsWith: org.owasp.mastestapp. }`, that call is recorded if the app called `EncryptedSharedPreferences.create`. A `putString` of a framework component on its own thread has no app method on its stack and is dropped.
 
 ### Native, Objective-C and Swift Hooks
 
 For a native hook, and on iOS (beta) for an Objective-C or Swift hook, `callerFilter` checks the module of the call's return address, i.e. the module that called the function or method directly:
 
 - It needs no stack walk (except on [swizzled](./under-the-hood/objc.md#swizzling) Objective-C methods, where Apple's `dyld` shared cache cannot be patched by Frida's Interceptor), so it's cheap and is also checked in the calls whose stack traces are [skipped](#skipped-stack-traces).
-- Only the modules loaded at the time of the call count. Before a matching module is loaded, no call is recorded.
-- The patterns are matched against module names (e.g. `libreceiveString.so` on Android, or the app binary `MyApp`, `Foundation` or `libsystem_c.dylib` on iOS), not paths.
+- Only the modules loaded at the time of the call count. Before a matching module is loaded, no call is recorded, and frooky warns that the filter matches no loaded module, which can also mean a misspelled name.
+- With `not`, all other callers are recorded, also code outside any module, e.g. JIT-compiled code.
+- The condition is compared with module names (e.g. `libreceiveString.so` on Android, or the app binary `MyApp`, `Foundation` or `libsystem_c.dylib` on iOS), not paths.
 - Java frames aren't searched: on Android, a native function that Java code calls through JNI has `libart.so`, the JNI method's library or JIT-compiled code as its caller. On iOS, messages sent via `objc_msgSend` have their sender's module as the direct caller, while calls made inside a framework method have that framework as the caller.
 
 **Example:** record the files the app's own native library opens, and drop every `fopen` and `unlink` of ART, the framework and the system libraries:
@@ -308,8 +321,7 @@ For a native hook, and on iOS (beta) for an Objective-C or Swift hook, `callerFi
 ```yaml
 module: libc.so
 hookSettings:
-  callerFilter:
-    - libreceiveString.so
+  callerFilter: { equals: libreceiveString.so }
 hooks:
   - symbol: fopen
     returns: "void *"
@@ -352,8 +364,9 @@ On iOS (beta), the same holds for Objective-C methods that frooky hooks with Fri
 
 ### Pitfalls
 
-- **Escaped dots before nested classes:** `Outer\.Inner` matches no Java caller, as the name on the stack is `Outer$Inner`. Write `Outer.Inner` or `Outer$Inner`.
-- **Calls inside libc:** a native hook's `callerFilter` only sees the direct caller. When the app calls `fopen`, libc's `fopen` calls `open` itself, so the caller of that `open` is `libc.so`. Hook the function the app calls, here `fopen`. Adding `libc.so` to the filter records the calls of the whole process.
+- **Prefixes without the last dot:** `{ startsWith: com.myapp }` also matches `com.myapp2`. End a package or class with a dot.
+- **Escaped dots before nested classes:** in `matches`, `Outer\.Inner` finds no Java caller, as the name on the stack is `Outer$Inner`. Write `Outer.Inner` or `Outer$Inner`.
+- **Calls inside libc:** a native hook's `callerFilter` only sees the direct caller. When the app calls `fopen`, libc's `fopen` calls `open` itself, so the caller of that `open` is `libc.so`. Hook the function the app calls, here `fopen`. Also matching `libc.so` records the calls of the whole process.
 - **Fortified calls:** apps built with `_FORTIFY_SOURCE` call checked variants for some functions, e.g. `__open_2` for `open` without a mode, or `__memset_chk` for `memset`. A hook on `open` doesn't see these calls, with or without a filter. Hook the variants as well.
 - **Inlined calls:** compilers replace small calls such as `memset(buf, 0, 16)` with a few instructions. These never reach libc and can't be hooked.
 - **Tail calls:** if a function ends with `return memset(...)`, the compiler can jump to `memset` instead of calling it. The return address then belongs to the caller's caller.
@@ -444,7 +457,7 @@ Hooks on low-level libc functions that the app calls very often, such as `open`,
 
 1. **Keep `early: false` (the default)** unless you need to record code that runs during startup, and then give these functions a `callerFilter`, see [Early Hooking](#early-hooking).
 2. **Keep stack traces disabled** on high-frequency libc functions (`nativeStackTrace: false`, `javaStackTrace: false`).
-3. **Use `callerFilter`** to record only the calls of the app's own native libraries (e.g. `callerFilter: ['^libapp\.so$']`). The calls of every other module are dropped before decoding, see [Caller Filters](#performance).
+3. **Use `callerFilter`** to record only the calls of the app's own native libraries (e.g. `callerFilter: { equals: libapp.so }`). The calls of every other module are dropped before decoding, see [Caller Filters](#performance).
 4. **Use `argFilter`** to restrict capture to specific paths, descriptors, or buffers of interest (e.g. `argFilter: { matches: '^/data/' }`). `argFilter` is evaluated before any stack trace is captured, keeping non-matching calls fast and avoiding OS noise.
 5. **Switch to V8 (`--runtime v8`)** if hooking many native functions or dealing with deep native call stacks, as V8's execution model requires significantly less native C-stack memory than QuickJS.
 

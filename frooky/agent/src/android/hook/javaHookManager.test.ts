@@ -414,7 +414,7 @@ describe("JavaHookManager", () => {
       const calledLimits: number[] = [];
       const recordingStackTrace: PlatformStackTrace = {
         build: (settings: HookSettings) => {
-          if (settings.callerFilter.length > 0) throw new FilterMismatchError();
+          if (settings.callerFilter) throw new FilterMismatchError();
           calledLimits.push(settings.maxStackFrames);
           return { javaStackTrace: [], nativeStackTrace: [] };
         },
@@ -637,7 +637,7 @@ describe("JavaHookManager", () => {
 
       it("records with the other hooks when one hook's filter does not match", async () => {
         const { manager, resolve, reverse, calledLimits, addEventToLog } = setup();
-        const filtered = await resolve(1, { callerFilter: ["^never$"] });
+        const filtered = await resolve(1, { callerFilter: { equals: "never" } });
         const unfiltered = await resolve(2);
 
         try {

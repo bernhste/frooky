@@ -26,7 +26,7 @@ The agent limits what values of the app can make it do:
 - Keys of maps and dictionaries are kept as they are, also `__proto__`. Keys whose text is equal get a number, e.g. `null #2`, instead of replacing each other.
 - Names are matched against wildcard patterns in time proportional to the pattern's length times the name's.
 
-The regular expressions you write in `callerFilter` and in the `matches` of an `argFilter` run on the app's data. Avoid nested quantifiers such as `(a+)+`: a value of the app can make them backtrack for a very long time.
+The regular expressions you write in the `matches` of a `callerFilter` or an `argFilter` run on the app's data. Avoid nested quantifiers such as `(a+)+`: a value of the app can make them backtrack for a very long time.
 
 The host treats everything it receives as untrusted:
 

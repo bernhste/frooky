@@ -19,7 +19,7 @@ hookCollections:
   - objcClass: NSUserDefaults
     includeSubclasses: true
     hookSettings:
-      callerFilter: ["^MASTestApp"]
+      callerFilter: { startsWith: MASTestApp }
     hooks:
       - "-setObject:forKey:"
       - "-stringForKey:"

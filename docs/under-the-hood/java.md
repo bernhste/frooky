@@ -162,7 +162,9 @@ Before frooky detaches, `prepareDetach()` reverts every overload, also those `Ja
 
 ### Caller Filters
 
-A Java hook has no native listener: frooky replaces the method's implementation with a JavaScript function, so every call enters JavaScript, also the calls a `callerFilter` drops. Its `callerFilter` is matched against each frame of the Java stack as `<class>.<method>`: the dispatcher passes the call to `PlatformStackTrace.build()` with `filterCallers`, which walks the Java stack with `Throwable.$new().getStackTrace()` and matches each frame except the hooked method itself on top. If no frame matches, the call is dropped: it still runs the original method, without decoding or an event.
+A Java hook has no native listener: frooky replaces the method's implementation with a JavaScript function, so every call enters JavaScript, also the calls a `callerFilter` drops. Its `callerFilter` is matched against each frame of the Java stack as `<class>.<method>`: the dispatcher passes the call to `PlatformStackTrace.build()` with `filterCallers`, which walks the Java stack with `Throwable.$new().getStackTrace()` and matches each frame except the hooked method itself on top. If no frame matches, or with `not` if one does, the call is dropped: it still runs the original method, without decoding or an event.
+
+Normalization turns the text of a Java hook's `equals`, `startsWith` and `contains` into a regular expression (`toJavaCallerFilter()`), in which `.` also finds the `$` of a nested class and `$init` finds `<init>`.
 
 So a Java `callerFilter` matches any caller up the stack, not only the direct one, and costs a walk of the Java stack per call. A hook with a `callerFilter` is treated like one that records a stack trace (`needsStackTrace`).
 
@@ -171,7 +173,8 @@ The walk needs the Java VM, so the filter can't be checked on a thread that isn'
 **Sources:**
 
 - [`androidStackTrace.ts`](../../frooky/agent/src/android/androidStackTrace.ts) (Java `callerFilter`)
-- [`platformStackTrace.ts`](../../frooky/agent/src/shared/platformStackTrace.ts) (`compileCallerFilter()`)
+- [`callerFilter.ts`](../../frooky/agent/src/shared/hook/callerFilter.ts) (`compileCallerFilter()`)
+- [`inputJavaNames.ts`](../../frooky/agent/src/shared/inputParsing/inputJavaNames.ts) (`toJavaCallerFilter()`)
 
 ### Inherited Methods
 

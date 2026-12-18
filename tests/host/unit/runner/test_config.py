@@ -120,6 +120,7 @@ class TestLoadHookConfigs:
             ({"equals": 7}, True),
             ({"equals": "9223372036854775807"}, True),
             ({"max": 1024}, True),
+            ({"startsWith": "button_"}, True),
             ({"contains": "token="}, True),
             ({"not": {"min": 10, "max": 34}}, True),
             ({"equals": 9223372036854775807}, False),
@@ -137,6 +138,33 @@ class TestLoadHookConfigs:
             assert validate_hook_config(config) == config
         else:
             with pytest.raises(ValueError, match="argFilter"):
+                validate_hook_config(config)
+
+    @pytest.mark.parametrize(
+        ("caller_filter", "valid"),
+        [
+            ({"equals": "libapp.so"}, True),
+            ({"startsWith": "com.app."}, True),
+            ({"contains": "crypto"}, True),
+            ({"matches": "^lib(app|crypto)"}, True),
+            ({"not": {"equals": "libapp.so"}}, True),
+            (None, True),
+            ({"equals": 7}, False),
+            ({"min": 1}, False),
+            ({"startsWith": ""}, False),
+            ({"equals": "a", "contains": "a"}, False),
+            ({"not": {"not": {"equals": "a"}}}, False),
+            ({}, False),
+            (["^libapp"], False),
+        ],
+    )
+    def test_accepts_one_condition_per_caller_filter(self, caller_filter, valid):
+        config = {"hookSettings": {"callerFilter": caller_filter}, "hookCollections": []}
+
+        if valid:
+            assert validate_hook_config(config) == config
+        else:
+            with pytest.raises(ValueError, match="callerFilter"):
                 validate_hook_config(config)
 
     @pytest.mark.parametrize("collection", [{"javaClass": "a.B"}, {"module": "a.so"}, {"objcClass": "A"}, {"swiftClass": "a.B"}])

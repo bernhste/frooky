@@ -1,4 +1,6 @@
-import { classNameCandidates, isSameTypeName, toFridaTypeName, toJavaCallerPattern, toJavaTypeName } from "./inputJavaNames";
+import { CallerFilter } from "../frookySettings";
+import { compileCallerFilter } from "../hook/callerFilter";
+import { classNameCandidates, isSameTypeName, toFridaTypeName, toJavaCallerFilter, toJavaCallerPattern, toJavaTypeName } from "./inputJavaNames";
 
 describe("toFridaTypeName()", () => {
   const CASES: [string, string][] = [
@@ -128,6 +130,33 @@ describe("toJavaCallerPattern()", () => {
       expect(toJavaCallerPattern(pattern)).toBe(pattern);
     }
     expect(matches("MastgTest.run$", "a.MastgTest.runAll")).toBe(false);
+  });
+});
+
+describe("toJavaCallerFilter()", () => {
+  const matches = (filter: CallerFilter, caller: string) => compileCallerFilter(toJavaCallerFilter(filter)).matchesName(caller);
+  const NESTED = "a.Outer$Inner.run";
+
+  it("compares literal text, with '$' or '.' before a nested class", () => {
+    for (const name of ["a.Outer$Inner.run", "a.Outer.Inner.run"]) {
+      expect(matches({ equals: name }, NESTED)).toBe(true);
+      expect(matches({ startsWith: name.slice(0, -4) }, NESTED)).toBe(true);
+      expect(matches({ contains: name.slice(2) }, NESTED)).toBe(true);
+    }
+    expect(matches({ equals: "a.Outer.Inner" }, NESTED)).toBe(false);
+    expect(matches({ startsWith: "Outer" }, NESTED)).toBe(false);
+    expect(matches({ contains: "a.*" }, NESTED)).toBe(false);
+    expect(matches({ contains: "a.Outer" }, "abOuter.run")).toBe(false);
+  });
+
+  it("matches constructors written as $init", () => {
+    expect(matches({ equals: "a.Api.$init" }, "a.Api.<init>")).toBe(true);
+    expect(matches({ startsWith: "a.Api.$init" }, "a.Api.send")).toBe(false);
+  });
+
+  it("converts the condition of 'not'", () => {
+    expect(toJavaCallerFilter({ not: { matches: "Api.$init" } })).toEqual({ not: { matches: toJavaCallerPattern("Api.$init") } });
+    expect(matches({ not: { equals: "a.Outer.Inner.run" } }, NESTED)).toBe(true);
   });
 });
 

@@ -12,7 +12,7 @@ metadata:
 # See:    docs/decoders-swift.md
 
 hookSettings:
-  callerFilter: ["^MASTestApp"]
+  callerFilter: { startsWith: MASTestApp }
 
 hookCollections:
   # Docs: https://developer.apple.com/documentation/foundation/urlcomponents/init(string:)

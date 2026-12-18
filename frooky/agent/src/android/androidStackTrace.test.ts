@@ -1,7 +1,7 @@
 import Java from "frida-java-bridge";
 import { nativeStackFrames } from "../gum/nativeStackTrace";
 import { DEFAULT_BASE_DECODER_SETTINGS, DEFAULT_HOOK_SETTINGS } from "../shared/defaultValues";
-import { HookSettings } from "../shared/frookySettings";
+import { CallerFilter, HookSettings } from "../shared/frookySettings";
 import { normalizeJavaHook } from "../shared/inputParsing/inputJavaHookCollection";
 import { UnsafeContext } from "../shared/platformStackTrace";
 import { FilterMismatchError } from "../shared/utils";
@@ -36,7 +36,7 @@ const cm = new CModule("int identity (int n) { return n; }");
 
 const settings: HookSettings = DEFAULT_HOOK_SETTINGS;
 
-type Variant = { unsafeContext?: UnsafeContext; callerFilter?: string[] };
+type Variant = { unsafeContext?: UnsafeContext; callerFilter?: CallerFilter };
 
 type HookResult = { built: unknown[]; native: string[]; fuzzy: string[] };
 
@@ -46,7 +46,7 @@ async function buildInNativeHook(limit: number, variants: Variant[] = [{}]): Pro
   let result: HookResult | undefined;
   const listener = Interceptor.attach(cm.identity, {
     onEnter() {
-      const built = variants.map(({ unsafeContext, callerFilter = [] }) => {
+      const built = variants.map(({ unsafeContext, callerFilter = null }) => {
         try {
           return AndroidStackTrace.build(
             { ...settings, maxStackFrames: limit, nativeStackTrace: true, javaStackTrace: true, callerFilter },
@@ -78,10 +78,10 @@ describe("AndroidStackTrace.build() of a native hook in an unsafe context", () =
     await onMainThread(() => AndroidStackTrace.prepare?.());
     const { built, native, fuzzy } = await buildInNativeHook(4, [
       { unsafeContext: "signal-stack" },
-      { unsafeContext: "low-stack", callerFilter: [".*"] },
+      { unsafeContext: "low-stack", callerFilter: { matches: ".*" } },
       { unsafeContext: "linker-busy" },
       { unsafeContext: "before-ready" },
-      { unsafeContext: "before-ready", callerFilter: [".*"] },
+      { unsafeContext: "before-ready", callerFilter: { matches: ".*" } },
     ]);
     const [signalStack, lowStackFiltered, linkerBusy, beforeReady, beforeReadyFiltered] = built;
     expect(signalStack).toEqual({ javaStackTrace: [], nativeStackTrace: [], skipped: "signal-stack" });
@@ -97,7 +97,7 @@ describe("AndroidStackTrace.build() of a native hook in an unsafe context", () =
 
 describe("AndroidStackTrace.build() of a Java hook in an unsafe context", () => {
   // like a Java hook: on the main thread, without a CPU context
-  const buildOnMainThread = (unsafeContext: UnsafeContext, callerFilter: string[] = []) =>
+  const buildOnMainThread = (unsafeContext: UnsafeContext, callerFilter: CallerFilter | null = null) =>
     onMainThread(() =>
       AndroidStackTrace.build({ ...settings, javaStackTrace: true, maxStackFrames: 2, callerFilter }, { unsafeContext, filterCallers: true }),
     );
@@ -106,7 +106,7 @@ describe("AndroidStackTrace.build() of a Java hook in an unsafe context", () => 
     const beforeReady = await buildOnMainThread("before-ready");
     expect(beforeReady.javaStackTrace).toHaveLength(2);
     expect(beforeReady.skipped).toBeUndefined();
-    expect((await buildOnMainThread("before-ready", ["^android\\.os\\.Looper\\.loop$"])).javaStackTrace).toHaveLength(2);
+    expect((await buildOnMainThread("before-ready", { equals: "android.os.Looper.loop" })).javaStackTrace).toHaveLength(2);
   });
 
   it("captures the Java frames while another thread is in the linker, once the Java walk is initialized", async () => {
@@ -119,43 +119,48 @@ describe("AndroidStackTrace.build() of a Java hook in an unsafe context", () => 
 
 describe("AndroidStackTrace.build() with a callerFilter", () => {
   it("matches a nested class written with '$' or '.' in a hook file", async () => {
-    const buildWith = (callerFilter: string[]) => {
+    const buildWith = (callerFilter: CallerFilter) => {
       const { hookSettings } = normalizeJavaHook("a.Foo", "bar", { ...settings, callerFilter }, DEFAULT_BASE_DECODER_SETTINGS);
       return onMainThread(() => AndroidStackTrace.build(hookSettings, { filterCallers: true }));
     };
     const unfiltered = { javaStackTrace: [], nativeStackTrace: [] };
 
-    expect(await buildWith(["com.android.internal.os.RuntimeInit$MethodAndArgsCaller"])).toEqual(unfiltered);
-    expect(await buildWith(["com.android.internal.os.RuntimeInit.MethodAndArgsCaller"])).toEqual(unfiltered);
+    expect(await buildWith({ contains: "os.RuntimeInit$MethodAndArgsCaller" })).toEqual(unfiltered);
+    expect(await buildWith({ startsWith: "com.android.internal.os.RuntimeInit.MethodAndArgsCaller" })).toEqual(unfiltered);
     expect(
-      await thrownBy(() => AndroidStackTrace.build({ ...settings, callerFilter: ["RuntimeInit\\$Other"] }, { filterCallers: true })),
+      await thrownBy(() => AndroidStackTrace.build({ ...settings, callerFilter: { contains: "RuntimeInit$Other" } }, { filterCallers: true })),
     ).toBeInstanceOf(FilterMismatchError);
   });
 
   // on the main thread, which runs android.os.Looper.loop further down the stack
-  const build = (callerFilter: string[], filterCallers = true) =>
+  const build = (callerFilter: CallerFilter, filterCallers = true) =>
     onMainThread(() => AndroidStackTrace.build({ ...settings, callerFilter }, { filterCallers }));
-  const dropped = async (callerFilter: string[]) =>
+  const dropped = async (callerFilter: CallerFilter) =>
     (await thrownBy(() => AndroidStackTrace.build({ ...settings, callerFilter }, { filterCallers: true }))) instanceof FilterMismatchError;
 
   it("records a call with a matching method anywhere on the Java stack, without capturing frames", async () => {
-    expect(await build(["^android\\.os\\.Looper\\.loop$"])).toEqual({ javaStackTrace: [], nativeStackTrace: [] });
+    expect(await build({ equals: "android.os.Looper.loop" })).toEqual({ javaStackTrace: [], nativeStackTrace: [] });
   });
 
   it("drops a call without a matching method", async () => {
-    expect(await dropped(["^this\\.matches\\.nothing$"])).toBe(true);
+    expect(await dropped({ contains: "matches.nothing" })).toBe(true);
   });
 
   it("doesn't match the innermost frame, the hooked method of a Java hook", async () => {
     const frames = await onMainThread(() =>
       AndroidStackTrace.build({ ...settings, javaStackTrace: true, maxStackFrames: 1 }, { filterCallers: false }),
     );
-    const innermost = frames.javaStackTrace[0].replace(/ \(.*$/, "").replace(/[.$]/g, "\\$&");
-    expect(await dropped([`^${innermost}$`])).toBe(true);
+    const innermost = frames.javaStackTrace[0].replace(/ \(.*$/, "");
+    expect(await dropped({ equals: innermost })).toBe(true);
+  });
+
+  it("drops a call with a matching method anywhere on the Java stack with 'not', and records it without one", async () => {
+    expect(await dropped({ not: { equals: "android.os.Looper.loop" } })).toBe(true);
+    expect(await build({ not: { contains: "matches.nothing" } })).toEqual({ javaStackTrace: [], nativeStackTrace: [] });
   });
 
   it("isn't checked without filterCallers", async () => {
-    expect(await build(["^this\\.matches\\.nothing$"], false)).toEqual({ javaStackTrace: [], nativeStackTrace: [] });
+    expect(await build({ contains: "matches.nothing" }, false)).toEqual({ javaStackTrace: [], nativeStackTrace: [] });
   });
 });
 

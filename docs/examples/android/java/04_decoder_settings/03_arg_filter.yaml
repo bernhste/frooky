@@ -1,8 +1,8 @@
 metadata:
   name: "Decoder Settings (Android): argFilter"
   description: |
-    `argFilter` only records a call if the decoded argument matches: `equals`, `min` and `max`, `contains` or
-    `matches` (a regular expression), or `not` with one of these.
+    `argFilter` only records a call if the decoded argument matches: `equals`, `min` and `max`, `startsWith`,
+    `contains` or `matches` (a regular expression), or `not` with one of these.
   version: 1
   author: frooky dev
   platform: Android
@@ -17,7 +17,7 @@ hookCollections:
       - method: trackEvent
         overloads:
           - params:
-              - [java.lang.String, name, { argFilter: { matches: "^button_" } }]
+              - [java.lang.String, name, { argFilter: { startsWith: button_ } }]
 
       - method: receiveString
         overloads:

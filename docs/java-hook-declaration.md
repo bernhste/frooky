@@ -197,8 +197,7 @@ javaClass: android.database.sqlite.SQLiteDatabase
 hookSettings:
   javaStackTrace: true
   maxStackFrames: 5
-  callerFilter:
-    - ^org\.owasp\.mastestapp\.
+  callerFilter: { startsWith: org.owasp.mastestapp. }
 hooks:
   - method: query
     overloads:

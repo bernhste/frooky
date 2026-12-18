@@ -53,7 +53,7 @@ A decoder's behavior is controlled by its decoder settings:
 | `maxItems`         | `number`           | `100`       | Maximum number of elements decoded per array, list, map, etc. A whole number, at least `1`, see [limits](#maxitems-maxlength-and-maxdepth-limit-large-and-nested-values).                                                                                                                                                                                                                                                               |
 | `maxLength`        | `number`           | `1000`      | Maximum number of characters decoded per text, or bytes per buffer. A whole number, at least `1`, see [limits](#maxitems-maxlength-and-maxdepth-limit-large-and-nested-values).                                                                                                                                                                                                                                                         |
 | `byteFormat`       | `string`           | `"auto"`    | How byte buffers are decoded: `"auto"` (printable UTF-8 text, else `"0x..."` hex), `"hex"` (always `"0x..."` hex), or `"string"` (always text, replacing non-printable bytes with `.`). See [`byteFormat`](#byteformat-choose-how-byte-buffers-are-decoded).                                                                                                                                                                            |
-| `argFilter`        | `object`           | `undefined` | Only captures the event if the decoded argument value matches a condition, e.g. `{ equals: 7 }`, `{ min: 1, max: 1024 }`, `{ contains: token }` or `{ matches: "^button_" }`, or doesn't match it, e.g. `{ not: { equals: 7 } }`. Only available on parameters, see [`argFilter`](#argfilter-capture-only-matching-values).                                                                                                             |
+| `argFilter`        | `object`           | `undefined` | Only captures the event if the decoded argument value matches a condition, e.g. `{ equals: 7 }`, `{ min: 1, max: 1024 }`, `{ startsWith: button_ }`, `{ contains: token }` or `{ matches: "^(GET\|POST)$" }`, or doesn't match it, e.g. `{ not: { equals: 7 } }`. Only available on parameters, see [`argFilter`](#argfilter-capture-only-matching-values).                                                                             |
 
 `maxDepth`, `maxItems`, `maxLength` and `byteFormat` can be declared at multiple levels of a hook file (file-level, hook collection, individual hook, or per-parameter/return-value). `decoder` depends on the type of a value, so it can only be set on a hook, a parameter or a return value. `direction`, `length`, `offset` and `argFilter` can only be set on a single parameter, `decoderOptions` on a parameter or a return value. Anywhere else, frooky rejects them. On a parameter, the settings are the third element of the parameter declaration tuple:
 
@@ -350,8 +350,9 @@ With an `argFilter`, an event is only captured if the decoded value of the param
 | ------------------------- | --------------------------------------------------------------------------------- |
 | `{ equals: 7 }`           | The whole value: a number, text or a boolean                                      |
 | `{ min: 10, max: 34 }`    | A number from `min` to `max`, both included. Either can be left out               |
+| `{ startsWith: button_ }` | A value that starts with this text, case-sensitive                                |
 | `{ contains: "token=" }`  | A value that contains this text, case-sensitive                                   |
-| `{ matches: "^button_" }` | A JavaScript regular expression, anywhere in the value unless it uses `^` and `$` |
+| `{ matches: "^(3\|5)$" }` | A JavaScript regular expression, anywhere in the value unless it uses `^` and `$` |
 
 `not` around a condition captures exactly the events the condition wouldn't, e.g. `{ not: { min: 10, max: 34 } }` those below 10 or above 34. Only `min` and `max` can be combined.
 
@@ -362,7 +363,7 @@ params:
   - [int, fd, { argFilter: { not: { equals: -1 } } }] # every fd except -1
   - [java.lang.String, key, { argFilter: { contains: token } }]
   - [java.lang.String, url, { argFilter: { not: { contains: "https://" } } }]
-  - [java.lang.String, name, { argFilter: { matches: "^button_" } }] # starts with button_
+  - [java.lang.String, name, { argFilter: { startsWith: button_ } }]
   - [java.lang.String, method, { argFilter: { matches: "^(GET|POST)$" } }] # one of these
 ```
 
@@ -372,7 +373,7 @@ What is compared with the condition:
 - **Lists and objects:** a list matches if one of its elements matches, e.g. `{ equals: O_CREAT }` with `decoder: openFlags`. An object or map matches if one of its fields does, e.g. the `path` or `fd` of `decoder: fd`. Field names, map keys and deeper levels aren't compared. With `not`, no element or field may match.
 - **Runtime types:** a value decoded with its runtime type, e.g. a `String` passed as a `java.lang.Object`, is compared by its inner value.
 - **`null`:** it matches no condition, so it is only captured with `not`.
-- **Numbers as text:** `contains` and `matches` compare a number as it is shown in the event. `min` and `max` don't match text, except the decimal text that 64-bit integers are decoded to.
+- **Numbers as text:** `startsWith`, `contains` and `matches` compare a number as it is shown in the event. `min` and `max` don't match text, except the decimal text that 64-bit integers are decoded to.
 - **Whole numbers beyond 2^53:** write them in quotes, e.g. `{ equals: "9223372036854775807" }`. frooky rejects them without quotes, as JavaScript would round them. `min` and `max` can't be beyond 2^53.
 - **`direction: inout`:** the value on entry is compared, so an event isn't lost because the function changed the value. The filter of an `out` parameter is checked on return.
 

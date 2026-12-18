@@ -1,7 +1,7 @@
 import { BaseDecoderSettings, HookSettings, JavaDecoderName, JavaDecoderOptions } from "../frookySettings";
 import { JavaHookDeclaration, JavaOverloadDeclaration } from "../hook/hookDeclaration";
 import { InputParam, normalizeInputParams, normalizeInputReturnSettings } from "./inputDecodableTypes";
-import { JavaValueType, toFridaTypeName, toJavaCallerPattern } from "./inputJavaNames";
+import { JavaValueType, toFridaTypeName, toJavaCallerFilter } from "./inputJavaNames";
 import { InputDecoderSettings, InputDefaultDecoderSettings, InputHookSettings, InputReturnSettings, normalizeHookShorthand } from "./inputSettings";
 
 /**
@@ -133,6 +133,6 @@ export function normalizeJavaHook(
     }),
   );
   const { callerFilter } = hook.hookSettings;
-  if (callerFilter.length === 0) return hook;
-  return { ...hook, hookSettings: { ...hook.hookSettings, callerFilter: callerFilter.map(toJavaCallerPattern) } };
+  if (callerFilter === null) return hook;
+  return { ...hook, hookSettings: { ...hook.hookSettings, callerFilter: toJavaCallerFilter(callerFilter) } };
 }

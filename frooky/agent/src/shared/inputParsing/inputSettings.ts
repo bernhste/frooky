@@ -75,8 +75,8 @@ export interface InputParamSettings<
   offset?: DecoderArgValue;
 
   /**
-   * Only records the call if the decoded value matches: `{ equals: 7 }`, `{ min: 1, max: 1024 }`, `{ contains: "token" }`
-   * or `{ matches: "^button_" }`, or the opposite with `{ not: { equals: 7 } }`. A list matches if one of its elements
+   * Only records the call if the decoded value matches: `{ equals: 7 }`, `{ min: 1, max: 1024 }`,
+   * `{ startsWith: button_ }`, `{ contains: token }` or `{ matches: "^(GET|POST)$" }`, or the opposite with `{ not: { equals: 7 } }`. A list matches if one of its elements
    * does, an object if one of its fields does.
    */
   argFilter?: ArgFilter;

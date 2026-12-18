@@ -293,7 +293,7 @@ export class NativeHookManager extends HookManager<NativeHookDeclaration, Native
         ranges: [{ start: hook.address, size: INTERCEPTOR_PATCH_BYTES }],
       });
       logger.info(`Hooked ${target} at ${hook.address}${fromSource(source)}`);
-      if (installedHook.callerFilter) logger.debug(installedHook.callerFilter.describe());
+      installedHook.callerFilter?.report();
       countSuccessfulHooks++;
     }
     return countSuccessfulHooks;
@@ -336,7 +336,7 @@ export class NativeHookManager extends HookManager<NativeHookDeclaration, Native
     const needsArgs = argDecoders.in.length > 0 || argDecoders.out.length > 0;
     const recordsOnLeave = retTypeDecoder !== undefined || argDecoders.out.length > 0;
     const recordsStackTrace = needsStackTrace(hook.hookSettings);
-    const callerFilter = hook.hookSettings.callerFilter.length > 0 ? new NativeCallerFilter(hook.hookSettings.callerFilter, target) : undefined;
+    const callerFilter = hook.hookSettings.callerFilter ? new NativeCallerFilter(hook.hookSettings.callerFilter, target) : undefined;
     const hashCode = addressHashCode(hook.address);
 
     const enter = (context: InvocationContext, args: InvocationArguments): NativeHookCall | undefined => {

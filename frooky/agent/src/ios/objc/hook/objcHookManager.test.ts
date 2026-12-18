@@ -8,7 +8,7 @@ import { isWaiting, LaterHooks, Resolution } from "../../../shared/hook/hookMana
 import { InputParam, normalizeInputParams } from "../../../shared/inputParsing/inputDecodableTypes";
 import { logger } from "../../../shared/logger";
 import { PlatformStackTrace } from "../../../shared/platformStackTrace";
-import { exactName, untilHooked } from "../../../shared/testSupport";
+import { untilHooked } from "../../../shared/testSupport";
 import { compileNamePattern, sleepMilliseconds } from "../../../shared/utils";
 import { ObjcHook } from "./objcHook";
 import { ObjcHookEvent } from "./objcHookEvent";
@@ -700,7 +700,7 @@ describe("ObjcHookManager", () => {
     }
 
     const filtered = (overrides: Partial<ObjcHookDeclaration["hookSettings"]> = {}) =>
-      objcHook("-scale:", { hookSettings: { ...DEFAULT_HOOK_SETTINGS, callerFilter: [exactName(invokingModule())], ...overrides } });
+      objcHook("-scale:", { hookSettings: { ...DEFAULT_HOOK_SETTINGS, callerFilter: { equals: invokingModule() }, ...overrides } });
     const valuesOf = (events: ObjcHookEvent[]) => events.map((event) => [event.argsIn!.map((arg) => arg.value), event.returnValue!.value]);
 
     it("checks the callerFilter in native code, with the double argument and return value of the calls from its module", async () => {

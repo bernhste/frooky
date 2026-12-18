@@ -27,7 +27,7 @@ class TestStrippedApp:
                   - greet
               - module: libcommonCrypto.dylib
                 hookSettings:
-                  callerFilter: ["^MASTestApp"]
+                  callerFilter: { startsWith: MASTestApp }
                 hooks:
                   - symbol: CC_SHA256
                     params:

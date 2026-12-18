@@ -1,5 +1,5 @@
 import { DEFAULT_BASE_DECODER_SETTINGS, DEFAULT_DECODER_SETTINGS, DEFAULT_HOOK_SETTINGS } from "../defaultValues";
-import { FrookySettings } from "../frookySettings";
+import { CallerFilter, FrookySettings } from "../frookySettings";
 import { logger } from "../logger";
 import { normalizeInputParams } from "./inputDecodableTypes";
 import { InputJavaHookCollection, InputJavaHookDetails, isJavaHookCollection, normalizeJavaHook } from "./inputJavaHookCollection";
@@ -45,12 +45,12 @@ describe("inputJavaHookCollection", () => {
 
     it("merges partial collection settings on top of file settings", () => {
       const fileSettings: FrookySettings = {
-        hookSettings: { ...DEFAULT_HOOK_SETTINGS, maxStackFrames: 5, callerFilter: ["^file"] },
+        hookSettings: { ...DEFAULT_HOOK_SETTINGS, maxStackFrames: 5, callerFilter: { startsWith: "file" } },
         decoderSettings: { ...DEFAULT_BASE_DECODER_SETTINGS, maxDepth: 42, maxItems: 25 },
       };
 
       expect(mergeCollectionSettings({ hookSettings: { maxStackFrames: 99 }, decoderSettings: { maxDepth: 7 } }, fileSettings)).toEqual({
-        hookSettings: { ...DEFAULT_HOOK_SETTINGS, maxStackFrames: 99, callerFilter: ["^file"] },
+        hookSettings: { ...DEFAULT_HOOK_SETTINGS, maxStackFrames: 99, callerFilter: { startsWith: "file" } },
         decoderSettings: { ...DEFAULT_BASE_DECODER_SETTINGS, maxDepth: 7, maxItems: 25 },
       });
     });
@@ -70,11 +70,11 @@ describe("inputJavaHookCollection", () => {
     });
 
     it("normalizes Java and Frida syntax to the same types and callerFilter, and keeps the declared types", () => {
-      const normalize = (types: string[], callerFilter: string[]) =>
+      const normalize = (types: string[], callerFilter: CallerFilter) =>
         normalizeJavaHook("a.Foo", { method: "bar", overloads: [{ params: types }] }, { ...hookSettings, callerFilter }, decoderSettings);
 
-      const java = normalize(["byte[]", "int[][]", "java.lang.String..."], ["a.Outer$Inner", "a.Api.$init"]);
-      const frida = normalize(["[B", "[[I", "[Ljava.lang.String;"], ["a.Outer\\$Inner", "a.Api.<init>"]);
+      const java = normalize(["byte[]", "int[][]", "java.lang.String..."], { matches: "a.Outer$Inner|a.Api.$init" });
+      const frida = normalize(["[B", "[[I", "[Ljava.lang.String;"], { matches: "a.Outer\\$Inner|a.Api.<init>" });
 
       expect(java.hookSettings).toEqual(frida.hookSettings);
       expect(java.overloads![0].params.map(({ type }) => type)).toEqual(["[B", "[[I", "[Ljava.lang.String;"]);
@@ -109,11 +109,11 @@ describe("inputJavaHookCollection", () => {
       const hook = normalizeJavaHook(
         "com.example.Foo",
         { method: "bar", hookSettings: { maxStackFrames: 40 }, decoderSettings: { maxDepth: 40 } } as InputJavaHookDetails,
-        { ...hookSettings, maxStackFrames: 30, callerFilter: ["^collection"] },
+        { ...hookSettings, maxStackFrames: 30, callerFilter: { startsWith: "collection" } },
         { ...decoderSettings, maxDepth: 30, maxItems: 30 },
       );
 
-      expect(hook.hookSettings).toEqual({ ...hookSettings, maxStackFrames: 40, callerFilter: ["^collection"] });
+      expect(hook.hookSettings).toEqual({ ...hookSettings, maxStackFrames: 40, callerFilter: { matches: "^collection" } });
       expect(hook.decoderSettings).toEqual({ ...decoderSettings, maxDepth: 40, maxItems: 30 });
     });
 

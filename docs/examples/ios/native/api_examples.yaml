@@ -17,7 +17,7 @@ hookCollections:
   # Docs: https://developer.apple.com/library/archive/documentation/System/Conceptual/ManPages_iPhoneOS/man3/CC_SHA256.3cc.html
   - module: libcommonCrypto.dylib
     hookSettings:
-      callerFilter: ["^MASTestApp"]
+      callerFilter: { startsWith: MASTestApp }
     hooks:
       - symbol: CC_SHA256
         params:
