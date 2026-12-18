@@ -52,7 +52,7 @@ A decoder's behavior is controlled by its decoder settings:
 | `maxDepth`         | `number`           | `10`        | Maximum number of nested levels decoded (arrays, lists, maps, bundles, etc.). A whole number, at least `1`, see [limits](#maxitems-and-maxdepth-limit-large-and-nested-values).                                                                                                                                                                                                                                                         |
 | `maxItems`         | `number`           | `100`       | Maximum number of elements decoded per array, list, map, etc., bytes per buffer, or characters per Java string. A whole number, at least `1`, see [limits](#maxitems-and-maxdepth-limit-large-and-nested-values).                                                                                                                                                                                                                       |
 | `byteFormat`       | `string`           | `"auto"`    | How byte buffers are decoded: `"auto"` (printable UTF-8 text, else `"0x..."` hex), `"hex"` (always `"0x..."` hex), or `"string"` (always text, replacing non-printable bytes with `.`). See [`byteFormat`](#byteformat-choose-how-byte-buffers-are-decoded).                                                                                                                                                                            |
-| `argFilter`        | `string[]`         | `undefined` | Regular expressions or numeric comparisons matched against the decoded argument value (not the parameter's type or name). The event is only captured if the value matches one of them. Only available on parameters, see [`argFilter`](#argfilter-capture-only-matching-values).                                                                                                                                                        |
+| `argFilter`        | `object`           | `undefined` | Only captures the event if the decoded argument value matches a condition, e.g. `{ equals: 7 }`, `{ min: 1, max: 1024 }`, `{ contains: token }` or `{ matches: "^button_" }`, or doesn't match it, e.g. `{ not: { equals: 7 } }`. Only available on parameters, see [`argFilter`](#argfilter-capture-only-matching-values).                                                                                                             |
 
 `maxDepth`, `maxItems`, `byteFormat` and `decoder` can be declared at multiple levels of a hook file (file-level, hook collection, individual hook, or per-parameter/return-value). `direction`, `length`, `offset` and `argFilter` can only be set on a single parameter, `decoderOptions` on a parameter or a return value. Anywhere else, frooky rejects them. On a parameter, the settings are the third element of the parameter declaration tuple:
 
@@ -268,7 +268,7 @@ Hooks run inside the target app on every call, so frooky bounds how much of a va
 
 `maxItems` limits the number of elements decoded from a single array, collection or buffer. Anything beyond it is dropped and a `"[truncated at N]"` marker is appended in its place. Text and hex end with `...` instead.
 
-The elements of a container are decoded with the same `maxItems`, so `maxItems: 5` on a `List<String>` decodes at most 5 elements and cuts each string after 5 characters. An `argFilter` is matched against the cut value.
+The elements of a container are decoded with the same `maxItems`, so `maxItems: 5` on a `List<String>` decodes at most 5 elements and cuts each string after 5 characters. An `argFilter` is compared with the cut value.
 
 `maxDepth` limits how many nested levels are decoded. The hooked value itself is level 1, and each container (array, collection, map, bundle, object decoded through its getters) decodes its elements one level deeper. A container found below `maxDepth` is not expanded; its value is replaced by `"[max depth reached]"`. Leaf values, such as primitives and strings, are always decoded. With `maxDepth: 1`, a `List<List<String>>` shows the outer list, but each inner list is replaced by the marker.
 
@@ -343,33 +343,41 @@ See [`05_byte_format.yaml` (Java)](examples/android/java/04_decoder_settings/05_
 
 ### `argFilter`: Capture Only Matching Values
 
-`argFilter` is a list of regular expressions or numeric comparisons (`>`, `>=`, `<`, `<=`, `==`, `!=`). An event is only captured if the decoded value of the parameter matches one of them:
+With an `argFilter`, an event is only captured if the decoded value of the parameter matches. A filter has one condition:
 
-- **Numeric comparisons**: A filter that is one comparison operator and a decimal number (e.g. `"> 100"`, `"<= 0"`, `"== -1"` or `"!= 0"`) compares numerically against decoded numbers or decimal numeric strings (such as 64-bit integers decoded as text). Whole numbers are compared exactly, whatever their size. Non-numeric strings or other types do not match numeric comparisons.
-- **Regular expressions**: Any other filter is treated as a JavaScript regular expression and matched against the value's string representation.
+| Condition                 | Matches                                                                           |
+| ------------------------- | --------------------------------------------------------------------------------- |
+| `{ equals: 7 }`           | The whole value: a number, text or a boolean                                      |
+| `{ min: 10, max: 34 }`    | A number from `min` to `max`, both included. Either can be left out               |
+| `{ contains: "token=" }`  | A value that contains this text, case-sensitive                                   |
+| `{ matches: "^button_" }` | A JavaScript regular expression, anywhere in the value unless it uses `^` and `$` |
 
-frooky skips a hook with a filter that is neither: an empty one, an invalid regular expression (e.g. `(?i)text`, as JavaScript has no inline flags), or one that starts like a comparison but isn't one, e.g. `"= 5"`, `"> 5 < 10"`, `"== 0x10"` or one with spaces around it.
-
-An object matches if one of its string or number fields matches, e.g. the `path` or `fd` of a file descriptor decoded with `decoder: fd`. A value decoded with its runtime type, e.g. a `String` passed as a `java.lang.Object` parameter, is matched by its inner value. Lists, booleans and `null` always pass. Several hooks on the same function or method each apply their own filters.
+`not` around a condition captures exactly the events the condition wouldn't, e.g. `{ not: { min: 10, max: 34 } }` those below 10 or above 34. Only `min` and `max` can be combined.
 
 ```yaml
-# Regex filter: only record events with specific name prefixes
-javaClass: org.owasp.mastestapp.MastgTest
-hooks:
-  - method: trackEvent
-    overloads:
-      - params:
-          - [java.lang.String, name, { argFilter: ["^button_"] }]
-
-# Numeric comparison: only collect connections to well-known ports (<= 1024)
-javaClass: java.net.Socket
-hooks:
-  - method: $init
-    overloads:
-      - params:
-          - [java.lang.String, host]
-          - [int, port, { argFilter: ["<=1024"] }]
+params:
+  - [int, port, { argFilter: { max: 1024 } }] # well-known ports
+  - [int, size, { argFilter: { not: { min: 10, max: 34 } } }] # below 10 or above 34
+  - [int, fd, { argFilter: { not: { equals: -1 } } }] # every fd except -1
+  - [java.lang.String, key, { argFilter: { contains: token } }]
+  - [java.lang.String, url, { argFilter: { not: { contains: "https://" } } }]
+  - [java.lang.String, name, { argFilter: { matches: "^button_" } }] # starts with button_
+  - [java.lang.String, method, { argFilter: { matches: "^(GET|POST)$" } }] # one of these
 ```
+
+What is compared with the condition:
+
+- **Several parameters:** if more than one parameter has an `argFilter`, all of them must match.
+- **Lists and objects:** a list matches if one of its elements matches, e.g. `{ equals: O_CREAT }` with `decoder: openFlags`. An object or map matches if one of its fields does, e.g. the `path` or `fd` of `decoder: fd`. Field names, map keys and deeper levels aren't compared. With `not`, no element or field may match.
+- **Runtime types:** a value decoded with its runtime type, e.g. a `String` passed as a `java.lang.Object`, is compared by its inner value.
+- **`null`:** it matches no condition, so it is only captured with `not`.
+- **Numbers as text:** `contains` and `matches` compare a number as it is shown in the event. `min` and `max` don't match text, except the decimal text that 64-bit integers are decoded to.
+- **Whole numbers beyond 2^53:** write them in quotes, e.g. `{ equals: "9223372036854775807" }`. frooky rejects them without quotes, as JavaScript would round them. `min` and `max` can't be beyond 2^53.
+- **`direction: inout`:** the value on entry is compared, so an event isn't lost because the function changed the value. The filter of an `out` parameter is checked on return.
+
+frooky skips a hook with an invalid regular expression (e.g. `(?i)text`, as JavaScript has no inline flags) or a `min` greater than `max`, with a warning. Several hooks on the same function or method each apply their own filters.
+
+See [`03_arg_filter.yaml` (Java)](examples/android/java/04_decoder_settings/03_arg_filter.yaml), [`02_arg_filter.yaml` (native)](examples/android/native/04_decoder_settings/02_arg_filter.yaml), [`03_arg_filter.yaml` (Objective-C)](examples/ios/objc/04_decoder_settings/03_arg_filter.yaml) and [`03_arg_filter.yaml` (Swift)](examples/ios/swift/04_decoder_settings/03_arg_filter.yaml).
 
 ## Built-in Decoders
 

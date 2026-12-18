@@ -49,7 +49,7 @@ hookCollections:
     - symbol: access
       returns: int
       params:
-      - ["const char *", path, { argFilter: ['^/data/'] }]
+      - ["const char *", path, { argFilter: { matches: '^/data/' } }]
       - [int, mode, { decoder: bitmask, decoderOptions: { constants: { F_OK: 0, X_OK: 1, W_OK: 2, R_OK: 4 } } }]
 
   # A symbol wildcard: inet_addr, inet_aton, inet_ntop, inet_pton, ...
@@ -165,7 +165,7 @@ hookCollections:
     - symbol: _ZN7android6Parcel13writeString16EPKDsm
       params:
       - ["Parcel *", parcel]
-      - ["const char16_t *", str, { length: len, maxItems: 200, argFilter: ["^(?!android\\.|com\\.android\\.internal\\.)."] }]
+      - ["const char16_t *", str, { length: len, maxItems: 200, argFilter: { not: { matches: "^(android|com\\.android\\.internal)\\." } } }]
       - [size_t, len]
 
   # `decoder: base64` shows what base64 text encodes: as text if it is printable, else as hex.
@@ -187,13 +187,13 @@ hookCollections:
     - symbol: read
       returns: ssize_t
       params:
-      - [int, fd, { decoder: fd, argFilter: ['^/data/(user|data)/'] }]
+      - [int, fd, { decoder: fd, argFilter: { matches: '^/data/(user|data)/' } }]
       - ["void *", buf, { direction: out, length: $ret, decoder: string, maxItems: 100 }]
       - [size_t, count]
     - symbol: write
       returns: ssize_t
       params:
-      - [int, fd, { decoder: fd, argFilter: ['^/data/(user|data)/'] }]
+      - [int, fd, { decoder: fd, argFilter: { matches: '^/data/(user|data)/' } }]
       - ["const void *", buf, { length: count, decoder: string, maxItems: 200 }]
       - [size_t, count]
 
@@ -207,7 +207,7 @@ hookCollections:
       returns: [int, { decoder: fd }]
       params:
       - [int, dirfd]
-      - ["const char *", path, { argFilter: ['^/data/'] }]
+      - ["const char *", path, { argFilter: { matches: '^/data/' } }]
       - [int, flags, { decoder: openFlags }]
       - [mode_t, mode]
     - symbol: mmap
@@ -217,7 +217,7 @@ hookCollections:
       - [size_t, length]
       - [int, prot, { decoder: mmapProt }]
       - [int, flags, { decoder: mmapFlags }]
-      - [int, fd, { decoder: fd, argFilter: ['^/data/'] }]
+      - [int, fd, { decoder: fd, argFilter: { matches: '^/data/' } }]
       - [off_t, offset]
     - symbol: socket
       returns: [int, { decoder: fd }]
@@ -250,7 +250,7 @@ hookCollections:
 
   # ---- Filters, stack traces and early hooks ----
 
-  # `argFilter` with a numeric comparison: only the datagrams and messages of more than 1KB an app sends.
+  # `argFilter: { min: ... }`: only the datagrams and messages of more than 1KB an app sends.
   # Docs: https://www.man7.org/linux/man-pages/man2/sendto.2.html
   - module: libc.so
     hooks:
@@ -259,7 +259,7 @@ hookCollections:
       params:
       - [int, sockfd, { decoder: fd }]
       - ["const void *", buf, { length: len, maxItems: 64 }]
-      - [size_t, len, { argFilter: ["> 1024"] }]
+      - [size_t, len, { argFilter: { min: 1025 } }]
 
   # `callerFilter`: only the calls of SQLite, i.e. the databases and journals an app opens.
   # Docs: https://www.man7.org/linux/man-pages/man2/open.2.html
@@ -297,7 +297,7 @@ hookCollections:
     hooks:
     - symbol: android_dlopen_ext
       params:
-      - ["const char *", filename, { maxItems: 500, argFilter: ['^/data/'] }]
+      - ["const char *", filename, { maxItems: 500, argFilter: { matches: '^/data/' } }]
       - [int, flags, { decoder: dlopenFlags }]
 
   # ---- Several hooks on one function ----

@@ -1,4 +1,5 @@
 import type { FrookyAgent } from "../../FrookyAgent";
+import { Param } from "../decoders/decodable";
 import { DEFAULT_HOOK_SETTINGS } from "../defaultValues";
 import { InputFrookyConfig } from "../frookyConfig";
 import { FrookySettings, HookSettings } from "../frookySettings";
@@ -8,6 +9,7 @@ import { isObjcHookCollection } from "../inputParsing/inputObjcHookCollection";
 import { InputDecoderSettings, InputHookSettings, mergeCollectionSettings } from "../inputParsing/inputSettings";
 import { isSwiftHookCollection } from "../inputParsing/inputSwiftHookCollection";
 import { logger } from "../logger";
+import { compileArgFilter } from "./argFilter";
 import { Hook, HookKind } from "./hook";
 import type { HookManager } from "./hookManager";
 
@@ -104,9 +106,9 @@ export function sanitizeHookSettings<T>(hooks: T[], kindName: string, supportedS
   });
 }
 
-function invalidRegExpReason(pattern: string): string | undefined {
+function errorMessage(compile: () => unknown): string | undefined {
   try {
-    new RegExp(pattern);
+    compile();
     return undefined;
   } catch (e) {
     return e instanceof Error ? e.message : String(e);
@@ -119,7 +121,7 @@ export function dropInvalidCallerFilters<T>(hooks: T[], kindName: string, config
     const { hookSettings } = hook as { hookSettings?: HookSettings };
     let valid = true;
     for (const pattern of hookSettings?.callerFilter ?? []) {
-      const reason = invalidRegExpReason(pattern);
+      const reason = errorMessage(() => new RegExp(pattern));
       if (reason === undefined) continue;
       valid = false;
       if (warned.has(pattern)) continue;
@@ -129,6 +131,20 @@ export function dropInvalidCallerFilters<T>(hooks: T[], kindName: string, config
       );
     }
     return valid;
+  });
+}
+
+export function dropInvalidArgFilters<T>(hooks: T[], kindName: string, configLabel: string): T[] {
+  return hooks.filter((hook) => {
+    const { params = [], overloads = [] } = hook as { params?: Param[]; overloads?: { params?: Param[] }[] };
+    for (const { settings } of [...params, ...overloads.flatMap((overload) => overload.params ?? [])]) {
+      const { argFilter } = settings;
+      const reason = argFilter && errorMessage(() => compileArgFilter(argFilter));
+      if (reason === undefined) continue;
+      logger.warn(`Skipping a ${kindName} hook of ${configLabel} with the invalid argFilter ${JSON.stringify(argFilter)}: ${reason}`);
+      return false;
+    }
+    return true;
   });
 }
 
@@ -146,12 +162,9 @@ export function normalizeKindHooks<TDeclaration, TCollection extends HookCollect
     if (!hookKind.isCollection(collection)) continue;
     rawHooks.push(...hookKind.normalizeCollection(collection, mergeCollectionSettings(collection, settings)));
   }
-  const sanitized = dropInvalidCallerFilters(
-    sanitizeHookSettings(rawHooks, hookKind.name, hookKind.supportedSettings, configLabel),
-    hookKind.name,
-    configLabel,
-  );
-  const normalized = hookKind.finalizeHook ? sanitized.map(hookKind.finalizeHook) : sanitized;
+  const sanitized = sanitizeHookSettings(rawHooks, hookKind.name, hookKind.supportedSettings, configLabel);
+  const valid = dropInvalidArgFilters(dropInvalidCallerFilters(sanitized, hookKind.name, configLabel), hookKind.name, configLabel);
+  const normalized = hookKind.finalizeHook ? valid.map(hookKind.finalizeHook) : valid;
   if (logger.isEnabled("debug")) logger.debug(`Normalized ${hookKind.name} hooks: ${JSON.stringify(normalized, null, 2)}`);
   return normalized;
 }

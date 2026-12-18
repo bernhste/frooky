@@ -1,10 +1,12 @@
-import { DEFAULT_BASE_DECODER_SETTINGS, DEFAULT_HOOK_SETTINGS } from "../defaultValues";
-import { FrookySettings, HookSettings } from "../frookySettings";
+import { Param } from "../decoders/decodable";
+import { DEFAULT_BASE_DECODER_SETTINGS, DEFAULT_DECODER_SETTINGS, DEFAULT_HOOK_SETTINGS } from "../defaultValues";
+import { ArgFilter, FrookySettings, HookSettings } from "../frookySettings";
 import { isObjcHookCollection } from "../inputParsing/inputObjcHookCollection";
 import { logger } from "../logger";
 import {
   COLLECTION_KINDS,
   describeLookupName,
+  dropInvalidArgFilters,
   dropInvalidCallerFilters,
   normalizeKindHooks,
   sanitizeHookSettings,
@@ -90,6 +92,21 @@ describe("sanitizeHookSettings()", () => {
     const messages = warnSpy.mock.calls.map(([message]) => message as string);
     expect(messages).toHaveLength(1);
     expect(messages[0]).toContain("Skipping the Java hooks of hooks.yaml with the callerFilter 'org.owasp.**'");
+  });
+
+  it("drops the hooks with an invalid argFilter, in params and in overloads", () => {
+    const params = (argFilter?: ArgFilter): Param[] => [{ type: "int", direction: "in", settings: { ...DEFAULT_DECODER_SETTINGS, argFilter } }];
+    const valid = [{ symbol: "a" }, { symbol: "b", params: params({ min: 1, max: 1 }) }, { method: "c", overloads: [{ params: params() }] }];
+    const invalid = [
+      { symbol: "d", params: params({ min: 2, max: 1 }) },
+      { method: "e", overloads: [{ params: params() }, { params: params({ matches: "(?i)text" }) }] },
+    ];
+
+    expect(dropInvalidArgFilters([...valid, ...invalid], "native", "hooks.yaml")).toEqual(valid);
+    const messages = warnSpy.mock.calls.map(([message]) => message as string);
+    expect(messages).toHaveLength(2);
+    expect(messages[0]).toBe('Skipping a native hook of hooks.yaml with the invalid argFilter {"min":2,"max":1}: min 2 is greater than max 1');
+    expect(messages[1]).toContain('with the invalid argFilter {"matches":"(?i)text"}: ');
   });
 
   it("filters matching collections, merges settings, sanitizes once and runs finalizeHook in normalizeKindHooks()", () => {

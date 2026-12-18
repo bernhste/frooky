@@ -1,7 +1,8 @@
 metadata:
   name: "Decoder Settings (iOS, Swift, beta): argFilter"
   description: |
-    `argFilter` only records a call if the argument matches one of the regular expressions or comparisons.
+    `argFilter` only records a call if the argument matches: `equals`, `min` and `max`, `contains` or `matches` (a
+    regular expression), or `not` with one of these.
   version: 1
   author: frooky dev
   platform: iOS
@@ -23,7 +24,7 @@ hookCollections:
         overloads:
           # init?(string: String)
           - params:
-              - [String, { argFilter: ["token="] }]
+              - [String, { argFilter: { contains: "token=" } }]
 
   # Docs: https://developer.apple.com/documentation/foundation/calendar/date(byadding:value:to:wrappingcomponents:)
   - swiftStruct: Foundation.Calendar
@@ -31,7 +32,7 @@ hookCollections:
       - method: date(byAdding:value:to:wrappingComponents:)
         overloads:
           # func date(byAdding component: Calendar.Component, value: Int, to date: Date, wrappingComponents: Bool = false) -> Date?
-          - params: [Calendar.Component, [Int, { argFilter: ["== 7"] }], Date, Bool]
+          - params: [Calendar.Component, [Int, { argFilter: { equals: 7 } }], Date, Bool]
 
   # Docs: https://developer.apple.com/documentation/foundation/urlqueryitem/init(name:value:)
   - swiftStruct: Foundation.URLQueryItem
@@ -39,7 +40,7 @@ hookCollections:
       - method: init(name:value:)
         overloads:
           # init(name: String, value: String?)
-          - params: [[String, { argFilter: ["^password$"] }], "String?"]
+          - params: [[String, { argFilter: { equals: password } }], "String?"]
 
 # Expected events:
 #   URL init(string:):  only "https://mas.owasp.org/?token=abc"

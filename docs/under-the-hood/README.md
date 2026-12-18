@@ -371,18 +371,20 @@ The native, Objective-C and Swift filters share `NativeCallerFilter`, which turn
 
 ### Argument Filters
 
-An `argFilter` drops a call by the decoded value of one of its parameters. It works the same for every hook kind, in `HookManager`:
+An `argFilter` drops a call by the decoded value of one of its parameters. It works the same for every hook kind:
 
-- **Compiled once per hook**, when the hook is installed (`compileArgFilter()`): a comparison such as `"> 100"` or `"!= 0"` becomes a number filter, anything else a regular expression.
-- **Checked after decoding**: `decodeArgs()` decodes the parameter, then checks it against its filters (`matchesFilter()`); the call passes if any filter matches. On a mismatch it throws `FilterMismatchError`, which the hook managers count as filtered, not as an error. So an `in` parameter's filter runs on enter, before the decoders of later parameters, and an `out` parameter's filter on leave, after the method ran.
-- **What is matched:** a value decoded by its runtime type, e.g. `{ type: "java.lang.String", value: "..." }` or an Objective-C object declared as `id`, is unwrapped to its inner value first. A string or number is matched itself; an object, e.g. `{ fd: 42, path: "/data/..." }` of `decoder: fd`, passes if any of its fields matches. Lists, `null` and booleans always pass.
-- **Integers** are compared digit by digit when the filter's operand is an integer: a 64-bit value, which decoders output as a decimal string, beyond 2^53 would lose its last digits as a number.
+- **Compiled once per hook**, when the hook is installed: `compileArgFilter()` turns the filter into a function that takes the decoded value. A filter that doesn't compile, e.g. an invalid regular expression, was already dropped with its hook when the hook file was normalized (`dropInvalidArgFilters()`).
+- **Checked after decoding**: `HookManager.decodeArgs()` decodes the parameter, then checks it against its filter. On a mismatch it throws `FilterMismatchError`, which the hook managers count as filtered, not as an error. So an `in` or `inout` parameter's filter runs on enter, before the decoders of later parameters, and an `out` parameter's filter on leave, after the method ran.
+- **What is compared:** a value decoded by its runtime type, e.g. `{ type: "java.lang.String", value: "..." }` or an Objective-C object declared as `id`, is unwrapped to its inner value first. Of a list its elements are compared, of an object, e.g. `{ fd: 42, path: "/data/..." }` of `decoder: fd`, its fields; one match is enough. `not` inverts the result for the whole value.
+- **64-bit integers** are decoded as decimal text. `equals` compares them as text, so they stay exact; `min` and `max` compare them as numbers, which is exact too as both are within ±2^53.
 
 As the filter needs the decoded value, an `argFilter` doesn't save the cost of decoding its own parameter, only of the parameters after it, the stack trace and the event. Put a `callerFilter` first if both can drop the call.
 
-**Source:**
+**Sources:**
 
-- [`hookManager.ts`](../../frooky/agent/src/shared/hook/hookManager.ts) (`compileArgFilter()`, `matchesFilter()`, `decodeArgs()`)
+- [`argFilter.ts`](../../frooky/agent/src/shared/hook/argFilter.ts) (`compileArgFilter()`)
+- [`hookKind.ts`](../../frooky/agent/src/shared/hook/hookKind.ts) (`dropInvalidArgFilters()`)
+- [`hookManager.ts`](../../frooky/agent/src/shared/hook/hookManager.ts) (`decodeArgs()`)
 
 ## Decoders
 
@@ -441,7 +443,7 @@ A recorded call goes through the same steps for every hook kind. Only the hooks 
 1. **Re-entry guard:** `enterHookCode()` marks the thread as running hook code. A hooked function or method that frooky's own code calls on this thread, e.g. `toString()` while decoding a Java object, `-description` while decoding an Objective-C object, or `readlink` in `decoder: fd`, runs without its hooks, which would otherwise recurse until the stack overflows. All hook kinds share the guard.
 2. **On enter:** the `callerFilter`, the `in` and `inout` arguments, decoded and checked against their `argFilter`, and the stack trace if the hook needs one, after checking for an [unsafe context](#stack-traces). The order differs a little by kind, see each page's "Capture" section.
 3. **The original runs:** a native function, an Objective-C method or a Swift method returns to the Interceptor; a Java dispatcher or a swizzled Objective-C implementation calls the original method once for all hooks.
-4. **On leave:** the return value is decoded first, as an `out` argument with `length: $ret` needs it, then the `out` and `inout` arguments, again checked against their `argFilter`. A hook that has neither a return value nor `out` or `inout` arguments to decode records its event on enter and has no leave step.
+4. **On leave:** the return value is decoded first, as an `out` argument with `length: $ret` needs it, then the `out` and `inout` arguments, the `out` ones checked against their `argFilter`. A hook that has neither a return value nor `out` or `inout` arguments to decode records its event on enter and has no leave step.
 5. **Event:** `addEventToLog()` creates the event (`NativeHookEvent`, `JavaHookEvent`, `ObjcHookEvent` or `SwiftHookEvent`) with the decoded values and the stack trace, pushes it to the event cache, and counts it and its decoding time for the [hook statistics](../additional-features.md#hook-statistics-s--s-key).
 
 A failing decoder drops the call with an error log, but never the app's call: the original function or method still runs and returns its value. An exception the Java method throws, or the error a Swift method throws, is recorded in the event's `exception` field.

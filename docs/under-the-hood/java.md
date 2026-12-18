@@ -245,7 +245,7 @@ Decoding calls Java methods of the app's objects, e.g. `toString()` or a getter,
 2. **Re-entry guard:** a call made by frooky's own code, e.g. while decoding, runs only the original method and the observers.
 3. **On enter, per hook** (`enterHook()`): the [inherited-method check](#inherited-methods), then the stack trace if the hook needs one or has a `callerFilter`, after checking for an [unsafe context](./native.md#unsafe-calls) once per call, then the `in` and `inout` arguments, decoded and checked against their `argFilter`. A Java hook builds the stack trace before it decodes, as its `callerFilter` walks the Java stack.
 4. **The original method runs once**, for all hooks (`overload.method.apply()`). If it throws, every hook that passed its filters records an event with the `exception` and no return value, and the exception is thrown on to the app, which handles it itself, e.g. `Class.forName()` for a class that doesn't exist.
-5. **On leave:** the observers, then per hook the return value first, as an `out` argument with `length: $ret` needs it, then the `out` and `inout` arguments, again checked against their `argFilter`, then the event (`JavaHookEvent`) with the object's identity hash code for an instance method.
+5. **On leave:** the observers, then per hook the return value first, as an `out` argument with `length: $ret` needs it, then the `out` and `inout` arguments, the `out` ones checked against their `argFilter`, then the event (`JavaHookEvent`) with the object's identity hash code for an instance method.
 
 **Source:**
 

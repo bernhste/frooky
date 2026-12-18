@@ -9,7 +9,7 @@ import { logger } from "../logger";
 import { PlatformStackTrace } from "../platformStackTrace";
 import { FilterMismatchError } from "../utils";
 import { filteredCallCount, Hook } from "./hook";
-import { ArgFilter, compileArgFilter, HookManager, ParamDecoder, Resolution } from "./hookManager";
+import { HookManager, ParamDecoder, Resolution } from "./hookManager";
 
 function createFakeFrookyAgent(targetReady: Promise<void> = Promise.resolve()): FrookyAgent {
   return { addEventToLog: (_event: HookEvent) => {}, targetReady } as unknown as FrookyAgent;
@@ -87,10 +87,6 @@ class TestHookManager extends HookManager<unknown, Hook, TestValue> {
     return this.resolveRetTypeDecoder(returns);
   }
 
-  public exposedMatchesFilter(decodedValue: DecodedValue, argFilter?: (string | RegExp | ArgFilter)[]): boolean {
-    return this.matchesFilter(decodedValue, argFilter?.map(compileArgFilter));
-  }
-
   public exposedDecodeArgs(args: TestValue[], paramDecoders: ParamDecoder<TestValue>[], target?: string, returnValue?: DecodedValue): DecodedValue[] {
     return this.decodeArgs(args, paramDecoders, target, returnValue);
   }
@@ -166,6 +162,17 @@ describe("HookManager", () => {
       ]);
     });
 
+    it("checks the argFilter of an inout param on entry only", () => {
+      const settings = { ...DEFAULT_DECODER_SETTINGS, argFilter: { equals: 1 } };
+      const { in: inDecoders, out: outDecoders } = createManager().exposedResolveArgDecoders([
+        makeParam({ name: "a", direction: "inout", settings }),
+        makeParam({ name: "b", direction: "out", settings }),
+      ]);
+
+      expect(inDecoders.map(({ matchesArgFilter }) => matchesArgFilter !== undefined)).toEqual([true]);
+      expect(outDecoders.map(({ matchesArgFilter }) => matchesArgFilter !== undefined)).toEqual([false, true]);
+    });
+
     it("returns no decoders without params", () => {
       expect(createManager().exposedResolveArgDecoders(undefined)).toEqual({ in: [], out: [] });
     });
@@ -186,7 +193,7 @@ describe("HookManager", () => {
       const manager = createManager();
       const params: Param[] = [
         makeParam({ name: "a", type: "int", direction: "in" }),
-        makeParam({ name: "b", type: "string", direction: "out", settings: { ...DEFAULT_DECODER_SETTINGS, argFilter: ["^x"] } }),
+        makeParam({ name: "b", type: "string", direction: "out", settings: { ...DEFAULT_DECODER_SETTINGS, argFilter: { matches: "^x" } } }),
       ];
 
       const result = manager.exposedResolveParamDecoders(params);
@@ -195,23 +202,11 @@ describe("HookManager", () => {
       expect(result[0].argIndex).toBe(0);
       expect(result[0].direction).toBe("in");
       expect(result[0].name).toBe("a");
-      expect(result[0].argFilter).toBeUndefined();
+      expect(result[0].matchesArgFilter).toBeUndefined();
       expect(result[1].argIndex).toBe(1);
       expect(result[1].direction).toBe("out");
       expect(result[1].name).toBe("b");
-      expect(result[1].argFilter).toEqual([/^x/]);
-    });
-
-    it("compiles numeric comparisons in argFilter into NumberFilter objects", () => {
-      const manager = createManager();
-      const params: Param[] = [makeParam({ name: "a", type: "int", settings: { ...DEFAULT_DECODER_SETTINGS, argFilter: ["> 100", "<= -5"] } })];
-
-      const result = manager.exposedResolveParamDecoders(params);
-
-      expect(result[0].argFilter).toEqual([
-        { operator: ">", operand: 100, integer: "100" },
-        { operator: "<=", operand: -5, integer: "-5" },
-      ]);
+      expect(["x1", "1x"].map((value) => result[1].matchesArgFilter!(value))).toEqual([true, false]);
     });
 
     it("does not forward the 'direction' field to the decoder resolver", () => {
@@ -291,121 +286,6 @@ describe("HookManager", () => {
     });
   });
 
-  describe("matchesFilter()", () => {
-    it("returns true when no argFilter is given", () => {
-      const manager = createManager();
-      expect(manager.exposedMatchesFilter({ type: "int", value: 42 }, undefined)).toBeTruthy();
-    });
-
-    it("returns true when argFilter is an empty array", () => {
-      const manager = createManager();
-      expect(manager.exposedMatchesFilter({ type: "int", value: 42 }, [])).toBeTruthy();
-    });
-
-    it("returns true for lists, booleans and null regardless of the filter", () => {
-      const manager = createManager();
-      expect(manager.exposedMatchesFilter({ type: "list", value: ["a", "b"] }, [/^won't match$/])).toBeTruthy();
-      expect(manager.exposedMatchesFilter({ type: "bool", value: true }, [/^won't match$/])).toBeTruthy();
-      expect(manager.exposedMatchesFilter({ type: "null", value: null }, [/^won't match$/])).toBeTruthy();
-    });
-
-    it("matches the inner value of a value decoded with its runtime type", () => {
-      const manager = createManager();
-      // a java.lang.Object parameter that holds a String
-      const decoded = { type: "java.lang.Object", value: { type: "java.lang.String", name: "key", value: "token" } };
-      expect(manager.exposedMatchesFilter(decoded, [/^token$/])).toBeTruthy();
-      expect(manager.exposedMatchesFilter(decoded, [/^never$/])).toBeFalsy();
-      // not the runtime type's name
-      expect(manager.exposedMatchesFilter(decoded, [/String/])).toBeFalsy();
-    });
-
-    it("matches an object if one of its string or number fields matches", () => {
-      const manager = createManager();
-      const fd = { type: "int", value: { fd: 42, path: "/data/user/0/app/files/token.txt" } };
-      expect(manager.exposedMatchesFilter(fd, [/^\/data\//])).toBeTruthy();
-      expect(manager.exposedMatchesFilter(fd, [/^42$/])).toBeTruthy();
-      expect(manager.exposedMatchesFilter(fd, [/^never$/])).toBeFalsy();
-      expect(manager.exposedMatchesFilter({ type: "int", value: { fd: -1, path: null } }, [/^\/data\//])).toBeFalsy();
-    });
-
-    it("returns true when the string value matches one of the filter patterns", () => {
-      const manager = createManager();
-      expect(manager.exposedMatchesFilter({ type: "string", value: "hello world" }, [/^nope$/, /^hello/])).toBeTruthy();
-    });
-
-    it("returns false when the string value matches none of the filter patterns", () => {
-      const manager = createManager();
-      expect(manager.exposedMatchesFilter({ type: "string", value: "hello world" }, [/^nope$/])).toBeFalsy();
-    });
-
-    it("stringifies a numeric value before testing it against the filter patterns", () => {
-      const manager = createManager();
-      expect(manager.exposedMatchesFilter({ type: "int", value: 42 }, [/^42$/])).toBeTruthy();
-      expect(manager.exposedMatchesFilter({ type: "int", value: 42 }, [/^43$/])).toBeFalsy();
-    });
-
-    it("evaluates numeric comparisons against numbers and numeric strings", () => {
-      const manager = createManager();
-      expect(manager.exposedMatchesFilter({ type: "int", value: 101 }, ["> 100"])).toBeTruthy();
-      expect(manager.exposedMatchesFilter({ type: "int", value: 100 }, ["> 100"])).toBeFalsy();
-      expect(manager.exposedMatchesFilter({ type: "int", value: 100 }, [">= 100"])).toBeTruthy();
-      expect(manager.exposedMatchesFilter({ type: "int", value: 50 }, ["< 50"])).toBeFalsy();
-      expect(manager.exposedMatchesFilter({ type: "int", value: 49 }, ["<= 50"])).toBeTruthy();
-      expect(manager.exposedMatchesFilter({ type: "int", value: 42 }, ["== 42"])).toBeTruthy();
-      expect(manager.exposedMatchesFilter({ type: "int", value: 42 }, ["!= 42"])).toBeFalsy();
-      expect(manager.exposedMatchesFilter({ type: "int", value: 42 }, ["!= 0"])).toBeTruthy();
-      // decimal strings (e.g. from 64-bit int / long)
-      expect(manager.exposedMatchesFilter({ type: "long", value: "200" }, ["> 100"])).toBeTruthy();
-      expect(manager.exposedMatchesFilter({ type: "long", value: "50" }, ["> 100"])).toBeFalsy();
-      expect(manager.exposedMatchesFilter({ type: "long", value: "-10" }, ["< 0"])).toBeTruthy();
-      expect(manager.exposedMatchesFilter({ type: "float", value: 3.14 }, [">= 3.14"])).toBeTruthy();
-    });
-
-    it("compares 64-bit integers exactly, which a number can't hold", () => {
-      const manager = createManager();
-      const max = { type: "long", value: "9223372036854775807" };
-      const unsignedMax = { type: "unsigned long long", value: "18446744073709551615" };
-
-      expect(manager.exposedMatchesFilter(max, ["== 9223372036854775807"])).toBeTruthy();
-      expect(manager.exposedMatchesFilter(max, ["== 9223372036854775806"])).toBeFalsy();
-      expect(manager.exposedMatchesFilter(max, ["> 9223372036854775806"])).toBeTruthy();
-      expect(manager.exposedMatchesFilter(max, ["!= 9223372036854775806"])).toBeTruthy();
-      expect(manager.exposedMatchesFilter(max, ["< 9223372036854775807"])).toBeFalsy();
-      expect(manager.exposedMatchesFilter(unsignedMax, ["> 18446744073709551614"])).toBeTruthy();
-      expect(manager.exposedMatchesFilter(unsignedMax, ["== 18446744073709551614"])).toBeFalsy();
-      expect(manager.exposedMatchesFilter({ type: "long", value: "-9223372036854775808" }, ["< -9223372036854775807"])).toBeTruthy();
-      expect(manager.exposedMatchesFilter({ type: "long", value: "-5" }, ["< 3"])).toBeTruthy();
-      expect(manager.exposedMatchesFilter({ type: "long", value: "007" }, ["== 7"])).toBeTruthy();
-      expect(manager.exposedMatchesFilter({ type: "long", value: "-0" }, ["== 0"])).toBeTruthy();
-      // a fraction on either side is compared as numbers
-      expect(manager.exposedMatchesFilter({ type: "double", value: 3.5 }, ["> 3"])).toBeTruthy();
-      expect(manager.exposedMatchesFilter({ type: "int", value: 3 }, ["< 3.5"])).toBeTruthy();
-    });
-
-    it("does not match non-numeric strings or empty values against numeric comparisons", () => {
-      const manager = createManager();
-      expect(manager.exposedMatchesFilter({ type: "string", value: "hello" }, ["> 100"])).toBeFalsy();
-      expect(manager.exposedMatchesFilter({ type: "string", value: "" }, ["> 0"])).toBeFalsy();
-      expect(manager.exposedMatchesFilter({ type: "string", value: "   " }, ["== 0"])).toBeFalsy();
-      expect(manager.exposedMatchesFilter({ type: "string", value: "100abc" }, ["> 50"])).toBeFalsy();
-    });
-
-    it("matches if any pattern matches when mixed numeric comparisons and regexes are given", () => {
-      const manager = createManager();
-      expect(manager.exposedMatchesFilter({ type: "int", value: 150 }, ["> 100", "^0$"])).toBeTruthy();
-      expect(manager.exposedMatchesFilter({ type: "int", value: 0 }, ["> 100", "^0$"])).toBeTruthy();
-      expect(manager.exposedMatchesFilter({ type: "int", value: 50 }, ["> 100", "^0$"])).toBeFalsy();
-      expect(manager.exposedMatchesFilter({ type: "string", value: "prefix_123" }, ["> 100", "^prefix_"])).toBeTruthy();
-    });
-
-    it("matches an object if any of its fields matches a numeric comparison", () => {
-      const manager = createManager();
-      const fd = { type: "int", value: { fd: 42, path: "/dev/null" } };
-      expect(manager.exposedMatchesFilter(fd, ["> 10"])).toBeTruthy();
-      expect(manager.exposedMatchesFilter(fd, ["> 100"])).toBeFalsy();
-    });
-  });
-
   describe("decodeArgs()", () => {
     it("decodes each arg with its paramDecoder and returns the decoded values in order", () => {
       const manager = createManager();
@@ -441,7 +321,7 @@ describe("HookManager", () => {
         return { type: "string", value };
       });
       const paramDecoders: ParamDecoder<TestValue>[] = [
-        { decoder: decoderA, argIndex: 0, direction: "in", name: "a", argFilter: [/^nope$/] },
+        { decoder: decoderA, argIndex: 0, direction: "in", name: "a", matchesArgFilter: (value) => value === "nope" },
         { decoder: decoderB, argIndex: 1, direction: "in", name: "b" },
       ];
 

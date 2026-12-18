@@ -8,99 +8,9 @@ import { CrashHookLookup } from "../crashReporter";
 import { DecoderArgRole, decoderArgsOf, DecoderArgValues, RETURN_VALUE_DECODER_ARG } from "../decoders/decoderArgs";
 import { logger } from "../logger";
 import { PlatformStackTrace } from "../platformStackTrace";
-import { ARG_FILTER_COMPARISON, FilterMismatchError, previewValue } from "../utils";
+import { FilterMismatchError, previewValue } from "../utils";
+import { ArgMatcher, compileArgFilter } from "./argFilter";
 import { countFilteredCall, Hook } from "./hook";
-
-export type NumberComparator = ">" | ">=" | "<" | "<=" | "==" | "!=";
-
-export type NumberFilter = {
-  operator: NumberComparator;
-  operand: number;
-  // Raw integer string for exact 64-bit comparisons beyond Number.MAX_SAFE_INTEGER.
-  integer?: string;
-};
-
-export type ArgFilter = RegExp | NumberFilter;
-
-export function compileArgFilter(pattern: string | RegExp | ArgFilter): ArgFilter {
-  if (pattern instanceof RegExp || (typeof pattern === "object" && pattern !== null && "operator" in pattern)) {
-    return pattern;
-  }
-  const match = String(pattern).match(ARG_FILTER_COMPARISON);
-  if (match) {
-    return {
-      operator: match[1] as NumberComparator,
-      operand: Number(match[2]),
-      integer: INTEGER.test(match[2]) ? match[2] : undefined,
-    };
-  }
-  return new RegExp(pattern);
-}
-
-const INTEGER = /^[+-]?\d+$/;
-
-export function compareIntegers(a: string, b: string): number {
-  const parse = (text: string) => {
-    const digits = text.replace(/^[+-]?0*(?=\d)/, "");
-    return { negative: text.startsWith("-") && digits !== "0", digits };
-  };
-  const x = parse(a);
-  const y = parse(b);
-  if (x.negative !== y.negative) return x.negative ? -1 : 1;
-  const magnitude =
-    x.digits.length !== y.digits.length ? Math.sign(x.digits.length - y.digits.length) : x.digits < y.digits ? -1 : x.digits > y.digits ? 1 : 0;
-  return x.negative ? -magnitude : magnitude;
-}
-
-function asInteger(value: unknown): string | null {
-  if (typeof value === "string" && INTEGER.test(value.trim())) return value.trim();
-  if (typeof value === "number" && Number.isSafeInteger(value)) return String(value);
-  return null;
-}
-
-function asNumber(value: unknown): number | null {
-  if (typeof value === "number") {
-    return Number.isFinite(value) ? value : null;
-  }
-  if (typeof value === "string") {
-    const trimmed = value.trim();
-    if (trimmed !== "" && /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(trimmed)) {
-      const num = Number(trimmed);
-      return Number.isFinite(num) ? num : null;
-    }
-  }
-  return null;
-}
-
-function evaluateComparison(val: number, op: NumberComparator, target: number): boolean {
-  switch (op) {
-    case ">":
-      return val > target;
-    case ">=":
-      return val >= target;
-    case "<":
-      return val < target;
-    case "<=":
-      return val <= target;
-    case "==":
-      return val === target;
-    case "!=":
-      return val !== target;
-    default:
-      return false;
-  }
-}
-
-function matchesArgFilter(filter: ArgFilter, value: unknown): boolean {
-  if ("operator" in filter) {
-    // Compare integers digit by digit because 64-bit values beyond 2^53 lose precision as numbers.
-    const integer = filter.integer !== undefined ? asInteger(value) : null;
-    if (integer !== null) return evaluateComparison(compareIntegers(integer, filter.integer!), filter.operator, 0);
-    const num = asNumber(value);
-    return num !== null && evaluateComparison(num, filter.operator, filter.operand);
-  }
-  return filter.test(String(value));
-}
 
 export type ParamDecoder<TValue> = {
   decoder: Decoder<TValue>;
@@ -108,7 +18,7 @@ export type ParamDecoder<TValue> = {
   direction: Direction;
   name?: string;
   decoderArgs?: Partial<Record<DecoderArgRole, DecoderArgSource<TValue>>>;
-  argFilter?: ArgFilter[];
+  matchesArgFilter?: ArgMatcher;
 };
 
 export type DecoderArgSource<TValue> =
@@ -175,7 +85,7 @@ export abstract class HookManager<TDeclaration, THook extends Hook, TValue> {
         direction: param.direction,
         name: param.name,
         decoderArgs: this.resolveDecoderArgSources(param, params),
-        argFilter: param.settings.argFilter?.map(compileArgFilter),
+        matchesArgFilter: param.settings.argFilter && compileArgFilter(param.settings.argFilter),
       };
       if (logger.isEnabled("debug")) {
         logger.debug(
@@ -196,7 +106,10 @@ export abstract class HookManager<TDeclaration, THook extends Hook, TValue> {
     const argDecoders = this.resolveParamDecoders(params);
     return {
       in: argDecoders.filter((argDecoder) => argDecoder.direction === "in" || argDecoder.direction === "inout"),
-      out: argDecoders.filter((argDecoder) => argDecoder.direction === "out" || argDecoder.direction === "inout"),
+      out: argDecoders
+        .filter((argDecoder) => argDecoder.direction === "out" || argDecoder.direction === "inout")
+        // The callee may change an inout argument, so only its value on entry decides whether the call is recorded.
+        .map((argDecoder) => (argDecoder.direction === "inout" ? { ...argDecoder, matchesArgFilter: undefined } : argDecoder)),
     };
   }
 
@@ -221,20 +134,6 @@ export abstract class HookManager<TDeclaration, THook extends Hook, TValue> {
 
   protected resolveRetTypeDecoder(returns: RetType): Decoder<TValue> {
     return this.decoderResolver.resolveDecoder(returns);
-  }
-
-  protected matchesFilter(decodedValue: DecodedValue, argFilter?: ArgFilter[]): boolean {
-    if (!argFilter || argFilter.length === 0) return true;
-    const matches = (value: unknown) => argFilter.some((filter) => matchesArgFilter(filter, value));
-    const value = filteredValue(decodedValue.value);
-    if (typeof value === "string" || typeof value === "number") return matches(value);
-    if (isPlainObject(value)) {
-      return Object.values(value).some((field) => {
-        const fieldValue = filteredValue(field);
-        return (typeof fieldValue === "string" || typeof fieldValue === "number") && matches(fieldValue);
-      });
-    }
-    return true;
   }
 
   // Host colors debug logs by `[call N]` since other calls interleave between onEnter and onLeave.
@@ -262,7 +161,7 @@ export abstract class HookManager<TDeclaration, THook extends Hook, TValue> {
       const param = debug ? `${target} param #${paramDecoder.argIndex}${paramDecoder.name ? ` '${paramDecoder.name}'` : ""}` : target;
       const decoderArgValues = paramDecoder.decoderArgs ? this.decodeDecoderArgs(paramDecoder.decoderArgs, args, param, returnValue) : undefined;
       const decodedValue = this.decodeValue(paramDecoder.decoder, args[paramDecoder.argIndex], param, decoderArgValues);
-      if (!this.matchesFilter(decodedValue, paramDecoder.argFilter)) throw FilterMismatchError.INSTANCE;
+      if (paramDecoder.matchesArgFilter?.(decodedValue.value) === false) throw FilterMismatchError.INSTANCE;
       decodedArgs.push(decodedValue);
     }
 
@@ -288,16 +187,4 @@ export abstract class HookManager<TDeclaration, THook extends Hook, TValue> {
     }
     return values;
   }
-}
-
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-// Unwraps runtime-typed values (e.g. a java.lang.Object holding a String) to match the inner value.
-function filteredValue(value: unknown): unknown {
-  while (isPlainObject(value) && typeof value.type === "string" && "value" in value) {
-    value = value.value;
-  }
-  return value;
 }

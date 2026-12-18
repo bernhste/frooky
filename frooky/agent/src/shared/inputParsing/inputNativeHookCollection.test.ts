@@ -120,7 +120,7 @@ describe("inputNativeHookCollection", () => {
             symbol: "foo",
             decoderSettings: { decoder: "fd" },
             params: [
-              ["char *", "buf", { decoder: "string", argFilter: ["^a"], length: "len" }],
+              ["char *", "buf", { decoder: "string", argFilter: { matches: "^a" }, length: "len" }],
               ["int", "len", { decoder: "bitmask", decoderOptions: { constants: { A: 1 } } }],
             ],
             returns: ["int", { maxItems: 9, decoder: "constants", decoderOptions: { constants: { OK: 0 } } }],
@@ -130,7 +130,13 @@ describe("inputNativeHookCollection", () => {
           { ...decoderSettings, maxItems: 7 },
         );
 
-        expect(hook.params![0].settings).toEqual({ ...DEFAULT_DECODER_SETTINGS, maxItems: 7, decoder: "string", argFilter: ["^a"], length: "len" });
+        expect(hook.params![0].settings).toEqual({
+          ...DEFAULT_DECODER_SETTINGS,
+          maxItems: 7,
+          decoder: "string",
+          argFilter: { matches: "^a" },
+          length: "len",
+        });
         expect(hook.params![1].settings).toEqual({
           ...DEFAULT_DECODER_SETTINGS,
           maxItems: 7,

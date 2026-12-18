@@ -11,6 +11,7 @@ import { HookProgress } from "./shared/hook/hookDescriptions";
 import { defineHookKind, HookKindDefinition } from "./shared/hook/hookKind";
 import { HookManager, LaterHooks } from "./shared/hook/hookManager";
 import { LookupHandlers, watchLookup } from "./shared/hook/watchLookup";
+import { normalizeInputParams } from "./shared/inputParsing/inputDecodableTypes";
 import { InputJavaHookCollection, isJavaHookCollection } from "./shared/inputParsing/inputJavaHookCollection";
 import { logger, LogLevel } from "./shared/logger";
 import { ImmediateReadiness, Readiness } from "./shared/platform";
@@ -441,7 +442,7 @@ describe("FrookyAgent", () => {
       const rawManager = fakeResolvingHookManager();
       const normalizeCollection = fakeNormalizeCollection();
       const before = { javaClass: "com.example.Foo", method: "bar" };
-      const after = { javaClass: "com.example.Foo", method: "bar", overloads: [{ params: ["int"] }] };
+      const after = { javaClass: "com.example.Foo", method: "bar", overloads: [{ params: normalizeInputParams(["int"]) }] };
       const other = { javaClass: "com.example.Foo", method: "baz" };
       normalizeCollection.mockReturnValueOnce([before, other]);
       normalizeCollection.mockReturnValueOnce([after]);

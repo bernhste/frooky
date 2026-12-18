@@ -20,7 +20,7 @@ hookCollections:
       - symbol: open
         returns: int
         params:
-          - ["char *", path, { argFilter: ['^/proc/self/status$'] }]
+          - ["char *", path, { argFilter: { equals: /proc/self/status } }]
           - [int, flags]
 
 # Expected events:

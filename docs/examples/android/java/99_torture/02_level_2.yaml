@@ -11,7 +11,7 @@ metadata:
 # Run:    frooky -U -f value_passing_java.frooky.target.app docs/examples/android/java/99_torture/02_level_2.yaml
 # Exercises: argFilter before stack traces and on Object params; toString() calling hooked methods; ART leaving
 # compiled code of hooked methods.
-# Expected: only events with a null argument; startup and UI noticeably slower than level 1.
+# Expected: no events; startup and UI noticeably slower than level 1.
 
 hookCollections:
   # Docs: https://developer.android.com/reference/java/util/HashMap#put(K,%20V)
@@ -21,12 +21,12 @@ hookCollections:
       - method: put
         overloads:
           - params:
-              - [java.lang.Object, key, { argFilter: ['frooky-never-matches'] }]
+              - [java.lang.Object, key, { argFilter: { equals: frooky-never-matches } }]
               - [java.lang.Object, value]
       - method: get
         overloads:
           - params:
-              - [java.lang.Object, key, { argFilter: ['frooky-never-matches'] }]
+              - [java.lang.Object, key, { argFilter: { equals: frooky-never-matches } }]
 
   # Docs: https://developer.android.com/reference/java/lang/StringBuilder#append(java.lang.String)
   - javaClass: java.lang.StringBuilder
@@ -34,7 +34,7 @@ hookCollections:
       - method: append
         overloads:
           - params:
-              - [java.lang.String, str, { argFilter: ['frooky-never-matches'] }]
+              - [java.lang.String, str, { argFilter: { equals: frooky-never-matches } }]
 
   # Docs: https://developer.android.com/reference/java/lang/String#equals(java.lang.Object)
   - javaClass: java.lang.String
@@ -42,4 +42,4 @@ hookCollections:
       - method: equals
         overloads:
           - params:
-              - [java.lang.Object, anObject, { argFilter: ['frooky-never-matches'] }]
+              - [java.lang.Object, anObject, { argFilter: { equals: frooky-never-matches } }]

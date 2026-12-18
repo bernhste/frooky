@@ -1271,7 +1271,7 @@ describe("SwiftHookManager", () => {
     it(
       "records a call that matches the argFilter of a declared param",
       async () => {
-        const params = normalizeInputSwiftParams([{ type: "Int8", name: "value", argFilter: ["> 100"] }], DEFAULT_DECODER_SETTINGS);
+        const params = normalizeInputSwiftParams([{ type: "Int8", name: "value", argFilter: { min: 101 } }], DEFAULT_DECODER_SETTINGS);
 
         const recorded = await recordCalls([swiftHook("struct", "MastgTest", "passInt8(_:)", { overloads: [{ params }] })], "passInt8", (address) =>
           new NativeFunction(address, "int8", ["int8"])(127),
@@ -1285,7 +1285,7 @@ describe("SwiftHookManager", () => {
     it(
       "records a call once per hook: by name, by a pattern with native stack traces, and with an argFilter",
       async () => {
-        const params = normalizeInputSwiftParams([{ type: "Int64", name: "value", argFilter: ["> 100"] }], DEFAULT_DECODER_SETTINGS);
+        const params = normalizeInputSwiftParams([{ type: "Int64", name: "value", argFilter: { min: 101 } }], DEFAULT_DECODER_SETTINGS);
         const withStackTrace = { ...DEFAULT_HOOK_SETTINGS, nativeStackTrace: true, maxStackFrames: 4 };
 
         const recorded = await recordCalls(

@@ -1,8 +1,8 @@
 metadata:
   name: "Decoder Settings (Android): argFilter"
   description: |
-    `argFilter` only records a call if the decoded argument matches one of the regular expressions or
-    comparisons.
+    `argFilter` only records a call if the decoded argument matches: `equals`, `min` and `max`, `contains` or
+    `matches` (a regular expression), or `not` with one of these.
   version: 1
   author: frooky dev
   platform: Android
@@ -17,24 +17,36 @@ hookCollections:
       - method: trackEvent
         overloads:
           - params:
-              - [java.lang.String, name, { argFilter: ["^button_"] }]
+              - [java.lang.String, name, { argFilter: { matches: "^button_" } }]
 
-      # comparisons: >, >=, <, <=, ==, !=
+      - method: receiveString
+        overloads:
+          - params:
+              - [java.lang.String, welcome, { argFilter: { contains: "OWASP" } }]
+
+      # `min` and `max` are included; either can be left out
       - method: receiveInt
         overloads:
           - params:
-              - [int, value, { argFilter: ["> 1000"] }]
-      # longs are compared exactly: only the first hook matches Long.MAX_VALUE
+              - [int, value, { argFilter: { min: 1001 } }]
+      # `not` is the opposite: below -10 or above 10
+      - method: receiveInt
+        overloads:
+          - params:
+              - [int, outside, { argFilter: { not: { min: -10, max: 10 } } }]
+
+      # quote a whole number beyond 2^53: only the first hook matches Long.MAX_VALUE
       - method: receiveLong
         overloads:
           - params:
-              - [long, max, { argFilter: ["== 9223372036854775807"] }]
+              - [long, max, { argFilter: { equals: "9223372036854775807" } }]
       - method: receiveLong
         overloads:
           - params:
-              - [long, oneLess, { argFilter: ["== 9223372036854775806"] }]
+              - [long, oneLess, { argFilter: { equals: "9223372036854775806" } }]
 
 # Expected events:
-#   trackEvent:  only name "button_click"
-#   receiveInt:  value 2147483647
-#   receiveLong: one event, max "9223372036854775807" (a string: JSON numbers can't hold every long)
+#   trackEvent:    only name "button_click"
+#   receiveString: welcome "Welcome the first OWASP MASCon 📱❤️"
+#   receiveInt:    two events, value 2147483647 and outside 2147483647
+#   receiveLong:   one event, max "9223372036854775807" (a string: JSON numbers can't hold every long)

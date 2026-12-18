@@ -108,11 +108,11 @@ export interface DecoderSettings extends BaseDecoderSettings {
   decoderOptions?: DecoderOptions;
 
   /**
-   * Filter patterns matched against the decoded value: numeric comparisons (`> 100`, `>= 0`, `< 10`, `<= 50`, `== 42`,
-   * `!= -1`) against numbers, or regular expressions against strings and numbers. The event is only captured if at least
-   * one matches. Lists, booleans and `null` always pass. Parameters only.
+   * Only records the call if the decoded value matches: `{ equals: 7 }`, `{ min: 1, max: 1024 }`, `{ contains: "token" }`
+   * or `{ matches: "^button_" }`, or the opposite with `{ not: { equals: 7 } }`. A list matches if one of its elements
+   * does, an object if one of its fields does. Parameters only.
    */
-  argFilter?: FilterPattern[];
+  argFilter?: ArgFilter;
 }
 
 /**
@@ -258,8 +258,93 @@ export type SwiftDecoderName = "string" | "base64" | "hex" | "constants" | "bitm
 export type DecoderName = JavaDecoderName | NativeDecoderName | ObjcDecoderName | SwiftDecoderName;
 
 /**
- * A `callerFilter` or `argFilter` pattern: a regular expression, or for `argFilter` also a numeric comparison such as
- * `> 100`. Not empty.
+ * A number in a hook file. Beyond ±(2^53 - 1), JavaScript numbers aren't exact: write such a value as text, e.g.
+ * `equals: "9223372036854775807"`.
+ *
+ * @minimum -9007199254740991
+ * @maximum 9007199254740991
+ * @public
+ */
+export type ExactNumber = number;
+
+/**
+ * The value is this text, number or boolean.
+ *
+ * @public
+ */
+export interface EqualsCondition {
+  /** The whole value, e.g. `7` or `"AES/ECB/PKCS5Padding"`. Quote a whole number beyond 2^53. */
+  equals: string | ExactNumber | boolean;
+}
+
+/**
+ * The value is a number from `min` to `max`. Either can be left out.
+ *
+ * @minProperties 1
+ * @public
+ */
+export interface RangeCondition {
+  /** The smallest number that matches. */
+  min?: ExactNumber;
+
+  /** The largest number that matches. */
+  max?: ExactNumber;
+}
+
+/**
+ * The value contains this text.
+ *
+ * @public
+ */
+export interface ContainsCondition {
+  /**
+   * The text to look for, case-sensitive.
+   *
+   * @minLength 1
+   */
+  contains: string;
+}
+
+/**
+ * The value matches this regular expression.
+ *
+ * @public
+ */
+export interface MatchesCondition {
+  /**
+   * A JavaScript regular expression, which matches anywhere in the value unless it uses `^` and `$`.
+   *
+   * @minLength 1
+   */
+  matches: string;
+}
+
+/**
+ * One condition on the decoded value of an argument.
+ *
+ * @public
+ */
+export type ArgFilterCondition = EqualsCondition | RangeCondition | ContainsCondition | MatchesCondition;
+
+/**
+ * The opposite of a condition.
+ *
+ * @public
+ */
+export interface NotCondition {
+  /** Records the calls that this condition wouldn't record. */
+  not: ArgFilterCondition;
+}
+
+/**
+ * Which values of an argument are recorded: one condition, or `not` with one condition.
+ *
+ * @public
+ */
+export type ArgFilter = ArgFilterCondition | NotCondition;
+
+/**
+ * A `callerFilter` pattern: a regular expression. Not empty.
  *
  * @minLength 1
  * @public

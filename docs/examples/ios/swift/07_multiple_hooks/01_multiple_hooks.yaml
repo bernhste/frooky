@@ -43,7 +43,7 @@ hookCollections:
         overloads:
           # init?(string: String)
           - params:
-              - [String, tokenUrl, { argFilter: ["token="] }]
+              - [String, tokenUrl, { argFilter: { contains: "token=" } }]
 
   # An identical declaration is hooked once.
   # Docs: https://developer.apple.com/documentation/foundation/timezone/init(identifier:)

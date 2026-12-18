@@ -451,7 +451,9 @@ describe("JavaHookManager", () => {
     it("drops and counts the calls whose argument doesn't match the argFilter, and records the others", async () => {
       const { manager, declare, reverse, addEventToLog } = setup();
       const [hooks] = await resultsOf(
-        await manager.resolveHooks([{ ...declare(0), overloads: [{ params: normalizeInputParams([["int", "value", { argFilter: ["^7$"] }]]) }] }]),
+        await manager.resolveHooks([
+          { ...declare(0), overloads: [{ params: normalizeInputParams([["int", "value", { argFilter: { equals: 7 } }]]) }] },
+        ]),
       );
       const [hook] = hooks as JavaHook[];
       manager.registerHooks([hook]);

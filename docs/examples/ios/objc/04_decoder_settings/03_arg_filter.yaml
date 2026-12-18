@@ -1,8 +1,8 @@
 metadata:
   name: "Decoder Settings (iOS, Objective-C, beta): argFilter"
   description: |
-    `argFilter` only records a call if the decoded argument matches one of the regular expressions or
-    comparisons.
+    `argFilter` only records a call if the decoded argument matches: `equals`, `min` and `max`, `contains` or
+    `matches` (a regular expression), or `not` with one of these.
   version: 1
   author: frooky dev
   platform: iOS
@@ -17,10 +17,10 @@ hookCollections:
     hooks:
       - method: "-trackEvent:"
         params:
-          - [NSString *, name, { argFilter: ["^button_"] }]
+          - [NSString *, name, { argFilter: { matches: "^button_" } }]
       - method: "-receiveInt:"
         params:
-          - [NSInteger, value, { argFilter: ["> 1000"] }]
+          - [NSInteger, value, { argFilter: { min: 1001 } }]
 
 # Expected events:
 #   -trackEvent: only name "button_click"

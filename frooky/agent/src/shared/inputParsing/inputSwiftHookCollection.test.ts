@@ -57,7 +57,10 @@ describe("inputSwiftHookCollection", () => {
         type,
         {
           method: "format(_:)",
-          overloads: [{ params: [{ type: "Int", name: "value", argFilter: ["> 100"] }] }, { params: [["String", "text"]], returns: { maxItems: 5 } }],
+          overloads: [
+            { params: [{ type: "Int", name: "value", argFilter: { min: 101 } }] },
+            { params: [["String", "text"]], returns: { maxItems: 5 } },
+          ],
           hookSettings: { nativeStackTrace: true },
         },
         hookSettings,
@@ -69,7 +72,7 @@ describe("inputSwiftHookCollection", () => {
         [["Int", "value"]],
         [["String", "text"]],
       ]);
-      expect(hook.overloads![0].params[0].settings.argFilter).toEqual(["> 100"]);
+      expect(hook.overloads![0].params[0].settings.argFilter).toEqual({ min: 101 });
       expect(hook.overloads![1].returns).toEqual({ ...decoderSettings, maxItems: 5 });
     });
 

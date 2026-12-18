@@ -27,7 +27,7 @@ hookCollections:
           - [NSString *, anyEvent]
       - method: "-trackEvent:"
         params:
-          - [NSString *, flush, { argFilter: ["flush"] }]
+          - [NSString *, flush, { argFilter: { contains: flush } }]
 
 # Expected events:
 #   -receiveString: 2 events per call with the same hashCode, `first` "Welcome OWASP MASCon" and `second` "Welco..."

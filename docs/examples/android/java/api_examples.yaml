@@ -242,17 +242,17 @@ hookCollections:
 
   # ---- Filters and stack traces ----
 
-  # `argFilter` with a regular expression: only the preferences whose key matches.
+  # `argFilter: { matches: ... }`, a regular expression: only the preferences whose key matches.
   # Docs: https://developer.android.com/reference/android/content/SharedPreferences#getString(java.lang.String,%20java.lang.String)
   - javaClass: android.app.SharedPreferencesImpl
     hooks:
     - method: getString
       overloads:
       - params:
-        - [java.lang.String, key, { argFilter: ["(token|secret|password|key|id)", "^pref_"] }]
+        - [java.lang.String, key, { argFilter: { matches: "(token|secret|password|key|id)|^pref_" } }]
         - [java.lang.String, defValue]
 
-  # `argFilter` with a numeric comparison: only connections to well-known ports.
+  # `argFilter: { max: ... }`: only connections to well-known ports.
   # Docs: https://developer.android.com/reference/java/net/InetSocketAddress#InetSocketAddress(java.lang.String,%20int)
   - javaClass: java.net.InetSocketAddress
     hooks:
@@ -260,7 +260,7 @@ hookCollections:
       overloads:
       - params:
         - [java.net.InetAddress, addr]
-        - [int, port, { argFilter: ["<= 1024"] }]
+        - [int, port, { argFilter: { max: 1024 } }]
 
   # `callerFilter`: only calls from code outside the Android framework, with their stack trace.
   # Docs: https://developer.android.com/reference/android/provider/Settings.Secure#getString(android.content.ContentResolver,%20java.lang.String)
@@ -292,4 +292,4 @@ hookCollections:
         maxStackFrames: 3
       overloads:
       - params:
-        - [java.lang.String, changing, { argFilter: ["^\\s*(INSERT|UPDATE|DELETE|DROP|ALTER)"] }]
+        - [java.lang.String, changing, { argFilter: { matches: "^\\s*(INSERT|UPDATE|DELETE|DROP|ALTER)" } }]

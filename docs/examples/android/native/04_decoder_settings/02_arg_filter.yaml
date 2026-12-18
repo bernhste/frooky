@@ -1,8 +1,8 @@
 metadata:
   name: "Decoder Settings (Native): argFilter"
   description: |
-    `argFilter` only records a call if the decoded argument matches one of the regular expressions or
-    comparisons; with several, each must match.
+    `argFilter` only records a call if the decoded argument matches: `equals`, `min` and `max`, `contains` or
+    `matches` (a regular expression), or `not` with one of these. With filters on several parameters, each must match.
   version: 1
   author: frooky dev
   platform: Android
@@ -17,23 +17,23 @@ hookCollections:
     hooks:
       - symbol: track_event
         params:
-          - ["char *", name, { argFilter: ["^button_"] }]
+          - ["char *", name, { argFilter: { matches: "^button_" } }]
   - module: libreceiveFundamentalValue.so
     hooks:
-      # int receive_int(int minValue, int maxValue); comparisons: >, >=, <, <=, ==, !=
+      # int receive_int(int minValue, int maxValue)
       - symbol: receive_int
         params:
-          - [int, minValue, { argFilter: ["< 0"] }]
-          - [int, maxValue, { argFilter: ["== 2147483647"] }]
-      # 64-bit values are compared exactly: only the first hook matches ULLONG_MAX
+          - [int, minValue, { argFilter: { max: -1 } }]
+          - [int, maxValue, { argFilter: { equals: 2147483647 } }]
+      # quote a whole number beyond 2^53: only the first hook matches ULLONG_MAX
       - symbol: receive_ullong
         params:
           - [unsigned long long, minValue]
-          - [unsigned long long, max, { argFilter: ["> 18446744073709551614"] }]
+          - [unsigned long long, max, { argFilter: { equals: "18446744073709551615" } }]
       - symbol: receive_ullong
         params:
           - [unsigned long long, minValue]
-          - [unsigned long long, oneLess, { argFilter: ["== 18446744073709551614"] }]
+          - [unsigned long long, oneLess, { argFilter: { equals: "18446744073709551614" } }]
 
 # Expected events:
 #   track_event:    only name "button_click"

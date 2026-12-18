@@ -513,5 +513,3 @@ export function decodeBase64Value(encoded: string, maxItems: number, inputTrunca
 export function fromSource(source?: string): string {
   return source ? ` (${source})` : "";
 }
-
-export const ARG_FILTER_COMPARISON = /^(>=|<=|==|!=|>|<)\s*([+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?)$/;

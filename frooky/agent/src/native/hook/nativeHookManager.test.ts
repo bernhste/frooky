@@ -710,7 +710,7 @@ describe("NativeHookManager", () => {
         },
       };
       const manager = new NativeHookManager(countingStackTrace, agent);
-      const params = normalizeInputParams([["int", "n", { argFilter: ["^42$"] }]], DEFAULT_DECODER_SETTINGS);
+      const params = normalizeInputParams([["int", "n", { argFilter: { equals: 42 } }]], DEFAULT_DECODER_SETTINGS);
       const hookSettings = { ...DEFAULT_HOOK_SETTINGS, nativeStackTrace: true };
       const [hooks] = await resultsOf(await manager.resolveHooks([nativeHook(LIBC, "atoi", { params, hookSettings })]));
       const hook: NativeHook = { ...hooks![0], symbolName: "add_one", address: cm.add_one };
@@ -1259,7 +1259,7 @@ describe("NativeHookManager", () => {
       });
 
       it("records with the other hooks when one hook's filter does not match", async () => {
-        const { manager, hooks, events, addOne, recordedBy } = await setup(["filtered", { argFilter: ["^0$"] }], "unfiltered");
+        const { manager, hooks, events, addOne, recordedBy } = await setup(["filtered", { argFilter: { equals: 0 } }], "unfiltered");
 
         manager.registerHooks(hooks);
         try {

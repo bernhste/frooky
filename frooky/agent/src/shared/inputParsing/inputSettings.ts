@@ -1,11 +1,11 @@
 import { Direction } from "../decoders/decodable";
 import {
+  ArgFilter,
   BaseDecoderOptions,
   BaseDecoderSettings,
   DecoderArgValue,
   DecoderName,
   DecoderOptions,
-  FilterPattern,
   FrookySettings,
   HookSettings,
 } from "../frookySettings";
@@ -67,11 +67,11 @@ export interface InputParamSettings<
   offset?: DecoderArgValue;
 
   /**
-   * Filter patterns matched against the decoded value: numeric comparisons (`> 100`, `>= 0`, `< 10`, `<= 50`, `== 42`,
-   * `!= -1`) against numbers, or regular expressions against strings and numbers. The event is only captured if at least
-   * one matches. Lists, booleans and `null` always pass.
+   * Only records the call if the decoded value matches: `{ equals: 7 }`, `{ min: 1, max: 1024 }`, `{ contains: "token" }`
+   * or `{ matches: "^button_" }`, or the opposite with `{ not: { equals: 7 } }`. A list matches if one of its elements
+   * does, an object if one of its fields does.
    */
-  argFilter?: FilterPattern[];
+  argFilter?: ArgFilter;
 }
 
 export function mergeCollectionSettings(

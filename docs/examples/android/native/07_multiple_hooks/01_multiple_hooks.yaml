@@ -32,7 +32,7 @@ hookCollections:
         hookSettings:
           nativeStackTrace: true
         params:
-          - [long, minValue, { argFilter: ["== -2147483648"] }]
+          - [long, minValue, { argFilter: { equals: -2147483648 } }]
 
   # An identical declaration is hooked once.
   - module: libreceiveFundamentalValue.so

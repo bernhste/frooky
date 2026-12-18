@@ -114,6 +114,31 @@ class TestLoadHookConfigs:
         types += ["[B", "[[I", "[Ljava.lang.String;", "android.content.ClipData$Item", "[Landroid.content.ClipData$Item;"]
         validate_hook_config({"hookCollections": [{"javaClass": "com.example.Foo", "hooks": [{"method": "a", "overloads": [{"params": types}]}]}]})
 
+    @pytest.mark.parametrize(
+        ("arg_filter", "valid"),
+        [
+            ({"equals": 7}, True),
+            ({"equals": "9223372036854775807"}, True),
+            ({"max": 1024}, True),
+            ({"contains": "token="}, True),
+            ({"not": {"min": 10, "max": 34}}, True),
+            ({"equals": 9223372036854775807}, False),
+            ({"min": 1, "contains": "a"}, False),
+            ({"not": {"not": {"equals": 7}}}, False),
+            ({"matches": ""}, False),
+            ({}, False),
+            (["^a"], False),
+        ],
+    )
+    def test_accepts_one_condition_per_arg_filter(self, arg_filter, valid):
+        config = {"hookCollections": [{"module": "libc.so", "hooks": [{"symbol": "read", "params": [["int", "fd", {"argFilter": arg_filter}]]}]}]}
+
+        if valid:
+            assert validate_hook_config(config) == config
+        else:
+            with pytest.raises(ValueError, match="argFilter"):
+                validate_hook_config(config)
+
     def test_validates_against_json_schema(self, tmp_path):
         validate_hook_config({"schemaVersion": 1, "metadata": {"custom": 42}, "hookCollections": []})
 

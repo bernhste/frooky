@@ -34,7 +34,7 @@ hookCollections:
           javaStackTrace: true
         overloads:
           - params:
-              - [int, maxValue, { argFilter: ["== 2147483647"] }]
+              - [int, maxValue, { argFilter: { equals: 2147483647 } }]
 
   # An identical declaration is hooked once.
   - javaClass: org.owasp.mastestapp.MastgTest

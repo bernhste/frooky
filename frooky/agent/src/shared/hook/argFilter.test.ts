@@ -1,0 +1,95 @@
+import { ArgFilter } from "../frookySettings";
+import { compileArgFilter } from "./argFilter";
+
+function matches(filter: ArgFilter, value: unknown): boolean {
+  return compileArgFilter(filter)(value);
+}
+
+describe("compileArgFilter()", () => {
+  it("compares the whole value with equals", () => {
+    expect(matches({ equals: 7 }, 7)).toBe(true);
+    expect(matches({ equals: 7 }, 70)).toBe(false);
+    expect(matches({ equals: -1 }, -1)).toBe(true);
+    expect(matches({ equals: 1.5 }, 1.5)).toBe(true);
+    expect(matches({ equals: "button_click" }, "button_click")).toBe(true);
+    expect(matches({ equals: "button" }, "button_click")).toBe(false);
+    expect(matches({ equals: "" }, "")).toBe(true);
+    expect(matches({ equals: false }, false)).toBe(true);
+    expect(matches({ equals: false }, true)).toBe(false);
+  });
+
+  it("compares 64-bit integers, which decoders return as text, exactly with equals", () => {
+    expect(matches({ equals: 200 }, "200")).toBe(true);
+    expect(matches({ equals: "9223372036854775807" }, "9223372036854775807")).toBe(true);
+    expect(matches({ equals: "9223372036854775806" }, "9223372036854775807")).toBe(false);
+  });
+
+  it("includes both ends of min and max, and either can be left out", () => {
+    const range = { min: 10, max: 34 };
+    expect([9, 10, 20, 34, 35].map((value) => matches(range, value))).toEqual([false, true, true, true, false]);
+    expect([9, 10, 35].map((value) => matches({ min: 10 }, value))).toEqual([false, true, true]);
+    expect([9, 34, 35].map((value) => matches({ max: 34 }, value))).toEqual([true, true, false]);
+    expect(matches({ min: 3.14 }, 3.14)).toBe(true);
+  });
+
+  it("compares 64-bit integers with min and max", () => {
+    expect(matches({ min: 100 }, "200")).toBe(true);
+    expect(matches({ max: 100 }, "200")).toBe(false);
+    expect(matches({ max: -1 }, "-9223372036854775808")).toBe(true);
+    expect(matches({ max: Number.MAX_SAFE_INTEGER }, "9007199254740992")).toBe(false);
+    expect(matches({ min: 0 }, "18446744073709551615")).toBe(true);
+  });
+
+  it("matches only numbers with min and max", () => {
+    for (const value of ["hello", "", "   ", "100abc", "0x7f", true, null, NaN]) {
+      expect(matches({ min: 0 }, value)).toBe(false);
+    }
+  });
+
+  it("finds text with contains and matches, also in numbers", () => {
+    expect(matches({ contains: "token=" }, "https://mas.owasp.org/?token=abc")).toBe(true);
+    expect(matches({ contains: "t.ken" }, "token")).toBe(false);
+    expect(matches({ contains: "Token" }, "token")).toBe(false);
+    expect(matches({ matches: "^button_" }, "button_click")).toBe(true);
+    expect(matches({ matches: "^button_" }, "a button_click")).toBe(false);
+    expect(matches({ matches: "^(3|5)$" }, 5)).toBe(true);
+  });
+
+  it("matches the opposite with not, including null", () => {
+    expect([9, 10, 34, 35].map((value) => matches({ not: { min: 10, max: 34 } }, value))).toEqual([true, false, false, true]);
+    expect(matches({ not: { equals: -1 } }, -1)).toBe(false);
+    expect(matches({ not: { contains: "http" } }, "ftp://")).toBe(true);
+    expect(matches({ equals: "null" }, null)).toBe(false);
+    expect(matches({ not: { equals: "a" } }, null)).toBe(true);
+  });
+
+  it("matches a list if one of its elements matches", () => {
+    const flags = ["O_WRONLY", "O_CREAT"];
+    expect(matches({ equals: "O_CREAT" }, flags)).toBe(true);
+    expect(matches({ equals: "O_RDWR" }, flags)).toBe(false);
+    expect(matches({ not: { equals: "O_CREAT" } }, flags)).toBe(false);
+    expect(matches({ not: { equals: "O_RDWR" } }, flags)).toBe(true);
+    expect(matches({ contains: "" }, [])).toBe(false);
+  });
+
+  it("matches an object if one of its fields matches, but not by what these contain", () => {
+    const fd = { fd: 42, path: "/data/user/0/app/files/token.txt" };
+    expect(matches({ matches: "^/data/" }, fd)).toBe(true);
+    expect(matches({ equals: 42 }, fd)).toBe(true);
+    expect(matches({ contains: "path" }, fd)).toBe(false);
+    expect(matches({ equals: "deep" }, { list: ["deep"] })).toBe(false);
+  });
+
+  it("matches the inner value of a value decoded with its runtime type", () => {
+    const object = { type: "java.lang.String", name: "key", value: "token" };
+    expect(matches({ equals: "token" }, object)).toBe(true);
+    expect(matches({ contains: "String" }, object)).toBe(false);
+    expect(matches({ equals: "token" }, [object])).toBe(true);
+    expect(matches({ equals: "token" }, { key: object })).toBe(true);
+  });
+
+  it("throws for an invalid regular expression and for a min greater than max", () => {
+    expect(() => compileArgFilter({ matches: "(?i)text" })).toThrow();
+    expect(() => compileArgFilter({ not: { min: 34, max: 10 } })).toThrow("min 34 is greater than max 10");
+  });
+});
