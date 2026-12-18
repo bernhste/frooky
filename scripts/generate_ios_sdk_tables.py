@@ -11,7 +11,7 @@ Writes three TypeScript tables from the iOS SDK (default: the iOS Simulator SDK 
 - frooky/agent/src/ios/swift/importedCTypes.ts: C enums, option sets and typed constants (`NS_ENUM`, `NS_OPTIONS`,
   `CF_ENUM`, `CF_OPTIONS`, `NS_TYPED_ENUM`, `NS_STRING_ENUM` and their extensible/CF forms) from C headers, by
   underlying C type.
-- frooky/agent/src/ios/iosKnownFunctions.ts: the C functions of scripts/native_functions/functions.yaml with the types of
+- frooky/agent/src/ios/iosKnownFunctions.ts: the C functions of scripts/native_functions/ with the types of
   the SDK's headers, which native hooks without `params` and `returns` are decoded with.
 
 The Android counterpart is generate_android_sdk_tables.py. Run with the newest Xcode: the tables of the newest SDK serve every iOS version (see the update-swift-abi skill).

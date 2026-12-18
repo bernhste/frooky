@@ -3,11 +3,11 @@
 
 Usage: uv run scripts/generate_android_sdk_tables.py [--ndk <path>] [--check]
 
-Writes frooky/agent/src/android/androidKnownFunctions.ts: the C functions of scripts/native_functions/functions.yaml with
-the types of the NDK's headers, which native hooks without `params` and `returns` are decoded with. The default NDK is
+Writes frooky/agent/src/android/androidKnownFunctions.ts: the C functions of scripts/native_functions/ with the types
+of the NDK's headers, which native hooks without `params` and `returns` are decoded with. The default NDK is
 $ANDROID_NDK_HOME, else the newest one in $ANDROID_HOME/ndk or $ANDROID_SDK_ROOT/ndk.
 
-Run it with a new NDK or after changing functions.yaml. With --check, exits with 1 if the table differs from what it would
+Run it with a new NDK or after changing a file of scripts/native_functions/. It downloads the headers the NDK lacks. With --check, exits with 1 if the table differs from what it would
 write, without writing it. The iOS counterpart is generate_ios_sdk_tables.py.
 """
 
@@ -23,6 +23,8 @@ from _native_functions import REPOSITORY, Toolchain, generate_known_functions, w
 
 SCRIPT = Path(__file__).name
 OUTPUT = REPOSITORY / "frooky" / "agent" / "src" / "android" / "androidKnownFunctions.ts"
+# The headers only declare the variants of fortified apps, e.g. __open_2(), for a fortified build.
+FORTIFY = ["-D_FORTIFY_SOURCE=2", "-O1"]
 
 
 def ndk_version(ndk: Path) -> str:
@@ -55,7 +57,7 @@ def toolchain(ndk: Path) -> Toolchain:
         sys.exit(f"{ndk} has no clang")
     libraries = prebuilt / "sysroot" / "usr" / "lib" / "aarch64-linux-android"
     api = max(int(path.name) for path in libraries.iterdir() if path.name.isdigit())
-    return Toolchain(str(prebuilt / "bin" / "clang"), [f"--target=aarch64-linux-android{api}", "-D_GNU_SOURCE"], f"Android NDK {version}, API {api}")
+    return Toolchain(str(prebuilt / "bin" / "clang"), [f"--target=aarch64-linux-android{api}", "-D_GNU_SOURCE", *FORTIFY], f"Android NDK {version}, API {api}")
 
 
 def main() -> None:

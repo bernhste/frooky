@@ -431,12 +431,17 @@ Objective-C hooks decode their C values with these decoders too: `ObjcDecoderRes
 
 A hook without `params` and `returns` whose module and symbol are in the table of [known functions](../native-hook-declaration.md#known-functions) is decoded with the declaration from that table, as if it were in the hook file. Anything else has to be declared: a compiled C function has no types that frooky could read, and guessing them from the registers would be wrong too often.
 
-The tables are static parts of the agent, [`androidKnownFunctions.ts`](../../frooky/agent/src/android/androidKnownFunctions.ts) and [`iosKnownFunctions.ts`](../../frooky/agent/src/ios/iosKnownFunctions.ts). `scripts/generate_android_sdk_tables.py` and `scripts/generate_ios_sdk_tables.py` generate them from two sources:
+The tables are static parts of the agent, [`androidKnownFunctions.ts`](../../frooky/agent/src/android/androidKnownFunctions.ts) and [`iosKnownFunctions.ts`](../../frooky/agent/src/ios/iosKnownFunctions.ts), so frooky needs no SDK and no network for them. `scripts/generate_android_sdk_tables.py` and `scripts/generate_ios_sdk_tables.py` generate them from two sources:
 
-- **The headers of the platform's SDK**, parsed by its own clang, have the types and the values of the constants.
-- **[`functions.yaml`](../../scripts/native_functions/functions.yaml)** has what headers don't say: the names of the parameters, which one is an output, which one is the length of which buffer, and which decoder fits.
+- **C headers**, parsed by the clang of the SDK, have the types and the values of the constants.
+- **The files in [`scripts/native_functions/`](../../scripts/native_functions)** have what headers don't say: the names of the parameters, which one is an output, which one is the length of which buffer, and which decoder fits.
 
-They fit every version of Android and iOS, since the signature of a public C function can't change without breaking the apps that are already compiled. New versions only add functions.
+| File               | Functions                                                     | Headers                                                                                                          |
+| ------------------ | ------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `platform.yaml`    | The public API of Android and iOS, and `ptrace` of iOS        | The NDK's and the iOS SDK's. `ptrace.h` is downloaded from Apple's open source, since the iOS SDK leaves it out. |
+| `third_party.yaml` | BoringSSL (and OpenSSL) and SQLite, which both platforms ship | Those of Android's copies, downloaded at a fixed version                                                         |
+
+The functions of `platform.yaml` fit every version of Android and iOS, since the signature of a public C function can't change without breaking the apps that are already compiled. New versions only add functions. The third-party libraries don't all promise that: BoringSSL has no stable API, so only functions that OpenSSL has too are in the table.
 
 ### Platform-Dependent Decoders
 

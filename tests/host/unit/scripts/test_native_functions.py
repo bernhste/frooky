@@ -4,7 +4,7 @@ from typing import Any
 
 import pytest
 
-from scripts._native_functions import Declarations, decoded_type, known_function, render
+from scripts._native_functions import Declarations, decoded_type, functions_of, known_function, render
 
 TYPEDEFS = {
     "mode_t": "__mode_t",
@@ -84,3 +84,14 @@ def test_known_function_rejects_a_text_that_may_not_end() -> None:
 def test_known_function_rejects_a_function_no_header_declares() -> None:
     with pytest.raises(ValueError, match="no header"):
         known_function("missing", {"params": [], "returns": {}}, READ, {})
+
+
+def test_known_function_takes_a_declared_type_for_the_one_of_the_header() -> None:
+    annotation = {"params": ["fd", "buf", ["count", {"type": "int"}]], "returns": {}}
+    assert known_function("read", annotation, READ, {})["params"][2] == ["int", "count"]
+
+
+def test_functions_of_adds_the_functions_and_aliases_of_the_platform_only() -> None:
+    library = {"functions": {"open": 1}, "android": {"functions": {"prctl": 2}, "aliases": {"open64": "open"}}, "ios": {"functions": {"sysctl": 3}}}
+    assert functions_of(library, "android") == {"open": 1, "prctl": 2, "open64": 1}
+    assert functions_of(library, "ios") == {"open": 1, "sysctl": 3}
