@@ -19,7 +19,7 @@ hookCollections:
       - method: $init
         overloads:
           - params:
-              - ["[B", key, { offset: offset, length: len }]
+              - ["byte[]", key, { offset: offset, length: len }]
               - [int, offset]
               - [int, len]
               - [java.lang.String, algorithm]
@@ -30,7 +30,7 @@ hookCollections:
       - method: sendPacket
         overloads:
           - params:
-              - ["[B", buffer, { decoder: string, offset: offset, length: length }]
+              - ["byte[]", buffer, { decoder: string, offset: offset, length: length }]
               - [int, offset]
               - [int, length]
 

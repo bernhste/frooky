@@ -248,7 +248,7 @@ See [`examples/android/java/05_hook_settings/01_java_stack_trace.yaml`](./exampl
 
 ## Caller Filters
 
-Widely used methods and functions (such as `SharedPreferences`, crypto APIs, or libc's `fopen` and `strstr`) generate a lot of noise, because the framework, system libraries and third-party SDKs call them constantly. `callerFilter` records a call only if it comes from code you are interested in, usually the app's own packages or native libraries. It is a list of regular expressions under `hookSettings`, none of them empty. They aren't anchored: `libapp.so` also matches `mylibapp.so`, so write `'^libapp\.so$'` to match one module exactly. What they match depends on the hook:
+Widely used methods and functions (such as `SharedPreferences`, crypto APIs, or libc's `fopen` and `strstr`) generate a lot of noise, because the framework, system libraries and third-party SDKs call them constantly. `callerFilter` records a call only if it comes from code you are interested in, usually the app's own packages or native libraries. It is a list of regular expressions under `hookSettings`, none of them empty. They aren't anchored: `libapp.so` also matches `mylibapp.so`, so write `'^libapp\.so$'` to match one module exactly. They aren't wildcards either: `org.owasp.**` is no valid regular expression, so frooky skips its hooks with a warning. What they match depends on the hook:
 
 | Hook                                                                   | Matches                                 | Searches                                               | Cost per call                                                                   |
 | ---------------------------------------------------------------------- | --------------------------------------- | ------------------------------------------------------ | ------------------------------------------------------------------------------- |
@@ -265,9 +265,19 @@ A file-level `callerFilter` can mix both kinds of patterns, e.g. `['^com\.myapp\
 For a Java hook, `callerFilter` searches the Java stack of the call for a matching method:
 
 - Each Java frame is matched as `<class>.<method>`, e.g. `org.owasp.mastestapp.MastgTest.mastgTest`, without file and line. A pattern on a package prefix (`'^org\.owasp\.mastestapp\.'`) selects an app's or SDK's code; a pattern on a method selects single call sites.
+- `$` before a name is the `$` of a nested class, not the end of the text, and `$init` after a dot is the constructor, which stack traces call `<init>`.
 - The whole Java stack is searched, not only the direct caller, and `maxStackFrames` doesn't limit it. A call the app makes through a library (e.g. the app → OkHttp → Conscrypt → `Cipher.init`) is recorded, because the app's method is further down the stack.
 - The hooked method itself, on top of the stack, isn't searched.
 - It walks the Java stack in every call, which costs as much as `javaStackTrace: true`. In the calls in which the Java frames are left out, see [Skipped Stack Traces](#skipped-stack-traces), it can't be checked, and these calls are dropped.
+
+| Pattern                                                      | Matches callers in                                                                                    |
+| ------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------- |
+| `org.owasp.mastestapp.MastgTest`                             | The class, its nested classes, and classes whose name starts with it, e.g. `MastgTestKt`              |
+| `'^org\.owasp\.mastestapp\.MastgTest\.'`                     | Only the class                                                                                        |
+| `org.owasp.mastestapp.VulnerableActivity.onActivityResult`   | One method                                                                                            |
+| `org.owasp.mastestapp.PluginClassLoader.$init`               | The constructors                                                                                      |
+| `androidx.security.crypto.EncryptedSharedPreferences$Editor` | A nested class. `EncryptedSharedPreferences.Editor` works too, as `.` matches any character           |
+| `org.owasp.mastestapp.*`                                     | The package and its subpackages, and packages whose name starts with it, e.g. `org.owasp.mastestapp2` |
 
 **Example:** record the `trackEvent` calls that go through an SDK:
 
@@ -342,6 +352,7 @@ On iOS (beta), the same holds for Objective-C methods that frooky hooks with Fri
 
 ### Pitfalls
 
+- **Escaped dots before nested classes:** `Outer\.Inner` matches no Java caller, as the name on the stack is `Outer$Inner`. Write `Outer.Inner` or `Outer$Inner`.
 - **Calls inside libc:** a native hook's `callerFilter` only sees the direct caller. When the app calls `fopen`, libc's `fopen` calls `open` itself, so the caller of that `open` is `libc.so`. Hook the function the app calls, here `fopen`. Adding `libc.so` to the filter records the calls of the whole process.
 - **Fortified calls:** apps built with `_FORTIFY_SOURCE` call checked variants for some functions, e.g. `__open_2` for `open` without a mode, or `__memset_chk` for `memset`. A hook on `open` doesn't see these calls, with or without a filter. Hook the variants as well.
 - **Inlined calls:** compilers replace small calls such as `memset(buf, 0, 16)` with a few instructions. These never reach libc and can't be hooked.

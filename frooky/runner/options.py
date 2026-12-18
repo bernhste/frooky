@@ -25,6 +25,7 @@ class RunnerOptions:
     agent_option_very_verbose: bool = False
     print_events: bool = False
     keep_empty_fields: bool = False
+    frida_types: bool = False
     minimal: bool = False
     # "ndjson" or "json".
     output_format: str = "ndjson"

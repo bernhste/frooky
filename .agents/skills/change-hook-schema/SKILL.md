@@ -16,6 +16,7 @@ The hook-file format is frooky's public API. A change is only complete when ever
 | Normalized settings (`DecoderSettings`, `HookSettings`)                                       | `frooky/agent/src/shared/frookySettings.ts`, with defaults in `defaultValues.ts` |
 | YAML shorthands for settings                                                                  | `frooky/agent/src/shared/inputParsing/inputSettings.ts`                          |
 | Java hook declarations                                                                        | `frooky/agent/src/shared/inputParsing/inputJavaHookCollection.ts`                |
+| Java type and class names, Java `callerFilter` patterns                                       | `frooky/agent/src/shared/inputParsing/inputJavaNames.ts`                         |
 | Native hook declarations                                                                      | `frooky/agent/src/shared/inputParsing/inputNativeHookCollection.ts`              |
 | Params / returns shorthands                                                                   | `frooky/agent/src/shared/inputParsing/inputDecodableTypes.ts`                    |
 | Normalized params and returns (`Decodable`, `Param`, `RetType`, `Direction`)                  | `frooky/agent/src/shared/decoders/decodable.ts`                                  |

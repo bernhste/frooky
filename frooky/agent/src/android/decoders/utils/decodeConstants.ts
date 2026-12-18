@@ -3,7 +3,7 @@ import { Decodable } from "../../../shared/decoders/decodable";
 import { DecodedValue } from "../../../shared/decoders/decodedValue";
 import { logger } from "../../../shared/logger";
 import { compileNamePattern } from "../../../shared/utils";
-import { classFactoryOf } from "../../javaClassFactories";
+import { classFactoryOf, useDeclaredClass } from "../../javaClassFactories";
 
 const constantCache = new Map<string, DecodedValue[]>();
 
@@ -32,14 +32,14 @@ function readFieldValue(field: Java.Wrapper, typeName: string): unknown {
 
 function useClassVisibleTo(className: string, visibleTo?: string): Java.Wrapper {
   try {
-    return Java.use(className);
+    return useDeclaredClass(Java.classFactory, className);
   } catch (e) {
     if (!visibleTo) throw e;
   }
   for (const loader of Java.enumerateClassLoadersSync()) {
     try {
       loader.loadClass(visibleTo);
-      return classFactoryOf(loader).use(className);
+      return useDeclaredClass(classFactoryOf(loader), className);
     } catch {}
   }
   throw new Error(`Class '${className}' not found, neither in the default class loader nor in the one of '${visibleTo}'`);

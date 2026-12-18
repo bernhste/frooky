@@ -12,14 +12,15 @@ export type EventSenderOptions = {
   batchSize?: number;
   maxQueueSize?: number;
   keepEmptyFields?: boolean;
+  fridaTypes?: boolean;
 };
 
 // Drops individual unserializable events so one bad value does not lose the whole batch.
-export function serializeEvents(events: BaseEvent[], keepEmptyFields = false): string {
+export function serializeEvents(events: BaseEvent[], keepEmptyFields = false, fridaTypes = false): string {
   let ndjson = "";
   for (const event of events) {
     try {
-      const value = event instanceof HookEvent ? event.toRecord(keepEmptyFields) : event;
+      const value = event instanceof HookEvent ? event.toRecord(keepEmptyFields, fridaTypes) : event;
       ndjson += JSON.stringify(value) + "\n";
     } catch (error) {
       console.error(`Dropping an event that can't be serialized (${describeEvent(event)}): ${error}`);
@@ -33,8 +34,8 @@ function describeEvent(event: BaseEvent): string {
   return target ? `${event.type} ${target}` : String(event.type);
 }
 
-function defaultSendEvents(events: BaseEvent[], keepEmptyFields = false): void {
-  const ndjson = serializeEvents(events, keepEmptyFields);
+function defaultSendEvents(events: BaseEvent[], keepEmptyFields = false, fridaTypes = false): void {
+  const ndjson = serializeEvents(events, keepEmptyFields, fridaTypes);
   if (ndjson) send(ndjson);
 }
 
@@ -62,9 +63,10 @@ export class EventSender {
     batchSize = SEND_BATCH_SIZE,
     maxQueueSize = MAX_EVENT_QUEUE_SIZE,
     keepEmptyFields = false,
+    fridaTypes = false,
   }: EventSenderOptions = {}) {
     this.sendIntervalMs = sendIntervalMs;
-    this.sendFn = sendFn ?? ((events) => defaultSendEvents(events, keepEmptyFields));
+    this.sendFn = sendFn ?? ((events) => defaultSendEvents(events, keepEmptyFields, fridaTypes));
     this.maxQueueSize = Math.max(1, maxQueueSize);
     this.batchSize = Math.min(Math.max(1, batchSize), this.maxQueueSize);
   }

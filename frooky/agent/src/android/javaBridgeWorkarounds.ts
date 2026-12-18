@@ -1,5 +1,8 @@
 import Java from "frida-java-bridge";
 import { getApi, getArtMethodSpec, getArtThreadFromEnv, makeArtClassVisitor, withRunnableArtThread } from "frida-java-bridge/lib/android.js";
+// @ts-expect-error The module has no type declarations.
+import Env from "frida-java-bridge/lib/env.js";
+import { toFridaTypeName } from "../shared/inputParsing/inputJavaNames";
 import { logger } from "../shared/logger";
 
 declare module "frida-java-bridge/lib/android.js" {
@@ -18,6 +21,7 @@ declare module "frida-java-bridge/lib/android.js" {
 //   - Issue 5: Crash when first hook attaches GC listeners mid-`ConcurrentCopying` cycle
 //   - Issue 6: Corrupted prologue when multiple methods share one AOT `quickCode` trampoline (frida/frida-java-bridge#426)
 //   - Issue 7: Deadlock in `Java.enumerateLoadedClassesSync()` with `DefineClass()` and MarkCompact GC on Android 15+
+//   - Issue 8: Wrong names of array types in constructors with generic parameters
 
 const kAccNative = 0x0100;
 // Above these bits, an intrinsic's access flags store its intrinsic ordinal.
@@ -519,3 +523,19 @@ export function enumerateLoadedClassNames(): string[] {
   }
   return names;
 }
+
+// Issue 8 (frida-java-bridge `lib/env.js`: `Env.prototype.getArrayTypeName()`):
+//   Symptom: Calling a hooked constructor that has a generic parameter and a primitive array, e.g. of
+//     `KeyGenParameterSpec`, throws `ClassNotFoundException: Didn't find class "int"`, and `overload("[I", ...)` doesn't
+//     find the constructor.
+//   Root cause: The bridge reads the parameters of constructors with `getGenericParameterTypes()`, which returns a
+//     `GenericArrayType` for every array if the constructor has a generic signature. `getArrayTypeName()` names it
+//     `[L<component>;`, also if the component is a primitive (`[Lint;`) or an array (`[L[Lint;;`).
+//   Upstream PR: In `getArrayTypeName()`, return `[` and the component's descriptor, which has `L...;` only for classes.
+const getArrayTypeName: (this: unknown, type: NativePointer) => string = Env.prototype.getArrayTypeName;
+Env.prototype.getArrayTypeName = function (type: NativePointer): string {
+  const name = getArrayTypeName.call(this, type);
+  const component = name.match(/^\[L(.+);$/)?.[1];
+  if (component === undefined) return name;
+  return component.startsWith("[") ? `[${component}` : toFridaTypeName(`${component}[]`);
+};

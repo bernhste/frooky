@@ -125,6 +125,10 @@ class TestArgumentParsing:
 
         assert args.keep_empty_fields is True
 
+    def test_frida_types_flag(self):
+        assert build_parser().parse_args(["-F", "hooks.yaml"]).frida_types is False
+        assert build_parser().parse_args(["-F", "--frida-types", "--minimal", "hooks.yaml"]).frida_types is True
+
     @pytest.mark.parametrize("flag", ["-m", "--minimal"])
     def test_minimal_flag(self, flag):
         args = build_parser().parse_args(["-F", flag, "hooks.yaml"])
@@ -300,6 +304,7 @@ class TestMain:
                 str(output_path),
                 "-e",
                 "--keep-empty-fields",
+                "--frida-types",
                 str(hooks_file),
             ],
         )
@@ -315,6 +320,7 @@ class TestMain:
         assert options.attach_pid == 4321
         assert options.print_events is True
         assert options.keep_empty_fields is True
+        assert options.frida_types is True
         stub_runner.return_value.run.assert_called_once()
 
 

@@ -3,6 +3,7 @@ import { Param, RetType } from "../../shared/decoders/decodable";
 import { BaseDecoderSettings, DecoderSettings } from "../../shared/frookySettings";
 import { MethodType } from "../../shared/hook/hook";
 import { JavaHookDeclaration } from "../../shared/hook/hookDeclaration";
+import { isSameTypeName } from "../../shared/inputParsing/inputJavaNames";
 import { logger } from "../../shared/logger";
 import { compileNamePattern } from "../../shared/utils";
 import { classFactoryOf } from "../javaClassFactories";
@@ -68,13 +69,25 @@ function warnInheritedStatic(className: string, method: string, declaringClass: 
   );
 }
 
+function findOverload(dispatcher: Java.MethodDispatcher, paramTypes: string[]): Java.Method | undefined {
+  try {
+    return dispatcher.overload(...paramTypes);
+  } catch (_) {
+    return dispatcher.overloads.find(
+      ({ argumentTypes }) =>
+        argumentTypes.length === paramTypes.length && argumentTypes.every((type, i) => isSameTypeName(type.className ?? type.name, paramTypes[i])),
+    );
+  }
+}
+
 // frida-java-bridge only lists overloads of the nearest class declaring the name, missing overloads declared only on
 // a superclass (e.g. FilterInputStream.read(byte[]) on BufferedInputStream).
 function findInheritedOverload(javaClass: Java.Wrapper, methodName: string, paramTypes: string[]): Java.Method | undefined {
   for (let superclass = javaClass.class.getSuperclass(); superclass !== null; superclass = superclass.getSuperclass()) {
     try {
       const dispatcher: Java.MethodDispatcher | undefined = classFactoryOf(superclass.getClassLoader()).use(superclass.getName())[methodName];
-      if (dispatcher) return dispatcher.overload(...paramTypes);
+      const overload = dispatcher && findOverload(dispatcher, paramTypes);
+      if (overload) return overload;
     } catch (_) {}
   }
   return undefined;
@@ -151,13 +164,9 @@ function resolveOverloads(
         warnBlockedMethod(declaringClass, methodName, blocked, paramTypes);
         continue;
       }
-      let overloadMethod: Java.Method | undefined;
-      try {
-        overloadMethod = method.overload(...paramTypes);
-      } catch (e) {
-        // Wildcard patterns only match methods declared by the class itself.
-        if (!matched && methodName !== "$init") overloadMethod = findInheritedOverload(javaClass, methodName, paramTypes);
-      }
+      let overloadMethod = findOverload(method, paramTypes);
+      // Wildcard patterns only match methods declared by the class itself.
+      if (!overloadMethod && !matched && methodName !== "$init") overloadMethod = findInheritedOverload(javaClass, methodName, paramTypes);
       if (!overloadMethod) {
         (matched ? logger.debug : logger.warn)(`Skipping overload for method '${declaration.method}(${paramTypes})'. The overload does not exist.`);
         continue;
@@ -178,6 +187,7 @@ function resolveOverloads(
           `'${javaClass.$className}' inherits '${methodName}(${paramTypes})' from '${overloadClass}'. Only the calls on instances of '${javaClass.$className}' are recorded.`,
         );
       }
+      const { argumentTypes } = overloadMethod;
       const effectiveInheritedBy = inherited ? (inheritedBy ?? javaClass) : undefined;
       const effectiveHookedClass = String((effectiveInheritedBy ?? overloadMethod.holder).$className);
       const returns = buildRetType(overloadMethod, effectiveHookedClass, overload.returns ?? declaration.decoderSettings);
@@ -186,7 +196,11 @@ function resolveOverloads(
         methodType: methodTypeOf(overloadMethod),
         method: overloadMethod,
         inheritedBy: effectiveInheritedBy,
-        params: inherited ? params.map((param) => ({ ...param, declaringClass: String(javaClass.$className) })) : params,
+        params: params.map((param, i) => ({
+          ...param,
+          type: argumentTypes[i].className ?? param.type,
+          ...(inherited && { declaringClass: String(javaClass.$className) }),
+        })),
         ...(returns && { returns }),
         hookSettings: declaration.hookSettings,
         decoderSettings: declaration.decoderSettings,

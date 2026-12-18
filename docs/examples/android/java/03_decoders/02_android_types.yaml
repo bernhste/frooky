@@ -30,7 +30,7 @@ hookCollections:
       - receiveWebResourceRequest
 
 # Expected values (argsIn[0].value):
-#   receiveBundle:        {age: {type: int, value: 42}, user: {type: java.lang.String, value: "alice"}, roles: {type: "[Ljava.lang.String;", value: ["admin", "dev"]}}
+#   receiveBundle:        {age: {type: int, value: 42}, user: {type: java.lang.String, value: "alice"}, roles: {type: "java.lang.String[]", value: ["admin", "dev"]}}
 #   receiveContentValues: {name: "alice", score: "42"}
 #   receiveClipData:      description {label, mimeTypes}, itemCount 1, items [{text: "copied secret", ...}]
 #   receiveIntent:        action "android.intent.action.VIEW", data "https://example.org", the extras, flags, ...

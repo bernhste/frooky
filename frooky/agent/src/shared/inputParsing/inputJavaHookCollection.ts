@@ -1,6 +1,7 @@
 import { BaseDecoderSettings, HookSettings, JavaDecoderName, JavaDecoderOptions } from "../frookySettings";
 import { JavaHookDeclaration, JavaOverloadDeclaration } from "../hook/hookDeclaration";
-import { InputParam, JavaValueType, normalizeInputParams, normalizeInputReturnSettings } from "./inputDecodableTypes";
+import { InputParam, normalizeInputParams, normalizeInputReturnSettings } from "./inputDecodableTypes";
+import { JavaValueType, toFridaTypeName, toJavaCallerPattern } from "./inputJavaNames";
 import { InputDecoderSettings, InputHookSettings, InputReturnSettings, normalizeHookShorthand } from "./inputSettings";
 
 /**
@@ -68,7 +69,8 @@ export interface InputJavaHookCollection {
   /**
    * Fully qualified name of the class to hook, e.g. `android.content.Intent`. A `*` matches within a single package
    * segment, while `**` matches across package segments (e.g. `android.**` hooks all matching classes in `android`
-   * and its subpackages). Written with dots, not as a JVM descriptor such as `Landroid/content/Intent;`.
+   * and its subpackages). A nested class is written with `.` or `$`, e.g. `android.content.ClipData.Item`, in a pattern
+   * only with `$`. Not written as a JVM descriptor such as `Landroid/content/Intent;`.
    *
    * @pattern ^[^\s./;\[\]<>():,\x00-\x1f\x7f-\x9f]+(\.[^\s./;\[\]<>():,\x00-\x1f\x7f-\x9f]+)*$
    */
@@ -100,7 +102,11 @@ export function isJavaHookCollection(hookCollection: object): hookCollection is 
 
 function normalizeOverload(overload: InputOverload, decoderSettings: BaseDecoderSettings): JavaOverloadDeclaration {
   return {
-    params: normalizeInputParams(overload.params, decoderSettings),
+    params: normalizeInputParams(overload.params, decoderSettings).map((param) => ({
+      ...param,
+      type: toFridaTypeName(param.type),
+      declaredType: param.type,
+    })),
     ...(overload.returns && { returns: normalizeInputReturnSettings(overload.returns, decoderSettings) }),
   };
 }
@@ -113,7 +119,7 @@ export function normalizeJavaHook(
   classLoader?: string,
 ): JavaHookDeclaration {
   const inherited = classLoader === undefined ? { javaClass } : { javaClass, classLoader };
-  return normalizeHookShorthand(
+  const hook: JavaHookDeclaration = normalizeHookShorthand(
     inputHook,
     hookSettings,
     decoderSettings,
@@ -126,4 +132,7 @@ export function normalizeJavaHook(
       decoderSettings,
     }),
   );
+  const { callerFilter } = hook.hookSettings;
+  if (callerFilter.length === 0) return hook;
+  return { ...hook, hookSettings: { ...hook.hookSettings, callerFilter: callerFilter.map(toJavaCallerPattern) } };
 }

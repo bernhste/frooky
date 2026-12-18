@@ -31,6 +31,20 @@ describe("resolveMethodHooks()", () => {
     expect(hooks[0].params![0].declaringClass).toBe("java.lang.String");
   });
 
+  it("resolves overloads with nested classes written with '.', with the real types of the method", () => {
+    const param = (type: string) => ({ type, direction: "in" as const, settings: DEFAULT_DECODER_SETTINGS });
+    const resolve = (javaClass: string, method: string, type: string) =>
+      resolveMethodHooks([Java.use(javaClass)], javaHook(method, { javaClass, overloads: [{ params: [param(type)] }] }))!;
+
+    const direct = resolve("android.content.ClipData", "addItem", "android.content.ClipData.Item");
+    const array = resolve("android.app.Notification$Builder", "setActions", "[Landroid.app.Notification.Action;");
+    const inherited = resolve("android.app.ListActivity", "registerActivityLifecycleCallbacks", "android.app.Application.ActivityLifecycleCallbacks");
+
+    expect(direct.map((hook) => hook.params![0].type)).toEqual(["android.content.ClipData$Item"]);
+    expect(array.map((hook) => hook.params![0].type)).toEqual(["[Landroid.app.Notification$Action;"]);
+    expect(inherited.map((hook) => hook.params![0].type)).toEqual(["android.app.Application$ActivityLifecycleCallbacks"]);
+  });
+
   it("skips the blocked overloads of a method", () => {
     const javaClass = Java.use("java.lang.Class");
     const hooks = resolveMethodHooks([javaClass], javaHook("forName", { javaClass: "java.lang.Class" }))!;

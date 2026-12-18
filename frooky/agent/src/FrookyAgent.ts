@@ -31,6 +31,7 @@ export type FrookyAgentOptions = {
   reportProgress?: (progress: HookProgress) => void;
   sendEvents?: (events: BaseEvent[]) => void;
   keepEmptyFields?: boolean;
+  fridaTypes?: boolean;
 };
 
 export class FrookyAgent {
@@ -62,13 +63,14 @@ export class FrookyAgent {
       reportProgress,
       sendEvents,
       keepEmptyFields = false,
+      fridaTypes = false,
     } = options;
     if (Process.pointerSize !== 8) {
       throw new Error(
         `[!] frooky supports only 64-bit processes (arm64, x86_64), but this process is ${Process.arch} (${Process.pointerSize * 8}-bit). An app that ships only 32-bit native libraries runs as a 32-bit process.`,
       );
     }
-    this.eventSender = new EventSender({ ...(sendEvents ? { sendFn: sendEvents } : {}), keepEmptyFields });
+    this.eventSender = new EventSender({ ...(sendEvents ? { sendFn: sendEvents } : {}), keepEmptyFields, fridaTypes });
     logger.setVerbosity(logLevel);
     logger.info(`Agent init: ${platformDisplayName(platform)} (${Process.platform}/${Process.arch}), pid ${Process.id}, Frida ${Frida.version}`);
     if (logger.isEnabled("debug")) logger.debug(`Target process:\n${JSON.stringify(Process, null, 2)}`);

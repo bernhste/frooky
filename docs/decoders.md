@@ -96,7 +96,7 @@ hooks:
   - method: digest
     overloads:
       - params:
-        - [ "[B", buf, { direction: out } ]
+        - [ "byte[]", buf, { direction: out } ]
         - [ int, offset ]
         - [ int, len ]
 ```
@@ -111,7 +111,7 @@ hooks:
   - method: toggleCase
     overloads:
       - params:
-          - [ "[B", data, { direction: inout, decoder: string } ]
+          - [ "byte[]", data, { direction: inout, decoder: string } ]
 ```
 
 The event records `data` both on entry (`"frooky"` in `argsIn`) and on return (`"FROOKY"` in `argsOut`).
@@ -143,13 +143,13 @@ See [`04_decoder_args.yaml`](examples/android/java/04_decoder_settings/04_decode
 
 Java can't pass a pointer into the middle of an array, so many APIs take an array with an offset and a length and only use that slice. These Java decoders accept `offset` and `length`:
 
-| Decoder of the parameter                                      | `offset`                    | `length`                               |
-| ------------------------------------------------------------- | --------------------------- | -------------------------------------- |
-| Arrays (`[B`, `[C`, `[I`, `[Ljava.lang.String;`, ...)         | Elements to skip            | Elements to decode                     |
-| `decoder: string` on `[B` or `[C`                             | Bytes or characters to skip | Bytes or characters to decode as text  |
-| `decoder: base64` on `[B` or `[C`                             | Bytes or characters to skip | Bytes or characters of the base64 text |
-| `decoder: hex` on an array of numbers (`[B`, `[I`, `[D`, ...) | Elements to skip            | Elements to decode as hex              |
-| All other types and decoders                                  | –                           | –                                      |
+| Decoder of the parameter                                       | `offset`                    | `length`                               |
+| -------------------------------------------------------------- | --------------------------- | -------------------------------------- |
+| Arrays (`byte[]`, `int[]`, `java.lang.String[]`, ...)          | Elements to skip            | Elements to decode                     |
+| `decoder: string` on `byte[]` or `char[]`                      | Bytes or characters to skip | Bytes or characters to decode as text  |
+| `decoder: base64` on `byte[]` or `char[]`                      | Bytes or characters to skip | Bytes or characters of the base64 text |
+| `decoder: hex` on an array of numbers (`byte[]`, `int[]`, ...) | Elements to skip            | Elements to decode as hex              |
+| All other types and decoders                                   | –                           | –                                      |
 
 Without `offset`, the slice starts at index 0. Without `length`, it ends at the end of the array. A slice that reaches past the end of the array is cut to the array. At most `maxItems` elements of the slice are decoded. On any other parameter, e.g. on a `java.lang.String` or with `decoder: getters`, they make the hook invalid.
 
@@ -161,7 +161,7 @@ hooks:
   - method: $init
     overloads:
       - params:
-        - [ "[B", key, { offset: offset, length: len } ]
+        - [ "byte[]", key, { offset: offset, length: len } ]
         - [ int, offset ]
         - [ int, len ]
         - [ java.lang.String, algorithm ]
@@ -186,7 +186,7 @@ hooks:
   - method: read
     overloads:
       - params:
-        - [ "[B", b, { direction: out, decoder: string, offset: off, length: $ret } ]
+        - [ "byte[]", b, { direction: out, decoder: string, offset: off, length: $ret } ]
         - [ int, off ]
         - [ int, len ]
 ```
@@ -282,7 +282,7 @@ What `maxItems` limits for each Java decoder, and whether it counts as a `maxDep
 
 | Decoder                                                                                                                                           | `maxItems` limits                    | Counts as a `maxDepth` level |
 | ------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------ | ---------------------------- |
-| Java arrays (`[I`, `[Ljava.lang.String;`, ...)                                                                                                    | Elements                             | Yes                          |
+| Java arrays (`int[]`, `java.lang.String[]`, ...)                                                                                                  | Elements                             | Yes                          |
 | `java.lang.Iterable` (lists, sets, ...)                                                                                                           | Elements                             | Yes                          |
 | `java.util.Map`                                                                                                                                   | Keys and values                      | Yes                          |
 | `android.os.Bundle`                                                                                                                               | Extras, and elements of array extras | Yes, array extras too        |
@@ -321,7 +321,7 @@ Strings and buffers decoded as hex end with `...` when they're cut, arrays end w
 
 ### `byteFormat`: Choose How Byte Buffers Are Decoded
 
-Byte buffers often carry UTF-8 text (JSON, JWTs, HTTP bodies, Keychain items) just as often as binary data. `byteFormat` controls how frooky decodes general-purpose byte buffers — Java `byte[]` (`[B`) and `ByteBuffer`, Objective-C `NSData`, Swift `Foundation.Data`, and native `void *`, `unsigned char *`, `uint8_t *`, `int8_t *` and `jbyte *` buffers with `length`:
+Byte buffers often carry UTF-8 text (JSON, JWTs, HTTP bodies, Keychain items) just as often as binary data. `byteFormat` controls how frooky decodes general-purpose byte buffers — Java `byte[]` and `ByteBuffer`, Objective-C `NSData`, Swift `Foundation.Data`, and native `void *`, `unsigned char *`, `uint8_t *`, `int8_t *` and `jbyte *` buffers with `length`:
 
 - `"auto"` (default): decodes the buffer as UTF-8 text if all bytes are printable UTF-8 (printable ASCII, `\t`, `\n`, `\r`, or valid multi-byte UTF-8 characters), and falls back to `"0x..."` hex otherwise. An empty 0-byte buffer is decoded as `""`.
 - `"hex"`: always decodes the buffer as `"0x..."` hex, even when its bytes are printable text (an empty 0-byte buffer is `"0x"`).
@@ -396,7 +396,7 @@ These decoders can be selected with `decoder`, on a parameter and on a return va
 
 `decoder: string` decodes bytes as text: as UTF-8, or as ASCII if the bytes aren't valid UTF-8.
 
-**In Java hooks**, it decodes a `byte[]` or a `char[]` as text (even when a `byte[]` contains non-printable bytes that `byteFormat: auto` would show as hex, or a `char[]` that would otherwise be a list of characters). It calls `toString()` on any other reference type. `offset` and `length` can select a slice of a `[B` or `[C` (see [`length` and `offset` of Java decoders](#length-and-offset-of-java-decoders)).
+**In Java hooks**, it decodes a `byte[]` or a `char[]` as text (even when a `byte[]` contains non-printable bytes that `byteFormat: auto` would show as hex, or a `char[]` that would otherwise be a list of characters). It calls `toString()` on any other reference type. `offset` and `length` can select a slice of a `byte[]` or `char[]` (see [`length` and `offset` of Java decoders](#length-and-offset-of-java-decoders)).
 
 ```yaml
 javaClass: org.owasp.mastestapp.MastgTest
@@ -404,7 +404,7 @@ hooks:
   - method: receiveTextBytes
     overloads:
       - params:
-          - ["[B", text, { decoder: string }]
+          - ["byte[]", text, { decoder: string }]
 ```
 
 This decodes `text` as `"Hello frooky"` (and replaces non-printable bytes with `.` instead of falling back to hex as `byteFormat: auto` does).
@@ -428,7 +428,7 @@ At most `maxItems` bytes or characters are decoded, and a longer string ends wit
 
 `decoder: base64` Base64-decodes a value. Standard and URL-safe base64 are decoded, with or without padding, and whitespace such as line breaks is ignored. The decoded bytes are shown as text if they're printable UTF-8 text, otherwise as hex, e.g. a key.
 
-**In Java hooks**, it decodes a `String`, a `byte[]` or `char[]` of base64 text, or the `toString()` of any other value. `offset` and `length` can select a slice of a `[B` or `[C`. A value that isn't base64 is decoded as if no `decoder` were set.
+**In Java hooks**, it decodes a `String`, a `byte[]` or `char[]` of base64 text, or the `toString()` of any other value. `offset` and `length` can select a slice of a `byte[]` or `char[]`. A value that isn't base64 is decoded as if no `decoder` were set.
 
 ```yaml
 javaClass: org.owasp.mastestapp.MastgTest
@@ -468,7 +468,7 @@ hooks:
   - method: receiveByteArray
     overloads:
       - params:
-          - ["[B", bytes, { decoder: hex }]
+          - ["byte[]", bytes, { decoder: hex }]
 ```
 
 This decodes `bytes` as `"0x010203"`.
@@ -574,7 +574,7 @@ hooks:
 **The constants of another class.** The purposes of a Keystore key are `KeyProperties.PURPOSE_*` constants, but the hooked method is on `KeyGenParameterSpec.Builder`:
 
 ```yaml
-javaClass: android.security.keystore.KeyGenParameterSpec$Builder
+javaClass: android.security.keystore.KeyGenParameterSpec.Builder
 hooks:
   - method: $init
     overloads:
@@ -587,7 +587,7 @@ hooks:
 
 frooky looks the class up when it installs the hook: in the app's default class loader, or else in the class loader of the hooked class, e.g. for a class of a dex the app loads itself. If the class isn't found or has no matching field of the type of the value, frooky logs a warning and decodes the value as it is.
 
-Other common bitmasks: the `flags` of `PendingIntent.getActivity()` (`{ fields: "FLAG_*" }` on `PendingIntent`), of `Context.registerReceiver()` (`{ class: android.content.Context, fields: "RECEIVER_*" }`) and of `Window.setFlags()` (`{ class: android.view.WindowManager$LayoutParams, fields: "FLAG_*" }`).
+Other common bitmasks: the `flags` of `PendingIntent.getActivity()` (`{ fields: "FLAG_*" }` on `PendingIntent`), of `Context.registerReceiver()` (`{ class: android.content.Context, fields: "RECEIVER_*" }`) and of `Window.setFlags()` (`{ class: android.view.WindowManager.LayoutParams, fields: "FLAG_*" }`).
 
 See [`03_custom_decoders.yaml`](examples/android/java/03_decoders/03_custom_decoders.yaml) and [`04_constants_and_bitmasks.yaml`](examples/android/native/03_decoders/04_constants_and_bitmasks.yaml).
 

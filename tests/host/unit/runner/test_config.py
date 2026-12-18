@@ -109,6 +109,11 @@ class TestLoadHookConfigs:
         assert targets == [{"metadata": {"category": "STORAGE"}, "hookCollections": []}]
         assert "deprecated" in caplog.text.lower()
 
+    def test_accepts_java_and_frida_syntax_for_java_types(self):
+        types = ["byte[]", "int[][]", "java.lang.String[]", "java.lang.String...", "android.content.ClipData.Item", "android.content.ClipData.Item[]"]
+        types += ["[B", "[[I", "[Ljava.lang.String;", "android.content.ClipData$Item", "[Landroid.content.ClipData$Item;"]
+        validate_hook_config({"hookCollections": [{"javaClass": "com.example.Foo", "hooks": [{"method": "a", "overloads": [{"params": types}]}]}]})
+
     def test_validates_against_json_schema(self, tmp_path):
         validate_hook_config({"schemaVersion": 1, "metadata": {"custom": 42}, "hookCollections": []})
 
@@ -120,8 +125,9 @@ class TestLoadHookConfigs:
             validate_hook_config({"hookCollections": [{"javaClass": "com.example.Foo", "hooks": [{"method": "qux", "overloads": [{"params": ["int"], "retTyp": {}}]}]}]})
         with pytest.raises(ValueError, match="javaClass"):
             validate_hook_config({"hookCollections": [{"javaClass": "Lcom/example/Foo;", "hooks": ["bar"]}]})
-        with pytest.raises(ValueError, match="params"):
-            validate_hook_config({"hookCollections": [{"javaClass": "com.example.Foo", "hooks": [{"method": "a", "overloads": [{"params": ["byte[]"]}]}]}]})
+        for java_type in ("byte[", "java.util.List<java.lang.String>", "Ljava/lang/String;"):
+            with pytest.raises(ValueError, match="params"):
+                validate_hook_config({"hookCollections": [{"javaClass": "com.example.Foo", "hooks": [{"method": "a", "overloads": [{"params": [java_type]}]}]}]})
         with pytest.raises(ValueError, match="params"):
             validate_hook_config({"hookCollections": [{"module": "libc.so", "hooks": [{"symbol": "a", "params": ["java.lang.String"]}]}]})
         with pytest.raises(ValueError, match="decoder"):

@@ -34,11 +34,11 @@ Class decoders, also used for subclasses:
 | `android.os.Bundle`, `android.os.PersistableBundle`                                                   | Key/value pairs                                                                                                                                                                                     |
 | `android.content.ContentValues`                                                                       | Column/value pairs (`byte[]` columns decoded according to [`byteFormat`](./decoders.md#byteformat-choose-how-byte-buffers-are-decoded))                                                             |
 | `android.content.ClipData`                                                                            | Description, item count and items                                                                                                                                                                   |
-| `android.content.ClipData$Item`                                                                       | Text, HTML text, URI and Intent                                                                                                                                                                     |
+| `android.content.ClipData.Item`                                                                       | Text, HTML text, URI and Intent                                                                                                                                                                     |
 | The classes listed in [Classes Decoded Through Their Getters](#classes-decoded-through-their-getters) | Their `get*()` and `is*()` getters                                                                                                                                                                  |
 | `android.content.pm.Signature`                                                                        | The signing certificate, like `X509Certificate`                                                                                                                                                     |
-| `android.hardware.biometrics.BiometricPrompt$CryptoObject`                                            | The Cipher, Signature or Mac it wraps                                                                                                                                                               |
-| `androidx.biometric.BiometricPrompt$CryptoObject`                                                     | The same, for the AndroidX Biometric library (not found by name if the app is minified with R8)                                                                                                     |
+| `android.hardware.biometrics.BiometricPrompt.CryptoObject`                                            | The Cipher, Signature or Mac it wraps                                                                                                                                                               |
+| `androidx.biometric.BiometricPrompt.CryptoObject`                                                     | The same, for the AndroidX Biometric library (not found by name if the app is minified with R8)                                                                                                     |
 | `android.location.Location`                                                                           | Provider, coordinates, accuracy, altitude, speed, bearing, time, whether it is mocked                                                                                                               |
 | `java.lang.Enum`                                                                                      | The declared name (`name()`), even if the enum overrides `toString()`                                                                                                                               |
 | `java.nio.ByteBuffer`                                                                                 | Position, limit, capacity, and the bytes between position and limit (decoded according to [`byteFormat`](./decoders.md#byteformat-choose-how-byte-buffers-are-decoded)). The position doesn't move. |
@@ -58,7 +58,7 @@ Interface decoders, in the order that decides between unrelated interfaces:
 | `java.security.spec.AlgorithmParameterSpec` | Its getters, e.g. IV and tag length of a `GCMParameterSpec`                                 |
 | `android.webkit.WebResourceRequest`         | URL, method, request headers, and whether it is for the main frame, a redirect or a gesture |
 | `java.util.Map`                             | Keys and values                                                                             |
-| `java.util.Map$Entry`                       | Key and value                                                                               |
+| `java.util.Map.Entry`                       | Key and value                                                                               |
 | `java.lang.Iterable`                        | Elements                                                                                    |
 | `java.lang.CharSequence`                    | Its text (`toString()`), e.g. of a `StringBuilder`                                          |
 
@@ -71,15 +71,15 @@ The `toString()` of these classes says nothing about the value (`<class>@<hash>`
 - `android.app.job.JobParameters`
 - `android.content.pm.InstallSourceInfo`
 - `android.content.pm.SigningInfo`
-- `android.database.sqlite.SQLiteDatabase$OpenParams`
+- `android.database.sqlite.SQLiteDatabase.OpenParams`
 - `android.hardware.biometrics.BiometricPrompt`
-- `android.hardware.biometrics.BiometricPrompt$AuthenticationResult`
-- `android.hardware.fingerprint.FingerprintManager$AuthenticationResult`
-- `android.hardware.fingerprint.FingerprintManager$CryptoObject`
-- `android.media.MediaDrm$KeyRequest`
-- `android.media.MediaDrm$KeyStatus`
-- `android.media.MediaDrm$ProvisionRequest`
-- `android.net.http.SslCertificate$DName`
+- `android.hardware.biometrics.BiometricPrompt.AuthenticationResult`
+- `android.hardware.fingerprint.FingerprintManager.AuthenticationResult`
+- `android.hardware.fingerprint.FingerprintManager.CryptoObject`
+- `android.media.MediaDrm.KeyRequest`
+- `android.media.MediaDrm.KeyStatus`
+- `android.media.MediaDrm.ProvisionRequest`
+- `android.net.http.SslCertificate.DName`
 - `android.security.keystore.KeyGenParameterSpec`
 - `android.security.keystore.KeyInfo`
 - `android.security.keystore.KeyProtection`
@@ -87,13 +87,13 @@ The `toString()` of these classes says nothing about the value (`<class>@<hash>`
 - `android.telephony.SmsMessage`
 - `android.webkit.ClientCertRequest`
 - `android.webkit.PermissionRequest`
-- `android.webkit.WebChromeClient$FileChooserParams`
+- `android.webkit.WebChromeClient.FileChooserParams`
 - `android.webkit.WebMessage`
 - `android.webkit.WebResourceError`
 - `android.webkit.WebResourceResponse`
-- `android.webkit.WebView$HitTestResult`
-- `androidx.biometric.BiometricPrompt$AuthenticationResult`
-- `androidx.biometric.BiometricPrompt$PromptInfo`
+- `android.webkit.WebView.HitTestResult`
+- `androidx.biometric.BiometricPrompt.AuthenticationResult`
+- `androidx.biometric.BiometricPrompt.PromptInfo`
 - `java.security.KeyPair`
 - `javax.net.ssl.SSLParameters`
 

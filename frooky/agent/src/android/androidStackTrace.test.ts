@@ -1,7 +1,8 @@
 import Java from "frida-java-bridge";
 import { nativeStackFrames } from "../gum/nativeStackTrace";
-import { DEFAULT_HOOK_SETTINGS } from "../shared/defaultValues";
+import { DEFAULT_BASE_DECODER_SETTINGS, DEFAULT_HOOK_SETTINGS } from "../shared/defaultValues";
 import { HookSettings } from "../shared/frookySettings";
+import { normalizeJavaHook } from "../shared/inputParsing/inputJavaHookCollection";
 import { UnsafeContext } from "../shared/platformStackTrace";
 import { FilterMismatchError } from "../shared/utils";
 import { untilHooked } from "../shared/testSupport";
@@ -117,6 +118,20 @@ describe("AndroidStackTrace.build() of a Java hook in an unsafe context", () => 
 });
 
 describe("AndroidStackTrace.build() with a callerFilter", () => {
+  it("matches a nested class written with '$' or '.' in a hook file", async () => {
+    const buildWith = (callerFilter: string[]) => {
+      const { hookSettings } = normalizeJavaHook("a.Foo", "bar", { ...settings, callerFilter }, DEFAULT_BASE_DECODER_SETTINGS);
+      return onMainThread(() => AndroidStackTrace.build(hookSettings, { filterCallers: true }));
+    };
+    const unfiltered = { javaStackTrace: [], nativeStackTrace: [] };
+
+    expect(await buildWith(["com.android.internal.os.RuntimeInit$MethodAndArgsCaller"])).toEqual(unfiltered);
+    expect(await buildWith(["com.android.internal.os.RuntimeInit.MethodAndArgsCaller"])).toEqual(unfiltered);
+    expect(
+      await thrownBy(() => AndroidStackTrace.build({ ...settings, callerFilter: ["RuntimeInit\\$Other"] }, { filterCallers: true })),
+    ).toBeInstanceOf(FilterMismatchError);
+  });
+
   // on the main thread, which runs android.os.Looper.loop further down the stack
   const build = (callerFilter: string[], filterCallers = true) =>
     onMainThread(() => AndroidStackTrace.build({ ...settings, callerFilter }, { filterCallers }));

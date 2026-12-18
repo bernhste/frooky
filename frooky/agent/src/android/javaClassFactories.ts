@@ -1,4 +1,5 @@
 import Java from "frida-java-bridge";
+import { classNameCandidates } from "../shared/inputParsing/inputJavaNames";
 
 const factoriesByHashCode = new Map<number, Java.ClassFactory[]>();
 let javaSystem: Java.Wrapper | undefined;
@@ -24,4 +25,17 @@ export function classFactoryOf(loader: Java.Wrapper | null): Java.ClassFactory {
   const bucket = factoriesByHashCode.get(hashCode) ?? [];
   if (!bucket.includes(factory)) factoriesByHashCode.set(hashCode, [...bucket, factory]);
   return factory;
+}
+
+// Uses a class by its name in a hook file, where a nested class can be written `Outer.Inner`.
+export function useDeclaredClass(factory: Java.ClassFactory, name: string): Java.Wrapper {
+  let notFound: unknown;
+  for (const candidate of classNameCandidates(name)) {
+    try {
+      return factory.use(candidate);
+    } catch (e) {
+      notFound ??= e;
+    }
+  }
+  throw notFound;
 }

@@ -55,6 +55,23 @@ A `DecodedValue` (used for each `argsIn`/`argsOut` entry and for `returnValue`) 
 
 ## `hook-java` Events
 
+### Java Types in Events
+
+The `type` of a parameter declared in `overloads` is the one in the hook file, e.g. `byte[]` or `[B`. All other types, i.e. of parameters without a declaration, of return values and inside values, are written as in Java:
+
+| In the hook file | `type`                       | With `--frida-types`         |
+| ---------------- | ---------------------------- | ---------------------------- |
+| `"byte[]"`       | `byte[]`                     | `[B`                         |
+| `"[B"`           | `[B`                         | `[B`                         |
+| -                | `byte[]`                     | `[B`                         |
+| -                | `java.util.Arrays.ArrayList` | `java.util.Arrays$ArrayList` |
+
+Pass `--frida-types` to `frooky` to write all of them in the [syntax of Frida](./java-hook-declaration.md#frida-syntax), e.g. for a script that compares them. It applies to the output file and to `-e`/`--print-events`.
+
+Classes without a name in Java, e.g. the anonymous class `MastgTest$run$1`, keep their `$`. So do all class names outside of `type`: `javaClass`, `declaringClass`, stack traces and decoded values are the names at runtime.
+
+### Fields
+
 In addition to the [common fields](#common-event-fields), `hook-java` events carry:
 
 | Field            | Type     | Description                                                                                                                           |

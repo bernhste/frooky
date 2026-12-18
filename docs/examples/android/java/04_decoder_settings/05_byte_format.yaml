@@ -28,7 +28,7 @@ hookCollections:
       - method: receiveByteArray
         overloads:
           - params:
-              - ["[B", bytes, { byteFormat: string }]
+              - ["byte[]", bytes, { byteFormat: string }]
 
 # Expected values:
 #   receiveTextBytes:  argsIn[0].value "0x48656c6c6f2066726f6f6b79", returnValue.value "0x48656c6c6f2066726f6f6b79"

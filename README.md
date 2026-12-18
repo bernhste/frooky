@@ -50,12 +50,12 @@ hookCollections:
   "hashCode": "c437358",
   "argsIn": [
     {
-      "type": "[B",
+      "type": "byte[]",
       "value": ".5}....!(.L;(...KY.ly.Pd.`2.uT.....x.C?."
     }
   ],
   "returnValue": {
-    "type": "[B",
+    "type": "byte[]",
     "value": "We ❤️ OWASP MAS 📱"
   },
   "stackTrace": {

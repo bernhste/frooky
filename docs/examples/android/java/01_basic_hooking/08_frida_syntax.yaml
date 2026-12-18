@@ -1,0 +1,115 @@
+metadata:
+  name: "Basic Hooking (Android): Frida Syntax"
+  description: |
+    The other examples write arrays and nested classes as in Java. frooky also accepts them as Frida writes
+    them, e.g. copied from a Frida script: `[B` for `byte[]` and `Outer$Inner` for `Outer.Inner`.
+  version: 1
+  author: frooky dev
+  platform: Android
+
+# Target: tests/target-apps/android/value-passing-java (MastgTest.kt), press "Start".
+# Run:    frooky -U -f value_passing_java.frooky.target.app docs/examples/android/java/01_basic_hooking/08_frida_syntax.yaml
+# See:    docs/java-hook-declaration.md#frida-syntax
+
+hookCollections:
+  - javaClass: org.owasp.mastestapp.MastgTest
+    hooks:
+      # Arrays of primitives
+      - method: receiveBooleanArray
+        overloads:
+          - params: ["[Z"]                      # boolean[]
+      - method: receiveByteArray
+        overloads:
+          - params: ["[B"]                      # byte[]
+      - method: receiveCharArray
+        overloads:
+          - params: ["[C"]                      # char[]
+      - method: receiveShortArray
+        overloads:
+          - params: ["[S"]                      # short[]
+      - method: receiveIntArray
+        overloads:
+          - params: [["[I", { maxItems: 3 }]]   # int[]
+      - method: receiveLongArray
+        overloads:
+          - params: ["[J"]                      # long[]
+      - method: receiveFloatArray
+        overloads:
+          - params: ["[F"]                      # float[]
+      - method: receiveDoubleArray
+        overloads:
+          - params: ["[D"]                      # double[]
+
+      # Arrays of objects, and arrays of arrays
+      - method: receiveStringArray
+        overloads:
+          - params: ["[Ljava.lang.String;"]     # java.lang.String[]
+      - method: receiveNestedPrimitivesArray
+        overloads:
+          - params: ["[[[I"]                    # int[][][]
+      - method: receiveNestedObjectArray
+        overloads:
+          - params: ["[[[Ljava.lang.String;"]   # java.lang.String[][][]
+
+      # Nested classes
+      - method: receiveEnum
+        overloads:
+          - params: [org.owasp.mastestapp.MastgTest$Direction]    # org.owasp.mastestapp.MastgTest.Direction
+      - method: receiveMapEntry
+        overloads:
+          - params: [java.util.Map$Entry]       # java.util.Map.Entry
+
+  # Nested class, constructor and varargs
+  # Docs: https://developer.android.com/reference/android/security/keystore/KeyGenParameterSpec.Builder
+  - javaClass: android.security.keystore.KeyGenParameterSpec$Builder    # android.security.keystore.KeyGenParameterSpec.Builder
+    hooks:
+      - method: $init
+        overloads:
+          - params:
+              - [java.lang.String, keystoreAlias]
+              - - int
+                - purposes
+                - decoder: bitmask
+                  decoderOptions: { class: android.security.keystore.KeyProperties, fields: "PURPOSE_*" }
+      - method: setDigests
+        overloads:
+          - params: ["[Ljava.lang.String;"]     # java.lang.String...
+
+  # A class wildcard matches nested classes only with their `$`.
+  - javaClass: android.security.keystore.KeyGenParameterSpec$*
+    hooks:
+      - setKeySize
+
+  # A nested class in `decoderOptions.class`
+  - javaClass: org.owasp.mastestapp.MastgTest
+    hooks:
+      - method: receiveMode
+        overloads:
+          - params:
+              - [int, mode, { decoder: constants, decoderOptions: { class: android.os.Build$VERSION_CODES } }]
+
+  # A nested class as the caller: the lambda that runs mastgTest() after pressing "Start"
+  - javaClass: org.owasp.mastestapp.MastgTest
+    hookSettings:
+      callerFilter:
+        - org.owasp.mastestapp.MainActivityKt$$ExternalSyntheticLambda
+    hooks:
+      - trackEvent
+
+# Expected events. Types are written as above; `--frida-types` writes all types of all hook files like this.
+#   receiveBooleanArray:          argsIn [{type: "[Z", value: [true, false]}]
+#   receiveByteArray:             argsIn [{type: "[B", value: "0x010203"}]
+#   receiveCharArray:             argsIn [{type: "[C", value: ["x", "y", "z"]}]
+#   receiveShortArray:            argsIn [{type: "[S", value: [1, 2, 3]}]
+#   receiveIntArray:              argsIn [{type: "[I", value: [1, 2, 3]}], and again as [1, 2, 3, "[truncated at 3]"]
+#   receiveLongArray:             argsIn [{type: "[J", value: ["9223372036854775805", "9223372036854775806", "9223372036854775807"]}]
+#   receiveFloatArray:            argsIn [{type: "[F", value: [1.100000023841858, 2.200000047683716]}]
+#   receiveDoubleArray:           argsIn [{type: "[D", value: [1.1, 2.2]}]
+#   receiveStringArray:           argsIn [{type: "[Ljava.lang.String;", value: ["a", "b", "c"]}]
+#   receiveNestedPrimitivesArray: argsIn [{type: "[[[I", value: [[[1, 2, 3], [4, 5, 6]], [[7, 8, 9], [10, 11, 12]]]}]
+#   receiveNestedObjectArray:     argsIn [{type: "[[[Ljava.lang.String;", value: [[["a", "b", "c"], ["d", "e", "f"]], ...]}]
+#   receiveEnum:                  argsIn [{type: org.owasp.mastestapp.MastgTest$Direction, value: "NORTH"}]
+#   receiveMapEntry:              argsIn [{type: java.util.Map$Entry, value: <key "token", value "abc123">}]
+#   KeyGenParameterSpec$Builder:  $init with purposes ["PURPOSE_SIGN", "PURPOSE_VERIFY"], setDigests ["SHA-256", "SHA-512"], setKeySize 2048
+#   receiveMode:                  argsIn [{type: int, name: mode, value: "BASE_1_1"}] (the API level with the value 2)
+#   trackEvent:                   "button_click" and "sdk_flush"

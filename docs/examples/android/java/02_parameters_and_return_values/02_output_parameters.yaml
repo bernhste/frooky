@@ -17,14 +17,14 @@ hookCollections:
       - method: fillSecret
         overloads:
           - params:
-              - ["[B", out, { direction: out, decoder: string }]
+              - ["byte[]", out, { direction: out, decoder: string }]
 
       # toggleCase(data: ByteArray) flips the case of every letter in place
       - method: toggleCase
         overloads:
           - params:
-              - ["[B", data, { direction: inout, decoder: string }]
+              - ["byte[]", data, { direction: inout, decoder: string }]
 
 # Expected events:
-#   fillSecret: argsOut [{type: "[B", name: out, value: "s3cr3t"}], returnValue {type: int, value: 6}
+#   fillSecret: argsOut [{type: "byte[]", name: out, value: "s3cr3t"}], returnValue {type: int, value: 6}
 #   toggleCase: argsIn [{..., value: "frooky"}], argsOut [{..., value: "FROOKY"}]

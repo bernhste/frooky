@@ -17,7 +17,7 @@ hookCollections:
       - method: receiveIntArray
         overloads:
           - params:
-              - ["[I", numbers, { maxItems: 5 }]
+              - ["int[]", numbers, { maxItems: 5 }]
       - method: receiveString
         overloads:
           - params:
@@ -30,4 +30,4 @@ hookCollections:
 # Expected values (argsIn[0].value):
 #   receiveIntArray: [1, 2, 3] and [1, 2, 3, 4, 5, "[truncated at 5]"]
 #   receiveString:   "Welcome..."
-#   receiveList:     {type: java.util.Arrays$ArrayList, value: [{type: java.lang.String, value: "a"}, {type: java.lang.String, value: "b"}, "[truncated at 2]"]}
+#   receiveList:     {type: java.util.Arrays.ArrayList, value: [{type: java.lang.String, value: "a"}, {type: java.lang.String, value: "b"}, "[truncated at 2]"]}

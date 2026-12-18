@@ -104,6 +104,34 @@ export function sanitizeHookSettings<T>(hooks: T[], kindName: string, supportedS
   });
 }
 
+function invalidRegExpReason(pattern: string): string | undefined {
+  try {
+    new RegExp(pattern);
+    return undefined;
+  } catch (e) {
+    return e instanceof Error ? e.message : String(e);
+  }
+}
+
+export function dropInvalidCallerFilters<T>(hooks: T[], kindName: string, configLabel: string): T[] {
+  const warned = new Set<string>();
+  return hooks.filter((hook) => {
+    const { hookSettings } = hook as { hookSettings?: HookSettings };
+    let valid = true;
+    for (const pattern of hookSettings?.callerFilter ?? []) {
+      const reason = invalidRegExpReason(pattern);
+      if (reason === undefined) continue;
+      valid = false;
+      if (warned.has(pattern)) continue;
+      warned.add(pattern);
+      logger.warn(
+        `Skipping the ${kindName} hooks of ${configLabel} with the callerFilter '${pattern}'. It is no valid regular expression (wildcards such as '**' are not supported): ${reason}`,
+      );
+    }
+    return valid;
+  });
+}
+
 export function normalizeKindHooks<TDeclaration, TCollection extends HookCollectionBase>(
   hookKind: Pick<
     HookKindDefinition<TDeclaration, TCollection>,
@@ -118,7 +146,11 @@ export function normalizeKindHooks<TDeclaration, TCollection extends HookCollect
     if (!hookKind.isCollection(collection)) continue;
     rawHooks.push(...hookKind.normalizeCollection(collection, mergeCollectionSettings(collection, settings)));
   }
-  const sanitized = sanitizeHookSettings(rawHooks, hookKind.name, hookKind.supportedSettings, configLabel);
+  const sanitized = dropInvalidCallerFilters(
+    sanitizeHookSettings(rawHooks, hookKind.name, hookKind.supportedSettings, configLabel),
+    hookKind.name,
+    configLabel,
+  );
   const normalized = hookKind.finalizeHook ? sanitized.map(hookKind.finalizeHook) : sanitized;
   if (logger.isEnabled("debug")) logger.debug(`Normalized ${hookKind.name} hooks: ${JSON.stringify(normalized, null, 2)}`);
   return normalized;

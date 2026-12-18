@@ -32,6 +32,9 @@ export type Direction = "in" | "out" | "inout";
  * @public
  */
 export interface Param extends Decodable {
+  /** Type as written in the hook file of a Java hook, shown in events. Set by frooky. */
+  declaredType?: string;
+
   /**
    * When the parameter is decoded. Default: `"in"`.
    */

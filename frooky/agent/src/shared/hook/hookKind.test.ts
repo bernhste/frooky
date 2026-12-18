@@ -2,7 +2,14 @@ import { DEFAULT_BASE_DECODER_SETTINGS, DEFAULT_HOOK_SETTINGS } from "../default
 import { FrookySettings, HookSettings } from "../frookySettings";
 import { isObjcHookCollection } from "../inputParsing/inputObjcHookCollection";
 import { logger } from "../logger";
-import { COLLECTION_KINDS, describeLookupName, normalizeKindHooks, sanitizeHookSettings, SupportedHookSettings } from "./hookKind";
+import {
+  COLLECTION_KINDS,
+  describeLookupName,
+  dropInvalidCallerFilters,
+  normalizeKindHooks,
+  sanitizeHookSettings,
+  SupportedHookSettings,
+} from "./hookKind";
 
 const defaultSettings: FrookySettings = {
   hookSettings: { ...DEFAULT_HOOK_SETTINGS },
@@ -73,6 +80,16 @@ describe("sanitizeHookSettings()", () => {
     const supported = [hookWith({ javaStackTrace: true, maxStackFrames: 12, callerFilter: ["^com\\.app\\."] })];
     expect(sanitizeHookSettings(supported, "Java", javaSupported, "hooks.yaml")).toEqual(supported);
     expect(warnSpy).not.toHaveBeenCalled();
+  });
+
+  it("drops the hooks with an invalid callerFilter and warns once per pattern", () => {
+    const valid = hookWith({ callerFilter: ["org.owasp.*"] });
+    const invalid = hookWith({ callerFilter: ["org.owasp", "org.owasp.**"] });
+
+    expect(dropInvalidCallerFilters([valid, invalid, invalid, hookWith()], "Java", "hooks.yaml")).toEqual([valid, hookWith()]);
+    const messages = warnSpy.mock.calls.map(([message]) => message as string);
+    expect(messages).toHaveLength(1);
+    expect(messages[0]).toContain("Skipping the Java hooks of hooks.yaml with the callerFilter 'org.owasp.**'");
   });
 
   it("filters matching collections, merges settings, sanitizes once and runs finalizeHook in normalizeKindHooks()", () => {

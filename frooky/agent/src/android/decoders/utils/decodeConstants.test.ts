@@ -54,6 +54,14 @@ describe("javaConstants", () => {
       expect(constants).toContainEqual({ type: "int", name: "ENCRYPT_MODE", value: encryptMode });
     });
 
+    it("should find a nested class written with `.`", () => {
+      const constants = decodeConstantValues("android.os.Build.VERSION_CODES", "VANILLA_ICE_CREAM");
+      const nougat = decodeConstantValues("android.os.Build.VERSION_CODES", "N");
+
+      expect(nougat).toEqual([{ type: "int", name: "N", value: 24 }]);
+      expect(constants).toEqual(decodeConstantValues("android.os.Build$VERSION_CODES", "VANILLA_ICE_CREAM"));
+    });
+
     it("should match a pattern with `*` anywhere, e.g. at the start", () => {
       const constants = decodeConstantValues("javax.crypto.Cipher", "*_MODE");
 

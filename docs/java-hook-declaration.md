@@ -13,7 +13,9 @@ A Java hook collection hooks methods of one Java class.
 - [Class Loaders](#class-loaders)
   - [Classes of Custom Class Loaders](#classes-of-custom-class-loaders)
 - [Hook and Decoder Settings](#hook-and-decoder-settings)
-- [Type Descriptors](#type-descriptors)
+- [Java Types](#java-types)
+  - [Nested Classes](#nested-classes)
+  - [Frida Syntax](#frida-syntax)
 
 <!-- /TOC -->
 
@@ -70,7 +72,7 @@ WebView.loadUrl(url: String, additionalHttpHeaders: MutableMap<String!, String!>
 ```
 
 - `$init` is the constructor. Events and hook statistics name constructors `$init` too.
-- A nested class is written with `$`, e.g. `android.security.keystore.KeyGenParameterSpec$Builder`.
+- A nested class is written with `.`, e.g. `android.security.keystore.KeyGenParameterSpec.Builder`, see [Nested Classes](#nested-classes).
 - A class is written by its fully qualified name with dots. frooky rejects a hook file whose `javaClass` or `classLoader` is no such name, e.g. an empty one, `com/example/Foo` or the JVM descriptor `Lcom/example/Foo;`.
 
 The short form with settings changes the decoder settings of one method:
@@ -90,6 +92,7 @@ A `**` matches across package segments, e.g. `android.**` hooks all matching cla
 
 - frooky hooks every matching class of the app and of its class loaders, also classes the app hasn't used yet.
 - frooky also hooks the matching classes of every class loader the app creates later, while it is created. If no class matched before, the declaration waits until one does.
+- A pattern matches the name of a nested class only with its `$`, e.g. `android.content.ClipData$*`.
 - Reading the class names of a large app takes up to about a second. For a class loader created later, frooky reads them while it is created, which delays it by up to about 0.1 seconds.
 
 See [`06_class_wildcards.yaml`](./examples/android/java/01_basic_hooking/06_class_wildcards.yaml).
@@ -127,7 +130,7 @@ hooks:
           - [java.lang.String, value]
       - params:
           - [java.lang.String, name]
-          - ["[Z", value]
+          - ["boolean[]", value]
 ```
 
 This hooks only these two overloads:
@@ -137,7 +140,7 @@ Intent.putExtra(name: String!, value: String?): Intent
 Intent.putExtra(name: String!, value: BooleanArray?): Intent
 ```
 
-The parameter types must match the method's exactly, written as [type descriptors](#type-descriptors). An overload that doesn't exist is skipped with a warning.
+The parameter types must match the method's exactly, written as [Java types](#java-types). An overload that doesn't exist is skipped with a warning.
 
 ## Inherited Methods
 
@@ -201,20 +204,54 @@ hooks:
     overloads:
       - params:
           - [java.lang.String, table]
-          - ["[Ljava.lang.String;", columns]
+          - ["java.lang.String[]", columns]
 ```
 
-## Type Descriptors
+## Java Types
 
-Parameter types are written like Frida writes them: a primitive or a class by its Java name, an array by its [JVM descriptor](https://docs.oracle.com/javase/specs/jvms/se21/html/jvms-4.html#jvms-4.3.2), with dots in class names.
+Parameter types are written as in Java and the [Android API reference](https://developer.android.com/reference), with full class names:
 
-| Java type          | Type descriptor       |
-| ------------------ | --------------------- |
-| `int`, `boolean`   | `int`, `boolean`      |
-| `java.lang.String` | `java.lang.String`    |
-| `Outer.Inner`      | `Outer$Inner`         |
-| `byte[]`           | `[B`                  |
-| `String[]`         | `[Ljava.lang.String;` |
-| `int[][]`          | `[[I`                 |
+| Java type                 | In the hook file                              |
+| ------------------------- | --------------------------------------------- |
+| `int`, `boolean`          | `int`, `boolean`                              |
+| `String`                  | `java.lang.String`                            |
+| `byte[]`                  | `byte[]`                                      |
+| `int[][]`                 | `int[][]`                                     |
+| `String[]` or `String...` | `java.lang.String[]` or `java.lang.String...` |
+| `ClipData.Item`           | `android.content.ClipData.Item`               |
+| `List<String>`            | `java.util.List`                              |
 
-The element types of arrays: `Z` (`boolean`), `B` (`byte`), `C` (`char`), `S` (`short`), `I` (`int`), `J` (`long`), `F` (`float`), `D` (`double`) and `L<class>;`. Quote a descriptor that starts with `[` in YAML, e.g. `"[B"`.
+- Quote array types in YAML, e.g. `"byte[]"`.
+- Leave out type arguments: `java.util.List<java.lang.String>` isn't supported.
+- Events show the type of a parameter as you wrote it, see [Java Types in Events](./output.md#java-types-in-events).
+
+### Nested Classes
+
+A nested class is written with `.` in `javaClass`, `classLoader`, `decoderOptions.class` and parameter types. Its name at runtime has a `$`, so frooky tries the name as written first, and then with `$` for the dots after capitalized names, from right to left:
+
+1. `com.example.Main.Outer.Inner`
+2. `com.example.Main.Outer$Inner`
+3. `com.example.Main$Outer$Inner`
+
+[Class wildcards](#class-wildcards), and classes nested in one whose name starts with a lowercase letter (as in apps minified with R8, e.g. `a.b$c`), need the `$`.
+
+### Frida Syntax
+
+frooky also accepts types and classes as Frida writes them, e.g. copied from a Frida script or an event: arrays as [JVM descriptors](https://docs.oracle.com/javase/specs/jvms/se21/html/jvms-4.html#jvms-4.3.2) with dots in class names, and nested classes with `$`. Both styles select the same classes and methods, and can be mixed.
+
+| Java style                                    | Frida syntax                       |
+| --------------------------------------------- | ---------------------------------- |
+| `boolean[]`                                   | `[Z`                               |
+| `byte[]`                                      | `[B`                               |
+| `char[]`                                      | `[C`                               |
+| `short[]`                                     | `[S`                               |
+| `int[]`                                       | `[I`                               |
+| `long[]`                                      | `[J`                               |
+| `float[]`                                     | `[F`                               |
+| `double[]`                                    | `[D`                               |
+| `int[][]`                                     | `[[I`                              |
+| `java.lang.String[]` or `java.lang.String...` | `[Ljava.lang.String;`              |
+| `android.content.ClipData.Item`               | `android.content.ClipData$Item`    |
+| `android.content.ClipData.Item[]`             | `[Landroid.content.ClipData$Item;` |
+
+Quote a type that starts with `[` in YAML, e.g. `"[B"`. See [`08_frida_syntax.yaml`](./examples/android/java/01_basic_hooking/08_frida_syntax.yaml).

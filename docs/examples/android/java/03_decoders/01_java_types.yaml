@@ -46,12 +46,12 @@ hookCollections:
 #   receiveCharArray:             ["x", "y", "z"]
 #   receiveNestedPrimitivesArray: [[[1, 2, 3], [4, 5, 6]], [[7, 8, 9], [10, 11, 12]]]
 #   receiveEnum:                  "NORTH"
-#   receiveLevel:                 {type: org.owasp.mastestapp.Level$HIGH, value: "HIGH"} (toString() would be "high!")
+#   receiveLevel:                 {type: org.owasp.mastestapp.Level.HIGH, value: "HIGH"} (toString() would be "high!")
 #   receiveByteBuffer:            {type: java.nio.HeapByteBuffer, value: {position: 2, limit: 6, capacity: 6, direct: false, readOnly: false, remaining: "ooky"}}
 #   receiveCharSequence:          {type: java.lang.StringBuilder, value: "built text"}
 #   receiveBigDecimal:            "3.141592653589793238462643383"
-#   receiveList:                  {type: java.util.Arrays$ArrayList, value: [{type: java.lang.String, value: "a"}, ... "b", "c"]}
+#   receiveList:                  {type: java.util.Arrays.ArrayList, value: [{type: java.lang.String, value: "a"}, ... "b", "c"]}
 #   receiveSet:                   {type: java.util.LinkedHashSet, value: [... "a", "b", "c"]}
-#   receiveMap:                   {type: java.util.Collections$SingletonMap, value: {key: {type: java.lang.String, value: "value"}}}
-#   receiveMapEntry:              {type: java.util.AbstractMap$SimpleImmutableEntry, value: [{name: key, value: "token"}, {name: value, value: "abc123"}]}
+#   receiveMap:                   {type: java.util.Collections.SingletonMap, value: {key: {type: java.lang.String, value: "value"}}}
+#   receiveMapEntry:              {type: java.util.AbstractMap.SimpleImmutableEntry, value: [{name: key, value: "token"}, {name: value, value: "abc123"}]}
 # A value whose runtime class differs from its declared type is wrapped in {type: <runtime class>, value: ...}.

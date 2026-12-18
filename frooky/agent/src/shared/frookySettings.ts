@@ -24,9 +24,9 @@ export interface HookSettings {
 
   /**
    * Regular expressions; the call is only captured if its caller matches one of them. Java hooks match the methods
-   * on the Java stack as `<class>.<method>`, e.g. `'^com\.myapp\.'`. Native, Objective-C and Swift hooks match the
-   * name of the module that called the function or method directly, e.g. `'^libapp\.so$'` or `'^MyApp$'`. Default:
-   * `[]`.
+   * on the Java stack as `<class>.<method>`, e.g. `'^com\.myapp\.'`; a `$` before a name is the one of a nested class or
+   * of `$init`, e.g. `com.myapp.Api$Client` or `com.myapp.Api.$init`. Native, Objective-C and Swift hooks match the name
+   * of the module that called the function or method directly, e.g. `'^libapp\.so$'` or `'^MyApp$'`. Default: `[]`.
    */
   callerFilter: FilterPattern[];
 
@@ -136,7 +136,7 @@ export interface BaseDecoderOptions {
 export interface JavaDecoderOptions extends BaseDecoderOptions {
   /**
    * Java hooks: the class whose `static final` fields are the constants of `decoder: constants` and `decoder: bitmask`,
-   * e.g. `javax.crypto.Cipher`. Only the fields of the type of the value are used. Default: the hooked class.
+   * e.g. `javax.crypto.Cipher` or `android.os.Build.VERSION_CODES`. Only the fields of the type of the value are used. Default: the hooked class.
    *
    * @pattern ^[^\s./;\[\]<>():,\x00-\x1f\x7f-\x9f]+(\.[^\s./;\[\]<>():,\x00-\x1f\x7f-\x9f]+)*$
    */

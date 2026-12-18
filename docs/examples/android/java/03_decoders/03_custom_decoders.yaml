@@ -18,19 +18,19 @@ hookCollections:
       - method: receiveTextBytes
         overloads:
           - params:
-              - ["[B", text, { decoder: string }]
+              - ["byte[]", text, { decoder: string }]
 
       # `string` on a char[]: text, e.g. a password, instead of a list of characters
       - method: receivePassword
         overloads:
           - params:
-              - ["[C", password, { decoder: string }]
+              - ["char[]", password, { decoder: string }]
 
       # `hex`: a byte[] always as one hex string
       - method: receiveByteArray
         overloads:
           - params:
-              - ["[B", bytes, { decoder: hex }]
+              - ["byte[]", bytes, { decoder: hex }]
 
       # `hex` on an integer: its bits as hex, e.g. Int.MAX_VALUE as 0x7fffffff
       - method: receiveInt
@@ -70,7 +70,7 @@ hookCollections:
 
   # `bitmask` with `class` and `fields`: the KeyProperties.PURPOSE_* flags, declared on another class
   # Docs: https://developer.android.com/reference/android/security/keystore/KeyGenParameterSpec.Builder#Builder(java.lang.String,%20int)
-  - javaClass: android.security.keystore.KeyGenParameterSpec$Builder
+  - javaClass: android.security.keystore.KeyGenParameterSpec.Builder
     hooks:
       - method: $init
         overloads:

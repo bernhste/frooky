@@ -1,17 +1,19 @@
 import Java from "frida-java-bridge";
 import { LookupHandlers } from "../../shared/hook/watchLookup";
+import { classNameCandidates } from "../../shared/inputParsing/inputJavaNames";
 import { setTimeoutOnJsThread } from "../../shared/jsThread";
 import { logger } from "../../shared/logger";
 import { compileClassPattern, NamePattern, plural } from "../../shared/utils";
 import { useJavaClass } from "../decoders/utils/javaValues";
 import { enumerateLoadedClassNames } from "../javaBridgeWorkarounds";
-import { classFactoryOf } from "../javaClassFactories";
+import { classFactoryOf, useDeclaredClass } from "../javaClassFactories";
 
 export type MethodObserver = (instance: Java.Wrapper, args: any[], returnValue: any) => void;
 export type ObserveMethod = (method: Java.Method, methodName: string, observer: MethodObserver) => void;
 
 type Lookup = {
   javaClass: string;
+  names: string[];
   pattern?: NamePattern;
   classLoader?: string;
   onFound: (classes: Java.Wrapper[]) => void;
@@ -57,6 +59,7 @@ export class JavaClassResolver {
     let matchedOnce = false;
     const lookup: Lookup = {
       javaClass,
+      names: classNameCandidates(javaClass),
       pattern,
       classLoader,
       matched: new Set(),
@@ -123,7 +126,7 @@ export class JavaClassResolver {
     const tid = Process.getCurrentThreadId();
     this.resolvingDepth.set(tid, (this.resolvingDepth.get(tid) ?? 0) + 1);
     try {
-      return classFactoryOf(loader).use(javaClass);
+      return useDeclaredClass(classFactoryOf(loader), javaClass);
     } catch (_) {
       return null;
     } finally {
@@ -303,7 +306,7 @@ export class JavaClassResolver {
     let javaClassWrapper: Java.Wrapper | null | undefined;
     for (const lookup of [...this.lookups]) {
       if (lookup.classLoader !== classLoader) continue;
-      if (lookup.pattern ? !lookup.pattern.test(name) : lookup.javaClass !== name) continue;
+      if (lookup.pattern ? !lookup.pattern.test(name) : !lookup.names.includes(name)) continue;
       javaClassWrapper ??= this.use(loadedClass.getName(), loadedClass.getClassLoader());
       if (!javaClassWrapper) return;
       logger.debug(`Java class '${name}' loaded by class loader '${classLoader}'.`);

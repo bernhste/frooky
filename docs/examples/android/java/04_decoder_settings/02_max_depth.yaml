@@ -18,7 +18,7 @@ hookCollections:
       - method: receiveNestedPrimitivesArray
         overloads:
           - params:
-              - ["[[[I", matrix, { maxDepth: 2 }]
+              - ["int[][][]", matrix, { maxDepth: 2 }]
 
 # Expected value (argsIn[0].value):
 #   [["[max depth reached]", "[max depth reached]"], ["[max depth reached]", "[max depth reached]"]]

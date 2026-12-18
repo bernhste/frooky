@@ -71,6 +71,12 @@ def _add_common_args(parser: argparse.ArgumentParser) -> None:
         help="Keep empty fields (argsIn, argsOut, void returnValue, empty stackTrace) in the JSON output",
     )
     parser.add_argument(
+        "--frida-types",
+        action="store_true",
+        default=False,
+        help="Write all types of Java values in the syntax of Frida, e.g. `[B` and `Outer$Inner`, instead of as in the hook file or in Java (`byte[]`, `Outer.Inner`)",
+    )
+    parser.add_argument(
         "--format",
         dest="output_format",
         choices=["ndjson", "json"],
@@ -163,6 +169,7 @@ def _build_runner_options(args: argparse.Namespace, hook_paths: list[Path], scri
         agent_option_very_verbose=args.vv,
         print_events=args.print_events,
         keep_empty_fields=args.keep_empty_fields,
+        frida_types=args.frida_types,
         minimal=args.minimal,
         output_format=args.output_format,
         watch=args.watch,

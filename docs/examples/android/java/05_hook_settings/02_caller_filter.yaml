@@ -2,7 +2,7 @@ metadata:
   name: "Hook Settings (Android): callerFilter"
   description: |
     `callerFilter` only records a call if a method on its Java stack, as `<class>.<method>`, matches one of
-    the regular expressions.
+    the regular expressions. `$` before a name is the one of a nested class or of `$init`.
   version: 1
   author: frooky dev
   platform: Android
@@ -19,5 +19,16 @@ hookCollections:
     hooks:
       - trackEvent
 
+  # Docs: https://developer.android.com/reference/dalvik/system/DexFile
+  - javaClass: dalvik.system.DexFile
+    hookSettings:
+      callerFilter:
+        - org.owasp.mastestapp.PluginClassLoader.$init
+    hooks:
+      - method: $init
+        overloads:
+          - params: [java.lang.String]
+
 # Expected events:
 #   trackEvent: only "sdk_flush", not "button_click"
+#   DexFile.$init: the dex file PluginClassLoader opens in its constructor, argsIn [{type: java.lang.String, value: "/data/app/.../base.apk"}]

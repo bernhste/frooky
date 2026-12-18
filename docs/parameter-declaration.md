@@ -17,7 +17,7 @@
 | ---------------------- | ------------------------------------------------------------- |
 | Type                   | `int`                                                         |
 | Type + name            | `[int, len]`                                                  |
-| Type + settings        | `["[B", { maxItems: 32 }]`                                    |
+| Type + settings        | `["byte[]", { maxItems: 32 }]`                                |
 | Type + name + settings | `["void *", buf, { direction: out, length: len }]`            |
 | Object                 | `{ type: "void *", name: buf, direction: out, maxItems: 32 }` |
 
@@ -25,13 +25,13 @@ The object form has the same settings as the tuple forms, next to `type` and `na
 
 The name is optional, but name your parameters: events show it next to the value, and [`length` and `offset`](./decoders.md#length-and-offset-pass-other-values-to-the-decoder) refer to other parameters by it. A name is an identifier (letters, digits, `_` and `$`, not starting with a digit), e.g. `buf` or `out_len`; `$ret` is the return value and can't be a name. A name that `length` or `offset` refer to must be unique within the hook.
 
-A type must be written as the hook's platform writes types: frooky rejects a hook file with a C type in a Java hook or a Java type descriptor in a native hook, e.g. write `[B` instead of `byte[]` in Java hooks.
+A type must be written as the hook's platform writes types: frooky rejects a hook file with a C type in a Java hook or a Java type such as `java.lang.String` in a native hook.
 
-YAML needs quotes around a type that starts with `[` (`"[B"`) or contains `[]` (`"char *const []"`). Quote pointer types as well (`"char *"`), as the examples do: a type that starts with `*` would otherwise be read as a YAML alias.
+YAML needs quotes around a type that contains `[]` (`"byte[]"`, `"char *const []"`). Quote pointer types as well (`"char *"`), as the examples do: a type that starts with `*` would otherwise be read as a YAML alias.
 
 ## Java Parameters
 
-Java types are written as [type descriptors](./java-hook-declaration.md#type-descriptors):
+Java types are written as in Java, with full class names, e.g. `byte[]` or `java.lang.String`, see [Java Types](./java-hook-declaration.md#java-types):
 
 ```yaml
 javaClass: android.webkit.WebView

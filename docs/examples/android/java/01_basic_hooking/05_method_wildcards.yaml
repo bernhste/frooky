@@ -19,4 +19,4 @@ hookCollections:
 
 # Expected events:
 #   receiveBoolean:      argsIn [{type: boolean, value: true}]
-#   receiveBooleanArray: argsIn [{type: "[Z", value: [true, false]}]
+#   receiveBooleanArray: argsIn [{type: "boolean[]", value: [true, false]}]

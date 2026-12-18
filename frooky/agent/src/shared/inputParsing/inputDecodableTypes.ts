@@ -1,16 +1,8 @@
 import { Param, RetType } from "../decoders/decodable";
 import { DEFAULT_DECODE_AT, DEFAULT_BASE_DECODER_SETTINGS } from "../defaultValues";
 import { BaseDecoderOptions, BaseDecoderSettings, DecoderName, DecoderOptions, DecoderSettings, NativeDecoderName } from "../frookySettings";
+import { JavaValueType } from "./inputJavaNames";
 import { InputParamSettings, InputReturnSettings } from "./inputSettings";
-
-/**
- * A Java type descriptor: a primitive or a class by its name with dots, or an array by its JVM descriptor, e.g. `int`,
- * `java.lang.String`, `[B` or `[Ljava.lang.String;`.
- *
- * @pattern ^(?:\[+(?:[ZBCSIJFD]|L[^\s./;\[\]<>():,\x00-\x1f\x7f-\x9f]+(?:\.[^\s./;\[\]<>():,\x00-\x1f\x7f-\x9f]+)*;)|[^\s./;\[\]<>():,\x00-\x1f\x7f-\x9f]+(?:\.[^\s./;\[\]<>():,\x00-\x1f\x7f-\x9f]+)*)$
- * @public
- */
-export type JavaValueType = string;
 
 /**
  * A C type, e.g. `int`, `const char *` or `char *const []`.
@@ -63,7 +55,7 @@ export interface InputParamObject<
   TDecoder extends DecoderName = DecoderName,
   TOptions extends BaseDecoderOptions = DecoderOptions,
 > extends InputParamSettings<TDecoder, TOptions> {
-  /** Declared type, e.g. `int`, `java.lang.String`, `[B` or `char *`. */
+  /** Declared type, e.g. `int`, `java.lang.String`, `byte[]` or `char *`. */
   type: T;
 
   /** Name shown for the value in events. */
@@ -77,8 +69,8 @@ export interface InputParamObject<
  * |------|------------------------|----------------------------------------------------------------|
  * | 1    | Type only              | `"java.lang.String"`                                           |
  * | 2    | Type + name            | `["java.lang.String", "value"]`                                |
- * | 3    | Type + settings        | `["[I", { direction: "in", maxDepth: 5 }]`                     |
- * | 4    | Type + name + settings | `["[B", "encryptedOutput", { direction: "in", maxItems: 32 }]` |
+ * | 3    | Type + settings        | `["int[]", { direction: "in", maxDepth: 5 }]`                  |
+ * | 4    | Type + name + settings | `["byte[]", "encrypted", { direction: "in", maxItems: 32 }]`   |
  * | 5    | Object                 | `{ type: int, name: age, direction: "in", maxItems: 32 }`      |
  *
  * @public

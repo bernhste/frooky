@@ -32,6 +32,33 @@ function accessFlagsOf(artMethod: NativePointer): number {
   return artMethod.add(getArtMethodSpec(Java.vm).offset.accessFlags).readU32() >>> 0;
 }
 
+describe("array types of constructors with generic parameters", () => {
+  it("have the names of the arrays, so that a hooked constructor with primitive arrays can be called", () => {
+    const Spec = Java.use("android.security.keystore.KeyGenParameterSpec");
+    const constructor: Java.Method = Spec.$init.overloads[0];
+    const names = constructor.argumentTypes.map((type) => type.className!);
+    expect(names).toContain("java.util.Set");
+    expect(names).toContain("[Ljava.lang.String;");
+    expect(names.filter((name) => /^\[L(\[|[a-z]+;)/.test(name))).toEqual([]);
+    const Builder = Java.use("android.security.keystore.KeyGenParameterSpec$Builder");
+    const replacementCalls: ReplacementCalls = { inFlight: 0, finished: 0 };
+    let calls = 0;
+    installJavaHook(
+      constructor,
+      countCalls(replacementCalls, function (...args: any[]) {
+        calls++;
+        return constructor.apply(this, args);
+      }),
+    );
+    try {
+      expect(Builder.$new("alias", 4).build().getKeystoreAlias()).toBe("alias");
+      expect(calls).toBe(1);
+    } finally {
+      retiredReplacements.revert(constructor, replacementCalls);
+    }
+  });
+});
+
 describe("repairAccessFlags()", () => {
   it("makes a hooked intrinsic and its replacement plain methods the JIT doesn't compile, until it is unhooked", () => {
     // an intrinsic on Android 15 to 17 that the app hardly calls

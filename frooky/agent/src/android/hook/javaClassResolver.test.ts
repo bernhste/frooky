@@ -49,6 +49,66 @@ function runOnJavaThread(name: string, body: () => void): { thread: Java.Wrapper
 }
 
 describe("JavaClassResolver", () => {
+  it("finds nested classes written with '.' and prefers the name as written", async () => {
+    const suffix = `${Date.now()}n`;
+    const outer = `com.frooky.test.Outer${suffix}`;
+    const methods = { greet: { returnType: "java.lang.String", argumentTypes: [], implementation: () => "hi" } };
+    registerTestClass({ name: `${outer}$Both`, methods });
+    registerTestClass({ name: `${outer}.Both`, methods });
+    const manager = new JavaHookManager(stackTrace, frookyAgent);
+
+    const resolvedName = async (javaClass: string, method: string) => {
+      const [resolution] = await manager.resolveHooks([javaHook(javaClass, method)]);
+      return String(((await eventuallyWithin(resolution)) as JavaHook[])[0].method.holder.$className);
+    };
+    try {
+      expect(await resolvedName("android.security.keystore.KeyGenParameterSpec.Builder", "build")).toBe(
+        "android.security.keystore.KeyGenParameterSpec$Builder",
+      );
+      expect(await resolvedName("android.security.keystore.KeyGenParameterSpec$Builder", "build")).toBe(
+        "android.security.keystore.KeyGenParameterSpec$Builder",
+      );
+      expect(await resolvedName(`${outer}.Both`, "greet")).toBe(`${outer}.Both`);
+    } finally {
+      await manager.prepareDetach();
+    }
+  });
+
+  it("finds a nested class and class loader written with '.' once the class loader loads the class", async () => {
+    const suffix = `${Date.now()}l`;
+    const targetName = `com.frooky.test.Late${suffix}$Target`;
+    const loaderName = `com.frooky.test.Plugins${suffix}$Loader`;
+    const target = registerTestClass({
+      name: targetName,
+      methods: { greet: { returnType: "java.lang.String", argumentTypes: [], implementation: () => "hi" } },
+    });
+    const Loader = registerTestClass({
+      name: loaderName,
+      superClass: Java.use("java.lang.ClassLoader"),
+      methods: {
+        loadClass: [
+          {
+            returnType: "java.lang.Class",
+            argumentTypes: ["java.lang.String"],
+            implementation: (name: string) => (name === targetName ? target.class : null),
+          },
+        ],
+      },
+    });
+    const manager = new JavaHookManager(stackTrace, frookyAgent);
+    try {
+      const [resolution] = await manager.resolveHooks([javaHook(targetName.replace("$", "."), "greet", loaderName.replace("$", "."))]);
+      expect(isWaiting(await resolution)).toBe(true);
+      Loader.$new().loadClass(targetName);
+
+      const resolved = await eventuallyWithin(resolution);
+      expect(resolved).not.toBe("timeout");
+      expect((resolved as JavaHook[])[0].method.holder.$className).toBe(targetName);
+    } finally {
+      await manager.prepareDetach();
+    }
+  });
+
   it("resolves onLoadClass on another thread while the current thread is inside use()", async () => {
     const suffix = `${Date.now()}a`;
     const slowName = `com.frooky.test.SlowClass${suffix}`;

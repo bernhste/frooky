@@ -32,7 +32,7 @@ export function createRpcExports(spec: PlatformSpec): RpcExports {
       spec.assertAvailable();
       runUserScript(name, source, await spec.userScriptGlobals(source));
     },
-    initFrookyAgent(logLevel?: LogLevel, keepEmptyFields?: boolean, reportSelfTermination?: boolean) {
+    initFrookyAgent(logLevel?: LogLevel, keepEmptyFields?: boolean, reportSelfTermination?: boolean, fridaTypes?: boolean) {
       spec.assertAvailable();
       if (frookyAgent) {
         throw new Error("[!] frookyAgent is already initialized.");
@@ -45,6 +45,7 @@ export function createRpcExports(spec: PlatformSpec): RpcExports {
         logLevel: logLevel ?? DEFAULT_SETTING_LOG_LEVEL,
         reportProgress: (progress) => send({ frooky: "progress", ...progress }),
         keepEmptyFields: keepEmptyFields ?? false,
+        fridaTypes: fridaTypes ?? false,
       });
       if (reportSelfTermination) {
         frookyAgent.reportSelfTermination((termination, received) => {

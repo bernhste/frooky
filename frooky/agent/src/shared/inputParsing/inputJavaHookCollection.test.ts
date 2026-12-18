@@ -69,6 +69,20 @@ describe("inputJavaHookCollection", () => {
       });
     });
 
+    it("normalizes Java and Frida syntax to the same types and callerFilter, and keeps the declared types", () => {
+      const normalize = (types: string[], callerFilter: string[]) =>
+        normalizeJavaHook("a.Foo", { method: "bar", overloads: [{ params: types }] }, { ...hookSettings, callerFilter }, decoderSettings);
+
+      const java = normalize(["byte[]", "int[][]", "java.lang.String..."], ["a.Outer$Inner", "a.Api.$init"]);
+      const frida = normalize(["[B", "[[I", "[Ljava.lang.String;"], ["a.Outer\\$Inner", "a.Api.<init>"]);
+
+      expect(java.hookSettings).toEqual(frida.hookSettings);
+      expect(java.overloads![0].params.map(({ type }) => type)).toEqual(["[B", "[[I", "[Ljava.lang.String;"]);
+      expect(frida.overloads![0].params.map(({ type }) => type)).toEqual(["[B", "[[I", "[Ljava.lang.String;"]);
+      expect(java.overloads![0].params.map(({ declaredType }) => declaredType)).toEqual(["byte[]", "int[][]", "java.lang.String..."]);
+      expect(frida.overloads![0].params.map(({ declaredType }) => declaredType)).toEqual(["[B", "[[I", "[Ljava.lang.String;"]);
+    });
+
     it("keeps classLoader when set and omits it when undefined", () => {
       expect(normalizeJavaHook("com.example.Foo", "bar", hookSettings, decoderSettings, "com.example.Loader").classLoader).toBe("com.example.Loader");
       expect("classLoader" in normalizeJavaHook("com.example.Foo", "bar", hookSettings, decoderSettings)).toBe(false);
@@ -116,7 +130,10 @@ describe("inputJavaHookCollection", () => {
       );
 
       expect(hook.overloads?.[0]).toEqual({
-        params: normalizeInputParams(["int", "java.lang.String"], { ...DEFAULT_DECODER_SETTINGS, maxDepth: 40, maxItems: 20 }),
+        params: normalizeInputParams(["int", "java.lang.String"], { ...DEFAULT_DECODER_SETTINGS, maxDepth: 40, maxItems: 20 }).map((param) => ({
+          ...param,
+          declaredType: param.type,
+        })),
         returns: { ...DEFAULT_DECODER_SETTINGS, maxDepth: 40, maxItems: 20, decoder: "hashCode" },
       });
       expect(hook.overloads?.[1].returns).toBeUndefined();

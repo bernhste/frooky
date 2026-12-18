@@ -25,7 +25,13 @@ export abstract class HookEvent extends BaseEvent {
   protected abstract targetFields(): Record<string, unknown>;
   public abstract describeTarget(): string;
 
-  toRecord(keepEmptyFields = false): Record<string, unknown> {
+  // Values as shown in events; hook kinds override it to write types in their own syntax.
+  protected outputValues(_fridaTypes: boolean): Pick<HookEvent, "argsIn" | "argsOut" | "returnValue"> {
+    return this;
+  }
+
+  toRecord(keepEmptyFields = false, fridaTypes = false): Record<string, unknown> {
+    const { argsIn, argsOut, returnValue } = this.outputValues(fridaTypes);
     if (keepEmptyFields) {
       return {
         id: this.id,
@@ -33,9 +39,9 @@ export abstract class HookEvent extends BaseEvent {
         type: this.type,
         ...this.targetFields(),
         hashCode: this.hashCode,
-        argsIn: this.argsIn,
-        argsOut: this.argsOut,
-        returnValue: this.returnValue,
+        argsIn,
+        argsOut,
+        returnValue,
         exception: this.exception,
         stackTrace: this.stackTrace,
       };
@@ -46,9 +52,9 @@ export abstract class HookEvent extends BaseEvent {
       type: this.type,
       ...this.targetFields(),
       hashCode: this.hashCode,
-      argsIn: this.argsIn && this.argsIn.length > 0 ? this.argsIn : undefined,
-      argsOut: this.argsOut && this.argsOut.length > 0 ? this.argsOut : undefined,
-      returnValue: this.returnValue && this.returnValue.type !== "void" ? this.returnValue : undefined,
+      argsIn: argsIn && argsIn.length > 0 ? argsIn : undefined,
+      argsOut: argsOut && argsOut.length > 0 ? argsOut : undefined,
+      returnValue: returnValue && returnValue.type !== "void" ? returnValue : undefined,
       exception: this.exception,
       stackTrace: compactStackTrace(this.stackTrace),
     };

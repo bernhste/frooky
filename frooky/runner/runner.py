@@ -497,7 +497,7 @@ class FrookyRunner:
 
                 self.user_scripts = load_user_scripts(self.session, self.script, self.options.user_scripts, self.feed, self.platform, self.options.runtime)
 
-                self._call_agent("init_frooky_agent", self.options.agent_log_level, self.options.keep_empty_fields, self.options.agent_log_level != "warn")
+                self._call_agent("init_frooky_agent", self.options.agent_log_level, self.options.keep_empty_fields, self.options.agent_log_level != "warn", self.options.frida_types)
 
                 # Use file paths as config IDs so the agent can replace them on reload.
                 config_ids = [str(path) for path in self.options.hook_paths]

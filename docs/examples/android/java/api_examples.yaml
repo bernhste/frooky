@@ -26,7 +26,7 @@ hookCollections:
 
   # Short form: every overload of each method. `$init` is the constructor, `$` separates a nested class.
   # Docs: https://developer.android.com/reference/android/app/AlertDialog.Builder
-  - javaClass: android.app.AlertDialog$Builder
+  - javaClass: android.app.AlertDialog.Builder
     hooks:
     - $init
     - setTitle
@@ -61,7 +61,7 @@ hookCollections:
         - [boolean, value]
       - params:
         - [java.lang.String, name]
-        - ["[B", value]
+        - ["byte[]", value]
 
   # A static method. `constants` with a map, as several Log constants share a value.
   # Docs: https://developer.android.com/reference/android/util/Log#println(int,%20java.lang.String,%20java.lang.String)
@@ -109,9 +109,9 @@ hookCollections:
       overloads:
       - params:
         - [java.lang.String, table]
-        - ["[Ljava.lang.String;", { maxItems: 20 }]
+        - ["java.lang.String[]", { maxItems: 20 }]
         - [java.lang.String, selection, { maxItems: 500 }]
-        - { type: "[Ljava.lang.String;", name: selectionArgs, maxItems: 20 }
+        - { type: "java.lang.String[]", name: selectionArgs, maxItems: 20 }
         - java.lang.String
         - java.lang.String
         - [java.lang.String, orderBy]
@@ -132,7 +132,7 @@ hookCollections:
     - method: digest
       overloads:
       - params:
-        - ["[B", buf, { direction: out, decoder: hex }]
+        - ["byte[]", buf, { direction: out, decoder: hex }]
         - [int, offset]
         - [int, len]
 
@@ -143,7 +143,7 @@ hookCollections:
     - method: nextBytes
       overloads:
       - params:
-        - ["[B", bytes, { direction: inout, decoder: hex, maxItems: 32 }]
+        - ["byte[]", bytes, { direction: inout, decoder: hex, maxItems: 32 }]
 
   # `offset` and `length` select the slice of an array a method uses: by the names of other parameters, ...
   # Docs: https://developer.android.com/reference/java/io/FileOutputStream#write(byte[],%20int,%20int)
@@ -152,7 +152,7 @@ hookCollections:
     - method: write
       overloads:
       - params:
-        - ["[B", b, { decoder: string, offset: off, length: len, maxItems: 200 }]
+        - ["byte[]", b, { decoder: string, offset: off, length: len, maxItems: 200 }]
         - [int, off]
         - [int, len]
 
@@ -163,7 +163,7 @@ hookCollections:
     - method: read
       overloads:
       - params:
-        - ["[B", b, { direction: out, decoder: string, offset: off, length: $ret, maxItems: 200 }]
+        - ["byte[]", b, { direction: out, decoder: string, offset: off, length: $ret, maxItems: 200 }]
         - [int, off]
         - [int, len]
 
@@ -174,7 +174,7 @@ hookCollections:
     - method: update
       overloads:
       - params:
-        - ["[B", input, { decoder: hex, length: 4 }]
+        - ["byte[]", input, { decoder: hex, length: 4 }]
 
   # A call that throws has an `exception` instead of a `returnValue`, e.g. for a class that doesn't exist.
   # Docs: https://developer.android.com/reference/java/lang/Class#forName(java.lang.String,%20boolean,%20java.lang.ClassLoader)
@@ -213,7 +213,7 @@ hookCollections:
 
   # `decoder: bitmask` with the constants of another class (`class`): the purposes of a Keystore key.
   # Docs: https://developer.android.com/reference/android/security/keystore/KeyGenParameterSpec.Builder#Builder(java.lang.String,%20int)
-  - javaClass: android.security.keystore.KeyGenParameterSpec$Builder
+  - javaClass: android.security.keystore.KeyGenParameterSpec.Builder
     hooks:
     - method: $init
       overloads:
@@ -264,7 +264,7 @@ hookCollections:
 
   # `callerFilter`: only calls from code outside the Android framework, with their stack trace.
   # Docs: https://developer.android.com/reference/android/provider/Settings.Secure#getString(android.content.ContentResolver,%20java.lang.String)
-  - javaClass: android.provider.Settings$Secure
+  - javaClass: android.provider.Settings.Secure
     hookSettings:
       javaStackTrace: true
       callerFilter:

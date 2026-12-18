@@ -64,7 +64,7 @@
             "description": "A `callerFilter` or `argFilter` pattern: a regular expression, or for `argFilter` also a numeric comparison such as `> 100`. Not empty.",
             "minLength": 1
           },
-          "description": "Regular expressions; the call is only captured if its caller matches one of them. Java hooks match the methods on the Java stack as `<class>.<method>`, e.g. `'^com\\.myapp\\.'`. Native, Objective-C and Swift hooks match the name of the module that called the function or method directly, e.g. `'^libapp\\.so$'` or `'^MyApp$'`. Default: `[]`."
+          "description": "Regular expressions; the call is only captured if its caller matches one of them. Java hooks match the methods on the Java stack as `<class>.<method>`, e.g. `'^com\\.myapp\\.'`; a `$` before a name is the one of a nested class or of `$init`, e.g. `com.myapp.Api$Client` or `com.myapp.Api.$init`. Native, Objective-C and Swift hooks match the name of the module that called the function or method directly, e.g. `'^libapp\\.so$'` or `'^MyApp$'`. Default: `[]`."
         },
         "early": {
           "type": "boolean",
@@ -132,7 +132,7 @@
             "properties": {
               "javaClass": {
                 "type": "string",
-                "description": "Fully qualified name of the class to hook, e.g. `android.content.Intent`. A `*` matches within a single package segment, while `**` matches across package segments (e.g. `android.**` hooks all matching classes in `android` and its subpackages). Written with dots, not as a JVM descriptor such as `Landroid/content/Intent;`.",
+                "description": "Fully qualified name of the class to hook, e.g. `android.content.Intent`. A `*` matches within a single package segment, while `**` matches across package segments (e.g. `android.**` hooks all matching classes in `android` and its subpackages). A nested class is written with `.` or `$`, e.g. `android.content.ClipData.Item`, in a pattern only with `$`. Not written as a JVM descriptor such as `Landroid/content/Intent;`.",
                 "pattern": "^[^\\s./;\\[\\]<>():,\\x00-\\x1f\\x7f-\\x9f]+(\\.[^\\s./;\\[\\]<>():,\\x00-\\x1f\\x7f-\\x9f]+)*$"
               },
               "classLoader": {
@@ -219,8 +219,8 @@
                                   "anyOf": [
                                     {
                                       "type": "string",
-                                      "description": "A Java type descriptor: a primitive or a class by its name with dots, or an array by its JVM descriptor, e.g. `int`, `java.lang.String`, `[B` or `[Ljava.lang.String;`.",
-                                      "pattern": "^(?:\\[+(?:[ZBCSIJFD]|L[^\\s./;\\[\\]<>():,\\x00-\\x1f\\x7f-\\x9f]+(?:\\.[^\\s./;\\[\\]<>():,\\x00-\\x1f\\x7f-\\x9f]+)*;)|[^\\s./;\\[\\]<>():,\\x00-\\x1f\\x7f-\\x9f]+(?:\\.[^\\s./;\\[\\]<>():,\\x00-\\x1f\\x7f-\\x9f]+)*)$"
+                                      "description": "A Java type as written in Java, with full class names, e.g. `int`, `java.lang.String`, `byte[]`, `java.lang.String...` or `android.content.ClipData.Item`. Also accepts the syntax of Frida, e.g. `[B`, `[Ljava.lang.String;` or `android.content.ClipData$Item`.",
+                                      "pattern": "^(?:\\[+(?:[ZBCSIJFD]|L[^\\s./;\\[\\]<>():,\\x00-\\x1f\\x7f-\\x9f]+(?:\\.[^\\s./;\\[\\]<>():,\\x00-\\x1f\\x7f-\\x9f]+)*;)|[^\\s./;\\[\\]<>():,\\x00-\\x1f\\x7f-\\x9f]+(?:\\.[^\\s./;\\[\\]<>():,\\x00-\\x1f\\x7f-\\x9f]+)*(?:\\[\\])*(?:\\.\\.\\.)?)$"
                                     },
                                     {
                                       "type": "array",
@@ -228,8 +228,8 @@
                                       "items": [
                                         {
                                           "type": "string",
-                                          "description": "A Java type descriptor: a primitive or a class by its name with dots, or an array by its JVM descriptor, e.g. `int`, `java.lang.String`, `[B` or `[Ljava.lang.String;`.",
-                                          "pattern": "^(?:\\[+(?:[ZBCSIJFD]|L[^\\s./;\\[\\]<>():,\\x00-\\x1f\\x7f-\\x9f]+(?:\\.[^\\s./;\\[\\]<>():,\\x00-\\x1f\\x7f-\\x9f]+)*;)|[^\\s./;\\[\\]<>():,\\x00-\\x1f\\x7f-\\x9f]+(?:\\.[^\\s./;\\[\\]<>():,\\x00-\\x1f\\x7f-\\x9f]+)*)$"
+                                          "description": "A Java type as written in Java, with full class names, e.g. `int`, `java.lang.String`, `byte[]`, `java.lang.String...` or `android.content.ClipData.Item`. Also accepts the syntax of Frida, e.g. `[B`, `[Ljava.lang.String;` or `android.content.ClipData$Item`.",
+                                          "pattern": "^(?:\\[+(?:[ZBCSIJFD]|L[^\\s./;\\[\\]<>():,\\x00-\\x1f\\x7f-\\x9f]+(?:\\.[^\\s./;\\[\\]<>():,\\x00-\\x1f\\x7f-\\x9f]+)*;)|[^\\s./;\\[\\]<>():,\\x00-\\x1f\\x7f-\\x9f]+(?:\\.[^\\s./;\\[\\]<>():,\\x00-\\x1f\\x7f-\\x9f]+)*(?:\\[\\])*(?:\\.\\.\\.)?)$"
                                         },
                                         {
                                           "type": "string",
@@ -245,8 +245,8 @@
                                       "items": [
                                         {
                                           "type": "string",
-                                          "description": "A Java type descriptor: a primitive or a class by its name with dots, or an array by its JVM descriptor, e.g. `int`, `java.lang.String`, `[B` or `[Ljava.lang.String;`.",
-                                          "pattern": "^(?:\\[+(?:[ZBCSIJFD]|L[^\\s./;\\[\\]<>():,\\x00-\\x1f\\x7f-\\x9f]+(?:\\.[^\\s./;\\[\\]<>():,\\x00-\\x1f\\x7f-\\x9f]+)*;)|[^\\s./;\\[\\]<>():,\\x00-\\x1f\\x7f-\\x9f]+(?:\\.[^\\s./;\\[\\]<>():,\\x00-\\x1f\\x7f-\\x9f]+)*)$"
+                                          "description": "A Java type as written in Java, with full class names, e.g. `int`, `java.lang.String`, `byte[]`, `java.lang.String...` or `android.content.ClipData.Item`. Also accepts the syntax of Frida, e.g. `[B`, `[Ljava.lang.String;` or `android.content.ClipData$Item`.",
+                                          "pattern": "^(?:\\[+(?:[ZBCSIJFD]|L[^\\s./;\\[\\]<>():,\\x00-\\x1f\\x7f-\\x9f]+(?:\\.[^\\s./;\\[\\]<>():,\\x00-\\x1f\\x7f-\\x9f]+)*;)|[^\\s./;\\[\\]<>():,\\x00-\\x1f\\x7f-\\x9f]+(?:\\.[^\\s./;\\[\\]<>():,\\x00-\\x1f\\x7f-\\x9f]+)*(?:\\[\\])*(?:\\.\\.\\.)?)$"
                                         },
                                         {
                                           "type": "object",
@@ -295,7 +295,7 @@
                                                 },
                                                 "class": {
                                                   "type": "string",
-                                                  "description": "Java hooks: the class whose `static final` fields are the constants of `decoder: constants` and `decoder: bitmask`, e.g. `javax.crypto.Cipher`. Only the fields of the type of the value are used. Default: the hooked class.",
+                                                  "description": "Java hooks: the class whose `static final` fields are the constants of `decoder: constants` and `decoder: bitmask`, e.g. `javax.crypto.Cipher` or `android.os.Build.VERSION_CODES`. Only the fields of the type of the value are used. Default: the hooked class.",
                                                   "pattern": "^[^\\s./;\\[\\]<>():,\\x00-\\x1f\\x7f-\\x9f]+(\\.[^\\s./;\\[\\]<>():,\\x00-\\x1f\\x7f-\\x9f]+)*$"
                                                 },
                                                 "fields": {
@@ -368,8 +368,8 @@
                                       "items": [
                                         {
                                           "type": "string",
-                                          "description": "A Java type descriptor: a primitive or a class by its name with dots, or an array by its JVM descriptor, e.g. `int`, `java.lang.String`, `[B` or `[Ljava.lang.String;`.",
-                                          "pattern": "^(?:\\[+(?:[ZBCSIJFD]|L[^\\s./;\\[\\]<>():,\\x00-\\x1f\\x7f-\\x9f]+(?:\\.[^\\s./;\\[\\]<>():,\\x00-\\x1f\\x7f-\\x9f]+)*;)|[^\\s./;\\[\\]<>():,\\x00-\\x1f\\x7f-\\x9f]+(?:\\.[^\\s./;\\[\\]<>():,\\x00-\\x1f\\x7f-\\x9f]+)*)$"
+                                          "description": "A Java type as written in Java, with full class names, e.g. `int`, `java.lang.String`, `byte[]`, `java.lang.String...` or `android.content.ClipData.Item`. Also accepts the syntax of Frida, e.g. `[B`, `[Ljava.lang.String;` or `android.content.ClipData$Item`.",
+                                          "pattern": "^(?:\\[+(?:[ZBCSIJFD]|L[^\\s./;\\[\\]<>():,\\x00-\\x1f\\x7f-\\x9f]+(?:\\.[^\\s./;\\[\\]<>():,\\x00-\\x1f\\x7f-\\x9f]+)*;)|[^\\s./;\\[\\]<>():,\\x00-\\x1f\\x7f-\\x9f]+(?:\\.[^\\s./;\\[\\]<>():,\\x00-\\x1f\\x7f-\\x9f]+)*(?:\\[\\])*(?:\\.\\.\\.)?)$"
                                         },
                                         {
                                           "type": "string",
@@ -423,7 +423,7 @@
                                                 },
                                                 "class": {
                                                   "type": "string",
-                                                  "description": "Java hooks: the class whose `static final` fields are the constants of `decoder: constants` and `decoder: bitmask`, e.g. `javax.crypto.Cipher`. Only the fields of the type of the value are used. Default: the hooked class.",
+                                                  "description": "Java hooks: the class whose `static final` fields are the constants of `decoder: constants` and `decoder: bitmask`, e.g. `javax.crypto.Cipher` or `android.os.Build.VERSION_CODES`. Only the fields of the type of the value are used. Default: the hooked class.",
                                                   "pattern": "^[^\\s./;\\[\\]<>():,\\x00-\\x1f\\x7f-\\x9f]+(\\.[^\\s./;\\[\\]<>():,\\x00-\\x1f\\x7f-\\x9f]+)*$"
                                                 },
                                                 "fields": {
@@ -537,7 +537,7 @@
                                             },
                                             "class": {
                                               "type": "string",
-                                              "description": "Java hooks: the class whose `static final` fields are the constants of `decoder: constants` and `decoder: bitmask`, e.g. `javax.crypto.Cipher`. Only the fields of the type of the value are used. Default: the hooked class.",
+                                              "description": "Java hooks: the class whose `static final` fields are the constants of `decoder: constants` and `decoder: bitmask`, e.g. `javax.crypto.Cipher` or `android.os.Build.VERSION_CODES`. Only the fields of the type of the value are used. Default: the hooked class.",
                                               "pattern": "^[^\\s./;\\[\\]<>():,\\x00-\\x1f\\x7f-\\x9f]+(\\.[^\\s./;\\[\\]<>():,\\x00-\\x1f\\x7f-\\x9f]+)*$"
                                             },
                                             "fields": {
@@ -599,8 +599,8 @@
                                         },
                                         "type": {
                                           "type": "string",
-                                          "description": "Declared type, e.g. `int`, `java.lang.String`, `[B` or `char *`.",
-                                          "pattern": "^(?:\\[+(?:[ZBCSIJFD]|L[^\\s./;\\[\\]<>():,\\x00-\\x1f\\x7f-\\x9f]+(?:\\.[^\\s./;\\[\\]<>():,\\x00-\\x1f\\x7f-\\x9f]+)*;)|[^\\s./;\\[\\]<>():,\\x00-\\x1f\\x7f-\\x9f]+(?:\\.[^\\s./;\\[\\]<>():,\\x00-\\x1f\\x7f-\\x9f]+)*)$"
+                                          "description": "Declared type, e.g. `int`, `java.lang.String`, `byte[]` or `char *`.",
+                                          "pattern": "^(?:\\[+(?:[ZBCSIJFD]|L[^\\s./;\\[\\]<>():,\\x00-\\x1f\\x7f-\\x9f]+(?:\\.[^\\s./;\\[\\]<>():,\\x00-\\x1f\\x7f-\\x9f]+)*;)|[^\\s./;\\[\\]<>():,\\x00-\\x1f\\x7f-\\x9f]+(?:\\.[^\\s./;\\[\\]<>():,\\x00-\\x1f\\x7f-\\x9f]+)*(?:\\[\\])*(?:\\.\\.\\.)?)$"
                                         },
                                         "name": {
                                           "type": "string",
@@ -615,7 +615,7 @@
                                       "description": "A parameter declared as an object: its type, its name and its settings."
                                     }
                                   ],
-                                  "description": "A parameter in a hook file, normalized to a  {@link  Param } .\n\n| Case | Form                   | Example                                                        | |------|------------------------|----------------------------------------------------------------| | 1    | Type only              | `\"java.lang.String\"`                                           | | 2    | Type + name            | `[\"java.lang.String\", \"value\"]`                                | | 3    | Type + settings        | `[\"[I\", { direction: \"in\", maxDepth: 5 }]`                     | | 4    | Type + name + settings | `[\"[B\", \"encryptedOutput\", { direction: \"in\", maxItems: 32 }]` | | 5    | Object                 | `{ type: int, name: age, direction: \"in\", maxItems: 32 }`      |"
+                                  "description": "A parameter in a hook file, normalized to a  {@link  Param } .\n\n| Case | Form                   | Example                                                        | |------|------------------------|----------------------------------------------------------------| | 1    | Type only              | `\"java.lang.String\"`                                           | | 2    | Type + name            | `[\"java.lang.String\", \"value\"]`                                | | 3    | Type + settings        | `[\"int[]\", { direction: \"in\", maxDepth: 5 }]`                  | | 4    | Type + name + settings | `[\"byte[]\", \"encrypted\", { direction: \"in\", maxItems: 32 }]`   | | 5    | Object                 | `{ type: int, name: age, direction: \"in\", maxItems: 32 }`      |"
                                 },
                                 "description": "Parameters of the overload, in order. Their types select the overload."
                               },
@@ -666,7 +666,7 @@
                                       },
                                       "class": {
                                         "type": "string",
-                                        "description": "Java hooks: the class whose `static final` fields are the constants of `decoder: constants` and `decoder: bitmask`, e.g. `javax.crypto.Cipher`. Only the fields of the type of the value are used. Default: the hooked class.",
+                                        "description": "Java hooks: the class whose `static final` fields are the constants of `decoder: constants` and `decoder: bitmask`, e.g. `javax.crypto.Cipher` or `android.os.Build.VERSION_CODES`. Only the fields of the type of the value are used. Default: the hooked class.",
                                         "pattern": "^[^\\s./;\\[\\]<>():,\\x00-\\x1f\\x7f-\\x9f]+(\\.[^\\s./;\\[\\]<>():,\\x00-\\x1f\\x7f-\\x9f]+)*$"
                                       },
                                       "fields": {
@@ -714,7 +714,7 @@
                                 "description": "A `callerFilter` or `argFilter` pattern: a regular expression, or for `argFilter` also a numeric comparison such as `> 100`. Not empty.",
                                 "minLength": 1
                               },
-                              "description": "Regular expressions; the call is only captured if its caller matches one of them. Java hooks match the methods on the Java stack as `<class>.<method>`, e.g. `'^com\\.myapp\\.'`. Native, Objective-C and Swift hooks match the name of the module that called the function or method directly, e.g. `'^libapp\\.so$'` or `'^MyApp$'`. Default: `[]`."
+                              "description": "Regular expressions; the call is only captured if its caller matches one of them. Java hooks match the methods on the Java stack as `<class>.<method>`, e.g. `'^com\\.myapp\\.'`; a `$` before a name is the one of a nested class or of `$init`, e.g. `com.myapp.Api$Client` or `com.myapp.Api.$init`. Native, Objective-C and Swift hooks match the name of the module that called the function or method directly, e.g. `'^libapp\\.so$'` or `'^MyApp$'`. Default: `[]`."
                             },
                             "early": {
                               "type": "boolean",
@@ -798,7 +798,7 @@
                       "description": "A `callerFilter` or `argFilter` pattern: a regular expression, or for `argFilter` also a numeric comparison such as `> 100`. Not empty.",
                       "minLength": 1
                     },
-                    "description": "Regular expressions; the call is only captured if its caller matches one of them. Java hooks match the methods on the Java stack as `<class>.<method>`, e.g. `'^com\\.myapp\\.'`. Native, Objective-C and Swift hooks match the name of the module that called the function or method directly, e.g. `'^libapp\\.so$'` or `'^MyApp$'`. Default: `[]`."
+                    "description": "Regular expressions; the call is only captured if its caller matches one of them. Java hooks match the methods on the Java stack as `<class>.<method>`, e.g. `'^com\\.myapp\\.'`; a `$` before a name is the one of a nested class or of `$init`, e.g. `com.myapp.Api$Client` or `com.myapp.Api.$init`. Native, Objective-C and Swift hooks match the name of the module that called the function or method directly, e.g. `'^libapp\\.so$'` or `'^MyApp$'`. Default: `[]`."
                   },
                   "early": {
                     "type": "boolean",
@@ -1313,7 +1313,7 @@
                                       },
                                       "type": {
                                         "type": "string",
-                                        "description": "Declared type, e.g. `int`, `java.lang.String`, `[B` or `char *`.",
+                                        "description": "Declared type, e.g. `int`, `java.lang.String`, `byte[]` or `char *`.",
                                         "pattern": "^[A-Za-z_](?:[A-Za-z0-9_ :*&<>,\\[\\]]*[A-Za-z0-9_*&>\\]])?$"
                                       },
                                       "name": {
@@ -1329,7 +1329,7 @@
                                     "description": "A parameter declared as an object: its type, its name and its settings."
                                   }
                                 ],
-                                "description": "A parameter in a hook file, normalized to a  {@link  Param } .\n\n| Case | Form                   | Example                                                        | |------|------------------------|----------------------------------------------------------------| | 1    | Type only              | `\"java.lang.String\"`                                           | | 2    | Type + name            | `[\"java.lang.String\", \"value\"]`                                | | 3    | Type + settings        | `[\"[I\", { direction: \"in\", maxDepth: 5 }]`                     | | 4    | Type + name + settings | `[\"[B\", \"encryptedOutput\", { direction: \"in\", maxItems: 32 }]` | | 5    | Object                 | `{ type: int, name: age, direction: \"in\", maxItems: 32 }`      |"
+                                "description": "A parameter in a hook file, normalized to a  {@link  Param } .\n\n| Case | Form                   | Example                                                        | |------|------------------------|----------------------------------------------------------------| | 1    | Type only              | `\"java.lang.String\"`                                           | | 2    | Type + name            | `[\"java.lang.String\", \"value\"]`                                | | 3    | Type + settings        | `[\"int[]\", { direction: \"in\", maxDepth: 5 }]`                  | | 4    | Type + name + settings | `[\"byte[]\", \"encrypted\", { direction: \"in\", maxItems: 32 }]`   | | 5    | Object                 | `{ type: int, name: age, direction: \"in\", maxItems: 32 }`      |"
                               },
                               "description": "Parameters of the function, in order."
                             },
@@ -1513,7 +1513,7 @@
                                     "description": "A `callerFilter` or `argFilter` pattern: a regular expression, or for `argFilter` also a numeric comparison such as `> 100`. Not empty.",
                                     "minLength": 1
                                   },
-                                  "description": "Regular expressions; the call is only captured if its caller matches one of them. Java hooks match the methods on the Java stack as `<class>.<method>`, e.g. `'^com\\.myapp\\.'`. Native, Objective-C and Swift hooks match the name of the module that called the function or method directly, e.g. `'^libapp\\.so$'` or `'^MyApp$'`. Default: `[]`."
+                                  "description": "Regular expressions; the call is only captured if its caller matches one of them. Java hooks match the methods on the Java stack as `<class>.<method>`, e.g. `'^com\\.myapp\\.'`; a `$` before a name is the one of a nested class or of `$init`, e.g. `com.myapp.Api$Client` or `com.myapp.Api.$init`. Native, Objective-C and Swift hooks match the name of the module that called the function or method directly, e.g. `'^libapp\\.so$'` or `'^MyApp$'`. Default: `[]`."
                                 },
                                 "early": {
                                   "type": "boolean",
@@ -1962,7 +1962,7 @@
                                       },
                                       "type": {
                                         "type": "string",
-                                        "description": "Declared type, e.g. `int`, `java.lang.String`, `[B` or `char *`.",
+                                        "description": "Declared type, e.g. `int`, `java.lang.String`, `byte[]` or `char *`.",
                                         "pattern": "^[A-Za-z_](?:[A-Za-z0-9_ :*&<>,\\[\\]]*[A-Za-z0-9_*&>\\]])?$"
                                       },
                                       "name": {
@@ -1978,7 +1978,7 @@
                                     "description": "A parameter declared as an object: its type, its name and its settings."
                                   }
                                 ],
-                                "description": "A parameter in a hook file, normalized to a  {@link  Param } .\n\n| Case | Form                   | Example                                                        | |------|------------------------|----------------------------------------------------------------| | 1    | Type only              | `\"java.lang.String\"`                                           | | 2    | Type + name            | `[\"java.lang.String\", \"value\"]`                                | | 3    | Type + settings        | `[\"[I\", { direction: \"in\", maxDepth: 5 }]`                     | | 4    | Type + name + settings | `[\"[B\", \"encryptedOutput\", { direction: \"in\", maxItems: 32 }]` | | 5    | Object                 | `{ type: int, name: age, direction: \"in\", maxItems: 32 }`      |"
+                                "description": "A parameter in a hook file, normalized to a  {@link  Param } .\n\n| Case | Form                   | Example                                                        | |------|------------------------|----------------------------------------------------------------| | 1    | Type only              | `\"java.lang.String\"`                                           | | 2    | Type + name            | `[\"java.lang.String\", \"value\"]`                                | | 3    | Type + settings        | `[\"int[]\", { direction: \"in\", maxDepth: 5 }]`                  | | 4    | Type + name + settings | `[\"byte[]\", \"encrypted\", { direction: \"in\", maxItems: 32 }]`   | | 5    | Object                 | `{ type: int, name: age, direction: \"in\", maxItems: 32 }`      |"
                               },
                               "description": "Parameters of the function, in order."
                             },
@@ -2162,7 +2162,7 @@
                                     "description": "A `callerFilter` or `argFilter` pattern: a regular expression, or for `argFilter` also a numeric comparison such as `> 100`. Not empty.",
                                     "minLength": 1
                                   },
-                                  "description": "Regular expressions; the call is only captured if its caller matches one of them. Java hooks match the methods on the Java stack as `<class>.<method>`, e.g. `'^com\\.myapp\\.'`. Native, Objective-C and Swift hooks match the name of the module that called the function or method directly, e.g. `'^libapp\\.so$'` or `'^MyApp$'`. Default: `[]`."
+                                  "description": "Regular expressions; the call is only captured if its caller matches one of them. Java hooks match the methods on the Java stack as `<class>.<method>`, e.g. `'^com\\.myapp\\.'`; a `$` before a name is the one of a nested class or of `$init`, e.g. `com.myapp.Api$Client` or `com.myapp.Api.$init`. Native, Objective-C and Swift hooks match the name of the module that called the function or method directly, e.g. `'^libapp\\.so$'` or `'^MyApp$'`. Default: `[]`."
                                 },
                                 "early": {
                                   "type": "boolean",
@@ -2272,7 +2272,7 @@
                       "description": "A `callerFilter` or `argFilter` pattern: a regular expression, or for `argFilter` also a numeric comparison such as `> 100`. Not empty.",
                       "minLength": 1
                     },
-                    "description": "Regular expressions; the call is only captured if its caller matches one of them. Java hooks match the methods on the Java stack as `<class>.<method>`, e.g. `'^com\\.myapp\\.'`. Native, Objective-C and Swift hooks match the name of the module that called the function or method directly, e.g. `'^libapp\\.so$'` or `'^MyApp$'`. Default: `[]`."
+                    "description": "Regular expressions; the call is only captured if its caller matches one of them. Java hooks match the methods on the Java stack as `<class>.<method>`, e.g. `'^com\\.myapp\\.'`; a `$` before a name is the one of a nested class or of `$init`, e.g. `com.myapp.Api$Client` or `com.myapp.Api.$init`. Native, Objective-C and Swift hooks match the name of the module that called the function or method directly, e.g. `'^libapp\\.so$'` or `'^MyApp$'`. Default: `[]`."
                   },
                   "early": {
                     "type": "boolean",
@@ -2802,7 +2802,7 @@
                                   },
                                   "type": {
                                     "type": "string",
-                                    "description": "Declared type, e.g. `int`, `java.lang.String`, `[B` or `char *`.",
+                                    "description": "Declared type, e.g. `int`, `java.lang.String`, `byte[]` or `char *`.",
                                     "pattern": "^[A-Za-z_](?:[A-Za-z0-9_ :*&<>,\\[\\]]*[A-Za-z0-9_*&>\\]])?$"
                                   },
                                   "name": {
@@ -2818,7 +2818,7 @@
                                 "description": "A parameter declared as an object: its type, its name and its settings."
                               }
                             ],
-                            "description": "A parameter in a hook file, normalized to a  {@link  Param } .\n\n| Case | Form                   | Example                                                        | |------|------------------------|----------------------------------------------------------------| | 1    | Type only              | `\"java.lang.String\"`                                           | | 2    | Type + name            | `[\"java.lang.String\", \"value\"]`                                | | 3    | Type + settings        | `[\"[I\", { direction: \"in\", maxDepth: 5 }]`                     | | 4    | Type + name + settings | `[\"[B\", \"encryptedOutput\", { direction: \"in\", maxItems: 32 }]` | | 5    | Object                 | `{ type: int, name: age, direction: \"in\", maxItems: 32 }`      |"
+                            "description": "A parameter in a hook file, normalized to a  {@link  Param } .\n\n| Case | Form                   | Example                                                        | |------|------------------------|----------------------------------------------------------------| | 1    | Type only              | `\"java.lang.String\"`                                           | | 2    | Type + name            | `[\"java.lang.String\", \"value\"]`                                | | 3    | Type + settings        | `[\"int[]\", { direction: \"in\", maxDepth: 5 }]`                  | | 4    | Type + name + settings | `[\"byte[]\", \"encrypted\", { direction: \"in\", maxItems: 32 }]`   | | 5    | Object                 | `{ type: int, name: age, direction: \"in\", maxItems: 32 }`      |"
                           },
                           "description": "Parameters of the method, in order, without the implicit `self` and `_cmd`. Without them, the parameter types are read from the method's type encoding. Declared parameters name the values and set their decoders; there must be one per argument of the method."
                         },
@@ -2906,7 +2906,7 @@
                                 "description": "A `callerFilter` or `argFilter` pattern: a regular expression, or for `argFilter` also a numeric comparison such as `> 100`. Not empty.",
                                 "minLength": 1
                               },
-                              "description": "Regular expressions; the call is only captured if its caller matches one of them. Java hooks match the methods on the Java stack as `<class>.<method>`, e.g. `'^com\\.myapp\\.'`. Native, Objective-C and Swift hooks match the name of the module that called the function or method directly, e.g. `'^libapp\\.so$'` or `'^MyApp$'`. Default: `[]`."
+                              "description": "Regular expressions; the call is only captured if its caller matches one of them. Java hooks match the methods on the Java stack as `<class>.<method>`, e.g. `'^com\\.myapp\\.'`; a `$` before a name is the one of a nested class or of `$init`, e.g. `com.myapp.Api$Client` or `com.myapp.Api.$init`. Native, Objective-C and Swift hooks match the name of the module that called the function or method directly, e.g. `'^libapp\\.so$'` or `'^MyApp$'`. Default: `[]`."
                             },
                             "early": {
                               "type": "boolean",
@@ -2998,7 +2998,7 @@
                       "description": "A `callerFilter` or `argFilter` pattern: a regular expression, or for `argFilter` also a numeric comparison such as `> 100`. Not empty.",
                       "minLength": 1
                     },
-                    "description": "Regular expressions; the call is only captured if its caller matches one of them. Java hooks match the methods on the Java stack as `<class>.<method>`, e.g. `'^com\\.myapp\\.'`. Native, Objective-C and Swift hooks match the name of the module that called the function or method directly, e.g. `'^libapp\\.so$'` or `'^MyApp$'`. Default: `[]`."
+                    "description": "Regular expressions; the call is only captured if its caller matches one of them. Java hooks match the methods on the Java stack as `<class>.<method>`, e.g. `'^com\\.myapp\\.'`; a `$` before a name is the one of a nested class or of `$init`, e.g. `com.myapp.Api$Client` or `com.myapp.Api.$init`. Native, Objective-C and Swift hooks match the name of the module that called the function or method directly, e.g. `'^libapp\\.so$'` or `'^MyApp$'`. Default: `[]`."
                   },
                   "early": {
                     "type": "boolean",
@@ -3590,7 +3590,7 @@
                                 "description": "A `callerFilter` or `argFilter` pattern: a regular expression, or for `argFilter` also a numeric comparison such as `> 100`. Not empty.",
                                 "minLength": 1
                               },
-                              "description": "Regular expressions; the call is only captured if its caller matches one of them. Java hooks match the methods on the Java stack as `<class>.<method>`, e.g. `'^com\\.myapp\\.'`. Native, Objective-C and Swift hooks match the name of the module that called the function or method directly, e.g. `'^libapp\\.so$'` or `'^MyApp$'`. Default: `[]`."
+                              "description": "Regular expressions; the call is only captured if its caller matches one of them. Java hooks match the methods on the Java stack as `<class>.<method>`, e.g. `'^com\\.myapp\\.'`; a `$` before a name is the one of a nested class or of `$init`, e.g. `com.myapp.Api$Client` or `com.myapp.Api.$init`. Native, Objective-C and Swift hooks match the name of the module that called the function or method directly, e.g. `'^libapp\\.so$'` or `'^MyApp$'`. Default: `[]`."
                             },
                             "early": {
                               "type": "boolean",
@@ -3672,7 +3672,7 @@
                       "description": "A `callerFilter` or `argFilter` pattern: a regular expression, or for `argFilter` also a numeric comparison such as `> 100`. Not empty.",
                       "minLength": 1
                     },
-                    "description": "Regular expressions; the call is only captured if its caller matches one of them. Java hooks match the methods on the Java stack as `<class>.<method>`, e.g. `'^com\\.myapp\\.'`. Native, Objective-C and Swift hooks match the name of the module that called the function or method directly, e.g. `'^libapp\\.so$'` or `'^MyApp$'`. Default: `[]`."
+                    "description": "Regular expressions; the call is only captured if its caller matches one of them. Java hooks match the methods on the Java stack as `<class>.<method>`, e.g. `'^com\\.myapp\\.'`; a `$` before a name is the one of a nested class or of `$init`, e.g. `com.myapp.Api$Client` or `com.myapp.Api.$init`. Native, Objective-C and Swift hooks match the name of the module that called the function or method directly, e.g. `'^libapp\\.so$'` or `'^MyApp$'`. Default: `[]`."
                   },
                   "early": {
                     "type": "boolean",
@@ -4259,7 +4259,7 @@
                                 "description": "A `callerFilter` or `argFilter` pattern: a regular expression, or for `argFilter` also a numeric comparison such as `> 100`. Not empty.",
                                 "minLength": 1
                               },
-                              "description": "Regular expressions; the call is only captured if its caller matches one of them. Java hooks match the methods on the Java stack as `<class>.<method>`, e.g. `'^com\\.myapp\\.'`. Native, Objective-C and Swift hooks match the name of the module that called the function or method directly, e.g. `'^libapp\\.so$'` or `'^MyApp$'`. Default: `[]`."
+                              "description": "Regular expressions; the call is only captured if its caller matches one of them. Java hooks match the methods on the Java stack as `<class>.<method>`, e.g. `'^com\\.myapp\\.'`; a `$` before a name is the one of a nested class or of `$init`, e.g. `com.myapp.Api$Client` or `com.myapp.Api.$init`. Native, Objective-C and Swift hooks match the name of the module that called the function or method directly, e.g. `'^libapp\\.so$'` or `'^MyApp$'`. Default: `[]`."
                             },
                             "early": {
                               "type": "boolean",
@@ -4341,7 +4341,7 @@
                       "description": "A `callerFilter` or `argFilter` pattern: a regular expression, or for `argFilter` also a numeric comparison such as `> 100`. Not empty.",
                       "minLength": 1
                     },
-                    "description": "Regular expressions; the call is only captured if its caller matches one of them. Java hooks match the methods on the Java stack as `<class>.<method>`, e.g. `'^com\\.myapp\\.'`. Native, Objective-C and Swift hooks match the name of the module that called the function or method directly, e.g. `'^libapp\\.so$'` or `'^MyApp$'`. Default: `[]`."
+                    "description": "Regular expressions; the call is only captured if its caller matches one of them. Java hooks match the methods on the Java stack as `<class>.<method>`, e.g. `'^com\\.myapp\\.'`; a `$` before a name is the one of a nested class or of `$init`, e.g. `com.myapp.Api$Client` or `com.myapp.Api.$init`. Native, Objective-C and Swift hooks match the name of the module that called the function or method directly, e.g. `'^libapp\\.so$'` or `'^MyApp$'`. Default: `[]`."
                   },
                   "early": {
                     "type": "boolean",
@@ -4928,7 +4928,7 @@
                                 "description": "A `callerFilter` or `argFilter` pattern: a regular expression, or for `argFilter` also a numeric comparison such as `> 100`. Not empty.",
                                 "minLength": 1
                               },
-                              "description": "Regular expressions; the call is only captured if its caller matches one of them. Java hooks match the methods on the Java stack as `<class>.<method>`, e.g. `'^com\\.myapp\\.'`. Native, Objective-C and Swift hooks match the name of the module that called the function or method directly, e.g. `'^libapp\\.so$'` or `'^MyApp$'`. Default: `[]`."
+                              "description": "Regular expressions; the call is only captured if its caller matches one of them. Java hooks match the methods on the Java stack as `<class>.<method>`, e.g. `'^com\\.myapp\\.'`; a `$` before a name is the one of a nested class or of `$init`, e.g. `com.myapp.Api$Client` or `com.myapp.Api.$init`. Native, Objective-C and Swift hooks match the name of the module that called the function or method directly, e.g. `'^libapp\\.so$'` or `'^MyApp$'`. Default: `[]`."
                             },
                             "early": {
                               "type": "boolean",
@@ -5010,7 +5010,7 @@
                       "description": "A `callerFilter` or `argFilter` pattern: a regular expression, or for `argFilter` also a numeric comparison such as `> 100`. Not empty.",
                       "minLength": 1
                     },
-                    "description": "Regular expressions; the call is only captured if its caller matches one of them. Java hooks match the methods on the Java stack as `<class>.<method>`, e.g. `'^com\\.myapp\\.'`. Native, Objective-C and Swift hooks match the name of the module that called the function or method directly, e.g. `'^libapp\\.so$'` or `'^MyApp$'`. Default: `[]`."
+                    "description": "Regular expressions; the call is only captured if its caller matches one of them. Java hooks match the methods on the Java stack as `<class>.<method>`, e.g. `'^com\\.myapp\\.'`; a `$` before a name is the one of a nested class or of `$init`, e.g. `com.myapp.Api$Client` or `com.myapp.Api.$init`. Native, Objective-C and Swift hooks match the name of the module that called the function or method directly, e.g. `'^libapp\\.so$'` or `'^MyApp$'`. Default: `[]`."
                   },
                   "early": {
                     "type": "boolean",
