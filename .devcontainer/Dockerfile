@@ -23,7 +23,8 @@ RUN mkdir -p /commandhistory \
     && echo "export HISTFILE=/commandhistory/.zsh_history\nsetopt INC_APPEND_HISTORY" >> "/home/$USERNAME/.zshrc"
 
 # --- Android SDK / NDK / CMake ---
-ARG CMDLINE_TOOLS_VERSION=17093898
+# Newer cmdline-tools delegate sdkmanager to an x86_64 android binary, which fails in linux/arm64 containers
+ARG CMDLINE_TOOLS_VERSION=15859902
 # Version 36 is required for android-arm-build-tools used in linux/arm64 environments
 ARG PLATFORM_VERSION=36
 ARG BUILD_TOOLS_VERSION=36.0.0
