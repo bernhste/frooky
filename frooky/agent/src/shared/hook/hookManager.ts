@@ -7,7 +7,7 @@ import { withItemBudget } from "../decoders/recursiveDecoder";
 import { CrashHookLookup } from "../crashReporter";
 import { DecoderArgRole, decoderArgsOf, DecoderArgValues, RETURN_VALUE_DECODER_ARG } from "../decoders/decoderArgs";
 import { logger } from "../logger";
-import { logTypeName } from "../logTypeName";
+import { describeTypedValue, logTypeName } from "../logTypeName";
 import { PlatformStackTrace } from "../platformStackTrace";
 import { FilterMismatchError, previewValue } from "../utils";
 import { ArgMatcher, compileArgFilter } from "./argFilter";
@@ -48,6 +48,17 @@ export function isWaiting<T>(value: T | Waiting<T>): value is Waiting<T> {
   return typeof value === "object" && value !== null && !Array.isArray(value) && "waiting" in value;
 }
 
+function assertSliceable({ type, name, settings }: Param, { sliceRoles }: Decoder<unknown>, roles: DecoderArgRole[]): void {
+  const unsupported = roles.find((role) => !sliceRoles.includes(role));
+  if (!unsupported) return;
+  const target = `${describeTypedValue(type, name)}${settings.decoder ? ` with 'decoder: ${settings.decoder}'` : ""}`;
+  throw Error(
+    sliceRoles.length === 0
+      ? `'slice' doesn't work on ${target}, only on arrays, buffers and pointers. To shorten the output, use 'maxLength' or 'maxItems'`
+      : `'slice.${unsupported}' doesn't work on ${target}, only 'slice.${sliceRoles[0]}'`,
+  );
+}
+
 export abstract class HookManager<TDeclaration, THook extends Hook, TValue> {
   private callCount = 0;
 
@@ -77,15 +88,16 @@ export abstract class HookManager<TDeclaration, THook extends Hook, TValue> {
     return undefined;
   }
 
-  protected resolveParamDecoders(params: Param[]): ParamDecoder<TValue>[] {
+  protected resolveParamDecoders(params: Param[], returns?: RetType): ParamDecoder<TValue>[] {
     return params.map((param: Param, paramIndex: number) => {
       const { direction, ...paramDecodable } = param;
+      const decoder = this.decoderResolver.resolveDecoder(paramDecodable);
       const paramDecoder: ParamDecoder<TValue> = {
-        decoder: this.decoderResolver.resolveDecoder(paramDecodable),
+        decoder,
         argIndex: paramIndex,
         direction: param.direction,
         name: param.name,
-        decoderArgs: this.resolveDecoderArgSources(param, params),
+        decoderArgs: this.resolveDecoderArgSources(param, decoder, params, returns),
         matchesArgFilter: param.settings.argFilter && compileArgFilter(param.settings.argFilter),
       };
       if (logger.isEnabled("debug")) {
@@ -102,9 +114,9 @@ export abstract class HookManager<TDeclaration, THook extends Hook, TValue> {
     else logger.error(`${message}: ${e}`);
   }
 
-  protected resolveArgDecoders(params: Param[] | undefined): { in: ParamDecoder<TValue>[]; out: ParamDecoder<TValue>[] } {
+  protected resolveArgDecoders(params: Param[] | undefined, returns?: RetType): { in: ParamDecoder<TValue>[]; out: ParamDecoder<TValue>[] } {
     if (!params) return { in: [], out: [] };
-    const argDecoders = this.resolveParamDecoders(params);
+    const argDecoders = this.resolveParamDecoders(params, returns);
     return {
       in: argDecoders.filter((argDecoder) => argDecoder.direction === "in" || argDecoder.direction === "inout"),
       out: argDecoders
@@ -114,18 +126,27 @@ export abstract class HookManager<TDeclaration, THook extends Hook, TValue> {
     };
   }
 
-  private resolveDecoderArgSources(param: Param, params: Param[]): ParamDecoder<TValue>["decoderArgs"] {
+  private resolveDecoderArgSources(
+    param: Param,
+    decoder: Decoder<TValue>,
+    params: Param[],
+    returns: RetType | undefined,
+  ): ParamDecoder<TValue>["decoderArgs"] {
     const decoderArgs = decoderArgsOf(param.settings);
     if (Object.keys(decoderArgs).length === 0) return undefined;
+    assertSliceable(param, decoder, Object.keys(decoderArgs) as DecoderArgRole[]);
     const sources: Partial<Record<DecoderArgRole, DecoderArgSource<TValue>>> = {};
     for (const [role, value] of Object.entries(decoderArgs) as [DecoderArgRole, string | number][]) {
       if (typeof value === "number") {
         sources[role] = { kind: "number", value };
       } else if (value === RETURN_VALUE_DECODER_ARG) {
+        const setting = `'slice.${role}: ${value}' of param '${param.name ?? logTypeName(param.type)}'`;
+        if (param.direction !== "out") throw Error(`${setting} needs 'direction: out', as the return value only exists after the call`);
+        if (!returns || returns.type === "void") throw Error(`${setting} needs a return value, which a native hook declares with 'returns'`);
         sources[role] = { kind: "returnValue" };
       } else {
         const index = params.findIndex((p) => p.name === value);
-        if (index === -1) throw Error(`'${role}: ${value}' of param '${param.name ?? logTypeName(param.type)}' names no parameter of the hook`);
+        if (index === -1) throw Error(`'slice.${role}: ${value}' of param '${param.name ?? logTypeName(param.type)}' names no parameter of the hook`);
         // Use the referenced param's own settings rather than the referencing buffer's decoder settings.
         const decoder = this.decoderResolver.resolveDecoder({ type: params[index].type, settings: params[index].settings });
         sources[role] = { kind: "param", name: value, index, decoder };
@@ -183,7 +204,7 @@ export abstract class HookManager<TDeclaration, THook extends Hook, TValue> {
       } else if (source.kind === "returnValue") {
         values[role] = returnValue?.value;
       } else {
-        const what = logger.isEnabled("debug") ? `'${role}: ${source.name}' of ${param}` : param;
+        const what = logger.isEnabled("debug") ? `'slice.${role}: ${source.name}' of ${param}` : param;
         values[role] = this.decodeValue(source.decoder, args[source.index], what).value;
       }
     }

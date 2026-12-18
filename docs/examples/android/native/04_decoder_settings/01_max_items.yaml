@@ -22,7 +22,7 @@ hookCollections:
     hooks:
       - symbol: send_message
         params:
-          - ["void *", buf, { length: len, maxLength: 5 }]
+          - ["void *", buf, { slice: { length: len }, maxLength: 5 }]
           - [int, len]
 
 # Expected values (argsIn[0].value):

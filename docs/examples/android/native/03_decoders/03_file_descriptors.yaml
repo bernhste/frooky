@@ -19,7 +19,7 @@ hookCollections:
       - symbol: write_log
         params:
           - [int, fd, { decoder: fd }]
-          - ["const void *", buf, { length: len, decoder: string }]
+          - ["const void *", buf, { slice: { length: len }, decoder: string }]
           - [int, len]
 
       # int open_log(const char *path, int flags), like open(2)

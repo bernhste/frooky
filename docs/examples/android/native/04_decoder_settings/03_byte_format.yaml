@@ -2,7 +2,7 @@ metadata:
   name: "Decoder Settings (Native): byteFormat"
   description: |
     `byteFormat` controls how native byte buffers (`void *`, `unsigned char *`, `uint8_t *`, `int8_t *`,
-    `jbyte *` with `length`) are decoded: `auto` (default), `hex` (always hex) or `string` (always text).
+    `jbyte *` with a `slice`) are decoded: `auto` (default), `hex` (always hex) or `string` (always text).
   version: 1
   author: frooky dev
   platform: Android
@@ -21,14 +21,14 @@ hookCollections:
       # Docs: https://www.man7.org/linux/man-pages/man2/write.2.html
       - symbol: send_message
         params:
-          - ["void *", buf, { length: len }]
+          - ["void *", buf, { slice: { length: len } }]
           - [int, len]
 
       # unsigned char *receive_byte_array(unsigned char *data, int length) XORs "Hello" with 0xFF in place:
       # `byteFormat: string` renders non-printable bytes as `.` instead of falling back to hex.
       - symbol: receive_byte_array
         params:
-          - ["unsigned char *", data, { direction: inout, length: length, byteFormat: string }]
+          - ["unsigned char *", data, { direction: inout, slice: { length: length }, byteFormat: string }]
           - [int, length]
 
 # Expected events:

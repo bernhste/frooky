@@ -352,7 +352,7 @@ export class NativeHookManager extends HookManager<NativeHookDeclaration, Native
   private createCallbacks(hook: NativeHook, target: string): InstalledNativeHook {
     const hookManager = this;
     const { params, returns } = this.declarationOf(hook, target);
-    const argDecoders = this.resolveArgDecoders(params);
+    const argDecoders = this.resolveArgDecoders(params, returns);
     const retTypeDecoder = returns ? this.resolveRetTypeDecoder(returns) : undefined;
     const argSlots = planArgSlots(params);
     const hasFloatArgs = argSlots.some((slot) => slot.kind === "float");

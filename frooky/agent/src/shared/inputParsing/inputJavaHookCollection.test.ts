@@ -145,7 +145,7 @@ describe("inputJavaHookCollection", () => {
             overloads: [
               {
                 params: [
-                  ["[B", "data", { decoder: "base64", argFilter: { matches: "^a" }, length: "len" }],
+                  ["[B", "data", { decoder: "base64", argFilter: { matches: "^a" }, slice: { length: "len" } }],
                   ["int", "len", { decoder: "bitmask", decoderOptions: { constants: { A: 1 } } }],
                 ],
                 returns: { decoder: "bitmask", decoderOptions: { constants: { B: 2 } } },
@@ -157,7 +157,12 @@ describe("inputJavaHookCollection", () => {
         );
 
         const overload = hook.overloads![0];
-        expect(overload.params[0].settings).toEqual({ ...DEFAULT_DECODER_SETTINGS, decoder: "base64", argFilter: { matches: "^a" }, length: "len" });
+        expect(overload.params[0].settings).toEqual({
+          ...DEFAULT_DECODER_SETTINGS,
+          decoder: "base64",
+          argFilter: { matches: "^a" },
+          slice: { length: "len" },
+        });
         expect(overload.params[1].settings).toEqual({ ...DEFAULT_DECODER_SETTINGS, decoder: "bitmask", decoderOptions: { constants: { A: 1 } } });
         expect(overload.returns).toEqual({ ...DEFAULT_DECODER_SETTINGS, decoder: "bitmask", decoderOptions: { constants: { B: 2 } } });
         expect(warnSpy).not.toHaveBeenCalled();

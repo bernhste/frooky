@@ -21,10 +21,10 @@ hookCollections:
           - [int, out_len]
 
       # unsigned char *receive_byte_array(unsigned char *data, int length) XORs each byte with 0xFF in place.
-      # `data` has no terminator, so `length` passes its length.
+      # `data` has no terminator, so `slice` passes its length.
       - symbol: receive_byte_array
         params:
-          - ["unsigned char *", data, { direction: inout, length: length }]
+          - ["unsigned char *", data, { direction: inout, slice: { length: length } }]
           - [int, length]
 
 # Expected events:

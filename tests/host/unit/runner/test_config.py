@@ -54,7 +54,7 @@ class TestLoadHookConfigs:
             "      - method: yes\n"
             "        overloads:\n"
             "          - params:\n"
-            '              - ["[B", b, { offset: off, length: y }]\n'
+            '              - ["[B", b, { slice: { offset: off, length: y } }]\n'
             "              - [int, off]\n"
             "              - [int, y]\n"
         )
@@ -65,7 +65,7 @@ class TestLoadHookConfigs:
         [collection] = config["hookCollections"]
         assert collection["hooks"][:2] == ["on", "no"]
         assert collection["hooks"][2]["method"] == "yes"
-        assert collection["hooks"][2]["overloads"][0]["params"] == [["[B", "b", {"offset": "off", "length": "y"}], ["int", "off"], ["int", "y"]]
+        assert collection["hooks"][2]["overloads"][0]["params"] == [["[B", "b", {"slice": {"offset": "off", "length": "y"}}], ["int", "off"], ["int", "y"]]
 
     def test_reads_numbers_as_yaml_1_2_does(self, tmp_path):
         hook_file = tmp_path / "hooks.yaml"
@@ -138,6 +138,27 @@ class TestLoadHookConfigs:
             assert validate_hook_config(config) == config
         else:
             with pytest.raises(ValueError, match="argFilter"):
+                validate_hook_config(config)
+
+    @pytest.mark.parametrize(
+        ("settings", "valid"),
+        [
+            ({"slice": {"length": "len"}}, True),
+            ({"slice": {"offset": 4}}, True),
+            ({"slice": {"offset": "off", "length": "$ret"}}, True),
+            ({"slice": {}}, False),
+            ({"slice": "len"}, False),
+            ({"slice": {"length": -1}}, False),
+            ({"length": "len"}, False),
+            ({"offset": 4}, False),
+        ],
+    )
+    def test_accepts_length_and_offset_only_in_a_slice(self, settings, valid):
+        config = {"hookCollections": [{"module": "libc.so", "hooks": [{"symbol": "write", "params": [["void *", "buf", settings]]}]}]}
+        if valid:
+            assert validate_hook_config(config) == config
+        else:
+            with pytest.raises(ValueError):
                 validate_hook_config(config)
 
     @pytest.mark.parametrize(

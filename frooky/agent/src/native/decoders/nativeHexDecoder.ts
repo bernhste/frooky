@@ -1,6 +1,6 @@
 import { Decoder } from "../../shared/decoders/baseDecoder";
 import { DecodedValue } from "../../shared/decoders/decodedValue";
-import { countArg, DecoderArgValues, logDecodeFailure } from "../../shared/decoders/decoderArgs";
+import { countArg, DECODER_ARG_ROLES, DecoderArgValues, logDecodeFailure } from "../../shared/decoders/decoderArgs";
 import { toHex } from "../../shared/utils";
 import { nativeIntType, readUnsignedBits } from "./nativeConstantsDecoder";
 import { parseNativeFridaType } from "./nativeFridaType";
@@ -19,6 +19,7 @@ export class NativeHexDecoder extends Decoder<NativePointer> {
   readonly description = "Decodes the bytes a pointer points to, up to `maxLength` bytes, or a number as hex of its bits.";
   private readonly bitsType = nativeIntType(bitsTypeOf(this.type));
   private readonly isPointer = isNativePointerType(this.type);
+  readonly sliceRoles = this.isPointer ? DECODER_ARG_ROLES : [];
 
   public decode(value: NativePointer, args?: DecoderArgValues): DecodedValue {
     return {

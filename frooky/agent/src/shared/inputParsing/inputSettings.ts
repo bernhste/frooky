@@ -3,11 +3,11 @@ import {
   ArgFilter,
   BaseDecoderOptions,
   BaseDecoderSettings,
-  DecoderArgValue,
   DecoderName,
   DecoderOptions,
   FrookySettings,
   HookSettings,
+  Slice,
 } from "../frookySettings";
 
 /**
@@ -61,18 +61,10 @@ export interface InputParamSettings<
   direction?: Direction;
 
   /**
-   * How many elements to decode, e.g. the number of bytes of a buffer or of elements of an array: the name of another
-   * parameter, `$ret` for the return value (only with `direction: out`), or a number. A decoder that doesn't accept a
-   * length makes the hook invalid.
+   * The part of an array, a buffer or a string that holds the data, e.g. `{ length: len }` or
+   * `{ offset: off, length: len }`. On a value without parts, e.g. an `int`, frooky skips the hook.
    */
-  length?: DecoderArgValue;
-
-  /**
-   * How many elements to skip before decoding, e.g. where a slice starts in a Java `byte[]`: the name of another
-   * parameter, `$ret` for the return value (only with `direction: out`), or a number. A decoder that doesn't accept an
-   * offset makes the hook invalid.
-   */
-  offset?: DecoderArgValue;
+  slice?: Slice;
 
   /**
    * Only records the call if the decoded value matches: `{ equals: 7 }`, `{ min: 1, max: 1024 }`,

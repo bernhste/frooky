@@ -1,4 +1,5 @@
 import { DEFAULT_DECODER_SETTINGS } from "../../shared/defaultValues";
+import { DecoderArgRole } from "../../shared/decoders/decoderArgs";
 import { DecoderName } from "../../shared/frookySettings";
 import { NativeDecoderResolver } from "./nativeDecoderResolver";
 import { NativeFallbackDecoder } from "./nativeFallbackDecoder";
@@ -24,6 +25,29 @@ describe("NativeDecoderResolver", () => {
     it("should preserve the declared name alongside the decoded value", () => {
       const decoder = NativeDecoderResolver.resolveDecoder({ type: "int", name: "count", settings: DEFAULT_DECODER_SETTINGS });
       expect(decoder.decode(ptr(7))).toEqual({ type: "int", name: "count", value: 7 });
+    });
+
+    it("lets only pointers be sliced", () => {
+      const rolesOf = (type: string, decoder?: DecoderName) =>
+        NativeDecoderResolver.resolveDecoder({ type, settings: { ...DEFAULT_DECODER_SETTINGS, decoder } }).sliceRoles;
+      const both: DecoderArgRole[] = ["length", "offset"];
+      const cases: [string, DecoderName | undefined, DecoderArgRole[]][] = [
+        ["void *", undefined, both],
+        ["char *", undefined, both],
+        ["int *", undefined, both],
+        ["char16_t *", undefined, both],
+        ["void *", "string", both],
+        ["void *", "base64", both],
+        ["void *", "hex", both],
+        ["void *", "utf16", both],
+        ["char **", "nullTerminatedArray", ["offset"]],
+        ["struct sockaddr *", "sockaddr", ["length"]],
+        ["int", undefined, []],
+        ["int", "hex", []],
+        ["int", "fd", []],
+      ];
+
+      for (const [type, decoder, roles] of cases) expect([type, decoder, rolesOf(type, decoder)]).toEqual([type, decoder, roles]);
     });
 
     it("should resolve a pointer type to a NativeReferenceDecoder", () => {

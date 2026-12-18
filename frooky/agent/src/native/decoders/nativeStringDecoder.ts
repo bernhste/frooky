@@ -2,7 +2,7 @@ import { Decoder } from "../../shared/decoders/baseDecoder";
 import { DecodedValue } from "../../shared/decoders/decodedValue";
 import { DecoderSettings } from "../../shared/frookySettings";
 import { bytesToString, trimIncompleteUtf8Tail } from "../../shared/utils";
-import { countArg, DecoderArgValues, logDecodeFailure } from "../../shared/decoders/decoderArgs";
+import { countArg, DECODER_ARG_ROLES, DecoderArgValues, logDecodeFailure } from "../../shared/decoders/decoderArgs";
 
 // Reads page-bounded chunks so it never crosses into unmapped memory, up to limit + 1 bytes to detect truncation.
 export function readCString(input: NativePointer, limit: number): [bytes: Uint8Array, truncated: boolean] {
@@ -98,6 +98,7 @@ export function decodeNativeString(input: NativePointer, settings: DecoderSettin
 
 export class NativeStringDecoder extends Decoder<NativePointer> {
   readonly decoderName = "NativeStringDecoder";
+  readonly sliceRoles = DECODER_ARG_ROLES;
   readonly description = "Reads the memory a pointer points to as a string, for pointer types not decoded as strings by default (e.g. `void *`).";
 
   public decode(value: NativePointer, args?: DecoderArgValues): DecodedValue {

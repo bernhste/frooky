@@ -629,7 +629,7 @@ describe("NativeHookManager", () => {
       const manager = new NativeHookManager(stackTrace, frookyAgent);
       const [[invalid], [valid]] = (await resultsOf(
         await manager.resolveHooks([
-          { ...nativeHook(LIBC, "atoi"), params: normalizeInputParams([["void *", "str", { length: "nope" }]]) },
+          { ...nativeHook(LIBC, "atoi"), params: normalizeInputParams([["void *", "str", { slice: { length: "nope" } }]]) },
           nativeHook(LIBC, "atol"),
         ]),
       )) as NativeHook[][];
@@ -638,7 +638,7 @@ describe("NativeHookManager", () => {
         expect(manager.registerHooks([invalid, valid])).toBe(1);
         expect(manager.registerHooks([invalid, valid])).toBe(1);
         expect(warnSpy.mock.calls.map(([message]) => message)).toEqual([
-          `Failed to hook ${LIBC}!atoi: Error: 'length: nope' of param 'str' names no parameter of the hook`,
+          `Failed to hook ${LIBC}!atoi: Error: 'slice.length: nope' of param 'str' names no parameter of the hook`,
         ]);
         expect(manager.describeInstalledHook(invalid)).toBeUndefined();
         expect(manager.describeInstalledHook(valid)).toBe(`${LIBC}!atol`);
@@ -985,9 +985,9 @@ describe("NativeHookManager", () => {
       const manager = new NativeHookManager(stackTrace, agent);
       const params = normalizeInputParams(
         [
-          ["const void *", "data", { length: "len", decoder: "string" }],
+          ["const void *", "data", { slice: { length: "len" }, decoder: "string" }],
           ["uint32_t", "len"],
-          ["unsigned char *", "md", { direction: "out", length: 32, decoder: "hex" }],
+          ["unsigned char *", "md", { direction: "out", slice: { length: 32 }, decoder: "hex" }],
         ],
         DEFAULT_DECODER_SETTINGS,
       );
@@ -1017,13 +1017,13 @@ describe("NativeHookManager", () => {
       ]);
     });
 
-    it("passes the decoded return value to an out param with the role length: $ret", async () => {
+    it("passes the decoded return value to an out param with slice.length: $ret", async () => {
       const events: NativeHookEvent[] = [];
       const agent = { addEventToLog: (event: NativeHookEvent) => events.push(event) } as unknown as FrookyAgent;
       const manager = new NativeHookManager(stackTrace, agent);
       const params = normalizeInputParams(
         [
-          ["void *", "buf", { direction: "out", length: "$ret", decoder: "string" }],
+          ["void *", "buf", { direction: "out", slice: { length: "$ret" }, decoder: "string" }],
           ["int", "len"],
           ["int", "fail"],
         ],
@@ -1057,11 +1057,11 @@ describe("NativeHookManager", () => {
       ]);
     });
 
-    it("takes length: $ret from a return value with decoder: errno", async () => {
+    it("takes slice.length: $ret from a return value with decoder: errno", async () => {
       const events: NativeHookEvent[] = [];
       const agent = { addEventToLog: (event: NativeHookEvent) => events.push(event) } as unknown as FrookyAgent;
       const manager = new NativeHookManager(stackTrace, agent);
-      const params = normalizeInputParams([["void *", "buf", { direction: "out", length: "$ret" }]], DEFAULT_DECODER_SETTINGS);
+      const params = normalizeInputParams([["void *", "buf", { direction: "out", slice: { length: "$ret" } }]], DEFAULT_DECODER_SETTINGS);
       const returns = normalizeInputReturn(["int", { decoder: "errno" }], DEFAULT_DECODER_SETTINGS);
       const [hooks] = await resultsOf(await manager.resolveHooks([nativeHook(LIBC, "atoi", { params, returns })]));
       const hook: NativeHook = { ...hooks![0], symbolName: "fill_hello", address: cm.fill_hello };

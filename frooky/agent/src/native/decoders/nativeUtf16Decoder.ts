@@ -1,6 +1,6 @@
 import { Decoder } from "../../shared/decoders/baseDecoder";
 import { DecodedValue } from "../../shared/decoders/decodedValue";
-import { countArg, DecoderArgValues, logDecodeFailure } from "../../shared/decoders/decoderArgs";
+import { countArg, DECODER_ARG_ROLES, DecoderArgValues, logDecodeFailure } from "../../shared/decoders/decoderArgs";
 import { DecoderSettings } from "../../shared/frookySettings";
 
 // Case-sensitive because `uchar` is `unsigned char`; `wchar_t` is excluded because it is UTF-32 on Android and iOS.
@@ -70,8 +70,9 @@ export function decodeUtf16String(input: NativePointer, settings: DecoderSetting
 
 export class NativeUtf16Decoder extends Decoder<NativePointer> {
   readonly decoderName = "NativeUtf16Decoder";
+  readonly sliceRoles = DECODER_ARG_ROLES;
   readonly description =
-    "Decodes a UTF-16 string, e.g. a `const jchar *` of JNI or a `UniChar *` of CoreFoundation, up to a 0 code unit or with the roles `length` and `offset` in code units.";
+    "Decodes a UTF-16 string, e.g. a `const jchar *` of JNI or a `UniChar *` of CoreFoundation, up to a 0 code unit or with a `slice` in code units.";
 
   public decode(value: NativePointer, args?: DecoderArgValues): DecodedValue {
     let decoded: string | null;

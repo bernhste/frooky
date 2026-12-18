@@ -9,7 +9,7 @@ metadata:
 
 # Target: tests/target-apps/android/value-passing-native (cpp/*.c), press "Start".
 # Run:    frooky -U -f value_passing_native.frooky.target.app docs/examples/android/native/03_decoders/01_strings_and_buffers.yaml
-# See:    docs/decoders.md#length-and-offset-of-native-decoders
+# See:    docs/decoders.md#slice-of-native-decoders
 
 hookCollections:
   # const char *receive_utf8(const char *s)
@@ -23,7 +23,7 @@ hookCollections:
       # Docs: https://docs.oracle.com/javase/8/docs/technotes/guides/jni/spec/functions.html#GetStringChars
       - symbol: receive_utf16
         params:
-          - ["const char16_t *", s, { length: len }]
+          - ["const char16_t *", s, { slice: { length: len } }]
           - [int, len]
 
       # int receive_utf16_cstring(const char16_t *s)
@@ -39,7 +39,7 @@ hookCollections:
       # Docs: https://docs.openssl.org/3.0/man3/EVP_EncodeInit/
       - symbol: receive_base64
         params:
-          - ["const char *", encoded, { decoder: base64, length: len }]
+          - ["const char *", encoded, { decoder: base64, slice: { length: len } }]
           - [int, len]
 
   # int send_message(const void *buf, int len), like write(2)
@@ -47,23 +47,23 @@ hookCollections:
     hooks:
       - symbol: send_message
         params:
-          - ["void *", buf, { length: len }]
+          - ["void *", buf, { slice: { length: len } }]
           - [int, len]
       - symbol: send_message
         params:
-          - ["void *", hexBytes, { length: len, decoder: hex }]
+          - ["void *", hexBytes, { slice: { length: len }, decoder: hex }]
           - [int, len]
 
       # int read_message(char *buf, int len), like read(2): `$ret` decodes only the bytes it read
       - symbol: read_message
         returns: int
         params:
-          - ["void *", buf, { direction: out, length: $ret, decoder: string }]
+          - ["void *", buf, { direction: out, slice: { length: $ret }, decoder: string }]
           - [int, len]
       # `hex` shows the bytes of any pointer, even a `char *`
       - symbol: read_message
         params:
-          - ["char *", bytes, { direction: out, length: 12, decoder: hex }]
+          - ["char *", bytes, { direction: out, slice: { length: 12 }, decoder: hex }]
           - [int, len]
 
 # Expected values (argsIn[0].value):

@@ -3,7 +3,7 @@ import { NativeFallbackDecoder } from "../../../native/decoders/nativeFallbackDe
 import { Decoder } from "../../../shared/decoders/baseDecoder";
 import { Decodable } from "../../../shared/decoders/decodable";
 import { DecodedValue } from "../../../shared/decoders/decodedValue";
-import { DecoderArgValues } from "../../../shared/decoders/decoderArgs";
+import { DecoderArgRole, DecoderArgValues } from "../../../shared/decoders/decoderArgs";
 import { DecoderResolver } from "../../../shared/decoders/decoderResolver";
 import { ObjcDecoderName } from "../../../shared/frookySettings";
 import { objcValueKind } from "../objcTypes";
@@ -30,6 +30,7 @@ const OBJECT_DECODERS: Partial<Record<ObjcDecoderName, ObjcDecoderConstructor>> 
 class ObjcCValueDecoder extends Decoder<NativePointer> {
   readonly decoderName: string;
   readonly description: string | undefined;
+  readonly sliceRoles: readonly DecoderArgRole[];
 
   private readonly native: Decoder<NativePointer>;
 
@@ -38,6 +39,7 @@ class ObjcCValueDecoder extends Decoder<NativePointer> {
     this.native = native;
     this.decoderName = native.decoderName;
     this.description = native.description;
+    this.sliceRoles = native.sliceRoles;
   }
 
   decode(value: NativePointer, args?: DecoderArgValues): DecodedValue {

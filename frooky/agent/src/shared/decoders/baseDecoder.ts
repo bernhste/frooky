@@ -1,12 +1,14 @@
 import { Decodable } from "./decodable";
 import { DecodedValue } from "./decodedValue";
-import { DecoderArgValues } from "./decoderArgs";
+import { DecoderArgRole, DecoderArgValues } from "./decoderArgs";
 import { DecoderSettings } from "../frookySettings";
 
 export abstract class Decoder<TValue> {
   // Explicit name for log messages because class names are minified in release builds.
   public abstract readonly decoderName: string;
   public readonly description?: string;
+  // What `slice` can select, none on a value without parts.
+  public readonly sliceRoles: readonly DecoderArgRole[] = [];
 
   protected decodable: Decodable;
   protected settings: DecoderSettings;

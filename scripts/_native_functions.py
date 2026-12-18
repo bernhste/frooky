@@ -44,7 +44,7 @@ DECODED_TYPES = {
 OBJECT_TYPE = re.compile(r"^(CF|Sec)\w+Ref$")
 # Clang prints an attribute by the name of its macro, e.g. `CF_RETURNS_RETAINED CFTypeRef *`.
 QUALIFIERS = re.compile(r"\b(_Nonnull|_Nullable|_Null_unspecified|_Nullable_result|__restrict|restrict|volatile|CF_[A-Z_]+)\b")
-PARAM_SETTINGS = ("decoder", "direction", "length", "offset")
+PARAM_SETTINGS = ("decoder", "direction", "slice")
 CONSTANT_PREFIX = "frooky_constant_"
 
 
@@ -152,13 +152,14 @@ def known_function(name: str, annotation: dict[str, Any], declarations: Declarat
     params = []
     for (param_name, settings), c_param in zip(inputs, c_params, strict=True):
         c_type = settings.get("type") or decoded_type(c_param["type"]["qualType"], declarations.typedefs)
-        length = settings.get("length")
-        if isinstance(length, str) and length != "$ret" and length not in names:
-            raise ValueError(f"'length: {length}' of '{param_name}' names no parameter")
+        data_slice = settings.get("slice", {})
+        for key, value in data_slice.items():
+            if isinstance(value, str) and value != "$ret" and value not in names:
+                raise ValueError(f"'{key}: {value}' of '{param_name}' names no parameter")
         if settings.get("address"):
             c_type = "void *"
-        elif is_text_or_buffer(c_type) and "length" not in settings and not c_type.startswith("const char") and "direction" not in settings:
-            raise ValueError(f"'{param_name}' ({c_type}) needs a 'length', a 'direction' or 'address: true'")
+        elif is_text_or_buffer(c_type) and "length" not in data_slice and not c_type.startswith("const char") and "direction" not in settings:
+            raise ValueError(f"'{param_name}' ({c_type}) needs a 'slice' with its length, a 'direction' or 'address: true'")
         rendered = value_settings(settings, constants)
         params.append([c_type, param_name, *([rendered] if rendered else [])])
     result: dict[str, Any] = {"params": params}

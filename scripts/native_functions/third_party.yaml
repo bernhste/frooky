@@ -28,9 +28,9 @@ libraries:
       [openssl/ssl.h, openssl/evp.h, openssl/hmac.h, openssl/sha.h, openssl/md5.h, openssl/aes.h, openssl/rsa.h, openssl/rand.h]
     downloads: [boringssl]
     functions:
-      SSL_read: { params: [ssl, [buf, { direction: out, length: $ret }], num], returns: {} }
-      SSL_write: { params: [ssl, [buf, { length: num }], num], returns: {} }
-      SSL_peek: { params: [ssl, [buf, { direction: out, length: $ret }], num], returns: {} }
+      SSL_read: { params: [ssl, [buf, { direction: out, slice: { length: $ret } }], num], returns: {} }
+      SSL_write: { params: [ssl, [buf, { slice: { length: num } }], num], returns: {} }
+      SSL_peek: { params: [ssl, [buf, { direction: out, slice: { length: $ret } }], num], returns: {} }
       SSL_connect: { params: [ssl], returns: {} }
       SSL_do_handshake: { params: [ssl], returns: {} }
       SSL_set_fd: { params: [ssl, [fd, { decoder: fd }]], returns: {} }
@@ -40,52 +40,52 @@ libraries:
       SSL_CTX_load_verify_locations: { params: [ctx, file, path], returns: {} }
       SSL_CTX_use_certificate_file: { params: [ctx, file, type], returns: {} }
       SSL_CTX_use_PrivateKey_file: { params: [ctx, file, type], returns: {} }
-      RAND_bytes: { params: [[buf, { direction: out, length: num }], [num, { type: int }]], returns: {} }
+      RAND_bytes: { params: [[buf, { direction: out, slice: { length: num } }], [num, { type: int }]], returns: {} }
       EVP_EncryptInit_ex: { params: [ctx, type, impl, [key, { address: true }], [iv, { address: true }]], returns: {} }
       EVP_DecryptInit_ex: { params: [ctx, type, impl, [key, { address: true }], [iv, { address: true }]], returns: {} }
       EVP_CipherInit_ex: { params: [ctx, type, impl, [key, { address: true }], [iv, { address: true }], enc], returns: {} }
       EVP_EncryptUpdate: &cipherUpdate
         {
-          params: [ctx, [out, { direction: out, length: outl }], [outl, { direction: out }], [in, { length: inl }], inl],
+          params: [ctx, [out, { direction: out, slice: { length: outl } }], [outl, { direction: out }], [in, { slice: { length: inl } }], inl],
           returns: {},
         }
       EVP_DecryptUpdate: *cipherUpdate
       EVP_CipherUpdate: *cipherUpdate
-      EVP_EncryptFinal_ex: &cipherFinal { params: [ctx, [out, { direction: out, length: outl }], [outl, { direction: out }]], returns: {} }
+      EVP_EncryptFinal_ex: &cipherFinal { params: [ctx, [out, { direction: out, slice: { length: outl } }], [outl, { direction: out }]], returns: {} }
       EVP_DecryptFinal_ex: *cipherFinal
       EVP_DigestInit_ex: { params: [ctx, type, impl], returns: {} }
-      EVP_DigestUpdate: { params: [ctx, [data, { length: len }], len], returns: {} }
-      EVP_DigestFinal_ex: { params: [ctx, [md, { direction: out, length: size }], [size, { direction: out }]], returns: {} }
+      EVP_DigestUpdate: { params: [ctx, [data, { slice: { length: len } }], len], returns: {} }
+      EVP_DigestFinal_ex: { params: [ctx, [md, { direction: out, slice: { length: size } }], [size, { direction: out }]], returns: {} }
       HMAC:
         {
           params:
             [
               evp_md,
-              [key, { length: key_len }],
+              [key, { slice: { length: key_len } }],
               [key_len, { type: int }],
-              [data, { length: data_len }],
+              [data, { slice: { length: data_len } }],
               data_len,
-              [md, { direction: out, length: md_len }],
+              [md, { direction: out, slice: { length: md_len } }],
               [md_len, { direction: out }],
             ],
           returns: { address: true },
         }
-      MD5: { params: [[data, { length: len }], len, [md, { direction: out, length: 16 }]], returns: { address: true } }
-      SHA1: { params: [[data, { length: len }], len, [md, { direction: out, length: 20 }]], returns: { address: true } }
-      SHA256: { params: [[data, { length: len }], len, [md, { direction: out, length: 32 }]], returns: { address: true } }
-      SHA512: { params: [[data, { length: len }], len, [md, { direction: out, length: 64 }]], returns: { address: true } }
+      MD5: { params: [[data, { slice: { length: len } }], len, [md, { direction: out, slice: { length: 16 } }]], returns: { address: true } }
+      SHA1: { params: [[data, { slice: { length: len } }], len, [md, { direction: out, slice: { length: 20 } }]], returns: { address: true } }
+      SHA256: { params: [[data, { slice: { length: len } }], len, [md, { direction: out, slice: { length: 32 } }]], returns: { address: true } }
+      SHA512: { params: [[data, { slice: { length: len } }], len, [md, { direction: out, slice: { length: 64 } }]], returns: { address: true } }
       PKCS5_PBKDF2_HMAC:
         {
           params:
             [
-              [pass, { length: passlen }],
+              [pass, { slice: { length: passlen } }],
               [passlen, { type: int }],
-              [salt, { length: saltlen }],
+              [salt, { slice: { length: saltlen } }],
               [saltlen, { type: int }],
               [iter, { type: int }],
               digest,
               [keylen, { type: int }],
-              [out, { direction: out, length: keylen }],
+              [out, { direction: out, slice: { length: keylen } }],
             ],
           returns: {},
         }
@@ -93,11 +93,11 @@ libraries:
         {
           params:
             [
-              [in, { length: len }],
-              [out, { direction: out, length: len }],
+              [in, { slice: { length: len } }],
+              [out, { direction: out, slice: { length: len } }],
               len,
               key,
-              [ivec, { length: 16 }],
+              [ivec, { slice: { length: 16 } }],
               [enc, { decoder: constants, constants: aesDirection }],
             ],
           returns: {},
@@ -105,7 +105,7 @@ libraries:
       RSA_public_encrypt: &rsa
         {
           params:
-            [[flen, { type: int }], [from, { length: flen }], [to, { direction: out, length: $ret }], rsa, [padding, { decoder: constants, constants: rsaPadding }]],
+            [[flen, { type: int }], [from, { slice: { length: flen } }], [to, { direction: out, slice: { length: $ret } }], rsa, [padding, { decoder: constants, constants: rsaPadding }]],
           returns: {},
         }
       RSA_private_decrypt: *rsa
@@ -123,6 +123,6 @@ libraries:
       sqlite3_prepare_v3: { params: [db, sql, nByte, prepFlags, stmt, [tail, { address: true }]], returns: *sqliteResult }
       sqlite3_bind_int: { params: [stmt, index, value], returns: *sqliteResult }
       sqlite3_bind_int64: { params: [stmt, index, value], returns: *sqliteResult }
-      sqlite3_bind_blob: { params: [stmt, index, [value, { length: n }], n, destructor], returns: *sqliteResult }
+      sqlite3_bind_blob: { params: [stmt, index, [value, { slice: { length: n } }], n, destructor], returns: *sqliteResult }
       sqlite3_step: { params: [stmt], returns: *sqliteResult }
       sqlite3_column_text: { params: [stmt, column], returns: {} }

@@ -1,7 +1,7 @@
 import Java from "frida-java-bridge";
 import { Decoder } from "../../../shared/decoders/baseDecoder";
 import { DecodedValue } from "../../../shared/decoders/decodedValue";
-import { DecoderArgValues } from "../../../shared/decoders/decoderArgs";
+import { DECODER_ARG_ROLES, DecoderArgValues } from "../../../shared/decoders/decoderArgs";
 import { readBytesLimited, toHex } from "../../../shared/utils";
 import { javaBits, javaFloatBits } from "../utils/javaBits";
 import { decodePrimitiveArray } from "./ArrayDecoder";
@@ -16,6 +16,7 @@ const numberBits = (value: unknown, type: string): UInt64 | undefined =>
 
 export class HexDecoder extends Decoder<Java.Wrapper> {
   readonly decoderName = "HexDecoder";
+  readonly sliceRoles = this.type === "[B" || this.type in NUMBER_ARRAY_ELEMENTS ? DECODER_ARG_ROLES : [];
   readonly description =
     "Decodes a `byte[]` as a hex string, up to `maxLength` bytes, a number as hex of its bits, and an array of other numbers as a list of them in hex.";
 

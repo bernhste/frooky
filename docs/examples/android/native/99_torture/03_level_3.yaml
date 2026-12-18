@@ -51,7 +51,7 @@ hookCollections:
         returns: ssize_t
         params:
           - [int, fd]
-          - ["void *", buf, { direction: out, length: $ret, maxLength: 4096 }]
+          - ["void *", buf, { direction: out, slice: { length: $ret }, maxLength: 4096 }]
           - [size_t, count]
       - symbol: read
         params:

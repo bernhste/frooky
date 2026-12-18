@@ -40,7 +40,7 @@ hookCollections:
         returns: int
         params:
           - ["SSL *", ssl]
-          - ["const void *", buf, { length: num }]
+          - ["const void *", buf, { slice: { length: num } }]
           - [int, num]
 ```
 
@@ -59,7 +59,7 @@ hookCollections:
 - `module` is the library file name (`libc.so`, `libssl.so`, `libcrypto.so`, or the app's own `lib<name>.so`), never a path.
 - Common C functions (libc, OpenSSL/BoringSSL, SQLite, on iOS CommonCrypto and Security; list in `docs/native-hook-declaration.md#known-functions`) are decoded without a declaration: use the short form, e.g. `- connect` or `- [SSL_write, { decoder: hex }]`, unless a single value needs its own settings, e.g. an `argFilter`.
 - For other functions, declare `returns` and `params` with C types (`"const char *"`, `int`, `size_t`) if you want decoded values. Without them, only the call is recorded. Quote pointer types.
-- Non-terminated buffers need their length as `length`: `{ length: <name of the length param> }`. A Java method that uses a slice of an array (`byte[] b, int off, int len`) needs `{ offset: off, length: len }`. Each decoder accepts both, one or none of them, see the "`length` and `offset`" tables in `docs/decoders.md`.
+- Non-terminated buffers need their length: `{ slice: { length: <name of the length param> } }`. A Java method that uses a slice of an array (`byte[] b, int off, int len`) needs `{ slice: { offset: off, length: len } }`. `slice` only works on arrays, buffers and pointers, see the "`slice` of ... Decoders" tables in `docs/decoders.md`; on anything else frooky skips the hook. To only shorten the output, use `maxLength` or `maxItems`.
 
 **Parameter forms** (both platforms): `type` · `[type, name]` · `[type, {settings}]` · `[type, name, {settings}]` · `{ type: ..., name: ..., <settings> }`. Hook forms: `- name` · `- [name, {decoderSettings}]` · the expanded object form.
 
@@ -67,7 +67,7 @@ hookCollections:
 
 - `maxDepth` (default 10), `maxItems` (elements of a list or map, default 100), `maxLength` (characters of text and bytes of buffers, default 1000).
 - `decoder: <name>`, which must be one of the registered names. Both: `string`, `base64`, `hex`, `constants`, `bitmask`. Java only: `getters`, `hashCode` (the `hashCode` of the events about the object). Native only: `utf16`, `errno` (return value only), `sockaddr`, `fd`, `nullTerminatedArray`, and the presets `openFlags`, `mmapProt`, `mmapFlags`, `dlopenFlags`, `socketDomain`, `socketType`. `constants` and `bitmask` take their names from `decoderOptions: { constants: { NAME: value } }`. In Java hooks, they read the `static final` fields of the hooked class instead, or of `decoderOptions.class`, filtered by the pattern `decoderOptions.fields` (`*` matches any characters), e.g. `decoderOptions: { fields: "*_MODE" }` on `Cipher.init` or `decoderOptions: { class: android.security.keystore.KeyProperties, fields: "PURPOSE_*" }`; prefer this over copying values from the docs, and narrow `fields` when a class has several constants with the same value. The names are the types `JavaDecoderName` and `NativeDecoderName` in `frooky/agent/src/shared/frookySettings.ts`. The schema and host validator check them per platform. Use `string` to show `byte[]` as text, and `hex` to show bytes or a number as hex.
-- Param only: `direction: in | out | inout` (use `out` or `inout` for buffers the callee fills, e.g. `Cipher.doFinal(byte[] output, ...)`, `RAND_bytes`), `length`, `offset`, and `argFilter` (one condition on the decoded value: `{ equals: 7 }`, `{ min: 1, max: 1024 }` with either left out, `{ startsWith: button_ }`, `{ contains: token }` or `{ matches: "^(GET|POST)$" }`, or the opposite with `{ not: { equals: 7 } }`; quote whole numbers beyond 2^53; see `docs/decoders.md`).
+- Param only: `direction: in | out | inout` (use `out` or `inout` for buffers the callee fills, e.g. `Cipher.doFinal(byte[] output, ...)`, `RAND_bytes`), `slice: { offset, length }`, and `argFilter` (one condition on the decoded value: `{ equals: 7 }`, `{ min: 1, max: 1024 }` with either left out, `{ startsWith: button_ }`, `{ contains: token }` or `{ matches: "^(GET|POST)$" }`, or the opposite with `{ not: { equals: 7 } }`; quote whole numbers beyond 2^53; see `docs/decoders.md`).
 - Param and return value: `decoderOptions` (the options of the decoder, accepted only by the decoders that use them, e.g. `decoderOptions: { constants: {...} }` for `constants` and `bitmask`).
 
 frooky validates hook files on the host before connecting to the device, rejecting unknown properties and invalid values.
@@ -87,7 +87,7 @@ This validates the files against `frooky/frooky-config.schema.json` with the sam
 ## Review checklist
 
 - [ ] Every class/method or module/symbol has a `# Docs:` link and matches upstream exactly.
-- [ ] Output buffers use `direction: out` or `inout`; native buffers without a terminator have a `length`, and Java slices have `offset` and `length`.
+- [ ] Output buffers use `direction: out` or `inout`; native buffers without a terminator and parts of Java arrays have a `slice`.
 - [ ] `decoder:` names come from the registered list.
 - [ ] Hot methods (e.g. `String` methods, `HashMap.put`) are filtered or avoided; hooking them can make the app crawl.
 - [ ] No blocked function or method (e.g. `String.$init`, `Class.forName(String)`, `dlopen`): frooky skips them, see the Danger Zone sections of `docs/under-the-hood/native.md` and `docs/under-the-hood/java.md`.

@@ -153,7 +153,7 @@ hookCollections:
     - method: write
       overloads:
       - params:
-        - ["byte[]", b, { decoder: string, offset: off, length: len, maxLength: 200 }]
+        - ["byte[]", b, { decoder: string, slice: { offset: off, length: len }, maxLength: 200 }]
         - [int, off]
         - [int, len]
 
@@ -164,7 +164,7 @@ hookCollections:
     - method: read
       overloads:
       - params:
-        - ["byte[]", b, { direction: out, decoder: string, offset: off, length: $ret, maxLength: 200 }]
+        - ["byte[]", b, { direction: out, decoder: string, slice: { offset: off, length: $ret }, maxLength: 200 }]
         - [int, off]
         - [int, len]
 
@@ -175,7 +175,7 @@ hookCollections:
     - method: update
       overloads:
       - params:
-        - ["byte[]", input, { decoder: hex, length: 4 }]
+        - ["byte[]", input, { decoder: hex, slice: { length: 4 } }]
 
   # A call that throws has an `exception` instead of a `returnValue`, e.g. for a class that doesn't exist.
   # Docs: https://developer.android.com/reference/java/lang/Class#forName(java.lang.String,%20boolean,%20java.lang.ClassLoader)

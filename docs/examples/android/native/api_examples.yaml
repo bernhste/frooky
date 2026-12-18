@@ -117,7 +117,7 @@ hookCollections:
     - symbol: _ZN7android6Parcel13writeString16EPKDsm
       params:
       - ["Parcel *", parcel]
-      - ["const char16_t *", str, { length: len, maxLength: 200, argFilter: { not: { matches: "^(android|com\\.android\\.internal)\\." } } }]
+      - ["const char16_t *", str, { slice: { length: len }, maxLength: 200, argFilter: { not: { matches: "^(android|com\\.android\\.internal)\\." } } }]
       - [size_t, len]
 
   # `decoder: base64` shows what base64 text encodes: as text if it is printable, else as hex.
@@ -128,7 +128,7 @@ hookCollections:
       returns: int
       params:
       - ["unsigned char *", dst]
-      - ["const unsigned char *", src, { decoder: base64, length: src_len }]
+      - ["const unsigned char *", src, { decoder: base64, slice: { length: src_len } }]
       - [size_t, src_len]
 
   # `decoder: fd` with an `argFilter` on its path: what an app reads from and writes to its data directory.
@@ -140,13 +140,13 @@ hookCollections:
       returns: ssize_t
       params:
       - [int, fd, { decoder: fd, argFilter: { matches: '^/data/(user|data)/' } }]
-      - ["void *", buf, { direction: out, length: $ret, decoder: string, maxLength: 100 }]
+      - ["void *", buf, { direction: out, slice: { length: $ret }, decoder: string, maxLength: 100 }]
       - [size_t, count]
     - symbol: write
       returns: ssize_t
       params:
       - [int, fd, { decoder: fd, argFilter: { matches: '^/data/(user|data)/' } }]
-      - ["const void *", buf, { length: count, decoder: string, maxLength: 200 }]
+      - ["const void *", buf, { slice: { length: count }, decoder: string, maxLength: 200 }]
       - [size_t, count]
 
   # Presets for the flags of system calls, e.g. ["O_WRONLY", "O_CREAT"], filtered to the app's own files.
@@ -195,7 +195,7 @@ hookCollections:
       returns: ssize_t
       params:
       - [int, sockfd, { decoder: fd }]
-      - ["const void *", buf, { length: len, maxLength: 64 }]
+      - ["const void *", buf, { slice: { length: len }, maxLength: 64 }]
       - [size_t, len, { argFilter: { min: 1025 } }]
 
   # `callerFilter`: only the calls of SQLite, i.e. the databases and journals an app opens.

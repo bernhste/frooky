@@ -1,10 +1,12 @@
 import { FrookyAgent } from "../../FrookyAgent";
 import { Decoder } from "../decoders/baseDecoder";
-import { Decodable, Param, RetType } from "../decoders/decodable";
+import { DECODER_ARG_ROLES, DecoderArgRole } from "../decoders/decoderArgs";
+import { Decodable, Direction, Param, RetType } from "../decoders/decodable";
 import { DecodedValue } from "../decoders/decodedValue";
 import { DecoderResolver } from "../decoders/decoderResolver";
 import { DEFAULT_BASE_DECODER_SETTINGS, DEFAULT_DECODER_SETTINGS, DEFAULT_HOOK_SETTINGS } from "../defaultValues";
 import { HookEvent } from "../event/hookEvent";
+import { Slice } from "../frookySettings";
 import { logger } from "../logger";
 import { PlatformStackTrace } from "../platformStackTrace";
 import { FilterMismatchError } from "../utils";
@@ -19,6 +21,7 @@ type TestValue = string;
 
 class FakeDecoder extends Decoder<TestValue> {
   readonly decoderName = "FakeDecoder";
+  readonly sliceRoles: readonly DecoderArgRole[] = DECODER_ARG_ROLES;
 
   constructor(
     decodable: Decodable,
@@ -71,8 +74,8 @@ class TestHookManager extends HookManager<unknown, Hook, TestValue> {
     return [];
   }
 
-  public exposedResolveParamDecoders(params: Param[]): ParamDecoder<TestValue>[] {
-    return this.resolveParamDecoders(params);
+  public exposedResolveParamDecoders(params: Param[], returns?: RetType): ParamDecoder<TestValue>[] {
+    return this.resolveParamDecoders(params, returns);
   }
 
   public exposedResolveArgDecoders(params: Param[] | undefined): { in: ParamDecoder<TestValue>[]; out: ParamDecoder<TestValue>[] } {
@@ -223,7 +226,7 @@ describe("HookManager", () => {
       const resolver = new FakeDecoderResolver();
       const manager = createManager(resolver);
       // the buffer's custom decoder must not be applied to the length it references
-      const bufferSettings = { ...DEFAULT_DECODER_SETTINGS, decoder: "string" as const, length: "length" };
+      const bufferSettings = { ...DEFAULT_DECODER_SETTINGS, decoder: "string" as const, slice: { length: "length" } };
       const lengthSettings = { ...DEFAULT_DECODER_SETTINGS, maxItems: 5 };
       const params: Param[] = [
         makeParam({ name: "length", type: "int", settings: lengthSettings }),
@@ -241,19 +244,58 @@ describe("HookManager", () => {
 
     it("resolves a number and the return value as sources of roles", () => {
       const manager = createManager();
-      const settings = { ...DEFAULT_DECODER_SETTINGS, offset: 4, length: "$ret" };
+      const settings = { ...DEFAULT_DECODER_SETTINGS, slice: { offset: 4, length: "$ret" } };
       const params: Param[] = [makeParam({ name: "buffer", type: "pointer", direction: "out", settings })];
 
-      const [buffer] = manager.exposedResolveParamDecoders(params);
+      const [buffer] = manager.exposedResolveParamDecoders(params, { type: "int", settings: DEFAULT_DECODER_SETTINGS });
 
       expect(buffer.decoderArgs).toEqual({ offset: { kind: "number", value: 4 }, length: { kind: "returnValue" } });
     });
 
     it("rejects a role that names no param", () => {
-      const settings = { ...DEFAULT_DECODER_SETTINGS, length: "size" };
+      const settings = { ...DEFAULT_DECODER_SETTINGS, slice: { length: "size" } };
       const params: Param[] = [makeParam({ name: "buffer", type: "pointer", settings }), makeParam({ name: "count", type: "size_t" })];
 
-      expect(() => createManager().exposedResolveParamDecoders(params)).toThrow("'length: size' of param 'buffer' names no parameter of the hook");
+      expect(() => createManager().exposedResolveParamDecoders(params)).toThrow(
+        "'slice.length: size' of param 'buffer' names no parameter of the hook",
+      );
+    });
+
+    it("rejects $ret on a param decoded before the return and in a hook without a return value", () => {
+      const settings = { ...DEFAULT_DECODER_SETTINGS, slice: { length: "$ret" } };
+      const returns = { type: "int", settings: DEFAULT_DECODER_SETTINGS };
+      const resolve = (direction: Direction, returns?: RetType) => () =>
+        createManager().exposedResolveParamDecoders([makeParam({ name: "buffer", type: "pointer", direction, settings })], returns);
+
+      for (const direction of ["in", "inout"] as const) {
+        expect(resolve(direction, returns)).toThrow("'slice.length: $ret' of param 'buffer' needs 'direction: out'");
+      }
+      expect(resolve("out")).toThrow("'slice.length: $ret' of param 'buffer' needs a return value");
+      expect(resolve("out", { ...returns, type: "void" })).toThrow("needs a return value");
+      expect(resolve("out", returns)).not.toThrow();
+    });
+
+    it("rejects a slice the decoder of the param can't select", () => {
+      class SlicedDecoder extends FakeDecoder {
+        constructor(
+          decodable: Decodable,
+          readonly sliceRoles: readonly DecoderArgRole[],
+        ) {
+          super(decodable);
+        }
+      }
+      const resolve = (sliceRoles: readonly DecoderArgRole[], slice: Slice) => () =>
+        createManager(new FakeDecoderResolver((decodable) => new SlicedDecoder(decodable, sliceRoles))).exposedResolveParamDecoders([
+          makeParam({ name: "value", settings: { ...DEFAULT_DECODER_SETTINGS, decoder: "sockaddr", slice } }),
+        ]);
+
+      expect(resolve([], { length: 1 })).toThrow(
+        "'slice' doesn't work on int 'value' with 'decoder: sockaddr', only on arrays, buffers and pointers",
+      );
+      expect(resolve(["length"], { length: 1, offset: 1 })).toThrow(
+        "'slice.offset' doesn't work on int 'value' with 'decoder: sockaddr', only 'slice.length'",
+      );
+      expect(resolve(["length"], { length: 1 })).not.toThrow();
     });
 
     it("returns an empty array for an empty params list", () => {
@@ -263,7 +305,7 @@ describe("HookManager", () => {
 
     it("resolves a role when the param using it and other params are unnamed", () => {
       const manager = createManager();
-      const bufferSettings = { ...DEFAULT_DECODER_SETTINGS, length: "count" };
+      const bufferSettings = { ...DEFAULT_DECODER_SETTINGS, slice: { length: "count" } };
       // e.g. write(int, const void *, size_t count): only the referenced param needs a name
       const params: Param[] = [
         makeParam({ name: undefined, type: "int" }),

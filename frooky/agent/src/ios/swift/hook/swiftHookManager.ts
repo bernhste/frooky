@@ -454,7 +454,7 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
   }
 
   private install(hook: SwiftHook, target: string): void {
-    const argDecoders = this.resolveArgDecoders(hook.params);
+    const argDecoders = this.resolveArgDecoders(hook.params, hook.returns);
     const retTypeDecoder = hook.returns ? this.resolveRetTypeDecoder(hook.returns) : undefined;
     const genericShape = resolveSwiftGenericShape(hook.swiftType, hook.methodSymbol, hook.signature.argTypeNames, hook.signature.retTypeName);
     const { callerFilter } = hook.hookSettings;

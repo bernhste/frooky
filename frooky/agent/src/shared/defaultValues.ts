@@ -13,8 +13,7 @@ export const DEFAULT_BASE_DECODER_SETTINGS: BaseDecoderSettings = {
 
 export const DEFAULT_DECODER_SETTINGS: DecoderSettings = {
   ...DEFAULT_BASE_DECODER_SETTINGS,
-  length: undefined,
-  offset: undefined,
+  slice: undefined,
   decoderOptions: undefined,
   argFilter: undefined,
 };

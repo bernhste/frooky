@@ -5,6 +5,7 @@ import { formatSockaddr, SOCKADDR_SIZE, sockaddrSize } from "./nativeFdDecoder";
 
 export class NativeSockaddrDecoder extends Decoder<NativePointer> {
   readonly decoderName = "NativeSockaddrDecoder";
+  readonly sliceRoles = ["length"] as const;
   readonly description =
     "Decodes a `struct sockaddr *` to its address, e.g. `10.0.2.16:443`, `[::1]:443` or the path of a Unix socket, and any other one to the number of its address family.";
 

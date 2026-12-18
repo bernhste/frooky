@@ -3,7 +3,7 @@ import { Decodable } from "../../shared/decoders/decodable";
 import { DecodedValue } from "../../shared/decoders/decodedValue";
 import { DecoderSettings } from "../../shared/frookySettings";
 import { formatBytes } from "../../shared/utils";
-import { countArg, DecoderArgValues, logDecodeFailure } from "../../shared/decoders/decoderArgs";
+import { countArg, DECODER_ARG_ROLES, DecoderArgRole, DecoderArgValues, logDecodeFailure } from "../../shared/decoders/decoderArgs";
 import { FridaFundamentalType, FridaReferenceType } from "./nativeFridaType";
 import { decodeNativeString } from "./nativeStringDecoder";
 
@@ -69,8 +69,9 @@ const BUFFER_POINTEES = new Set<FridaFundamentalType>(["void", "char", "uchar", 
 
 export class NativeReferenceDecoder extends Decoder<NativePointer> {
   readonly decoderName: string = "NativeReferenceDecoder";
+  readonly sliceRoles: readonly DecoderArgRole[] = DECODER_ARG_ROLES;
   readonly description: string =
-    "Decodes a native pointer by reading what it points to as its declared type, e.g. `char *` as a string, `int *` as an int, `char **` by following both pointers, or an array with `length` and `offset`.";
+    "Decodes a native pointer by reading what it points to as its declared type, e.g. `char *` as a string, `int *` as an int, `char **` by following both pointers, or an array with a `slice`.";
 
   protected fridaReference: FridaReferenceType;
 
@@ -133,6 +134,7 @@ export class NativeReferenceDecoder extends Decoder<NativePointer> {
 
 export class NativeNullTerminatedArrayDecoder extends NativeReferenceDecoder {
   readonly decoderName = "NativeNullTerminatedArrayDecoder";
+  readonly sliceRoles: readonly DecoderArgRole[] = ["offset"];
   readonly description = "Decodes a pointer to pointers, e.g. `char **`, as an array that ends at a NULL pointer, like the `argv` of execve.";
 
   public decode(value: NativePointer, args?: DecoderArgValues): DecodedValue {

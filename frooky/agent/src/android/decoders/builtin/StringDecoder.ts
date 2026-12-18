@@ -2,7 +2,7 @@ import Java from "frida-java-bridge";
 import { Decoder } from "../../../shared/decoders/baseDecoder";
 import { DecodedValue } from "../../../shared/decoders/decodedValue";
 import { decodePrimitiveArray } from "./ArrayDecoder";
-import { DecoderArgValues, logDecodeFailure, sliceBounds } from "../../../shared/decoders/decoderArgs";
+import { DECODER_ARG_ROLES, DecoderArgValues, logDecodeFailure, sliceBounds } from "../../../shared/decoders/decoderArgs";
 import { bytesToString, readBytesLimited, trimIncompleteUtf8Tail, truncateString } from "../../../shared/utils";
 import { useJavaClass } from "../utils/javaValues";
 import { describeTypedValue } from "../../../shared/logTypeName";
@@ -15,6 +15,7 @@ export function javaToString(value: Java.Wrapper): string {
 
 export class StringDecoder extends Decoder<Java.Wrapper> {
   readonly decoderName = "StringDecoder";
+  readonly sliceRoles = this.type === "[B" || this.type === "[C" ? DECODER_ARG_ROLES : [];
   readonly description =
     "Decodes a value with its Java `toString()`, a `byte[]` as text (UTF-8 if valid, otherwise ASCII) and a `char[]` as text, up to `maxLength` characters or bytes.";
 

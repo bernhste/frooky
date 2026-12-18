@@ -1,6 +1,6 @@
 # Decoders for Native Hooks
 
-How frooky decodes the parameters and return values of native (C/C++) functions. The decoder settings, including `length`, `offset` and the limits of each native decoder, and the decoders shared with Java hooks (`string`, `base64`, `hex`, `constants`, `bitmask`) are described in [Decoders](./decoders.md).
+How frooky decodes the parameters and return values of native (C/C++) functions. The decoder settings, including `slice` and the limits of each native decoder, and the decoders shared with Java hooks (`string`, `base64`, `hex`, `constants`, `bitmask`) are described in [Decoders](./decoders.md).
 
 <!-- TOC -->
 
@@ -29,16 +29,16 @@ A native value has no runtime type, so frooky decodes it by the type declared in
 
 ## Pointers and Arrays
 
-A pointer is read as its declared type: `int *` as one `int`, `char *` as a NUL-terminated string, `char **` by following both pointers to the string, and so on for every `*`. A NULL pointer on any level is `null`, as is memory that can't be read. A `void *` without `length` is shown as its address, since its contents are unknown.
+A pointer is read as its declared type: `int *` as one `int`, `char *` as a NUL-terminated string, `char **` by following both pointers to the string, and so on for every `*`. A NULL pointer on any level is `null`, as is memory that can't be read. A `void *` without a `slice` is shown as its address, since its contents are unknown.
 
-With `length`, a pointer is an array with that many elements: `int *` with a length of 3 is `[3, 1, 4]`, and `char **` with a length of 2 is `["alpha", "beta"]`. At most `maxItems` elements are decoded. For `void *`, `char *`, `unsigned char *`, `uint8_t *`, `int8_t *` and `jbyte *`, the length is in bytes instead, see [`length` and `offset` of native decoders](./decoders.md#length-and-offset-of-native-decoders).
+With a `length` in its `slice`, a pointer is an array with that many elements: `int *` with a length of 3 is `[3, 1, 4]`, and `char **` with a length of 2 is `["alpha", "beta"]`. At most `maxItems` elements are decoded. For `void *`, `char *`, `unsigned char *`, `uint8_t *`, `int8_t *` and `jbyte *`, the length is in bytes instead, see [`slice` of native decoders](./decoders.md#slice-of-native-decoders).
 
 ```yaml
 module: libreceiveFundamentalReference.so
 hooks:
   - symbol: count_chars
     params:
-      - [ "const char **", strings, { length: count } ]
+      - [ "const char **", strings, { slice: { length: count } } ]
       - [ int, count ]
 ```
 
@@ -70,7 +70,7 @@ argv ─► 0x7f00a000:  00 b0 00 00 7f 00 00 00   → 0x7f0000b000  argv[0]
 0x7f0000b020:  2f 73 64 63 61 72 64 00   "/sdcard\0"
 ```
 
-A string is always read up to its `\0`. `decoder: nullTerminatedArray` adds the outer loop: frooky reads one pointer after the other until it reaches the NULL pointer, and decodes each element as the type with one `*` less, here `char *`. So `argv` is decoded as `["ls", "-l", "/sdcard"]`. Without `nullTerminatedArray`, only the first pointer is followed (`"ls"`), and with `length: argc` exactly `argc` elements are read.
+A string is always read up to its `\0`. `decoder: nullTerminatedArray` adds the outer loop: frooky reads one pointer after the other until it reaches the NULL pointer, and decodes each element as the type with one `*` less, here `char *`. So `argv` is decoded as `["ls", "-l", "/sdcard"]`. Without `nullTerminatedArray`, only the first pointer is followed (`"ls"`), and with `slice: { length: argc }` exactly `argc` elements are read.
 
 For a pointee frooky doesn't know, e.g. `FILE **`, the elements are shown as addresses. On a single pointer such as `char *`, `nullTerminatedArray` has no effect: the string is read up to its `\0`, as without the decoder.
 
@@ -83,14 +83,14 @@ Most native code on Android uses UTF-8, but some APIs pass UTF-16 strings:
 - JNI: `GetStringChars` and `GetStringCritical` return a `const jchar *`, `NewString` takes one.
 - Binder (`android::String16`) and ICU (`const UChar *`) on Android.
 
-A pointer to `char16_t`, `jchar`, `unichar`, `UniChar` or `UChar` is decoded as a UTF-16 string. For other types, e.g. `uint16_t *` or `void *`, use `decoder: utf16`. Without `length`, the string ends at a 0 code unit. JNI strings have no terminator, so they need the length, which JNI counts in code units. `receive_utf16` of the native target app gets a string like that:
+A pointer to `char16_t`, `jchar`, `unichar`, `UniChar` or `UChar` is decoded as a UTF-16 string. For other types, e.g. `uint16_t *` or `void *`, use `decoder: utf16`. Without a `length`, the string ends at a 0 code unit. JNI strings have no terminator, so they need the length, which JNI counts in code units. `receive_utf16` of the native target app gets a string like that:
 
 ```yaml
 module: libreceiveString.so
 hooks:
   - symbol: receive_utf16
     params:
-      - [ "const char16_t *", s, { length: len } ]
+      - [ "const char16_t *", s, { slice: { length: len } } ]
       - [ int, len ]
 ```
 
@@ -128,7 +128,7 @@ hooks:
     returns: ssize_t
     params:
       - [ int, fd, { decoder: fd } ]
-      - [ "void *", buf, { direction: out, length: $ret, decoder: string } ]
+      - [ "void *", buf, { direction: out, slice: { length: $ret }, decoder: string } ]
       - [ size_t, count ]
 ```
 
@@ -136,7 +136,7 @@ See [`03_file_descriptors.yaml`](examples/android/native/03_decoders/03_file_des
 
 ## Socket Addresses
 
-With `decoder: sockaddr`, a pointer to a `struct sockaddr` is decoded to the address it holds, in the format of `local` and `peer` of a [file descriptor](#file-descriptors): `"142.250.74.78:443"`, `"[::1]:443"` or the path of a Unix socket. An address of another family is shown as the number of its family. `length` is optional.
+With `decoder: sockaddr`, a pointer to a `struct sockaddr` is decoded to the address it holds, in the format of `local` and `peer` of a [file descriptor](#file-descriptors): `"142.250.74.78:443"`, `"[::1]:443"` or the path of a Unix socket. An address of another family is shown as the number of its family. `slice` is optional and can only have a `length`.
 
 The functions of libc that take such an address use it without a declaration, e.g. `connect`, `bind` and `sendto`. For your own:
 
@@ -145,7 +145,7 @@ module: libfoo.so
 hooks:
   - symbol: open_connection
     params:
-      - [ "const struct sockaddr *", addr, { decoder: sockaddr, length: addrlen } ]
+      - [ "const struct sockaddr *", addr, { decoder: sockaddr, slice: { length: addrlen } } ]
       - [ socklen_t, addrlen ]
 ```
 

@@ -3,7 +3,7 @@ import { RecursiveDecoder } from "../../../shared/decoders/recursiveDecoder";
 import { Decodable } from "../../../shared/decoders/decodable";
 import { DecoderSettings } from "../../../shared/frookySettings";
 import { DecodedValue } from "../../../shared/decoders/decodedValue";
-import { DecoderArgValues, logDecodeFailure, sliceBounds } from "../../../shared/decoders/decoderArgs";
+import { DECODER_ARG_ROLES, DecoderArgValues, logDecodeFailure, sliceBounds } from "../../../shared/decoders/decoderArgs";
 import { JAVA_PRIMITIVE_TYPES, JavaDecoderResolver } from "../javaDecoderResolver";
 import { describeTypedValue } from "../../../shared/logTypeName";
 
@@ -146,8 +146,9 @@ export function decodePrimitiveArray(value: any, elementType: string, decodeLen:
 
 export class ArrayDecoder extends RecursiveDecoder<Java.Wrapper> {
   readonly decoderName = "ArrayDecoder";
+  readonly sliceRoles = DECODER_ARG_ROLES;
   readonly description =
-    "Decodes a Java array element by element, up to `maxItems` elements. The roles `offset` and `length` select a slice, e.g. of `SecretKeySpec(byte[] key, int offset, int len, String algorithm)`.";
+    "Decodes a Java array element by element, up to `maxItems` elements. `slice` selects a part of it, e.g. for `SecretKeySpec(byte[] key, int offset, int len, String algorithm)`.";
 
   public decode(value: Java.Wrapper, args?: DecoderArgValues): DecodedValue {
     // Check before the depth limit so null is never reported as truncated.

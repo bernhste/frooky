@@ -52,7 +52,7 @@ Same implementation rules as above. The names are part of the hook-file format:
 3. Regenerate the JSON schema (`npm run build:jsonSchema`); it offers the name for autocompletion and host validation in hooks of that platform.
 4. **Update the list of registered decoders**: the "Built-in Decoders" table in `docs/decoders.md`, and give the decoder a chapter: under "Shared Decoders" in `docs/decoders.md` if both platforms have it, else under "Java-Only Decoders" in `docs/decoders-java.md` or in `docs/decoders-native.md`.
 
-If the decoder needs other values, it receives the parameter's `length` and `offset` in the `args` parameter of `decode` (`{ length, offset }`, read with `countArg()` or `sliceBounds()` from `shared/decoders/decoderArgs.ts`). Document which of them it accepts in the "`length` and `offset` of ... Decoders" tables of `docs/decoders.md`.
+If the decoder needs other values, it receives the parameter's `slice` in the `args` parameter of `decode` (`{ length, offset }`, read with `countArg()` or `sliceBounds()` from `shared/decoders/decoderArgs.ts`). List those it accepts in its `sliceRoles` (none by default, then frooky skips a hook that sets a `slice`) and in the "`slice` of ... Decoders" tables of `docs/decoders.md`.
 
 If the decoder has options of its own, it reads them from `settings.decoderOptions`. Add them to `DecoderOptions` in `frooky/agent/src/shared/frookySettings.ts` (a hook-file change, see the `change-hook-schema` skill).
 
@@ -64,4 +64,4 @@ Type parsing lives in `nativeFridaType.ts`. Named native decoders (`decoder: fd`
 
 1. Build: `cd frooky/agent && npm run build:dev:android`.
 2. Test on a device: `npm run test:android` (see the `device-testing` skill). If no device is available, say that the new tests were not run.
-3. Update `docs/decoders-java.md` (the "Class and Interface Decoders" table) or `docs/decoders-native.md` if user-visible output changed, the "`length` and `offset` of ... Decoders" and "Limits of ... Decoders" tables in `docs/decoders.md` if they changed, and `docs/decoders.md` if a setting or a shared decoder (`string`, `base64`, `hex`, `constants`, `bitmask`) behaves differently. If the new decoder is worth showing, add it to `docs/examples/android/java/03_decoders/` or `docs/examples/android/native/03_decoders/` with its `# Expected` events; the decoder itself is tested by its agent test.
+3. Update `docs/decoders-java.md` (the "Class and Interface Decoders" table) or `docs/decoders-native.md` if user-visible output changed, the "`slice` of ... Decoders" and "Limits of ... Decoders" tables in `docs/decoders.md` if they changed, and `docs/decoders.md` if a setting or a shared decoder (`string`, `base64`, `hex`, `constants`, `bitmask`) behaves differently. If the new decoder is worth showing, add it to `docs/examples/android/java/03_decoders/` or `docs/examples/android/native/03_decoders/` with its `# Expected` events; the decoder itself is tested by its agent test.

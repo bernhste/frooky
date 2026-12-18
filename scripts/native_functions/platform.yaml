@@ -4,7 +4,7 @@
 # The types and the values of the constants come from the headers of the NDK and the iOS SDK, which
 # scripts/generate_android_sdk_tables.py and scripts/generate_ios_sdk_tables.py read. This file only has what headers
 # don't say: which functions, the names of their parameters, and their meaning, with the settings of a hook file
-# (`decoder`, `direction`, `length`). Only add public functions, as their signature can't change.
+# (`decoder`, `direction`, `slice`). Only add public functions, as their signature can't change.
 #
 # A library has:
 #   modules:       the file that exports it on each platform
@@ -58,18 +58,18 @@ libraries:
       openat: { params: [dirfd, path, [flags, { decoder: openFlags }]], returns: { decoder: fd } }
       creat: { params: [path, mode], returns: { decoder: fd } }
       close: { params: [[fd, { decoder: fd }]], returns: { decoder: errno } }
-      read: { params: [[fd, { decoder: fd }], [buf, { direction: out, length: $ret }], count], returns: { decoder: errno } }
-      pread: { params: [[fd, { decoder: fd }], [buf, { direction: out, length: $ret }], count, offset], returns: { decoder: errno } }
-      write: { params: [[fd, { decoder: fd }], [buf, { length: count }], count], returns: { decoder: errno } }
-      pwrite: { params: [[fd, { decoder: fd }], [buf, { length: count }], count, offset], returns: { decoder: errno } }
+      read: { params: [[fd, { decoder: fd }], [buf, { direction: out, slice: { length: $ret } }], count], returns: { decoder: errno } }
+      pread: { params: [[fd, { decoder: fd }], [buf, { direction: out, slice: { length: $ret } }], count, offset], returns: { decoder: errno } }
+      write: { params: [[fd, { decoder: fd }], [buf, { slice: { length: count } }], count], returns: { decoder: errno } }
+      pwrite: { params: [[fd, { decoder: fd }], [buf, { slice: { length: count } }], count, offset], returns: { decoder: errno } }
       lseek: { params: [[fd, { decoder: fd }], offset, [whence, { decoder: constants, constants: seekWhence }]], returns: { decoder: errno } }
       access: { params: [path, [mode, { decoder: bitmask, constants: accessMode }]], returns: { decoder: errno } }
       faccessat: { params: [dirfd, path, [mode, { decoder: bitmask, constants: accessMode }], flags], returns: { decoder: errno } }
       stat: { params: [path, buf], returns: { decoder: errno } }
       lstat: { params: [path, buf], returns: { decoder: errno } }
       fstat: { params: [[fd, { decoder: fd }], buf], returns: { decoder: errno } }
-      readlink: { params: [path, [buf, { direction: out, length: $ret }], bufsiz], returns: { decoder: errno } }
-      readlinkat: { params: [dirfd, path, [buf, { direction: out, length: $ret }], bufsiz], returns: { decoder: errno } }
+      readlink: { params: [path, [buf, { direction: out, slice: { length: $ret } }], bufsiz], returns: { decoder: errno } }
+      readlinkat: { params: [dirfd, path, [buf, { direction: out, slice: { length: $ret } }], bufsiz], returns: { decoder: errno } }
       realpath: { params: [path, [resolved, { address: true }]], returns: { decoder: errno } }
       unlink: { params: [path], returns: { decoder: errno } }
       unlinkat: { params: [dirfd, path, flags], returns: { decoder: errno } }
@@ -99,44 +99,44 @@ libraries:
       socket:
         { params: [[domain, { decoder: socketDomain }], [type, { decoder: socketType }], protocol], returns: { decoder: errno } }
       connect:
-        { params: [[fd, { decoder: fd }], [addr, { decoder: sockaddr, length: addrlen }], addrlen], returns: { decoder: errno } }
-      bind: { params: [[fd, { decoder: fd }], [addr, { decoder: sockaddr, length: addrlen }], addrlen], returns: { decoder: errno } }
+        { params: [[fd, { decoder: fd }], [addr, { decoder: sockaddr, slice: { length: addrlen } }], addrlen], returns: { decoder: errno } }
+      bind: { params: [[fd, { decoder: fd }], [addr, { decoder: sockaddr, slice: { length: addrlen } }], addrlen], returns: { decoder: errno } }
       listen: { params: [[fd, { decoder: fd }], backlog], returns: { decoder: errno } }
       accept:
         {
-          params: [[fd, { decoder: fd }], [addr, { direction: out, decoder: sockaddr, length: addrlen }], [addrlen, { direction: inout }]],
+          params: [[fd, { decoder: fd }], [addr, { direction: out, decoder: sockaddr, slice: { length: addrlen } }], [addrlen, { direction: inout }]],
           returns: { decoder: errno },
         }
       shutdown: { params: [[fd, { decoder: fd }], how], returns: { decoder: errno } }
-      send: { params: [[fd, { decoder: fd }], [buf, { length: len }], len, flags], returns: { decoder: errno } }
+      send: { params: [[fd, { decoder: fd }], [buf, { slice: { length: len } }], len, flags], returns: { decoder: errno } }
       sendto:
         {
           params:
-            [[fd, { decoder: fd }], [buf, { length: len }], len, flags, [addr, { decoder: sockaddr, length: addrlen }], addrlen],
+            [[fd, { decoder: fd }], [buf, { slice: { length: len } }], len, flags, [addr, { decoder: sockaddr, slice: { length: addrlen } }], addrlen],
           returns: { decoder: errno },
         }
-      recv: { params: [[fd, { decoder: fd }], [buf, { direction: out, length: $ret }], len, flags], returns: { decoder: errno } }
+      recv: { params: [[fd, { decoder: fd }], [buf, { direction: out, slice: { length: $ret } }], len, flags], returns: { decoder: errno } }
       recvfrom:
         {
           params:
             [
               [fd, { decoder: fd }],
-              [buf, { direction: out, length: $ret }],
+              [buf, { direction: out, slice: { length: $ret } }],
               len,
               flags,
-              [addr, { direction: out, decoder: sockaddr, length: addrlen }],
+              [addr, { direction: out, decoder: sockaddr, slice: { length: addrlen } }],
               [addrlen, { direction: inout }],
             ],
           returns: { decoder: errno },
         }
       getsockname:
         {
-          params: [[fd, { decoder: fd }], [addr, { direction: out, decoder: sockaddr, length: addrlen }], [addrlen, { direction: inout }]],
+          params: [[fd, { decoder: fd }], [addr, { direction: out, decoder: sockaddr, slice: { length: addrlen } }], [addrlen, { direction: inout }]],
           returns: { decoder: errno },
         }
       getpeername:
         {
-          params: [[fd, { decoder: fd }], [addr, { direction: out, decoder: sockaddr, length: addrlen }], [addrlen, { direction: inout }]],
+          params: [[fd, { decoder: fd }], [addr, { direction: out, decoder: sockaddr, slice: { length: addrlen } }], [addrlen, { direction: inout }]],
           returns: { decoder: errno },
         }
       getaddrinfo: { params: [node, service, hints, res], returns: {} }
@@ -180,13 +180,13 @@ libraries:
         # The variants apps compiled with _FORTIFY_SOURCE call
         __open_2: { params: [path, [flags, { decoder: openFlags }]], returns: { decoder: fd } }
         __openat_2: { params: [dirfd, path, [flags, { decoder: openFlags }]], returns: { decoder: fd } }
-        __read_chk: { params: [[fd, { decoder: fd }], [buf, { direction: out, length: $ret }], count, bufSize], returns: { decoder: errno } }
-        __write_chk: { params: [[fd, { decoder: fd }], [buf, { length: count }], count, bufSize], returns: { decoder: errno } }
-        __readlink_chk: { params: [path, [buf, { direction: out, length: $ret }], size, bufSize], returns: { decoder: errno } }
+        __read_chk: { params: [[fd, { decoder: fd }], [buf, { direction: out, slice: { length: $ret } }], count, bufSize], returns: { decoder: errno } }
+        __write_chk: { params: [[fd, { decoder: fd }], [buf, { slice: { length: count } }], count, bufSize], returns: { decoder: errno } }
+        __readlink_chk: { params: [path, [buf, { direction: out, slice: { length: $ret } }], size, bufSize], returns: { decoder: errno } }
         __sendto_chk:
           {
             params:
-              [[fd, { decoder: fd }], [buf, { length: len }], len, bufSize, flags, [addr, { decoder: sockaddr, length: addrlen }], addrlen],
+              [[fd, { decoder: fd }], [buf, { slice: { length: len } }], len, bufSize, flags, [addr, { decoder: sockaddr, slice: { length: addrlen } }], addrlen],
             returns: { decoder: errno },
           }
         __recvfrom_chk:
@@ -194,11 +194,11 @@ libraries:
             params:
               [
                 [fd, { decoder: fd }],
-                [buf, { direction: out, length: $ret }],
+                [buf, { direction: out, slice: { length: $ret } }],
                 len,
                 bufSize,
                 flags,
-                [addr, { direction: out, decoder: sockaddr, length: addrlen }],
+                [addr, { direction: out, decoder: sockaddr, slice: { length: addrlen } }],
                 [addrlen, { direction: inout }],
               ],
             returns: { decoder: errno },
@@ -226,7 +226,7 @@ libraries:
         ptrace: { params: [[request, { decoder: constants, constants: ptraceDarwin }], pid, [addr, { address: true }], data], returns: { decoder: errno } }
         sysctl:
           {
-            params: [[name, { length: namelen }], namelen, oldp, [oldlenp, { direction: inout }], newp, newlen],
+            params: [[name, { slice: { length: namelen } }], namelen, oldp, [oldlenp, { direction: inout }], newp, newlen],
             returns: { decoder: errno },
           }
         sysctlbyname: { params: [name, oldp, [oldlenp, { direction: inout }], newp, newlen], returns: { decoder: errno } }
@@ -273,12 +273,12 @@ libraries:
               [op, { decoder: constants, constants: ccOperation }],
               [alg, { decoder: constants, constants: ccAlgorithm }],
               [options, { decoder: bitmask, constants: ccOptions }],
-              [key, { length: keyLength }],
+              [key, { slice: { length: keyLength } }],
               keyLength,
               iv,
-              [dataIn, { length: dataInLength }],
+              [dataIn, { slice: { length: dataInLength } }],
               dataInLength,
-              [dataOut, { direction: out, length: dataOutMoved }],
+              [dataOut, { direction: out, slice: { length: dataOutMoved } }],
               dataOutAvailable,
               [dataOutMoved, { direction: out }],
             ],
@@ -291,7 +291,7 @@ libraries:
               [op, { decoder: constants, constants: ccOperation }],
               [alg, { decoder: constants, constants: ccAlgorithm }],
               [options, { decoder: bitmask, constants: ccOptions }],
-              [key, { length: keyLength }],
+              [key, { slice: { length: keyLength } }],
               keyLength,
               iv,
               cryptorRef,
@@ -307,7 +307,7 @@ libraries:
               [alg, { decoder: constants, constants: ccAlgorithm }],
               [padding, { decoder: constants, constants: ccPadding }],
               iv,
-              [key, { length: keyLength }],
+              [key, { slice: { length: keyLength } }],
               keyLength,
               tweak,
               tweakLength,
@@ -322,9 +322,9 @@ libraries:
           params:
             [
               cryptorRef,
-              [dataIn, { length: dataInLength }],
+              [dataIn, { slice: { length: dataInLength } }],
               dataInLength,
-              [dataOut, { direction: out, length: dataOutMoved }],
+              [dataOut, { direction: out, slice: { length: dataOutMoved } }],
               dataOutAvailable,
               [dataOutMoved, { direction: out }],
             ],
@@ -332,41 +332,41 @@ libraries:
         }
       CCCryptorFinal:
         {
-          params: [cryptorRef, [dataOut, { direction: out, length: dataOutMoved }], dataOutAvailable, [dataOutMoved, { direction: out }]],
+          params: [cryptorRef, [dataOut, { direction: out, slice: { length: dataOutMoved } }], dataOutAvailable, [dataOutMoved, { direction: out }]],
           returns: *ccStatus,
         }
       CCHmac:
         {
           params:
-            [[algorithm, { decoder: constants, constants: ccHmac }], [key, { length: keyLength }], keyLength, [data, { length: dataLength }], dataLength, macOut],
+            [[algorithm, { decoder: constants, constants: ccHmac }], [key, { slice: { length: keyLength } }], keyLength, [data, { slice: { length: dataLength } }], dataLength, macOut],
           returns: {},
         }
       CCHmacInit:
-        { params: [ctx, [algorithm, { decoder: constants, constants: ccHmac }], [key, { length: keyLength }], keyLength], returns: {} }
-      CCHmacUpdate: { params: [ctx, [data, { length: dataLength }], dataLength], returns: {} }
-      CC_MD5: { params: [[data, { length: len }], len, [md, { direction: out, length: 16 }]], returns: { address: true } }
-      CC_SHA1: { params: [[data, { length: len }], len, [md, { direction: out, length: 20 }]], returns: { address: true } }
-      CC_SHA256: { params: [[data, { length: len }], len, [md, { direction: out, length: 32 }]], returns: { address: true } }
-      CC_SHA384: { params: [[data, { length: len }], len, [md, { direction: out, length: 48 }]], returns: { address: true } }
-      CC_SHA512: { params: [[data, { length: len }], len, [md, { direction: out, length: 64 }]], returns: { address: true } }
-      CC_SHA256_Update: { params: [ctx, [data, { length: len }], len], returns: {} }
+        { params: [ctx, [algorithm, { decoder: constants, constants: ccHmac }], [key, { slice: { length: keyLength } }], keyLength], returns: {} }
+      CCHmacUpdate: { params: [ctx, [data, { slice: { length: dataLength } }], dataLength], returns: {} }
+      CC_MD5: { params: [[data, { slice: { length: len } }], len, [md, { direction: out, slice: { length: 16 } }]], returns: { address: true } }
+      CC_SHA1: { params: [[data, { slice: { length: len } }], len, [md, { direction: out, slice: { length: 20 } }]], returns: { address: true } }
+      CC_SHA256: { params: [[data, { slice: { length: len } }], len, [md, { direction: out, slice: { length: 32 } }]], returns: { address: true } }
+      CC_SHA384: { params: [[data, { slice: { length: len } }], len, [md, { direction: out, slice: { length: 48 } }]], returns: { address: true } }
+      CC_SHA512: { params: [[data, { slice: { length: len } }], len, [md, { direction: out, slice: { length: 64 } }]], returns: { address: true } }
+      CC_SHA256_Update: { params: [ctx, [data, { slice: { length: len } }], len], returns: {} }
       CCKeyDerivationPBKDF:
         {
           params:
             [
               [algorithm, { decoder: constants, constants: ccKdf }],
-              [password, { length: passwordLen }],
+              [password, { slice: { length: passwordLen } }],
               passwordLen,
-              [salt, { length: saltLen }],
+              [salt, { slice: { length: saltLen } }],
               saltLen,
               [prf, { decoder: constants, constants: ccPrf }],
               rounds,
-              [derivedKey, { direction: out, length: derivedKeyLen }],
+              [derivedKey, { direction: out, slice: { length: derivedKeyLen } }],
               derivedKeyLen,
             ],
           returns: *ccStatus,
         }
-      CCRandomGenerateBytes: { params: [[bytes, { direction: out, length: count }], count], returns: *ccStatus }
+      CCRandomGenerateBytes: { params: [[bytes, { direction: out, slice: { length: count } }], count], returns: *ccStatus }
 
   # Core Foundation values are decoded by IosNativeDecoderResolver.
   Security framework:
@@ -377,7 +377,7 @@ libraries:
       SecItemCopyMatching: { params: [query, [result, { direction: out }]], returns: *osStatus }
       SecItemUpdate: { params: [query, attributesToUpdate], returns: *osStatus }
       SecItemDelete: { params: [query], returns: *osStatus }
-      SecRandomCopyBytes: { params: [[rnd, { address: true }], count, [bytes, { direction: out, length: count }]], returns: {} }
+      SecRandomCopyBytes: { params: [[rnd, { address: true }], count, [bytes, { direction: out, slice: { length: count } }]], returns: {} }
       SecKeyCreateRandomKey: { params: [parameters, [error, { address: true }]], returns: {} }
       SecKeyCreateWithData: { params: [keyData, attributes, [error, { address: true }]], returns: {} }
       SecKeyCopyExternalRepresentation: { params: [key, [error, { address: true }]], returns: {} }

@@ -260,7 +260,7 @@ export class JavaHookManager extends HookManager<JavaHookDeclaration, JavaHook, 
   }
 
   private prepareHook(hook: JavaHook, target: string): InstalledJavaHook {
-    const argDecoders = this.resolveArgDecoders(hook.params);
+    const argDecoders = this.resolveArgDecoders(hook.params, hook.returns);
     const retTypeDecoder = hook.returns ? this.resolveRetTypeDecoder(hook.returns) : undefined;
     if (hook.inheritedBy) this.prepareFactory(hook.inheritedBy);
     return {

@@ -1,15 +1,14 @@
 metadata:
-  name: "Decoder Settings (Android): length and offset"
+  name: "Decoder Settings (Android): slice"
   description: |
-    `offset` and `length` name other parameters, so that an array is decoded only from `offset` for `length`
-    elements.
+    `slice` names other parameters, so that an array is decoded only from `offset` for `length` elements.
   version: 1
   author: frooky dev
   platform: Android
 
 # Target: tests/target-apps/android/value-passing-java (MastgTest.kt), press "Start".
 # Run:    frooky -U -f value_passing_java.frooky.target.app docs/examples/android/java/04_decoder_settings/04_decoder_args.yaml
-# See:    docs/decoders.md#length-and-offset-pass-other-values-to-the-decoder
+# See:    docs/decoders.md#slice-decode-only-the-part-with-the-data
 
 hookCollections:
   # SecretKeySpec(byte[] key, int offset, int len, String algorithm)
@@ -19,7 +18,7 @@ hookCollections:
       - method: $init
         overloads:
           - params:
-              - ["byte[]", key, { offset: offset, length: len }]
+              - ["byte[]", key, { slice: { offset: offset, length: len } }]
               - [int, offset]
               - [int, len]
               - [java.lang.String, algorithm]
@@ -30,7 +29,7 @@ hookCollections:
       - method: sendPacket
         overloads:
           - params:
-              - ["byte[]", buffer, { decoder: string, offset: offset, length: length }]
+              - ["byte[]", buffer, { decoder: string, slice: { offset: offset, length: length } }]
               - [int, offset]
               - [int, length]
 

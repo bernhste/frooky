@@ -1,7 +1,7 @@
 metadata:
   name: "Decoders (Native): Pointers and Arrays"
   description: |
-    A pointer is read as its declared type. With `length` it is an array, with `decoder: nullTerminatedArray`
+    A pointer is read as its declared type. With a `slice` it is an array, with `decoder: nullTerminatedArray`
     an array that ends at NULL, like argv.
   version: 1
   author: frooky dev
@@ -10,7 +10,7 @@ metadata:
 # Target: tests/target-apps/android/value-passing-native (cpp/*.c), press "Start".
 # Run:    frooky -U -f value_passing_native.frooky.target.app docs/examples/android/native/03_decoders/02_pointers_and_arrays.yaml
 # See:    docs/decoders-native.md#pointers-and-arrays
-# For `void *` and `char *` buffers, `length` is in bytes (01_strings_and_buffers.yaml).
+# For `void *` and `char *` buffers, the length is in bytes (01_strings_and_buffers.yaml).
 
 hookCollections:
   - module: libreceiveFundamentalReference.so
@@ -19,13 +19,13 @@ hookCollections:
       - symbol: sum_ints
         returns: int
         params:
-          - ["const int *", values, { length: count }]
+          - ["const int *", values, { slice: { length: count } }]
           - [int, count]
 
       # int count_chars(const char **strings, int count)
       - symbol: count_chars
         params:
-          - ["const char **", strings, { length: count }]
+          - ["const char **", strings, { slice: { length: count } }]
           - [int, count]
 
       # int count_args(char *const argv[]), like the argv of execve(2)

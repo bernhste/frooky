@@ -43,7 +43,7 @@ export function knownDeclaration(
   const returns = known.returns && normalizeInputReturn(known.returns, decoderSettings);
   if (decoder !== undefined && (decoder as NativeDecoderName) !== "errno") {
     for (const { type, settings } of returns ? [...params, returns] : params) {
-      if (settings.decoder === undefined && isTextOrBuffer(type, settings.length !== undefined)) settings.decoder = decoder;
+      if (settings.decoder === undefined && isTextOrBuffer(type, settings.slice?.length !== undefined)) settings.decoder = decoder;
     }
   }
   return { params, ...(returns && { returns }) };

@@ -41,11 +41,11 @@ hookCollections:
         returns: ssize_t
         params:
           - [int, fd, { argFilter: { equals: -100 } }]
-          - ["void *", buf, { direction: out, length: $ret }]
+          - ["void *", buf, { direction: out, slice: { length: $ret } }]
           - [size_t, count]
       - symbol: write
         returns: ssize_t
         params:
           - [int, fd, { argFilter: { equals: -100 } }]
-          - ["const void *", buf, { length: count }]
+          - ["const void *", buf, { slice: { length: count } }]
           - [size_t, count]

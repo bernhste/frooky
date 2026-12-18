@@ -53,9 +53,9 @@ READ = declare("read", "ssize_t (int, void *, size_t)", "int", "void *", "size_t
 
 
 def test_known_function_joins_the_types_of_the_header_with_the_names_and_settings() -> None:
-    annotation: dict[str, Any] = {"params": [["fd", {"decoder": "fd"}], ["buf", {"direction": "out", "length": "$ret"}], "count"], "returns": {"decoder": "errno"}}
+    annotation: dict[str, Any] = {"params": [["fd", {"decoder": "fd"}], ["buf", {"direction": "out", "slice": {"length": "$ret"}}], "count"], "returns": {"decoder": "errno"}}
     function = known_function("read", annotation, READ, {})
-    assert render(function) == ('{ params: [["int", "fd", { decoder: "fd" }], ["void *", "buf", { direction: "out", length: "$ret" }], ["size_t", "count"]], returns: ["ssize_t", { decoder: "errno" }] }')
+    assert render(function) == ('{ params: [["int", "fd", { decoder: "fd" }], ["void *", "buf", { direction: "out", slice: { length: "$ret" } }], ["size_t", "count"]], returns: ["ssize_t", { decoder: "errno" }] }')
 
 
 def test_known_function_omits_returns_of_void() -> None:
@@ -66,7 +66,7 @@ def test_known_function_omits_returns_of_void() -> None:
     ("params", "message"),
     [
         (["fd", "buf"], "has 3 parameters, but 2"),
-        (["fd", ["buf", {"length": "size"}], "count"], "names no parameter"),
+        (["fd", ["buf", {"slice": {"length": "size"}}], "count"], "names no parameter"),
         (["fd", ["buf", {"size": 3}], "count"], "unknown settings"),
         ([["fd", {"constants": "missing"}], "buf", "count"], "unknown constants"),
     ],
@@ -77,7 +77,7 @@ def test_known_function_rejects_an_annotation_that_does_not_fit(params: list[Any
 
 
 def test_known_function_rejects_a_text_that_may_not_end() -> None:
-    with pytest.raises(ValueError, match="needs a 'length'"):
+    with pytest.raises(ValueError, match="needs a 'slice'"):
         known_function("fill", {"params": ["buf"], "returns": {}}, declare("fill", "void (char *)", "char *"), {})
 
 

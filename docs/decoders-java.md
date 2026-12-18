@@ -1,6 +1,6 @@
 # Decoders for Android Java Hooks
 
-How frooky decodes the parameters and return values of Java and Kotlin methods. The decoder settings, including `length`, `offset` and the limits of each Java decoder, and the decoders shared with native hooks (`string`, `base64`, `hex`, `constants`, `bitmask`) are described in [Decoders](./decoders.md).
+How frooky decodes the parameters and return values of Java and Kotlin methods. The decoder settings, including `slice` and the limits of each Java decoder, and the decoders shared with native hooks (`string`, `base64`, `hex`, `constants`, `bitmask`) are described in [Decoders](./decoders.md).
 
 <!-- TOC -->
 

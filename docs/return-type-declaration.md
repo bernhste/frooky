@@ -26,7 +26,7 @@ hooks:
     returns: int
     params:
       - ["EVP_MD_CTX *", ctx]
-      - ["unsigned char *", md, { direction: out, length: s }]
+      - ["unsigned char *", md, { direction: out, slice: { length: s } }]
       - ["unsigned int *", s, { direction: out }]
 ```
 
@@ -36,7 +36,7 @@ This hooks [`EVP_DigestFinal_ex`](https://docs.openssl.org/3.0/man3/EVP_DigestIn
 int EVP_DigestFinal_ex(EVP_MD_CTX *ctx, unsigned char *md, unsigned int *s);
 ```
 
-A parameter can use the return value as its length with `length: $ret`, which needs `returns`. The return value itself takes `maxDepth`, `maxItems`, `maxLength`, `byteFormat`, `decoder` and `decoderOptions`; the settings of a parameter (`direction`, `length`, `offset`, `argFilter`) are rejected on it. See [Return Values](./decoders-native.md#return-values) for decoding options.
+A parameter can use the return value as its length with `slice: { length: $ret }`, which needs `returns`. The return value itself takes `maxDepth`, `maxItems`, `maxLength`, `byteFormat`, `decoder` and `decoderOptions`; the settings of a parameter (`direction`, `slice`, `argFilter`) are rejected on it. See [Return Values](./decoders-native.md#return-values) for decoding options.
 
 ## Java Return Types
 

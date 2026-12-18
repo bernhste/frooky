@@ -9,7 +9,7 @@ const LIBRARIES: KnownLibrary[] = [
       read: {
         params: [
           ["int", "fd", { decoder: "fd" }],
-          ["void *", "buf", { direction: "out", length: "$ret" }],
+          ["void *", "buf", { direction: "out", slice: { length: "$ret" } }],
           ["size_t", "count"],
         ],
         returns: ["ssize_t", { decoder: "errno" }],
@@ -22,7 +22,7 @@ const LIBRARIES: KnownLibrary[] = [
     functions: {
       SSL_write: {
         params: [
-          ["const void *", "buf", { length: "num" }],
+          ["const void *", "buf", { slice: { length: "num" } }],
           ["int", "num"],
           ["void *", "context"],
         ],

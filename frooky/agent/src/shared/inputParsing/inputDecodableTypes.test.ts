@@ -72,11 +72,11 @@ describe("inputDecodableTypes", () => {
       for (const param of params) expect(param.settings).toEqual({ ...outerSettings, maxItems: 5 });
     });
 
-    it("preserves length and offset settings", () => {
+    it("preserves the slice", () => {
       const params = normalizeInputParams([
-        ["[B", "key", { offset: "offset", length: 16 }],
+        ["[B", "key", { slice: { offset: "offset", length: 16 } }],
         ["int", "offset"],
-        ["void *", "buf", { direction: "out", length: "$ret" }],
+        ["void *", "buf", { direction: "out", slice: { length: "$ret" } }],
       ]);
       expect(decoderArgsOf(params[0].settings)).toEqual({ offset: "offset", length: 16 });
       expect(decoderArgsOf(params[2].settings)).toEqual({ length: "$ret" });

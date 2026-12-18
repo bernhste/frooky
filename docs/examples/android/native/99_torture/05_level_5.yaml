@@ -54,13 +54,13 @@ hookCollections:
         returns: "void *"
         params:
           - ["void *", dest]
-          - ["const void *", src, { length: n }]
+          - ["const void *", src, { slice: { length: n } }]
           - [size_t, n]
       - symbol: memmove
         returns: "void *"
         params:
           - ["void *", dest]
-          - ["const void *", src, { length: n }]
+          - ["const void *", src, { slice: { length: n } }]
           - [size_t, n]
       - symbol: memset
         returns: "void *"

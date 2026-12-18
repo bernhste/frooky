@@ -26,6 +26,32 @@ describe("JavaDecoderResolver", () => {
       expect(bitmaskDecoder.decoderName).toBe(new BitmaskDecoder(decodableOf("int")).decoderName);
     });
 
+    it("lets only arrays and their texts be sliced", () => {
+      const rolesOf = (type: string, decoder?: DecoderName) => JavaDecoderResolver.resolveDecoder(decodableOf(type, decoder)).sliceRoles;
+      const sliceable: [string, DecoderName?][] = [
+        ["[B"],
+        ["[I"],
+        ["[Ljava.lang.String;"],
+        ["[B", "string"],
+        ["[C", "base64"],
+        ["[B", "hex"],
+        ["[I", "hex"],
+      ];
+      const others: [string, DecoderName?][] = [
+        ["int"],
+        ["java.lang.String"],
+        ["java.util.List"],
+        ["java.nio.ByteBuffer"],
+        ["int", "hex"],
+        ["java.lang.String", "base64"],
+        ["[I", "string"],
+        ["[B", "hashCode"],
+      ];
+
+      for (const [type, decoder] of sliceable) expect([type, decoder, rolesOf(type, decoder)]).toEqual([type, decoder, ["length", "offset"]]);
+      for (const [type, decoder] of others) expect([type, decoder, rolesOf(type, decoder)]).toEqual([type, decoder, []]);
+    });
+
     it("prioritizes settings.decoder over the declared type", () => {
       // type "int" would normally resolve to PrimitiveDecoder
       const decoder = JavaDecoderResolver.resolveDecoder({

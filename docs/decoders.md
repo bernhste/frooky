@@ -5,9 +5,9 @@
 - [What Are Decoders?](#what-are-decoders)
 - [Decoder Settings](#decoder-settings)
   - [`direction`: Declare the Time of Decoding](#direction-declare-the-time-of-decoding)
-  - [`length` and `offset`: Pass Other Values to the Decoder](#length-and-offset-pass-other-values-to-the-decoder)
-    - [`length` and `offset` of Java Decoders](#length-and-offset-of-java-decoders)
-    - [`length` and `offset` of Native Decoders](#length-and-offset-of-native-decoders)
+  - [`slice`: Decode Only the Part With the Data](#slice-decode-only-the-part-with-the-data)
+    - [`slice` of Java Decoders](#slice-of-java-decoders)
+    - [`slice` of Native Decoders](#slice-of-native-decoders)
   - [`decoder`: Override the Default Decoder](#decoder-override-the-default-decoder)
   - [`maxItems`, `maxLength` and `maxDepth`: Limit Large and Nested Values](#maxitems-maxlength-and-maxdepth-limit-large-and-nested-values)
     - [Limits of Java Decoders](#limits-of-java-decoders)
@@ -32,7 +32,7 @@ Depending on the type, this can be fairly simple. Primitives, such as Integers, 
 
 frooky comes with a set of decoders for various use cases. By default, frooky chooses the best fitting decoder for the type. But you can change what decoder is used or its settings.
 
-This page covers what applies to every hook: the decoder settings, including `length`, `offset` and the limits of each Java and native decoder, and the decoders that both Java and native hooks have (`string`, `base64`, `hex`, `constants` and `bitmask`). How frooky picks a decoder and the decoders of only one platform are described per platform:
+This page covers what applies to every hook: the decoder settings, including `slice` and the limits of each Java and native decoder, and the decoders that both Java and native hooks have (`string`, `base64`, `hex`, `constants` and `bitmask`). How frooky picks a decoder and the decoders of only one platform are described per platform:
 
 - [Decoders for Android Java Hooks](./decoders-java.md)
 - [Decoders for Native Hooks](./decoders-native.md)
@@ -43,19 +43,19 @@ This page covers what applies to every hook: the decoder settings, including `le
 
 A decoder's behavior is controlled by its decoder settings:
 
-| Setting            | Type               | Default     | Description                                                                                                                                                                                                                                                                                                                                                                                                                             |
-| ------------------ | ------------------ | ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `direction`        | `string`           | `"in"`      | When to decode the value: `"in"` (on call), `"out"` (on return), or `"inout"` (both). Only available on parameters, see [`direction`](#direction-declare-the-time-of-decoding).                                                                                                                                                                                                                                                         |
-| `decoder`          | `string`           | `undefined` | Overrides the type decoder with a registered custom decoder, see [`decoder`](#decoder-override-the-default-decoder).                                                                                                                                                                                                                                                                                                                    |
-| `length`, `offset` | `string`, `number` | `undefined` | Other values the decoder needs: how many elements to decode and how many to skip before, e.g. `{ length: len }`. Each is the name of another parameter, `$ret` or a number. Only available on parameters, see [`length` and `offset`](#length-and-offset-pass-other-values-to-the-decoder).                                                                                                                                             |
-| `decoderOptions`   | `object`           | `undefined` | Options of the decoder selected with `decoder`. For `decoder: constants` and `decoder: bitmask`, `constants` maps names to values, e.g. `{ constants: { O_CREAT: 0x40 } }`; in Java hooks, `class` and `fields` read them from a class instead, e.g. `{ class: javax.crypto.Cipher, fields: "*_MODE" }`. See [`constants` and `bitmask`](#constants-and-bitmask-decode-named-constants). Any other decoder accepts no `decoderOptions`. |
-| `maxDepth`         | `number`           | `10`        | Maximum number of nested levels decoded (arrays, lists, maps, bundles, etc.). A whole number, at least `1`, see [limits](#maxitems-maxlength-and-maxdepth-limit-large-and-nested-values).                                                                                                                                                                                                                                               |
-| `maxItems`         | `number`           | `100`       | Maximum number of elements decoded per array, list, map, etc. A whole number, at least `1`, see [limits](#maxitems-maxlength-and-maxdepth-limit-large-and-nested-values).                                                                                                                                                                                                                                                               |
-| `maxLength`        | `number`           | `1000`      | Maximum number of characters decoded per text, or bytes per buffer. A whole number, at least `1`, see [limits](#maxitems-maxlength-and-maxdepth-limit-large-and-nested-values).                                                                                                                                                                                                                                                         |
-| `byteFormat`       | `string`           | `"auto"`    | How byte buffers are decoded: `"auto"` (printable UTF-8 text, else `"0x..."` hex), `"hex"` (always `"0x..."` hex), or `"string"` (always text, replacing non-printable bytes with `.`). See [`byteFormat`](#byteformat-choose-how-byte-buffers-are-decoded).                                                                                                                                                                            |
-| `argFilter`        | `object`           | `undefined` | Only captures the event if the decoded argument value matches a condition, e.g. `{ equals: 7 }`, `{ min: 1, max: 1024 }`, `{ startsWith: button_ }`, `{ contains: token }` or `{ matches: "^(GET\|POST)$" }`, or doesn't match it, e.g. `{ not: { equals: 7 } }`. Only available on parameters, see [`argFilter`](#argfilter-capture-only-matching-values).                                                                             |
+| Setting          | Type     | Default     | Description                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| ---------------- | -------- | ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `direction`      | `string` | `"in"`      | When to decode the value: `"in"` (on call), `"out"` (on return), or `"inout"` (both). Only available on parameters, see [`direction`](#direction-declare-the-time-of-decoding).                                                                                                                                                                                                                                                         |
+| `decoder`        | `string` | `undefined` | Overrides the type decoder with a registered custom decoder, see [`decoder`](#decoder-override-the-default-decoder).                                                                                                                                                                                                                                                                                                                    |
+| `slice`          | `object` | `undefined` | The part of an array, a buffer or a string that holds the data, given by values of the call, e.g. `{ length: len }` or `{ offset: off, length: len }`. Only available on parameters, see [`slice`](#slice-decode-only-the-part-with-the-data).                                                                                                                                                                                          |
+| `decoderOptions` | `object` | `undefined` | Options of the decoder selected with `decoder`. For `decoder: constants` and `decoder: bitmask`, `constants` maps names to values, e.g. `{ constants: { O_CREAT: 0x40 } }`; in Java hooks, `class` and `fields` read them from a class instead, e.g. `{ class: javax.crypto.Cipher, fields: "*_MODE" }`. See [`constants` and `bitmask`](#constants-and-bitmask-decode-named-constants). Any other decoder accepts no `decoderOptions`. |
+| `maxDepth`       | `number` | `10`        | Maximum number of nested levels decoded (arrays, lists, maps, bundles, etc.). A whole number, at least `1`, see [limits](#maxitems-maxlength-and-maxdepth-limit-large-and-nested-values).                                                                                                                                                                                                                                               |
+| `maxItems`       | `number` | `100`       | Maximum number of elements decoded per array, list, map, etc. A whole number, at least `1`, see [limits](#maxitems-maxlength-and-maxdepth-limit-large-and-nested-values).                                                                                                                                                                                                                                                               |
+| `maxLength`      | `number` | `1000`      | Maximum number of characters decoded per text, or bytes per buffer. A whole number, at least `1`, see [limits](#maxitems-maxlength-and-maxdepth-limit-large-and-nested-values).                                                                                                                                                                                                                                                         |
+| `byteFormat`     | `string` | `"auto"`    | How byte buffers are decoded: `"auto"` (printable UTF-8 text, else `"0x..."` hex), `"hex"` (always `"0x..."` hex), or `"string"` (always text, replacing non-printable bytes with `.`). See [`byteFormat`](#byteformat-choose-how-byte-buffers-are-decoded).                                                                                                                                                                            |
+| `argFilter`      | `object` | `undefined` | Only captures the event if the decoded argument value matches a condition, e.g. `{ equals: 7 }`, `{ min: 1, max: 1024 }`, `{ startsWith: button_ }`, `{ contains: token }` or `{ matches: "^(GET\|POST)$" }`, or doesn't match it, e.g. `{ not: { equals: 7 } }`. Only available on parameters, see [`argFilter`](#argfilter-capture-only-matching-values).                                                                             |
 
-`maxDepth`, `maxItems`, `maxLength` and `byteFormat` can be declared at multiple levels of a hook file (file-level, hook collection, individual hook, or per-parameter/return-value). `decoder` depends on the type of a value, so it can only be set on a hook, a parameter or a return value. `direction`, `length`, `offset` and `argFilter` can only be set on a single parameter, `decoderOptions` on a parameter or a return value. Anywhere else, frooky rejects them. On a parameter, the settings are the third element of the parameter declaration tuple:
+`maxDepth`, `maxItems`, `maxLength` and `byteFormat` can be declared at multiple levels of a hook file (file-level, hook collection, individual hook, or per-parameter/return-value). `decoder` depends on the type of a value, so it can only be set on a hook, a parameter or a return value. `direction`, `slice` and `argFilter` can only be set on a single parameter, `decoderOptions` on a parameter or a return value. Anywhere else, frooky rejects them. On a parameter, the settings are the third element of the parameter declaration tuple:
 
 ```yaml
 params:
@@ -83,7 +83,7 @@ hooks:
     returns: ssize_t
     params:
       - [ int, fd ]
-      - [ "void *", buf, { direction: out, length: $ret, decoder: string } ]
+      - [ "void *", buf, { direction: out, slice: { length: $ret }, decoder: string } ]
       - [ size_t, count ]
 ```
 
@@ -119,30 +119,48 @@ The event records `data` both on entry (`"frooky"` in `argsIn`) and on return (`
 
 See [`02_output_parameters.yaml` (Java)](examples/android/java/02_parameters_and_return_values/02_output_parameters.yaml) and [`02_output_parameters.yaml` (native)](examples/android/native/02_parameters_and_return_values/02_output_parameters.yaml).
 
-### `length` and `offset`: Pass Other Values to the Decoder
+### `slice`: Decode Only the Part With the Data
 
-Some values can only be decoded with other values. A buffer that isn't NUL-terminated needs its length, and a Java method that uses only part of a `byte[]` passes where that part starts and how long it is. `length` and `offset` pass these values to the decoder of a parameter:
+Often only the call itself tells which part of a value holds data. A buffer that isn't NUL-terminated needs its length, and a Java method that uses only part of a `byte[]` passes where that part starts and how long it is. `slice` passes these values to the decoder of a parameter:
 
-| Setting  | Meaning                                                                                         |
-| -------- | ----------------------------------------------------------------------------------------------- |
-| `length` | How many elements to decode: bytes of a buffer, elements of an array, characters of a `char[]`. |
-| `offset` | How many elements to skip before decoding, e.g. where a slice starts in a Java `byte[]`.        |
+```yaml
+- ["const void *", buf, { slice: { length: len } }]              # the first `len` bytes
+- ["byte[]", input, { slice: { offset: off, length: len } }]     # `len` bytes from `off`
+- ["byte[]", key, { slice: { length: 32 } }]                     # always the first 32 bytes
+```
 
-They mean the same for every decoder that accepts them. Each decoder accepts both, one or none of them; see the tables for [Java](#length-and-offset-of-java-decoders) and [native](#length-and-offset-of-native-decoders) decoders. A hook whose parameter sets one its decoder doesn't accept is invalid: frooky skips it and logs what the decoder accepts.
+| Key      | Meaning                                                                                         | Default                                                                                             |
+| -------- | ----------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| `length` | How many elements to decode: bytes of a buffer, elements of an array, characters of a `char[]`. | The rest of a Java array, up to the `\0` of a C string, or one element of any other native pointer. |
+| `offset` | How many elements to skip before decoding, e.g. where the data starts in a Java `byte[]`.       | `0`                                                                                                 |
 
-The value of `length` or `offset` is one of:
+A `slice` needs at least one of the two. The value of each is one of:
 
-- **The name of another parameter** of the same function or method. frooky skips a hook that names a parameter it doesn't declare, and logs a warning. That parameter is decoded first, with its own type and settings: a `size_t` as a number, an `int *` as the `int` it points to. For a parameter with `direction: out`, it's decoded on return as well, so it can be a value the function writes.
+- **The name of another parameter** of the same function or method. That parameter is decoded first, with its own type and settings: a `size_t` as a number, an `int *` as the `int` it points to. For a parameter with `direction: out`, it's decoded on return as well, so it can be a value the function writes.
 - **`$ret`, the return value.** Only for a parameter with `direction: out`, since the return value only exists once the call returns. A native hook also needs a `returns`.
 - **A number**, e.g. `length: 32` for a key whose length is fixed but not passed. It must be a whole number that isn't negative; a number in quotes (`"32"`) would be the name of a parameter and is rejected.
 
-A value that isn't a non-negative integer when the hook fires, such as `-1` when `read` fails, decodes the parameter as `null`. `length` and `offset` are only supported on parameters, not on the return value.
+frooky skips a hook and logs a warning if its `slice` names a parameter the hook doesn't declare, uses `$ret` where there is no return value yet, or is set on a value without parts, such as an `int`, a `java.lang.String` or a `java.util.List`. The tables for [Java](#slice-of-java-decoders) and [native](#slice-of-native-decoders) decoders show what can be sliced. The other hooks of the file are installed.
+
+A value that isn't a non-negative integer when the hook fires, such as `-1` when `read` fails, decodes the parameter as `null`.
+
+`slice` and the [limits](#maxitems-maxlength-and-maxdepth-limit-large-and-nested-values) `maxLength` and `maxItems` do different things:
+
+|           | `slice`                                | `maxLength`, `maxItems`                                          |
+| --------- | -------------------------------------- | ---------------------------------------------------------------- |
+| Says      | Which part of the value is the data    | How much of the data to show at most                             |
+| Value     | Another parameter, `$ret` or a number  | A number                                                         |
+| Set on    | One parameter                          | A file, a hook collection, a hook, a parameter or a return value |
+| Works on  | Arrays, buffers and pointers           | Texts, buffers, arrays, lists, maps, ...                         |
+| Cut value | Not marked, since it's all of the data | Marked, e.g. `0x0102...` or `"[truncated at 2]"`                 |
+
+Use both to show at most 256 bytes of a buffer that holds `len` bytes: `{ slice: { length: len }, maxLength: 256 }`.
 
 See [`04_decoder_args.yaml`](examples/android/java/04_decoder_settings/04_decoder_args.yaml) and [`01_strings_and_buffers.yaml`](examples/android/native/03_decoders/01_strings_and_buffers.yaml).
 
-#### `length` and `offset` of Java Decoders
+#### `slice` of Java Decoders
 
-Java can't pass a pointer into the middle of an array, so many APIs take an array with an offset and a length and only use that slice. These Java decoders accept `offset` and `length`:
+Java can't pass a pointer into the middle of an array, so many APIs take an array with an offset and a length and only use that slice. `slice` works on these values:
 
 | Decoder of the parameter                                       | `offset`                    | `length`                               |
 | -------------------------------------------------------------- | --------------------------- | -------------------------------------- |
@@ -152,9 +170,9 @@ Java can't pass a pointer into the middle of an array, so many APIs take an arra
 | `decoder: hex` on an array of numbers (`byte[]`, `int[]`, ...) | Elements to skip            | Elements to decode as hex              |
 | All other types and decoders                                   | –                           | –                                      |
 
-Without `offset`, the slice starts at index 0. Without `length`, it ends at the end of the array. A slice that reaches past the end of the array is cut to the array. At most `maxLength` bytes or `maxItems` elements of the slice are decoded. On any other parameter, e.g. on a `java.lang.String` or with `decoder: getters`, they make the hook invalid.
+Without `offset`, the slice starts at index 0. Without `length`, it ends at the end of the array. A slice that reaches past the end of the array is cut to the array. At most `maxLength` bytes or `maxItems` elements of the slice are decoded.
 
-[`SecretKeySpec(byte[] key, int offset, int len, String algorithm)`](<https://developer.android.com/reference/javax/crypto/spec/SecretKeySpec#SecretKeySpec(byte[],%20int,%20int,%20java.lang.String)>) takes the key from the middle of a larger buffer. With `offset` and `length`, only the key is decoded, not the whole buffer:
+[`SecretKeySpec(byte[] key, int offset, int len, String algorithm)`](<https://developer.android.com/reference/javax/crypto/spec/SecretKeySpec#SecretKeySpec(byte[],%20int,%20int,%20java.lang.String)>) takes the key from the middle of a larger buffer. With `slice`, only the key is decoded, not the whole buffer:
 
 ```yaml
 javaClass: javax.crypto.spec.SecretKeySpec
@@ -162,7 +180,7 @@ hooks:
   - method: $init
     overloads:
       - params:
-        - [ "byte[]", key, { offset: offset, length: len } ]
+        - [ "byte[]", key, { slice: { offset: offset, length: len } } ]
         - [ int, offset ]
         - [ int, len ]
         - [ java.lang.String, algorithm ]
@@ -170,14 +188,14 @@ hooks:
 
 Common APIs that pass a slice:
 
-| API                                                                                   | Parameter | Settings                                    |
-| ------------------------------------------------------------------------------------- | --------- | ------------------------------------------- |
-| `SecretKeySpec(byte[] key, int offset, int len, String algorithm)`                    | `key`     | `{ offset: offset, length: len }`           |
-| `IvParameterSpec(byte[] iv, int offset, int len)`                                     | `iv`      | `{ offset: offset, length: len }`           |
-| `Cipher.update(byte[] input, int inputOffset, int inputLen)`, also `doFinal`          | `input`   | `{ offset: inputOffset, length: inputLen }` |
-| `Mac.update(byte[] input, int offset, int len)`, also `MessageDigest` and `Signature` | `input`   | `{ offset: offset, length: len }`           |
-| `OutputStream.write(byte[] b, int off, int len)`                                      | `b`       | `{ offset: off, length: len }`              |
-| `InputStream.read(byte[] b, int off, int len)`, with `direction: out`                 | `b`       | `{ offset: off, length: $ret }`             |
+| API                                                                                   | Parameter | Settings                                               |
+| ------------------------------------------------------------------------------------- | --------- | ------------------------------------------------------ |
+| `SecretKeySpec(byte[] key, int offset, int len, String algorithm)`                    | `key`     | `{ slice: { offset: offset, length: len } }`           |
+| `IvParameterSpec(byte[] iv, int offset, int len)`                                     | `iv`      | `{ slice: { offset: offset, length: len } }`           |
+| `Cipher.update(byte[] input, int inputOffset, int inputLen)`, also `doFinal`          | `input`   | `{ slice: { offset: inputOffset, length: inputLen } }` |
+| `Mac.update(byte[] input, int offset, int len)`, also `MessageDigest` and `Signature` | `input`   | `{ slice: { offset: offset, length: len } }`           |
+| `OutputStream.write(byte[] b, int off, int len)`                                      | `b`       | `{ slice: { offset: off, length: len } }`              |
+| `InputStream.read(byte[] b, int off, int len)`, with `direction: out`                 | `b`       | `{ slice: { offset: off, length: $ret } }`             |
 
 `read` returns how many bytes it read, so the return value is the length of the slice. Hook the class that implements `read`, e.g. `FileInputStream`, since most streams override it:
 
@@ -187,14 +205,14 @@ hooks:
   - method: read
     overloads:
       - params:
-        - [ "byte[]", b, { direction: out, decoder: string, offset: off, length: $ret } ]
+        - [ "byte[]", b, { direction: out, decoder: string, slice: { offset: off, length: $ret } } ]
         - [ int, off ]
         - [ int, len ]
 ```
 
-#### `length` and `offset` of Native Decoders
+#### `slice` of Native Decoders
 
-These native decoders accept `length` and `offset`:
+`slice` works on these values:
 
 | Decoder of the parameter                                                                          | `length`                                                                                                  | `offset`                         |
 | ------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- | -------------------------------- |
@@ -219,12 +237,12 @@ hooks:
     returns: ssize_t
     params:
       - [int, sockfd]
-      - ["const void *", buf, { length: len, decoder: string }]
+      - ["const void *", buf, { slice: { length: len }, decoder: string }]
       - [size_t, len]
       - [int, flags]
 ```
 
-The [`read` example of `direction`](#direction-declare-the-time-of-decoding) passes the return value of `read`, the number of bytes it wrote, as `length`.
+The [`read` example of `direction`](#direction-declare-the-time-of-decoding) passes the return value of `read`, the number of bytes it wrote, as the length.
 
 [`EVP_EncryptUpdate`](https://docs.openssl.org/3.0/man3/EVP_EncryptInit/) of OpenSSL encrypts `inl` bytes of `in` and writes the result into `out`. How many bytes it writes depends on the cipher, and it stores that number in `*outl`:
 
@@ -245,9 +263,9 @@ hooks:
     returns: int
     params:
       - [ "EVP_CIPHER_CTX *", ctx ]
-      - [ "unsigned char *", out, { direction: out, length: outl } ]
+      - [ "unsigned char *", out, { direction: out, slice: { length: outl } } ]
       - [ "int *", outl, { direction: out } ]
-      - [ "const unsigned char *", in, { length: inl } ]
+      - [ "const unsigned char *", in, { slice: { length: inl } } ]
       - [ int, inl ]
 ```
 
@@ -260,7 +278,7 @@ The decoder you choose always wins over the one frooky would pick for the value.
 If the decoder can't decode a value:
 
 - **Java hooks**: frooky logs a warning, once per parameter, and decodes the value with the decoder it would pick without `decoder`. For example, `decoder: hex` on a `String` gives the string, and `decoder: base64` on a `String` that isn't base64 gives the string.
-- **Native hooks**: there is no fallback. A NULL pointer, or a `length` or `offset` that isn't a non-negative integer, is decoded as `null`. Only `base64` falls back: text that isn't base64 is decoded like with `string`.
+- **Native hooks**: there is no fallback. A NULL pointer, or a `length` or `offset` of a `slice` that isn't a non-negative integer, is decoded as `null`. Only `base64` falls back: text that isn't base64 is decoded like with `string`.
 
 A hook only accepts the decoders of its kind; frooky rejects a hook file with a decoder of another kind, e.g. `decoder: fd` in a Java hook or `decoder: getters` in a native hook, listing the valid names. The [JSON schema](./schema/frooky-config.schema.json) offers the names for autocompletion: the Java decoders below `javaClass`, the native decoders below `module`, the Objective-C and native decoders below `objcClass` and the Swift decoders below `swiftClass`/`swiftStruct`/`swiftEnum`.
 
@@ -315,7 +333,7 @@ What limits each native decoder. Native decoders don't nest, so `maxDepth` doesn
 | Decoder                                                                   | `maxItems` limits     | `maxLength` limits         |
 | ------------------------------------------------------------------------- | --------------------- | -------------------------- |
 | `char *`, `unsigned char *`, `uint8_t *`, `int8_t *`, `jbyte *`, `void *` | -                     | Bytes read from the buffer |
-| Other pointers with `length`                                              | Elements of the array | Bytes of each string       |
+| Other pointers with a `slice`                                             | Elements of the array | Bytes of each string       |
 | `nullTerminatedArray`                                                     | Elements of the array | Bytes of each string       |
 | UTF-16 pointers, `utf16`                                                  | -                     | Code units of the string   |
 
@@ -323,7 +341,7 @@ Strings and buffers decoded as hex end with `...` when they're cut, arrays end w
 
 ### `byteFormat`: Choose How Byte Buffers Are Decoded
 
-Byte buffers often carry UTF-8 text (JSON, JWTs, HTTP bodies, Keychain items) just as often as binary data. `byteFormat` controls how frooky decodes general-purpose byte buffers — Java `byte[]` and `ByteBuffer`, Objective-C `NSData`, Swift `Foundation.Data`, and native `void *`, `unsigned char *`, `uint8_t *`, `int8_t *` and `jbyte *` buffers with `length`:
+Byte buffers often carry UTF-8 text (JSON, JWTs, HTTP bodies, Keychain items) just as often as binary data. `byteFormat` controls how frooky decodes general-purpose byte buffers — Java `byte[]` and `ByteBuffer`, Objective-C `NSData`, Swift `Foundation.Data`, and native `void *`, `unsigned char *`, `uint8_t *`, `int8_t *` and `jbyte *` buffers with a `slice`:
 
 - `"auto"` (default): decodes the buffer as UTF-8 text if all bytes are printable UTF-8 (printable ASCII, `\t`, `\n`, `\r`, or valid multi-byte UTF-8 characters), and falls back to `"0x..."` hex otherwise. An empty 0-byte buffer is decoded as `""`.
 - `"hex"`: always decodes the buffer as `"0x..."` hex, even when its bytes are printable text (an empty 0-byte buffer is `"0x"`).
@@ -408,7 +426,7 @@ These decoders can be selected with `decoder`, on a parameter and on a return va
 
 `decoder: string` decodes bytes as text: as UTF-8, or as ASCII if the bytes aren't valid UTF-8.
 
-**In Java hooks**, it decodes a `byte[]` or a `char[]` as text (even when a `byte[]` contains non-printable bytes that `byteFormat: auto` would show as hex, or a `char[]` that would otherwise be a list of characters). It calls `toString()` on any other reference type. `offset` and `length` can select a slice of a `byte[]` or `char[]` (see [`length` and `offset` of Java decoders](#length-and-offset-of-java-decoders)).
+**In Java hooks**, it decodes a `byte[]` or a `char[]` as text (even when a `byte[]` contains non-printable bytes that `byteFormat: auto` would show as hex, or a `char[]` that would otherwise be a list of characters). It calls `toString()` on any other reference type. `slice` selects a part of a `byte[]` or `char[]` (see [`slice` of Java decoders](#slice-of-java-decoders)).
 
 ```yaml
 javaClass: org.owasp.mastestapp.MastgTest
@@ -421,14 +439,14 @@ hooks:
 
 This decodes `text` as `"Hello frooky"` (and replaces non-printable bytes with `.` instead of falling back to hex as `byteFormat: auto` does).
 
-**In native hooks**, it decodes the memory a pointer (`void *`, ...) points to. Without `length`, the string ends at its NUL terminator. With it, NUL bytes inside the buffer don't end the string; they are decoded like any other byte (as `.` when decoded as ASCII). `char *` is always decoded this way, and so is `unsigned char *` without `length`, so they don't need `decoder: string`. See [`length` and `offset` of native decoders](#length-and-offset-of-native-decoders).
+**In native hooks**, it decodes the memory a pointer (`void *`, ...) points to. Without `slice`, the string ends at its NUL terminator. With a `length`, NUL bytes inside the buffer don't end the string; they are decoded like any other byte (as `.` when decoded as ASCII). `char *` is always decoded this way, and so is `unsigned char *` without a `length`, so they don't need `decoder: string`. See [`slice` of native decoders](#slice-of-native-decoders).
 
 ```yaml
 module: libreceiveFundamentalReference.so
 hooks:
   - symbol: send_message
     params:
-      - ["void *", buf, { length: len, decoder: string }]
+      - ["void *", buf, { slice: { length: len }, decoder: string }]
       - [int, len]
 ```
 
@@ -440,7 +458,7 @@ At most `maxLength` bytes or characters are decoded, and a longer string ends wi
 
 `decoder: base64` Base64-decodes a value. Standard and URL-safe base64 are decoded, with or without padding, and whitespace such as line breaks is ignored. The decoded bytes are shown as text if they're printable UTF-8 text, otherwise as hex, e.g. a key.
 
-**In Java hooks**, it decodes a `String`, a `byte[]` or `char[]` of base64 text, or the `toString()` of any other value. `offset` and `length` can select a slice of a `byte[]` or `char[]`. A value that isn't base64 is decoded as if no `decoder` were set.
+**In Java hooks**, it decodes a `String`, a `byte[]` or `char[]` of base64 text, or the `toString()` of any other value. `slice` selects a part of a `byte[]` or `char[]`. A value that isn't base64 is decoded as if no `decoder` were set.
 
 ```yaml
 javaClass: org.owasp.mastestapp.MastgTest
@@ -453,14 +471,14 @@ hooks:
 
 This decodes `"SGVsbG8gZnJvb2t5"` as `"Hello frooky"`, and the base64 of the bytes `0x00` to `0x0f` as `"0x000102030405060708090a0b0c0d0e0f"`.
 
-**In native hooks**, it decodes the string a pointer points to, which ends at its NUL terminator unless `length` gives its length. Text that isn't base64 is decoded like with `string`, and frooky logs a warning. Base64 text in a buffer usually has a length, e.g. the input of OpenSSL's [`EVP_DecodeBlock`](https://docs.openssl.org/3.0/man3/EVP_EncodeInit/):
+**In native hooks**, it decodes the string a pointer points to, which ends at its NUL terminator unless `slice` gives its length. Text that isn't base64 is decoded like with `string`, and frooky logs a warning. Base64 text in a buffer usually has a length, e.g. the input of OpenSSL's [`EVP_DecodeBlock`](https://docs.openssl.org/3.0/man3/EVP_EncodeInit/):
 
 ```yaml
 module: libreceiveString.so
 hooks:
   - symbol: receive_base64
     params:
-      - ["const char *", encoded, { decoder: base64, length: len }]
+      - ["const char *", encoded, { decoder: base64, slice: { length: len } }]
       - [int, len]
 ```
 
@@ -485,7 +503,7 @@ hooks:
 
 This decodes `bytes` as `"0x010203"`.
 
-**In native hooks**, it decodes the bytes a pointer points to as one hex string, also for a `char *`, which is otherwise decoded as text. Without `length`, the bytes end at a NUL byte, so binary data needs its length. A number passed by value is decoded as hex, also a `float` or `double` return value; a type frooky doesn't know, e.g. `mode_t`, is read as 32 bits.
+**In native hooks**, it decodes the bytes a pointer points to as one hex string, also for a `char *`, which is otherwise decoded as text. Without a `length`, the bytes end at a NUL byte, so binary data needs its length. A number passed by value is decoded as hex, also a `float` or `double` return value; a type frooky doesn't know, e.g. `mode_t`, is read as 32 bits.
 
 ```yaml
 module: libreceiveFundamentalValue.so
@@ -617,4 +635,4 @@ hooks:
         returns: { decoder: base64 }
 ```
 
-`length` is only supported on parameters, so a buffer that a native function returns can't get a length.
+`slice` is only supported on parameters, so a buffer that a native function returns can't get a length.

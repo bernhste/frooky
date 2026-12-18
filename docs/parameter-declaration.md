@@ -18,12 +18,12 @@
 | Type                   | `int`                                                          |
 | Type + name            | `[int, len]`                                                   |
 | Type + settings        | `["byte[]", { maxLength: 32 }]`                                |
-| Type + name + settings | `["void *", buf, { direction: out, length: len }]`             |
+| Type + name + settings | `["void *", buf, { direction: out, slice: { length: len } }]`  |
 | Object                 | `{ type: "void *", name: buf, direction: out, maxLength: 32 }` |
 
 The object form has the same settings as the tuple forms, next to `type` and `name`.
 
-The name is optional, but name your parameters: events show it next to the value, and [`length` and `offset`](./decoders.md#length-and-offset-pass-other-values-to-the-decoder) refer to other parameters by it. A name is an identifier (letters, digits, `_` and `$`, not starting with a digit), e.g. `buf` or `out_len`; `$ret` is the return value and can't be a name. A name that `length` or `offset` refer to must be unique within the hook.
+The name is optional, but name your parameters: events show it next to the value, and [`slice`](./decoders.md#slice-decode-only-the-part-with-the-data) refers to other parameters by it. A name is an identifier (letters, digits, `_` and `$`, not starting with a digit), e.g. `buf` or `out_len`; `$ret` is the return value and can't be a name. A name that a `slice` refers to must be unique within the hook.
 
 A type must be written as the hook's platform writes types: frooky rejects a hook file with a C type in a Java hook or a Java type such as `java.lang.String` in a native hook.
 
@@ -89,11 +89,11 @@ Declare the parameters up to the last one you want to decode; the ones after it 
 
 ## Decoder Settings
 
-The settings of a parameter override the decoder settings of its hook, collection and file. Only a parameter can have `direction`, `length`, `offset` and `argFilter`:
+The settings of a parameter override the decoder settings of its hook, collection and file. Only a parameter can have `direction`, `slice` and `argFilter`:
 
 ```yaml
 params:
-  - [<type>, <name>, { direction: out, length: $ret, maxLength: 256 }]
+  - [<type>, <name>, { direction: out, slice: { length: $ret }, maxLength: 256 }]
 ```
 
 See [Decoder Settings](./decoders.md#decoder-settings) for every setting.

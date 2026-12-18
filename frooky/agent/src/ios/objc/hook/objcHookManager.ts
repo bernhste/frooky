@@ -382,7 +382,7 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
   }
 
   private install(hook: ObjcHook, target: string): void {
-    const argDecoders = this.resolveArgDecoders(hook.params);
+    const argDecoders = this.resolveArgDecoders(hook.params, hook.returns);
     const retTypeDecoder = hook.returns ? this.resolveRetTypeDecoder(hook.returns) : undefined;
     const { callerFilter } = hook.hookSettings;
     const installedHook = this.createCallbacks({

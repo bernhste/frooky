@@ -110,7 +110,7 @@ The RPC exports of both agents are the same: `loadUserScript` (see [User Scripts
 
 A hook collection of a kind the platform doesn't have, e.g. an `objcClass` collection on Android, is skipped with a warning (`Skipping the Objective-C hook collections of ...`). A `metadata.platform` that differs from the device is only a warning: the hook file is still loaded.
 
-Every hook manager extends `HookManager`, which resolves the decoders, the `length` and `offset` sources and the `argFilter`s of a hook, and decodes its values. Each hook manager adds how it finds what a declaration names and how it installs the hooks:
+Every hook manager extends `HookManager`, which resolves the decoders, the `slice` sources and the `argFilter`s of a hook, and decodes its values. Each hook manager adds how it finds what a declaration names and how it installs the hooks:
 
 | Hook manager        | Finds                                                                                                    | Installs with                                                                              |
 | ------------------- | -------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
@@ -400,7 +400,7 @@ Decoders turn a parameter or return value into JSON. Each hook kind has a **deco
 What all of them share, in `HookManager`:
 
 - **Resolved once per hook**, when the hook is installed (`resolveParamDecoders()`), not per call: one decoder for each parameter and one for the return value. A `decoder:` in the settings overrides the default for the type.
-- **`length` and `offset`** are resolved to their source once: a number, the return value (`$ret`), or another parameter, which then gets its own decoder with its own settings, e.g. an `int` for a buffer's length.
+- **`slice`**: the decoder says whether it accepts `length` and `offset` (`sliceRoles`), else the hook is skipped. Each is resolved to its source once: a number, the return value (`$ret`), or another parameter, which then gets its own decoder with its own settings, e.g. an `int` for a buffer's length.
 - **`direction`** splits the decoders into those that run on enter (`in`, `inout`) and on leave (`out`, `inout`), see [`direction`](../decoders.md#direction-declare-the-time-of-decoding).
 - **Debug logs**: with `-vv`, every decoded value is logged as `Decoded [call 42] <target> param #0 'key' (<type>, <decoder>): <value>`; the host colors the logs of one call by its number.
 
@@ -443,7 +443,7 @@ A recorded call goes through the same steps for every hook kind. Only the hooks 
 1. **Re-entry guard:** `enterHookCode()` marks the thread as running hook code. A hooked function or method that frooky's own code calls on this thread, e.g. `toString()` while decoding a Java object, `-description` while decoding an Objective-C object, or `readlink` in `decoder: fd`, runs without its hooks, which would otherwise recurse until the stack overflows. All hook kinds share the guard.
 2. **On enter:** the `callerFilter`, the `in` and `inout` arguments, decoded and checked against their `argFilter`, and the stack trace if the hook needs one, after checking for an [unsafe context](#stack-traces). The order differs a little by kind, see each page's "Capture" section.
 3. **The original runs:** a native function, an Objective-C method or a Swift method returns to the Interceptor; a Java dispatcher or a swizzled Objective-C implementation calls the original method once for all hooks.
-4. **On leave:** the return value is decoded first, as an `out` argument with `length: $ret` needs it, then the `out` and `inout` arguments, the `out` ones checked against their `argFilter`. A hook that has neither a return value nor `out` or `inout` arguments to decode records its event on enter and has no leave step.
+4. **On leave:** the return value is decoded first, as an `out` argument with `slice: { length: $ret }` needs it, then the `out` and `inout` arguments, the `out` ones checked against their `argFilter`. A hook that has neither a return value nor `out` or `inout` arguments to decode records its event on enter and has no leave step.
 5. **Event:** `addEventToLog()` creates the event (`NativeHookEvent`, `JavaHookEvent`, `ObjcHookEvent` or `SwiftHookEvent`) with the decoded values and the stack trace, pushes it to the event cache, and counts it and its decoding time for the [hook statistics](../additional-features.md#hook-statistics-s--s-key).
 
 A failing decoder drops the call with an error log, but never the app's call: the original function or method still runs and returns its value. An exception the Java method throws, or the error a Swift method throws, is recorded in the event's `exception` field.
@@ -564,7 +564,7 @@ A hook runs inside the app's call, often thousands of times per second, and ever
 | What                                                                 | Cached per                                        | Where                                         |
 | -------------------------------------------------------------------- | ------------------------------------------------- | --------------------------------------------- |
 | Class, type or module lookup                                         | class, type or module, for all hooks that name it | each hook manager's `resolveHooks()`          |
-| Decoders, `length` and `offset` sources and `argFilter` conditions   | hook, when it is installed                        | `HookManager.resolveParamDecoders()`          |
+| Decoders, `slice` sources and `argFilter` conditions                 | hook, when it is installed                        | `HookManager.resolveParamDecoders()`          |
 | `callerFilter` conditions                                            | hook                                              | `compileCallerFilter()`, `NativeCallerFilter` |
 | Symbol of a native stack frame (`DebugSymbol.fromAddress()`, ~35 µs) | return address, up to 10,000                      | `nativeStackTrace.ts`                         |
 | Stack bounds of a thread, for `low-stack`                            | thread ID, up to 4,096                            | `unsafeContext.ts`                            |

@@ -28,6 +28,12 @@ const nsArray = (...items: ObjC.Object[]): ObjC.Object => {
 const nsNumber = (value: number): ObjC.Object => ObjC.classes.NSNumber.numberWithInt_(value);
 
 describe("ObjcDecoderResolver", () => {
+  it("lets C pointers be sliced, but no objects", () => {
+    expect(decoderFor("const void *").sliceRoles).toEqual(["length", "offset"]);
+    expect(decoderFor("int").sliceRoles).toEqual([]);
+    expect(decoderFor("NSData *").sliceRoles).toEqual([]);
+  });
+
   describe("objects", () => {
     it("decodes an NSString as its text", () => {
       expect(decode("NSString *", nsString("Welcome OWASP MASCon"))).toBe("Welcome OWASP MASCon");

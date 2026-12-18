@@ -448,10 +448,10 @@ describe("JavaHookManager", () => {
       expect(calledLimits).toEqual([1]);
     });
 
-    it("skips a hook whose length names no parameter, warns once and installs the others", async () => {
+    it("skips a hook with a slice of a value without parts, warns once and installs the others", async () => {
       const { manager, declare, resolve, reverse, calledLimits } = setup();
       const [invalid] = await resultsOf(
-        await manager.resolveHooks([{ ...declare(1), overloads: [{ params: normalizeInputParams([["int", "value", { length: "nope" }]]) }] }]),
+        await manager.resolveHooks([{ ...declare(1), overloads: [{ params: normalizeInputParams([["int", "value", { slice: { length: 2 } }]]) }] }]),
       );
       const hooks = [...(invalid as JavaHook[]), ...(await resolve(2))];
       const warnSpy = spyOn(logger, "warn");
@@ -459,7 +459,7 @@ describe("JavaHookManager", () => {
         expect(manager.registerHooks(hooks)).toBe(1);
         expect(manager.registerHooks(hooks)).toBe(1);
         expect(warnSpy.mock.calls.map(([message]) => message)).toEqual([
-          "Failed to hook java.lang.Integer.reverse: Error: 'length: nope' of param 'value' names no parameter of the hook",
+          "Failed to hook java.lang.Integer.reverse: Error: 'slice' doesn't work on int 'value', only on arrays, buffers and pointers. To shorten the output, use 'maxLength' or 'maxItems'",
         ]);
         reverse(1);
         expect(calledLimits).toEqual([2]);

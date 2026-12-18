@@ -1,7 +1,7 @@
 import Java from "frida-java-bridge";
 import { Decoder } from "../../../shared/decoders/baseDecoder";
 import { DecodedValue } from "../../../shared/decoders/decodedValue";
-import { DecoderArgValues } from "../../../shared/decoders/decoderArgs";
+import { DECODER_ARG_ROLES, DecoderArgValues } from "../../../shared/decoders/decoderArgs";
 import { base64ReadLimit, bytesToString, decodeBase64Value, readBytesLimited } from "../../../shared/utils";
 import { decodePrimitiveArray } from "./ArrayDecoder";
 import { arraySliceBounds, javaToString } from "./StringDecoder";
@@ -9,6 +9,7 @@ import { arraySliceBounds, javaToString } from "./StringDecoder";
 // Throws on invalid base64 so OverrideDecoder falls back to the default type decoder.
 export class Base64Decoder extends Decoder<Java.Wrapper> {
   readonly decoderName = "Base64Decoder";
+  readonly sliceRoles = this.type === "[B" || this.type === "[C" ? DECODER_ARG_ROLES : [];
   readonly description =
     "Base64-decodes a `String`, a `byte[]` or `char[]`, or the `toString()` of a value, as text if the bytes are printable text, otherwise as hex, up to `maxLength` bytes.";
 

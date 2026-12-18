@@ -37,7 +37,7 @@ export type SwiftValueType = string;
 export type ValueType = JavaValueType | NativeValueType | ObjcValueType | SwiftValueType;
 
 /**
- * The name of a parameter or return value, shown in events and used by `length` and `offset` of other parameters: an
+ * The name of a parameter or return value, shown in events and used by the `slice` of other parameters: an
  * identifier, e.g. `buf` or `out_len`. `$ret` is the return value and can't be used as a name.
  *
  * @pattern ^(?!\$ret$)[A-Za-z_$][A-Za-z0-9_$]*$

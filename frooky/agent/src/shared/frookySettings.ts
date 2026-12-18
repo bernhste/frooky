@@ -75,7 +75,7 @@ export interface BaseDecoderSettings<TDecoder extends DecoderName = DecoderName>
   maxLength: number;
 
   /**
-   * How byte buffers (`byte[]`, `ByteBuffer`, `Foundation.Data`, `NSData`, and native byte buffers with `length`) are
+   * How byte buffers (`byte[]`, `ByteBuffer`, `Foundation.Data`, `NSData`, and native byte buffers with a `slice`) are
    * decoded: `"auto"` decodes printable UTF-8 text as a string and falls back to `"0x..."` hex, `"hex"` always decodes
    * as hex, and `"string"` always decodes as text (UTF-8, or ASCII with `.` for non-printable bytes). Default:
    * `"auto"`.
@@ -98,18 +98,10 @@ export interface BaseDecoderSettings<TDecoder extends DecoderName = DecoderName>
  */
 export interface DecoderSettings extends BaseDecoderSettings {
   /**
-   * How many elements to decode, e.g. the number of bytes of a buffer or of elements of an array: the name of another
-   * parameter, `$ret` for the return value (only with `direction: out`), or a number. Parameters only; a decoder
-   * that doesn't accept a length makes the hook invalid.
+   * The part of an array, a buffer or a string that holds the data, e.g. `{ length: len }` or
+   * `{ offset: off, length: len }`. Parameters only; on a value without parts, e.g. an `int`, frooky skips the hook.
    */
-  length?: DecoderArgValue;
-
-  /**
-   * How many elements to skip before decoding, e.g. where a slice starts in a Java `byte[]`: the name of another
-   * parameter, `$ret` for the return value (only with `direction: out`), or a number. Parameters only; a decoder
-   * that doesn't accept an offset makes the hook invalid.
-   */
-  offset?: DecoderArgValue;
+  slice?: Slice;
 
   /**
    * Options of the decoder selected with `decoder:`, e.g. `{ constants: { O_CREAT: 0x40 } }`. Each decoder accepts some
@@ -169,7 +161,7 @@ export interface JavaDecoderOptions extends BaseDecoderOptions {
 export type DecoderOptions = JavaDecoderOptions;
 
 /**
- * How byte buffers (`byte[]`, `ByteBuffer`, `Foundation.Data`, `NSData`, and native byte buffers with `length`) are
+ * How byte buffers (`byte[]`, `ByteBuffer`, `Foundation.Data`, `NSData`, and native byte buffers with a `slice`) are
  * decoded: `"auto"` decodes printable UTF-8 text as a string and falls back to `"0x..."` hex, `"hex"` always decodes
  * as hex, and `"string"` always decodes as text (UTF-8, or ASCII with `.` for non-printable bytes).
  *
@@ -396,7 +388,7 @@ export type CallerFilterCondition = CallerEqualsCondition | StartsWithCondition 
 export type CallerFilter = CallerFilterCondition | NotCondition<CallerFilterCondition>;
 
 /**
- * The name of another parameter as the value of `length` or `offset`, or `$ret` for the return value (only for a
+ * The name of another parameter as `length` or `offset` of a `slice`, or `$ret` for the return value (only for a
  * parameter with `direction: out`).
  *
  * @pattern ^(\$ret|[A-Za-z_$][A-Za-z0-9_$]*)$
@@ -405,7 +397,7 @@ export type CallerFilter = CallerFilterCondition | NotCondition<CallerFilterCond
 export type DecoderArgName = string;
 
 /**
- * A fixed number of elements as the value of `length` or `offset`: a whole number, not negative.
+ * A fixed number of elements as `length` or `offset` of a `slice`: a whole number, not negative.
  *
  * @minimum 0
  * @asType integer
@@ -414,12 +406,35 @@ export type DecoderArgName = string;
 export type DecoderArgCount = number;
 
 /**
- * The value of `length` or `offset`: the name of another parameter, `$ret` for the return value (only for a parameter
+ * The value of `length` or `offset` of a `slice`: the name of another parameter, `$ret` for the return value (only for a
+ * parameter
  * with `direction: out`), or a number.
  *
  * @public
  */
 export type DecoderArgValue = DecoderArgName | DecoderArgCount;
+
+/**
+ * The part of an array, a buffer or a string that holds the data. Its values come from the call, while `maxLength` and
+ * `maxItems` limit the output. At least one of the two is needed.
+ *
+ * @minProperties 1
+ * @public
+ */
+export interface Slice {
+  /**
+   * How many elements the data has, e.g. bytes of a buffer or elements of an array: the name of another parameter, `$ret`
+   * for the return value (only with `direction: out`), or a number. Default: up to the end of a Java array or of a
+   * NUL-terminated string, else one element.
+   */
+  length?: DecoderArgValue;
+
+  /**
+   * How many elements to skip before the data, e.g. where it starts in a Java `byte[]`: the name of another parameter,
+   * `$ret` for the return value (only with `direction: out`), or a number. Default: `0`.
+   */
+  offset?: DecoderArgValue;
+}
 
 export interface FrookySettings {
   hookSettings: HookSettings;

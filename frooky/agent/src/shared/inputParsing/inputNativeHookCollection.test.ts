@@ -112,7 +112,7 @@ describe("inputNativeHookCollection", () => {
       expect(withTypes.returns).toEqual(normalizeInputReturn("void *", expectedSettings));
     });
 
-    it("keeps argFilter, length and decoderOptions on params and returns", () => {
+    it("keeps argFilter, slice and decoderOptions on params and returns", () => {
       const warnSpy = spyOn(logger, "warn");
       try {
         const hook = normalizeNativeHook(
@@ -120,7 +120,7 @@ describe("inputNativeHookCollection", () => {
             symbol: "foo",
             decoderSettings: { decoder: "fd" },
             params: [
-              ["char *", "buf", { decoder: "string", argFilter: { matches: "^a" }, length: "len" }],
+              ["char *", "buf", { decoder: "string", argFilter: { matches: "^a" }, slice: { length: "len" } }],
               ["int", "len", { decoder: "bitmask", decoderOptions: { constants: { A: 1 } } }],
             ],
             returns: ["int", { maxItems: 9, decoder: "constants", decoderOptions: { constants: { OK: 0 } } }],
@@ -135,7 +135,7 @@ describe("inputNativeHookCollection", () => {
           maxItems: 7,
           decoder: "string",
           argFilter: { matches: "^a" },
-          length: "len",
+          slice: { length: "len" },
         });
         expect(hook.params![1].settings).toEqual({
           ...DEFAULT_DECODER_SETTINGS,

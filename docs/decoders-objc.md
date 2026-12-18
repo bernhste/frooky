@@ -18,7 +18,7 @@ How frooky decodes the parameters and return values of [Objective-C hooks](./obj
 
 A value's type is the one declared in `params`, else the one from the method's type encoding, e.g. `NSString *`, `id`, `BOOL` or `NSError **`. frooky decodes:
 
-1. **C values**, such as `int`, `BOOL`, `NSInteger`, `CGFloat`, `const char *` or a pointer to a struct, like a [native value](./decoders-native.md) of that C type. Every native decoder and setting works for them, e.g. `length` or `decoder: constants`. Foundation's names are read as their C types, e.g. `NSInteger` as `long`, `NSUInteger` as `unsigned long`, `CGFloat` as `double` and `BOOL` as `bool`.
+1. **C values**, such as `int`, `BOOL`, `NSInteger`, `CGFloat`, `const char *` or a pointer to a struct, like a [native value](./decoders-native.md) of that C type. Every native decoder and setting works for them, e.g. `slice` or `decoder: constants`. Foundation's names are read as their C types, e.g. `NSInteger` as `long`, `NSUInteger` as `unsigned long`, `CGFloat` as `double` and `BOOL` as `bool`.
 2. **Objects** by their runtime class, see [Objects](#objects). `decoder:` takes `string`, `hex` or `base64` for an object, see [Decoders for Objects](#decoders-for-objects).
 3. **`NSError **` and other pointers to objects** as the object they point to, e.g. the error of an `out` parameter. A NULL pointer is `null`.
 4. **Selectors** (`SEL`) as their name, e.g. `setObject:forKey:`, and **classes** (`Class`) as their name.

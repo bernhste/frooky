@@ -418,7 +418,7 @@ A native value only has its declared decoder, fixed when the hook is installed: 
 | A pointer to UTF-16 units, e.g. `const jchar *` or `char16_t *` | `NativeUtf16Decoder`     | The string                                                                                         |
 | Anything else, e.g. `FILE *`, `struct stat *` or `pid_t`        | `NativeFallbackDecoder`  | The raw value in hex, e.g. `0x7b2c4a1f00`: the address for a pointer, the value itself for `pid_t` |
 
-`NativeDecoderResolver` checks for UTF-16 first: `jchar` is also a fundamental type (`uint16`), so `const jchar *` would otherwise be read as a pointer to one number. A `decoder:` overrides the table, e.g. `hex` or `string` for a buffer with `length`, `fd`, `errno` or a constant preset; see [Decoders for Native Hooks](../decoders-native.md).
+`NativeDecoderResolver` checks for UTF-16 first: `jchar` is also a fundamental type (`uint16`), so `const jchar *` would otherwise be read as a pointer to one number. A `decoder:` overrides the table, e.g. `hex` or `string` for a buffer with a `slice`, `fd`, `errno` or a constant preset; see [Decoders for Native Hooks](../decoders-native.md).
 
 Objective-C hooks decode their C values with these decoders too: `ObjcDecoderResolver` maps e.g. `BOOL` to `bool` and `NSInteger` to `long` and hands the value to `NativeDecoderResolver`, see [Objective-C Hooks: Decoders](./objc.md#decoders).
 
