@@ -31,6 +31,8 @@ TYPEDEFS = {
         ("enum Unnamed", "unsigned int"),
         ("int (*)(int)", "void *"),
         ("CFDictionaryRef", "CFDictionaryRef"),
+        ("CF_RETURNS_RETAINED CFTypeRef *", "CFTypeRef *"),
+        ("CF_RETURNS_RETAINED CFErrorRef * _Nullable", "CFErrorRef *"),
     ],
 )
 def test_decoded_type_resolves_to_a_type_frooky_decodes(c_type: str, expected: str) -> None:

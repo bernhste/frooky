@@ -37,7 +37,8 @@ DECODED_TYPES = {
 }
 # Core Foundation's object types, which the iOS agent decodes as objects.
 OBJECT_TYPE = re.compile(r"^(CF|Sec)\w+Ref$")
-QUALIFIERS = re.compile(r"\b(_Nonnull|_Nullable|_Null_unspecified|_Nullable_result|__restrict|restrict|volatile)\b")
+# Clang prints an attribute by the name of its macro, e.g. `CF_RETURNS_RETAINED CFTypeRef *`.
+QUALIFIERS = re.compile(r"\b(_Nonnull|_Nullable|_Null_unspecified|_Nullable_result|__restrict|restrict|volatile|CF_[A-Z_]+)\b")
 PARAM_SETTINGS = ("decoder", "direction", "length", "offset")
 CONSTANT_PREFIX = "frooky_constant_"
 
