@@ -1,8 +1,8 @@
 metadata:
   name: "Basic Hooking (Native): Hook Functions by Symbol"
   description: |
-    The short form hooks a function by its symbol and decodes nothing: native functions need `params` and
-    `returns`.
+    The short form hooks a function by its symbol. frooky decodes the common C functions it knows, e.g. `unlink`; the
+    app's own functions need `params` and `returns`.
   version: 1
   author: frooky dev
   platform: Android
@@ -21,6 +21,16 @@ hookCollections:
         returns: int
         params: [int, int]
 
+  # short form of a function frooky knows: int unlink(const char *path)
+  # Docs: https://www.man7.org/linux/man-pages/man2/unlink.2.html
+  - module: libc.so
+    hookSettings:
+      callerFilter: { equals: libreceiveString.so }
+    hooks:
+      - unlink
+
 # Expected events:
 #   receive_bool: no argsIn, no returnValue
 #   receive_int:  argsIn [{type: int, value: -2147483648}, {type: int, value: 2147483647}], returnValue -2147483648
+#   unlink:       argsIn [{type: "const char *", name: path, value: "/proc/self/frooky-missing-cache"}],
+#                 returnValue {value: -1, errno: {number: 2, name: "ENOENT", message: "No such file or directory"}}

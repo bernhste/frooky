@@ -8,6 +8,7 @@ import { filteredCallCount } from "../../shared/hook/hook";
 import { logger } from "../../shared/logger";
 import { PlatformStackTrace } from "../../shared/platformStackTrace";
 import { addressHashCode, sleepMilliseconds } from "../../shared/utils";
+import { KnownLibrary } from "../knownFunctions";
 import { NativeHook } from "./nativeHook";
 import { NativeHookEvent } from "./nativeHookEvent";
 import { isWaiting, LaterHooks, Resolution, Waiting } from "../../shared/hook/hookManager";
@@ -1031,6 +1032,70 @@ describe("NativeHookManager", () => {
         // a negative length, e.g. -1 for an error, decodes as null
         [[{ type: "void *", name: "buf", value: null }], -1],
       ]);
+    });
+
+    it("takes length: $ret from a return value with decoder: errno", async () => {
+      const events: NativeHookEvent[] = [];
+      const agent = { addEventToLog: (event: NativeHookEvent) => events.push(event) } as unknown as FrookyAgent;
+      const manager = new NativeHookManager(stackTrace, agent);
+      const params = normalizeInputParams([["void *", "buf", { direction: "out", length: "$ret" }]], DEFAULT_DECODER_SETTINGS);
+      const returns = normalizeInputReturn(["int", { decoder: "errno" }], DEFAULT_DECODER_SETTINGS);
+      const [hooks] = await resultsOf(await manager.resolveHooks([nativeHook(LIBC, "atoi", { params, returns })]));
+      const hook: NativeHook = { ...hooks![0], symbolName: "fill_hello", address: cm.fill_hello };
+      const fillHello = new NativeFunction(cm.fill_hello, "int", ["pointer", "int", "int"]);
+      const buffer = Memory.allocUtf8String("xxxxxxxxxxxxxxx");
+
+      manager.registerHooks([hook]);
+      try {
+        await untilHooked(
+          () => fillHello(buffer, 16, 0),
+          () => events.length > 0,
+        );
+      } finally {
+        manager.unregisterHooks([hook]);
+      }
+
+      expect(events[0].argsOut).toEqual([{ type: "void *", name: "buf", value: "hello" }]);
+      expect(events[0].returnValue!.value).toEqual({ value: 5, errno: null });
+    });
+
+    describe("of a known function", () => {
+      const knownLibraries: KnownLibrary[] = [{ modules: [LIBC], functions: { atoi: { params: [["const char *", "text"]], returns: "int" } } }];
+
+      async function callAtoi(overrides: Partial<NativeSymbolHookDeclaration>): Promise<NativeHookEvent> {
+        const events: NativeHookEvent[] = [];
+        const agent = { addEventToLog: (event: NativeHookEvent) => events.push(event) } as unknown as FrookyAgent;
+        const manager = new NativeHookManager(stackTrace, agent, { knownLibraries });
+        const [hooks] = await resultsOf(await manager.resolveHooks([nativeHook(LIBC, "atoi", overrides)]));
+        const atoi = new NativeFunction(hooks![0].address, "int", ["pointer"]);
+        const text = Memory.allocUtf8String("42");
+        manager.registerHooks(hooks!);
+        try {
+          await untilHooked(
+            () => atoi(text),
+            () => events.length > 0,
+          );
+        } finally {
+          manager.unregisterHooks(hooks!);
+        }
+        return events[0];
+      }
+
+      it("decodes its arguments and return value without a declaration", async () => {
+        const event = await callAtoi({});
+        expect(event.argsIn).toEqual([{ type: "const char *", name: "text", value: "42" }]);
+        expect(event.returnValue).toEqual({ type: "int", value: 42 });
+      });
+
+      it("only uses the declaration of a hook that has params or returns", async () => {
+        const withReturns = await callAtoi({ returns: normalizeInputReturn("bool", DEFAULT_DECODER_SETTINGS) });
+        expect(withReturns.argsIn ?? []).toEqual([]);
+        expect(withReturns.returnValue?.type).toBe("bool");
+
+        const withoutParams = await callAtoi({ params: [] });
+        expect(withoutParams.argsIn ?? []).toEqual([]);
+        expect(withoutParams.returnValue).toBeUndefined();
+      });
     });
 
     it("doesn't record the calls that hook code makes, also the code of a Java hook", async () => {

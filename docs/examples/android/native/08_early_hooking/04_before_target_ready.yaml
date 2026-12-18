@@ -36,12 +36,10 @@ hookCollections:
       # the runtime calls getenv() too
       callerFilter: { startsWith: libstartup }
     hooks:
-      - symbol: getenv
-        params:
-          - ["char *", name]
+      - getenv
 
 # Expected events, per stage "factory", "application" and "provider", in this order:
-#   getenv:       argsIn [{type: "char *", name: name, value: "FROOKY_STARTUP_<stage>"}]
+#   getenv:       argsIn [{type: "const char *", name: name, value: "FROOKY_STARTUP_<stage>"}]
 #   startup_step: argsIn [{type: "char *", name: stage, value: "<stage>"}, {type: "char *", name: step, value: "constructor"}],
 #                 module "libstartupFactory.so", "libstartupApplication.so" or "libstartupProvider.so"
 #   getenv:       as above

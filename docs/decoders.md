@@ -205,6 +205,7 @@ These native decoders accept `length` and `offset`:
 | Other pointers (`int *`, `char **`, ...)                                                          | Elements of the array, see [Pointers and Arrays](./decoders-native.md#pointers-and-arrays)                | Elements to skip                 |
 | `decoder: nullTerminatedArray`                                                                    | –                                                                                                         | Elements to skip, e.g. `argv[0]` |
 | UTF-16 pointers (`const jchar *`, ...), and `decoder: utf16`                                      | Code units of the string (2 bytes each). 0 units in it don't end it.                                      | Code units to skip               |
+| [`decoder: sockaddr`](./decoders-native.md#socket-addresses)                                      | Bytes of the address. Without it, the size that fits its family.                                          | –                                |
 | Values passed by value, unknown types, and the other decoders (`fd`, `constants`, `bitmask`, ...) | –                                                                                                         | –                                |
 
 Without `offset`, decoding starts at the pointer. Without `length`, a `char *` ends at its `\0`, and other pointers are read as one element. C usually passes a slice as a pointer to its start (`buf + off`), so `offset` is only needed for APIs that pass the start and the offset separately.
@@ -397,6 +398,7 @@ These decoders can be selected with `decoder`, on a parameter and on a return va
 | [`utf16`](./decoders-native.md#utf-16-strings)                        |      | ✓      | C types     |              | A pointer as a UTF-16 string                                              |
 | [`nullTerminatedArray`](./decoders-native.md#pointers-and-arrays)     |      | ✓      | C types     |              | A pointer to pointers as an array that ends at a NULL pointer             |
 | [`fd`](./decoders-native.md#file-descriptors)                         |      | ✓      | C types     |              | An `int` file descriptor as the file, socket or pipe it refers to         |
+| [`sockaddr`](./decoders-native.md#socket-addresses)                   |      | ✓      | C types     |              | A `struct sockaddr *` as its IP address and port, or its path             |
 | [`errno`](./decoders-native.md#errno)                                 |      | ✓      | C types     |              | On the return value, adds the `errno` of a call that failed               |
 | [`openFlags`, `mmapProt`, ...](./decoders-native.md#constant-presets) |      | ✓      | C types     |              | `constants` and `bitmask` with the constants of system calls built in     |
 

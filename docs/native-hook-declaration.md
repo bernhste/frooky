@@ -9,6 +9,7 @@ A native hook collection hooks functions of one native module, e.g. a shared lib
 
 - [Structure](#structure)
 - [Basic Usage](#basic-usage)
+  - [Known Functions](#known-functions)
   - [Functions From Other Libraries](#functions-from-other-libraries)
 - [Symbol Wildcards](#symbol-wildcards)
 - [Module Wildcards](#module-wildcards)
@@ -42,11 +43,11 @@ hooks:
 
 | Form                | Use it to                                                                                                                                  |
 | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| Short               | Record the calls of a function, without its arguments or return value                                                                      |
+| Short               | Record the calls of a function, with the arguments and return value of a [known function](#known-functions)                                |
 | Short with settings | The same, with its own `decoderSettings`                                                                                                   |
 | Expanded            | Decode arguments (`params`) and the return value (`returns`), hook by [`offset`](#hooking-functions-without-a-symbol), or set own settings |
 
-A native function has no type information at runtime, so frooky only decodes what `params` and `returns` declare. See [Parameter Declaration](./parameter-declaration.md) and [Return Type Declaration](./return-type-declaration.md).
+A native function has no type information at runtime, so frooky decodes the common C functions it [knows](#known-functions), and otherwise only what `params` and `returns` declare. See [Parameter Declaration](./parameter-declaration.md) and [Return Type Declaration](./return-type-declaration.md).
 
 ## Basic Usage
 
@@ -63,6 +64,47 @@ This hooks these two functions of [OpenSSL](https://docs.openssl.org/master/man3
 void ENGINE_load_builtin_engines(void);
 void ENGINE_cleanup(void);
 ```
+
+### Known Functions
+
+frooky knows the parameters and return values of common C functions, so a hook on one of them needs no declaration:
+
+```yaml
+module: libc.so
+hooks:
+  - open
+  - connect
+```
+
+This records, for example:
+
+| Call      | Arguments                                                           | Return value                                                               |
+| --------- | ------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| `open`    | `path: "/data/.../token.txt"`, `flags: ["O_RDONLY", "O_CLOEXEC"]`   | `{ "fd": 42, "path": "/data/.../token.txt" }`                              |
+| `connect` | `fd: { "fd": 57, ... }`, `addr: "142.250.74.78:443"`, `addrlen: 16` | `{ "value": -1, "errno": { "number": 111, "name": "ECONNREFUSED", ... } }` |
+
+- **Your declaration wins.** A hook with `params` or `returns` is decoded only as you declare it. To record just the calls of a known function, use `params: []`.
+- **Decoder settings apply to the known values.** A `decoder` applies to the texts and buffers of the function only: `[SSL_write, { decoder: hex }]` shows the plaintext as hex and leaves the other arguments as they are. For a setting on a single value, e.g. an `argFilter` on `path`, declare the function.
+- **Wildcards work too.** With `inet_*`, frooky decodes each function it knows and only records the calls of the others.
+- The function must be called by its exported symbol. A copy of OpenSSL that is stripped and linked into an app's library has none.
+
+| Library                  | Modules                        | Functions                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| ------------------------ | ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| C library                | `libc.so`, `libsystem_*.dylib` | `open`, `openat`, `creat`, `close`, `read`, `pread`, `write`, `pwrite`, `lseek`, `access`, `faccessat`, `stat`, `lstat`, `fstat`, `readlink`, `readlinkat`, `realpath`, `unlink`, `unlinkat`, `remove`, `rename`, `renameat`, `link`, `symlink`, `mkdir`, `rmdir`, `chdir`, `chmod`, `fchmod`, `chown`, `truncate`, `ftruncate`, `dup`, `dup2`, `opendir`, `fopen`, `fdopen`, `freopen`, `fputs`, `popen`, `mkstemp`, `socket`, `connect`, `bind`, `listen`, `accept`, `shutdown`, `send`, `sendto`, `recv`, `recvfrom`, `getsockname`, `getpeername`, `getaddrinfo`, `gethostbyname`, `inet_pton`, `execve`, `execv`, `execvp`, `system`, `fork`, `kill`, `raise`, `getpid`, `getppid`, `getuid`, `getenv`, `setenv`, `unsetenv`, `mmap`, `munmap`, `mprotect` |
+| C library of Android     | `libc.so`                      | `ptrace`, `prctl`, `syscall`, `memfd_create`, `__system_property_get`, `__system_property_set`, `__system_property_find`, `__open_2`, `__openat_2`, `__read_chk`, `__write_chk`, `__readlink_chk`, `__sendto_chk`, `__recvfrom_chk`, and the `*64` names, e.g. `open64`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| C library of iOS         | `libsystem_*.dylib`            | `ptrace`, `sysctl`, `sysctlbyname`, `posix_spawn`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| Dynamic linker           | `libdl.so`, `libdyld.dylib`    | `dlsym`, `dlopen` (iOS), `android_dlopen_ext` (Android)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| Log (Android)            | `liblog.so`                    | `__android_log_write`, `__android_log_buf_write`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| OpenSSL and BoringSSL    | Any module                     | `SSL_read`, `SSL_write`, `SSL_peek`, `SSL_connect`, `SSL_do_handshake`, `SSL_set_fd`, `SSL_set_verify`, `SSL_CTX_set_verify`, `SSL_get_verify_result`, `SSL_CTX_load_verify_locations`, `SSL_CTX_use_certificate_file`, `SSL_CTX_use_PrivateKey_file`, `RAND_bytes`, `EVP_EncryptInit_ex`, `EVP_DecryptInit_ex`, `EVP_CipherInit_ex`, `EVP_EncryptUpdate`, `EVP_DecryptUpdate`, `EVP_CipherUpdate`, `EVP_EncryptFinal_ex`, `EVP_DecryptFinal_ex`, `EVP_DigestInit_ex`, `EVP_DigestUpdate`, `EVP_DigestFinal_ex`, `HMAC`, `MD5`, `SHA1`, `SHA256`, `SHA512`, `PKCS5_PBKDF2_HMAC`, `AES_cbc_encrypt`, `RSA_public_encrypt`, `RSA_private_decrypt`                                                                                                                 |
+| SQLite and SQLCipher     | Any module                     | `sqlite3_open`, `sqlite3_open_v2`, `sqlite3_close`, `sqlite3_close_v2`, `sqlite3_exec`, `sqlite3_prepare_v2`, `sqlite3_prepare_v3`, `sqlite3_bind_int`, `sqlite3_bind_int64`, `sqlite3_bind_blob`, `sqlite3_step`, `sqlite3_column_text`, `sqlite3_key`, `sqlite3_key_v2`, `sqlite3_rekey`, `sqlite3_rekey_v2`                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| CommonCrypto (iOS)       | `libcommonCrypto.dylib`        | `CCCrypt`, `CCCryptorCreate`, `CCCryptorCreateWithMode`, `CCCryptorUpdate`, `CCCryptorFinal`, `CCHmac`, `CCHmacInit`, `CCHmacUpdate`, `CC_MD5`, `CC_SHA1`, `CC_SHA256`, `CC_SHA384`, `CC_SHA512`, `CC_SHA256_Update`, `CCKeyDerivationPBKDF`, `CCRandomGenerateBytes`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| Security framework (iOS) | `Security`                     | `SecItemAdd`, `SecItemCopyMatching`, `SecItemUpdate`, `SecItemDelete`, `SecRandomCopyBytes`, `SecKeyCreateRandomKey`, `SecKeyCreateWithData`, `SecKeyCopyExternalRepresentation`, `SecKeyCreateSignature`, `SecKeyVerifySignature`, `SecKeyCreateEncryptedData`, `SecKeyCreateDecryptedData`, `SecTrustEvaluateWithError`, `SecTrustSetAnchorCertificates`, `SecCertificateCreateWithData`, `SecAccessControlCreateWithFlags`                                                                                                                                                                                                                                                                                                                                   |
+
+Some values are shown as addresses: structs, e.g. `buf` of `stat`, and buffers whose size the call doesn't tell, e.g. `key` and `iv` of `EVP_EncryptInit_ex` or `macOut` of `CCHmac`. Optional arguments after the last declared one, such as `mode` of `open`, aren't recorded.
+
+On iOS (beta), Core Foundation values such as `CFDictionaryRef` are decoded like [Objective-C objects](./decoders-objc.md). The iOS functions are not yet fully tested.
+
+With `-vv`, frooky logs which hooks it decodes as a known function. How the list is made is described in [Under the Hood](./under-the-hood/native.md#known-functions).
 
 ### Functions From Other Libraries
 
@@ -156,7 +198,7 @@ On iOS, an app's main binary is usually loaded at `0x100000000` by disassemblers
 
 ## Decoding Arguments and Return Values
 
-`params` and `returns` are written as C types:
+For a function that frooky doesn't [know](#known-functions), or to decode a value differently, write `params` and `returns` as C types:
 
 ```yaml
 module: libssl.so
@@ -190,12 +232,7 @@ hookSettings:
   maxStackFrames: 10
   callerFilter: { equals: libapp.so }
 hooks:
-  - symbol: SSL_write
-    returns: int
-    params:
-      - ["SSL *", ssl]
-      - ["const void *", buf, { length: num }]
-      - [int, num]
+  - SSL_write
 ```
 
 > [!WARNING]

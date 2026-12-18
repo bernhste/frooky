@@ -2,6 +2,8 @@ import { nativeHookKind } from "../native/nativeHookKind";
 import { defineHookKind, describeLookupName, HookKindDefinition } from "../shared/hook/hookKind";
 import { describeObjcTarget, isObjcHookCollection, normalizeObjcHook } from "../shared/inputParsing/inputObjcHookCollection";
 import { describeSwiftTarget, isSwiftHookCollection, normalizeSwiftHook, swiftTypeOf } from "../shared/inputParsing/inputSwiftHookCollection";
+import { KNOWN_FUNCTIONS } from "./iosKnownFunctions";
+import { IosNativeDecoderResolver } from "./iosNativeDecoderResolver";
 import { IosStackTrace } from "./iosStackTrace";
 import { ObjcHookManager } from "./objc/hook/objcHookManager";
 import { SwiftHookManager } from "./swift/hook/swiftHookManager";
@@ -44,7 +46,7 @@ export function iosHookKinds(): HookKindDefinition[] {
       lookupKey: (hook) => hook.swiftType,
       describeLookup: (hook) => `Swift ${hook.swiftKind} ${describeLookupName(hook.swiftType)}`,
     }),
-    nativeHookKind(IosStackTrace, "ios"),
+    nativeHookKind(IosStackTrace, "ios", { knownLibraries: KNOWN_FUNCTIONS, decoderResolver: IosNativeDecoderResolver }),
   ];
 }
 

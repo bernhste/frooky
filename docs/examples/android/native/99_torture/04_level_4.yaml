@@ -27,45 +27,14 @@ hookCollections:
   # Docs: https://www.man7.org/linux/man-pages/man2/mmap.2.html
   - module: libc.so
     hooks:
-      - symbol: open
-        returns: [int, { decoder: fd }]
-        params:
-          - ["const char *", path]
-          - [int, flags, { decoder: openFlags }]
-      - symbol: openat
-        returns: [int, { decoder: fd }]
-        params:
-          - [int, dirfd]
-          - ["const char *", path]
-          - [int, flags, { decoder: openFlags }]
-          - [mode_t, mode]
+      - open
+      - openat
       - symbol: close
         hookSettings:
           callerFilter: { equals: frooky-never-matches }
-        returns: int
-        params:
-          - [int, fd, { decoder: fd }]
-      - symbol: read
-        returns: ssize_t
-        params:
-          - [int, fd, { decoder: fd }]
-          - ["void *", buf, { direction: out, length: $ret, decoder: string }]
-          - [size_t, count]
-      - symbol: write
-        returns: ssize_t
-        params:
-          - [int, fd, { decoder: fd }]
-          - ["const void *", buf, { length: count, decoder: string }]
-          - [size_t, count]
-      - symbol: mmap
-        returns: "void *"
-        params:
-          - ["void *", addr]
-          - [size_t, length]
-          - [int, prot, { decoder: mmapProt }]
-          - [int, flags, { decoder: mmapFlags }]
-          - [int, fd, { decoder: fd }]
-          - [off_t, offset]
+      - read
+      - write
+      - mmap
 
   # the app's own functions, with stack traces as deep as they go
   - module: libreceiveString.so

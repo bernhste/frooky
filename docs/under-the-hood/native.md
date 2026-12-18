@@ -21,6 +21,7 @@ How frooky hooks functions of native libraries (`module:` collections), on Andro
   - [Keeping the Module Ranges Current](#keeping-the-module-ranges-current)
   - [Danger Zone: Blocked Native Functions](#danger-zone-blocked-native-functions)
 - [Decoders](#decoders)
+  - [Known Functions](#known-functions)
   - [Platform-Dependent Decoders](#platform-dependent-decoders)
 - [Capture](#capture)
 - [Stack Traces](#stack-traces)
@@ -425,6 +426,17 @@ Objective-C hooks decode their C values with these decoders too: `ObjcDecoderRes
 
 - [`nativeDecoderResolver.ts`](../../frooky/agent/src/native/decoders/nativeDecoderResolver.ts)
 - [`nativeFridaType.ts`](../../frooky/agent/src/native/decoders/nativeFridaType.ts) (`parseNativeFridaType()`)
+
+### Known Functions
+
+A hook without `params` and `returns` whose module and symbol are in the table of [known functions](../native-hook-declaration.md#known-functions) is decoded with the declaration from that table, as if it were in the hook file. Anything else has to be declared: a compiled C function has no types that frooky could read, and guessing them from the registers would be wrong too often.
+
+The tables are static parts of the agent, [`androidKnownFunctions.ts`](../../frooky/agent/src/android/androidKnownFunctions.ts) and [`iosKnownFunctions.ts`](../../frooky/agent/src/ios/iosKnownFunctions.ts). `scripts/generate_android_sdk_tables.py` and `scripts/generate_ios_sdk_tables.py` generate them from two sources:
+
+- **The headers of the platform's SDK**, parsed by its own clang, have the types and the values of the constants.
+- **[`functions.yaml`](../../scripts/native_functions/functions.yaml)** has what headers don't say: the names of the parameters, which one is an output, which one is the length of which buffer, and which decoder fits.
+
+They fit every version of Android and iOS, since the signature of a public C function can't change without breaking the apps that are already compiled. New versions only add functions.
 
 ### Platform-Dependent Decoders
 

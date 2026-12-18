@@ -210,6 +210,7 @@ export type NativeParamDecoderName =
   | "hex"
   | "utf16"
   | "fd"
+  | "sockaddr"
   | "constants"
   | "bitmask"
   | "nullTerminatedArray"
@@ -218,7 +219,7 @@ export type NativeParamDecoderName =
 
 /**
  * Decoders of native hooks, selected with `decoder:`: the decoders of every platform (`string`, `base64`, `hex`,
- * `constants`, `bitmask`), `utf16`, `errno`, `fd`, `nullTerminatedArray` and the presets. See docs/decoders.md.
+ * `constants`, `bitmask`), `utf16`, `errno`, `fd`, `sockaddr`, `nullTerminatedArray` and the presets. See docs/decoders.md.
  *
  * @public
  */

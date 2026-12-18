@@ -16,8 +16,10 @@ import { describeNativeTarget } from "../../shared/inputParsing/inputNativeHookC
 import { logger } from "../../shared/logger";
 import { EMPTY_STACK_TRACE, HookStackTrace, needsStackTrace, PlatformStackTrace } from "../../shared/platformStackTrace";
 import { addressHashCode, compileNamePattern, fromSource, NamePattern, plural } from "../../shared/utils";
+import { DecoderResolver } from "../../shared/decoders/decoderResolver";
 import { NativeDecoderResolver } from "../decoders/nativeDecoderResolver";
-import { NativeErrnoDecoder } from "../decoders/nativeErrnoDecoder";
+import { DecodedErrnoValue, NativeErrnoDecoder } from "../decoders/nativeErrnoDecoder";
+import { describeKnownFunction, KnownDeclaration, knownDeclaration, KnownLibrary } from "../knownFunctions";
 import { NativeModuleWatcher } from "../nativeModuleWatcher";
 import { ModuleExports, moduleExports, resolveNativeHook, resolveNativeHookInMatchingModule } from "./nativeAddressResolver";
 import { NativeHook } from "./nativeHook";
@@ -59,6 +61,11 @@ const NATIVE_FILTERING: NativeFiltering<InstalledNativeHook> = {
   describe: (installedHook) => installedHook.target,
 };
 
+export type NativeHookManagerOptions = {
+  knownLibraries?: readonly KnownLibrary[];
+  decoderResolver?: DecoderResolver<NativePointer>;
+};
+
 export class NativeHookManager extends HookManager<NativeHookDeclaration, NativeHook, NativePointer> {
   public readonly hookIndex = new HookedCodeIndex<NativeHook>("native");
   private readonly installedHooks = new Map<NativeHook, InstalledNativeHook>();
@@ -69,8 +76,11 @@ export class NativeHookManager extends HookManager<NativeHookDeclaration, Native
     (address) => this.moduleWatcher.beforePatch(address),
   );
 
-  constructor(platformStackTrace: PlatformStackTrace, frookyAgent: FrookyAgent) {
-    super(NativeDecoderResolver, platformStackTrace, frookyAgent);
+  private readonly knownLibraries: readonly KnownLibrary[];
+
+  constructor(platformStackTrace: PlatformStackTrace, frookyAgent: FrookyAgent, options: NativeHookManagerOptions = {}) {
+    super(options.decoderResolver ?? NativeDecoderResolver, platformStackTrace, frookyAgent);
+    this.knownLibraries = options.knownLibraries ?? [];
   }
 
   // Defers installation until targetReady for startup stability unless `early: true` is set.
@@ -325,14 +335,24 @@ export class NativeHookManager extends HookManager<NativeHookDeclaration, Native
     }
   }
 
+  // A hook that declares neither `params` nor `returns` is decoded as the function is known.
+  private declarationOf(hook: NativeHook, target: string): KnownDeclaration {
+    if (hook.params !== undefined || hook.returns !== undefined || hook.symbolName === undefined) return hook;
+    const known = knownDeclaration(this.knownLibraries, hook.moduleName, hook.symbolName, hook.decoderSettings);
+    if (!known) return hook;
+    logger.debug(`${target} is decoded as the known function ${describeKnownFunction(hook.symbolName, known)}`);
+    return known;
+  }
+
   private createCallbacks(hook: NativeHook, target: string): InstalledNativeHook {
     const hookManager = this;
-    const argDecoders = this.resolveArgDecoders(hook.params);
-    const retTypeDecoder = hook.returns ? this.resolveRetTypeDecoder(hook.returns) : undefined;
-    const argSlots = planArgSlots(hook.params);
+    const { params, returns } = this.declarationOf(hook, target);
+    const argDecoders = this.resolveArgDecoders(params);
+    const retTypeDecoder = returns ? this.resolveRetTypeDecoder(returns) : undefined;
+    const argSlots = planArgSlots(params);
     const hasFloatArgs = argSlots.some((slot) => slot.kind === "float");
     const intArgCount = argSlots.filter((slot) => slot.kind === "int").length;
-    const floatRetSlot = planFloatRetTypeSlot(hook.returns);
+    const floatRetSlot = planFloatRetTypeSlot(returns);
     const needsArgs = argDecoders.in.length > 0 || argDecoders.out.length > 0;
     const recordsOnLeave = retTypeDecoder !== undefined || argDecoders.out.length > 0;
     const recordsStackTrace = needsStackTrace(hook.hookSettings);
@@ -352,7 +372,7 @@ export class NativeHookManager extends HookManager<NativeHookDeclaration, Native
         let savedArgs: NativePointer[] | undefined;
         let decodeMs = 0;
 
-        if (needsArgs && hook.params) {
+        if (needsArgs && params) {
           const effectiveArgs = hasFloatArgs ? collectArgs(args, context.context, argSlots) : (args as unknown as NativePointer[]);
           if (argDecoders.in.length > 0) {
             const decodeStart = Date.now();
@@ -363,7 +383,7 @@ export class NativeHookManager extends HookManager<NativeHookDeclaration, Native
             if (hasFloatArgs) {
               savedArgs = effectiveArgs;
             } else {
-              const numArgs = hook.params.length;
+              const numArgs = params.length;
               savedArgs = new Array(numArgs);
               for (let i = 0; i < numArgs; i++) savedArgs[i] = args[i];
             }
@@ -407,7 +427,12 @@ export class NativeHookManager extends HookManager<NativeHookDeclaration, Native
 
         const decodedArgs: DecodedArgs = { in: call.argsIn, out: [] };
         if (argDecoders.out.length > 0) {
-          decodedArgs.out = hookManager.decodeArgs(call.savedArgs!, argDecoders.out, call.logTarget, decodedRetValue);
+          // `length: $ret` counts with the value itself, without its errno.
+          const countRetValue =
+            decodedRetValue && retTypeDecoder instanceof NativeErrnoDecoder
+              ? { ...decodedRetValue, value: (decodedRetValue.value as DecodedErrnoValue).value }
+              : decodedRetValue;
+          decodedArgs.out = hookManager.decodeArgs(call.savedArgs!, argDecoders.out, call.logTarget, countRetValue);
         }
         const decodeMs = call.decodeMs + Date.now() - decodeStart;
 

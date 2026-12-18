@@ -8,6 +8,7 @@ How frooky decodes the parameters and return values of native (C/C++) functions.
 - [Pointers and Arrays](#pointers-and-arrays)
 - [UTF-16 Strings](#utf-16-strings)
 - [File Descriptors](#file-descriptors)
+- [Socket Addresses](#socket-addresses)
 - [Constant Presets](#constant-presets)
 - [errno](#errno)
 - [Return Values](#return-values)
@@ -16,7 +17,7 @@ How frooky decodes the parameters and return values of native (C/C++) functions.
 
 ## How frooky Picks a Decoder
 
-A native value has no runtime type, so frooky decodes it by the type declared in the hook file (see [Native Hook Declaration](./native-hook-declaration.md)). frooky uses the first of these that applies:
+A native value has no runtime type, so frooky decodes it by the type declared in the hook file, or the one frooky has for a [known function](./native-hook-declaration.md#known-functions). frooky uses the first of these that applies:
 
 1. **`decoder` in the decoder settings.** A decoder you choose always wins.
 2. **A fundamental type** passed by value, such as `int`, `unsigned long`, `size_t`, `bool` or `double`, is decoded as that type. 64-bit integers, including `long`, `size_t` and `ssize_t`, are decimal strings, since a JSON number can't hold every 64-bit value.
@@ -133,6 +134,21 @@ hooks:
 
 See [`03_file_descriptors.yaml`](examples/android/native/03_decoders/03_file_descriptors.yaml).
 
+## Socket Addresses
+
+With `decoder: sockaddr`, a pointer to a `struct sockaddr` is decoded to the address it holds, in the format of `local` and `peer` of a [file descriptor](#file-descriptors): `"142.250.74.78:443"`, `"[::1]:443"` or the path of a Unix socket. An address of another family is shown as the number of its family. `length` is optional.
+
+The functions of libc that take such an address use it without a declaration, e.g. `connect`, `bind` and `sendto`. For your own:
+
+```yaml
+module: libfoo.so
+hooks:
+  - symbol: open_connection
+    params:
+      - [ "const struct sockaddr *", addr, { decoder: sockaddr, length: addrlen } ]
+      - [ socklen_t, addrlen ]
+```
+
 ## Constant Presets
 
 `decoder: constants` and `decoder: bitmask` decode an integer to the names of its constants, see [`constants` and `bitmask`](./decoders.md#constants-and-bitmask-decode-named-constants). For the flags and constants of system calls, frooky has presets. They have the constants built in and accept no `decoderOptions`:
@@ -146,7 +162,7 @@ See [`03_file_descriptors.yaml`](examples/android/native/03_decoders/03_file_des
 | `socketDomain` | `domain` of `socket` (one constant)       | `"AF_INET6"`                         |
 | `socketType`   | `type` of `socket`                        | `["SOCK_STREAM", "SOCK_CLOEXEC"]`    |
 
-The values are those of the Linux kernel and Bionic. A few `O_*` flags differ between arm64 and x86_64, e.g. `O_DIRECTORY`, and frooky uses the ones of the app's architecture.
+The values are those of the platform: of the Linux kernel and Bionic on Android, of Darwin on iOS (beta). On Android, a few `O_*` flags differ between arm64 and x86_64, e.g. `O_DIRECTORY`, and frooky uses the ones of the app's architecture.
 
 ```yaml
 module: libc.so
@@ -179,15 +195,15 @@ Many C functions report an error by returning `-1` (or `NULL`) and set `errno` t
 `decoder: errno` is only supported on the return value. A native hook needs `returns` for it:
 
 ```yaml
-module: libc.so
+module: libreceiveString.so
 hooks:
-  - symbol: connect
+  - symbol: delete_cache
     returns: [ int, { decoder: errno } ]
     params:
-      - [ int, sockfd, { decoder: fd } ]
-      - [ "const void *", addr ]
-      - [ int, addrlen ]
+      - [ "const char *", path ]
 ```
+
+The [known functions](./native-hook-declaration.md#known-functions) of libc that set `errno` have it without a declaration.
 
 See [`05_errno.yaml`](examples/android/native/03_decoders/05_errno.yaml).
 

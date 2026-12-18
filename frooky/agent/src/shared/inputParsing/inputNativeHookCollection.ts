@@ -12,10 +12,16 @@ import { isSwiftHookCollection } from "./inputSwiftHookCollection";
  * @public
  */
 export interface InputNativeHookBase {
-  /** Parameters of the function, in order. */
+  /**
+   * Parameters of the function, in order. A hook without `params` and `returns` decodes the common C functions frooky
+   * knows, e.g. `open` or `SSL_write`, and only records the calls of any other function.
+   */
   params?: InputParam<NativeValueType, NativeParamDecoderName, BaseDecoderOptions>[];
 
-  /** Return type of the function. Without it, the return value isn't decoded. */
+  /**
+   * Return type of the function. Without it, the return value isn't decoded, unless frooky knows the function and the
+   * hook has no `params` either.
+   */
   returns?: InputReturn;
 
   /** Hook settings for this function. Override the collection's settings. */

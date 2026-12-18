@@ -1,6 +1,7 @@
 import { nativeHookKind } from "../native/nativeHookKind";
 import { defineHookKind, HookKindDefinition } from "../shared/hook/hookKind";
 import { isJavaHookCollection, normalizeJavaHook } from "../shared/inputParsing/inputJavaHookCollection";
+import { KNOWN_FUNCTIONS } from "./androidKnownFunctions";
 import { AndroidStackTrace } from "./androidStackTrace";
 import { filterBlockedMethods } from "./hook/javaBlockedMethods";
 import { JavaHookManager } from "./hook/javaHookManager";
@@ -31,5 +32,5 @@ export function javaHookKind(): HookKindDefinition {
 }
 
 export function androidHookKinds(): HookKindDefinition[] {
-  return [javaHookKind(), nativeHookKind(AndroidStackTrace, "android")];
+  return [javaHookKind(), nativeHookKind(AndroidStackTrace, "android", { knownLibraries: KNOWN_FUNCTIONS })];
 }

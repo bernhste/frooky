@@ -6,7 +6,7 @@ import { decodeConstant } from "../../shared/decoders/constantNames";
 import { presetConstants } from "./nativeConstantPresets";
 
 // Size of sockaddr_storage.
-const SOCKADDR_SIZE = 128;
+export const SOCKADDR_SIZE = 128;
 
 type FdPlatform = {
   readPath: (fd: number) => string | null;
@@ -65,6 +65,19 @@ const AF_UNIX = 1;
 const AF_INET = 2;
 
 const fdPlatform = (platform: string): FdPlatform => (platform === "darwin" ? DARWIN : LINUX);
+
+const SOCKADDR_IN_SIZE = 16;
+const SOCKADDR_IN6_SIZE = 28;
+// The smallest sockaddr_un, Darwin's.
+const SOCKADDR_UN_SIZE = 106;
+
+// The size of the address by its family, for a call that doesn't pass it.
+export function sockaddrSize(address: NativePointer, platform: string = Process.platform): number {
+  const p = fdPlatform(platform);
+  const family = p.readFamily(address);
+  if (family === AF_UNIX) return SOCKADDR_UN_SIZE;
+  return family === p.afInet6 ? SOCKADDR_IN6_SIZE : SOCKADDR_IN_SIZE;
+}
 
 export function formatIpv6(bytes: Uint8Array): string {
   if (bytes.subarray(0, 10).every((b) => b === 0) && bytes[10] === 0xff && bytes[11] === 0xff) {

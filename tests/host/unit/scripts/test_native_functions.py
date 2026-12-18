@@ -1,0 +1,84 @@
+from __future__ import annotations
+
+from typing import Any
+
+import pytest
+
+from scripts._native_functions import Declarations, decoded_type, known_function, render
+
+TYPEDEFS = {
+    "mode_t": "__mode_t",
+    "__mode_t": "unsigned int",
+    "caddr_t": "char *",
+    "FILE": "struct __sFILE",
+    "Flags": "enum Flags",
+    "enum Flags": "unsigned long",
+}
+
+
+@pytest.mark.parametrize(
+    ("c_type", "expected"),
+    [
+        ("const char *", "const char *"),
+        ("char *const *", "char **"),
+        ("const void * _Nullable", "const void *"),
+        ("mode_t", "unsigned int"),
+        ("const mode_t", "unsigned int"),
+        ("caddr_t", "char *"),
+        ("FILE *", "FILE *"),
+        ("const struct sockaddr *", "const struct sockaddr *"),
+        ("Flags", "unsigned long"),
+        ("enum Unnamed", "unsigned int"),
+        ("int (*)(int)", "void *"),
+        ("CFDictionaryRef", "CFDictionaryRef"),
+    ],
+)
+def test_decoded_type_resolves_to_a_type_frooky_decodes(c_type: str, expected: str) -> None:
+    assert decoded_type(c_type, TYPEDEFS) == expected
+
+
+def test_decoded_type_rejects_an_unknown_type() -> None:
+    with pytest.raises(ValueError, match="unknown type"):
+        decoded_type("missing_t", TYPEDEFS)
+
+
+def declare(name: str, function_type: str, *param_types: str) -> Declarations:
+    params = [{"kind": "ParmVarDecl", "type": {"qualType": param_type}} for param_type in param_types]
+    return Declarations(functions={name: {"type": {"qualType": function_type}, "inner": params}}, typedefs=TYPEDEFS)
+
+
+READ = declare("read", "ssize_t (int, void *, size_t)", "int", "void *", "size_t")
+
+
+def test_known_function_joins_the_types_of_the_header_with_the_names_and_settings() -> None:
+    annotation: dict[str, Any] = {"params": [["fd", {"decoder": "fd"}], ["buf", {"direction": "out", "length": "$ret"}], "count"], "returns": {"decoder": "errno"}}
+    function = known_function("read", annotation, READ, {})
+    assert render(function) == ('{ params: [["int", "fd", { decoder: "fd" }], ["void *", "buf", { direction: "out", length: "$ret" }], ["size_t", "count"]], returns: ["ssize_t", { decoder: "errno" }] }')
+
+
+def test_known_function_omits_returns_of_void() -> None:
+    assert known_function("free", {"params": ["ptr"], "returns": {}}, declare("free", "void (void *)", "void *"), {}) == {"params": [["void *", "ptr"]]}
+
+
+@pytest.mark.parametrize(
+    ("params", "message"),
+    [
+        (["fd", "buf"], "has 3 parameters, but 2"),
+        (["fd", ["buf", {"length": "size"}], "count"], "names no parameter"),
+        (["fd", ["buf", {"size": 3}], "count"], "unknown settings"),
+        ([["fd", {"constants": "missing"}], "buf", "count"], "unknown constants"),
+    ],
+)
+def test_known_function_rejects_an_annotation_that_does_not_fit(params: list[Any], message: str) -> None:
+    with pytest.raises(ValueError, match=message):
+        known_function("read", {"params": params, "returns": {}}, READ, {})
+
+
+def test_known_function_rejects_a_text_that_may_not_end() -> None:
+    with pytest.raises(ValueError, match="needs a 'length'"):
+        known_function("fill", {"params": ["buf"], "returns": {}}, declare("fill", "void (char *)", "char *"), {})
+
+
+def test_known_function_rejects_a_function_no_header_declares() -> None:
+    with pytest.raises(ValueError, match="no header"):
+        known_function("missing", {"params": [], "returns": {}}, READ, {})

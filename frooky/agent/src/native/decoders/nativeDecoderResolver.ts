@@ -11,6 +11,7 @@ import { NativeFdDecoder } from "./nativeFdDecoder";
 import { NativeHexDecoder } from "./nativeHexDecoder";
 import { parseNativeFridaType } from "./nativeFridaType";
 import { NativeNullTerminatedArrayDecoder, NativeReferenceDecoder } from "./nativeReferenceDecoder";
+import { NativeSockaddrDecoder } from "./nativeSockaddrDecoder";
 import { NativeStringDecoder } from "./nativeStringDecoder";
 import { isUtf16PointerType, NativeUtf16Decoder } from "./nativeUtf16Decoder";
 import { NativeValueDecoder } from "./nativeValueDecoder";
@@ -55,6 +56,7 @@ const CUSTOM_DECODER_REGISTRY: Record<NativeDecoderName, NativeDecoderFactory> =
   utf16: (decodable) => new NativeUtf16Decoder(decodable),
   errno: (decodable) => new NativeErrnoDecoder(decodable, resolveTypeDecoder(decodable)),
   fd: (decodable) => new NativeFdDecoder(decodable),
+  sockaddr: (decodable) => new NativeSockaddrDecoder(decodable),
   constants: (decodable) => new NativeConstantsDecoder(decodable),
   bitmask: (decodable) => new NativeBitmaskDecoder(decodable),
   nullTerminatedArray: nullTerminatedArray,

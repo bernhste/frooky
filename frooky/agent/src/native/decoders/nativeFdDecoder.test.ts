@@ -1,6 +1,6 @@
 import { DEFAULT_DECODER_SETTINGS } from "../../shared/defaultValues";
 import { NativeDecoderResolver } from "./nativeDecoderResolver";
-import { itOnAndroid, onAndroid, untilHooked } from "../../shared/testSupport";
+import { itOnAndroid, onAndroid, untilHooked, writeSockaddrFamily } from "../../shared/testSupport";
 import { formatIpv6, formatSockaddr } from "./nativeFdDecoder";
 
 const libcFunction = <R extends NativeFunctionReturnType, A extends NativeFunctionArgumentType[] | []>(name: string, ret: R, args: A) =>
@@ -19,20 +19,10 @@ const decodeFd = (fd: number) =>
 // SOL_SOCKET and SO_TYPE
 const SOCKET_OPTION_TYPE = onAndroid ? [1, 3] : [0xffff, 0x1008];
 
-// sa_family: a u16 on Linux; on Darwin a u8 after `sa_len`, the u8 length of the address
-function writeFamily(address: NativePointer, family: number, length: number): void {
-  if (onAndroid) {
-    address.writeU16(family);
-  } else {
-    address.writeU8(length);
-    address.add(1).writeU8(family);
-  }
-}
-
 // sockaddr_in for 127.0.0.1:port
 const loopback = (port: number): NativePointer => {
   const address = Memory.alloc(16);
-  writeFamily(address, 2, 16);
+  writeSockaddrFamily(address, 2, 16);
   address.add(2).writeU8(port >> 8);
   address.add(3).writeU8(port & 0xff);
   address.add(4).writeByteArray([127, 0, 0, 1]);

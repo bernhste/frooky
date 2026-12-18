@@ -1,0 +1,51 @@
+import { NativeDecoderResolver } from "../native/decoders/nativeDecoderResolver";
+import { Decoder } from "../shared/decoders/baseDecoder";
+import { Decodable } from "../shared/decoders/decodable";
+import { DecodedValue } from "../shared/decoders/decodedValue";
+import { DecoderResolver } from "../shared/decoders/decoderResolver";
+import { ObjcDecoderResolver } from "./objc/decoders/objcDecoderResolver";
+
+const CORE_FOUNDATION_TYPE = /^(?:const )?((?:CF|Sec)\w+Ref)(?: ?(\*))?$/;
+
+let mallocSize: NativeFunction<number | UInt64, [NativePointer]> | null = null;
+
+// A function that fails can leave an out parameter as it was, e.g. uninitialized. Reading the class of something that
+// is no object would crash the app.
+function isObject(address: NativePointer): boolean {
+  const isTaggedPointer = !address.shr(63).isNull();
+  if (isTaggedPointer) return true;
+  mallocSize ??= new NativeFunction(Module.getGlobalExportByName("malloc_size"), "size_t", ["pointer"]);
+  return Number(mallocSize(address)) > 0;
+}
+
+// Core Foundation objects are Objective-C objects at runtime, e.g. a CFDictionaryRef is an NSDictionary.
+class CoreFoundationDecoder extends Decoder<NativePointer> {
+  readonly decoderName: string;
+  readonly description: string | undefined;
+
+  constructor(
+    decodable: Decodable,
+    private readonly objcDecoder: Decoder<NativePointer>,
+    private readonly isPointer: boolean,
+  ) {
+    super(decodable);
+    this.decoderName = objcDecoder.decoderName;
+    this.description = objcDecoder.description;
+  }
+
+  decode(value: NativePointer): DecodedValue {
+    const object = this.isPointer && !value.isNull() ? value.readPointer() : null;
+    if (object && !object.isNull() && !isObject(object)) return { type: this.type, name: this.name, value: object.toString() };
+    return { ...this.objcDecoder.decode(value), type: this.type };
+  }
+}
+
+export const IosNativeDecoderResolver: DecoderResolver<NativePointer> = {
+  resolveDecoder(decodable: Decodable): Decoder<NativePointer> {
+    const match = CORE_FOUNDATION_TYPE.exec(decodable.type.trim());
+    if (!match) return NativeDecoderResolver.resolveDecoder(decodable);
+    const [, name, pointer] = match;
+    const objcType = pointer ? "id *" : name === "CFTypeRef" ? "id" : "NSObject *";
+    return new CoreFoundationDecoder(decodable, ObjcDecoderResolver.resolveDecoder({ ...decodable, type: objcType }), pointer !== undefined);
+  },
+};

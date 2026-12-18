@@ -78,6 +78,16 @@ export const LIBC = moduleDefining("atoi").name;
 
 export const ERRNO_LOCATION = Module.getGlobalExportByName(onAndroid ? "__errno" : "__error");
 
+// sa_family: a u16 on Linux; on Darwin a u8 after `sa_len`, the u8 length of the address
+export function writeSockaddrFamily(address: NativePointer, family: number, length: number): void {
+  if (onAndroid) {
+    address.writeU16(family);
+  } else {
+    address.writeU8(length);
+    address.add(1).writeU8(family);
+  }
+}
+
 export function utf8Bytes(text: string): number[] {
   const utf8 = Memory.allocUtf8String(text);
   const bytes: number[] = [];

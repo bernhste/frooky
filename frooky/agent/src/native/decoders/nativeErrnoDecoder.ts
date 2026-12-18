@@ -144,6 +144,7 @@ function errnoMessage(errno: number): string | null {
 }
 
 export type DecodedErrno = { number: number; name: string | null; message: string | null };
+export type DecodedErrnoValue = { value: unknown; errno: DecodedErrno | null };
 
 const BYTE_SIZE_64 = new Set(["int64", "uint64", "long", "ulong", "size_t", "ssize_t"]);
 

@@ -1,0 +1,500 @@
+# The C functions whose arguments a native hook decodes without `params` and `returns` (docs/native-hook-declaration.md).
+#
+# scripts/generate_android_sdk_tables.py and scripts/generate_ios_sdk_tables.py read the types from the headers of the
+# SDK. This file adds what headers don't say: which functions, the names of all parameters, and their meaning, with the
+# settings of a hook file (`decoder`, `direction`, `length`). Only add public functions that can't change.
+#
+# libraries:  `modules` exports the functions (default: every module), `headers` declares them in the SDK or in include/
+# constants:  named sets, whose values are read from the headers. Use one with `decoder: constants` or `bitmask`
+# address:    `address: true` shows a pointer as an address, as what it points to can't be read reliably
+
+constants:
+  accessMode: [F_OK, X_OK, W_OK, R_OK]
+  seekWhence: [SEEK_SET, SEEK_CUR, SEEK_END]
+  signals:
+    [SIGHUP, SIGINT, SIGQUIT, SIGILL, SIGTRAP, SIGABRT, SIGBUS, SIGFPE, SIGKILL, SIGUSR1, SIGSEGV, SIGUSR2, SIGPIPE, SIGALRM, SIGTERM, SIGCHLD, SIGCONT, SIGSTOP]
+  ptraceLinux:
+    [PTRACE_TRACEME, PTRACE_PEEKTEXT, PTRACE_PEEKDATA, PTRACE_POKETEXT, PTRACE_POKEDATA, PTRACE_CONT, PTRACE_KILL, PTRACE_SINGLESTEP, PTRACE_ATTACH, PTRACE_DETACH, PTRACE_SYSCALL, PTRACE_SETOPTIONS, PTRACE_GETREGSET, PTRACE_SETREGSET, PTRACE_SEIZE, PTRACE_INTERRUPT]
+  ptraceDarwin: [PT_TRACE_ME, PT_CONTINUE, PT_STEP, PT_KILL, PT_ATTACH, PT_DETACH, PT_SIGEXC, PT_ATTACHEXC, PT_DENY_ATTACH]
+  prctl:
+    [PR_SET_PDEATHSIG, PR_GET_DUMPABLE, PR_SET_DUMPABLE, PR_SET_NAME, PR_GET_NAME, PR_SET_SECCOMP, PR_SET_NO_NEW_PRIVS, PR_SET_PTRACER]
+  logPriority:
+    [ANDROID_LOG_VERBOSE, ANDROID_LOG_DEBUG, ANDROID_LOG_INFO, ANDROID_LOG_WARN, ANDROID_LOG_ERROR, ANDROID_LOG_FATAL]
+  sslVerify: [SSL_VERIFY_NONE, SSL_VERIFY_PEER, SSL_VERIFY_FAIL_IF_NO_PEER_CERT]
+  rsaPadding: [RSA_PKCS1_PADDING, RSA_NO_PADDING, RSA_PKCS1_OAEP_PADDING]
+  aesDirection: [AES_DECRYPT, AES_ENCRYPT]
+  sqliteResult:
+    [SQLITE_OK, SQLITE_ERROR, SQLITE_PERM, SQLITE_BUSY, SQLITE_LOCKED, SQLITE_NOMEM, SQLITE_READONLY, SQLITE_IOERR, SQLITE_CORRUPT, SQLITE_CANTOPEN, SQLITE_CONSTRAINT, SQLITE_MISUSE, SQLITE_AUTH, SQLITE_RANGE, SQLITE_NOTADB, SQLITE_ROW, SQLITE_DONE]
+  sqliteOpen:
+    [SQLITE_OPEN_READONLY, SQLITE_OPEN_READWRITE, SQLITE_OPEN_CREATE, SQLITE_OPEN_URI, SQLITE_OPEN_MEMORY, SQLITE_OPEN_NOMUTEX, SQLITE_OPEN_FULLMUTEX]
+  ccStatus:
+    [kCCSuccess, kCCParamError, kCCBufferTooSmall, kCCMemoryFailure, kCCAlignmentError, kCCDecodeError, kCCUnimplemented, kCCOverflow, kCCRNGFailure]
+  ccOperation: [kCCEncrypt, kCCDecrypt]
+  ccAlgorithm: [kCCAlgorithmAES, kCCAlgorithmDES, kCCAlgorithm3DES, kCCAlgorithmCAST, kCCAlgorithmRC4, kCCAlgorithmRC2, kCCAlgorithmBlowfish]
+  ccOptions: [kCCOptionPKCS7Padding, kCCOptionECBMode]
+  ccMode: [kCCModeECB, kCCModeCBC, kCCModeCFB, kCCModeCTR, kCCModeOFB, kCCModeRC4, kCCModeCFB8]
+  ccPadding: [ccNoPadding, ccPKCS7Padding]
+  ccHmac: [kCCHmacAlgSHA1, kCCHmacAlgMD5, kCCHmacAlgSHA256, kCCHmacAlgSHA384, kCCHmacAlgSHA512, kCCHmacAlgSHA224]
+  ccKdf: [kCCPBKDF2]
+  ccPrf: [kCCPRFHmacAlgSHA1, kCCPRFHmacAlgSHA224, kCCPRFHmacAlgSHA256, kCCPRFHmacAlgSHA384, kCCPRFHmacAlgSHA512]
+  osStatus:
+    [errSecSuccess, errSecParam, errSecUserCanceled, errSecNotAvailable, errSecAuthFailed, errSecDuplicateItem, errSecItemNotFound, errSecInteractionNotAllowed, errSecDecode, errSecMissingEntitlement]
+
+libraries:
+  - name: C library
+    android:
+      modules: [libc.so]
+      headers: &posix
+        [fcntl.h, unistd.h, stdio.h, stdlib.h, dirent.h, netdb.h, signal.h, sys/mman.h, sys/socket.h, sys/stat.h, arpa/inet.h]
+    ios:
+      modules: ["libsystem_*.dylib", libSystem.B.dylib]
+      headers: *posix
+    functions:
+      # Files
+      open: &open { params: [path, [flags, { decoder: openFlags }]], returns: { decoder: fd } }
+      openat: &openat { params: [dirfd, path, [flags, { decoder: openFlags }]], returns: { decoder: fd } }
+      creat: &creat { params: [path, mode], returns: { decoder: fd } }
+      close: { params: [[fd, { decoder: fd }]], returns: { decoder: errno } }
+      read: { params: [[fd, { decoder: fd }], [buf, { direction: out, length: $ret }], count], returns: { decoder: errno } }
+      pread: &pread { params: [[fd, { decoder: fd }], [buf, { direction: out, length: $ret }], count, offset], returns: { decoder: errno } }
+      write: { params: [[fd, { decoder: fd }], [buf, { length: count }], count], returns: { decoder: errno } }
+      pwrite: &pwrite { params: [[fd, { decoder: fd }], [buf, { length: count }], count, offset], returns: { decoder: errno } }
+      lseek: &lseek { params: [[fd, { decoder: fd }], offset, [whence, { decoder: constants, constants: seekWhence }]], returns: { decoder: errno } }
+      access: { params: [path, [mode, { decoder: bitmask, constants: accessMode }]], returns: { decoder: errno } }
+      faccessat: { params: [dirfd, path, [mode, { decoder: bitmask, constants: accessMode }], flags], returns: { decoder: errno } }
+      stat: &stat { params: [path, buf], returns: { decoder: errno } }
+      lstat: &lstat { params: [path, buf], returns: { decoder: errno } }
+      fstat: &fstat { params: [[fd, { decoder: fd }], buf], returns: { decoder: errno } }
+      readlink: { params: [path, [buf, { direction: out, length: $ret }], bufsiz], returns: { decoder: errno } }
+      readlinkat: { params: [dirfd, path, [buf, { direction: out, length: $ret }], bufsiz], returns: { decoder: errno } }
+      realpath: { params: [path, [resolved, { address: true }]], returns: { decoder: errno } }
+      unlink: { params: [path], returns: { decoder: errno } }
+      unlinkat: { params: [dirfd, path, flags], returns: { decoder: errno } }
+      remove: { params: [path], returns: { decoder: errno } }
+      rename: { params: [oldpath, newpath], returns: { decoder: errno } }
+      renameat: { params: [olddirfd, oldpath, newdirfd, newpath], returns: { decoder: errno } }
+      link: { params: [oldpath, newpath], returns: { decoder: errno } }
+      symlink: { params: [target, linkpath], returns: { decoder: errno } }
+      mkdir: { params: [path, mode], returns: { decoder: errno } }
+      rmdir: { params: [path], returns: { decoder: errno } }
+      chdir: { params: [path], returns: { decoder: errno } }
+      chmod: { params: [path, mode], returns: { decoder: errno } }
+      fchmod: { params: [[fd, { decoder: fd }], mode], returns: { decoder: errno } }
+      chown: { params: [path, owner, group], returns: { decoder: errno } }
+      truncate: &truncate { params: [path, length], returns: { decoder: errno } }
+      ftruncate: &ftruncate { params: [[fd, { decoder: fd }], length], returns: { decoder: errno } }
+      dup: { params: [[oldfd, { decoder: fd }]], returns: { decoder: errno } }
+      dup2: { params: [[oldfd, { decoder: fd }], newfd], returns: { decoder: errno } }
+      opendir: { params: [path], returns: { decoder: errno } }
+      fopen: &fopen { params: [path, mode], returns: { decoder: errno } }
+      fdopen: { params: [[fd, { decoder: fd }], mode], returns: { decoder: errno } }
+      freopen: &freopen { params: [path, mode, stream], returns: { decoder: errno } }
+      fputs: { params: [text, stream], returns: {} }
+      popen: { params: [command, mode], returns: { decoder: errno } }
+      mkstemp: &mkstemp { params: [[template, { direction: out }]], returns: { decoder: fd } }
+      # Network
+      socket:
+        { params: [[domain, { decoder: socketDomain }], [type, { decoder: socketType }], protocol], returns: { decoder: errno } }
+      connect:
+        { params: [[fd, { decoder: fd }], [addr, { decoder: sockaddr, length: addrlen }], addrlen], returns: { decoder: errno } }
+      bind: { params: [[fd, { decoder: fd }], [addr, { decoder: sockaddr, length: addrlen }], addrlen], returns: { decoder: errno } }
+      listen: { params: [[fd, { decoder: fd }], backlog], returns: { decoder: errno } }
+      accept:
+        {
+          params: [[fd, { decoder: fd }], [addr, { direction: out, decoder: sockaddr, length: addrlen }], [addrlen, { direction: inout }]],
+          returns: { decoder: errno },
+        }
+      shutdown: { params: [[fd, { decoder: fd }], how], returns: { decoder: errno } }
+      send: { params: [[fd, { decoder: fd }], [buf, { length: len }], len, flags], returns: { decoder: errno } }
+      sendto:
+        {
+          params:
+            [[fd, { decoder: fd }], [buf, { length: len }], len, flags, [addr, { decoder: sockaddr, length: addrlen }], addrlen],
+          returns: { decoder: errno },
+        }
+      recv: { params: [[fd, { decoder: fd }], [buf, { direction: out, length: $ret }], len, flags], returns: { decoder: errno } }
+      recvfrom:
+        {
+          params:
+            [
+              [fd, { decoder: fd }],
+              [buf, { direction: out, length: $ret }],
+              len,
+              flags,
+              [addr, { direction: out, decoder: sockaddr, length: addrlen }],
+              [addrlen, { direction: inout }],
+            ],
+          returns: { decoder: errno },
+        }
+      getsockname:
+        {
+          params: [[fd, { decoder: fd }], [addr, { direction: out, decoder: sockaddr, length: addrlen }], [addrlen, { direction: inout }]],
+          returns: { decoder: errno },
+        }
+      getpeername:
+        {
+          params: [[fd, { decoder: fd }], [addr, { direction: out, decoder: sockaddr, length: addrlen }], [addrlen, { direction: inout }]],
+          returns: { decoder: errno },
+        }
+      getaddrinfo: { params: [node, service, hints, res], returns: {} }
+      gethostbyname: { params: [name], returns: {} }
+      inet_pton: { params: [[family, { decoder: socketDomain }], src, dst], returns: {} }
+      # Processes, memory and environment
+      execve:
+        {
+          params: [path, [argv, { decoder: nullTerminatedArray }], [envp, { decoder: nullTerminatedArray }]],
+          returns: { decoder: errno },
+        }
+      execv: { params: [path, [argv, { decoder: nullTerminatedArray }]], returns: { decoder: errno } }
+      execvp: { params: [file, [argv, { decoder: nullTerminatedArray }]], returns: { decoder: errno } }
+      system: { params: [command], returns: {} }
+      fork: { params: [], returns: { decoder: errno } }
+      kill: { params: [pid, [signal, { decoder: constants, constants: signals }]], returns: { decoder: errno } }
+      raise: { params: [[signal, { decoder: constants, constants: signals }]], returns: {} }
+      getpid: { params: [], returns: {} }
+      getppid: { params: [], returns: {} }
+      getuid: { params: [], returns: {} }
+      getenv: { params: [name], returns: {} }
+      setenv: { params: [name, value, overwrite], returns: { decoder: errno } }
+      unsetenv: { params: [name], returns: { decoder: errno } }
+      mmap: &mmap
+        {
+          params: [addr, length, [prot, { decoder: mmapProt }], [flags, { decoder: mmapFlags }], [fd, { decoder: fd }], offset],
+          returns: { decoder: errno },
+        }
+      munmap: { params: [addr, length], returns: { decoder: errno } }
+      mprotect: { params: [addr, length, [prot, { decoder: mmapProt }]], returns: { decoder: errno } }
+
+  - name: C library of Android
+    android:
+      modules: [libc.so]
+      headers: [sys/prctl.h, sys/ptrace.h, sys/syscall.h, sys/system_properties.h, sys/mman.h, unistd.h, fcntl.h, bionic_private.h]
+    functions:
+      ptrace: { params: [[request, { decoder: constants, constants: ptraceLinux }]], returns: { decoder: errno } }
+      prctl: { params: [[option, { decoder: constants, constants: prctl }]], returns: { decoder: errno } }
+      syscall: { params: [number], returns: { decoder: errno } }
+      memfd_create: { params: [name, flags], returns: { decoder: errno } }
+      __system_property_get: { params: [name, [value, { direction: out }]], returns: {} }
+      __system_property_set: { params: [name, value], returns: {} }
+      __system_property_find: { params: [name], returns: {} }
+      # Other names of the same functions, which a wildcard can hook them by
+      open64: *open
+      openat64: *openat
+      creat64: *creat
+      pread64: *pread
+      pwrite64: *pwrite
+      lseek64: *lseek
+      truncate64: *truncate
+      ftruncate64: *ftruncate
+      stat64: *stat
+      lstat64: *lstat
+      fstat64: *fstat
+      fopen64: *fopen
+      freopen64: *freopen
+      mkstemp64: *mkstemp
+      mmap64: *mmap
+      # The variants apps compiled with _FORTIFY_SOURCE call
+      __open_2: { params: [path, [flags, { decoder: openFlags }]], returns: { decoder: fd } }
+      __openat_2: { params: [dirfd, path, [flags, { decoder: openFlags }]], returns: { decoder: fd } }
+      __read_chk: { params: [[fd, { decoder: fd }], [buf, { direction: out, length: $ret }], count, bufSize], returns: { decoder: errno } }
+      __write_chk: { params: [[fd, { decoder: fd }], [buf, { length: count }], count, bufSize], returns: { decoder: errno } }
+      __readlink_chk: { params: [path, [buf, { direction: out, length: $ret }], size, bufSize], returns: { decoder: errno } }
+      __sendto_chk:
+        {
+          params:
+            [[fd, { decoder: fd }], [buf, { length: len }], len, bufSize, flags, [addr, { decoder: sockaddr, length: addrlen }], addrlen],
+          returns: { decoder: errno },
+        }
+      __recvfrom_chk:
+        {
+          params:
+            [
+              [fd, { decoder: fd }],
+              [buf, { direction: out, length: $ret }],
+              len,
+              bufSize,
+              flags,
+              [addr, { direction: out, decoder: sockaddr, length: addrlen }],
+              [addrlen, { direction: inout }],
+            ],
+          returns: { decoder: errno },
+        }
+
+  - name: C library of iOS
+    ios:
+      modules: ["libsystem_*.dylib", libSystem.B.dylib]
+      headers: [sys/sysctl.h, spawn.h, darwin_private.h]
+    functions:
+      ptrace: { params: [[request, { decoder: constants, constants: ptraceDarwin }], pid, [addr, { address: true }], data], returns: { decoder: errno } }
+      sysctl:
+        {
+          params: [[name, { length: namelen }], namelen, oldp, [oldlenp, { direction: inout }], newp, newlen],
+          returns: { decoder: errno },
+        }
+      sysctlbyname: { params: [name, oldp, [oldlenp, { direction: inout }], newp, newlen], returns: { decoder: errno } }
+      posix_spawn:
+        {
+          params:
+            [
+              [pid, { direction: out }],
+              path,
+              file_actions,
+              attrp,
+              [argv, { decoder: nullTerminatedArray }],
+              [envp, { decoder: nullTerminatedArray }],
+            ],
+          returns: {},
+        }
+
+  - name: Dynamic linker
+    android: { modules: [libdl.so], headers: [dlfcn.h] }
+    ios: { modules: [libdyld.dylib], headers: [dlfcn.h] }
+    functions:
+      dlopen: { params: [filename, [flags, { decoder: dlopenFlags }]], returns: {} }
+      dlsym: { params: [handle, symbol], returns: {} }
+
+  - name: Dynamic linker of Android
+    android: { modules: [libdl.so], headers: [android/dlext.h] }
+    functions:
+      android_dlopen_ext: { params: [filename, [flags, { decoder: dlopenFlags }], extinfo], returns: {} }
+
+  - name: Log
+    android: { modules: [liblog.so], headers: [android/log.h] }
+    functions:
+      __android_log_write: { params: [[prio, { decoder: constants, constants: logPriority }], tag, text], returns: {} }
+      __android_log_buf_write: { params: [bufID, [prio, { decoder: constants, constants: logPriority }], tag, text], returns: {} }
+
+  # Apps ship their own OpenSSL or BoringSSL under any name. Only functions both have.
+  - name: OpenSSL and BoringSSL
+    android: &openssl { headers: [openssl_functions.h] }
+    ios: *openssl
+    functions:
+      SSL_read: { params: [ssl, [buf, { direction: out, length: $ret }], num], returns: {} }
+      SSL_write: { params: [ssl, [buf, { length: num }], num], returns: {} }
+      SSL_peek: { params: [ssl, [buf, { direction: out, length: $ret }], num], returns: {} }
+      SSL_connect: { params: [ssl], returns: {} }
+      SSL_do_handshake: { params: [ssl], returns: {} }
+      SSL_set_fd: { params: [ssl, [fd, { decoder: fd }]], returns: {} }
+      SSL_set_verify: { params: [ssl, [mode, { decoder: bitmask, constants: sslVerify }], callback], returns: {} }
+      SSL_CTX_set_verify: { params: [ctx, [mode, { decoder: bitmask, constants: sslVerify }], callback], returns: {} }
+      SSL_get_verify_result: { params: [ssl], returns: {} }
+      SSL_CTX_load_verify_locations: { params: [ctx, file, path], returns: {} }
+      SSL_CTX_use_certificate_file: { params: [ctx, file, type], returns: {} }
+      SSL_CTX_use_PrivateKey_file: { params: [ctx, file, type], returns: {} }
+      RAND_bytes: { params: [[buf, { direction: out, length: num }], num], returns: {} }
+      EVP_EncryptInit_ex: { params: [ctx, type, impl, [key, { address: true }], [iv, { address: true }]], returns: {} }
+      EVP_DecryptInit_ex: { params: [ctx, type, impl, [key, { address: true }], [iv, { address: true }]], returns: {} }
+      EVP_CipherInit_ex: { params: [ctx, type, impl, [key, { address: true }], [iv, { address: true }], enc], returns: {} }
+      EVP_EncryptUpdate: &cipherUpdate
+        {
+          params: [ctx, [out, { direction: out, length: outl }], [outl, { direction: out }], [in, { length: inl }], inl],
+          returns: {},
+        }
+      EVP_DecryptUpdate: *cipherUpdate
+      EVP_CipherUpdate: *cipherUpdate
+      EVP_EncryptFinal_ex: &cipherFinal { params: [ctx, [out, { direction: out, length: outl }], [outl, { direction: out }]], returns: {} }
+      EVP_DecryptFinal_ex: *cipherFinal
+      EVP_DigestInit_ex: { params: [ctx, type, impl], returns: {} }
+      EVP_DigestUpdate: { params: [ctx, [data, { length: len }], len], returns: {} }
+      EVP_DigestFinal_ex: { params: [ctx, [md, { direction: out, length: size }], [size, { direction: out }]], returns: {} }
+      HMAC:
+        {
+          params:
+            [
+              evp_md,
+              [key, { length: key_len }],
+              key_len,
+              [data, { length: data_len }],
+              data_len,
+              [md, { direction: out, length: md_len }],
+              [md_len, { direction: out }],
+            ],
+          returns: { address: true },
+        }
+      MD5: { params: [[data, { length: len }], len, [md, { direction: out, length: 16 }]], returns: { address: true } }
+      SHA1: { params: [[data, { length: len }], len, [md, { direction: out, length: 20 }]], returns: { address: true } }
+      SHA256: { params: [[data, { length: len }], len, [md, { direction: out, length: 32 }]], returns: { address: true } }
+      SHA512: { params: [[data, { length: len }], len, [md, { direction: out, length: 64 }]], returns: { address: true } }
+      PKCS5_PBKDF2_HMAC:
+        {
+          params:
+            [
+              [pass, { length: passlen }],
+              passlen,
+              [salt, { length: saltlen }],
+              saltlen,
+              iter,
+              digest,
+              keylen,
+              [out, { direction: out, length: keylen }],
+            ],
+          returns: {},
+        }
+      AES_cbc_encrypt:
+        {
+          params:
+            [
+              [in, { length: len }],
+              [out, { direction: out, length: len }],
+              len,
+              key,
+              [ivec, { length: 16 }],
+              [enc, { decoder: constants, constants: aesDirection }],
+            ],
+          returns: {},
+        }
+      RSA_public_encrypt: &rsa
+        {
+          params:
+            [flen, [from, { length: flen }], [to, { direction: out, length: $ret }], rsa, [padding, { decoder: constants, constants: rsaPadding }]],
+          returns: {},
+        }
+      RSA_private_decrypt: *rsa
+
+  # libsqlite.so, libsqlite3.dylib, SQLCipher, or an app's own copy.
+  - name: SQLite and SQLCipher
+    android: &sqlite { headers: [sqlite_functions.h] }
+    ios: *sqlite
+    functions:
+      sqlite3_open: { params: [filename, db], returns: &sqliteResult { decoder: constants, constants: sqliteResult } }
+      sqlite3_open_v2: { params: [filename, db, [flags, { decoder: bitmask, constants: sqliteOpen }], vfs], returns: *sqliteResult }
+      sqlite3_close: { params: [db], returns: *sqliteResult }
+      sqlite3_close_v2: { params: [db], returns: *sqliteResult }
+      sqlite3_exec: { params: [db, sql, callback, arg, [errmsg, { address: true }]], returns: *sqliteResult }
+      sqlite3_prepare_v2: { params: [db, sql, nByte, stmt, [tail, { address: true }]], returns: *sqliteResult }
+      sqlite3_prepare_v3: { params: [db, sql, nByte, prepFlags, stmt, [tail, { address: true }]], returns: *sqliteResult }
+      sqlite3_bind_int: { params: [stmt, index, value], returns: *sqliteResult }
+      sqlite3_bind_int64: { params: [stmt, index, value], returns: *sqliteResult }
+      sqlite3_bind_blob: { params: [stmt, index, [value, { length: n }], n, destructor], returns: *sqliteResult }
+      sqlite3_step: { params: [stmt], returns: *sqliteResult }
+      sqlite3_column_text: { params: [stmt, column], returns: {} }
+      sqlite3_key: { params: [db, [key, { length: nKey }], nKey], returns: *sqliteResult }
+      sqlite3_key_v2: { params: [db, dbName, [key, { length: nKey }], nKey], returns: *sqliteResult }
+      sqlite3_rekey: { params: [db, [key, { length: nKey }], nKey], returns: *sqliteResult }
+      sqlite3_rekey_v2: { params: [db, dbName, [key, { length: nKey }], nKey], returns: *sqliteResult }
+
+  - name: CommonCrypto
+    ios: { modules: [libcommonCrypto.dylib], headers: [CommonCrypto/CommonCrypto.h, CommonCrypto/CommonRandom.h] }
+    functions:
+      CCCrypt:
+        {
+          params:
+            [
+              [op, { decoder: constants, constants: ccOperation }],
+              [alg, { decoder: constants, constants: ccAlgorithm }],
+              [options, { decoder: bitmask, constants: ccOptions }],
+              [key, { length: keyLength }],
+              keyLength,
+              iv,
+              [dataIn, { length: dataInLength }],
+              dataInLength,
+              [dataOut, { direction: out, length: dataOutMoved }],
+              dataOutAvailable,
+              [dataOutMoved, { direction: out }],
+            ],
+          returns: &ccStatus { decoder: constants, constants: ccStatus },
+        }
+      CCCryptorCreate:
+        {
+          params:
+            [
+              [op, { decoder: constants, constants: ccOperation }],
+              [alg, { decoder: constants, constants: ccAlgorithm }],
+              [options, { decoder: bitmask, constants: ccOptions }],
+              [key, { length: keyLength }],
+              keyLength,
+              iv,
+              cryptorRef,
+            ],
+          returns: *ccStatus,
+        }
+      CCCryptorCreateWithMode:
+        {
+          params:
+            [
+              [op, { decoder: constants, constants: ccOperation }],
+              [mode, { decoder: constants, constants: ccMode }],
+              [alg, { decoder: constants, constants: ccAlgorithm }],
+              [padding, { decoder: constants, constants: ccPadding }],
+              iv,
+              [key, { length: keyLength }],
+              keyLength,
+              tweak,
+              tweakLength,
+              numRounds,
+              options,
+              cryptorRef,
+            ],
+          returns: *ccStatus,
+        }
+      CCCryptorUpdate:
+        {
+          params:
+            [
+              cryptorRef,
+              [dataIn, { length: dataInLength }],
+              dataInLength,
+              [dataOut, { direction: out, length: dataOutMoved }],
+              dataOutAvailable,
+              [dataOutMoved, { direction: out }],
+            ],
+          returns: *ccStatus,
+        }
+      CCCryptorFinal:
+        {
+          params: [cryptorRef, [dataOut, { direction: out, length: dataOutMoved }], dataOutAvailable, [dataOutMoved, { direction: out }]],
+          returns: *ccStatus,
+        }
+      CCHmac:
+        {
+          params:
+            [[algorithm, { decoder: constants, constants: ccHmac }], [key, { length: keyLength }], keyLength, [data, { length: dataLength }], dataLength, macOut],
+          returns: {},
+        }
+      CCHmacInit:
+        { params: [ctx, [algorithm, { decoder: constants, constants: ccHmac }], [key, { length: keyLength }], keyLength], returns: {} }
+      CCHmacUpdate: { params: [ctx, [data, { length: dataLength }], dataLength], returns: {} }
+      CC_MD5: { params: [[data, { length: len }], len, [md, { direction: out, length: 16 }]], returns: { address: true } }
+      CC_SHA1: { params: [[data, { length: len }], len, [md, { direction: out, length: 20 }]], returns: { address: true } }
+      CC_SHA256: { params: [[data, { length: len }], len, [md, { direction: out, length: 32 }]], returns: { address: true } }
+      CC_SHA384: { params: [[data, { length: len }], len, [md, { direction: out, length: 48 }]], returns: { address: true } }
+      CC_SHA512: { params: [[data, { length: len }], len, [md, { direction: out, length: 64 }]], returns: { address: true } }
+      CC_SHA256_Update: { params: [ctx, [data, { length: len }], len], returns: {} }
+      CCKeyDerivationPBKDF:
+        {
+          params:
+            [
+              [algorithm, { decoder: constants, constants: ccKdf }],
+              [password, { length: passwordLen }],
+              passwordLen,
+              [salt, { length: saltLen }],
+              saltLen,
+              [prf, { decoder: constants, constants: ccPrf }],
+              rounds,
+              [derivedKey, { direction: out, length: derivedKeyLen }],
+              derivedKeyLen,
+            ],
+          returns: *ccStatus,
+        }
+      CCRandomGenerateBytes: { params: [[bytes, { direction: out, length: count }], count], returns: *ccStatus }
+
+  # Core Foundation values are decoded by IosNativeDecoderResolver.
+  - name: Security framework
+    ios: { modules: [Security], headers: [Security/Security.h] }
+    functions:
+      SecItemAdd: { params: [attributes, [result, { direction: out }]], returns: &osStatus { decoder: constants, constants: osStatus } }
+      SecItemCopyMatching: { params: [query, [result, { direction: out }]], returns: *osStatus }
+      SecItemUpdate: { params: [query, attributesToUpdate], returns: *osStatus }
+      SecItemDelete: { params: [query], returns: *osStatus }
+      SecRandomCopyBytes: { params: [[rnd, { address: true }], count, [bytes, { direction: out, length: count }]], returns: {} }
+      SecKeyCreateRandomKey: { params: [parameters, [error, { address: true }]], returns: {} }
+      SecKeyCreateWithData: { params: [keyData, attributes, [error, { address: true }]], returns: {} }
+      SecKeyCopyExternalRepresentation: { params: [key, [error, { address: true }]], returns: {} }
+      SecKeyCreateSignature: { params: [key, algorithm, dataToSign, [error, { address: true }]], returns: {} }
+      SecKeyVerifySignature: { params: [key, algorithm, signedData, signature, [error, { address: true }]], returns: {} }
+      SecKeyCreateEncryptedData: { params: [key, algorithm, plaintext, [error, { address: true }]], returns: {} }
+      SecKeyCreateDecryptedData: { params: [key, algorithm, ciphertext, [error, { address: true }]], returns: {} }
+      SecTrustEvaluateWithError: { params: [trust, [error, { address: true }]], returns: {} }
+      SecTrustSetAnchorCertificates: { params: [trust, anchorCertificates], returns: *osStatus }
+      SecCertificateCreateWithData: { params: [[allocator, { address: true }], data], returns: {} }
+      SecAccessControlCreateWithFlags: { params: [[allocator, { address: true }], protection, flags, [error, { address: true }]], returns: {} }

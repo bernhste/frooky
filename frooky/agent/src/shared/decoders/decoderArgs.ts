@@ -18,25 +18,26 @@ export function decoderArgsOf(settings: Pick<DecoderSettings, DecoderArgRole>): 
 
 export type DecoderArgValues = Partial<Record<DecoderArgRole, unknown>>;
 
-// Signals a negative count from the call itself (e.g. read returning -1), logged at debug instead of warn.
-export class NegativeCountError extends Error {}
+// Signals a count the call itself doesn't give (e.g. read returning -1, or NULL for the length), logged at debug instead of warn.
+export class MissingCountError extends Error {}
 
 // Accepts decimal strings for 64-bit integer values (see NativeValueDecoder).
 export function countArg(args: DecoderArgValues | undefined, role: DecoderArgRole): number | undefined {
   if (!args || !(role in args)) return undefined;
   const value = args[role];
+  if (value === null) throw new MissingCountError(`'${role}' is NULL`);
   const count = typeof value === "number" ? value : typeof value === "string" && /^-?\d+$/.test(value) ? Number(value) : NaN;
   if (!Number.isInteger(count)) {
     throw Error(`'${role}' must be a non-negative integer, but it is: ${JSON.stringify(value)}`);
   }
   if (count < 0) {
-    throw new NegativeCountError(`'${role}' is negative: ${JSON.stringify(value)}`);
+    throw new MissingCountError(`'${role}' is negative: ${JSON.stringify(value)}`);
   }
   return count;
 }
 
 export function logDecodeFailure(message: string, error: unknown): void {
-  if (error instanceof NegativeCountError) {
+  if (error instanceof MissingCountError) {
     logger.debug(`${message}: ${error}`);
   } else {
     logger.warn(`${message}: ${error}`);

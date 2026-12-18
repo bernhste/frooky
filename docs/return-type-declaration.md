@@ -11,7 +11,7 @@
 
 ## Native Return Types
 
-A native hook only records the return value if it declares `returns`, as a C type:
+A native hook only records the return value if it declares `returns`, as a C type (or if it is a [known function](./native-hook-declaration.md#known-functions) without any declaration):
 
 | Form            | Example                                                |
 | --------------- | ------------------------------------------------------ |
