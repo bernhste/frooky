@@ -10,6 +10,7 @@ frooky writes captured events to the file given via `-o`/`--output` (default `ou
 - [`hook-objc` Events (iOS, Beta)](#hook-objc-events-ios-beta)
 - [`hook-swift` Events (iOS, Beta)](#hook-swift-events-ios-beta)
 - [Minimal Output](#minimal-output)
+- [Pretty Output](#pretty-output)
 - [Printing Events to the Terminal](#printing-events-to-the-terminal)
 
 <!-- /TOC -->
@@ -48,9 +49,9 @@ A `DecodedValue` (used for each `argsIn`/`argsOut` entry and for `returnValue`) 
 ```
 
 > [!TIP]
-> Each line in `output.json` is a self-contained JSON event object (NDJSON). Use `jq -c '.' output.json` or `jq . output.json` to inspect or pretty-print individual events.
+> By default, each line in `output.json` is a self-contained JSON event object (NDJSON). Use `jq -c '.' output.json` or `jq . output.json` to inspect or pretty-print individual events, or let frooky write [pretty output](#pretty-output).
 >
-> If you want to visualize them on a time line using tools like [Grafana](https://grafana.com/docs/grafana/latest/visualizations/simplified-exploration/logs/) or [Kibana](https://www.elastic.co/kibana) from the ELK-Stack - feed them the one-event-per-line output directly.
+> If you want to visualize them on a time line using tools like [Grafana](https://grafana.com/docs/grafana/latest/visualizations/simplified-exploration/logs/) or [Kibana](https://www.elastic.co/kibana) from the ELK-Stack - feed them the default one-event-per-line output directly.
 
 ## `hook-java` Events
 
@@ -245,6 +246,26 @@ The [`hook-java` example](#hook-java-events) above becomes:
 Only the types around arguments and return values are removed. Types inside a decoded value stay, e.g. `{ "type": "NSString", "value": "secret-token" }` for an Objective-C `id`.
 
 `--minimal` only changes the output file: `-e`/`--print-events` still prints the full events. It can't be combined with `--keep-empty-fields`.
+
+## Pretty Output
+
+Pass `--pretty` to `frooky` to write each event as readable, compact, multi-line JSON, e.g. together with `--minimal` for a demo or a report:
+
+```json
+{
+  "javaClass": "android.security.keystore.KeyProtection$Builder",
+  "method": "setBlockModes",
+  "argsIn": [{ "value": ["ECB"] }],
+  "returnValue": { "value": "android.security.keystore.KeyProtection$Builder@d05dd8c" }
+}
+```
+
+Each field of an event is on its own line. A nested object or array stays on one line if it fits in 100 characters, and is expanded otherwise. Long strings are never cut or wrapped. Only the layout changes: the events have the same fields, values and order as without `--pretty`.
+
+> [!IMPORTANT]
+> With `--pretty`, the output file is not NDJSON, because an event spans several lines. Tools that read it line by line need the default output. The file is still a sequence of JSON values, which `jq` reads as usual, e.g. `jq -s length output.json` to count the events.
+
+`--pretty` can be combined with `--minimal` or `--keep-empty-fields`. It only changes the output file, not what `-e`/`--print-events` prints.
 
 ## Printing Events to the Terminal
 

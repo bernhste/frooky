@@ -44,6 +44,7 @@ class TestArgumentParsing:
         assert args.print_events is False
         assert args.keep_empty_fields is False
         assert args.minimal is False
+        assert args.pretty is False
         assert args.user_scripts == []
         assert args.v is False
         assert args.vv is False
@@ -135,6 +136,14 @@ class TestArgumentParsing:
             build_parser().parse_args(["-F", "-m", "--keep-empty-fields", "hooks.yaml"])
 
         assert "not allowed with argument" in capsys.readouterr().err
+
+    @pytest.mark.parametrize("other", [[], ["--minimal"], ["--keep-empty-fields"]])
+    def test_pretty_flag(self, other):
+        args = build_parser().parse_args(["-F", "--pretty", *other, "hooks.yaml"])
+
+        assert args.pretty is True
+        assert args.minimal is ("--minimal" in other)
+        assert args.keep_empty_fields is ("--keep-empty-fields" in other)
 
     def test_watch_flag(self):
         parser = build_parser()
@@ -255,6 +264,15 @@ class TestMain:
         main()
 
         assert stub_runner.call_args.args[0].minimal is True
+
+    def test_pretty_is_passed_to_the_runner(self, monkeypatch, tmp_path, stub_runner):
+        hooks_file = tmp_path / "hooks.yaml"
+        hooks_file.write_text("category: TEST\nhooks: []\n")
+        monkeypatch.setattr("sys.argv", ["frooky", "-F", "--pretty", str(hooks_file)])
+
+        main()
+
+        assert stub_runner.call_args.args[0].pretty is True
 
     def test_builds_options_and_runs(self, monkeypatch, tmp_path, stub_runner):
         hooks_file = tmp_path / "hooks.yaml"

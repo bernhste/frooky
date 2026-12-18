@@ -37,7 +37,7 @@ hookCollections:
       - [doFinal, { decoder: string }]
 ```
 
-`frooky` writes captured calls to `output.json` as NDJSON (one JSON event per line; see [Output Format](./docs/output.md)). A single event, pretty-printed:
+`frooky` writes captured calls to `output.json` as NDJSON (one JSON event per line, or multi-line JSON with `--pretty`; see [Output Format](./docs/output.md)). A single event, pretty-printed:
 
 ```json
 {
@@ -105,8 +105,8 @@ frooky -U -n org.owasp.mastestapp resilience.yaml -e -w
 # Attach to the frontmost app, merge multiple hook files, and load an extra Frida script (-l)
 frooky -U -F storage.yaml crypto.yaml -l unpin.js
 
-# Write only the essential fields of each event (-m), e.g. for a demo or a report
-frooky -U -f org.owasp.mastestapp cipher_dofinal.yaml -m
+# Write only the essential fields of each event (-m) as readable, multi-line JSON (--pretty), e.g. for a demo or a report
+frooky -U -f org.owasp.mastestapp cipher_dofinal.yaml -m --pretty
 
 # Hook an app in the booted iOS Simulator on macOS (leave out -U; launches via simctl and attaches)
 frooky -f org.owasp.mastestapp keychain.yaml -e

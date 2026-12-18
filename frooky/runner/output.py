@@ -9,6 +9,7 @@ from typing import Optional, TextIO
 
 from ..events import describe_event
 from .minimal import minimize_ndjson
+from .pretty import prettify_ndjson
 
 
 def _open_output(path: Path, truncate: bool = False) -> TextIO:
@@ -27,15 +28,16 @@ def _open_output(path: Path, truncate: bool = False) -> TextIO:
 
 
 class OutputWriter:
-    """Thread-safe NDJSON event writer.
+    """Thread-safe event writer: NDJSON, or multi-line JSON values with pretty.
 
     Writes and close() are serialized because Frida calls append() from its own thread even after a timed-out detach;
     close() drops subsequent appends instead of reopening the file.
     """
 
-    def __init__(self, output_path: Path, minimal: bool = False):
+    def __init__(self, output_path: Path, minimal: bool = False, pretty: bool = False):
         self.output_path = output_path
         self.minimal = minimal
+        self.pretty = pretty
         self.event_count = 0
         self.last_event = "Waiting for events..."
         self._file: Optional[TextIO] = None
@@ -76,7 +78,9 @@ class OutputWriter:
     def append(self, ndjson: str) -> bool:
         if self.minimal:
             ndjson = minimize_ndjson(ndjson)
-        text = ndjson if ndjson.endswith("\n") else ndjson + "\n"
+        text = prettify_ndjson(ndjson) if self.pretty else ndjson
+        if not text.endswith("\n"):
+            text += "\n"
 
         with self._lock:
             if self._closed:

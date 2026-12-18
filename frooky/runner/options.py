@@ -26,6 +26,7 @@ class RunnerOptions:
     print_events: bool = False
     keep_empty_fields: bool = False
     minimal: bool = False
+    pretty: bool = False
     watch: bool = False
     # Frida script runtime ("qjs" or "v8") for the frooky agent and user scripts; None uses Frida's default (QuickJS).
     runtime: Optional[str] = None

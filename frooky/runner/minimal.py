@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import json
 
+from .event_lines import rewrite_events
+
 _KEPT_FIELDS = ("javaClass", "objcClass", "swiftType", "module", "method", "symbol", "offset", "argsIn", "argsOut", "returnValue", "exception", "stackTrace")
 
 
@@ -23,22 +25,9 @@ def minimal_event(event: dict) -> dict:
     return minimal
 
 
-def _minimize_line(line: str) -> str:
-    try:
-        event = json.loads(line)
-    except json.JSONDecodeError:
-        return line
-    if not isinstance(event, dict):
-        return line
-    text = json.dumps(minimal_event(event), ensure_ascii=False, separators=(",", ":"))
-    try:
-        text.encode("utf-8")
-    except UnicodeEncodeError:
-        # Strings of the app can contain lone surrogates, which UTF-8 can't encode.
-        return json.dumps(minimal_event(event), separators=(",", ":"))
-    return text
+def _serialize_minimal(event: dict, ensure_ascii: bool) -> str:
+    return json.dumps(minimal_event(event), ensure_ascii=ensure_ascii, separators=(",", ":"))
 
 
 def minimize_ndjson(ndjson: str) -> str:
-    # Not splitlines(): JSON strings can contain U+2028 and U+2029 unescaped.
-    return "\n".join(_minimize_line(line) for line in ndjson.split("\n") if line)
+    return rewrite_events(ndjson, _serialize_minimal)

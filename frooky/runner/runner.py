@@ -62,7 +62,7 @@ class FrookyRunner:
         self.spawned_pid: Optional[int] = None
         self._spawned_resumed = False
         self.device_frida_version: Optional[str] = None
-        self.output = OutputWriter(options.output_path, minimal=options.minimal)
+        self.output = OutputWriter(options.output_path, minimal=options.minimal, pretty=options.pretty)
         # Set once the output file is truncated so a run that fails earlier reports no output.
         self._output_opened = False
         self.feed = Feed()
