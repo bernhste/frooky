@@ -13,7 +13,7 @@ RUN apt-get update \
 ARG USERNAME=vscode
 
 # the uv version and Python of CI (version: and python-version: of astral-sh/setup-uv in .github/)
-COPY --from=ghcr.io/astral-sh/uv:0.13.12 /uv /uvx /bin/
+COPY --from=ghcr.io/astral-sh/uv:0.14.0 /uv /uvx /bin/
 ENV UV_PYTHON=3.14
 
 RUN mkdir -p /commandhistory \
@@ -23,7 +23,7 @@ RUN mkdir -p /commandhistory \
     && echo "export HISTFILE=/commandhistory/.zsh_history\nsetopt INC_APPEND_HISTORY" >> "/home/$USERNAME/.zshrc"
 
 # --- Android SDK / NDK / CMake ---
-ARG CMDLINE_TOOLS_VERSION=15859902
+ARG CMDLINE_TOOLS_VERSION=17093898
 # Version 36 is required for android-arm-build-tools used in linux/arm64 environments
 ARG PLATFORM_VERSION=36
 ARG BUILD_TOOLS_VERSION=36.0.0

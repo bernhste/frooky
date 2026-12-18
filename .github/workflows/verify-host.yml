@@ -101,10 +101,10 @@ jobs:
     steps:
       # no uv.lock to key a cache on without a checkout
       - name: Set up uv
-        uses: astral-sh/setup-uv@v10.4.1
+        uses: astral-sh/setup-uv@v10.4.2
         with:
           # the uv of .devcontainer/Dockerfile
-          version: "0.13.12"
+          version: "0.14.0"
           enable-cache: false
           python-version: "3.14"
           activate-environment: true

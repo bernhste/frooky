@@ -5,6 +5,8 @@ import { cpuContextAt, cpuContextUnavailableReason, NativeFilteredListener } fro
 // qsort() calls compare_ints() from the C library, a NativeFunction call comes from Frida's agent. Module level: its
 // code must outlive the hooks on it. Returns 1 for different values in either order, as the order in which bionic's
 // qsort() passes them differs between Android versions.
+// CFabric, Frida's CModule compiler, optimizes: `noinline` keeps the calls to the hooked functions, and the `volatile`
+// results keep them from becoming tail calls, whose return address isn't in the caller.
 const libc = Process.getModuleByName(LIBC);
 const cm = new CModule(
   `
@@ -19,7 +21,7 @@ const cm = new CModule(
     return *a != *b;
   }
 
-  gsize sink_four (gsize a, gsize b, gsize c, gsize d) {
+  __attribute__ ((noinline)) gsize sink_four (gsize a, gsize b, gsize c, gsize d) {
     return a + b + c + d;
   }
 
@@ -58,18 +60,20 @@ const cm = new CModule(
       pthread_join (threads[i], 0);
   }
 
-  gsize call_sink_four (void) {
-    return sink_four (0x100, 0x101, 0x102, 0x103);
+  __attribute__ ((noinline)) gsize call_sink_four (void) {
+    volatile gsize sum = sink_four (0x100, 0x101, 0x102, 0x103);
+    return sum;
   }
 
   void call_sink_four_end (void) {}
 
-  double scale_mixed (int count, double ratio, float offset) {
+  __attribute__ ((noinline)) double scale_mixed (int count, double ratio, float offset) {
     return ratio * count + offset;
   }
 
-  double call_scale_mixed (void) {
-    return scale_mixed (3, 1.5, 0.25f);
+  __attribute__ ((noinline)) double call_scale_mixed (void) {
+    volatile double scaled = scale_mixed (3, 1.5, 0.25f);
+    return scaled;
   }
 
   void call_scale_mixed_end (void) {}

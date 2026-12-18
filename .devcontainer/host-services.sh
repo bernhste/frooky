@@ -21,7 +21,7 @@ APPIUM_VERSION="4"
 UIAUTOMATOR2_VERSION="^10"
 XCUITEST_VERSION="^13"
 FRIDA_VERSION="$(awk '/^name = "frida"$/{found=1; next} found && /^version = "/{gsub(/^version = "|"$|\r/, ""); print; exit}' "$REPO_ROOT/uv.lock" 2>/dev/null || true)"
-FRIDA_VERSION="${FRIDA_VERSION:-17.31.1}"
+FRIDA_VERSION="${FRIDA_VERSION:-17.32.1}"
 
 TMP_BASE="${TMPDIR:-/tmp}"
 LOG_DIR="${TMP_BASE%/}/frooky"

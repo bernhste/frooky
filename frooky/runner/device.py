@@ -13,10 +13,28 @@ from .options import RunnerOptions
 SUPPORTED_PLATFORMS = ("android", "ios")
 BETA_PLATFORMS = ("ios",)
 
+FIRST_LOOKUP_TIMEOUT_MS = 2000
+RETRY_LOOKUP_TIMEOUT_MS = 5000
+
+# Keeps the manager of the retry alive as long as its devices are used.
+_retry_manager: frida.DeviceManager | None = None
+
+
+def _find_device(find: Callable[[frida.DeviceManager, int], frida.Device]) -> tuple[frida.DeviceManager, frida.Device]:
+    global _retry_manager
+    manager = frida.get_device_manager()
+    try:
+        return manager, find(manager, FIRST_LOOKUP_TIMEOUT_MS)
+    except frida.InvalidArgumentError:
+        # Frida's device manager occasionally never lists any adb device, however long it waits. A new one does.
+        _retry_manager = frida.DeviceManager()
+        return _retry_manager, find(_retry_manager, RETRY_LOOKUP_TIMEOUT_MS)
+
 
 def get_device(options: RunnerOptions, choose: Callable[[list[frida.Device]], frida.Device] | None = None) -> frida.Device:
     if options.device_id:
-        return frida.get_device(options.device_id, timeout=5)
+        device_id = options.device_id
+        return _find_device(lambda manager, timeout: manager.get_device_by_id(device_id, timeout))[1]
     elif options.host:
         return frida.get_device_manager().add_remote_device(options.host, certificate=options.certificate, token=options.token)
     elif options.remote:
@@ -29,8 +47,8 @@ def get_device(options: RunnerOptions, choose: Callable[[list[frida.Device]], fr
 
 def get_usb_device(choose: Callable[[list[frida.Device]], frida.Device]) -> frida.Device:
     # Wait for the first device so enumerate_devices() does not miss devices still being discovered.
-    first = frida.get_usb_device(timeout=5)
-    devices = sorted((device for device in frida.enumerate_devices() if device.type == "usb"), key=lambda device: device.id)
+    manager, first = _find_device(lambda manager, timeout: manager.get_device_by_type("usb", timeout))
+    devices = sorted((device for device in manager.enumerate_devices() if device.type == "usb"), key=lambda device: device.id)
     if len(devices) <= 1:
         return first
     return choose(devices)

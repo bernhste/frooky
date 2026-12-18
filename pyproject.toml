@@ -28,9 +28,9 @@ classifiers = [
 ]
 
 dependencies = [
-  "frida==17.31.1",
+  "frida>=17.32.1",
   "jsonschema>=4.26.0",
-  "pyyaml>=6.0.4",
+  "pyyaml>=6.0.5",
   "rich>=15.0.0",
 ]
 
@@ -40,9 +40,9 @@ dev = [
   "pytest>=9.2.0",
   "pytest-reportlog>=1.0.0",
   "pytest-cov>=7.1.0",
-  "Appium-Python-Client>=6.7.0",
-  "selenium>=4.54.0",
-  "ruff>=0.17.6",
+  "Appium-Python-Client>=6.7.9",
+  "selenium>=4.55.0",
+  "ruff>=0.17.8",
   "pytest-timeout>=2.4.0",
 ]
 

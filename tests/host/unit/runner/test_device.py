@@ -284,18 +284,65 @@ class TestDescribeDevice:
         assert describe_device(device) == "Device emulator-5554 (emulator-5554)"
 
 
+def make_manager(*devices):
+    def find(matches):
+        for device in devices:
+            if matches(device):
+                return device
+        raise frida.InvalidArgumentError("device not found")
+
+    manager = MagicMock()
+    manager.enumerate_devices.return_value = list(devices)
+    manager.get_device_by_id.side_effect = lambda device_id, timeout: find(lambda device: device.id == device_id)
+    manager.get_device_by_type.side_effect = lambda device_type, timeout: find(lambda device: device.type == device_type)
+    return manager
+
+
+@pytest.fixture
+def use_managers(monkeypatch):
+    def _use(first, retry=None):
+        monkeypatch.setattr("frida.get_device_manager", lambda: first)
+        monkeypatch.setattr("frida.DeviceManager", lambda: retry or pytest.fail("must not retry"))
+
+    return _use
+
+
+class TestDeviceLookupRetry:
+    def test_found_device_needs_no_retry(self, use_managers):
+        device = make_device("emulator-5554")
+        use_managers(make_manager(device))
+
+        assert get_device(make_options(device_id="emulator-5554")) is device
+
+    def test_by_id_retries_with_a_new_manager(self, use_managers):
+        device = make_device("emulator-5554")
+        use_managers(make_manager(), retry=make_manager(device))
+
+        assert get_device(make_options(device_id="emulator-5554")) is device
+
+    def test_usb_retries_and_lists_the_devices_of_the_new_manager(self, use_managers):
+        first, second = make_device("emulator-5554"), make_device("emulator-5556")
+        use_managers(make_manager(), retry=make_manager(first, second))
+
+        assert get_device(make_options(use_usb=True), choose=lambda devices: devices[1]) is second
+
+    def test_unknown_device_fails_after_the_retry(self, use_managers):
+        use_managers(make_manager(), retry=make_manager())
+
+        with pytest.raises(frida.InvalidArgumentError, match="device not found"):
+            get_device(make_options(device_id="missing"))
+
+
 class TestGetUsbDevice:
-    def test_single_usb_device_is_used_without_asking(self, monkeypatch):
+    def test_single_usb_device_is_used_without_asking(self, use_managers):
         usb = make_device("emulator-5554")
-        monkeypatch.setattr("frida.get_usb_device", lambda timeout: usb)
-        monkeypatch.setattr("frida.enumerate_devices", lambda: [make_device("local", "local"), usb])
+        use_managers(make_manager(make_device("local", "local"), usb))
 
         assert get_usb_device(choose=lambda _: pytest.fail("must not ask")) is usb
 
-    def test_asks_when_several_usb_devices_are_attached(self, monkeypatch):
+    def test_asks_when_several_usb_devices_are_attached(self, use_managers):
         first, second = make_device("emulator-5554"), make_device("emulator-5556")
-        monkeypatch.setattr("frida.get_usb_device", lambda timeout: first)
-        monkeypatch.setattr("frida.enumerate_devices", lambda: [second, make_device("local", "local"), first])
+        use_managers(make_manager(second, make_device("local", "local"), first))
         offered = []
 
         def choose(devices):
