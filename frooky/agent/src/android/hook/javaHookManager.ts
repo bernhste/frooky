@@ -70,6 +70,7 @@ export class JavaHookManager extends HookManager<JavaHookDeclaration, JavaHook, 
   // Keyed by ArtMethod handle. frida-java-bridge allows one replacement per Method wrapper, so one dispatcher per
   // overload fans out to all hooks, observers, and barriers and reverts through the same wrapper.
   private readonly hookedOverloads = new Map<string, HookedOverload>();
+  private readonly failedHooks = new WeakSet<JavaHook>();
   private readonly preparedFactories = new Set<Java.ClassFactory>();
   private readonly retiredReplacements = new RetiredReplacements();
   private detaching = false;
@@ -162,13 +163,15 @@ export class JavaHookManager extends HookManager<JavaHookDeclaration, JavaHook, 
         countSuccessfulHooks++;
         continue;
       }
+      if (this.failedHooks.has(hook)) continue;
       const target = `${hookedClassName(hook)}.${hook.methodName}`;
-      const installedHook = this.prepareHook(hook, target);
-
+      let installedHook: InstalledJavaHook;
       let overload: HookedOverload;
       try {
+        installedHook = this.prepareHook(hook, target);
         overload = this.hookedOverload(hook.method, `${hook.method.holder.$className}.${hook.methodName}`);
       } catch (e) {
+        this.failedHooks.add(hook);
         logger.warn(`Failed to hook ${target}: ${e}`);
         continue;
       }
@@ -201,6 +204,7 @@ export class JavaHookManager extends HookManager<JavaHookDeclaration, JavaHook, 
   unregisterHooks(hooks: JavaHook[]): void {
     const toRevert = new Set<string>();
     for (const hook of hooks) {
+      this.failedHooks.delete(hook);
       const key = hook.method.handle.toString();
       const overload = this.hookedOverloads.get(key);
       const installedHook = overload?.hooks.find((installed) => installed.hook === hook);

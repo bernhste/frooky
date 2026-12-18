@@ -249,6 +249,13 @@ describe("HookManager", () => {
       expect(buffer.decoderArgs).toEqual({ offset: { kind: "number", value: 4 }, length: { kind: "returnValue" } });
     });
 
+    it("rejects a role that names no param", () => {
+      const settings = { ...DEFAULT_DECODER_SETTINGS, length: "size" };
+      const params: Param[] = [makeParam({ name: "buffer", type: "pointer", settings }), makeParam({ name: "count", type: "size_t" })];
+
+      expect(() => createManager().exposedResolveParamDecoders(params)).toThrow("'length: size' of param 'buffer' names no parameter of the hook");
+    });
+
     it("returns an empty array for an empty params list", () => {
       const manager = createManager();
       expect(manager.exposedResolveParamDecoders([])).toEqual([]);

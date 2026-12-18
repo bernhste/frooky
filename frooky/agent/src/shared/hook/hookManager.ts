@@ -124,6 +124,7 @@ export abstract class HookManager<TDeclaration, THook extends Hook, TValue> {
         sources[role] = { kind: "returnValue" };
       } else {
         const index = params.findIndex((p) => p.name === value);
+        if (index === -1) throw Error(`'${role}: ${value}' of param '${param.name ?? param.type}' names no parameter of the hook`);
         // Use the referenced param's own settings rather than the referencing buffer's decoder settings.
         const decoder = this.decoderResolver.resolveDecoder({ type: params[index].type, settings: params[index].settings });
         sources[role] = { kind: "param", name: value, index, decoder };

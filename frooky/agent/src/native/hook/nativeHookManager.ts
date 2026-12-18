@@ -69,6 +69,7 @@ export type NativeHookManagerOptions = {
 export class NativeHookManager extends HookManager<NativeHookDeclaration, NativeHook, NativePointer> {
   public readonly hookIndex = new HookedCodeIndex<NativeHook>("native");
   private readonly installedHooks = new Map<NativeHook, InstalledNativeHook>();
+  private readonly failedHooks = new WeakSet<NativeHook>();
   private readonly moduleWatcher = new NativeModuleWatcher();
   private readonly listeners = new FunctionListeners<InvocationArguments, InvocationReturnValue, InstalledNativeHook>(
     (address, callbacks) => Interceptor.attach(address, callbacks),
@@ -281,14 +282,17 @@ export class NativeHookManager extends HookManager<NativeHookDeclaration, Native
         countSuccessfulHooks++;
         continue;
       }
+      if (this.failedHooks.has(hook)) continue;
       const target = describeNativeTarget(hook.moduleName, { symbol: hook.symbolName, offset: hook.offset });
       const previousHooks = this.listeners.hooksAt(hook.address);
-      const installedHook = this.createCallbacks(hook, target);
+      let installedHook: InstalledNativeHook | undefined;
       try {
+        installedHook = this.createCallbacks(hook, target);
         this.listeners.add(hook.address, installedHook);
       } catch (e) {
+        this.failedHooks.add(hook);
         logger.warn(`Failed to hook ${target}: ${e}`);
-        installedHook.callerFilter?.dispose();
+        installedHook?.callerFilter?.dispose();
         continue;
       }
       this.installedHooks.set(hook, installedHook);
@@ -326,6 +330,7 @@ export class NativeHookManager extends HookManager<NativeHookDeclaration, Native
 
   public unregisterHooks(hooks: NativeHook[]): void {
     for (const hook of hooks) {
+      this.failedHooks.delete(hook);
       const installedHook = this.installedHooks.get(hook);
       if (!installedHook) continue;
       this.listeners.remove(hook.address, installedHook);

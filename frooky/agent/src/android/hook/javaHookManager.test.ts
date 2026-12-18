@@ -448,6 +448,28 @@ describe("JavaHookManager", () => {
       expect(calledLimits).toEqual([1]);
     });
 
+    it("skips a hook whose length names no parameter, warns once and installs the others", async () => {
+      const { manager, declare, resolve, reverse, calledLimits } = setup();
+      const [invalid] = await resultsOf(
+        await manager.resolveHooks([{ ...declare(1), overloads: [{ params: normalizeInputParams([["int", "value", { length: "nope" }]]) }] }]),
+      );
+      const hooks = [...(invalid as JavaHook[]), ...(await resolve(2))];
+      const warnSpy = spyOn(logger, "warn");
+      try {
+        expect(manager.registerHooks(hooks)).toBe(1);
+        expect(manager.registerHooks(hooks)).toBe(1);
+        expect(warnSpy.mock.calls.map(([message]) => message)).toEqual([
+          "Failed to hook java.lang.Integer.reverse: Error: 'length: nope' of param 'value' names no parameter of the hook",
+        ]);
+        reverse(1);
+        expect(calledLimits).toEqual([2]);
+      } finally {
+        warnSpy.mockRestore();
+        manager.unregisterHooks(hooks);
+        await manager.prepareDetach();
+      }
+    });
+
     it("drops and counts the calls whose argument doesn't match the argFilter, and records the others", async () => {
       const { manager, declare, reverse, addEventToLog } = setup();
       const [hooks] = await resultsOf(

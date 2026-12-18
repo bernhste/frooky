@@ -625,6 +625,29 @@ describe("NativeHookManager", () => {
       }
     });
 
+    it("skips a hook whose length names no parameter, warns once and installs the others", async () => {
+      const manager = new NativeHookManager(stackTrace, frookyAgent);
+      const [[invalid], [valid]] = (await resultsOf(
+        await manager.resolveHooks([
+          { ...nativeHook(LIBC, "atoi"), params: normalizeInputParams([["void *", "str", { length: "nope" }]]) },
+          nativeHook(LIBC, "atol"),
+        ]),
+      )) as NativeHook[][];
+      const warnSpy = spyOn(logger, "warn");
+      try {
+        expect(manager.registerHooks([invalid, valid])).toBe(1);
+        expect(manager.registerHooks([invalid, valid])).toBe(1);
+        expect(warnSpy.mock.calls.map(([message]) => message)).toEqual([
+          `Failed to hook ${LIBC}!atoi: Error: 'length: nope' of param 'str' names no parameter of the hook`,
+        ]);
+        expect(manager.describeInstalledHook(invalid)).toBeUndefined();
+        expect(manager.describeInstalledHook(valid)).toBe(`${LIBC}!atol`);
+      } finally {
+        warnSpy.mockRestore();
+        manager.unregisterHooks([invalid, valid]);
+      }
+    });
+
     it("lists the other hooks installed on the same function", async () => {
       const manager = new NativeHookManager(stackTrace, frookyAgent);
       const [[first], [second], [other]] = (await resultsOf(
