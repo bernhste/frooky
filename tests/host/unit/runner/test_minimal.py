@@ -26,7 +26,7 @@ class TestMinimalEvent:
             "javaClass": "a.B",
             "method": "run",
             "argsIn": [{"name": "count", "value": 1}, {"value": False}],
-            "returnValue": "done",
+            "returnValue": {"value": "done"},
             "stackTrace": {"javaStackTrace": ["a.B.run (B.kt:1)"]},
         }
 
@@ -53,7 +53,7 @@ class TestMinimalEvent:
     def test_keeps_decoded_values_unchanged(self, value):
         event = {"argsIn": [{"type": "id", "value": value}], "returnValue": {"type": "id", "value": value}}
 
-        assert minimal_event(event) == {"argsIn": [{"value": value}], "returnValue": value}
+        assert minimal_event(event) == {"argsIn": [{"value": value}], "returnValue": {"value": value}}
 
 
 class TestMinimizeNdjson:
@@ -63,7 +63,7 @@ class TestMinimizeNdjson:
 
         lines = minimize_ndjson(f"{line}\n{line}\n").encode("utf-8").split(b"\n")
 
-        assert [json.loads(text) for text in lines] == [{"returnValue": value}] * 2
+        assert [json.loads(text) for text in lines] == [{"returnValue": {"value": value}}] * 2
 
     def test_keeps_a_line_that_is_not_json(self):
         assert minimize_ndjson('{broken\n{"id":"1","method":"run"}') == '{broken\n{"method":"run"}'

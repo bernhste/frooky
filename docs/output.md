@@ -221,10 +221,10 @@ Pass `-m`/`--minimal` to `frooky` to write only the essential fields of each eve
 | `javaClass`, `objcClass`, `swiftType`, `module` | The hooked class, type or native module. Which one the event has tells the kind of hook.                           |
 | `method`, `symbol`, `offset`                    | The hooked method or native function. The mangled `symbol` of Swift hooks is left out.                             |
 | `argsIn`, `argsOut`                             | The arguments as `{ "name": ..., "value": ... }`, without their declared `type`. Unnamed arguments have no `name`. |
-| `returnValue`                                   | The decoded value itself, without the `type` and `value` fields around it.                                         |
+| `returnValue`                                   | The return value as `{ "value": ... }`, without its declared `type`.                                               |
 | `exception`, `stackTrace`                       | As in the full output. `stackTrace` is only there if the hook [enables it](./additional-features.md#stack-traces). |
 
-All other fields are left out, e.g. `id`, `timestamp`, `type` and `hashCode`. The events stay in the order in which frooky received them.
+All other fields are left out, e.g. `id`, `timestamp`, `type` and `hashCode`. The remaining fields have the same structure as in the full output, so a parser that treats the left-out fields as optional reads both. The events stay in the order in which frooky received them.
 
 The [`hook-java` example](#hook-java-events) above becomes:
 

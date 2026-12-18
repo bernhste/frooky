@@ -5,6 +5,10 @@ import json
 _KEPT_FIELDS = ("javaClass", "objcClass", "swiftType", "module", "method", "symbol", "offset", "argsIn", "argsOut", "returnValue", "exception", "stackTrace")
 
 
+def _without_type(decoded: dict) -> dict:
+    return {key: value for key, value in decoded.items() if key != "type"}
+
+
 def minimal_event(event: dict) -> dict:
     minimal = {key: event[key] for key in _KEPT_FIELDS if key in event}
     # A Swift event's symbol is only the mangled form of its type and method.
@@ -13,9 +17,9 @@ def minimal_event(event: dict) -> dict:
     # Only the declared types are removed: a nested `type` can be a key of the app's own data.
     for key in ("argsIn", "argsOut"):
         if key in minimal:
-            minimal[key] = [{k: v for k, v in arg.items() if k != "type"} for arg in minimal[key]]
+            minimal[key] = [_without_type(arg) for arg in minimal[key]]
     if "returnValue" in minimal:
-        minimal["returnValue"] = minimal["returnValue"].get("value")
+        minimal["returnValue"] = _without_type(minimal["returnValue"])
     return minimal
 
 
