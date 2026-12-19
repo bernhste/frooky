@@ -8,7 +8,7 @@ import { enterHookCode, leaveHookCode } from "../../../shared/hook/hookCodeGuard
 import { setTimeoutOnJsThread } from "../../../shared/jsThread";
 import { EMPTY_STACK_TRACE, HookStackTrace, UnsafeContext } from "../../../shared/platformStackTrace";
 import { sleepMilliseconds } from "../../../shared/utils";
-import { argSlotType, objcValueKind } from "../objcTypes";
+import { argSlotType, objcValueKind, planMethodArgSlots } from "../objcTypes";
 import { ObjcHook } from "./objcHook";
 
 export type SwizzledObjcHook<C = unknown> = {
@@ -59,10 +59,21 @@ function toReturnType(type: string): NativeFunctionReturnType {
   return toCallbackType(argSlotType(type));
 }
 
+// A register is passed on as a whole. On the stack, an argument takes its own size, which moves the ones after it.
+export function callbackArgTypes(encodedArgTypes: string[]): NativeCallbackArgumentType[] {
+  const argSlots = planMethodArgSlots(encodedArgTypes);
+  return encodedArgTypes.map((type, i) => {
+    const slot = argSlots[i];
+    const callbackType = toCallbackType(argSlotType(type));
+    if (callbackType !== "pointer" || slot.kind !== "stack" || slot.byteLength === 8) return callbackType;
+    return `uint${slot.byteLength * 8}` as "uint8" | "uint16" | "uint32";
+  });
+}
+
 function rawToPointer(value: NativePointer | number, fridaType: NativeCallbackArgumentType | NativeFunctionReturnType): NativePointer {
   if (fridaType === "void") return ptr(0);
-  if (typeof value === "number") return bitsFromNumber(value, fridaType === "float" ? 4 : 8);
-  return value;
+  if (typeof value !== "number") return value;
+  return fridaType === "float" || fridaType === "double" ? bitsFromNumber(value, fridaType === "float" ? 4 : 8) : ptr(value);
 }
 
 // Uses type-encoded types rather than declared params; by-value structs, unions, and arrays cannot be forwarded.
@@ -105,7 +116,7 @@ export class ObjcSwizzler<C = unknown> {
     }
     if (this.restored) throw new Error("frooky is detaching");
 
-    const slotTypes = encodedArgTypes.map((t) => toCallbackType(argSlotType(t)));
+    const slotTypes = callbackArgTypes(encodedArgTypes);
     const argFridaTypes: NativeCallbackArgumentType[] = ["pointer", "pointer", ...slotTypes];
     const retFridaType = toReturnType(encodedReturnType);
     const NativeFnCtor = NativeFunction as unknown as new (

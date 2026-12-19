@@ -470,13 +470,13 @@ A preset on another platform or architecture logs a warning and decodes the valu
 A recorded call of a native hook goes through the [common steps](./README.md#capture-an-event), in `enterHook()` and `leaveHook()`:
 
 - **On enter:** the `callerFilter` first, then the `in` and `inout` arguments are decoded and checked against their `argFilter`, then the stack trace is built if the hook needs one. Decoding comes before the stack trace, so an `argFilter` saves the stack walk.
-- **Arguments:** `float` and `double` arguments are read from the FP registers of the call's CPU context (`nativeFloatArgs.ts`), as Frida's `args` only has the integer registers. For `out` arguments, the hook copies the argument pointers, as Frida's arguments are only valid in `onEnter`.
+- **Arguments:** `planArgSlots()` plans where each argument is when the hook is installed, by the calling convention: integers and pointers in the first 8 integer registers (6 on x86_64), `float` and `double` in the first 8 FP registers, and the rest on the stack. There, an argument takes 8 bytes, except on iOS, which packs the arguments by their size. That's why frooky must know the type of every parameter. Integer registers and the stack are read with Frida's `args`, the FP registers from the call's CPU context. For `out` arguments, the hook copies the argument pointers, as Frida's arguments are only valid in `onEnter`.
 - **On leave:** the return value, then the `out` and `inout` arguments; `errno` is read right after the call, before frooky's code (e.g. the `readlink` of `decoder: fd`) can change it. A hook without `returns` or `out` parameters records its event on enter and has no leave callback.
 
 **Sources:**
 
 - [`nativeHookManager.ts`](../../frooky/agent/src/native/hook/nativeHookManager.ts) (`createCallbacks()`)
-- [`nativeFloatArgs.ts`](../../frooky/agent/src/gum/nativeFloatArgs.ts) (`float` and `double` in FP registers)
+- [`nativeFloatArgs.ts`](../../frooky/agent/src/gum/nativeFloatArgs.ts) (registers and stack of each argument)
 
 ## Stack Traces
 
@@ -534,13 +534,13 @@ The event's `stackTrace` gets a `skipped` field with the reason when requested f
 
 Besides the [shared caches](./README.md#caching):
 
-| What                                                                              | Cached per                                   | Where                                 |
-| --------------------------------------------------------------------------------- | -------------------------------------------- | ------------------------------------- |
-| Module lookup                                                                     | module, for all hooks that name it           | `NativeHookManager`                   |
-| Exports of a module that is loading                                               | module                                       | `moduleExports()`                     |
-| Sections and imports of a module                                                  | module path and base address                 | `nativeAddressResolver.ts`            |
-| Argument slots of `float` and `double` params, the hash code of a native function | hook, when it is installed                   | `NativeHookManager.createCallbacks()` |
-| Address ranges of the modules a `callerFilter` matches                            | hook, updated when a module loads or unloads | `NativeCallerFilter`                  |
-| Range table the CModule reads                                                     | function, replaced when the ranges change    | `NativeFilteredListener`              |
+| What                                                             | Cached per                                   | Where                                 |
+| ---------------------------------------------------------------- | -------------------------------------------- | ------------------------------------- |
+| Module lookup                                                    | module, for all hooks that name it           | `NativeHookManager`                   |
+| Exports of a module that is loading                              | module                                       | `moduleExports()`                     |
+| Sections and imports of a module                                 | module path and base address                 | `nativeAddressResolver.ts`            |
+| Argument slots of the params, the hash code of a native function | hook, when it is installed                   | `NativeHookManager.createCallbacks()` |
+| Address ranges of the modules a `callerFilter` matches           | hook, updated when a module loads or unloads | `NativeCallerFilter`                  |
+| Range table the CModule reads                                    | function, replaced when the ranges change    | `NativeFilteredListener`              |
 
 **Source:** the files in the `Where` column

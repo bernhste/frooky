@@ -49,10 +49,6 @@ describe("NativeHexDecoder", () => {
     expect(decode("float", ptr("0x3fc00000"))).toBe("0x3fc00000");
     expect(decode("double", ptr("0xbff0000000000000"))).toBe("0xbff0000000000000");
   });
-
-  it("decodes a float argument that isn't in an FP register as null", () => {
-    expect(decode("double", null as unknown as NativePointer)).toBeNull();
-  });
 });
 
 export {};

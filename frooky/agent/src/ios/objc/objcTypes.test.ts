@@ -1,4 +1,4 @@
-import { argSlotType, normalizeObjcType, objcValueKind } from "./objcTypes";
+import { argSlotType, normalizeObjcType, objcValueKind, planMethodArgSlots } from "./objcTypes";
 
 describe("normalizeObjcType", () => {
   it("drops qualifiers and nullability", () => {
@@ -50,6 +50,15 @@ describe("objcValueKind", () => {
 
   it("decodes an unknown typedef or enum as its raw value", () => {
     expect(objcValueKind("NSComparisonResult")).toEqual({ kind: "c", cType: "NSComparisonResult" });
+  });
+});
+
+describe("planMethodArgSlots()", () => {
+  it("starts after self and _cmd, and packs the arguments on the stack by their size", () => {
+    const places = planMethodArgSlots(["int", "CGFloat", "id", "int", "int", "int", "int", "BOOL", "int", "NSInteger"]).map((slot) =>
+      slot.kind === "float" ? `fp${slot.fpIndex}` : `${slot.argIndex}${slot.kind === "stack" ? `+${slot.bitOffset / 8}` : ""}`,
+    );
+    expect(places).toEqual(["2", "fp0", "3", "4", "5", "6", "7", "8+0", "8+4", "9+0"]);
   });
 });
 

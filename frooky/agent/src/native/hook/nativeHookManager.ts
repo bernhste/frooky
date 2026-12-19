@@ -4,7 +4,15 @@ import { HookedCodeIndex, INTERCEPTOR_PATCH_BYTES } from "../../gum/hookedCodeIn
 import { moduleRegistry } from "../../gum/moduleRegistry";
 import { NativeCallerFilter } from "../../gum/nativeCallerFilter";
 import { compileFilteredListener } from "../../gum/nativeFilteredListener";
-import { collectArgs, planArgSlots, planFloatRetTypeSlot, readFloatArgBits, usesSeparateFloatRegisterFile } from "../../gum/nativeFloatArgs";
+import {
+  areFridaArgs,
+  collectArgs,
+  fridaArgCount,
+  planArgSlots,
+  planFloatRetTypeSlot,
+  readFloatArgBits,
+  usesSeparateFloatRegisterFile,
+} from "../../gum/nativeFloatArgs";
 import { detectUnsafeContext } from "../../gum/unsafeContext";
 import { DecodedReturnValue, DecodedValue } from "../../shared/decoders/decodedValue";
 import { countFilteredCall } from "../../shared/hook/hook";
@@ -359,7 +367,7 @@ export class NativeHookManager extends HookManager<NativeHookDeclaration, Native
     const readErrno = returns?.errno ? errnoReader(cTypeOf(returns)) : undefined;
     const argSlots = planArgSlots(params);
     const hasFloatArgs = argSlots.some((slot) => slot.kind === "float");
-    const intArgCount = argSlots.filter((slot) => slot.kind === "int").length;
+    const takesFridaArgs = areFridaArgs(argSlots);
     const floatRetSlot = planFloatRetTypeSlot(returns);
     const needsArgs = argDecoders.in.length > 0 || argDecoders.out.length > 0;
     const recordsOnLeave = retTypeDecoder !== undefined || argDecoders.out.length > 0;
@@ -381,14 +389,14 @@ export class NativeHookManager extends HookManager<NativeHookDeclaration, Native
         let decodeMs = 0;
 
         if (needsArgs && params) {
-          const effectiveArgs = hasFloatArgs ? collectArgs(args, context.context, argSlots) : (args as unknown as NativePointer[]);
+          const effectiveArgs = takesFridaArgs ? (args as unknown as NativePointer[]) : collectArgs(args, context.context, argSlots);
           if (argDecoders.in.length > 0) {
             const decodeStart = Date.now();
             argsIn = hookManager.decodeArgs(effectiveArgs, argDecoders.in, logTarget);
             decodeMs = Date.now() - decodeStart;
           }
           if (argDecoders.out.length > 0) {
-            if (hasFloatArgs) {
+            if (!takesFridaArgs) {
               savedArgs = effectiveArgs;
             } else {
               const numArgs = params.length;
@@ -449,7 +457,7 @@ export class NativeHookManager extends HookManager<NativeHookDeclaration, Native
       hook,
       target,
       callerFilter,
-      argCount: needsArgs ? (usesSeparateFloatRegisterFile() ? intArgCount : argSlots.length) : 0,
+      argCount: needsArgs ? fridaArgCount(argSlots) : 0,
       readsFpRegisters: (needsArgs && hasFloatArgs) || (recordsOnLeave && floatRetSlot !== undefined),
       enter,
       ...(recordsOnLeave && { leave }),

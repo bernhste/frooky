@@ -1,5 +1,6 @@
 import { FrookyAgent } from "../../FrookyAgent";
 import { DEFAULT_BASE_DECODER_SETTINGS, DEFAULT_DECODER_SETTINGS, DEFAULT_HOOK_SETTINGS } from "../../shared/defaultValues";
+import { HookSettings } from "../../shared/frookySettings";
 import { normalizeInputParams, normalizeInputReturn } from "../../shared/inputParsing/inputDecodableTypes";
 import { InputParamSettings } from "../../shared/inputParsing/inputSettings";
 import { NativeOffsetHookDeclaration, NativeSymbolHookDeclaration } from "../../shared/hook/hookDeclaration";
@@ -23,6 +24,8 @@ const cm = new CModule(`
   int countdown (int n) { return (n == 0) ? 0 : countdown (n - 1) + 1; }
   void write_val (int val, int *out) { *out = val * 2; }
   int add_one (int n) { return n + 1; }
+  // called with more arguments than it declares, which are where the caller puts them
+  int take_many (int n) { return n + 3; }
   // like read(2): writes 5 bytes into a larger buffer, returns how many, or -1 for an error
   int fill_hello (char *buf, int len, int fail) {
     if (fail) return -1;
@@ -1008,6 +1011,58 @@ describe("NativeHookManager", () => {
         value: { fd: -1, path: null },
         errno: { number: 2, name: "ENOENT", message: "No such file or directory" },
       });
+    });
+
+    it("decodes arguments of every size beyond the registers, also next to a callerFilter", async () => {
+      const text = Memory.allocUtf8String("frooky");
+      const values: [string, NativeFunctionArgumentType, NativeFunctionArgumentValue, unknown][] = [
+        ...Array.from({ length: 8 }, (_, i): [string, "double", number, number] => ["double", "double", i + 0.5, i + 0.5]),
+        ...Array.from({ length: 8 }, (_, i): [string, "int", number, number] => ["int", "int", -i - 1, -i - 1]),
+        ["double", "double", 8.5, 8.5],
+        ["float", "float", 9.25, 9.25],
+        ["signed char", "int8", -3, -3],
+        ["bool", "bool", 1, true],
+        ["short", "int16", -300, -300],
+        ["unsigned int", "uint32", 4000000000, 4000000000],
+        ["const char *", "pointer", text, "frooky"],
+        ["unsigned char", "uint8", 200, 200],
+        ["long", "int64", int64("-9000000000"), "-9000000000"],
+        ["float", "float", -1.5, -1.5],
+        ["int", "int", 42, 42],
+      ];
+      const decodeWith = async (count: number, hookSettings: HookSettings) => {
+        const called = values.slice(0, count);
+        const events: NativeHookEvent[] = [];
+        const agent = { addEventToLog: (event: NativeHookEvent) => events.push(event) } as unknown as FrookyAgent;
+        const manager = new NativeHookManager(stackTrace, agent);
+        const params = normalizeInputParams(
+          called.map(([type]) => type),
+          DEFAULT_DECODER_SETTINGS,
+        );
+        const [hooks] = await resultsOf(await manager.resolveHooks([nativeHook(LIBC, "atoi", { params, hookSettings })]));
+        const hook: NativeHook = { ...hooks![0], symbolName: "take_many", address: cm.take_many };
+        const takeMany = new NativeFunction(
+          cm.take_many,
+          "int",
+          called.map(([, type]) => type),
+        ) as unknown as (...args: NativeFunctionArgumentValue[]) => number;
+
+        manager.registerHooks([hook]);
+        try {
+          await untilHooked(
+            () => void takeMany(...called.map(([, , value]) => value)),
+            () => events.length > 0,
+          );
+        } finally {
+          manager.unregisterHooks([hook]);
+        }
+        return events[0].argsIn!.map(({ value }) => value);
+      };
+
+      expect(await decodeWith(values.length, DEFAULT_HOOK_SETTINGS)).toEqual(values.map(([, , , expected]) => expected));
+      // Records every caller, but through the filter that runs in native code where it can.
+      const filter = { ...DEFAULT_HOOK_SETTINGS, callerFilter: { not: { equals: "none" } } };
+      expect(await decodeWith(20, filter)).toEqual(values.slice(0, 20).map(([, , , expected]) => expected));
     });
 
     itOnIos("decodes CommonCrypto CC_SHA256 input and out digest buffer", async () => {

@@ -94,6 +94,14 @@ export function parseNativeFridaType(type: string): FridaFundamentalType | Frida
   return normalized === "char" ? plainCharType() : FRIDA_FUNDAMENTAL_TYPE_ALIASES[normalized];
 }
 
+// frooky only supports 64-bit processes. A `void *` counts in bytes.
+export const FUNDAMENTAL_TYPE_SIZES: Record<(typeof FRIDA_FUNDAMENTAL_TYPES)[number], number> = {
+  ...{ void: 1, bool: 1, char: 1, uchar: 1, int8: 1, uint8: 1 },
+  ...{ int16: 2, uint16: 2 },
+  ...{ int: 4, uint: 4, int32: 4, uint32: 4, float: 4 },
+  ...{ long: 8, ulong: 8, size_t: 8, ssize_t: 8, int64: 8, uint64: 8, double: 8 },
+};
+
 // The type a value is read and decoded as.
 export function cTypeOf({ type, cType }: { type: string; cType?: string }): string {
   return cType ?? type;

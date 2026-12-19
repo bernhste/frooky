@@ -4,7 +4,7 @@ import { DecodedValue } from "../../shared/decoders/decodedValue";
 import { DecoderSettings } from "../../shared/frookySettings";
 import { formatBytes } from "../../shared/utils";
 import { countArg, DECODER_ARG_ROLES, DecoderArgRole, DecoderArgValues, logDecodeFailure } from "../../shared/decoders/decoderArgs";
-import { FridaFundamentalType, FridaReferenceType } from "./nativeFridaType";
+import { FridaFundamentalType, FridaReferenceType, FUNDAMENTAL_TYPE_SIZES } from "./nativeFridaType";
 import { decodeNativeString } from "./nativeStringDecoder";
 
 type ReferenceDecoder = (input: NativePointer, setting: DecoderSettings, length?: number) => any;
@@ -39,29 +39,6 @@ const referenceDecoders: Record<FridaFundamentalType, ReferenceDecoder> = {
   uint64: (input) => input.readU64().toString(),
   float: (input) => input.readFloat(),
   double: (input) => input.readDouble(),
-};
-
-const POINTEE_SIZES: Record<FridaFundamentalType, () => number> = {
-  void: () => 1,
-  bool: () => 1,
-  char: () => 1,
-  uchar: () => 1,
-  int8: () => 1,
-  uint8: () => 1,
-  int16: () => 2,
-  uint16: () => 2,
-  int: () => 4,
-  int32: () => 4,
-  uint: () => 4,
-  uint32: () => 4,
-  float: () => 4,
-  long: () => Process.pointerSize,
-  ulong: () => Process.pointerSize,
-  size_t: () => Process.pointerSize,
-  ssize_t: () => Process.pointerSize,
-  int64: () => 8,
-  uint64: () => 8,
-  double: () => 8,
 };
 
 // For these pointees, `length` is a byte count rather than an element count.
@@ -99,7 +76,7 @@ export class NativeReferenceDecoder extends Decoder<NativePointer> {
   }
 
   protected elementSize(depth: number): number {
-    return depth > 1 ? Process.pointerSize : POINTEE_SIZES[this.fridaReference.pointee]();
+    return depth > 1 ? Process.pointerSize : FUNDAMENTAL_TYPE_SIZES[this.fridaReference.pointee];
   }
 
   protected decodePointer(pointer: NativePointer, depth: number, length?: number): unknown {

@@ -1,29 +1,56 @@
 import { Param } from "../shared/decoders/decodable";
-import { cTypeOf, parseNativeFridaType } from "../native/decoders/nativeFridaType";
+import { cTypeOf, FUNDAMENTAL_TYPE_SIZES, parseNativeFridaType } from "../native/decoders/nativeFridaType";
 
 interface FloatArgSlot {
   fpIndex: number;
   byteLength: 4 | 8;
 }
 
-// Int and FP argument registers are indexed independently in 64-bit ABIs.
-type NativeArgSlot = { kind: "float"; fpIndex: number; byteLength: 4 | 8 } | { kind: "int"; argIndex: number };
+// Where the caller puts an argument: in a register of its kind, or on the stack once these are used up. Frida's args[]
+// has the integer registers and then the stack in words of 8 bytes.
+export type NativeArgSlot =
+  ({ kind: "float" } & FloatArgSlot) | { kind: "int"; argIndex: number } | { kind: "stack"; argIndex: number; bitOffset: number; byteLength: number };
 
-// SysV x86-64, Windows x64, and AAPCS64 pass 8 FP args in registers; stack FP args are not supported.
+export type CallingConvention = { intRegisters: number; packsStack: boolean };
+
 const MAX_FP_ARG_REGISTERS = 8;
 
-export function planArgSlots(params: readonly Pick<Param, "type" | "cType">[] | undefined): NativeArgSlot[] {
-  if (!params) return [];
+// SysV x86-64 passes 6 integers in registers and AAPCS64 8. On the stack, every argument takes 8 bytes, except on Apple's
+// arm64, where it takes its own size: https://developer.apple.com/documentation/xcode/writing-arm64-code-for-apple-platforms
+export function callingConvention(platform: string = Process.platform, arch: string = Process.arch): CallingConvention {
+  return { intRegisters: arch === "x64" ? 6 : 8, packsStack: platform === "darwin" && arch === "arm64" };
+}
 
+export function planArgSlots(
+  params: readonly Pick<Param, "type" | "cType">[] | undefined,
+  { intRegisters, packsStack }: CallingConvention = callingConvention(),
+): NativeArgSlot[] {
   let fpIndex = 0;
   let argIndex = 0;
-  return params.map((param) => {
+  let stackBytes = 0;
+  return (params ?? []).map((param) => {
     const fridaType = parseNativeFridaType(cTypeOf(param));
-    if (fridaType === "float" || fridaType === "double") {
+    const isFloat = fridaType === "float" || fridaType === "double";
+    if (isFloat && fpIndex < MAX_FP_ARG_REGISTERS) {
       return { kind: "float", fpIndex: fpIndex++, byteLength: fridaType === "float" ? 4 : 8 };
     }
-    return { kind: "int", argIndex: argIndex++ };
+    if (!isFloat && argIndex < intRegisters) return { kind: "int", argIndex: argIndex++ };
+
+    const byteLength = packsStack && typeof fridaType === "string" ? FUNDAMENTAL_TYPE_SIZES[fridaType] : 8;
+    const offset = Math.ceil(stackBytes / byteLength) * byteLength;
+    stackBytes = offset + byteLength;
+    return { kind: "stack", argIndex: intRegisters + Math.floor(offset / 8), bitOffset: (offset % 8) * 8, byteLength };
   });
+}
+
+// How many of Frida's args[] the slots read.
+export function fridaArgCount(argSlots: readonly NativeArgSlot[]): number {
+  return Math.max(0, ...argSlots.map((slot) => (slot.kind === "float" ? 0 : slot.argIndex + 1)));
+}
+
+// Whether args[i] is the parameter i.
+export function areFridaArgs(argSlots: readonly NativeArgSlot[]): boolean {
+  return argSlots.every((slot, i) => slot.kind !== "float" && slot.argIndex === i && (slot.kind === "int" || slot.byteLength === 8));
 }
 
 export function planFloatRetTypeSlot(returns: { type: string; cType?: string } | undefined): FloatArgSlot | undefined {
@@ -71,8 +98,6 @@ export function bitsFromNumber(value: number, byteLength: 4 | 8): NativePointer 
 }
 
 export function readFloatArgBits(context: CpuContext, slot: FloatArgSlot): NativePointer | null {
-  if (slot.fpIndex >= MAX_FP_ARG_REGISTERS) return null;
-
   const registers = context as unknown as Record<string, ArrayBuffer | number | undefined>;
 
   const xmm = registers[XMM_REGISTERS[slot.fpIndex]];
@@ -96,6 +121,7 @@ export function collectArgs(args: InvocationArguments | NativePointer[], context
     const slot = argSlots[i];
     if (!separateFloatLanes) collected[i] = args[i];
     else if (slot.kind === "float") collected[i] = readFloatArgBits(context, slot) ?? ptr(0);
+    else if (slot.kind === "stack" && slot.byteLength < 8) collected[i] = args[slot.argIndex].shr(slot.bitOffset).and(2 ** (slot.byteLength * 8) - 1);
     else collected[i] = args[slot.argIndex];
   }
   return collected;

@@ -1,3 +1,4 @@
+import { NativeArgSlot, planArgSlots } from "../../gum/nativeFloatArgs";
 import { parseNativeFridaType } from "../../native/decoders/nativeFridaType";
 
 export type ObjcValueKind =
@@ -69,6 +70,17 @@ export function objcValueKind(type: string): ObjcValueKind {
   }
   // Fall back to raw C decoding for typedefs (e.g. SecKeyRef) and enums (e.g. NSComparisonResult).
   return { kind: "c", cType: normalized };
+}
+
+// The C type whose size an argument has.
+export function argCType(type: string): string {
+  const valueKind = objcValueKind(type);
+  return valueKind.kind === "c" ? valueKind.cType : "void *";
+}
+
+// Where the arguments of a method are, without `self` and `_cmd`, which take the first two registers.
+export function planMethodArgSlots(encodedArgTypes: readonly string[]): NativeArgSlot[] {
+  return planArgSlots(["void *", "void *", ...encodedArgTypes.map(argCType)].map((type) => ({ type }))).slice(2);
 }
 
 export function argSlotType(type: string): string {

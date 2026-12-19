@@ -3,28 +3,8 @@ import { Decodable } from "../../shared/decoders/decodable";
 import { DecodedValue } from "../../shared/decoders/decodedValue";
 import { logger } from "../../shared/logger";
 import { ConstantSet, decodeConstant, decodeBitmask } from "../../shared/decoders/constantNames";
-import { FridaFundamentalType, parseNativeFridaType } from "./nativeFridaType";
+import { FUNDAMENTAL_TYPE_SIZES, parseNativeFridaType } from "./nativeFridaType";
 import { decodeSigned64 } from "./nativeValueDecoder";
-
-const BYTE_SIZES: Partial<Record<FridaFundamentalType, () => number>> = {
-  bool: () => 1,
-  char: () => 1,
-  uchar: () => 1,
-  int8: () => 1,
-  uint8: () => 1,
-  int16: () => 2,
-  uint16: () => 2,
-  int: () => 4,
-  uint: () => 4,
-  int32: () => 4,
-  uint32: () => 4,
-  int64: () => 8,
-  uint64: () => 8,
-  long: () => Process.pointerSize,
-  ulong: () => Process.pointerSize,
-  size_t: () => Process.pointerSize,
-  ssize_t: () => Process.pointerSize,
-};
 
 export type NativeIntType = { size: number; unsigned: boolean };
 
@@ -32,7 +12,7 @@ export type NativeIntType = { size: number; unsigned: boolean };
 export function nativeIntType(type: string): NativeIntType {
   const fridaType = parseNativeFridaType(type);
   if (typeof fridaType !== "string") return { size: 4, unsigned: false };
-  return { size: BYTE_SIZES[fridaType]?.() ?? 4, unsigned: /^(uchar|uint|ulong|size_t|bool)/.test(fridaType) };
+  return { size: FUNDAMENTAL_TYPE_SIZES[fridaType], unsigned: /^(uchar|uint|ulong|size_t|bool)/.test(fridaType) };
 }
 
 export function readUnsignedBits(value: NativePointer, intType: NativeIntType): UInt64 {

@@ -64,7 +64,7 @@ The event shows your name, and the value is decoded as the type it stands for:
 
 Without an entry in `types`, frooky skips a hook with an unknown name and logs a warning that lists the missing names. It doesn't guess, because a wrong guess isn't visible: a `float` is passed in another register than an integer, so frooky would show a wrong number for it and for every parameter after it.
 
-A struct passed by value can't be decoded. Leave it and the parameters after it out of `params`.
+A struct passed by value can't be decoded. Leave it and the parameters after it out of `params`. A function that returns a struct of more than 16 bytes has a hidden first parameter on x86_64, which the Android Emulator uses on most computers: declare it there as a `void *` before the others.
 
 See [`06_own_type_names.yaml`](examples/android/native/03_decoders/06_own_type_names.yaml).
 

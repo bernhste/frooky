@@ -29,9 +29,8 @@ export class NativeHexDecoder extends Decoder<NativePointer> {
     };
   }
 
-  // Null for a float argument passed on the stack (9th and later).
-  private readNumber(value: NativePointer | null): string | null {
-    return value === null ? null : "0x" + readUnsignedBits(value, this.bitsType).toString(16);
+  private readNumber(value: NativePointer): string {
+    return "0x" + readUnsignedBits(value, this.bitsType).toString(16);
   }
 
   private readBytes(input: NativePointer, args: DecoderArgValues | undefined): string | null {

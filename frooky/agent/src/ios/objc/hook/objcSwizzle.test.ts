@@ -3,7 +3,7 @@ import { NativeCallerFilter } from "../../../gum/nativeCallerFilter";
 import { stackBounds } from "../../../gum/unsafeContext";
 import { HookStackTrace, UnsafeContext } from "../../../shared/platformStackTrace";
 import { ObjcHook } from "./objcHook";
-import { ObjcSwizzler, SwizzledObjcHook } from "./objcSwizzle";
+import { callbackArgTypes, ObjcSwizzler, SwizzledObjcHook } from "./objcSwizzle";
 
 const CLASS_NAME = "FrookyObjcSwizzleTest";
 const IDLE_MS = 50;
@@ -46,6 +46,13 @@ function tracingHook(stackTraces: HookStackTrace[]): SwizzledObjcHook {
     leaveSwizzled: () => {},
   };
 }
+
+describe("callbackArgTypes()", () => {
+  it("keeps whole registers, and the size of the arguments on the stack, so the original method gets the same values", () => {
+    const types = callbackArgTypes(["int", "BOOL", "id", "double", "int", "int", "int", "BOOL", "short", "int", "float", "NSInteger"]);
+    expect(types.join()).toBe("pointer,pointer,pointer,double,pointer,pointer,pointer,uint8,uint16,uint32,float,pointer");
+  });
+});
 
 describe("ObjcSwizzler", () => {
   let instance: ObjC.Object;

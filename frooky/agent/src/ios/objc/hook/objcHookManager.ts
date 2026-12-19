@@ -3,7 +3,7 @@ import { FrookyAgent } from "../../../FrookyAgent";
 import { moduleRegistry } from "../../../gum/moduleRegistry";
 import { FunctionHook, FunctionListeners, NativeFiltering } from "../../../gum/functionListeners";
 import { HookedCodeIndex, HookedCodeRange, INTERCEPTOR_PATCH_BYTES } from "../../../gum/hookedCodeIndex";
-import { collectArgs, planArgSlots, planFloatRetTypeSlot, readFloatArgBits } from "../../../gum/nativeFloatArgs";
+import { collectArgs, fridaArgCount, planFloatRetTypeSlot, readFloatArgBits } from "../../../gum/nativeFloatArgs";
 import { NativeCallerFilter } from "../../../gum/nativeCallerFilter";
 import { detectUnsafeContext } from "../../../gum/unsafeContext";
 import { Decoder } from "../../../shared/decoders/baseDecoder";
@@ -23,7 +23,7 @@ import { loadedObjcClassNames, objcClassNamesInModules } from "../objcClasses";
 import { ownMethodsByImplementation } from "../objcMethodImplementations";
 import { loadedSubclasses, subclassesOverriding } from "../objcSubclasses";
 import { parseObjcMethodEncoding } from "../objcTypeEncoding";
-import { argSlotType, objcValueKind } from "../objcTypes";
+import { argSlotType, objcValueKind, planMethodArgSlots } from "../objcTypes";
 import { describeObjcHook, ObjcHook } from "./objcHook";
 import { ObjcHookEvent } from "./objcHookEvent";
 import { canSwizzleObjcMethod, ObjcSwizzler, SwizzledObjcHook } from "./objcSwizzle";
@@ -464,8 +464,7 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
     // Registers follow the type encoding; arguments after a by-value struct have unknown register layout and are left undecoded.
     const firstStruct = hook.encodedArgTypes.findIndex((type) => objcValueKind(type).kind === "unsupported");
     const decodedParamCount = firstStruct === -1 ? hook.encodedArgTypes.length : firstStruct;
-    const argSlots = planArgSlots(hook.encodedArgTypes.slice(0, decodedParamCount).map((type) => ({ type: argSlotType(type) })));
-    const intArgCount = argSlots.filter((slot) => slot.kind === "int").length;
+    const argSlots = planMethodArgSlots(hook.encodedArgTypes.slice(0, decodedParamCount));
     const floatRetSlot = planFloatRetTypeSlot({ type: argSlotType(hook.encodedReturnType) });
     const recordsStackTrace = needsStackTrace(hook.hookSettings);
     const needsArgs = installedHook.inArgDecoders.length > 0 || installedHook.outArgDecoders.length > 0;
@@ -481,9 +480,7 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
       try {
         let methodArgs: NativePointer[] = [];
         if (needsArgs) {
-          const intArgs: NativePointer[] = new Array(intArgCount);
-          for (let i = 0; i < intArgCount; i++) intArgs[i] = args[IMPLICIT_ARG_COUNT + i];
-          methodArgs = collectArgs(intArgs, context.context, argSlots);
+          methodArgs = collectArgs(args, context.context, argSlots);
           // Pad undecoded arguments after a by-value struct so their decoders still receive a slot.
           for (let i = decodedParamCount; i < hook.params.length; i++) methodArgs.push(ptr(0));
         }
@@ -521,8 +518,8 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
 
     return {
       ...installedHook,
-      argCount: needsArgs ? IMPLICIT_ARG_COUNT + intArgCount : 1,
-      readsFpRegisters: (needsArgs && intArgCount < argSlots.length) || (recordsOnLeave && floatRetSlot !== undefined),
+      argCount: needsArgs ? Math.max(IMPLICIT_ARG_COUNT, fridaArgCount(argSlots)) : 1,
+      readsFpRegisters: (needsArgs && argSlots.some((slot) => slot.kind === "float")) || (recordsOnLeave && floatRetSlot !== undefined),
       enter,
       ...(recordsOnLeave && { leave }),
       enterSwizzled(self, methodArgs, stackTrace) {
