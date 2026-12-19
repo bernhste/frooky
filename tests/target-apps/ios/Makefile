@@ -105,6 +105,7 @@ build: $(BUILD_DIR) $(DIST_DIR)
 		echo "Configured Frida Gadget link flags ($$STAGED, address=$(GADGET_ADDRESS):$(GADGET_PORT))"; \
 	fi
 
+# gum-graft adds segments without updating LC_DYLD_CHAINED_FIXUPS.seg_count, which dyld rejects on MH_DYLIB (*.debug.dylib).
 	@if [ "$(PLATFORM)" = "simulator" ]; then \
 		cd "$(CLONE_DIR)" && \
 		IOS_SCHEME=$$(xcodebuild -list -json | jq -r '.project.targets[0]') && \
@@ -140,6 +141,7 @@ build: $(BUILD_DIR) $(DIST_DIR)
 			CODE_SIGN_STYLE=Automatic \
 			CODE_SIGN_IDENTITY="Apple Development" \
 			DEVELOPMENT_TEAM="$$RESOLVED_TEAM" \
+			$(if $(filter 1,$(GUM_GRAFT_ENABLED)),ENABLE_DEBUG_DYLIB=NO) \
 			$(BUILD_SETTINGS); \
 	fi
 

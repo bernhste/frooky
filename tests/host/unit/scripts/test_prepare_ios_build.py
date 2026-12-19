@@ -108,6 +108,8 @@ class TestConfigAndTeamId:
         }
 
         def fake_run(cmd, **kwargs):
+            if cmd[0] == "defaults":
+                return MagicMock(returncode=1, stdout="")
             if cmd[0] == "security":
                 return MagicMock(stdout='  1) 0123456789ABCDEF0123456789ABCDEF01234567 "Apple Development: Dev (AB12CD34EF)"\n')
             if cmd[:3] == ["xcrun", "devicectl", "list"]:
@@ -118,6 +120,17 @@ class TestConfigAndTeamId:
         with patch("subprocess.run", side_effect=fake_run):
             assert ios_build.resolve_team_id("<APPLE_TEAM_ID>") == "AB12CD34EF"
             assert ios_build.resolve_device_udid("<IOS_DEVICE_UDID>") == "00008110-0011223344556677"
+
+    def test_prefers_xcode_last_selected_team_id_over_keychain_cert_ou(self):
+        def fake_run(cmd, **kwargs):
+            if cmd[0] == "defaults":
+                return MagicMock(returncode=0, stdout="D63BQ5LV59\n")
+            if cmd[0] == "security":
+                return MagicMock(stdout='  1) 0123456789ABCDEF0123456789ABCDEF01234567 "Apple Development: Dev (5Y42G8T2AY)"\n')
+            raise AssertionError(f"Unexpected command: {cmd}")
+
+        with patch("subprocess.run", side_effect=fake_run):
+            assert ios_build.resolve_team_id(None) == "D63BQ5LV59"
 
     def test_gadget_config_uses_optional_for_simulator_and_required_for_device(self):
         sim = ios_build.gadget_config("simulator", "0.0.0.0", 27042)

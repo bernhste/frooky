@@ -99,6 +99,17 @@ def _clean_placeholder(value: str | None) -> str | None:
     return value
 
 
+def detect_xcode_team_id() -> str | None:
+    result = subprocess.run(
+        ["defaults", "read", "com.apple.dt.Xcode", "IDEProvisioningTeamManagerLastSelectedTeamID"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    team = result.stdout.strip()
+    return team if result.returncode == 0 and TEAM_ID_PATTERN.match(team) else None
+
+
 def detect_keychain_team_id() -> str | None:
     result = subprocess.run(
         ["security", "find-identity", "-v", "-p", "codesigning"],
@@ -113,7 +124,7 @@ def detect_keychain_team_id() -> str | None:
 
 
 def resolve_team_id(cli_team_id: str | None = None) -> str:
-    team_id = _clean_placeholder(cli_team_id) or detect_keychain_team_id()
+    team_id = _clean_placeholder(cli_team_id) or detect_xcode_team_id() or detect_keychain_team_id()
     if not team_id:
         raise BuildError("Physical iOS device builds require an Apple Development signing identity in Keychain (Xcode -> Settings -> Accounts) or --team-id / TEAM_ID=<10-char ID>")
     if not TEAM_ID_PATTERN.match(team_id):
