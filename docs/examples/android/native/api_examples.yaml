@@ -20,6 +20,13 @@ settings:
   maxStackFrames: 8
   maxLength: 256
 
+# What the type names below stand for that frooky doesn't know: of the kernel and of OpenGL.
+types:
+  mode_t: unsigned int
+  GLenum: unsigned int
+  GLfloat: float
+  GLubyte: unsigned char
+
 hookCollections:
   # ---- Hook declarations ----
 
@@ -225,6 +232,20 @@ hookCollections:
       params:
       - ["const char *", filename, { maxLength: 500, argFilter: { startsWith: /data/ } }]
       - [int, flags, { decoder: dlopenFlags }]
+
+  # ---- Own type names ----
+
+  # OpenGL has its own names for basic types, see `types` above. Apps read the renderer to detect an emulator.
+  # Docs: https://registry.khronos.org/OpenGL-Refpages/es3.0/html/glGetString.xhtml
+  # Docs: https://registry.khronos.org/OpenGL-Refpages/es3.0/html/glClearColor.xhtml
+  - module: libGLESv2.so
+    hooks:
+    - symbol: glGetString
+      returns: "const GLubyte *"
+      params:
+      - [GLenum, name, { decoder: { constant: { GL_VENDOR: 0x1F00, GL_RENDERER: 0x1F01, GL_VERSION: 0x1F02, GL_EXTENSIONS: 0x1F03 } } }]
+    - symbol: glClearColor
+      params: [[GLfloat, red], [GLfloat, green], [GLfloat, blue], [GLfloat, alpha]]
 
   # ---- Several hooks on one function ----
 

@@ -12,6 +12,9 @@ export interface Decodable {
   /** Name shown for the value in events. */
   name?: string;
 
+  /** Native hooks: the C type that `types` of the hook file gives for `type`. */
+  cType?: string;
+
   /** Java class that declares the hooked method. Set by frooky; not needed in hook files. */
   declaringClass?: string;
 

@@ -85,6 +85,8 @@ int sqlite3_exec(
 );
 ```
 
+frooky doesn't know the type names of every library, e.g. `GLfloat`: [`types`](./decoders-native.md#own-type-names) at the top of the hook file says what they stand for.
+
 Declare the parameters up to the last one you want to decode; the ones after it can be left out. How each type is decoded is described in [Decoders for Native Hooks](./decoders-native.md#how-frooky-picks-a-decoder).
 
 ## What a Parameter Can Have

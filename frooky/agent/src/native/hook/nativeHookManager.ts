@@ -19,8 +19,10 @@ import { addressHashCode, compileNamePattern, fromSource, NamePattern, plural } 
 import { DecoderResolver } from "../../shared/decoders/decoderResolver";
 import { NativeDecoderResolver } from "../decoders/nativeDecoderResolver";
 import { errnoReader } from "../decoders/nativeErrno";
+import { cTypeOf } from "../decoders/nativeFridaType";
 import { describeKnownFunction, KnownDeclaration, knownDeclaration, KnownLibrary } from "../knownFunctions";
 import { NativeModuleWatcher } from "../nativeModuleWatcher";
+import { resolveNamedTypes } from "../nativeTypes";
 import { ModuleExports, moduleExports, resolveNativeHook, resolveNativeHookInMatchingModule } from "./nativeAddressResolver";
 import { NativeHook } from "./nativeHook";
 import { NativeHookEvent } from "./nativeHookEvent";
@@ -80,7 +82,7 @@ export class NativeHookManager extends HookManager<NativeHookDeclaration, Native
   private readonly knownLibraries: readonly KnownLibrary[];
 
   constructor(platformStackTrace: PlatformStackTrace, frookyAgent: FrookyAgent, options: NativeHookManagerOptions = {}) {
-    super(options.decoderResolver ?? NativeDecoderResolver, platformStackTrace, frookyAgent);
+    super(resolveNamedTypes(options.decoderResolver ?? NativeDecoderResolver), platformStackTrace, frookyAgent);
     this.knownLibraries = options.knownLibraries ?? [];
   }
 
@@ -354,7 +356,7 @@ export class NativeHookManager extends HookManager<NativeHookDeclaration, Native
     const { params, returns } = this.declarationOf(hook, target);
     const argDecoders = this.resolveArgDecoders(params, returns);
     const retTypeDecoder = returns ? this.resolveRetTypeDecoder(returns) : undefined;
-    const readErrno = returns?.errno ? errnoReader(returns.type) : undefined;
+    const readErrno = returns?.errno ? errnoReader(cTypeOf(returns)) : undefined;
     const argSlots = planArgSlots(params);
     const hasFloatArgs = argSlots.some((slot) => slot.kind === "float");
     const intArgCount = argSlots.filter((slot) => slot.kind === "int").length;

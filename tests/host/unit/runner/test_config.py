@@ -192,6 +192,17 @@ class TestLoadHookConfigs:
         with pytest.raises(ValueError, match="'byteFormat' was unexpected"):
             validate_hook_config(config(returns={"byteFormat": "hex"}))
 
+    def test_accepts_types_only_at_the_top_of_the_file(self):
+        types = {"GLfloat": "float", "enum color": "int", "gl::Id": "unsigned int", "Text": "char *"}
+        config = {"types": types, "hookCollections": [{"module": "libgl.so", "hooks": [{"symbol": "draw", "params": [["GLfloat", "x"]]}]}]}
+
+        assert validate_hook_config(config) == config
+        for invalid in ({"GLfloat *": "float *"}, {"1Type": "int"}, {"GLfloat": 4}, {"GLfloat": "float("}):
+            with pytest.raises(ValueError, match="types"):
+                validate_hook_config({**config, "types": invalid})
+        with pytest.raises(ValueError, match="'types' was unexpected"):
+            validate_hook_config({"hookCollections": [{"module": "libgl.so", "types": types, "hooks": []}]})
+
     def test_accepts_the_constants_of_a_decoder_next_to_its_name(self):
         def config(target, decoder):
             return {"hookCollections": [{target: "a", "hooks": [{"symbol" if target == "module" else "method": "run", "params": [["int", "flags", {"decoder": decoder}]]}]}]}

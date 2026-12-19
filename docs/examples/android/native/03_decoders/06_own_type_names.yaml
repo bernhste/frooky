@@ -1,0 +1,41 @@
+metadata:
+  name: "Decoders (Native): Own Type Names"
+  description: |
+    `types` says what a library's own type names stand for, like a `typedef` in C. Events show the name, and
+    the value is decoded as the type it stands for.
+  version: 1
+  author: frooky dev
+  platform: Android
+
+# Target: tests/target-apps/android/value-passing-native (cpp/*.c), press "Start".
+# Run:    frooky -U -f value_passing_native.frooky.target.app docs/examples/android/native/03_decoders/06_own_type_names.yaml
+# See:    docs/decoders-native.md#own-type-names
+
+types:
+  temperature_t: float
+  sensor_id_t: unsigned int
+  enum log_level: int
+
+hookCollections:
+  - module: libreceiveFundamentalReference.so
+    hooks:
+      # typedef float temperature_t; typedef unsigned int sensor_id_t;
+      # temperature_t limit_temperature(temperature_t celsius, sensor_id_t sensor, const temperature_t *limit)
+      - symbol: limit_temperature
+        returns: temperature_t
+        params:
+          - [temperature_t, celsius]
+          - [sensor_id_t, sensor]
+          - ["const temperature_t *", limit]
+
+  - module: libreceiveFundamentalValue.so
+    hooks:
+      # int set_log_level(enum log_level level)
+      - symbol: set_log_level
+        params:
+          - [enum log_level, level, { decoder: { constant: { DEBUG: 3, INFO: 4, WARN: 5 } } }]
+
+# Expected events:
+#   limit_temperature: argsIn [{type: temperature_t, name: celsius, value: 91.25}, {type: sensor_id_t, name: sensor, value: 7},
+#                      {type: "const temperature_t *", name: limit, value: 80.5}], returnValue {type: temperature_t, value: 80.5}
+#   set_log_level:     argsIn [{type: enum log_level, name: level, value: "WARN"}]

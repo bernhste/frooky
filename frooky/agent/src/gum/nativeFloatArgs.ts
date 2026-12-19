@@ -1,5 +1,5 @@
 import { Param } from "../shared/decoders/decodable";
-import { parseNativeFridaType } from "../native/decoders/nativeFridaType";
+import { cTypeOf, parseNativeFridaType } from "../native/decoders/nativeFridaType";
 
 interface FloatArgSlot {
   fpIndex: number;
@@ -12,13 +12,13 @@ type NativeArgSlot = { kind: "float"; fpIndex: number; byteLength: 4 | 8 } | { k
 // SysV x86-64, Windows x64, and AAPCS64 pass 8 FP args in registers; stack FP args are not supported.
 const MAX_FP_ARG_REGISTERS = 8;
 
-export function planArgSlots(params: readonly Pick<Param, "type">[] | undefined): NativeArgSlot[] {
+export function planArgSlots(params: readonly Pick<Param, "type" | "cType">[] | undefined): NativeArgSlot[] {
   if (!params) return [];
 
   let fpIndex = 0;
   let argIndex = 0;
   return params.map((param) => {
-    const fridaType = parseNativeFridaType(param.type);
+    const fridaType = parseNativeFridaType(cTypeOf(param));
     if (fridaType === "float" || fridaType === "double") {
       return { kind: "float", fpIndex: fpIndex++, byteLength: fridaType === "float" ? 4 : 8 };
     }
@@ -26,10 +26,10 @@ export function planArgSlots(params: readonly Pick<Param, "type">[] | undefined)
   });
 }
 
-export function planFloatRetTypeSlot(returns: { type: string } | undefined): FloatArgSlot | undefined {
+export function planFloatRetTypeSlot(returns: { type: string; cType?: string } | undefined): FloatArgSlot | undefined {
   if (!returns) return undefined;
 
-  const fridaType = parseNativeFridaType(returns.type);
+  const fridaType = parseNativeFridaType(cTypeOf(returns));
   if (fridaType === "float" || fridaType === "double") {
     return { fpIndex: 0, byteLength: fridaType === "float" ? 4 : 8 };
   }

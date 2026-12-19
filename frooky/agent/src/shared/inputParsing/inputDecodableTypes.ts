@@ -13,6 +13,14 @@ import { InputParamSettings, InputReturnSettings, JavaConstants, normalizeValueS
 export type NativeValueType = string;
 
 /**
+ * The name of a C type without a pointer, e.g. `GLfloat` or `enum log_level`.
+ *
+ * @pattern ^[A-Za-z_](?:[A-Za-z0-9_ :<>,]*[A-Za-z0-9_>])?$
+ * @public
+ */
+export type NativeTypeName = string;
+
+/**
  * An Objective-C type as written in Apple's documentation, e.g. `id`, `NSString *`, `BOOL`, `NSInteger` or
  * `const char *`.
  *

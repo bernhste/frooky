@@ -6,6 +6,10 @@ import { DecoderResolver } from "../shared/decoders/decoderResolver";
 import { ObjcDecoderResolver } from "./objc/decoders/objcDecoderResolver";
 
 const CORE_FOUNDATION_TYPE = /^(?:const )?((?:CF|Sec)\w+Ref)(?: ?(\*))?$/;
+const OBJC_POINTER_TYPES = new Set(["id", "Class", "SEL", "IMP"]);
+
+// Pointers without a `*` in their name.
+export const isIosPointerType = (type: string): boolean => CORE_FOUNDATION_TYPE.test(type.trim()) || OBJC_POINTER_TYPES.has(type.trim());
 
 let mallocSize: NativeFunction<number | UInt64, [NativePointer]> | null = null;
 

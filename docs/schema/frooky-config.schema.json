@@ -242,6 +242,19 @@
       },
       "description": "Default settings for all hooks in this file. Can be overridden per hook collection or hook."
     },
+    "types": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string",
+        "description": "A C type, e.g. `int`, `const char *` or `char *const []`.",
+        "pattern": "^[A-Za-z_](?:[A-Za-z0-9_ :*&<>,\\[\\]]*[A-Za-z0-9_*&>\\]])?$"
+      },
+      "propertyNames": {
+        "description": "The name of a C type without a pointer, e.g. `GLfloat` or `enum log_level`.",
+        "pattern": "^[A-Za-z_](?:[A-Za-z0-9_ :<>,]*[A-Za-z0-9_>])?$"
+      },
+      "description": "Native hooks: what type names that frooky doesn't know stand for, like a `typedef` in C, e.g. `{ GLfloat: float, GLenum: unsigned int, MyHandle: void * }`. Events show the name, and the value is read as the type it stands for, also in pointers such as `GLfloat *`."
+    },
     "hookCollections": {
       "type": "array",
       "items": {

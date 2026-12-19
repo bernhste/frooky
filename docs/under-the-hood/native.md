@@ -411,12 +411,14 @@ flowchart LR
 
 A native value only has its declared decoder, fixed when the hook is installed: a native value is just a number or an address, with no runtime type to look at. Its declared type is the `type` in the hook file, which `parseNativeFridaType()` maps to a Frida type: it drops `const` and `volatile`, reads an array (`char *[]`) as a pointer, and knows the C and JNI names of the fundamental types, e.g. `uint8_t`, `long long` or `jint`. `NativeDecoderResolver` picks the decoder:
 
-| Declared type                                                   | Decoder                  | Output                                                                                             |
-| --------------------------------------------------------------- | ------------------------ | -------------------------------------------------------------------------------------------------- |
-| A fundamental type, e.g. `int`, `size_t` or `jint`              | `NativeValueDecoder`     | The value; a 64-bit value is a decimal string                                                      |
-| A pointer to a fundamental type, e.g. `char *` or `int *`       | `NativeReferenceDecoder` | The value it points to: a string for `char *`, the number for `int *`, the address for `void *`    |
-| A pointer to UTF-16 units, e.g. `const jchar *` or `char16_t *` | `NativeUtf16Decoder`     | The string                                                                                         |
-| Anything else, e.g. `FILE *`, `struct stat *` or `pid_t`        | `NativeFallbackDecoder`  | The raw value in hex, e.g. `0x7b2c4a1f00`: the address for a pointer, the value itself for `pid_t` |
+| Declared type                                                   | Decoder                  | Output                                                                                          |
+| --------------------------------------------------------------- | ------------------------ | ----------------------------------------------------------------------------------------------- |
+| A fundamental type, e.g. `int`, `size_t` or `jint`              | `NativeValueDecoder`     | The value; a 64-bit value is a decimal string                                                   |
+| A pointer to a fundamental type, e.g. `char *` or `int *`       | `NativeReferenceDecoder` | The value it points to: a string for `char *`, the number for `int *`, the address for `void *` |
+| A pointer to UTF-16 units, e.g. `const jchar *` or `char16_t *` | `NativeUtf16Decoder`     | The string                                                                                      |
+| Any other pointer, e.g. `FILE *` or `struct stat *`             | `NativeFallbackDecoder`  | The address, e.g. `0x7b2c4a1f00`                                                                |
+
+A name of the file's [`types`](../decoders-native.md#own-type-names), e.g. `GLfloat`, gets the type it stands for as `cType` while the hook declarations are normalized (`applyTypeDefinitions()`), and a hook with any other unknown name is skipped there (`skipHooksWithUnknownTypes()`). Everything that reads the value, i.e. the registers (`planArgSlots()`), `errno` and the decoder, uses `cTypeOf()`, and only the event shows the name.
 
 `NativeDecoderResolver` checks for UTF-16 first: `jchar` is also a fundamental type (`uint16`), so `const jchar *` would otherwise be read as a pointer to one number. A `decoder:` overrides the table, e.g. `hex` or `string` for a buffer with a `slice`, `fd` or a constant preset; see [Decoders for Native Hooks](../decoders-native.md).
 
@@ -426,6 +428,7 @@ Objective-C hooks decode their C values with these decoders too: `ObjcDecoderRes
 
 - [`nativeDecoderResolver.ts`](../../frooky/agent/src/native/decoders/nativeDecoderResolver.ts)
 - [`nativeFridaType.ts`](../../frooky/agent/src/native/decoders/nativeFridaType.ts) (`parseNativeFridaType()`)
+- [`nativeTypes.ts`](../../frooky/agent/src/native/nativeTypes.ts) (`types` of a hook file)
 
 ### Known Functions
 

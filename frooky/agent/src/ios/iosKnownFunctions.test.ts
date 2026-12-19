@@ -2,7 +2,7 @@ import ObjC from "frida-objc-bridge";
 import { knownDeclaration } from "../native/knownFunctions";
 import { DEFAULT_BASE_DECODER_SETTINGS, DEFAULT_DECODER_SETTINGS } from "../shared/defaultValues";
 import { KNOWN_FUNCTIONS } from "./iosKnownFunctions";
-import { IosNativeDecoderResolver } from "./iosNativeDecoderResolver";
+import { IosNativeDecoderResolver, isIosPointerType } from "./iosNativeDecoderResolver";
 
 const decode = (type: string, value: NativePointer) =>
   IosNativeDecoderResolver.resolveDecoder({ type, settings: DEFAULT_DECODER_SETTINGS }).decode(value);
@@ -33,6 +33,13 @@ describe("KNOWN_FUNCTIONS of iOS", () => {
       .flatMap(({ functions }) => Object.keys(functions))
       .filter((symbol) => Module.findGlobalExportByName(symbol) === null);
     expect(missing).toEqual([]);
+  });
+});
+
+describe("isIosPointerType()", () => {
+  it("knows the pointers whose names have no `*`", () => {
+    const types = ["CFStringRef", "const CFDataRef", "SecKeyRef", "id", "SEL", "GLfloat", "CGFloat", "CGRect"];
+    expect(types.filter(isIosPointerType)).toEqual(["CFStringRef", "const CFDataRef", "SecKeyRef", "id", "SEL"]);
   });
 });
 

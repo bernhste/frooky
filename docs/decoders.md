@@ -573,7 +573,7 @@ hooks:
 
 A 32-bit integer is compared by its bits, so a constant can be written in hex, e.g. `0x80000000` for the `int` `-2147483648`.
 
-**In native hooks**, the value is read with the size of its declared type, e.g. 32 bits for `int` and `unsigned int`. A type frooky doesn't know, e.g. `mode_t`, is read as 32 bits, the size of a C enum. For the flags and constants of system calls, frooky has [presets](./decoders-native.md#constant-presets) with the constants built in.
+**In native hooks**, the value is read with the size of its declared type, e.g. 32 bits for `int` and `unsigned int`. For the flags and constants of system calls, frooky has [presets](./decoders-native.md#constant-presets) with the constants built in.
 
 #### Java Hooks: The Constants of a Class
 

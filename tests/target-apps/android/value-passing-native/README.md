@@ -11,6 +11,7 @@ For the examples in `docs/examples/android/native/`, the libraries also have:
 - `count_args`, which takes a NULL-terminated `argv`
 - `open_log`, `open_socket` and `write_log`, which open `/dev/null` and a UDP socket and write to both, for file descriptors and `open`/`socket` flags
 - `report_load_stage` in `libloadStage.so`, called from `libloadTime.so`'s constructor and from its `JNI_OnLoad` while it loads. The app loads `libloadStage.so` first, so a hook on it is installed before these calls
+- `limit_temperature`, whose parameters have the library's own type names `temperature_t` (a `float`) and `sensor_id_t`, for `types`
 - `set_log_level`, `set_permissions` and `map_page`, which take an enum, a bitmask and `mmap` flags
 - `startup_step` in `libstartupFactory.so`, `libstartupApplication.so` and `libstartupProvider.so`, built from `cpp/startupStage.c`. Each library calls it and libc's `getenv` from its constructor and from its `JNI_OnLoad`. The app loads them at three stages of its startup (`MastgTest.kt`, `AndroidManifest.xml`): from its component factory `StartupComponentFactory`, which Android creates before `targetReady`, from the static initializer of its `Application` class `StartupApplication`, and from `StartupProvider.onCreate()`. Only a hook with `early: true` records the calls of the factory's library
 

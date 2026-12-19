@@ -217,7 +217,7 @@ int OSSL_CMP_validate_cert_path(const OSSL_CMP_CTX *ctx,
                                 X509 *cert);
 ```
 
-How each type is decoded, e.g. `char *` as a string and `int *` as the `int` it points to, is described in [Decoders for Native Hooks](./decoders-native.md). Buffers and output parameters need a [`slice` or a `direction`](./decoders.md#decoder-settings).
+How each type is decoded, e.g. `char *` as a string and `int *` as the `int` it points to, is described in [Decoders for Native Hooks](./decoders-native.md). If a library has its own names for basic types, e.g. `GLfloat`, say what they stand for with [`types`](./decoders-native.md#own-type-names). Buffers and output parameters need a [`slice` or a `direction`](./decoders.md#decoder-settings).
 
 ## Settings
 

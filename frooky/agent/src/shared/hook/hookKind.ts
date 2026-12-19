@@ -39,7 +39,7 @@ export type HookKindDefinition<
 > = HookKindMeta<TDeclaration> & {
   isCollection: (collection: object) => collection is TCollection;
   supportedSettings: SupportedHookSettings;
-  normalizeCollection: (collection: TCollection, settings: FrookySettings) => TDeclaration[];
+  normalizeCollection: (collection: TCollection, settings: FrookySettings, types: Readonly<Record<string, string>>) => TDeclaration[];
   finalizeHook?: (declaration: TDeclaration) => TDeclaration;
   createManager: (agent: FrookyAgent) => TManager;
 };
@@ -148,7 +148,7 @@ export function normalizeKindHooks<TDeclaration, TCollection extends HookCollect
   const rawHooks: TDeclaration[] = [];
   for (const collection of config.hookCollections) {
     if (!hookKind.isCollection(collection)) continue;
-    rawHooks.push(...hookKind.normalizeCollection(collection, mergeSettings(settings, collection.settings)));
+    rawHooks.push(...hookKind.normalizeCollection(collection, mergeSettings(settings, collection.settings), config.types ?? {}));
   }
   const sanitized = sanitizeHookSettings(rawHooks, hookKind.name, hookKind.supportedSettings, configLabel);
   const valid = dropInvalidArgFilters(dropInvalidCallerFilters(sanitized, hookKind.name, configLabel), hookKind.name, configLabel);

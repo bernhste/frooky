@@ -13,6 +13,8 @@ metadata:
 # Run:    frooky -U -f value_passing_native.frooky.target.app docs/examples/android/native/99_torture/01_level_1.yaml
 # Expected: the app as smooth as without frooky, Event Rate near 0/s.
 
+types: { mode_t: unsigned int }
+
 hookCollections:
   # Docs: https://www.man7.org/linux/man-pages/man2/openat.2.html
   # Docs: https://www.man7.org/linux/man-pages/man2/close.2.html

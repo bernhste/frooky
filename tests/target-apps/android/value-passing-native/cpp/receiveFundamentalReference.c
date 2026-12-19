@@ -105,6 +105,14 @@ NOINLINE EXPORT int get_version(const char **out)
     return 0;
 }
 
+// Own names for basic types, as many libraries declare them: the app's binary doesn't say what they stand for.
+typedef float temperature_t;
+typedef unsigned int sensor_id_t;
+NOINLINE EXPORT temperature_t limit_temperature(temperature_t celsius, sensor_id_t sensor, const temperature_t *limit)
+{
+    return celsius > *limit ? *limit : celsius;
+}
+
 JNIEXPORT jstring JNICALL
 Java_org_owasp_mastestapp_MastgTest_receiveFundamentalReferenceJNI(JNIEnv *env, jobject thiz)
 {
@@ -148,6 +156,8 @@ Java_org_owasp_mastestapp_MastgTest_receiveFundamentalReferenceJNI(JNIEnv *env, 
 
     char secret[16];
     get_secret(secret, (int)sizeof(secret));
+    const temperature_t limit = 80.5f;
+    limit_temperature(91.25f, 7u, &limit);
     const char message[] = "Hello frooky";
     send_message(message, (int)(sizeof(message) - 1));
 

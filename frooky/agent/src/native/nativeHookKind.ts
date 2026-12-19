@@ -4,8 +4,14 @@ import { TargetPlatform } from "../shared/platform";
 import { PlatformStackTrace } from "../shared/platformStackTrace";
 import { finalizeNativeHook, skipBlockedFunction } from "./hook/nativeHookChecks";
 import { NativeHookManager, NativeHookManagerOptions } from "./hook/nativeHookManager";
+import { applyTypeDefinitions, skipHooksWithUnknownTypes } from "./nativeTypes";
 
-export function nativeHookKind(stackTrace: PlatformStackTrace, platform: TargetPlatform, options?: NativeHookManagerOptions): HookKindDefinition {
+export type NativeHookKindOptions = NativeHookManagerOptions & {
+  // Types passed by value that only this platform has, e.g. `CFStringRef`.
+  isPlatformType?: (type: string) => boolean;
+};
+
+export function nativeHookKind(stackTrace: PlatformStackTrace, platform: TargetPlatform, options?: NativeHookKindOptions): HookKindDefinition {
   const isAndroid = platform === "android";
   return defineHookKind({
     kind: "native",
@@ -19,8 +25,13 @@ export function nativeHookKind(stackTrace: PlatformStackTrace, platform: TargetP
       callerFilter: true,
       early: isAndroid,
     },
-    normalizeCollection: (collection, settings) =>
-      collection.hooks.map((hook) => normalizeNativeHook(hook, collection.module, settings)).filter((hook) => !skipBlockedFunction(hook, platform)),
+    normalizeCollection: ({ module, hooks }, settings, types) => {
+      const declarations = hooks
+        .map((hook) => normalizeNativeHook(hook, module, settings))
+        .filter((hook) => !skipBlockedFunction(hook, platform))
+        .map((hook) => applyTypeDefinitions(hook, types));
+      return skipHooksWithUnknownTypes(declarations, module, options?.isPlatformType);
+    },
     finalizeHook: (hook) => finalizeNativeHook(hook, platform),
     createManager: (frookyAgent) => new NativeHookManager(stackTrace, frookyAgent, options),
     describeTarget: (hook) => describeNativeTarget(hook.module, hook),

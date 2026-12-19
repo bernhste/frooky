@@ -21,6 +21,12 @@ const FRIDA_FUNDAMENTAL_TYPES = [
   "double",
 ] as const;
 
+// References and IDs of JNI, which are pointers without a `*` in their name.
+const JNI_POINTER_TYPES = new Set([
+  ...["jobject", "jclass", "jstring", "jthrowable", "jweak", "jmethodid", "jfieldid", "jarray", "jobjectarray"],
+  ...["jbooleanarray", "jbytearray", "jchararray", "jshortarray", "jintarray", "jlongarray", "jfloatarray", "jdoublearray"],
+]);
+
 const FRIDA_FUNDAMENTAL_TYPE_ALIASES: Record<string, FridaFundamentalType> = Object.fromEntries(
   [
     ["void", ["void"]],
@@ -74,7 +80,15 @@ export function parseNativeFridaType(type: string): FridaFundamentalType | Frida
   if (normalized.endsWith("*")) {
     return createPointerType(normalized);
   }
+  if (JNI_POINTER_TYPES.has(normalized)) {
+    return { pointee: "void", depth: 1 };
+  }
   return FRIDA_FUNDAMENTAL_TYPE_ALIASES[normalized];
+}
+
+// The type a value is read and decoded as.
+export function cTypeOf({ type, cType }: { type: string; cType?: string }): string {
+  return cType ?? type;
 }
 
 export type FridaFundamentalType = (typeof FRIDA_FUNDAMENTAL_TYPES)[number];

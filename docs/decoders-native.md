@@ -5,6 +5,7 @@ How frooky decodes the parameters and return values of native (C/C++) functions.
 <!-- TOC -->
 
 - [How frooky Picks a Decoder](#how-frooky-picks-a-decoder)
+- [Own Type Names](#own-type-names)
 - [Pointers and Arrays](#pointers-and-arrays)
 - [UTF-16 Strings](#utf-16-strings)
 - [File Descriptors](#file-descriptors)
@@ -23,9 +24,48 @@ A native value has no runtime type, so frooky decodes it by the type declared in
 2. **A fundamental type** passed by value, such as `int`, `unsigned long`, `size_t`, `bool` or `double`, is decoded as that type. 64-bit integers, including `long`, `size_t` and `ssize_t`, are decimal strings, since a JSON number can't hold every 64-bit value.
 3. **A pointer to a UTF-16 code unit**, such as `const jchar *` or `char16_t *`, is read as a UTF-16 string, see [UTF-16 Strings](#utf-16-strings).
 4. **A pointer to a fundamental type**, such as `int *` or `char **`, is read from memory, see [Pointers and Arrays](#pointers-and-arrays).
-5. **Any other type**, such as `SSL *` or `FILE *`, is shown as its raw value in hex, e.g. the address of a struct.
+5. **A pointer to any other type**, such as `SSL *` or `FILE *`, is shown as its address in hex. JNI's references, e.g. `jobject` and `jstring`, are pointers too.
+
+frooky doesn't install a hook with any other type name until you say what it stands for, see [Own Type Names](#own-type-names).
 
 `const` and `volatile` in a type are ignored.
+
+## Own Type Names
+
+Many libraries have their own names for basic C types, e.g. `GLfloat` of [OpenGL](https://registry.khronos.org/OpenGL-Refpages/es3.0/html/glClearColor.xhtml). frooky can't know them all, so `types` at the top of the hook file says what they stand for, like a `typedef` in C:
+
+```yaml
+types:
+  GLfloat: float
+  GLenum: unsigned int
+  GLubyte: unsigned char
+
+hookCollections:
+  - module: libGLESv2.so
+    hooks:
+      - symbol: glClearColor
+        params: [ [ GLfloat, red ], [ GLfloat, green ], [ GLfloat, blue ], [ GLfloat, alpha ] ]
+      - symbol: glGetString
+        returns: "const GLubyte *"
+        params: [ [ GLenum, name ] ]
+```
+
+The event shows your name, and the value is decoded as the type it stands for:
+
+```json
+{ "type": "GLfloat", "name": "red", "value": 0.5 }
+```
+
+- It also works in pointers: `GLfloat *` is read like `float *`, and `const GLubyte *` like `const unsigned char *`, i.e. as a string.
+- The type on the right must be one that frooky knows: a basic type or a pointer. The name can have several words, e.g. `enum log_level: int`.
+- `types` applies to every native hook of the file. The [known functions](./native-hook-declaration.md#known-functions) don't need it.
+- Use it as well for names whose size depends on the platform: `mode_t` has 32 bits on Android and 16 on iOS.
+
+Without an entry in `types`, frooky skips a hook with an unknown name and logs a warning that lists the missing names. It doesn't guess, because a wrong guess isn't visible: a `float` is passed in another register than an integer, so frooky would show a wrong number for it and for every parameter after it.
+
+A struct passed by value can't be decoded. Leave it and the parameters after it out of `params`.
+
+See [`06_own_type_names.yaml`](examples/android/native/03_decoders/06_own_type_names.yaml).
 
 ## Pointers and Arrays
 
@@ -146,7 +186,7 @@ hooks:
   - symbol: open_connection
     params:
       - [ "const struct sockaddr *", addr, { decoder: sockaddr, slice: { length: addrlen } } ]
-      - [ socklen_t, addrlen ]
+      - [ unsigned int, addrlen ]
 ```
 
 ## Constant Presets
@@ -173,7 +213,7 @@ hooks:
       - [ int, dirfd ]
       - [ "const char *", path ]
       - [ int, flags, { decoder: openFlags } ]
-      - [ mode_t, mode ]
+      - [ unsigned int, mode ]
 ```
 
 See [`04_constants_and_bitmasks.yaml`](examples/android/native/03_decoders/04_constants_and_bitmasks.yaml).

@@ -1,9 +1,8 @@
 import { NativeDecoderResolver } from "../../../native/decoders/nativeDecoderResolver";
 import { NativeFallbackDecoder } from "../../../native/decoders/nativeFallbackDecoder";
+import { NativeNamedTypeDecoder } from "../../../native/decoders/nativeNamedTypeDecoder";
 import { Decoder } from "../../../shared/decoders/baseDecoder";
 import { Decodable } from "../../../shared/decoders/decodable";
-import { DecodedValue } from "../../../shared/decoders/decodedValue";
-import { DecoderArgRole, DecoderArgValues } from "../../../shared/decoders/decoderArgs";
 import { DecoderResolver } from "../../../shared/decoders/decoderResolver";
 import { ObjcDecoderName } from "../../../shared/frookySettings";
 import { objcValueKind } from "../objcTypes";
@@ -26,27 +25,6 @@ const OBJECT_DECODERS: Partial<Record<ObjcDecoderName, ObjcDecoderConstructor>> 
   base64: ObjcBase64Decoder,
 };
 
-// Preserves the declared Foundation type name (e.g. BOOL, NSInteger) while delegating decoding to its C type.
-class ObjcCValueDecoder extends Decoder<NativePointer> {
-  readonly decoderName: string;
-  readonly description: string | undefined;
-  readonly sliceRoles: readonly DecoderArgRole[];
-
-  private readonly native: Decoder<NativePointer>;
-
-  constructor(decodable: Decodable, native: Decoder<NativePointer>) {
-    super(decodable);
-    this.native = native;
-    this.decoderName = native.decoderName;
-    this.description = native.description;
-    this.sliceRoles = native.sliceRoles;
-  }
-
-  decode(value: NativePointer, args?: DecoderArgValues): DecodedValue {
-    return { ...this.native.decode(value, args), type: this.type };
-  }
-}
-
 export const ObjcDecoderResolver: DecoderResolver<NativePointer> = {
   resolveDecoder(decodable: Decodable): Decoder<NativePointer> {
     const valueKind = objcValueKind(decodable.type);
@@ -54,7 +32,7 @@ export const ObjcDecoderResolver: DecoderResolver<NativePointer> = {
 
     if (valueKind.kind === "c") {
       const native = NativeDecoderResolver.resolveDecoder({ ...decodable, type: valueKind.cType });
-      return valueKind.cType === decodable.type ? native : new ObjcCValueDecoder(decodable, native);
+      return valueKind.cType === decodable.type ? native : new NativeNamedTypeDecoder(decodable, native);
     }
     if (decoder !== undefined) {
       const CustomDecoder = valueKind.kind === "object" ? OBJECT_DECODERS[decoder] : undefined;

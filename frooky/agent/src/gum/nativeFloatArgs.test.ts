@@ -33,6 +33,14 @@ describe("planArgSlots", () => {
     ]);
   });
 
+  it("plans a value of `types` as the type it stands for", () => {
+    expect(planArgSlots([{ type: "GLfloat", cType: "float" }, param("int")])).toEqual([
+      { kind: "float", fpIndex: 0, byteLength: 4 },
+      { kind: "int", argIndex: 0 },
+    ]);
+    expect(planFloatRetTypeSlot({ type: "GLdouble", cType: "double" })).toEqual({ fpIndex: 0, byteLength: 8 });
+  });
+
   it("does not treat a pointer to a float as a by-value float", () => {
     expect(planArgSlots([param("float *")])).toEqual([{ kind: "int", argIndex: 0 }]);
   });
