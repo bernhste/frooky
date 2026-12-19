@@ -1,11 +1,11 @@
 import { DEFAULT_HOOK_SETTINGS } from "../shared/defaultValues";
 import { HookSettings } from "../shared/frookySettings";
 import { HookStackTrace } from "../shared/platformStackTrace";
-import { untilHooked } from "../shared/testSupport";
+import { canCompileCModule, itWithCModule, untilHooked } from "../shared/testSupport";
 import { IosStackTrace } from "./iosStackTrace";
 
 // kept alive for the whole file: the Interceptor may still touch a function after detach()
-const cm = new CModule("int identity (int n) { return n; }");
+const cm = canCompileCModule ? new CModule("int identity (int n) { return n; }") : null!;
 
 const tracing: HookSettings = { ...DEFAULT_HOOK_SETTINGS, nativeStackTrace: true, maxStackFrames: 3 };
 
@@ -38,16 +38,19 @@ async function stackTracesInHook(settings: HookSettings): Promise<HookStackTrace
 describe("IosStackTrace", () => {
   // one hook for the whole file: attaching to the same function again after a detach can take a long time to be committed.
   // iOS has no linker lock a stack walk waits for, and no Java frames that wait for targetReady.
-  it("builds native frames only, at most maxStackFrames, formatted as 'symbol (module:address)', also before-ready and linker-busy", async () => {
-    const [stackTrace, ...unsafe] = await stackTracesInHook(tracing);
+  itWithCModule(
+    "builds native frames only, at most maxStackFrames, formatted as 'symbol (module:address)', also before-ready and linker-busy",
+    async () => {
+      const [stackTrace, ...unsafe] = await stackTracesInHook(tracing);
 
-    expect(stackTrace.javaStackTrace).toEqual([]);
-    expect(stackTrace.nativeStackTrace.length).toBeGreaterThan(0);
-    expect(stackTrace.nativeStackTrace.length).toBeLessThanOrEqual(3);
-    for (const frame of stackTrace.nativeStackTrace) expect(frame).toMatch(/ \(.*:0x[0-9a-f]+\)$/);
-    expect(stackTrace.skipped).toBeUndefined();
-    expect(unsafe).toEqual([stackTrace, stackTrace]);
-  });
+      expect(stackTrace.javaStackTrace).toEqual([]);
+      expect(stackTrace.nativeStackTrace.length).toBeGreaterThan(0);
+      expect(stackTrace.nativeStackTrace.length).toBeLessThanOrEqual(3);
+      for (const frame of stackTrace.nativeStackTrace) expect(frame).toMatch(/ \(.*:0x[0-9a-f]+\)$/);
+      expect(stackTrace.skipped).toBeUndefined();
+      expect(unsafe).toEqual([stackTrace, stackTrace]);
+    },
+  );
 
   it("builds no frames without nativeStackTrace, a context or a frame limit", () => {
     const ctx = {} as CpuContext;

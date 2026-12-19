@@ -1,14 +1,15 @@
 import { JS_THREAD_POLL_MS } from "../shared/jsThread";
 import { PlatformStackTrace } from "../shared/platformStackTrace";
-import { itOnAndroid, waitUntil } from "../shared/testSupport";
+import { canCompileCModule, describeWithCModule, itOnAndroid, waitUntil } from "../shared/testSupport";
 import { SelfTerminationReport, Terminator, watchSelfTermination } from "./selfTermination";
 
 const SIGKILL = 9;
 const fakeStackTrace: PlatformStackTrace = { build: () => ({ javaStackTrace: ["com.example.App.check (App.kt:1)"], nativeStackTrace: [] }) };
 
 // Stand-ins for the libc functions, which would end the test process.
-const cm = new CModule(
-  `
+const cm = canCompileCModule
+  ? new CModule(
+      `
   extern int fork (void);
   extern int waitpid (int, int *, int);
   extern void _exit (int);
@@ -25,20 +26,23 @@ const cm = new CModule(
   }
   int has_exited (int pid) { return waitpid (pid, 0, 1) == pid; }
   `,
-  {
-    fork: Module.getGlobalExportByName("fork"),
-    waitpid: Module.getGlobalExportByName("waitpid"),
-    _exit: Module.getGlobalExportByName("_exit"),
-  },
-);
-const fakeKill = new NativeFunction(cm.fake_kill, "int", ["int", "int"]);
-const fakeExit = new NativeFunction(cm.fake_exit, "void", ["int"]);
-const TERMINATORS: Terminator[] = [
-  { name: "kill", address: cm.fake_kill, pidArg: 0, signalArg: 1 },
-  { name: "exit", address: cm.fake_exit },
-];
+      {
+        fork: Module.getGlobalExportByName("fork"),
+        waitpid: Module.getGlobalExportByName("waitpid"),
+        _exit: Module.getGlobalExportByName("_exit"),
+      },
+    )
+  : null!;
+const fakeKill = canCompileCModule ? new NativeFunction(cm.fake_kill, "int", ["int", "int"]) : null!;
+const fakeExit = canCompileCModule ? new NativeFunction(cm.fake_exit, "void", ["int"]) : null!;
+const TERMINATORS: Terminator[] = canCompileCModule
+  ? [
+      { name: "kill", address: cm.fake_kill, pidArg: 0, signalArg: 1 },
+      { name: "exit", address: cm.fake_exit },
+    ]
+  : [];
 
-describe("watchSelfTermination()", () => {
+describeWithCModule("watchSelfTermination()", () => {
   let reports: SelfTerminationReport[];
   let watch: { detach(): void } | undefined;
 
@@ -157,8 +161,9 @@ describe("watchSelfTermination()", () => {
   });
 });
 
-const threadModule = new CModule(
-  `
+const threadModule = canCompileCModule
+  ? new CModule(
+      `
   extern int pthread_create (void *, const void *, void * (*) (void *), void *);
   extern int fake_kill (int, int);
   extern void done (void);
@@ -166,12 +171,13 @@ const threadModule = new CModule(
   static void * thread;
   void start (long pid) { pthread_create (&thread, 0, run, (void *) pid); }
   `,
-  {
-    pthread_create: Module.getGlobalExportByName("pthread_create"),
-    fake_kill: cm.fake_kill,
-    done: new NativeCallback(() => onDone(), "void", []),
-  },
-);
+      {
+        pthread_create: Module.getGlobalExportByName("pthread_create"),
+        fake_kill: cm.fake_kill,
+        done: new NativeCallback(() => onDone(), "void", []),
+      },
+    )
+  : null!;
 let onDone = (): void => {};
 
 // Doesn't join, as the JS thread has to send the report meanwhile.

@@ -123,8 +123,34 @@ def detect_keychain_team_id() -> str | None:
     return None
 
 
+def detect_cert_ou_team_id() -> str | None:
+    if not shutil.which("security") or not shutil.which("openssl"):
+        return None
+    result = subprocess.run(
+        ["security", "find-certificate", "-a", "-c", "Apple Development", "-p"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if result.returncode != 0 or "-----BEGIN CERTIFICATE-----" not in result.stdout:
+        return None
+    teams: set[str] = set()
+    for block in re.findall(r"-----BEGIN CERTIFICATE-----.*?-----END CERTIFICATE-----", result.stdout, re.DOTALL):
+        subj = subprocess.run(
+            ["openssl", "x509", "-noout", "-subject", "-nameopt", "RFC2253"],
+            input=block,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if subj.returncode == 0:
+            for match in re.findall(r"(?:^|,)OU=([A-Z0-9]{10})(?:,|$)", subj.stdout.strip()):
+                teams.add(match)
+    return sorted(teams)[0] if len(teams) == 1 else None
+
+
 def resolve_team_id(cli_team_id: str | None = None) -> str:
-    team_id = _clean_placeholder(cli_team_id) or detect_xcode_team_id() or detect_keychain_team_id()
+    team_id = _clean_placeholder(cli_team_id) or detect_xcode_team_id() or detect_cert_ou_team_id() or detect_keychain_team_id()
     if not team_id:
         raise BuildError("Physical iOS device builds require an Apple Development signing identity in Keychain (Xcode -> Settings -> Accounts) or --team-id / TEAM_ID=<10-char ID>")
     if not TEAM_ID_PATTERN.match(team_id):
@@ -237,7 +263,19 @@ def _nested_dylibs(app_bundle: Path) -> list[Path]:
     frameworks_dir = app_bundle / "Frameworks"
     if frameworks_dir.is_dir():
         dylibs.extend(sorted(frameworks_dir.glob("*.dylib")))
+        dylibs.extend(sorted(frameworks_dir.glob("*.framework")))
     return dylibs
+
+
+def _embedded_framework_binaries(app_bundle: Path) -> list[Path]:
+    frameworks_dir = app_bundle / "Frameworks"
+    if not frameworks_dir.is_dir():
+        return []
+    binaries: list[Path] = []
+    for fw_dir in sorted(frameworks_dir.glob("*.framework")):
+        if fw_dir.is_dir() and (fw_dir / "Info.plist").is_file():
+            binaries.append(app_executable(fw_dir))
+    return binaries
 
 
 def sign_app(platform: str, app_bundle: Path, nested: list[Path], entitlements_path: Path | None, team_id: str | None) -> None:
@@ -379,8 +417,9 @@ def finalize_app(
         graft = shutil.which(gum_graft_bin)
         if not graft:
             raise BuildError(f"'{gum_graft_bin}' not found on PATH (required when --gum-graft is enabled). Run `.devcontainer/host-services.sh check` on the macOS host for download instructions.")
-        print(f"Grafting {code_binary.name} with {graft}", flush=True)
-        subprocess.run([graft, "--ingest-function-starts", "--ingest-imports", str(code_binary)], check=True)
+        for target_bin in [code_binary, *_embedded_framework_binaries(app_bundle)]:
+            print(f"Grafting {target_bin.name} with {graft}", flush=True)
+            subprocess.run([graft, "--ingest-function-starts", "--ingest-imports", str(target_bin)], check=True)
 
     frameworks_dir = app_bundle / "Frameworks"
     frameworks_dir.mkdir(parents=True, exist_ok=True)

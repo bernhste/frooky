@@ -22,14 +22,15 @@ from _devices import (
     IOS_TARGET_APPS_DIR,
     ROOT,
     Device,
-    appium_reachable,
     appium_restart_app,
     appium_server_url,
     discover_devices,
     frida_gadget_bundle_id,
+    ios_wda_platform_version,
     package_id,
     probe_remote_frida,
     target_apps,
+    verify_appium_ready,
     with_port,
 )
 
@@ -121,11 +122,16 @@ def _select_devices(args: argparse.Namespace, *, default_all: bool, probe_remote
         host = with_port(args.frida_host, 27042)
         udid = args.udid
         team_id = getattr(args, "team_id", None)
-        if plat == "ios" and (not udid or not team_id):
+        os_version = ""
+        sdk_version = ""
+        if plat == "ios":
             candidates = [d for d in discover_devices(platform="ios", probe_remote=False, appium=getattr(args, "appium", None)) if d.kind == args.kind]
-            if len(candidates) == 1:
-                udid = udid or candidates[0].appium_udid
-                team_id = team_id or candidates[0].team_id
+            match_cand = next((c for c in candidates if udid and c.appium_udid == udid), candidates[0] if len(candidates) == 1 else None)
+            if match_cand is not None:
+                udid = udid or match_cand.appium_udid
+                team_id = team_id or match_cand.team_id
+                os_version = match_cand.os_version
+                sdk_version = match_cand.sdk_version
         dev = Device(
             id=udid or host,
             platform=plat,
@@ -133,8 +139,10 @@ def _select_devices(args: argparse.Namespace, *, default_all: bool, probe_remote
             frida_mode="gadget",
             frida_host=host,
             frida_target=args.frida_target,
+            os_version=os_version,
             appium_udid=udid,
             team_id=team_id,
+            sdk_version=sdk_version,
             bundle_id=args.bundle_id or (DEFAULT_IOS_BUNDLE_ID if plat == "ios" else None),
         )
         return [probe_remote_frida(dev) if probe_remote else dev]
@@ -211,20 +219,59 @@ def cmd_prepare(args: argparse.Namespace) -> int:
     _apply_adb_host(args.adb_host)
     selected = _select_devices(args, default_all=True, probe_remote=False)
     android_ids = [d.id for d in selected if d.platform == "android"]
-    skipped_ios = [d.id for d in selected if d.platform == "ios"]
-    for ios_id in skipped_ios:
-        print(f"Skipping {ios_id}: iOS targets do not require frida-server preparation.")
-    if not android_ids:
-        if skipped_ios:
-            return 0
-        sys.exit("No Android device attached (adb devices)")
+    ios_devices = [d for d in selected if d.platform == "ios"]
+    if not android_ids and not ios_devices:
+        sys.exit("No target device found (check `adb devices` or connected iOS devices)")
 
-    cmd = [sys.executable, str(ROOT / "scripts" / "prepare_android_devices.py")]
-    for serial in android_ids:
-        cmd += ["-s", serial]
-    if args.frida_version:
-        cmd += ["--frida-version", args.frida_version]
-    return subprocess.run(cmd).returncode
+    ok_all = True
+    if android_ids:
+        cmd = [sys.executable, str(ROOT / "scripts" / "prepare_android_devices.py")]
+        for serial in android_ids:
+            cmd += ["-s", serial]
+        if args.frida_version:
+            cmd += ["--frida-version", args.frida_version]
+        if subprocess.run(cmd).returncode != 0:
+            ok_all = False
+
+    if ios_devices:
+        appium_url = appium_server_url(args.appium)
+        try:
+            verify_appium_ready(appium_url, ["ios"], appium=args.appium)
+        except RuntimeError as err:
+            print(f"FAIL  iOS preparation: {err}", file=sys.stderr, flush=True)
+            return 1
+        for dev in ios_devices:
+            if args.team_id:
+                dev.team_id = args.team_id
+            if dev.kind == "device" and not dev.team_id:
+                print(
+                    f"FAIL  {dev.id}: no Apple Development Team ID detected (sign in under Xcode -> Settings -> Accounts on macOS or pass --team-id <TEAM_ID>)",
+                    file=sys.stderr,
+                    flush=True,
+                )
+                ok_all = False
+                continue
+            if dev.frida_mode == "gadget":
+                if not dev.frida_host:
+                    print(
+                        f"FAIL  {dev.id}: no Frida Gadget address available (plug in via USB or pass --frida-host <ip>:27042)",
+                        file=sys.stderr,
+                        flush=True,
+                    )
+                    ok_all = False
+                    continue
+                bundle_id = args.bundle_id or dev.bundle_id or DEFAULT_IOS_BUNDLE_ID
+                try:
+                    appium_restart_app(appium_url, dev, bundle_id)
+                    print(f"ok    {dev.id}: WebDriverAgent + {bundle_id} ready (Gadget at {dev.frida_host})", flush=True)
+                except RuntimeError as err:
+                    ios_plat = "simulator" if dev.kind == "simulator" else "device"
+                    hint = f" (if {bundle_id} is not installed yet, run on macOS: `{_ios_build_hint(dev, ios_plat)} && uv run scripts/devices.py install -d {dev.id}`)"
+                    print(f"FAIL  {dev.id}: {err}{hint}", file=sys.stderr, flush=True)
+                    ok_all = False
+            else:
+                print(f"ok    {dev.id}: local iOS Simulator ready (Appium + xcuitest verified)", flush=True)
+    return 0 if ok_all else 1
 
 
 def _android_installed_apk_path(serial: str, app: str) -> str | None:
@@ -556,8 +603,7 @@ def _agent_test_command(
         bundle_id = device.bundle_id or (DEFAULT_IOS_BUNDLE_ID if device.platform == "ios" else DEFAULT_ANDROID_PACKAGE_ID)
         target_name = device.frida_target or "Gadget"
         if restart_gadget:
-            if not appium_reachable(appium_url):
-                raise RuntimeError(f"Appium not reachable at {appium_url}/status (needed to launch/restart {bundle_id} for Gadget)")
+            verify_appium_ready(appium_url, [device.platform])
             appium_restart_app(appium_url, device, bundle_id)
         elif device.platform == "ios":
             actual_id = frida_gadget_bundle_id(device.frida_host, target=target_name)
@@ -644,12 +690,13 @@ def cmd_test_agent(args: argparse.Namespace, extra_args: list[str]) -> int:
 def cmd_restart(args: argparse.Namespace) -> int:
     _apply_adb_host(args.adb_host)
     appium_url = appium_server_url(args.appium)
-    if not appium_reachable(appium_url):
-        sys.exit(f"Appium not reachable at {appium_url}/status (--appium <ip>[:<port>])")
-
     selected = _select_devices(args, default_all=False, probe_remote=False)
     if not selected:
         sys.exit("No matching device found (run `uv run scripts/devices.py list`)")
+    try:
+        verify_appium_ready(appium_url, (d.platform for d in selected), appium=args.appium)
+    except RuntimeError as err:
+        sys.exit(str(err))
 
     ok_all = True
     for device in selected:
@@ -677,6 +724,7 @@ def _integration_env(device: Device, appium_url: str, *, system_port: int | None
         "IOS_APP_BUNDLE_ID",
         "IOS_IS_SIMULATOR",
         "IOS_TEAM_ID",
+        "IOS_WDA_PLATFORM_VERSION",
     }
     env = {k: v for k, v in os.environ.items() if k not in drop}
     env["APPIUM_URL"] = appium_url
@@ -690,6 +738,8 @@ def _integration_env(device: Device, appium_url: str, *, system_port: int | None
             env["DEVICE_UDID"] = device.appium_udid
         if device.team_id:
             env["IOS_TEAM_ID"] = device.team_id
+        if wda_pv := ios_wda_platform_version(device):
+            env["IOS_WDA_PLATFORM_VERSION"] = wda_pv
         if device.frida_mode == "gadget" and device.frida_host:
             env["IOS_FRIDA_HOST"] = device.frida_host
             env["IOS_FRIDA_TARGET"] = device.frida_target or "Gadget"
@@ -723,12 +773,13 @@ def _run_pytest_for_device(
 def cmd_test_integration(args: argparse.Namespace, pytest_args: list[str]) -> int:
     _apply_adb_host(args.adb_host)
     appium_url = appium_server_url(args.appium)
-    if not appium_reachable(appium_url):
-        sys.exit(f"Appium not reachable at {appium_url}/status (--appium <ip>[:<port>])")
-
     selected = _select_devices(args, default_all=False, probe_remote=True)
     if not selected:
         sys.exit("No matching device found (run `uv run scripts/devices.py list`)")
+    try:
+        verify_appium_ready(appium_url, (d.platform for d in selected), appium=args.appium)
+    except RuntimeError as err:
+        sys.exit(str(err))
 
     requested_jobs = getattr(args, "jobs", 0)
     android_devices = [d for d in selected if d.platform == "android"]

@@ -139,6 +139,8 @@ class TestAppiumRestartGadget:
         session_caps = calls[0][2]["capabilities"]["alwaysMatch"]
         assert session_caps["appium:xcodeOrgId"] == "AB12CD34EF"
         assert session_caps["appium:xcodeSigningId"] == "Apple Development"
+        assert session_caps["appium:updatedWDABundleId"] == "frooky.ab12cd34ef.WebDriverAgentRunner"
+        assert session_caps["appium:allowProvisioningDeviceRegistration"] is True
         terminated = [body["bundleId"] for _, path, body in calls if path.endswith("/appium/device/terminate_app")]
         assert "value_passing.frooky.target.app" in terminated
         assert "value_passing_release.frooky.target.app" in terminated
@@ -183,6 +185,70 @@ class TestAppiumRestartGadget:
 
         assert activate_count == 2
         assert gadget_id.call_count == 2
+
+    def test_clamps_wda_platform_version_to_host_sdk_and_diagnoses_missing_driver_or_team_id(self):
+        newer_phone = _devices.Device(
+            id="ios-phone",
+            platform="ios",
+            kind="device",
+            frida_mode="gadget",
+            frida_host="127.0.0.1:27043",
+            os_version="27.3",
+            sdk_version="27.2",
+            appium_udid="00008140-00045506363A801C",
+            team_id="D63BQ5LV59",
+        )
+        assert _devices.ios_wda_platform_version(newer_phone) == "27.2"
+        env = devices_cli._integration_env(newer_phone, "http://host.docker.internal:4723")
+        assert env["IOS_WDA_PLATFORM_VERSION"] == "27.2"
+
+        older_phone = _devices.Device(
+            id="ios-phone-old",
+            platform="ios",
+            kind="device",
+            frida_mode="gadget",
+            os_version="27.1",
+            sdk_version="27.2",
+        )
+        assert _devices.ios_wda_platform_version(older_phone) is None
+
+        with (
+            patch.object(_devices, "appium_reachable", return_value=True),
+            patch.object(_devices, "installed_appium_drivers", return_value=["uiautomator2"]),
+            pytest.raises(RuntimeError, match='appium driver install "xcuitest@\\^13"'),
+        ):
+            _devices.verify_appium_ready("http://127.0.0.1:4723", ["ios"])
+
+        err_driver = _devices._format_appium_session_error(
+            newer_phone,
+            500,
+            "Could not find a driver for automationName 'XCUITest' and platformName 'iOS'",
+        )
+        assert 'appium driver install "xcuitest@^13"' in err_driver
+
+        no_team_phone = _devices.Device(id="ios-phone", platform="ios", kind="device", frida_mode="gadget")
+        assert "Xcode -> Settings -> Accounts" in _devices._format_appium_session_error(no_team_phone, 500, "xcodebuild failed")
+
+    def test_prepare_provisions_ios_gadget_targets_via_appium(self):
+        phone = _devices.Device(
+            id="00008140-00045506363A801C",
+            platform="ios",
+            kind="device",
+            frida_mode="gadget",
+            frida_host="127.0.0.1:27043",
+            appium_udid="00008140-00045506363A801C",
+            team_id="D63BQ5LV59",
+        )
+        args = devices_cli.build_parser().parse_args(["prepare", "-d", "ios-device"])
+        with (
+            patch.object(devices_cli, "_select_devices", return_value=[phone]),
+            patch.object(devices_cli, "verify_appium_ready") as verify_mock,
+            patch.object(devices_cli, "appium_restart_app") as restart_mock,
+        ):
+            assert devices_cli.cmd_prepare(args) == 0
+
+        verify_mock.assert_called_once()
+        restart_mock.assert_called_once_with("http://host.docker.internal:4723" if "APPIUM_URL" in devices_cli.os.environ else _devices.APPIUM_DEFAULT_URL, phone, "value_passing.frooky.target.app")
 
 
 class TestInstallAndDeleteDevices:
@@ -372,7 +438,7 @@ class TestAgentTestCommand:
 
         args = argparse.Namespace(adb_host=None, appium=None, devices=None, platform=None, all=True, frida_host=None, jobs=0)
         with (
-            patch.object(devices_cli, "appium_reachable", return_value=True),
+            patch.object(devices_cli, "verify_appium_ready"),
             patch.object(devices_cli, "_select_devices", return_value=[emu1, emu2, ios_sim]),
             patch("subprocess.run", side_effect=fake_run),
         ):

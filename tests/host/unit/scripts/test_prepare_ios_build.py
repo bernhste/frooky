@@ -132,6 +132,24 @@ class TestConfigAndTeamId:
         with patch("subprocess.run", side_effect=fake_run):
             assert ios_build.resolve_team_id(None) == "D63BQ5LV59"
 
+    def test_resolves_team_id_from_certificate_ou_when_xcode_default_is_unset(self):
+        pem = "-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n"
+
+        def fake_run(cmd, **kwargs):
+            if cmd[0] == "defaults":
+                return MagicMock(returncode=1, stdout="")
+            if cmd[:3] == ["security", "find-certificate", "-a"]:
+                return MagicMock(returncode=0, stdout=pem)
+            if cmd[0] == "openssl":
+                return MagicMock(returncode=0, stdout="subject=UID=5Y42G8T2AY,CN=Apple Development: Dev (5Y42G8T2AY),OU=D63BQ5LV59,O=Dev,C=CH\n")
+            raise AssertionError(f"Unexpected command: {cmd}")
+
+        with (
+            patch("shutil.which", return_value="/usr/bin/tool"),
+            patch("subprocess.run", side_effect=fake_run),
+        ):
+            assert ios_build.resolve_team_id(None) == "D63BQ5LV59"
+
     def test_gadget_config_uses_optional_for_simulator_and_required_for_device(self):
         sim = ios_build.gadget_config("simulator", "0.0.0.0", 27042)
         dev = ios_build.gadget_config("device", "0.0.0.0", 27042)
@@ -215,6 +233,10 @@ class TestFinalizeApp:
 
     def test_device_runs_gum_graft_and_resigns_with_extracted_entitlements(self, tmp_path):
         app, staged = self._make_app_bundle(tmp_path)
+        fw = app / "Frameworks" / "MastgSDK.framework"
+        fw.mkdir(parents=True)
+        (fw / "Info.plist").write_bytes(plistlib.dumps({"CFBundleExecutable": "MastgSDK"}))
+        (fw / "MastgSDK").write_bytes(b"sdk binary")
 
         def fake_run(cmd, **kwargs):
             if cmd[0] == "otool":
@@ -236,6 +258,9 @@ class TestFinalizeApp:
         assert cfg["interaction"]["address"] == "0.0.0.0"
         executed = [call.args[0] for call in run_mock.call_args_list]
         assert ["/usr/local/bin/gum-graft", "--ingest-function-starts", "--ingest-imports", str(app / "MASTestApp")] in executed
+        assert ["/usr/local/bin/gum-graft", "--ingest-function-starts", "--ingest-imports", str(fw / "MastgSDK")] in executed
+        signed = [call.args[0][-1] for call in run_mock.call_args_list if call.args[0][0] == "codesign"]
+        assert str(fw) in signed
 
     def test_device_without_gum_graft_keeps_optional_code_signing_and_resigns(self, tmp_path):
         app, staged = self._make_app_bundle(tmp_path)

@@ -1,5 +1,5 @@
 import { ImmediateReadiness } from "../shared/platform";
-import { itOnAndroid, onIos, runOnNewThread } from "../shared/testSupport";
+import { itOnAndroid, itWithCModule, onIos, runOnNewThread } from "../shared/testSupport";
 import { detectUnsafeContext, enterLinker, isOnSignalStack, leaveLinker, setReadiness, stackBounds, watchLinker } from "./unsafeContext";
 
 // NDK libraries the test app doesn't load; one of them is loaded by the dlopen() test.
@@ -95,7 +95,7 @@ describe("detectUnsafeContext()", () => {
     expect(detectUnsafeContext()).toBeUndefined();
   });
 
-  it("keeps sigaltstack checks isolated across concurrent threads", () => {
+  itWithCModule("keeps sigaltstack checks isolated across concurrent threads", () => {
     // stack_t of the platform
     const cm = new CModule(
       `

@@ -6,7 +6,7 @@ import { isWaiting, Resolution } from "../../../shared/hook/hookManager";
 import { normalizeInputSwiftParams } from "../../../shared/inputParsing/inputSwiftHookCollection";
 import { logger } from "../../../shared/logger";
 import { PlatformStackTrace } from "../../../shared/platformStackTrace";
-import { HANG_TIMEOUT_MS, untilHooked } from "../../../shared/testSupport";
+import { canCompileCModule, HANG_TIMEOUT_MS, untilHooked } from "../../../shared/testSupport";
 import { IosStackTrace } from "../../iosStackTrace";
 import { unloadedSwiftFramework, within } from "../../testModules";
 import { describeSwiftHook, SwiftHook } from "./swiftHook";
@@ -850,7 +850,7 @@ describe("SwiftHookManager", () => {
     it("records an async function's argument and return value when it completes after suspending", async () => {
       const events = await eventsOfCallers(swiftHook("enum", CATALOG, "passAsync"), ["callAsync"]);
 
-      expect(valuesOf(events)).toEqual([[[CATALOG_INT_1], CATALOG_INT_1]]);
+      expect(valuesOf(events)).toEqual([[[CATALOG_INT_1], canCompileCModule ? CATALOG_INT_1 : undefined]]);
     });
 
     it("decodes Foundation's Data as text when printable, a Date as ISO 8601 and a URL, passed by address, as its absolute string", async () => {

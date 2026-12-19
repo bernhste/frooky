@@ -95,25 +95,29 @@ export function utf8Bytes(text: string): number[] {
   return bytes;
 }
 
+export const canCompileCModule = Process.codeSigningPolicy === "optional";
+
+export function describeWithCModule(name: string, fn: () => void): void {
+  (canCompileCModule ? describe : describe.skip)(name, fn);
+}
+
+export function itWithCModule(name: string, fn: TestFn): void {
+  (canCompileCModule ? it : it.skip)(name, fn);
+}
+
 export function runOnNewThread(fn: () => void): void {
-  const cm = new CModule(
-    `
-    extern int pthread_create(void *, const void *, void *(*)(void *), void *);
-    extern int pthread_join(void *, void **);
-    void run(void *(*fn)(void *)) {
-      void *thread;
-      if (pthread_create(&thread, 0, fn, 0) == 0) pthread_join(thread, 0);
-    }
-    `,
-    { pthread_create: Module.getGlobalExportByName("pthread_create"), pthread_join: Module.getGlobalExportByName("pthread_join") },
-  );
+  const pthreadCreate = new NativeFunction(Module.getGlobalExportByName("pthread_create"), "int", ["pointer", "pointer", "pointer", "pointer"]);
+  const pthreadJoin = new NativeFunction(Module.getGlobalExportByName("pthread_join"), "int", ["pointer", "pointer"]);
   const onThread = new NativeCallback(
     () => {
       fn();
-      return ptr(0);
+      return NULL;
     },
     "pointer",
     ["pointer"],
   );
-  new NativeFunction(cm.run, "void", ["pointer"])(onThread);
+  const thread = Memory.alloc(Process.pointerSize);
+  if (pthreadCreate(thread, NULL, onThread, NULL) === 0) {
+    pthreadJoin(thread.readPointer(), NULL);
+  }
 }

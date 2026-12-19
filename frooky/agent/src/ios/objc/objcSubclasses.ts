@@ -110,6 +110,11 @@ const subclassesCache = new Map<string, NativePointer[]>();
 
 function getNativeIndex(): NativeSubclassIndex | null {
   if (nativeIndex !== undefined) return nativeIndex;
+  // Without JIT or a debugger on iOS, CModule page protection faults the process rather than throwing.
+  if (Process.codeSigningPolicy === "required") {
+    nativeIndex = null;
+    return null;
+  }
   try {
     const cm = new CModule(SUBCLASS_INDEX_SOURCE, {
       objc_getClassList: Module.getGlobalExportByName("objc_getClassList"),

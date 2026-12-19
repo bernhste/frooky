@@ -14,13 +14,25 @@ import { NativeHook } from "./nativeHook";
 import { NativeHookEvent } from "./nativeHookEvent";
 import { isWaiting, LaterHooks, Resolution, Waiting } from "../../shared/hook/hookManager";
 import { NativeHookManager } from "./nativeHookManager";
-import { ERRNO_LOCATION, itOnAndroid, itOnIos, LIBC, moduleDefining, onAndroid, untilHooked, waitUntil } from "../../shared/testSupport";
+import {
+  canCompileCModule,
+  describeWithCModule,
+  ERRNO_LOCATION,
+  itOnAndroid,
+  itOnIos,
+  LIBC,
+  moduleDefining,
+  onAndroid,
+  untilHooked,
+  waitUntil,
+} from "../../shared/testSupport";
 
 // resolveHooks() installs nothing, so it can run against always-loaded exports of the C library like atoi
 const stackTrace: PlatformStackTrace = { build: () => ({ javaStackTrace: [], nativeStackTrace: [] }) };
 const frookyAgent = {} as FrookyAgent;
 // kept alive for the whole file: the Interceptor may still touch a function after detach()
-const cm = new CModule(`
+const cm = canCompileCModule
+  ? new CModule(`
   int countdown (int n) { return (n == 0) ? 0 : countdown (n - 1) + 1; }
   void write_val (int val, int *out) { *out = val * 2; }
   int add_one (int n) { return n + 1; }
@@ -34,12 +46,14 @@ const cm = new CModule(`
     for (int i = 0; i < 5; i++) buf[i] = hello[i];
     return 5;
   }
-`);
+`)
+  : null!;
 
 // errno is `*__errno()` on Android, `*__error()` on iOS, see ERRNO_LOCATION. Module level like `cm`: its code must
 // outlive the hooks on it.
-const cmErrno = new CModule(
-  `
+const cmErrno = canCompileCModule
+  ? new CModule(
+      `
   extern int *__errno (void);
   int unlink_missing (int fail) {
     if (!fail) return 0;
@@ -47,14 +61,16 @@ const cmErrno = new CModule(
     return -1;
   }
 `,
-  { __errno: ERRNO_LOCATION },
-);
+      { __errno: ERRNO_LOCATION },
+    )
+  : null!;
 
 // qsort() calls compare_ints() from the C library, a NativeFunction call comes from Frida's agent: a callerFilter on
 // the C library passes the first and drops the second. Returns -1 with errno ENOENT for different values in either
 // order, as the order in which bionic's qsort() passes them differs between Android versions.
-const cmCompare = new CModule(
-  `
+const cmCompare = canCompileCModule
+  ? new CModule(
+      `
   extern int *__errno (void);
   int compare_ints (const int *a, const int *b) {
     if (*a == *b) return 0;
@@ -62,8 +78,9 @@ const cmCompare = new CModule(
     return -1;
   }
 `,
-  { __errno: ERRNO_LOCATION },
-);
+      { __errno: ERRNO_LOCATION },
+    )
+  : null!;
 const qsort = new NativeFunction(Process.getModuleByName(LIBC).getExportByName("qsort"), "void", ["pointer", "size_t", "size_t", "pointer"]);
 
 // sorts [first, second] with compare_ints(), one call from the C library
@@ -607,7 +624,7 @@ describe("NativeHookManager", () => {
 
   // installs a real Interceptor hook on libc's atoi() and calls it from the test; other threads of
   // the host process may call it too, so this only asserts on calls from before/after the detach
-  describe("registerHooks() / unregisterHooks()", () => {
+  describeWithCModule("registerHooks() / unregisterHooks()", () => {
     it("warns when a hook's function is already hooked under another name", async () => {
       const manager = new NativeHookManager(stackTrace, frookyAgent);
       const [hooks] = await resultsOf(await manager.resolveHooks([nativeHook(LIBC, "atoi")]));

@@ -174,6 +174,10 @@ let compileError: unknown;
 function compile(): CompiledModule {
   if (compiled) return compiled;
   if (compileError !== undefined) throw compileError;
+  if (Process.codeSigningPolicy === "required") {
+    compileError = new Error("code signing is required");
+    throw compileError;
+  }
   const enter = new NativeCallback(
     (id: number, args: NativePointer, argCount: number, returnAddress: NativePointer, sp: NativePointer, cpu: NativePointer): number => {
       const handler = handlers.get(id);

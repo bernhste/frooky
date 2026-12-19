@@ -1,6 +1,6 @@
 import { DEFAULT_DECODER_SETTINGS } from "../../shared/defaultValues";
 import { NativeDecoderResolver } from "./nativeDecoderResolver";
-import { itOnAndroid, onAndroid, untilHooked, writeSockaddrFamily } from "../../shared/testSupport";
+import { itOnAndroid, itWithCModule, onAndroid, untilHooked, writeSockaddrFamily } from "../../shared/testSupport";
 import { formatIpv6, formatSockaddr } from "./nativeFdDecoder";
 
 const libcFunction = <R extends NativeFunctionReturnType, A extends NativeFunctionArgumentType[] | []>(name: string, ret: R, args: A) =>
@@ -87,7 +87,7 @@ describe("NativeFdDecoder", () => {
     expect(decoded.peer).toBe("127.0.0.1:9");
   });
 
-  it("decodes an fd in a hook of a function the decoder calls itself, without calling the hook again", async () => {
+  itWithCModule("decodes an fd in a hook of a function the decoder calls itself, without calling the hook again", async () => {
     const fd = track(socket(2, 2, 0));
     const getsockopt = libcFunction("getsockopt", "int", ["int", "int", "int", "pointer", "pointer"]);
     let calls = 0;

@@ -14,6 +14,7 @@ import struct
 import subprocess
 import tempfile
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any, Iterable
@@ -38,7 +39,63 @@ def _normalize_udid(udid: str) -> str:
     return udid.replace("-", "").lower()
 
 
+TEAM_ID_PATTERN = re.compile(r"^[A-Z0-9]{10}$")
+
+
+def detect_xcode_team_id() -> str | None:
+    try:
+        res = subprocess.run(
+            ["defaults", "read", "com.apple.dt.Xcode", "IDEProvisioningTeamManagerLastSelectedTeamID"],
+            capture_output=True,
+            text=True,
+            timeout=XCRUN_TIMEOUT,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    team = res.stdout.strip()
+    return team if res.returncode == 0 and TEAM_ID_PATTERN.match(team) else None
+
+
+def detect_cert_ou_team_id() -> str | None:
+    if not shutil.which("security") or not shutil.which("openssl"):
+        return None
+    try:
+        certs = subprocess.run(
+            ["security", "find-certificate", "-a", "-c", "Apple Development", "-p"],
+            capture_output=True,
+            text=True,
+            timeout=XCRUN_TIMEOUT,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if certs.returncode != 0 or "-----BEGIN CERTIFICATE-----" not in certs.stdout:
+        return None
+    teams: set[str] = set()
+    for block in re.findall(r"-----BEGIN CERTIFICATE-----.*?-----END CERTIFICATE-----", certs.stdout, re.DOTALL):
+        try:
+            subj = subprocess.run(
+                ["openssl", "x509", "-noout", "-subject", "-nameopt", "RFC2253"],
+                input=block,
+                capture_output=True,
+                text=True,
+                timeout=XCRUN_TIMEOUT,
+                check=False,
+            )
+        except (OSError, subprocess.SubprocessError):
+            continue
+        if subj.returncode == 0:
+            for match in re.findall(r"(?:^|,)OU=([A-Z0-9]{10})(?:,|$)", subj.stdout.strip()):
+                teams.add(match)
+    return sorted(teams)[0] if len(teams) == 1 else None
+
+
 def detect_keychain_team_id() -> str | None:
+    if xcode_team := detect_xcode_team_id():
+        return xcode_team
+    if cert_ou := detect_cert_ou_team_id():
+        return cert_ou
     try:
         res = subprocess.run(
             ["security", "find-identity", "-v", "-p", "codesigning"],
@@ -51,6 +108,50 @@ def detect_keychain_team_id() -> str | None:
         return None
     teams = sorted(set(re.findall(r'"Apple Development: [^"]*\(([A-Z0-9]{10})\)"', res.stdout)))
     return teams[0] if len(teams) == 1 else None
+
+
+_APPIUM_DRIVERS_CACHE: tuple[float, list[str] | None] = (0.0, None)
+_APPIUM_DRIVERS_TTL = 30.0
+
+
+def detect_installed_appium_drivers() -> list[str] | None:
+    global _APPIUM_DRIVERS_CACHE
+    now = time.monotonic()
+    cached_at, cached_val = _APPIUM_DRIVERS_CACHE
+    if cached_at > 0 and (now - cached_at) < _APPIUM_DRIVERS_TTL:
+        return cached_val
+    appium_bin = shutil.which("appium")
+    if not appium_bin:
+        _APPIUM_DRIVERS_CACHE = (now, None)
+        return None
+    try:
+        res = subprocess.run(
+            [appium_bin, "driver", "list", "--installed", "--json"],
+            capture_output=True,
+            text=True,
+            timeout=XCRUN_TIMEOUT,
+            check=False,
+        )
+        drivers = sorted(json.loads(res.stdout).keys()) if res.returncode == 0 else None
+    except (OSError, subprocess.SubprocessError, json.JSONDecodeError, AttributeError):
+        drivers = None
+    _APPIUM_DRIVERS_CACHE = (now, drivers)
+    return drivers
+
+
+def detect_iphoneos_sdk_version(xcrun_bin: str) -> str | None:
+    try:
+        res = subprocess.run(
+            [xcrun_bin, "--sdk", "iphoneos", "--show-sdk-version"],
+            capture_output=True,
+            text=True,
+            timeout=XCRUN_TIMEOUT,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    version = res.stdout.strip()
+    return version if res.returncode == 0 and version else None
 
 
 def _recv_exact(sock: socket.socket, size: int) -> bytes:
@@ -439,12 +540,15 @@ def collect_local_ios_devices(
     physical = [entry for entry in merged if entry.get("kind") == "device"]
     if physical:
         team_id = detect_keychain_team_id()
+        sdk_version = detect_iphoneos_sdk_version(xcrun_bin)
         usb_map = list_usbmux_usb_devices(socket_path=usbmux_socket)
         usb_udids = [entry["udid"] for entry in physical if _normalize_udid(entry["udid"]) in usb_map]
         relay_ports = relay_manager.sync_devices(usb_udids) if relay_manager is not None else {}
         for entry in physical:
             if team_id:
                 entry["team_id"] = team_id
+            if sdk_version:
+                entry["sdk_version"] = sdk_version
             if _normalize_udid(entry["udid"]) in usb_map:
                 entry["usb"] = True
             if entry["udid"] in relay_ports:
@@ -487,9 +591,17 @@ class _DiscoveryHandler(BaseHTTPRequestHandler):
     def do_GET(self) -> None:
         path = self.path.split("?", 1)[0].rstrip("/") or "/"
         if path == "/health":
-            self._send_json(200, {"ok": True})
+            drivers = detect_installed_appium_drivers()
+            payload: dict[str, Any] = {"ok": True}
+            if drivers is not None:
+                payload["appium_drivers"] = drivers
+            self._send_json(200, payload)
         elif path == "/devices":
-            self._send_json(200, {"devices": collect_local_ios_devices(relay_manager=self.server.relay_manager)})
+            drivers = detect_installed_appium_drivers()
+            payload = {"devices": collect_local_ios_devices(relay_manager=self.server.relay_manager)}
+            if drivers is not None:
+                payload["appium_drivers"] = drivers
+            self._send_json(200, payload)
         else:
             self._send_json(404, {"error": "not found"})
 

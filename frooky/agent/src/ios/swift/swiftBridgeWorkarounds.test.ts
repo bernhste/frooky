@@ -1,4 +1,6 @@
-import Swift from "frida-swift-bridge";
+import { asSwiftObject } from "frida-swift-bridge/abi";
+import { instanceFromJSNoJit } from "./decoders/swiftBridging";
+import { optionalMetadata, swiftMetadata } from "./decoders/swiftTestValues";
 import { decodeImportedCMemory, importedCKindOf, unwrapInterceptorValue, unwrapSwiftCharacter } from "./swiftBridgeWorkarounds";
 import { seedFrozenSdkTypes } from "./swiftRuntimeTypes";
 
@@ -14,12 +16,12 @@ describe("swiftBridgeWorkarounds", () => {
 
     it("unwraps a non-POD Optional<Foundation.URL> SwiftValueObject", () => {
       seedFrozenSdkTypes();
-      const urlOpt = Swift.struct("Foundation.URL")!.init({ string: "https://mas.owasp.org/" });
-      expect(urlOpt).not.toBeNull();
-      const optionalType = Swift.enum("Swift.Optional<Foundation.URL>")!;
-      const noneInstance = optionalType.$case("none");
-
-      expect(unwrapInterceptorValue(noneInstance, "Swift.Optional<Foundation.URL>")).toBeNull();
+      const instance = instanceFromJSNoJit(optionalMetadata("Foundation.URL"), null);
+      try {
+        expect(unwrapInterceptorValue(asSwiftObject(instance), "Swift.Optional<Foundation.URL>")).toBeNull();
+      } finally {
+        instance.dispose();
+      }
     });
   });
 
@@ -38,11 +40,15 @@ describe("swiftBridgeWorkarounds", () => {
 
   describe("unwrapSwiftCharacter()", () => {
     it("unwraps _str field snapshots, SwiftValueObject facades, and direct strings", () => {
-      const charValue = Swift.struct("Swift.Character")!.$new({ _str: "é" });
-      expect(unwrapSwiftCharacter({ _str: "A" })).toBe("A");
-      expect(unwrapSwiftCharacter(charValue)).toBe("é");
-      expect(unwrapSwiftCharacter("Z")).toBe("Z");
-      expect(unwrapSwiftCharacter({ other: "A" })).toBeUndefined();
+      const charInstance = instanceFromJSNoJit(swiftMetadata("Swift.Character"), { _str: "é" });
+      try {
+        expect(unwrapSwiftCharacter({ _str: "A" })).toBe("A");
+        expect(unwrapSwiftCharacter(asSwiftObject(charInstance))).toBe("é");
+        expect(unwrapSwiftCharacter("Z")).toBe("Z");
+        expect(unwrapSwiftCharacter({ other: "A" })).toBeUndefined();
+      } finally {
+        charInstance.dispose();
+      }
     });
   });
 });

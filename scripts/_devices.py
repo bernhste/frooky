@@ -4,6 +4,7 @@ import atexit
 import http.client
 import json
 import os
+import plistlib
 import re
 import select
 import shutil
@@ -19,7 +20,12 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable, Iterable, TypeVar
 
-from _ios_host_discovery import IOS_DISCOVERY_DEFAULT_PORT, UsbmuxRelayManager, collect_local_ios_devices
+from _ios_host_discovery import (
+    IOS_DISCOVERY_DEFAULT_PORT,
+    UsbmuxRelayManager,
+    collect_local_ios_devices,
+    detect_installed_appium_drivers,
+)
 
 T = TypeVar("T")
 
@@ -60,6 +66,7 @@ class Device:
     frida_target: str | None = None
     appium_udid: str | None = None
     team_id: str | None = None
+    sdk_version: str = ""
     bundle_id: str | None = None
 
     def frida_cli_args(self) -> list[str]:
@@ -344,6 +351,83 @@ def _appium_request(appium_url: str, method: str, path: str, body: dict[str, Any
             return err.code, raw
 
 
+APPIUM_REQUIRED_DRIVERS: dict[str, tuple[str, str]] = {
+    "android": ("uiautomator2", 'appium driver install "uiautomator2@^10"'),
+    "ios": ("xcuitest", 'appium driver install "xcuitest@^13"'),
+}
+
+
+def installed_appium_drivers(appium: str | None = None) -> list[str] | None:
+    local = detect_installed_appium_drivers()
+    if local is not None:
+        return local
+    url = ios_discovery_server_url(appium)
+    if not url:
+        return None
+    try:
+        with urllib.request.urlopen(f"{url.rstrip('/')}/health", timeout=2.0) as resp:
+            if resp.status != 200:
+                return None
+            data = json.loads(resp.read().decode("utf-8"))
+    except (OSError, ValueError, http.client.HTTPException):
+        return None
+    drivers = data.get("appium_drivers") if isinstance(data, dict) else None
+    return [str(d) for d in drivers] if isinstance(drivers, list) else None
+
+
+def verify_appium_ready(appium_url: str, platforms: Iterable[str] = (), *, appium: str | None = None) -> None:
+    if not appium_reachable(appium_url):
+        raise RuntimeError(f"Appium not reachable at {appium_url}/status (start host services with `.devcontainer/host-services.sh start` on the host, or pass --appium <ip>[:<port>])")
+    drivers = installed_appium_drivers(appium)
+    if drivers is None:
+        return
+    installed = {d.lower() for d in drivers}
+    for plat in dict.fromkeys(platforms):
+        req = APPIUM_REQUIRED_DRIVERS.get(plat)
+        if req and req[0] not in installed:
+            raise RuntimeError(f"Missing Appium '{req[0]}' driver for {plat} (installed: {', '.join(drivers) or 'none'}). Run on the host: `{req[1]} && .devcontainer/host-services.sh restart`")
+
+
+def _format_appium_session_error(device: Device, code: int, raw_msg: object) -> str:
+    msg = str(raw_msg or "")
+    lower = msg.lower()
+    if "could not find a driver for automationname" in lower or "no driver found" in lower:
+        req = APPIUM_REQUIRED_DRIVERS.get(device.platform)
+        if req:
+            return f"Appium is missing the '{req[0]}' driver needed for {device.id}. Run on the host: `{req[1]} && .devcontainer/host-services.sh restart`"
+    if device.platform == "ios" and device.kind == "device":
+        if not device.team_id:
+            return f"Appium could not provision WebDriverAgent for physical iOS device {device.id}: no Apple Development Team ID detected. Sign in under Xcode -> Settings -> Accounts on macOS or pass --team-id <TEAM_ID>."
+        if "device is locked" in lower or "locked" in lower:
+            return f"Appium could not launch WebDriverAgent on {device.id}: device screen is locked. Unlock the iOS device and retry."
+        if "untrusted developer" in lower or "not been explicitly trusted" in lower:
+            return f"Appium could not launch WebDriverAgent on {device.id}: developer certificate is untrusted on the device. Open Settings -> General -> VPN & Device Management on the device and trust your Apple Development profile."
+        if "developer mode" in lower:
+            return f"Appium could not launch WebDriverAgent on {device.id}: Developer Mode is not enabled. Enable Settings -> Privacy & Security -> Developer Mode on the device."
+        if "xcodebuild failed with code 65" in lower:
+            return f"Appium could not start session for {device.id}: HTTP {code} {msg} (check the host Xcode build output in `${{TMPDIR:-/tmp}}/frooky/appium.log` on macOS)"
+    return f"Appium could not start session for {device.id}: HTTP {code} {msg}"
+
+
+def _version_tuple(version: str) -> tuple[int, ...] | None:
+    parts = re.findall(r"\d+", version)
+    return tuple(int(p) for p in parts) if parts else None
+
+
+def ios_wda_platform_version(device: Device) -> str | None:
+    if device.platform != "ios" or device.kind != "device":
+        return None
+    os_ver = _version_tuple(device.os_version)
+    sdk_ver = _version_tuple(device.sdk_version)
+    if os_ver and sdk_ver and os_ver > sdk_ver:
+        return device.sdk_version
+    return None
+
+
+def ios_wda_bundle_id(team_id: str) -> str:
+    return os.environ.get("IOS_WDA_BUNDLE_ID") or f"frooky.{team_id.lower()}.WebDriverAgentRunner"
+
+
 def appium_restart_app(appium_url: str, device: Device, bundle_id: str, retries: int = 2) -> None:
     caps: dict[str, Any] = {
         "platformName": "iOS" if device.platform == "ios" else "Android",
@@ -359,11 +443,17 @@ def appium_restart_app(appium_url: str, device: Device, bundle_id: str, retries:
     if device.platform == "ios" and device.team_id:
         caps["appium:xcodeOrgId"] = device.team_id
         caps["appium:xcodeSigningId"] = "Apple Development"
+        if device.kind == "device":
+            caps["appium:updatedWDABundleId"] = ios_wda_bundle_id(device.team_id)
+            caps["appium:allowProvisioningDeviceRegistration"] = True
+            caps["appium:showXcodeLog"] = True
+    if wda_platform_version := ios_wda_platform_version(device):
+        caps["appium:platformVersion"] = wda_platform_version
 
-    code, res = _appium_request(appium_url, "POST", "/session", {"capabilities": {"alwaysMatch": caps}}, timeout=120.0)
+    code, res = _appium_request(appium_url, "POST", "/session", {"capabilities": {"alwaysMatch": caps}}, timeout=180.0)
     if code != 200:
         msg = res.get("value", {}).get("message") if isinstance(res, dict) else res
-        raise RuntimeError(f"Appium could not start session for {device.id}: HTTP {code} {msg}")
+        raise RuntimeError(_format_appium_session_error(device, code, msg))
 
     session_id = res["value"]["sessionId"]
     gadget_target = device.frida_target or "Gadget"
@@ -509,13 +599,73 @@ def _probe_discovered_frida_hosts(devices: list[Device]) -> None:
                 dev.state = f"{host_state} (gadget timeout)"
 
 
+_LOOPBACK_OR_WILDCARD_HOSTS = {"", "127.0.0.1", "localhost", "::1", "0.0.0.0", "::"}
+
+
+def _local_ios_device_bundle_meta(udid: str) -> tuple[str | None, str | None, str | None]:
+    if not udid:
+        return None, None, None
+    app_dir = IOS_TARGET_APPS_DIR / "dist" / "device" / "value-passing.app"
+    prov_path = app_dir / "embedded.mobileprovision"
+    if not prov_path.is_file():
+        return None, None, None
+    try:
+        raw = prov_path.read_bytes()
+        match = re.search(rb"<\?xml.*?</plist>", raw, re.DOTALL)
+        if not match:
+            return None, None, None
+        prov = plistlib.loads(match.group(0))
+    except Exception:
+        return None, None, None
+    norm_udid = udid.replace("-", "").lower()
+    provisioned = {str(dev).replace("-", "").lower() for dev in (prov.get("ProvisionedDevices") or [])}
+    if norm_udid not in provisioned:
+        return None, None, None
+
+    teams = prov.get("TeamIdentifier") or []
+    team_id = str(teams[0]) if isinstance(teams, list) and teams and teams[0] else None
+
+    sdk_version: str | None = None
+    info_path = app_dir / "Info.plist"
+    if info_path.is_file():
+        try:
+            sdk_name = str(plistlib.loads(info_path.read_bytes()).get("DTSDKName") or "")
+            if sdk_match := re.match(r"^iphoneos(\d+(?:\.\d+)*)$", sdk_name):
+                sdk_version = sdk_match.group(1)
+        except Exception:
+            pass
+
+    explicit_gadget_host: str | None = None
+    cfg_path = app_dir / "FridaGadget.config"
+    if cfg_path.is_file():
+        try:
+            interaction = json.loads(cfg_path.read_text(encoding="utf-8")).get("interaction") or {}
+            address = str(interaction.get("address") or "").strip()
+            port = int(interaction.get("port") or 27042)
+            if address and address.lower() not in _LOOPBACK_OR_WILDCARD_HOSTS:
+                explicit_gadget_host = f"{address}:{port}"
+        except Exception:
+            pass
+
+    return team_id, sdk_version, explicit_gadget_host
+
+
 def _physical_ios_device(item: dict[str, Any], host: str) -> Device:
     udid = str(item.get("udid") or item.get("id") or "")
     base_state = str(item.get("state") or "connected")
+    bundle_team, bundle_sdk, explicit_gadget_host = _local_ios_device_bundle_meta(udid)
     relay_port = item.get("gadget_relay_port")
-    frida_host = f"{host}:{relay_port}" if isinstance(relay_port, int) and relay_port > 0 else None
+    if explicit_gadget_host:
+        frida_host: str | None = explicit_gadget_host
+    elif isinstance(relay_port, int) and relay_port > 0:
+        frida_host = f"{host}:{relay_port}"
+    else:
+        frida_host = None
     state = base_state if frida_host or base_state != "connected" else f"{base_state} (plug in via USB or pass --frida-host)"
-    team_id = item.get("team_id")
+    raw_team = item.get("team_id")
+    team_id = bundle_team or (raw_team if isinstance(raw_team, str) and raw_team else None)
+    raw_sdk = item.get("sdk_version")
+    sdk_version = (raw_sdk if isinstance(raw_sdk, str) and raw_sdk else None) or bundle_sdk or ""
     return Device(
         id=udid,
         platform="ios",
@@ -528,7 +678,8 @@ def _physical_ios_device(item: dict[str, Any], host: str) -> Device:
         arch=str(item.get("arch") or ""),
         state=state,
         appium_udid=udid,
-        team_id=team_id if isinstance(team_id, str) and team_id else None,
+        team_id=team_id,
+        sdk_version=sdk_version,
         bundle_id=DEFAULT_IOS_BUNDLE_ID,
     )
 

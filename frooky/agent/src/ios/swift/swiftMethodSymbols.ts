@@ -114,6 +114,8 @@ export function typeSymbolFilter(typeName: string, leafName: string): (symbolNam
   };
 }
 
+const DISPATCH_THUNK_PREFIX = /^dispatch thunk of /;
+
 // Scans the symbol table too: the bridge's member index (`enumerateMethods()`) only reads exports and initializers,
 // which misses an app's `internal` and `private` methods.
 export function findTypeMethods(module: Module, typeName: string, leafName: string): SwiftMethodDetails[] {
@@ -127,8 +129,10 @@ export function findTypeMethods(module: Module, typeName: string, leafName: stri
   const methodStart = /^[A-Za-z_]\w*(<.*>)?\(/;
 
   const methods = new Map<string, SwiftMethodDetails>();
+  const methodsBySignature = new Set<string>();
   const initsBySignature = new Map<string, SwiftMethodDetails>();
   const allocatingInits: { name: string; address: NativePointer; mangledName: string }[] = [];
+  const dispatchThunks: { stripped: string; tail: string; address: NativePointer; mangledName: string; isStatic: boolean }[] = [];
   const symbols = moduleSymbols(module);
 
   for (let i = 0; i < symbols.length; i++) {
@@ -144,12 +148,18 @@ export function findTypeMethods(module: Module, typeName: string, leafName: stri
       }
       if (!matchesSubwords) continue;
     }
-    const demangled = Swift.demangle(mangledName);
-    if (!demangled) continue;
+    const rawDemangled = Swift.demangle(mangledName);
+    if (!rawDemangled) continue;
+    const isDispatchThunk = DISPATCH_THUNK_PREFIX.test(rawDemangled);
+    const demangled = isDispatchThunk ? rawDemangled.replace(DISPATCH_THUNK_PREFIX, "") : rawDemangled;
     const stripped = withoutStatic(demangled);
     const tail = memberTailOf(stripped, typeName);
     if (!tail || !methodStart.test(tail)) continue;
     const { address } = symbol;
+    if (isDispatchThunk) {
+      dispatchThunks.push({ stripped, tail, address, mangledName, isStatic: /^(?:static|class) /.test(demangled) });
+      continue;
+    }
     if (tail.startsWith("__allocating_init(")) {
       const normalized = `${typeName}.${tail.replace(/^__allocating_/, "")}`;
       allocatingInits.push({ name: normalized, address, mangledName });
@@ -162,6 +172,7 @@ export function findTypeMethods(module: Module, typeName: string, leafName: stri
       isStatic: /^(?:static|class) /.test(demangled),
     };
     methods.set(address.toString(), detail);
+    methodsBySignature.add(stripped);
     if (tail.startsWith("init(")) initsBySignature.set(stripped, detail);
   }
 
@@ -179,8 +190,22 @@ export function findTypeMethods(module: Module, typeName: string, leafName: stri
         isStatic: false,
       };
       methods.set(alloc.address.toString(), detail);
+      methodsBySignature.add(alloc.name);
       initsBySignature.set(alloc.name, detail);
     }
+  }
+
+  // Resilient classes in the dyld shared cache often strip internal method bodies and export only `Tj` dispatch thunks.
+  for (const thunk of dispatchThunks) {
+    const normalized = thunk.tail.startsWith("__allocating_init(") ? `${typeName}.${thunk.tail.replace(/^__allocating_/, "")}` : thunk.stripped;
+    if (methodsBySignature.has(normalized) || methods.has(thunk.address.toString())) continue;
+    methods.set(thunk.address.toString(), {
+      name: normalized,
+      address: thunk.address,
+      mangledName: thunk.mangledName,
+      isStatic: thunk.tail.startsWith("__allocating_init(") ? false : thunk.isStatic,
+    });
+    methodsBySignature.add(normalized);
   }
 
   const result = [...methods.values()];
@@ -208,8 +233,9 @@ export function findMethodBySymbol(module: Module, typeName: string, mangledName
   }
   if (!address) return undefined;
 
-  const demangled = Swift.demangle(symbol);
-  if (!demangled) return undefined;
+  const rawDemangled = Swift.demangle(symbol);
+  if (!rawDemangled) return undefined;
+  const demangled = rawDemangled.replace(DISPATCH_THUNK_PREFIX, "");
   const name = withoutStatic(demangled);
   if (memberTailOf(name, typeName) === undefined) return undefined;
   return { name, address: address.strip(), mangledName: symbol, isStatic: /^(?:static|class) /.test(demangled) };

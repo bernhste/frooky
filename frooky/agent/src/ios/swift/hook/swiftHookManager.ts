@@ -114,6 +114,8 @@ type InstalledSwiftHook = FunctionHook<unknown[], SwiftLeaveResult, SwiftHookCal
   callerFilter?: NativeCallerFilter;
   specialize?: (context: InvocationContext) => SpecializedSwiftCall | undefined;
   allocatingHook?: InstalledSwiftHook;
+  attachedPrimary?: boolean;
+  attachedAllocating?: boolean;
 };
 
 function hookAddresses(hook: SwiftHook): NativePointer[] {
@@ -405,8 +407,8 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
       this.failedHooks.delete(hook);
       const installedHook = this.installedHooks.get(hook);
       if (!installedHook) continue;
-      this.listeners.remove(hook.address, installedHook);
-      if (hook.allocatingAddress && installedHook.allocatingHook) {
+      if (installedHook.attachedPrimary) this.listeners.remove(hook.address, installedHook);
+      if (hook.allocatingAddress && installedHook.allocatingHook && installedHook.attachedAllocating) {
         this.listeners.remove(hook.allocatingAddress, installedHook.allocatingHook);
       }
       installedHook.callerFilter?.dispose();
@@ -449,25 +451,39 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
         specialize: createGenericSpecializer(hook, genericShape, argDecoders.in, argDecoders.out, retTypeDecoder),
       }),
     });
+    const codeSigningRequired = Process.codeSigningPolicy === "required";
+    let primaryError: unknown;
     try {
       this.listeners.add(hook.address, installedHook);
-      if (hook.allocatingAddress && installedHook.allocatingHook) {
-        try {
-          this.listeners.add(hook.allocatingAddress, installedHook.allocatingHook);
-        } catch (e) {
-          this.listeners.remove(hook.address, installedHook);
-          throw e;
+      installedHook.attachedPrimary = true;
+    } catch (e) {
+      primaryError = e;
+      if (!hook.allocatingAddress || !installedHook.allocatingHook || !codeSigningRequired) {
+        installedHook.callerFilter?.dispose();
+        throw e;
+      }
+    }
+    if (hook.allocatingAddress && installedHook.allocatingHook) {
+      try {
+        this.listeners.add(hook.allocatingAddress, installedHook.allocatingHook);
+        installedHook.attachedAllocating = true;
+      } catch (e) {
+        if (!installedHook.attachedPrimary || !codeSigningRequired) {
+          if (installedHook.attachedPrimary) this.listeners.remove(hook.address, installedHook);
+          installedHook.callerFilter?.dispose();
+          throw primaryError ?? e;
         }
       }
-    } catch (e) {
-      installedHook.callerFilter?.dispose();
-      throw e;
     }
+    const attachedAddresses = [
+      ...(installedHook.attachedPrimary ? [hook.address] : []),
+      ...(installedHook.attachedAllocating && hook.allocatingAddress ? [hook.allocatingAddress] : []),
+    ];
     this.installedHooks.set(hook, installedHook);
     this.hookIndex.add(hook, {
       description: target,
-      address: hook.address,
-      ranges: hookAddresses(hook).map((address) => ({ start: address, size: INTERCEPTOR_PATCH_BYTES })),
+      address: attachedAddresses[0] ?? hook.address,
+      ranges: attachedAddresses.map((address) => ({ start: address, size: INTERCEPTOR_PATCH_BYTES })),
     });
     if (installedHook.callerFilter) {
       installedHook.callerFilter.report();
@@ -480,8 +496,14 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
     const { hook, target } = installedHook;
     const recordsStackTrace = needsStackTrace(hook.hookSettings);
     const classInit = isClassInit(hook);
+    const asyncCompletionSupported = Process.codeSigningPolicy === "optional";
+    if (hook.isAsync === true && !asyncCompletionSupported) {
+      logger.warn(`Async completion of ${target} requires JIT or a debugger (code signing is required): recording entry arguments only`);
+    }
     const recordsOnLeave =
-      hook.returns !== undefined || hook.throws === true || hook.isAsync === true || installedHook.outArgDecoders.length > 0 || classInit;
+      hook.isAsync === true
+        ? asyncCompletionSupported
+        : hook.returns !== undefined || hook.throws === true || installedHook.outArgDecoders.length > 0 || classInit;
     // Release callers invoke `init` directly while unoptimized/vtable callers invoke `__allocating_init`, which may
     // either inline `init` or delegate to it; suppress the delegated `init` entry on the same thread.
     const pendingInnerInit = hook.allocatingAddress ? new Set<number>() : undefined;

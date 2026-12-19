@@ -1,31 +1,35 @@
 import { DEFAULT_BASE_DECODER_SETTINGS, DEFAULT_HOOK_SETTINGS } from "../shared/defaultValues";
 import { countFilteredCall, filteredCallCount, Hook as FrookyHook } from "../shared/hook/hook";
 import { logger } from "../shared/logger";
-import { ERRNO_LOCATION, LIBC, untilHooked } from "../shared/testSupport";
+import { canCompileCModule, describeWithCModule, ERRNO_LOCATION, LIBC, untilHooked } from "../shared/testSupport";
 import { FunctionCallbacks, FunctionHook, FunctionListeners, NativeFiltering } from "./functionListeners";
 import { NativeCallerFilter } from "./nativeCallerFilter";
 
 // Module level: its code must outlive the hooks on it
-const cm = new CModule(`
+const cm = canCompileCModule
+  ? new CModule(`
   int add_one (int value) {
     return value + 1;
   }
-`);
-const addOne = new NativeFunction(cm.add_one, "int", ["int"]);
+`)
+  : null!;
+const addOne = canCompileCModule ? new NativeFunction(cm.add_one, "int", ["int"]) : null!;
 
 // qsort() calls compare_ints() from the C library, a NativeFunction call comes from Frida's agent. Returns 1 for
 // different values in either order, as the order in which qsort() passes them differs between C libraries.
-const compareCm = new CModule(
-  `
+const compareCm = canCompileCModule
+  ? new CModule(
+      `
   extern int *__errno (void);
   int compare_ints (const int *a, const int *b) {
     *__errno () = 2;
     return *a != *b;
   }
 `,
-  { __errno: ERRNO_LOCATION },
-);
-const compareInts = new NativeFunction(compareCm.compare_ints, "int", ["pointer", "pointer"]);
+      { __errno: ERRNO_LOCATION },
+    )
+  : null!;
+const compareInts = canCompileCModule ? new NativeFunction(compareCm.compare_ints, "int", ["pointer", "pointer"]) : null!;
 const qsort = new NativeFunction(Process.getModuleByName(LIBC).getExportByName("qsort"), "void", ["pointer", "size_t", "size_t", "pointer"]);
 
 function sortTwo(): void {
@@ -144,7 +148,7 @@ function removeFiltered(listeners: FunctionListeners<InvocationArguments, Invoca
   Interceptor.flush();
 }
 
-describe("FunctionListeners", () => {
+describeWithCModule("FunctionListeners", () => {
   it("runs the enter and leave of each of three hooks with both on one function", () => {
     const { listeners, attaches } = interceptorListeners();
     const seen = [newSeen(), newSeen(), newSeen()];

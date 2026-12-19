@@ -234,6 +234,11 @@ def cmd_build(args: argparse.Namespace) -> int:
 
     gadget = bool(args.gadget or args.gum_graft)
     gum_graft = bool(args.gum_graft)
+    if platform == "ios" and sdk == "device" and gadget and args.gadget_address not in ("127.0.0.1", "localhost", "::1", "0.0.0.0", "::"):
+        print(
+            f"Note: --gadget-address {args.gadget_address} binds Frida Gadget only to Wi-Fi; use 127.0.0.1 (default) for USB usbmuxd or 0.0.0.0 for both USB and Wi-Fi.",
+            flush=True,
+        )
     apps = _validate_apps(platform, args.apps)
 
     options = build_options_dict(

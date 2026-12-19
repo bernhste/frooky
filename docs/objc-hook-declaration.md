@@ -133,3 +133,4 @@ iOS has no point like Android's "app ready" at which frooky looks up classes aga
 - Variadic methods (e.g. `+stringWithFormat:`) only have their fixed arguments decoded.
 - `javaStackTrace` and `installEarly` have no effect; `nativeStackTrace` names Objective-C frames by their symbols, e.g. `-[NSURLSession dataTaskWithRequest:]`.
 - `callerFilter` matches the direct caller's module.
+- On non-jailbroken devices with Frida Gadget (without a debugger), methods taking or returning C structs or unions by value are skipped, and `callerFilter` walks one stack frame in JavaScript; see [Reaching iOS Apps](./additional-features.md#reaching-ios-apps-beta).

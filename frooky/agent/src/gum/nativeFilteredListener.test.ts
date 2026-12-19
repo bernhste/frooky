@@ -1,4 +1,4 @@
-import { ERRNO_LOCATION, LIBC, untilHooked, waitUntil } from "../shared/testSupport";
+import { canCompileCModule, describeWithCModule, ERRNO_LOCATION, LIBC, untilHooked, waitUntil } from "../shared/testSupport";
 import { sleepMilliseconds } from "../shared/utils";
 import { cpuContextAt, cpuContextUnavailableReason, NativeFilteredListener } from "./nativeFilteredListener";
 
@@ -8,8 +8,9 @@ import { cpuContextAt, cpuContextUnavailableReason, NativeFilteredListener } fro
 // CFabric, Frida's CModule compiler, optimizes: `noinline` keeps the calls to the hooked functions, and the `volatile`
 // results keep them from becoming tail calls, whose return address isn't in the caller.
 const libc = Process.getModuleByName(LIBC);
-const cm = new CModule(
-  `
+const cm = canCompileCModule
+  ? new CModule(
+      `
   #include <glib.h>
   extern int *__errno (void);
   extern int pthread_create (void *, const void *, void *(*)(void *), void *);
@@ -107,22 +108,23 @@ const cm = new CModule(
       pthread_join (thread, 0);
   }
 `,
-  {
-    __errno: ERRNO_LOCATION,
-    pthread_create: Module.getGlobalExportByName("pthread_create"),
-    pthread_join: Module.getGlobalExportByName("pthread_join"),
-    sched_yield: Module.getGlobalExportByName("sched_yield"),
-  },
-);
+      {
+        __errno: ERRNO_LOCATION,
+        pthread_create: Module.getGlobalExportByName("pthread_create"),
+        pthread_join: Module.getGlobalExportByName("pthread_join"),
+        sched_yield: Module.getGlobalExportByName("sched_yield"),
+      },
+    )
+  : null!;
 const qsort = new NativeFunction(libc.getExportByName("qsort"), "void", ["pointer", "size_t", "size_t", "pointer"]);
-const compareInts = new NativeFunction(cm.compare_ints, "int", ["pointer", "pointer"]);
-const runFilteredWorkers = new NativeFunction(cm.run_filtered_workers, "void", ["int", "int"]);
-const callSinkFour = new NativeFunction(cm.call_sink_four, "size_t", []);
-const startContinuousWorker = new NativeFunction(cm.start_continuous_worker, "ulong", ["pointer", "pointer"]);
-const joinWorker = new NativeFunction(cm.join_worker, "void", ["ulong"]);
-const callSinkRange = { base: cm.call_sink_four, end: cm.call_sink_four_end };
-const callScaleMixed = new NativeFunction(cm.call_scale_mixed, "double", []);
-const callScaleMixedRange = { base: cm.call_scale_mixed, end: cm.call_scale_mixed_end };
+const compareInts = canCompileCModule ? new NativeFunction(cm.compare_ints, "int", ["pointer", "pointer"]) : null!;
+const runFilteredWorkers = canCompileCModule ? new NativeFunction(cm.run_filtered_workers, "void", ["int", "int"]) : null!;
+const callSinkFour = canCompileCModule ? new NativeFunction(cm.call_sink_four, "size_t", []) : null!;
+const startContinuousWorker = canCompileCModule ? new NativeFunction(cm.start_continuous_worker, "ulong", ["pointer", "pointer"]) : null!;
+const joinWorker = canCompileCModule ? new NativeFunction(cm.join_worker, "void", ["ulong"]) : null!;
+const callSinkRange = canCompileCModule ? { base: cm.call_sink_four, end: cm.call_sink_four_end } : { base: NULL, end: NULL };
+const callScaleMixed = canCompileCModule ? new NativeFunction(cm.call_scale_mixed, "double", []) : null!;
+const callScaleMixedRange = canCompileCModule ? { base: cm.call_scale_mixed, end: cm.call_scale_mixed_end } : { base: NULL, end: NULL };
 
 function sortTwo(): void {
   const values = Memory.alloc(8);
@@ -136,7 +138,7 @@ function compareDirectly(): void {
   compareInts(values, values.add(4));
 }
 
-describe("NativeFilteredListener", () => {
+describeWithCModule("NativeFilteredListener", () => {
   it("passes only calls from the given modules on, with their arguments, return value and errno", async () => {
     const entered: NativePointer[][] = [];
     const left: [unknown, number, number][] = [];

@@ -25,7 +25,7 @@ AGENT_SRC = AGENT_DIR / "src"
 
 # `describe("title", ...`, `it("title", ...`, `it.skip("title", ...` or `itOnAndroid("title", ...` at the start of a
 # line; Prettier's indentation gives the nesting
-TEST_CALL = re.compile(r"""^(\s*)(describe|it|test|itOnAndroid|itOnIos)(?:\.(?:skip|only))?\(\s*(["'`])((?:\\.|(?!\3).)*)\3""")
+TEST_CALL = re.compile(r"""^(\s*)(describe|describeWithCModule|it|test|itOnAndroid|itOnIos|itWithCModule)(?:\.(?:skip|only))?\(\s*(["'`])((?:\\.|(?!\3).)*)\3""")
 # e.g. `${kind}` in a template literal title
 PLACEHOLDER = re.compile(r"\$\{[^}]*\}")
 # lines of frida-test's output to show when it wrote no report, e.g. without a device or on a compile error
@@ -134,7 +134,7 @@ def _parse(source):
         indentation, kind, quote, raw = len(match[1]), match[2], match[3], match[4]
         while describes and describes[-1][0] >= indentation:
             describes.pop()
-        if kind == "describe":
+        if kind in ("describe", "describeWithCModule"):
             describes.append((indentation, raw, _literals(quote, raw)))
             continue
         # pytest splits node ids at `::`, so a title can't contain it

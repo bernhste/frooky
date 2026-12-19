@@ -8,7 +8,7 @@ import { isWaiting, LaterHooks, Resolution } from "../../../shared/hook/hookMana
 import { InputParam, normalizeInputParams } from "../../../shared/inputParsing/inputDecodableTypes";
 import { logger } from "../../../shared/logger";
 import { PlatformStackTrace } from "../../../shared/platformStackTrace";
-import { untilHooked } from "../../../shared/testSupport";
+import { itWithCModule, untilHooked } from "../../../shared/testSupport";
 import { compileNamePattern, sleepMilliseconds } from "../../../shared/utils";
 import { ObjcHook } from "./objcHook";
 import { ObjcHookEvent } from "./objcHookEvent";
@@ -512,7 +512,7 @@ describe("ObjcHookManager", () => {
       }
     }
 
-    it("hooks a method with the Interceptor where it can patch the implementation", async () => {
+    itWithCModule("hooks a method with the Interceptor where it can patch the implementation", async () => {
       const { swizzled, debug, events } = await install({}, [objcHook("-add:to:")], () => instance.add_to_(2, 3));
 
       expect(swizzled).toEqual([false]);
@@ -522,7 +522,7 @@ describe("ObjcHookManager", () => {
 
     // frida-test attaches through frida-server, on a jailbroken device or in the Simulator, where the Interceptor
     // patches the dyld shared cache
-    it("hooks a method of Foundation with the Interceptor where it can patch the implementation", async () => {
+    itWithCModule("hooks a method of Foundation with the Interceptor where it can patch the implementation", async () => {
       const { swizzled, debug } = await install({}, [objcHook("+stringWithUTF8String:", { objcClass: "NSString" })], () => nsString("interceptor"));
 
       expect(swizzled).toEqual([false]);
@@ -545,7 +545,9 @@ describe("ObjcHookManager", () => {
       };
       const declarations = [objcHook("+stringWithUTF8String:", { objcClass: "NSString" }), objcHook("+stringWithString:", { objcClass: "NSString" })];
 
-      const { swizzled, debug } = await install({ attach }, declarations, () => ObjC.classes.NSString.stringWithString_(nsString("fallback")));
+      const { swizzled, debug } = await install({ codeSigningPolicy: "optional", attach }, declarations, () =>
+        ObjC.classes.NSString.stringWithString_(nsString("fallback")),
+      );
 
       const modules = [ObjC.classes.NSString["+ stringWithUTF8String:"], ObjC.classes.NSString["+ stringWithString:"]].map(
         (method: ObjC.ObjectMethod) => moduleRegistry.findByAddress(method.implementation.strip())?.name,
@@ -729,7 +731,7 @@ describe("ObjcHookManager", () => {
       objcHook("-scale:", { hookSettings: { ...DEFAULT_HOOK_SETTINGS, callerFilter: { equals: invokingModule() }, ...overrides } });
     const valuesOf = (events: ObjcHookEvent[]) => events.map((event) => [event.argsIn!.map((arg) => arg.value), event.returnValue!.value]);
 
-    it("checks the callerFilter in native code, with the double argument and return value of the calls from its module", async () => {
+    itWithCModule("checks the callerFilter in native code, with the double argument and return value of the calls from its module", async () => {
       const { manager, hooks, events, debug, restore } = await installFiltered([filtered()]);
       try {
         expect(manager.registerHooks(hooks)).toBe(1);
@@ -753,7 +755,7 @@ describe("ObjcHookManager", () => {
       }
     });
 
-    it("switches to the JS listener while a hook on the same method records stack traces, and back", async () => {
+    itWithCModule("switches to the JS listener while a hook on the same method records stack traces, and back", async () => {
       const { manager, hooks, events, debug, restore } = await installFiltered([filtered(), filtered({ nativeStackTrace: true })]);
       const [plain, tracing] = hooks;
       try {

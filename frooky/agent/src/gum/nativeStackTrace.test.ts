@@ -1,8 +1,8 @@
-import { untilHooked } from "../shared/testSupport";
+import { canCompileCModule, describeWithCModule, untilHooked } from "../shared/testSupport";
 import { nativeStackFrames, requiresFuzzyBacktracer } from "./nativeStackTrace";
 
 // kept alive for the whole file: the Interceptor may still touch a function after detach()
-const cm = new CModule("int identity (int n) { return n; }");
+const cm = canCompileCModule ? new CModule("int identity (int n) { return n; }") : null!;
 
 // calls a native function twice and returns the frames captured inside its hook, accurate and fuzzy
 async function framesInNativeHook(limit: number): Promise<string[][]> {
@@ -29,7 +29,7 @@ async function framesInNativeHook(limit: number): Promise<string[][]> {
 
 // one hook for the whole file: attaching to the same function again after a detach can take a long
 // time to be committed
-describe("nativeStackFrames()", () => {
+describeWithCModule("nativeStackFrames()", () => {
   it("captures at most limit frames, formatted as 'symbol (module:address)', the same for repeated calls from the same site, also with only the fuzzy backtracer", async () => {
     const [first, fuzzy, singleFuzzy, second] = await framesInNativeHook(2);
     for (const frames of [first, fuzzy]) {

@@ -35,6 +35,8 @@ IOS_FRIDA_HOST = os.environ.get("IOS_FRIDA_HOST")
 IOS_FRIDA_TARGET = os.environ.get("IOS_FRIDA_TARGET")
 IOS_APP_BUNDLE_ID = os.environ.get("IOS_APP_BUNDLE_ID")
 IOS_TEAM_ID = os.environ.get("IOS_TEAM_ID")
+IOS_WDA_BUNDLE_ID = os.environ.get("IOS_WDA_BUNDLE_ID")
+IOS_WDA_PLATFORM_VERSION = os.environ.get("IOS_WDA_PLATFORM_VERSION")
 # Prebuilt WebDriverAgent DerivedData (e.g. from .github/scripts/ios/build-webdriveragent.sh) to avoid building per run.
 WDA_DERIVED_DATA_PATH = os.environ.get("WDA_DERIVED_DATA_PATH")
 
@@ -436,6 +438,10 @@ def _build_options(platform, app_bundle_id):
         if IOS_TEAM_ID:
             options.set_capability("appium:xcodeOrgId", IOS_TEAM_ID)
             options.set_capability("appium:xcodeSigningId", "Apple Development")
+            options.set_capability("appium:updatedWDABundleId", IOS_WDA_BUNDLE_ID or f"frooky.{IOS_TEAM_ID.lower()}.WebDriverAgentRunner")
+            options.set_capability("appium:allowProvisioningDeviceRegistration", True)
+        if IOS_WDA_PLATFORM_VERSION:
+            options.set_capability("appium:platformVersion", IOS_WDA_PLATFORM_VERSION)
         if WDA_DERIVED_DATA_PATH:
             options.set_capability("appium:usePrebuiltWDA", True)
             options.set_capability("appium:derivedDataPath", WDA_DERIVED_DATA_PATH)
@@ -471,7 +477,15 @@ def _new_session(options):
     for attempt in range(1, NEW_SESSION_RETRIES + 1):
         try:
             return webdriver.Remote(APPIUM_URL, options=options)
-        except (urllib3.exceptions.MaxRetryError, WebDriverException):
+        except WebDriverException as err:
+            msg = str(err)
+            if "could not find a driver for automationname" in msg.lower() or "no driver found" in msg.lower():
+                driver_pkg = "xcuitest@^13" if options.capabilities.get("platformName") == "iOS" else "uiautomator2@^10"
+                raise RuntimeError(f'Appium is missing the required driver ({msg.splitlines()[0]}). Run on the host: `appium driver install "{driver_pkg}" && .devcontainer/host-services.sh restart`') from err
+            if attempt == NEW_SESSION_RETRIES:
+                raise
+            time.sleep(NEW_SESSION_RETRY_DELAY)
+        except urllib3.exceptions.MaxRetryError:
             if attempt == NEW_SESSION_RETRIES:
                 raise
             time.sleep(NEW_SESSION_RETRY_DELAY)

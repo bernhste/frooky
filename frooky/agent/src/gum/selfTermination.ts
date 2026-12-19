@@ -150,6 +150,10 @@ function captureStack(stackTrace: PlatformStackTrace, returnAddress: NativePoint
 }
 
 export function watchSelfTermination(options: SelfTerminationOptions): { detach(): void } {
+  if (Process.codeSigningPolicy === "required") {
+    logger.debug("Can't watch for the app ending itself: code signing is required");
+    return { detach() {} };
+  }
   const { stackTrace, deliver, terminators = libcTerminators(), receiptTimeoutMs = SELF_TERMINATION_RECEIPT_TIMEOUT_MS } = options;
   const timeoutUs = Math.max(0, Math.round(receiptTimeoutMs * 1000));
   // One call leads to others, e.g. raise() to tgkill() and exit() to _exit(); a handled signal can be sent repeatedly.
