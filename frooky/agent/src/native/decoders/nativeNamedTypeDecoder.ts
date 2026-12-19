@@ -8,6 +8,7 @@ export class NativeNamedTypeDecoder extends Decoder<NativePointer> {
   readonly decoderName: string;
   readonly description: string | undefined;
   readonly sliceRoles: readonly DecoderArgRole[];
+  readonly isTerminatedText: boolean;
 
   constructor(
     decodable: Decodable,
@@ -17,6 +18,7 @@ export class NativeNamedTypeDecoder extends Decoder<NativePointer> {
     this.decoderName = decoder.decoderName;
     this.description = decoder.description;
     this.sliceRoles = decoder.sliceRoles;
+    this.isTerminatedText = decoder.isTerminatedText;
   }
 
   decode(value: NativePointer, args?: DecoderArgValues): DecodedValue {

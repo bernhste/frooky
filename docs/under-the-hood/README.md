@@ -400,7 +400,7 @@ Decoders turn a parameter or return value into JSON. Each hook kind has a **deco
 What all of them share, in `HookManager`:
 
 - **Resolved once per hook**, when the hook is installed (`resolveParamDecoders()`), not per call: one decoder for each parameter and one for the return value. A `decoder:` in the settings overrides the default for the type.
-- **`slice`**: the decoder says whether it accepts `length` and `offset` (`sliceRoles`), else the hook is skipped. Each is resolved to its source once: a number, the return value (`$ret`), or another parameter, which then gets its own decoder with its own settings, e.g. an `int` for a buffer's length.
+- **`slice`**: the decoder says whether it accepts `length` and `offset` (`sliceRoles`), else the hook is skipped. Each is resolved to its source once: a number, the return value (`$ret`), or another parameter, which then gets its own decoder with its own settings, e.g. an `int` for a buffer's length. A negative length that the caller passes for a text (`isTerminatedText` of its decoder) is left out, so the text is read up to its terminator.
 - **`direction`** splits the decoders into those that run on enter (`in`, `inout`) and on leave (`out`, `inout`), see [`direction`](../decoders.md#direction-declare-the-time-of-decoding).
 - **Debug logs**: with `-vv`, every decoded value is logged as `Decoded [call 42] <target> param #0 'key' (<type>, <decoder>): <value>`; the host colors the logs of one call by its number.
 

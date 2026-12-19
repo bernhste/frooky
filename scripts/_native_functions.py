@@ -69,10 +69,10 @@ def constant_value(node: dict[str, Any]) -> int | None:
     return next((value for inner in node.get("inner", []) if (value := constant_value(inner)) is not None), None)
 
 
-def parse_headers(toolchain: Toolchain, headers: list[str], constants: list[str], includes: list[Path]) -> Declarations:
+def parse_headers(toolchain: Toolchain, headers: list[str], constants: list[str], includes: list[Path], defines: list[str]) -> Declarations:
     source = "".join(f"#include <{header}>\n" for header in headers)
     source += "".join(f"enum {{ {CONSTANT_PREFIX}{name} = ({name}) }};\n" for name in constants)
-    command = [toolchain.clang, *toolchain.args, *(f"-I{path}" for path in includes), "-w", "-x", "c", "-fsyntax-only", "-Xclang", "-ast-dump=json", "-"]
+    command = [toolchain.clang, *toolchain.args, *(f"-I{path}" for path in includes), *(f"-D{name}" for name in defines), "-w", "-x", "c", "-fsyntax-only", "-Xclang", "-ast-dump=json", "-"]
     result = subprocess.run(command, input=source, capture_output=True, text=True, check=False)
     if result.returncode != 0:
         sys.exit(f"clang can't parse {', '.join(headers)}:\n{result.stderr.strip()}")
@@ -240,7 +240,7 @@ def generate_known_functions(platform: str, toolchain: Toolchain, script: str, t
                 aliases = own.get("aliases", {})
                 used = referenced_constants(functions)
                 includes = download(specification["downloads"], library.get("downloads", []) + own.get("downloads", []), Path(directory))
-                declarations = parse_headers(toolchain, library["headers"] + own.get("headers", []), sorted({name for key in used for name in constants.get(key, [])}), includes)
+                declarations = parse_headers(toolchain, library["headers"] + own.get("headers", []), sorted({name for key in used for name in constants.get(key, [])}), includes, library.get("defines", []))
                 for key in used & constants.keys():
                     values[key] = {name: declarations.constants[name] for name in constants[key]}
                 lines = []

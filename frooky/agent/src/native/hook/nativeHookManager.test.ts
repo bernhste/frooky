@@ -26,6 +26,7 @@ const cm = new CModule(`
   int add_one (int n) { return n + 1; }
   // called with more arguments than it declares, which are where the caller puts them
   int take_many (int n) { return n + 3; }
+  int take_text (const void *text, int n) { return n; }
   // like read(2): writes 5 bytes into a larger buffer, returns how many, or -1 for an error
   int fill_hello (char *buf, int len, int fail) {
     if (fail) return -1;
@@ -1063,6 +1064,46 @@ describe("NativeHookManager", () => {
       // Records every caller, but through the filter that runs in native code where it can.
       const filter = { ...DEFAULT_HOOK_SETTINGS, callerFilter: { not: { equals: "none" } } };
       expect(await decodeWith(20, filter)).toEqual(values.slice(0, 20).map(([, , , expected]) => expected));
+    });
+
+    it("reads text up to its terminator if the caller passes a negative length, and no other buffer", async () => {
+      const ascii = Memory.allocUtf8String("text\0rest");
+      const utf16 = Memory.allocUtf16String("text\0rest");
+      const decodeWith = async (type: string, settings: InputParamSettings, text: NativePointer, n: number) => {
+        const events: NativeHookEvent[] = [];
+        const agent = { addEventToLog: (event: NativeHookEvent) => events.push(event) } as unknown as FrookyAgent;
+        const manager = new NativeHookManager(stackTrace, agent);
+        const params = normalizeInputParams(
+          [
+            [type, "text", { slice: { length: "n" }, ...settings }],
+            ["int", "n"],
+          ],
+          DEFAULT_DECODER_SETTINGS,
+        );
+        const returns = normalizeInputReturn("int", DEFAULT_DECODER_SETTINGS);
+        const [hooks] = await resultsOf(await manager.resolveHooks([nativeHook(LIBC, "atoi", { params, returns })]));
+        const hook: NativeHook = { ...hooks![0], symbolName: "take_text", address: cm.take_text };
+        const takeText = new NativeFunction(cm.take_text, "int", ["pointer", "int"]);
+        manager.registerHooks([hook]);
+        try {
+          await untilHooked(
+            () => void takeText(text, n),
+            () => events.length > 0,
+          );
+        } finally {
+          manager.unregisterHooks([hook]);
+        }
+        return [...(events[0].argsIn ?? []), ...(events[0].argsOut ?? [])].find(({ name }) => name === "text")!.value;
+      };
+
+      expect(await decodeWith("const char *", {}, ascii, -1)).toBe("text");
+      expect(await decodeWith("const char *", {}, ascii, 2)).toBe("te");
+      expect(await decodeWith("void *", { decoder: "string" }, ascii, -1)).toBe("text");
+      expect(await decodeWith("void *", { decoder: "utf16" }, utf16, -1)).toBe("text");
+      expect(await decodeWith("void *", { decoder: "utf16" }, utf16, 4)).toBe("te");
+      expect(await decodeWith("void *", {}, ascii, -1)).toBeNull();
+      expect(await decodeWith("char *", { direction: "out" }, ascii, -1)).toBeNull();
+      expect(await decodeWith("char *", { direction: "out", slice: { length: "$ret" } }, ascii, -1)).toBeNull();
     });
 
     itOnIos("decodes CommonCrypto CC_SHA256 input and out digest buffer", async () => {

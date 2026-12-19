@@ -1,13 +1,13 @@
 # Common C functions of the third-party libraries that Android and iOS ship, in the format of platform.yaml. They aren't
 # part of the public API of the platforms, and apps bring their own copies under any name, so they are known in every
-# module.
+# module. Only add functions with a prefix that no other library uses (SSL_, EVP_, sqlite3_), not e.g. SHA256 or
+# RAND_bytes: an app's own function of that name can have other parameters.
 #
-# The types and the values of the constants come from the headers of Android's copies, which the scripts download.
+# The types and the values of the constants come from the headers of Android's copies, and for SQLCipher from WCDB's, which
+# the scripts download.
 
 constants:
   sslVerify: [SSL_VERIFY_NONE, SSL_VERIFY_PEER, SSL_VERIFY_FAIL_IF_NO_PEER_CERT]
-  rsaPadding: [RSA_PKCS1_PADDING, RSA_NO_PADDING, RSA_PKCS1_OAEP_PADDING]
-  aesDirection: [AES_DECRYPT, AES_ENCRYPT]
   sqliteResult:
     [SQLITE_OK, SQLITE_ERROR, SQLITE_PERM, SQLITE_BUSY, SQLITE_LOCKED, SQLITE_NOMEM, SQLITE_READONLY, SQLITE_IOERR, SQLITE_CORRUPT, SQLITE_CANTOPEN, SQLITE_CONSTRAINT, SQLITE_MISUSE, SQLITE_AUTH, SQLITE_RANGE, SQLITE_NOTADB, SQLITE_ROW, SQLITE_DONE]
   sqliteOpen:
@@ -19,13 +19,15 @@ downloads:
   sqlite:
     file: https://android.googlesource.com/platform/external/sqlite/+/refs/tags/android-16.0.0_r4/dist/sqlite-autoconf-3500400/sqlite3.h?format=TEXT
     path: sqlite3.h
+  # SQLite with encryption. SQLCipher itself has no complete header in its repository, but the copy in WCDB has one.
+  sqlcipher:
+    file: https://raw.githubusercontent.com/Tencent/wcdb/fc682ab417d9b13db4c00d164f15dc9182ac2663/deprecated/android/sqlcipher/sqlite3.h
+    path: sqlcipher.h
 
 libraries:
-  # Only functions that OpenSSL, which many apps ship, has too. Where BoringSSL has `size_t` and OpenSSL `int`,
-  # `type: int` reads both.
+  # Only functions that OpenSSL, which many apps ship, has too, with the same parameters.
   BoringSSL and OpenSSL:
-    headers:
-      [openssl/ssl.h, openssl/evp.h, openssl/hmac.h, openssl/sha.h, openssl/md5.h, openssl/aes.h, openssl/rsa.h, openssl/rand.h]
+    headers: [openssl/ssl.h, openssl/evp.h]
     downloads: [boringssl]
     functions:
       SSL_read: { params: [ssl, [buf, { direction: out, slice: { length: $ret } }], num], returns: {} }
@@ -39,8 +41,13 @@ libraries:
       SSL_get_verify_result: { params: [ssl], returns: {} }
       SSL_CTX_load_verify_locations: { params: [ctx, file, path], returns: {} }
       SSL_CTX_use_certificate_file: { params: [ctx, file, type], returns: {} }
+      SSL_CTX_use_certificate_chain_file: { params: [ctx, file], returns: {} }
       SSL_CTX_use_PrivateKey_file: { params: [ctx, file, type], returns: {} }
-      RAND_bytes: { params: [[buf, { direction: out, slice: { length: num } }], [num, { type: int }]], returns: {} }
+      SSL_CTX_set_cipher_list: { params: [ctx, str], returns: {} }
+      SSL_set_cipher_list: { params: [ssl, str], returns: {} }
+      SSL_set1_host: { params: [ssl, hostname], returns: {} }
+      SSL_get_servername: { params: [ssl, type], returns: {} }
+      SSL_get_version: { params: [ssl], returns: {} }
       EVP_EncryptInit_ex: { params: [ctx, type, impl, [key, { address: true }], [iv, { address: true }]], returns: {} }
       EVP_DecryptInit_ex: { params: [ctx, type, impl, [key, { address: true }], [iv, { address: true }]], returns: {} }
       EVP_CipherInit_ex: { params: [ctx, type, impl, [key, { address: true }], [iv, { address: true }], enc], returns: {} }
@@ -56,59 +63,44 @@ libraries:
       EVP_DigestInit_ex: { params: [ctx, type, impl], returns: {} }
       EVP_DigestUpdate: { params: [ctx, [data, { slice: { length: len } }], len], returns: {} }
       EVP_DigestFinal_ex: { params: [ctx, [md, { direction: out, slice: { length: size } }], [size, { direction: out }]], returns: {} }
-      HMAC:
+      EVP_Digest:
         {
-          params:
-            [
-              evp_md,
-              [key, { slice: { length: key_len } }],
-              [key_len, { type: int }],
-              [data, { slice: { length: data_len } }],
-              data_len,
-              [md, { direction: out, slice: { length: md_len } }],
-              [md_len, { direction: out }],
-            ],
-          returns: { address: true },
+          params: [[data, { slice: { length: count } }], count, [md, { direction: out, slice: { length: size } }], [size, { direction: out }], type, impl],
+          returns: {},
         }
-      MD5: { params: [[data, { slice: { length: len } }], len, [md, { direction: out, slice: { length: 16 } }]], returns: { address: true } }
-      SHA1: { params: [[data, { slice: { length: len } }], len, [md, { direction: out, slice: { length: 20 } }]], returns: { address: true } }
-      SHA256: { params: [[data, { slice: { length: len } }], len, [md, { direction: out, slice: { length: 32 } }]], returns: { address: true } }
-      SHA512: { params: [[data, { slice: { length: len } }], len, [md, { direction: out, slice: { length: 64 } }]], returns: { address: true } }
-      PKCS5_PBKDF2_HMAC:
+      EVP_DigestSign: &sign
+        {
+          params: [ctx, [sig, { direction: out, slice: { length: siglen } }], [siglen, { direction: out }], [tbs, { slice: { length: tbslen } }], tbslen],
+          returns: {},
+        }
+      EVP_DigestVerify: &verify
+        { params: [ctx, [sig, { slice: { length: siglen } }], siglen, [tbs, { slice: { length: tbslen } }], tbslen], returns: {} }
+      EVP_PKEY_sign: *sign
+      EVP_PKEY_verify: *verify
+      EVP_PKEY_encrypt: &pkeyCrypt
+        {
+          params: [ctx, [out, { direction: out, slice: { length: outlen } }], [outlen, { direction: out }], [in, { slice: { length: inlen } }], inlen],
+          returns: {},
+        }
+      EVP_PKEY_decrypt: *pkeyCrypt
+      EVP_PKEY_derive: { params: [ctx, [key, { direction: out, slice: { length: keylen } }], [keylen, { direction: out }]], returns: {} }
+      EVP_PBE_scrypt:
         {
           params:
             [
               [pass, { slice: { length: passlen } }],
-              [passlen, { type: int }],
+              passlen,
               [salt, { slice: { length: saltlen } }],
-              [saltlen, { type: int }],
-              [iter, { type: int }],
-              digest,
-              [keylen, { type: int }],
-              [out, { direction: out, slice: { length: keylen } }],
+              saltlen,
+              N,
+              r,
+              p,
+              maxmem,
+              [key, { direction: out, slice: { length: keylen } }],
+              keylen,
             ],
           returns: {},
         }
-      AES_cbc_encrypt:
-        {
-          params:
-            [
-              [in, { slice: { length: len } }],
-              [out, { direction: out, slice: { length: len } }],
-              len,
-              key,
-              [ivec, { slice: { length: 16 } }],
-              [enc, { decoder: { constant: aesDirection } }],
-            ],
-          returns: {},
-        }
-      RSA_public_encrypt: &rsa
-        {
-          params:
-            [[flen, { type: int }], [from, { slice: { length: flen } }], [to, { direction: out, slice: { length: $ret } }], rsa, [padding, { decoder: { constant: rsaPadding } }]],
-          returns: {},
-        }
-      RSA_private_decrypt: *rsa
 
   SQLite:
     headers: [sqlite3.h]
@@ -119,10 +111,33 @@ libraries:
       sqlite3_close: { params: [db], returns: *sqliteResult }
       sqlite3_close_v2: { params: [db], returns: *sqliteResult }
       sqlite3_exec: { params: [db, sql, callback, arg, [errmsg, { address: true }]], returns: *sqliteResult }
-      sqlite3_prepare_v2: { params: [db, sql, nByte, stmt, [tail, { address: true }]], returns: *sqliteResult }
-      sqlite3_prepare_v3: { params: [db, sql, nByte, prepFlags, stmt, [tail, { address: true }]], returns: *sqliteResult }
+      sqlite3_prepare_v2: { params: [db, [sql, { slice: { length: nByte } }], nByte, stmt, [tail, { address: true }]], returns: *sqliteResult }
+      sqlite3_prepare_v3:
+        { params: [db, [sql, { slice: { length: nByte } }], nByte, prepFlags, stmt, [tail, { address: true }]], returns: *sqliteResult }
+      # SQLite gives the length of UTF-16 text in bytes, as `const void *` says.
+      sqlite3_prepare16_v2:
+        { params: [db, [sql, { decoder: utf16, slice: { length: nByte } }], nByte, stmt, [tail, { address: true }]], returns: *sqliteResult }
+      sqlite3_prepare16_v3:
+        { params: [db, [sql, { decoder: utf16, slice: { length: nByte } }], nByte, prepFlags, stmt, [tail, { address: true }]], returns: *sqliteResult }
+      sqlite3_bind_text: { params: [stmt, index, [value, { slice: { length: n } }], n, destructor], returns: *sqliteResult }
+      sqlite3_bind_text16: { params: [stmt, index, [value, { decoder: utf16, slice: { length: n } }], n, destructor], returns: *sqliteResult }
+      sqlite3_bind_double: { params: [stmt, index, value], returns: *sqliteResult }
       sqlite3_bind_int: { params: [stmt, index, value], returns: *sqliteResult }
       sqlite3_bind_int64: { params: [stmt, index, value], returns: *sqliteResult }
       sqlite3_bind_blob: { params: [stmt, index, [value, { slice: { length: n } }], n, destructor], returns: *sqliteResult }
       sqlite3_step: { params: [stmt], returns: *sqliteResult }
       sqlite3_column_text: { params: [stmt, column], returns: {} }
+      sqlite3_column_text16: { params: [stmt, column], returns: { decoder: utf16 } }
+      sqlite3_column_int: { params: [stmt, column], returns: {} }
+      sqlite3_column_int64: { params: [stmt, column], returns: {} }
+      sqlite3_column_double: { params: [stmt, column], returns: {} }
+
+  SQLCipher:
+    headers: [sqlcipher.h]
+    defines: [SQLITE_HAS_CODEC]
+    downloads: [sqlcipher]
+    functions:
+      sqlite3_key: { params: [db, [key, { slice: { length: nKey } }], nKey], returns: *sqliteResult }
+      sqlite3_key_v2: { params: [db, dbName, [key, { slice: { length: nKey } }], nKey], returns: *sqliteResult }
+      sqlite3_rekey: { params: [db, [key, { slice: { length: nKey } }], nKey], returns: *sqliteResult }
+      sqlite3_rekey_v2: { params: [db, dbName, [key, { slice: { length: nKey } }], nKey], returns: *sqliteResult }

@@ -2,6 +2,7 @@ import { Decoder } from "../../shared/decoders/baseDecoder";
 import { DecodedValue } from "../../shared/decoders/decodedValue";
 import { countArg, DECODER_ARG_ROLES, DecoderArgValues, logDecodeFailure } from "../../shared/decoders/decoderArgs";
 import { DecoderSettings } from "../../shared/frookySettings";
+import { FUNDAMENTAL_TYPE_SIZES, parseNativeFridaType } from "./nativeFridaType";
 
 // Case-sensitive because `uchar` is `unsigned char`; `wchar_t` is excluded because it is UTF-32 on Android and iOS.
 const UTF16_UNIT_TYPES = new Set(["char16_t", "jchar", "unichar", "UniChar", "UChar"]);
@@ -55,10 +56,22 @@ function concatUnits(chunks: Uint16Array[], count: number): Uint16Array {
   return units;
 }
 
-export function decodeUtf16String(input: NativePointer, settings: DecoderSettings, args: DecoderArgValues | undefined): string | null {
+// A slice counts elements of the pointer's type, which are bytes for e.g. `void *`, and code units for `char16_t *`.
+function sliceElementSize(type: string): number {
+  const fridaType = parseNativeFridaType(type);
+  return typeof fridaType === "object" && fridaType.depth === 1 && FUNDAMENTAL_TYPE_SIZES[fridaType.pointee] === 1 ? 1 : 2;
+}
+
+export function decodeUtf16String(
+  input: NativePointer,
+  settings: DecoderSettings,
+  args: DecoderArgValues | undefined,
+  elementSize = 2,
+): string | null {
   if (input.isNull()) return null;
-  const start = input.add((countArg(args, "offset") ?? 0) * 2);
-  const [units, truncated] = readUnits(start, settings.maxLength, countArg(args, "length"));
+  const start = input.add((countArg(args, "offset") ?? 0) * elementSize);
+  const length = countArg(args, "length");
+  const [units, truncated] = readUnits(start, settings.maxLength, length === undefined ? undefined : Math.floor((length * elementSize) / 2));
   // Drop a trailing high surrogate left by truncation.
   const end = truncated && units.length > 0 && isHighSurrogate(units[units.length - 1]) ? units.length - 1 : units.length;
   let text = "";
@@ -71,13 +84,14 @@ export function decodeUtf16String(input: NativePointer, settings: DecoderSetting
 export class NativeUtf16Decoder extends Decoder<NativePointer> {
   readonly decoderName = "NativeUtf16Decoder";
   readonly sliceRoles = DECODER_ARG_ROLES;
+  readonly isTerminatedText = true;
   readonly description =
-    "Decodes a UTF-16 string, e.g. a `const jchar *` of JNI or a `UniChar *` of CoreFoundation, up to a 0 code unit or with a `slice` in code units.";
+    "Decodes a UTF-16 string, e.g. a `const jchar *` of JNI or a `UniChar *` of CoreFoundation, up to a 0 code unit or with a `slice` in code units, or in bytes for a `void *`.";
 
   public decode(value: NativePointer, args?: DecoderArgValues): DecodedValue {
     let decoded: string | null;
     try {
-      decoded = decodeUtf16String(value, this.settings, args);
+      decoded = decodeUtf16String(value, this.settings, args, sliceElementSize(this.type));
     } catch (e) {
       logDecodeFailure(`Unable to decode ${this.type}${this.name ? ` '${this.name}'` : ""} as UTF-16`, e);
       decoded = null;

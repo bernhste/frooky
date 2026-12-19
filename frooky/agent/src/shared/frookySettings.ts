@@ -385,7 +385,8 @@ export interface Slice {
   /**
    * How many elements the data has, e.g. bytes of a buffer or elements of an array: the name of another parameter, `$ret`
    * for the return value (only with `direction: out`), or a number. Default: up to the end of a Java array or of a
-   * NUL-terminated string, else one element.
+   * NUL-terminated string, else one element. If the caller of a native function passes a negative length for a text, it is
+   * read up to its terminator.
    */
   length?: DecoderArgValue;
 

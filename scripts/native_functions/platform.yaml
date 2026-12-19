@@ -9,6 +9,7 @@
 # A library has:
 #   modules:       the file that exports it on each platform
 #   headers:       the headers of the NDK or SDK that declare its functions
+#   defines:       macros that the headers need
 #   functions:     the functions of both platforms
 #   android, ios:  `headers`, `functions` and `aliases` (other names of the same function) of one platform only
 #

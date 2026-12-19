@@ -164,6 +164,8 @@ frooky skips a hook and logs a warning if its `slice` names a parameter the hook
 
 A value that isn't a non-negative integer when the hook fires, such as `-1` when `read` fails, decodes the parameter as `null`.
 
+Text that the caller passes to a native function is the exception: many C APIs, e.g. [`sqlite3_bind_text`](https://sqlite.org/c3ref/bind_blob.html), take a negative length, usually `-1`, for "up to the terminator". frooky reads the text the same way. This applies to `char *`, UTF-16 pointers, `decoder: string` and `decoder: utf16`, if the parameter has the default `direction: in` and `length` names a parameter.
+
 `slice` and the [limits](#maxitems-maxlength-and-maxdepth-limit-large-and-nested-values) `maxLength` and `maxItems` do different things:
 
 |           | `slice`                                | `maxLength`, `maxItems`                                          |
@@ -232,17 +234,17 @@ hooks:
 
 `slice` works on these values:
 
-| Decoder of the parameter                                                                         | `length`                                                                                                  | `offset`                         |
-| ------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------- | -------------------------------- |
-| `void *`, `unsigned char *`, `uint8_t *`, `int8_t *`, `jbyte *`                                  | Bytes of the buffer, decoded according to [`byteFormat`](#byteformat-choose-how-byte-buffers-are-decoded) | Bytes to skip                    |
-| `char *`, and `decoder: string` on any pointer                                                   | Bytes of the string. NUL bytes in it don't end it.                                                        | Bytes to skip                    |
-| `decoder: base64`                                                                                | Bytes of the base64 text                                                                                  | Bytes to skip                    |
-| `decoder: hex` on a pointer                                                                      | Bytes to decode as hex. NUL bytes in it don't end it.                                                     | Bytes to skip                    |
-| Other pointers (`int *`, `char **`, ...)                                                         | Elements of the array, see [Pointers and Arrays](./decoders-native.md#pointers-and-arrays)                | Elements to skip                 |
-| `decoder: nullTerminatedArray`                                                                   | –                                                                                                         | Elements to skip, e.g. `argv[0]` |
-| UTF-16 pointers (`const jchar *`, ...), and `decoder: utf16`                                     | Code units of the string (2 bytes each). 0 units in it don't end it.                                      | Code units to skip               |
-| [`decoder: sockaddr`](./decoders-native.md#socket-addresses)                                     | Bytes of the address. Without it, the size that fits its family.                                          | –                                |
-| Values passed by value, unknown types, and the other decoders (`fd`, `constant`, `bitmask`, ...) | –                                                                                                         | –                                |
+| Decoder of the parameter                                                                         | `length`                                                                                                                                    | `offset`                                     |
+| ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------- |
+| `void *`, `unsigned char *`, `uint8_t *`, `int8_t *`, `jbyte *`                                  | Bytes of the buffer, decoded according to [`byteFormat`](#byteformat-choose-how-byte-buffers-are-decoded)                                   | Bytes to skip                                |
+| `char *`, and `decoder: string` on any pointer                                                   | Bytes of the string. NUL bytes in it don't end it.                                                                                          | Bytes to skip                                |
+| `decoder: base64`                                                                                | Bytes of the base64 text                                                                                                                    | Bytes to skip                                |
+| `decoder: hex` on a pointer                                                                      | Bytes to decode as hex. NUL bytes in it don't end it.                                                                                       | Bytes to skip                                |
+| Other pointers (`int *`, `char **`, ...)                                                         | Elements of the array, see [Pointers and Arrays](./decoders-native.md#pointers-and-arrays)                                                  | Elements to skip                             |
+| `decoder: nullTerminatedArray`                                                                   | –                                                                                                                                           | Elements to skip, e.g. `argv[0]`             |
+| UTF-16 pointers (`const jchar *`, ...), and `decoder: utf16`                                     | Code units of the string (2 bytes each), or bytes if the pointer is one to bytes, e.g. `void *` or `uint8_t *`. 0 units in it don't end it. | Code units or bytes to skip, as for `length` |
+| [`decoder: sockaddr`](./decoders-native.md#socket-addresses)                                     | Bytes of the address. Without it, the size that fits its family.                                                                            | –                                            |
+| Values passed by value, unknown types, and the other decoders (`fd`, `constant`, `bitmask`, ...) | –                                                                                                                                           | –                                            |
 
 Without `offset`, decoding starts at the pointer. Without `length`, a `char *` ends at its `\0`, and other pointers are read as one element. C usually passes a slice as a pointer to its start (`buf + off`), so `offset` is only needed for APIs that pass the start and the offset separately.
 
@@ -296,7 +298,7 @@ For some types, the decoder frooky picks is not sufficient to give the captured 
 If the decoder can't decode a value:
 
 - **Java hooks**: frooky logs a warning, once per parameter, and decodes the value with the decoder it would pick without `decoder`. For example, `decoder: hex` on a `String` gives the string, and `decoder: base64` on a `String` that isn't base64 gives the string.
-- **Native hooks**: there is no fallback. A NULL pointer, or a `length` or `offset` of a `slice` that isn't a non-negative integer, is decoded as `null`. Only `base64` falls back: text that isn't base64 is decoded like with `string`.
+- **Native hooks**: there is no fallback. A NULL pointer, or a `length` or `offset` of a `slice` that [isn't valid](#slice-decode-only-the-part-with-the-data), is decoded as `null`. Only `base64` falls back: text that isn't base64 is decoded like with `string`.
 
 A hook only accepts the decoders of its kind; frooky rejects a hook file with a decoder of another kind, e.g. `decoder: fd` in a Java hook or `decoder: getters` in a native hook, listing the valid names. The [JSON schema](./schema/frooky-config.schema.json) offers the names for autocompletion: the Java decoders below `javaClass`, the native decoders below `module`, the Objective-C and native decoders below `objcClass` and the Swift decoders below `swiftClass`/`swiftStruct`/`swiftEnum`.
 

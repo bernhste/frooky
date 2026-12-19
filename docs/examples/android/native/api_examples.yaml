@@ -77,17 +77,31 @@ hookCollections:
     hooks:
     - sqlite3_open_v2
 
+  # The SQL statements of Android's Java database API, and the text values in them, both UTF-16 (`decoder: utf16`).
+  # Docs: https://sqlite.org/c3ref/prepare.html
+  # Docs: https://sqlite.org/c3ref/bind_blob.html
+  - module: libsqlite.so
+    hooks:
+    - sqlite3_prepare16_v2
+    - sqlite3_bind_text16
+
   # Output parameters are decoded on return. The system properties an app reads, e.g. ro.debuggable.
   # Docs: https://android.googlesource.com/platform/bionic/+/refs/heads/main/libc/include/sys/system_properties.h
   - module: libc.so
     hooks:
     - __system_property_get
 
-  # Short form with settings: the random bytes an app gets, e.g. for keys, as hex.
+  # The random bytes an app gets, e.g. for keys, as hex. frooky doesn't know this function, as another library can have
+  # one of the same name, so the hook declares it.
   # Docs: https://docs.openssl.org/master/man3/RAND_bytes/
   - module: libcrypto.so
     hooks:
-    - [RAND_bytes, { byteFormat: hex, maxLength: 64 }]
+    - symbol: RAND_bytes
+      returns: int
+      params:
+      - ["void *", buf, { direction: out, slice: { length: num } }]
+      - [int, num]
+      settings: { byteFormat: hex, maxLength: 64 }
 
   # The plaintext an app receives over TLS.
   # Docs: https://docs.openssl.org/master/man3/SSL_read/

@@ -50,11 +50,14 @@ export class NativeReferenceDecoder extends Decoder<NativePointer> {
   readonly description: string =
     "Decodes a native pointer by reading what it points to as its declared type, e.g. `char *` as a string, `int *` as an int, `char **` by following both pointers, or an array with a `slice`.";
 
+  readonly isTerminatedText: boolean;
+
   protected fridaReference: FridaReferenceType;
 
   constructor(decodable: Decodable, fridaReference: FridaReferenceType) {
     super(decodable);
     this.fridaReference = fridaReference;
+    this.isTerminatedText = fridaReference.pointee === "char" && fridaReference.depth === 1;
   }
 
   public decode(value: NativePointer, args?: DecoderArgValues): DecodedValue {

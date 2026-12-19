@@ -3,8 +3,9 @@ from __future__ import annotations
 from typing import Any
 
 import pytest
+import yaml
 
-from scripts._native_functions import Declarations, decoded_type, functions_of, known_function, render
+from scripts._native_functions import FUNCTIONS_DIR, SPECIFICATIONS, Declarations, decoded_type, functions_of, known_function, render
 
 TYPEDEFS = {
     "mode_t": "__mode_t",
@@ -101,3 +102,10 @@ def test_functions_of_adds_the_functions_and_aliases_of_the_platform_only() -> N
     library = {"functions": {"open": 1}, "android": {"functions": {"prctl": 2}, "aliases": {"open64": "open"}}, "ios": {"functions": {"sysctl": 3}}}
     assert functions_of(library, "android") == {"open": 1, "prctl": 2, "open64": 1}
     assert functions_of(library, "ios") == {"open": 1, "sysctl": 3}
+
+
+def test_functions_known_in_every_module_have_a_prefix_of_their_library() -> None:
+    libraries = [library for file in SPECIFICATIONS for library in yaml.safe_load((FUNCTIONS_DIR / file).read_text())["libraries"].values()]
+    names = [name for library in libraries if "modules" not in library for name in functions_of(library, "android")]
+    assert names
+    assert [name for name in names if not name.startswith(("SSL_", "EVP_", "sqlite3_"))] == []

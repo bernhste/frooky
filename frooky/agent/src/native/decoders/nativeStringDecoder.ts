@@ -99,6 +99,7 @@ export function decodeNativeString(input: NativePointer, settings: DecoderSettin
 export class NativeStringDecoder extends Decoder<NativePointer> {
   readonly decoderName = "NativeStringDecoder";
   readonly sliceRoles = DECODER_ARG_ROLES;
+  readonly isTerminatedText = true;
   readonly description = "Reads the memory a pointer points to as a string, for pointer types not decoded as strings by default (e.g. `void *`).";
 
   public decode(value: NativePointer, args?: DecoderArgValues): DecodedValue {

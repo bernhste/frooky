@@ -439,12 +439,14 @@ The tables are static parts of the agent, [`androidKnownFunctions.ts`](../../fro
 - **C headers**, parsed by the clang of the SDK, have the types and the values of the constants.
 - **The files in [`scripts/native_functions/`](../../scripts/native_functions)** have what headers don't say: the names of the parameters, which one is an output, which one is the length of which buffer, and which decoder fits.
 
-| File               | Functions                                                     | Headers                                                                                                          |
-| ------------------ | ------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| `platform.yaml`    | The public API of Android and iOS, and `ptrace` of iOS        | The NDK's and the iOS SDK's. `ptrace.h` is downloaded from Apple's open source, since the iOS SDK leaves it out. |
-| `third_party.yaml` | BoringSSL (and OpenSSL) and SQLite, which both platforms ship | Those of Android's copies, downloaded at a fixed version                                                         |
+| File               | Functions                                                                    | Headers                                                                                                          |
+| ------------------ | ---------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `platform.yaml`    | The public API of Android and iOS, and `ptrace` of iOS                       | The NDK's and the iOS SDK's. `ptrace.h` is downloaded from Apple's open source, since the iOS SDK leaves it out. |
+| `third_party.yaml` | BoringSSL (and OpenSSL) and SQLite, which both platforms ship, and SQLCipher | Those of Android's copies, and of WCDB's copy of SQLCipher, downloaded at a fixed version                        |
 
 The functions of `platform.yaml` fit every version of Android and iOS, since the signature of a public C function can't change without breaking the apps that are already compiled. New versions only add functions. The third-party libraries don't all promise that: BoringSSL has no stable API, so only functions that OpenSSL has too are in the table.
+
+Apps ship the third-party libraries under any file name, so their functions are known by name in every module. So only functions whose prefix no other library uses are in the table (`SSL_`, `EVP_`, `sqlite3_`), and not, for example, `SHA256` or `RAND_bytes`.
 
 ### Platform-Dependent Decoders
 

@@ -9,6 +9,8 @@ export abstract class Decoder<TValue> {
   public readonly description?: string;
   // What `slice` can select, none on a value without parts.
   public readonly sliceRoles: readonly DecoderArgRole[] = [];
+  // Text that ends at a terminator without a length, which C APIs also ask for with a negative length.
+  public readonly isTerminatedText: boolean = false;
 
   protected decodable: Decodable;
   protected settings: DecoderSettings;

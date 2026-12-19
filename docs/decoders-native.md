@@ -123,6 +123,7 @@ Most native code on Android uses UTF-8, but some APIs pass UTF-16 strings:
 
 - JNI: `GetStringChars` and `GetStringCritical` return a `const jchar *`, `NewString` takes one.
 - Binder (`android::String16`) and ICU (`const UChar *`) on Android.
+- SQLite: the functions with a `16` in their names, e.g. `sqlite3_prepare16_v2`, take a `const void *`. Android's Java database API uses them.
 
 A pointer to `char16_t`, `jchar`, `unichar`, `UniChar` or `UChar` is decoded as a UTF-16 string. For other types, e.g. `uint16_t *` or `void *`, use `decoder: utf16`. Without a `length`, the string ends at a 0 code unit. JNI strings have no terminator, so they need the length, which JNI counts in code units. `receive_utf16` of the native target app gets a string like that:
 
@@ -136,6 +137,20 @@ hooks:
 ```
 
 This decodes `s` as `"Grüezi"`, from its 6 code units.
+
+`length` counts what the pointer points to: code units for `char16_t *` or `uint16_t *`, and bytes for `void *`, `char *` or `uint8_t *`. So it fits [`sqlite3_bind_text16`](https://sqlite.org/c3ref/bind_blob.html), which takes a `void *` and its length in bytes:
+
+```yaml
+module: libsqlite.so
+hooks:
+  - symbol: sqlite3_bind_text16
+    returns: int
+    params:
+      - [ "sqlite3_stmt *", stmt ]
+      - [ int, index ]
+      - [ "const void *", value, { decoder: utf16, slice: { length: n } } ]
+      - [ int, n ]
+```
 
 At most `maxLength` code units are decoded. A cut string ends with `...` and never ends with half of a character that takes two code units, such as an emoji. `wchar_t` isn't UTF-16 on Android, but 4 bytes per character, so `wchar_t *` isn't decoded as UTF-16.
 

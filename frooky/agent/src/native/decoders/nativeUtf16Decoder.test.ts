@@ -29,6 +29,14 @@ describe("NativeUtf16Decoder", () => {
     expect(decode(utf16("--hello\0"), { offset: 2 })).toBe("hello");
   });
 
+  it("counts the role length and offset in bytes for a pointer to bytes, and in code units for any other", () => {
+    const decodeAs = (type: string, args: Record<string, unknown>) =>
+      new NativeUtf16Decoder({ type, settings: DEFAULT_DECODER_SETTINGS }).decode(utf16("--hello--"), args).value;
+    for (const type of ["const void *", "char *", "uint8_t *"]) expect(decodeAs(type, { offset: 4, length: 10 })).toBe("hello");
+    for (const type of ["uint16_t *", "char16_t *", "Unknown *"]) expect(decodeAs(type, { offset: 2, length: 5 })).toBe("hello");
+    expect(decodeAs("void *", { length: 5 })).toBe("--");
+  });
+
   it("cuts a string at maxLength code units, without splitting a surrogate pair", () => {
     expect(decode(utf16("abcdef\0"), undefined, { maxLength: 3 })).toBe("abc...");
     expect(decode(utf16("ab📱cd\0"), undefined, { maxLength: 3 })).toBe("ab...");

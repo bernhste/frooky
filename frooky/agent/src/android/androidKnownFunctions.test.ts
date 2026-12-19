@@ -13,13 +13,13 @@ const libcFunction = <R extends NativeFunctionReturnType, A extends NativeFuncti
   new NativeFunction(libc.getExportByName(name), ret, args);
 
 // The events of the calls of `symbol` with `isOurs` arguments, hooked without `params` and `returns`.
-async function eventOf(symbol: string, call: () => void, isOurs: (event: NativeHookEvent) => boolean): Promise<NativeHookEvent> {
+async function eventOf(symbol: string, call: () => void, isOurs: (event: NativeHookEvent) => boolean, module = "libc.so"): Promise<NativeHookEvent> {
   const events: NativeHookEvent[] = [];
   const agent = { addEventToLog: (event: NativeHookEvent) => isOurs(event) && events.push(event) } as unknown as FrookyAgent;
   const manager = new NativeHookManager({ build: () => ({ javaStackTrace: [], nativeStackTrace: [] }) }, agent, {
     knownLibraries: KNOWN_FUNCTIONS,
   });
-  const declaration = { module: "libc.so", symbol, hookSettings: DEFAULT_HOOK_SETTINGS, decoderSettings: DEFAULT_BASE_DECODER_SETTINGS };
+  const declaration = { module, symbol, hookSettings: DEFAULT_HOOK_SETTINGS, decoderSettings: DEFAULT_BASE_DECODER_SETTINGS };
   const [resolution] = await manager.resolveHooks([declaration]);
   const hooks = await resolution;
   if (isWaiting(hooks) || !hooks) throw new Error(`${symbol} isn't resolved`);
@@ -110,6 +110,33 @@ describe("KNOWN_FUNCTIONS of Android", () => {
       ({ argsIn }) => argsIn?.[0].value === path,
     );
     expect(event.returnValue).toMatchObject({ value: { path }, errno: null });
+  });
+
+  it("decodes exactly the bytes of UTF-16 text that SQLite gets, or up to the terminator for a length of -1", async () => {
+    const sqlite = Module.load("libsqlite.so");
+    const open = new NativeFunction(sqlite.getExportByName("sqlite3_open"), "int", ["pointer", "pointer"]);
+    const prepare = new NativeFunction(sqlite.getExportByName("sqlite3_prepare16_v2"), "int", ["pointer", "pointer", "int", "pointer", "pointer"]);
+    const finalize = new NativeFunction(sqlite.getExportByName("sqlite3_finalize"), "int", ["pointer"]);
+    const close = new NativeFunction(sqlite.getExportByName("sqlite3_close"), "int", ["pointer"]);
+    const [database, statement] = [Memory.alloc(8), Memory.alloc(8)];
+    open(Memory.allocUtf8String(":memory:"), database);
+    const sql = Memory.allocUtf16String("SELECT 4242 -- rest");
+    const decodeSql = async (byteLength: number) => {
+      const event = await eventOf(
+        "sqlite3_prepare16_v2",
+        () => {
+          prepare(database.readPointer(), sql, byteLength, statement, NULL);
+          finalize(statement.readPointer());
+        },
+        ({ argsIn }) => String(argsIn?.[1].value).startsWith("SELECT 4242"),
+        sqlite.name,
+      );
+      expect(event.returnValue?.value).toBe("SQLITE_OK");
+      return event.argsIn![1].value;
+    };
+    const decoded = [await decodeSql(22), await decodeSql(-1)];
+    close(database.readPointer());
+    expect(decoded).toEqual(["SELECT 4242", "SELECT 4242 -- rest"]);
   });
 
   it("decodes the address getsockname() wrote", async () => {

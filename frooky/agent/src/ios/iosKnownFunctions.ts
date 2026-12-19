@@ -19,8 +19,6 @@ const CC_KDF = { kCCPBKDF2: 2 };
 const CC_PRF = { kCCPRFHmacAlgSHA1: 1, kCCPRFHmacAlgSHA224: 2, kCCPRFHmacAlgSHA256: 3, kCCPRFHmacAlgSHA384: 4, kCCPRFHmacAlgSHA512: 5 };
 const OS_STATUS = { errSecSuccess: 0, errSecParam: -50, errSecUserCanceled: -128, errSecNotAvailable: -25291, errSecAuthFailed: -25293, errSecDuplicateItem: -25299, errSecItemNotFound: -25300, errSecInteractionNotAllowed: -25308, errSecDecode: -26275, errSecMissingEntitlement: -34018 };
 const SSL_VERIFY = { SSL_VERIFY_NONE: 0, SSL_VERIFY_PEER: 1, SSL_VERIFY_FAIL_IF_NO_PEER_CERT: 2 };
-const RSA_PADDING = { RSA_PKCS1_PADDING: 1, RSA_NO_PADDING: 3, RSA_PKCS1_OAEP_PADDING: 4 };
-const AES_DIRECTION = { AES_DECRYPT: 0, AES_ENCRYPT: 1 };
 const SQLITE_RESULT = { SQLITE_OK: 0, SQLITE_ERROR: 1, SQLITE_PERM: 3, SQLITE_BUSY: 5, SQLITE_LOCKED: 6, SQLITE_NOMEM: 7, SQLITE_READONLY: 8, SQLITE_IOERR: 10, SQLITE_CORRUPT: 11, SQLITE_CANTOPEN: 14, SQLITE_CONSTRAINT: 19, SQLITE_MISUSE: 21, SQLITE_AUTH: 23, SQLITE_RANGE: 25, SQLITE_NOTADB: 26, SQLITE_ROW: 100, SQLITE_DONE: 101 };
 const SQLITE_OPEN = { SQLITE_OPEN_READONLY: 1, SQLITE_OPEN_READWRITE: 2, SQLITE_OPEN_CREATE: 4, SQLITE_OPEN_URI: 64, SQLITE_OPEN_MEMORY: 128, SQLITE_OPEN_NOMUTEX: 32768, SQLITE_OPEN_FULLMUTEX: 65536 };
 
@@ -173,8 +171,13 @@ export const KNOWN_FUNCTIONS: KnownLibrary[] = [
       SSL_get_verify_result: { params: [["const SSL *", "ssl"]], returns: "long" },
       SSL_CTX_load_verify_locations: { params: [["SSL_CTX *", "ctx"], ["const char *", "file"], ["const char *", "path"]], returns: "int" },
       SSL_CTX_use_certificate_file: { params: [["SSL_CTX *", "ctx"], ["const char *", "file"], ["int", "type"]], returns: "int" },
+      SSL_CTX_use_certificate_chain_file: { params: [["SSL_CTX *", "ctx"], ["const char *", "file"]], returns: "int" },
       SSL_CTX_use_PrivateKey_file: { params: [["SSL_CTX *", "ctx"], ["const char *", "file"], ["int", "type"]], returns: "int" },
-      RAND_bytes: { params: [["uint8_t *", "buf", { direction: "out", slice: { length: "num" } }], ["int", "num"]], returns: "int" },
+      SSL_CTX_set_cipher_list: { params: [["SSL_CTX *", "ctx"], ["const char *", "str"]], returns: "int" },
+      SSL_set_cipher_list: { params: [["SSL *", "ssl"], ["const char *", "str"]], returns: "int" },
+      SSL_set1_host: { params: [["SSL *", "ssl"], ["const char *", "hostname"]], returns: "int" },
+      SSL_get_servername: { params: [["const SSL *", "ssl"], ["int", "type"]], returns: "const char *" },
+      SSL_get_version: { params: [["const SSL *", "ssl"]], returns: "const char *" },
       EVP_EncryptInit_ex: { params: [["EVP_CIPHER_CTX *", "ctx"], ["const EVP_CIPHER *", "type"], ["ENGINE *", "impl"], ["void *", "key"], ["void *", "iv"]], returns: "int" },
       EVP_DecryptInit_ex: { params: [["EVP_CIPHER_CTX *", "ctx"], ["const EVP_CIPHER *", "type"], ["ENGINE *", "impl"], ["void *", "key"], ["void *", "iv"]], returns: "int" },
       EVP_CipherInit_ex: { params: [["EVP_CIPHER_CTX *", "ctx"], ["const EVP_CIPHER *", "type"], ["ENGINE *", "impl"], ["void *", "key"], ["void *", "iv"], ["int", "enc"]], returns: "int" },
@@ -186,15 +189,15 @@ export const KNOWN_FUNCTIONS: KnownLibrary[] = [
       EVP_DigestInit_ex: { params: [["EVP_MD_CTX *", "ctx"], ["const EVP_MD *", "type"], ["ENGINE *", "impl"]], returns: "int" },
       EVP_DigestUpdate: { params: [["EVP_MD_CTX *", "ctx"], ["const void *", "data", { slice: { length: "len" } }], ["size_t", "len"]], returns: "int" },
       EVP_DigestFinal_ex: { params: [["EVP_MD_CTX *", "ctx"], ["uint8_t *", "md", { direction: "out", slice: { length: "size" } }], ["unsigned int *", "size", { direction: "out" }]], returns: "int" },
-      HMAC: { params: [["const EVP_MD *", "evp_md"], ["const void *", "key", { slice: { length: "key_len" } }], ["int", "key_len"], ["const uint8_t *", "data", { slice: { length: "data_len" } }], ["size_t", "data_len"], ["uint8_t *", "md", { direction: "out", slice: { length: "md_len" } }], ["unsigned int *", "md_len", { direction: "out" }]], returns: "void *" },
-      MD5: { params: [["const uint8_t *", "data", { slice: { length: "len" } }], ["size_t", "len"], ["uint8_t *", "md", { direction: "out", slice: { length: 16 } }]], returns: "void *" },
-      SHA1: { params: [["const uint8_t *", "data", { slice: { length: "len" } }], ["size_t", "len"], ["uint8_t *", "md", { direction: "out", slice: { length: 20 } }]], returns: "void *" },
-      SHA256: { params: [["const uint8_t *", "data", { slice: { length: "len" } }], ["size_t", "len"], ["uint8_t *", "md", { direction: "out", slice: { length: 32 } }]], returns: "void *" },
-      SHA512: { params: [["const uint8_t *", "data", { slice: { length: "len" } }], ["size_t", "len"], ["uint8_t *", "md", { direction: "out", slice: { length: 64 } }]], returns: "void *" },
-      PKCS5_PBKDF2_HMAC: { params: [["const char *", "pass", { slice: { length: "passlen" } }], ["int", "passlen"], ["const uint8_t *", "salt", { slice: { length: "saltlen" } }], ["int", "saltlen"], ["int", "iter"], ["const EVP_MD *", "digest"], ["int", "keylen"], ["uint8_t *", "out", { direction: "out", slice: { length: "keylen" } }]], returns: "int" },
-      AES_cbc_encrypt: { params: [["const uint8_t *", "in", { slice: { length: "len" } }], ["uint8_t *", "out", { direction: "out", slice: { length: "len" } }], ["size_t", "len"], ["const AES_KEY *", "key"], ["uint8_t *", "ivec", { slice: { length: 16 } }], ["int", "enc", { decoder: { constant: AES_DIRECTION } }]] },
-      RSA_public_encrypt: { params: [["int", "flen"], ["const uint8_t *", "from", { slice: { length: "flen" } }], ["uint8_t *", "to", { direction: "out", slice: { length: "$ret" } }], ["RSA *", "rsa"], ["int", "padding", { decoder: { constant: RSA_PADDING } }]], returns: "int" },
-      RSA_private_decrypt: { params: [["int", "flen"], ["const uint8_t *", "from", { slice: { length: "flen" } }], ["uint8_t *", "to", { direction: "out", slice: { length: "$ret" } }], ["RSA *", "rsa"], ["int", "padding", { decoder: { constant: RSA_PADDING } }]], returns: "int" },
+      EVP_Digest: { params: [["const void *", "data", { slice: { length: "count" } }], ["size_t", "count"], ["uint8_t *", "md", { direction: "out", slice: { length: "size" } }], ["unsigned int *", "size", { direction: "out" }], ["const EVP_MD *", "type"], ["ENGINE *", "impl"]], returns: "int" },
+      EVP_DigestSign: { params: [["EVP_MD_CTX *", "ctx"], ["uint8_t *", "sig", { direction: "out", slice: { length: "siglen" } }], ["size_t *", "siglen", { direction: "out" }], ["const uint8_t *", "tbs", { slice: { length: "tbslen" } }], ["size_t", "tbslen"]], returns: "int" },
+      EVP_DigestVerify: { params: [["EVP_MD_CTX *", "ctx"], ["const uint8_t *", "sig", { slice: { length: "siglen" } }], ["size_t", "siglen"], ["const uint8_t *", "tbs", { slice: { length: "tbslen" } }], ["size_t", "tbslen"]], returns: "int" },
+      EVP_PKEY_sign: { params: [["EVP_PKEY_CTX *", "ctx"], ["uint8_t *", "sig", { direction: "out", slice: { length: "siglen" } }], ["size_t *", "siglen", { direction: "out" }], ["const uint8_t *", "tbs", { slice: { length: "tbslen" } }], ["size_t", "tbslen"]], returns: "int" },
+      EVP_PKEY_verify: { params: [["EVP_PKEY_CTX *", "ctx"], ["const uint8_t *", "sig", { slice: { length: "siglen" } }], ["size_t", "siglen"], ["const uint8_t *", "tbs", { slice: { length: "tbslen" } }], ["size_t", "tbslen"]], returns: "int" },
+      EVP_PKEY_encrypt: { params: [["EVP_PKEY_CTX *", "ctx"], ["uint8_t *", "out", { direction: "out", slice: { length: "outlen" } }], ["size_t *", "outlen", { direction: "out" }], ["const uint8_t *", "in", { slice: { length: "inlen" } }], ["size_t", "inlen"]], returns: "int" },
+      EVP_PKEY_decrypt: { params: [["EVP_PKEY_CTX *", "ctx"], ["uint8_t *", "out", { direction: "out", slice: { length: "outlen" } }], ["size_t *", "outlen", { direction: "out" }], ["const uint8_t *", "in", { slice: { length: "inlen" } }], ["size_t", "inlen"]], returns: "int" },
+      EVP_PKEY_derive: { params: [["EVP_PKEY_CTX *", "ctx"], ["uint8_t *", "key", { direction: "out", slice: { length: "keylen" } }], ["size_t *", "keylen", { direction: "out" }]], returns: "int" },
+      EVP_PBE_scrypt: { params: [["const char *", "pass", { slice: { length: "passlen" } }], ["size_t", "passlen"], ["const uint8_t *", "salt", { slice: { length: "saltlen" } }], ["size_t", "saltlen"], ["uint64_t", "N"], ["uint64_t", "r"], ["uint64_t", "p"], ["size_t", "maxmem"], ["uint8_t *", "key", { direction: "out", slice: { length: "keylen" } }], ["size_t", "keylen"]], returns: "int" },
     },
   },
   {
@@ -205,13 +208,31 @@ export const KNOWN_FUNCTIONS: KnownLibrary[] = [
       sqlite3_close: { params: [["sqlite3 *", "db"]], returns: ["int", { decoder: { constant: SQLITE_RESULT } }] },
       sqlite3_close_v2: { params: [["sqlite3 *", "db"]], returns: ["int", { decoder: { constant: SQLITE_RESULT } }] },
       sqlite3_exec: { params: [["sqlite3 *", "db"], ["const char *", "sql"], ["void *", "callback"], ["void *", "arg"], ["void *", "errmsg"]], returns: ["int", { decoder: { constant: SQLITE_RESULT } }] },
-      sqlite3_prepare_v2: { params: [["sqlite3 *", "db"], ["const char *", "sql"], ["int", "nByte"], ["sqlite3_stmt **", "stmt"], ["void *", "tail"]], returns: ["int", { decoder: { constant: SQLITE_RESULT } }] },
-      sqlite3_prepare_v3: { params: [["sqlite3 *", "db"], ["const char *", "sql"], ["int", "nByte"], ["unsigned int", "prepFlags"], ["sqlite3_stmt **", "stmt"], ["void *", "tail"]], returns: ["int", { decoder: { constant: SQLITE_RESULT } }] },
+      sqlite3_prepare_v2: { params: [["sqlite3 *", "db"], ["const char *", "sql", { slice: { length: "nByte" } }], ["int", "nByte"], ["sqlite3_stmt **", "stmt"], ["void *", "tail"]], returns: ["int", { decoder: { constant: SQLITE_RESULT } }] },
+      sqlite3_prepare_v3: { params: [["sqlite3 *", "db"], ["const char *", "sql", { slice: { length: "nByte" } }], ["int", "nByte"], ["unsigned int", "prepFlags"], ["sqlite3_stmt **", "stmt"], ["void *", "tail"]], returns: ["int", { decoder: { constant: SQLITE_RESULT } }] },
+      sqlite3_prepare16_v2: { params: [["sqlite3 *", "db"], ["const void *", "sql", { decoder: "utf16", slice: { length: "nByte" } }], ["int", "nByte"], ["sqlite3_stmt **", "stmt"], ["void *", "tail"]], returns: ["int", { decoder: { constant: SQLITE_RESULT } }] },
+      sqlite3_prepare16_v3: { params: [["sqlite3 *", "db"], ["const void *", "sql", { decoder: "utf16", slice: { length: "nByte" } }], ["int", "nByte"], ["unsigned int", "prepFlags"], ["sqlite3_stmt **", "stmt"], ["void *", "tail"]], returns: ["int", { decoder: { constant: SQLITE_RESULT } }] },
+      sqlite3_bind_text: { params: [["sqlite3_stmt *", "stmt"], ["int", "index"], ["const char *", "value", { slice: { length: "n" } }], ["int", "n"], ["void *", "destructor"]], returns: ["int", { decoder: { constant: SQLITE_RESULT } }] },
+      sqlite3_bind_text16: { params: [["sqlite3_stmt *", "stmt"], ["int", "index"], ["const void *", "value", { decoder: "utf16", slice: { length: "n" } }], ["int", "n"], ["void *", "destructor"]], returns: ["int", { decoder: { constant: SQLITE_RESULT } }] },
+      sqlite3_bind_double: { params: [["sqlite3_stmt *", "stmt"], ["int", "index"], ["double", "value"]], returns: ["int", { decoder: { constant: SQLITE_RESULT } }] },
       sqlite3_bind_int: { params: [["sqlite3_stmt *", "stmt"], ["int", "index"], ["int", "value"]], returns: ["int", { decoder: { constant: SQLITE_RESULT } }] },
       sqlite3_bind_int64: { params: [["sqlite3_stmt *", "stmt"], ["int", "index"], ["long long", "value"]], returns: ["int", { decoder: { constant: SQLITE_RESULT } }] },
       sqlite3_bind_blob: { params: [["sqlite3_stmt *", "stmt"], ["int", "index"], ["const void *", "value", { slice: { length: "n" } }], ["int", "n"], ["void *", "destructor"]], returns: ["int", { decoder: { constant: SQLITE_RESULT } }] },
       sqlite3_step: { params: [["sqlite3_stmt *", "stmt"]], returns: ["int", { decoder: { constant: SQLITE_RESULT } }] },
       sqlite3_column_text: { params: [["sqlite3_stmt *", "stmt"], ["int", "column"]], returns: "const unsigned char *" },
+      sqlite3_column_text16: { params: [["sqlite3_stmt *", "stmt"], ["int", "column"]], returns: ["const void *", { decoder: "utf16" }] },
+      sqlite3_column_int: { params: [["sqlite3_stmt *", "stmt"], ["int", "column"]], returns: "int" },
+      sqlite3_column_int64: { params: [["sqlite3_stmt *", "stmt"], ["int", "column"]], returns: "long long" },
+      sqlite3_column_double: { params: [["sqlite3_stmt *", "stmt"], ["int", "column"]], returns: "double" },
+    },
+  },
+  {
+    // SQLCipher
+    functions: {
+      sqlite3_key: { params: [["sqlite3 *", "db"], ["const void *", "key", { slice: { length: "nKey" } }], ["int", "nKey"]], returns: ["int", { decoder: { constant: SQLITE_RESULT } }] },
+      sqlite3_key_v2: { params: [["sqlite3 *", "db"], ["const char *", "dbName"], ["const void *", "key", { slice: { length: "nKey" } }], ["int", "nKey"]], returns: ["int", { decoder: { constant: SQLITE_RESULT } }] },
+      sqlite3_rekey: { params: [["sqlite3 *", "db"], ["const void *", "key", { slice: { length: "nKey" } }], ["int", "nKey"]], returns: ["int", { decoder: { constant: SQLITE_RESULT } }] },
+      sqlite3_rekey_v2: { params: [["sqlite3 *", "db"], ["const char *", "dbName"], ["const void *", "key", { slice: { length: "nKey" } }], ["int", "nKey"]], returns: ["int", { decoder: { constant: SQLITE_RESULT } }] },
     },
   },
 ];

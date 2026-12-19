@@ -23,7 +23,9 @@ export type ParamDecoder<TValue> = {
 };
 
 export type DecoderArgSource<TValue> =
-  { kind: "param"; name: string; index: number; decoder: Decoder<TValue> } | { kind: "returnValue" } | { kind: "number"; value: number };
+  | { kind: "param"; name: string; index: number; decoder: Decoder<TValue>; negativeMeansTerminated?: boolean }
+  | { kind: "returnValue" }
+  | { kind: "number"; value: number };
 
 export type DecodedArgs = {
   in?: DecodedValue[];
@@ -149,8 +151,15 @@ export abstract class HookManager<TDeclaration, THook extends Hook, TValue> {
         if (index === -1) throw Error(`'slice.${role}: ${value}' of param '${param.name ?? logTypeName(param.type)}' names no parameter of the hook`);
         // Use the referenced param's own settings rather than the referencing buffer's decoder settings.
         const { type, cType, settings } = params[index];
-        const decoder = this.decoderResolver.resolveDecoder({ type, cType, settings });
-        sources[role] = { kind: "param", name: value, index, decoder };
+        // The caller of a C API passes e.g. -1 for text up to its terminator. A negative length from the callee is an error.
+        const negativeMeansTerminated = role === "length" && param.direction === "in" && decoder.isTerminatedText;
+        sources[role] = {
+          kind: "param",
+          name: value,
+          index,
+          decoder: this.decoderResolver.resolveDecoder({ type, cType, settings }),
+          negativeMeansTerminated,
+        };
       }
     }
     return sources;
@@ -206,7 +215,8 @@ export abstract class HookManager<TDeclaration, THook extends Hook, TValue> {
         values[role] = returnValue?.value;
       } else {
         const what = logger.isEnabled("debug") ? `'slice.${role}: ${source.name}' of ${param}` : param;
-        values[role] = this.decodeValue(source.decoder, args[source.index], what).value;
+        const { value } = this.decodeValue(source.decoder, args[source.index], what);
+        if (!(source.negativeMeansTerminated && Number(value) < 0)) values[role] = value;
       }
     }
     return values;
