@@ -203,6 +203,21 @@ class TestFormatHookEvent:
         assert "returns" in out
         assert "int" in out
 
+    def test_errno_of_a_failed_call_is_printed_below_the_return_value(self):
+        errno = {"number": 2, "name": "ENOENT", "message": "No such file or directory"}
+        hook = {"type": "hook-native", "module": "libc.so", "symbol": "unlink", "returnValue": {"type": "int", "value": -1, "errno": errno}}
+
+        lines = _plain(format_hook_event(hook))
+
+        start = lines.index("│ returns:")
+        assert lines[start + 1 : start + 4] == ["│     int", "│       -1", "│       errno: ENOENT (No such file or directory)"]
+
+    def test_errno_without_a_name_is_printed_as_its_number(self):
+        errno = {"number": 9999, "name": None, "message": "Unknown error 9999"}
+        hook = {"type": "hook-native", "module": "libc.so", "symbol": "f", "returnValue": {"type": "int", "value": -1, "errno": errno}}
+
+        assert "│       errno: 9999 (Unknown error 9999)" in _plain(format_hook_event(hook))
+
     def test_hook_without_optional_fields_does_not_crash(self):
         hook = {"type": "hook-native", "module": "libc.so", "symbol": "strcpy"}
 

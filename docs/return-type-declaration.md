@@ -13,11 +13,11 @@
 
 A native hook only records the return value if it declares `returns`, as a C type (or if it is a [known function](./native-hook-declaration.md#known-functions) without any declaration):
 
-| Form            | Example                                                |
-| --------------- | ------------------------------------------------------ |
-| Type            | `returns: int`                                         |
-| Type + settings | `returns: ["char *", { maxLength: 256 }]`              |
-| Object          | `returns: { type: int, name: result, decoder: errno }` |
+| Form            | Example                                             |
+| --------------- | --------------------------------------------------- |
+| Type            | `returns: int`                                      |
+| Type + settings | `returns: ["char *", { maxLength: 256 }]`           |
+| Object          | `returns: { type: int, name: result, errno: true }` |
 
 ```yaml
 module: libcrypto.so
@@ -36,7 +36,7 @@ This hooks [`EVP_DigestFinal_ex`](https://docs.openssl.org/3.0/man3/EVP_DigestIn
 int EVP_DigestFinal_ex(EVP_MD_CTX *ctx, unsigned char *md, unsigned int *s);
 ```
 
-A parameter can use the return value as its length with `slice: { length: $ret }`, which needs `returns`. The return value itself takes `maxDepth`, `maxItems`, `maxLength`, `byteFormat`, `decoder` and `decoderOptions`; the settings of a parameter (`direction`, `slice`, `argFilter`) are rejected on it. See [Return Values](./decoders-native.md#return-values) for decoding options.
+A parameter can use the return value as its length with `slice: { length: $ret }`, which needs `returns`. The return value itself takes `maxDepth`, `maxItems`, `maxLength`, `byteFormat`, `decoder` and `decoderOptions`, and [`errno: true`](./decoders-native.md#errno) to add why a call failed; the settings of a parameter (`direction`, `slice`, `argFilter`) are rejected on it. See [Return Values](./decoders-native.md#return-values) for decoding options.
 
 ## Java Return Types
 

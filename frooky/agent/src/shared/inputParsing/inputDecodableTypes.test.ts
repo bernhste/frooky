@@ -102,6 +102,15 @@ describe("inputDecodableTypes", () => {
         settings: { ...DEFAULT_DECODER_SETTINGS, maxItems: 30 },
       });
     });
+
+    it("keeps errno apart from the decoder settings", () => {
+      expect(normalizeInputReturn(["int", { decoder: "fd", errno: true }])).toEqual({
+        type: "int",
+        errno: true,
+        settings: { ...DEFAULT_DECODER_SETTINGS, decoder: "fd" },
+      });
+      expect(normalizeInputReturn({ type: "int", errno: false })).toEqual({ type: "int", settings: DEFAULT_DECODER_SETTINGS });
+    });
   });
 
   describe("normalizeInputReturnSettings()", () => {

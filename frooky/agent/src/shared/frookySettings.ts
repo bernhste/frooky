@@ -192,11 +192,12 @@ export type NativeBitmaskPresetName = "openFlags" | "mmapProt" | "mmapFlags" | "
 export type NativeConstantsPresetName = "socketDomain";
 
 /**
- * Decoders of native hooks accepted on parameters, selected with `decoder:` (`errno` is only set once the call returns).
+ * Decoders of native hooks, selected with `decoder:`: the decoders of every platform (`string`, `base64`, `hex`,
+ * `constants`, `bitmask`), `utf16`, `fd`, `sockaddr`, `nullTerminatedArray` and the presets. See docs/decoders.md.
  *
  * @public
  */
-export type NativeParamDecoderName =
+export type NativeDecoderName =
   | "string"
   | "base64"
   | "hex"
@@ -210,14 +211,6 @@ export type NativeParamDecoderName =
   | NativeConstantsPresetName;
 
 /**
- * Decoders of native hooks, selected with `decoder:`: the decoders of every platform (`string`, `base64`, `hex`,
- * `constants`, `bitmask`), `utf16`, `errno`, `fd`, `sockaddr`, `nullTerminatedArray` and the presets. See docs/decoders.md.
- *
- * @public
- */
-export type NativeDecoderName = NativeParamDecoderName | "errno";
-
-/**
  * Decoders of Objective-C hooks, selected with `decoder:`: `string` decodes an `NSData` as UTF-8 text and any other
  * object as its `-description`, `hex` and `base64` the bytes of an `NSData`, and `constants` and `bitmask` an integer.
  * Values of C types (e.g. `int`, `char *`) also take the decoders of native hooks. See docs/decoders-objc.md.
@@ -227,20 +220,11 @@ export type NativeDecoderName = NativeParamDecoderName | "errno";
 export type ObjcDecoderName = "string" | "base64" | "hex" | "constants" | "bitmask";
 
 /**
- * Decoders accepted in Objective-C hook collections and return values: Objective-C object decoders plus native decoders
- * for C-typed values.
+ * Decoders accepted in Objective-C hooks: Objective-C object decoders plus native decoders for C-typed values.
  *
  * @public
  */
 export type ObjcValueDecoderName = ObjcDecoderName | NativeDecoderName;
-
-/**
- * Decoders accepted on Objective-C parameters: Objective-C object decoders plus native parameter decoders for C-typed
- * values (`errno` is return-only).
- *
- * @public
- */
-export type ObjcParamDecoderName = ObjcDecoderName | NativeParamDecoderName;
 
 /**
  * Decoders of Swift hooks, selected with `decoder:`: `string` decodes a `Foundation.Data` (or `Optional<Foundation.Data>`)

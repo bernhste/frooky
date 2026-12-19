@@ -1,4 +1,4 @@
-import { DecodedValue } from "../../shared/decoders/decodedValue";
+import { DecodedReturnValue } from "../../shared/decoders/decodedValue";
 import { HookEvent } from "../../shared/event/hookEvent";
 import { DecodedArgs } from "../../shared/hook/hookManager";
 import { describeNativeTarget } from "../../shared/inputParsing/inputNativeHookCollection";
@@ -16,7 +16,7 @@ export class NativeHookEvent extends HookEvent {
     hook: NativeHook,
     hashCode: string,
     decodedArgs?: DecodedArgs,
-    returnValue?: DecodedValue,
+    returnValue?: DecodedReturnValue,
     stackTrace?: HookStackTrace,
     exception?: string,
   ) {

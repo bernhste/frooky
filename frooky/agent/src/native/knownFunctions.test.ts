@@ -12,7 +12,7 @@ const LIBRARIES: KnownLibrary[] = [
           ["void *", "buf", { direction: "out", slice: { length: "$ret" } }],
           ["size_t", "count"],
         ],
-        returns: ["ssize_t", { decoder: "errno" }],
+        returns: ["ssize_t", { errno: true }],
       },
       getenv: { params: [["const char *", "name"]], returns: "char *" },
       exit: { params: [["int", "status"]] },
@@ -63,7 +63,9 @@ describe("knownDeclaration", () => {
     expect(decoders("libc.so", "read")).toEqual(["fd", "hex", undefined]);
     expect(decoders("libc.so", "getenv")).toEqual(["hex"]);
     expect(decoders("libapp.so", "SSL_write")).toEqual(["hex", undefined, undefined]);
-    expect(known("libc.so", "read", { decoder: "hex" })?.returns?.settings.decoder).toBe("errno");
+    const returns = known("libc.so", "read", { decoder: "hex" })?.returns;
+    expect(returns?.errno).toBe(true);
+    expect(returns?.settings.decoder).toBeUndefined();
   });
 
   it("describes a function like its C declaration", () => {

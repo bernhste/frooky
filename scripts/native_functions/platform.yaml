@@ -54,68 +54,68 @@ libraries:
     headers: [fcntl.h, unistd.h, stdio.h, stdlib.h, dirent.h, netdb.h, signal.h, sys/mman.h, sys/socket.h, sys/stat.h, arpa/inet.h]
     functions:
       # Files
-      open: { params: [path, [flags, { decoder: openFlags }]], returns: { decoder: fd } }
-      openat: { params: [dirfd, path, [flags, { decoder: openFlags }]], returns: { decoder: fd } }
-      creat: { params: [path, mode], returns: { decoder: fd } }
-      close: { params: [[fd, { decoder: fd }]], returns: { decoder: errno } }
-      read: { params: [[fd, { decoder: fd }], [buf, { direction: out, slice: { length: $ret } }], count], returns: { decoder: errno } }
-      pread: { params: [[fd, { decoder: fd }], [buf, { direction: out, slice: { length: $ret } }], count, offset], returns: { decoder: errno } }
-      write: { params: [[fd, { decoder: fd }], [buf, { slice: { length: count } }], count], returns: { decoder: errno } }
-      pwrite: { params: [[fd, { decoder: fd }], [buf, { slice: { length: count } }], count, offset], returns: { decoder: errno } }
-      lseek: { params: [[fd, { decoder: fd }], offset, [whence, { decoder: constants, constants: seekWhence }]], returns: { decoder: errno } }
-      access: { params: [path, [mode, { decoder: bitmask, constants: accessMode }]], returns: { decoder: errno } }
-      faccessat: { params: [dirfd, path, [mode, { decoder: bitmask, constants: accessMode }], flags], returns: { decoder: errno } }
-      stat: { params: [path, buf], returns: { decoder: errno } }
-      lstat: { params: [path, buf], returns: { decoder: errno } }
-      fstat: { params: [[fd, { decoder: fd }], buf], returns: { decoder: errno } }
-      readlink: { params: [path, [buf, { direction: out, slice: { length: $ret } }], bufsiz], returns: { decoder: errno } }
-      readlinkat: { params: [dirfd, path, [buf, { direction: out, slice: { length: $ret } }], bufsiz], returns: { decoder: errno } }
-      realpath: { params: [path, [resolved, { address: true }]], returns: { decoder: errno } }
-      unlink: { params: [path], returns: { decoder: errno } }
-      unlinkat: { params: [dirfd, path, flags], returns: { decoder: errno } }
-      remove: { params: [path], returns: { decoder: errno } }
-      rename: { params: [oldpath, newpath], returns: { decoder: errno } }
-      renameat: { params: [olddirfd, oldpath, newdirfd, newpath], returns: { decoder: errno } }
-      link: { params: [oldpath, newpath], returns: { decoder: errno } }
-      symlink: { params: [target, linkpath], returns: { decoder: errno } }
-      mkdir: { params: [path, mode], returns: { decoder: errno } }
-      rmdir: { params: [path], returns: { decoder: errno } }
-      chdir: { params: [path], returns: { decoder: errno } }
-      chmod: { params: [path, mode], returns: { decoder: errno } }
-      fchmod: { params: [[fd, { decoder: fd }], mode], returns: { decoder: errno } }
-      chown: { params: [path, owner, group], returns: { decoder: errno } }
-      truncate: { params: [path, length], returns: { decoder: errno } }
-      ftruncate: { params: [[fd, { decoder: fd }], length], returns: { decoder: errno } }
-      dup: { params: [[oldfd, { decoder: fd }]], returns: { decoder: errno } }
-      dup2: { params: [[oldfd, { decoder: fd }], newfd], returns: { decoder: errno } }
-      opendir: { params: [path], returns: { decoder: errno } }
-      fopen: { params: [path, mode], returns: { decoder: errno } }
-      fdopen: { params: [[fd, { decoder: fd }], mode], returns: { decoder: errno } }
-      freopen: { params: [path, mode, stream], returns: { decoder: errno } }
+      open: { params: [path, [flags, { decoder: openFlags }]], returns: { decoder: fd, errno: true } }
+      openat: { params: [dirfd, path, [flags, { decoder: openFlags }]], returns: { decoder: fd, errno: true } }
+      creat: { params: [path, mode], returns: { decoder: fd, errno: true } }
+      close: { params: [[fd, { decoder: fd }]], returns: { errno: true } }
+      read: { params: [[fd, { decoder: fd }], [buf, { direction: out, slice: { length: $ret } }], count], returns: { errno: true } }
+      pread: { params: [[fd, { decoder: fd }], [buf, { direction: out, slice: { length: $ret } }], count, offset], returns: { errno: true } }
+      write: { params: [[fd, { decoder: fd }], [buf, { slice: { length: count } }], count], returns: { errno: true } }
+      pwrite: { params: [[fd, { decoder: fd }], [buf, { slice: { length: count } }], count, offset], returns: { errno: true } }
+      lseek: { params: [[fd, { decoder: fd }], offset, [whence, { decoder: constants, constants: seekWhence }]], returns: { errno: true } }
+      access: { params: [path, [mode, { decoder: bitmask, constants: accessMode }]], returns: { errno: true } }
+      faccessat: { params: [dirfd, path, [mode, { decoder: bitmask, constants: accessMode }], flags], returns: { errno: true } }
+      stat: { params: [path, buf], returns: { errno: true } }
+      lstat: { params: [path, buf], returns: { errno: true } }
+      fstat: { params: [[fd, { decoder: fd }], buf], returns: { errno: true } }
+      readlink: { params: [path, [buf, { direction: out, slice: { length: $ret } }], bufsiz], returns: { errno: true } }
+      readlinkat: { params: [dirfd, path, [buf, { direction: out, slice: { length: $ret } }], bufsiz], returns: { errno: true } }
+      realpath: { params: [path, [resolved, { address: true }]], returns: { errno: true } }
+      unlink: { params: [path], returns: { errno: true } }
+      unlinkat: { params: [dirfd, path, flags], returns: { errno: true } }
+      remove: { params: [path], returns: { errno: true } }
+      rename: { params: [oldpath, newpath], returns: { errno: true } }
+      renameat: { params: [olddirfd, oldpath, newdirfd, newpath], returns: { errno: true } }
+      link: { params: [oldpath, newpath], returns: { errno: true } }
+      symlink: { params: [target, linkpath], returns: { errno: true } }
+      mkdir: { params: [path, mode], returns: { errno: true } }
+      rmdir: { params: [path], returns: { errno: true } }
+      chdir: { params: [path], returns: { errno: true } }
+      chmod: { params: [path, mode], returns: { errno: true } }
+      fchmod: { params: [[fd, { decoder: fd }], mode], returns: { errno: true } }
+      chown: { params: [path, owner, group], returns: { errno: true } }
+      truncate: { params: [path, length], returns: { errno: true } }
+      ftruncate: { params: [[fd, { decoder: fd }], length], returns: { errno: true } }
+      dup: { params: [[oldfd, { decoder: fd }]], returns: { decoder: fd, errno: true } }
+      dup2: { params: [[oldfd, { decoder: fd }], newfd], returns: { decoder: fd, errno: true } }
+      opendir: { params: [path], returns: { errno: true } }
+      fopen: { params: [path, mode], returns: { errno: true } }
+      fdopen: { params: [[fd, { decoder: fd }], mode], returns: { errno: true } }
+      freopen: { params: [path, mode, stream], returns: { errno: true } }
       fputs: { params: [text, stream], returns: {} }
-      popen: { params: [command, mode], returns: { decoder: errno } }
-      mkstemp: { params: [[template, { direction: out }]], returns: { decoder: fd } }
+      popen: { params: [command, mode], returns: { errno: true } }
+      mkstemp: { params: [[template, { direction: out }]], returns: { decoder: fd, errno: true } }
       # Network
       socket:
-        { params: [[domain, { decoder: socketDomain }], [type, { decoder: socketType }], protocol], returns: { decoder: errno } }
+        { params: [[domain, { decoder: socketDomain }], [type, { decoder: socketType }], protocol], returns: { decoder: fd, errno: true } }
       connect:
-        { params: [[fd, { decoder: fd }], [addr, { decoder: sockaddr, slice: { length: addrlen } }], addrlen], returns: { decoder: errno } }
-      bind: { params: [[fd, { decoder: fd }], [addr, { decoder: sockaddr, slice: { length: addrlen } }], addrlen], returns: { decoder: errno } }
-      listen: { params: [[fd, { decoder: fd }], backlog], returns: { decoder: errno } }
+        { params: [[fd, { decoder: fd }], [addr, { decoder: sockaddr, slice: { length: addrlen } }], addrlen], returns: { errno: true } }
+      bind: { params: [[fd, { decoder: fd }], [addr, { decoder: sockaddr, slice: { length: addrlen } }], addrlen], returns: { errno: true } }
+      listen: { params: [[fd, { decoder: fd }], backlog], returns: { errno: true } }
       accept:
         {
           params: [[fd, { decoder: fd }], [addr, { direction: out, decoder: sockaddr, slice: { length: addrlen } }], [addrlen, { direction: inout }]],
-          returns: { decoder: errno },
+          returns: { decoder: fd, errno: true },
         }
-      shutdown: { params: [[fd, { decoder: fd }], how], returns: { decoder: errno } }
-      send: { params: [[fd, { decoder: fd }], [buf, { slice: { length: len } }], len, flags], returns: { decoder: errno } }
+      shutdown: { params: [[fd, { decoder: fd }], how], returns: { errno: true } }
+      send: { params: [[fd, { decoder: fd }], [buf, { slice: { length: len } }], len, flags], returns: { errno: true } }
       sendto:
         {
           params:
             [[fd, { decoder: fd }], [buf, { slice: { length: len } }], len, flags, [addr, { decoder: sockaddr, slice: { length: addrlen } }], addrlen],
-          returns: { decoder: errno },
+          returns: { errno: true },
         }
-      recv: { params: [[fd, { decoder: fd }], [buf, { direction: out, slice: { length: $ret } }], len, flags], returns: { decoder: errno } }
+      recv: { params: [[fd, { decoder: fd }], [buf, { direction: out, slice: { length: $ret } }], len, flags], returns: { errno: true } }
       recvfrom:
         {
           params:
@@ -127,17 +127,17 @@ libraries:
               [addr, { direction: out, decoder: sockaddr, slice: { length: addrlen } }],
               [addrlen, { direction: inout }],
             ],
-          returns: { decoder: errno },
+          returns: { errno: true },
         }
       getsockname:
         {
           params: [[fd, { decoder: fd }], [addr, { direction: out, decoder: sockaddr, slice: { length: addrlen } }], [addrlen, { direction: inout }]],
-          returns: { decoder: errno },
+          returns: { errno: true },
         }
       getpeername:
         {
           params: [[fd, { decoder: fd }], [addr, { direction: out, decoder: sockaddr, slice: { length: addrlen } }], [addrlen, { direction: inout }]],
-          returns: { decoder: errno },
+          returns: { errno: true },
         }
       getaddrinfo: { params: [node, service, hints, res], returns: {} }
       gethostbyname: { params: [name], returns: {} }
@@ -146,48 +146,48 @@ libraries:
       execve:
         {
           params: [path, [argv, { decoder: nullTerminatedArray }], [envp, { decoder: nullTerminatedArray }]],
-          returns: { decoder: errno },
+          returns: { errno: true },
         }
-      execv: { params: [path, [argv, { decoder: nullTerminatedArray }]], returns: { decoder: errno } }
-      execvp: { params: [file, [argv, { decoder: nullTerminatedArray }]], returns: { decoder: errno } }
+      execv: { params: [path, [argv, { decoder: nullTerminatedArray }]], returns: { errno: true } }
+      execvp: { params: [file, [argv, { decoder: nullTerminatedArray }]], returns: { errno: true } }
       system: { params: [command], returns: {} }
-      fork: { params: [], returns: { decoder: errno } }
-      kill: { params: [pid, [signal, { decoder: constants, constants: signals }]], returns: { decoder: errno } }
+      fork: { params: [], returns: { errno: true } }
+      kill: { params: [pid, [signal, { decoder: constants, constants: signals }]], returns: { errno: true } }
       raise: { params: [[signal, { decoder: constants, constants: signals }]], returns: {} }
       getpid: { params: [], returns: {} }
       getppid: { params: [], returns: {} }
       getuid: { params: [], returns: {} }
       getenv: { params: [name], returns: {} }
-      setenv: { params: [name, value, overwrite], returns: { decoder: errno } }
-      unsetenv: { params: [name], returns: { decoder: errno } }
+      setenv: { params: [name, value, overwrite], returns: { errno: true } }
+      unsetenv: { params: [name], returns: { errno: true } }
       mmap:
         {
           params: [addr, length, [prot, { decoder: mmapProt }], [flags, { decoder: mmapFlags }], [fd, { decoder: fd }], offset],
-          returns: { decoder: errno },
+          returns: { errno: true },
         }
-      munmap: { params: [addr, length], returns: { decoder: errno } }
-      mprotect: { params: [addr, length, [prot, { decoder: mmapProt }]], returns: { decoder: errno } }
+      munmap: { params: [addr, length], returns: { errno: true } }
+      mprotect: { params: [addr, length, [prot, { decoder: mmapProt }]], returns: { errno: true } }
     android:
       headers: [sys/prctl.h, sys/ptrace.h, sys/syscall.h, sys/system_properties.h]
       functions:
-        ptrace: { params: [[request, { decoder: constants, constants: ptraceLinux }]], returns: { decoder: errno } }
-        prctl: { params: [[option, { decoder: constants, constants: prctl }]], returns: { decoder: errno } }
-        syscall: { params: [number], returns: { decoder: errno } }
-        memfd_create: { params: [name, flags], returns: { decoder: errno } }
+        ptrace: { params: [[request, { decoder: constants, constants: ptraceLinux }]], returns: { errno: true } }
+        prctl: { params: [[option, { decoder: constants, constants: prctl }]], returns: { errno: true } }
+        syscall: { params: [number], returns: { errno: true } }
+        memfd_create: { params: [name, flags], returns: { decoder: fd, errno: true } }
         __system_property_get: { params: [name, [value, { direction: out }]], returns: {} }
         __system_property_set: { params: [name, value], returns: {} }
         __system_property_find: { params: [name], returns: {} }
         # The variants apps compiled with _FORTIFY_SOURCE call
-        __open_2: { params: [path, [flags, { decoder: openFlags }]], returns: { decoder: fd } }
-        __openat_2: { params: [dirfd, path, [flags, { decoder: openFlags }]], returns: { decoder: fd } }
-        __read_chk: { params: [[fd, { decoder: fd }], [buf, { direction: out, slice: { length: $ret } }], count, bufSize], returns: { decoder: errno } }
-        __write_chk: { params: [[fd, { decoder: fd }], [buf, { slice: { length: count } }], count, bufSize], returns: { decoder: errno } }
-        __readlink_chk: { params: [path, [buf, { direction: out, slice: { length: $ret } }], size, bufSize], returns: { decoder: errno } }
+        __open_2: { params: [path, [flags, { decoder: openFlags }]], returns: { decoder: fd, errno: true } }
+        __openat_2: { params: [dirfd, path, [flags, { decoder: openFlags }]], returns: { decoder: fd, errno: true } }
+        __read_chk: { params: [[fd, { decoder: fd }], [buf, { direction: out, slice: { length: $ret } }], count, bufSize], returns: { errno: true } }
+        __write_chk: { params: [[fd, { decoder: fd }], [buf, { slice: { length: count } }], count, bufSize], returns: { errno: true } }
+        __readlink_chk: { params: [path, [buf, { direction: out, slice: { length: $ret } }], size, bufSize], returns: { errno: true } }
         __sendto_chk:
           {
             params:
               [[fd, { decoder: fd }], [buf, { slice: { length: len } }], len, bufSize, flags, [addr, { decoder: sockaddr, slice: { length: addrlen } }], addrlen],
-            returns: { decoder: errno },
+            returns: { errno: true },
           }
         __recvfrom_chk:
           {
@@ -201,7 +201,7 @@ libraries:
                 [addr, { direction: out, decoder: sockaddr, slice: { length: addrlen } }],
                 [addrlen, { direction: inout }],
               ],
-            returns: { decoder: errno },
+            returns: { errno: true },
           }
       aliases:
         open64: open
@@ -223,13 +223,13 @@ libraries:
       headers: [sys/sysctl.h, spawn.h, sys/ptrace.h]
       downloads: [xnu]
       functions:
-        ptrace: { params: [[request, { decoder: constants, constants: ptraceDarwin }], pid, [addr, { address: true }], data], returns: { decoder: errno } }
+        ptrace: { params: [[request, { decoder: constants, constants: ptraceDarwin }], pid, [addr, { address: true }], data], returns: { errno: true } }
         sysctl:
           {
             params: [[name, { slice: { length: namelen } }], namelen, oldp, [oldlenp, { direction: inout }], newp, newlen],
-            returns: { decoder: errno },
+            returns: { errno: true },
           }
-        sysctlbyname: { params: [name, oldp, [oldlenp, { direction: inout }], newp, newlen], returns: { decoder: errno } }
+        sysctlbyname: { params: [name, oldp, [oldlenp, { direction: inout }], newp, newlen], returns: { errno: true } }
         posix_spawn:
           {
             params:

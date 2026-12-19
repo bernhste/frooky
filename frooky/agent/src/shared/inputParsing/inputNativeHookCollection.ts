@@ -1,4 +1,4 @@
-import { BaseDecoderOptions, BaseDecoderSettings, HookSettings, NativeDecoderName, NativeParamDecoderName } from "../frookySettings";
+import { BaseDecoderOptions, BaseDecoderSettings, HookSettings, NativeDecoderName } from "../frookySettings";
 import { NativeHookDeclaration } from "../hook/hookDeclaration";
 import { InputParam, InputReturn, NativeValueType, normalizeInputParams, normalizeInputReturn } from "./inputDecodableTypes";
 import { isJavaHookCollection } from "./inputJavaHookCollection";
@@ -16,7 +16,7 @@ export interface InputNativeHookBase {
    * Parameters of the function, in order. A hook without `params` and `returns` decodes the common C functions frooky
    * knows, e.g. `open` or `SSL_write`, and only records the calls of any other function.
    */
-  params?: InputParam<NativeValueType, NativeParamDecoderName, BaseDecoderOptions>[];
+  params?: InputParam<NativeValueType, NativeDecoderName, BaseDecoderOptions>[];
 
   /**
    * Return type of the function. Without it, the return value isn't decoded, unless frooky knows the function and the

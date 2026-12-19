@@ -771,7 +771,7 @@ describe("NativeHookManager", () => {
         ],
         DEFAULT_DECODER_SETTINGS,
       );
-      const returns = normalizeInputReturn(["int", { decoder: "errno" }], DEFAULT_DECODER_SETTINGS);
+      const returns = normalizeInputReturn(["int", { errno: true }], DEFAULT_DECODER_SETTINGS);
       const hookSettings = { ...DEFAULT_HOOK_SETTINGS, callerFilter: { equals: LIBC } };
       const [hooks] = await resultsOf(await manager.resolveHooks([nativeHook(LIBC, "atoi", { params, returns, hookSettings })]));
       const hook: NativeHook = { ...hooks![0], symbolName: "compare_ints", address: cmCompare.compare_ints };
@@ -794,7 +794,11 @@ describe("NativeHookManager", () => {
         expect(filteredCallCount(hook) - filteredBefore).toBe(2);
         expect(events).toHaveLength(1);
         expect(events[0].argsIn!).toHaveLength(2);
-        expect(events[0].returnValue!.value).toEqual({ value: -1, errno: { number: 2, name: "ENOENT", message: "No such file or directory" } });
+        expect(events[0].returnValue).toEqual({
+          type: "int",
+          value: -1,
+          errno: { number: 2, name: "ENOENT", message: "No such file or directory" },
+        });
       } finally {
         debugSpy.mockRestore();
         manager.unregisterHooks([hook]);
@@ -950,12 +954,12 @@ describe("NativeHookManager", () => {
       expect(events[0].argsOut).toEqual([{ type: "int *", name: "out", value: 42 }]);
     });
 
-    it("decodes the errno of a call that returns -1 with decoder: errno", async () => {
+    it("adds the errno of a call that returns -1 with errno: true", async () => {
       const events: NativeHookEvent[] = [];
       const agent = { addEventToLog: (event: NativeHookEvent) => events.push(event) } as unknown as FrookyAgent;
       const manager = new NativeHookManager(stackTrace, agent);
       const params = normalizeInputParams([["int", "fail"]], DEFAULT_DECODER_SETTINGS);
-      const returns = normalizeInputReturn(["int", { decoder: "errno" }], DEFAULT_DECODER_SETTINGS);
+      const returns = normalizeInputReturn(["int", { errno: true }], DEFAULT_DECODER_SETTINGS);
       const [hooks] = await resultsOf(await manager.resolveHooks([nativeHook(LIBC, "atoi", { params, returns })]));
       const hook: NativeHook = { ...hooks![0], symbolName: "unlink_missing", address: cmErrno.unlink_missing };
 
@@ -973,10 +977,37 @@ describe("NativeHookManager", () => {
         manager.unregisterHooks([hook]);
       }
 
-      expect(events.map((event) => event.returnValue!.value)).toEqual([
-        { value: 0, errno: null },
-        { value: -1, errno: { number: 2, name: "ENOENT", message: "No such file or directory" } },
+      expect(events.map((event) => event.returnValue)).toEqual([
+        { type: "int", value: 0, errno: null },
+        { type: "int", value: -1, errno: { number: 2, name: "ENOENT", message: "No such file or directory" } },
       ]);
+    });
+
+    it("adds the errno next to the value of any decoder", async () => {
+      const events: NativeHookEvent[] = [];
+      const agent = { addEventToLog: (event: NativeHookEvent) => events.push(event) } as unknown as FrookyAgent;
+      const manager = new NativeHookManager(stackTrace, agent);
+      const params = normalizeInputParams([["int", "fail"]], DEFAULT_DECODER_SETTINGS);
+      const returns = normalizeInputReturn(["int", { decoder: "fd", errno: true }], DEFAULT_DECODER_SETTINGS);
+      const [hooks] = await resultsOf(await manager.resolveHooks([nativeHook(LIBC, "atoi", { params, returns })]));
+      const hook: NativeHook = { ...hooks![0], symbolName: "unlink_missing", address: cmErrno.unlink_missing };
+
+      manager.registerHooks([hook]);
+      const unlinkMissing = new NativeFunction(cmErrno.unlink_missing, "int", ["int"]);
+      try {
+        await untilHooked(
+          () => unlinkMissing(1),
+          () => events.length > 0,
+        );
+      } finally {
+        manager.unregisterHooks([hook]);
+      }
+
+      expect(events[0].returnValue).toEqual({
+        type: "int",
+        value: { fd: -1, path: null },
+        errno: { number: 2, name: "ENOENT", message: "No such file or directory" },
+      });
     });
 
     itOnIos("decodes CommonCrypto CC_SHA256 input and out digest buffer", async () => {
@@ -1057,12 +1088,12 @@ describe("NativeHookManager", () => {
       ]);
     });
 
-    it("takes slice.length: $ret from a return value with decoder: errno", async () => {
+    it("takes slice.length: $ret from a return value with errno: true", async () => {
       const events: NativeHookEvent[] = [];
       const agent = { addEventToLog: (event: NativeHookEvent) => events.push(event) } as unknown as FrookyAgent;
       const manager = new NativeHookManager(stackTrace, agent);
       const params = normalizeInputParams([["void *", "buf", { direction: "out", slice: { length: "$ret" } }]], DEFAULT_DECODER_SETTINGS);
-      const returns = normalizeInputReturn(["int", { decoder: "errno" }], DEFAULT_DECODER_SETTINGS);
+      const returns = normalizeInputReturn(["int", { errno: true }], DEFAULT_DECODER_SETTINGS);
       const [hooks] = await resultsOf(await manager.resolveHooks([nativeHook(LIBC, "atoi", { params, returns })]));
       const hook: NativeHook = { ...hooks![0], symbolName: "fill_hello", address: cm.fill_hello };
       const fillHello = new NativeFunction(cm.fill_hello, "int", ["pointer", "int", "int"]);
@@ -1079,7 +1110,7 @@ describe("NativeHookManager", () => {
       }
 
       expect(events[0].argsOut).toEqual([{ type: "void *", name: "buf", value: "hello" }]);
-      expect(events[0].returnValue!.value).toEqual({ value: 5, errno: null });
+      expect(events[0].returnValue).toEqual({ type: "int", value: 5, errno: null });
     });
 
     describe("of a known function", () => {

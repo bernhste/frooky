@@ -117,11 +117,24 @@ export function normalizeInputParams(inputs: InputParam[], decoderSettings: Base
 }
 
 /**
- * A return value declared as an object: its type, its name and its decoder settings.
+ * Settings of the return value of a native hook. Every field is optional; missing decoder settings are inherited.
  *
  * @public
  */
-export interface InputReturnObject extends InputReturnSettings<NativeDecoderName, BaseDecoderOptions> {
+export interface InputNativeReturnSettings extends InputReturnSettings<NativeDecoderName, BaseDecoderOptions> {
+  /**
+   * Whether to add the `errno` of a call that failed, i.e. returned `-1` or `NULL`, as `returnValue.errno`, e.g.
+   * `{ number: 2, name: ENOENT, message: No such file or directory }`. Default: `false`.
+   */
+  errno?: boolean;
+}
+
+/**
+ * A return value declared as an object: its type, its name and its settings.
+ *
+ * @public
+ */
+export interface InputReturnObject extends InputNativeReturnSettings {
   /** Declared type, e.g. `int` or `char *`. */
   type: NativeValueType;
 
@@ -132,20 +145,21 @@ export interface InputReturnObject extends InputReturnSettings<NativeDecoderName
 /**
  * The return value of a native hook, normalized to a {@link RetType}.
  *
- * | Case | Form                    | Example                          |
- * |------|-------------------------|----------------------------------|
- * | 1    | Type only               | `"int"`                          |
- * | 2    | Type + decoder settings | `["char *", { maxLength: 256 }]` |
- * | 3    | Object                  | `{ type: int, decoder: errno }`  |
+ * | Case | Form            | Example                          |
+ * |------|-----------------|----------------------------------|
+ * | 1    | Type only       | `"int"`                          |
+ * | 2    | Type + settings | `["char *", { maxLength: 256 }]` |
+ * | 3    | Object          | `{ type: int, errno: true }`     |
  *
  * @public
  */
-export type InputReturn = NativeValueType | [NativeValueType, InputReturnSettings<NativeDecoderName, BaseDecoderOptions>] | InputReturnObject;
+export type InputReturn = NativeValueType | [NativeValueType, InputNativeReturnSettings] | InputReturnObject;
 
 export function normalizeInputReturn(input: InputReturn, decoderSettings: BaseDecoderSettings = DEFAULT_BASE_DECODER_SETTINGS): RetType {
-  const toRetType = (type: string, name?: string, settings: InputReturnSettings = {}): RetType => ({
+  const toRetType = (type: string, name?: string, { errno, ...settings }: InputNativeReturnSettings = {}): RetType => ({
     type,
     ...(name !== undefined && { name }),
+    ...(errno && { errno }),
     settings: { ...decoderSettings, ...settings },
   });
 

@@ -78,10 +78,12 @@ hooks:
 
 This records, for example:
 
-| Call      | Arguments                                                           | Return value                                                               |
-| --------- | ------------------------------------------------------------------- | -------------------------------------------------------------------------- |
-| `open`    | `path: "/data/.../token.txt"`, `flags: ["O_RDONLY", "O_CLOEXEC"]`   | `{ "fd": 42, "path": "/data/.../token.txt" }`                              |
-| `connect` | `fd: { "fd": 57, ... }`, `addr: "142.250.74.78:443"`, `addrlen: 16` | `{ "value": -1, "errno": { "number": 111, "name": "ECONNREFUSED", ... } }` |
+| Call      | Arguments                                                           | Return value                                                           |
+| --------- | ------------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| `open`    | `path: "/data/.../token.txt"`, `flags: ["O_RDONLY", "O_CLOEXEC"]`   | `"value": { "fd": 42, "path": "/data/.../token.txt" }`                 |
+| `connect` | `fd: { "fd": 57, ... }`, `addr: "142.250.74.78:443"`, `addrlen: 16` | `"value": -1, "errno": { "number": 111, "name": "ECONNREFUSED", ... }` |
+
+If a call of the C library fails, [`errno`](./decoders-native.md#errno) tells why.
 
 - **Your declaration wins.** A hook with `params` or `returns` is decoded only as you declare it. To record just the calls of a known function, use `params: []`.
 - **Decoder settings apply to the known values.** A `decoder` applies to the texts and buffers of the function only: `[SSL_write, { decoder: hex }]` shows the plaintext as hex and leaves the other arguments as they are. For a setting on a single value, e.g. an `argFilter` on `path`, declare the function.

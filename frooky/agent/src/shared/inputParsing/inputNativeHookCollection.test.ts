@@ -58,7 +58,7 @@ describe("inputNativeHookCollection", () => {
       // @ts-expect-error Java-only decoders are rejected on native hooks at compile time.
       const _invalidHook: InputNativeHookCollection = { module: "libc.so", hooks: [["malloc", { decoder: "getters" }]] };
       // @ts-expect-error Return-only `errno` is rejected on native parameters at compile time.
-      const _invalidParam: InputNativeHookDetails = { symbol: "open", params: [["const char *", "p", { decoder: "errno" }]] };
+      const _invalidParam: InputNativeHookDetails = { symbol: "open", params: [["const char *", "p", { errno: true }]] };
       void _invalidHook;
       void _invalidParam;
       const hook = normalizeNativeHook(["malloc", { decoder: "string" }], "libc.so", hookSettings, {

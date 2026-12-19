@@ -226,8 +226,12 @@ class TestLoadHookConfigs:
             validate_hook_config({"hookCollections": [{"swiftStruct": "Foo", "hooks": [["bar", {"decoder": "fd"}]]}]})
         with pytest.raises(ValueError, match="params"):
             validate_hook_config({"hookCollections": [{"swiftStruct": "Foo", "hooks": [{"method": "bar(_:)", "overloads": [{"params": [{"name": "value"}]}]}]}]})
-        with pytest.raises(ValueError, match="decoder"):
-            validate_hook_config({"hookCollections": [{"module": "libc.so", "hooks": [{"symbol": "unlink", "params": [["const char *", "path", {"decoder": "errno"}]]}]}]})
+        with pytest.raises(ValueError, match="errno"):
+            validate_hook_config({"hookCollections": [{"module": "libc.so", "hooks": [{"symbol": "unlink", "params": [["const char *", "path", {"errno": True}]]}]}]})
+        with pytest.raises(ValueError, match="errno"):
+            validate_hook_config({"hookCollections": [{"module": "libc.so", "hooks": [["unlink", {"errno": True}]]}]})
+        with pytest.raises(ValueError, match="errno"):
+            validate_hook_config({"hookCollections": [{"objcClass": "NSData", "hooks": [{"method": "-length", "returns": {"errno": True}}]}]})
         with pytest.raises(ValueError, match="class"):
             validate_hook_config({"hookCollections": [{"module": "libc.so", "hooks": [{"symbol": "open", "params": [["int", "flags", {"decoder": "bitmask", "decoderOptions": {"class": "a.B"}}]]}]}]})
 

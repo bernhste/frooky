@@ -40,12 +40,18 @@ Hook events additionally carry:
 
 The fields of an event are written in a fixed order: `id`, `timestamp`, `type`, the fields naming the hooked method or function (see below), then `hashCode`, `argsIn`, `argsOut`, `returnValue`, `exception` and `stackTrace`.
 
-By default, empty structural fields (`argsIn: []`, `argsOut: []`, `void` `returnValue`, and empty `stackTrace` / `javaStackTrace` / `nativeStackTrace`) are omitted from the JSON output; decoded runtime values (such as `""`, `[]`, `{}` or `null`) are always kept. Pass `--keep-empty-fields` to `frooky` to include empty structural fields in every event.
+By default, empty structural fields (`argsIn: []`, `argsOut: []`, `void` `returnValue`, the `errno` of a call that succeeded, and empty `stackTrace` / `javaStackTrace` / `nativeStackTrace`) are omitted from the JSON output; decoded runtime values (such as `""`, `[]`, `{}` or `null`) are always kept. Pass `--keep-empty-fields` to `frooky` to include empty structural fields in every event.
 
 A `DecodedValue` (used for each `argsIn`/`argsOut` entry and for `returnValue`) has the shape:
 
 ```json
 { "type": "<declared type>", "name": "<parameter name, if any>", "value": "<decoded value>" }
+```
+
+The `returnValue` of a native hook also has an `errno` if the call failed and the hook [reads it](./decoders-native.md#errno):
+
+```json
+{ "type": "int", "value": -1, "errno": { "number": 2, "name": "ENOENT", "message": "No such file or directory" } }
 ```
 
 > [!TIP]
@@ -238,7 +244,7 @@ Pass `-m`/`--minimal` to `frooky` to write only the essential fields of each eve
 | `javaClass`, `objcClass`, `swiftType`, `module` | The hooked class, type or native module. Which one the event has tells the kind of hook.                           |
 | `method`, `symbol`, `offset`                    | The hooked method or native function. The mangled `symbol` of Swift hooks is left out.                             |
 | `argsIn`, `argsOut`                             | The arguments as `{ "name": ..., "value": ... }`, without their declared `type`. Unnamed arguments have no `name`. |
-| `returnValue`                                   | The return value as `{ "value": ... }`, without its declared `type`.                                               |
+| `returnValue`                                   | The return value as `{ "value": ... }`, without its declared `type`. The `errno` of a failed native call is kept.  |
 | `exception`, `stackTrace`                       | As in the full output. `stackTrace` is only there if the hook [enables it](./additional-features.md#stack-traces). |
 
 All other fields are left out, e.g. `id`, `timestamp`, `type` and `hashCode`. The remaining fields have the same structure as in the full output, so a parser that treats the left-out fields as optional reads both. The events stay in the order in which frooky received them.

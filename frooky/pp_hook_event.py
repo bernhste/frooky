@@ -230,6 +230,8 @@ def _add_return(out: _Box, return_val: dict, *, is_swift: bool = False) -> None:
     out.add()
     out.add([(_LABEL_RET, EVENT_KEY_STYLE)])
     _add_item(out, EVENT_KEY_STYLE, _swift_display_type(t) if is_swift else t, None, v)
+    if errno := return_val.get("errno"):
+        out.add_wrapped(f"errno: {errno.get('name') or errno.get('number')} ({errno.get('message')})", _VALUE_INDENT + _WRAP_INDENT, _VALUE_INDENT)
 
 
 def _add_lines(out: _Box, head: str, lines: list[str]) -> None:

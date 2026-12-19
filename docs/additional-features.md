@@ -329,7 +329,7 @@ hooks:
       - ["const char *", pathname]
       - ["const char *", mode]
   - symbol: unlink
-    returns: [int, { decoder: errno }]
+    returns: [int, { errno: true }]
     params:
       - ["const char *", pathname]
 ```

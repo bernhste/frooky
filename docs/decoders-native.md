@@ -119,7 +119,7 @@ For a socket, frooky also reads its address family, socket type and addresses:
 - The `path` is read from `/proc/self/fd`.
 - A negative fd, e.g. `-1` when `open` fails, and an fd that isn't open have `path: null`. For an fd that `close` closes, decode it at the call (the default), not with `direction: out`.
 
-The decoder only reads the state of the fd. It works on the return value too, e.g. `returns: [int, { decoder: fd }]` for `open` and `socket`.
+The decoder only reads the state of the fd. It works on the return value too, e.g. `returns: [int, { decoder: fd, errno: true }]` for `open` and `socket`, which also records [why the call failed](#errno).
 
 ```yaml
 module: libc.so
@@ -180,30 +180,36 @@ See [`04_constants_and_bitmasks.yaml`](examples/android/native/03_decoders/04_co
 
 ## errno
 
-Many C functions report an error by returning `-1` (or `NULL`) and set `errno` to its reason. With `decoder: errno` on the return value, frooky decodes the return value as its declared type and adds `errno` if the return value reports an error:
+Many C functions report an error by returning `-1` (or `NULL`) and set `errno` to its reason. With `errno: true` on the return value, frooky adds the `errno` of a failed call to `returnValue`, next to the value:
 
 ```json
-{ "value": -1, "errno": { "number": 2, "name": "ENOENT", "message": "No such file or directory" } }
+"returnValue": { "type": "int", "value": -1, "errno": { "number": 2, "name": "ENOENT", "message": "No such file or directory" } }
 ```
-
-- An error is `-1`, read with the size of the return type (32 bits for `int`, 64 bits for `ssize_t` or `long`), or `NULL` or `MAP_FAILED` (`(void *) -1`) for a pointer. For other return values, `errno` is `null`, since a function only sets `errno` on an error.
-- `name` is the name of the constant, `null` for a number frooky has no name for. `message` comes from `strerror` of the C library.
-- frooky reads `errno` right when the function returns, before anything else can change it.
-- Functions that return the error number themselves, such as `pthread_create`, don't use `errno`. Use `decoder: constants` for them.
-- A function that returns a `float` or `double` doesn't report an error with `-1`: its value is decoded, and `errno` is `null`.
-
-`decoder: errno` is only supported on the return value. A native hook needs `returns` for it:
 
 ```yaml
 module: libreceiveString.so
 hooks:
   - symbol: delete_cache
-    returns: [ int, { decoder: errno } ]
+    returns: [ int, { errno: true } ]
     params:
       - [ "const char *", path ]
 ```
 
-The [known functions](./native-hook-declaration.md#known-functions) of libc that set `errno` have it without a declaration.
+`errno` isn't a decoder, so it works together with any of them, e.g. `returns: [ int, { decoder: fd, errno: true } ]` for a function that opens a file.
+
+- An error is `-1`, read with the size of the return type (32 bits for `int`, 64 bits for `ssize_t` or `long`), or `NULL` or `MAP_FAILED` (`(void *) -1`) for a pointer. For other return values, `errno` is left out, since a function only sets `errno` on an error. With `--keep-empty-fields`, it's `null`.
+- `name` is the name of the constant, `null` for a number frooky has no name for. `message` comes from `strerror` of the C library.
+- frooky reads `errno` right when the function returns, before anything else can change it.
+- Functions that return the error number themselves, such as `pthread_create`, don't use `errno`. Use `decoder: constants` for them.
+- A function that returns a `float` or `double` doesn't report an error with `-1`, so it never has an `errno`.
+
+`errno` can only be set in the `returns` of a native hook. The [known functions](./native-hook-declaration.md#known-functions) of libc that set `errno` have it without a declaration.
+
+To list the calls that failed:
+
+```bash
+jq -c 'select(.returnValue.errno)' output.json
+```
 
 See [`05_errno.yaml`](examples/android/native/03_decoders/05_errno.yaml).
 

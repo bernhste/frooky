@@ -451,5 +451,15 @@ describe("EventSender", () => {
       expect(serialized.returnValue).toEqual({ type: "void", value: "void" });
       expect(serialized.stackTrace).toEqual({ javaStackTrace: [], nativeStackTrace: [] });
     });
+
+    it("writes the errno of a return value only if the call failed, or with keepEmptyFields", () => {
+      const errno = { number: 2, name: "ENOENT", message: "No such file or directory" };
+      const succeeded = new SampleHookEvent({ in: [], out: [] }, { type: "int", value: 0, errno: null });
+      const failed = new SampleHookEvent({ in: [], out: [] }, { type: "int", value: -1, errno });
+
+      expect(JSON.parse(serializeEvents([succeeded])).returnValue).toEqual({ type: "int", value: 0 });
+      expect(JSON.parse(serializeEvents([succeeded], true)).returnValue).toEqual({ type: "int", value: 0, errno: null });
+      expect(JSON.parse(serializeEvents([failed])).returnValue).toEqual({ type: "int", value: -1, errno });
+    });
   });
 });

@@ -63,7 +63,7 @@ describe("KNOWN_FUNCTIONS of Android", () => {
       ({ argsIn }) => argsIn?.[0].value === missing,
     );
     expect(event.argsIn?.[1]).toEqual({ type: "int", name: "flags", value: ["O_RDONLY", "O_CLOEXEC"] });
-    expect(event.returnValue?.value).toEqual({ fd: -1, path: null });
+    expect(event.returnValue).toMatchObject({ value: { fd: -1, path: null }, errno: { name: "ENOENT" } });
   });
 
   it("decodes what read() wrote to the buffer", async () => {
@@ -85,7 +85,7 @@ describe("KNOWN_FUNCTIONS of Android", () => {
     close(readEnd);
     close(writeEnd);
     expect(event.argsOut).toEqual([{ type: "void *", name: "buf", value: "frooky" }]);
-    expect(event.returnValue?.value).toEqual({ value: "6", errno: null });
+    expect(event.returnValue).toEqual({ type: "ssize_t", value: "6", errno: null });
   });
 
   it("decodes the address and the errno of connect()", async () => {
@@ -98,7 +98,18 @@ describe("KNOWN_FUNCTIONS of Android", () => {
       () => connect(-1, address, 16),
       ({ argsIn }) => argsIn?.[1].value === "127.0.0.1:443",
     );
-    expect(event.returnValue?.value).toMatchObject({ value: -1, errno: { name: "EBADF" } });
+    expect(event.returnValue).toMatchObject({ value: -1, errno: { name: "EBADF" } });
+  });
+
+  it("decodes the file open() opened, without an errno", async () => {
+    const open = libcFunction("open", "int", ["pointer", "int"]);
+    const path = `/proc/${Process.id}/maps`;
+    const event = await eventOf(
+      "open",
+      () => void libcFunction("close", "int", ["int"])(open(Memory.allocUtf8String(path), 0)),
+      ({ argsIn }) => argsIn?.[0].value === path,
+    );
+    expect(event.returnValue).toMatchObject({ value: { path }, errno: null });
   });
 
   it("decodes the address getsockname() wrote", async () => {

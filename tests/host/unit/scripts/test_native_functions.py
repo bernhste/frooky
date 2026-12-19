@@ -53,9 +53,9 @@ READ = declare("read", "ssize_t (int, void *, size_t)", "int", "void *", "size_t
 
 
 def test_known_function_joins_the_types_of_the_header_with_the_names_and_settings() -> None:
-    annotation: dict[str, Any] = {"params": [["fd", {"decoder": "fd"}], ["buf", {"direction": "out", "slice": {"length": "$ret"}}], "count"], "returns": {"decoder": "errno"}}
+    annotation: dict[str, Any] = {"params": [["fd", {"decoder": "fd"}], ["buf", {"direction": "out", "slice": {"length": "$ret"}}], "count"], "returns": {"errno": True}}
     function = known_function("read", annotation, READ, {})
-    assert render(function) == ('{ params: [["int", "fd", { decoder: "fd" }], ["void *", "buf", { direction: "out", slice: { length: "$ret" } }], ["size_t", "count"]], returns: ["ssize_t", { decoder: "errno" }] }')
+    assert render(function) == ('{ params: [["int", "fd", { decoder: "fd" }], ["void *", "buf", { direction: "out", slice: { length: "$ret" } }], ["size_t", "count"]], returns: ["ssize_t", { errno: true }] }')
 
 
 def test_known_function_omits_returns_of_void() -> None:

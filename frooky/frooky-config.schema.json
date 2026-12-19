@@ -1985,8 +1985,7 @@
                                 "mmapFlags",
                                 "dlopenFlags",
                                 "socketType",
-                                "socketDomain",
-                                "errno"
+                                "socketDomain"
                               ],
                               "description": "Name of the decoder to use instead of the one chosen from the declared type. Java, native, Objective-C and Swift hooks each have their own decoders, see  {@link  JavaDecoderName } ,  {@link  NativeDecoderName } ,  {@link  ObjcDecoderName }  and  {@link  SwiftDecoderName } ."
                             }
@@ -3101,8 +3100,7 @@
                                             "mmapFlags",
                                             "dlopenFlags",
                                             "socketType",
-                                            "socketDomain",
-                                            "errno"
+                                            "socketDomain"
                                           ],
                                           "description": "Name of the decoder to use instead of the one chosen from the declared type. Java, native, Objective-C and Swift hooks each have their own decoders, see  {@link  JavaDecoderName } ,  {@link  NativeDecoderName } ,  {@link  ObjcDecoderName }  and  {@link  SwiftDecoderName } ."
                                         },
@@ -3119,10 +3117,14 @@
                                           },
                                           "additionalProperties": false,
                                           "description": "Options of the decoder selected with `decoder:`, e.g. `{ constants: { O_CREAT: 0x40 } }`. Each decoder accepts some options; any other option makes the hook invalid."
+                                        },
+                                        "errno": {
+                                          "type": "boolean",
+                                          "description": "Whether to add the `errno` of a call that failed, i.e. returned `-1` or `NULL`, as `returnValue.errno`, e.g. `{ number: 2, name: ENOENT, message: No such file or directory }`. Default: `false`."
                                         }
                                       },
                                       "additionalProperties": false,
-                                      "description": "Decoder settings of a return value. Every field is optional; missing fields are inherited."
+                                      "description": "Settings of the return value of a native hook. Every field is optional; missing decoder settings are inherited."
                                     }
                                   ],
                                   "maxItems": 2
@@ -3171,8 +3173,7 @@
                                         "mmapFlags",
                                         "dlopenFlags",
                                         "socketType",
-                                        "socketDomain",
-                                        "errno"
+                                        "socketDomain"
                                       ],
                                       "description": "Name of the decoder to use instead of the one chosen from the declared type. Java, native, Objective-C and Swift hooks each have their own decoders, see  {@link  JavaDecoderName } ,  {@link  NativeDecoderName } ,  {@link  ObjcDecoderName }  and  {@link  SwiftDecoderName } ."
                                     },
@@ -3190,6 +3191,10 @@
                                       "additionalProperties": false,
                                       "description": "Options of the decoder selected with `decoder:`, e.g. `{ constants: { O_CREAT: 0x40 } }`. Each decoder accepts some options; any other option makes the hook invalid."
                                     },
+                                    "errno": {
+                                      "type": "boolean",
+                                      "description": "Whether to add the `errno` of a call that failed, i.e. returned `-1` or `NULL`, as `returnValue.errno`, e.g. `{ number: 2, name: ENOENT, message: No such file or directory }`. Default: `false`."
+                                    },
                                     "type": {
                                       "type": "string",
                                       "description": "Declared type, e.g. `int` or `char *`.",
@@ -3205,7 +3210,7 @@
                                     "type"
                                   ],
                                   "additionalProperties": false,
-                                  "description": "A return value declared as an object: its type, its name and its decoder settings."
+                                  "description": "A return value declared as an object: its type, its name and its settings."
                                 }
                               ],
                               "description": "Return type of the function. Without it, the return value isn't decoded, unless frooky knows the function and the hook has no `params` either."
@@ -3431,8 +3436,7 @@
                                     "mmapFlags",
                                     "dlopenFlags",
                                     "socketType",
-                                    "socketDomain",
-                                    "errno"
+                                    "socketDomain"
                                   ],
                                   "description": "Name of the decoder to use instead of the one chosen from the declared type. Java, native, Objective-C and Swift hooks each have their own decoders, see  {@link  JavaDecoderName } ,  {@link  NativeDecoderName } ,  {@link  ObjcDecoderName }  and  {@link  SwiftDecoderName } ."
                                 }
@@ -4554,8 +4558,7 @@
                                             "mmapFlags",
                                             "dlopenFlags",
                                             "socketType",
-                                            "socketDomain",
-                                            "errno"
+                                            "socketDomain"
                                           ],
                                           "description": "Name of the decoder to use instead of the one chosen from the declared type. Java, native, Objective-C and Swift hooks each have their own decoders, see  {@link  JavaDecoderName } ,  {@link  NativeDecoderName } ,  {@link  ObjcDecoderName }  and  {@link  SwiftDecoderName } ."
                                         },
@@ -4572,10 +4575,14 @@
                                           },
                                           "additionalProperties": false,
                                           "description": "Options of the decoder selected with `decoder:`, e.g. `{ constants: { O_CREAT: 0x40 } }`. Each decoder accepts some options; any other option makes the hook invalid."
+                                        },
+                                        "errno": {
+                                          "type": "boolean",
+                                          "description": "Whether to add the `errno` of a call that failed, i.e. returned `-1` or `NULL`, as `returnValue.errno`, e.g. `{ number: 2, name: ENOENT, message: No such file or directory }`. Default: `false`."
                                         }
                                       },
                                       "additionalProperties": false,
-                                      "description": "Decoder settings of a return value. Every field is optional; missing fields are inherited."
+                                      "description": "Settings of the return value of a native hook. Every field is optional; missing decoder settings are inherited."
                                     }
                                   ],
                                   "maxItems": 2
@@ -4624,8 +4631,7 @@
                                         "mmapFlags",
                                         "dlopenFlags",
                                         "socketType",
-                                        "socketDomain",
-                                        "errno"
+                                        "socketDomain"
                                       ],
                                       "description": "Name of the decoder to use instead of the one chosen from the declared type. Java, native, Objective-C and Swift hooks each have their own decoders, see  {@link  JavaDecoderName } ,  {@link  NativeDecoderName } ,  {@link  ObjcDecoderName }  and  {@link  SwiftDecoderName } ."
                                     },
@@ -4643,6 +4649,10 @@
                                       "additionalProperties": false,
                                       "description": "Options of the decoder selected with `decoder:`, e.g. `{ constants: { O_CREAT: 0x40 } }`. Each decoder accepts some options; any other option makes the hook invalid."
                                     },
+                                    "errno": {
+                                      "type": "boolean",
+                                      "description": "Whether to add the `errno` of a call that failed, i.e. returned `-1` or `NULL`, as `returnValue.errno`, e.g. `{ number: 2, name: ENOENT, message: No such file or directory }`. Default: `false`."
+                                    },
                                     "type": {
                                       "type": "string",
                                       "description": "Declared type, e.g. `int` or `char *`.",
@@ -4658,7 +4668,7 @@
                                     "type"
                                   ],
                                   "additionalProperties": false,
-                                  "description": "A return value declared as an object: its type, its name and its decoder settings."
+                                  "description": "A return value declared as an object: its type, its name and its settings."
                                 }
                               ],
                               "description": "Return type of the function. Without it, the return value isn't decoded, unless frooky knows the function and the hook has no `params` either."
@@ -4884,8 +4894,7 @@
                                     "mmapFlags",
                                     "dlopenFlags",
                                     "socketType",
-                                    "socketDomain",
-                                    "errno"
+                                    "socketDomain"
                                   ],
                                   "description": "Name of the decoder to use instead of the one chosen from the declared type. Java, native, Objective-C and Swift hooks each have their own decoders, see  {@link  JavaDecoderName } ,  {@link  NativeDecoderName } ,  {@link  ObjcDecoderName }  and  {@link  SwiftDecoderName } ."
                                 }
@@ -5213,8 +5222,7 @@
                                 "mmapFlags",
                                 "dlopenFlags",
                                 "socketType",
-                                "socketDomain",
-                                "errno"
+                                "socketDomain"
                               ],
                               "description": "Name of the decoder to use instead of the one chosen from the declared type. Java, native, Objective-C and Swift hooks each have their own decoders, see  {@link  JavaDecoderName } ,  {@link  NativeDecoderName } ,  {@link  ObjcDecoderName }  and  {@link  SwiftDecoderName } ."
                             }
@@ -6316,8 +6324,7 @@
                                 "mmapFlags",
                                 "dlopenFlags",
                                 "socketType",
-                                "socketDomain",
-                                "errno"
+                                "socketDomain"
                               ],
                               "description": "Name of the decoder to use instead of the one chosen from the declared type. Java, native, Objective-C and Swift hooks each have their own decoders, see  {@link  JavaDecoderName } ,  {@link  NativeDecoderName } ,  {@link  ObjcDecoderName }  and  {@link  SwiftDecoderName } ."
                             },
@@ -6560,8 +6567,7 @@
                                 "mmapFlags",
                                 "dlopenFlags",
                                 "socketType",
-                                "socketDomain",
-                                "errno"
+                                "socketDomain"
                               ],
                               "description": "Name of the decoder to use instead of the one chosen from the declared type. Java, native, Objective-C and Swift hooks each have their own decoders, see  {@link  JavaDecoderName } ,  {@link  NativeDecoderName } ,  {@link  ObjcDecoderName }  and  {@link  SwiftDecoderName } ."
                             }

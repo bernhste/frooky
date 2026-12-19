@@ -6,7 +6,7 @@ import { NativeCallerFilter } from "../../gum/nativeCallerFilter";
 import { compileFilteredListener } from "../../gum/nativeFilteredListener";
 import { collectArgs, planArgSlots, planFloatRetTypeSlot, readFloatArgBits, usesSeparateFloatRegisterFile } from "../../gum/nativeFloatArgs";
 import { detectUnsafeContext } from "../../gum/unsafeContext";
-import { DecodedValue } from "../../shared/decoders/decodedValue";
+import { DecodedReturnValue, DecodedValue } from "../../shared/decoders/decodedValue";
 import { countFilteredCall } from "../../shared/hook/hook";
 import { enterHookCode, leaveHookCode } from "../../shared/hook/hookCodeGuard";
 import { NativeHookDeclaration, NativeSymbolHookDeclaration } from "../../shared/hook/hookDeclaration";
@@ -18,7 +18,7 @@ import { EMPTY_STACK_TRACE, HookStackTrace, needsStackTrace, PlatformStackTrace 
 import { addressHashCode, compileNamePattern, fromSource, NamePattern, plural } from "../../shared/utils";
 import { DecoderResolver } from "../../shared/decoders/decoderResolver";
 import { NativeDecoderResolver } from "../decoders/nativeDecoderResolver";
-import { DecodedErrnoValue, NativeErrnoDecoder } from "../decoders/nativeErrnoDecoder";
+import { errnoReader } from "../decoders/nativeErrno";
 import { describeKnownFunction, KnownDeclaration, knownDeclaration, KnownLibrary } from "../knownFunctions";
 import { NativeModuleWatcher } from "../nativeModuleWatcher";
 import { ModuleExports, moduleExports, resolveNativeHook, resolveNativeHookInMatchingModule } from "./nativeAddressResolver";
@@ -354,6 +354,7 @@ export class NativeHookManager extends HookManager<NativeHookDeclaration, Native
     const { params, returns } = this.declarationOf(hook, target);
     const argDecoders = this.resolveArgDecoders(params, returns);
     const retTypeDecoder = returns ? this.resolveRetTypeDecoder(returns) : undefined;
+    const readErrno = returns?.errno ? errnoReader(returns.type) : undefined;
     const argSlots = planArgSlots(params);
     const hasFloatArgs = argSlots.some((slot) => slot.kind === "float");
     const intArgCount = argSlots.filter((slot) => slot.kind === "int").length;
@@ -420,24 +421,17 @@ export class NativeHookManager extends HookManager<NativeHookDeclaration, Native
       try {
         const decodeStart = Date.now();
         // Decode return value first because `out` params with `length: $ret` depend on it.
-        let decodedRetValue: DecodedValue | undefined;
+        let decodedRetValue: DecodedReturnValue | undefined;
         if (retTypeDecoder) {
           const floatRetBits =
             floatRetSlot && context.context && usesSeparateFloatRegisterFile() ? readFloatArgBits(context.context, floatRetSlot) : null;
-          decodedRetValue =
-            retTypeDecoder instanceof NativeErrnoDecoder
-              ? retTypeDecoder.decodeWithErrno(returnValue, errno, floatRetBits)
-              : hookManager.decodeValue(retTypeDecoder, floatRetBits ?? returnValue, hookManager.returnValueTarget(call.logTarget));
+          decodedRetValue = hookManager.decodeValue(retTypeDecoder, floatRetBits ?? returnValue, hookManager.returnValueTarget(call.logTarget));
+          if (readErrno) decodedRetValue = { ...decodedRetValue, errno: readErrno(returnValue, errno) };
         }
 
         const decodedArgs: DecodedArgs = { in: call.argsIn, out: [] };
         if (argDecoders.out.length > 0) {
-          // `length: $ret` counts with the value itself, without its errno.
-          const countRetValue =
-            decodedRetValue && retTypeDecoder instanceof NativeErrnoDecoder
-              ? { ...decodedRetValue, value: (decodedRetValue.value as DecodedErrnoValue).value }
-              : decodedRetValue;
-          decodedArgs.out = hookManager.decodeArgs(call.savedArgs!, argDecoders.out, call.logTarget, countRetValue);
+          decodedArgs.out = hookManager.decodeArgs(call.savedArgs!, argDecoders.out, call.logTarget, decodedRetValue);
         }
         const decodeMs = call.decodeMs + Date.now() - decodeStart;
 

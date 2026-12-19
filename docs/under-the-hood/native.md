@@ -402,7 +402,7 @@ The entries were measured on Android 15 (x86_64). The iOS entries are not measur
 ```mermaid
 flowchart LR
     value(["parameter or<br/>return value"]) --> type{"declared<br/>C type"}
-    type -->|"decoder: ..."| custom["the named decoder,<br/>e.g. fd, errno, hex"]
+    type -->|"decoder: ..."| custom["the named decoder,<br/>e.g. fd, hex"]
     type -->|"e.g. int, size_t"| val["NativeValueDecoder"]
     type -->|"e.g. char *, int *"| ref["NativeReferenceDecoder"]
     type -->|"e.g. const jchar *"| utf16["NativeUtf16Decoder"]
@@ -418,7 +418,7 @@ A native value only has its declared decoder, fixed when the hook is installed: 
 | A pointer to UTF-16 units, e.g. `const jchar *` or `char16_t *` | `NativeUtf16Decoder`     | The string                                                                                         |
 | Anything else, e.g. `FILE *`, `struct stat *` or `pid_t`        | `NativeFallbackDecoder`  | The raw value in hex, e.g. `0x7b2c4a1f00`: the address for a pointer, the value itself for `pid_t` |
 
-`NativeDecoderResolver` checks for UTF-16 first: `jchar` is also a fundamental type (`uint16`), so `const jchar *` would otherwise be read as a pointer to one number. A `decoder:` overrides the table, e.g. `hex` or `string` for a buffer with a `slice`, `fd`, `errno` or a constant preset; see [Decoders for Native Hooks](../decoders-native.md).
+`NativeDecoderResolver` checks for UTF-16 first: `jchar` is also a fundamental type (`uint16`), so `const jchar *` would otherwise be read as a pointer to one number. A `decoder:` overrides the table, e.g. `hex` or `string` for a buffer with a `slice`, `fd` or a constant preset; see [Decoders for Native Hooks](../decoders-native.md).
 
 Objective-C hooks decode their C values with these decoders too: `ObjcDecoderResolver` maps e.g. `BOOL` to `bool` and `NSInteger` to `long` and hands the value to `NativeDecoderResolver`, see [Objective-C Hooks: Decoders](./objc.md#decoders).
 
@@ -458,7 +458,7 @@ A preset on another platform or architecture logs a warning and decodes the valu
 
 **Sources:**
 
-- [`nativeErrnoDecoder.ts`](../../frooky/agent/src/native/decoders/nativeErrnoDecoder.ts)
+- [`nativeErrno.ts`](../../frooky/agent/src/native/decoders/nativeErrno.ts)
 - [`nativeFdDecoder.ts`](../../frooky/agent/src/native/decoders/nativeFdDecoder.ts)
 - [`nativeConstantPresets.ts`](../../frooky/agent/src/native/decoders/nativeConstantPresets.ts)
 
@@ -468,7 +468,7 @@ A recorded call of a native hook goes through the [common steps](./README.md#cap
 
 - **On enter:** the `callerFilter` first, then the `in` and `inout` arguments are decoded and checked against their `argFilter`, then the stack trace is built if the hook needs one. Decoding comes before the stack trace, so an `argFilter` saves the stack walk.
 - **Arguments:** `float` and `double` arguments are read from the FP registers of the call's CPU context (`nativeFloatArgs.ts`), as Frida's `args` only has the integer registers. For `out` arguments, the hook copies the argument pointers, as Frida's arguments are only valid in `onEnter`.
-- **On leave:** the return value, then the `out` and `inout` arguments; `errno` is read right after the call, before frooky's code can change it. A hook without `returns` or `out` parameters records its event on enter and has no leave callback.
+- **On leave:** the return value, then the `out` and `inout` arguments; `errno` is read right after the call, before frooky's code (e.g. the `readlink` of `decoder: fd`) can change it. A hook without `returns` or `out` parameters records its event on enter and has no leave callback.
 
 **Sources:**
 

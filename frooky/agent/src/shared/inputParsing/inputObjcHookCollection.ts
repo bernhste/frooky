@@ -1,4 +1,4 @@
-import { BaseDecoderOptions, BaseDecoderSettings, HookSettings, ObjcParamDecoderName, ObjcValueDecoderName } from "../frookySettings";
+import { BaseDecoderOptions, BaseDecoderSettings, HookSettings, ObjcValueDecoderName } from "../frookySettings";
 import { ObjcHookDeclaration } from "../hook/hookDeclaration";
 import { InputParam, normalizeInputParams, normalizeInputReturnSettings, ObjcValueType } from "./inputDecodableTypes";
 import { InputDecoderSettings, InputDefaultDecoderSettings, InputHookSettings, InputReturnSettings, normalizeHookShorthand } from "./inputSettings";
@@ -28,7 +28,7 @@ export interface InputObjcHookDetails {
    * read from the method's type encoding. Declared parameters name the values and set their decoders; there must be
    * one per argument of the method.
    */
-  params?: InputParam<ObjcValueType, ObjcParamDecoderName, BaseDecoderOptions>[];
+  params?: InputParam<ObjcValueType, ObjcValueDecoderName, BaseDecoderOptions>[];
 
   /**
    * Decoder settings for the return value. The return type is read from the method's type encoding; no type is

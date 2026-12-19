@@ -1,4 +1,4 @@
-import { BaseDecoderSettings, NativeDecoderName } from "../shared/frookySettings";
+import { BaseDecoderSettings } from "../shared/frookySettings";
 import { NativeHookDeclaration } from "../shared/hook/hookDeclaration";
 import { normalizeInputParams, normalizeInputReturn } from "../shared/inputParsing/inputDecodableTypes";
 import { InputNativeHookBase } from "../shared/inputParsing/inputNativeHookCollection";
@@ -41,7 +41,7 @@ export function knownDeclaration(
   if (!known) return undefined;
   const params = normalizeInputParams(known.params, decoderSettings);
   const returns = known.returns && normalizeInputReturn(known.returns, decoderSettings);
-  if (decoder !== undefined && (decoder as NativeDecoderName) !== "errno") {
+  if (decoder !== undefined) {
     for (const { type, settings } of returns ? [...params, returns] : params) {
       if (settings.decoder === undefined && isTextOrBuffer(type, settings.slice?.length !== undefined)) settings.decoder = decoder;
     }

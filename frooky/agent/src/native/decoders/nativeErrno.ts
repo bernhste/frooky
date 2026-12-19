@@ -1,6 +1,4 @@
-import { Decoder } from "../../shared/decoders/baseDecoder";
-import { Decodable } from "../../shared/decoders/decodable";
-import { DecodedValue } from "../../shared/decoders/decodedValue";
+import { DecodedErrno } from "../../shared/decoders/decodedValue";
 import { logger } from "../../shared/logger";
 import { parseNativeFridaType } from "./nativeFridaType";
 
@@ -143,41 +141,21 @@ function errnoMessage(errno: number): string | null {
   }
 }
 
-export type DecodedErrno = { number: number; name: string | null; message: string | null };
-export type DecodedErrnoValue = { value: unknown; errno: DecodedErrno | null };
+const TYPES_64_BIT = new Set(["int64", "uint64", "long", "ulong", "size_t", "ssize_t"]);
+// The return register of these types doesn't hold their value.
+const TYPES_WITHOUT_ERROR = new Set(["void", "float", "double"]);
 
-const BYTE_SIZE_64 = new Set(["int64", "uint64", "long", "ulong", "size_t", "ssize_t"]);
+export type ErrnoReader = (returnValue: NativePointer, errno: number) => DecodedErrno | null;
 
-export class NativeErrnoDecoder extends Decoder<NativePointer> {
-  readonly decoderName = "NativeErrnoDecoder";
-  readonly description = "Decodes the return value and, if it is -1 or NULL, the `errno` the function set, e.g. `ENOENT`.";
-
-  private readonly valueDecoder: Decoder<NativePointer>;
-  private readonly isPointer: boolean;
-  private readonly allOnes: NativePointer;
-
-  constructor(decodable: Decodable, valueDecoder: Decoder<NativePointer>) {
-    super(decodable);
-    this.valueDecoder = valueDecoder;
-    this.isPointer = decodable.type.includes("*");
-    const fridaType = parseNativeFridaType(decodable.type);
-    const size = this.isPointer || (typeof fridaType === "string" && BYTE_SIZE_64.has(fridaType)) ? Process.pointerSize : 4;
-    this.allOnes = size === 8 ? ptr("0xffffffffffffffff") : ptr("0xffffffff");
-  }
-
-  private isError(value: NativePointer): boolean {
-    if (this.isPointer && value.isNull()) return true;
-    return value.and(this.allOnes).equals(this.allOnes);
-  }
-
-  public decode(value: NativePointer): DecodedValue {
-    return { type: this.type, name: this.name, value: { value: this.valueDecoder.decode(value).value, errno: null } };
-  }
-
-  // Float/double returns never signal errors with -1, so errno is omitted when floatBits is present.
-  public decodeWithErrno(value: NativePointer, errno: number, floatBits?: NativePointer | null): DecodedValue {
-    if (floatBits) return { type: this.type, name: this.name, value: { value: this.valueDecoder.decode(floatBits).value, errno: null } };
-    const decodedErrno: DecodedErrno | null = this.isError(value) ? { number: errno, name: errnoName(errno), message: errnoMessage(errno) } : null;
-    return { type: this.type, name: this.name, value: { value: this.valueDecoder.decode(value).value, errno: decodedErrno } };
-  }
+// A function only sets errno if it returns an error: -1 in the size of its return type, or NULL for a pointer.
+export function errnoReader(returnType: string): ErrnoReader {
+  const fridaType = parseNativeFridaType(returnType);
+  const isPointer = returnType.includes("*");
+  if (typeof fridaType === "string" && TYPES_WITHOUT_ERROR.has(fridaType)) return () => null;
+  const is64Bit = Process.pointerSize === 8 && (isPointer || (typeof fridaType === "string" && TYPES_64_BIT.has(fridaType)));
+  const minusOne = ptr(is64Bit ? "0xffffffffffffffff" : "0xffffffff");
+  return (returnValue, errno) => {
+    const failed = returnValue.and(minusOne).equals(minusOne) || (isPointer && returnValue.isNull());
+    return failed ? { number: errno, name: errnoName(errno), message: errnoMessage(errno) } : null;
+  };
 }

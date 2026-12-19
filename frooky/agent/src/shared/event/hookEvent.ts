@@ -1,4 +1,4 @@
-import { DecodedValue } from "../decoders/decodedValue";
+import { DecodedReturnValue, DecodedValue } from "../decoders/decodedValue";
 import { DecodedArgs } from "../hook/hookManager";
 import { HookStackTrace } from "../platformStackTrace";
 import { BaseEvent } from "./baseEvent";
@@ -8,10 +8,10 @@ export abstract class HookEvent extends BaseEvent {
   hashCode?: string;
   argsIn?: DecodedValue[];
   argsOut?: DecodedValue[];
-  returnValue?: DecodedValue;
+  returnValue?: DecodedReturnValue;
   exception?: string;
 
-  constructor(decodedArgs?: DecodedArgs, returnValue?: DecodedValue, stackTrace?: HookStackTrace, exception?: string) {
+  constructor(decodedArgs?: DecodedArgs, returnValue?: DecodedReturnValue, stackTrace?: HookStackTrace, exception?: string) {
     super();
     if (decodedArgs) {
       this.argsIn = decodedArgs.in;
@@ -54,7 +54,7 @@ export abstract class HookEvent extends BaseEvent {
       hashCode: this.hashCode,
       argsIn: argsIn && argsIn.length > 0 ? argsIn : undefined,
       argsOut: argsOut && argsOut.length > 0 ? argsOut : undefined,
-      returnValue: returnValue && returnValue.type !== "void" ? returnValue : undefined,
+      returnValue: compactReturnValue(returnValue),
       exception: this.exception,
       stackTrace: compactStackTrace(this.stackTrace),
     };
@@ -63,6 +63,11 @@ export abstract class HookEvent extends BaseEvent {
   toJSON(): Record<string, unknown> {
     return this.toRecord(false);
   }
+}
+
+function compactReturnValue(returnValue?: DecodedReturnValue): DecodedReturnValue | undefined {
+  if (!returnValue || returnValue.type === "void") return undefined;
+  return returnValue.errno === null ? { ...returnValue, errno: undefined } : returnValue;
 }
 
 function compactStackTrace(stackTrace?: HookStackTrace): Partial<HookStackTrace> | undefined {

@@ -55,7 +55,7 @@ A decoder's behavior is controlled by its decoder settings:
 | `byteFormat`     | `string` | `"auto"`    | How byte buffers are decoded: `"auto"` (printable UTF-8 text, else `"0x..."` hex), `"hex"` (always `"0x..."` hex), or `"string"` (always text, replacing non-printable bytes with `.`). See [`byteFormat`](#byteformat-choose-how-byte-buffers-are-decoded).                                                                                                                                                                            |
 | `argFilter`      | `object` | `undefined` | Only captures the event if the decoded argument value matches a condition, e.g. `{ equals: 7 }`, `{ min: 1, max: 1024 }`, `{ startsWith: button_ }`, `{ contains: token }` or `{ matches: "^(GET\|POST)$" }`, or doesn't match it, e.g. `{ not: { equals: 7 } }`. Only available on parameters, see [`argFilter`](#argfilter-capture-only-matching-values).                                                                             |
 
-`maxDepth`, `maxItems`, `maxLength` and `byteFormat` can be declared at multiple levels of a hook file (file-level, hook collection, individual hook, or per-parameter/return-value). `decoder` depends on the type of a value, so it can only be set on a hook, a parameter or a return value. `direction`, `slice` and `argFilter` can only be set on a single parameter, `decoderOptions` on a parameter or a return value. Anywhere else, frooky rejects them. On a parameter, the settings are the third element of the parameter declaration tuple:
+`maxDepth`, `maxItems`, `maxLength` and `byteFormat` can be declared at multiple levels of a hook file (file-level, hook collection, individual hook, or per-parameter/return-value). `decoder` depends on the type of a value, so it can only be set on a hook, a parameter or a return value. `direction`, `slice` and `argFilter` can only be set on a single parameter, `decoderOptions` on a parameter or a return value. The return value of a native hook also has [`errno`](./decoders-native.md#errno). Anywhere else, frooky rejects them. On a parameter, the settings are the third element of the parameter declaration tuple:
 
 ```yaml
 params:
@@ -402,7 +402,7 @@ See [`03_arg_filter.yaml` (Java)](examples/android/java/04_decoder_settings/03_a
 
 ## Built-in Decoders
 
-These decoders can be selected with `decoder`, on a parameter and on a return value (see [Decoders for Return Types](#decoders-for-return-types)). `errno` only works on a return value.
+These decoders can be selected with `decoder`, on a parameter and on a return value (see [Decoders for Return Types](#decoders-for-return-types)).
 
 | Decoder                                                               | Java | Native | ObjC (beta) | Swift (beta) | Description                                                               |
 | --------------------------------------------------------------------- | ---- | ------ | ----------- | ------------ | ------------------------------------------------------------------------- |
@@ -417,7 +417,6 @@ These decoders can be selected with `decoder`, on a parameter and on a return va
 | [`nullTerminatedArray`](./decoders-native.md#pointers-and-arrays)     |      | ✓      | C types     |              | A pointer to pointers as an array that ends at a NULL pointer             |
 | [`fd`](./decoders-native.md#file-descriptors)                         |      | ✓      | C types     |              | An `int` file descriptor as the file, socket or pipe it refers to         |
 | [`sockaddr`](./decoders-native.md#socket-addresses)                   |      | ✓      | C types     |              | A `struct sockaddr *` as its IP address and port, or its path             |
-| [`errno`](./decoders-native.md#errno)                                 |      | ✓      | C types     |              | On the return value, adds the `errno` of a call that failed               |
 | [`openFlags`, `mmapProt`, ...](./decoders-native.md#constant-presets) |      | ✓      | C types     |              | `constants` and `bitmask` with the constants of system calls built in     |
 
 ## Shared Decoders

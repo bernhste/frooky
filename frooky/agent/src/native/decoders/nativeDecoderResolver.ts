@@ -5,7 +5,6 @@ import { NativeBitmaskPresetName, NativeConstantsPresetName, NativeDecoderName }
 import { NativeBase64Decoder } from "./nativeBase64Decoder";
 import { NativeConstantsDecoder, NativeBitmaskDecoder } from "./nativeConstantsDecoder";
 import { resolvePreset } from "./nativeConstantPresets";
-import { NativeErrnoDecoder } from "./nativeErrnoDecoder";
 import { NativeFallbackDecoder } from "./nativeFallbackDecoder";
 import { NativeFdDecoder } from "./nativeFdDecoder";
 import { NativeHexDecoder } from "./nativeHexDecoder";
@@ -54,7 +53,6 @@ const CUSTOM_DECODER_REGISTRY: Record<NativeDecoderName, NativeDecoderFactory> =
   base64: (decodable) => new NativeBase64Decoder(decodable),
   hex: (decodable) => new NativeHexDecoder(decodable),
   utf16: (decodable) => new NativeUtf16Decoder(decodable),
-  errno: (decodable) => new NativeErrnoDecoder(decodable, resolveTypeDecoder(decodable)),
   fd: (decodable) => new NativeFdDecoder(decodable),
   sockaddr: (decodable) => new NativeSockaddrDecoder(decodable),
   constants: (decodable) => new NativeConstantsDecoder(decodable),

@@ -45,6 +45,7 @@ OBJECT_TYPE = re.compile(r"^(CF|Sec)\w+Ref$")
 # Clang prints an attribute by the name of its macro, e.g. `CF_RETURNS_RETAINED CFTypeRef *`.
 QUALIFIERS = re.compile(r"\b(_Nonnull|_Nullable|_Null_unspecified|_Nullable_result|__restrict|restrict|volatile|CF_[A-Z_]+)\b")
 PARAM_SETTINGS = ("decoder", "direction", "slice")
+RETURN_SETTINGS = ("decoder", "errno")
 CONSTANT_PREFIX = "frooky_constant_"
 
 
@@ -122,13 +123,13 @@ def is_text_or_buffer(c_type: str) -> bool:
     return re.fullmatch(r"(const )?((un)?signed )?char \*", c_type) is not None
 
 
-def value_settings(settings: dict[str, Any], constants: dict[str, list[str]]) -> dict[str, Any]:
-    rendered = {key: settings[key] for key in PARAM_SETTINGS if key in settings}
+def value_settings(settings: dict[str, Any], keys: tuple[str, ...], constants: dict[str, list[str]]) -> dict[str, Any]:
+    rendered = {key: settings[key] for key in keys if key in settings}
     if "constants" in settings:
         if settings["constants"] not in constants:
             raise ValueError(f"unknown constants '{settings['constants']}'")
         rendered["decoderOptions"] = {"constants": ConstantsReference(settings["constants"])}
-    unknown = set(settings) - {*PARAM_SETTINGS, "constants", "address", "type"}
+    unknown = set(settings) - {*keys, "constants", "address", "type"}
     if unknown:
         raise ValueError(f"unknown settings {sorted(unknown)}")
     return rendered
@@ -160,12 +161,12 @@ def known_function(name: str, annotation: dict[str, Any], declarations: Declarat
             c_type = "void *"
         elif is_text_or_buffer(c_type) and "length" not in data_slice and not c_type.startswith("const char") and "direction" not in settings:
             raise ValueError(f"'{param_name}' ({c_type}) needs a 'slice' with its length, a 'direction' or 'address: true'")
-        rendered = value_settings(settings, constants)
+        rendered = value_settings(settings, PARAM_SETTINGS, constants)
         params.append([c_type, param_name, *([rendered] if rendered else [])])
     result: dict[str, Any] = {"params": params}
     return_type = decoded_type(node["type"]["qualType"].split("(")[0], declarations.typedefs)
     if return_type != "void":
-        rendered = value_settings(annotation["returns"], constants)
+        rendered = value_settings(annotation["returns"], RETURN_SETTINGS, constants)
         return_type = "void *" if annotation["returns"].get("address") else return_type
         result["returns"] = [return_type, rendered] if rendered else return_type
     return result

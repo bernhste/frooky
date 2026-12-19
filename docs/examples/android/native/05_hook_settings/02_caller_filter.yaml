@@ -24,4 +24,4 @@ hookCollections:
 
 # Expected events:
 #   fopen:  path "/proc/self/status", mode "r"; none of the system's
-#   unlink: path "/proc/self/frooky-missing-cache", returnValue {value: -1, errno: {number: 2, name: "ENOENT", ...}}
+#   unlink: path "/proc/self/frooky-missing-cache", returnValue {type: int, value: -1, errno: {number: 2, name: "ENOENT", ...}}

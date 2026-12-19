@@ -43,4 +43,7 @@ export interface Param extends Decodable {
  *
  * @public
  */
-export interface RetType extends Decodable {}
+export interface RetType extends Decodable {
+  /** Whether a native hook adds the `errno` of a call that failed. */
+  errno?: boolean;
+}
