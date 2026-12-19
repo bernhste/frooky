@@ -42,7 +42,7 @@ describe("parseNativeFridaType", () => {
     });
 
     it("should strip a leading const qualifier", () => {
-      expect(parseNativeFridaType("const char")).toBe("char");
+      expect(parseNativeFridaType("const int")).toBe("int");
     });
 
     it("should strip a trailing const qualifier", () => {
