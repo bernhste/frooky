@@ -22,6 +22,12 @@ function runSync(listeners: readonly SyncModuleListener[], module: Module): void
   }
 }
 
+// On Darwin, the first NativeCallback of a process makes libffi load libffi-trampolines.dylib under its lock. An observer
+// would be called there, after which Frida runs pending promise jobs: one that creates a NativeCallback deadlocks the app.
+function loadLibffiTrampolines(): void {
+  if (Process.platform === "darwin") new NativeCallback(() => {}, "void", []);
+}
+
 // Tracks loaded modules via one observer; watchLinker() stays separate because it tracks the Android linker lock, not loads.
 export class ModuleRegistry {
   private readonly loaded = new Map<string, Module>();
@@ -41,6 +47,7 @@ export class ModuleRegistry {
 
   ensureObserved(): void {
     if (this.observer) return;
+    loadLibffiTrampolines();
     let initial = true;
     // Attached once and kept: re-attaching replays onAdded() for all loaded modules.
     this.observer = this.attach({
