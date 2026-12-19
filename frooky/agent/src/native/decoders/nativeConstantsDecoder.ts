@@ -4,6 +4,7 @@ import { DecodedValue } from "../../shared/decoders/decodedValue";
 import { logger } from "../../shared/logger";
 import { ConstantSet, decodeConstant, decodeBitmask } from "../../shared/decoders/constantNames";
 import { FridaFundamentalType, parseNativeFridaType } from "./nativeFridaType";
+import { decodeSigned64 } from "./nativeValueDecoder";
 
 const BYTE_SIZES: Partial<Record<FridaFundamentalType, () => number>> = {
   bool: () => 1,
@@ -25,9 +26,6 @@ const BYTE_SIZES: Partial<Record<FridaFundamentalType, () => number>> = {
   ssize_t: () => Process.pointerSize,
 };
 
-const INT64_MAX = uint64("0x7fffffffffffffff");
-const MAX_SAFE = uint64(Number.MAX_SAFE_INTEGER);
-
 export type NativeIntType = { size: number; unsigned: boolean };
 
 // Unknown integer types (e.g. mode_t) default to signed 32-bit, matching a C enum.
@@ -43,18 +41,12 @@ export function readUnsignedBits(value: NativePointer, intType: NativeIntType): 
   return uint64(bits === 32 ? value.toUInt32() : value.toUInt32() & ((1 << bits) - 1));
 }
 
-const toJsonNumber = (n: UInt64): number | string => (n.compare(MAX_SAFE) <= 0 ? n.toNumber() : n.toString());
-
-function toSignedValue(bits: UInt64, intType: NativeIntType): number | string {
-  if (intType.unsigned) return toJsonNumber(bits);
-  if (intType.size === 8) {
-    if (bits.compare(INT64_MAX) <= 0) return toJsonNumber(bits);
-    const magnitude = toJsonNumber(bits.not().add(1));
-    return typeof magnitude === "number" ? -magnitude : `-${magnitude}`;
-  }
+// 64-bit integers are decimal text, as NativeValueDecoder decodes them.
+function integerValue(bits: UInt64, { size, unsigned }: NativeIntType): number | string {
+  if (size === 8) return unsigned ? bits.toString() : decodeSigned64(bits);
   const n = bits.toNumber();
-  const signBit = 2 ** (intType.size * 8 - 1);
-  return n >= signBit ? n - 2 * signBit : n;
+  const signBit = 2 ** (size * 8 - 1);
+  return !unsigned && n >= signBit ? n - 2 * signBit : n;
 }
 
 export class NativeConstantsDecoder extends Decoder<NativePointer> {
@@ -76,11 +68,11 @@ export class NativeConstantsDecoder extends Decoder<NativePointer> {
   }
 
   public decode(value: NativePointer): DecodedValue {
-    const signed = toSignedValue(readUnsignedBits(value, this.intType), this.intType);
+    const integer = integerValue(readUnsignedBits(value, this.intType), this.intType);
     return {
       type: this.type,
       name: this.name,
-      value: this.constants ? decodeConstant(signed, this.constants) : signed,
+      value: this.constants ? decodeConstant(integer, this.constants) : integer,
     };
   }
 }
@@ -111,7 +103,7 @@ export class NativeBitmaskDecoder extends Decoder<NativePointer> {
     return {
       type: this.type,
       name: this.name,
-      value: this.constantSet ? decodeBitmask(bits, this.constantSet) : toJsonNumber(bits),
+      value: this.constantSet ? decodeBitmask(bits, this.constantSet) : integerValue(bits, { ...this.intType, unsigned: true }),
     };
   }
 }

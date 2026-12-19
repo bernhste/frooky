@@ -6,6 +6,8 @@ export type ArgMatcher = (decodedValue: unknown) => boolean;
 type Scalar = string | number | boolean;
 
 const DECIMAL_NUMBER = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/;
+// What `decoder: hex` makes of a number, and an address.
+const HEX_NUMBER = /^0x[0-9a-f]+$/i;
 
 export function compileArgFilter(filter: ArgFilter): ArgMatcher {
   const negated = "not" in filter;
@@ -15,8 +17,10 @@ export function compileArgFilter(filter: ArgFilter): ArgMatcher {
 
 export function compileCondition(condition: ArgFilterCondition): (value: Scalar) => boolean {
   if ("equals" in condition) {
-    const expected = String(condition.equals);
-    return (value) => String(value) === expected;
+    const { equals } = condition;
+    const expected = String(equals);
+    if (typeof equals !== "number") return (value) => String(value) === expected;
+    return (value) => String(value) === expected || isSameNumber(hexOrNumber(value), equals);
   }
   if ("startsWith" in condition) {
     return (value) => String(value).startsWith(condition.startsWith);
@@ -32,14 +36,32 @@ export function compileCondition(condition: ArgFilterCondition): (value: Scalar)
   if (min > max) throw new Error(`min ${min} is greater than max ${max}`);
   return (value) => {
     const number = asNumber(value);
-    return number >= min && number <= max;
+    return (number >= min || isFloatOf(number, min)) && (number <= max || isFloatOf(number, max));
   };
+}
+
+function hexOrNumber(value: Scalar): number {
+  if (typeof value === "number") return value;
+  return typeof value === "string" && HEX_NUMBER.test(value) ? Number(value) : NaN;
 }
 
 // Decoders return 64-bit integers as decimal text.
 function asNumber(value: Scalar): number {
-  if (typeof value === "number") return value;
-  return typeof value === "string" && DECIMAL_NUMBER.test(value) ? Number(value) : NaN;
+  return typeof value === "string" && DECIMAL_NUMBER.test(value) ? Number(value) : hexOrNumber(value);
+}
+
+function isSameNumber(value: number, expected: number): boolean {
+  return value === expected || isFloatOf(value, expected) || (is32Bit(value) && is32Bit(expected) && (value | 0) === (expected | 0));
+}
+
+// A 32-bit `float` of 3.14 holds 3.140000104904175.
+function isFloatOf(value: number, decimal: number): boolean {
+  return !Number.isInteger(decimal) && value === Math.fround(decimal);
+}
+
+// 32 bits are one number signed and another one unsigned, e.g. -1 and 0xffffffff.
+function is32Bit(number: number): boolean {
+  return Number.isInteger(number) && number >= -0x80000000 && number <= 0xffffffff;
 }
 
 // The value itself, or the elements of a list and the fields of an object, but not what these contain.

@@ -409,7 +409,9 @@ What is compared with the condition:
 - **Lists and objects:** a list matches if one of its elements matches, e.g. `{ equals: O_CREAT }` with `decoder: openFlags`. An object or map matches if one of its fields does, e.g. the `path` or `fd` of `decoder: fd`. Field names, map keys and deeper levels aren't compared. With `not`, no element or field may match.
 - **Runtime types:** a value decoded with its runtime type, e.g. a `String` passed as a `java.lang.Object`, is compared by its inner value.
 - **`null`:** it matches no condition, so it is only captured with `not`.
-- **Numbers as text:** `startsWith`, `contains` and `matches` compare a number as it is shown in the event. `min` and `max` don't match text, except the decimal text that 64-bit integers are decoded to.
+- **Numbers:** `equals` with a number, `min` and `max` compare the number, however the event shows it: a 64-bit integer as decimal text, or a number with `decoder: hex`, e.g. `{ equals: 0xc }` matches `"0xc"`. They don't match any other text. `startsWith`, `contains` and `matches` compare a number as it is shown in the event.
+- **32-bit integers:** `equals` compares their bits, so `{ equals: 0x80000000 }` matches the `int` `-2147483648` and `{ equals: -1 }` the `unsigned int` `4294967295`. `min` and `max` compare the signed or unsigned number in the event.
+- **`float` values:** write the decimal number, e.g. `{ equals: 3.14 }`. A `float` holds the nearest number, which the event shows, e.g. `3.140000104904175`.
 - **Whole numbers beyond 2^53:** write them in quotes, e.g. `{ equals: "9223372036854775807" }`. frooky rejects them without quotes, as JavaScript would round them. `min` and `max` can't be beyond 2^53.
 - **`direction: inout`:** the value on entry is compared, so an event isn't lost because the function changed the value. The filter of an `out` parameter is checked on return.
 
@@ -569,7 +571,7 @@ hooks:
 
 `receiveMode(MODE_DECRYPT)` is decoded as `"DECRYPT"`, the name from the map, not the class's own `MODE_DECRYPT`.
 
-**In Java hooks**, an `int` is compared as 32 bits, so a constant can be written in hex, e.g. `0x80000000` for `-2147483648`.
+A 32-bit integer is compared by its bits, so a constant can be written in hex, e.g. `0x80000000` for the `int` `-2147483648`.
 
 **In native hooks**, the value is read with the size of its declared type, e.g. 32 bits for `int` and `unsigned int`. A type frooky doesn't know, e.g. `mode_t`, is read as 32 bits, the size of a C enum. For the flags and constants of system calls, frooky has [presets](./decoders-native.md#constant-presets) with the constants built in.
 

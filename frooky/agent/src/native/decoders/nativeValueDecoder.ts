@@ -8,7 +8,7 @@ type FundamentalValueDecoder = (input: NativePointer) => null | number | boolean
 const INT64_MAX = "9223372036854775807";
 
 // Interprets 64 raw bits as two's complement. `int64("0x...")` would saturate at INT64_MAX instead.
-const decodeSigned64 = (raw: UInt64): string => {
+export const decodeSigned64 = (raw: UInt64): string => {
   if (raw.compare(INT64_MAX) <= 0) {
     return raw.toString();
   }

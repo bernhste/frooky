@@ -65,8 +65,11 @@ export function decodeConstant(value: number | string, constants: Record<string,
     names = nameByValue(constants);
     nameCache.set(constants, names);
   }
-  return names.get(String(value)) ?? value;
+  return names.get(String(value)) ?? (typeof value === "number" ? names.get(String(sameBits(value))) : undefined) ?? value;
 }
+
+// The same 32 bits read unsigned instead of signed or the other way round: 0x80000000 and -2147483648 are one constant.
+const sameBits = (n: number): number => (n < 0 ? n + TWO_POW_32 : n - TWO_POW_32);
 
 // Matches flags with more bits first so composite flags (e.g. O_SYNC) consume their subset flags.
 export function decodeBitmask(bits: UInt64, set: ConstantSet): string[] {

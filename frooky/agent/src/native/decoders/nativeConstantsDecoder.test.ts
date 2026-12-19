@@ -43,9 +43,31 @@ describe("NativeConstantsDecoder", () => {
       expect(decodeAs("short", ptr(0x18000))).toBe(-32768);
       expect(decodeAs("unsigned short", ptr(0x18000))).toBe(32768);
       expect(decodeAs("unsigned int", negative(-1))).toBe(4294967295);
-      expect(decodeAs("long", negative(-2))).toBe(-2);
+      expect(decodeAs("long", negative(-2))).toBe("-2");
       expect(decodeAs("size_t", negative(-1))).toBe("18446744073709551615");
       expect(decodeAs("int64_t", ptr("0x8000000000000000"))).toBe("-9223372036854775808");
+    }
+  });
+
+  it("compares 32-bit values by their bits, signed or unsigned, and prefers the exact number", () => {
+    const decodeWith = (type: string, names: Record<string, number>, value: NativePointer) =>
+      decode(type, { decoder: "constant", decoderOptions: { constants: names } }, value);
+    expect(decodeWith("int", { TOP_BIT: 0x80000000 }, negative(-2147483648))).toBe("TOP_BIT");
+    expect(decodeWith("int", { ALL: 0xffffffff, ERROR: -1 }, negative(-1))).toBe("ERROR");
+    expect(decodeWith("unsigned int", { ERROR: -1 }, negative(-1))).toBe("ERROR");
+    expect(decodeWith("unsigned int", { MAX: 0xffffffff }, negative(-1))).toBe("MAX");
+    expect(decodeWith("int", { TOP_BIT: 0x80000000 }, ptr(0x7fffffff))).toBe(0x7fffffff);
+    // a long has 64 bits
+    expect(decodeWith("long", { TOP_BIT: 0x80000000 }, negative(-2147483648))).toBe("-2147483648");
+  });
+
+  it("decodes a 64-bit value without a constant as text, like without the decoder", () => {
+    const settings = { decoder: "constant" as const, decoderOptions: { constants } };
+    expect(decode("long", settings, ptr(2))).toBe("MODE_B");
+    expect(decode("long", settings, negative(-1))).toBe("ERROR");
+    for (const type of ["long", "size_t", "int64_t", "uint64_t"]) {
+      expect(decode(type, settings, ptr(12))).toBe("12");
+      expect(decode(type, settings, ptr(12))).toBe(decode(type, {}, ptr(12)));
     }
   });
 
@@ -91,6 +113,7 @@ describe("NativeBitmaskDecoder", () => {
 
   it("decodes the value as a number without constants", () => {
     expect(decode("int", { decoder: "bitmask" }, ptr(5))).toBe(5);
+    expect(decode("unsigned long", { decoder: "bitmask" }, ptr(5))).toBe("5");
   });
 
   // the values of this process's platform: Android (Linux) or iOS (Darwin)

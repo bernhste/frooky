@@ -24,6 +24,44 @@ describe("compileArgFilter()", () => {
     expect(matches({ equals: "9223372036854775806" }, "9223372036854775807")).toBe(false);
   });
 
+  it("compares a number decoded as hex with equals, as the number it shows", () => {
+    expect(matches({ equals: 0xc }, "0xc")).toBe(true);
+    expect(matches({ equals: 12 }, "0x0C")).toBe(true);
+    expect(matches({ equals: 13 }, "0xc")).toBe(false);
+    expect(matches({ equals: "0xc" }, "0xc")).toBe(true);
+    expect(matches({ equals: "0xffffffffffffffff" }, "0xffffffffffffffff")).toBe(true);
+    expect(matches({ not: { equals: 0 } }, "0x0")).toBe(false);
+    expect(matches({ equals: 2 }, ["0x1", "0x2"])).toBe(true);
+  });
+
+  it("compares 32-bit integers by their bits with equals, signed or unsigned", () => {
+    expect(matches({ equals: 0x80000000 }, -2147483648)).toBe(true);
+    expect(matches({ equals: -2147483648 }, 2147483648)).toBe(true);
+    expect(matches({ equals: 0xffffffff }, -1)).toBe(true);
+    expect(matches({ equals: -1 }, "0xffffffff")).toBe(true);
+    expect(matches({ equals: 0x7fffffff }, -2147483648)).toBe(false);
+    // 64-bit integers are text
+    expect(matches({ equals: 0x80000000 }, "-2147483648")).toBe(false);
+  });
+
+  it("compares a float with the decimal number it stands for", () => {
+    const float = Math.fround;
+    expect(matches({ equals: 3.14 }, float(3.14))).toBe(true);
+    expect(matches({ equals: 3.14 }, float(3.15))).toBe(false);
+    expect(matches({ equals: 3.14 }, 3.1400001)).toBe(false);
+    // float(3.14) is above 3.14, float(0.7) below 0.7
+    expect([float(3.14), float(3.15)].map((value) => matches({ max: 3.14 }, value))).toEqual([true, false]);
+    expect([float(0.7), float(0.69)].map((value) => matches({ min: 0.7 }, value))).toEqual([true, false]);
+    // whole numbers stay exact: float(2147483647) is 2147483648
+    expect(matches({ equals: 2147483647 }, 2147483648)).toBe(false);
+    expect(matches({ max: 2147483647 }, 2147483648)).toBe(false);
+  });
+
+  it("compares text with equals as it is, also if it looks like another way to write the number", () => {
+    expect(["7", "007", "7.0"].map((value) => matches({ equals: 7 }, value))).toEqual([true, false, false]);
+    expect(matches({ equals: "7" }, "0x7")).toBe(false);
+  });
+
   it("includes both ends of min and max, and either can be left out", () => {
     const range = { min: 10, max: 34 };
     expect([9, 10, 20, 34, 35].map((value) => matches(range, value))).toEqual([false, true, true, true, false]);
@@ -41,9 +79,14 @@ describe("compileArgFilter()", () => {
   });
 
   it("matches only numbers with min and max", () => {
-    for (const value of ["hello", "", "   ", "100abc", "0x7f", true, null, NaN]) {
+    for (const value of ["hello", "", "   ", "100abc", "0x", "0x7g", "0x48656c...", true, null, NaN]) {
       expect(matches({ min: 0 }, value)).toBe(false);
     }
+  });
+
+  it("compares a number decoded as hex with min and max", () => {
+    expect(["0xc", "0x7f"].map((value) => matches({ min: 100 }, value))).toEqual([false, true]);
+    expect(["0xc", "0x7f"].map((value) => matches({ max: 100 }, value))).toEqual([true, false]);
   });
 
   it("compares the start of the text with startsWith, also in numbers", () => {
