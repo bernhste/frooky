@@ -1,25 +1,8 @@
-import { BaseDecoderSettings, HookSettings, JavaDecoderName, JavaDecoderOptions } from "../frookySettings";
-import { JavaHookDeclaration, JavaOverloadDeclaration } from "../hook/hookDeclaration";
+import { FrookySettings, JavaDecoderName } from "../frookySettings";
+import { JavaHookDeclaration } from "../hook/hookDeclaration";
 import { InputParam, normalizeInputParams, normalizeInputReturnSettings } from "./inputDecodableTypes";
 import { JavaValueType, toFridaTypeName, toJavaCallerFilter } from "./inputJavaNames";
-import { InputDecoderSettings, InputDefaultDecoderSettings, InputHookSettings, InputReturnSettings, normalizeHookShorthand } from "./inputSettings";
-
-/**
- * A specific overload of a Java method.
- *
- * @public
- */
-export interface InputOverload {
-  /**
-   * Parameters of the overload, in order. Their types select the overload.
-   */
-  params: InputParam<JavaValueType, JavaDecoderName, JavaDecoderOptions>[];
-
-  /**
-   * Decoder settings for the return value. The return type is resolved via reflection; no type is declared.
-   */
-  returns?: InputReturnSettings<JavaDecoderName, JavaDecoderOptions>;
-}
+import { InputReturnSettings, InputSettings, JavaConstants, mergeSettings, toHookDetails } from "./inputSettings";
 
 /**
  * The name of a Java method, e.g. `doFinal`, or `$init` for constructors: only the name, without parameter types. A
@@ -42,23 +25,28 @@ export interface InputJavaHookDetails {
    */
   method: JavaMethodName;
 
-  /** Overloads to hook. If omitted, all overloads are hooked. */
-  overloads?: InputOverload[];
+  /**
+   * Parameters of the overload to hook, in order. Their types select the overload. Without `params`, all overloads are
+   * hooked.
+   */
+  params?: InputParam<JavaValueType, JavaDecoderName, JavaConstants>[];
 
-  /** Hook settings for this method. Override the collection's settings. */
-  hookSettings?: InputHookSettings;
+  /**
+   * How the return value is decoded. The return type is resolved via reflection; no type is declared.
+   */
+  returns?: InputReturnSettings<JavaDecoderName, JavaConstants>;
 
-  /** Decoder settings for this method. Override the collection's settings. */
-  decoderSettings?: InputDecoderSettings<JavaDecoderName>;
+  /** Settings for this method. Override the collection's settings. */
+  settings?: InputSettings;
 }
 
 /**
- * A Java method hook: a method name, a `[method, decoderSettings]` tuple, or a detailed declaration. A `*` or `**` in
+ * A Java method hook: a method name, a `[method, settings]` tuple, or a detailed declaration. A `*` or `**` in
  * the method name matches any characters.
  *
  * @public
  */
-export type InputJavaHook = JavaMethodName | [JavaMethodName, InputDecoderSettings<JavaDecoderName>] | InputJavaHookDetails;
+export type InputJavaHook = JavaMethodName | [JavaMethodName, InputSettings] | InputJavaHookDetails;
 
 /**
  * Collection of hooks on methods of one Java class.
@@ -88,49 +76,32 @@ export interface InputJavaHookCollection {
   /** Methods to hook. */
   hooks: InputJavaHook[];
 
-  /** Hook settings for all hooks in this collection. */
-  hookSettings?: InputHookSettings;
-
-  /** Decoder settings for all hooks in this collection. */
-  decoderSettings?: InputDefaultDecoderSettings;
+  /** Settings for all hooks in this collection. */
+  settings?: InputSettings;
 }
 
 export function isJavaHookCollection(hookCollection: object): hookCollection is InputJavaHookCollection {
   return "javaClass" in hookCollection;
 }
 
-function normalizeOverload(overload: InputOverload, decoderSettings: BaseDecoderSettings): JavaOverloadDeclaration {
-  return {
-    params: normalizeInputParams(overload.params, decoderSettings).map((param) => ({
-      ...param,
-      type: toFridaTypeName(param.type),
-    })),
-    ...(overload.returns && { returns: normalizeInputReturnSettings(overload.returns, decoderSettings) }),
-  };
-}
-
 export function normalizeJavaHook(
   javaClass: string,
   inputHook: InputJavaHook,
-  hookSettings: HookSettings,
-  decoderSettings: BaseDecoderSettings,
+  inheritedSettings: FrookySettings,
   classLoader?: string,
 ): JavaHookDeclaration {
-  const inherited = classLoader === undefined ? { javaClass } : { javaClass, classLoader };
-  const hook: JavaHookDeclaration = normalizeHookShorthand(
-    inputHook,
-    hookSettings,
-    decoderSettings,
-    (method, hookSettings, decoderSettings) => ({ ...inherited, method, hookSettings, decoderSettings }),
-    (details, hookSettings, decoderSettings) => ({
-      ...inherited,
-      method: details.method,
-      ...(details.overloads && { overloads: details.overloads.map((overload) => normalizeOverload(overload, decoderSettings)) }),
-      hookSettings,
-      decoderSettings,
+  const { method, params, returns, settings } = toHookDetails<InputJavaHookDetails>(inputHook, (method) => ({ method }));
+  const { hookSettings, decoderSettings } = mergeSettings(inheritedSettings, settings);
+  const { callerFilter } = hookSettings;
+  return {
+    javaClass,
+    ...(classLoader !== undefined && { classLoader }),
+    method,
+    ...(params && {
+      params: normalizeInputParams(params, decoderSettings).map((param) => ({ ...param, type: toFridaTypeName(param.type) })),
     }),
-  );
-  const { callerFilter } = hook.hookSettings;
-  if (callerFilter === null) return hook;
-  return { ...hook, hookSettings: { ...hook.hookSettings, callerFilter: toJavaCallerFilter(callerFilter) } };
+    ...(returns && { returns: normalizeInputReturnSettings(returns, decoderSettings) }),
+    hookSettings: callerFilter === null ? hookSettings : { ...hookSettings, callerFilter: toJavaCallerFilter(callerFilter) },
+    decoderSettings,
+  };
 }

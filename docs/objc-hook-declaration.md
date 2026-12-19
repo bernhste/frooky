@@ -25,21 +25,17 @@ How frooky reaches an iOS app (Simulator on macOS, Frida Gadget, or `frida-serve
 ```yaml
 objcClass: <class name or pattern>
 includeSubclasses: true             # Optional. Also hook the subclasses that implement a method themselves
-hookSettings:                       # Optional. Override the file's settings for this collection
-  <hook settings>
-decoderSettings:                    # Optional
-  <decoder settings>
+settings:                           # Optional. Override the file's settings for this collection
+  <settings>
 hooks:
-  - <method>                                          # short form
-  - [<method>, { <decoder settings> }]                # short form with settings
-  - method: <method>                                  # expanded form
+  - <method>                        # short form
+  - [<method>, { <settings> }]      # short form with settings
+  - method: <method>                # expanded form
     params:                         # Optional. One per argument, without self and _cmd
       - <parameter declaration>
-    returns: <decoder settings>     # Optional
-    hookSettings:                   # Optional. Override the collection's settings for this hook
-      <hook settings>
-    decoderSettings:                # Optional
-      <decoder settings>
+    returns: { <how it's decoded> } # Optional
+    settings:                       # Optional. Override the collection's settings for this hook
+      <settings>
 ```
 
 A `<method>` is a selector, optionally prefixed with `-` (instance method) or `+` (class method), as in Apple's documentation, e.g. `-setObject:forKey:` or `+URLWithString:`.
@@ -121,7 +117,7 @@ hooks:
 - Where an argument is passed, in a floating-point or a general-purpose register, always comes from the method's type encoding, and so does how frooky calls a swizzled method. If a declared type would be passed in the other kind of register, e.g. `int` for a `double`, frooky warns and decodes the bits of the real register as the declared type, which gives a wrong value but doesn't change the app's call.
 - C types (`int`, `BOOL`, `NSInteger`, `CGFloat`, `char *`, ...) are decoded like native values, so `slice` and the native decoders work as in [Native Hook Declaration](./native-hook-declaration.md).
 - Objects are decoded by their runtime class, see [Decoders for Objective-C Hooks](./decoders-objc.md).
-- `returns` takes only decoder settings. A method returning `void` has no `returnValue`.
+- `returns` only takes how the return value is decoded, e.g. `{ decoder: string }`. A method returning `void` has no `returnValue`.
 
 The parameter declaration is described in [Parameter Declaration](./parameter-declaration.md).
 

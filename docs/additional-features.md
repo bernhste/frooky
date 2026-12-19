@@ -99,45 +99,40 @@ While frooky is running in the terminal, pressing `e` or `E` turns printing the 
 
 ## Settings Precedence
 
-Every hook has two kinds of settings: `hookSettings` configure how events are captured, e.g. [stack traces](#stack-traces) and [caller filters](#caller-filters), and [`decoderSettings`](./decoders.md#decoder-settings) how parameters and return values are decoded. Both can be declared at multiple levels of a hook file, from farthest to closest:
+`settings` are defaults. They configure how calls are recorded, e.g. [stack traces](#stack-traces) and [caller filters](#caller-filters), and how values are decoded, e.g. [`byteFormat` and `maxLength`](./decoders.md#decoder-settings). They can be set at multiple levels of a hook file, from farthest to closest:
 
 1. **Defaults**: the hard-coded values in the tables below and in [Decoders](./decoders.md#decoder-settings)
-2. **File**: the top-level `hookSettings` and `decoderSettings`, apply to every hook in the file
+2. **File**: the top-level `settings`, apply to every hook in the file
 3. **Hook collection**: the `javaClass`/`module` entry in `hookCollections`, applies to every hook in it
 4. **Hook**: the `method`/`symbol`/`offset` entry, applies to that hook only
-5. **Parameter and return value**: decoder settings only, apply to that one value
 
 Each level only needs to set the fields it wants to override; anything it leaves out falls through to the next level out. The closest level always wins for the fields it sets.
 
-Of the decoder settings, only `maxDepth`, `maxItems`, `maxLength` and `byteFormat` are passed down through all of these levels. `decoder` depends on the type of a value, so it can only be set on a hook, a parameter or a return value, and is passed down from the hook to its parameters and return value. `direction`, `slice` and `argFilter` describe one parameter and `decoderOptions` one parameter or return value, so they are only set there (see [Decoder Settings](./decoders.md#decoder-settings)).
+A **parameter or return value** has no `settings`: it describes itself, e.g. with a `decoder`, a `slice` or an `argFilter`, and nothing of that is inherited. Its `decoder` wins over `byteFormat`. Only the limits `maxDepth`, `maxItems` and `maxLength` can also be set on it, for that one value (see [Decoder Settings](./decoders.md#decoder-settings)).
 
 A setting frooky doesn't know, e.g. a misspelled `callerFilters`, or one with an invalid value is an error, not a default: frooky rejects the hook file before connecting to the device (or keeps the previous version on a reload), naming the invalid field. Only `metadata` may contain custom fields of your own.
 
 **Example:**
 
 ```yaml
-hookSettings:
+settings:
   javaStackTrace: true
   maxStackFrames: 1
-decoderSettings:
   maxLength: 10
 
 hookCollections:
   - javaClass: org.owasp.mastestapp.MastgTest
-    hookSettings:
+    settings:
       maxStackFrames: 2
-    decoderSettings:
       maxLength: 15
     hooks:
       - method: receiveString
-        hookSettings:
+        settings:
           maxStackFrames: 3
-        decoderSettings:
           maxLength: 20
-        overloads:
-          - params:
-              - [java.lang.String, arg, { maxLength: 25 }]
-            returns: { maxLength: 30 }
+        params:
+          - [java.lang.String, arg, { maxLength: 25 }]
+        returns: { maxLength: 30 }
 ```
 
 For `receiveString`, the event has 3 Java stack frames: the hook's `maxStackFrames` wins, and `javaStackTrace: true` still comes from the file. The argument is decoded up to 25 characters (parameter level), the return value up to 30 (return value level).
@@ -146,7 +141,7 @@ The examples in [`examples/android/java/06_settings_precedence/`](./examples/and
 
 ## Multiple Hooks on the Same Method or Function
 
-A Java method or native function can be hooked more than once, e.g. by two hook files that both hook `javax.crypto.Cipher.init`, or by two declarations in one file with different parameters, filters or settings. Every hook records its own event on each call, decoded with its own `params`, `returns`, `decoderSettings` and `hookSettings`. Java and native hooks behave the same:
+A Java method or native function can be hooked more than once, e.g. by two hook files that both hook `javax.crypto.Cipher.init`, or by two declarations in one file with different parameters, filters or settings. Every hook records its own event on each call, decoded with its own `params`, `returns` and `settings`. Java and native hooks behave the same:
 
 - The hooked method or function still runs once per call. Only the number of events changes.
 - Each hook applies its own filters. If one hook's `argFilter` or `callerFilter` doesn't match, the other hooks still record the call.
@@ -155,7 +150,7 @@ A Java method or native function can be hooked more than once, e.g. by two hook 
 - The events of all hooks on one call carry the same [`hashCode`](./output.md): of the Java instance, or of the native function's address.
 - Two native symbols can be the same function, e.g. `memcpy` and `memmove` in some libcs. Hooking both records each call twice, and frooky warns: `libc.so!memmove is the same function as libc.so!memcpy`.
 
-**Example:** record every `Cipher.init` call, and additionally decode `opmode` of the `init(int, Key)` overload with the `constants` decoder:
+**Example:** record every `Cipher.init` call, and additionally decode `opmode` of the `init(int, Key)` overload with the `constant` decoder:
 
 ```yaml
 hookCollections:
@@ -163,10 +158,9 @@ hookCollections:
     hooks:
       - init
       - method: init
-        overloads:
-          - params:
-              - [int, opmode, { decoder: constants }]
-              - [java.security.Key, key]
+        params:
+          - [int, opmode, { decoder: constant }]
+          - [java.security.Key, key]
 ```
 
 A call to `init(int, Key)` produces two events: one from the first hook with the raw `opmode` (e.g. `1`), and one from the second hook with the constant name (e.g. `"ENCRYPT_MODE"`). Calls to other `init` overloads produce one event.
@@ -175,11 +169,11 @@ See [`examples/android/java/07_multiple_hooks/`](./examples/android/java/07_mult
 
 ## Stack Traces
 
-Capturing stack traces provides visibility into the execution path leading up to a hooked method or function. All stack trace and caller filter settings are declared under `hookSettings`.
+Capturing stack traces provides visibility into the execution path leading up to a hooked method or function. They are [settings](#settings-precedence) of a file, a hook collection or a hook.
 
 ### General Settings
 
-`hookSettings` controls stack traces and which callers a hook records, independent of argument/return value decoding:
+These `settings` control stack traces and which callers a hook records, independent of argument/return value decoding:
 
 | Setting            | Type      | Default | Description                                                                                                                                                                                                                                                                                                                                                        |
 | ------------------ | --------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -248,7 +242,7 @@ See [`examples/android/java/05_hook_settings/01_java_stack_trace.yaml`](./exampl
 
 ## Caller Filters
 
-Widely used methods and functions (such as `SharedPreferences`, crypto APIs, or libc's `fopen` and `strstr`) generate a lot of noise, because the framework, system libraries and third-party SDKs call them constantly. `callerFilter` records a call only if it comes from code you are interested in, usually the app's own packages or native libraries. It is set under `hookSettings` and has one condition on the name of the caller, with the same syntax as an [`argFilter`](./decoders.md#argfilter-capture-only-matching-values):
+Widely used methods and functions (such as `SharedPreferences`, crypto APIs, or libc's `fopen` and `strstr`) generate a lot of noise, because the framework, system libraries and third-party SDKs call them constantly. `callerFilter` records a call only if it comes from code you are interested in, usually the app's own packages or native libraries. It is one of the `settings` and has one condition on the name of the caller, with the same syntax as an [`argFilter`](./decoders.md#argfilter-capture-only-matching-values):
 
 | Condition                               | Matches                                                                                                    |
 | --------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
@@ -296,7 +290,7 @@ For a Java hook, `callerFilter` searches the Java stack of the call for a matchi
 
 ```yaml
 javaClass: org.owasp.mastestapp.MastgTest
-hookSettings:
+settings:
   callerFilter: { startsWith: org.owasp.mastestapp.ThirdPartySdk. }
 hooks:
   - trackEvent
@@ -320,7 +314,7 @@ For a native hook, and on iOS (beta) for an Objective-C or Swift hook, `callerFi
 
 ```yaml
 module: libc.so
-hookSettings:
+settings:
   callerFilter: { equals: libreceiveString.so }
 hooks:
   - symbol: fopen
@@ -417,7 +411,7 @@ When attaching, the app is already past `targetReady` and nothing waits. In Unde
 
 By default, native hooks wait for `targetReady`, since hooks on functions like `read` or `close` can deadlock the runtime (ART) while it starts its own threads. For most apps, nothing is lost by waiting: an app loads its native libraries after `targetReady`, from its `Application` class, a content provider or an activity. A hook on such a library is installed while the linker loads it, before its constructors and `JNI_OnLoad` run, with or without `early` (see [`02_calls_while_loading.yaml`](./examples/android/native/08_early_hooking/02_calls_while_loading.yaml)).
 
-With `early: true` in `hookSettings`, native hooks don't wait: a hook on a library that is already loaded, e.g. `libc.so`, is installed before the app is resumed, and a hook on a library that loads before `targetReady` is installed while the linker loads it. Only these hooks record what runs before `targetReady`:
+With `early: true` in `settings`, native hooks don't wait: a hook on a library that is already loaded, e.g. `libc.so`, is installed before the app is resumed, and a hook on a library that loads before `targetReady` is installed while the linker loads it. Only these hooks record what runs before `targetReady`:
 
 - **The app's component factory** (`android:appComponentFactory`), the app's earliest code. A library it loads runs its constructors and `JNI_OnLoad` before `targetReady`, so without `early: true` they run unhooked, and so do their calls into libraries like `libc.so`.
 - **The runtime's and the framework's own startup**, e.g. the files and libraries they open for the app.
@@ -425,7 +419,7 @@ With `early: true` in `hookSettings`, native hooks don't wait: a hook on a libra
 ```yaml
 hookCollections:
   - module: libstartupFactory.so
-    hookSettings:
+    settings:
       early: true
     hooks:
       - symbol: startup_step
@@ -485,7 +479,7 @@ A function is matched by its symbol and module. Except for `dlopen`, the module 
 | `newUpdater` of `java.util.concurrent.atomic.AtomicIntegerFieldUpdater`, `AtomicLongFieldUpdater`, `AtomicReferenceFieldUpdater` | all                  | Caller becomes updater class; throws `IllegalAccessException` on private fields                                                       | –                                                         |
 | `dalvik.system.VMStack.getStackClass2`, `sun.reflect.Reflection.getCallerClass`                                                  | all                  | Hook adds stack frame, returning wrong caller to caller-sensitive methods                                                             | –                                                         |
 
-A hook that declares `overloads` loses the blocked ones; a hook on every overload, e.g. `- forName`, skips them. Whether a hook breaks the app can also depend on whether it's installed before the app's first call, e.g. during start-up. Android 17 isn't among the API levels CI tests (see [CI](./develop.md#ci)); on its emulator, Frida 17.22.1 couldn't hook Java methods in a spawned app at all. To check it with a newer Frida, run the [agent tests](./develop.md#running-agent-tests) and the integration tests on its emulator (`uv run scripts/devices.py test-agent` and `test-integration`).
+A hook with the `params` of a blocked overload is skipped; a hook on every overload, e.g. `- forName`, skips them. Whether a hook breaks the app can also depend on whether it's installed before the app's first call, e.g. during start-up. Android 17 isn't among the API levels CI tests (see [CI](./develop.md#ci)); on its emulator, Frida 17.22.1 couldn't hook Java methods in a spawned app at all. To check it with a newer Frida, run the [agent tests](./develop.md#running-agent-tests) and the integration tests on its emulator (`uv run scripts/devices.py test-agent` and `test-integration`).
 
 Why each one is blocked is explained in [Blocked Native Functions](./under-the-hood/native.md#danger-zone-blocked-native-functions) and [Blocked Java Methods](./under-the-hood/java.md#danger-zone-blocked-java-methods) in Under the Hood.
 

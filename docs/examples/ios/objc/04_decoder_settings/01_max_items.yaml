@@ -12,7 +12,7 @@ metadata:
 #         frooky -f value_passing.frooky.target.app docs/examples/ios/objc/04_decoder_settings/01_max_items.yaml      (iOS Simulator on this Mac)
 # See:    docs/decoders.md#maxitems-maxlength-and-maxdepth-limit-large-and-nested-values
 
-decoderSettings:
+settings:
   maxItems: 2
   maxLength: 3
 

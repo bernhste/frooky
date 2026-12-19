@@ -6,7 +6,7 @@ import { FrookySettings, HookSettings } from "../frookySettings";
 import { isJavaHookCollection } from "../inputParsing/inputJavaHookCollection";
 import { isNativeHookCollection } from "../inputParsing/inputNativeHookCollection";
 import { isObjcHookCollection } from "../inputParsing/inputObjcHookCollection";
-import { InputDefaultDecoderSettings, InputHookSettings, mergeCollectionSettings } from "../inputParsing/inputSettings";
+import { InputSettings, mergeSettings } from "../inputParsing/inputSettings";
 import { isSwiftHookCollection } from "../inputParsing/inputSwiftHookCollection";
 import { logger } from "../logger";
 import { stringifyForLog } from "../logTypeName";
@@ -19,8 +19,7 @@ export type SupportedHookSettings = Readonly<Record<keyof HookSettings, boolean>
 
 export type HookCollectionBase = {
   hooks: unknown[];
-  hookSettings?: InputHookSettings;
-  decoderSettings?: InputDefaultDecoderSettings;
+  settings?: InputSettings;
 };
 
 export type HookKindMeta<TDeclaration = any> = {
@@ -126,8 +125,7 @@ export function dropInvalidCallerFilters<T>(hooks: T[], kindName: string, config
 
 export function dropInvalidArgFilters<T>(hooks: T[], kindName: string, configLabel: string): T[] {
   return hooks.filter((hook) => {
-    const { params = [], overloads = [] } = hook as { params?: Param[]; overloads?: { params?: Param[] }[] };
-    for (const { settings } of [...params, ...overloads.flatMap((overload) => overload.params ?? [])]) {
+    for (const { settings } of (hook as { params?: Param[] }).params ?? []) {
       const { argFilter } = settings;
       const reason = argFilter && errorMessage(() => compileArgFilter(argFilter));
       if (reason === undefined) continue;
@@ -150,7 +148,7 @@ export function normalizeKindHooks<TDeclaration, TCollection extends HookCollect
   const rawHooks: TDeclaration[] = [];
   for (const collection of config.hookCollections) {
     if (!hookKind.isCollection(collection)) continue;
-    rawHooks.push(...hookKind.normalizeCollection(collection, mergeCollectionSettings(collection, settings)));
+    rawHooks.push(...hookKind.normalizeCollection(collection, mergeSettings(settings, collection.settings)));
   }
   const sanitized = sanitizeHookSettings(rawHooks, hookKind.name, hookKind.supportedSettings, configLabel);
   const valid = dropInvalidArgFilters(dropInvalidCallerFilters(sanitized, hookKind.name, configLabel), hookKind.name, configLabel);

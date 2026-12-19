@@ -1,9 +1,8 @@
 metadata:
   name: "Basic Hooking (Android): Select Overloads"
   description: |
-    `overloads` hooks only the overloads with the listed parameter types. A class can be written without its
-    package. Here `receiveOverloaded(String)`
-    is not hooked.
+    `params` hooks only the overload with these parameter types, so two overloads are two hooks. A class can be
+    written without its package. Here `receiveOverloaded(String)` is not hooked.
   version: 1
   author: frooky dev
   platform: Android
@@ -16,9 +15,9 @@ hookCollections:
   - javaClass: org.owasp.mastestapp.MastgTest
     hooks:
       - method: receiveOverloaded
-        overloads:
-          - params: [int]           # receiveOverloaded(int)
-          - params: [String, int]   # or java.lang.String
+        params: [int]           # receiveOverloaded(int)
+      - method: receiveOverloaded
+        params: [String, int]   # or java.lang.String
 
 # Expected events:
 #   receiveOverloaded: argsIn [{type: int, value: 42}]

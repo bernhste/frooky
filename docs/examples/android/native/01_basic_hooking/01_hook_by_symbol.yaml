@@ -24,7 +24,7 @@ hookCollections:
   # short form of a function frooky knows: int unlink(const char *path)
   # Docs: https://www.man7.org/linux/man-pages/man2/unlink.2.html
   - module: libc.so
-    hookSettings:
+    settings:
       callerFilter: { equals: libreceiveString.so }
     hooks:
       - unlink

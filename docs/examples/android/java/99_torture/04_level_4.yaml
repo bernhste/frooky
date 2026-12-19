@@ -12,11 +12,10 @@ metadata:
 # nativeStackTrace ignored for Java hooks.
 # Expected: the app crawls, startup may hit an ANR; a lower Event Rate than level 3.
 
-hookSettings:
+settings:
   javaStackTrace: true
   nativeStackTrace: true
   maxStackFrames: 64
-decoderSettings:
   maxItems: 500
   maxLength: 500
   maxDepth: 5
@@ -37,7 +36,7 @@ hookCollections:
   # Docs: https://developer.android.com/reference/java/lang/String#equals(java.lang.Object)
   # Docs: https://developer.android.com/reference/java/lang/String#format(java.lang.String,%20java.lang.Object...)
   - javaClass: java.lang.String
-    hookSettings:
+    settings:
       callerFilter: { startsWith: org.owasp. }
     hooks:
       - equals

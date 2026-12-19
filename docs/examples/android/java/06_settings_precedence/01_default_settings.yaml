@@ -15,9 +15,8 @@ hookCollections:
   - javaClass: org.owasp.mastestapp.MastgTest
     hooks:
       - method: receiveString
-        overloads:
-          - params:
-              - [java.lang.String, arg]
+        params:
+          - [java.lang.String, arg]
 
 # Expected event after pressing Start:
 #   stackTrace:        empty (default: stack traces are off)

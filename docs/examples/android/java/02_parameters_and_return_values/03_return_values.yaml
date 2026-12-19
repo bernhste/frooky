@@ -16,15 +16,13 @@ hookCollections:
     hooks:
       # returns the byte array it received, here the bytes of "FROOKY"
       - method: toggleCase
-        overloads:
-          - params: ["byte[]"]
-            returns: { decoder: hex }
+        params: ["byte[]"]
+        returns: { decoder: hex }
 
       # returns the BigInteger it received
       - method: receiveBigInteger
-        overloads:
-          - params: [java.math.BigInteger]
-            returns: { decoder: hashCode }
+        params: [java.math.BigInteger]
+        returns: { decoder: hashCode }
 
 # Expected events:
 #   toggleCase:        returnValue {type: "byte[]", value: "0x46524f4f4b59"} (without the decoder: "FROOKY")

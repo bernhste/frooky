@@ -15,7 +15,7 @@ class TestValuePassingNative:
         hook_file = textwrap.dedent("""\
             hookCollections:
               - module: libloadTime.so
-                hookSettings:
+                settings:
                   early: true
                 hooks:
                   - symbol: load_time_constructor
@@ -32,12 +32,12 @@ class TestValuePassingNative:
         hook_file = textwrap.dedent("""\
             hookCollections:
               - module: libloadTime.so
-                hookSettings:
+                settings:
                   early: true
                 hooks:
                   - symbol: load_time_constructor
               - module: libloadStage.so
-                hookSettings:
+                settings:
                   early: true
                   nativeStackTrace: true
                 hooks:
@@ -60,7 +60,7 @@ class TestValuePassingNative:
         hook_file = textwrap.dedent("""\
             hookCollections:
               - module: libc.so
-                hookSettings:
+                settings:
                   early: true
                   javaStackTrace: true
                 hooks:
@@ -83,7 +83,7 @@ class TestValuePassingNative:
                   - symbol: mmap
                   - symbol: munmap
               - module: libc.so
-                hookSettings:
+                settings:
                   callerFilter: { equals: libreceiveString.so }
                 hooks:
                   - symbol: fopen

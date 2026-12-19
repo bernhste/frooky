@@ -141,8 +141,7 @@ function createAgent(
 function makeConfig(overrides: Partial<InputFrookyConfig> = {}): InputFrookyConfig {
   return {
     metadata: { name: "Test Config", platform: "Android" },
-    hookSettings: { ...DEFAULT_HOOK_SETTINGS },
-    decoderSettings: { ...DEFAULT_BASE_DECODER_SETTINGS },
+    settings: { ...DEFAULT_HOOK_SETTINGS, ...DEFAULT_BASE_DECODER_SETTINGS },
     hookCollections: [{ javaClass: "com.example.Test", hooks: [] }],
     ...overrides,
   };
@@ -442,7 +441,7 @@ describe("FrookyAgent", () => {
       const rawManager = fakeResolvingHookManager();
       const normalizeCollection = fakeNormalizeCollection();
       const before = { javaClass: "com.example.Foo", method: "bar" };
-      const after = { javaClass: "com.example.Foo", method: "bar", overloads: [{ params: normalizeInputParams(["int"]) }] };
+      const after = { javaClass: "com.example.Foo", method: "bar", params: normalizeInputParams(["int"]) };
       const other = { javaClass: "com.example.Foo", method: "baz" };
       normalizeCollection.mockReturnValueOnce([before, other]);
       normalizeCollection.mockReturnValueOnce([after]);

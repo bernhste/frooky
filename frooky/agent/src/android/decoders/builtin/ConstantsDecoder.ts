@@ -7,7 +7,7 @@ import { logTypeName } from "../../../shared/logTypeName";
 export class ConstantsDecoder extends Decoder<Java.Wrapper> {
   readonly decoderName = "ConstantsDecoder";
   readonly description =
-    "Decodes a value to the name of the matching constant in `decoderOptions.constants`, or else of the `static final` constants of `decoderOptions.class` or of the hooked class, e.g. `1` to `ENCRYPT_MODE` for `Cipher.init()`.";
+    "Decodes a value to the name of the matching constant: of the ones given, or else of the `static final` constants of the given `class` or of the hooked class, e.g. `1` to `ENCRYPT_MODE` for `Cipher.init()`.";
 
   private readonly configNames = this.settings.decoderOptions?.constants && this.nameByConfigValue(this.settings.decoderOptions.constants);
   private readonly classNames = this.configNames ? undefined : this.nameByClassValue();

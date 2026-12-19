@@ -1,13 +1,13 @@
 # Parameter Declaration
 
-`params` lists the parameters of a method or function, in order. In Java hooks, their types select the [overload](./java-hook-declaration.md#method-overloads). In native hooks, they tell frooky how to read the arguments, since a native function has no type information at runtime; only [common C functions](./native-hook-declaration.md#known-functions) need no `params`. In Swift hooks (iOS, beta), they are listed per overload as in Java hooks, each with its type as in Swift's documentation, see [Swift Parameters and Return Values](./swift-hook-declaration.md#parameters-and-return-values).
+`params` lists the parameters of a method or function, in order. In Java hooks, their types select the [overload](./java-hook-declaration.md#method-overloads). In native hooks, they tell frooky how to read the arguments, since a native function has no type information at runtime; only [common C functions](./native-hook-declaration.md#known-functions) need no `params`. In Swift hooks (iOS, beta), they select the overload as in Java hooks, each with its type as in Swift's documentation, see [Swift Parameters and Return Values](./swift-hook-declaration.md#parameters-and-return-values).
 
 <!-- TOC -->
 
 - [Forms](#forms)
 - [Java Parameters](#java-parameters)
 - [Native Parameters](#native-parameters)
-- [Decoder Settings](#decoder-settings)
+- [What a Parameter Can Have](#what-a-parameter-can-have)
 
 <!-- /TOC -->
 
@@ -37,14 +37,14 @@ Java types are written as in Java, e.g. `byte[]`, `String` or `java.lang.String`
 javaClass: android.webkit.WebView
 hooks:
   - method: $init
-    overloads:
-      - params:
-          - [android.content.Context, context]
-      - params:
-          - [android.content.Context, context]
-          - [android.util.AttributeSet, attrs]
-          - [int, defStyleAttr]
-          - [boolean, privateBrowsing]
+    params:
+      - [android.content.Context, context]
+  - method: $init
+    params:
+      - [android.content.Context, context]
+      - [android.util.AttributeSet, attrs]
+      - [int, defStyleAttr]
+      - [boolean, privateBrowsing]
 ```
 
 This hooks these two [constructors](https://developer.android.com/reference/kotlin/android/webkit/WebView#public-constructors):
@@ -54,7 +54,7 @@ WebView(context: Context)
 WebView(context: Context, attrs: AttributeSet?, defStyleAttr: Int, privateBrowsing: Boolean)
 ```
 
-frooky decodes a Java argument by its runtime class, not by the declared type, see [How frooky Picks a Java Decoder](./decoders-java.md#how-frooky-picks-a-java-decoder). Without `overloads`, every overload is hooked and its parameters are taken from reflection, without names.
+frooky decodes a Java argument by its runtime class, not by the declared type, see [How frooky Picks a Java Decoder](./decoders-java.md#how-frooky-picks-a-java-decoder). Without `params`, every overload is hooked and its parameters are taken from reflection, without names.
 
 ## Native Parameters
 
@@ -87,13 +87,13 @@ int sqlite3_exec(
 
 Declare the parameters up to the last one you want to decode; the ones after it can be left out. How each type is decoded is described in [Decoders for Native Hooks](./decoders-native.md#how-frooky-picks-a-decoder).
 
-## Decoder Settings
+## What a Parameter Can Have
 
-The settings of a parameter override the decoder settings of its hook, collection and file. Only a parameter can have `direction`, `slice` and `argFilter`:
+A parameter describes itself: its `decoder`, `direction`, `slice` and `argFilter` apply to it alone and aren't inherited. It can also have its own limits (`maxDepth`, `maxItems`, `maxLength`) instead of those of the [settings](./additional-features.md#settings-precedence):
 
 ```yaml
 params:
-  - [<type>, <name>, { direction: out, slice: { length: $ret }, maxLength: 256 }]
+  - [<type>, <name>, { direction: out, slice: { length: $ret }, decoder: hex, maxLength: 256 }]
 ```
 
-See [Decoder Settings](./decoders.md#decoder-settings) for every setting.
+See [Decoder Settings](./decoders.md#decoder-settings) for all of them.

@@ -1,7 +1,7 @@
-import { BaseDecoderOptions, BaseDecoderSettings, HookSettings, ObjcValueDecoderName } from "../frookySettings";
+import { ConstantValues, FrookySettings, ObjcValueDecoderName } from "../frookySettings";
 import { ObjcHookDeclaration } from "../hook/hookDeclaration";
 import { InputParam, normalizeInputParams, normalizeInputReturnSettings, ObjcValueType } from "./inputDecodableTypes";
-import { InputDecoderSettings, InputDefaultDecoderSettings, InputHookSettings, InputReturnSettings, normalizeHookShorthand } from "./inputSettings";
+import { InputReturnSettings, InputSettings, mergeSettings, toHookDetails } from "./inputSettings";
 
 /**
  * An Objective-C method: `-` for an instance method or `+` for a class method, then its selector, e.g.
@@ -28,27 +28,24 @@ export interface InputObjcHookDetails {
    * read from the method's type encoding. Declared parameters name the values and set their decoders; there must be
    * one per argument of the method.
    */
-  params?: InputParam<ObjcValueType, ObjcValueDecoderName, BaseDecoderOptions>[];
+  params?: InputParam<ObjcValueType, ObjcValueDecoderName, ConstantValues>[];
 
   /**
-   * Decoder settings for the return value. The return type is read from the method's type encoding; no type is
+   * How the return value is decoded. The return type is read from the method's type encoding; no type is
    * declared.
    */
-  returns?: InputReturnSettings<ObjcValueDecoderName, BaseDecoderOptions>;
+  returns?: InputReturnSettings<ObjcValueDecoderName, ConstantValues>;
 
-  /** Hook settings for this method. Override the collection's settings. */
-  hookSettings?: InputHookSettings;
-
-  /** Decoder settings for this method. Override the collection's settings. */
-  decoderSettings?: InputDecoderSettings<ObjcValueDecoderName>;
+  /** Settings for this method. Override the collection's settings. */
+  settings?: InputSettings;
 }
 
 /**
- * An Objective-C method hook: a method, a `[method, decoderSettings]` tuple, or a detailed declaration.
+ * An Objective-C method hook: a method, a `[method, settings]` tuple, or a detailed declaration.
  *
  * @public
  */
-export type InputObjcHook = ObjcMethodName | [ObjcMethodName, InputDecoderSettings<ObjcValueDecoderName>] | InputObjcHookDetails;
+export type InputObjcHook = ObjcMethodName | [ObjcMethodName, InputSettings] | InputObjcHookDetails;
 
 /**
  * Collection of hooks on methods of one Objective-C class.
@@ -76,11 +73,8 @@ export interface InputObjcHookCollection {
   /** Methods to hook. */
   hooks: InputObjcHook[];
 
-  /** Hook settings for all hooks in this collection. */
-  hookSettings?: InputHookSettings;
-
-  /** Decoder settings for all hooks in this collection. */
-  decoderSettings?: InputDefaultDecoderSettings;
+  /** Settings for all hooks in this collection. */
+  settings?: InputSettings;
 }
 
 export function isObjcHookCollection(hookCollection: object): hookCollection is InputObjcHookCollection {
@@ -97,32 +91,24 @@ export function describeObjcTarget(objcClass: string, method: string): string {
   return `${kind ?? "±"}[${objcClass} ${selector}]`;
 }
 
-// Strips whitespace from the method name so spacing differences produce the same fingerprint.
 export function normalizeObjcHook(
   objcClass: string,
   inputHook: InputObjcHook,
-  hookSettings: HookSettings,
-  decoderSettings: BaseDecoderSettings,
+  inheritedSettings: FrookySettings,
   includeSubclasses = false,
 ): ObjcHookDeclaration {
-  const normalizeMethod = (method: string) => {
-    const { kind, selector } = parseObjcMethodName(method);
-    return `${kind ?? ""}${selector}`;
-  };
-  // Omit when false so declarations without includeSubclasses keep the same fingerprint.
-  const target = { objcClass, ...(includeSubclasses && { includeSubclasses: true }) };
-  return normalizeHookShorthand(
-    inputHook,
+  const { method, params, returns, settings } = toHookDetails<InputObjcHookDetails>(inputHook, (method) => ({ method }));
+  const { hookSettings, decoderSettings } = mergeSettings(inheritedSettings, settings);
+  const { kind, selector } = parseObjcMethodName(method);
+  return {
+    objcClass,
+    // Omit when false so declarations without includeSubclasses keep the same fingerprint.
+    ...(includeSubclasses && { includeSubclasses: true }),
+    // Without whitespace, so spacing differences produce the same fingerprint.
+    method: `${kind ?? ""}${selector}`,
+    ...(params && { params: normalizeInputParams(params, decoderSettings) }),
+    ...(returns && { returns: normalizeInputReturnSettings(returns, decoderSettings) }),
     hookSettings,
     decoderSettings,
-    (method, hookSettings, decoderSettings) => ({ ...target, method: normalizeMethod(method), hookSettings, decoderSettings }),
-    (details, hookSettings, decoderSettings) => ({
-      ...target,
-      method: normalizeMethod(details.method),
-      ...(details.params && { params: normalizeInputParams(details.params, decoderSettings) }),
-      ...(details.returns && { returns: normalizeInputReturnSettings(details.returns, decoderSettings) }),
-      hookSettings,
-      decoderSettings,
-    }),
-  );
+  };
 }

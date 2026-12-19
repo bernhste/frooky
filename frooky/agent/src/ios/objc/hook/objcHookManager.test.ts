@@ -865,9 +865,7 @@ describe("ObjcHookManager", () => {
 
     it("decodes with decoder: bitmask and base64, and the NSError a method writes into its out parameter", async () => {
       const flags = await eventsOf(
-        appHook("-receiveFlags:", [
-          ["NSInteger", "flags", { decoder: "bitmask", decoderOptions: { constants: { READ: 0x1, WRITE: 0x2, SHARE: 0x4 } } }],
-        ]),
+        appHook("-receiveFlags:", [["NSInteger", "flags", { decoder: { bitmask: { READ: 0x1, WRITE: 0x2, SHARE: 0x4 } } }]]),
         () => app.receiveFlags_(5),
       );
       const base64 = await eventsOf(appHook("-receiveBase64:", [["NSString *", "text", { decoder: "base64" }]]), () =>
@@ -930,14 +928,7 @@ describe("ObjcHookManager", () => {
           objcClass: "LAContext",
           params: normalizeInputParams(
             [
-              [
-                "NSInteger",
-                "policy",
-                {
-                  decoder: "constants",
-                  decoderOptions: { constants: { deviceOwnerAuthenticationWithBiometrics: 1, deviceOwnerAuthentication: 2 } },
-                },
-              ],
+              ["NSInteger", "policy", { decoder: { constant: { deviceOwnerAuthenticationWithBiometrics: 1, deviceOwnerAuthentication: 2 } } }],
               ["NSError **", "error", { direction: "out" }],
             ],
             DEFAULT_DECODER_SETTINGS,

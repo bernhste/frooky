@@ -329,19 +329,19 @@ describe("SwiftHookManager", () => {
         DEFAULT_DECODER_SETTINGS,
       );
 
-      const { hooks, warnings } = await resolve(swiftHook("struct", "MastgTest", "passInt32", { overloads: [{ params }] }));
+      const { hooks, warnings } = await resolve(swiftHook("struct", "MastgTest", "passInt32", { params }));
 
       expect(hooks).toBeNull();
       expect(warnings[0]).toContain("2 params declared, but the method takes 1 (without self)");
     });
 
-    it("hooks only the listed overloads, each with its own params, and decodes them as the symbol's types", async () => {
+    it("hooks only the overload its params select, and decodes them as the symbol's types", async () => {
       const number = normalizeInputSwiftParams([["Int", "number"]], DEFAULT_DECODER_SETTINGS);
       const text = normalizeInputSwiftParams([["String", "text"]], DEFAULT_DECODER_SETTINGS);
 
       const all = await resolve(swiftHook("class", "MastgSwiftService", "format(_:)"));
-      const one = await resolve(swiftHook("class", "MastgSwiftService", "format(_:)", { overloads: [{ params: text }] }));
-      const both = await resolve(swiftHook("class", "MastgSwiftService", "format(_:)", { overloads: [{ params: number }, { params: text }] }));
+      const one = await resolve(swiftHook("class", "MastgSwiftService", "format(_:)", { params: text }));
+      const other = await resolve(swiftHook("class", "MastgSwiftService", "format(_:)", { params: number }));
 
       const describeHooks = (hooks: SwiftHook[] | null) =>
         (hooks ?? []).map((hook) => [hook.methodSymbol, hook.params.map((param) => [param.type, param.name])]).sort();
@@ -350,23 +350,17 @@ describe("SwiftHookManager", () => {
         [`${SERVICE}.format(Swift.String) -> Swift.String`, [["Swift.String", undefined]]],
       ]);
       expect(describeHooks(one.hooks)).toEqual([[`${SERVICE}.format(Swift.String) -> Swift.String`, [["Swift.String", "text"]]]]);
-      expect(describeHooks(both.hooks)).toEqual([
-        [`${SERVICE}.format(Swift.Int) -> Swift.String`, [["Swift.Int", "number"]]],
-        [`${SERVICE}.format(Swift.String) -> Swift.String`, [["Swift.String", "text"]]],
-      ]);
-      expect([...all.warnings, ...one.warnings, ...both.warnings]).toEqual([]);
+      expect(describeHooks(other.hooks)).toEqual([[`${SERVICE}.format(Swift.Int) -> Swift.String`, [["Swift.Int", "number"]]]]);
+      expect([...all.warnings, ...one.warnings, ...other.warnings]).toEqual([]);
     });
 
-    it("warns about a listed overload that no method takes, with the types each one takes", async () => {
-      const number = normalizeInputSwiftParams([["Int", "number"]], DEFAULT_DECODER_SETTINGS);
+    it("warns about params that no method takes, with the types each one takes", async () => {
       const flag = normalizeInputSwiftParams([["Bool", "flag"]], DEFAULT_DECODER_SETTINGS);
 
-      const { hooks, warnings } = await resolve(
-        swiftHook("class", "MastgSwiftService", "format(_:)", { overloads: [{ params: number }, { params: flag }] }),
-      );
+      const { hooks, warnings } = await resolve(swiftHook("class", "MastgSwiftService", "format(_:)", { params: flag }));
 
-      expect(targetsOf(hooks)).toEqual([`${SERVICE}.format(_:)`]);
-      expect(warnings.sort()).toEqual([
+      expect(hooks).toBeNull();
+      expect(warnings.filter((warning) => warning.startsWith("Skipping")).sort()).toEqual([
         `Skipping '${SERVICE}.format(Swift.Int) -> Swift.String' for the overload (Bool): param 1 'flag' is declared as 'Bool', but the method takes 'Swift.Int'`,
         `Skipping '${SERVICE}.format(Swift.String) -> Swift.String' for the overload (Bool): param 1 'flag' is declared as 'Bool', but the method takes 'Swift.String'`,
       ]);
@@ -375,7 +369,7 @@ describe("SwiftHookManager", () => {
     it("names a param by its argument label unless the param declares a name", async () => {
       const params = normalizeInputSwiftParams(["String", { type: "String", name: "secret", maxLength: 3 }], DEFAULT_DECODER_SETTINGS);
 
-      const { hooks } = await resolve(swiftHook("class", "MastgSwiftService", "authenticate(user:password:)", { overloads: [{ params }] }));
+      const { hooks } = await resolve(swiftHook("class", "MastgSwiftService", "authenticate(user:password:)", { params }));
 
       expect(hooks![0].params.map((param) => [param.type, param.name, param.direction, param.settings.maxLength])).toEqual([
         ["Swift.String", "user", "in", DEFAULT_DECODER_SETTINGS.maxLength],
@@ -798,12 +792,8 @@ describe("SwiftHookManager", () => {
       const dataProto = await eventsOfCallers(swiftHook("enum", CATALOG, "passDataProtocol"), ["callDataProtocol"]);
       const dataProtoAsHex = await eventsOfCallers(
         swiftHook("enum", CATALOG, "passDataProtocol", {
-          overloads: [
-            {
-              params: normalizeInputSwiftParams([["Data", "plaintext", { byteFormat: "hex" }]], DEFAULT_DECODER_SETTINGS),
-              returns: { ...DEFAULT_DECODER_SETTINGS, byteFormat: "hex" },
-            },
-          ],
+          params: normalizeInputSwiftParams([["Data", "plaintext"]], { ...DEFAULT_DECODER_SETTINGS, byteFormat: "hex" }),
+          returns: { ...DEFAULT_DECODER_SETTINGS, byteFormat: "hex" },
         }),
         ["callDataProtocol"],
       );
@@ -878,7 +868,7 @@ describe("SwiftHookManager", () => {
     it("decodes Foundation's Data with decoder: hex up to maxLength bytes", async () => {
       const returns = { ...DEFAULT_DECODER_SETTINGS, decoder: "hex" as const, maxLength: 3 };
       const events = await eventsOfCallers(
-        swiftHook("enum", CATALOG, "passData", { overloads: [{ params: normalizeInputSwiftParams(["Data"], DEFAULT_DECODER_SETTINGS), returns }] }),
+        swiftHook("enum", CATALOG, "passData", { params: normalizeInputSwiftParams(["Data"], DEFAULT_DECODER_SETTINGS), returns }),
         ["callData"],
       );
 
@@ -897,7 +887,7 @@ describe("SwiftHookManager", () => {
     it("decodes an inout argument on entry and on leave also when its param is declared", async () => {
       const params = normalizeInputSwiftParams([["inout Int", "counter"]], DEFAULT_DECODER_SETTINGS);
 
-      const events = await eventsOfCallers(swiftHook("enum", CATALOG, "passInoutIncrement", { overloads: [{ params }] }), ["callInoutIncrement"]);
+      const events = await eventsOfCallers(swiftHook("enum", CATALOG, "passInoutIncrement", { params }), ["callInoutIncrement"]);
 
       expect([events[0].argsIn, events[0].argsOut]).toEqual([
         [{ type: "Swift.Int", name: "counter", value: CATALOG_INT_1 }],
@@ -1053,12 +1043,8 @@ describe("SwiftHookManager", () => {
       async () => {
         const openEvent = await apiEvent(
           swiftHook("enum", "CryptoKit.AES.GCM", "open(_:using:)", {
-            overloads: [
-              {
-                params: normalizeInputSwiftParams(["AES.GCM.SealedBox", "SymmetricKey"], DEFAULT_DECODER_SETTINGS),
-                returns: { ...DEFAULT_DECODER_SETTINGS, decoder: "string" },
-              },
-            ],
+            params: normalizeInputSwiftParams(["AES.GCM.SealedBox", "SymmetricKey"], DEFAULT_DECODER_SETTINGS),
+            returns: { ...DEFAULT_DECODER_SETTINGS, decoder: "string" },
           }),
           "callAESGCMOpen",
           (e) => e.returnValue?.value === "frooky secret",
@@ -1067,12 +1053,8 @@ describe("SwiftHookManager", () => {
 
         const base64Event = await apiEvent(
           swiftHook("struct", "Foundation.Data", "init(base64Encoded:options:)", {
-            overloads: [
-              {
-                params: normalizeInputSwiftParams(["String", "Data.Base64DecodingOptions"], DEFAULT_DECODER_SETTINGS),
-                returns: { ...DEFAULT_DECODER_SETTINGS, decoder: "string" },
-              },
-            ],
+            params: normalizeInputSwiftParams(["String", "Data.Base64DecodingOptions"], DEFAULT_DECODER_SETTINGS),
+            returns: { ...DEFAULT_DECODER_SETTINGS, decoder: "string" },
           }),
           "callBase64",
           (e) => firstArg(e) === "ZnJvb2t5",
@@ -1273,7 +1255,7 @@ describe("SwiftHookManager", () => {
       async () => {
         const params = normalizeInputSwiftParams([{ type: "Int8", name: "value", argFilter: { min: 101 } }], DEFAULT_DECODER_SETTINGS);
 
-        const recorded = await recordCalls([swiftHook("struct", "MastgTest", "passInt8(_:)", { overloads: [{ params }] })], "passInt8", (address) =>
+        const recorded = await recordCalls([swiftHook("struct", "MastgTest", "passInt8(_:)", { params })], "passInt8", (address) =>
           new NativeFunction(address, "int8", ["int8"])(127),
         );
 
@@ -1292,7 +1274,7 @@ describe("SwiftHookManager", () => {
           [
             swiftHook("struct", "MastgTest", "passInt64"),
             swiftHook("struct", "MastgTest", "passInt*", { hookSettings: withStackTrace }),
-            swiftHook("struct", "MastgTest", "passInt64(_:)", { overloads: [{ params }] }),
+            swiftHook("struct", "MastgTest", "passInt64(_:)", { params }),
           ],
           "passInt64",
           (address) => new NativeFunction(address, "int64", ["int64"])(int64("9223372036854775807")),

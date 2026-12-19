@@ -15,17 +15,14 @@ hookCollections:
     hooks:
       # called with [1, 2, 3] and with 1..100
       - method: receiveIntArray
-        overloads:
-          - params:
-              - ["int[]", numbers, { maxItems: 5 }]
+        params:
+          - ["int[]", numbers, { maxItems: 5 }]
       - method: receiveString
-        overloads:
-          - params:
-              - [java.lang.String, greeting, { maxLength: 7 }]
+        params:
+          - [java.lang.String, greeting, { maxLength: 7 }]
       - method: receiveList
-        overloads:
-          - params:
-              - [java.util.List, letters, { maxItems: 2 }]
+        params:
+          - [java.util.List, letters, { maxItems: 2 }]
 
 # Expected values (argsIn[0].value):
 #   receiveIntArray: [1, 2, 3] and [1, 2, 3, 4, 5, "[truncated at 5]"]

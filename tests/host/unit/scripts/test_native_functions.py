@@ -58,6 +58,12 @@ def test_known_function_joins_the_types_of_the_header_with_the_names_and_setting
     assert render(function) == ('{ params: [["int", "fd", { decoder: "fd" }], ["void *", "buf", { direction: "out", slice: { length: "$ret" } }], ["size_t", "count"]], returns: ["ssize_t", { errno: true }] }')
 
 
+def test_known_function_refers_to_the_constants_of_a_decoder() -> None:
+    annotation: dict[str, Any] = {"params": ["fd", ["buf", {"address": True}], ["count", {"decoder": {"bitmask": "accessMode"}}]], "returns": {}}
+    function = known_function("read", annotation, READ, {"accessMode": ["F_OK"]})
+    assert render(function) == '{ params: [["int", "fd"], ["void *", "buf"], ["size_t", "count", { decoder: { bitmask: ACCESS_MODE } }]], returns: "ssize_t" }'
+
+
 def test_known_function_omits_returns_of_void() -> None:
     assert known_function("free", {"params": ["ptr"], "returns": {}}, declare("free", "void (void *)", "void *"), {}) == {"params": [["void *", "ptr"]]}
 
@@ -68,7 +74,7 @@ def test_known_function_omits_returns_of_void() -> None:
         (["fd", "buf"], "has 3 parameters, but 2"),
         (["fd", ["buf", {"slice": {"length": "size"}}], "count"], "names no parameter"),
         (["fd", ["buf", {"size": 3}], "count"], "unknown settings"),
-        ([["fd", {"constants": "missing"}], "buf", "count"], "unknown constants"),
+        ([["fd", {"decoder": {"constant": "missing"}}], "buf", "count"], "unknown constants"),
     ],
 )
 def test_known_function_rejects_an_annotation_that_does_not_fit(params: list[Any], message: str) -> None:

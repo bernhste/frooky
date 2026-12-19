@@ -82,14 +82,12 @@ describe("native hook normalization and checks", () => {
     };
     const nativeCollection: InputNativeHookCollection = {
       module: "libfoo.so",
-      hookSettings: { maxStackFrames: 20 },
-      decoderSettings: { maxItems: 7 },
+      settings: { maxStackFrames: 20, maxItems: 7 },
       hooks: [
         "plain",
         {
           symbol: "overridden",
-          hookSettings: { maxStackFrames: 30 },
-          decoderSettings: { decoder: "fd" },
+          settings: { maxStackFrames: 30, byteFormat: "hex" },
           params: ["int"],
           returns: ["int", { maxItems: 9 }],
         },
@@ -101,8 +99,8 @@ describe("native hook normalization and checks", () => {
     expect(plain.hookSettings).toEqual({ ...DEFAULT_HOOK_SETTINGS, maxStackFrames: 20, callerFilter: { startsWith: "file" } });
     expect(plain.decoderSettings).toEqual({ maxDepth: 3, maxItems: 7, maxLength: 1000, byteFormat: "auto" });
     expect(overridden.hookSettings).toEqual({ ...DEFAULT_HOOK_SETTINGS, maxStackFrames: 30, callerFilter: { startsWith: "file" } });
-    expect(overridden.params![0].settings).toEqual({ maxDepth: 3, maxItems: 7, maxLength: 1000, byteFormat: "auto", decoder: "fd" });
-    expect(overridden.returns!.settings).toEqual({ maxDepth: 3, maxItems: 9, maxLength: 1000, byteFormat: "auto", decoder: "fd" });
+    expect(overridden.params![0].settings).toEqual({ maxDepth: 3, maxItems: 7, maxLength: 1000, byteFormat: "hex" });
+    expect(overridden.returns!.settings).toEqual({ maxDepth: 3, maxItems: 9, maxLength: 1000, byteFormat: "hex" });
   });
 
   it("normalizes params and returns using the merged decoder settings", () => {
@@ -129,7 +127,7 @@ describe("native hook normalization and checks", () => {
   describe("high-frequency libc hook warnings", () => {
     it("warns when nativeStackTrace is enabled on a high-frequency libc function", () => {
       normalizeNative({
-        hookCollections: [{ module: "libc.so", hookSettings: { nativeStackTrace: true }, hooks: ["open"] }],
+        hookCollections: [{ module: "libc.so", settings: { nativeStackTrace: true }, hooks: ["open"] }],
       });
 
       expect(warnSpy).toHaveBeenCalled();
@@ -139,7 +137,7 @@ describe("native hook normalization and checks", () => {
 
     it("warns when javaStackTrace is enabled on a high-frequency libc function", () => {
       normalizeNative({
-        hookCollections: [{ module: "libc.so", hookSettings: { javaStackTrace: true }, hooks: ["read"] }],
+        hookCollections: [{ module: "libc.so", settings: { javaStackTrace: true }, hooks: ["read"] }],
       });
 
       expect(warnSpy).toHaveBeenCalled();
@@ -150,8 +148,8 @@ describe("native hook normalization and checks", () => {
     it("notes that early hooks get no Java frames before targetReady", () => {
       const infoSpy = spyOn(logger, "info");
       try {
-        const hooksWith = (hookSettings: InputNativeHookCollection["hookSettings"]) =>
-          normalizeNative({ hookCollections: [{ module: "libapp.so", hooks: ["run"], hookSettings }] });
+        const hooksWith = (settings: InputNativeHookCollection["settings"]) =>
+          normalizeNative({ hookCollections: [{ module: "libapp.so", hooks: ["run"], settings }] });
         hooksWith({ early: true, javaStackTrace: true });
         hooksWith({ early: true, nativeStackTrace: true });
         hooksWith({ javaStackTrace: true });
@@ -166,12 +164,12 @@ describe("native hook normalization and checks", () => {
 
     describe("blocked functions", () => {
       const warnings = () => warnSpy.mock.calls.map((call) => String(call[0]));
-      const hooksOf = (module: string, hooks: InputNativeHookCollection["hooks"], hookSettings?: InputNativeHookCollection["hookSettings"]) =>
-        normalizeNative({ hookCollections: [{ module, hooks, hookSettings }] });
+      const hooksOf = (module: string, hooks: InputNativeHookCollection["hooks"], settings?: InputNativeHookCollection["settings"]) =>
+        normalizeNative({ hookCollections: [{ module, hooks, settings }] });
 
       it("skips a function the hook breaks the app on without warning about its unsupported settings", () => {
         const iosHooks = normalizeNative(
-          { hookCollections: [{ module: "libsystem_pthread.dylib", hookSettings: { early: true }, hooks: ["pthread_getspecific"] }] },
+          { hookCollections: [{ module: "libsystem_pthread.dylib", settings: { early: true }, hooks: ["pthread_getspecific"] }] },
           defaultSettings,
           "ios",
         );
@@ -245,7 +243,7 @@ describe("native hook normalization and checks", () => {
     });
 
     it("warns when early is true on a high-frequency libc function without a callerFilter", () => {
-      normalizeNative({ hookCollections: [{ module: "libc.so", hookSettings: { early: true }, hooks: ["open"] }] });
+      normalizeNative({ hookCollections: [{ module: "libc.so", settings: { early: true }, hooks: ["open"] }] });
 
       expect(warnSpy).toHaveBeenCalled();
       const messages = warnSpy.mock.calls.map((call) => String(call[0]));
@@ -260,14 +258,14 @@ describe("native hook normalization and checks", () => {
 
     it("does not warn when early is true on a high-frequency libc function with a callerFilter", () => {
       normalizeNative({
-        hookCollections: [{ module: "libc.so", hookSettings: { early: true, callerFilter: { equals: "libapp.so" } }, hooks: ["open"] }],
+        hookCollections: [{ module: "libc.so", settings: { early: true, callerFilter: { equals: "libapp.so" } }, hooks: ["open"] }],
       });
 
       expect(warnSpy).not.toHaveBeenCalled();
     });
 
     it("does not warn when early is false on a high-frequency libc function without callerFilter and no stack traces", () => {
-      normalizeNative({ hookCollections: [{ module: "libc.so", hookSettings: { early: false }, hooks: ["open"] }] });
+      normalizeNative({ hookCollections: [{ module: "libc.so", settings: { early: false }, hooks: ["open"] }] });
 
       expect(warnSpy).not.toHaveBeenCalled();
     });
@@ -308,8 +306,8 @@ describe("native hook checks on iOS", () => {
   });
 
   const warnings = () => warnSpy.mock.calls.map((call) => String(call[0]));
-  const hooksOf = (module: string, hooks: InputNativeHookCollection["hooks"], hookSettings?: InputNativeHookCollection["hookSettings"]) =>
-    normalizeNative({ hookCollections: [{ module, hooks, hookSettings }] }, defaultSettings, "ios").map((hook) => hook.symbol);
+  const hooksOf = (module: string, hooks: InputNativeHookCollection["hooks"], settings?: InputNativeHookCollection["settings"]) =>
+    normalizeNative({ hookCollections: [{ module, hooks, settings }] }, defaultSettings, "ios").map((hook) => hook.symbol);
 
   it("skips the pthread functions Frida's Interceptor uses in libsystem_pthread.dylib and libSystem.B.dylib", () => {
     expect(hooksOf("libsystem_pthread.dylib", ["pthread_getspecific", "pthread_setspecific", "pthread_mutex_lock"])).toEqual(["pthread_mutex_lock"]);
@@ -336,7 +334,7 @@ describe("native hook checks on iOS", () => {
     expect(hooksOf("libdyld.dylib", ["dlopen"])).toEqual(["dlopen"]);
     expect(hooksOf("libsystem_c.dylib", ["dlopen"])).toEqual(["dlopen"]);
     const [sigprocmask] = normalizeNative(
-      { hookCollections: [{ module: "libsystem_kernel.dylib", hooks: ["sigprocmask"], hookSettings: { nativeStackTrace: true } }] },
+      { hookCollections: [{ module: "libsystem_kernel.dylib", hooks: ["sigprocmask"], settings: { nativeStackTrace: true } }] },
       defaultSettings,
       "ios",
     );

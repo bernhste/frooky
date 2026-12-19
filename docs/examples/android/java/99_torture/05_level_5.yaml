@@ -15,10 +15,9 @@ metadata:
 # Expected: the app freezes, ANRs or crashes. A clean exit, a crash report and a usable output.json pass; a hung
 # frooky or a lost output.json are findings.
 
-hookSettings:
+settings:
   javaStackTrace: true
   maxStackFrames: 16
-decoderSettings:
   maxItems: 1000
   maxLength: 1000
   maxDepth: 10
@@ -58,10 +57,9 @@ hookCollections:
   - javaClass: java.util.HashMap
     hooks:
       - method: put
-        overloads:
-          - params:
-              - [java.lang.Object, key, { decoder: getters }]
-              - [java.lang.Object, value, { decoder: getters }]
+        params:
+          - [java.lang.Object, key, { decoder: getters }]
+          - [java.lang.Object, value, { decoder: getters }]
 
   # Docs: https://developer.android.com/reference/java/util/ArrayList
   - javaClass: java.util.ArrayList

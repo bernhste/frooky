@@ -55,7 +55,7 @@ const CUSTOM_DECODER_REGISTRY: Record<NativeDecoderName, NativeDecoderFactory> =
   utf16: (decodable) => new NativeUtf16Decoder(decodable),
   fd: (decodable) => new NativeFdDecoder(decodable),
   sockaddr: (decodable) => new NativeSockaddrDecoder(decodable),
-  constants: (decodable) => new NativeConstantsDecoder(decodable),
+  constant: (decodable) => new NativeConstantsDecoder(decodable),
   bitmask: (decodable) => new NativeBitmaskDecoder(decodable),
   nullTerminatedArray: nullTerminatedArray,
   openFlags: bitmaskPreset("openFlags"),

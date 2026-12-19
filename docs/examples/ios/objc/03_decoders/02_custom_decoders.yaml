@@ -28,7 +28,7 @@ hookCollections:
           - [NSURL *, url, { decoder: string }]
       - method: "-receiveFlags:"
         params:
-          - [NSInteger, flags, { decoder: bitmask, decoderOptions: { constants: { READ: 0x1, WRITE: 0x2, SHARE: 0x4 } } }]
+          - [NSInteger, flags, { decoder: { bitmask: { READ: 0x1, WRITE: 0x2, SHARE: 0x4 } } }]
 
 # Expected events:
 #   -receiveBase64: value "frooky"

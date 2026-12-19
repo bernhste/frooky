@@ -12,7 +12,7 @@ A Java hook collection hooks methods of one Java class.
 - [Inherited Methods](#inherited-methods)
 - [Class Loaders](#class-loaders)
   - [Classes of Custom Class Loaders](#classes-of-custom-class-loaders)
-- [Hook and Decoder Settings](#hook-and-decoder-settings)
+- [Settings](#settings)
 - [Java Types](#java-types)
   - [Nested Classes](#nested-classes)
   - [Frida Syntax](#frida-syntax)
@@ -24,31 +24,26 @@ A Java hook collection hooks methods of one Java class.
 ```yaml
 javaClass: <fully qualified class name>
 classLoader: <fully qualified ClassLoader class name>   # Optional, see Classes of Custom Class Loaders
-hookSettings:                       # Optional. Override the file's settings for this collection
-  <hook settings>
-decoderSettings:                    # Optional
-  <decoder settings>
+settings:                         # Optional. Override the file's settings for this collection
+  <settings>
 hooks:
-  - <method name>                                     # short form
-  - [<method name>, { <decoder settings> }]           # short form with settings
-  - method: <method name>                             # expanded form
-    overloads:                      # Optional. Default: all overloads
-      - params:
-          - <parameter declaration>
-        returns: <decoder settings> # Optional
-    hookSettings:                   # Optional. Override the collection's settings for this hook
-      <hook settings>
-    decoderSettings:                # Optional
-      <decoder settings>
+  - <method name>                 # short form
+  - [<method name>, { <settings> }]   # short form with settings
+  - method: <method name>         # expanded form
+    params:                       # Optional. Selects an overload. Default: all overloads
+      - <parameter declaration>
+    returns: { <how it's decoded> }   # Optional
+    settings:                     # Optional. Override the collection's settings for this hook
+      <settings>
 ```
 
-| Form                | Hooks                                                                       |
-| ------------------- | --------------------------------------------------------------------------- |
-| Short               | All overloads of the method                                                 |
-| Short with settings | All overloads of the method, with its own `decoderSettings`                 |
-| Expanded            | The overloads listed in `overloads` (all without it), with its own settings |
+| Form                | Hooks                                                                                                       |
+| ------------------- | ----------------------------------------------------------------------------------------------------------- |
+| Short               | All overloads of the method                                                                                 |
+| Short with settings | All overloads of the method, with its own `settings`                                                        |
+| Expanded            | The overload with the types of `params`, or all overloads without it, with its own `returns` and `settings` |
 
-Java hooks declare no return type: frooky gets it by reflection. `returns` only takes decoder settings, see [Return Type Declaration](./return-type-declaration.md#java-return-types). Parameters are described in [Parameter Declaration](./parameter-declaration.md).
+Java hooks declare no return type: frooky gets it by reflection. `returns` only takes how it is decoded, see [Return Type Declaration](./return-type-declaration.md#java-return-types). Parameters are described in [Parameter Declaration](./parameter-declaration.md).
 
 ## Basic Usage
 
@@ -75,12 +70,12 @@ WebView.loadUrl(url: String, additionalHttpHeaders: MutableMap<String!, String!>
 - A nested class is written with `.`, e.g. `android.security.keystore.KeyGenParameterSpec.Builder`, see [Nested Classes](#nested-classes).
 - A class is written by its fully qualified name with dots. frooky rejects a hook file whose `javaClass` or `classLoader` is no such name, e.g. an empty one, `com/example/Foo` or the JVM descriptor `Lcom/example/Foo;`.
 
-The short form with settings changes the decoder settings of one method:
+The short form with settings changes the settings of one method:
 
 ```yaml
 javaClass: javax.crypto.Cipher
 hooks:
-  - [doFinal, { decoder: string }]
+  - [doFinal, { byteFormat: string }]
 ```
 
 This decodes the `byte[]` arguments and return values of every `doFinal` overload as text.
@@ -110,7 +105,7 @@ hooks:
 
 - A pattern only matches the methods the class declares itself, not inherited ones (e.g. `hashCode` of `java.lang.Object`) and not constructors. Hook those by name, see [Inherited Methods](#inherited-methods).
 - YAML reads a value that starts with `*` as an alias, so quote it: `"*Final"`.
-- With `overloads`, frooky hooks the listed overloads of each matching method that has them.
+- With `params`, frooky hooks the overload with these types of each matching method that has it.
 - Methods that frooky never hooks (e.g. `System.loadLibrary`, see [Blocked Functions](./additional-features.md#blocked-functions)) are skipped with a warning, also when a pattern matches them.
 - Method and class wildcards can be combined, e.g. `javaClass: org.owasp.*.HttpClient` with `send*`.
 
@@ -118,22 +113,22 @@ See [`05_method_wildcards.yaml`](./examples/android/java/01_basic_hooking/05_met
 
 ## Method Overloads
 
-To hook only some overloads, list their parameters under `overloads`:
+Without `params`, frooky hooks every overload of a method. With `params`, it hooks only the overload that takes these types. For two overloads, declare two hooks:
 
 ```yaml
 javaClass: android.content.Intent
 hooks:
   - method: putExtra
-    overloads:
-      - params:
-          - [java.lang.String, name]
-          - [java.lang.String, value]
-      - params:
-          - [java.lang.String, name]
-          - ["boolean[]", value]
+    params:
+      - [java.lang.String, name]
+      - [java.lang.String, value]
+  - method: putExtra
+    params:
+      - [java.lang.String, name]
+      - ["boolean[]", value]
 ```
 
-This hooks only these two overloads:
+This hooks these two overloads:
 
 ```kotlin
 Intent.putExtra(name: String!, value: String?): Intent
@@ -159,8 +154,8 @@ An inherited method exists once, in the class that declares it, so frooky hooks 
 - The hook still runs for every call of the method in the process, so a hook on a method of a widely used class, e.g. `hashCode` or `toString` of `java.lang.Object`, slows the app down even if few calls are recorded. `getClass` of `java.lang.Object` is [blocked](./additional-features.md#blocked-functions).
 - A method the class overrides is its own: it is hooked in the class, and calls of the superclass's method on other objects never reach the hook.
 - An inherited static method has no instance to tell its calls apart by, so frooky skips the hook with a warning that names the declaring class. Hook the method there.
-- With `overloads`, list the overloads as the declaring class declares them, e.g. `put(java.lang.Object, java.lang.Object)`. An overload can come from another superclass than the method's other overloads, e.g. `read(byte[])` of `java.io.BufferedInputStream`, which `java.io.FilterInputStream` declares.
-- Without `overloads`, frooky hooks the overloads of the nearest class that declares the method name, not the ones only a class further up has.
+- With `params`, write the types as the declaring class declares them, e.g. `put(java.lang.Object, java.lang.Object)`. The overload can come from another superclass than the method's other overloads, e.g. `read(byte[])` of `java.io.BufferedInputStream`, which `java.io.FilterInputStream` declares.
+- Without `params`, frooky hooks the overloads of the nearest class that declares the method name, not the ones only a class further up has.
 - To record the calls on every object, hook the declaring class itself, e.g. `javaClass: java.util.HashMap`.
 
 See [`07_inherited_methods.yaml`](./examples/android/java/01_basic_hooking/07_inherited_methods.yaml).
@@ -188,22 +183,21 @@ hooks:
 
 See [`04_custom_class_loaders.yaml`](./examples/android/java/01_basic_hooking/04_custom_class_loaders.yaml).
 
-## Hook and Decoder Settings
+## Settings
 
-`hookSettings` and `decoderSettings` can be set on the collection, for all its hooks, or on a hook in the expanded form, overriding the collection. `nativeStackTrace` and `early` don't apply to Java hooks and are ignored with a warning. See [Settings Precedence](./additional-features.md#settings-precedence), [Stack Traces](./additional-features.md#stack-traces), [Caller Filters](./additional-features.md#caller-filters) and [Decoders](./decoders.md).
+`settings` can be set on the collection, for all its hooks, or on a hook, overriding the collection. `nativeStackTrace` and `early` don't apply to Java hooks and are ignored with a warning. See [Settings Precedence](./additional-features.md#settings-precedence), [Stack Traces](./additional-features.md#stack-traces), [Caller Filters](./additional-features.md#caller-filters) and [Decoders](./decoders.md).
 
 ```yaml
 javaClass: android.database.sqlite.SQLiteDatabase
-hookSettings:
+settings:
   javaStackTrace: true
   maxStackFrames: 5
   callerFilter: { startsWith: org.owasp.mastestapp. }
 hooks:
   - method: query
-    overloads:
-      - params:
-          - [java.lang.String, table]
-          - ["java.lang.String[]", columns]
+    params:
+      - [java.lang.String, table]
+      - ["java.lang.String[]", columns]
 ```
 
 ## Java Types
@@ -222,12 +216,12 @@ Parameter types are written as in Java and the [Android API reference](https://d
 
 - Quote array types in YAML, e.g. `"byte[]"`.
 - Leave out type arguments: `java.util.List<java.lang.String>` isn't supported.
-- Without a package, a type fits any class of that name the method takes, also one of the app. If several overloads fit, e.g. `Date` for `java.util.Date` and `java.sql.Date`, frooky skips the overload with a warning that lists them. `javaClass`, `classLoader` and `decoderOptions.class` always need the package.
+- Without a package, a type fits any class of that name the method takes, also one of the app. If several overloads fit, e.g. `Date` for `java.util.Date` and `java.sql.Date`, frooky skips the hook with a warning that lists them. `javaClass`, `classLoader` and the `class` of `constant` and `bitmask` always need the package.
 - Events show every type as in Java with its package, see [Java Types in Events](./output.md#java-types-in-events).
 
 ### Nested Classes
 
-A nested class is written with `.` in `javaClass`, `classLoader`, `decoderOptions.class` and parameter types. Its name at runtime has a `$`, so frooky tries the name as written first, and then with `$` for the dots after capitalized names, from right to left:
+A nested class is written with `.` in `javaClass`, `classLoader`, the `class` of `constant` and `bitmask`, and parameter types. Its name at runtime has a `$`, so frooky tries the name as written first, and then with `$` for the dots after capitalized names, from right to left:
 
 1. `com.example.Main.Outer.Inner`
 2. `com.example.Main.Outer$Inner`

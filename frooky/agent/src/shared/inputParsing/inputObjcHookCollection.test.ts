@@ -31,10 +31,11 @@ describe("inputObjcHookCollection", () => {
   describe("normalizeObjcHook()", () => {
     const hookSettings = { ...DEFAULT_HOOK_SETTINGS };
     const decoderSettings = { ...DEFAULT_BASE_DECODER_SETTINGS };
+    const settings = { hookSettings, decoderSettings };
 
     it("gives the same method however it is spaced", () => {
-      const spaced = normalizeObjcHook("NSUserDefaults", " - setObject:forKey:", hookSettings, decoderSettings);
-      const plain = normalizeObjcHook("NSUserDefaults", "-setObject:forKey:", hookSettings, decoderSettings);
+      const spaced = normalizeObjcHook("NSUserDefaults", " - setObject:forKey:", settings);
+      const plain = normalizeObjcHook("NSUserDefaults", "-setObject:forKey:", settings);
 
       expect(spaced).toEqual(plain);
       expect(plain.method).toBe("-setObject:forKey:");
@@ -44,13 +45,13 @@ describe("inputObjcHookCollection", () => {
       const forms = ["-length", ["-length", { maxItems: 4 }], { method: "-length" }] as const;
 
       for (const form of forms) {
-        expect(normalizeObjcHook("NSData", form as never, hookSettings, decoderSettings, true).includeSubclasses).toBe(true);
-        expect("includeSubclasses" in normalizeObjcHook("NSData", form as never, hookSettings, decoderSettings, false)).toBe(false);
+        expect(normalizeObjcHook("NSData", form as never, settings, true).includeSubclasses).toBe(true);
+        expect("includeSubclasses" in normalizeObjcHook("NSData", form as never, settings, false)).toBe(false);
       }
     });
 
     it("merges the settings of the short form with settings", () => {
-      const hook = normalizeObjcHook("NSData", ["-writeToFile:atomically:", { maxItems: 4 }], hookSettings, decoderSettings);
+      const hook = normalizeObjcHook("NSData", ["-writeToFile:atomically:", { maxItems: 4 }], settings);
 
       expect(hook.decoderSettings).toEqual({ ...decoderSettings, maxItems: 4 });
     });
@@ -58,9 +59,8 @@ describe("inputObjcHookCollection", () => {
     it("normalizes the params and returns of the expanded form with the merged settings", () => {
       const hook = normalizeObjcHook(
         "NSURL",
-        { method: "+URLWithString:", params: [["NSString *", "string"]], returns: { decoder: "string" }, decoderSettings: { maxItems: 8 } },
-        hookSettings,
-        decoderSettings,
+        { method: "+URLWithString:", params: [["NSString *", "string"]], returns: { decoder: "string" }, settings: { maxItems: 8 } },
+        settings,
       );
 
       expect(hook.method).toBe("+URLWithString:");

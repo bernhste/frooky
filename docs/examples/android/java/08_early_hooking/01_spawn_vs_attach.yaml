@@ -16,9 +16,8 @@ hookCollections:
   - javaClass: org.owasp.mastestapp.MainActivity
     hooks:
       - method: onCreate
-        overloads:
-          - params:
-              - [android.os.Bundle, savedInstanceState]
+        params:
+          - [android.os.Bundle, savedInstanceState]
 
 # Expected events:
 #   spawn:  onCreate with argsIn [{type: android.os.Bundle, name: savedInstanceState, value: null}]

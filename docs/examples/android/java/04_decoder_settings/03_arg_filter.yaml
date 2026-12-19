@@ -15,35 +15,29 @@ hookCollections:
   - javaClass: org.owasp.mastestapp.MastgTest
     hooks:
       - method: trackEvent
-        overloads:
-          - params:
-              - [java.lang.String, name, { argFilter: { startsWith: button_ } }]
+        params:
+          - [java.lang.String, name, { argFilter: { startsWith: button_ } }]
 
       - method: receiveString
-        overloads:
-          - params:
-              - [java.lang.String, welcome, { argFilter: { contains: "OWASP" } }]
+        params:
+          - [java.lang.String, welcome, { argFilter: { contains: "OWASP" } }]
 
       # `min` and `max` are included; either can be left out
       - method: receiveInt
-        overloads:
-          - params:
-              - [int, value, { argFilter: { min: 1001 } }]
+        params:
+          - [int, value, { argFilter: { min: 1001 } }]
       # `not` is the opposite: below -10 or above 10
       - method: receiveInt
-        overloads:
-          - params:
-              - [int, outside, { argFilter: { not: { min: -10, max: 10 } } }]
+        params:
+          - [int, outside, { argFilter: { not: { min: -10, max: 10 } } }]
 
       # quote a whole number beyond 2^53: only the first hook matches Long.MAX_VALUE
       - method: receiveLong
-        overloads:
-          - params:
-              - [long, max, { argFilter: { equals: "9223372036854775807" } }]
+        params:
+          - [long, max, { argFilter: { equals: "9223372036854775807" } }]
       - method: receiveLong
-        overloads:
-          - params:
-              - [long, oneLess, { argFilter: { equals: "9223372036854775806" } }]
+        params:
+          - [long, oneLess, { argFilter: { equals: "9223372036854775806" } }]
 
 # Expected events:
 #   trackEvent:    only name "button_click"

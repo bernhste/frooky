@@ -14,7 +14,7 @@ metadata:
 # Needs:  the app's own symbols for the MastgTest hooks (a Debug build).
 
 # Only the app's own calls: Apple's frameworks call these APIs too.
-hookSettings:
+settings:
   callerFilter: { startsWith: MASTestApp }
 
 hookCollections:

@@ -363,7 +363,7 @@ describe("JavaHookManager", () => {
       for (const hooks of results) expect(hooks?.length).toBeGreaterThan(0);
     });
 
-    it("resolves returns with the method's return type and the overload's decoder settings", async () => {
+    it("resolves returns with the method's return type and the declared decoder settings", async () => {
       const manager = new JavaHookManager(stackTrace, frookyAgent);
       const returnSettings = { ...DEFAULT_DECODER_SETTINGS, decoder: "hashCode" as const };
       const hook: JavaHookDeclaration = {
@@ -371,7 +371,8 @@ describe("JavaHookManager", () => {
         method: "indexOf",
         hookSettings: DEFAULT_HOOK_SETTINGS,
         decoderSettings: DEFAULT_BASE_DECODER_SETTINGS,
-        overloads: [{ params: normalizeInputParams(["int"]), returns: returnSettings }],
+        params: normalizeInputParams(["int"]),
+        returns: returnSettings,
       };
 
       const results = await resultsOf(await manager.resolveHooks([hook]));
@@ -385,14 +386,14 @@ describe("JavaHookManager", () => {
       });
     });
 
-    it("falls back to the hook's decoderSettings on returns when an overload does not declare returns", async () => {
+    it("falls back to the hook's decoderSettings on returns when the hook does not declare returns", async () => {
       const manager = new JavaHookManager(stackTrace, frookyAgent);
       const hook: JavaHookDeclaration = {
         javaClass: "java.lang.String",
         method: "indexOf",
         hookSettings: DEFAULT_HOOK_SETTINGS,
         decoderSettings: DEFAULT_BASE_DECODER_SETTINGS,
-        overloads: [{ params: normalizeInputParams(["int"]) }],
+        params: normalizeInputParams(["int"]),
       };
 
       const results = await resultsOf(await manager.resolveHooks([hook]));
@@ -451,7 +452,7 @@ describe("JavaHookManager", () => {
     it("skips a hook with a slice of a value without parts, warns once and installs the others", async () => {
       const { manager, declare, resolve, reverse, calledLimits } = setup();
       const [invalid] = await resultsOf(
-        await manager.resolveHooks([{ ...declare(1), overloads: [{ params: normalizeInputParams([["int", "value", { slice: { length: 2 } }]]) }] }]),
+        await manager.resolveHooks([{ ...declare(1), params: normalizeInputParams([["int", "value", { slice: { length: 2 } }]]) }]),
       );
       const hooks = [...(invalid as JavaHook[]), ...(await resolve(2))];
       const warnSpy = spyOn(logger, "warn");
@@ -473,9 +474,7 @@ describe("JavaHookManager", () => {
     it("drops and counts the calls whose argument doesn't match the argFilter, and records the others", async () => {
       const { manager, declare, reverse, addEventToLog } = setup();
       const [hooks] = await resultsOf(
-        await manager.resolveHooks([
-          { ...declare(0), overloads: [{ params: normalizeInputParams([["int", "value", { argFilter: { equals: 7 } }]]) }] },
-        ]),
+        await manager.resolveHooks([{ ...declare(0), params: normalizeInputParams([["int", "value", { argFilter: { equals: 7 } }]]) }]),
       );
       const [hook] = hooks as JavaHook[];
       manager.registerHooks([hook]);
@@ -1195,12 +1194,8 @@ describe("JavaHookManager", () => {
         javaHook("android.os.Bundle", "putString"),
         {
           ...javaHook("android.net.Uri", "parse"),
-          overloads: [
-            {
-              params: normalizeInputParams(["java.lang.String"], DEFAULT_DECODER_SETTINGS),
-              returns: { ...DEFAULT_DECODER_SETTINGS, decoder: "getters" },
-            },
-          ],
+          params: normalizeInputParams(["java.lang.String"], DEFAULT_DECODER_SETTINGS),
+          returns: { ...DEFAULT_DECODER_SETTINGS, decoder: "getters" },
         },
       ];
       const hooks = (await resultsOf(await manager.resolveHooks(declarations))).flatMap((resolved) => resolved as JavaHook[]);

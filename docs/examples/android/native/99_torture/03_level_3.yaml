@@ -22,7 +22,7 @@ hookCollections:
   # Docs: https://www.man7.org/linux/man-pages/man2/lseek.2.html
   # Docs: https://www.man7.org/linux/man-pages/man3/strerror.3.html
   - module: libc.so
-    decoderSettings:
+    settings:
       maxLength: 256
     hooks:
       - readlink
@@ -64,7 +64,7 @@ hookCollections:
   # Docs: https://www.man7.org/linux/man-pages/man2/mmap.2.html
   # Docs: https://www.man7.org/linux/man-pages/man2/mprotect.2.html
   - module: libc.so
-    decoderSettings:
+    settings:
       maxLength: 256
     hooks:
       - open

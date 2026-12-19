@@ -18,7 +18,7 @@ hookCollections:
   # Docs: https://developer.apple.com/documentation/foundation/nsuserdefaults/stringforkey:?language=objc
   - objcClass: NSUserDefaults
     includeSubclasses: true
-    hookSettings:
+    settings:
       callerFilter: { startsWith: MASTestApp }
     hooks:
       - "-setObject:forKey:"
@@ -55,13 +55,13 @@ hookCollections:
   # With native stack traces: which code asked
   # Docs: https://developer.apple.com/documentation/localauthentication/lacontext/canevaluatepolicy(_:error:)?language=objc
   - objcClass: LAContext
-    hookSettings:
+    settings:
       nativeStackTrace: true
       maxStackFrames: 4
     hooks:
       - method: "-canEvaluatePolicy:error:"
         params:
-          - [NSInteger, policy, { decoder: constants, decoderOptions: { constants: { deviceOwnerAuthenticationWithBiometrics: 1, deviceOwnerAuthentication: 2 } } }]
+          - [NSInteger, policy, { decoder: { constant: { deviceOwnerAuthenticationWithBiometrics: 1, deviceOwnerAuthentication: 2 } } }]
           - [NSError **, error, { direction: out }]
 
 # Expected events:

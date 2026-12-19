@@ -14,27 +14,23 @@ hookCollections:
   - javaClass: org.owasp.mastestapp.MastgTest
     hooks:
       - method: receiveString
-        overloads:
-          - params:
-              - [java.lang.String, first]
+        params:
+          - [java.lang.String, first]
       - method: receiveString
-        overloads:
-          - params:
-              - [java.lang.String, second, { maxLength: 5 }]
+        params:
+          - [java.lang.String, second, { maxLength: 5 }]
 
   # A filter and a stack trace only apply to their own hook.
   - javaClass: org.owasp.mastestapp.MastgTest
     hooks:
       - method: receiveInt
-        overloads:
-          - params:
-              - [int, value]
+        params:
+          - [int, value]
       - method: receiveInt
-        hookSettings:
+        settings:
           javaStackTrace: true
-        overloads:
-          - params:
-              - [int, maxValue, { argFilter: { equals: 2147483647 } }]
+        params:
+          - [int, maxValue, { argFilter: { equals: 2147483647 } }]
 
   # An identical declaration is hooked once.
   - javaClass: org.owasp.mastestapp.MastgTest

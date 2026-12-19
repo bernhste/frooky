@@ -14,7 +14,7 @@ metadata:
 # Expected: the app freezes, ANRs or crashes. A clean crash report and a usable output.json pass; a hung frooky,
 # a lost output.json or a device reboot are findings.
 
-decoderSettings:
+settings:
   maxLength: 1024
 
 hookCollections:
@@ -22,7 +22,7 @@ hookCollections:
   - module: libc.so
     hooks:
       - symbol: malloc
-        hookSettings:
+        settings:
           nativeStackTrace: true
           javaStackTrace: true
           maxStackFrames: 16

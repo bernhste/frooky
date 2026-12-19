@@ -16,7 +16,7 @@ hookCollections:
   # unsigned char *CC_SHA256(const void *data, CC_LONG len, unsigned char *md)
   # Docs: https://developer.apple.com/library/archive/documentation/System/Conceptual/ManPages_iPhoneOS/man3/CC_SHA256.3cc.html
   - module: libcommonCrypto.dylib
-    hookSettings:
+    settings:
       callerFilter: { startsWith: MASTestApp }
     hooks:
       # frooky knows this function and decodes its arguments and return value

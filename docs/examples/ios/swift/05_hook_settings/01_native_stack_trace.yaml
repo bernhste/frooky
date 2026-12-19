@@ -14,7 +14,7 @@ metadata:
 hookCollections:
   # Docs: https://developer.apple.com/documentation/foundation/uuid/init(uuidstring:)
   - swiftStruct: Foundation.UUID
-    hookSettings:
+    settings:
       callerFilter: { startsWith: MASTestApp }
       nativeStackTrace: true
       maxStackFrames: 3

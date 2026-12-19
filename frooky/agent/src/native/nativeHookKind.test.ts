@@ -51,7 +51,7 @@ describe("nativeHookKind()", () => {
   it("keeps early and javaStackTrace on Android native hooks", () => {
     const kind = nativeHookKind(fakeStackTrace, "android");
     const config: InputFrookyConfig = {
-      hookCollections: [{ module: "libapp.so", hookSettings: { early: true, javaStackTrace: true, nativeStackTrace: true }, hooks: ["run"] }],
+      hookCollections: [{ module: "libapp.so", settings: { early: true, javaStackTrace: true, nativeStackTrace: true }, hooks: ["run"] }],
     };
 
     const [hook] = normalizeKindHooks(kind, config, defaultSettings, "hooks.yaml");
@@ -63,7 +63,7 @@ describe("nativeHookKind()", () => {
   it("warns once per file and resets javaStackTrace and early on iOS native hooks before libc checks", () => {
     const kind = nativeHookKind(fakeStackTrace, "ios");
     const config: InputFrookyConfig = {
-      hookCollections: [{ module: "libsystem_kernel.dylib", hookSettings: { early: true, javaStackTrace: true }, hooks: ["read", "open"] }],
+      hookCollections: [{ module: "libsystem_kernel.dylib", settings: { early: true, javaStackTrace: true }, hooks: ["read", "open"] }],
     };
 
     const hooks = normalizeKindHooks(kind, config, defaultSettings, "ios.yaml");

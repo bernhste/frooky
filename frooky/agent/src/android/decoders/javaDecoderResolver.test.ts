@@ -18,7 +18,7 @@ function decodableOf(type: string, decoder?: DecoderName): Decodable {
 describe("JavaDecoderResolver", () => {
   describe("resolveDecoder()", () => {
     it("resolves each registered custom decoder from settings.decoder", () => {
-      const constantsDecoder = JavaDecoderResolver.resolveDecoder(decodableOf("int", "constants"));
+      const constantsDecoder = JavaDecoderResolver.resolveDecoder(decodableOf("int", "constant"));
       expect(constantsDecoder).toBeInstanceOf(OverrideDecoder);
       expect(constantsDecoder.decoderName).toBe(new ConstantsDecoder(decodableOf("int")).decoderName);
 

@@ -16,9 +16,8 @@ hookCollections:
   - javaClass: org.owasp.mastestapp.Secret
     hooks:
       - method: $init
-        overloads:
-          - params:
-              - [java.lang.String, value]
+        params:
+          - [java.lang.String, value]
 
   # fun receiveStatic(arg: String): String, a top-level function in MastgTest.kt
   - javaClass: org.owasp.mastestapp.MastgTestKt

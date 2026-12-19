@@ -8,11 +8,11 @@ export const DEFAULT_BASE_DECODER_SETTINGS: BaseDecoderSettings = {
   maxItems: 100,
   maxLength: 1000,
   byteFormat: "auto",
-  decoder: undefined,
 };
 
 export const DEFAULT_DECODER_SETTINGS: DecoderSettings = {
   ...DEFAULT_BASE_DECODER_SETTINGS,
+  decoder: undefined,
   slice: undefined,
   decoderOptions: undefined,
   argFilter: undefined,

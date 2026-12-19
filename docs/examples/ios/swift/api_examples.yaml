@@ -13,7 +13,7 @@ metadata:
 # See:    docs/swift-hook-declaration.md, docs/decoders-swift.md
 
 # Only the app's own calls: Apple's frameworks call these APIs too.
-hookSettings:
+settings:
   callerFilter: { startsWith: MASTestApp }
 
 hookCollections:
@@ -58,13 +58,7 @@ hookCollections:
       # decodes Base64, e.g. a stored key or token; the decoded Data as UTF-8 text
       # Docs: https://developer.apple.com/documentation/foundation/data/init(base64encoded:options:)
       - method: init(base64Encoded:options:)
-        overloads:
-          # init?(base64Encoded base64String: String, options: Data.Base64DecodingOptions = [])
-          - params: [String, Data.Base64DecodingOptions]
-            returns: { decoder: string }
-          # init?(base64Encoded base64Data: Data, options: Data.Base64DecodingOptions = [])
-          - params: [Data, Data.Base64DecodingOptions]
-            returns: { decoder: string }
+        returns: { decoder: string }
       # encodes Base64, e.g. a token or key before it is stored or sent
       # Docs: https://developer.apple.com/documentation/foundation/data/base64encodedstring(options:)
       - base64EncodedString(options:)
@@ -114,10 +108,9 @@ hookCollections:
   - swiftEnum: CryptoKit.AES.GCM
     hooks:
       - method: open(_:using:)
-        overloads:
-          # static func open(_ sealedBox: AES.GCM.SealedBox, using key: SymmetricKey) throws -> Data
-          - params: [AES.GCM.SealedBox, SymmetricKey]
-            returns: { decoder: string }
+        # static func open(_ sealedBox: AES.GCM.SealedBox, using key: SymmetricKey) throws -> Data
+        params: [AES.GCM.SealedBox, SymmetricKey]
+        returns: { decoder: string }
 
 # Expected events:
 #   URL init(string:):         argsIn [{type: Swift.String, name: string, value: "https://mas.owasp.org/?token=abc"}],

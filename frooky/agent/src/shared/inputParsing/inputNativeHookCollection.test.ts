@@ -46,7 +46,7 @@ describe("inputNativeHookCollection", () => {
     const decoderSettings = { ...DEFAULT_BASE_DECODER_SETTINGS };
 
     it("normalizes a plain symbol string into a full NativeHookDeclaration", () => {
-      expect(normalizeNativeHook("malloc", "libc.so", hookSettings, decoderSettings)).toEqual({
+      expect(normalizeNativeHook("malloc", "libc.so", { hookSettings, decoderSettings })).toEqual({
         symbol: "malloc",
         module: "libc.so",
         hookSettings,
@@ -54,28 +54,28 @@ describe("inputNativeHookCollection", () => {
       });
     });
 
-    it("normalizes a [symbol, decoderSettings] tuple, merging its decoderSettings on top of the collection's", () => {
-      // @ts-expect-error Java-only decoders are rejected on native hooks at compile time.
-      const _invalidHook: InputNativeHookCollection = { module: "libc.so", hooks: [["malloc", { decoder: "getters" }]] };
+    it("normalizes a [symbol, settings] tuple, merging its settings on top of the collection's", () => {
+      // @ts-expect-error Java-only decoders are rejected on native values at compile time.
+      const _invalidHook: InputNativeHookCollection = { module: "libc.so", hooks: [{ symbol: "malloc", returns: ["int", { decoder: "getters" }] }] };
       // @ts-expect-error Return-only `errno` is rejected on native parameters at compile time.
       const _invalidParam: InputNativeHookDetails = { symbol: "open", params: [["const char *", "p", { errno: true }]] };
       void _invalidHook;
       void _invalidParam;
-      const hook = normalizeNativeHook(["malloc", { decoder: "string" }], "libc.so", hookSettings, {
-        ...decoderSettings,
-        maxDepth: 30,
+      const hook = normalizeNativeHook(["malloc", { byteFormat: "hex", nativeStackTrace: true }], "libc.so", {
+        hookSettings,
+        decoderSettings: { ...decoderSettings, maxDepth: 30 },
       });
 
       expect(hook).toEqual({
         symbol: "malloc",
         module: "libc.so",
-        hookSettings,
-        decoderSettings: { ...decoderSettings, maxDepth: 30, decoder: "string" },
+        hookSettings: { ...hookSettings, nativeStackTrace: true },
+        decoderSettings: { ...decoderSettings, maxDepth: 30, byteFormat: "hex" },
       });
     });
 
     it("normalizes an offset hook, keeping offset instead of symbol", () => {
-      expect(normalizeNativeHook({ offset: "0x1a2b4" }, "libfoo.so", hookSettings, decoderSettings)).toEqual({
+      expect(normalizeNativeHook({ offset: "0x1a2b4" }, "libfoo.so", { hookSettings, decoderSettings })).toEqual({
         offset: "0x1a2b4",
         module: "libfoo.so",
         hookSettings,
@@ -84,27 +84,24 @@ describe("inputNativeHookCollection", () => {
     });
 
     it("merges the hook's own partial settings on top of the collection's", () => {
-      const hook = normalizeNativeHook(
-        { symbol: "malloc", hookSettings: { maxStackFrames: 40 }, decoderSettings: { maxDepth: 40 } } as InputNativeHookDetails,
-        "libc.so",
-        { ...hookSettings, maxStackFrames: 30, callerFilter: { startsWith: "collection" } },
-        { ...decoderSettings, maxDepth: 30, maxItems: 30 },
-      );
+      const hook = normalizeNativeHook({ symbol: "malloc", settings: { maxStackFrames: 40, maxDepth: 40 } }, "libc.so", {
+        hookSettings: { ...hookSettings, maxStackFrames: 30, callerFilter: { startsWith: "collection" } },
+        decoderSettings: { ...decoderSettings, maxDepth: 30, maxItems: 30 },
+      });
 
       expect(hook.hookSettings).toEqual({ ...hookSettings, maxStackFrames: 40, callerFilter: { startsWith: "collection" } });
       expect(hook.decoderSettings).toEqual({ ...decoderSettings, maxDepth: 40, maxItems: 30 });
     });
 
-    it("normalizes params and returns using the hook's merged decoderSettings, leaving omitted ones undefined", () => {
-      const bare = normalizeNativeHook({ symbol: "malloc" }, "libc.so", hookSettings, decoderSettings);
+    it("normalizes params and returns using the hook's merged settings, leaving omitted ones undefined", () => {
+      const bare = normalizeNativeHook({ symbol: "malloc" }, "libc.so", { hookSettings, decoderSettings });
       expect(bare.params).toBeUndefined();
       expect(bare.returns).toBeUndefined();
 
       const withTypes = normalizeNativeHook(
-        { symbol: "memcpy", decoderSettings: { maxDepth: 40 }, params: ["void *", "size_t"], returns: "void *" },
+        { symbol: "memcpy", settings: { maxDepth: 40 }, params: ["void *", "size_t"], returns: "void *" },
         "libc.so",
-        hookSettings,
-        { ...decoderSettings, maxItems: 20 },
+        { hookSettings, decoderSettings: { ...decoderSettings, maxItems: 20 } },
       );
       const expectedSettings = { ...DEFAULT_DECODER_SETTINGS, maxDepth: 40, maxItems: 20 };
 
@@ -112,22 +109,20 @@ describe("inputNativeHookCollection", () => {
       expect(withTypes.returns).toEqual(normalizeInputReturn("void *", expectedSettings));
     });
 
-    it("keeps argFilter, slice and decoderOptions on params and returns", () => {
+    it("keeps argFilter, slice and decoders on params and returns", () => {
       const warnSpy = spyOn(logger, "warn");
       try {
         const hook = normalizeNativeHook(
           {
             symbol: "foo",
-            decoderSettings: { decoder: "fd" },
             params: [
               ["char *", "buf", { decoder: "string", argFilter: { matches: "^a" }, slice: { length: "len" } }],
-              ["int", "len", { decoder: "bitmask", decoderOptions: { constants: { A: 1 } } }],
+              ["int", "len", { decoder: { bitmask: { A: 1 } } }],
             ],
-            returns: ["int", { maxItems: 9, decoder: "constants", decoderOptions: { constants: { OK: 0 } } }],
+            returns: ["int", { maxItems: 9, decoder: { constant: { OK: 0 } } }],
           },
           "libfoo.so",
-          hookSettings,
-          { ...decoderSettings, maxItems: 7 },
+          { hookSettings, decoderSettings: { ...decoderSettings, maxItems: 7 } },
         );
 
         expect(hook.params![0].settings).toEqual({
@@ -146,7 +141,7 @@ describe("inputNativeHookCollection", () => {
         expect(hook.returns!.settings).toEqual({
           ...DEFAULT_DECODER_SETTINGS,
           maxItems: 9,
-          decoder: "constants",
+          decoder: "constant",
           decoderOptions: { constants: { OK: 0 } },
         });
         expect(warnSpy).not.toHaveBeenCalled();

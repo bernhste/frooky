@@ -19,7 +19,7 @@
   - [`string`: Decode Bytes as Text](#string-decode-bytes-as-text)
   - [`base64`: Decode Base64 Text](#base64-decode-base64-text)
   - [`hex`: Decode Bytes and Numbers as Hex](#hex-decode-bytes-and-numbers-as-hex)
-  - [`constants` and `bitmask`: Decode Named Constants](#constants-and-bitmask-decode-named-constants)
+  - [`constant` and `bitmask`: Decode Named Constants](#constant-and-bitmask-decode-named-constants)
 - [Decoders for Return Types](#decoders-for-return-types)
 
 <!-- /TOC -->
@@ -32,7 +32,7 @@ Depending on the type, this can be fairly simple. Primitives, such as Integers, 
 
 frooky comes with a set of decoders for various use cases. By default, frooky chooses the best fitting decoder for the type. But you can change what decoder is used or its settings.
 
-This page covers what applies to every hook: the decoder settings, including `slice` and the limits of each Java and native decoder, and the decoders that both Java and native hooks have (`string`, `base64`, `hex`, `constants` and `bitmask`). How frooky picks a decoder and the decoders of only one platform are described per platform:
+This page covers what applies to every hook: the decoder settings, including `slice` and the limits of each Java and native decoder, and the decoders that both Java and native hooks have (`string`, `base64`, `hex`, `constant` and `bitmask`). How frooky picks a decoder and the decoders of only one platform are described per platform:
 
 - [Decoders for Android Java Hooks](./decoders-java.md)
 - [Decoders for Native Hooks](./decoders-native.md)
@@ -41,28 +41,50 @@ This page covers what applies to every hook: the decoder settings, including `sl
 
 ## Decoder Settings
 
-A decoder's behavior is controlled by its decoder settings:
+Two things decide how frooky decodes a value:
 
-| Setting          | Type     | Default     | Description                                                                                                                                                                                                                                                                                                                                                                                                                             |
-| ---------------- | -------- | ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `direction`      | `string` | `"in"`      | When to decode the value: `"in"` (on call), `"out"` (on return), or `"inout"` (both). Only available on parameters, see [`direction`](#direction-declare-the-time-of-decoding).                                                                                                                                                                                                                                                         |
-| `decoder`        | `string` | `undefined` | Overrides the type decoder with a registered custom decoder, see [`decoder`](#decoder-override-the-default-decoder).                                                                                                                                                                                                                                                                                                                    |
-| `slice`          | `object` | `undefined` | The part of an array, a buffer or a string that holds the data, given by values of the call, e.g. `{ length: len }` or `{ offset: off, length: len }`. Only available on parameters, see [`slice`](#slice-decode-only-the-part-with-the-data).                                                                                                                                                                                          |
-| `decoderOptions` | `object` | `undefined` | Options of the decoder selected with `decoder`. For `decoder: constants` and `decoder: bitmask`, `constants` maps names to values, e.g. `{ constants: { O_CREAT: 0x40 } }`; in Java hooks, `class` and `fields` read them from a class instead, e.g. `{ class: javax.crypto.Cipher, fields: "*_MODE" }`. See [`constants` and `bitmask`](#constants-and-bitmask-decode-named-constants). Any other decoder accepts no `decoderOptions`. |
-| `maxDepth`       | `number` | `10`        | Maximum number of nested levels decoded (arrays, lists, maps, bundles, etc.). A whole number, at least `1`, see [limits](#maxitems-maxlength-and-maxdepth-limit-large-and-nested-values).                                                                                                                                                                                                                                               |
-| `maxItems`       | `number` | `100`       | Maximum number of elements decoded per array, list, map, etc. A whole number, at least `1`, see [limits](#maxitems-maxlength-and-maxdepth-limit-large-and-nested-values).                                                                                                                                                                                                                                                               |
-| `maxLength`      | `number` | `1000`      | Maximum number of characters decoded per text, or bytes per buffer. A whole number, at least `1`, see [limits](#maxitems-maxlength-and-maxdepth-limit-large-and-nested-values).                                                                                                                                                                                                                                                         |
-| `byteFormat`     | `string` | `"auto"`    | How byte buffers are decoded: `"auto"` (printable UTF-8 text, else `"0x..."` hex), `"hex"` (always `"0x..."` hex), or `"string"` (always text, replacing non-printable bytes with `.`). See [`byteFormat`](#byteformat-choose-how-byte-buffers-are-decoded).                                                                                                                                                                            |
-| `argFilter`      | `object` | `undefined` | Only captures the event if the decoded argument value matches a condition, e.g. `{ equals: 7 }`, `{ min: 1, max: 1024 }`, `{ startsWith: button_ }`, `{ contains: token }` or `{ matches: "^(GET\|POST)$" }`, or doesn't match it, e.g. `{ not: { equals: 7 } }`. Only available on parameters, see [`argFilter`](#argfilter-capture-only-matching-values).                                                                             |
+- **Settings** are defaults for every value. They go into the `settings` of the file, a hook collection or a hook, and the closest one wins, see [Settings Precedence](./additional-features.md#settings-precedence).
+- **A parameter or return value describes itself**: how it's decoded, when, and which part of it. Nothing of this is inherited, and its `decoder` wins over the settings.
 
-`maxDepth`, `maxItems`, `maxLength` and `byteFormat` can be declared at multiple levels of a hook file (file-level, hook collection, individual hook, or per-parameter/return-value). `decoder` depends on the type of a value, so it can only be set on a hook, a parameter or a return value. `direction`, `slice` and `argFilter` can only be set on a single parameter, `decoderOptions` on a parameter or a return value. The return value of a native hook also has [`errno`](./decoders-native.md#errno). Anywhere else, frooky rejects them. On a parameter, the settings are the third element of the parameter declaration tuple:
+```yaml
+settings:
+  byteFormat: hex                                # every buffer as hex ...
+hookCollections:
+  - javaClass: javax.crypto.Cipher
+    hooks:
+      - method: doFinal
+        params:
+          - ["byte[]", input, { decoder: string }]   # ... but this one as text
+```
+
+The settings for decoding:
+
+| Setting      | Type     | Default  | Description                                                                                                                                                                                                                                                  |
+| ------------ | -------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `byteFormat` | `string` | `"auto"` | How byte buffers are decoded: `"auto"` (printable UTF-8 text, else `"0x..."` hex), `"hex"` (always `"0x..."` hex), or `"string"` (always text, replacing non-printable bytes with `.`). See [`byteFormat`](#byteformat-choose-how-byte-buffers-are-decoded). |
+| `maxDepth`   | `number` | `10`     | Maximum number of nested levels decoded (arrays, lists, maps, bundles, etc.). A whole number, at least `1`, see [limits](#maxitems-maxlength-and-maxdepth-limit-large-and-nested-values).                                                                    |
+| `maxItems`   | `number` | `100`    | Maximum number of elements decoded per array, list, map, etc. A whole number, at least `1`, see [limits](#maxitems-maxlength-and-maxdepth-limit-large-and-nested-values).                                                                                    |
+| `maxLength`  | `number` | `1000`   | Maximum number of characters decoded per text, or bytes per buffer. A whole number, at least `1`, see [limits](#maxitems-maxlength-and-maxdepth-limit-large-and-nested-values).                                                                              |
+
+What a single value can have:
+
+| Key                                 | On                         | Description                                                                                                                                                                                                                                                                                                                   |
+| ----------------------------------- | -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `decoder`                           | Parameter and return value | The decoder to use instead of the one frooky picks for the type, e.g. `hex` or `{ constant: { AF_INET: 2 } }`, see [`decoder`](#decoder-override-the-default-decoder).                                                                                                                                                        |
+| `direction`                         | Parameter                  | When to decode the value: `"in"` (on call, the default), `"out"` (on return), or `"inout"` (both), see [`direction`](#direction-declare-the-time-of-decoding).                                                                                                                                                                |
+| `slice`                             | Parameter                  | The part of an array, a buffer or a string that holds the data, given by values of the call, e.g. `{ length: len }` or `{ offset: off, length: len }`, see [`slice`](#slice-decode-only-the-part-with-the-data).                                                                                                              |
+| `argFilter`                         | Parameter                  | Only captures the event if the decoded argument value matches a condition, e.g. `{ equals: 7 }`, `{ min: 1, max: 1024 }`, `{ startsWith: button_ }`, `{ contains: token }` or `{ matches: "^(GET\|POST)$" }`, or doesn't match it, e.g. `{ not: { equals: 7 } }`, see [`argFilter`](#argfilter-capture-only-matching-values). |
+| `errno`                             | Native return value        | Whether to add why a call failed, see [`errno`](./decoders-native.md#errno).                                                                                                                                                                                                                                                  |
+| `maxDepth`, `maxItems`, `maxLength` | Parameter and return value | The limit for this one value, instead of the one of the settings.                                                                                                                                                                                                                                                             |
+
+Anywhere else, frooky rejects them. On a parameter, they are the third element of the parameter declaration tuple:
 
 ```yaml
 params:
-  - [ <type>, <name>, { <decoder settings> } ]
+  - [ <type>, <name>, { decoder: hex, maxLength: 32 } ]
 ```
 
-See [Settings Precedence](./additional-features.md#settings-precedence) for how these levels combine. The following chapters explain the settings that need more context.
+The following chapters explain the ones that need more context.
 
 ### `direction`: Declare the Time of Decoding
 
@@ -95,11 +117,10 @@ hooks:
 javaClass: java.security.MessageDigest
 hooks:
   - method: digest
-    overloads:
-      - params:
-        - [ "byte[]", buf, { direction: out } ]
-        - [ int, offset ]
-        - [ int, len ]
+    params:
+    - [ "byte[]", buf, { direction: out } ]
+    - [ int, offset ]
+    - [ int, len ]
 ```
 
 **Java in-place mutation (`direction: inout`):**
@@ -110,9 +131,8 @@ hooks:
 javaClass: org.owasp.mastestapp.MastgTest
 hooks:
   - method: toggleCase
-    overloads:
-      - params:
-          - [ "byte[]", data, { direction: inout, decoder: string } ]
+    params:
+      - [ "byte[]", data, { direction: inout, decoder: string } ]
 ```
 
 The event records `data` both on entry (`"frooky"` in `argsIn`) and on return (`"FROOKY"` in `argsOut`).
@@ -178,12 +198,11 @@ Without `offset`, the slice starts at index 0. Without `length`, it ends at the 
 javaClass: javax.crypto.spec.SecretKeySpec
 hooks:
   - method: $init
-    overloads:
-      - params:
-        - [ "byte[]", key, { slice: { offset: offset, length: len } } ]
-        - [ int, offset ]
-        - [ int, len ]
-        - [ java.lang.String, algorithm ]
+    params:
+    - [ "byte[]", key, { slice: { offset: offset, length: len } } ]
+    - [ int, offset ]
+    - [ int, len ]
+    - [ java.lang.String, algorithm ]
 ```
 
 Common APIs that pass a slice:
@@ -203,28 +222,27 @@ Common APIs that pass a slice:
 javaClass: java.io.FileInputStream
 hooks:
   - method: read
-    overloads:
-      - params:
-        - [ "byte[]", b, { direction: out, decoder: string, slice: { offset: off, length: $ret } } ]
-        - [ int, off ]
-        - [ int, len ]
+    params:
+    - [ "byte[]", b, { direction: out, decoder: string, slice: { offset: off, length: $ret } } ]
+    - [ int, off ]
+    - [ int, len ]
 ```
 
 #### `slice` of Native Decoders
 
 `slice` works on these values:
 
-| Decoder of the parameter                                                                          | `length`                                                                                                  | `offset`                         |
-| ------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- | -------------------------------- |
-| `void *`, `unsigned char *`, `uint8_t *`, `int8_t *`, `jbyte *`                                   | Bytes of the buffer, decoded according to [`byteFormat`](#byteformat-choose-how-byte-buffers-are-decoded) | Bytes to skip                    |
-| `char *`, and `decoder: string` on any pointer                                                    | Bytes of the string. NUL bytes in it don't end it.                                                        | Bytes to skip                    |
-| `decoder: base64`                                                                                 | Bytes of the base64 text                                                                                  | Bytes to skip                    |
-| `decoder: hex` on a pointer                                                                       | Bytes to decode as hex. NUL bytes in it don't end it.                                                     | Bytes to skip                    |
-| Other pointers (`int *`, `char **`, ...)                                                          | Elements of the array, see [Pointers and Arrays](./decoders-native.md#pointers-and-arrays)                | Elements to skip                 |
-| `decoder: nullTerminatedArray`                                                                    | –                                                                                                         | Elements to skip, e.g. `argv[0]` |
-| UTF-16 pointers (`const jchar *`, ...), and `decoder: utf16`                                      | Code units of the string (2 bytes each). 0 units in it don't end it.                                      | Code units to skip               |
-| [`decoder: sockaddr`](./decoders-native.md#socket-addresses)                                      | Bytes of the address. Without it, the size that fits its family.                                          | –                                |
-| Values passed by value, unknown types, and the other decoders (`fd`, `constants`, `bitmask`, ...) | –                                                                                                         | –                                |
+| Decoder of the parameter                                                                         | `length`                                                                                                  | `offset`                         |
+| ------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------- | -------------------------------- |
+| `void *`, `unsigned char *`, `uint8_t *`, `int8_t *`, `jbyte *`                                  | Bytes of the buffer, decoded according to [`byteFormat`](#byteformat-choose-how-byte-buffers-are-decoded) | Bytes to skip                    |
+| `char *`, and `decoder: string` on any pointer                                                   | Bytes of the string. NUL bytes in it don't end it.                                                        | Bytes to skip                    |
+| `decoder: base64`                                                                                | Bytes of the base64 text                                                                                  | Bytes to skip                    |
+| `decoder: hex` on a pointer                                                                      | Bytes to decode as hex. NUL bytes in it don't end it.                                                     | Bytes to skip                    |
+| Other pointers (`int *`, `char **`, ...)                                                         | Elements of the array, see [Pointers and Arrays](./decoders-native.md#pointers-and-arrays)                | Elements to skip                 |
+| `decoder: nullTerminatedArray`                                                                   | –                                                                                                         | Elements to skip, e.g. `argv[0]` |
+| UTF-16 pointers (`const jchar *`, ...), and `decoder: utf16`                                     | Code units of the string (2 bytes each). 0 units in it don't end it.                                      | Code units to skip               |
+| [`decoder: sockaddr`](./decoders-native.md#socket-addresses)                                     | Bytes of the address. Without it, the size that fits its family.                                          | –                                |
+| Values passed by value, unknown types, and the other decoders (`fd`, `constant`, `bitmask`, ...) | –                                                                                                         | –                                |
 
 Without `offset`, decoding starts at the pointer. Without `length`, a `char *` ends at its `\0`, and other pointers are read as one element. C usually passes a slice as a pointer to its start (`buf + off`), so `offset` is only needed for APIs that pass the start and the offset separately.
 
@@ -273,7 +291,7 @@ hooks:
 
 For some types, the decoder frooky picks is not sufficient to give the captured value meaningful context (for example, a bitmask `int` where the individual flags matter more than the raw number). In these cases, you can select one of frooky's built-in decoders by name using `decoder`.
 
-The decoder you choose always wins over the one frooky would pick for the value. The built-in decoders differ per platform, see [Built-in Decoders](#built-in-decoders).
+`decoder` belongs to a single parameter or return value, since it depends on what the value is. It always wins over the decoder frooky would pick and over [`byteFormat`](#byteformat-choose-how-byte-buffers-are-decoded). To change how all buffers of a hook, a collection or a file are shown, set `byteFormat`. The built-in decoders differ per platform, see [Built-in Decoders](#built-in-decoders).
 
 If the decoder can't decode a value:
 
@@ -321,9 +339,8 @@ For key/value objects (`Map`, `Bundle`, `ContentValues`, `NSDictionary`), the tr
 javaClass: android.content.Intent
 hooks:
   - method: putExtras
-    overloads:
-      - params:
-        - [ android.os.Bundle, extras, { maxItems: 20, maxDepth: 2 } ]
+    params:
+    - [ android.os.Bundle, extras, { maxItems: 20, maxDepth: 2 } ]
 ```
 
 #### Limits of Native Decoders
@@ -347,10 +364,10 @@ Byte buffers often carry UTF-8 text (JSON, JWTs, HTTP bodies, Keychain items) ju
 - `"hex"`: always decodes the buffer as `"0x..."` hex, even when its bytes are printable text (an empty 0-byte buffer is `"0x"`).
 - `"string"`: always decodes the buffer as text — UTF-8 if valid, otherwise ASCII with `.` for non-printable bytes — which is useful when inspecting binary payloads with embedded strings.
 
-Unlike `decoder: hex` or `decoder: string`, which replace the top-level decoder of a parameter or return value, `byteFormat` cascades into nested containers (`Bundle`, `ContentValues`, `Map`, `NSArray`, `NSDictionary`, and Swift structs, enums and collections). Cryptographic key, IV and salt fields (`Key.getEncoded()`, `Cipher.getIV()`, `KeySpec` and `AlgorithmParameterSpec` getters) always stay hex. An explicit `decoder:` on a parameter or return value overrides `byteFormat` for that value (`decoder: base64` always decodes printable UTF-8 as text and binary bytes as hex).
+`byteFormat` is a setting of the file, a hook collection or a hook, not of a single value: use `decoder: hex` or `decoder: string` there. Unlike these, which only decode the parameter or return value itself, `byteFormat` also applies to the buffers in nested containers (`Bundle`, `ContentValues`, `Map`, `NSArray`, `NSDictionary`, and Swift structs, enums and collections). Cryptographic key, IV and salt fields (`Key.getEncoded()`, `Cipher.getIV()`, `KeySpec` and `AlgorithmParameterSpec` getters) always stay hex. The `decoder` of a parameter or return value wins over `byteFormat` (`decoder: base64` always decodes printable UTF-8 as text and binary bytes as hex).
 
 ```yaml
-decoderSettings:
+settings:
   byteFormat: hex
 
 hookCollections:
@@ -409,15 +426,15 @@ These decoders can be selected with `decoder`, on a parameter and on a return va
 | [`string`](#string-decode-bytes-as-text)                              | ✓    | ✓      | ✓           | ✓            | Bytes as text (or `-description` / `Swift.String`)                        |
 | [`base64`](#base64-decode-base64-text)                                | ✓    | ✓      | ✓           | ✓            | Base64 text or bytes as the bytes it encodes                              |
 | [`hex`](#hex-decode-bytes-and-numbers-as-hex)                         | ✓    | ✓      | ✓           | ✓            | Bytes or a number as hex                                                  |
-| [`constants`](#constants-and-bitmask-decode-named-constants)          | ✓    | ✓      | ✓           | ✓            | An integer as the name of its constant                                    |
-| [`bitmask`](#constants-and-bitmask-decode-named-constants)            | ✓    | ✓      | ✓           | ✓            | An integer as the names of the constants whose bits are set               |
+| [`constant`](#constant-and-bitmask-decode-named-constants)            | ✓    | ✓      | ✓           | ✓            | An integer as the name of its constant                                    |
+| [`bitmask`](#constant-and-bitmask-decode-named-constants)             | ✓    | ✓      | ✓           | ✓            | An integer as the names of the constants whose bits are set               |
 | [`getters`](./decoders-java.md#getters)                               | ✓    |        |             |              | An object through its public `get*()` and `is*()` methods                 |
 | [`hashCode`](./decoders-java.md#hashcode)                             | ✓    |        |             |              | An object as `<class>@<identity hash code>`, the `hashCode` of its events |
 | [`utf16`](./decoders-native.md#utf-16-strings)                        |      | ✓      | C types     |              | A pointer as a UTF-16 string                                              |
 | [`nullTerminatedArray`](./decoders-native.md#pointers-and-arrays)     |      | ✓      | C types     |              | A pointer to pointers as an array that ends at a NULL pointer             |
 | [`fd`](./decoders-native.md#file-descriptors)                         |      | ✓      | C types     |              | An `int` file descriptor as the file, socket or pipe it refers to         |
 | [`sockaddr`](./decoders-native.md#socket-addresses)                   |      | ✓      | C types     |              | A `struct sockaddr *` as its IP address and port, or its path             |
-| [`openFlags`, `mmapProt`, ...](./decoders-native.md#constant-presets) |      | ✓      | C types     |              | `constants` and `bitmask` with the constants of system calls built in     |
+| [`openFlags`, `mmapProt`, ...](./decoders-native.md#constant-presets) |      | ✓      | C types     |              | `constant` and `bitmask` with the constants of system calls built in      |
 
 ## Shared Decoders
 
@@ -431,9 +448,8 @@ These decoders can be selected with `decoder`, on a parameter and on a return va
 javaClass: org.owasp.mastestapp.MastgTest
 hooks:
   - method: receiveTextBytes
-    overloads:
-      - params:
-          - ["byte[]", text, { decoder: string }]
+    params:
+      - ["byte[]", text, { decoder: string }]
 ```
 
 This decodes `text` as `"Hello frooky"` (and replaces non-printable bytes with `.` instead of falling back to hex as `byteFormat: auto` does).
@@ -463,9 +479,8 @@ At most `maxLength` bytes or characters are decoded, and a longer string ends wi
 javaClass: org.owasp.mastestapp.MastgTest
 hooks:
   - method: receiveBase64
-    overloads:
-      - params:
-          - [java.lang.String, encoded, { decoder: base64 }]
+    params:
+      - [java.lang.String, encoded, { decoder: base64 }]
 ```
 
 This decodes `"SGVsbG8gZnJvb2t5"` as `"Hello frooky"`, and the base64 of the bytes `0x00` to `0x0f` as `"0x000102030405060708090a0b0c0d0e0f"`.
@@ -495,9 +510,8 @@ At most `maxLength` decoded bytes are shown, and longer output ends with `...`. 
 javaClass: org.owasp.mastestapp.MastgTest
 hooks:
   - method: receiveByteArray
-    overloads:
-      - params:
-          - ["byte[]", bytes, { decoder: hex }]
+    params:
+      - ["byte[]", bytes, { decoder: hex }]
 ```
 
 This decodes `bytes` as `"0x010203"`.
@@ -517,30 +531,30 @@ This decodes `INT_MIN` and `INT_MAX` as `"0x80000000"` and `"0x7fffffff"`. On `r
 
 At most `maxLength` bytes or `maxItems` array elements are decoded. A cut hex string ends with `...`, a cut list with a `"[truncated at N]"` marker. See [`03_custom_decoders.yaml`](examples/android/java/03_decoders/03_custom_decoders.yaml), [`01_strings_and_buffers.yaml`](examples/android/native/03_decoders/01_strings_and_buffers.yaml) and [`04_constants_and_bitmasks.yaml`](examples/android/native/03_decoders/04_constants_and_bitmasks.yaml).
 
-### `constants` and `bitmask`: Decode Named Constants
+### `constant` and `bitmask`: Decode Named Constants
 
 Many APIs take an integer that stands for one or more named constants, e.g. the `opmode` of `Cipher.init()`, the `flags` of `Intent.setFlags()` or the `flags` of `open`. Such an integer is decoded to the names of its constants:
 
-- `decoder: constants`: the name of the constant with exactly this value, e.g. `"LOG_LEVEL_WARN"`. A value without a constant is decoded as the value itself.
+- `decoder: constant`: the name of the constant with exactly this value, e.g. `"LOG_LEVEL_WARN"`. A value without a constant is decoded as the value itself.
 - `decoder: bitmask`: the names of the constants whose bits are set, as a list, e.g. `["PERMISSION_READ", "PERMISSION_SHARE"]`. Bits that no constant has are added as one hex string, e.g. `"0x100"`. A constant with the value `0` is only shown if no bit is set, and a constant with several bits wins over the constants it includes.
 
-`decoderOptions` is only accepted by `constants` and `bitmask`; on a value with any other decoder, frooky skips the hook with a warning.
+The constants follow the name of the decoder, as a map (`{ decoder: { constant: { AF_INET: 2 } } }`) or, in Java hooks, as the fields of a class.
 
 The constants are numbers, so only numeric values can be decoded:
 
 - **Native hooks**: integers passed by value, e.g. `int`, `unsigned long` or `uint32_t`. A pointer, e.g. `int *`, isn't followed, so its address is decoded. frooky skips a hook that sets one of these decoders, or a [preset](./decoders-native.md#constant-presets), on a `float` or `double`.
-- **Java hooks**: values of a primitive type. Any other value, e.g. an `int[]`, a `List` or a boxed `Integer`, is decoded as if no `decoder` were set, and frooky logs a warning, once per parameter. A map in `decoderOptions: { constants }` matches `int`, `long`, `short`, `byte`, `float` and `double` values. The constants of a class are its fields of the type of the value, so a `boolean` or `char` value can be decoded too. Fields of other types, e.g. `String` constants such as `KeyProperties.KEY_ALGORITHM_AES`, are never matched. `bitmask` only decodes `int`, `long`, `short`, `byte` and `char` values.
+- **Java hooks**: values of a primitive type. Any other value, e.g. an `int[]`, a `List` or a boxed `Integer`, is decoded as if no `decoder` were set, and frooky logs a warning, once per parameter. A map of constants matches `int`, `long`, `short`, `byte`, `float` and `double` values. The constants of a class are its fields of the type of the value, so a `boolean` or `char` value can be decoded too. Fields of other types, e.g. `String` constants such as `KeyProperties.KEY_ALGORITHM_AES`, are never matched. `bitmask` only decodes `int`, `long`, `short`, `byte` and `char` values.
 
 #### A Map of Constants
 
-`decoderOptions: { constants }` maps the names to their values. YAML reads `0x40` as a number, so hex values can be written as they are in C headers:
+The map has the names and their values. YAML reads `0x40` as a number, so hex values can be written as they are in C headers:
 
 ```yaml
 module: libreceiveFundamentalValue.so
 hooks:
   - symbol: set_permissions
     params:
-      - [ unsigned int, permissions, { decoder: bitmask, decoderOptions: { constants: { PERMISSION_READ: 0x1, PERMISSION_WRITE: 0x2, PERMISSION_SHARE: 0x4 } } } ]
+      - [ unsigned int, permissions, { decoder: { bitmask: { PERMISSION_READ: 0x1, PERMISSION_WRITE: 0x2, PERMISSION_SHARE: 0x4 } } } ]
 ```
 
 Java hooks can also read the constants from a class (see [below](#java-hooks-the-constants-of-a-class)). A map helps when no class declares them, or the app is obfuscated and its fields have no meaningful names:
@@ -549,9 +563,8 @@ Java hooks can also read the constants from a class (see [below](#java-hooks-the
 javaClass: org.owasp.mastestapp.MastgTest
 hooks:
   - method: receiveMode
-    overloads:
-      - params:
-        - [int, opmode, { decoder: constants, decoderOptions: { constants: { ENCRYPT: 1, DECRYPT: 2 } } }]
+    params:
+    - [int, opmode, { decoder: { constant: { ENCRYPT: 1, DECRYPT: 2 } } }]
 ```
 
 `receiveMode(MODE_DECRYPT)` is decoded as `"DECRYPT"`, the name from the map, not the class's own `MODE_DECRYPT`.
@@ -562,14 +575,14 @@ hooks:
 
 #### Java Hooks: The Constants of a Class
 
-In Java hooks, `constants` and `bitmask` can also take their constants from the `static final` fields of a class, set with `decoderOptions`:
+In Java hooks, `constant` and `bitmask` can also take their constants from the `static final` fields of a class:
 
-| `decoderOptions`              | Constants                                                       |
-| ----------------------------- | --------------------------------------------------------------- |
-| none                          | the `static final` fields of the hooked class                   |
-| `fields: "*_MODE"`            | the `static final` fields of the hooked class whose names match |
-| `class: <class>` (+ `fields`) | the `static final` fields of that class (whose names match)     |
-| `constants: { NAME: value }`  | the map; it can't be combined with `class` or `fields`          |
+| `decoder`                                            | Constants                                                       |
+| ---------------------------------------------------- | --------------------------------------------------------------- |
+| `constant`                                           | the `static final` fields of the hooked class                   |
+| `{ constant: { fields: "*_MODE" } }`                 | the `static final` fields of the hooked class whose names match |
+| `{ constant: { class: <class>, fields: "*_MODE" } }` | the same of another class; without `fields`, all of its fields  |
+| `{ constant: { NAME: value } }`                      | the map                                                         |
 
 Only fields of the type of the value are used, e.g. the `int` fields for an `int` parameter. In `fields`, `*` matches any characters.
 
@@ -579,13 +592,12 @@ Only fields of the type of the value are used, e.g. the `int` fields for an `int
 javaClass: javax.crypto.Cipher
 hooks:
   - method: init
-    overloads:
-      - params:
-        - [int, opmode, { decoder: constants, decoderOptions: { fields: "*_MODE" } }]
-        - [java.security.Key, key]
+    params:
+    - [int, opmode, { decoder: { constant: { fields: "*_MODE" } } }]
+    - [java.security.Key, key]
 ```
 
-This decodes the `opmode` argument of [`Cipher.init(int, Key)`](<https://developer.android.com/reference/javax/crypto/Cipher#init(int,%20java.security.Key)>) to `"ENCRYPT_MODE"`, `"DECRYPT_MODE"`, etc. `fields` matters here: `Cipher` also declares `PUBLIC_KEY`, which is `1` like `ENCRYPT_MODE`, so without it `opmode` may be decoded as `"PUBLIC_KEY"`. A class without such duplicates needs no `decoderOptions` at all, e.g. `{ decoder: constants }`.
+This decodes the `opmode` argument of [`Cipher.init(int, Key)`](<https://developer.android.com/reference/javax/crypto/Cipher#init(int,%20java.security.Key)>) to `"ENCRYPT_MODE"`, `"DECRYPT_MODE"`, etc. `fields` matters here: `Cipher` also declares `PUBLIC_KEY`, which is `1` like `ENCRYPT_MODE`, so without it `opmode` may be decoded as `"PUBLIC_KEY"`. A class without such duplicates needs only the name, i.e. `{ decoder: constant }`.
 
 The same works for a bitmask. The flags of [`Intent.setFlags(int)`](<https://developer.android.com/reference/android/content/Intent#setFlags(int)>) are `Intent`'s own `FLAG_*` constants:
 
@@ -593,9 +605,8 @@ The same works for a bitmask. The flags of [`Intent.setFlags(int)`](<https://dev
 javaClass: android.content.Intent
 hooks:
   - method: setFlags
-    overloads:
-      - params:
-        - [int, flags, { decoder: bitmask, decoderOptions: { fields: "FLAG_*" } }]
+    params:
+    - [int, flags, { decoder: { bitmask: { fields: "FLAG_*" } } }]
 ```
 
 `Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK` is decoded as `["FLAG_ACTIVITY_NEW_TASK", "FLAG_ACTIVITY_CLEAR_TASK"]`. Where several constants have the same bits, e.g. `FLAG_ACTIVITY_NO_HISTORY` and `FLAG_RECEIVER_REGISTERED_ONLY`, the first one of the class is shown; a narrower pattern such as `FLAG_ACTIVITY_*` picks the right one.
@@ -606,10 +617,9 @@ hooks:
 javaClass: android.security.keystore.KeyGenParameterSpec.Builder
 hooks:
   - method: $init
-    overloads:
-      - params:
-        - [java.lang.String, keystoreAlias]
-        - [int, purposes, { decoder: bitmask, decoderOptions: { class: android.security.keystore.KeyProperties, fields: "PURPOSE_*" } }]
+    params:
+    - [java.lang.String, keystoreAlias]
+    - [int, purposes, { decoder: { bitmask: { class: android.security.keystore.KeyProperties, fields: "PURPOSE_*" } } }]
 ```
 
 `KeyProperties.PURPOSE_SIGN | KeyProperties.PURPOSE_VERIFY` is decoded as `["PURPOSE_SIGN", "PURPOSE_VERIFY"]`. The same helps for an app's own wrapper around an API, e.g. `{ class: javax.crypto.Cipher, fields: "*_MODE" }` on a wrapper method's parameter that takes a `Cipher` mode.
@@ -622,16 +632,15 @@ See [`03_custom_decoders.yaml`](examples/android/java/03_decoders/03_custom_deco
 
 ## Decoders for Return Types
 
-Return values are always decoded once the function or method completes (see [Return Type Declaration](./return-type-declaration.md)). To customize how a return value is decoded, add decoder settings to the `returns`: [Java](./decoders-java.md#return-values), [native](./decoders-native.md#return-values). Every [built-in decoder](#built-in-decoders) works on a return value, e.g. `base64`:
+Return values are always decoded once the function or method completes (see [Return Type Declaration](./return-type-declaration.md)). To customize how a return value is decoded, add a `decoder` or a limit to the `returns`: [Java](./decoders-java.md#return-values), [native](./decoders-native.md#return-values). Every [built-in decoder](#built-in-decoders) works on a return value, e.g. `base64`:
 
 ```yaml
 javaClass: org.owasp.mastestapp.MastgTest
 hooks:
   - method: receiveBase64
-    overloads:
-      - params:
-          - [java.lang.String, encoded]
-        returns: { decoder: base64 }
+    params:
+      - [java.lang.String, encoded]
+    returns: { decoder: base64 }
 ```
 
 `slice` is only supported on parameters, so a buffer that a native function returns can't get a length.

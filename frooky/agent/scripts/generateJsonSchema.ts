@@ -78,7 +78,7 @@ jsonSchema.properties.hookCollections.items.anyOf = jsonSchema.properties.hookCo
   variant.anyOf && !variant.properties ? variant.anyOf : [variant],
 );
 
-// Reject unknown properties while leaving open maps (e.g. `decoderOptions.constants`, which have no `properties`) intact.
+// Reject unknown properties while leaving open maps (e.g. the constants of `decoder: { constant: ... }`, which have no `properties`) intact.
 function rejectUnknownProperties(node: JsonSchemaNode | undefined) {
   if (!node || typeof node !== "object") return;
   if (node.properties) node.additionalProperties = false;

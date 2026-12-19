@@ -17,9 +17,8 @@ hookCollections:
       # a LabeledIntent declared as Parcelable: the decoder of its superclass Intent; `decoder` wins over it
       # Docs: https://developer.android.com/reference/android/content/pm/LabeledIntent
       - method: receiveParcelable
-        overloads:
-          - params: [android.os.Parcelable]
-            returns: { decoder: string }
+        params: [android.os.Parcelable]
+        returns: { decoder: string }
 
       # a TreeMap declared as Object: the decoder of java.util.Map
       - receiveAny

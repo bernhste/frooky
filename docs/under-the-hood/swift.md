@@ -117,7 +117,7 @@ The symbols of a module come from its symbol table (`enumerateSymbols()`), skipp
 
 Each candidate's demangled symbol is parsed (`parseSwiftMethodSignature()`) into the method's name, argument labels, argument types, return type, and whether it is `async` or `throws`; ownership modifiers such as `__shared`, `borrowing`, `consuming`, `sending` and `isolated` are dropped, `inout` stays. Then it must match the declaration (`matchesSwiftMethodDeclaration()`): `login` matches every overload, `login(user:password:)` only the one with these labels, `_` being an unlabeled argument, and a `*` matches any characters. A symbol frooky can't parse is skipped with a warning if its name matches.
 
-Without `params`, the parameters are built from the signature: the argument types (without `inout`), the argument labels as names, `inout` arguments as `direction: inout` and the rest as `in`, each with the declaration's `decoderSettings`. With `params`, there must be one per argument (without `self`), else the method is skipped with a warning.
+Without `params`, the parameters are built from the signature: the argument types (without `inout`), the argument labels as names, `inout` arguments as `direction: inout` and the rest as `in`, each with the decoder settings of the declaration. With `params`, there must be one per argument (without `self`), else the method is skipped with a warning.
 
 If no method matches, frooky warns, and the declaration is `not found`. If the type's module has no Swift symbols, e.g. an app built for release, the warning says so (`strippedReason()`): its structs', enums' and classes' methods have no symbols. The symbol caches are cleared after each resolution pass, so large frameworks' symbol tables aren't kept.
 
@@ -162,7 +162,7 @@ A Swift hook's `callerFilter` matches the module of the **direct caller** by the
 | `Swift.String`, `Swift.Character` | `SwiftStringDecoder` | the text, truncated cleanly on UTF-8 code-point boundaries at `maxLength` bytes               |
 | Any other Swift or C type         | `SwiftValueDecoder`  | the value formatted by `decodeSwiftValue()` (see [Values and Bridging](#values-and-bridging)) |
 
-A `decoder:` overrides the table: `string` (`SwiftDataStringDecoder` for `Data` or `Optional<Data>` as UTF-8 text, `SwiftStringDecoder` otherwise, which also decodes a runtime `Data` in a generic or existential parameter as UTF-8 text), `hex` (`SwiftHexDecoder` for `Data`, `String`, integers and floats), `base64` (`SwiftBase64Decoder` for `String` and `Data`), and `constants` / `bitmask` (`SwiftConstantsDecoder` / `SwiftBitmaskDecoder` for Swift integers and imported C enums or option sets). On generic parameters (`A`) and existentials (`Any`), the custom decoders inspect the runtime value.
+A `decoder:` overrides the table: `string` (`SwiftDataStringDecoder` for `Data` or `Optional<Data>` as UTF-8 text, `SwiftStringDecoder` otherwise, which also decodes a runtime `Data` in a generic or existential parameter as UTF-8 text), `hex` (`SwiftHexDecoder` for `Data`, `String`, integers and floats), `base64` (`SwiftBase64Decoder` for `String` and `Data`), and `constant` / `bitmask` (`SwiftConstantsDecoder` / `SwiftBitmaskDecoder` for Swift integers and imported C enums or option sets). On generic parameters (`A`) and existentials (`Any`), the custom decoders inspect the runtime value.
 
 **Sources:**
 

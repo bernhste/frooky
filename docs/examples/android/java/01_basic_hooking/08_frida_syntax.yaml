@@ -16,81 +16,64 @@ hookCollections:
     hooks:
       # Arrays of primitives
       - method: receiveBooleanArray
-        overloads:
-          - params: ["[Z"]                      # boolean[]
+        params: ["[Z"]                      # boolean[]
       - method: receiveByteArray
-        overloads:
-          - params: ["[B"]                      # byte[]
+        params: ["[B"]                      # byte[]
       - method: receiveCharArray
-        overloads:
-          - params: ["[C"]                      # char[]
+        params: ["[C"]                      # char[]
       - method: receiveShortArray
-        overloads:
-          - params: ["[S"]                      # short[]
+        params: ["[S"]                      # short[]
       - method: receiveIntArray
-        overloads:
-          - params: [["[I", { maxItems: 3 }]]   # int[]
+        params: [["[I", { maxItems: 3 }]]   # int[]
       - method: receiveLongArray
-        overloads:
-          - params: ["[J"]                      # long[]
+        params: ["[J"]                      # long[]
       - method: receiveFloatArray
-        overloads:
-          - params: ["[F"]                      # float[]
+        params: ["[F"]                      # float[]
       - method: receiveDoubleArray
-        overloads:
-          - params: ["[D"]                      # double[]
+        params: ["[D"]                      # double[]
 
       # Arrays of objects, and arrays of arrays
       - method: receiveStringArray
-        overloads:
-          - params: ["[Ljava.lang.String;"]     # java.lang.String[]
+        params: ["[Ljava.lang.String;"]     # java.lang.String[]
       - method: receiveNestedPrimitivesArray
-        overloads:
-          - params: ["[[[I"]                    # int[][][]
+        params: ["[[[I"]                    # int[][][]
       - method: receiveNestedObjectArray
-        overloads:
-          - params: ["[[[Ljava.lang.String;"]   # java.lang.String[][][]
+        params: ["[[[Ljava.lang.String;"]   # java.lang.String[][][]
 
       # Nested classes
       - method: receiveEnum
-        overloads:
-          - params: [org.owasp.mastestapp.MastgTest$Direction]    # org.owasp.mastestapp.MastgTest.Direction
+        params: [org.owasp.mastestapp.MastgTest$Direction]    # org.owasp.mastestapp.MastgTest.Direction
       - method: receiveMapEntry
-        overloads:
-          - params: [java.util.Map$Entry]       # java.util.Map.Entry
+        params: [java.util.Map$Entry]       # java.util.Map.Entry
 
   # Nested class, constructor and varargs
   # Docs: https://developer.android.com/reference/android/security/keystore/KeyGenParameterSpec.Builder
   - javaClass: android.security.keystore.KeyGenParameterSpec$Builder    # android.security.keystore.KeyGenParameterSpec.Builder
     hooks:
       - method: $init
-        overloads:
-          - params:
-              - [java.lang.String, keystoreAlias]
-              - - int
-                - purposes
-                - decoder: bitmask
-                  decoderOptions: { class: android.security.keystore.KeyProperties, fields: "PURPOSE_*" }
+        params:
+          - [java.lang.String, keystoreAlias]
+          - - int
+            - purposes
+            - decoder: { bitmask: { class: android.security.keystore.KeyProperties, fields: "PURPOSE_*" } }
       - method: setDigests
-        overloads:
-          - params: ["[Ljava.lang.String;"]     # java.lang.String...
+        params: ["[Ljava.lang.String;"]     # java.lang.String...
 
   # A class wildcard matches nested classes only with their `$`.
   - javaClass: android.security.keystore.KeyGenParameterSpec$*
     hooks:
       - setKeySize
 
-  # A nested class in `decoderOptions.class`
+  # A nested class with the constants of `decoder`
   - javaClass: org.owasp.mastestapp.MastgTest
     hooks:
       - method: receiveMode
-        overloads:
-          - params:
-              - [int, mode, { decoder: constants, decoderOptions: { class: android.os.Build$VERSION_CODES } }]
+        params:
+          - [int, mode, { decoder: { constant: { class: android.os.Build$VERSION_CODES } } }]
 
   # A nested class as the caller: the lambda that runs mastgTest() after pressing "Start"
   - javaClass: org.owasp.mastestapp.MastgTest
-    hookSettings:
+    settings:
       callerFilter: { startsWith: org.owasp.mastestapp.MainActivityKt$$ExternalSyntheticLambda }
     hooks:
       - trackEvent

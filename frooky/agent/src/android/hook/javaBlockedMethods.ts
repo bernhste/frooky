@@ -61,17 +61,9 @@ export function warnBlockedMethod(javaClass: string, method: string, blocked: Bl
 }
 
 export function filterBlockedMethods(hook: JavaHookDeclaration): JavaHookDeclaration | null {
-  const blocked = findBlockedMethod(hook.javaClass, hook.method);
-  if (blocked) {
-    warnBlockedMethod(hook.javaClass, hook.method, blocked);
-    return null;
-  }
-  if (!hook.overloads?.length) return hook;
-  const overloads = hook.overloads.filter((overload) => {
-    const paramTypes = overload.params.map((param) => param.type);
-    const blockedOverload = findBlockedMethod(hook.javaClass, hook.method, paramTypes);
-    if (blockedOverload) warnBlockedMethod(hook.javaClass, hook.method, blockedOverload, paramTypes);
-    return !blockedOverload;
-  });
-  return overloads.length > 0 ? { ...hook, overloads } : null;
+  const paramTypes = hook.params?.map((param) => param.type);
+  const blocked = findBlockedMethod(hook.javaClass, hook.method, paramTypes);
+  if (!blocked) return hook;
+  warnBlockedMethod(hook.javaClass, hook.method, blocked, paramTypes);
+  return null;
 }

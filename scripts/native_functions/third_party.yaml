@@ -34,8 +34,8 @@ libraries:
       SSL_connect: { params: [ssl], returns: {} }
       SSL_do_handshake: { params: [ssl], returns: {} }
       SSL_set_fd: { params: [ssl, [fd, { decoder: fd }]], returns: {} }
-      SSL_set_verify: { params: [ssl, [mode, { decoder: bitmask, constants: sslVerify }], callback], returns: {} }
-      SSL_CTX_set_verify: { params: [ctx, [mode, { decoder: bitmask, constants: sslVerify }], callback], returns: {} }
+      SSL_set_verify: { params: [ssl, [mode, { decoder: { bitmask: sslVerify } }], callback], returns: {} }
+      SSL_CTX_set_verify: { params: [ctx, [mode, { decoder: { bitmask: sslVerify } }], callback], returns: {} }
       SSL_get_verify_result: { params: [ssl], returns: {} }
       SSL_CTX_load_verify_locations: { params: [ctx, file, path], returns: {} }
       SSL_CTX_use_certificate_file: { params: [ctx, file, type], returns: {} }
@@ -98,14 +98,14 @@ libraries:
               len,
               key,
               [ivec, { slice: { length: 16 } }],
-              [enc, { decoder: constants, constants: aesDirection }],
+              [enc, { decoder: { constant: aesDirection } }],
             ],
           returns: {},
         }
       RSA_public_encrypt: &rsa
         {
           params:
-            [[flen, { type: int }], [from, { slice: { length: flen } }], [to, { direction: out, slice: { length: $ret } }], rsa, [padding, { decoder: constants, constants: rsaPadding }]],
+            [[flen, { type: int }], [from, { slice: { length: flen } }], [to, { direction: out, slice: { length: $ret } }], rsa, [padding, { decoder: { constant: rsaPadding } }]],
           returns: {},
         }
       RSA_private_decrypt: *rsa
@@ -114,8 +114,8 @@ libraries:
     headers: [sqlite3.h]
     downloads: [sqlite]
     functions:
-      sqlite3_open: { params: [filename, db], returns: &sqliteResult { decoder: constants, constants: sqliteResult } }
-      sqlite3_open_v2: { params: [filename, db, [flags, { decoder: bitmask, constants: sqliteOpen }], vfs], returns: *sqliteResult }
+      sqlite3_open: { params: [filename, db], returns: &sqliteResult { decoder: { constant: sqliteResult } } }
+      sqlite3_open_v2: { params: [filename, db, [flags, { decoder: { bitmask: sqliteOpen } }], vfs], returns: *sqliteResult }
       sqlite3_close: { params: [db], returns: *sqliteResult }
       sqlite3_close_v2: { params: [db], returns: *sqliteResult }
       sqlite3_exec: { params: [db, sql, callback, arg, [errmsg, { address: true }]], returns: *sqliteResult }

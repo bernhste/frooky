@@ -15,7 +15,7 @@ hookCollections:
   # base64EncodedString(options:) and base64EncodedData(options:)
   # Docs: https://developer.apple.com/documentation/foundation/data
   - swiftStruct: Foundation.Data
-    hookSettings:
+    settings:
       callerFilter: { startsWith: MASTestApp }
     hooks:
       - base64*

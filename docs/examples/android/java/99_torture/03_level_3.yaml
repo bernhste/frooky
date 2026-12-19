@@ -12,7 +12,7 @@ metadata:
 # maxItems/maxLength/maxDepth caps; event batching.
 # Expected: thousands of events/s, the app becomes sluggish; an ANR is possible during startup.
 
-decoderSettings:
+settings:
   maxItems: 500
   maxLength: 500
   maxDepth: 5

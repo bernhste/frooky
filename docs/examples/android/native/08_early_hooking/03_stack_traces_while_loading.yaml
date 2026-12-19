@@ -15,7 +15,7 @@ metadata:
 
 hookCollections:
   - module: libloadStage.so
-    hookSettings:
+    settings:
       nativeStackTrace: true
       javaStackTrace: true
       maxStackFrames: 10

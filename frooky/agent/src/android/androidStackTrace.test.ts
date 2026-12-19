@@ -120,7 +120,10 @@ describe("AndroidStackTrace.build() of a Java hook in an unsafe context", () => 
 describe("AndroidStackTrace.build() with a callerFilter", () => {
   it("matches a nested class written with '$' or '.' in a hook file", async () => {
     const buildWith = (callerFilter: CallerFilter) => {
-      const { hookSettings } = normalizeJavaHook("a.Foo", "bar", { ...settings, callerFilter }, DEFAULT_BASE_DECODER_SETTINGS);
+      const { hookSettings } = normalizeJavaHook("a.Foo", "bar", {
+        hookSettings: { ...settings, callerFilter },
+        decoderSettings: DEFAULT_BASE_DECODER_SETTINGS,
+      });
       return onMainThread(() => AndroidStackTrace.build(hookSettings, { filterCallers: true }));
     };
     const unfiltered = { javaStackTrace: [], nativeStackTrace: [] };

@@ -11,7 +11,7 @@ metadata:
 # Run:    frooky -U -f value_passing_native.frooky.target.app docs/examples/android/native/04_decoder_settings/03_byte_format.yaml
 # See:    docs/decoders.md#byteformat-choose-how-byte-buffers-are-decoded
 
-decoderSettings:
+settings:
   byteFormat: hex
 
 hookCollections:
@@ -25,10 +25,10 @@ hookCollections:
           - [int, len]
 
       # unsigned char *receive_byte_array(unsigned char *data, int length) XORs "Hello" with 0xFF in place:
-      # `byteFormat: string` renders non-printable bytes as `.` instead of falling back to hex.
+      # `decoder: string` wins over `byteFormat: hex` and shows non-printable bytes as `.`.
       - symbol: receive_byte_array
         params:
-          - ["unsigned char *", data, { direction: inout, slice: { length: length }, byteFormat: string }]
+          - ["unsigned char *", data, { direction: inout, slice: { length: length }, decoder: string }]
           - [int, length]
 
 # Expected events:

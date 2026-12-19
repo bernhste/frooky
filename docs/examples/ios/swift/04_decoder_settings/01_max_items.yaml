@@ -13,20 +13,20 @@ metadata:
 # See:    docs/decoders.md#maxitems-maxlength-and-maxdepth-limit-large-and-nested-values
 
 # Only the app's own calls: Apple's frameworks call these APIs too.
-hookSettings:
+settings:
   callerFilter: { startsWith: MASTestApp }
 
 hookCollections:
   # Docs: https://developer.apple.com/documentation/foundation/url/init(string:)
   - swiftStruct: Foundation.URL
-    decoderSettings:
+    settings:
       maxLength: 8
     hooks:
       - init(string:)
 
   # Docs: https://developer.apple.com/documentation/foundation/data/init(contentsof:options:)
   - swiftStruct: Foundation.Data
-    decoderSettings:
+    settings:
       maxLength: 6
     hooks:
       - init(contentsOf:options:)

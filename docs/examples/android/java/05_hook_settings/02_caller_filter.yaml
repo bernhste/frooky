@@ -13,19 +13,18 @@ metadata:
 
 hookCollections:
   - javaClass: org.owasp.mastestapp.MastgTest
-    hookSettings:
+    settings:
       callerFilter: { startsWith: org.owasp.mastestapp.ThirdPartySdk. }
     hooks:
       - trackEvent
 
   # Docs: https://developer.android.com/reference/dalvik/system/DexFile
   - javaClass: dalvik.system.DexFile
-    hookSettings:
+    settings:
       callerFilter: { equals: org.owasp.mastestapp.PluginClassLoader.$init }
     hooks:
       - method: $init
-        overloads:
-          - params: [java.lang.String]
+        params: [java.lang.String]
 
 # Expected events:
 #   trackEvent: only "sdk_flush", not "button_click"

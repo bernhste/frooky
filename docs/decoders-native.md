@@ -1,6 +1,6 @@
 # Decoders for Native Hooks
 
-How frooky decodes the parameters and return values of native (C/C++) functions. The decoder settings, including `slice` and the limits of each native decoder, and the decoders shared with Java hooks (`string`, `base64`, `hex`, `constants`, `bitmask`) are described in [Decoders](./decoders.md).
+How frooky decodes the parameters and return values of native (C/C++) functions. The decoder settings, including `slice` and the limits of each native decoder, and the decoders shared with Java hooks (`string`, `base64`, `hex`, `constant`, `bitmask`) are described in [Decoders](./decoders.md).
 
 <!-- TOC -->
 
@@ -19,7 +19,7 @@ How frooky decodes the parameters and return values of native (C/C++) functions.
 
 A native value has no runtime type, so frooky decodes it by the type declared in the hook file, or the one frooky has for a [known function](./native-hook-declaration.md#known-functions). frooky uses the first of these that applies:
 
-1. **`decoder` in the decoder settings.** A decoder you choose always wins.
+1. **The `decoder` of the parameter or return value.** A decoder you choose always wins.
 2. **A fundamental type** passed by value, such as `int`, `unsigned long`, `size_t`, `bool` or `double`, is decoded as that type. 64-bit integers, including `long`, `size_t` and `ssize_t`, are decimal strings, since a JSON number can't hold every 64-bit value.
 3. **A pointer to a UTF-16 code unit**, such as `const jchar *` or `char16_t *`, is read as a UTF-16 string, see [UTF-16 Strings](#utf-16-strings).
 4. **A pointer to a fundamental type**, such as `int *` or `char **`, is read from memory, see [Pointers and Arrays](#pointers-and-arrays).
@@ -151,7 +151,7 @@ hooks:
 
 ## Constant Presets
 
-`decoder: constants` and `decoder: bitmask` decode an integer to the names of its constants, see [`constants` and `bitmask`](./decoders.md#constants-and-bitmask-decode-named-constants). For the flags and constants of system calls, frooky has presets. They have the constants built in and accept no `decoderOptions`:
+`decoder: constant` and `decoder: bitmask` decode an integer to the names of its constants, see [`constant` and `bitmask`](./decoders.md#constant-and-bitmask-decode-named-constants). For the flags and constants of system calls, frooky has presets. They have the constants built in:
 
 | Decoder        | For                                       | Example                              |
 | -------------- | ----------------------------------------- | ------------------------------------ |
@@ -200,7 +200,7 @@ hooks:
 - An error is `-1`, read with the size of the return type (32 bits for `int`, 64 bits for `ssize_t` or `long`), or `NULL` or `MAP_FAILED` (`(void *) -1`) for a pointer. For other return values, `errno` is left out, since a function only sets `errno` on an error. With `--keep-empty-fields`, it's `null`.
 - `name` is the name of the constant, `null` for a number frooky has no name for. `message` comes from `strerror` of the C library.
 - frooky reads `errno` right when the function returns, before anything else can change it.
-- Functions that return the error number themselves, such as `pthread_create`, don't use `errno`. Use `decoder: constants` for them.
+- Functions that return the error number themselves, such as `pthread_create`, don't use `errno`. Use `decoder: constant` for them.
 - A function that returns a `float` or `double` doesn't report an error with `-1`, so it never has an `errno`.
 
 `errno` can only be set in the `returns` of a native hook. The [known functions](./native-hook-declaration.md#known-functions) of libc that set `errno` have it without a declaration.
@@ -215,7 +215,7 @@ See [`05_errno.yaml`](examples/android/native/03_decoders/05_errno.yaml).
 
 ## Return Values
 
-Use a `[ type, {decoderSettings} ]` tuple instead of a plain type:
+Use a `[ type, {…} ]` tuple instead of a plain type to set how the return value is decoded:
 
 ```yaml
 module: libc.so

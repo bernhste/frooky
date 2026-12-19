@@ -12,7 +12,7 @@ metadata:
 # See:    docs/additional-features.md#caller-filters
 
 # A Debug build has the app's code in MASTestApp.debug.dylib, a Release build in MASTestApp: this matches both.
-hookSettings:
+settings:
   callerFilter: { startsWith: MASTestApp }
 
 hookCollections:
@@ -29,7 +29,7 @@ hookCollections:
   # The collection's filter overrides the file's: the app's calls don't match.
   # Docs: https://developer.apple.com/documentation/foundation/uuid/init(uuidstring:)
   - swiftStruct: Foundation.UUID
-    hookSettings:
+    settings:
       callerFilter: { equals: OtherFramework }
     hooks:
       - init(uuidString:)

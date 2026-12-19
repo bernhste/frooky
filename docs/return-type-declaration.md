@@ -36,20 +36,19 @@ This hooks [`EVP_DigestFinal_ex`](https://docs.openssl.org/3.0/man3/EVP_DigestIn
 int EVP_DigestFinal_ex(EVP_MD_CTX *ctx, unsigned char *md, unsigned int *s);
 ```
 
-A parameter can use the return value as its length with `slice: { length: $ret }`, which needs `returns`. The return value itself takes `maxDepth`, `maxItems`, `maxLength`, `byteFormat`, `decoder` and `decoderOptions`, and [`errno: true`](./decoders-native.md#errno) to add why a call failed; the settings of a parameter (`direction`, `slice`, `argFilter`) are rejected on it. See [Return Values](./decoders-native.md#return-values) for decoding options.
+A parameter can use the return value as its length with `slice: { length: $ret }`, which needs `returns`. The return value itself takes a `decoder`, the limits `maxDepth`, `maxItems` and `maxLength`, and [`errno: true`](./decoders-native.md#errno) to add why a call failed; `direction`, `slice` and `argFilter` are only for parameters. See [Return Values](./decoders-native.md#return-values) for decoding options.
 
 ## Java Return Types
 
-Java hooks get the return type by reflection, so `returns` declares no type, only the decoder settings of the return value (`maxDepth`, `maxItems`, `maxLength`, `byteFormat`, `decoder`, `decoderOptions`), on an overload:
+Java hooks get the return type by reflection, so `returns` declares no type, only how the value is decoded: its `decoder` and the limits `maxDepth`, `maxItems` and `maxLength`:
 
 ```yaml
 javaClass: org.owasp.mastestapp.MastgTest
 hooks:
   - method: receiveBase64
-    overloads:
-      - params:
-          - [java.lang.String, encoded]
-        returns: { decoder: base64 }
+    params:
+      - [java.lang.String, encoded]
+    returns: { decoder: base64 }
 ```
 
-Without `returns`, the return value is decoded with the hook's decoder settings. See [Return Values](./decoders-java.md#return-values) for more examples.
+Without `params`, `returns` applies to every overload. Without `returns`, the return value is decoded by its type, with the settings of the hook. See [Return Values](./decoders-java.md#return-values) for more examples.

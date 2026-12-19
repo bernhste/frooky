@@ -1,4 +1,4 @@
-import { DEFAULT_BASE_DECODER_SETTINGS, DEFAULT_HOOK_SETTINGS } from "../../shared/defaultValues";
+import { DEFAULT_FROOKY_SETTINGS } from "../../shared/defaultValues";
 import { InputJavaHookCollection, normalizeJavaHook } from "../../shared/inputParsing/inputJavaHookCollection";
 import { logger } from "../../shared/logger";
 import { filterBlockedMethods } from "./javaBlockedMethods";
@@ -17,7 +17,7 @@ describe("filterBlockedMethods()", () => {
   const warnings = () => warnSpy.mock.calls.map((call) => String(call[0]));
   const hooksOf = (javaClass: string, hooks: InputJavaHookCollection["hooks"]) =>
     hooks
-      .map((hook) => normalizeJavaHook(javaClass, hook, DEFAULT_HOOK_SETTINGS, DEFAULT_BASE_DECODER_SETTINGS))
+      .map((hook) => normalizeJavaHook(javaClass, hook, DEFAULT_FROOKY_SETTINGS))
       .map(filterBlockedMethods)
       .filter((hook) => hook !== null);
 
@@ -44,21 +44,16 @@ describe("filterBlockedMethods()", () => {
     expect(hooksOf("com.example.String", ["$init"]).map((hook) => hook.method)).toEqual(["$init"]);
   });
 
-  it("keeps the overloads of a method that aren't blocked", () => {
-    const [hook] = hooksOf("java.lang.Class", [
-      { method: "forName", overloads: [{ params: ["java.lang.String"] }, { params: ["java.lang.String", "boolean", "java.lang.ClassLoader"] }] },
+  it("skips a hook on a blocked overload, and keeps one on another overload of the method", () => {
+    const hooks = hooksOf("java.lang.Class", [
+      { method: "forName", params: ["java.lang.String"] },
+      { method: "forName", params: ["java.lang.String", "boolean", "java.lang.ClassLoader"] },
     ]);
 
-    expect(hook.overloads!.map((overload) => overload.params.map((param) => param.type))).toEqual([
-      ["java.lang.String", "boolean", "java.lang.ClassLoader"],
-    ]);
+    expect(hooks.map((hook) => hook.params!.map((param) => param.type))).toEqual([["java.lang.String", "boolean", "java.lang.ClassLoader"]]);
     expect(warnings()).toEqual([
       "Skipping hook for java method 'forName(java.lang.String)' from class 'java.lang.Class': it uses its caller's class loader, which the hook turns into the boot class loader, so it doesn't find the app's classes.",
     ]);
-  });
-
-  it("skips a hook whose declared overloads are all blocked", () => {
-    expect(hooksOf("java.lang.Class", [{ method: "forName", overloads: [{ params: ["java.lang.String"] }] }])).toEqual([]);
   });
 
   it("leaves a hook on every overload of a partly blocked method to the resolver", () => {

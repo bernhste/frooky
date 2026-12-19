@@ -8,7 +8,7 @@ MASTG_CLASS = "org.owasp.mastestapp.MastgTest"
 class TestValuePassingJava:
     def test_removing_one_of_several_hooks_keeps_the_others(self, run_frooky_watch):
         def hook_file(*names):
-            hooks = "".join(f"      - method: receiveString\n        overloads:\n          - params:\n              - [java.lang.String, {name}]\n" for name in names)
+            hooks = "".join(f"      - method: receiveString\n        params:\n          - [java.lang.String, {name}]\n" for name in names)
             return f"hookCollections:\n  - javaClass: {MASTG_CLASS}\n    hooks:\n{hooks}"
 
         def recorded_by(frooky):

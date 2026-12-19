@@ -11,19 +11,19 @@ metadata:
 #         frooky -f value_passing.frooky.target.app docs/examples/ios/objc/06_settings_precedence/01_settings_precedence.yaml      (iOS Simulator on this Mac)
 # See:    docs/additional-features.md#settings-precedence
 
-decoderSettings:
+settings:
   maxLength: 10
 
 hookCollections:
   - objcClass: MastgObjcTest
-    decoderSettings:
+    settings:
       maxLength: 15
     hooks:
       # the collection's maxLength: 15
       - "-receiveString:"
       # the hook's maxLength: 5
       - method: "+makeToken:"
-        decoderSettings:
+        settings:
           maxLength: 5
       # the parameter's maxLength: 3, the return value keeps the collection's 15
       - method: "-receiveBase64:"

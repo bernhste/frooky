@@ -20,9 +20,9 @@ export function javaHookKind(): HookKindDefinition {
       callerFilter: true,
       early: false,
     },
-    normalizeCollection: (collection, { hookSettings, decoderSettings }) =>
+    normalizeCollection: (collection, settings) =>
       collection.hooks
-        .map((hook) => normalizeJavaHook(collection.javaClass, hook, hookSettings, decoderSettings, collection.classLoader))
+        .map((hook) => normalizeJavaHook(collection.javaClass, hook, settings, collection.classLoader))
         .map(filterBlockedMethods)
         .filter((hook) => hook !== null),
     createManager: (frookyAgent) => new JavaHookManager(AndroidStackTrace, frookyAgent),

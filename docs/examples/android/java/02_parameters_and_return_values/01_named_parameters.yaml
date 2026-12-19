@@ -15,10 +15,9 @@ hookCollections:
   - javaClass: org.owasp.mastestapp.MastgTest
     hooks:
       - method: receiveOverloaded
-        overloads:
-          - params:
-              - [java.lang.String, prefix]
-              - [int, suffix]
+        params:
+          - [java.lang.String, prefix]
+          - [int, suffix]
 
 # Expected event:
 #   receiveOverloaded: argsIn [{type: java.lang.String, name: prefix, value: "frooky"}, {type: int, name: suffix, value: 42}]

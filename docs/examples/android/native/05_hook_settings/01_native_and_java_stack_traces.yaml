@@ -14,7 +14,7 @@ metadata:
 
 hookCollections:
   - module: libreceiveString.so
-    hookSettings:
+    settings:
       nativeStackTrace: true
       javaStackTrace: true
       maxStackFrames: 2

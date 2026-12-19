@@ -78,7 +78,7 @@ describe("SwiftDecoderResolver", () => {
         decoderFor("Foundation.Data?", { decoder: "string" }),
         decoderFor("Swift.Int32", { decoder: "hex" }),
         decoderFor("Swift.String", { decoder: "base64" }),
-        decoderFor("Swift.Int", { decoder: "constants", decoderOptions: { constants: { A: 1 } } }),
+        decoderFor("Swift.Int", { decoder: "constant", decoderOptions: { constants: { A: 1 } } }),
         decoderFor("Swift.UInt", { decoder: "bitmask", decoderOptions: { constants: { A: 1 } } }),
       ].map((decoder) => decoder.decoderName),
     ).toEqual([

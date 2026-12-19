@@ -8,7 +8,7 @@ description: Use when writing, reviewing, or fixing a frooky hook file (YAML), e
 ## Workflow
 
 1. **Find the real signatures.** Look up the exact class or module and the method or symbol signatures in upstream docs (developer.android.com, man pages, OpenSSL docs). Don't guess overloads or parameter types. A wrong overload matches nothing.
-2. **Start minimal.** The short form (`- methodName`) hooks all overloads and resolves parameter types by reflection, so it is usually enough for Java. Only declare `overloads`/`params` when you need names, per-parameter settings, or a single overload.
+2. **Start minimal.** The short form (`- methodName`) hooks all overloads and resolves parameter types by reflection, so it is usually enough for Java. Only declare `params` when you need names, a `decoder` for one parameter, or a single overload.
 3. **Add context.** Name parameters, pick decoders, set `direction` for output buffers, and add filters to cut noise.
 4. **Validate** (see below), then run: `frooky -U -f <package> -e hooks.yaml`.
 
@@ -25,8 +25,7 @@ metadata:                       # optional
   author: <author>
   version: 1
 
-hookSettings: { maxStackFrames: 5 }     # optional, applies to every hook collection
-decoderSettings: { maxItems: 50 }       # optional
+settings: { maxStackFrames: 5 }     # optional, applies to every hook collection
 
 hookCollections:
   # Docs: <link to the upstream API>
@@ -50,30 +49,35 @@ hookCollections:
 
 - Use fully qualified names. Write nested classes as in the API reference: `android.security.keystore.KeyGenParameterSpec.Builder`. Classes nested in lowercase (R8) ones and internal classes (`android.app.SharedPreferencesImpl$EditorImpl`) take the runtime name with `$`.
 - Constructors are `$init`.
-- Java hooks declare **no return type**; it comes from reflection. `returns` on an overload only takes the decoder settings of the return value, e.g. `returns: { decoder: string }`.
+- Java hooks declare **no return type**; it comes from reflection. `returns` only takes how the return value is decoded, e.g. `returns: { decoder: string }`; without `params`, it applies to every overload.
 - Types as in Java, without type arguments: `int`, `java.lang.String`, `"byte[]"`, `"java.lang.String[]"`, `java.util.List`. The package can be left out (`String`, `List`) unless several overloads fit. Quote array types. frooky also accepts the syntax of Frida (`"[B"`, `"[Ljava.lang.String;"`, `Outer$Inner`), but write Java style.
-- Overloads: each entry under `overloads` is one `params:` list matching one exact signature.
+- Overloads: without `params`, every overload is hooked. `params` matches one exact signature; for two overloads, write two hooks with the same `method`. `params: []` is the overload without parameters.
 
 **Native (`module`)**
 
 - `module` is the library file name (`libc.so`, `libssl.so`, `libcrypto.so`, or the app's own `lib<name>.so`), never a path.
-- Common C functions (libc, OpenSSL/BoringSSL, SQLite, on iOS CommonCrypto and Security; list in `docs/native-hook-declaration.md#known-functions`) are decoded without a declaration: use the short form, e.g. `- connect` or `- [SSL_write, { decoder: hex }]`, unless a single value needs its own settings, e.g. an `argFilter`.
+- Common C functions (libc, OpenSSL/BoringSSL, SQLite, on iOS CommonCrypto and Security; list in `docs/native-hook-declaration.md#known-functions`) are decoded without a declaration: use the short form, e.g. `- connect` or `- [SSL_write, { byteFormat: hex }]`, unless a single value needs its own `decoder` or `argFilter`.
 - For other functions, declare `returns` and `params` with C types (`"const char *"`, `int`, `size_t`) if you want decoded values. Without them, only the call is recorded. Quote pointer types.
 - Non-terminated buffers need their length: `{ slice: { length: <name of the length param> } }`. A Java method that uses a slice of an array (`byte[] b, int off, int len`) needs `{ slice: { offset: off, length: len } }`. `slice` only works on arrays, buffers and pointers, see the "`slice` of ... Decoders" tables in `docs/decoders.md`; on anything else frooky skips the hook. To only shorten the output, use `maxLength` or `maxItems`.
 
-**Parameter forms** (both platforms): `type` · `[type, name]` · `[type, {settings}]` · `[type, name, {settings}]` · `{ type: ..., name: ..., <settings> }`. Hook forms: `- name` · `- [name, {decoderSettings}]` · the expanded object form.
+**Parameter forms** (both platforms): `type` · `[type, name]` · `[type, {…}]` · `[type, name, {…}]` · `{ type: ..., name: ..., … }`. Hook forms: `- name` · `- [name, {settings}]` · the expanded object form.
 
-**Decoder settings.** `maxDepth`, `maxItems`, `maxLength` and `byteFormat` can be set at the file, hook collection, hook and param/return value level; lower levels override higher ones. `decoder` can only be set on a hook, param or return value. All other decoder settings can only be set on a single param or return value:
+**Settings are defaults, a value describes itself.** `settings` can be set on the file, a hook collection and a hook; lower levels override higher ones. A parameter or return value has no `settings`, and nothing it declares is inherited.
 
-- `maxDepth` (default 10), `maxItems` (elements of a list or map, default 100), `maxLength` (characters of text and bytes of buffers, default 1000).
-- `decoder: <name>`, which must be one of the registered names. Both: `string`, `base64`, `hex`, `constants`, `bitmask`. Java only: `getters`, `hashCode` (the `hashCode` of the events about the object). Native only: `utf16`, `sockaddr`, `fd`, `nullTerminatedArray`, and the presets `openFlags`, `mmapProt`, `mmapFlags`, `dlopenFlags`, `socketDomain`, `socketType`. `constants` and `bitmask` take their names from `decoderOptions: { constants: { NAME: value } }`. In Java hooks, they read the `static final` fields of the hooked class instead, or of `decoderOptions.class`, filtered by the pattern `decoderOptions.fields` (`*` matches any characters), e.g. `decoderOptions: { fields: "*_MODE" }` on `Cipher.init` or `decoderOptions: { class: android.security.keystore.KeyProperties, fields: "PURPOSE_*" }`; prefer this over copying values from the docs, and narrow `fields` when a class has several constants with the same value. The names are the types `JavaDecoderName` and `NativeDecoderName` in `frooky/agent/src/shared/frookySettings.ts`. The schema and host validator check them per platform. Use `string` to show `byte[]` as text, and `hex` to show bytes or a number as hex.
+Settings for decoding (those for recording calls are below):
+
+- `maxDepth` (default 10), `maxItems` (elements of a list or map, default 100), `maxLength` (characters of text and bytes of buffers, default 1000). These three can also be set on a single param or return value.
+- `byteFormat: auto | hex | string`: how all byte buffers are shown. Not on a single value: use its `decoder`, which wins over `byteFormat`.
+
+On a single param or return value:
+
+- `decoder: <name>`, which must be one of the registered names. Both: `string`, `base64`, `hex`, `constant`, `bitmask`. Java only: `getters`, `hashCode` (the `hashCode` of the events about the object). Native only: `utf16`, `sockaddr`, `fd`, `nullTerminatedArray`, and the presets `openFlags`, `mmapProt`, `mmapFlags`, `dlopenFlags`, `socketDomain`, `socketType`. `constant` and `bitmask` take their names with them: `{ decoder: { constant: { NAME: value } } }`. In Java hooks, they read the `static final` fields of the hooked class instead, or of a `class`, filtered by the pattern `fields` (`*` matches any characters), e.g. `{ decoder: { constant: { fields: "*_MODE" } } }` on `Cipher.init` or `{ decoder: { bitmask: { class: android.security.keystore.KeyProperties, fields: "PURPOSE_*" } } }`; prefer this over copying values from the docs, and narrow `fields` when a class has several constants with the same value. The names are the types `JavaDecoderName` and `NativeDecoderName` in `frooky/agent/src/shared/frookySettings.ts`. The schema and host validator check them per platform. Use `string` to show `byte[]` as text, and `hex` to show bytes or a number as hex.
 - Param only: `direction: in | out | inout` (use `out` or `inout` for buffers the callee fills, e.g. `Cipher.doFinal(byte[] output, ...)`, `RAND_bytes`), `slice: { offset, length }`, and `argFilter` (one condition on the decoded value: `{ equals: 7 }`, `{ min: 1, max: 1024 }` with either left out, `{ startsWith: button_ }`, `{ contains: token }` or `{ matches: "^(GET|POST)$" }`, or the opposite with `{ not: { equals: 7 } }`; quote whole numbers beyond 2^53; see `docs/decoders.md`).
 - Return value of a native hook only: `errno: true`, which adds why a call failed (returned `-1` or `NULL`) as `returnValue.errno`, next to the value, e.g. `returns: [int, { decoder: fd, errno: true }]`.
-- Param and return value: `decoderOptions` (the options of the decoder, accepted only by the decoders that use them, e.g. `decoderOptions: { constants: {...} }` for `constants` and `bitmask`).
 
 frooky validates hook files on the host before connecting to the device, rejecting unknown properties and invalid values.
 
-**Hook settings:** `nativeStackTrace`/`javaStackTrace` (off by default), `maxStackFrames` (default 5) and `callerFilter` (one condition with the syntax of `argFilter`: `equals`, `startsWith`, `contains`, `matches`, or `not` with one of these; a call is kept only if its caller matches). On Java hooks, `callerFilter` matches `<class>.<method>` anywhere on the Java stack except the hooked method itself, e.g. `{ startsWith: org.owasp. }` for the app's own code; it walks the Java stack on every call. On native hooks, it matches only the module name of the direct caller, e.g. `{ equals: libapp.so }`, and is cheap; it never matches Java frames, and a libc function called from inside libc (e.g. `open` from `fopen`) has `libc.so` as its caller. It needs no stack trace. `early: true` installs native hooks before `targetReady` in a spawned app, to record library constructors and `JNI_OnLoad`; give high-frequency libc functions a `callerFilter` then (see "Early Hooking" in `docs/additional-features.md`).
+**Settings for recording calls:** `nativeStackTrace`/`javaStackTrace` (off by default), `maxStackFrames` (default 5) and `callerFilter` (one condition with the syntax of `argFilter`: `equals`, `startsWith`, `contains`, `matches`, or `not` with one of these; a call is kept only if its caller matches). On Java hooks, `callerFilter` matches `<class>.<method>` anywhere on the Java stack except the hooked method itself, e.g. `{ startsWith: org.owasp. }` for the app's own code; it walks the Java stack on every call. On native hooks, it matches only the module name of the direct caller, e.g. `{ equals: libapp.so }`, and is cheap; it never matches Java frames, and a libc function called from inside libc (e.g. `open` from `fopen`) has `libc.so` as its caller. It needs no stack trace. `early: true` installs native hooks before `targetReady` in a spawned app, to record library constructors and `JNI_OnLoad`; give high-frequency libc functions a `callerFilter` then (see "Early Hooking" in `docs/additional-features.md`).
 
 ## Validate
 

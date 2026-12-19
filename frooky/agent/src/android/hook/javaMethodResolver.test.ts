@@ -22,22 +22,36 @@ describe("resolveMethodHooks()", () => {
     expect(intOverload!.params).toEqual([{ type: "int", direction: "in", declaringClass: "java.lang.String", settings: DEFAULT_DECODER_SETTINGS }]);
   });
 
-  it("resolves only the declared overloads and skips those that don't exist", () => {
-    const overloads = [
-      { params: [{ type: "int", direction: "in" as const, settings: DEFAULT_DECODER_SETTINGS }] },
-      { params: [{ type: "java.lang.Thread", direction: "in" as const, settings: DEFAULT_DECODER_SETTINGS }] },
-    ];
+  it("resolves only the declared overload, and none if it doesn't exist", () => {
+    const resolve = (type: string) =>
+      resolveMethodHooks([string()], javaHook("indexOf", { params: [{ type, direction: "in" as const, settings: DEFAULT_DECODER_SETTINGS }] }));
 
-    const hooks = resolveMethodHooks([string()], javaHook("indexOf", { overloads }))!;
+    const hooks = resolve("int")!;
 
     expect(hooks).toHaveLength(1);
     expect(hooks[0].params![0].declaringClass).toBe("java.lang.String");
+    expect(resolve("java.lang.Thread")).toBeNull();
   });
 
-  it("resolves overloads with nested classes written with '.', with the real types of the method", () => {
+  it("resolves the overload without parameters for empty params", () => {
+    const hooks = resolveMethodHooks([Java.use("java.lang.Object")], javaHook("wait", { javaClass: "java.lang.Object", params: [] }))!;
+
+    expect(hooks.map((hook) => [hook.params, hook.method.argumentTypes.length])).toEqual([[[], 0]]);
+  });
+
+  it("applies returns without params to every overload", () => {
+    const returns = { ...DEFAULT_DECODER_SETTINGS, decoder: "hex" as const };
+
+    const hooks = resolveMethodHooks([string()], javaHook("indexOf", { returns }))!;
+
+    expect(hooks).toHaveLength(string().indexOf.overloads.length);
+    for (const hook of hooks) expect(hook.returns).toEqual({ type: "int", declaringClass: "java.lang.String", settings: returns });
+  });
+
+  it("resolves an overload with nested classes written with '.', with the real types of the method", () => {
     const param = (type: string) => ({ type, direction: "in" as const, settings: DEFAULT_DECODER_SETTINGS });
     const resolve = (javaClass: string, method: string, type: string) =>
-      resolveMethodHooks([Java.use(javaClass)], javaHook(method, { javaClass, overloads: [{ params: [param(type)] }] }))!;
+      resolveMethodHooks([Java.use(javaClass)], javaHook(method, { javaClass, params: [param(type)] }))!;
 
     const direct = resolve("android.content.ClipData", "addItem", "android.content.ClipData.Item");
     const array = resolve("android.app.Notification$Builder", "setActions", "[Landroid.app.Notification.Action;");
@@ -53,7 +67,7 @@ describe("resolveMethodHooks()", () => {
       const params = types.map((type) => ({ type: toFridaTypeName(type), direction: "in" as const, settings: DEFAULT_DECODER_SETTINGS }));
       const warnSpy = spyOn(logger, "warn");
       try {
-        const hooks = resolveMethodHooks([Java.use(javaClass)], javaHook(method, { javaClass, overloads: [{ params }] })) ?? [];
+        const hooks = resolveMethodHooks([Java.use(javaClass)], javaHook(method, { javaClass, params })) ?? [];
         return {
           types: hooks.map((hook) => hook.params!.map(({ type }) => type)),
           warnings: warnSpy.mock.calls.map(([message]) => message as string),
@@ -106,9 +120,9 @@ describe("resolveMethodHooks()", () => {
     const params = [{ type: "[J", direction: "in" as const, settings: DEFAULT_DECODER_SETTINGS }];
     const warnSpy = spyOn(logger, "warn");
     try {
-      resolveMethodHooks([string()], javaHook("indexOf", { overloads: [{ params }] }));
+      resolveMethodHooks([string()], javaHook("indexOf", { params }));
       setFridaTypesInLogs(true);
-      resolveMethodHooks([string()], javaHook("indexOf", { overloads: [{ params }] }));
+      resolveMethodHooks([string()], javaHook("indexOf", { params }));
       expect(warnSpy.mock.calls.map(([message]) => message)).toEqual([
         "Skipping overload for method 'indexOf(long[])'. The overload does not exist.",
         "Skipping overload for method 'indexOf([J)'. The overload does not exist.",
@@ -139,10 +153,10 @@ describe("resolveMethodHooks()", () => {
 
   it("skips blocked constructors", () => {
     const warnSpy = spyOn(logger, "warn");
-    const overloads = [{ params: [{ type: "java.lang.String", direction: "in" as const, settings: DEFAULT_DECODER_SETTINGS }] }];
+    const params = [{ type: "java.lang.String", direction: "in" as const, settings: DEFAULT_DECODER_SETTINGS }];
 
     const all = resolveMethodHooks([string()], javaHook("$init"));
-    const declared = resolveMethodHooks([string()], javaHook("$init", { overloads }));
+    const declared = resolveMethodHooks([string()], javaHook("$init", { params }));
     warnSpy.mockRestore();
 
     expect(all).toBeNull();
@@ -160,11 +174,11 @@ describe("resolveMethodHooks()", () => {
     expect(hooks).toHaveLength(string().indexOf.overloads.length + string().lastIndexOf.overloads.length);
   });
 
-  it("resolves the declared overloads of the methods a '*' pattern matches, without warning about the others", () => {
+  it("resolves the declared overload of the methods a '*' pattern matches, without warning about the others", () => {
     const warnSpy = spyOn(logger, "warn");
-    const overloads = [{ params: [{ type: "int", direction: "in" as const, settings: DEFAULT_DECODER_SETTINGS }] }];
+    const params = [{ type: "int", direction: "in" as const, settings: DEFAULT_DECODER_SETTINGS }];
 
-    const hooks = resolveMethodHooks([string()], javaHook("*", { overloads }))!;
+    const hooks = resolveMethodHooks([string()], javaHook("*", { params }))!;
     const warnCount = warnSpy.mock.calls.length;
     warnSpy.mockRestore();
 
@@ -191,21 +205,21 @@ describe("resolveMethodHooks()", () => {
       expect(hooks).toHaveLength(1);
       expect(hooks[0].method.holder.$className).toBe("java.util.Vector");
       expect(hooks[0].inheritedBy!.$className).toBe("java.util.Stack");
-      // the constants of `decoder: constants` are those of the hooked class
+      // the constants of `decoder: constant` are those of the hooked class
       expect(hooks[0].params![0].declaringClass).toBe("java.util.Stack");
       expect(messages).toContain(
         "'java.util.Stack' inherits 'addElement' from 'java.util.Vector'. Only the calls on instances of 'java.util.Stack' are recorded.",
       );
     });
 
-    it("is resolved with its declared overloads", () => {
-      const overloads = [{ params: [{ type: "java.lang.Object", name: "element", direction: "in" as const, settings: DEFAULT_DECODER_SETTINGS }] }];
+    it("is resolved with its declared overload", () => {
+      const params = [{ type: "java.lang.Object", name: "element", direction: "in" as const, settings: DEFAULT_DECODER_SETTINGS }];
 
-      const hooks = resolveMethodHooks([use("java.util.Stack")], { ...declaration("java.util.Stack", "addElement"), overloads })!;
+      const hooks = resolveMethodHooks([use("java.util.Stack")], { ...declaration("java.util.Stack", "addElement"), params })!;
 
       expect(hooks).toHaveLength(1);
       expect(hooks[0].inheritedBy!.$className).toBe("java.util.Stack");
-      expect(hooks[0].params![0]).toEqual({ ...overloads[0].params[0], declaringClass: "java.util.Stack" });
+      expect(hooks[0].params![0]).toEqual({ ...params[0], declaringClass: "java.util.Stack" });
     });
 
     it("has no `inheritedBy` if the class declares or overrides the method", () => {
@@ -250,16 +264,15 @@ describe("resolveMethodHooks()", () => {
 
     it("finds a declared overload that only a superclass has, next to the overloads of the class", () => {
       // BufferedInputStream declares read() and read(byte[], int, int), FilterInputStream read(byte[])
-      const params = (...types: string[]) => ({
+      const read = (...types: string[]) => ({
+        ...declaration("java.io.BufferedInputStream", "read"),
         params: types.map((type) => ({ type, direction: "in" as const, settings: DEFAULT_DECODER_SETTINGS })),
       });
-      const hook = {
-        ...declaration("java.io.BufferedInputStream", "read"),
-        overloads: [params("[B"), params("[B", "int", "int"), params("java.lang.String")],
-      };
       const warnSpy = spyOn(logger, "warn");
 
-      const hooks = resolveMethodHooks([use("java.io.BufferedInputStream")], hook)!;
+      const hooks = [read("[B"), read("[B", "int", "int"), read("java.lang.String")].flatMap(
+        (hook) => resolveMethodHooks([use("java.io.BufferedInputStream")], hook) ?? [],
+      );
       const messages = warnSpy.mock.calls.map(([message]) => message as string);
       warnSpy.mockRestore();
 

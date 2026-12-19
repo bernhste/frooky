@@ -125,11 +125,11 @@ def is_text_or_buffer(c_type: str) -> bool:
 
 def value_settings(settings: dict[str, Any], keys: tuple[str, ...], constants: dict[str, list[str]]) -> dict[str, Any]:
     rendered = {key: settings[key] for key in keys if key in settings}
-    if "constants" in settings:
-        if settings["constants"] not in constants:
-            raise ValueError(f"unknown constants '{settings['constants']}'")
-        rendered["decoderOptions"] = {"constants": ConstantsReference(settings["constants"])}
-    unknown = set(settings) - {*keys, "constants", "address", "type"}
+    if isinstance(decoder := rendered.get("decoder"), dict):
+        if missing := set(decoder.values()) - set(constants):
+            raise ValueError(f"unknown constants {sorted(missing)}")
+        rendered["decoder"] = {name: ConstantsReference(key) for name, key in decoder.items()}
+    unknown = set(settings) - {*keys, "address", "type"}
     if unknown:
         raise ValueError(f"unknown settings {sorted(unknown)}")
     return rendered
@@ -184,7 +184,8 @@ def render(value: Any) -> str:
 
 def referenced_constants(value: Any) -> set[str]:
     if isinstance(value, dict):
-        return {value["constants"]} if isinstance(value.get("constants"), str) else set().union(*map(referenced_constants, value.values()), set())
+        decoder = value.get("decoder")
+        return set(decoder.values()) if isinstance(decoder, dict) else set().union(*map(referenced_constants, value.values()), set())
     return set().union(*map(referenced_constants, value), set()) if isinstance(value, list) else set()
 
 

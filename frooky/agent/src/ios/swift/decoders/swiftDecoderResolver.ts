@@ -16,7 +16,7 @@ import {
   SwiftValueDecoder,
 } from "./swiftDecoders";
 
-function assertSupportedType(type: string, decoder: "hex" | "base64" | "constants" | "bitmask"): void {
+function assertSupportedType(type: string, decoder: "hex" | "base64" | "constant" | "bitmask"): void {
   if (!supportsCustomDecoderType(type, decoder)) {
     throw new Error(`decoder '${decoder}' doesn't decode a value of type '${type}'`);
   }
@@ -33,8 +33,8 @@ const CUSTOM_DECODERS: Record<SwiftDecoderName, (decodable: Decodable) => Decode
     assertSupportedType(decodable.type, "base64");
     return new SwiftBase64Decoder(decodable);
   },
-  constants: (decodable) => {
-    assertSupportedType(decodable.type, "constants");
+  constant: (decodable) => {
+    assertSupportedType(decodable.type, "constant");
     return new SwiftConstantsDecoder(decodable);
   },
   bitmask: (decodable) => {

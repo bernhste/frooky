@@ -1,6 +1,6 @@
 # Decoders for Android Java Hooks
 
-How frooky decodes the parameters and return values of Java and Kotlin methods. The decoder settings, including `slice` and the limits of each Java decoder, and the decoders shared with native hooks (`string`, `base64`, `hex`, `constants`, `bitmask`) are described in [Decoders](./decoders.md).
+How frooky decodes the parameters and return values of Java and Kotlin methods. The decoder settings, including `slice` and the limits of each Java decoder, and the decoders shared with native hooks (`string`, `base64`, `hex`, `constant`, `bitmask`) are described in [Decoders](./decoders.md).
 
 <!-- TOC -->
 
@@ -15,7 +15,7 @@ How frooky decodes the parameters and return values of Java and Kotlin methods. 
 
 frooky picks the Java decoder by the object's runtime class, not by the type declared in the hook file. A parameter declared as `java.lang.Object` that receives a `HashMap` is decoded as a map. frooky uses the first of these that applies:
 
-1. **`decoder` in the decoder settings.** A decoder you choose always wins. If it fails on a value, frooky logs a warning and decodes the value as if no `decoder` were set.
+1. **The `decoder` of the parameter or return value.** A decoder you choose always wins. If it fails on a value, frooky logs a warning and decodes the value as if no `decoder` were set.
 2. **A class decoder** for the runtime class or, if there is none, for its nearest superclass. `Intent` has one, so a `LabeledIntent`, a subclass of `Intent`, is decoded like an `Intent`.
 3. **An interface decoder** for an interface the class implements, such as `java.util.Map` or `java.lang.Iterable`. If there are several, the most specific one wins: an interface that extends another one, e.g. `java.util.Collection` over `java.lang.Iterable`. If unrelated interfaces remain, e.g. a class that implements both `Map` and `Iterable`, the first one in frooky's list wins (`Map` before `Iterable`) and frooky logs a warning. Set `decoder` to choose another one.
 4. **`toString()`** of the object.
@@ -101,7 +101,7 @@ The AndroidX classes aren't found by name if the app is minified with R8. For an
 
 ## Java-Only Decoders
 
-Java hooks have the [shared decoders](./decoders.md#shared-decoders) `string`, `base64`, `hex`, `constants` and `bitmask`, and these two. See [`03_custom_decoders.yaml`](examples/android/java/03_decoders/03_custom_decoders.yaml).
+Java hooks have the [shared decoders](./decoders.md#shared-decoders) `string`, `base64`, `hex`, `constant` and `bitmask`, and these two. See [`03_custom_decoders.yaml`](examples/android/java/03_decoders/03_custom_decoders.yaml).
 
 ### `getters`
 
@@ -111,9 +111,8 @@ Java hooks have the [shared decoders](./decoders.md#shared-decoders) `string`, `
 javaClass: org.owasp.mastestapp.MastgTest
 hooks:
   - method: receiveProfile
-    overloads:
-      - params:
-          - [org.owasp.mastestapp.UserProfile, profile, { decoder: getters }]
+    params:
+      - [org.owasp.mastestapp.UserProfile, profile, { decoder: getters }]
 ```
 
 This decodes `profile` as `[{ "name": "age", "value": 42 }, { "name": "name", "value": "alice" }, { "name": "admin", "value": true }]`, in the order of reflection. Each getter value is decoded one `maxDepth` level deeper, with the decoder frooky picks for it, not through its getters again: the `Class` that `getDeclaringClass()` of an enum returns is decoded as `"class <name>"`.
@@ -126,24 +125,21 @@ This decodes `profile` as `[{ "name": "age", "value": 42 }, { "name": "name", "v
 javaClass: org.owasp.mastestapp.MastgTest
 hooks:
   - method: receiveBigInteger
-    overloads:
-      - params:
-          - [java.math.BigInteger, number, { decoder: hashCode }]
+    params:
+      - [java.math.BigInteger, number, { decoder: hashCode }]
 ```
 
 This decodes `number` as `"java.math.BigInteger@<identity hash code in hex>"`. The identity hash code (`System.identityHashCode()`) is the [`hashCode`](./output.md) of the events about the same object, e.g. of a hooked method that returns `this`, so decoded values and events can be matched. It doesn't change while the object changes, and two distinct objects have different ones, even if they are equal. Hash codes can collide. A primitive array is named by its type descriptor, e.g. `[I@c437358`. Primitives, strings and arrays of strings have no identity, they are decoded as if no `decoder` were set.
 
 ## Return Values
 
-In Java, the method signature can be retrieved at runtime, so you never declare the return type itself. If you want to customize how the return value is decoded, add `returns` with the decoder settings of the return value to the overload:
+In Java, the method signature can be retrieved at runtime, so you never declare the return type itself. If you want to customize how the return value is decoded, add `returns` to the hook. It applies to the overload with the types of `params`, or to every overload without `params`:
 
 ```yaml
 javaClass: android.content.Intent
 hooks:
   - method: getFlags
-    overloads:
-      - params: []
-        returns: { decoder: bitmask, decoderOptions: { fields: "FLAG_*" } }
+    returns: { decoder: { bitmask: { fields: "FLAG_*" } } }
 ```
 
 This example hooks the following method from the [Android Java Library](<https://developer.android.com/reference/android/content/Intent#getFlags()>):
@@ -152,4 +148,4 @@ This example hooks the following method from the [Android Java Library](<https:/
 public int getFlags ()
 ```
 
-`getFlags()` returns a raw bitmask `int`. Instead of reporting the raw number, the return value is decoded with `decoder: bitmask` to the names of the `Intent.FLAG_*` constants set in it, see [`constants` and `bitmask`](./decoders.md#constants-and-bitmask-decode-named-constants).
+`getFlags()` returns a raw bitmask `int`. Instead of reporting the raw number, the return value is decoded with `decoder: bitmask` to the names of the `Intent.FLAG_*` constants set in it, see [`constant` and `bitmask`](./decoders.md#constant-and-bitmask-decode-named-constants).

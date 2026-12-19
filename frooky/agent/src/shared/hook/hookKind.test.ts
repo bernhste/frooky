@@ -94,12 +94,12 @@ describe("sanitizeHookSettings()", () => {
     expect(messages[0]).toContain('Skipping the Java hooks of hooks.yaml with the invalid callerFilter {"not":{"matches":"org.owasp.**"}}');
   });
 
-  it("drops the hooks with an invalid argFilter, in params and in overloads", () => {
+  it("drops the hooks with an invalid argFilter", () => {
     const params = (argFilter?: ArgFilter): Param[] => [{ type: "int", direction: "in", settings: { ...DEFAULT_DECODER_SETTINGS, argFilter } }];
-    const valid = [{ symbol: "a" }, { symbol: "b", params: params({ min: 1, max: 1 }) }, { method: "c", overloads: [{ params: params() }] }];
+    const valid = [{ symbol: "a" }, { symbol: "b", params: params({ min: 1, max: 1 }) }, { method: "c", params: params() }];
     const invalid = [
       { symbol: "d", params: params({ min: 2, max: 1 }) },
-      { method: "e", overloads: [{ params: params() }, { params: params({ matches: "(?i)text" }) }] },
+      { method: "e", params: [...params(), ...params({ matches: "(?i)text" })] },
     ];
 
     expect(dropInvalidArgFilters([...valid, ...invalid], "native", "hooks.yaml")).toEqual(valid);
@@ -125,7 +125,7 @@ describe("sanitizeHookSettings()", () => {
       {
         hookCollections: [
           { module: "libc.so", hooks: ["atoi"] },
-          { objcClass: "NSURL", hookSettings: { javaStackTrace: true, early: true }, hooks: ["-init", "-path"] },
+          { objcClass: "NSURL", settings: { javaStackTrace: true, early: true }, hooks: ["-init", "-path"] },
         ],
       },
       defaultSettings,

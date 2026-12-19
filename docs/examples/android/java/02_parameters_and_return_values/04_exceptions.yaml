@@ -16,9 +16,8 @@ hookCollections:
     hooks:
       # fun parsePort(text: String): Int = text.toInt(), called with "8080" and with "not-a-port"
       - method: parsePort
-        overloads:
-          - params:
-              - [java.lang.String, text]
+        params:
+          - [java.lang.String, text]
 
 # Expected events:
 #   parsePort: argsIn [{type: java.lang.String, name: text, value: "8080"}], returnValue {type: int, value: 8080}

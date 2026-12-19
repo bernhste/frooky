@@ -11,7 +11,7 @@ import { assertPrimitiveValue } from "./ConstantsDecoder";
 export class BitmaskDecoder extends Decoder<Java.Wrapper> {
   readonly decoderName = "BitmaskDecoder";
   readonly description =
-    "Decodes an integer bitmask to the names of the constants whose bits are set: of `decoderOptions.constants`, or else of the `static final` constants of `decoderOptions.class` or of the hooked class.";
+    "Decodes an integer bitmask to the names of the constants whose bits are set: of the ones given, or else of the `static final` constants of the given `class` or of the hooked class.";
 
   private warned = false;
   private readonly constantSet = this.resolveConstantSet();
@@ -23,7 +23,7 @@ export class BitmaskDecoder extends Decoder<Java.Wrapper> {
     if (!constantSet || bits === undefined) {
       if (!constantSet && !this.warned) {
         logger.warn(
-          `decoder: bitmask on '${this.name ?? logTypeName(this.type)}' needs 'decoderOptions.constants' or 'decoderOptions.class', it is decoded as a number.`,
+          `decoder: bitmask on '${this.name ?? logTypeName(this.type)}' needs its constants, e.g. 'decoder: { bitmask: { class: android.content.Intent } }', it is decoded as a number.`,
         );
         this.warned = true;
       }

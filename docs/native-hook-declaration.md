@@ -16,7 +16,7 @@ A native hook collection hooks functions of one native module, e.g. a shared lib
 - [Hooking Functions Without a Symbol](#hooking-functions-without-a-symbol)
   - [Finding the Offset](#finding-the-offset)
 - [Decoding Arguments and Return Values](#decoding-arguments-and-return-values)
-- [Hook and Decoder Settings](#hook-and-decoder-settings)
+- [Settings](#settings)
 
 <!-- /TOC -->
 
@@ -24,27 +24,23 @@ A native hook collection hooks functions of one native module, e.g. a shared lib
 
 ```yaml
 module: <module name>
-hookSettings:                       # Optional. Override the file's settings for this collection
-  <hook settings>
-decoderSettings:                    # Optional
-  <decoder settings>
+settings:                               # Optional. Override the file's settings for this collection
+  <settings>
 hooks:
-  - <symbol>                                          # short form
-  - [<symbol>, { <decoder settings> }]                # short form with settings
-  - symbol: <symbol>                                  # expanded form, or `offset: <offset>`
+  - <symbol>                            # short form
+  - [<symbol>, { <settings> }]          # short form with settings
+  - symbol: <symbol>                    # expanded form, or `offset: <offset>`
     returns: <return type declaration>  # Optional
     params:                             # Optional
       - <parameter declaration>
-    hookSettings:                       # Optional. Override the collection's settings for this hook
-      <hook settings>
-    decoderSettings:                    # Optional
-      <decoder settings>
+    settings:                           # Optional. Override the collection's settings for this hook
+      <settings>
 ```
 
 | Form                | Use it to                                                                                                                                  |
 | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
 | Short               | Record the calls of a function, with the arguments and return value of a [known function](#known-functions)                                |
-| Short with settings | The same, with its own `decoderSettings`                                                                                                   |
+| Short with settings | The same, with its own `settings`                                                                                                          |
 | Expanded            | Decode arguments (`params`) and the return value (`returns`), hook by [`offset`](#hooking-functions-without-a-symbol), or set own settings |
 
 A native function has no type information at runtime, so frooky decodes the common C functions it [knows](#known-functions), and otherwise only what `params` and `returns` declare. See [Parameter Declaration](./parameter-declaration.md) and [Return Type Declaration](./return-type-declaration.md).
@@ -86,7 +82,7 @@ This records, for example:
 If a call of the C library fails, [`errno`](./decoders-native.md#errno) tells why.
 
 - **Your declaration wins.** A hook with `params` or `returns` is decoded only as you declare it. To record just the calls of a known function, use `params: []`.
-- **Decoder settings apply to the known values.** A `decoder` applies to the texts and buffers of the function only: `[SSL_write, { decoder: hex }]` shows the plaintext as hex and leaves the other arguments as they are. For a setting on a single value, e.g. an `argFilter` on `path`, declare the function.
+- **Settings apply to the known values too**, e.g. `[SSL_write, { byteFormat: hex }]` shows the plaintext as hex. To change a single value, e.g. with an `argFilter` on `path`, declare the function.
 - **Wildcards work too.** With `inet_*`, frooky decodes each function it knows and only records the calls of the others.
 - The function must be called by its exported symbol. A copy of OpenSSL that is stripped and linked into an app's library has none.
 
@@ -120,7 +116,7 @@ To record the module's calls of such a function, hook it in the library that def
 
 ```yaml
 module: libc.so
-hookSettings:
+settings:
   callerFilter: { equals: libfoo.so }
 hooks:
   - malloc
@@ -221,15 +217,15 @@ int OSSL_CMP_validate_cert_path(const OSSL_CMP_CTX *ctx,
                                 X509 *cert);
 ```
 
-How each type is decoded, e.g. `char *` as a string and `int *` as the `int` it points to, is described in [Decoders for Native Hooks](./decoders-native.md). Buffers and output parameters need [decoder settings](./decoders.md#decoder-settings) such as `slice` and `direction`.
+How each type is decoded, e.g. `char *` as a string and `int *` as the `int` it points to, is described in [Decoders for Native Hooks](./decoders-native.md). Buffers and output parameters need a [`slice` or a `direction`](./decoders.md#decoder-settings).
 
-## Hook and Decoder Settings
+## Settings
 
-`hookSettings` and `decoderSettings` can be set on the collection, for all its hooks, or on a hook in the expanded form, overriding the collection. See [Settings Precedence](./additional-features.md#settings-precedence), [Stack Traces](./additional-features.md#stack-traces), [Caller Filters](./additional-features.md#caller-filters), [Early Hooking](./additional-features.md#early-hooking) and [Decoders](./decoders.md).
+`settings` can be set on the collection, for all its hooks, or on a hook, overriding the collection. See [Settings Precedence](./additional-features.md#settings-precedence), [Stack Traces](./additional-features.md#stack-traces), [Caller Filters](./additional-features.md#caller-filters), [Early Hooking](./additional-features.md#early-hooking) and [Decoders](./decoders.md).
 
 ```yaml
 module: libssl.so
-hookSettings:
+settings:
   nativeStackTrace: true
   maxStackFrames: 10
   callerFilter: { equals: libapp.so }

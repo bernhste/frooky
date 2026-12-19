@@ -1,9 +1,8 @@
-import { DEFAULT_BASE_DECODER_SETTINGS, DEFAULT_DECODER_SETTINGS, DEFAULT_HOOK_SETTINGS } from "../defaultValues";
-import { CallerFilter, FrookySettings } from "../frookySettings";
-import { logger } from "../logger";
+import { DEFAULT_BASE_DECODER_SETTINGS, DEFAULT_DECODER_SETTINGS, DEFAULT_FROOKY_SETTINGS, DEFAULT_HOOK_SETTINGS } from "../defaultValues";
+import { CallerFilter, DecoderSettings, FrookySettings } from "../frookySettings";
 import { normalizeInputParams } from "./inputDecodableTypes";
-import { InputJavaHookCollection, InputJavaHookDetails, isJavaHookCollection, normalizeJavaHook } from "./inputJavaHookCollection";
-import { mergeCollectionSettings } from "./inputSettings";
+import { InputJavaHookCollection, isJavaHookCollection, normalizeJavaHook } from "./inputJavaHookCollection";
+import { mergeSettings } from "./inputSettings";
 
 describe("inputJavaHookCollection", () => {
   describe("isJavaHookCollection()", () => {
@@ -33,35 +32,38 @@ describe("inputJavaHookCollection", () => {
     });
   });
 
-  describe("mergeCollectionSettings()", () => {
-    const defaultSettings: FrookySettings = {
-      hookSettings: { ...DEFAULT_HOOK_SETTINGS },
-      decoderSettings: { ...DEFAULT_BASE_DECODER_SETTINGS },
-    };
-
-    it("falls back to the passed-in settings when the collection declares none", () => {
-      expect(mergeCollectionSettings({}, defaultSettings)).toEqual(defaultSettings);
+  describe("mergeSettings()", () => {
+    it("keeps the inherited settings without own ones", () => {
+      expect(mergeSettings(DEFAULT_FROOKY_SETTINGS)).toEqual(DEFAULT_FROOKY_SETTINGS);
+      expect(mergeSettings(DEFAULT_FROOKY_SETTINGS, {})).toEqual(DEFAULT_FROOKY_SETTINGS);
     });
 
-    it("merges partial collection settings on top of file settings", () => {
-      const fileSettings: FrookySettings = {
+    it("overrides the inherited settings with the own ones", () => {
+      const inherited: FrookySettings = {
         hookSettings: { ...DEFAULT_HOOK_SETTINGS, maxStackFrames: 5, callerFilter: { startsWith: "file" } },
         decoderSettings: { ...DEFAULT_BASE_DECODER_SETTINGS, maxDepth: 42, maxItems: 25 },
       };
 
-      expect(mergeCollectionSettings({ hookSettings: { maxStackFrames: 99 }, decoderSettings: { maxDepth: 7 } }, fileSettings)).toEqual({
+      expect(mergeSettings(inherited, { maxStackFrames: 99, maxDepth: 7 })).toEqual({
         hookSettings: { ...DEFAULT_HOOK_SETTINGS, maxStackFrames: 99, callerFilter: { startsWith: "file" } },
         decoderSettings: { ...DEFAULT_BASE_DECODER_SETTINGS, maxDepth: 7, maxItems: 25 },
       });
+    });
+
+    it("removes an inherited callerFilter with null", () => {
+      const inherited = mergeSettings(DEFAULT_FROOKY_SETTINGS, { callerFilter: { startsWith: "file" } });
+
+      expect(mergeSettings(inherited, { callerFilter: null }).hookSettings.callerFilter).toBeNull();
     });
   });
 
   describe("normalizeJavaHook()", () => {
     const hookSettings = { ...DEFAULT_HOOK_SETTINGS };
     const decoderSettings = { ...DEFAULT_BASE_DECODER_SETTINGS };
+    const settings: FrookySettings = { hookSettings, decoderSettings };
 
     it("normalizes a plain method name string into a full JavaHookDeclaration", () => {
-      expect(normalizeJavaHook("com.example.Foo", "bar", hookSettings, decoderSettings)).toEqual({
+      expect(normalizeJavaHook("com.example.Foo", "bar", settings)).toEqual({
         javaClass: "com.example.Foo",
         method: "bar",
         hookSettings,
@@ -71,104 +73,99 @@ describe("inputJavaHookCollection", () => {
 
     it("normalizes Java and Frida syntax to the same types and callerFilter", () => {
       const normalize = (types: string[], callerFilter: CallerFilter) =>
-        normalizeJavaHook("a.Foo", { method: "bar", overloads: [{ params: types }] }, { ...hookSettings, callerFilter }, decoderSettings);
+        normalizeJavaHook("a.Foo", { method: "bar", params: types }, { hookSettings: { ...hookSettings, callerFilter }, decoderSettings });
 
       const java = normalize(["byte[]", "int[][]", "java.lang.String..."], { matches: "a.Outer$Inner|a.Api.$init" });
       const frida = normalize(["[B", "[[I", "[Ljava.lang.String;"], { matches: "a.Outer\\$Inner|a.Api.<init>" });
 
       expect(java.hookSettings).toEqual(frida.hookSettings);
-      expect(java.overloads![0].params.map(({ type }) => type)).toEqual(["[B", "[[I", "[Ljava.lang.String;"]);
-      expect(frida.overloads![0].params.map(({ type }) => type)).toEqual(["[B", "[[I", "[Ljava.lang.String;"]);
+      expect(java.params!.map(({ type }) => type)).toEqual(["[B", "[[I", "[Ljava.lang.String;"]);
+      expect(frida.params!.map(({ type }) => type)).toEqual(["[B", "[[I", "[Ljava.lang.String;"]);
     });
 
     it("keeps classLoader when set and omits it when undefined", () => {
-      expect(normalizeJavaHook("com.example.Foo", "bar", hookSettings, decoderSettings, "com.example.Loader").classLoader).toBe("com.example.Loader");
-      expect("classLoader" in normalizeJavaHook("com.example.Foo", "bar", hookSettings, decoderSettings)).toBe(false);
+      expect(normalizeJavaHook("com.example.Foo", "bar", settings, "com.example.Loader").classLoader).toBe("com.example.Loader");
+      expect("classLoader" in normalizeJavaHook("com.example.Foo", "bar", settings)).toBe(false);
     });
 
-    it("normalizes a [method, decoderSettings] tuple, merging its decoderSettings on top of the collection's", () => {
-      // @ts-expect-error Native-only decoders are rejected on Java hooks at compile time.
-      const _invalidHook: InputJavaHookCollection = { javaClass: "com.example.Foo", hooks: [["bar", { decoder: "fd" }]] };
-      void _invalidHook;
-      const hook = normalizeJavaHook("com.example.Foo", ["bar", { decoder: "string" }], hookSettings, {
-        ...decoderSettings,
-        maxDepth: 30,
+    it("normalizes a [method, settings] tuple, merging its settings on top of the collection's", () => {
+      // @ts-expect-error A decoder is rejected on a hook at compile time.
+      const _hookDecoder: InputJavaHookCollection = { javaClass: "com.example.Foo", hooks: [["bar", { decoder: "string" }]] };
+      // @ts-expect-error Native-only decoders are rejected on Java values at compile time.
+      const _nativeDecoder: InputJavaHookCollection = { javaClass: "com.example.Foo", hooks: [{ method: "bar", returns: { decoder: "fd" } }] };
+      void _hookDecoder;
+      void _nativeDecoder;
+      const hook = normalizeJavaHook("com.example.Foo", ["bar", { byteFormat: "hex", javaStackTrace: true }], {
+        hookSettings,
+        decoderSettings: { ...decoderSettings, maxDepth: 30 },
       });
 
       expect(hook).toEqual({
         javaClass: "com.example.Foo",
         method: "bar",
-        hookSettings,
-        decoderSettings: { ...decoderSettings, maxDepth: 30, decoder: "string" },
+        hookSettings: { ...hookSettings, javaStackTrace: true },
+        decoderSettings: { ...decoderSettings, maxDepth: 30, byteFormat: "hex" },
       });
     });
 
     it("merges the hook's own partial settings on top of the collection's", () => {
       const hook = normalizeJavaHook(
         "com.example.Foo",
-        { method: "bar", hookSettings: { maxStackFrames: 40 }, decoderSettings: { maxDepth: 40 } } as InputJavaHookDetails,
-        { ...hookSettings, maxStackFrames: 30, callerFilter: { startsWith: "collection" } },
-        { ...decoderSettings, maxDepth: 30, maxItems: 30 },
+        { method: "bar", settings: { maxStackFrames: 40, maxDepth: 40 } },
+        {
+          hookSettings: { ...hookSettings, maxStackFrames: 30, callerFilter: { startsWith: "collection" } },
+          decoderSettings: { ...decoderSettings, maxDepth: 30, maxItems: 30 },
+        },
       );
 
       expect(hook.hookSettings).toEqual({ ...hookSettings, maxStackFrames: 40, callerFilter: { matches: "^collection" } });
       expect(hook.decoderSettings).toEqual({ ...decoderSettings, maxDepth: 40, maxItems: 30 });
     });
 
-    it("normalizes overloads and returns using the hook's merged decoderSettings", () => {
+    it("normalizes params and returns using the hook's merged settings, leaving omitted ones undefined", () => {
+      const inherited = { hookSettings, decoderSettings: { ...decoderSettings, maxItems: 20 } };
+      const expectedSettings = { ...DEFAULT_DECODER_SETTINGS, maxDepth: 40, maxItems: 20 };
+
+      const declared = normalizeJavaHook(
+        "com.example.Foo",
+        { method: "bar", settings: { maxDepth: 40 }, params: ["int", "java.lang.String"], returns: { decoder: "hashCode" } },
+        inherited,
+      );
+      const onlyReturns = normalizeJavaHook("com.example.Foo", { method: "bar", returns: { decoder: "hex" } }, inherited);
+
+      expect(declared.params).toEqual(normalizeInputParams(["int", "java.lang.String"], expectedSettings));
+      expect(declared.returns).toEqual({ ...expectedSettings, decoder: "hashCode" });
+      expect(onlyReturns).not.toHaveProperty("params");
+      expect(onlyReturns.returns?.decoder).toBe("hex");
+    });
+
+    it("keeps empty params, which select the overload without parameters", () => {
+      expect(normalizeJavaHook("com.example.Foo", { method: "bar", params: [] }, settings).params).toEqual([]);
+    });
+
+    it("keeps argFilter, slice, limits and decoders on params and returns", () => {
       const hook = normalizeJavaHook(
         "com.example.Foo",
         {
           method: "bar",
-          decoderSettings: { maxDepth: 40 },
-          overloads: [{ params: ["int", "java.lang.String"], returns: { decoder: "hashCode" } }, { params: ["int"] }],
+          settings: { byteFormat: "hex" },
+          params: [
+            ["[B", "data", { decoder: "base64", argFilter: { matches: "^a" }, slice: { length: "len" }, maxLength: 7 }],
+            ["int", "len", { decoder: { bitmask: { A: 1 } } }],
+            ["int", "mode", { decoder: { constant: { class: "javax.crypto.Cipher", fields: "*_MODE" } } }],
+          ],
+          returns: { decoder: { constant: { B: 2 } } },
         },
-        hookSettings,
-        { ...decoderSettings, maxItems: 20 },
+        settings,
       );
 
-      expect(hook.overloads?.[0]).toEqual({
-        params: normalizeInputParams(["int", "java.lang.String"], { ...DEFAULT_DECODER_SETTINGS, maxDepth: 40, maxItems: 20 }),
-        returns: { ...DEFAULT_DECODER_SETTINGS, maxDepth: 40, maxItems: 20, decoder: "hashCode" },
-      });
-      expect(hook.overloads?.[1].returns).toBeUndefined();
-    });
-
-    it("keeps argFilter, length, param decoder overrides and decoderOptions on params and returns", () => {
-      const warnSpy = spyOn(logger, "warn");
-      try {
-        const hook = normalizeJavaHook(
-          "com.example.Foo",
-          {
-            method: "bar",
-            decoderSettings: { decoder: "hashCode" },
-            overloads: [
-              {
-                params: [
-                  ["[B", "data", { decoder: "base64", argFilter: { matches: "^a" }, slice: { length: "len" } }],
-                  ["int", "len", { decoder: "bitmask", decoderOptions: { constants: { A: 1 } } }],
-                ],
-                returns: { decoder: "bitmask", decoderOptions: { constants: { B: 2 } } },
-              },
-            ],
-          },
-          hookSettings,
-          decoderSettings,
-        );
-
-        const overload = hook.overloads![0];
-        expect(overload.params[0].settings).toEqual({
-          ...DEFAULT_DECODER_SETTINGS,
-          decoder: "base64",
-          argFilter: { matches: "^a" },
-          slice: { length: "len" },
-        });
-        expect(overload.params[1].settings).toEqual({ ...DEFAULT_DECODER_SETTINGS, decoder: "bitmask", decoderOptions: { constants: { A: 1 } } });
-        expect(overload.returns).toEqual({ ...DEFAULT_DECODER_SETTINGS, decoder: "bitmask", decoderOptions: { constants: { B: 2 } } });
-        expect(warnSpy).not.toHaveBeenCalled();
-      } finally {
-        warnSpy.mockRestore();
-      }
+      const inherited: DecoderSettings = { ...DEFAULT_DECODER_SETTINGS, byteFormat: "hex" };
+      expect(hook.params!.map((param) => param.settings)).toEqual([
+        { ...inherited, decoder: "base64", argFilter: { matches: "^a" }, slice: { length: "len" }, maxLength: 7 },
+        { ...inherited, decoder: "bitmask", decoderOptions: { constants: { A: 1 } } },
+        { ...inherited, decoder: "constant", decoderOptions: { class: "javax.crypto.Cipher", fields: "*_MODE" } },
+      ]);
+      expect(hook.returns).toEqual({ ...inherited, decoder: "constant", decoderOptions: { constants: { B: 2 } } });
     });
   });
 });

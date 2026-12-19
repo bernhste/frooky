@@ -13,21 +13,19 @@ metadata:
 
 hookCollections:
   - swiftStruct: Foundation.Data
-    hookSettings:
+    settings:
       callerFilter: { startsWith: MASTestApp }
     hooks:
       # Docs: https://developer.apple.com/documentation/foundation/data/init(contentsof:options:)
       - method: init(contentsOf:options:)
-        overloads:
-          # init(contentsOf url: URL, options: Data.ReadingOptions = []) throws
-          - params: [URL, Data.ReadingOptions]
-            returns: { decoder: string }
+        # init(contentsOf url: URL, options: Data.ReadingOptions = []) throws
+        params: [URL, Data.ReadingOptions]
+        returns: { decoder: string }
       # Docs: https://developer.apple.com/documentation/foundation/data/base64encodedstring(options:)
       - method: base64EncodedString(options:)
-        overloads:
-          # func base64EncodedString(options: Data.Base64EncodingOptions = []) -> String
-          - params: [Data.Base64EncodingOptions]
-            returns: { maxLength: 5 }
+        # func base64EncodedString(options: Data.Base64EncodingOptions = []) -> String
+        params: [Data.Base64EncodingOptions]
+        returns: { maxLength: 5 }
       # func write(to url: URL, options: Data.WritingOptions = []) throws
       # Docs: https://developer.apple.com/documentation/foundation/data/write(to:options:)
       - write(to:options:)

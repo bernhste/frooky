@@ -11,24 +11,21 @@ metadata:
 # See docs/additional-features.md#settings-precedence.
 # Target: the value-passing-java test app, which calls MastgTest.receiveString("Welcome the first OWASP MASCon 📱❤️") once.
 
-hookSettings:
+settings:
   javaStackTrace: true
   maxStackFrames: 1
   callerFilter: { startsWith: org.owasp.mastestapp. }
-decoderSettings:
   maxLength: 10
 
 hookCollections:
   - javaClass: org.owasp.mastestapp.MastgTest
-    hookSettings:
+    settings:
       maxStackFrames: 2
-    decoderSettings:
       maxLength: 15
     hooks:
       - method: receiveString
-        overloads:
-          - params:
-              - [java.lang.String, arg]
+        params:
+          - [java.lang.String, arg]
 
 # Expected event after pressing Start:
 #   stackTrace:        2 frames in javaStackTrace (hook collection: maxStackFrames 2); the callerFilter keeps the event, as org.owasp.mastestapp code calls receiveString

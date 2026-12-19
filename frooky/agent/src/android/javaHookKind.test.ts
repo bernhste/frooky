@@ -51,7 +51,7 @@ describe("javaHookKind()", () => {
     expect(kind.describeLookup(custom)).toBe("Java class 'com.example.Foo' from class loader 'com.example.PluginLoader'");
   });
 
-  it("collects hooks across Java collections, ignores non-Java collections and cascades settings to overloads", () => {
+  it("collects hooks across Java collections, ignores non-Java collections and cascades settings to params and returns", () => {
     const kind = javaHookKind();
     const fileSettings: FrookySettings = {
       hookSettings: { ...DEFAULT_HOOK_SETTINGS, maxStackFrames: 10, callerFilter: { startsWith: "file" } },
@@ -59,20 +59,14 @@ describe("javaHookKind()", () => {
     };
     const javaCollection: InputJavaHookCollection = {
       javaClass: "com.example.Foo",
-      hookSettings: { maxStackFrames: 20 },
-      decoderSettings: { maxItems: 7 },
+      settings: { maxStackFrames: 20, maxItems: 7 },
       hooks: [
         "plain",
         {
           method: "overridden",
-          hookSettings: { maxStackFrames: 30 },
-          decoderSettings: { decoder: "bitmask" },
-          overloads: [
-            {
-              params: [["int", "flags", { decoderOptions: { constants: { B: 2 } } }]],
-              returns: { maxItems: 9 },
-            },
-          ],
+          settings: { maxStackFrames: 30, byteFormat: "hex" },
+          params: [["int", "flags", { decoder: { bitmask: { B: 2 } } }]],
+          returns: { maxItems: 9 },
         },
       ],
     };
@@ -86,14 +80,15 @@ describe("javaHookKind()", () => {
     expect(plain.hookSettings).toEqual({ ...DEFAULT_HOOK_SETTINGS, maxStackFrames: 20, callerFilter: { matches: "^file" } });
     expect(plain.decoderSettings).toEqual({ maxDepth: 3, maxItems: 7, maxLength: 1000, byteFormat: "auto" });
     expect(overridden.hookSettings).toEqual({ ...DEFAULT_HOOK_SETTINGS, maxStackFrames: 30, callerFilter: { matches: "^file" } });
-    expect(overridden.overloads![0].params[0].settings).toEqual({
+    expect(overridden.params![0].settings).toEqual({
       ...DEFAULT_DECODER_SETTINGS,
       maxDepth: 3,
       maxItems: 7,
+      byteFormat: "hex",
       decoder: "bitmask",
       decoderOptions: { constants: { B: 2 } },
     });
-    expect(overridden.overloads![0].returns).toEqual({ maxDepth: 3, maxItems: 9, maxLength: 1000, byteFormat: "auto", decoder: "bitmask" });
+    expect(overridden.returns).toEqual({ maxDepth: 3, maxItems: 9, maxLength: 1000, byteFormat: "hex" });
     expect(warnSpy).not.toHaveBeenCalled();
   });
 
@@ -101,8 +96,8 @@ describe("javaHookKind()", () => {
     const kind = javaHookKind();
     const config: InputFrookyConfig = {
       hookCollections: [
-        { javaClass: "java.lang.Object", hookSettings: { early: true, nativeStackTrace: true }, hooks: ["$init"] },
-        { javaClass: "com.example.Foo", hookSettings: { early: true, nativeStackTrace: true, javaStackTrace: true }, hooks: ["bar", "baz"] },
+        { javaClass: "java.lang.Object", settings: { early: true, nativeStackTrace: true }, hooks: ["$init"] },
+        { javaClass: "com.example.Foo", settings: { early: true, nativeStackTrace: true, javaStackTrace: true }, hooks: ["bar", "baz"] },
       ],
     };
 

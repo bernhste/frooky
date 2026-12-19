@@ -3,7 +3,6 @@ import { NativeHookDeclaration } from "../shared/hook/hookDeclaration";
 import { normalizeInputParams, normalizeInputReturn } from "../shared/inputParsing/inputDecodableTypes";
 import { InputNativeHookBase } from "../shared/inputParsing/inputNativeHookCollection";
 import { compileNamePattern } from "../shared/utils";
-import { parseNativeFridaType } from "./decoders/nativeFridaType";
 
 type KnownFunction = Required<Pick<InputNativeHookBase, "params">> & Pick<InputNativeHookBase, "returns">;
 
@@ -22,31 +21,18 @@ function findKnownFunction(libraries: readonly KnownLibrary[], moduleName: strin
   )?.functions[symbol];
 }
 
-const TEXT_OR_BYTES = ["char", "uchar", "int8", "uint8"];
-
-function isTextOrBuffer(type: string, hasLength: boolean): boolean {
-  const parsed = parseNativeFridaType(type);
-  if (typeof parsed !== "object" || parsed.depth !== 1) return false;
-  return TEXT_OR_BYTES.includes(parsed.pointee) || (parsed.pointee === "void" && hasLength);
-}
-
-// A `decoder` of the hook, e.g. `[SSL_write, { decoder: hex }]`, is for the texts and buffers, not for an fd or a length.
 export function knownDeclaration(
   libraries: readonly KnownLibrary[],
   moduleName: string,
   symbol: string,
-  { decoder, ...decoderSettings }: BaseDecoderSettings,
+  decoderSettings: BaseDecoderSettings,
 ): KnownDeclaration | undefined {
   const known = findKnownFunction(libraries, moduleName, symbol);
   if (!known) return undefined;
-  const params = normalizeInputParams(known.params, decoderSettings);
-  const returns = known.returns && normalizeInputReturn(known.returns, decoderSettings);
-  if (decoder !== undefined) {
-    for (const { type, settings } of returns ? [...params, returns] : params) {
-      if (settings.decoder === undefined && isTextOrBuffer(type, settings.slice?.length !== undefined)) settings.decoder = decoder;
-    }
-  }
-  return { params, ...(returns && { returns }) };
+  return {
+    params: normalizeInputParams(known.params, decoderSettings),
+    ...(known.returns && { returns: normalizeInputReturn(known.returns, decoderSettings) }),
+  };
 }
 
 export function describeKnownFunction(symbol: string, { params, returns }: KnownDeclaration): string {

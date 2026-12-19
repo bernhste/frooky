@@ -11,7 +11,7 @@ metadata:
 #         frooky -f value_passing.frooky.target.app docs/examples/ios/swift/03_decoders/03_custom_decoders.yaml      (iOS Simulator on this Mac)
 # See:    docs/decoders-swift.md
 
-hookSettings:
+settings:
   callerFilter: { startsWith: MASTestApp }
 
 hookCollections:
@@ -19,58 +19,49 @@ hookCollections:
   - swiftStruct: Foundation.URLComponents
     hooks:
       - method: init(string:)
-        overloads:
-          # init?(string: String)
-          - params:
-              - [String, { decoder: hex }]
+        # init?(string: String)
+        params:
+          - [String, { decoder: hex }]
 
   # Docs: https://developer.apple.com/documentation/foundation/timezone/secondsfromgmt(for:)
   - swiftStruct: Foundation.TimeZone
     hooks:
       - method: secondsFromGMT(for:)
-        overloads:
-          # func secondsFromGMT(for date: Date = Date()) -> Int
-          - params: [Date]
-            returns:
-              decoder: constants
-              decoderOptions:
-                constants: { CET: 3600, CEST: 7200 }
+        # func secondsFromGMT(for date: Date = Date()) -> Int
+        params: [Date]
+        returns:
+          decoder: { constant: { CET: 3600, CEST: 7200 } }
 
   - swiftStruct: Foundation.Data
     hooks:
       # Docs: https://developer.apple.com/documentation/foundation/data/init(contentsof:options:)
       - method: init(contentsOf:options:)
-        overloads:
-          # init(contentsOf url: URL, options: Data.ReadingOptions = []) throws
-          - params: [URL, Data.ReadingOptions]
-            returns: { decoder: string }
+        # init(contentsOf url: URL, options: Data.ReadingOptions = []) throws
+        params: [URL, Data.ReadingOptions]
+        returns: { decoder: string }
       # Docs: https://developer.apple.com/documentation/foundation/data/init(base64encoded:options:)
       - method: init(base64Encoded:options:)
-        overloads:
-          # init?(base64Encoded base64String: String, options: Data.Base64DecodingOptions = [])
-          - params:
-              - [String, { decoder: base64 }]
-              - Data.Base64DecodingOptions
+        # init?(base64Encoded base64String: String, options: Data.Base64DecodingOptions = [])
+        params:
+          - [String, { decoder: base64 }]
+          - Data.Base64DecodingOptions
       # Docs: https://developer.apple.com/documentation/foundation/data/base64encodedstring(options:)
       - method: base64EncodedString(options:)
-        overloads:
-          # func base64EncodedString(options: Data.Base64EncodingOptions = []) -> String
-          - params:
-              - type: Data.Base64EncodingOptions
-                decoder: bitmask
-                decoderOptions:
-                  constants: { lineLength64Characters: 1, lineLength76Characters: 2, endLineWithCarriageReturn: 16, endLineWithLineFeed: 32 }
+        # func base64EncodedString(options: Data.Base64EncodingOptions = []) -> String
+        params:
+          - type: Data.Base64EncodingOptions
+            decoder:
+              bitmask: { lineLength64Characters: 1, lineLength76Characters: 2, endLineWithCarriageReturn: 16, endLineWithLineFeed: 32 }
 
   # Docs: https://developer.apple.com/documentation/foundation/urlrequest/init(url:cachepolicy:timeoutinterval:)
   - swiftStruct: Foundation.URLRequest
     hooks:
       - method: init(url:cachePolicy:timeoutInterval:)
-        overloads:
-          # init(url: URL, cachePolicy: URLRequest.CachePolicy = .useProtocolCachePolicy, timeoutInterval: TimeInterval = 60.0)
-          - params:
-              - URL
-              - [URLRequest.CachePolicy, { decoder: constants, decoderOptions: { constants: { useProtocolCachePolicy: 0, reloadIgnoringLocalCacheData: 1 } } }]
-              - TimeInterval
+        # init(url: URL, cachePolicy: URLRequest.CachePolicy = .useProtocolCachePolicy, timeoutInterval: TimeInterval = 60.0)
+        params:
+          - URL
+          - [URLRequest.CachePolicy, { decoder: { constant: { useProtocolCachePolicy: 0, reloadIgnoringLocalCacheData: 1 } } }]
+          - TimeInterval
 
 # Expected events:
 #   URLComponents init(string:):  argsIn ["0x68747470733a2f2f6d61732e6f776173702e6f72672f617069"]

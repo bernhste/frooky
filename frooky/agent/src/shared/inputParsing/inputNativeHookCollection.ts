@@ -1,9 +1,9 @@
-import { BaseDecoderOptions, BaseDecoderSettings, HookSettings, NativeDecoderName } from "../frookySettings";
+import { ConstantValues, FrookySettings, NativeDecoderName } from "../frookySettings";
 import { NativeHookDeclaration } from "../hook/hookDeclaration";
 import { InputParam, InputReturn, NativeValueType, normalizeInputParams, normalizeInputReturn } from "./inputDecodableTypes";
 import { isJavaHookCollection } from "./inputJavaHookCollection";
 import { isObjcHookCollection } from "./inputObjcHookCollection";
-import { InputDecoderSettings, InputDefaultDecoderSettings, InputHookSettings, normalizeHookShorthand } from "./inputSettings";
+import { InputSettings, mergeSettings, toHookDetails } from "./inputSettings";
 import { isSwiftHookCollection } from "./inputSwiftHookCollection";
 
 /**
@@ -16,7 +16,7 @@ export interface InputNativeHookBase {
    * Parameters of the function, in order. A hook without `params` and `returns` decodes the common C functions frooky
    * knows, e.g. `open` or `SSL_write`, and only records the calls of any other function.
    */
-  params?: InputParam<NativeValueType, NativeDecoderName, BaseDecoderOptions>[];
+  params?: InputParam<NativeValueType, NativeDecoderName, ConstantValues>[];
 
   /**
    * Return type of the function. Without it, the return value isn't decoded, unless frooky knows the function and the
@@ -24,11 +24,8 @@ export interface InputNativeHookBase {
    */
   returns?: InputReturn;
 
-  /** Hook settings for this function. Override the collection's settings. */
-  hookSettings?: InputHookSettings;
-
-  /** Decoder settings for this function. Override the collection's settings. */
-  decoderSettings?: InputDecoderSettings<NativeDecoderName>;
+  /** Settings for this function. Override the collection's settings. */
+  settings?: InputSettings;
 }
 
 /**
@@ -97,12 +94,12 @@ export interface InputNativeOffsetHook extends InputNativeHookBase {
 export type InputNativeHookDetails = InputNativeSymbolHook | InputNativeOffsetHook;
 
 /**
- * A native function hook: a symbol name, a `[symbol, decoderSettings]` tuple, or a detailed declaration. A `*` or `**`
+ * A native function hook: a symbol name, a `[symbol, settings]` tuple, or a detailed declaration. A `*` or `**`
  * in the symbol name matches any characters.
  *
  * @public
  */
-export type InputNativeHook = NativeSymbolName | [NativeSymbolName, InputDecoderSettings<NativeDecoderName>] | InputNativeHookDetails;
+export type InputNativeHook = NativeSymbolName | [NativeSymbolName, InputSettings] | InputNativeHookDetails;
 
 /**
  * Collection of hooks on functions of one native module.
@@ -122,11 +119,8 @@ export interface InputNativeHookCollection {
   /** Functions to hook. */
   hooks: InputNativeHook[];
 
-  /** Hook settings for all hooks in this collection. */
-  hookSettings?: InputHookSettings;
-
-  /** Decoder settings for all hooks in this collection. */
-  decoderSettings?: InputDefaultDecoderSettings;
+  /** Settings for all hooks in this collection. */
+  settings?: InputSettings;
 }
 
 const NON_NATIVE_COLLECTION_PREDICATES: readonly ((collection: object) => boolean)[] = [
@@ -139,31 +133,18 @@ export function isNativeHookCollection(hookCollection: object): hookCollection i
   return "module" in hookCollection && !NON_NATIVE_COLLECTION_PREDICATES.some((isOther) => isOther(hookCollection));
 }
 
-export function normalizeNativeHook(
-  inputHook: InputNativeHook,
-  module: string,
-  hookSettings: HookSettings,
-  decoderSettings: BaseDecoderSettings,
-): NativeHookDeclaration {
-  return normalizeHookShorthand(
-    inputHook,
+export function normalizeNativeHook(inputHook: InputNativeHook, module: string, inheritedSettings: FrookySettings): NativeHookDeclaration {
+  const details = toHookDetails<InputNativeHookDetails>(inputHook, (symbol) => ({ symbol }));
+  const { hookSettings, decoderSettings } = mergeSettings(inheritedSettings, details.settings);
+  const target = details.symbol !== undefined ? { symbol: details.symbol } : { offset: normalizeModuleOffset(details.offset) };
+  return {
+    ...target,
+    module,
+    ...(details.params && { params: normalizeInputParams(details.params, decoderSettings) }),
+    ...(details.returns && { returns: normalizeInputReturn(details.returns, decoderSettings) }),
     hookSettings,
     decoderSettings,
-    (symbol, hookSettings, decoderSettings): NativeHookDeclaration => ({ symbol, module, hookSettings, decoderSettings }),
-    (details, hookSettings, decoderSettings) => {
-      const target = details.symbol !== undefined ? { symbol: details.symbol } : { offset: normalizeModuleOffset(details.offset) };
-      const params = details.params && normalizeInputParams(details.params, decoderSettings);
-      const returns = details.returns && normalizeInputReturn(details.returns, decoderSettings);
-      return {
-        ...target,
-        module,
-        ...(params && { params }),
-        ...(returns && { returns }),
-        hookSettings,
-        decoderSettings,
-      };
-    },
-  );
+  };
 }
 
 // YAML parses unquoted 0x1a2b4 as a number; drop leading zeros that disassemblers (e.g. IDA) often print.

@@ -16,21 +16,19 @@ hookCollections:
   - swiftClass: Foundation.JSONEncoder
     hooks:
       - method: encode(_:)
-        overloads:
-          # func encode<T>(_ value: T) throws -> Data where T : Encodable
-          - params:
-              - [T, value, { maxDepth: 1, maxItems: 2, maxLength: 2 }]
+        # func encode<T>(_ value: T) throws -> Data where T : Encodable
+        params:
+          - [T, value, { maxDepth: 1, maxItems: 2, maxLength: 2 }]
 
   # Docs: https://developer.apple.com/documentation/cryptokit/symmetrickey/init(size:)
   - swiftStruct: CryptoKit.SymmetricKey
-    hookSettings:
+    settings:
       callerFilter: { startsWith: MASTestApp }
     hooks:
       - method: init(size:)
-        overloads:
-          # init(size: SymmetricKeySize)
-          - params: [SymmetricKeySize]
-            returns: { maxDepth: 1 }
+        # init(size: SymmetricKeySize)
+        params: [SymmetricKeySize]
+        returns: { maxDepth: 1 }
 
 # Expected events:
 #   encode(_:): argsIn [{type: Swift.Array<MASTestApp.DemoResult>, name: value,

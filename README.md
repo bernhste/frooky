@@ -31,10 +31,10 @@ metadata:
 
 hookCollections:
   - javaClass: javax.crypto.Cipher
-    hookSettings:
+    settings:
       javaStackTrace: true
     hooks:
-      - [doFinal, { decoder: string }]
+      - [doFinal, { byteFormat: string }]
 ```
 
 `frooky` writes captured calls to `output.json` as NDJSON (one JSON event per line, or one readable JSON array with `--format json`; see [Output Format](./docs/output.md)). A single event, pretty-printed:

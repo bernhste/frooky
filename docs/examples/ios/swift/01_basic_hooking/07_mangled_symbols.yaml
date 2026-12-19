@@ -12,7 +12,7 @@ metadata:
 # See:    docs/swift-hook-declaration.md#mangled-symbols
 
 # Only the app's own calls: Apple's frameworks call these APIs too.
-hookSettings:
+settings:
   callerFilter: { startsWith: MASTestApp }
 
 hookCollections:

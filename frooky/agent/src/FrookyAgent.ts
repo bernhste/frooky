@@ -2,12 +2,12 @@ import { hookedAddresses } from "./gum/hookedAddresses";
 import { SelfTerminationReport, watchSelfTermination } from "./gum/selfTermination";
 import { setReadiness, watchLinker } from "./gum/unsafeContext";
 import { combineCrashHookLookups, CrashHookLookup, CrashReport, installCrashReporter } from "./shared/crashReporter";
-import { DEFAULT_BASE_DECODER_SETTINGS, DEFAULT_HOOK_SETTINGS, DEFAULT_SETTING_LOG_LEVEL, PROGRESS_INTERVAL_MS } from "./shared/defaultValues";
+import { DEFAULT_FROOKY_SETTINGS, DEFAULT_SETTING_LOG_LEVEL, PROGRESS_INTERVAL_MS } from "./shared/defaultValues";
 import { BaseEvent } from "./shared/event/baseEvent";
 import { EventSender } from "./shared/event/eventSender";
 import { HookEvent } from "./shared/event/hookEvent";
 import { InputFrookyConfig } from "./shared/frookyConfig";
-import { FrookySettings } from "./shared/frookySettings";
+import { mergeSettings } from "./shared/inputParsing/inputSettings";
 import { diffConfig, HookToResolve, LoadedHookEntry } from "./shared/hook/configDiff";
 import { Hook, HookKind } from "./shared/hook/hook";
 import { CheckedHook, describeConfig, describeLoad, HookProgress, HookStatistic, LoadSummary } from "./shared/hook/hookDescriptions";
@@ -192,10 +192,7 @@ export class FrookyAgent {
       );
     }
 
-    const frookySettings: FrookySettings = {
-      hookSettings: { ...DEFAULT_HOOK_SETTINGS, ...inputFrookyConfig.hookSettings },
-      decoderSettings: { ...DEFAULT_BASE_DECODER_SETTINGS, ...inputFrookyConfig.decoderSettings },
-    };
+    const frookySettings = mergeSettings(DEFAULT_FROOKY_SETTINGS, inputFrookyConfig.settings);
 
     const unsupportedNames = new Set<string>();
     for (const collection of inputFrookyConfig.hookCollections) {
@@ -432,10 +429,7 @@ export class FrookyAgent {
       const items: { config: string; target: string; declaration: unknown }[] = [];
       inputFrookyConfigs.forEach((inputFrookyConfig, i) => {
         const config = configIds?.[i] ?? describeConfig(inputFrookyConfig);
-        const frookySettings: FrookySettings = {
-          hookSettings: { ...DEFAULT_HOOK_SETTINGS, ...inputFrookyConfig.hookSettings },
-          decoderSettings: { ...DEFAULT_BASE_DECODER_SETTINGS, ...inputFrookyConfig.decoderSettings },
-        };
+        const frookySettings = mergeSettings(DEFAULT_FROOKY_SETTINGS, inputFrookyConfig.settings);
         for (const declaration of normalizeKindHooks(hookKind, inputFrookyConfig, frookySettings, config)) {
           items.push({ config, target: hookKind.describeTarget(declaration), declaration });
         }

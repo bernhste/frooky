@@ -11,17 +11,16 @@ metadata:
 #         frooky -f value_passing.frooky.target.app docs/examples/ios/swift/06_settings_precedence/01_settings_precedence.yaml      (iOS Simulator on this Mac)
 # See:    docs/additional-features.md#settings-precedence
 
-hookSettings:
+settings:
   callerFilter: { startsWith: MASTestApp }
   nativeStackTrace: true
   maxStackFrames: 1
-decoderSettings:
   maxLength: 10
 
 hookCollections:
   # Docs: https://developer.apple.com/documentation/foundation/url/init(string:)
   - swiftStruct: Foundation.URL
-    decoderSettings:
+    settings:
       maxLength: 6
     hooks:
       - init(string:)
@@ -30,13 +29,12 @@ hookCollections:
   - swiftStruct: Foundation.URLQueryItem
     hooks:
       - method: init(name:value:)
-        hookSettings:
+        settings:
           maxStackFrames: 2
-        overloads:
-          # init(name: String, value: String?)
-          - params:
-              - String
-              - ["String?", secret, { maxLength: 3 }]
+        # init(name: String, value: String?)
+        params:
+          - String
+          - ["String?", secret, { maxLength: 3 }]
 
   # Docs: https://developer.apple.com/documentation/foundation/timezone/init(identifier:)
   - swiftStruct: Foundation.TimeZone

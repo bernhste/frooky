@@ -12,7 +12,7 @@ metadata:
 # See:    docs/additional-features.md#multiple-hooks-on-the-same-method-or-function
 
 # Only the app's own calls: Apple's frameworks call these APIs too.
-hookSettings:
+settings:
   callerFilter: { startsWith: MASTestApp }
 
 hookCollections:
@@ -20,30 +20,27 @@ hookCollections:
   - swiftStruct: Foundation.URLQueryItem
     hooks:
       - method: init(name:value:)
-        overloads:
-          # init(name: String, value: String?)
-          - params:
-              - [String, key]
-              - String?
+        # init(name: String, value: String?)
+        params:
+          - [String, key]
+          - String?
       - method: init(name:value:)
-        overloads:
-          # init(name: String, value: String?)
-          - params:
-              - [String, parameter, { decoder: hex }]
-              - ["String?", secret, { maxLength: 3 }]
+        # init(name: String, value: String?)
+        params:
+          - [String, parameter, { decoder: hex }]
+          - ["String?", secret, { maxLength: 3 }]
 
   # Docs: https://developer.apple.com/documentation/foundation/url/init(string:)
   - swiftStruct: Foundation.URL
     hooks:
       - init(string:)
       - method: init(string:)
-        hookSettings:
+        settings:
           nativeStackTrace: true
           maxStackFrames: 3
-        overloads:
-          # init?(string: String)
-          - params:
-              - [String, tokenUrl, { argFilter: { contains: "token=" } }]
+        # init?(string: String)
+        params:
+          - [String, tokenUrl, { argFilter: { contains: "token=" } }]
 
   # An identical declaration is hooked once.
   # Docs: https://developer.apple.com/documentation/foundation/timezone/init(identifier:)

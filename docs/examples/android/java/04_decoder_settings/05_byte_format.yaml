@@ -12,7 +12,7 @@ metadata:
 # Run:    frooky -U -f value_passing_java.frooky.target.app docs/examples/android/java/04_decoder_settings/05_byte_format.yaml
 # See:    docs/decoders.md#byteformat-choose-how-byte-buffers-are-decoded
 
-decoderSettings:
+settings:
   byteFormat: hex
 
 hookCollections:
@@ -24,13 +24,12 @@ hookCollections:
       # Docs: https://developer.android.com/reference/java/nio/ByteBuffer
       - receiveByteBuffer
 
-      # byteArrayOf(1, 2, 3): `byteFormat: string` forces text on binary bytes (`.` for non-printable bytes)
+      # byteArrayOf(1, 2, 3): `decoder: string` wins over `byteFormat: hex` (`.` for non-printable bytes)
       - method: receiveByteArray
-        overloads:
-          - params:
-              - ["byte[]", bytes, { byteFormat: string }]
+        params:
+          - ["byte[]", bytes, { decoder: string }]
 
 # Expected values:
 #   receiveTextBytes:  argsIn[0].value "0x48656c6c6f2066726f6f6b79", returnValue.value "0x48656c6c6f2066726f6f6b79"
 #   receiveByteBuffer: remaining "0x6f6f6b79"
-#   receiveByteArray:  argsIn[0].value "...", returnValue.value "0x010203" (inherits file-level `byteFormat: hex`)
+#   receiveByteArray:  argsIn[0].value "...", returnValue.value "0x010203" (file: `byteFormat: hex`)

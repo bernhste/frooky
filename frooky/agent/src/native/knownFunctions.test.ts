@@ -57,15 +57,14 @@ describe("knownDeclaration", () => {
     expect(declaration?.returns?.settings.maxLength).toBe(7);
   });
 
-  it("applies the decoder of the hook to texts and buffers only", () => {
-    const decoders = (moduleName: string, symbol: string) =>
-      known(moduleName, symbol, { decoder: "hex" })?.params?.map(({ settings }) => settings.decoder);
-    expect(decoders("libc.so", "read")).toEqual(["fd", "hex", undefined]);
-    expect(decoders("libc.so", "getenv")).toEqual(["hex"]);
-    expect(decoders("libapp.so", "SSL_write")).toEqual(["hex", undefined, undefined]);
-    const returns = known("libc.so", "read", { decoder: "hex" })?.returns;
-    expect(returns?.errno).toBe(true);
-    expect(returns?.settings.decoder).toBeUndefined();
+  it("keeps the decoders and the errno of the function, next to the settings of the hook", () => {
+    const { params, returns } = known("libc.so", "read", { byteFormat: "hex" })!;
+    expect(params!.map(({ settings }) => [settings.decoder, settings.byteFormat])).toEqual([
+      ["fd", "hex"],
+      [undefined, "hex"],
+      [undefined, "hex"],
+    ]);
+    expect(returns).toMatchObject({ errno: true, settings: { byteFormat: "hex" } });
   });
 
   it("describes a function like its C declaration", () => {

@@ -1,8 +1,8 @@
 import { Param, RetType } from "../decoders/decodable";
 import { DEFAULT_DECODE_AT, DEFAULT_BASE_DECODER_SETTINGS } from "../defaultValues";
-import { BaseDecoderOptions, BaseDecoderSettings, DecoderName, DecoderOptions, DecoderSettings, NativeDecoderName } from "../frookySettings";
+import { BaseDecoderSettings, ConstantValues, DecoderName, DecoderSettings, NativeDecoderName } from "../frookySettings";
 import { JavaValueType } from "./inputJavaNames";
-import { InputParamSettings, InputReturnSettings } from "./inputSettings";
+import { InputParamSettings, InputReturnSettings, JavaConstants, normalizeValueSettings } from "./inputSettings";
 
 /**
  * A C type, e.g. `int`, `const char *` or `char *const []`.
@@ -53,8 +53,8 @@ export type ValueName = string;
 export interface InputParamObject<
   T extends ValueType = ValueType,
   TDecoder extends DecoderName = DecoderName,
-  TOptions extends BaseDecoderOptions = DecoderOptions,
-> extends InputParamSettings<TDecoder, TOptions> {
+  TConstants = JavaConstants,
+> extends InputParamSettings<TDecoder, TConstants> {
   /** Declared type, e.g. `int`, `java.lang.String`, `byte[]` or `char *`. */
   type: T;
 
@@ -75,16 +75,12 @@ export interface InputParamObject<
  *
  * @public
  */
-export type InputParam<
-  T extends ValueType = ValueType,
-  TDecoder extends DecoderName = DecoderName,
-  TOptions extends BaseDecoderOptions = DecoderOptions,
-> =
+export type InputParam<T extends ValueType = ValueType, TDecoder extends DecoderName = DecoderName, TConstants = JavaConstants> =
   | T
   | [T, ValueName]
-  | [T, InputParamSettings<TDecoder, TOptions>]
-  | [T, ValueName, InputParamSettings<TDecoder, TOptions>]
-  | InputParamObject<T, TDecoder, TOptions>;
+  | [T, InputParamSettings<TDecoder, TConstants>]
+  | [T, ValueName, InputParamSettings<TDecoder, TConstants>]
+  | InputParamObject<T, TDecoder, TConstants>;
 
 type InputParamParts = { type?: string; name?: string; settings: InputParamSettings };
 
@@ -108,7 +104,7 @@ function normalizeInputParam(input: InputParam, decoderSettings: BaseDecoderSett
     type: type!,
     ...(name !== undefined && { name }),
     direction: direction ?? DEFAULT_DECODE_AT,
-    settings: { ...decoderSettings, ...paramSettings },
+    settings: normalizeValueSettings(paramSettings, decoderSettings),
   };
 }
 
@@ -121,7 +117,7 @@ export function normalizeInputParams(inputs: InputParam[], decoderSettings: Base
  *
  * @public
  */
-export interface InputNativeReturnSettings extends InputReturnSettings<NativeDecoderName, BaseDecoderOptions> {
+export interface InputNativeReturnSettings extends InputReturnSettings<NativeDecoderName, ConstantValues> {
   /**
    * Whether to add the `errno` of a call that failed, i.e. returned `-1` or `NULL`, as `returnValue.errno`, e.g.
    * `{ number: 2, name: ENOENT, message: No such file or directory }`. Default: `false`.
@@ -160,7 +156,7 @@ export function normalizeInputReturn(input: InputReturn, decoderSettings: BaseDe
     type,
     ...(name !== undefined && { name }),
     ...(errno && { errno }),
-    settings: { ...decoderSettings, ...settings },
+    settings: normalizeValueSettings(settings, decoderSettings),
   });
 
   if (typeof input === "string") {
@@ -177,5 +173,5 @@ export function normalizeInputReturnSettings(
   input: InputReturnSettings,
   decoderSettings: BaseDecoderSettings = DEFAULT_BASE_DECODER_SETTINGS,
 ): DecoderSettings {
-  return { ...decoderSettings, ...input };
+  return normalizeValueSettings(input, decoderSettings);
 }

@@ -141,7 +141,7 @@ describe("ConstantsDecoder", () => {
   });
 
   describe("on a value that is no primitive", () => {
-    const settings = { ...DEFAULT_DECODER_SETTINGS, decoder: "constants" as const, decoderOptions: { constants: { ONE: 1 } } };
+    const settings = { ...DEFAULT_DECODER_SETTINGS, decoder: "constant" as const, decoderOptions: { constants: { ONE: 1 } } };
     const intArray = () => Java.array("int", [1, 2, 3]) as unknown as Java.Wrapper;
     const list = () => {
       const javaList = Java.use("java.util.ArrayList").$new();
@@ -154,7 +154,7 @@ describe("ConstantsDecoder", () => {
       expect(() => new ConstantsDecoder({ type: "java.util.List", settings }).decode(list())).toThrow("java.util.List is no primitive value");
     });
 
-    it("should be decoded with the default decoder of its type when chosen with `decoder: constants`", () => {
+    it("should be decoded with the default decoder of its type when chosen with `decoder: constant`", () => {
       const warnSpy = spyOn(logger, "warn");
       try {
         const decodedArray = JavaDecoderResolver.resolveDecoder({ type: "[I", settings }).decode(intArray());
@@ -167,7 +167,7 @@ describe("ConstantsDecoder", () => {
           value: [{ type: "java.lang.String", value: "a" }],
         });
         expect(warnSpy.mock.calls.map(([message]) => message as string)).toContain(
-          "Decoder 'constants' failed on int[], using ArrayDecoder: Error: int[] is no primitive value",
+          "Decoder 'constant' failed on int[], using ArrayDecoder: Error: int[] is no primitive value",
         );
       } finally {
         warnSpy.mockRestore();

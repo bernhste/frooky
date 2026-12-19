@@ -12,7 +12,7 @@ metadata:
 # See:    docs/swift-hook-declaration.md#limitations
 
 # Only the app's own calls: Apple's frameworks call these APIs too.
-hookSettings:
+settings:
   callerFilter: { startsWith: MASTestApp }
 
 hookCollections:
@@ -25,10 +25,9 @@ hookCollections:
   - swiftEnum: CryptoKit.AES.GCM
     hooks:
       - method: open(_:using:)
-        overloads:
-          # static func open(_ sealedBox: AES.GCM.SealedBox, using key: SymmetricKey) throws -> Data
-          - params: [AES.GCM.SealedBox, SymmetricKey]
-            returns: { decoder: string }
+        # static func open(_ sealedBox: AES.GCM.SealedBox, using key: SymmetricKey) throws -> Data
+        params: [AES.GCM.SealedBox, SymmetricKey]
+        returns: { decoder: string }
 
 # Expected events:
 #   URL init(string:):      "https://mas.owasp.org/?token=abc" and "https://mas.owasp.org/MASTG/"

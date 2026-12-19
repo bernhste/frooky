@@ -15,7 +15,7 @@ hookCollections:
   # init(contentsOf url: URL, options: Data.ReadingOptions = []) throws
   # Docs: https://developer.apple.com/documentation/foundation/data/init(contentsof:options:)
   - swiftStruct: Foundation.Data
-    hookSettings:
+    settings:
       callerFilter: { startsWith: MASTestApp }
     hooks:
       - init(contentsOf:options:)

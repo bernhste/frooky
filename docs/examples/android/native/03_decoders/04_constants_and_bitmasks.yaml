@@ -1,15 +1,15 @@
 metadata:
   name: "Decoders (Native): Constants and Bitmasks"
   description: |
-    `constants` decodes an integer to a name, `bitmask` to the names of its set bits, `hex` to its bits. Names
-    come from `decoderOptions` or a built-in preset, e.g. `openFlags`.
+    `constant` decodes an integer to a name, `bitmask` to the names of its set bits, `hex` to its bits. The
+    names are given with the decoder or come from a built-in preset, e.g. `openFlags`.
   version: 1
   author: frooky dev
   platform: Android
 
 # Target: tests/target-apps/android/value-passing-native (cpp/*.c), press "Start".
 # Run:    frooky -U -f value_passing_native.frooky.target.app docs/examples/android/native/03_decoders/04_constants_and_bitmasks.yaml
-# See:    docs/decoders.md#constants-and-bitmask-decode-named-constants
+# See:    docs/decoders.md#constant-and-bitmask-decode-named-constants
 
 hookCollections:
   - module: libreceiveFundamentalValue.so
@@ -17,12 +17,12 @@ hookCollections:
       # int set_log_level(enum log_level level)
       - symbol: set_log_level
         params:
-          - [int, level, { decoder: constants, decoderOptions: { constants: { LOG_LEVEL_DEBUG: 3, LOG_LEVEL_INFO: 4, LOG_LEVEL_WARN: 5 } } }]
+          - [int, level, { decoder: { constant: { LOG_LEVEL_DEBUG: 3, LOG_LEVEL_INFO: 4, LOG_LEVEL_WARN: 5 } } }]
 
       # unsigned int set_permissions(unsigned int permissions): a bit without a name is shown as hex
       - symbol: set_permissions
         params:
-          - [unsigned int, permissions, { decoder: bitmask, decoderOptions: { constants: { PERMISSION_READ: 0x1, PERMISSION_WRITE: 0x2, PERMISSION_SHARE: 0x4 } } }]
+          - [unsigned int, permissions, { decoder: { bitmask: { PERMISSION_READ: 0x1, PERMISSION_WRITE: 0x2, PERMISSION_SHARE: 0x4 } } }]
 
       # int receive_int(int minValue, int maxValue): the bits at the size of the type
       - symbol: receive_int

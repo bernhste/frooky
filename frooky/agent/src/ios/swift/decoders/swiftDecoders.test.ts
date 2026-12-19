@@ -241,12 +241,12 @@ describe("swiftDecoders", () => {
     });
   });
 
-  describe("decoder: constants and bitmask", () => {
+  describe("decoder: constant and bitmask", () => {
     const constants = { ENCRYPT: 1, DECRYPT: 2, MINUS_ONE: -1 };
     const flags = { ATOMIC: 1, WITHOUT_OVERWRITING: 2, COMPLETE_PROTECTION: 4 };
 
     it("names a constant of an integer or imported C enum, and keeps a value without a name", () => {
-      const settings = { decoder: "constants" as const, decoderOptions: { constants } };
+      const settings = { decoder: "constant" as const, decoderOptions: { constants } };
 
       expect([
         decode("Swift.Int32", 2, settings),
@@ -278,9 +278,9 @@ describe("swiftDecoders", () => {
       ]);
     });
 
-    it("throws without decoderOptions.constants", () => {
-      expect(() => decoderFor("Swift.Int", { decoder: "constants" })).toThrow("decoderOptions.constants");
-      expect(() => decoderFor("Swift.Int", { decoder: "bitmask" })).toThrow("decoderOptions.constants");
+    it("throws without constants", () => {
+      expect(() => decoderFor("Swift.Int", { decoder: "constant" })).toThrow("needs its constants");
+      expect(() => decoderFor("Swift.Int", { decoder: "bitmask" })).toThrow("needs its constants");
     });
   });
 
@@ -291,11 +291,11 @@ describe("swiftDecoders", () => {
         supportsCustomDecoderType("Swift.Optional<Swift.Double>", "hex"),
         supportsCustomDecoderType("__C.UIFontWeight", "hex"),
         supportsCustomDecoderType("Foundation.Data", "base64"),
-        supportsCustomDecoderType("__C.CLAuthorizationStatus", "constants"),
+        supportsCustomDecoderType("__C.CLAuthorizationStatus", "constant"),
         supportsCustomDecoderType("UInt8?", "bitmask"),
         supportsCustomDecoderType("A", "hex"),
         supportsCustomDecoderType("Swift.Optional<A>", "base64"),
-        supportsCustomDecoderType("A.Element", "constants"),
+        supportsCustomDecoderType("A.Element", "constant"),
         supportsCustomDecoderType("Any", "bitmask"),
       ]).toEqual([true, true, true, true, true, true, true, true, true, true]);
     });
@@ -304,7 +304,7 @@ describe("swiftDecoders", () => {
       expect([
         supportsCustomDecoderType("Swift.Bool", "hex"),
         supportsCustomDecoderType("Swift.Int", "base64"),
-        supportsCustomDecoderType("Swift.Double", "constants"),
+        supportsCustomDecoderType("Swift.Double", "constant"),
         supportsCustomDecoderType("Swift.String", "bitmask"),
       ]).toEqual([false, false, false, false]);
       expect(() => decoderFor("Swift.Bool", { decoder: "hex" })).toThrow("decoder 'hex' doesn't decode a value of type 'Swift.Bool'");

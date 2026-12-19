@@ -16,27 +16,27 @@ describe("NativeConstantsDecoder", () => {
   const constants = { MODE_A: 1, MODE_B: 2, ERROR: -1 };
 
   it("decodes a value to the name of its constant", () => {
-    expect(decode("int", { decoder: "constants", decoderOptions: { constants } }, ptr(2))).toBe("MODE_B");
+    expect(decode("int", { decoder: "constant", decoderOptions: { constants } }, ptr(2))).toBe("MODE_B");
   });
 
   it("decodes a negative value", () => {
-    expect(decode("int", { decoder: "constants", decoderOptions: { constants } }, negative(-1))).toBe("ERROR");
+    expect(decode("int", { decoder: "constant", decoderOptions: { constants } }, negative(-1))).toBe("ERROR");
   });
 
   it("decodes a value without a constant as the number", () => {
-    expect(decode("int", { decoder: "constants", decoderOptions: { constants } }, ptr(7))).toBe(7);
+    expect(decode("int", { decoder: "constant", decoderOptions: { constants } }, ptr(7))).toBe(7);
   });
 
   it("reads a type frooky doesn't know as an int", () => {
-    expect(decode("my_mode_t", { decoder: "constants", decoderOptions: { constants } }, negative(-1))).toBe("ERROR");
+    expect(decode("my_mode_t", { decoder: "constant", decoderOptions: { constants } }, negative(-1))).toBe("ERROR");
   });
 
   it("decodes the value as a number without constants", () => {
-    expect(decode("int", { decoder: "constants" }, ptr(2))).toBe(2);
+    expect(decode("int", { decoder: "constant" }, ptr(2))).toBe(2);
   });
 
   it("reads the value at the size and signedness of its type, call after call", () => {
-    const decodeAs = (type: string, value: NativePointer) => decode(type, { decoder: "constants" }, value);
+    const decodeAs = (type: string, value: NativePointer) => decode(type, { decoder: "constant" }, value);
     for (let i = 0; i < 2; i++) {
       expect(decodeAs("int8_t", ptr(0x1ff))).toBe(-1);
       expect(decodeAs("uint8_t", ptr(0x1ff))).toBe(255);

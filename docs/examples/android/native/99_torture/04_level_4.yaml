@@ -13,10 +13,9 @@ metadata:
 # No javaStackTrace on libc functions: from inside `write` it can hang the app (ANR).
 # Expected: heavy stutter, possibly an ANR. A crash (SIGSEGV on a small stack) is a finding; try `--runtime v8`.
 
-hookSettings:
+settings:
   nativeStackTrace: true
   maxStackFrames: 32
-decoderSettings:
   maxLength: 256
 
 hookCollections:
@@ -30,7 +29,7 @@ hookCollections:
       - open
       - openat
       - symbol: close
-        hookSettings:
+        settings:
           callerFilter: { equals: frooky-never-matches }
       - read
       - write
@@ -38,7 +37,7 @@ hookCollections:
 
   # the app's own functions, with stack traces as deep as they go
   - module: libreceiveString.so
-    hookSettings:
+    settings:
       javaStackTrace: true
       maxStackFrames: 1000
     hooks:

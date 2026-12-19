@@ -1,7 +1,7 @@
 metadata:
   name: "Basic Hooking (iOS, Swift, beta): Select Overloads"
   description: |
-    Argument labels select overloads. Overloads with the same labels are selected by `overloads`, as in Java.
+    Argument labels select overloads. An overload with the same labels as others is selected by `params`, as in Java.
   version: 1
   author: frooky dev
   platform: iOS
@@ -12,7 +12,7 @@ metadata:
 # See:    docs/swift-hook-declaration.md#methods-and-overloads
 
 # Only the app's own calls: Apple's frameworks call these APIs too.
-hookSettings:
+settings:
   callerFilter: { startsWith: MASTestApp }
 
 hookCollections:
@@ -25,11 +25,11 @@ hookCollections:
   - swiftStruct: Foundation.Data
     hooks:
       - method: init(base64Encoded:options:)
-        overloads:
-          # init?(base64Encoded base64String: String, options: Data.Base64DecodingOptions = [])
-          - params: [[String, text], [Data.Base64DecodingOptions, options]]
-          # init?(base64Encoded base64Data: Data, options: Data.Base64DecodingOptions = [])
-          - params: [[Data, bytes, { maxLength: 4 }], [Data.Base64DecodingOptions, options]]
+        # init?(base64Encoded base64String: String, options: Data.Base64DecodingOptions = [])
+        params: [[String, text], [Data.Base64DecodingOptions, options]]
+      - method: init(base64Encoded:options:)
+        # init?(base64Encoded base64Data: Data, options: Data.Base64DecodingOptions = [])
+        params: [[Data, bytes, { maxLength: 4 }], [Data.Base64DecodingOptions, options]]
 
 # Expected events:
 #   appendingPathComponent(_:isDirectory:): argsIn [{type: Swift.String, value: "keys"},

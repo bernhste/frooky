@@ -23,31 +23,26 @@ How frooky reaches an iOS app (Simulator on macOS, Frida Gadget, or `frida-serve
 
 ```yaml
 swiftClass: <type name or pattern>    # or swiftStruct or swiftEnum, exactly one of them
-hookSettings:                         # Optional. Override the file's settings for this collection
-  <hook settings>
-decoderSettings:                      # Optional
-  <decoder settings>
+settings:                             # Optional. Override the file's settings for this collection
+  <settings>
 hooks:
-  - <method>                                          # short form
-  - [<method>, { <decoder settings> }]                # short form with settings
-  - method: <method>                                  # expanded form
-    overloads:                        # Optional. Default: all overloads
-      - params:                       # One per argument, without self
-          - <parameter declaration>   # with its type, as in the method's declaration
-        returns: <decoder settings>   # Optional
-    hookSettings:                     # Optional. Override the collection's settings for this hook
-      <hook settings>
-    decoderSettings:                  # Optional
-      <decoder settings>
+  - <method>                          # short form
+  - [<method>, { <settings> }]        # short form with settings
+  - method: <method>                  # expanded form
+    params:                           # Optional. Selects an overload. Default: all overloads
+      - <parameter declaration>       # One per argument, without self, with its type as in the method's declaration
+    returns: { <how it's decoded> }   # Optional
+    settings:                         # Optional. Override the collection's settings for this hook
+      <settings>
 ```
 
-| Form                | Hooks                                                                       |
-| ------------------- | --------------------------------------------------------------------------- |
-| Short               | All overloads of the method                                                 |
-| Short with settings | All overloads of the method, with its own `decoderSettings`                 |
-| Expanded            | The overloads listed in `overloads` (all without it), with its own settings |
+| Form                | Hooks                                                                                                       |
+| ------------------- | ----------------------------------------------------------------------------------------------------------- |
+| Short               | All overloads of the method                                                                                 |
+| Short with settings | All overloads of the method, with its own `settings`                                                        |
+| Expanded            | The overload with the types of `params`, or all overloads without it, with its own `returns` and `settings` |
 
-frooky reads the parameter and return types from the method's demangled symbol, so a hook without `overloads` needs no types. `overloads` works as in [Java hooks](./java-hook-declaration.md#method-overloads): each entry declares one overload in full, every parameter with its type as in Swift's documentation.
+frooky reads the parameter and return types from the method's demangled symbol, so a hook without `params` needs no types. `params` works as in [Java hooks](./java-hook-declaration.md#method-overloads): it declares one overload in full, every parameter with its type as in Swift's documentation.
 
 ## Basic Usage
 
@@ -86,18 +81,18 @@ A method is written as in Swift's documentation:
 | `logout()`                     | The overload without arguments                               |
 | `pass*`                        | Every overload of every method whose name starts with `pass` |
 
-- Overloads with the same argument labels, e.g. `Data(base64Encoded:options:)` of a `String` and of a `Data`, are told apart by the parameter types listed under `overloads`, or by their [mangled symbols](#mangled-symbols):
+- Overloads with the same argument labels, e.g. `Data(base64Encoded:options:)` of a `String` and of a `Data`, are told apart by the types of `params`, or by their [mangled symbols](#mangled-symbols):
 
   ```yaml
   swiftStruct: Foundation.Data
   hooks:
     - method: init(base64Encoded:options:)
-      overloads:
-        # init?(base64Encoded base64String: String, options: Data.Base64DecodingOptions = [])
-        - params: [[String, text], [Data.Base64DecodingOptions, options]]
-          returns: { decoder: string }
-        # init?(base64Encoded base64Data: Data, options: Data.Base64DecodingOptions = [])
-        - params: [[Data, bytes, { maxLength: 4 }], [Data.Base64DecodingOptions, options]]
+      # init?(base64Encoded base64String: String, options: Data.Base64DecodingOptions = [])
+      params: [[String, text], [Data.Base64DecodingOptions, options]]
+      returns: { decoder: string }
+    - method: init(base64Encoded:options:)
+      # init?(base64Encoded base64Data: Data, options: Data.Base64DecodingOptions = [])
+      params: [[Data, bytes, { maxLength: 4 }], [Data.Base64DecodingOptions, options]]
   ```
 
 - Class, struct and enum methods are found by the symbols and exports of their module: instance methods, `class` and `static` methods, `final` methods, and initializers. The public methods of a framework, e.g. Apple's `Foundation.Date` or `CryptoKit.Insecure.MD5`, are exported, so they are always found. Those of an app are only found if its symbols are not stripped (see [Limitations](#limitations)).
@@ -120,24 +115,23 @@ hooks:
 
 ## Parameters and Return Values
 
-Without `overloads`, every argument is decoded by its type from the method's symbol and named by its argument label. List an overload's `params` to name its arguments, set their decoders or filter calls by their values, and its `returns` to set the decoder settings of its return value. The overload is declared as in Swift's documentation: one param per argument, without `self`, each with its type.
+Without `params`, every argument is decoded by its type from the method's symbol and named by its argument label. Declare `params` to name the arguments, set their decoders or filter calls by their values, and `returns` to set how the return value is decoded. The parameters are declared as in Swift's documentation: one param per argument, without `self`, each with its type.
 
 ```yaml
 swiftStruct: Foundation.URLQueryItem
 hooks:
   - method: init(name:value:)
-    overloads:
-      # init(name: String, value: String?)
-      - params:
-          - [String, { argFilter: { equals: api_key } }]
-          - ["String?", secret]
+    # init(name: String, value: String?)
+    params:
+      - [String, { argFilter: { equals: api_key } }]
+      - ["String?", secret]
 ```
 
 - A parameter has its type in any of the [forms](./parameter-declaration.md#forms), e.g. `String`, `["String?", secret]` or `{ type: Int, argFilter: { min: 100 } }`. Quote an Optional type inside `[...]`, as some YAML parsers reject the `?` there. A parameter without a `name` is named by its argument label, and one without a `direction` is decoded on entry, or on entry and on leave if it is `inout`.
-- The declared types select the overloads whose arguments have them, e.g. `[Int, value]` hooks `format(_ value: Int)` but not `format(_ value: String)`. They don't change how the values are read or decoded. A type matches the symbol's type by the end of its module-qualified name and with Swift's sugar, so `String` matches `Swift.String`, `Credentials` matches `MyApp.Credentials`, `[Int]` matches `Swift.Array<Swift.Int>` `Int?` matches `Swift.Optional<Swift.Int>` and `inout Int` matches an `inout` argument of `Swift.Int`. A C type imported from Objective-C matches by the name in Apple's documentation too: the symbol has its C name, e.g. `__C.NSDataWritingOptions`, which `Data.WritingOptions`, `NSData.WritingOptions` and `NSDataWritingOptions` all match. Foundation's `TimeInterval` matches `Swift.Double`; other type aliases aren't resolved, e.g. `NSErrorPointer`. A generic parameter of the method matches every type.
-- An overload hooks every method of the name whose argument count and types match its `params`. If no method takes an overload's `params`, frooky warns about each method with the types it takes (only in the debug log for a method name with `*`).
+- The declared types select the overload whose arguments have them, e.g. `[Int, value]` hooks `format(_ value: Int)` but not `format(_ value: String)`. They don't change how the values are read or decoded. A type matches the symbol's type by the end of its module-qualified name and with Swift's sugar, so `String` matches `Swift.String`, `Credentials` matches `MyApp.Credentials`, `[Int]` matches `Swift.Array<Swift.Int>` `Int?` matches `Swift.Optional<Swift.Int>` and `inout Int` matches an `inout` argument of `Swift.Int`. A C type imported from Objective-C matches by the name in Apple's documentation too: the symbol has its C name, e.g. `__C.NSDataWritingOptions`, which `Data.WritingOptions`, `NSData.WritingOptions` and `NSDataWritingOptions` all match. Foundation's `TimeInterval` matches `Swift.Double`; other type aliases aren't resolved, e.g. `NSErrorPointer`. A generic parameter of the method matches every type.
+- A hook with `params` hooks every method of the name whose argument count and types match them. If no method takes them, frooky warns about each method with the types it takes (only in the debug log for a method name with `*`).
 - Events show the type from the method's symbol, specialized with the call's concrete runtime type arguments on generic methods, e.g. `Swift.String` or `Foundation.Data`.
-- `returns` takes only decoder settings, as its type comes from the symbol. To set it, list the overload with its `params`, e.g. `params: [URL, Data.ReadingOptions]` for `init(contentsOf url: URL, options: Data.ReadingOptions = [])`, or set the hook's `decoderSettings`, which apply to the arguments too. A method returning nothing (`()`) has no `returnValue`.
+- `returns` only takes how the return value is decoded, e.g. `{ decoder: string }`, as its type comes from the symbol. Without `params`, it applies to every overload. A method returning nothing (`()`) has no `returnValue`.
 - See [Decoders for Swift Hooks](./decoders-swift.md) for the types frooky decodes.
 
 ## Limitations

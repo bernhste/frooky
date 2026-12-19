@@ -7,6 +7,7 @@ import { ObjcHookDeclaration, SwiftHookDeclaration } from "../shared/hook/hookDe
 import { normalizeKindHooks } from "../shared/hook/hookKind";
 import { logger } from "../shared/logger";
 import { iosHookKinds } from "./iosHookKinds";
+import { mergeSettings } from "../shared/inputParsing/inputSettings";
 import { ObjcHookManager } from "./objc/hook/objcHookManager";
 import { SwiftHookManager } from "./swift/hook/swiftHookManager";
 
@@ -14,10 +15,10 @@ const settings: FrookySettings = { hookSettings: { ...DEFAULT_HOOK_SETTINGS }, d
 
 const config = {
   hookCollections: [
-    { objcClass: "NSURL", hooks: ["-initWithString:"], hookSettings: { nativeStackTrace: true } },
+    { objcClass: "NSURL", hooks: ["-initWithString:"], settings: { nativeStackTrace: true } },
     { module: "libsystem_c.dylib", hooks: ["atoi"] },
     { swiftClass: "MastgSwiftService", hooks: ["greet"] },
-    { swiftStruct: "MastgTest", hooks: ["passString"], decoderSettings: { maxItems: 5 } },
+    { swiftStruct: "MastgTest", hooks: ["passString"], settings: { maxItems: 5 } },
     { swiftEnum: "MastgDirection", hooks: ["named(_:)"] },
     { objcClass: "NSUserDefaults", hooks: ["-setObject:forKey:"] },
   ],
@@ -57,16 +58,13 @@ describe("iosHookKinds()", () => {
   it("warns once per setting, kind and file and resets javaStackTrace and early on Objective-C and Swift hooks", () => {
     const [objcKind, swiftKind] = iosHookKinds();
     const unsupportedConfig: InputFrookyConfig = {
-      hookSettings: { javaStackTrace: true, early: true, nativeStackTrace: true },
+      settings: { javaStackTrace: true, early: true, nativeStackTrace: true },
       hookCollections: [
         { objcClass: "NSURL", hooks: ["-initWithString:", "+URLWithString:"] },
         { swiftStruct: "MastgTest", hooks: ["passString", "passBool"] },
       ],
     };
-    const mergedSettings: FrookySettings = {
-      hookSettings: { ...DEFAULT_HOOK_SETTINGS, ...unsupportedConfig.hookSettings },
-      decoderSettings: { ...DEFAULT_BASE_DECODER_SETTINGS },
-    };
+    const mergedSettings = mergeSettings(settings, unsupportedConfig.settings);
 
     const objcHooks = normalizeKindHooks<ObjcHookDeclaration, any>(objcKind, unsupportedConfig, mergedSettings, "ios.yaml");
     const swiftHooks = normalizeKindHooks<SwiftHookDeclaration, any>(swiftKind, unsupportedConfig, mergedSettings, "ios.yaml");

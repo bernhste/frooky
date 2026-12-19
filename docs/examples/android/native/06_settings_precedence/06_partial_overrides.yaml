@@ -11,18 +11,18 @@ metadata:
 # See docs/additional-features.md#settings-precedence.
 # Target: the value-passing-native test app, which calls receive_cstring("Welcome the first OWASP MASCon, CString!") once from JNI.
 
-hookSettings:
+settings:
   javaStackTrace: true
   nativeStackTrace: true
   maxStackFrames: 1
 
 hookCollections:
   - module: libreceiveString.so
-    decoderSettings:
+    settings:
       maxLength: 15
     hooks:
       - symbol: receive_cstring
-        hookSettings:
+        settings:
           maxStackFrames: 3
         params:
           - ["char *", s]

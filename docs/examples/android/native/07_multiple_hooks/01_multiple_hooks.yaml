@@ -29,7 +29,7 @@ hookCollections:
         params:
           - [long, value]
       - symbol: receive_long
-        hookSettings:
+        settings:
           nativeStackTrace: true
         params:
           - [long, minValue, { argFilter: { equals: -2147483648 } }]

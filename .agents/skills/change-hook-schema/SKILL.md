@@ -1,6 +1,6 @@
 ---
 name: change-hook-schema
-description: Use when adding, renaming, or removing a field or shorthand in the frooky hook-file (YAML) format, including metadata, hookSettings/decoderSettings, java or native hook declarations, params and returns. Covers regenerating the JSON schema, updating host validation, and updating docs and examples.
+description: Use when adding, renaming, or removing a field or shorthand in the frooky hook-file (YAML) format, including metadata, settings, java or native hook declarations, params and returns. Covers regenerating the JSON schema, updating host validation, and updating docs and examples.
 ---
 
 # Changing the hook-file format
@@ -9,19 +9,19 @@ The hook-file format is frooky's public API. A change is only complete when ever
 
 ## 1. Edit the source types (the only hand-written schema)
 
-| What you change                                                                               | File                                                                             |
-| --------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
-| Top level (`schemaVersion`, `metadata`, `hookSettings`, `decoderSettings`, `hookCollections`) | `frooky/agent/src/shared/frookyConfig.ts`                                        |
-| Metadata fields                                                                               | `frooky/agent/src/shared/frookyMetadata.ts`                                      |
-| Normalized settings (`DecoderSettings`, `HookSettings`)                                       | `frooky/agent/src/shared/frookySettings.ts`, with defaults in `defaultValues.ts` |
-| YAML shorthands for settings                                                                  | `frooky/agent/src/shared/inputParsing/inputSettings.ts`                          |
-| Java hook declarations                                                                        | `frooky/agent/src/shared/inputParsing/inputJavaHookCollection.ts`                |
-| Java type and class names, Java `callerFilter` conditions                                     | `frooky/agent/src/shared/inputParsing/inputJavaNames.ts`                         |
-| Native hook declarations                                                                      | `frooky/agent/src/shared/inputParsing/inputNativeHookCollection.ts`              |
-| Params / returns shorthands                                                                   | `frooky/agent/src/shared/inputParsing/inputDecodableTypes.ts`                    |
-| Normalized params and returns (`Decodable`, `Param`, `RetType`, `Direction`)                  | `frooky/agent/src/shared/decoders/decodable.ts`                                  |
+| What you change                                                              | File                                                                             |
+| ---------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| Top level (`schemaVersion`, `metadata`, `settings`, `hookCollections`)       | `frooky/agent/src/shared/frookyConfig.ts`                                        |
+| Metadata fields                                                              | `frooky/agent/src/shared/frookyMetadata.ts`                                      |
+| Normalized settings (`DecoderSettings`, `HookSettings`)                      | `frooky/agent/src/shared/frookySettings.ts`, with defaults in `defaultValues.ts` |
+| Settings, `decoder` and hook shorthands in YAML                              | `frooky/agent/src/shared/inputParsing/inputSettings.ts`                          |
+| Java hook declarations                                                       | `frooky/agent/src/shared/inputParsing/inputJavaHookCollection.ts`                |
+| Java type and class names, Java `callerFilter` conditions                    | `frooky/agent/src/shared/inputParsing/inputJavaNames.ts`                         |
+| Native hook declarations                                                     | `frooky/agent/src/shared/inputParsing/inputNativeHookCollection.ts`              |
+| Params / returns shorthands                                                  | `frooky/agent/src/shared/inputParsing/inputDecodableTypes.ts`                    |
+| Normalized params and returns (`Decodable`, `Param`, `RetType`, `Direction`) | `frooky/agent/src/shared/decoders/decodable.ts`                                  |
 
-Input types allow shorthands and partial settings (`InputHookSettings`, `InputDecoderSettings`). Never use a normalized type (`HookSettings`, `DecoderSettings`, `Param`, `RetType`) in an input type, or the schema requires fields hook files leave out. Every new shorthand needs a matching branch in the `normalize*` function in the same file, so that internal code only ever sees the normalized form in `frooky/agent/src/shared/hook/hookDeclaration.ts`. Add a case to the neighboring `*.test.ts`. A new field of the hook declaration also goes into `hookDeclaration.ts`.
+Input types allow shorthands and partial settings (`InputSettings`, `InputParamSettings`). Never use a normalized type (`HookSettings`, `DecoderSettings`, `Param`, `RetType`) in an input type, or the schema requires fields hook files leave out. Every new shorthand needs a matching branch in the `normalize*` function in the same file, so that internal code only ever sees the normalized form in `frooky/agent/src/shared/hook/hookDeclaration.ts`. Add a case to the neighboring `*.test.ts`. A new field of the hook declaration also goes into `hookDeclaration.ts`.
 
 Use `@asType integer` on JSDoc comments of integer `number` fields/types so `ts-json-schema-generator` emits `"type": "integer"`.
 
@@ -32,7 +32,7 @@ cd frooky/agent
 npm run build:jsonSchema   # -> docs/schema/frooky-config.schema.json & frooky/frooky-config.schema.json
 ```
 
-`scripts/generateJsonSchema.ts` generates the JSON schema directly from `InputFrookyConfig` (whose collection and parameter types parameterize allowed `decoder` names and `decoderOptions` per hook kind), flattens nested string-literal unions into `enum`s, and rejects unknown properties (`additionalProperties: false`).
+`scripts/generateJsonSchema.ts` generates the JSON schema directly from `InputFrookyConfig` (whose collection and parameter types parameterize the allowed `decoder` names and constants per hook kind), flattens nested string-literal unions into `enum`s, and rejects unknown properties (`additionalProperties: false`).
 
 ## 3. Wire up runtime behavior
 

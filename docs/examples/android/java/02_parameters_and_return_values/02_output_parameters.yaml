@@ -15,15 +15,13 @@ hookCollections:
     hooks:
       # fillSecret(out: ByteArray): Int copies "s3cr3t" into `out`
       - method: fillSecret
-        overloads:
-          - params:
-              - ["byte[]", out, { direction: out, decoder: string }]
+        params:
+          - ["byte[]", out, { direction: out, decoder: string }]
 
       # toggleCase(data: ByteArray) flips the case of every letter in place
       - method: toggleCase
-        overloads:
-          - params:
-              - ["byte[]", data, { direction: inout, decoder: string }]
+        params:
+          - ["byte[]", data, { direction: inout, decoder: string }]
 
 # Expected events:
 #   fillSecret: argsOut [{type: "byte[]", name: out, value: "s3cr3t"}], returnValue {type: int, value: 6}

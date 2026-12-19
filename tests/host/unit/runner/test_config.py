@@ -45,27 +45,16 @@ class TestLoadHookConfigs:
     def test_reads_only_true_and_false_as_booleans(self, tmp_path):
         hook_file = tmp_path / "hooks.yaml"
         hook_file.write_text(
-            "hookSettings: { javaStackTrace: true, nativeStackTrace: False, early: TRUE }\n"
-            "hookCollections:\n"
-            "  - javaClass: a.b\n"
-            "    hooks:\n"
-            "      - on\n"
-            "      - no\n"
-            "      - method: yes\n"
-            "        overloads:\n"
-            "          - params:\n"
-            '              - ["[B", b, { slice: { offset: off, length: y } }]\n'
-            "              - [int, off]\n"
-            "              - [int, y]\n"
+            'settings: { javaStackTrace: true, nativeStackTrace: False, early: TRUE }\nhookCollections:\n  - javaClass: a.b\n    hooks:\n      - on\n      - no\n      - method: yes\n        params:\n          - ["[B", b, { slice: { offset: off, length: y } }]\n          - [int, off]\n          - [int, y]\n'
         )
 
         [config] = load_hook_configs([hook_file])
 
-        assert config["hookSettings"] == {"javaStackTrace": True, "nativeStackTrace": False, "early": True}
+        assert config["settings"] == {"javaStackTrace": True, "nativeStackTrace": False, "early": True}
         [collection] = config["hookCollections"]
         assert collection["hooks"][:2] == ["on", "no"]
         assert collection["hooks"][2]["method"] == "yes"
-        assert collection["hooks"][2]["overloads"][0]["params"] == [["[B", "b", {"slice": {"offset": "off", "length": "y"}}], ["int", "off"], ["int", "y"]]
+        assert collection["hooks"][2]["params"] == [["[B", "b", {"slice": {"offset": "off", "length": "y"}}], ["int", "off"], ["int", "y"]]
 
     def test_reads_numbers_as_yaml_1_2_does(self, tmp_path):
         hook_file = tmp_path / "hooks.yaml"
@@ -112,7 +101,7 @@ class TestLoadHookConfigs:
     def test_accepts_java_and_frida_syntax_for_java_types(self):
         types = ["byte[]", "int[][]", "java.lang.String[]", "java.lang.String...", "android.content.ClipData.Item", "android.content.ClipData.Item[]"]
         types += ["[B", "[[I", "[Ljava.lang.String;", "android.content.ClipData$Item", "[Landroid.content.ClipData$Item;"]
-        validate_hook_config({"hookCollections": [{"javaClass": "com.example.Foo", "hooks": [{"method": "a", "overloads": [{"params": types}]}]}]})
+        validate_hook_config({"hookCollections": [{"javaClass": "com.example.Foo", "hooks": [{"method": "a", "params": types}]}]})
 
     @pytest.mark.parametrize(
         ("arg_filter", "valid"),
@@ -180,7 +169,7 @@ class TestLoadHookConfigs:
         ],
     )
     def test_accepts_one_condition_per_caller_filter(self, caller_filter, valid):
-        config = {"hookSettings": {"callerFilter": caller_filter}, "hookCollections": []}
+        config = {"settings": {"callerFilter": caller_filter}, "hookCollections": []}
 
         if valid:
             assert validate_hook_config(config) == config
@@ -189,16 +178,30 @@ class TestLoadHookConfigs:
                 validate_hook_config(config)
 
     @pytest.mark.parametrize("collection", [{"javaClass": "a.B"}, {"module": "a.so"}, {"objcClass": "A"}, {"swiftClass": "a.B"}])
-    def test_accepts_a_decoder_only_on_hooks_and_values(self, collection):
-        key = "symbol" if "module" in collection else "method"
-        hook = {key: "run", "decoderSettings": {"decoder": "hex"}}
-        config = {"decoderSettings": {"maxLength": 10}, "hookCollections": [{**collection, "decoderSettings": {"maxItems": 5}, "hooks": [hook]}]}
+    def test_accepts_byte_format_only_in_settings_and_a_decoder_only_on_values(self, collection):
+        name, value = ("symbol", {"type": "int"}) if "module" in collection else ("method", {})
 
-        assert validate_hook_config(config) == config
-        with pytest.raises(ValueError, match="'decoder' was unexpected"):
-            validate_hook_config({**config, "decoderSettings": {"decoder": "hex"}})
-        with pytest.raises(ValueError, match="'decoder' was unexpected"):
-            validate_hook_config({**config, "hookCollections": [{**config["hookCollections"][0], "decoderSettings": {"decoder": "hex"}}]})
+        def config(file=None, group=None, hook=None, returns=None):
+            hooks = [{name: "run", "settings": hook or {}, "returns": {**value, **(returns or {})}}]
+            return {"settings": file or {}, "hookCollections": [{**collection, "settings": group or {}, "hooks": hooks}]}
+
+        validate_hook_config(config({"byteFormat": "hex"}, {"byteFormat": "auto"}, {"byteFormat": "string", "maxLength": 5}, {"decoder": "hex", "maxLength": 3}))
+        for level in ("file", "group", "hook"):
+            with pytest.raises(ValueError, match="'decoder' was unexpected"):
+                validate_hook_config(config(**{level: {"decoder": "hex"}}))
+        with pytest.raises(ValueError, match="'byteFormat' was unexpected"):
+            validate_hook_config(config(returns={"byteFormat": "hex"}))
+
+    def test_accepts_the_constants_of_a_decoder_next_to_its_name(self):
+        def config(target, decoder):
+            return {"hookCollections": [{target: "a", "hooks": [{"symbol" if target == "module" else "method": "run", "params": [["int", "flags", {"decoder": decoder}]]}]}]}
+
+        for decoder in ("bitmask", {"bitmask": {"A": 1}}, {"constant": {"class": "a.B", "fields": "A_*"}}):
+            validate_hook_config(config("javaClass", decoder))
+        validate_hook_config(config("module", {"constant": {"A": 1}}))
+        for target, decoder in [("module", {"constant": {"class": "a.B"}}), ("module", {"hex": {"A": 1}}), ("javaClass", {"constant": {"A": 1}, "bitmask": {"A": 1}})]:
+            with pytest.raises(ValueError, match="decoder"):
+                validate_hook_config(config(target, decoder))
 
     def test_validates_against_json_schema(self, tmp_path):
         validate_hook_config({"schemaVersion": 1, "metadata": {"custom": 42}, "hookCollections": []})
@@ -208,32 +211,30 @@ class TestLoadHookConfigs:
         with pytest.raises(ValueError, match="hookCollections"):
             validate_hook_config({"metadata": {"name": "missing collections"}})
         with pytest.raises(ValueError, match="retTyp"):
-            validate_hook_config({"hookCollections": [{"javaClass": "com.example.Foo", "hooks": [{"method": "qux", "overloads": [{"params": ["int"], "retTyp": {}}]}]}]})
+            validate_hook_config({"hookCollections": [{"javaClass": "com.example.Foo", "hooks": [{"method": "qux", "params": ["int"], "retTyp": {}}]}]})
         with pytest.raises(ValueError, match="javaClass"):
             validate_hook_config({"hookCollections": [{"javaClass": "Lcom/example/Foo;", "hooks": ["bar"]}]})
         for java_type in ("byte[", "java.util.List<java.lang.String>", "Ljava/lang/String;"):
             with pytest.raises(ValueError, match="params"):
-                validate_hook_config({"hookCollections": [{"javaClass": "com.example.Foo", "hooks": [{"method": "a", "overloads": [{"params": [java_type]}]}]}]})
+                validate_hook_config({"hookCollections": [{"javaClass": "com.example.Foo", "hooks": [{"method": "a", "params": [java_type]}]}]})
         with pytest.raises(ValueError, match="params"):
             validate_hook_config({"hookCollections": [{"module": "libc.so", "hooks": [{"symbol": "a", "params": ["java.lang.String"]}]}]})
         with pytest.raises(ValueError, match="decoder"):
-            validate_hook_config({"hookCollections": [{"javaClass": "com.example.Foo", "hooks": [["bar", {"decoder": "fd"}]]}]})
+            validate_hook_config({"hookCollections": [{"javaClass": "com.example.Foo", "hooks": [{"method": "bar", "returns": {"decoder": "fd"}}]}]})
         with pytest.raises(ValueError, match="decoder"):
             validate_hook_config({"hookCollections": [{"module": "libc.so", "hooks": [{"symbol": "open", "params": [["const char *", "path", {"decoder": "getters"}]]}]}]})
         with pytest.raises(ValueError, match="decoder"):
-            validate_hook_config({"hookCollections": [{"objcClass": "NSData", "hooks": [["-bytes", {"decoder": "getters"}]]}]})
+            validate_hook_config({"hookCollections": [{"objcClass": "NSData", "hooks": [{"method": "-bytes", "returns": {"decoder": "getters"}}]}]})
         with pytest.raises(ValueError, match="decoder"):
-            validate_hook_config({"hookCollections": [{"swiftStruct": "Foo", "hooks": [["bar", {"decoder": "fd"}]]}]})
+            validate_hook_config({"hookCollections": [{"swiftStruct": "Foo", "hooks": [{"method": "bar", "returns": {"decoder": "fd"}}]}]})
         with pytest.raises(ValueError, match="params"):
-            validate_hook_config({"hookCollections": [{"swiftStruct": "Foo", "hooks": [{"method": "bar(_:)", "overloads": [{"params": [{"name": "value"}]}]}]}]})
+            validate_hook_config({"hookCollections": [{"swiftStruct": "Foo", "hooks": [{"method": "bar(_:)", "params": [{"name": "value"}]}]}]})
         with pytest.raises(ValueError, match="errno"):
             validate_hook_config({"hookCollections": [{"module": "libc.so", "hooks": [{"symbol": "unlink", "params": [["const char *", "path", {"errno": True}]]}]}]})
         with pytest.raises(ValueError, match="errno"):
             validate_hook_config({"hookCollections": [{"module": "libc.so", "hooks": [["unlink", {"errno": True}]]}]})
         with pytest.raises(ValueError, match="errno"):
             validate_hook_config({"hookCollections": [{"objcClass": "NSData", "hooks": [{"method": "-length", "returns": {"errno": True}}]}]})
-        with pytest.raises(ValueError, match="class"):
-            validate_hook_config({"hookCollections": [{"module": "libc.so", "hooks": [{"symbol": "open", "params": [["int", "flags", {"decoder": "bitmask", "decoderOptions": {"class": "a.B"}}]]}]}]})
 
         bad = tmp_path / "broken.yaml"
         bad.write_text("unknownKey: 1\nhookCollections: []\n")

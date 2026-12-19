@@ -12,7 +12,7 @@ metadata:
 
 hookCollections:
   - javaClass: org.owasp.mastestapp.MastgTest
-    hookSettings:
+    settings:
       javaStackTrace: true
       maxStackFrames: 3
     hooks:

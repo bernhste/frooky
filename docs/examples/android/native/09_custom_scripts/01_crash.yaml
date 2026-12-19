@@ -15,7 +15,7 @@ metadata:
 
 hookCollections:
   - module: libreceiveString.so
-    hookSettings:
+    settings:
       maxStackFrames: 0
     hooks:
       - offset: 0xbe0             # receive_cstring

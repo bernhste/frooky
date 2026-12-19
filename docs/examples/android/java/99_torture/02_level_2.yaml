@@ -19,27 +19,23 @@ hookCollections:
   - javaClass: java.util.HashMap
     hooks:
       - method: put
-        overloads:
-          - params:
-              - [java.lang.Object, key, { argFilter: { equals: frooky-never-matches } }]
-              - [java.lang.Object, value]
+        params:
+          - [java.lang.Object, key, { argFilter: { equals: frooky-never-matches } }]
+          - [java.lang.Object, value]
       - method: get
-        overloads:
-          - params:
-              - [java.lang.Object, key, { argFilter: { equals: frooky-never-matches } }]
+        params:
+          - [java.lang.Object, key, { argFilter: { equals: frooky-never-matches } }]
 
   # Docs: https://developer.android.com/reference/java/lang/StringBuilder#append(java.lang.String)
   - javaClass: java.lang.StringBuilder
     hooks:
       - method: append
-        overloads:
-          - params:
-              - [java.lang.String, str, { argFilter: { equals: frooky-never-matches } }]
+        params:
+          - [java.lang.String, str, { argFilter: { equals: frooky-never-matches } }]
 
   # Docs: https://developer.android.com/reference/java/lang/String#equals(java.lang.Object)
   - javaClass: java.lang.String
     hooks:
       - method: equals
-        overloads:
-          - params:
-              - [java.lang.Object, anObject, { argFilter: { equals: frooky-never-matches } }]
+        params:
+          - [java.lang.Object, anObject, { argFilter: { equals: frooky-never-matches } }]

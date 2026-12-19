@@ -520,10 +520,10 @@ function readIntegerForConstants(raw: unknown, baseType: string): { value: numbe
   return undefined;
 }
 
-export function supportsCustomDecoderType(typeName: string, decoder: "hex" | "base64" | "constants" | "bitmask"): boolean {
+export function supportsCustomDecoderType(typeName: string, decoder: "hex" | "base64" | "constant" | "bitmask"): boolean {
   if (isDynamicSwiftType(typeName)) return true;
   const base = stripOptionalLayers(typeName);
-  if (decoder === "constants" || decoder === "bitmask") return integerInfoOf(base) !== undefined;
+  if (decoder === "constant" || decoder === "bitmask") return integerInfoOf(base) !== undefined;
   if (decoder === "base64") return base === "Swift.String" || base === "Swift.Character" || base === "Foundation.Data";
   return (
     base === "Swift.String" ||
@@ -626,7 +626,7 @@ export class SwiftConstantsDecoder extends Decoder<SwiftHookValue> {
   constructor(decodable: Decodable) {
     super(decodable);
     const constants = decodable.settings.decoderOptions?.constants;
-    if (!constants) throw new Error("decoder 'constants' requires decoderOptions.constants");
+    if (!constants) throw new Error("decoder 'constant' needs its constants, e.g. { constant: { open: 1 } }");
     this.constants = constants;
   }
 
@@ -652,7 +652,7 @@ export class SwiftBitmaskDecoder extends Decoder<SwiftHookValue> {
   constructor(decodable: Decodable) {
     super(decodable);
     const constants = decodable.settings.decoderOptions?.constants;
-    if (!constants) throw new Error("decoder 'bitmask' requires decoderOptions.constants");
+    if (!constants) throw new Error("decoder 'bitmask' needs its constants, e.g. { bitmask: { read: 1 } }");
     this.constantSet = { constants };
   }
 

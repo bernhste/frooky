@@ -24,8 +24,8 @@ export function iosHookKinds(): HookKindDefinition[] {
       hooksMethods: true,
       isCollection: isObjcHookCollection,
       supportedSettings: IOS_SUPPORTED_SETTINGS,
-      normalizeCollection: (collection, { hookSettings, decoderSettings }) =>
-        collection.hooks.map((hook) => normalizeObjcHook(collection.objcClass, hook, hookSettings, decoderSettings, collection.includeSubclasses)),
+      normalizeCollection: (collection, settings) =>
+        collection.hooks.map((hook) => normalizeObjcHook(collection.objcClass, hook, settings, collection.includeSubclasses)),
       createManager: (frookyAgent) => new ObjcHookManager(IosStackTrace, frookyAgent),
       describeTarget: (hook) => describeObjcTarget(hook.objcClass, hook.method),
       lookupKey: (hook) => hook.objcClass,
@@ -37,9 +37,9 @@ export function iosHookKinds(): HookKindDefinition[] {
       hooksMethods: true,
       isCollection: isSwiftHookCollection,
       supportedSettings: IOS_SUPPORTED_SETTINGS,
-      normalizeCollection: (collection, { hookSettings, decoderSettings }) => {
+      normalizeCollection: (collection, settings) => {
         const swiftType = swiftTypeOf(collection);
-        return collection.hooks.map((hook) => normalizeSwiftHook(swiftType, hook, hookSettings, decoderSettings));
+        return collection.hooks.map((hook) => normalizeSwiftHook(swiftType, hook, settings));
       },
       createManager: (frookyAgent) => new SwiftHookManager(IosStackTrace, frookyAgent),
       describeTarget: (hook) => describeSwiftTarget(hook.swiftType, hook.method),

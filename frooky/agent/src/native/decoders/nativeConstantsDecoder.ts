@@ -59,17 +59,19 @@ function toSignedValue(bits: UInt64, intType: NativeIntType): number | string {
 
 export class NativeConstantsDecoder extends Decoder<NativePointer> {
   readonly decoderName = "NativeConstantsDecoder";
-  readonly description = "Decodes an integer to the name of the constant with that value, from `decoderOptions.constants` or a preset.";
+  readonly description = "Decodes an integer to the name of the constant with that value, of the ones given or of a preset.";
 
   private readonly constants: Record<string, number> | undefined;
   private readonly intType = nativeIntType(this.type);
 
-  // A null preset means a built-in preset has no values on this platform; undefined means user-supplied decoderOptions.
+  // A null preset means a built-in preset has no values on this platform; undefined means the constants of the hook file.
   constructor(decodable: Decodable, preset?: ConstantSet | null) {
     super(decodable);
     this.constants = preset === undefined ? decodable.settings.decoderOptions?.constants : preset?.constants;
     if (!this.constants && preset === undefined) {
-      logger.warn(`decoder: constants on '${decodable.name ?? decodable.type}' needs 'decoderOptions: { constants }', it is decoded as a number.`);
+      logger.warn(
+        `decoder: constant on '${decodable.name ?? decodable.type}' needs its constants, e.g. 'decoder: { constant: { AF_INET: 2 } }', it is decoded as a number.`,
+      );
     }
   }
 
@@ -85,7 +87,7 @@ export class NativeConstantsDecoder extends Decoder<NativePointer> {
 
 export class NativeBitmaskDecoder extends Decoder<NativePointer> {
   readonly decoderName = "NativeBitmaskDecoder";
-  readonly description = "Decodes an integer bitmask to the names of the constants whose bits are set, from `decoderOptions.constants` or a preset.";
+  readonly description = "Decodes an integer bitmask to the names of the constants whose bits are set, of the ones given or of a preset.";
 
   private readonly constantSet: ConstantSet | undefined;
   private readonly intType = nativeIntType(this.type);
@@ -98,7 +100,9 @@ export class NativeBitmaskDecoder extends Decoder<NativePointer> {
       this.constantSet = { constants: decodable.settings.decoderOptions.constants };
     }
     if (!this.constantSet && preset === undefined) {
-      logger.warn(`decoder: bitmask on '${decodable.name ?? decodable.type}' needs 'decoderOptions: { constants }', it is decoded as a number.`);
+      logger.warn(
+        `decoder: bitmask on '${decodable.name ?? decodable.type}' needs its constants, e.g. 'decoder: { bitmask: { O_CREAT: 0x40 } }', it is decoded as a number.`,
+      );
     }
   }
 

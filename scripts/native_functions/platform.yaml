@@ -12,8 +12,9 @@
 #   functions:     the functions of both platforms
 #   android, ios:  `headers`, `functions` and `aliases` (other names of the same function) of one platform only
 #
+# The decoders `constant` and `bitmask` name a set of `constants` below, e.g. `decoder: { constant: signals }`.
+#
 # Settings of a value besides those of a hook file:
-#   constants:     a set of `constants` below, for `decoder: constants` or `bitmask`
 #   address: true  shows a pointer as an address, as what it points to can't be read reliably
 
 constants:
@@ -62,9 +63,9 @@ libraries:
       pread: { params: [[fd, { decoder: fd }], [buf, { direction: out, slice: { length: $ret } }], count, offset], returns: { errno: true } }
       write: { params: [[fd, { decoder: fd }], [buf, { slice: { length: count } }], count], returns: { errno: true } }
       pwrite: { params: [[fd, { decoder: fd }], [buf, { slice: { length: count } }], count, offset], returns: { errno: true } }
-      lseek: { params: [[fd, { decoder: fd }], offset, [whence, { decoder: constants, constants: seekWhence }]], returns: { errno: true } }
-      access: { params: [path, [mode, { decoder: bitmask, constants: accessMode }]], returns: { errno: true } }
-      faccessat: { params: [dirfd, path, [mode, { decoder: bitmask, constants: accessMode }], flags], returns: { errno: true } }
+      lseek: { params: [[fd, { decoder: fd }], offset, [whence, { decoder: { constant: seekWhence } }]], returns: { errno: true } }
+      access: { params: [path, [mode, { decoder: { bitmask: accessMode } }]], returns: { errno: true } }
+      faccessat: { params: [dirfd, path, [mode, { decoder: { bitmask: accessMode } }], flags], returns: { errno: true } }
       stat: { params: [path, buf], returns: { errno: true } }
       lstat: { params: [path, buf], returns: { errno: true } }
       fstat: { params: [[fd, { decoder: fd }], buf], returns: { errno: true } }
@@ -152,8 +153,8 @@ libraries:
       execvp: { params: [file, [argv, { decoder: nullTerminatedArray }]], returns: { errno: true } }
       system: { params: [command], returns: {} }
       fork: { params: [], returns: { errno: true } }
-      kill: { params: [pid, [signal, { decoder: constants, constants: signals }]], returns: { errno: true } }
-      raise: { params: [[signal, { decoder: constants, constants: signals }]], returns: {} }
+      kill: { params: [pid, [signal, { decoder: { constant: signals } }]], returns: { errno: true } }
+      raise: { params: [[signal, { decoder: { constant: signals } }]], returns: {} }
       getpid: { params: [], returns: {} }
       getppid: { params: [], returns: {} }
       getuid: { params: [], returns: {} }
@@ -170,8 +171,8 @@ libraries:
     android:
       headers: [sys/prctl.h, sys/ptrace.h, sys/syscall.h, sys/system_properties.h]
       functions:
-        ptrace: { params: [[request, { decoder: constants, constants: ptraceLinux }]], returns: { errno: true } }
-        prctl: { params: [[option, { decoder: constants, constants: prctl }]], returns: { errno: true } }
+        ptrace: { params: [[request, { decoder: { constant: ptraceLinux } }]], returns: { errno: true } }
+        prctl: { params: [[option, { decoder: { constant: prctl } }]], returns: { errno: true } }
         syscall: { params: [number], returns: { errno: true } }
         memfd_create: { params: [name, flags], returns: { decoder: fd, errno: true } }
         __system_property_get: { params: [name, [value, { direction: out }]], returns: {} }
@@ -223,7 +224,7 @@ libraries:
       headers: [sys/sysctl.h, spawn.h, sys/ptrace.h]
       downloads: [xnu]
       functions:
-        ptrace: { params: [[request, { decoder: constants, constants: ptraceDarwin }], pid, [addr, { address: true }], data], returns: { errno: true } }
+        ptrace: { params: [[request, { decoder: { constant: ptraceDarwin } }], pid, [addr, { address: true }], data], returns: { errno: true } }
         sysctl:
           {
             params: [[name, { slice: { length: namelen } }], namelen, oldp, [oldlenp, { direction: inout }], newp, newlen],
@@ -259,8 +260,8 @@ libraries:
     modules: { android: [liblog.so] }
     headers: [android/log.h]
     functions:
-      __android_log_write: { params: [[prio, { decoder: constants, constants: logPriority }], tag, text], returns: {} }
-      __android_log_buf_write: { params: [bufID, [prio, { decoder: constants, constants: logPriority }], tag, text], returns: {} }
+      __android_log_write: { params: [[prio, { decoder: { constant: logPriority } }], tag, text], returns: {} }
+      __android_log_buf_write: { params: [bufID, [prio, { decoder: { constant: logPriority } }], tag, text], returns: {} }
 
   CommonCrypto:
     modules: { ios: [libcommonCrypto.dylib] }
@@ -270,9 +271,9 @@ libraries:
         {
           params:
             [
-              [op, { decoder: constants, constants: ccOperation }],
-              [alg, { decoder: constants, constants: ccAlgorithm }],
-              [options, { decoder: bitmask, constants: ccOptions }],
+              [op, { decoder: { constant: ccOperation } }],
+              [alg, { decoder: { constant: ccAlgorithm } }],
+              [options, { decoder: { bitmask: ccOptions } }],
               [key, { slice: { length: keyLength } }],
               keyLength,
               iv,
@@ -282,15 +283,15 @@ libraries:
               dataOutAvailable,
               [dataOutMoved, { direction: out }],
             ],
-          returns: &ccStatus { decoder: constants, constants: ccStatus },
+          returns: &ccStatus { decoder: { constant: ccStatus } },
         }
       CCCryptorCreate:
         {
           params:
             [
-              [op, { decoder: constants, constants: ccOperation }],
-              [alg, { decoder: constants, constants: ccAlgorithm }],
-              [options, { decoder: bitmask, constants: ccOptions }],
+              [op, { decoder: { constant: ccOperation } }],
+              [alg, { decoder: { constant: ccAlgorithm } }],
+              [options, { decoder: { bitmask: ccOptions } }],
               [key, { slice: { length: keyLength } }],
               keyLength,
               iv,
@@ -302,10 +303,10 @@ libraries:
         {
           params:
             [
-              [op, { decoder: constants, constants: ccOperation }],
-              [mode, { decoder: constants, constants: ccMode }],
-              [alg, { decoder: constants, constants: ccAlgorithm }],
-              [padding, { decoder: constants, constants: ccPadding }],
+              [op, { decoder: { constant: ccOperation } }],
+              [mode, { decoder: { constant: ccMode } }],
+              [alg, { decoder: { constant: ccAlgorithm } }],
+              [padding, { decoder: { constant: ccPadding } }],
               iv,
               [key, { slice: { length: keyLength } }],
               keyLength,
@@ -338,11 +339,11 @@ libraries:
       CCHmac:
         {
           params:
-            [[algorithm, { decoder: constants, constants: ccHmac }], [key, { slice: { length: keyLength } }], keyLength, [data, { slice: { length: dataLength } }], dataLength, macOut],
+            [[algorithm, { decoder: { constant: ccHmac } }], [key, { slice: { length: keyLength } }], keyLength, [data, { slice: { length: dataLength } }], dataLength, macOut],
           returns: {},
         }
       CCHmacInit:
-        { params: [ctx, [algorithm, { decoder: constants, constants: ccHmac }], [key, { slice: { length: keyLength } }], keyLength], returns: {} }
+        { params: [ctx, [algorithm, { decoder: { constant: ccHmac } }], [key, { slice: { length: keyLength } }], keyLength], returns: {} }
       CCHmacUpdate: { params: [ctx, [data, { slice: { length: dataLength } }], dataLength], returns: {} }
       CC_MD5: { params: [[data, { slice: { length: len } }], len, [md, { direction: out, slice: { length: 16 } }]], returns: { address: true } }
       CC_SHA1: { params: [[data, { slice: { length: len } }], len, [md, { direction: out, slice: { length: 20 } }]], returns: { address: true } }
@@ -354,12 +355,12 @@ libraries:
         {
           params:
             [
-              [algorithm, { decoder: constants, constants: ccKdf }],
+              [algorithm, { decoder: { constant: ccKdf } }],
               [password, { slice: { length: passwordLen } }],
               passwordLen,
               [salt, { slice: { length: saltLen } }],
               saltLen,
-              [prf, { decoder: constants, constants: ccPrf }],
+              [prf, { decoder: { constant: ccPrf } }],
               rounds,
               [derivedKey, { direction: out, slice: { length: derivedKeyLen } }],
               derivedKeyLen,
@@ -373,7 +374,7 @@ libraries:
     modules: { ios: [Security] }
     headers: [Security/Security.h]
     functions:
-      SecItemAdd: { params: [attributes, [result, { direction: out }]], returns: &osStatus { decoder: constants, constants: osStatus } }
+      SecItemAdd: { params: [attributes, [result, { direction: out }]], returns: &osStatus { decoder: { constant: osStatus } } }
       SecItemCopyMatching: { params: [query, [result, { direction: out }]], returns: *osStatus }
       SecItemUpdate: { params: [query, attributesToUpdate], returns: *osStatus }
       SecItemDelete: { params: [query], returns: *osStatus }

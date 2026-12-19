@@ -16,9 +16,8 @@ metadata:
 # The busiest libc functions have an `argFilter` or `callerFilter`, to show what the app does with its own files.
 
 # The file's settings, which collections, hooks, params and return values override.
-hookSettings:
+settings:
   maxStackFrames: 8
-decoderSettings:
   maxLength: 256
 
 hookCollections:
@@ -43,7 +42,7 @@ hookCollections:
       returns: int
       params:
       - ["const char *", path, { argFilter: { startsWith: /data/ } }]
-      - [int, mode, { decoder: bitmask, decoderOptions: { constants: { F_OK: 0, X_OK: 1, W_OK: 2, R_OK: 4 } } }]
+      - [int, mode, { decoder: { bitmask: { F_OK: 0, X_OK: 1, W_OK: 2, R_OK: 4 } } }]
 
   # A symbol wildcard: inet_addr, inet_aton, inet_ntop, inet_pton, ... Only the ones frooky knows, here inet_pton, are
   # decoded.
@@ -77,11 +76,11 @@ hookCollections:
     hooks:
     - __system_property_get
 
-  # Short form with decoder settings for its texts and buffers: the random bytes an app gets, e.g. for keys, as hex.
+  # Short form with settings: the random bytes an app gets, e.g. for keys, as hex.
   # Docs: https://docs.openssl.org/master/man3/RAND_bytes/
   - module: libcrypto.so
     hooks:
-    - [RAND_bytes, { decoder: hex, maxLength: 64 }]
+    - [RAND_bytes, { byteFormat: hex, maxLength: 64 }]
 
   # The plaintext an app receives over TLS.
   # Docs: https://docs.openssl.org/master/man3/SSL_read/
@@ -201,7 +200,7 @@ hookCollections:
   # `callerFilter`: only the calls of SQLite, i.e. the databases and journals an app opens.
   # Docs: https://www.man7.org/linux/man-pages/man2/open.2.html
   - module: libc.so
-    hookSettings:
+    settings:
       callerFilter: { equals: libsqlite.so }
     hooks:
     - open
@@ -209,7 +208,7 @@ hookCollections:
   # Native and Java stack traces: who resolves which host name.
   # Docs: https://www.man7.org/linux/man-pages/man3/getaddrinfo.3.html
   - module: libc.so
-    hookSettings:
+    settings:
       nativeStackTrace: true
       javaStackTrace: true
       maxStackFrames: 6
@@ -219,7 +218,7 @@ hookCollections:
   # `early: true`: hooked before the app's code runs. The libraries an app loads.
   # Docs: https://developer.android.com/ndk/reference/group/libdl#android_dlopen_ext
   - module: libdl.so
-    hookSettings:
+    settings:
       early: true
     hooks:
     - symbol: android_dlopen_ext
@@ -235,7 +234,8 @@ hookCollections:
     hooks:
     - SSL_write
     - symbol: SSL_write
-      hookSettings:
+      settings:
         nativeStackTrace: true
         javaStackTrace: true
-      decoderSettings: { decoder: hex, maxLength: 16 }
+        byteFormat: hex
+        maxLength: 16

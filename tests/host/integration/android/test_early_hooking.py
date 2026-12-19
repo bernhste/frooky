@@ -17,9 +17,8 @@ class TestEarlyHooking:
               - javaClass: org.owasp.mastestapp.MainActivity
                 hooks:
                   - method: onCreate
-                    overloads:
-                      - params:
-                          - [android.os.Bundle, savedInstanceState]
+                    params:
+                      - [android.os.Bundle, savedInstanceState]
             """)
         run_frooky_spawn(hook_file, JAVA_APP)
 
@@ -30,7 +29,7 @@ class TestEarlyHooking:
         hook_file = textwrap.dedent("""\
             hookCollections:
               - module: libdl.so
-                hookSettings:
+                settings:
                   early: true
                 hooks:
                   - symbol: android_dlopen_ext
@@ -50,7 +49,7 @@ class TestEarlyHooking:
         hook_file = textwrap.dedent("""\
             hookCollections:
               - module: libloadStage.so
-                hookSettings:
+                settings:
                   early: true
                   nativeStackTrace: true
                   javaStackTrace: true
@@ -74,12 +73,12 @@ class TestEarlyHooking:
     def test_code_before_target_ready(self, run_frooky_spawn, find_matched_events, early):
         early_flag = "true" if early else "false"
         hook_file = textwrap.dedent(f"""\
-            hookSettings:
+            settings:
               nativeStackTrace: true
               javaStackTrace: true
             hookCollections:
               - module: "libstartup*.so"
-                hookSettings:
+                settings:
                   early: {early_flag}
                 hooks:
                   - symbol: startup_step
@@ -87,7 +86,7 @@ class TestEarlyHooking:
                       - ["char *", stage]
                       - ["char *", step]
               - module: libc.so
-                hookSettings:
+                settings:
                   early: {early_flag}
                 hooks:
                   - symbol: getenv

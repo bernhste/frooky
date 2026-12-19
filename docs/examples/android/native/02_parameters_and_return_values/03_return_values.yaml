@@ -2,7 +2,7 @@ metadata:
   name: "Return Values (Native): Decode Return Values"
   description: |
     `returns` declares the C return type. Without it, the return value is not decoded. A
-    `[type, {decoderSettings}]` tuple sets decoder settings for the return value.
+    `[type, {…}]` tuple also sets how it is decoded.
   version: 1
   author: frooky dev
   platform: Android

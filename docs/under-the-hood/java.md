@@ -83,12 +83,12 @@ As soon as the class is found, frooky resolves the [method](#resolve-the-method)
 A **Java method** is resolved by `resolveMethodHooks()`:
 
 1. It looks up the method by name on the class (`javaClass[method]`). frida-java-bridge returns a method dispatcher with all overloads of that name. A method name with a wildcard is matched against the methods the class declares itself, not inherited methods or constructors.
-2. Without `overloads`, every overload is hooked, each as its own hook. Its parameters are built from the overload's argument types, e.g. `[B`, `int` or `java.lang.String`, each with the declaration's `decoderSettings`. The return type comes from the overload as well. So a Java hook needs no `params` or `returns` in the hook file.
-3. With `overloads`, only the declared ones are hooked (`method.overload(...types)`), with the parameters of the hook file. Array types (`byte[]`) were normalized to those of Frida (`[B`), and nested classes written with `.` and classes without their package (`String`) are compared with the argument types of the overloads. A declared overload that doesn't exist is skipped with a warning.
+2. Without `params`, every overload is hooked, each as its own hook. Its parameters are built from the overload's argument types, e.g. `[B`, `int` or `java.lang.String`, each with the decoder settings of the declaration. The return type comes from the overload as well. So a Java hook needs no `params` or `returns` in the hook file.
+3. With `params`, only the overload with these types is hooked (`method.overload(...types)`), with the parameters of the hook file. Array types (`byte[]`) were normalized to those of Frida (`[B`), and nested classes written with `.` and classes without their package (`String`) are compared with the argument types of the overloads. If it doesn't exist, the hook is skipped with a warning.
 
 frida-java-bridge also finds a method that the class inherits, as a method of the class that declares it. frooky hooks it there, with a check for the class, see [Inherited Methods](#inherited-methods).
 
-A method that doesn't exist, or a declaration whose `overloads` all don't exist, is logged as a warning, and the declaration is `not found`.
+A method that doesn't exist, or a declaration whose `params` fit no overload, is logged as a warning, and the declaration is `not found`.
 
 **Source:**
 
@@ -199,7 +199,7 @@ A few Java methods break the app however they are hooked, also with a plain Frid
 | `newUpdater` of the `Atomic*FieldUpdater` classes     | It checks its caller's access to the field, and the caller becomes the updater class: it throws `IllegalAccessException` on private fields, e.g. those of Kotlin coroutines.                                                        |
 | `VMStack.getStackClass2`, `Reflection.getCallerClass` | The hook adds a frame, so they return the wrong caller and e.g. `Class.forName()` doesn't find the app's classes. On Android 15, `getCallerClass` didn't break the app.                                                             |
 
-The method is matched by the exact class name and, for `forName`, by the parameter types. Declared `overloads` are filtered while the hook declarations are normalized; a hook on every overload skips the blocked ones when the class is resolved (`resolveOverloads()`). Measured on Android 12 and 15 (x86_64). See [Blocked Functions](../additional-features.md#blocked-functions) for the list with alternatives.
+The method is matched by the exact class name and, for `forName`, by the parameter types. A hook with `params` on a blocked overload is dropped while the hook declarations are normalized; a hook on every overload skips the blocked ones when the class is resolved (`resolveOverloads()`). Measured on Android 12 and 15 (x86_64). See [Blocked Functions](../additional-features.md#blocked-functions) for the list with alternatives.
 
 **Sources:**
 

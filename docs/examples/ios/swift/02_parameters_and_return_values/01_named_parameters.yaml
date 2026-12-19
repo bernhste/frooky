@@ -14,25 +14,23 @@ metadata:
 hookCollections:
   # Docs: https://developer.apple.com/documentation/foundation/urlqueryitem/init(name:value:)
   - swiftStruct: Foundation.URLQueryItem
-    hookSettings:
+    settings:
       callerFilter: { startsWith: MASTestApp }
     hooks:
       - method: init(name:value:)
-        overloads:
-          # init(name: String, value: String?)
-          - params:
-              - [String, name]
-              - ["String?", secret, { maxLength: 3 }]
+        # init(name: String, value: String?)
+        params:
+          - [String, name]
+          - ["String?", secret, { maxLength: 3 }]
 
   # Docs: https://developer.apple.com/documentation/foundation/timezone/init(identifier:)
   - swiftStruct: Foundation.TimeZone
     hooks:
       # init?(identifier: String): skipped, as the overload declares 2 params
       - method: init(identifier:)
-        overloads:
-          - params:
-              - [String, zone]
-              - [String, other]
+        params:
+          - [String, zone]
+          - [String, other]
 
 # Expected events:
 #   URLQueryItem init: argsIn [{type: Swift.String, name: name, value: "api_key"},

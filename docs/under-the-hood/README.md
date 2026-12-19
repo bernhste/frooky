@@ -187,7 +187,7 @@ flowchart LR
     subgraph agent["Agent normalization"]
         direction TB
         norm["normalize hook declarations:<br/>• unpack shorthands (names, param tuples)<br/>• cascade merged settings to hook, params and returns<br/>• attach class, type or module scope"]
-        norm --> safety["target safety & settings checks:<br/>• drop blocked methods or functions<br/>• warn and reset unsupported hookSettings"]
+        norm --> safety["target safety & settings checks:<br/>• drop blocked methods or functions<br/>• warn and reset unsupported settings"]
     end
 
     normHook(["Normalized internal types:<br/>JavaHookDeclaration / NativeHookDeclaration /<br/>ObjcHookDeclaration / SwiftHookDeclaration"])
@@ -199,13 +199,13 @@ flowchart LR
 The hook-file format is described twice in TypeScript, once for the user and once for the code that processes it:
 
 - **Input types** (the public interface, `Input*` in `frooky/agent/src/shared/inputParsing/`) describe what a hook file may contain. They are loose on purpose: most things can be written in several forms, e.g. a hook as just a method or symbol name or as an object, and settings can be left out. `npm run build:jsonSchema` generates [`docs/schema/frooky-config.schema.json`](../schema/frooky-config.schema.json) (which editors use to check and autocomplete hook files) and `frooky/frooky-config.schema.json` (which the Python host validates hook files against) directly from them.
-- **Normalized types** (`JavaHookDeclaration`, `NativeHookDeclaration`, `ObjcHookDeclaration` and `SwiftHookDeclaration` in `frooky/agent/src/shared/hook/hookDeclaration.ts`, with `Param` and `RetType`) are what the rest of the agent works with. They are not part of the schema. Each normalized hook declaration is self-contained and always has the same shape: it carries its class, type or module, its fully merged `hookSettings` and `decoderSettings`, and each parameter and return value carries its own merged decoder settings. The hook managers, decoders and the diff in [Keeping Hooks Current](#keeping-hooks-current) never need to look at the collection or the file's settings, and never handle shorthands.
+- **Normalized types** (`JavaHookDeclaration`, `NativeHookDeclaration`, `ObjcHookDeclaration` and `SwiftHookDeclaration` in `frooky/agent/src/shared/hook/hookDeclaration.ts`, with `Param` and `RetType`) are what the rest of the agent works with. They are not part of the schema. Each normalized hook declaration is self-contained and always has the same shape: it carries its class, type or module, its fully merged settings, and each parameter and return value carries its own. Internally, the settings are split into `hookSettings`, how the hook records calls, and `decoderSettings`, which its parameters and return value start from. The hook managers, decoders and the diff in [Keeping Hooks Current](#keeping-hooks-current) never need to look at the collection or the file's settings, and never handle shorthands.
 
 Normalization turns one into the other, e.g. this hook collection:
 
 ```yaml
 - module: libcrypto.so
-  decoderSettings:
+  settings:
     maxLength: 32
   hooks:
     - symbol: EVP_EncryptInit_ex
@@ -214,7 +214,7 @@ Normalization turns one into the other, e.g. this hook collection:
         - ["const unsigned char *", key, { maxLength: 16 }]
 ```
 
-Every parameter becomes a `Param` object with its `type`, its `name` if it has one, its `direction` and its complete decoder `settings`: the defaults, overridden by the file's settings, the collection's, the hook's and finally the parameter's own. The hook itself inherits its `module` and gets its complete settings:
+Every parameter becomes a `Param` object with its `type`, its `name` if it has one, its `direction` and its complete decoder `settings`: the defaults, overridden by the file's settings, the collection's, the hook's and finally the parameter's own limits. The hook itself inherits its `module` and gets its complete settings, split in two:
 
 ```yaml
 module: libcrypto.so

@@ -19,10 +19,8 @@ export function nativeHookKind(stackTrace: PlatformStackTrace, platform: TargetP
       callerFilter: true,
       early: isAndroid,
     },
-    normalizeCollection: (collection, { hookSettings, decoderSettings }) =>
-      collection.hooks
-        .map((hook) => normalizeNativeHook(hook, collection.module, hookSettings, decoderSettings))
-        .filter((hook) => !skipBlockedFunction(hook, platform)),
+    normalizeCollection: (collection, settings) =>
+      collection.hooks.map((hook) => normalizeNativeHook(hook, collection.module, settings)).filter((hook) => !skipBlockedFunction(hook, platform)),
     finalizeHook: (hook) => finalizeNativeHook(hook, platform),
     createManager: (frookyAgent) => new NativeHookManager(stackTrace, frookyAgent, options),
     describeTarget: (hook) => describeNativeTarget(hook.module, hook),

@@ -17,10 +17,9 @@ hookCollections:
   - javaClass: org.owasp.mastestapp.Headers
     hooks:
       - method: put
-        overloads:
-          - params:
-              - [java.lang.Object, key]
-              - [java.lang.Object, value]
+        params:
+          - [java.lang.Object, key]
+          - [java.lang.Object, value]
 
 # Expected event:
 #   put: javaClass "org.owasp.mastestapp.Headers", declaringClass "java.util.HashMap",

@@ -14,7 +14,7 @@ metadata:
 
 hookCollections:
   - objcClass: MastgObjcTest
-    hookSettings:
+    settings:
       nativeStackTrace: true
       maxStackFrames: 4
     hooks:

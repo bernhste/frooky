@@ -101,7 +101,7 @@ describe("diffConfig()", () => {
 
   it("counts a declaration that replaces one with the same target as updated", () => {
     const previous = loaded([fooBar], []);
-    const diff = diffConfig(previous, byKind([{ ...fooBar, overloads: [{ params: [] }] }], []), false);
+    const diff = diffConfig(previous, byKind([{ ...fooBar, params: [] }], []), false);
 
     expect(diff.updated).toBe(1);
     expect(diff.added).toBe(0);

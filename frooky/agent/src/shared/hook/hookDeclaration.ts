@@ -1,16 +1,13 @@
 import { Direction, Param, RetType } from "../decoders/decodable";
 import { DecoderSettings, HookSettings, BaseDecoderSettings } from "../frookySettings";
 
-export interface JavaOverloadDeclaration {
-  params: Param[];
-  returns?: DecoderSettings;
-}
-
 export interface JavaHookDeclaration {
   javaClass: string;
   classLoader?: string;
   method: string;
-  overloads?: JavaOverloadDeclaration[];
+  // Without `params`, all overloads are hooked.
+  params?: Param[];
+  returns?: DecoderSettings;
   hookSettings: HookSettings;
   decoderSettings: BaseDecoderSettings;
 }
@@ -55,16 +52,13 @@ export interface SwiftParamDeclaration {
   settings: DecoderSettings;
 }
 
-export interface SwiftOverloadDeclaration {
-  params: SwiftParamDeclaration[];
-  returns?: DecoderSettings;
-}
-
 export interface SwiftHookDeclaration {
   swiftType: string;
   swiftKind: SwiftTypeKind;
   method: string;
-  overloads?: SwiftOverloadDeclaration[];
+  // Without `params`, all overloads are hooked.
+  params?: SwiftParamDeclaration[];
+  returns?: DecoderSettings;
   hookSettings: HookSettings;
   decoderSettings: BaseDecoderSettings;
 }

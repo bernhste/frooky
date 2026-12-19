@@ -29,9 +29,10 @@ describe("inputSwiftHookCollection", () => {
     const type = { kind: "struct" as const, name: "MastgTest" };
     const hookSettings = { ...DEFAULT_HOOK_SETTINGS };
     const decoderSettings = { ...DEFAULT_BASE_DECODER_SETTINGS };
+    const settings = { hookSettings, decoderSettings };
 
     it("keeps the type and its kind on every hook", () => {
-      expect(normalizeSwiftHook(type, "passString(_:)", hookSettings, decoderSettings)).toEqual({
+      expect(normalizeSwiftHook(type, "passString(_:)", settings)).toEqual({
         swiftType: "MastgTest",
         swiftKind: "struct",
         method: "passString(_:)",
@@ -41,43 +42,36 @@ describe("inputSwiftHookCollection", () => {
     });
 
     it("writes a mangled symbol without its Mach-O `_` prefix", () => {
-      const prefixed = normalizeSwiftHook(type, "_$s10MASTestApp9MastgTestV10passStringyS2SFZ", hookSettings, decoderSettings);
+      const prefixed = normalizeSwiftHook(type, "_$s10MASTestApp9MastgTestV10passStringyS2SFZ", settings);
 
       expect(prefixed.method).toBe("$s10MASTestApp9MastgTestV10passStringyS2SFZ");
     });
 
     it("merges the settings of the short form with settings", () => {
-      const hook = normalizeSwiftHook(type, ["passString", { decoder: "string" }], hookSettings, decoderSettings);
+      const hook = normalizeSwiftHook(type, ["passString", { byteFormat: "hex" }], settings);
 
-      expect(hook.decoderSettings).toEqual({ ...decoderSettings, decoder: "string" });
+      expect(hook.decoderSettings).toEqual({ ...decoderSettings, byteFormat: "hex" });
     });
 
-    it("normalizes the params and returns of each overload with the merged settings", () => {
+    it("normalizes the params and returns with the merged settings", () => {
       const hook = normalizeSwiftHook(
         type,
         {
           method: "format(_:)",
-          overloads: [
-            { params: [{ type: "Int", name: "value", argFilter: { min: 101 } }] },
-            { params: [["String", "text"]], returns: { maxItems: 5 } },
-          ],
-          hookSettings: { nativeStackTrace: true },
+          params: [{ type: "Int", name: "value", argFilter: { min: 101 } }],
+          returns: { maxItems: 5 },
+          settings: { nativeStackTrace: true, maxDepth: 4 },
         },
-        hookSettings,
-        decoderSettings,
+        settings,
       );
 
       expect(hook.hookSettings.nativeStackTrace).toBe(true);
-      expect(hook.overloads!.map((overload) => overload.params.map((param) => [param.type, param.name]))).toEqual([
-        [["Int", "value"]],
-        [["String", "text"]],
-      ]);
-      expect(hook.overloads![0].params[0].settings.argFilter).toEqual({ min: 101 });
-      expect(hook.overloads![1].returns).toEqual({ ...decoderSettings, maxItems: 5 });
+      expect(hook.params).toEqual([{ type: "Int", name: "value", settings: { ...decoderSettings, maxDepth: 4, argFilter: { min: 101 } } }]);
+      expect(hook.returns).toEqual({ ...decoderSettings, maxDepth: 4, maxItems: 5 });
     });
 
-    it("hooks every overload without `overloads`", () => {
-      expect(normalizeSwiftHook(type, { method: "format(_:)" }, hookSettings, decoderSettings)).not.toHaveProperty("overloads");
+    it("hooks every overload without `params`", () => {
+      expect(normalizeSwiftHook(type, { method: "format(_:)" }, settings)).not.toHaveProperty("params");
     });
 
     it("leaves the name and direction of a param to the method's symbol unless they are declared", () => {
@@ -85,13 +79,12 @@ describe("inputSwiftHookCollection", () => {
         type,
         {
           method: "authenticate(user:password:)",
-          overloads: [{ params: ["String", { type: "String", name: "secret", maxItems: 3 }, ["Int", { direction: "out" }]] }],
+          params: ["String", { type: "String", name: "secret", maxItems: 3 }, ["Int", { direction: "out" }]],
         },
-        hookSettings,
-        decoderSettings,
+        settings,
       );
 
-      expect(hook.overloads![0].params).toEqual([
+      expect(hook.params).toEqual([
         { type: "String", settings: decoderSettings },
         { type: "String", name: "secret", settings: { ...decoderSettings, maxItems: 3 } },
         { type: "Int", direction: "out", settings: decoderSettings },

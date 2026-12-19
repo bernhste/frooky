@@ -26,7 +26,7 @@ function getCustomDecoderRegistry(): Record<JavaDecoderName, DecoderConstructor>
     base64: Base64Decoder,
     hex: HexDecoder,
     hashCode: HashCodeDecoder,
-    constants: ConstantsDecoder,
+    constant: ConstantsDecoder,
     bitmask: BitmaskDecoder,
     getters: GetterDecoder,
   });
