@@ -115,6 +115,7 @@ function implementsOwnSelector(cls: NativePointer, sel: NativePointer): boolean 
 
 export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, NativePointer> {
   private readonly installedHooks = new Map<ObjcHook, InstalledObjcHook>();
+  private readonly failedHooks = new WeakSet<ObjcHook>();
   private readonly hookIndex = new HookedCodeIndex<ObjcHook>("objc");
   private readonly listeners: FunctionListeners<InvocationArguments, InvocationReturnValue, InstalledObjcHook>;
   private readonly swizzler = new ObjcSwizzler<ObjcHookCall>();
@@ -330,10 +331,12 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
         countSuccessfulHooks++;
         continue;
       }
+      if (this.failedHooks.has(hook)) continue;
       const target = describeObjcHook(hook);
       try {
         this.install(hook, target);
       } catch (e) {
+        this.failedHooks.add(hook);
         logger.warn(`Failed to hook ${target}: ${e}`);
         continue;
       }
@@ -345,6 +348,7 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
 
   unregisterHooks(hooks: ObjcHook[]): void {
     for (const hook of hooks) {
+      this.failedHooks.delete(hook);
       const installedHook = this.installedHooks.get(hook);
       if (!installedHook) continue;
       if (installedHook.swizzled && hook.methodHandle) {

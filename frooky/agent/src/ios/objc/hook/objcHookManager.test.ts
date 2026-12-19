@@ -409,6 +409,32 @@ describe("ObjcHookManager", () => {
       expect(messages).toEqual(["Failed to hook +[NSString stringWithUTF8String:]: Error: frooky is detaching"]);
       expect(implementationOf(hooks![0])).toBe(originalOf(hooks![0]));
     });
+
+    it("skips a hook whose slice names no parameter, warns once and installs the others", async () => {
+      const manager = new ObjcHookManager(stackTrace, {} as FrookyAgent);
+      const [[invalid], [valid]] = (await resultsOf(
+        await manager.resolveHooks([
+          objcHook("+stringWithUTF8String:", {
+            objcClass: "NSString",
+            params: normalizeInputParams([["const char *", "bytes", { slice: { length: "nope" } }]], DEFAULT_DECODER_SETTINGS),
+          }),
+          objcHook("+version"),
+        ]),
+      )) as ObjcHook[][];
+      const warnSpy = spyOn(logger, "warn");
+      try {
+        expect(manager.registerHooks([invalid, valid])).toBe(1);
+        expect(manager.registerHooks([invalid, valid])).toBe(1);
+        expect(warnSpy.mock.calls.map(([message]) => message)).toEqual([
+          "Failed to hook +[NSString stringWithUTF8String:]: Error: 'slice.length: nope' of param 'bytes' names no parameter of the hook",
+        ]);
+        expect(manager.describeInstalledHook(invalid)).toBeUndefined();
+        expect(manager.describeInstalledHook(valid)).toBe(`+[${CLASS_NAME} version]`);
+      } finally {
+        warnSpy.mockRestore();
+        manager.unregisterHooks([invalid, valid]);
+      }
+    });
   });
 
   // a method of Foundation, in the dyld shared cache, with a double argument, swizzled as the test forces it

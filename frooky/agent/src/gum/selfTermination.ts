@@ -28,9 +28,11 @@ export interface SelfTerminationOptions {
 
 // Filters in native code: a forked child has no thread that could release the JS lock, so entering JS there can hang it.
 const SOURCE = `
+#include <glib.h>
 #include <gum/guminterceptor.h>
 
 typedef struct {
+  gint64 timeout_us;
   gint32 id;
   gint32 own_pid;
   gint32 pid_arg;
@@ -39,12 +41,18 @@ typedef struct {
 } Terminator;
 
 extern int getpid (void);
-extern void frooky_terminate (gint id, gint value, gpointer return_address, gpointer fp, gpointer sp);
+extern gint * frooky_terminate (gint id, gint value, gpointer return_address, gpointer fp, gpointer sp);
+
+void mark_received (gint * received) {
+  g_atomic_int_add (received, 1);
+}
 
 void on_enter (GumInvocationContext * ic) {
   Terminator * t = GUM_IC_GET_FUNC_DATA (ic, Terminator *);
   gpointer fp;
   gint32 value;
+  gint * received;
+  gint64 deadline;
   if (getpid () != t->own_pid)
     return;
   if (t->pid_arg >= 0) {
@@ -60,7 +68,13 @@ void on_enter (GumInvocationContext * ic) {
 #else
   fp = (gpointer) ic->cpu_context->rbp;
 #endif
-  frooky_terminate (t->id, value, gum_invocation_context_get_return_address (ic), fp, &value);
+  /* Wait in C after leaving JS: Frida attaches timers scheduled in a NativeCallback only when its JS scope exits. */
+  received = frooky_terminate (t->id, value, gum_invocation_context_get_return_address (ic), fp, &value);
+  if (received == NULL)
+    return;
+  deadline = g_get_monotonic_time () + t->timeout_us;
+  while (g_atomic_int_add (received, 0) == 0 && g_get_monotonic_time () < deadline)
+    g_usleep (2000);
 }
 `;
 
@@ -80,7 +94,6 @@ const SIGNAL_MASK = Object.keys(SIGNAL_NAMES).reduce((mask, signal) => mask | (1
 const ART_MODULE = /^libart\.so$|\.oat$/;
 const MAX_FRAMES = 10;
 const MAX_FRAME_SIZE = 1024 * 1024;
-const RECEIPT_POLL_SECONDS = 0.002;
 
 function libcTerminators(): Terminator[] {
   const candidates: (Omit<Terminator, "address"> & { address?: NativePointer | null })[] = [
@@ -138,50 +151,55 @@ function captureStack(stackTrace: PlatformStackTrace, returnAddress: NativePoint
 
 export function watchSelfTermination(options: SelfTerminationOptions): { detach(): void } {
   const { stackTrace, deliver, terminators = libcTerminators(), receiptTimeoutMs = SELF_TERMINATION_RECEIPT_TIMEOUT_MS } = options;
+  const timeoutUs = Math.max(0, Math.round(receiptTimeoutMs * 1000));
   // One call leads to others, e.g. raise() to tgkill() and exit() to _exit(); a handled signal can be sent repeatedly.
   const reported = new Set<string>();
+  let markReceived: (ptr: NativePointer) => void = (ptr) => {
+    ptr.writeS32(1);
+  };
 
-  const onTerminate = (id: number, value: number, returnAddress: NativePointer, fp: NativePointer, sp: NativePointer): void => {
+  const onTerminate = (id: number, value: number, returnAddress: NativePointer, fp: NativePointer, sp: NativePointer): NativePointer => {
     try {
       const { name, pidArg, signalArg } = terminators[id];
       const key = signalArg === undefined ? "exit" : SIGNAL_NAMES[value];
-      if (reported.has(key)) return;
+      if (reported.has(key)) return NULL;
       reported.add(key);
       const args = signalArg === undefined ? [value] : [...(pidArg === undefined ? [] : [Process.id]), key];
       const report = { call: `${name}(${args.join(", ")})`, ...captureStack(stackTrace, returnAddress, fp, sp) };
 
-      let received = false;
-      const send = () => {
-        try {
-          deliver(report, () => (received = true));
-        } catch (_) {
-          received = true;
-        }
-      };
-      if (isJsThread()) {
-        send();
-        return;
+      if (isJsThread() || timeoutUs === 0) {
+        deliver(report, () => {});
+        return NULL;
       }
-      runOnJsThread(send);
-      const deadline = Date.now() + receiptTimeoutMs;
-      // Thread.sleep() releases the JS lock, so the JS thread can send the report and get the receipt.
-      while (!received && Date.now() < deadline) Thread.sleep(RECEIPT_POLL_SECONDS);
+      const received = Memory.alloc(4);
+      retained.push(received);
+      runOnJsThread(() => {
+        try {
+          deliver(report, () => markReceived(received));
+        } catch (_) {
+          markReceived(received);
+        }
+      });
+      return received;
     } catch (_) {
       // Must never keep the app from ending.
+      return NULL;
     }
   };
 
-  const callback = new NativeCallback(onTerminate, "void", ["int", "int", "pointer", "pointer", "pointer"]);
+  const callback = new NativeCallback(onTerminate, "pointer", ["int", "int", "pointer", "pointer", "pointer"]);
   const listeners: InvocationListener[] = [];
   // Keeps alive what native code still uses.
   const retained: unknown[] = [callback];
   try {
     const cm = new CModule(SOURCE, { frooky_terminate: callback, getpid: Module.getGlobalExportByName("getpid") });
     retained.push(cm);
+    markReceived = new NativeFunction(cm.mark_received, "void", ["pointer"]);
     terminators.forEach(({ name, address, pidArg, signalArg }, id) => {
-      const data = Memory.alloc(20);
-      [id, Process.id, pidArg ?? -1, signalArg ?? -1].forEach((field, i) => data.add(i * 4).writeS32(field));
-      data.add(16).writeU32(SIGNAL_MASK);
+      const data = Memory.alloc(32);
+      data.writeS64(timeoutUs);
+      [id, Process.id, pidArg ?? -1, signalArg ?? -1].forEach((field, i) => data.add(8 + i * 4).writeS32(field));
+      data.add(24).writeU32(SIGNAL_MASK);
       retained.push(data);
       try {
         listeners.push(Interceptor.attach(address, { onEnter: cm.on_enter as any }, data));

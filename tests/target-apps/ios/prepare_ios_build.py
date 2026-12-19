@@ -70,22 +70,23 @@ def published_sha256(version: str, asset: str) -> str | None:
     raise BuildError(f"Frida {version} has no release asset {asset}")
 
 
-def download_gadget(version: str, platform: str, cache_dir: Path = CACHE_DIR) -> Path:
+def download_gadget(version: str, platform: str, cache_dir: Path | None = None) -> Path:
+    target_dir = CACHE_DIR if cache_dir is None else cache_dir
     asset = gadget_asset_name(version, platform)
-    dylib_path = cache_dir / asset.removesuffix(".xz")
+    dylib_path = target_dir / asset.removesuffix(".xz")
     if not dylib_path.is_file():
         url = RELEASE_URL.format(version=version, asset=asset)
-        print(f"Downloading {url}", flush=True)
+        print(f"Downloading {url}", file=sys.stderr, flush=True)
         with urllib.request.urlopen(url, timeout=120) as resp:
             compressed = resp.read()
         expected = published_sha256(version, asset)
         actual = hashlib.sha256(compressed).hexdigest()
         if expected is None:
-            print(f"WARNING: GitHub publishes no SHA-256 for {asset}; skipping digest check", flush=True)
+            print(f"WARNING: GitHub publishes no SHA-256 for {asset}; skipping digest check", file=sys.stderr, flush=True)
         elif actual != expected:
             raise BuildError(f"{asset} has SHA-256 {actual}, expected {expected}")
         data = lzma.decompress(compressed)
-        cache_dir.mkdir(parents=True, exist_ok=True)
+        target_dir.mkdir(parents=True, exist_ok=True)
         tmp = dylib_path.with_suffix(".tmp")
         tmp.write_bytes(data)
         tmp.replace(dylib_path)

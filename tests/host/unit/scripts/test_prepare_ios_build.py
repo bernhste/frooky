@@ -44,7 +44,7 @@ class TestFridaGadgetDownload:
     def test_selects_platform_specific_gadget_asset(self, platform, expected):
         assert ios_build.gadget_asset_name("17.31.1", platform) == expected
 
-    def test_verifies_published_sha256_and_caches_dylib(self, tmp_path):
+    def test_verifies_published_sha256_and_caches_dylib(self, tmp_path, capsys):
         asset = "frida-gadget-17.31.1-ios-simulator-universal.dylib.xz"
         digest = "sha256:" + hashlib.sha256(COMPRESSED_DYLIB).hexdigest()
         with (
@@ -55,6 +55,30 @@ class TestFridaGadgetDownload:
 
         assert path == tmp_path / "frida-gadget-17.31.1-ios-simulator-universal.dylib"
         assert path.read_bytes() == DYLIB_BYTES
+        captured = capsys.readouterr()
+        assert captured.out == ""
+        assert "Downloading " in captured.err
+
+    def test_stage_gadget_cli_prints_only_path_to_stdout_on_fresh_download(self, tmp_path, monkeypatch, capsys):
+        asset = "frida-gadget-17.31.1-ios-simulator-universal.dylib.xz"
+        stage_dir = tmp_path / "stage"
+        cache_dir = tmp_path / "cache"
+        monkeypatch.setattr(ios_build, "CACHE_DIR", cache_dir)
+        monkeypatch.setattr(
+            "sys.argv",
+            ["prepare_ios_build.py", "stage-gadget", "--platform", "simulator", "--stage-dir", str(stage_dir), "--frida-version", "17.31.1"],
+        )
+        with (
+            patch("urllib.request.urlopen", return_value=io.BytesIO(COMPRESSED_DYLIB)),
+            patch.object(ios_build, "github_api", return_value=release_payload(asset, None)),
+            patch("subprocess.run", return_value=MagicMock(returncode=0)),
+        ):
+            assert ios_build.main() == 0
+
+        captured = capsys.readouterr()
+        assert captured.out == f"{stage_dir / 'FridaGadget.dylib'}\n"
+        assert "Downloading " in captured.err
+        assert "WARNING:" in captured.err
 
     def test_rejects_mismatched_sha256(self, tmp_path):
         asset = "frida-gadget-17.31.1-ios-universal.dylib.xz"

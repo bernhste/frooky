@@ -31,9 +31,9 @@ class TestStrippedApp:
                 hooks:
                   - symbol: CC_SHA256
                     params:
-                      - [const void *, data, { length: len, decoder: string }]
+                      - [const void *, data, { slice: { length: len }, decoder: string }]
                       - [uint32_t, len]
-                      - [unsigned char *, md, { direction: out, length: 32, decoder: hex }]
+                      - [unsigned char *, md, { direction: out, slice: { length: 32 }, decoder: hex }]
             """)
 
         run_frooky(hook_file, TARGET_APP)
