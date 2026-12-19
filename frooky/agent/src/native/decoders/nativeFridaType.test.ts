@@ -1,9 +1,32 @@
-import { parseNativeFridaType } from "./nativeFridaType";
+import { parseNativeFridaType, plainCharType } from "./nativeFridaType";
+
+describe("plainCharType()", () => {
+  it("is unsigned on arm64 Android devices only", () => {
+    expect(plainCharType("linux", "arm64")).toBe("uchar");
+    expect(plainCharType("linux", "x64")).toBe("char");
+    expect(plainCharType("darwin", "arm64")).toBe("char");
+  });
+});
 
 describe("parseNativeFridaType", () => {
   describe("fundamental types", () => {
     it("should resolve a plain type", () => {
-      expect(parseNativeFridaType("char")).toBe("char");
+      expect(parseNativeFridaType("short")).toBe("int16");
+    });
+
+    it("should resolve plain char by its sign on the platform, and the other chars always the same", () => {
+      expect(parseNativeFridaType("char")).toBe(plainCharType());
+      expect(parseNativeFridaType("const char")).toBe(plainCharType());
+      expect(["signed char", "unsigned char"].map(parseNativeFridaType)).toEqual(["char", "uchar"]);
+    });
+
+    it("should resolve the names of POSIX that are the same on Android and iOS, and no others", () => {
+      const resolve = (...types: string[]) => [...new Set(types.map(parseNativeFridaType))];
+      expect(resolve("pid_t", "key_t")).toEqual(["int32"]);
+      expect(resolve("uid_t", "gid_t", "id_t", "socklen_t", "useconds_t", "nfds_t", "in_addr_t")).toEqual(["uint32"]);
+      expect(resolve("in_port_t")).toEqual(["uint16"]);
+      expect(resolve("ino_t")).toEqual(["uint64"]);
+      expect(resolve("mode_t", "dev_t", "nlink_t", "clock_t", "suseconds_t", "sa_family_t", "wchar_t", "long double")).toEqual([undefined]);
     });
 
     it("should be case-insensitive", () => {

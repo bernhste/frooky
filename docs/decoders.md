@@ -518,7 +518,7 @@ hooks:
 
 This decodes `bytes` as `"0x010203"`.
 
-**In native hooks**, it decodes the bytes a pointer points to as one hex string, also for a `char *`, which is otherwise decoded as text. Without a `length`, the bytes end at a NUL byte, so binary data needs its length. A number passed by value is decoded as hex, also a `float` or `double` return value; a type frooky doesn't know, e.g. `mode_t`, is read as 32 bits.
+**In native hooks**, it decodes the bytes a pointer points to as one hex string, also for a `char *`, which is otherwise decoded as text. Without a `length`, the bytes end at a NUL byte, so binary data needs its length. A number passed by value is decoded as hex, also a `float` or `double` return value.
 
 ```yaml
 module: libreceiveFundamentalValue.so

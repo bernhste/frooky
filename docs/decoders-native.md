@@ -21,7 +21,8 @@ How frooky decodes the parameters and return values of native (C/C++) functions.
 A native value has no runtime type, so frooky decodes it by the type declared in the hook file, or the one frooky has for a [known function](./native-hook-declaration.md#known-functions). frooky uses the first of these that applies:
 
 1. **The `decoder` of the parameter or return value.** A decoder you choose always wins.
-2. **A fundamental type** passed by value, such as `int`, `unsigned long`, `size_t`, `bool` or `double`, is decoded as that type. 64-bit integers, including `long`, `size_t` and `ssize_t`, are decimal strings, since a JSON number can't hold every 64-bit value.
+2. **A fundamental type** passed by value, such as `int`, `unsigned long`, `size_t`, `bool` or `double`, is decoded as that type. 64-bit integers, including `long`, `size_t` and `ssize_t`, are decimal strings, since a JSON number can't hold every 64-bit value. A plain `char` is a number, from 0 to 255 on Android devices (arm64) and from -128 to 127 in the Android Emulator on x86_64 and on iOS, as in C. Write `signed char` or `unsigned char` for the same on all of them.
+   frooky also knows the names of POSIX that are the same on Android and iOS: `pid_t`, `uid_t`, `gid_t`, `id_t`, `key_t`, `socklen_t`, `nfds_t`, `useconds_t`, `ino_t`, `in_addr_t` and `in_port_t`. The last two hold their value in network byte order, so port 443 is shown as `47873`.
 3. **A pointer to a UTF-16 code unit**, such as `const jchar *` or `char16_t *`, is read as a UTF-16 string, see [UTF-16 Strings](#utf-16-strings).
 4. **A pointer to a fundamental type**, such as `int *` or `char **`, is read from memory, see [Pointers and Arrays](#pointers-and-arrays).
 5. **A pointer to any other type**, such as `SSL *` or `FILE *`, is shown as its address in hex. JNI's references, e.g. `jobject` and `jstring`, are pointers too.
@@ -59,7 +60,7 @@ The event shows your name, and the value is decoded as the type it stands for:
 - It also works in pointers: `GLfloat *` is read like `float *`, and `const GLubyte *` like `const unsigned char *`, i.e. as a string.
 - The type on the right must be one that frooky knows: a basic type or a pointer. The name can have several words, e.g. `enum log_level: int`.
 - `types` applies to every native hook of the file. The [known functions](./native-hook-declaration.md#known-functions) don't need it.
-- Use it as well for names whose size depends on the platform: `mode_t` has 32 bits on Android and 16 on iOS.
+- Use it as well for names whose size or sign depends on the platform, e.g. `mode_t`, which has 32 bits on Android and 16 on iOS, or `dev_t`, `nlink_t`, `clock_t`, `suseconds_t`, `sa_family_t` and `wchar_t`.
 
 Without an entry in `types`, frooky skips a hook with an unknown name and logs a warning that lists the missing names. It doesn't guess, because a wrong guess isn't visible: a `float` is passed in another register than an integer, so frooky would show a wrong number for it and for every parameter after it.
 
@@ -186,7 +187,7 @@ hooks:
   - symbol: open_connection
     params:
       - [ "const struct sockaddr *", addr, { decoder: sockaddr, slice: { length: addrlen } } ]
-      - [ unsigned int, addrlen ]
+      - [ socklen_t, addrlen ]
 ```
 
 ## Constant Presets

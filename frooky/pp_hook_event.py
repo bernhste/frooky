@@ -35,7 +35,7 @@ _Span = tuple[str, str]
 # nativeFridaType.ts, plus Java's long (PrimitiveDecoder.ts). Printed without quotes.
 _INTEGER_STRING_TYPES = {
     "int64", "int64_t", "long long", "signed long long", "long long int", "llong",
-    "uint64", "uint64_t", "unsigned long long", "unsigned long long int", "ullong",
+    "uint64", "uint64_t", "unsigned long long", "unsigned long long int", "ullong", "ino_t",
     "long", "signed long", "long int", "intptr_t", "ptrdiff_t", "off_t", "time_t",
     "ulong", "unsigned long", "unsigned long int", "uintptr_t",
     "size_t", "ssize_t",

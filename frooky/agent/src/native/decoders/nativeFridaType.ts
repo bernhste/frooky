@@ -27,6 +27,8 @@ const JNI_POINTER_TYPES = new Set([
   ...["jbooleanarray", "jbytearray", "jchararray", "jshortarray", "jintarray", "jlongarray", "jfloatarray", "jdoublearray"],
 ]);
 
+// Also the names of POSIX that have the same size and sign on Android and iOS. Others differ, e.g. `mode_t` has 32 bits
+// on Android and 16 on iOS, so a hook file says in `types` what they are.
 const FRIDA_FUNDAMENTAL_TYPE_ALIASES: Record<string, FridaFundamentalType> = Object.fromEntries(
   [
     ["void", ["void"]],
@@ -36,13 +38,13 @@ const FRIDA_FUNDAMENTAL_TYPE_ALIASES: Record<string, FridaFundamentalType> = Obj
     ["int8", ["int8", "int8_t", "jbyte"]],
     ["uint8", ["uint8", "uint8_t", "jboolean"]],
     ["int16", ["int16", "int16_t", "short", "signed short", "short int", "signed short int", "jshort"]],
-    ["uint16", ["uint16", "uint16_t", "ushort", "unsigned short", "unsigned short int", "jchar"]],
-    ["int32", ["int32", "int32_t", "jint", "jsize"]],
-    ["uint32", ["uint32", "uint32_t"]],
+    ["uint16", ["uint16", "uint16_t", "ushort", "unsigned short", "unsigned short int", "jchar", "in_port_t"]],
+    ["int32", ["int32", "int32_t", "jint", "jsize", "pid_t", "key_t"]],
+    ["uint32", ["uint32", "uint32_t", "uid_t", "gid_t", "id_t", "socklen_t", "useconds_t", "nfds_t", "in_addr_t"]],
     ["int", ["int", "signed", "signed int"]],
     ["uint", ["uint", "unsigned", "unsigned int"]],
     ["int64", ["int64", "int64_t", "long long", "signed long long", "long long int", "llong", "jlong"]],
-    ["uint64", ["uint64", "uint64_t", "unsigned long long", "unsigned long long int", "ullong"]],
+    ["uint64", ["uint64", "uint64_t", "unsigned long long", "unsigned long long int", "ullong", "ino_t"]],
     ["long", ["long", "signed long", "long int", "intptr_t", "ptrdiff_t", "off_t", "time_t"]],
     ["ulong", ["ulong", "unsigned long", "unsigned long int", "uintptr_t"]],
     ["size_t", ["size_t"]],
@@ -65,6 +67,12 @@ function createPointerType(normalizedType: string): FridaReferenceType | undefin
   return { pointee, depth };
 }
 
+// Plain `char` is unsigned in the ABI of Linux on arm64, i.e. on Android devices, and signed on x86_64 and Apple's
+// platforms.
+export function plainCharType(platform: string = Process.platform, arch: string = Process.arch): "char" | "uchar" {
+  return platform === "linux" && arch === "arm64" ? "uchar" : "char";
+}
+
 // Maps a C type to a Frida NativeFunction type (https://frida.re/docs/javascript-api/#nativefunction).
 export function parseNativeFridaType(type: string): FridaFundamentalType | FridaReferenceType | undefined {
   const normalized = type
@@ -83,7 +91,7 @@ export function parseNativeFridaType(type: string): FridaFundamentalType | Frida
   if (JNI_POINTER_TYPES.has(normalized)) {
     return { pointee: "void", depth: 1 };
   }
-  return FRIDA_FUNDAMENTAL_TYPE_ALIASES[normalized];
+  return normalized === "char" ? plainCharType() : FRIDA_FUNDAMENTAL_TYPE_ALIASES[normalized];
 }
 
 // The type a value is read and decoded as.
