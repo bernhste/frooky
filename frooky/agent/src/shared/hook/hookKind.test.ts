@@ -9,7 +9,7 @@ import {
   dropInvalidArgFilters,
   dropInvalidCallerFilters,
   normalizeKindHooks,
-  sanitizeHookSettings,
+  resetUnsupportedSettings,
   SupportedHookSettings,
 } from "./hookKind";
 
@@ -39,7 +39,7 @@ describe("describeLookupName()", () => {
   });
 });
 
-describe("sanitizeHookSettings()", () => {
+describe("the hooks of a kind", () => {
   let warnSpy: Mock;
 
   beforeEach(() => {
@@ -62,25 +62,11 @@ describe("sanitizeHookSettings()", () => {
     return { method: "run", hookSettings: { ...DEFAULT_HOOK_SETTINGS, ...overrides } };
   }
 
-  it("warns once per setting, kind and hook file and resets every affected hook", () => {
-    const sanitized = sanitizeHookSettings(
-      [hookWith({ early: true, nativeStackTrace: true, javaStackTrace: true }), hookWith({ early: true, nativeStackTrace: true })],
-      "Java",
-      javaSupported,
-      "hooks.yaml",
-    );
+  it("resets the settings a kind doesn't support on every hook, without a warning, and keeps the others", () => {
+    const supported = { javaStackTrace: true, maxStackFrames: 12, callerFilter: { startsWith: "com.app." } };
+    const hooks = [hookWith({ early: true, nativeStackTrace: true, ...supported }), hookWith({ early: true }), hookWith(supported)];
 
-    expect(warnSpy.mock.calls.map((call) => String(call[0]))).toEqual([
-      "Ignoring 'nativeStackTrace: true' on Java hooks of hooks.yaml: Java hooks have no native call context",
-      "Ignoring 'early: true' on Java hooks of hooks.yaml: only native hooks on Android wait for targetReady",
-    ]);
-    expect(sanitized.map((hook) => hook.hookSettings)).toEqual([{ ...DEFAULT_HOOK_SETTINGS, javaStackTrace: true }, DEFAULT_HOOK_SETTINGS]);
-  });
-
-  it("does not warn when hooks are empty or only supported settings are enabled", () => {
-    expect(sanitizeHookSettings([], "Java", javaSupported, "hooks.yaml")).toEqual([]);
-    const supported = [hookWith({ javaStackTrace: true, maxStackFrames: 12, callerFilter: { startsWith: "com.app." } })];
-    expect(sanitizeHookSettings(supported, "Java", javaSupported, "hooks.yaml")).toEqual(supported);
+    expect(resetUnsupportedSettings(hooks, javaSupported)).toEqual([hookWith(supported), hookWith(), hookWith(supported)]);
     expect(warnSpy).not.toHaveBeenCalled();
   });
 
@@ -109,7 +95,7 @@ describe("sanitizeHookSettings()", () => {
     expect(messages[1]).toContain('with the invalid argFilter {"matches":"(?i)text"}: ');
   });
 
-  it("filters matching collections, merges settings, sanitizes once and runs finalizeHook in normalizeKindHooks()", () => {
+  it("filters matching collections, merges settings, resets unsupported ones and runs finalizeHook in normalizeKindHooks()", () => {
     const finalized: HookSettings[] = [];
     const result = normalizeKindHooks(
       {
@@ -132,10 +118,7 @@ describe("sanitizeHookSettings()", () => {
       "ios.yaml",
     );
 
-    expect(warnSpy.mock.calls.map((call) => String(call[0]))).toEqual([
-      "Ignoring 'javaStackTrace: true' on Objective-C hooks of ios.yaml: iOS has no Java runtime",
-      "Ignoring 'early: true' on Objective-C hooks of ios.yaml: only native hooks on Android wait for targetReady",
-    ]);
+    expect(warnSpy).not.toHaveBeenCalled();
     expect(result).toEqual([
       { method: "-init", hookSettings: DEFAULT_HOOK_SETTINGS },
       { method: "-path", hookSettings: DEFAULT_HOOK_SETTINGS },

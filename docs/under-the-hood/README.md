@@ -148,8 +148,8 @@ One piece of the app's code runs before `targetReady`: its component factory, if
 iOS has no `targetReady` point yet: the iOS agent uses `ImmediateReadiness`, so `isTargetReady` is `true` from the start, also when spawning. That means:
 
 - Every hook is installed as soon as its class, type or module is found, before the app is resumed if it is already loaded.
-- Native hooks don't wait: `early: true` is ignored with a warning, and frooky doesn't hold back any thread of the app.
-- Stack traces are never skipped as `before-ready`; iOS stack traces have no Java frames anyway (`javaStackTrace` is ignored with a warning).
+- Native hooks don't wait: `early: true` has no effect, and frooky doesn't hold back any thread of the app.
+- Stack traces are never skipped as `before-ready`; iOS stack traces have no Java frames anyway (`javaStackTrace` has no effect).
 
 Without a point at which to look again, a class or type that isn't loaded yet is looked up whenever a module loads. `ModuleRegistry` attaches one module observer (`Process.attachModuleObserver()`) and keeps it for the session, as re-attaching replays `onAdded()` for every loaded module. For settled subscribers (`onLoadSettled()`), it calls back on Frida's JS thread 50ms after the last module load, with the modules that loaded meanwhile. The observer calls back while dyld maps a module, before the Objective-C and Swift runtimes have registered its classes, so the lookups wait until loading settles. They therefore run after the module's code may already have run: unlike a native hook on Android, an Objective-C or Swift hook on a class or type of a framework that loads later can miss the framework's first calls. Native hooks on iOS don't wait for loading to settle: they use `ModuleRegistry.onLoadSync()` inside the module observer's callback, see [Native Hooks](./native.md#resolve-the-module).
 
@@ -187,7 +187,7 @@ flowchart LR
     subgraph agent["Agent normalization"]
         direction TB
         norm["normalize hook declarations:<br/>• unpack shorthands (names, param tuples)<br/>• cascade merged settings to hook, params and returns<br/>• attach class, type or module scope"]
-        norm --> safety["target safety & settings checks:<br/>• drop blocked methods or functions<br/>• warn and reset unsupported settings"]
+        norm --> safety["target safety & settings checks:<br/>• drop blocked methods or functions<br/>• reset unsupported settings"]
     end
 
     normHook(["Normalized internal types:<br/>JavaHookDeclaration / NativeHookDeclaration /<br/>ObjcHookDeclaration / SwiftHookDeclaration"])
@@ -231,7 +231,7 @@ Java, Objective-C and Swift hooks may leave out `params`. Their normalized decla
 Validation runs on the Python host before connecting to the device (and before sending an edited file in `--watch` mode):
 
 - `validate_hook_config()` checks the parsed YAML directly against the generated JSON Schema (`frooky-config.schema.json`), rejecting unknown properties (such as a misspelled `returs`), unsupported `schemaVersion` values, invalid Java type descriptors or C types, wrong platform decoders, and malformed declarations. `metadata` is informational and may include custom fields.
-- In the agent, `normalizeKindHooks()` unpacks shorthands, merges settings, resets unsupported settings per kind (warning once per setting, kind and hook file) and applies target-dependent safety rules: blocked Java methods ([Java](./java.md#danger-zone-blocked-java-methods)), blocked native functions under V8 vs. QuickJS and `early: true` warnings ([native](./native.md#danger-zone-blocked-native-functions)).
+- In the agent, `normalizeKindHooks()` unpacks shorthands, merges settings, resets the settings a kind doesn't support to their defaults (`resetUnsupportedSettings()`) and applies target-dependent safety rules: blocked Java methods ([Java](./java.md#danger-zone-blocked-java-methods)), blocked native functions under V8 vs. QuickJS and `early: true` warnings ([native](./native.md#danger-zone-blocked-native-functions)).
 
 **Sources:**
 

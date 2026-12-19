@@ -145,4 +145,4 @@ hooks:
   - Swift hooks of Apple's APIs, which their frameworks export, and of the public API of a framework the app embeds, e.g. a third-party SDK, which exports it too.
   - Objective-C hooks of the app's classes derived from `NSObject` and their `@objc` methods, which the Objective-C runtime names. Without `@objc(Name)`, both `<Module>.<Class>` (`MASTestApp.MastgSession`) and the binary's mangled name (`_TtC10MASTestApp12MastgSession`) resolve to the class, and events report `MASTestApp.MastgSession`. They record the calls through the Objective-C runtime only: Swift code calls the method's Swift implementation directly, unless it is `@objc dynamic`.
   - Native hooks by `offset` of the app's own functions, found by reverse engineering, which read the arguments as C values by the Swift calling convention, without Swift's type metadata.
-- `javaStackTrace` and `early` are ignored with a warning. `callerFilter` matches the direct caller's module.
+- `javaStackTrace` and `early` have no effect. `callerFilter` matches the direct caller's module.

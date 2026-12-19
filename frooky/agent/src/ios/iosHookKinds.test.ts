@@ -55,7 +55,7 @@ describe("iosHookKinds()", () => {
     expect(kinds[2].createManager(agent)).toBeInstanceOf(NativeHookManager);
   });
 
-  it("warns once per setting, kind and file and resets javaStackTrace and early on Objective-C and Swift hooks", () => {
+  it("resets javaStackTrace and early on Objective-C and Swift hooks without a warning", () => {
     const [objcKind, swiftKind] = iosHookKinds();
     const unsupportedConfig: InputFrookyConfig = {
       settings: { javaStackTrace: true, early: true, nativeStackTrace: true },
@@ -77,12 +77,7 @@ describe("iosHookKinds()", () => {
       { ...DEFAULT_HOOK_SETTINGS, nativeStackTrace: true },
       { ...DEFAULT_HOOK_SETTINGS, nativeStackTrace: true },
     ]);
-    expect(warnSpy.mock.calls.map((call) => String(call[0]))).toEqual([
-      "Ignoring 'javaStackTrace: true' on Objective-C hooks of ios.yaml: iOS has no Java runtime",
-      "Ignoring 'early: true' on Objective-C hooks of ios.yaml: only native hooks on Android wait for targetReady",
-      "Ignoring 'javaStackTrace: true' on Swift hooks of ios.yaml: iOS has no Java runtime",
-      "Ignoring 'early: true' on Swift hooks of ios.yaml: only native hooks on Android wait for targetReady",
-    ]);
+    expect(warnSpy).not.toHaveBeenCalled();
   });
 
   it("normalizes Objective-C collections in order with collection settings over file settings", () => {

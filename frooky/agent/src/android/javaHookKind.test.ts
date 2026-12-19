@@ -92,7 +92,7 @@ describe("javaHookKind()", () => {
     expect(warnSpy).not.toHaveBeenCalled();
   });
 
-  it("warns once per file and disables early and nativeStackTrace on Java hooks without warning on skipped blocked methods", () => {
+  it("resets early and nativeStackTrace on Java hooks without a warning", () => {
     const kind = javaHookKind();
     const config: InputFrookyConfig = {
       hookCollections: [
@@ -107,9 +107,6 @@ describe("javaHookKind()", () => {
       ["bar", { ...DEFAULT_HOOK_SETTINGS, javaStackTrace: true }],
       ["baz", { ...DEFAULT_HOOK_SETTINGS, javaStackTrace: true }],
     ]);
-    expect(warnSpy.mock.calls.map((call) => String(call[0])).slice(1)).toEqual([
-      "Ignoring 'nativeStackTrace: true' on Java hooks of hooks.yaml: Java hooks have no native call context",
-      "Ignoring 'early: true' on Java hooks of hooks.yaml: only native hooks on Android wait for targetReady",
-    ]);
+    expect(warnSpy.mock.calls.map(([message]) => message as string).filter((message) => !message.includes("java.lang.Object"))).toEqual([]);
   });
 });

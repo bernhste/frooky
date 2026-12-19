@@ -188,7 +188,7 @@ describe("FrookyAgent", () => {
       expect(calls).toEqual([[agent, manager]]);
     });
 
-    it("warns once per unsupported setting, kind and hook file and resets it before resolving", async () => {
+    it("resets the settings a kind doesn't support before resolving, without a warning", async () => {
       const rawManager = fakeResolvingHookManager();
       const hooks = [
         {
@@ -206,10 +206,7 @@ describe("FrookyAgent", () => {
 
       await agent.loadFrookyConfig(makeConfig(), "/tmp/hooks.yaml");
 
-      expect(warnSpy.mock.calls.map((call) => String(call[0]))).toEqual([
-        "Ignoring 'nativeStackTrace: true' on Java hooks of hooks.yaml: Java hooks have no native call context",
-        "Ignoring 'early: true' on Java hooks of hooks.yaml: only native hooks on Android wait for targetReady",
-      ]);
+      expect(warnSpy).not.toHaveBeenCalled();
       const resolved = rawManager.resolveHooks.mock.calls[0][0] as typeof hooks;
       expect(resolved.map((hook) => hook.hookSettings)).toEqual([
         { ...DEFAULT_HOOK_SETTINGS, early: false, nativeStackTrace: false, javaStackTrace: true },

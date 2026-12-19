@@ -185,7 +185,7 @@ See [`04_custom_class_loaders.yaml`](./examples/android/java/01_basic_hooking/04
 
 ## Settings
 
-`settings` can be set on the collection, for all its hooks, or on a hook, overriding the collection. `nativeStackTrace` and `early` don't apply to Java hooks and are ignored with a warning. See [Settings Precedence](./additional-features.md#settings-precedence), [Stack Traces](./additional-features.md#stack-traces), [Caller Filters](./additional-features.md#caller-filters) and [Decoders](./decoders.md).
+`settings` can be set on the collection, for all its hooks, or on a hook, overriding the collection. `nativeStackTrace` and `early` have no effect on Java hooks. See [Settings Precedence](./additional-features.md#settings-precedence), [Stack Traces](./additional-features.md#stack-traces), [Caller Filters](./additional-features.md#caller-filters) and [Decoders](./decoders.md).
 
 ```yaml
 javaClass: android.database.sqlite.SQLiteDatabase

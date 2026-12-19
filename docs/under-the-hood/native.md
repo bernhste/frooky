@@ -57,7 +57,7 @@ The native code is the same on both platforms. Where the platforms differ, it as
 | Module format                   | ELF, with sections such as `.text` and `.plt`                                                     | Mach-O, sections named without the segment, e.g. `__text`, `__stubs`, `__auth_stubs`, `__objc_stubs`                                            |
 | Loader                          | Android's linker (`linker64`)                                                                     | dyld; system libraries are in the dyld shared cache                                                                                             |
 | `targetReady`                   | The app's class loader exists, see [Android](./README.md#android)                                 | Resolves right away, see [iOS](./README.md#ios-beta)                                                                                            |
-| `early: true`                   | Installs before `targetReady`, see [Early Hooking](#danger-zone-early-hooking-on-android)         | Ignored with a warning: every hook is installed as soon as its module is found                                                                  |
+| `early: true`                   | Installs before `targetReady`, see [Early Hooking](#danger-zone-early-hooking-on-android)         | No effect: every hook is installed as soon as its module is found                                                                               |
 | C library                       | `libc.so`                                                                                         | libSystem, spread over `libsystem_*.dylib`; found with `Module.findGlobalExportByName()`                                                        |
 | Linker watch (`linker-busy`)    | `__loader_dlopen`, `__loader_android_dlopen_ext`, `__loader_dlclose` hooked                       | Not needed: no stack walk waits for dyld's lock while holding the agent's, see [Unsafe Calls](#unsafe-calls)                                    |
 | Stack bounds (`low-stack`)      | `pthread_getattr_np()`, without the guard pages                                                   | `pthread_get_stackaddr_np()` and `pthread_get_stacksize_np()`                                                                                   |
@@ -287,7 +287,7 @@ On iOS, `targetReady` resolves right away (see [iOS](./README.md#ios-beta)), so 
 
 - A hook on a module that is already loaded, e.g. `libsystem_kernel.dylib`, or the app's main executable, is installed before `loadFrookyConfigs` returns, i.e. before a spawned app is resumed.
 - A hook on a module that loads later, e.g. an embedded framework, is installed by the same module observer as on Android, inside dyld's callback on the loading thread, before the module's initializers run. `waitUntilCommitted()` works the same.
-- `early: true` is ignored with a warning, and there is no protection against hooks during startup: a hook on a high-frequency function runs from the first call after the resume.
+- `early: true` has no effect, and there is no protection against hooks during startup: a hook on a high-frequency function runs from the first call after the resume.
 
 ## Filters
 

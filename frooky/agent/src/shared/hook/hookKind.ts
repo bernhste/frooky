@@ -71,33 +71,13 @@ export function describeLookupName(name: string): string {
   return name.includes("*") ? `matching '${name}'` : `'${name}'`;
 }
 
-const HOOK_SETTING_KEYS: readonly (keyof HookSettings)[] = ["maxStackFrames", "nativeStackTrace", "javaStackTrace", "callerFilter", "early"];
-
-const UNSUPPORTED_SETTING_REASONS: Partial<Record<keyof HookSettings, string>> = {
-  nativeStackTrace: "Java hooks have no native call context",
-  javaStackTrace: "iOS has no Java runtime",
-  early: "only native hooks on Android wait for targetReady",
-};
-
-export function sanitizeHookSettings<T>(hooks: T[], kindName: string, supportedSettings: SupportedHookSettings, configLabel: string): T[] {
-  const warned = new Set<keyof HookSettings>();
+// Settings of a file apply to every kind of hook in it, so a kind that can't use one keeps its default.
+export function resetUnsupportedSettings<T>(hooks: T[], supportedSettings: SupportedHookSettings): T[] {
+  const unsupported = (Object.keys(supportedSettings) as (keyof HookSettings)[]).filter((key) => !supportedSettings[key]);
+  const defaults = Object.fromEntries(unsupported.map((key) => [key, DEFAULT_HOOK_SETTINGS[key]]));
   return hooks.map((hook) => {
-    if (typeof hook !== "object" || hook === null || !("hookSettings" in hook)) return hook;
-    const current = (hook as { hookSettings?: HookSettings }).hookSettings;
-    if (!current) return hook;
-    let updated: HookSettings | undefined;
-    for (const key of HOOK_SETTING_KEYS) {
-      if (supportedSettings[key] || current[key] === DEFAULT_HOOK_SETTINGS[key]) continue;
-      if (!warned.has(key)) {
-        warned.add(key);
-        const label = typeof current[key] === "boolean" ? `${key}: ${current[key]}` : key;
-        const reason = UNSUPPORTED_SETTING_REASONS[key];
-        logger.warn(`Ignoring '${label}' on ${kindName} hooks of ${configLabel}${reason ? `: ${reason}` : ""}`);
-      }
-      updated ??= { ...current };
-      (updated as Record<keyof HookSettings, unknown>)[key] = DEFAULT_HOOK_SETTINGS[key];
-    }
-    return updated ? { ...hook, hookSettings: updated } : hook;
+    const { hookSettings } = hook as { hookSettings?: HookSettings };
+    return hookSettings ? { ...hook, hookSettings: { ...hookSettings, ...defaults } } : hook;
   });
 }
 
@@ -150,8 +130,8 @@ export function normalizeKindHooks<TDeclaration, TCollection extends HookCollect
     if (!hookKind.isCollection(collection)) continue;
     rawHooks.push(...hookKind.normalizeCollection(collection, mergeSettings(settings, collection.settings), config.types ?? {}));
   }
-  const sanitized = sanitizeHookSettings(rawHooks, hookKind.name, hookKind.supportedSettings, configLabel);
-  const valid = dropInvalidArgFilters(dropInvalidCallerFilters(sanitized, hookKind.name, configLabel), hookKind.name, configLabel);
+  const hooks = resetUnsupportedSettings(rawHooks, hookKind.supportedSettings);
+  const valid = dropInvalidArgFilters(dropInvalidCallerFilters(hooks, hookKind.name, configLabel), hookKind.name, configLabel);
   const normalized = hookKind.finalizeHook ? valid.map(hookKind.finalizeHook) : valid;
   if (logger.isEnabled("debug")) logger.debug(`Normalized ${hookKind.name} hooks: ${stringifyForLog(normalized)}`);
   return normalized;

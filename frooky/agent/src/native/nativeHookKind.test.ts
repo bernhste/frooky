@@ -60,7 +60,7 @@ describe("nativeHookKind()", () => {
     expect(warnSpy).not.toHaveBeenCalled();
   });
 
-  it("warns once per file and resets javaStackTrace and early on iOS native hooks before libc checks", () => {
+  it("resets javaStackTrace and early on iOS native hooks without a warning, before libc checks", () => {
     const kind = nativeHookKind(fakeStackTrace, "ios");
     const config: InputFrookyConfig = {
       hookCollections: [{ module: "libsystem_kernel.dylib", settings: { early: true, javaStackTrace: true }, hooks: ["read", "open"] }],
@@ -69,10 +69,7 @@ describe("nativeHookKind()", () => {
     const hooks = normalizeKindHooks(kind, config, defaultSettings, "ios.yaml");
 
     expect(hooks.map((hook) => hook.hookSettings)).toEqual([DEFAULT_HOOK_SETTINGS, DEFAULT_HOOK_SETTINGS]);
-    expect(warnSpy.mock.calls.map((call) => String(call[0]))).toEqual([
-      "Ignoring 'javaStackTrace: true' on native hooks of ios.yaml: iOS has no Java runtime",
-      "Ignoring 'early: true' on native hooks of ios.yaml: only native hooks on Android wait for targetReady",
-    ]);
+    expect(warnSpy).not.toHaveBeenCalled();
     expect(infoSpy).not.toHaveBeenCalled();
   });
 });
