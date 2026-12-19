@@ -1,7 +1,7 @@
 import { BaseDecoderSettings, ConstantValues, FrookySettings, SwiftDecoderName } from "../frookySettings";
 import { SwiftHookDeclaration, SwiftParamDeclaration, SwiftTypeKind } from "../hook/hookDeclaration";
-import { inputParamParts, normalizeInputReturnSettings, SwiftValueType, ValueName } from "./inputDecodableTypes";
-import { InputParamSettings, InputReturnSettings, InputSettings, mergeSettings, normalizeValueSettings, toHookDetails } from "./inputSettings";
+import { InputParam, inputValueParts, normalizeInputMethodReturn, SwiftValueType } from "./inputDecodableTypes";
+import { InputMethodReturn, InputSettings, mergeSettings, normalizeValueSettings, toHookDetails } from "./inputSettings";
 
 /**
  * A Swift method: its name, e.g. `authenticate`, which hooks every overload, or its name with the argument labels as
@@ -25,33 +25,12 @@ export type SwiftMethodName = string;
 export type SwiftTypeName = string;
 
 /**
- * A parameter of a Swift method declared as an object.
+ * A parameter of a Swift method: one per argument, with its type as in the method's declaration, e.g. `String`, `[Int]`,
+ * `Int?`, `Data.Base64DecodingOptions` or `MyApp.Credentials`. Its name is the argument label by default.
  *
  * @public
  */
-export interface InputSwiftParamObject extends InputParamSettings<SwiftDecoderName, ConstantValues> {
-  /**
-   * The parameter's type as in the method's declaration, e.g. `String`, `[Int]`, `Int?`, `Data.Base64DecodingOptions`
-   * or `MyApp.Credentials`.
-   */
-  type: SwiftValueType;
-
-  /** Name shown for the value in events. Default: the argument label. */
-  name?: ValueName;
-}
-
-/**
- * A parameter of a Swift method: its type, a `[type, name]`, `[type, settings]` or `[type, name, settings]` tuple, or
- * an object.
- *
- * @public
- */
-export type InputSwiftParam =
-  | SwiftValueType
-  | [SwiftValueType, ValueName]
-  | [SwiftValueType, InputParamSettings<SwiftDecoderName, ConstantValues>]
-  | [SwiftValueType, ValueName, InputParamSettings<SwiftDecoderName, ConstantValues>]
-  | InputSwiftParamObject;
+export type InputSwiftParam = InputParam<SwiftValueType, SwiftDecoderName, ConstantValues>;
 
 /**
  * Detailed declaration of a Swift method hook.
@@ -70,7 +49,7 @@ export interface InputSwiftHookDetails {
   params?: InputSwiftParam[];
 
   /** How the return value is decoded. The return type is read from the method's symbol; no type is declared. */
-  returns?: InputReturnSettings<SwiftDecoderName, ConstantValues>;
+  returns?: InputMethodReturn<SwiftDecoderName, ConstantValues>;
 
   /** Settings for this method. Override the collection's settings. */
   settings?: InputSettings;
@@ -151,10 +130,10 @@ export function describeSwiftTarget(swiftType: string, method: string): string {
 
 export function normalizeInputSwiftParams(inputs: InputSwiftParam[], decoderSettings: BaseDecoderSettings): SwiftParamDeclaration[] {
   return inputs.map((input) => {
-    const { type, name, settings } = inputParamParts(input);
+    const { type, name, settings } = inputValueParts(input);
     const { direction, ...paramSettings } = settings;
     return {
-      type: type!,
+      type,
       ...(name !== undefined && { name }),
       ...(direction !== undefined && { direction }),
       settings: normalizeValueSettings(paramSettings, decoderSettings),
@@ -180,7 +159,7 @@ export function normalizeSwiftHook(
     swiftKind: swiftType.kind,
     method: normalizeSwiftMethod(method),
     ...(params && { params: normalizeInputSwiftParams(params, decoderSettings) }),
-    ...(returns && { returns: normalizeInputReturnSettings(returns, decoderSettings) }),
+    ...(returns && { returns: normalizeInputMethodReturn(returns, decoderSettings) }),
     hookSettings,
     decoderSettings,
   };

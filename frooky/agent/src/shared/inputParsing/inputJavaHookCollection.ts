@@ -1,8 +1,8 @@
 import { FrookySettings, JavaDecoderName } from "../frookySettings";
 import { JavaHookDeclaration } from "../hook/hookDeclaration";
-import { InputParam, normalizeInputParams, normalizeInputReturnSettings } from "./inputDecodableTypes";
+import { InputParam, normalizeInputParams, normalizeInputMethodReturn } from "./inputDecodableTypes";
 import { JavaValueType, toFridaTypeName, toJavaCallerFilter } from "./inputJavaNames";
-import { InputReturnSettings, InputSettings, JavaConstants, mergeSettings, toHookDetails } from "./inputSettings";
+import { InputMethodReturn, InputSettings, JavaConstants, mergeSettings, toHookDetails } from "./inputSettings";
 
 /**
  * The name of a Java method, e.g. `doFinal`, or `$init` for constructors: only the name, without parameter types. A
@@ -34,7 +34,7 @@ export interface InputJavaHookDetails {
   /**
    * How the return value is decoded. The return type is resolved via reflection; no type is declared.
    */
-  returns?: InputReturnSettings<JavaDecoderName, JavaConstants>;
+  returns?: InputMethodReturn<JavaDecoderName, JavaConstants>;
 
   /** Settings for this method. Override the collection's settings. */
   settings?: InputSettings;
@@ -100,7 +100,7 @@ export function normalizeJavaHook(
     ...(params && {
       params: normalizeInputParams(params, decoderSettings).map((param) => ({ ...param, type: toFridaTypeName(param.type) })),
     }),
-    ...(returns && { returns: normalizeInputReturnSettings(returns, decoderSettings) }),
+    ...(returns && { returns: normalizeInputMethodReturn(returns, decoderSettings) }),
     hookSettings: callerFilter === null ? hookSettings : { ...hookSettings, callerFilter: toJavaCallerFilter(callerFilter) },
     decoderSettings,
   };

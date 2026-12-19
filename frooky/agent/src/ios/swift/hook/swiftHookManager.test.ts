@@ -367,7 +367,7 @@ describe("SwiftHookManager", () => {
     });
 
     it("names a param by its argument label unless the param declares a name", async () => {
-      const params = normalizeInputSwiftParams(["String", { type: "String", name: "secret", maxLength: 3 }], DEFAULT_DECODER_SETTINGS);
+      const params = normalizeInputSwiftParams(["String", { type: "String", name: "secret", settings: { maxLength: 3 } }], DEFAULT_DECODER_SETTINGS);
 
       const { hooks } = await resolve(swiftHook("class", "MastgSwiftService", "authenticate(user:password:)", { params }));
 
@@ -1253,7 +1253,7 @@ describe("SwiftHookManager", () => {
     it(
       "records a call that matches the argFilter of a declared param",
       async () => {
-        const params = normalizeInputSwiftParams([{ type: "Int8", name: "value", argFilter: { min: 101 } }], DEFAULT_DECODER_SETTINGS);
+        const params = normalizeInputSwiftParams([{ type: "Int8", name: "value", settings: { argFilter: { min: 101 } } }], DEFAULT_DECODER_SETTINGS);
 
         const recorded = await recordCalls([swiftHook("struct", "MastgTest", "passInt8(_:)", { params })], "passInt8", (address) =>
           new NativeFunction(address, "int8", ["int8"])(127),
@@ -1267,7 +1267,7 @@ describe("SwiftHookManager", () => {
     it(
       "records a call once per hook: by name, by a pattern with native stack traces, and with an argFilter",
       async () => {
-        const params = normalizeInputSwiftParams([{ type: "Int64", name: "value", argFilter: { min: 101 } }], DEFAULT_DECODER_SETTINGS);
+        const params = normalizeInputSwiftParams([{ type: "Int64", name: "value", settings: { argFilter: { min: 101 } } }], DEFAULT_DECODER_SETTINGS);
         const withStackTrace = { ...DEFAULT_HOOK_SETTINGS, nativeStackTrace: true, maxStackFrames: 4 };
 
         const recorded = await recordCalls(

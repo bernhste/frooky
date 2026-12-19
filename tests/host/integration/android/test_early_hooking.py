@@ -30,7 +30,7 @@ class TestEarlyHooking:
             hookCollections:
               - module: libdl.so
                 settings:
-                  early: true
+                  installEarly: true
                 hooks:
                   - symbol: android_dlopen_ext
                     params:
@@ -50,7 +50,7 @@ class TestEarlyHooking:
             hookCollections:
               - module: libloadStage.so
                 settings:
-                  early: true
+                  installEarly: true
                   nativeStackTrace: true
                   javaStackTrace: true
                 hooks:
@@ -79,7 +79,7 @@ class TestEarlyHooking:
             hookCollections:
               - module: "libstartup*.so"
                 settings:
-                  early: {early_flag}
+                  installEarly: {early_flag}
                 hooks:
                   - symbol: startup_step
                     params:
@@ -87,7 +87,7 @@ class TestEarlyHooking:
                       - ["char *", step]
               - module: libc.so
                 settings:
-                  early: {early_flag}
+                  installEarly: {early_flag}
                 hooks:
                   - symbol: getenv
                     params:

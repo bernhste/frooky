@@ -48,22 +48,22 @@ describe("nativeHookKind()", () => {
     expect(kind.describeLookup(byOffset)).toBe("Module matching 'libssl*.so'");
   });
 
-  it("keeps early and javaStackTrace on Android native hooks", () => {
+  it("keeps installEarly and javaStackTrace on Android native hooks", () => {
     const kind = nativeHookKind(fakeStackTrace, "android");
     const config: InputFrookyConfig = {
-      hookCollections: [{ module: "libapp.so", settings: { early: true, javaStackTrace: true, nativeStackTrace: true }, hooks: ["run"] }],
+      hookCollections: [{ module: "libapp.so", settings: { installEarly: true, javaStackTrace: true, nativeStackTrace: true }, hooks: ["run"] }],
     };
 
     const [hook] = normalizeKindHooks(kind, config, defaultSettings, "hooks.yaml");
 
-    expect(hook.hookSettings).toEqual({ ...DEFAULT_HOOK_SETTINGS, early: true, javaStackTrace: true, nativeStackTrace: true });
+    expect(hook.hookSettings).toEqual({ ...DEFAULT_HOOK_SETTINGS, installEarly: true, javaStackTrace: true, nativeStackTrace: true });
     expect(warnSpy).not.toHaveBeenCalled();
   });
 
-  it("resets javaStackTrace and early on iOS native hooks without a warning, before libc checks", () => {
+  it("resets javaStackTrace and installEarly on iOS native hooks without a warning, before libc checks", () => {
     const kind = nativeHookKind(fakeStackTrace, "ios");
     const config: InputFrookyConfig = {
-      hookCollections: [{ module: "libsystem_kernel.dylib", settings: { early: true, javaStackTrace: true }, hooks: ["read", "open"] }],
+      hookCollections: [{ module: "libsystem_kernel.dylib", settings: { installEarly: true, javaStackTrace: true }, hooks: ["read", "open"] }],
     };
 
     const hooks = normalizeKindHooks(kind, config, defaultSettings, "ios.yaml");

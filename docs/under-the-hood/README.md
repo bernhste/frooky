@@ -71,7 +71,7 @@ sequenceDiagram
     FA->>R: resolve the declarations
     R->>R: find the class, type or module, the method,<br/>symbol or offset, and the decoders
     R-->>FA: resolved hooks
-    FA->>HM: install the hooks that need no event<br/>(e.g. Java framework classes, early: true)
+    FA->>HM: install the hooks that need no event<br/>(e.g. Java framework classes, installEarly: true)
     HM->>App: hook the methods and functions
     FA-->>Host: loadFrookyConfigs() returns
     Host->>App: resume (spawn only)
@@ -130,7 +130,7 @@ Every hook manager extends `HookManager`, which resolves the decoders, the `slic
 **`targetReady`** is the point in the app's startup at which the app's own code is loaded and about to run. Three things wait for it:
 
 - **Lookups of the app's own classes**, which on Android are only found through the app's class loader, see [Java Hooks: Resolve the Class](./java.md#resolve-the-class).
-- **Native hooks without `early: true`**, as a hook can deadlock the runtime while it starts, see [Native Hooks: Timing](./native.md#timing).
+- **Native hooks without `installEarly: true`**, as a hook can deadlock the runtime while it starts, see [Native Hooks: Timing](./native.md#timing).
 - **The Java frames of a native hook's stack trace**, as walking the Java stack of a thread that is still attaching to the Java VM crashes the app, see [Native Hooks: Stack Traces](./native.md#stack-traces).
 
 In the code, the platform's entry point passes a `Readiness` strategy (`TargetReady` on Android, `ImmediateReadiness` on iOS) to `FrookyAgent`, so the shared and native code wait for `targetReady` without knowing how the platform detects it. When a pending readiness resolves, `FrookyAgent` prepares the platform's stack traces (`PlatformStackTrace.prepare()`), clears the `before-ready` check of native hooks (`setReadiness()`) and logs `targetReady: the app's code is loaded and about to run`. Each hook manager then looks up what waited for it (see [Resolutions](#resolutions-right-away-at-targetready-or-later)).
@@ -148,7 +148,7 @@ One piece of the app's code runs before `targetReady`: its component factory, if
 iOS has no `targetReady` point yet: the iOS agent uses `ImmediateReadiness`, so `isTargetReady` is `true` from the start, also when spawning. That means:
 
 - Every hook is installed as soon as its class, type or module is found, before the app is resumed if it is already loaded.
-- Native hooks don't wait: `early: true` has no effect, and frooky doesn't hold back any thread of the app.
+- Native hooks don't wait: `installEarly: true` has no effect, and frooky doesn't hold back any thread of the app.
 - Stack traces are never skipped as `before-ready`; iOS stack traces have no Java frames anyway (`javaStackTrace` has no effect).
 
 Without a point at which to look again, a class or type that isn't loaded yet is looked up whenever a module loads. `ModuleRegistry` attaches one module observer (`Process.attachModuleObserver()`) and keeps it for the session, as re-attaching replays `onAdded()` for every loaded module. For settled subscribers (`onLoadSettled()`), it calls back on Frida's JS thread 50ms after the last module load, with the modules that loaded meanwhile. The observer calls back while dyld maps a module, before the Objective-C and Swift runtimes have registered its classes, so the lookups wait until loading settles. They therefore run after the module's code may already have run: unlike a native hook on Android, an Objective-C or Swift hook on a class or type of a framework that loads later can miss the framework's first calls. Native hooks on iOS don't wait for loading to settle: they use `ModuleRegistry.onLoadSync()` inside the module observer's callback, see [Native Hooks](./native.md#resolve-the-module).
@@ -222,7 +222,7 @@ symbol: EVP_EncryptInit_ex
 params:
   - { type: "EVP_CIPHER_CTX *", direction: in, settings: { maxDepth: 10, maxItems: 100, maxLength: 32, byteFormat: auto } }
   - { type: "const unsigned char *", name: key, direction: in, settings: { maxDepth: 10, maxItems: 100, maxLength: 16, byteFormat: auto } }
-hookSettings: { maxStackFrames: 5, nativeStackTrace: false, javaStackTrace: false, callerFilter: null, early: false }
+hookSettings: { maxStackFrames: 5, nativeStackTrace: false, javaStackTrace: false, callerFilter: null, installEarly: false }
 decoderSettings: { maxDepth: 10, maxItems: 100, maxLength: 32, byteFormat: auto }
 ```
 
@@ -231,7 +231,7 @@ Java, Objective-C and Swift hooks may leave out `params`. Their normalized decla
 Validation runs on the Python host before connecting to the device (and before sending an edited file in `--watch` mode):
 
 - `validate_hook_config()` checks the parsed YAML directly against the generated JSON Schema (`frooky-config.schema.json`), rejecting unknown properties (such as a misspelled `returs`), unsupported `schemaVersion` values, invalid Java type descriptors or C types, wrong platform decoders, and malformed declarations. `metadata` is informational and may include custom fields.
-- In the agent, `normalizeKindHooks()` unpacks shorthands, merges settings, resets the settings a kind doesn't support to their defaults (`resetUnsupportedSettings()`) and applies target-dependent safety rules: blocked Java methods ([Java](./java.md#danger-zone-blocked-java-methods)), blocked native functions under V8 vs. QuickJS and `early: true` warnings ([native](./native.md#danger-zone-blocked-native-functions)).
+- In the agent, `normalizeKindHooks()` unpacks shorthands, merges settings, resets the settings a kind doesn't support to their defaults (`resetUnsupportedSettings()`) and applies target-dependent safety rules: blocked Java methods ([Java](./java.md#danger-zone-blocked-java-methods)), blocked native functions under V8 vs. QuickJS and `installEarly: true` warnings ([native](./native.md#danger-zone-blocked-native-functions)).
 
 **Sources:**
 

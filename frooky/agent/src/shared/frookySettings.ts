@@ -39,7 +39,7 @@ export interface HookSettings {
    * and `JNI_OnLoad` run, e.g. to observe anti-tampering checks. Give high-frequency libc functions a `callerFilter`.
    * Only matters when spawning (`-f`) an Android app; on iOS, every hook is installed right away. Default: `false`.
    */
-  early: boolean;
+  installEarly: boolean;
 }
 
 /**

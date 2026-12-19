@@ -383,7 +383,7 @@ describe("NativeHookManager", () => {
       manager.unregisterHooks(hooks!);
     });
 
-    itOnAndroid("warns when a module loads before targetReady and its hooks wait for it, but not with early: true", async () => {
+    itOnAndroid("warns when a module loads before targetReady and its hooks wait for it, but not with installEarly: true", async () => {
       // system libraries the test app doesn't load by itself (checked on Android 12 to 17)
       const waitingModule = "libcap.so";
       const earlyModule = "libext2_uuid.so";
@@ -392,7 +392,7 @@ describe("NativeHookManager", () => {
       let markReady: () => void = () => {};
       const agent = { isTargetReady: false, targetReady: new Promise<void>((resolve) => (markReady = resolve)) } as FrookyAgent;
       const manager = new NativeHookManager(stackTrace, agent);
-      const early = { ...DEFAULT_HOOK_SETTINGS, early: true };
+      const early = { ...DEFAULT_HOOK_SETTINGS, installEarly: true };
       const warnSpy = spyOn(logger, "warn");
 
       try {
@@ -404,7 +404,7 @@ describe("NativeHookManager", () => {
         const hookedEarly = Module.load(`/system/lib64/${earlyModule}`);
 
         expect(warnSpy.mock.calls.map((call) => String(call[0]))).toEqual([
-          `Module '${waitingModule}' loads before targetReady: 1 hook on it is installed at targetReady, after its constructors and JNI_OnLoad ran. Set 'early: true' to record their calls (hooks.yaml)`,
+          `Module '${waitingModule}' loads before targetReady: 1 hook on it is installed at targetReady, after its constructors and JNI_OnLoad ran. Set 'installEarly: true' to record their calls (hooks.yaml)`,
         ]);
         expect(manager.hookIndex.isInHookedCode(waiting.base)).toBe(false);
         expect(manager.hookIndex.isInHookedCode(hookedEarly.base)).toBe(true);

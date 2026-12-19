@@ -28,10 +28,10 @@ settings:                             # Optional. Override the file's settings f
 hooks:
   - <method>                          # short form
   - [<method>, { <settings> }]        # short form with settings
-  - method: <method>                  # expanded form
+  - method: <method>                  # long form
     params:                           # Optional. Selects an overload. Default: all overloads
       - <parameter declaration>       # One per argument, without self, with its type as in the method's declaration
-    returns: { <how it's decoded> }   # Optional
+    returns: { <settings> }   # Optional
     settings:                         # Optional. Override the collection's settings for this hook
       <settings>
 ```
@@ -40,7 +40,7 @@ hooks:
 | ------------------- | ----------------------------------------------------------------------------------------------------------- |
 | Short               | All overloads of the method                                                                                 |
 | Short with settings | All overloads of the method, with its own `settings`                                                        |
-| Expanded            | The overload with the types of `params`, or all overloads without it, with its own `returns` and `settings` |
+| Long                | The overload with the types of `params`, or all overloads without it, with its own `returns` and `settings` |
 
 frooky reads the parameter and return types from the method's demangled symbol, so a hook without `params` needs no types. `params` works as in [Java hooks](./java-hook-declaration.md#method-overloads): it declares one overload in full, every parameter with its type as in Swift's documentation.
 
@@ -127,7 +127,7 @@ hooks:
       - ["String?", secret]
 ```
 
-- A parameter has its type in any of the [forms](./parameter-declaration.md#forms), e.g. `String`, `["String?", secret]` or `{ type: Int, argFilter: { min: 100 } }`. Quote an Optional type inside `[...]`, as some YAML parsers reject the `?` there. A parameter without a `name` is named by its argument label, and one without a `direction` is decoded on entry, or on entry and on leave if it is `inout`.
+- A parameter has its type in any of the [forms](./parameter-declaration.md#forms), e.g. `String`, `["String?", secret]` or `{ type: Int, settings: { argFilter: { min: 100 } } }`. Quote an Optional type inside `[...]`, as some YAML parsers reject the `?` there. A parameter without a `name` is named by its argument label, and one without a `direction` is decoded on entry, or on entry and on leave if it is `inout`.
 - The declared types select the overload whose arguments have them, e.g. `[Int, value]` hooks `format(_ value: Int)` but not `format(_ value: String)`. They don't change how the values are read or decoded. A type matches the symbol's type by the end of its module-qualified name and with Swift's sugar, so `String` matches `Swift.String`, `Credentials` matches `MyApp.Credentials`, `[Int]` matches `Swift.Array<Swift.Int>` `Int?` matches `Swift.Optional<Swift.Int>` and `inout Int` matches an `inout` argument of `Swift.Int`. A C type imported from Objective-C matches by the name in Apple's documentation too: the symbol has its C name, e.g. `__C.NSDataWritingOptions`, which `Data.WritingOptions`, `NSData.WritingOptions` and `NSDataWritingOptions` all match. Foundation's `TimeInterval` matches `Swift.Double`; other type aliases aren't resolved, e.g. `NSErrorPointer`. A generic parameter of the method matches every type.
 - A hook with `params` hooks every method of the name whose argument count and types match them. If no method takes them, frooky warns about each method with the types it takes (only in the debug log for a method name with `*`).
 - Events show the type from the method's symbol, specialized with the call's concrete runtime type arguments on generic methods, e.g. `Swift.String` or `Foundation.Data`.
@@ -145,4 +145,4 @@ hooks:
   - Swift hooks of Apple's APIs, which their frameworks export, and of the public API of a framework the app embeds, e.g. a third-party SDK, which exports it too.
   - Objective-C hooks of the app's classes derived from `NSObject` and their `@objc` methods, which the Objective-C runtime names. Without `@objc(Name)`, both `<Module>.<Class>` (`MASTestApp.MastgSession`) and the binary's mangled name (`_TtC10MASTestApp12MastgSession`) resolve to the class, and events report `MASTestApp.MastgSession`. They record the calls through the Objective-C runtime only: Swift code calls the method's Swift implementation directly, unless it is `@objc dynamic`.
   - Native hooks by `offset` of the app's own functions, found by reverse engineering, which read the arguments as C values by the Swift calling convention, without Swift's type metadata.
-- `javaStackTrace` and `early` have no effect. `callerFilter` matches the direct caller's module.
+- `javaStackTrace` and `installEarly` have no effect. `callerFilter` matches the direct caller's module.

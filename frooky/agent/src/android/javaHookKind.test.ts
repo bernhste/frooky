@@ -92,12 +92,12 @@ describe("javaHookKind()", () => {
     expect(warnSpy).not.toHaveBeenCalled();
   });
 
-  it("resets early and nativeStackTrace on Java hooks without a warning", () => {
+  it("resets installEarly and nativeStackTrace on Java hooks without a warning", () => {
     const kind = javaHookKind();
     const config: InputFrookyConfig = {
       hookCollections: [
-        { javaClass: "java.lang.Object", settings: { early: true, nativeStackTrace: true }, hooks: ["$init"] },
-        { javaClass: "com.example.Foo", settings: { early: true, nativeStackTrace: true, javaStackTrace: true }, hooks: ["bar", "baz"] },
+        { javaClass: "java.lang.Object", settings: { installEarly: true, nativeStackTrace: true }, hooks: ["$init"] },
+        { javaClass: "com.example.Foo", settings: { installEarly: true, nativeStackTrace: true, javaStackTrace: true }, hooks: ["bar", "baz"] },
       ],
     };
 

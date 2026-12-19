@@ -23,7 +23,7 @@ export const DEFAULT_HOOK_SETTINGS: HookSettings = {
   nativeStackTrace: false,
   javaStackTrace: false,
   callerFilter: null,
-  early: false,
+  installEarly: false,
 };
 
 export const DEFAULT_FROOKY_SETTINGS: FrookySettings = {

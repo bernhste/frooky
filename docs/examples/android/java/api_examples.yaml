@@ -38,7 +38,7 @@ hookCollections:
     hooks:
     - [doFinal, { byteFormat: string }]
 
-  # Expanded form, with its own settings: who starts which activity.
+  # Long form, with its own settings: who starts which activity.
   # Docs: https://developer.android.com/reference/android/app/Activity#startActivity(android.content.Intent)
   - javaClass: android.app.Activity
     hooks:
@@ -101,7 +101,7 @@ hookCollections:
 
   # ---- Parameters and return values ----
 
-  # The forms of a parameter: type, [type, name], [type, {settings}], [type, name, {settings}] and an object.
+  # The forms of a parameter: type, [type, name], [type, {settings}], [type, name, {settings}] and the long form.
   # Docs: https://developer.android.com/reference/android/database/sqlite/SQLiteDatabase#query(java.lang.String,%20java.lang.String[],%20java.lang.String,%20java.lang.String[],%20java.lang.String,%20java.lang.String,%20java.lang.String)
   - javaClass: android.database.sqlite.SQLiteDatabase
     hooks:
@@ -110,7 +110,7 @@ hookCollections:
       - [java.lang.String, table]
       - ["java.lang.String[]", { maxItems: 20 }]
       - [java.lang.String, selection, { maxLength: 1000 }]
-      - { type: "java.lang.String[]", name: selectionArgs, maxItems: 20 }
+      - { type: "java.lang.String[]", name: selectionArgs, settings: { maxItems: 20 } }
       - java.lang.String
       - java.lang.String
       - [java.lang.String, orderBy]

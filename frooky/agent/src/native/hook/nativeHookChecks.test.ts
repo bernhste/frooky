@@ -150,12 +150,12 @@ describe("native hook normalization and checks", () => {
       try {
         const hooksWith = (settings: InputNativeHookCollection["settings"]) =>
           normalizeNative({ hookCollections: [{ module: "libapp.so", hooks: ["run"], settings }] });
-        hooksWith({ early: true, javaStackTrace: true });
-        hooksWith({ early: true, nativeStackTrace: true });
+        hooksWith({ installEarly: true, javaStackTrace: true });
+        hooksWith({ installEarly: true, nativeStackTrace: true });
         hooksWith({ javaStackTrace: true });
         const notes = infoSpy.mock.calls.map((call) => String(call[0])).filter((message) => message.includes("before-ready"));
         expect(notes).toEqual([
-          "libapp.so!run has early: true and javaStackTrace: its calls before targetReady get native frames, but no Java frames (skipped: before-ready), as walking the Java stack of a thread that is still attaching to the Java VM crashes the app.",
+          "libapp.so!run has installEarly: true and javaStackTrace: its calls before targetReady get native frames, but no Java frames (skipped: before-ready), as walking the Java stack of a thread that is still attaching to the Java VM crashes the app.",
         ]);
       } finally {
         infoSpy.mockRestore();
@@ -169,7 +169,7 @@ describe("native hook normalization and checks", () => {
 
       it("skips a function the hook breaks the app on without warning about its unsupported settings", () => {
         const iosHooks = normalizeNative(
-          { hookCollections: [{ module: "libsystem_pthread.dylib", settings: { early: true }, hooks: ["pthread_getspecific"] }] },
+          { hookCollections: [{ module: "libsystem_pthread.dylib", settings: { installEarly: true }, hooks: ["pthread_getspecific"] }] },
           defaultSettings,
           "ios",
         );
@@ -207,20 +207,21 @@ describe("native hook normalization and checks", () => {
         ]);
       });
 
-      it("keeps a hook without stack traces only under the runtime and with the early setting they break in", () => {
+      it("keeps a hook without stack traces only under the runtime and with the installEarly setting they break in", () => {
         const stackTraces = { nativeStackTrace: true, javaStackTrace: true };
         underRuntime("V8", () => {
-          const [early] = hooksOf("libc.so", ["mmap"], { ...stackTraces, early: true, callerFilter: { equals: "libapp.so" } });
+          const [early] = hooksOf("libc.so", ["mmap"], { ...stackTraces, installEarly: true, callerFilter: { equals: "libapp.so" } });
           const [late] = hooksOf("libc.so", ["mmap"], stackTraces);
           expect(early.hookSettings.nativeStackTrace).toBe(false);
           expect(early.hookSettings.javaStackTrace).toBe(false);
           expect(late.hookSettings.nativeStackTrace).toBe(true);
         });
         expect(
-          hooksOf("libc.so", ["mmap"], { ...stackTraces, early: true, callerFilter: { equals: "libapp.so" } })[0].hookSettings.nativeStackTrace,
+          hooksOf("libc.so", ["mmap"], { ...stackTraces, installEarly: true, callerFilter: { equals: "libapp.so" } })[0].hookSettings
+            .nativeStackTrace,
         ).toBe(true);
         expect(warnings()).toContain(
-          "No stack traces for native function 'mmap' from module 'libc.so': with early: true, a stack trace in it under V8 stops the app's start-up.",
+          "No stack traces for native function 'mmap' from module 'libc.so': with installEarly: true, a stack trace in it under V8 stops the app's start-up.",
         );
       });
 
@@ -242,8 +243,8 @@ describe("native hook normalization and checks", () => {
       expect(warnSpy).not.toHaveBeenCalled();
     });
 
-    it("warns when early is true on a high-frequency libc function without a callerFilter", () => {
-      normalizeNative({ hookCollections: [{ module: "libc.so", settings: { early: true }, hooks: ["open"] }] });
+    it("warns when installEarly is true on a high-frequency libc function without a callerFilter", () => {
+      normalizeNative({ hookCollections: [{ module: "libc.so", settings: { installEarly: true }, hooks: ["open"] }] });
 
       expect(warnSpy).toHaveBeenCalled();
       const messages = warnSpy.mock.calls.map((call) => String(call[0]));
@@ -256,16 +257,16 @@ describe("native hook normalization and checks", () => {
       ).toBe(true);
     });
 
-    it("does not warn when early is true on a high-frequency libc function with a callerFilter", () => {
+    it("does not warn when installEarly is true on a high-frequency libc function with a callerFilter", () => {
       normalizeNative({
-        hookCollections: [{ module: "libc.so", settings: { early: true, callerFilter: { equals: "libapp.so" } }, hooks: ["open"] }],
+        hookCollections: [{ module: "libc.so", settings: { installEarly: true, callerFilter: { equals: "libapp.so" } }, hooks: ["open"] }],
       });
 
       expect(warnSpy).not.toHaveBeenCalled();
     });
 
-    it("does not warn when early is false on a high-frequency libc function without callerFilter and no stack traces", () => {
-      normalizeNative({ hookCollections: [{ module: "libc.so", settings: { early: false }, hooks: ["open"] }] });
+    it("does not warn when installEarly is false on a high-frequency libc function without callerFilter and no stack traces", () => {
+      normalizeNative({ hookCollections: [{ module: "libc.so", settings: { installEarly: false }, hooks: ["open"] }] });
 
       expect(warnSpy).not.toHaveBeenCalled();
     });
@@ -344,7 +345,7 @@ describe("native hook checks on iOS", () => {
         {
           module: "libsystem_kernel.dylib",
           symbol: "mmap",
-          hookSettings: { ...DEFAULT_HOOK_SETTINGS, nativeStackTrace: true, early: true, callerFilter: { equals: "libapp.dylib" } },
+          hookSettings: { ...DEFAULT_HOOK_SETTINGS, nativeStackTrace: true, installEarly: true, callerFilter: { equals: "libapp.dylib" } },
           decoderSettings: DEFAULT_BASE_DECODER_SETTINGS,
         },
         "ios",

@@ -50,8 +50,9 @@ hookCollections:
         # func base64EncodedString(options: Data.Base64EncodingOptions = []) -> String
         params:
           - type: Data.Base64EncodingOptions
-            decoder:
-              bitmask: { lineLength64Characters: 1, lineLength76Characters: 2, endLineWithCarriageReturn: 16, endLineWithLineFeed: 32 }
+            settings:
+              decoder:
+                bitmask: { lineLength64Characters: 1, lineLength76Characters: 2, endLineWithCarriageReturn: 16, endLineWithLineFeed: 32 }
 
   # Docs: https://developer.apple.com/documentation/foundation/urlrequest/init(url:cachepolicy:timeoutinterval:)
   - swiftStruct: Foundation.URLRequest

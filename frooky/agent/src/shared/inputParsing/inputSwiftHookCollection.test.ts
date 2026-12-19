@@ -58,7 +58,7 @@ describe("inputSwiftHookCollection", () => {
         type,
         {
           method: "format(_:)",
-          params: [{ type: "Int", name: "value", argFilter: { min: 101 } }],
+          params: [{ type: "Int", name: "value", settings: { argFilter: { min: 101 } } }],
           returns: { maxItems: 5 },
           settings: { nativeStackTrace: true, maxDepth: 4 },
         },
@@ -79,7 +79,7 @@ describe("inputSwiftHookCollection", () => {
         type,
         {
           method: "authenticate(user:password:)",
-          params: ["String", { type: "String", name: "secret", maxItems: 3 }, ["Int", { direction: "out" }]],
+          params: ["String", { type: "String", name: "secret", settings: { maxItems: 3 } }, ["Int", { direction: "out" }]],
         },
         settings,
       );

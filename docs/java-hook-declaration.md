@@ -29,10 +29,10 @@ settings:                         # Optional. Override the file's settings for t
 hooks:
   - <method name>                 # short form
   - [<method name>, { <settings> }]   # short form with settings
-  - method: <method name>         # expanded form
+  - method: <method name>         # long form
     params:                       # Optional. Selects an overload. Default: all overloads
       - <parameter declaration>
-    returns: { <how it's decoded> }   # Optional
+    returns: { <settings> }   # Optional
     settings:                     # Optional. Override the collection's settings for this hook
       <settings>
 ```
@@ -41,7 +41,7 @@ hooks:
 | ------------------- | ----------------------------------------------------------------------------------------------------------- |
 | Short               | All overloads of the method                                                                                 |
 | Short with settings | All overloads of the method, with its own `settings`                                                        |
-| Expanded            | The overload with the types of `params`, or all overloads without it, with its own `returns` and `settings` |
+| Long                | The overload with the types of `params`, or all overloads without it, with its own `returns` and `settings` |
 
 Java hooks declare no return type: frooky gets it by reflection. `returns` only takes how it is decoded, see [Return Type Declaration](./return-type-declaration.md#java-return-types). Parameters are described in [Parameter Declaration](./parameter-declaration.md).
 
@@ -185,7 +185,7 @@ See [`04_custom_class_loaders.yaml`](./examples/android/java/01_basic_hooking/04
 
 ## Settings
 
-`settings` can be set on the collection, for all its hooks, or on a hook, overriding the collection. `nativeStackTrace` and `early` have no effect on Java hooks. See [Settings Precedence](./additional-features.md#settings-precedence), [Stack Traces](./additional-features.md#stack-traces), [Caller Filters](./additional-features.md#caller-filters) and [Decoders](./decoders.md).
+`settings` can be set on the collection, for all its hooks, or on a hook, overriding the collection. `nativeStackTrace` and `installEarly` have no effect on Java hooks. See [Settings Precedence](./additional-features.md#settings-precedence), [Stack Traces](./additional-features.md#stack-traces), [Caller Filters](./additional-features.md#caller-filters) and [Decoders](./decoders.md).
 
 ```yaml
 javaClass: android.database.sqlite.SQLiteDatabase

@@ -103,7 +103,7 @@ function fakeJavaHookKind(normalizeCollection: Mock, manager: HookManager<any, a
       nativeStackTrace: false,
       javaStackTrace: true,
       callerFilter: true,
-      early: false,
+      installEarly: false,
     },
     normalizeCollection: normalizeCollection as unknown as () => FakeJavaHook[],
     createManager: () => manager,
@@ -194,12 +194,12 @@ describe("FrookyAgent", () => {
         {
           javaClass: "com.example.Foo",
           method: "bar",
-          hookSettings: { ...DEFAULT_HOOK_SETTINGS, early: true, nativeStackTrace: true, javaStackTrace: true },
+          hookSettings: { ...DEFAULT_HOOK_SETTINGS, installEarly: true, nativeStackTrace: true, javaStackTrace: true },
         },
         {
           javaClass: "com.example.Foo",
           method: "baz",
-          hookSettings: { ...DEFAULT_HOOK_SETTINGS, early: true, nativeStackTrace: true },
+          hookSettings: { ...DEFAULT_HOOK_SETTINGS, installEarly: true, nativeStackTrace: true },
         },
       ];
       const { agent } = createAgent(fakeNormalizeCollection(hooks), rawManager as unknown as HookManager<any, any, any>);
@@ -209,8 +209,8 @@ describe("FrookyAgent", () => {
       expect(warnSpy).not.toHaveBeenCalled();
       const resolved = rawManager.resolveHooks.mock.calls[0][0] as typeof hooks;
       expect(resolved.map((hook) => hook.hookSettings)).toEqual([
-        { ...DEFAULT_HOOK_SETTINGS, early: false, nativeStackTrace: false, javaStackTrace: true },
-        { ...DEFAULT_HOOK_SETTINGS, early: false, nativeStackTrace: false },
+        { ...DEFAULT_HOOK_SETTINGS, installEarly: false, nativeStackTrace: false, javaStackTrace: true },
+        { ...DEFAULT_HOOK_SETTINGS, installEarly: false, nativeStackTrace: false },
       ]);
     });
 

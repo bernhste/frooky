@@ -2,7 +2,7 @@ metadata:
   name: "Basic Hooking (Native): Symbol Wildcards"
   description: |
     A `*` in a symbol matches any characters, also none. frooky hooks every exported function of the
-    module whose name matches. `params` and `returns` of an expanded hook apply to each of them.
+    module whose name matches. `params` and `returns` of a hook in its long form apply to each of them.
   version: 1
   author: frooky dev
   platform: Android

@@ -44,7 +44,7 @@ This page covers what applies to every hook: the decoder settings, including `sl
 Two things decide how frooky decodes a value:
 
 - **Settings** are defaults for every value. They go into the `settings` of the file, a hook collection or a hook, and the closest one wins, see [Settings Precedence](./additional-features.md#settings-precedence).
-- **A parameter or return value describes itself**: how it's decoded, when, and which part of it. Nothing of this is inherited, and its `decoder` wins over the settings.
+- **The settings of a parameter or return value** apply to it alone: how it's decoded, when, and which part of it. Nothing of this is inherited, and its `decoder` wins over `byteFormat`.
 
 ```yaml
 settings:
@@ -77,7 +77,7 @@ What a single value can have:
 | `errno`                             | Native return value        | Whether to add why a call failed, see [`errno`](./decoders-native.md#errno).                                                                                                                                                                                                                                                  |
 | `maxDepth`, `maxItems`, `maxLength` | Parameter and return value | The limit for this one value, instead of the one of the settings.                                                                                                                                                                                                                                                             |
 
-Anywhere else, frooky rejects them. On a parameter, they are the third element of the parameter declaration tuple:
+Anywhere else, frooky rejects them, see [All Settings](./additional-features.md#all-settings). They are the last element of the [short form](./parameter-declaration.md#forms) of a parameter, and the `settings` of its long form:
 
 ```yaml
 params:

@@ -1,5 +1,5 @@
 import { DEFAULT_DECODER_SETTINGS } from "../defaultValues";
-import { normalizeInputParams, normalizeInputReturn, normalizeInputReturnSettings } from "./inputDecodableTypes";
+import { normalizeInputMethodReturn, normalizeInputParams, normalizeInputReturn } from "./inputDecodableTypes";
 import { InputParamSettings } from "./inputSettings";
 import { decoderArgsOf } from "../decoders/decoderArgs";
 
@@ -39,7 +39,7 @@ describe("inputDecodableTypes", () => {
     });
 
     it("should normalize an object with its settings to a Param", () => {
-      expect(normalizeInputParams([{ type: "testParam", name: "paramName", ...inlineSettings }])[0]).toEqual({
+      expect(normalizeInputParams([{ type: "testParam", name: "paramName", settings: inlineSettings }])[0]).toEqual({
         type: "testParam",
         name: "paramName",
         direction: "out",
@@ -68,7 +68,10 @@ describe("inputDecodableTypes", () => {
     });
 
     it("lets the param's own settings override the outer ones field by field, in every form", () => {
-      const params = normalizeInputParams([["int", { maxItems: 5 }], ["int", "n", { maxItems: 5 }], { type: "int", maxItems: 5 }], outerSettings);
+      const params = normalizeInputParams(
+        [["int", { maxItems: 5 }], ["int", "n", { maxItems: 5 }], { type: "int", settings: { maxItems: 5 } }],
+        outerSettings,
+      );
       for (const param of params) expect(param.settings).toEqual({ ...outerSettings, maxItems: 5 });
     });
 
@@ -95,12 +98,15 @@ describe("inputDecodableTypes", () => {
       });
     });
 
-    it("should normalize an object with its settings to a RetType", () => {
-      expect(normalizeInputReturn({ type: "int", name: "result", maxItems: 30 })).toEqual({
-        type: "int",
-        name: "result",
-        settings: { ...DEFAULT_DECODER_SETTINGS, maxItems: 30 },
-      });
+    it("takes a name in the same forms as a parameter, and settings also in the long form", () => {
+      const named = { type: "int", name: "result", settings: DEFAULT_DECODER_SETTINGS };
+      const withSettings = { ...named, settings: { ...DEFAULT_DECODER_SETTINGS, maxItems: 30 } };
+      expect([["int", "result"] as [string, string], { type: "int", name: "result" }].map((input) => normalizeInputReturn(input))).toEqual([
+        named,
+        named,
+      ]);
+      expect(normalizeInputReturn(["int", "result", { maxItems: 30 }])).toEqual(withSettings);
+      expect(normalizeInputReturn({ type: "int", name: "result", settings: { maxItems: 30 } })).toEqual(withSettings);
     });
 
     it("keeps errno apart from the decoder settings", () => {
@@ -109,17 +115,19 @@ describe("inputDecodableTypes", () => {
         errno: true,
         settings: { ...DEFAULT_DECODER_SETTINGS, decoder: "fd" },
       });
-      expect(normalizeInputReturn({ type: "int", errno: false })).toEqual({ type: "int", settings: DEFAULT_DECODER_SETTINGS });
+      expect(normalizeInputReturn({ type: "int", settings: { errno: false } })).toEqual({ type: "int", settings: DEFAULT_DECODER_SETTINGS });
     });
   });
 
-  describe("normalizeInputReturnSettings()", () => {
-    it("normalizes a bare decoder settings object", () => {
-      expect(normalizeInputReturnSettings({ maxItems: 10 })).toEqual({ ...DEFAULT_DECODER_SETTINGS, maxItems: 10 });
+  describe("normalizeInputMethodReturn()", () => {
+    it("normalizes the settings alone and the long form with them alike", () => {
+      const expected = { ...DEFAULT_DECODER_SETTINGS, maxItems: 10 };
+      expect(normalizeInputMethodReturn({ maxItems: 10 })).toEqual(expected);
+      expect(normalizeInputMethodReturn({ settings: { maxItems: 10 } })).toEqual(expected);
     });
 
     it("merges a bare decoder settings object on top of the given base settings", () => {
-      expect(normalizeInputReturnSettings({ maxItems: 10 }, { ...DEFAULT_DECODER_SETTINGS, maxDepth: 30 })).toEqual({
+      expect(normalizeInputMethodReturn({ maxItems: 10 }, { ...DEFAULT_DECODER_SETTINGS, maxDepth: 30 })).toEqual({
         ...DEFAULT_DECODER_SETTINGS,
         maxDepth: 30,
         maxItems: 10,

@@ -69,6 +69,15 @@ export interface InputReturnSettings<TDecoder extends DecoderName = DecoderName,
 }
 
 /**
+ * The return value of a Java, Objective-C or Swift method: its settings, or the long form with them in `settings`. frooky
+ * finds the type itself.
+ *
+ * @public
+ */
+export type InputMethodReturn<TDecoder extends DecoderName = DecoderName, TConstants = JavaConstants> =
+  InputReturnSettings<TDecoder, TConstants> | { settings: InputReturnSettings<TDecoder, TConstants> };
+
+/**
  * How a parameter is decoded. Every field is optional; missing limits are inherited.
  *
  * @public

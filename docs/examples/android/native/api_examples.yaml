@@ -236,11 +236,11 @@ hookCollections:
     hooks:
     - getaddrinfo
 
-  # `early: true`: hooked before the app's code runs. The libraries an app loads.
+  # `installEarly: true`: hooked before the app's code runs. The libraries an app loads.
   # Docs: https://developer.android.com/ndk/reference/group/libdl#android_dlopen_ext
   - module: libdl.so
     settings:
-      early: true
+      installEarly: true
     hooks:
     - symbol: android_dlopen_ext
       params:

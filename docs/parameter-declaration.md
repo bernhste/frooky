@@ -14,15 +14,16 @@
 
 ## Forms
 
-| Form                   | Example                                                        |
-| ---------------------- | -------------------------------------------------------------- |
-| Type                   | `int`                                                          |
-| Type + name            | `[int, len]`                                                   |
-| Type + settings        | `["byte[]", { maxLength: 32 }]`                                |
-| Type + name + settings | `["void *", buf, { direction: out, slice: { length: len } }]`  |
-| Object                 | `{ type: "void *", name: buf, direction: out, maxLength: 32 }` |
+A parameter is a type, with an optional name and optional settings. The long form names each of them, the short form only lists the values in the same order:
 
-The object form has the same settings as the tuple forms, next to `type` and `name`.
+| You declare      | Short form                   | Long form                                            |
+| ---------------- | ---------------------------- | ---------------------------------------------------- |
+| Only the type    | `int`                        | `{ type: int }`                                      |
+| A name           | `[int, fd]`                  | `{ type: int, name: fd }`                            |
+| Settings         | `[int, { decoder: fd }]`     | `{ type: int, settings: { decoder: fd } }`           |
+| A name, settings | `[int, fd, { decoder: fd }]` | `{ type: int, name: fd, settings: { decoder: fd } }` |
+
+Hooks and [return values](./return-type-declaration.md) are written the same way: `{…}` at the end of a short form is what the long form has in `settings`.
 
 The name is optional, but name your parameters: events show it next to the value, and [`slice`](./decoders.md#slice-decode-only-the-part-with-the-data) refers to other parameters by it. A name is an identifier (letters, digits, `_` and `$`, not starting with a digit), e.g. `buf` or `out_len`; `$ret` is the return value and can't be a name. A name that a `slice` refers to must be unique within the hook.
 
@@ -105,11 +106,11 @@ You can declare them like the other parameters, but a function isn't told how ma
 
 ## What a Parameter Can Have
 
-A parameter describes itself: its `decoder`, `direction`, `slice` and `argFilter` apply to it alone and aren't inherited. It can also have its own limits (`maxDepth`, `maxItems`, `maxLength`) instead of those of the [settings](./additional-features.md#settings-precedence):
+The settings of a parameter apply to it alone: how it is decoded (`decoder`), when (`direction`), which part of it (`slice`), and which of its values are recorded (`argFilter`). It can also have its own limits (`maxDepth`, `maxItems`, `maxLength`) instead of those of the hook:
 
 ```yaml
 params:
   - [<type>, <name>, { direction: out, slice: { length: $ret }, decoder: hex, maxLength: 256 }]
 ```
 
-See [Decoder Settings](./decoders.md#decoder-settings) for all of them.
+See [Decoder Settings](./decoders.md#decoder-settings) for all of them, and [All Settings](./additional-features.md#all-settings) for where each setting can be set.

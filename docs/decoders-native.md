@@ -271,7 +271,7 @@ See [`05_errno.yaml`](examples/android/native/03_decoders/05_errno.yaml).
 
 ## Return Values
 
-Use a `[ type, {…} ]` tuple instead of a plain type to set how the return value is decoded:
+Add settings to the type to set how the return value is decoded, in any of its [forms](./return-type-declaration.md#native-return-types):
 
 ```yaml
 module: libc.so

@@ -3,7 +3,7 @@
 A native hook collection hooks functions of one native module, e.g. a shared library such as `libssl.so`. `module` is the file name of the module, not its path, and a symbol is written without whitespace.
 
 > [!NOTE]
-> Native hooks also work on iOS (beta), where modules are e.g. `libsystem_c.dylib`, a framework binary such as `Security`, or the app's main binary. The examples below use Android's libraries. On iOS, `javaStackTrace` and `early` have no effect, and of the checks that skip a stack trace in a call where walking the stack is unsafe (see [Native Hooks: Stack Traces](./under-the-hood/native.md#stack-traces)), only those for the signal stack and the end of the thread's stack are active: dyld's lock isn't watched, so be careful with `nativeStackTrace` on low-level functions.
+> Native hooks also work on iOS (beta), where modules are e.g. `libsystem_c.dylib`, a framework binary such as `Security`, or the app's main binary. The examples below use Android's libraries. On iOS, `javaStackTrace` and `installEarly` have no effect, and of the checks that skip a stack trace in a call where walking the stack is unsafe (see [Native Hooks: Stack Traces](./under-the-hood/native.md#stack-traces)), only those for the signal stack and the end of the thread's stack are active: dyld's lock isn't watched, so be careful with `nativeStackTrace` on low-level functions.
 
 <!-- TOC -->
 
@@ -29,7 +29,7 @@ settings:                               # Optional. Override the file's settings
 hooks:
   - <symbol>                            # short form
   - [<symbol>, { <settings> }]          # short form with settings
-  - symbol: <symbol>                    # expanded form, or `offset: <offset>`
+  - symbol: <symbol>                    # long form, or `offset: <offset>`
     returns: <return type declaration>  # Optional
     params:                             # Optional
       - <parameter declaration>
@@ -41,7 +41,7 @@ hooks:
 | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
 | Short               | Record the calls of a function, with the arguments and return value of a [known function](#known-functions)                                |
 | Short with settings | The same, with its own `settings`                                                                                                          |
-| Expanded            | Decode arguments (`params`) and the return value (`returns`), hook by [`offset`](#hooking-functions-without-a-symbol), or set own settings |
+| Long                | Decode arguments (`params`) and the return value (`returns`), hook by [`offset`](#hooking-functions-without-a-symbol), or set own settings |
 
 A native function has no type information at runtime, so frooky decodes the common C functions it [knows](#known-functions), and otherwise only what `params` and `returns` declare. See [Parameter Declaration](./parameter-declaration.md) and [Return Type Declaration](./return-type-declaration.md).
 

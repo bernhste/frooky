@@ -30,10 +30,10 @@ settings:                           # Optional. Override the file's settings for
 hooks:
   - <method>                        # short form
   - [<method>, { <settings> }]      # short form with settings
-  - method: <method>                # expanded form
+  - method: <method>                # long form
     params:                         # Optional. One per argument, without self and _cmd
       - <parameter declaration>
-    returns: { <how it's decoded> } # Optional
+    returns: { <settings> } # Optional
     settings:                       # Optional. Override the collection's settings for this hook
       <settings>
 ```
@@ -131,5 +131,5 @@ iOS has no point like Android's "app ready" at which frooky looks up classes aga
 - frooky hooks a method's implementation (IMP), its code. Methods that share one implementation, e.g. because the linker of a release build folds methods of the same machine code into one, are all recorded by its hook, as calls of the hooked method. frooky warns about the methods of the same class that share a hooked implementation.
 - Arguments after a struct passed by value (e.g. `CGRect`) are not decoded, and a struct passed or returned by value is output as `[struct ... not decoded]`.
 - Variadic methods (e.g. `+stringWithFormat:`) only have their fixed arguments decoded.
-- `javaStackTrace` and `early` have no effect; `nativeStackTrace` names Objective-C frames by their symbols, e.g. `-[NSURLSession dataTaskWithRequest:]`.
+- `javaStackTrace` and `installEarly` have no effect; `nativeStackTrace` names Objective-C frames by their symbols, e.g. `-[NSURLSession dataTaskWithRequest:]`.
 - `callerFilter` matches the direct caller's module.

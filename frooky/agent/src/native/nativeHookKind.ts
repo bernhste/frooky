@@ -23,7 +23,7 @@ export function nativeHookKind(stackTrace: PlatformStackTrace, platform: TargetP
       nativeStackTrace: true,
       javaStackTrace: isAndroid,
       callerFilter: true,
-      early: isAndroid,
+      installEarly: isAndroid,
     },
     normalizeCollection: ({ module, hooks }, settings, types) => {
       const declarations = hooks

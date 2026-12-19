@@ -82,6 +82,19 @@ def _hook_file_loader() -> type:
                 raise yaml.constructor.ConstructorError(None, None, "this value is repeated with an alias (*name), which hook files can't use: quote a value that starts with `*`", node.start_mark)
             return super().construct_object(node, deep)
 
+        def construct_mapping(self, node, deep=False):
+            # YAML forbids a repeated key, but PyYAML keeps the last value and drops the others.
+            lines: dict[str, int] = {}
+            for key_node, _ in node.value:
+                if not isinstance(key_node, yaml.ScalarNode):
+                    continue
+                key, line = key_node.value, key_node.start_mark.line + 1
+                if key in lines:
+                    problem = f"'{key}' is set twice in the same block, first on line {lines[key]}. Remove one, or start a new list entry with `- `"
+                    raise yaml.constructor.ConstructorError(None, None, problem, key_node.start_mark)
+                lines[key] = line
+            return super().construct_mapping(node, deep)
+
     HookFileLoader.yaml_implicit_resolvers = {first: [(tag, pattern) for tag, pattern in resolvers if tag not in replaced] for first, resolvers in base.yaml_implicit_resolvers.items()}
     # Register ints before floats because every int also matches the float pattern.
     for name, (pattern, first) in _YAML_SCALARS.items():
@@ -122,6 +135,35 @@ def _format_schema_path(path: list[Any]) -> str:
     return "".join(parts)
 
 
+# The settings that only a single value can have, and which values.
+_VALUE_SETTINGS = {
+    "decoder": "a parameter or a return value",
+    "direction": "a parameter",
+    "slice": "a parameter",
+    "argFilter": "a parameter",
+    "errno": "the return value of a native hook",
+}
+
+
+def _misplaced_settings(err) -> list[str]:
+    """Where the settings belong that the schema only calls unexpected."""
+    if err.validator != "additionalProperties":
+        return []
+    allowed = err.schema["properties"]
+    hook_settings = _hook_config_validator().schema["properties"]["settings"]["properties"]
+    hints = []
+    for key in err.instance:
+        if key in allowed:
+            continue
+        if key in allowed.get("settings", {}).get("properties", {}):
+            hints.append(f"'{key}' belongs in 'settings', i.e. {{ settings: {{ {key}: ... }} }}")
+        elif key in _VALUE_SETTINGS:
+            hints.append(f"'{key}' is a setting of {_VALUE_SETTINGS[key]}, not possible here")
+        elif key in hook_settings:
+            hints.append(f"'{key}' is a setting of a hook, a hook collection or the file, not possible here")
+    return hints
+
+
 def validate_hook_config(config: Any) -> dict[str, Any]:
     errors = list(_hook_config_validator().iter_errors(config))
     if not errors:
@@ -132,6 +174,9 @@ def validate_hook_config(config: Any) -> dict[str, Any]:
         (leaf for err in errors for leaf in _leaf_errors(err)),
         key=lambda e: (-len(e.absolute_path), priority.get(e.validator, 5)),
     )
+    misplaced = {f"{_format_schema_path(list(err.absolute_path))}: {hint}": None for err in ranked for hint in _misplaced_settings(err)}
+    if misplaced:
+        raise ValueError("; ".join(list(misplaced)[:5]))
     max_depth = len(ranked[0].absolute_path)
     seen: set[tuple[str, str]] = set()
     lines: list[str] = []
@@ -145,6 +190,15 @@ def validate_hook_config(config: Any) -> dict[str, Any]:
             if len(lines) >= 5:
                 break
     raise ValueError("; ".join(lines))
+
+
+def _unique_json_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    block: dict[str, Any] = {}
+    for key, value in pairs:
+        if key in block:
+            raise ValueError(f"'{key}' is set twice in the same block")
+        block[key] = value
+    return block
 
 
 class _NamedText(io.StringIO):
@@ -166,7 +220,7 @@ def parse_hook_config(hook_path: Path) -> Any:
         except yaml.YAMLError as err:
             raise ValueError(str(err)) from err
     logger.warning("%s is in JSON format, which is deprecated. Please migrate to YAML.", Path(hook_path).name)
-    return json.loads(text)
+    return json.loads(text, object_pairs_hook=_unique_json_keys)
 
 
 def load_hook_config(hook_path: Path) -> dict:

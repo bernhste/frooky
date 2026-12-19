@@ -18,7 +18,7 @@ export function javaHookKind(): HookKindDefinition {
       nativeStackTrace: false,
       javaStackTrace: true,
       callerFilter: true,
-      early: false,
+      installEarly: false,
     },
     normalizeCollection: (collection, settings) =>
       collection.hooks

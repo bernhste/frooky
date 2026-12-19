@@ -55,7 +55,7 @@ describe("the hooks of a kind", () => {
     nativeStackTrace: false,
     javaStackTrace: true,
     callerFilter: true,
-    early: false,
+    installEarly: false,
   };
 
   function hookWith(overrides: Partial<HookSettings> = {}): { method: string; hookSettings: HookSettings } {
@@ -64,7 +64,7 @@ describe("the hooks of a kind", () => {
 
   it("resets the settings a kind doesn't support on every hook, without a warning, and keeps the others", () => {
     const supported = { javaStackTrace: true, maxStackFrames: 12, callerFilter: { startsWith: "com.app." } };
-    const hooks = [hookWith({ early: true, nativeStackTrace: true, ...supported }), hookWith({ early: true }), hookWith(supported)];
+    const hooks = [hookWith({ installEarly: true, nativeStackTrace: true, ...supported }), hookWith({ installEarly: true }), hookWith(supported)];
 
     expect(resetUnsupportedSettings(hooks, javaSupported)).toEqual([hookWith(supported), hookWith(), hookWith(supported)]);
     expect(warnSpy).not.toHaveBeenCalled();
@@ -101,7 +101,7 @@ describe("the hooks of a kind", () => {
       {
         name: "Objective-C",
         isCollection: isObjcHookCollection,
-        supportedSettings: { maxStackFrames: true, nativeStackTrace: true, javaStackTrace: false, callerFilter: true, early: false },
+        supportedSettings: { maxStackFrames: true, nativeStackTrace: true, javaStackTrace: false, callerFilter: true, installEarly: false },
         normalizeCollection: (collection, { hookSettings }) => collection.hooks.map((hook) => ({ method: String(hook), hookSettings })),
         finalizeHook: (hook) => {
           finalized.push(hook.hookSettings);
@@ -111,7 +111,7 @@ describe("the hooks of a kind", () => {
       {
         hookCollections: [
           { module: "libc.so", hooks: ["atoi"] },
-          { objcClass: "NSURL", settings: { javaStackTrace: true, early: true }, hooks: ["-init", "-path"] },
+          { objcClass: "NSURL", settings: { javaStackTrace: true, installEarly: true }, hooks: ["-init", "-path"] },
         ],
       },
       defaultSettings,

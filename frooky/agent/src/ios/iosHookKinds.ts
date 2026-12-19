@@ -13,7 +13,7 @@ const IOS_SUPPORTED_SETTINGS = {
   nativeStackTrace: true,
   javaStackTrace: false,
   callerFilter: true,
-  early: false,
+  installEarly: false,
 } as const;
 
 export function iosHookKinds(): HookKindDefinition[] {

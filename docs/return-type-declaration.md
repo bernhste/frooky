@@ -11,13 +11,16 @@
 
 ## Native Return Types
 
-A native hook only records the return value if it declares `returns`, as a C type (or if it is a [known function](./native-hook-declaration.md#known-functions) without any declaration):
+A native hook only records the return value if it declares `returns`, as a C type (or if it is a [known function](./native-hook-declaration.md#known-functions) without any declaration).
 
-| Form            | Example                                             |
-| --------------- | --------------------------------------------------- |
-| Type            | `returns: int`                                      |
-| Type + settings | `returns: ["char *", { maxLength: 256 }]`           |
-| Object          | `returns: { type: int, name: result, errno: true }` |
+It has the same [forms](./parameter-declaration.md#forms) as a parameter:
+
+| You declare      | Short form                            | Long form                                                     |
+| ---------------- | ------------------------------------- | ------------------------------------------------------------- |
+| Only the type    | `returns: int`                        | `returns: { type: int }`                                      |
+| A name           | `returns: [int, fd]`                  | `returns: { type: int, name: fd }`                            |
+| Settings         | `returns: [int, { errno: true }]`     | `returns: { type: int, settings: { errno: true } }`           |
+| A name, settings | `returns: [int, fd, { errno: true }]` | `returns: { type: int, name: fd, settings: { errno: true } }` |
 
 ```yaml
 module: libcrypto.so
@@ -40,7 +43,7 @@ A parameter can use the return value as its length with `slice: { length: $ret }
 
 ## Java Return Types
 
-Java hooks get the return type by reflection, so `returns` declares no type, only how the value is decoded: its `decoder` and the limits `maxDepth`, `maxItems` and `maxLength`:
+Java hooks get the return type by reflection, so `returns` declares no type, only the settings of the value: its `decoder` and the limits `maxDepth`, `maxItems` and `maxLength`:
 
 ```yaml
 javaClass: org.owasp.mastestapp.MastgTest
@@ -50,5 +53,7 @@ hooks:
       - [java.lang.String, encoded]
     returns: { decoder: base64 }
 ```
+
+`returns: { settings: { decoder: base64 } }` is the long form. Objective-C and Swift hooks (iOS, beta) declare `returns` the same way, as frooky reads the type there too.
 
 Without `params`, `returns` applies to every overload. Without `returns`, the return value is decoded by its type, with the settings of the hook. See [Return Values](./decoders-java.md#return-values) for more examples.

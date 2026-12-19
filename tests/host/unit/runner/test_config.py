@@ -5,6 +5,7 @@ from unittest.mock import MagicMock
 import pytest
 
 from frooky.runner.config import (
+    _VALUE_SETTINGS,
     compile_user_script,
     load_hook_config,
     load_hook_configs,
@@ -45,12 +46,12 @@ class TestLoadHookConfigs:
     def test_reads_only_true_and_false_as_booleans(self, tmp_path):
         hook_file = tmp_path / "hooks.yaml"
         hook_file.write_text(
-            'settings: { javaStackTrace: true, nativeStackTrace: False, early: TRUE }\nhookCollections:\n  - javaClass: a.b\n    hooks:\n      - on\n      - no\n      - method: yes\n        params:\n          - ["[B", b, { slice: { offset: off, length: y } }]\n          - [int, off]\n          - [int, y]\n'
+            'settings: { javaStackTrace: true, nativeStackTrace: False, installEarly: TRUE }\nhookCollections:\n  - javaClass: a.b\n    hooks:\n      - on\n      - no\n      - method: yes\n        params:\n          - ["[B", b, { slice: { offset: off, length: y } }]\n          - [int, off]\n          - [int, y]\n'
         )
 
         [config] = load_hook_configs([hook_file])
 
-        assert config["settings"] == {"javaStackTrace": True, "nativeStackTrace": False, "early": True}
+        assert config["settings"] == {"javaStackTrace": True, "nativeStackTrace": False, "installEarly": True}
         [collection] = config["hookCollections"]
         assert collection["hooks"][:2] == ["on", "no"]
         assert collection["hooks"][2]["method"] == "yes"
@@ -182,14 +183,14 @@ class TestLoadHookConfigs:
         name, value = ("symbol", {"type": "int"}) if "module" in collection else ("method", {})
 
         def config(file=None, group=None, hook=None, returns=None):
-            hooks = [{name: "run", "settings": hook or {}, "returns": {**value, **(returns or {})}}]
+            hooks = [{name: "run", "settings": hook or {}, "returns": {**value, "settings": returns or {}}}]
             return {"settings": file or {}, "hookCollections": [{**collection, "settings": group or {}, "hooks": hooks}]}
 
         validate_hook_config(config({"byteFormat": "hex"}, {"byteFormat": "auto"}, {"byteFormat": "string", "maxLength": 5}, {"decoder": "hex", "maxLength": 3}))
         for level in ("file", "group", "hook"):
-            with pytest.raises(ValueError, match="'decoder' was unexpected"):
+            with pytest.raises(ValueError, match="'decoder' is a setting of a parameter or a return value"):
                 validate_hook_config(config(**{level: {"decoder": "hex"}}))
-        with pytest.raises(ValueError, match="'byteFormat' was unexpected"):
+        with pytest.raises(ValueError, match="'byteFormat' is a setting of a hook"):
             validate_hook_config(config(returns={"byteFormat": "hex"}))
 
     def test_accepts_types_only_at_the_top_of_the_file(self):
@@ -468,6 +469,91 @@ class TestLoadUserScripts:
         load_user_scripts(session, agent, paths, MagicMock(), "ios")
 
         assert order == ["a.js", "b.ts", "c.js"]
+
+
+class TestForms:
+    NATIVE = {"module": "libc.so"}
+    JAVA = {"javaClass": "a.B"}
+    FD = {"decoder": "fd"}
+
+    @staticmethod
+    def validate(collection: dict, hook: object) -> None:
+        validate_hook_config({"hookCollections": [collection | {"hooks": [hook]}]})
+
+    @pytest.mark.parametrize("settings", [{"byteFormat": "hex"}, {}])
+    def test_accepts_the_short_and_long_forms_of_a_hook(self, settings):
+        for collection, key in ((self.NATIVE, "symbol"), (self.JAVA, "method"), ({"swiftClass": "A.B"}, "method")):
+            for hook in ("f", ["f", settings], {key: "f"}, {key: "f", "settings": settings}):
+                self.validate(collection, hook)
+
+    @pytest.mark.parametrize(
+        "value",
+        ["int", ["int", "fd"], ["int", FD], ["int", "fd", FD], {"type": "int"}, {"type": "int", "name": "fd"}, {"type": "int", "name": "fd", "settings": FD}],
+    )
+    def test_accepts_the_same_forms_for_a_parameter_and_a_native_return_value(self, value):
+        self.validate(self.NATIVE, {"symbol": "f", "params": [value], "returns": value})
+
+    @pytest.mark.parametrize("returns", [{"decoder": "hex"}, {"settings": {"decoder": "hex"}}])
+    def test_accepts_only_settings_for_the_return_value_of_a_method(self, returns):
+        self.validate(self.JAVA, {"method": "f", "returns": returns})
+        with pytest.raises(ValueError, match="'type' was unexpected"):
+            self.validate(self.JAVA, {"method": "f", "returns": {"type": "int"}})
+
+    @pytest.mark.parametrize(
+        ("hook", "message"),
+        [
+            ({"symbol": "f", "byteFormat": "hex"}, r"hooks\[0\]: 'byteFormat' belongs in 'settings'"),
+            ({"symbol": "f", "params": [{"type": "int", "name": "fd", "decoder": "fd"}]}, r"params\[0\]: 'decoder' belongs in 'settings'"),
+            ({"symbol": "f", "returns": {"type": "int", "errno": True}}, "returns: 'errno' belongs in 'settings'"),
+            ({"symbol": "f", "params": [["int", "fd", {"callerFilter": None}]]}, r"params\[0\]\[2\]: 'callerFilter' is a setting of a hook, a hook collection or the file"),
+            (["f", {"decoder": "hex"}], "'decoder' is a setting of a parameter or a return value"),
+            ({"symbol": "f", "returns": ["int", {"direction": "out"}]}, "'direction' is a setting of a parameter"),
+        ],
+    )
+    def test_says_where_a_misplaced_setting_belongs(self, hook, message):
+        with pytest.raises(ValueError, match=message) as error:
+            self.validate(self.NATIVE, hook)
+        assert ";" not in str(error.value)
+
+    def test_knows_every_setting_of_a_value(self):
+        schema = json.loads((Path(__file__).parents[4] / "frooky" / "frooky-config.schema.json").read_text())
+        native = next(c for c in schema["properties"]["hookCollections"]["items"]["anyOf"] if "module" in c["properties"])
+        detailed = next(hook for form in native["properties"]["hooks"]["items"]["anyOf"] for hook in form.get("anyOf", []))
+        forms = [detailed["properties"]["params"]["items"], detailed["properties"]["returns"]]
+        settings = {key for form in forms for branch in form["anyOf"] if "properties" in branch for key in branch["properties"]["settings"]["properties"]}
+        assert settings - set(schema["properties"]["settings"]["properties"]) == set(_VALUE_SETTINGS)
+
+
+class TestRepeatedKeys:
+    @pytest.mark.parametrize(
+        ("content", "message"),
+        [
+            ("hookCollections:\n  - module: libc.so\n    hooks:\n      - symbol: open\n        symbol: close\n", r"'symbol' is set twice in the same block, first on line 4\b.*line 5"),
+            ("hookCollections:\n  - module: libc.so\n    hooks:\n      - { symbol: open, 'symbol': close }\n", r"'symbol' is set twice .*line 4"),
+            ("hookCollections:\n  - module: libc.so\n    hooks: [open]\n    hooks: [close]\n", r"'hooks' is set twice .*line 4"),
+            ("settings: { maxLength: 50 }\nsettings: { maxItems: 5 }\nhookCollections:\n  - module: libc.so\n    hooks: [open]\n", r"'settings' is set twice .*line 2"),
+        ],
+    )
+    def test_rejects_a_key_that_is_set_twice_in_a_block(self, tmp_path, content, message):
+        hook_file = tmp_path / "hooks.yaml"
+        hook_file.write_text(content)
+
+        with pytest.raises(ValueError, match=r"(?s)hooks\.yaml: " + message):
+            load_hook_config(hook_file)
+
+    def test_accepts_the_same_key_in_different_blocks(self, tmp_path):
+        hook_file = tmp_path / "hooks.yaml"
+        hook_file.write_text("hookCollections:\n  - module: libc.so\n    hooks:\n      - symbol: open\n      - symbol: close\n  - module: libc.so\n    hooks: [read]\n")
+
+        collections = load_hook_config(hook_file)["hookCollections"]
+        assert [collection["hooks"] for collection in collections] == [[{"symbol": "open"}, {"symbol": "close"}], ["read"]]
+
+    def test_rejects_a_repeated_key_in_a_json_file(self, tmp_path):
+        hook_file = tmp_path / "hooks.json"
+        hook_file.write_text('{"hookCollections": [{"module": "libc.so", "hooks": [{"symbol": "open", "symbol": "close"}]}]}')
+
+        with pytest.raises(ValueError, match="'symbol' is set twice"):
+            load_hook_config(hook_file)
 
 
 class TestHookFileLimits:

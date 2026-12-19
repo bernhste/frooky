@@ -89,7 +89,7 @@ export const BLOCKED_FUNCTIONS: BlockedFunction[] = [
     platforms: ANDROID,
     stackTraceOnly: true,
     earlyOnly: true,
-    reason: "with early: true, a stack trace in it under V8 stops the app's start-up",
+    reason: "with installEarly: true, a stack trace in it under V8 stops the app's start-up",
   },
 ];
 
@@ -101,7 +101,7 @@ export function findBlockedFunction(hook: NativeHookDeclaration, platform: Targe
       blocked.platforms.includes(platform) &&
       (blocked.module === "libc.so" ? isLibcModule(hook.module, platform) : isModule(hook.module, blocked.module)) &&
       (!blocked.runtime || blocked.runtime === Script.runtime) &&
-      (!blocked.earlyOnly || hook.hookSettings.early),
+      (!blocked.earlyOnly || hook.hookSettings.installEarly),
   );
 }
 
@@ -146,7 +146,7 @@ export function warnOnHighFrequencyLibcHook(hook: NativeHookDeclaration, platfor
     );
   }
 
-  if (hook.hookSettings.early && platform === "android" && hook.hookSettings.callerFilter === null) {
+  if (hook.hookSettings.installEarly && platform === "android" && hook.hookSettings.callerFilter === null) {
     logger.warn(
       `Early hooking enabled for high-frequency libc function '${hook.symbol}' in '${hook.module}' without a callerFilter. This can cause deadlocks or ANRs (Application Not Responding) during app bootstrap. Specify a callerFilter to restrict callers.`,
     );
@@ -154,8 +154,8 @@ export function warnOnHighFrequencyLibcHook(hook: NativeHookDeclaration, platfor
 }
 
 export function noteEarlyPlatformStackTrace(hook: NativeHookDeclaration, platform: TargetPlatform = CURRENT_PLATFORM): void {
-  if (platform !== "android" || !hook.hookSettings.early || !hook.hookSettings.javaStackTrace) return;
+  if (platform !== "android" || !hook.hookSettings.installEarly || !hook.hookSettings.javaStackTrace) return;
   logger.info(
-    `${describeNativeTarget(hook.module, hook)} has early: true and javaStackTrace: its calls before targetReady get native frames, but no Java frames (skipped: before-ready), as walking the Java stack of a thread that is still attaching to the Java VM crashes the app.`,
+    `${describeNativeTarget(hook.module, hook)} has installEarly: true and javaStackTrace: its calls before targetReady get native frames, but no Java frames (skipped: before-ready), as walking the Java stack of a thread that is still attaching to the Java VM crashes the app.`,
   );
 }

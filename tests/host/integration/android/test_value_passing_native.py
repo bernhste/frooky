@@ -16,7 +16,7 @@ class TestValuePassingNative:
             hookCollections:
               - module: libloadTime.so
                 settings:
-                  early: true
+                  installEarly: true
                 hooks:
                   - symbol: load_time_constructor
                   - symbol: JNI_OnLoad
@@ -33,12 +33,12 @@ class TestValuePassingNative:
             hookCollections:
               - module: libloadTime.so
                 settings:
-                  early: true
+                  installEarly: true
                 hooks:
                   - symbol: load_time_constructor
               - module: libloadStage.so
                 settings:
-                  early: true
+                  installEarly: true
                   nativeStackTrace: true
                 hooks:
                   - symbol: report_load_stage
@@ -61,7 +61,7 @@ class TestValuePassingNative:
             hookCollections:
               - module: libc.so
                 settings:
-                  early: true
+                  installEarly: true
                   javaStackTrace: true
                 hooks:
                   - symbol: write

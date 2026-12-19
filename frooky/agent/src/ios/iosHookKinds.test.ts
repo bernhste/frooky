@@ -55,10 +55,10 @@ describe("iosHookKinds()", () => {
     expect(kinds[2].createManager(agent)).toBeInstanceOf(NativeHookManager);
   });
 
-  it("resets javaStackTrace and early on Objective-C and Swift hooks without a warning", () => {
+  it("resets javaStackTrace and installEarly on Objective-C and Swift hooks without a warning", () => {
     const [objcKind, swiftKind] = iosHookKinds();
     const unsupportedConfig: InputFrookyConfig = {
-      settings: { javaStackTrace: true, early: true, nativeStackTrace: true },
+      settings: { javaStackTrace: true, installEarly: true, nativeStackTrace: true },
       hookCollections: [
         { objcClass: "NSURL", hooks: ["-initWithString:", "+URLWithString:"] },
         { swiftStruct: "MastgTest", hooks: ["passString", "passBool"] },

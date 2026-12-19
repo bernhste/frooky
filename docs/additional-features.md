@@ -10,6 +10,7 @@ How to work with a running frooky, the settings that apply to every hook (stack 
   - [Hook Statistics (`s` / `S` Key)](#hook-statistics-s--s-key)
   - [Show or Hide Events (`e` / `E` Key)](#show-or-hide-events-e--e-key)
 - [Settings Precedence](#settings-precedence)
+  - [All Settings](#all-settings)
 - [Multiple Hooks on the Same Method or Function](#multiple-hooks-on-the-same-method-or-function)
 - [Stack Traces](#stack-traces)
   - [General Settings](#general-settings)
@@ -24,7 +25,7 @@ How to work with a running frooky, the settings that apply to every hook (stack 
   - [Spawn vs. Attach](#spawn-vs-attach)
   - [Reaching iOS Apps (Beta)](#reaching-ios-apps-beta)
   - [`targetReady`](#targetready)
-  - [`early: true`](#early-true)
+  - [`installEarly: true`](#installearly-true)
 - [Dangerous Low-Level and High-Frequency Hooks](#dangerous-low-level-and-high-frequency-hooks)
   - [Blocked Functions](#blocked-functions)
 - [Custom User Scripts](#custom-user-scripts)
@@ -105,14 +106,23 @@ While frooky is running in the terminal, pressing `e` or `E` turns printing the 
 2. **File**: the top-level `settings`, apply to every hook in the file
 3. **Hook collection**: the `javaClass`/`module` entry in `hookCollections`, applies to every hook in it
 4. **Hook**: the `method`/`symbol`/`offset` entry, applies to that hook only
+5. **Parameter or return value**: applies to that value only. It can override the limits `maxDepth`, `maxItems` and `maxLength`
 
 Each level only needs to set the fields it wants to override; anything it leaves out falls through to the next level out. The closest level always wins for the fields it sets.
 
 Some settings only apply to some kinds of hooks, e.g. `javaStackTrace` and `nativeStackTrace`. A file with several kinds can set them all: on a hook they don't apply to, they have no effect.
 
-A **parameter or return value** has no `settings`: it describes itself, e.g. with a `decoder`, a `slice` or an `argFilter`, and nothing of that is inherited. Its `decoder` wins over `byteFormat`. Only the limits `maxDepth`, `maxItems` and `maxLength` can also be set on it, for that one value (see [Decoder Settings](./decoders.md#decoder-settings)).
+A parameter or return value also has settings of its own, which only make sense for a single value, e.g. `decoder` or `slice`. Its `decoder` wins over `byteFormat`.
 
 A setting frooky doesn't know, e.g. a misspelled `callerFilters`, or one with an invalid value is an error, not a default: frooky rejects the hook file before connecting to the device (or keeps the previous version on a reload), naming the invalid field. Only `metadata` may contain custom fields of your own.
+
+The same goes for a key that is set twice in one block, e.g. because the `-` of the second hook is missing. frooky names the line:
+
+```yaml
+hooks:
+  - symbol: open
+    symbol: close   # error: `- symbol: close` is a second hook
+```
 
 **Example:**
 
@@ -140,6 +150,30 @@ hookCollections:
 For `receiveString`, the event has 3 Java stack frames: the hook's `maxStackFrames` wins, and `javaStackTrace: true` still comes from the file. The argument is decoded up to 25 characters (parameter level), the return value up to 30 (return value level).
 
 The examples in [`examples/android/java/06_settings_precedence/`](./examples/android/java/06_settings_precedence/) and [`examples/android/native/06_settings_precedence/`](./examples/android/native/06_settings_precedence/) add one level per file and document the resulting event. They hook the target apps in `tests/target-apps/android`.
+
+### All Settings
+
+`settings` has the same names and meaning everywhere, but not every setting makes sense everywhere: an argument has no caller, and a `slice` needs the parameters of one function. frooky rejects a setting in a place where it can't work, and says where it belongs.
+
+| Setting                                                             | What it does                                              | File, collection, hook | Parameter | Return value |
+| ------------------------------------------------------------------- | --------------------------------------------------------- | ---------------------- | --------- | ------------ |
+| **The call**                                                        |                                                           |                        |           |              |
+| [`callerFilter`](#caller-filters)                                   | Only record the calls of this caller                      | ✅                     | –         | –            |
+| [`javaStackTrace`](#general-settings)                               | Record the Java stack of the call                         | ✅                     | –         | –            |
+| [`nativeStackTrace`](#general-settings)                             | Record the native stack of the call                       | ✅                     | –         | –            |
+| [`maxStackFrames`](#general-settings)                               | How many frames of a stack to record                      | ✅                     | –         | –            |
+| [`installEarly`](#installearly-true)                                | Install the hook before the app's own code runs           | ✅                     | –         | –            |
+| **How much to show**                                                |                                                           |                        |           |              |
+| [`maxLength`](./decoders.md#decoder-settings)                       | Characters of a text, or bytes of a buffer                | ✅                     | ✅        | ✅           |
+| [`maxItems`](./decoders.md#decoder-settings)                        | Elements of a list                                        | ✅                     | ✅        | ✅           |
+| [`maxDepth`](./decoders.md#decoder-settings)                        | Levels of nested objects                                  | ✅                     | ✅        | ✅           |
+| [`byteFormat`](./decoders.md#decoder-settings)                      | Show buffers as text or hex                               | ✅                     | `decoder` | `decoder`    |
+| **One value**                                                       |                                                           |                        |           |              |
+| [`decoder`](./decoders.md#decoder-override-the-default-decoder)     | How to decode the value                                   | –                      | ✅        | ✅           |
+| [`direction`](./decoders.md#direction-declare-the-time-of-decoding) | Decode it when the function is called, or when it returns | –                      | ✅        | –            |
+| [`slice`](./decoders.md#slice-decode-only-the-part-with-the-data)   | Which part of it holds the data                           | –                      | ✅        | –            |
+| [`argFilter`](./decoders.md#decoder-settings)                       | Only record the calls with this value                     | –                      | ✅        | –            |
+| [`errno`](./decoders-native.md#errno)                               | Add why a call failed                                     | –                      | –         | Native hooks |
 
 ## Multiple Hooks on the Same Method or Function
 
@@ -183,7 +217,7 @@ These `settings` control stack traces and which callers a hook records, independ
 | `nativeStackTrace` | `boolean` | `false` | Whether to capture native (C/C++) stack frames. Native, Objective-C and Swift (iOS, beta) hooks only: Java hooks have no native context, so it has no effect on them.                                                                                                                                                                                              |
 | `javaStackTrace`   | `boolean` | `false` | Whether to capture the Java stack frames that led to the call. Android only (for a native hook, the Java frames that led to the native call, if called from Java); no effect on iOS.                                                                                                                                                                               |
 | `callerFilter`     | `object`  | `null`  | Only records a call if its caller matches a condition, e.g. `{ startsWith: com.myapp. }` or `{ equals: libapp.so }`, or doesn't match it, e.g. `{ not: { equals: libapp.so } }`. Java hooks compare the methods on the Java stack; native, Objective-C and Swift (iOS, beta) hooks compare the module of the direct caller. See [Caller Filters](#caller-filters). |
-| `early`            | `boolean` | `false` | Whether Android native hooks are installed before [`targetReady`](#targetready) instead of waiting for it, so they record what runs before it, e.g. the libraries an app's component factory loads. No effect on Java hooks and on iOS.                                                                                                                            |
+| `installEarly`     | `boolean` | `false` | Whether Android native hooks are installed before [`targetReady`](#targetready) instead of waiting for it, so they record what runs before it, e.g. the libraries an app's component factory loads. No effect on Java hooks and on iOS.                                                                                                                            |
 
 In the output events, captured stack traces appear in the `stackTrace` object with separate arrays for `javaStackTrace` and `nativeStackTrace` (see [Output Format](./output.md)):
 
@@ -402,44 +436,44 @@ By default, frooky waits for `targetReady` with everything that isn't possible o
 | What waits                                 | Why                                                                                                   |
 | ------------------------------------------ | ----------------------------------------------------------------------------------------------------- |
 | Java hooks on the app's own classes        | They are only found through the app's class loader.                                                   |
-| Native hooks without `early: true`         | Hooks on functions like `read` or `close` can deadlock the runtime (ART) while it starts its threads. |
+| Native hooks without `installEarly: true`  | Hooks on functions like `read` or `close` can deadlock the runtime (ART) while it starts its threads. |
 | Java frames in a native hook's stack trace | Walking the Java stack of a thread that is still attaching to the Java VM crashes the app.            |
 
 Java hooks on framework classes, e.g. `javax.crypto.Cipher`, don't wait: they are installed before the app is resumed.
 
 When attaching, the app is already past `targetReady` and nothing waits. In Under the Hood, the [Platforms and `targetReady`](./under-the-hood/README.md#platforms-and-targetready) explains how frooky detects it and [Native Hooks: Timing](./under-the-hood/native.md#timing) shows what can be hooked before and after.
 
-### `early: true`
+### `installEarly: true`
 
-By default, native hooks wait for `targetReady`, since hooks on functions like `read` or `close` can deadlock the runtime (ART) while it starts its own threads. For most apps, nothing is lost by waiting: an app loads its native libraries after `targetReady`, from its `Application` class, a content provider or an activity. A hook on such a library is installed while the linker loads it, before its constructors and `JNI_OnLoad` run, with or without `early` (see [`02_calls_while_loading.yaml`](./examples/android/native/08_early_hooking/02_calls_while_loading.yaml)).
+By default, native hooks wait for `targetReady`, since hooks on functions like `read` or `close` can deadlock the runtime (ART) while it starts its own threads. For most apps, nothing is lost by waiting: an app loads its native libraries after `targetReady`, from its `Application` class, a content provider or an activity. A hook on such a library is installed while the linker loads it, before its constructors and `JNI_OnLoad` run, with or without `installEarly` (see [`02_calls_while_loading.yaml`](./examples/android/native/08_early_hooking/02_calls_while_loading.yaml)).
 
-With `early: true` in `settings`, native hooks don't wait: a hook on a library that is already loaded, e.g. `libc.so`, is installed before the app is resumed, and a hook on a library that loads before `targetReady` is installed while the linker loads it. Only these hooks record what runs before `targetReady`:
+With `installEarly: true` in `settings`, native hooks don't wait: a hook on a library that is already loaded, e.g. `libc.so`, is installed before the app is resumed, and a hook on a library that loads before `targetReady` is installed while the linker loads it. Only these hooks record what runs before `targetReady`:
 
-- **The app's component factory** (`android:appComponentFactory`), the app's earliest code. A library it loads runs its constructors and `JNI_OnLoad` before `targetReady`, so without `early: true` they run unhooked, and so do their calls into libraries like `libc.so`.
+- **The app's component factory** (`android:appComponentFactory`), the app's earliest code. A library it loads runs its constructors and `JNI_OnLoad` before `targetReady`, so without `installEarly: true` they run unhooked, and so do their calls into libraries like `libc.so`.
 - **The runtime's and the framework's own startup**, e.g. the files and libraries they open for the app.
 
 ```yaml
 hookCollections:
   - module: libstartupFactory.so
     settings:
-      early: true
+      installEarly: true
     hooks:
       - symbol: startup_step
 ```
 
-You don't have to inspect the app first: if a library you hook loads before `targetReady` and the hook waits for it, frooky warns that the library's constructors and `JNI_OnLoad` ran unhooked, and to set `early: true`.
+You don't have to inspect the app first: if a library you hook loads before `targetReady` and the hook waits for it, frooky warns that the library's constructors and `JNI_OnLoad` ran unhooked, and to set `installEarly: true`.
 
-`early` only changes when an Android native hook is installed. A hook is resolved, filtered and decoded the same way with and without it; on Java hooks and iOS hooks it has no effect. A Java hook on a framework class is always installed before the app is resumed. One on the app's own class is installed at `targetReady`, so it misses the calls of the component factory.
+`installEarly` only changes when an Android native hook is installed. A hook is resolved, filtered and decoded the same way with and without it; on Java hooks and iOS hooks it has no effect. A Java hook on a framework class is always installed before the app is resumed. One on the app's own class is installed at `targetReady`, so it misses the calls of the component factory.
 
-`early` only matters when spawning (`-f`): when attaching, the app is already past `targetReady`.
+`installEarly` only matters when spawning (`-f`): when attaching, the app is already past `targetReady`.
 
-When using `early: true`:
+When using `installEarly: true`:
 
 - **Give high-frequency libc functions a `callerFilter`** (e.g. `open`, `read`, `write`, `malloc`). Without one, early hooks intercept the runtime's and the linker's own threads, which can deadlock the app or make it stop responding (ANR). frooky warns about such a hook.
 - **Expect fewer stack frames before `targetReady`.** A native hook's calls before `targetReady` get native frames only (`skipped: before-ready`), see [Skipped Stack Traces](#skipped-stack-traces).
 - **Hook the loader with care.** Hooking `android_dlopen_ext` in `libdl.so` shows which libraries the app loads, but intercepting the dynamic linker can break loads across Android linker namespaces.
 
-See [`04_before_target_ready.yaml`](./examples/android/native/08_early_hooking/04_before_target_ready.yaml) for an app whose component factory loads a library, with and without `early: true`. [`01_spawn_vs_attach.yaml`](./examples/android/native/08_early_hooking/01_spawn_vs_attach.yaml), [`02_calls_while_loading.yaml`](./examples/android/native/08_early_hooking/02_calls_while_loading.yaml) and [`03_stack_traces_while_loading.yaml`](./examples/android/native/08_early_hooking/03_stack_traces_while_loading.yaml) record an app's startup without it. [Timing](./under-the-hood/native.md#timing) in Under the Hood shows what can be hooked in each stage of the startup.
+See [`04_before_target_ready.yaml`](./examples/android/native/08_early_hooking/04_before_target_ready.yaml) for an app whose component factory loads a library, with and without `installEarly: true`. [`01_spawn_vs_attach.yaml`](./examples/android/native/08_early_hooking/01_spawn_vs_attach.yaml), [`02_calls_while_loading.yaml`](./examples/android/native/08_early_hooking/02_calls_while_loading.yaml) and [`03_stack_traces_while_loading.yaml`](./examples/android/native/08_early_hooking/03_stack_traces_while_loading.yaml) record an app's startup without it. [Timing](./under-the-hood/native.md#timing) in Under the Hood shows what can be hooked in each stage of the startup.
 
 ## Dangerous Low-Level and High-Frequency Hooks
 
@@ -451,7 +485,7 @@ Hooks on low-level libc functions that the app calls very often, such as `open`,
 
 **Recommendations for low-level and high-frequency hooks:**
 
-1. **Keep `early: false` (the default)** unless you need to record code that runs during startup, and then give these functions a `callerFilter`, see [Early Hooking](#early-hooking).
+1. **Keep `installEarly: false` (the default)** unless you need to record code that runs during startup, and then give these functions a `callerFilter`, see [Early Hooking](#early-hooking).
 2. **Keep stack traces disabled** on high-frequency libc functions (`nativeStackTrace: false`, `javaStackTrace: false`).
 3. **Use `callerFilter`** to record only the calls of the app's own native libraries (e.g. `callerFilter: { equals: libapp.so }`). The calls of every other module are dropped before decoding, see [Caller Filters](#performance).
 4. **Use `argFilter`** to restrict capture to specific paths, descriptors, or buffers of interest (e.g. `argFilter: { matches: '^/data/' }`). `argFilter` is evaluated before any stack trace is captured, keeping non-matching calls fast and avoiding OS noise.
@@ -467,7 +501,7 @@ A few functions and methods break the app however they are hooked. frooky doesn'
 | `dlopen` (`libdl.so`)                        | Android      | Dynamically loads a shared library into the process address space.           | all     | hook         | Changes caller address, breaking linker namespace selection and library loading         | –                                                                         |
 | `memset`, `clock_gettime`                    | Android, iOS | `memset` fills memory with a byte; `clock_gettime` reads current clock time. | V8      | hook         | Called by V8 during hooks; causes recursive re-entry and crashes (`SIGTRAP`)            | QuickJS, the default runtime                                              |
 | `sigprocmask`                                | Android      | Examines or changes the calling thread's blocked signal mask.                | all     | stack traces | Called from ART's signal chain wrapper; stack walk crashes the app (`SIGSEGV`)          | A `callerFilter` still works (checks return address without a stack walk) |
-| `mmap`, with `early: true`                   | Android      | Maps files or anonymous virtual memory into the process address space.       | V8      | stack traces | Stack trace before `targetReady` under V8 stalls startup (`targetReady` never resolves) | QuickJS, or `early: false`                                                |
+| `mmap`, with `installEarly: true`            | Android      | Maps files or anonymous virtual memory into the process address space.       | V8      | stack traces | Stack trace before `targetReady` under V8 stalls startup (`targetReady` never resolves) | QuickJS, or `installEarly: false`                                         |
 
 A function is matched by its symbol and module. Except for `dlopen`, the module is the C library: `libc.so` on Android; on iOS (beta) `libSystem.B.dylib` or the `libsystem_*.dylib` that defines the function, e.g. `libsystem_pthread.dylib`. The functions were measured on Android; on iOS they are blocked as a precaution, as the same cause is likely. A hook by `offset:` on one of these functions isn't detected.
 

@@ -1,7 +1,7 @@
 import { ConstantValues, FrookySettings, ObjcValueDecoderName } from "../frookySettings";
 import { ObjcHookDeclaration } from "../hook/hookDeclaration";
-import { InputParam, normalizeInputParams, normalizeInputReturnSettings, ObjcValueType } from "./inputDecodableTypes";
-import { InputReturnSettings, InputSettings, mergeSettings, toHookDetails } from "./inputSettings";
+import { InputParam, normalizeInputParams, normalizeInputMethodReturn, ObjcValueType } from "./inputDecodableTypes";
+import { InputMethodReturn, InputSettings, mergeSettings, toHookDetails } from "./inputSettings";
 
 /**
  * An Objective-C method: `-` for an instance method or `+` for a class method, then its selector, e.g.
@@ -34,7 +34,7 @@ export interface InputObjcHookDetails {
    * How the return value is decoded. The return type is read from the method's type encoding; no type is
    * declared.
    */
-  returns?: InputReturnSettings<ObjcValueDecoderName, ConstantValues>;
+  returns?: InputMethodReturn<ObjcValueDecoderName, ConstantValues>;
 
   /** Settings for this method. Override the collection's settings. */
   settings?: InputSettings;
@@ -107,7 +107,7 @@ export function normalizeObjcHook(
     // Without whitespace, so spacing differences produce the same fingerprint.
     method: `${kind ?? ""}${selector}`,
     ...(params && { params: normalizeInputParams(params, decoderSettings) }),
-    ...(returns && { returns: normalizeInputReturnSettings(returns, decoderSettings) }),
+    ...(returns && { returns: normalizeInputMethodReturn(returns, decoderSettings) }),
     hookSettings,
     decoderSettings,
   };

@@ -94,7 +94,7 @@ export class NativeHookManager extends HookManager<NativeHookDeclaration, Native
     this.knownLibraries = options.knownLibraries ?? [];
   }
 
-  // Defers installation until targetReady for startup stability unless `early: true` is set.
+  // Defers installation until targetReady for startup stability unless `installEarly: true` is set.
   public async resolveHooks(
     declarations: NativeHookDeclaration[],
     source?: string,
@@ -103,9 +103,9 @@ export class NativeHookManager extends HookManager<NativeHookDeclaration, Native
     logger.info(
       `Resolving ${plural(declarations.length, "native hook")} in ${plural(new Set(declarations.map((h) => h.module)).size, "module")}${fromSource(source)}`,
     );
-    const earlyCount = declarations.filter((declaration) => declaration.hookSettings.early).length;
+    const earlyCount = declarations.filter((declaration) => declaration.hookSettings.installEarly).length;
     if (earlyCount > 0 && !this.frookyAgent.isTargetReady) {
-      logger.info(`Early hooking: installing ${plural(earlyCount, "native hook")} with 'early: true' before targetReady${fromSource(source)}`);
+      logger.info(`Early hooking: installing ${plural(earlyCount, "native hook")} with 'installEarly: true' before targetReady${fromSource(source)}`);
     }
 
     const hookIndicesByModule = new Map<string, number[]>();
@@ -191,7 +191,7 @@ export class NativeHookManager extends HookManager<NativeHookDeclaration, Native
         patternHook.found = patternHook.settled = true;
         patternHook.stopped = !laterHooks;
         results[patternHook.index] =
-          patternHook.declaration.hookSettings.early || this.frookyAgent.isTargetReady ? hooks : this.targetReady().then(() => hooks);
+          patternHook.declaration.hookSettings.installEarly || this.frookyAgent.isTargetReady ? hooks : this.targetReady().then(() => hooks);
       } else {
         results[patternHook.index] = this.targetReady().then<NativeHook[] | Waiting<NativeHook[]>>(() =>
           patternHook.found ? patternHook.firstHooks : { waiting: patternHook.firstHooks },
@@ -231,7 +231,7 @@ export class NativeHookManager extends HookManager<NativeHookDeclaration, Native
             patternHook.settled = true;
             patternHook.settle(hooks);
           };
-          if (patternHook.declaration.hookSettings.early || this.frookyAgent.isTargetReady) {
+          if (patternHook.declaration.hookSettings.installEarly || this.frookyAgent.isTargetReady) {
             install();
           } else {
             waitingForTargetReady += hooks.length;
@@ -249,7 +249,7 @@ export class NativeHookManager extends HookManager<NativeHookDeclaration, Native
 
   private resolveInLoadedModule(declaration: NativeHookDeclaration, module: Module, exports: ModuleExports): Resolution<NativeHook[] | null> {
     const hooks = resolveNativeHook(declaration, module, exports);
-    if (!hooks || declaration.hookSettings.early || this.frookyAgent.isTargetReady) return hooks;
+    if (!hooks || declaration.hookSettings.installEarly || this.frookyAgent.isTargetReady) return hooks;
     return this.targetReady().then(() => hooks);
   }
 
@@ -261,7 +261,7 @@ export class NativeHookManager extends HookManager<NativeHookDeclaration, Native
   ): NativeHook[] | null | Promise<NativeHook[] | null> {
     const hooks = resolveNativeHook(declaration, module, exports);
     if (!hooks) return null;
-    if (declaration.hookSettings.early || this.frookyAgent.isTargetReady) {
+    if (declaration.hookSettings.installEarly || this.frookyAgent.isTargetReady) {
       this.registerHooks(hooks, source);
       return hooks;
     }
@@ -274,7 +274,7 @@ export class NativeHookManager extends HookManager<NativeHookDeclaration, Native
   private warnAboutUnhookedLoad(module: Module, waitingHooks: number, source?: string): void {
     if (waitingHooks === 0) return;
     logger.warn(
-      `Module '${module.name}' loads before targetReady: ${plural(waitingHooks, "hook")} on it ${waitingHooks === 1 ? "is" : "are"} installed at targetReady, after its constructors and JNI_OnLoad ran. Set 'early: true' to record their calls${fromSource(source)}`,
+      `Module '${module.name}' loads before targetReady: ${plural(waitingHooks, "hook")} on it ${waitingHooks === 1 ? "is" : "are"} installed at targetReady, after its constructors and JNI_OnLoad ran. Set 'installEarly: true' to record their calls${fromSource(source)}`,
     );
   }
 
