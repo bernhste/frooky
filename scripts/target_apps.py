@@ -271,7 +271,7 @@ def cmd_build(args: argparse.Namespace) -> int:
         art = artifact_path(platform, app, sdk)
         rel_art = art.relative_to(ROOT) if art.is_relative_to(ROOT) else art
         if not args.clean and is_cached(platform, app, sdk, options):
-            print(f"  ok    {app} ({label}) — cached at {rel_art}", flush=True)
+            print(f"  ok    {app} ({label}) - cached at {rel_art}", flush=True)
             continue
 
         print(f"===== Building {app} ({label}) =====", flush=True)

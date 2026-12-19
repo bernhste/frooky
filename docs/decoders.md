@@ -360,11 +360,11 @@ Strings and buffers decoded as hex end with `...` when they're cut, arrays end w
 
 ### `byteFormat`: Choose How Byte Buffers Are Decoded
 
-Byte buffers often carry UTF-8 text (JSON, JWTs, HTTP bodies, Keychain items) just as often as binary data. `byteFormat` controls how frooky decodes general-purpose byte buffers — Java `byte[]` and `ByteBuffer`, Objective-C `NSData`, Swift `Foundation.Data`, and native `void *`, `unsigned char *`, `uint8_t *`, `int8_t *` and `jbyte *` buffers with a `slice`:
+Byte buffers often carry UTF-8 text (JSON, JWTs, HTTP bodies, Keychain items) just as often as binary data. `byteFormat` controls how frooky decodes general-purpose byte buffers (Java `byte[]` and `ByteBuffer`, Objective-C `NSData`, Swift `Foundation.Data`, and native `void *`, `unsigned char *`, `uint8_t *`, `int8_t *` and `jbyte *` buffers with a `slice`):
 
 - `"auto"` (default): decodes the buffer as UTF-8 text if all bytes are printable UTF-8 (printable ASCII, `\t`, `\n`, `\r`, or valid multi-byte UTF-8 characters), and falls back to `"0x..."` hex otherwise. An empty 0-byte buffer is decoded as `""`.
 - `"hex"`: always decodes the buffer as `"0x..."` hex, even when its bytes are printable text (an empty 0-byte buffer is `"0x"`).
-- `"string"`: always decodes the buffer as text — UTF-8 if valid, otherwise ASCII with `.` for non-printable bytes — which is useful when inspecting binary payloads with embedded strings.
+- `"string"`: always decodes the buffer as text (UTF-8 if valid, otherwise ASCII with `.` for non-printable bytes), which is useful when inspecting binary payloads with embedded strings.
 
 `byteFormat` is a setting of the file, a hook collection or a hook, not of a single value: use `decoder: hex` or `decoder: string` there. Unlike these, which only decode the parameter or return value itself, `byteFormat` also applies to the buffers in nested containers (`Bundle`, `ContentValues`, `Map`, `NSArray`, `NSDictionary`, and Swift structs, enums and collections). Cryptographic key, IV and salt fields (`Key.getEncoded()`, `Cipher.getIV()`, `KeySpec` and `AlgorithmParameterSpec` getters) always stay hex. The `decoder` of a parameter or return value wins over `byteFormat` (`decoder: base64` always decodes printable UTF-8 as text and binary bytes as hex).
 

@@ -177,19 +177,19 @@ sequenceDiagram
     participant Agent as Frooky Agent<br/>(Injected in app)
     participant App as App Process<br/>(Android Runtime)
 
-    Note over Host,App: Phase 1 — Paused at spawn: inject agent & stage 1 early hooks
+    Note over Host,App: Phase 1: Paused at spawn - inject agent & stage 1 early hooks
     Host->>App: Spawn suspended & inject agent
     Agent->>App: Stage 1 hooks installed & queue Java.perform()
 
-    Note over Host,App: Phase 2 — Resumed: Android runtime startup
+    Note over Host,App: Phase 2: Resumed - Android runtime startup
     Host->>App: resume()
 
-    Note over Agent,App: Phase 3 — targetReady (Java.perform() resolves)
+    Note over Agent,App: Phase 3: targetReady (Java.perform() resolves)
     App->>App: BIND_APPLICATION creates PathClassLoader and the app's AppComponentFactory<br/>(its code and libraries run before targetReady: only installEarly: true hooks record them)
     App->>Agent: Java.perform() callback fires (targetReady resolves!)
     Agent->>App: Stage 3 hooks armed & module watcher ready,<br/>the main thread waits for it before LoadedApk.makeApplication()
 
-    Note over Agent,App: Phase 4 — App code & EARLIEST native library load (lib*.so)
+    Note over Agent,App: Phase 4: App code & EARLIEST native library load (lib*.so)
     App->>App: LoadedApk.makeApplication() loads custom Application class
     Note over App: ⚡ EARLIEST POINT: static initializer (Application.<clinit>)<br/>calls System.loadLibrary("app")
     App->>Agent: dlopen("libapp.so") triggers linker hook
