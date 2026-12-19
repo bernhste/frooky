@@ -7,6 +7,7 @@
 - [Forms](#forms)
 - [Java Parameters](#java-parameters)
 - [Native Parameters](#native-parameters)
+  - [Optional Arguments](#optional-arguments)
 - [What a Parameter Can Have](#what-a-parameter-can-have)
 
 <!-- /TOC -->
@@ -88,6 +89,19 @@ int sqlite3_exec(
 frooky doesn't know the type names of every library, e.g. `GLfloat`: [`types`](./decoders-native.md#own-type-names) at the top of the hook file says what they stand for.
 
 Declare the parameters up to the last one you want to decode; the ones after it can be left out. How each type is decoded is described in [Decoders for Native Hooks](./decoders-native.md#how-frooky-picks-a-decoder).
+
+### Optional Arguments
+
+Some C functions take optional arguments, written as `...` in C, e.g. the `mode` of [`open`](https://www.man7.org/linux/man-pages/man2/open.2.html) or the values of `printf`:
+
+```c
+int open(const char *path, int flags, ... /* mode_t mode */);
+```
+
+You can declare them like the other parameters, but a function isn't told how many it got, so frooky can't know either. If the caller didn't pass one, the value shown is a leftover and means nothing. The other arguments tell which ones count: for `open`, `mode` only does if `flags` contains `O_CREAT` or `O_TMPFILE`, and for `printf`, the format says how many values there are.
+
+> [!IMPORTANT]
+> On iOS (beta), leave optional arguments out. iOS passes them in another place than the other arguments, where frooky doesn't look, so it shows a wrong value even if the caller passed them.
 
 ## What a Parameter Can Have
 
