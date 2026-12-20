@@ -474,6 +474,13 @@ function integerInfoOf(baseType: string): { size: number; signed: boolean } | un
   return cKind ? C_KIND_INT_INFO[cKind] : undefined;
 }
 
+// A struct around one integer, as an `OptionSet` is, e.g. `JSONEncoder.OutputFormatting`.
+function rawValueTypeOf(baseType: string): string | undefined {
+  const members = memberTypesOf(baseType);
+  const rawValueType = members?.size === 1 ? members.get("rawValue") : undefined;
+  return rawValueType !== undefined && integerInfoOf(rawValueType) ? rawValueType : undefined;
+}
+
 function integerInfoForValue(raw: unknown, baseType: string): { size: number; signed: boolean } | undefined {
   const effective = runtimeBaseType(raw, baseType);
   const known = integerInfoOf(effective);
@@ -507,8 +514,12 @@ function floatSizeForValue(raw: unknown, baseType: string): number | undefined {
 
 function readIntegerForConstants(raw: unknown, baseType: string): { value: number | string; bits: UInt64 } | undefined {
   const info = integerInfoForValue(raw, baseType);
-  if (!info) return undefined;
   const inner = isSwiftBridgeObject(raw) && raw.$kind === "value" ? raw.$fields : raw;
+  if (!info) {
+    if (typeof inner !== "object" || inner === null || Object.keys(inner).join() !== "rawValue") return undefined;
+    const type = runtimeBaseType(raw, baseType);
+    return readIntegerForConstants((inner as { rawValue: unknown }).rawValue, rawValueTypeOf(type) ?? type);
+  }
   const bits = unsignedBitsOfNumber(inner, info.size);
   if (!bits) return undefined;
   if (inner instanceof Int64 || inner instanceof UInt64) {
@@ -523,7 +534,7 @@ function readIntegerForConstants(raw: unknown, baseType: string): { value: numbe
 export function supportsCustomDecoderType(typeName: string, decoder: "hex" | "base64" | "constant" | "bitmask"): boolean {
   if (isDynamicSwiftType(typeName)) return true;
   const base = stripOptionalLayers(typeName);
-  if (decoder === "constant" || decoder === "bitmask") return integerInfoOf(base) !== undefined;
+  if (decoder === "constant" || decoder === "bitmask") return integerInfoOf(base) !== undefined || rawValueTypeOf(base) !== undefined;
   if (decoder === "base64") return base === "Swift.String" || base === "Swift.Character" || base === "Foundation.Data";
   return (
     base === "Swift.String" ||
@@ -618,7 +629,7 @@ export class SwiftBase64Decoder extends Decoder<SwiftHookValue> {
 
 export class SwiftConstantsDecoder extends Decoder<SwiftHookValue> {
   readonly decoderName = "SwiftConstantsDecoder";
-  readonly description = "Decodes a Swift integer or imported C enum as the name of its constant.";
+  readonly description = "Decodes a Swift integer, an imported C enum or the `rawValue` of a struct as the name of its constant.";
 
   private readonly constants: Record<string, number>;
   private readonly baseType = stripOptionalLayers(this.type);
@@ -644,7 +655,8 @@ export class SwiftConstantsDecoder extends Decoder<SwiftHookValue> {
 
 export class SwiftBitmaskDecoder extends Decoder<SwiftHookValue> {
   readonly decoderName = "SwiftBitmaskDecoder";
-  readonly description = "Decodes a Swift integer or imported C option set as the names of the constants whose bits are set.";
+  readonly description =
+    "Decodes a Swift integer, an imported C option set or the `rawValue` of an `OptionSet` as the names of the constants whose bits are set.";
 
   private readonly constantSet: { constants: Record<string, number> };
   private readonly baseType = stripOptionalLayers(this.type);

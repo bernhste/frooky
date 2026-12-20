@@ -1,0 +1,55 @@
+metadata:
+  name: "Stripped Apps (iOS, beta): Constants and Bitmasks of Apple's APIs"
+  description: |
+    Apple's APIs take enums and options as plain numbers. `constant` and `bitmask` show them by name, also in a
+    stripped app, with the names and values from Apple's documentation or headers.
+  version: 1
+  author: frooky dev
+  platform: iOS
+
+# Target: tests/target-apps/ios/value-passing-release (MastgTest.swift), press "Start".
+# Run:    frooky -U -f value_passing_release.frooky.target.app docs/examples/ios/swift/08_stripped_apps/05_constants_and_bitmasks.yaml   (iOS device)
+#         frooky -f value_passing_release.frooky.target.app docs/examples/ios/swift/08_stripped_apps/05_constants_and_bitmasks.yaml      (iOS Simulator on this Mac)
+# See:    docs/decoders.md#constant-and-bitmask-decode-named-constants
+
+# Only the app's own calls: Apple's frameworks call these APIs too.
+settings:
+  callerFilter: { startsWith: MASTestApp }
+
+hookCollections:
+  # An enum: is a request answered from the cache?
+  # Docs: https://developer.apple.com/documentation/foundation/nsurlrequest/cachepolicy-swift.enum
+  - swiftStruct: Foundation.URLRequest
+    hooks:
+      - method: init(url:cachePolicy:timeoutInterval:)
+        # init(url: URL, cachePolicy: URLRequest.CachePolicy = .useProtocolCachePolicy, timeoutInterval: TimeInterval = 60.0)
+        params:
+          - URL
+          - [URLRequest.CachePolicy, { decoder: { constant: { useProtocolCachePolicy: 0, reloadIgnoringLocalCacheData: 1, returnCacheDataElseLoad: 2, returnCacheDataDontLoad: 3 } } }]
+          - TimeInterval
+
+  # Options that can be combined: how is Base64 text split into lines?
+  # Docs: https://developer.apple.com/documentation/foundation/nsdata/base64encodingoptions
+  - swiftStruct: Foundation.Data
+    hooks:
+      - method: base64EncodedString(options:)
+        # func base64EncodedString(options: Data.Base64EncodingOptions = []) -> String
+        params:
+          - [Data.Base64EncodingOptions, { decoder: { bitmask: { lineLength64Characters: 0x1, lineLength76Characters: 0x2, endLineWithCarriageReturn: 0x10, endLineWithLineFeed: 0x20 } } }]
+
+  # An enum of an Objective-C API: is the passcode enough to unlock, or only biometrics?
+  # Docs: https://developer.apple.com/documentation/localauthentication/lapolicy?language=objc
+  - objcClass: LAContext
+    hooks:
+      - method: "-canEvaluatePolicy:error:"
+        params:
+          - [NSInteger, policy, { decoder: { constant: { deviceOwnerAuthenticationWithBiometrics: 1, deviceOwnerAuthentication: 2 } } }]
+          - [NSError **, error, { direction: out }]
+
+# Expected events:
+#   URLRequest init(...):      argsIn [{type: Foundation.URL, ...}, {type: __C.NSURLRequestCachePolicy, name: cachePolicy,
+#                              value: "reloadIgnoringLocalCacheData"}, {type: Swift.Double, ...}] (without the decoder: "1")
+#   base64EncodedString:       2 events, options [] and ["lineLength64Characters", "endLineWithLineFeed"] (without the
+#                              decoder: "0" and "33")
+#   -canEvaluatePolicy:error:: argsIn [{type: NSInteger, name: policy, value: "deviceOwnerAuthenticationWithBiometrics"}],
+#                              returnValue false in a simulator, with an LAError in `error`

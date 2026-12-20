@@ -278,6 +278,35 @@ describe("swiftDecoders", () => {
       ]);
     });
 
+    it("names the rawValue of an OptionSet written in Swift", () => {
+      const type = "Foundation.JSONEncoder.OutputFormatting";
+      const constants = { prettyPrinted: 1, sortedKeys: 2 };
+      const bitmask = { decoder: "bitmask" as const, decoderOptions: { constants } };
+      const constant = { decoder: "constant" as const, decoderOptions: { constants } };
+
+      expect([
+        decode(type, { rawValue: uint64(3) }),
+        decode(type, { rawValue: uint64(3) }, bitmask),
+        decode(type, { rawValue: uint64(10) }, bitmask),
+        decode(type, { rawValue: uint64(0) }, bitmask),
+        decode(type, { rawValue: uint64(2) }, constant),
+        decode(type, { rawValue: uint64(3) }, constant),
+        decode("A", { rawValue: uint64(1) }, bitmask, type),
+        decode(`${type}?`, { some: { rawValue: uint64(2) } }, bitmask, optionalMetadata(type)),
+        decode(`${type}?`, null, bitmask, optionalMetadata(type)),
+      ]).toEqual([
+        { rawValue: "3" },
+        ["prettyPrinted", "sortedKeys"],
+        ["sortedKeys", "0x8"],
+        [],
+        "sortedKeys",
+        "3",
+        ["prettyPrinted"],
+        ["sortedKeys"],
+        null,
+      ]);
+    });
+
     it("throws without constants", () => {
       expect(() => decoderFor("Swift.Int", { decoder: "constant" })).toThrow("needs its constants");
       expect(() => decoderFor("Swift.Int", { decoder: "bitmask" })).toThrow("needs its constants");
@@ -285,7 +314,7 @@ describe("swiftDecoders", () => {
   });
 
   describe("supportsCustomDecoderType()", () => {
-    it("allows hex on text, Data and numbers, base64 on text and Data, constants and bitmask on integers, and all on generics and Any", () => {
+    it("allows hex on text, Data and numbers, base64 on text and Data, constants and bitmask on integers and option sets, and all on generics and Any", () => {
       expect([
         supportsCustomDecoderType("Foundation.Data?", "hex"),
         supportsCustomDecoderType("Swift.Optional<Swift.Double>", "hex"),
@@ -293,11 +322,13 @@ describe("swiftDecoders", () => {
         supportsCustomDecoderType("Foundation.Data", "base64"),
         supportsCustomDecoderType("__C.CLAuthorizationStatus", "constant"),
         supportsCustomDecoderType("UInt8?", "bitmask"),
+        supportsCustomDecoderType("Foundation.JSONEncoder.OutputFormatting", "bitmask"),
+        supportsCustomDecoderType("Foundation.JSONEncoder.OutputFormatting?", "constant"),
         supportsCustomDecoderType("A", "hex"),
         supportsCustomDecoderType("Swift.Optional<A>", "base64"),
         supportsCustomDecoderType("A.Element", "constant"),
         supportsCustomDecoderType("Any", "bitmask"),
-      ]).toEqual([true, true, true, true, true, true, true, true, true, true]);
+      ]).toEqual(Array(12).fill(true));
     });
 
     it("rejects the other types, and the resolver throws for them", () => {
@@ -306,7 +337,8 @@ describe("swiftDecoders", () => {
         supportsCustomDecoderType("Swift.Int", "base64"),
         supportsCustomDecoderType("Swift.Double", "constant"),
         supportsCustomDecoderType("Swift.String", "bitmask"),
-      ]).toEqual([false, false, false, false]);
+        supportsCustomDecoderType("Swift.Range<Swift.Int>", "bitmask"),
+      ]).toEqual([false, false, false, false, false]);
       expect(() => decoderFor("Swift.Bool", { decoder: "hex" })).toThrow("decoder 'hex' doesn't decode a value of type 'Swift.Bool'");
     });
   });

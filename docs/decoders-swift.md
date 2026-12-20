@@ -30,13 +30,15 @@ A value's type is the one from the method's demangled symbol, specialized with t
 
 Nested values count against `maxDepth`. Swift hooks support the shared decoders:
 
-| Decoder    | Decodes a value as                                                                                                                         |
-| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| `string`   | A `Foundation.Data` (or `Optional<Foundation.Data>`) as UTF-8 text (up to `maxLength` bytes), and any other value as `Swift.String`        |
-| `hex`      | A `Foundation.Data`, `Swift.String` or `Swift.Character` as hex bytes, or a number as hex of its bits                                      |
-| `base64`   | Base64 text in a `Swift.String`, `Swift.Character` or `Foundation.Data`, decoded as in [`base64`](./decoders.md#base64-decode-base64-text) |
-| `constant` | A Swift integer or imported C enum as the name of its constant, e.g. `{ constant: { open: 1 } }`                                           |
-| `bitmask`  | A Swift integer or imported C option set as the names of the constants whose bits are set, e.g. `{ bitmask: { read: 1 } }`                 |
+| Decoder    | Decodes a value as                                                                                                                                              |
+| ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `string`   | A `Foundation.Data` (or `Optional<Foundation.Data>`) as UTF-8 text (up to `maxLength` bytes), and any other value as `Swift.String`                             |
+| `hex`      | A `Foundation.Data`, `Swift.String` or `Swift.Character` as hex bytes, or a number as hex of its bits                                                           |
+| `base64`   | Base64 text in a `Swift.String`, `Swift.Character` or `Foundation.Data`, decoded as in [`base64`](./decoders.md#base64-decode-base64-text)                      |
+| `constant` | A Swift integer, an imported C enum or the `rawValue` of a struct as the name of its constant, e.g. `{ constant: { open: 1 } }`                                 |
+| `bitmask`  | A Swift integer, an imported C option set or the `rawValue` of an `OptionSet` as the names of the constants whose bits are set, e.g. `{ bitmask: { read: 1 } }` |
+
+An `OptionSet` written in Swift, e.g. `JSONEncoder.OutputFormatting` or one of the app's own, is a struct whose only field is an integer named `rawValue`. Without a decoder it is shown as that struct, e.g. `{ "rawValue": "3" }`, and with `decoder: { bitmask: { prettyPrinted: 1, sortedKeys: 2 } }` as `["prettyPrinted", "sortedKeys"]`. The names and values come from the hook file.
 
 On a generic parameter or existential (`Any`), these decoders inspect the concrete runtime value (e.g. `decoder: string` decodes a `Foundation.Data` passed as a generic `DataProtocol` argument into UTF-8 text).
 
