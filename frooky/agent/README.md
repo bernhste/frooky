@@ -32,7 +32,7 @@ npm ci
 
 ```sh
 npm run build:dev:android    # readable code, for working on the agent
-npm run build:prod:android   # minified
+npm run build:prod:android   # minified, without source map, as in a release
 npm run build:dev:ios        # the same for iOS
 npm run build:prod:ios
 ```

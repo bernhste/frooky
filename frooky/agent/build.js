@@ -77,7 +77,7 @@ function showHelp() {
     -t, --target <name>       Target environment (frooky, frida) [default: frooky]
     --type-check <name>       Sets TypeScript type checking (full, none) [default: full]
     -w, --watch               Re-Compiles agent.js every time code or hooks change [default: false]
-    -c, --compress            Compress agent.js [default: false]
+    -c, --compress            Compress agent.js and leave out its source map [default: false]
     -v, --verbose             Verbose output [default: false]
     --keep-build-dir          Keeps the build directory after compiling the agent [default: false]
     -h, --help                Show this help message
@@ -270,8 +270,12 @@ function fridaCompileCommand(config, args) {
   return [process.execPath, [cliPath, path.join(config.buildDir, `index.${config.target}.ts`), "-o", config.agentPath, ...args]];
 }
 
+function compressArgs(config) {
+  return config.compress ? ["--compress", "--no-source-maps"] : [];
+}
+
 function runCompileAgent(config) {
-  const result = spawnSync(...fridaCompileCommand(config, ["-T", config.typeCheck, ...(config.compress ? ["-c"] : [])]), { stdio: "inherit" });
+  const result = spawnSync(...fridaCompileCommand(config, ["-T", config.typeCheck, ...compressArgs(config)]), { stdio: "inherit" });
 
   if (result.error) {
     throw result.error;
@@ -287,7 +291,7 @@ function runCompileAgent(config) {
 
 function runWatch(config) {
   return new Promise((resolve, reject) => {
-    const fridaProcess = spawn(...fridaCompileCommand(config, ["-w", "-T", config.typeCheck, ...(config.compress ? ["-c"] : [])]), {
+    const fridaProcess = spawn(...fridaCompileCommand(config, ["-w", "-T", config.typeCheck, ...compressArgs(config)]), {
       stdio: "inherit",
     });
 
