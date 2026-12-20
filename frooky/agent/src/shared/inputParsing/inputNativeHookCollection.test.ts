@@ -1,4 +1,4 @@
-import { DEFAULT_BASE_DECODER_SETTINGS, DEFAULT_DECODER_SETTINGS, DEFAULT_HOOK_SETTINGS } from "../defaultValues";
+import { DEFAULT_BASE_DECODER_SETTINGS, DEFAULT_DECODER_SETTINGS, DEFAULT_FROOKY_SETTINGS, DEFAULT_HOOK_SETTINGS } from "../defaultValues";
 import { logger } from "../logger";
 import { normalizeInputParams, normalizeInputReturn } from "./inputDecodableTypes";
 import {
@@ -149,6 +149,14 @@ describe("inputNativeHookCollection", () => {
         warnSpy.mockRestore();
       }
     });
+  });
+
+  it("keeps an enum, also next to a map with a constant of that name", () => {
+    const optionsOf = (constant: { enum: string } | Record<string, number>) =>
+      normalizeNativeHook({ symbol: "f", params: [["int", { decoder: { constant } }]] }, "libapp.so", DEFAULT_FROOKY_SETTINGS).params![0].settings
+        .decoderOptions;
+    expect(optionsOf({ enum: "LAPolicy" })).toEqual({ enum: "LAPolicy" });
+    expect(optionsOf({ enum: 1, class: 2 })).toEqual({ constants: { enum: 1, class: 2 } });
   });
 
   describe("normalizeModuleOffset()", () => {

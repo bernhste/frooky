@@ -2,7 +2,7 @@ metadata:
   name: "Stripped Apps (iOS, beta): Constants and Bitmasks of Apple's APIs"
   description: |
     Apple's APIs take enums and options as plain numbers. `constant` and `bitmask` show them by name, also in a
-    stripped app, with the names and values from Apple's documentation or headers.
+    stripped app: frooky has the names of Apple's C enums.
   version: 1
   author: frooky dev
   platform: iOS
@@ -17,7 +17,7 @@ settings:
   callerFilter: { startsWith: MASTestApp }
 
 hookCollections:
-  # An enum: is a request answered from the cache?
+  # An enum, whose names `constant` takes from the type: is a request answered from the cache?
   # Docs: https://developer.apple.com/documentation/foundation/nsurlrequest/cachepolicy-swift.enum
   - swiftStruct: Foundation.URLRequest
     hooks:
@@ -25,7 +25,7 @@ hookCollections:
         # init(url: URL, cachePolicy: URLRequest.CachePolicy = .useProtocolCachePolicy, timeoutInterval: TimeInterval = 60.0)
         params:
           - URL
-          - [URLRequest.CachePolicy, { decoder: { constant: { useProtocolCachePolicy: 0, reloadIgnoringLocalCacheData: 1, returnCacheDataElseLoad: 2, returnCacheDataDontLoad: 3 } } }]
+          - [URLRequest.CachePolicy, { decoder: constant }]
           - TimeInterval
 
   # Options that can be combined: how is Base64 text split into lines?
@@ -35,21 +35,21 @@ hookCollections:
       - method: base64EncodedString(options:)
         # func base64EncodedString(options: Data.Base64EncodingOptions = []) -> String
         params:
-          - [Data.Base64EncodingOptions, { decoder: { bitmask: { lineLength64Characters: 0x1, lineLength76Characters: 0x2, endLineWithCarriageReturn: 0x10, endLineWithLineFeed: 0x20 } } }]
+          - [Data.Base64EncodingOptions, { decoder: bitmask }]
 
-  # An enum of an Objective-C API: is the passcode enough to unlock, or only biometrics?
+  # A plain integer, so `enum` says whose names it has: is the passcode enough to unlock, or only biometrics?
   # Docs: https://developer.apple.com/documentation/localauthentication/lapolicy?language=objc
   - objcClass: LAContext
     hooks:
       - method: "-canEvaluatePolicy:error:"
         params:
-          - [NSInteger, policy, { decoder: { constant: { deviceOwnerAuthenticationWithBiometrics: 1, deviceOwnerAuthentication: 2 } } }]
+          - [NSInteger, policy, { decoder: { constant: { enum: LAPolicy } } }]
           - [NSError **, error, { direction: out }]
 
 # Expected events:
 #   URLRequest init(...):      argsIn [{type: Foundation.URL, ...}, {type: __C.NSURLRequestCachePolicy, name: cachePolicy,
-#                              value: "reloadIgnoringLocalCacheData"}, {type: Swift.Double, ...}] (without the decoder: "1")
-#   base64EncodedString:       2 events, options [] and ["lineLength64Characters", "endLineWithLineFeed"] (without the
-#                              decoder: "0" and "33")
-#   -canEvaluatePolicy:error:: argsIn [{type: NSInteger, name: policy, value: "deviceOwnerAuthenticationWithBiometrics"}],
+#                              value: "NSURLRequestReloadIgnoringLocalCacheData"}, {type: Swift.Double, ...}] (without the decoder: "1")
+#   base64EncodedString:       2 events, options [] and ["NSDataBase64Encoding64CharacterLineLength",
+#                              "NSDataBase64EncodingEndLineWithLineFeed"] (without the decoder: "0" and "33")
+#   -canEvaluatePolicy:error:: argsIn [{type: NSInteger, name: policy, value: "LAPolicyDeviceOwnerAuthenticationWithBiometrics"}],
 #                              returnValue false in a simulator, with an LAError in `error`

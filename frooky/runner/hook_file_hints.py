@@ -54,14 +54,23 @@ def _misplaced_settings(schema: dict[str, Any], config: Any, err) -> list[str]:
     return hints
 
 
-_MAP_EXAMPLES = {"constant": "{ constant: { AF_INET: 2 } }", "bitmask": "{ bitmask: { O_CREAT: 0x40 } }"}
+_MAP_EXAMPLES = {
+    "constant": ("{ constant: { AF_INET: 2 } }", "{ constant: { enum: LAPolicy } }"),
+    "bitmask": ("{ bitmask: { O_CREAT: 0x40 } }", "{ bitmask: { enum: NSDataWritingOptions } }"),
+}
 
 
 def _missing_constants(err) -> list[str]:
-    """The schema only lists the other decoders for a `constant` or `bitmask` without a map outside of Java hooks."""
+    """The schema only lists the other decoders for a `constant` or `bitmask` alone, and only wants numbers in their map."""
+    if list(err.absolute_path)[-3:-2] == ["decoder"] and err.validator == "type" and isinstance(err.instance, str):
+        if err.absolute_path[-1] == "enum":
+            return ["'enum' is only for iOS hooks: a Java hook takes the constants of a class, e.g. { class: javax.crypto.Cipher }"]
+        if err.absolute_path[-1] in ("class", "fields"):
+            return [f"'{err.absolute_path[-1]}' is only for Java hooks: on iOS, name an enum of Apple's, e.g. {{ enum: LAPolicy }}, or write the names and values, e.g. {{ AF_INET: 2 }}"]
     if err.validator != "enum" or err.absolute_path[-1] != "decoder" or err.instance not in list(_MAP_EXAMPLES):
         return []
-    return [f"'{err.instance}' needs its names and values here, e.g. {_MAP_EXAMPLES[err.instance]}. Only Java hooks can read them from the class"]
+    names, enum = _MAP_EXAMPLES[err.instance]
+    return [f"'{err.instance}' of a native hook needs the names and values, e.g. {names}, or on iOS an enum of Apple's, e.g. {enum}"]
 
 
 def _yaml(value: Any) -> str:

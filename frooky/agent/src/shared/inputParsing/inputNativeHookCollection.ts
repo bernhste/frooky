@@ -1,9 +1,9 @@
-import { ConstantValues, FrookySettings, NativeDecoderName, WithoutBareConstants } from "../frookySettings";
+import { FrookySettings, NativeDecoderName, WithoutBareConstants } from "../frookySettings";
 import { NativeHookDeclaration } from "../hook/hookDeclaration";
 import { InputParam, InputReturn, NativeValueType, normalizeInputParams, normalizeInputReturn } from "./inputDecodableTypes";
 import { isJavaHookCollection } from "./inputJavaHookCollection";
 import { isObjcHookCollection } from "./inputObjcHookCollection";
-import { InputSettings, mergeSettings, toHookDetails } from "./inputSettings";
+import { EnumConstants, InputSettings, mergeSettings, toHookDetails } from "./inputSettings";
 import { isSwiftHookCollection } from "./inputSwiftHookCollection";
 
 /**
@@ -16,7 +16,7 @@ export interface InputNativeHookBase {
    * Parameters of the function, in order. Without them, frooky decodes the arguments of the common C functions it
    * knows, e.g. `open` or `SSL_write`, and none of any other function.
    */
-  params?: InputParam<NativeValueType, WithoutBareConstants<NativeDecoderName>, ConstantValues>[];
+  params?: InputParam<NativeValueType, WithoutBareConstants<NativeDecoderName>, EnumConstants>[];
 
   /**
    * Return type of the function. Without it, the return value is only decoded if frooky knows the function, e.g. `open`.

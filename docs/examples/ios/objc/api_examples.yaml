@@ -61,7 +61,7 @@ hookCollections:
     hooks:
       - method: "-canEvaluatePolicy:error:"
         params:
-          - [NSInteger, policy, { decoder: { constant: { deviceOwnerAuthenticationWithBiometrics: 1, deviceOwnerAuthentication: 2 } } }]
+          - [LAPolicy, policy, { decoder: constant }]
           - [NSError **, error, { direction: out }]
 
 # Expected events:
@@ -71,5 +71,5 @@ hookCollections:
 #                                        useAuxiliaryFile true, returnValue true
 #   -[NSString writeToFile:...]:         path ".../tmp/frooky.txt", enc "4" (UTF-8), returnValue true, error null
 #   -[NSURL initWithString:]:            URLString "https://mas.owasp.org/?token=abc"
-#   -[LAContext canEvaluatePolicy:error:]: policy "deviceOwnerAuthenticationWithBiometrics", returnValue false in a
-#                                        simulator, with an LAError in `error`
+#   -[LAContext canEvaluatePolicy:error:]: policy "LAPolicyDeviceOwnerAuthenticationWithBiometrics", returnValue
+#                                        false in a simulator, with an LAError in `error`

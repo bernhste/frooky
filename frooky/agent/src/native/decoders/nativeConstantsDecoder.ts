@@ -6,6 +6,12 @@ import { ConstantSet, decodeConstant, decodeBitmask } from "../../shared/decoder
 import { FUNDAMENTAL_TYPE_SIZES, parseNativeFridaType } from "./nativeFridaType";
 import { decodeSigned64 } from "./nativeValueDecoder";
 
+// The iOS agent replaces an enum by its constants, see ios/cEnums.ts.
+function assertNoSdkEnum({ settings }: Decodable): void {
+  const name = settings.decoderOptions?.enum;
+  if (name !== undefined) throw new Error(`'enum: ${name}' is only possible on iOS, write the names and values instead, e.g. { AF_INET: 2 }`);
+}
+
 export type NativeIntType = { size: number; unsigned: boolean };
 
 // Unknown integer types (e.g. mode_t) default to signed 32-bit, matching a C enum.
@@ -39,6 +45,7 @@ export class NativeConstantsDecoder extends Decoder<NativePointer> {
   // A null preset means a built-in preset has no values on this platform; undefined means the constants of the hook file.
   constructor(decodable: Decodable, preset?: ConstantSet | null) {
     super(decodable);
+    assertNoSdkEnum(decodable);
     this.constants = preset === undefined ? decodable.settings.decoderOptions?.constants : preset?.constants;
     if (!this.constants && preset === undefined) {
       logger.warn(
@@ -66,6 +73,7 @@ export class NativeBitmaskDecoder extends Decoder<NativePointer> {
 
   constructor(decodable: Decodable, preset?: ConstantSet | null) {
     super(decodable);
+    assertNoSdkEnum(decodable);
     if (preset !== undefined) {
       this.constantSet = preset ?? undefined;
     } else if (decodable.settings.decoderOptions?.constants) {

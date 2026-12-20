@@ -9,6 +9,7 @@ import {
   FrookySettings,
   HookSettings,
   JavaConstantFields,
+  SdkEnum,
   Slice,
 } from "../frookySettings";
 
@@ -47,11 +48,18 @@ export interface InputBitmaskDecoder<TConstants = ConstantValues> {
 export type JavaConstants = ConstantValues | JavaConstantFields;
 
 /**
+ * The constants of `constant` and `bitmask` in the other hooks: their names and values, or on iOS an enum of Apple's.
+ *
+ * @public
+ */
+export type EnumConstants = ConstantValues | SdkEnum;
+
+/**
  * A decoder: its name, or `constant` or `bitmask` with its constants.
  *
  * @public
  */
-export type InputDecoder<TDecoder extends DecoderName = DecoderName, TConstants = JavaConstants> =
+export type InputDecoder<TDecoder extends DecoderName = DecoderName, TConstants = JavaConstants | EnumConstants> =
   TDecoder | InputConstantDecoder<TConstants> | InputBitmaskDecoder<TConstants>;
 
 /**
@@ -59,7 +67,10 @@ export type InputDecoder<TDecoder extends DecoderName = DecoderName, TConstants 
  *
  * @public
  */
-export interface InputReturnSettings<TDecoder extends DecoderName = DecoderName, TConstants = JavaConstants> extends Partial<DecodingLimits> {
+export interface InputReturnSettings<
+  TDecoder extends DecoderName = DecoderName,
+  TConstants = JavaConstants | EnumConstants,
+> extends Partial<DecodingLimits> {
   /**
    * The decoder to use instead of the one chosen from the type, e.g. `hex`, or
    * `{ constant: { AF_INET: 2 } }`. Java, native, Objective-C and Swift hooks each have their own decoders, see
@@ -74,7 +85,7 @@ export interface InputReturnSettings<TDecoder extends DecoderName = DecoderName,
  *
  * @public
  */
-export type InputMethodReturn<TDecoder extends DecoderName = DecoderName, TConstants = JavaConstants> =
+export type InputMethodReturn<TDecoder extends DecoderName = DecoderName, TConstants = JavaConstants | EnumConstants> =
   InputReturnSettings<TDecoder, TConstants> | { settings: InputReturnSettings<TDecoder, TConstants> };
 
 /**
@@ -82,10 +93,10 @@ export type InputMethodReturn<TDecoder extends DecoderName = DecoderName, TConst
  *
  * @public
  */
-export interface InputParamSettings<TDecoder extends DecoderName = DecoderName, TConstants = JavaConstants> extends InputReturnSettings<
-  TDecoder,
-  TConstants
-> {
+export interface InputParamSettings<
+  TDecoder extends DecoderName = DecoderName,
+  TConstants = JavaConstants | EnumConstants,
+> extends InputReturnSettings<TDecoder, TConstants> {
   /** When the parameter is decoded. Default: `"in"`. */
   direction?: Direction;
 
@@ -119,14 +130,15 @@ export function mergeSettings(inherited: FrookySettings, settings: InputSettings
   };
 }
 
-function isConstantFields(constants: JavaConstants): constants is JavaConstantFields {
-  return typeof constants.class === "string" || typeof constants.fields === "string";
+// A map can have constants of the names `class`, `fields` and `enum`, whose values are numbers.
+function isConstantValues(constants: JavaConstants | EnumConstants): constants is ConstantValues {
+  return Object.values(constants).every((value) => typeof value === "number");
 }
 
 function normalizeDecoder(decoder: InputDecoder): Pick<DecoderSettings, "decoder" | "decoderOptions"> {
   if (typeof decoder === "string") return { decoder };
   const [name, constants] = "constant" in decoder ? (["constant", decoder.constant] as const) : (["bitmask", decoder.bitmask] as const);
-  return { decoder: name, decoderOptions: isConstantFields(constants) ? constants : { constants } };
+  return { decoder: name, decoderOptions: isConstantValues(constants) ? { constants } : constants };
 }
 
 export function normalizeValueSettings(

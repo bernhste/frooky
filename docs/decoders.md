@@ -544,7 +544,12 @@ Many APIs take an integer that stands for one or more named constants, e.g. the 
 
 The constants follow the name of the decoder, as a map with at least one name: `{ decoder: { constant: { AF_INET: 2 } } }`.
 
-Only Java hooks can leave out the map, because a Java class keeps the names and values of its constants in the running app, see [The Constants of a Class](#java-hooks-the-constants-of-a-class). A compiled C or Objective-C program only has the numbers, and so has an enum that Swift imports from C. So frooky rejects `decoder: constant` and `decoder: bitmask` without a map in native, Objective-C and Swift hooks. Swift's own enums need no decoder: frooky shows the name of the case.
+Two kinds of constants need no map:
+
+- **Java hooks** read them from a class, which keeps their names and values in the running app, see [The Constants of a Class](#java-hooks-the-constants-of-a-class).
+- **iOS hooks** (beta) know the C enums of Apple's APIs, e.g. `LAPolicy`, see [Apple's Enums](#ios-hooks-apples-enums).
+
+Any other C or Objective-C code only has the numbers, as the compiler leaves out the names. Swift's own enums need no decoder: frooky shows the name of the case.
 
 The constants are numbers, so only numeric values can be decoded:
 
@@ -635,6 +640,46 @@ frooky looks the class up when it installs the hook: in the app's default class 
 Other common bitmasks: the `flags` of `PendingIntent.getActivity()` (`{ fields: "FLAG_*" }` on `PendingIntent`), of `Context.registerReceiver()` (`{ class: android.content.Context, fields: "RECEIVER_*" }`) and of `Window.setFlags()` (`{ class: android.view.WindowManager.LayoutParams, fields: "FLAG_*" }`).
 
 See [`03_custom_decoders.yaml`](examples/android/java/03_decoders/03_custom_decoders.yaml) and [`04_constants_and_bitmasks.yaml`](examples/android/native/03_decoders/04_constants_and_bitmasks.yaml).
+
+#### iOS Hooks: Apple's Enums
+
+A running iOS app only has the numbers of a C enum, too, but frooky brings the names and values of the enums and options in the iOS SDK (beta). `enum` says which one a number belongs to, like `class` in a Java hook:
+
+| `decoder`                          | Constants                                                                                                  |
+| ---------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `{ constant: { enum: LAPolicy } }` | those of this enum                                                                                         |
+| `constant`                         | those of the type of the value, if it is such an enum, e.g. `[LAPolicy, policy, ...]`. Not in native hooks |
+| `{ constant: { NAME: value } }`    | the map                                                                                                    |
+
+[`-canEvaluatePolicy:error:`](<https://developer.apple.com/documentation/localauthentication/lacontext/canevaluatepolicy(_:error:)?language=objc>) takes an `LAPolicy`. These two hooks show it as `"LAPolicyDeviceOwnerAuthenticationWithBiometrics"` instead of `1`:
+
+```yaml
+objcClass: LAContext
+hooks:
+  - method: "-canEvaluatePolicy:error:"
+    params:
+      - [LAPolicy, policy, { decoder: constant }]
+      - [NSError **, error, { direction: out }]
+  - method: "-canEvaluatePolicy:error:"
+    params:
+      - [NSInteger, policy, { decoder: { constant: { enum: LAPolicy } } }]
+      - [NSError **, error, { direction: out }]
+```
+
+`bitmask` works the same way for options, e.g. `{ bitmask: { enum: NSDataWritingOptions } }`. `enum` also helps where the type only says integer: for an app's own method that passes the number on, or a function hooked by [`offset`](./native-hook-declaration.md#hooking-functions-without-a-symbol):
+
+```yaml
+module: MyApp
+hooks:
+  - offset: 0x1a2b4
+    params: [[long, policy, { decoder: { constant: { enum: LAPolicy } } }]]
+```
+
+- The enum is written by its name in C (`NSURLRequestCachePolicy`) or in Swift (`URLRequest.CachePolicy`). The constants are always shown by their names in C, e.g. `"NSURLRequestReloadIgnoringLocalCacheData"`.
+- A Swift hook finds the type of a value itself, so `decoder: constant` is enough for a parameter such as `cachePolicy`.
+- frooky knows the enums declared with `NS_ENUM`, `NS_OPTIONS`, `CF_ENUM` and `CF_OPTIONS`, except those of Matter. For any other name it skips the hook with a warning: write the names and values as a map.
+
+See [`05_constants_and_bitmasks.yaml`](examples/ios/swift/08_stripped_apps/05_constants_and_bitmasks.yaml).
 
 ## Decoders for Return Types
 

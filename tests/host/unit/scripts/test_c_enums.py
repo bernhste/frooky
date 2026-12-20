@@ -50,6 +50,16 @@ def test_enumerators_reads_the_names_of_the_constants_of_each_enum() -> None:
     }
 
 
+def test_render_enum_leaves_out_what_the_reader_can_tell(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.syspath_prepend(str(Path(_c_enums.__file__).parent))
+    from scripts.generate_ios_sdk_tables import render_c_enum_constants, render_enum
+
+    assert render_enum("Mode", {"ModeA": 0, "ModeB": 1, "ModeC": 8, "ModeD": 9}) == "Mode A B C=8 D"
+    assert render_enum("LAPolicy", {"kPolicy": 1, "kPolicyAny": 2, "kPolicyNone": -1}) == "LAPolicy|kPolicy =1 Any None=-1"
+    text = render_c_enum_constants({"Matter": {"MTRMode": {"MTRModeA": 0}}, "B": {"Z": {"ZA": 0}}, "C": {"A": {"AB": 3}}}, "test")
+    assert text.endswith("export const C_ENUM_CONSTANTS = `\nA|AB =3\nZ|ZA \n`;\n")
+
+
 def test_enum_constants_compiles_a_framework_once_if_only_constants_of_other_platforms_are_missing(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     folder = tmp_path / "System/Library/Frameworks/Auth.framework/Headers"
     folder.mkdir(parents=True)

@@ -1,7 +1,7 @@
-import { BaseDecoderSettings, ConstantValues, FrookySettings, SwiftDecoderName, WithoutBareConstants } from "../frookySettings";
+import { BaseDecoderSettings, FrookySettings, SwiftDecoderName } from "../frookySettings";
 import { SwiftHookDeclaration, SwiftParamDeclaration, SwiftTypeKind } from "../hook/hookDeclaration";
 import { InputParam, inputValueParts, normalizeInputMethodReturn, SwiftValueType } from "./inputDecodableTypes";
-import { InputMethodReturn, InputSettings, mergeSettings, normalizeValueSettings, toHookDetails } from "./inputSettings";
+import { EnumConstants, InputMethodReturn, InputSettings, mergeSettings, normalizeValueSettings, toHookDetails } from "./inputSettings";
 
 /**
  * A Swift method: its name, e.g. `authenticate`, which hooks every overload, or its name with the argument labels as
@@ -30,7 +30,7 @@ export type SwiftTypeName = string;
  *
  * @public
  */
-export type InputSwiftParam = InputParam<SwiftValueType, WithoutBareConstants<SwiftDecoderName>, ConstantValues>;
+export type InputSwiftParam = InputParam<SwiftValueType, SwiftDecoderName, EnumConstants>;
 
 /**
  * Detailed declaration of a Swift method hook.
@@ -49,7 +49,7 @@ export interface InputSwiftHookDetails {
   params?: InputSwiftParam[];
 
   /** How the return value is decoded. The return type is read from the method's symbol; no type is declared. */
-  returns?: InputMethodReturn<WithoutBareConstants<SwiftDecoderName>, ConstantValues>;
+  returns?: InputMethodReturn<SwiftDecoderName, EnumConstants>;
 
   /** Settings for this method. Override the collection's settings. */
   settings?: InputSettings;

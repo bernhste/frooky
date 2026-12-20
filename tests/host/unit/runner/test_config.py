@@ -582,19 +582,25 @@ class TestForms:
         assert str(error.value) == f"hookCollections[0].hooks[0]: {message}"
 
     @pytest.mark.parametrize("decoder", ["constant", "bitmask"])
-    @pytest.mark.parametrize("collection", [{"module": "libc.so"}, {"objcClass": "Foo"}, {"swiftClass": "Foo"}])
-    def test_needs_the_constants_of_a_decoder_except_in_java_hooks(self, collection, decoder):
-        def hooks(value):
-            returns = ["int", {"decoder": value}] if "module" in collection else {"decoder": value}
-            target = {"symbol": "f"} if "module" in collection else {"method": "f"}
-            return {**target, "params": [["int", "x", {"decoder": value}]]}, {**target, "returns": returns}
-
-        for hook in hooks(decoder):
-            with pytest.raises(ValueError, match=rf"decoder: '{decoder}' needs its names and values here, e.g. {{ {decoder}: .* Only Java hooks") as error:
-                self.validate(collection, hook)
+    def test_needs_the_constants_of_a_decoder_in_native_hooks(self, decoder):
+        for hook in ({"params": [["int", "x", {"decoder": decoder}]]}, {"returns": ["int", {"decoder": decoder}]}):
+            with pytest.raises(ValueError, match=rf"decoder: '{decoder}' of a native hook needs the names and values, e.g. {{ {decoder}: .* on iOS an enum") as error:
+                self.validate(self.NATIVE, {"symbol": "f", **hook})
             assert ";" not in str(error.value)
-        for hook in hooks({decoder: {"ONE": 1}}):
-            self.validate(collection, hook)
+
+    @pytest.mark.parametrize("decoder", ["constant", "bitmask"])
+    @pytest.mark.parametrize("collection", [{"module": "Security"}, {"objcClass": "Foo"}, {"swiftClass": "Foo"}])
+    def test_accepts_a_map_and_an_enum_in_native_and_ios_hooks(self, collection, decoder):
+        native = "module" in collection
+        for value in ({decoder: {"ONE": 1}}, {decoder: {"enum": "LAPolicy"}}, {decoder: {"enum": "URLRequest.CachePolicy"}}, *([] if native else [decoder])):
+            returns = ["int", {"decoder": value}] if native else {"decoder": value}
+            self.validate(collection, {"symbol" if native else "method": "f", "params": [["int", "x", {"decoder": value}]], "returns": returns})
+
+    def test_says_which_hooks_take_constants_of_a_class_or_an_enum(self):
+        with pytest.raises(ValueError, match="'enum' is only for iOS hooks: a Java hook takes the constants of a class"):
+            self.validate(self.JAVA, {"method": "f", "returns": {"decoder": {"constant": {"enum": "LAPolicy"}}}})
+        with pytest.raises(ValueError, match="'fields' is only for Java hooks"):
+            self.validate(self.NATIVE, {"symbol": "f", "returns": ["int", {"decoder": {"constant": {"fields": "*_MODE"}}}]})
 
     @pytest.mark.parametrize("decoder", ["constant", "bitmask"])
     def test_reads_the_constants_of_a_java_hook_from_its_class(self, decoder):

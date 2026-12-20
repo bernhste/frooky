@@ -218,6 +218,8 @@ hooks:
 | `socketDomain` | `domain` of `socket` (one constant)       | `"AF_INET6"`                         |
 | `socketType`   | `type` of `socket`                        | `["SOCK_STREAM", "SOCK_CLOEXEC"]`    |
 
+On iOS (beta), `enum` names any of Apple's enums, e.g. `{ constant: { enum: LAPolicy } }`, see [Apple's Enums](./decoders.md#ios-hooks-apples-enums).
+
 The values are those of the platform: of the Linux kernel and Bionic on Android, of Darwin on iOS (beta). On Android, a few `O_*` flags differ between arm64 and x86_64, e.g. `O_DIRECTORY`, and frooky uses the ones of the app's architecture.
 
 ```yaml

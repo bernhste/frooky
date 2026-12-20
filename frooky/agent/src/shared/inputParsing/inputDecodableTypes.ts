@@ -1,8 +1,8 @@
 import { Param, RetType } from "../decoders/decodable";
 import { DEFAULT_DECODE_AT, DEFAULT_BASE_DECODER_SETTINGS } from "../defaultValues";
-import { BaseDecoderSettings, ConstantValues, DecoderName, DecoderSettings, NativeDecoderName, WithoutBareConstants } from "../frookySettings";
+import { BaseDecoderSettings, DecoderName, DecoderSettings, NativeDecoderName, WithoutBareConstants } from "../frookySettings";
 import { JavaValueType } from "./inputJavaNames";
-import { InputMethodReturn, InputParamSettings, InputReturnSettings, JavaConstants, normalizeValueSettings } from "./inputSettings";
+import { EnumConstants, InputMethodReturn, InputParamSettings, InputReturnSettings, JavaConstants, normalizeValueSettings } from "./inputSettings";
 
 /**
  * A C type, e.g. `int`, `const char *` or `char *const []`.
@@ -90,10 +90,11 @@ export type InputValue<T extends ValueType, TSettings> =
  *
  * @public
  */
-export type InputParam<T extends ValueType = ValueType, TDecoder extends DecoderName = DecoderName, TConstants = JavaConstants> = InputValue<
-  T,
-  InputParamSettings<TDecoder, TConstants>
->;
+export type InputParam<
+  T extends ValueType = ValueType,
+  TDecoder extends DecoderName = DecoderName,
+  TConstants = JavaConstants | EnumConstants,
+> = InputValue<T, InputParamSettings<TDecoder, TConstants>>;
 
 export function inputValueParts<TSettings extends object>(
   input: InputValue<string, TSettings>,
@@ -132,7 +133,7 @@ export function normalizeInputParams(inputs: InputParam[], decoderSettings: Base
  *
  * @public
  */
-export interface InputNativeReturnSettings extends InputReturnSettings<WithoutBareConstants<NativeDecoderName>, ConstantValues> {
+export interface InputNativeReturnSettings extends InputReturnSettings<WithoutBareConstants<NativeDecoderName>, EnumConstants> {
   /**
    * Whether to add the `errno` of a call that failed, i.e. returned `-1` or `NULL`, as `returnValue.errno`, e.g.
    * `{ number: 2, name: ENOENT, message: No such file or directory }`. Default: `false`.

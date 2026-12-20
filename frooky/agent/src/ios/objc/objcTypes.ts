@@ -1,5 +1,6 @@
 import { NativeArgSlot, planArgSlots } from "../../gum/nativeFloatArgs";
 import { parseNativeFridaType } from "../../native/decoders/nativeFridaType";
+import { importedCKindOf } from "../swift/swiftBridgeWorkarounds";
 
 export type ObjcValueKind =
   | { kind: "object" | "objectPointer" | "class" | "selector" | "block" | "unsupported" }
@@ -40,8 +41,13 @@ export function normalizeObjcType(type: string): string {
     .trim();
 }
 
+function enumCType(name: string): string | undefined {
+  const kind = importedCKindOf(`__C.${name}`);
+  return kind?.includes("int") ? kind : undefined;
+}
+
 function cTypeOf(base: string, stars: string): string | undefined {
-  const cBase = C_TYPE_ALIASES[base] ?? base;
+  const cBase = C_TYPE_ALIASES[base] ?? enumCType(base) ?? base;
   if (cBase === "void" || parseNativeFridaType(cBase) !== undefined || /^(struct|union|enum) /.test(cBase)) {
     return stars ? `${cBase} ${stars}` : cBase;
   }

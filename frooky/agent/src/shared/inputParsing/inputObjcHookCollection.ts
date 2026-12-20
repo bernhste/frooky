@@ -1,7 +1,7 @@
-import { ConstantValues, FrookySettings, ObjcValueDecoderName, WithoutBareConstants } from "../frookySettings";
+import { FrookySettings, ObjcValueDecoderName } from "../frookySettings";
 import { ObjcHookDeclaration } from "../hook/hookDeclaration";
 import { InputParam, normalizeInputParams, normalizeInputMethodReturn, ObjcValueType } from "./inputDecodableTypes";
-import { InputMethodReturn, InputSettings, mergeSettings, toHookDetails } from "./inputSettings";
+import { EnumConstants, InputMethodReturn, InputSettings, mergeSettings, toHookDetails } from "./inputSettings";
 
 /**
  * An Objective-C method: `-` for an instance method or `+` for a class method, then its selector, e.g.
@@ -28,13 +28,13 @@ export interface InputObjcHookDetails {
    * read from the method's type encoding. Declared parameters name the values and set their decoders; there must be
    * one per argument of the method.
    */
-  params?: InputParam<ObjcValueType, WithoutBareConstants<ObjcValueDecoderName>, ConstantValues>[];
+  params?: InputParam<ObjcValueType, ObjcValueDecoderName, EnumConstants>[];
 
   /**
    * How the return value is decoded. The return type is read from the method's type encoding; no type is
    * declared.
    */
-  returns?: InputMethodReturn<WithoutBareConstants<ObjcValueDecoderName>, ConstantValues>;
+  returns?: InputMethodReturn<ObjcValueDecoderName, EnumConstants>;
 
   /** Settings for this method. Override the collection's settings. */
   settings?: InputSettings;

@@ -5,10 +5,11 @@ description: Use on a Mac with Xcode after a new Xcode, iOS or Swift version com
 
 # Updating frooky's Swift ABI: the SDK's tables and the probe
 
-frooky hooks Swift by rules: `frida-swift-bridge` lays out each type by its metadata at run time and lowers its registers by the calling convention (`Swift.Interceptor.attach` / `attachAsync`, wrapped by `attachSwiftHook()` in `hook/swiftHook.ts`). Read the "The Rules" and "The Swift ABI Probe" sections of `docs/swift-abi.md` first. Two things the running app can't tell frooky or the bridge come from the iOS SDK instead, as generated tables:
+frooky hooks Swift by rules: `frida-swift-bridge` lays out each type by its metadata at run time and lowers its registers by the calling convention (`Swift.Interceptor.attach` / `attachAsync`, wrapped by `attachSwiftHook()` in `hook/swiftHook.ts`). Read the "The Rules" and "The Swift ABI Probe" sections of `docs/swift-abi.md` first. Three things the running app can't tell frooky or the bridge come from the iOS SDK instead, as generated tables:
 
 - `frooky/agent/src/ios/swift/frozenSwiftTypes.ts`: the `@frozen` structs and enums of Apple's Swift modules, which callers pass in registers; their others are passed by address. From the SDK's `.swiftinterface` files.
 - `frooky/agent/src/ios/swift/importedCTypes.ts`: the C enums, option sets and typed constants Swift imports (`__C.NSURLRequestCachePolicy`, `__C.NSDataReadingOptions`, `__C.NSURLResourceKey`), by the C type they are passed as. Swift keeps no metadata of them in the framework that declares them, only in a binary that happens to need it. From the SDK's C headers.
+- `frooky/agent/src/ios/cEnumConstants.ts`: the names and values of the SDK's C enums and option sets, for `decoder: constant` and `decoder: bitmask` in every kind of iOS hook (`cEnums.ts` reads it). `scripts/_c_enums.py` finds the names in the headers and lets clang compute the values. Matter is left out, as it would double the size.
 
 The Swift ABI probe (`frooky/agent/probes/ios/`) checks the rules without them: it calls functions of the target app with markers, values with bit patterns it can recognize, and searches the registers and the stack for them. frooky never reads its reports.
 
@@ -44,7 +45,7 @@ All of this is the developer's job, on a Mac: no CI workflow generates the table
    ```bash
    uv run scripts/generate_ios_sdk_tables.py           # the tables from the iOS Simulator SDK of the selected Xcode
    uv run scripts/generate_ios_sdk_tables.py --check   # only compare: exits with 1 if a table differs
-   git --no-pager diff --stat frooky/agent/src/ios/swift/frozenSwiftTypes.ts frooky/agent/src/ios/swift/importedCTypes.ts
+   git --no-pager diff --stat frooky/agent/src/ios/swift/frozenSwiftTypes.ts frooky/agent/src/ios/swift/importedCTypes.ts frooky/agent/src/ios/cEnumConstants.ts
    ```
 
    It prints the SDK and Xcode, how many types each table has, and the C types of enums `generate_ios_sdk_tables.py` left out because they aren't in its `C_TYPE_KINDS`, e.g. a new integer typedef: add each with its kind, and run it again. Each table names its SDK in its header. Use the newest Xcode: one table of the newest SDK serves every iOS version, as whether a type is `@frozen` and a C enum's integer type are part of the ABI and never change, a new SDK only adds types, and an app built for an older iOS uses none of them.

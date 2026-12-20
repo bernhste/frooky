@@ -48,8 +48,13 @@ describe("objcValueKind", () => {
     expect(objcValueKind("struct CGRect *")).toEqual({ kind: "c", cType: "struct CGRect *" });
   });
 
+  it("decodes an enum of Apple's as its integer type", () => {
+    expect(objcValueKind("NSComparisonResult")).toEqual({ kind: "c", cType: "int64" });
+    expect(objcValueKind("CLAuthorizationStatus")).toEqual({ kind: "c", cType: "int32" });
+  });
+
   it("decodes an unknown typedef or enum as its raw value", () => {
-    expect(objcValueKind("NSComparisonResult")).toEqual({ kind: "c", cType: "NSComparisonResult" });
+    expect(objcValueKind("MyAppMode")).toEqual({ kind: "c", cType: "MyAppMode" });
   });
 });
 
