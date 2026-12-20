@@ -318,7 +318,7 @@ For a Java hook, `callerFilter` searches the Java stack of the call for a matchi
 - The whole Java stack is searched, not only the direct caller, and `maxStackFrames` doesn't limit it. A call the app makes through a library (e.g. the app → OkHttp → Conscrypt → `Cipher.init`) is recorded, because the app's method is further down the stack.
 - With `not`, no method on the stack may match. `{ not: { startsWith: com.sdk. } }` drops the calls an SDK causes. `{ not: { startsWith: android. } }` drops nearly all calls, as the framework is at the bottom of most stacks.
 - The hooked method itself, on top of the stack, isn't searched.
-- It walks the Java stack in every call, which costs as much as `javaStackTrace: true`. In the calls in which the Java frames are left out, see [Skipped Stack Traces](#skipped-stack-traces), it can't be checked, and these calls are dropped.
+- It reads the Java stack in every call, which takes longer than `javaStackTrace: true`, whose frames are read when the event is sent. In the calls in which the Java frames are left out, see [Skipped Stack Traces](#skipped-stack-traces), it can't be checked, and these calls are dropped.
 
 | Condition                                                                     | Matches callers in               |
 | ----------------------------------------------------------------------------- | -------------------------------- |
@@ -457,12 +457,13 @@ See [`04_before_target_ready.yaml`](./examples/android/native/08_early_hooking/0
 
 A hook runs inside the app: while frooky records a call, the app waits. For most hooks you don't notice this, as a login, a key lookup or a network request happens a few times per second at most. What matters is **how often** the hooked method or function is called.
 
-| What happens to a call                                                        | Time per call | 10% of a CPU core at about |
-| ----------------------------------------------------------------------------- | ------------- | -------------------------- |
-| A `callerFilter` drops it (native, Objective-C and Swift hooks)               | 0.2-3 µs      | 30,000-500,000 calls/s     |
-| A native, Objective-C or Swift hook records it with simple values             | 5-20 µs       | 5,000 calls/s              |
-| A Java hook records it with simple values                                     | 30-75 µs      | 1,300 calls/s              |
-| The hook also records a Java stack trace, or a Java hook has a `callerFilter` | 120-400 µs    | 250 calls/s                |
+| What happens to a call                                            | Time per call (µs)                               | 10% of a CPU core at about (calls/s) |
+| ----------------------------------------------------------------- | ------------------------------------------------ | ------------------------------------ |
+| A `callerFilter` drops it (native, Objective-C and Swift hooks)   | 0.2-3                                            | 30,000-500,000                       |
+| A native, Objective-C or Swift hook records it with simple values | 5-20                                             | 5,000                                |
+| A Java hook records it with simple values                         | 30-75                                            | 1,300                                |
+| The hook also records a Java stack trace                          | 50-100, and as much again when the event is sent | 500                                  |
+| A Java hook has a `callerFilter`                                  | 80-450                                           | 250                                  |
 
 Read the numbers as orders of magnitude, as phones and emulators differ. [Performance in Under the Hood](./under-the-hood/README.md#performance) has the measurements per device.
 

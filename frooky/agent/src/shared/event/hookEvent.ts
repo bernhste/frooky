@@ -10,6 +10,7 @@ export abstract class HookEvent extends BaseEvent {
   declare argsOut?: DecodedValue[];
   declare returnValue?: DecodedReturnValue;
   declare exception?: string;
+  declare protected readonly hook?: object;
 
   constructor(decodedArgs?: DecodedArgs, returnValue?: DecodedReturnValue, stackTrace?: HookStackTrace, exception?: string, hashCode?: string) {
     super();
@@ -31,39 +32,54 @@ export abstract class HookEvent extends BaseEvent {
     return this;
   }
 
-  toRecord(keepEmptyFields = false, fridaTypes = false): Record<string, unknown> {
+  // Distinguishes the targets of a hook whose events don't all have the same one.
+  protected targetVariant(): string | undefined {
+    return undefined;
+  }
+
+  // Written as text, which takes half as long as JSON.stringify() of the whole event.
+  toJsonText(keepEmptyFields = false, fridaTypes = false): string {
     const { argsIn, argsOut, returnValue } = this.outputValues(fridaTypes);
-    if (keepEmptyFields) {
-      return {
-        id: this.id,
-        timestamp: this.timestamp,
-        type: this.type,
-        ...this.targetFields(fridaTypes),
-        hashCode: this.hashCode,
-        argsIn,
-        argsOut,
-        returnValue,
-        exception: this.exception,
-        stackTrace: this.stackTrace,
-      };
-    }
-    return {
-      id: this.id,
-      timestamp: this.timestamp,
-      type: this.type,
-      ...this.targetFields(fridaTypes),
-      hashCode: this.hashCode,
-      argsIn: argsIn && argsIn.length > 0 ? argsIn : undefined,
-      argsOut: argsOut && argsOut.length > 0 ? argsOut : undefined,
-      returnValue: compactReturnValue(returnValue),
-      exception: this.exception,
-      stackTrace: compactStackTrace(this.stackTrace),
-    };
+    const values = keepEmptyFields
+      ? jsonField("argsIn", argsIn) + jsonField("argsOut", argsOut) + jsonField("returnValue", returnValue)
+      : jsonField("argsIn", nonEmpty(argsIn)) + jsonField("argsOut", nonEmpty(argsOut)) + jsonField("returnValue", compactReturnValue(returnValue));
+    return (
+      `{"id":"${this.id}","timestamp":"${this.timestamp}"${this.targetText(fridaTypes)}` +
+      jsonField("hashCode", this.hashCode) +
+      values +
+      jsonField("exception", this.exception) +
+      jsonField("stackTrace", keepEmptyFields ? this.stackTrace : compactStackTrace(this.stackTrace)) +
+      "}"
+    );
   }
 
   toJSON(): Record<string, unknown> {
-    return this.toRecord(false);
+    return JSON.parse(this.toJsonText());
   }
+
+  private targetText(fridaTypes: boolean): string {
+    const variant = this.targetVariant();
+    const cached = this.hook && targetTexts.get(this.hook);
+    if (cached && cached.fridaTypes === fridaTypes && cached.variant === variant) return cached.text;
+    const text = Object.entries({ type: this.type, ...this.targetFields(fridaTypes) })
+      .map(([name, value]) => jsonField(name, value))
+      .join("");
+    if (this.hook) targetTexts.set(this.hook, { text, variant, fridaTypes });
+    return text;
+  }
+}
+
+// The fields of an event that name the hooked method or function, the same in each event of a hook.
+const targetTexts = new WeakMap<object, { text: string; variant?: string; fridaTypes: boolean }>();
+
+function jsonField(name: string, value: unknown): string {
+  if (value === undefined) return "";
+  const json = JSON.stringify(value);
+  return json === undefined ? "" : `,"${name}":${json}`;
+}
+
+function nonEmpty<T>(values?: T[]): T[] | undefined {
+  return values && values.length > 0 ? values : undefined;
 }
 
 function compactReturnValue(returnValue?: DecodedReturnValue): DecodedReturnValue | undefined {

@@ -7,9 +7,9 @@ import time
 from collections import deque
 from contextlib import contextmanager
 from datetime import datetime
-from typing import Generator, Optional
+from typing import Generator, Optional, Sequence
 
-from rich.console import Console, ConsoleOptions, RenderResult
+from rich.console import Console, ConsoleOptions, Group, RenderResult
 from rich.live import Live
 from rich.measure import Measurement
 from rich.spinner import Spinner
@@ -307,6 +307,9 @@ class Feed:
 
     # ~1 second of terminal output before dropping oldest queued events.
     EVENT_BACKLOG = 500
+    # Events printed with one write. Every write briefly releases Python's interpreter lock, which restarts the 5 ms
+    # after which a waiting thread gets it: with one write per event, Frida's callback thread would wait for all of them.
+    PRINT_BATCH = 50
     STOP_TIMEOUT_SECONDS = 2.0
     NOTICE_INTERVAL_SECONDS = 1.0
     ERROR_INTERVAL_SECONDS = 5.0
@@ -349,7 +352,7 @@ class Feed:
                 with self._events_changed:
                     self._skipped_events += len(self._events)
                     self._events.clear()
-                # Only the event currently being printed remains.
+                # Only the events currently being printed remain.
                 printer.join(timeout=self.STOP_TIMEOUT_SECONDS)
         self._report_skipped_events(force=True)
         self._live.stop()
@@ -401,17 +404,20 @@ class Feed:
         self.console.print(format_hook_statistics(statistics))
 
     def event(self, event: dict | str) -> None:
+        self.events([event])
+
+    def events(self, events: Sequence[dict | str]) -> None:
         with self._events_changed:
             if self._closed:
                 return
             if self._printer_thread is not None:
-                if len(self._events) >= self.EVENT_BACKLOG:
+                self._events.extend(events)
+                for _ in range(len(self._events) - self.EVENT_BACKLOG):
                     self._events.popleft()
                     self._skipped_events += 1
-                self._events.append(event)
                 self._events_changed.notify()
                 return
-        self._print_event(event)
+        self._print_batch(events)
 
     def _print_events(self) -> None:
         while True:
@@ -420,19 +426,28 @@ class Feed:
                     self._events_changed.wait()
                 if not self._events:
                     return
-                event = self._events.popleft()
+                batch = [self._events.popleft() for _ in range(min(self.PRINT_BATCH, len(self._events)))]
                 caught_up = not self._events
             # Flush any pending skipped-event notice immediately once the queue drains.
             self._report_skipped_events(force=caught_up)
-            self._print_event(event)
+            self._print_batch(batch)
 
-    def _print_event(self, event: dict | str) -> None:
+    def _print_batch(self, events: Sequence[dict | str]) -> None:
+        texts = [text for text in map(self._format_event, events) if text is not None]
+        try:
+            if texts:
+                self.console.print(Group(*texts), no_wrap=True, crop=True)
+        except Exception as e:
+            self._report_failed_event(e)
+
+    def _format_event(self, event: dict | str) -> Optional[Text]:
         try:
             if isinstance(event, str):
                 event = json.loads(event)
-            self.console.print(format_hook_event(event, self.console.width), no_wrap=True, crop=True)
+            return format_hook_event(event, self.console.width)
         except Exception as e:
             self._report_failed_event(e)
+            return None
 
     def _report_skipped_events(self, force: bool = False) -> None:
         now = time.monotonic()

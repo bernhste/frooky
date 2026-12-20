@@ -9,7 +9,7 @@ import { toJavaTypeName } from "../../shared/inputParsing/inputJavaNames";
 import { logTypeName } from "../../shared/logTypeName";
 
 export class JavaHookEvent extends HookEvent {
-  declare private readonly hook: JavaHook;
+  declare protected readonly hook: JavaHook;
 
   constructor(
     hook: JavaHook,

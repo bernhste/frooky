@@ -100,6 +100,9 @@ def run_worker(job: dict[str, Any]) -> dict[str, Any]:
     return {"device": job["title"], "environment": environment, "results": results}
 
 
+NANOSECONDS = {"µs": 1e3, "ms": 1e6}
+
+
 def format_ns(ns: float) -> str:
     if ns < 1000:
         return f"{ns:.0f} ns"
@@ -127,16 +130,16 @@ def describe(result: dict[str, Any]) -> str:
     return f"{result['name']}: {format_ns(statistics.median(result['wallNs']))} ({spread})" + (f", UNRELIABLE: {problem}" if problem else "")
 
 
-def markdown_table(reports: list[dict[str, Any]], title: str, times: str) -> str:
+def markdown_table(reports: list[dict[str, Any]], title: str, times: str, unit: str) -> str:
     names = list(dict.fromkeys(result["name"] for report in reports for result in report["results"]))
     by_name = [{result["name"]: result for result in report["results"]} for report in reports]
 
     def cell(result: dict[str, Any] | None) -> str:
         if result is None or times not in result:
             return "-"
-        return format_ns(statistics.median(result[times])) + (" (!)" if problem_of(result) else "")
+        return f"{statistics.median(result[times]) / NANOSECONDS[unit]:.3g}" + (" (!)" if problem_of(result) else "")
 
-    lines = [f"| {title} | " + " | ".join(report["device"] for report in reports) + " |", "| --- |" + " ---: |" * len(reports)]
+    lines = [f"| {title} | " + " | ".join(f"{report['device']} ({unit})" for report in reports) + " |", "| --- |" + " ---: |" * len(reports)]
     lines += [f"| {name} | " + " | ".join(cell(results.get(name)) for results in by_name) + " |" for name in names]
     return "\n".join(lines)
 
@@ -203,9 +206,9 @@ def main() -> int:
 
     if args.output:
         args.output.write_text(json.dumps(reports, indent=2) + "\n", encoding="utf-8")
-    print(markdown_table(reports, "Time per call", "wallNs"))
+    print(markdown_table(reports, "Time per call", "wallNs", "µs"))
     print()
-    print(markdown_table(reports, "First call on a thread", "firstCallNs"))
+    print(markdown_table(reports, "First call on a thread", "firstCallNs", "µs"))
     return 0 if len(reports) == len(devices) else 1
 
 

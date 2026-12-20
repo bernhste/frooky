@@ -2,6 +2,7 @@ import Java from "frida-java-bridge";
 import { setTimeoutOnJsThread } from "../../shared/jsThread";
 import { logger } from "../../shared/logger";
 import { sleepMilliseconds } from "../../shared/utils";
+import { areStacksRead, currentStackNumber } from "../androidStackTrace";
 import { revertJavaHook } from "../javaBridgeWorkarounds";
 
 const RETIRED_REPLACEMENT_IDLE_MS = 1000;
@@ -20,7 +21,7 @@ export function countCalls(calls: ReplacementCalls, implementation: Java.MethodI
   };
 }
 
-type RetiredReplacement = { calls: ReplacementCalls; replacement?: unknown; release?: () => void; finished: number };
+type RetiredReplacement = { calls: ReplacementCalls; replacement?: unknown; release?: () => void; finished: number; lastStack: number };
 
 function releaseSafely(retired: RetiredReplacement): void {
   try {
@@ -32,7 +33,7 @@ function releaseSafely(retired: RetiredReplacement): void {
 
 // Keeps reverted replacements alive until no thread can still be inside them. Setting `implementation = null` drops
 // frida-java-bridge's only reference to the cloned ArtMethod and NativeCallback, which crashes if GC collects them
-// while a thread is still routed through them.
+// while a thread is still routed through them, or while a captured Java stack that has them is read.
 export class RetiredReplacements {
   private retired: RetiredReplacement[] = [];
   private releaseScheduled = false;
@@ -46,12 +47,12 @@ export class RetiredReplacements {
   revert(method: Java.Method, calls: ReplacementCalls): void {
     const replacement = method.implementation;
     revertJavaHook(method);
-    this.retired.push({ calls, replacement, finished: calls.finished });
+    this.retired.push({ calls, replacement, finished: calls.finished, lastStack: currentStackNumber() });
     this.scheduleRelease();
   }
 
   releaseWhenIdle(calls: ReplacementCalls, release: () => void): void {
-    this.retired.push({ calls, release, finished: calls.finished });
+    this.retired.push({ calls, release, finished: calls.finished, lastStack: currentStackNumber() });
     this.scheduleRelease();
   }
 
@@ -71,7 +72,7 @@ export class RetiredReplacements {
       this.releaseScheduled = false;
       this.retired = this.retired.filter((retired) => {
         const { inFlight, finished } = retired.calls;
-        const idle = inFlight === 0 && finished === retired.finished;
+        const idle = inFlight === 0 && finished === retired.finished && areStacksRead(retired.lastStack);
         retired.finished = finished;
         if (idle) releaseSafely(retired);
         return !idle;

@@ -5,7 +5,7 @@ import { HookStackTrace } from "../../../shared/platformStackTrace";
 import { ObjcHook, ObjcMethodType } from "./objcHook";
 
 export class ObjcHookEvent extends HookEvent {
-  declare private readonly hook: ObjcHook;
+  declare protected readonly hook: ObjcHook;
 
   constructor(
     hook: ObjcHook,

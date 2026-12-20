@@ -84,8 +84,7 @@ def create_message_handler(
 
             # Defer JSON parsing to the feed's printer thread instead of Frida's callback thread.
             if print_events():
-                for line in lines:
-                    feed.event(line)
+                feed.events(lines)
             return
 
         feed.log("warn", f"Unexpected agent message: {payload}")

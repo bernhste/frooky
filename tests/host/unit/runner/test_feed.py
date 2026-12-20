@@ -2,6 +2,7 @@ import io
 import json
 import re
 import threading
+from unittest.mock import MagicMock
 
 from rich.console import Console
 
@@ -132,6 +133,31 @@ class TestEvent:
         assert len(lines) == 2
         assert "Failed to print 3 events, the last: AttributeError: " in lines[1]
 
+    def test_prints_a_batch_like_single_events_and_keeps_the_events_after_one_that_fails(self):
+        events = [event("a"), event("b")]
+        single, expected = make_feed(width=90)
+        for item in events:
+            single.event(item)
+        feed, buffer = make_feed(width=90)
+
+        feed.events([events[0], "{not json", events[1]])
+
+        assert "Failed to print an event" in buffer.getvalue()
+        assert printed_symbols(buffer.getvalue()) == ["a", "b"]
+        assert buffer.getvalue().endswith(expected.getvalue())
+
+    def test_keeps_printing_after_the_terminal_failed(self):
+        feed, buffer = make_feed(width=200)
+        print_to_console = feed.console.print
+        feed.console.print = MagicMock(side_effect=[OSError("closed"), None])
+        feed.event(event("a"))
+        assert feed.console.print.call_count == 2
+        feed.console.print = print_to_console
+
+        feed.event(event("b"))
+
+        assert printed_symbols(buffer.getvalue()) == ["b"]
+
 
 class TestEventQueue:
     def start_blocked(self, backlog=3):
@@ -139,15 +165,15 @@ class TestEventQueue:
         feed.EVENT_BACKLOG = backlog
         printing = threading.Event()
         release = threading.Event()
-        print_event = feed._print_event
+        format_event = feed._format_event
 
-        def blocking_print_event(event):
+        def blocking_format_event(event):
             if event.get("symbol") == "first":
                 printing.set()
                 release.wait(5)
-            print_event(event)
+            return format_event(event)
 
-        feed._print_event = blocking_print_event
+        feed._format_event = blocking_format_event
         feed.start()
         feed.event(event("first"))
         assert printing.wait(5)

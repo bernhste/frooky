@@ -149,7 +149,7 @@ Between the resume and `targetReady` (stage 2), app classes stay `resolving`. Se
 
 A Java method is reverted by setting its `implementation` back to `null` (`revertJavaHook()`) once no hook, observer or barrier is left on the overload, in reverse installation order (LIFO), so methods sharing an ART trampoline unwind cleanly. An overload that fails to unhook stays registered, and hooks added later run in its replacement.
 
-Reverting drops frida-java-bridge's only reference to the replacement (its cloned `ArtMethod` and `NativeCallback`), but a thread can still be in it: one that ART already routed to the replacement, one inside the original method (which can block for any time), one waiting for the JS lock, or one returning through ART's JNI trampoline. A garbage collection then would crash that thread. So `RetiredReplacements` keeps each reverted replacement until no call is in it and none has finished for a while: the dispatcher counts the calls in flight and the ones that finished (`countCalls()`). Hot methods such as `StringBuilder.append()` are called by many threads at once, so unhooking them hits this. The global reference to an inherited method's class is released the same way.
+Reverting drops frida-java-bridge's only reference to the replacement (its cloned `ArtMethod` and `NativeCallback`), but a thread can still be in it: one that ART already routed to the replacement, one inside the original method (which can block for any time), one waiting for the JS lock, or one returning through ART's JNI trampoline. A garbage collection then would crash that thread. So `RetiredReplacements` keeps each reverted replacement until no call is in it and none has finished for a while: the dispatcher counts the calls in flight and the ones that finished (`countCalls()`). Hot methods such as `StringBuilder.append()` are called by many threads at once, so unhooking them hits this. A replacement on a captured [stack](#stack-traces) that isn't read yet is kept too, as ART looks the method up when it writes the stack's text. The global reference to an inherited method's class is released the same way.
 
 Before frooky detaches, `prepareDetach()` reverts every overload, also those `JavaClassResolver` observes, and waits up to 3s until every replacement is released; it warns if threads are still inside one, as the app may then crash when frooky detaches. Hooks resolved afterwards aren't installed.
 
@@ -256,12 +256,14 @@ Decoding calls Java methods of the app's objects, e.g. `toString()` or a getter,
 
 ## Stack Traces
 
-A Java hook captures Java frames only, with `javaStackTrace: true`: it runs in a JavaScript function that frida-java-bridge calls, without the CPU context of a native call, so `nativeStackTrace` gives no frames. `AndroidStackTrace.build()` creates a `Throwable`, for which ART walks the managed stack, and reads all frames at once as the text of `Log.getStackTraceString()`, e.g. `org.owasp.mastestapp.MastgTest.mastgTest(MastgTest.kt:42)`. Reading them as `StackTraceElement` objects would take several calls from JavaScript into Java for each frame, which is most of the time on a deep stack. Only a shown frame whose text has no file or no line, e.g. `(Native Method)`, is read from its `StackTraceElement`, once per frame text. The same text serves the `callerFilter`.
+A Java hook captures Java frames only, with `javaStackTrace: true`: it runs in a JavaScript function that frida-java-bridge calls, without the CPU context of a native call, so `nativeStackTrace` gives no frames. `AndroidStackTrace.build()` creates a `Throwable`, for which ART walks the managed stack, and keeps a global reference to it. The frames are read when the [event is sent](./README.md#sending-event-batches-to-the-host), on Frida's JS thread, as their text takes several times longer than the walk and the app's thread doesn't have to wait for it. Two cases read them during the call: a `callerFilter`, which needs them to decide, and more than 2000 unread stacks, as Android limits the global references of an app. The reference of an event that is dropped before it is sent is deleted when the event is garbage collected.
+
+All frames are read at once, as the text of `Log.getStackTraceString()`, e.g. `org.owasp.mastestapp.MastgTest.mastgTest(MastgTest.kt:42)`. Reading them as `StackTraceElement` objects would take several calls from JavaScript into Java for each frame, which is most of the time on a deep stack. Only a shown frame whose text has no file or no line, e.g. `(Native Method)`, is read from its `StackTraceElement`, once per frame text. The same text serves the `callerFilter`.
 
 `detectUnsafeContext()` runs once per call, if a hook needs a stack trace or has a `callerFilter`. Of its [reasons](./native.md#unsafe-calls), these apply to Java hooks:
 
 - `signal-stack`: no stack trace; a `callerFilter` drops the call.
-- `linker-busy`: Java frames once the Java stack walker is initialized at `targetReady` (`PlatformStackTrace.prepare()` resolves the `Throwable`, `Log` and `StackTraceElement` wrappers then, so later walks don't need to resolve classes while another thread holds the linker's lock). Before that, a `callerFilter` drops the call.
+- `linker-busy`: Java frames once the Java stack walker is initialized at `targetReady` (`PlatformStackTrace.prepare()` resolves the methods of `Throwable`, `Log` and `StackTraceElement` then, so later walks don't need to resolve classes while another thread holds the linker's lock). Before that, a `callerFilter` drops the call.
 - `before-ready`: Java frames, as the thread of a Java hook runs Java code and is attached to the Java VM.
 - `low-stack` isn't checked, as a Java hook has no CPU context to read the stack pointer from.
 
@@ -290,7 +292,7 @@ Besides the [shared caches](./README.md#caching):
 | Decoders of elements, keys and values                       | runtime class, within one collection | `IterableDecoder`, `MapDecoder`      |
 | Getters a `GetterDecoder` calls                             | class and getter prefixes            | `decodeGetterValues()`               |
 | Class wrappers and boxed primitive types of `Bundle` values | class                                | `BundleDecoder`                      |
-| `Throwable`, `Log` and `StackTraceElement` wrappers         | agent, from `targetReady` on         | `AndroidStackTrace.prepare()`        |
+| Methods of `Throwable`, `Log` and `StackTraceElement`       | agent, from `targetReady` on         | `AndroidStackTrace.prepare()`        |
 | Frames whose text has no file or no line                    | text of the frame, up to 10,000      | `formatJavaFrames()`                 |
 
 **Source:** the files in the `Where` column

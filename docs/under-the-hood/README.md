@@ -475,14 +475,20 @@ sequenceDiagram
     Host->>Host: write to output.json,<br/>update the status bar, print (-e)
 ```
 
-`EventSender` buffers events in a bounded queue (up to 10,000 events). `push()` is O(1) and never serializes or calls `send()` on the caller's thread: as soon as 200 events are queued, it schedules a coalesced flush on Frida's JS thread, and a periodic timer flushes whatever is queued every 100 ms. What costs time and can wait, e.g. the text of the ID and the timestamp and the name of the hooked method, is only produced then. Each batch is one NDJSON string, one JSON object per line; empty structural fields are left out unless the host asks to keep them (`keepEmptyFields`). If sending fails, the batch stays at the front of the queue and is retried on the next interval tick. Before unload, `FrookyAgent.prepareDetach()` flushes pending app-thread logs and remaining buffered events synchronously on the JS thread and stops the sender.
+`EventSender` buffers events in a bounded queue (up to 10,000 events). `push()` is O(1) and never serializes or calls `send()` on the caller's thread: as soon as 200 events are queued, it schedules a coalesced flush on Frida's JS thread, and a periodic timer flushes whatever is queued every 100 ms. What costs time and can wait, e.g. the text of the ID and the timestamp the name of the hooked method and the frames of a [Java stack trace](./java.md#stack-traces), is only produced then. Each batch is one NDJSON string, one JSON object per line. A hook event writes its own line (`HookEvent.toJsonText()`): the fields that name the hooked method or function are the same for every event of a hook, so their text is only built once. Empty structural fields are left out unless the host asks to keep them (`keepEmptyFields`). If sending fails, the batch stays at the front of the queue and is retried on the next interval tick. Before unload, `FrookyAgent.prepareDetach()` flushes pending app-thread logs and remaining buffered events synchronously on the JS thread and stops the sender.
 
-Progress reports (at most every 250 ms) and crash reports are separate messages. On the host, the message handler writes every batch to `output.json` as it arrives, then updates the status bar and, with `-e`/`--print-events`, queues the events for a thread of their own that prints them, so a slow terminal never holds up Frida's thread (see [Printing Events to the Terminal](../output.md#printing-events-to-the-terminal)). See [Output Format](../output.md) for the events themselves.
+All threads share one JavaScript lock, so sending and recording take turns. Three limits keep this fair when the app calls hooks faster than frooky can record or send their events:
+
+- **A flush sends for 5 ms at most**, then lets the app's threads run and continues with the next batch, however many events are queued. The last flush before unload sends everything.
+- **Once the queue is half full, every event pauses the app's thread that recorded it for 1 ms.** The pause releases the lock, so the JS thread gets to send. Without it, several busy threads can keep the lock among themselves until the queue is full. If the queue still gets full, new events are dropped and an error log says how many.
+- **Above 15,000 events per second, all threads that record events pause for 1 ms every 20 ms.** A thread that waits for the lock takes longer to wake up than a busy one to take the lock again, so a thread that rarely calls a hook, e.g. the UI thread, would otherwise wait much longer than its turn.
+
+Progress reports (at most every 250 ms) and crash reports are separate messages. On the host, the message handler writes every batch to `output.json` as it arrives, then updates the status bar and, with `-e`/`--print-events`, queues the events for a thread of their own that prints them, so a slow terminal never holds up Frida's thread. That thread prints up to 50 events with one write, as a thread that writes to the terminal all the time keeps Python's interpreter lock from the one that writes the file (see [Printing Events to the Terminal](../output.md#printing-events-to-the-terminal)). See [Output Format](../output.md) for the events themselves.
 
 **Sources:**
 
 - [`eventSender.ts`](../../frooky/agent/src/shared/event/eventSender.ts) (event batches)
-- [`defaultValues.ts`](../../frooky/agent/src/shared/defaultValues.ts) (`SEND_BATCH_SIZE`, `SEND_INTERVAL_MS`, `MAX_EVENT_QUEUE_SIZE`, `PROGRESS_INTERVAL_MS`)
+- [`defaultValues.ts`](../../frooky/agent/src/shared/defaultValues.ts) (`SEND_BATCH_SIZE`, `SEND_INTERVAL_MS`, `MAX_EVENT_QUEUE_SIZE`, `FLUSH_BUDGET_MS`, `PAUSE_MS`, `BREAK_INTERVAL_MS`, `BUSY_EVENTS_PER_MS`, `PROGRESS_INTERVAL_MS`)
 - [`entryPoint.ts`](../../frooky/agent/src/shared/entryPoint.ts) (progress and crash messages)
 - [`messages.py`](../../frooky/runner/messages.py) (agent messages, `output.json`)
 
@@ -571,7 +577,7 @@ When frooky exits, the host calls `prepareDetach` before it unloads the agent. E
 | No `params`                                   |               4.49 |                3.06 |        3.98 |               4.49 |
 | An `int`                                      |               6.42 |                4.63 |        5.62 |               6.07 |
 | An `int` and a return value                   |               10.7 |                7.45 |        7.63 |               9.13 |
-| An `int`, events sent to the host             |               18.0 |                11.1 |        12.5 |               15.4 |
+| An `int`, events sent to the host             |               15.2 |                7.94 |        9.46 |               12.5 |
 | A `char *` of 16 bytes                        |               11.8 |                9.08 |        8.38 |               11.0 |
 | A `char *` of 1000 bytes                      |               47.8 |                34.6 |        29.6 |               40.0 |
 | An `int`, `nativeStackTrace`                  |               22.2 |                30.2 |        11.3 |               14.1 |
@@ -585,14 +591,14 @@ When frooky exits, the host calls `prepareDetach` before it unloads the agent. E
 | ---------------------------------------------------- | -----------------: | ------------------: |
 | Frida alone, calls the method                        |               27.1 |                17.1 |
 | A `String` of 16 characters                          |               51.7 |                32.7 |
-| A `String` of 16 characters, events sent to the host |               74.1 |                53.4 |
+| A `String` of 16 characters, events sent to the host |               69.4 |                50.4 |
 | A `String` of 1000 characters                        |               58.0 |                38.9 |
-| `javaStackTrace`                                     |                275 |                 132 |
-| `javaStackTrace`, deep stack                         |                384 |                 244 |
+| `javaStackTrace`                                     |               75.5 |                47.1 |
+| `javaStackTrace`, deep stack                         |               91.1 |                66.8 |
 | Dropped by an `argFilter`                            |               42.1 |                26.5 |
-| Kept by a `callerFilter`, matches the direct caller  |                234 |                 140 |
-| Dropped by a `callerFilter`                          |                200 |                 121 |
-| Dropped by a `callerFilter`, deep stack              |                374 |                 241 |
+| Kept by a `callerFilter`, matches the direct caller  |                121 |                93.4 |
+| Dropped by a `callerFilter`                          |                103 |                81.8 |
+| Dropped by a `callerFilter`, deep stack              |                239 |                 209 |
 
 | Objective-C or Swift hook, time per call               | iPhone (µs) | iOS Simulator (µs) |
 | ------------------------------------------------------ | ----------: | -----------------: |
@@ -615,23 +621,38 @@ Where the time goes:
 - **JavaScript:** a hook's code runs in an interpreter on the app's thread, and only one thread at a time, so other threads that call a hooked function wait. That's why a `callerFilter` in C (0.2 µs) is so much cheaper than one in JavaScript, as on an iPhone without a jailbreak (0.8 µs) or with `nativeStackTrace`.
 - **Number of modules in a `callerFilter`:** a filter that matches many modules, e.g. with a regular expression, compares the return address with more ranges. `not` alone makes no difference, see [Caller Filters](#caller-filters).
 - **Values:** an integer is read from a register, a C string of 1000 bytes adds 20-35 µs. Decoding a Java object other than a `String` calls its methods, e.g. `toString()` or getters, whose own time comes on top.
-- **Java hooks:** about half of the time of a plain hook is Frida's, which replaces the method and wraps its arguments. Reading the Java stack is the most expensive step, and it grows with the depth of the stack, also if a `callerFilter` drops the call.
+- **Java hooks:** about half of the time of a plain hook is Frida's, which replaces the method and wraps its arguments. Capturing the Java stack adds 15-30 µs to the call. Reading its frames takes longer and grows with the depth of the stack: with `javaStackTrace` alone that happens when the event is sent and isn't in the times above, but a `callerFilter` needs the frames during the call, also if it drops the call.
 - **Native stack traces:** a frame costs about 35 µs the first time its address shows up and little afterwards, as its symbol is [cached](#caching). The benchmark measures the latter.
 - **Swift hooks:** the times are those of methods that only take and return integers, `Bool`, `Double`, `Float`, `String`, `Data`, arrays, or optionals of these. All others go through the Swift bridge, which adds about 35 µs per call, and values that frooky decodes with its help take longer too, see [Swift Hooks](./swift.md#install-the-hook).
 - **First call on a thread:** takes longer, e.g. 10-60 µs for a plain native hook and 0.1-0.5 ms for a Java hook.
 - **Sending the events** happens on Frida's JS thread, but it takes turns with the hooks, which is why it shows up in the time of a call.
 
+[`benchmark_load.py`](../develop.md#benchmark_loadpy) measures what happens when the app calls hooks as often as it can, which no app does for long. frooky dropped no events in any of these cases:
+
+| Several threads call one hook without a pause | Android arm64 (events/s) | Android x86_64 (events/s) | iPhone (events/s) | iOS Simulator (events/s) |
+| --------------------------------------------- | -----------------------: | ------------------------: | ----------------: | -----------------------: |
+| Native, an `int`, 1 thread                    |                   56,000 |                    90,000 |           107,000 |                   81,000 |
+| Native, an `int`, 4 threads                   |                   46,000 |                    78,000 |            93,000 |                   69,000 |
+| Native, a `char *` of 1000 bytes, 4 threads   |                   11,000 |                    20,000 |            25,000 |                   17,000 |
+| Java, a `String` of 16 characters, 4 threads  |                    7,000 |                    14,000 |                 - |                        - |
+| Java, `javaStackTrace`, 4 threads             |                    4,000 |                     7,800 |                 - |                        - |
+| Objective-C, an `int`, 4 threads              |                        - |                         - |            52,000 |                   40,000 |
+| Swift, an `Int`, 4 threads                    |                        - |                         - |            52,000 |                   38,000 |
+
+More threads don't record more events, as they share the JavaScript lock. Another thread that calls the hook every 5 ms meanwhile waits 1-10 ms in most calls, and 20-100 ms in some. With strings of 1000 bytes, it waits about 40 ms in most calls on the iPhone and the x86_64 emulator.
+
 ## Caching
 
 A hook runs inside the app's call, often thousands of times per second, and every lookup it repeats there slows the app down. So frooky resolves what it can once, when the hook file is loaded or the hook is installed, and caches what can only be looked up while the hook runs. These caches are shared by all hook kinds; each page lists its own:
 
-| What                                                                 | Cached per                                        | Where                                         |
-| -------------------------------------------------------------------- | ------------------------------------------------- | --------------------------------------------- |
-| Class, type or module lookup                                         | class, type or module, for all hooks that name it | each hook manager's `resolveHooks()`          |
-| Decoders, `slice` sources and `argFilter` conditions                 | hook, when it is installed                        | `HookManager.resolveParamDecoders()`          |
-| `callerFilter` conditions                                            | hook                                              | `compileCallerFilter()`, `NativeCallerFilter` |
-| Symbol of a native stack frame (`DebugSymbol.fromAddress()`, ~35 µs) | return address, up to 10,000                      | `nativeStackTrace.ts`                         |
-| Stack bounds of a thread, for `low-stack`                            | thread ID, up to 4,096                            | `unsafeContext.ts`                            |
+| What                                                                  | Cached per                                        | Where                                         |
+| --------------------------------------------------------------------- | ------------------------------------------------- | --------------------------------------------- |
+| Class, type or module lookup                                          | class, type or module, for all hooks that name it | each hook manager's `resolveHooks()`          |
+| Decoders, `slice` sources and `argFilter` conditions                  | hook, when it is installed                        | `HookManager.resolveParamDecoders()`          |
+| `callerFilter` conditions                                             | hook                                              | `compileCallerFilter()`, `NativeCallerFilter` |
+| Symbol of a native stack frame (`DebugSymbol.fromAddress()`, ~35 µs)  | return address, up to 10,000                      | `nativeStackTrace.ts`                         |
+| JSON text of the event fields that name the hooked method or function | hook                                              | `HookEvent.toJsonText()`                      |
+| Stack bounds of a thread, for `low-stack`                             | thread ID, up to 4,096                            | `unsafeContext.ts`                            |
 
 Most caches live as long as the agent. The per-hook ones go with the hook when it is unhooked, e.g. on a [reload](#keeping-hooks-current). The caches that grow with the app's addresses and threads are cleared once they reach their limit.
 

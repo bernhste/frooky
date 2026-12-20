@@ -35,6 +35,7 @@ uv run scripts/devices.py test-agent    # run agent unit tests (frida-test, alia
 uv run scripts/devices.py test-integration  # run integration tests (pytest) on Android or iOS (-d <id>, --platform, -a)
 uv run scripts/benchmark_hooks.py -a    # time per hooked call for each hook kind and setting, before and after a change on that path (-d <id>, -k <text>)
 uv run scripts/benchmark_install.py -a  # time to search and install hooks, for each hook kind and pattern, before and after a change on that path (-d <id>, -k <text>)
+uv run scripts/benchmark_load.py -a     # events per second, dropped events and waiting threads under load, before and after a change to the event queue or the host's output (-d <id>, -k <text>, --host-only)
 uv run scripts/generate_android_sdk_tables.py   # after a new NDK or a change of scripts/native_functions/: androidKnownFunctions.ts from the Android NDK (--check: only compare)
 uv run scripts/generate_ios_sdk_tables.py   # Mac with the newest Xcode: frozenSwiftTypes.ts, importedCTypes.ts, iosKnownFunctions.ts and frooky/ios-enums.json from the iOS SDK (--check: only compare; update-swift-abi skill)
 

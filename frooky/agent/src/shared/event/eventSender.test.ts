@@ -219,6 +219,101 @@ describe("EventSender", () => {
     });
   });
 
+  describe("several busy threads", () => {
+    it("lets other threads and timers run between batches once the time budget of a flush is used up", async () => {
+      const order: string[] = [];
+      const sendFn = (): void => {
+        order.push("send");
+        setTimeout(() => order.push("other"), 0);
+      };
+      const sender = createSender({ sendIntervalMs: 5000, sendFn, batchSize: 2, flushBudgetMs: 0 });
+
+      sender.start();
+      pushAll(
+        sender,
+        ["1", "2", "3", "4", "5", "6"].map((value) => new TestEvent(value)),
+      );
+      await waitUntil(() => order.length === 6, "every batch");
+
+      expect(order).toEqual(["send", "other", "send", "other", "send", "other"]);
+      expect(sender.size).toBe(0);
+    });
+
+    it("flushNow() sends everything whatever the time budget", () => {
+      const sendSpy = fn();
+      const sender = createSender({ sendFn: sendSpy, batchSize: 1, flushBudgetMs: 0 });
+      pushAll(sender, [new TestEvent("a"), new TestEvent("b"), new TestEvent("c")]);
+
+      sender.flushNow();
+
+      expect(sendSpy).toHaveBeenCalledTimes(3);
+      expect(sender.size).toBe(0);
+    });
+
+    it("pauses an app thread, not the JS thread, for every event while the queue is at least half full", async () => {
+      const pauseFn = fn();
+      const sender = createSender({ sendIntervalMs: 5000, sendFn: fn(), batchSize: 1, maxQueueSize: 8, pauseFn });
+      const pushFour = (): void => pushAll(sender, [new TestEvent("a"), new TestEvent("b"), new TestEvent("c"), new TestEvent("d")]);
+
+      sender.start();
+      pushFour();
+      pushFour();
+      expect(pauseFn).not.toHaveBeenCalled();
+      sender.flushNow();
+
+      let pausesWhileHalfEmpty = -1;
+      runOnNewThread(() => {
+        pushFour();
+        pausesWhileHalfEmpty = pauseFn.mock.calls.length;
+        pushFour();
+      });
+
+      expect(pausesWhileHalfEmpty).toBe(0);
+      expect(pauseFn).toHaveBeenCalledTimes(4);
+    });
+
+    it("pauses the app threads for a moment every few milliseconds while they record many events", async () => {
+      let pauses = 0;
+      const sender = createSender({ sendIntervalMs: 5000, sendFn: fn(), batchSize: 10, maxQueueSize: 1_000_000, pauseFn: () => pauses++ });
+      const event = new TestEvent("a");
+      const pushFor = (ms: number, pushesAtOnce: number): void =>
+        runOnNewThread(() => {
+          for (const end = Date.now() + ms; Date.now() < end;) {
+            for (let i = 0; i < pushesAtOnce; i++) sender.push(event);
+            if (pushesAtOnce === 1) Thread.sleep(0.002);
+          }
+        });
+
+      sender.start();
+      pushFor(150, 1);
+      expect(pauses).toBe(0);
+
+      pushFor(150, 1000);
+      expect(pauses).toBeGreaterThan(0);
+    });
+
+    it("doesn't pause an app thread if nothing can be sent", () => {
+      const pauseFn = fn();
+      const sendFn = (): void => {
+        throw new Error("transport closed");
+      };
+      const errorSpy = spyOn(console, "error").mockImplementation(() => {});
+      const pushThree = (sender: EventSender): void =>
+        runOnNewThread(() => pushAll(sender, [new TestEvent("a"), new TestEvent("b"), new TestEvent("c")]));
+
+      const stopped = createSender({ sendFn: fn(), batchSize: 1, maxQueueSize: 2, pauseFn });
+      pushThree(stopped);
+      const failing = createSender({ sendIntervalMs: 5000, sendFn, batchSize: 1, maxQueueSize: 2, pauseFn });
+      failing.push(new TestEvent("first"));
+      failing.start();
+      failing.flushNow();
+      pushThree(failing);
+
+      expect(pauseFn).not.toHaveBeenCalled();
+      errorSpy.mockRestore();
+    });
+  });
+
   describe("error handling and bounded queue", () => {
     it("keeps failed events at the front of the queue and delivers them in order once sendFn recovers", async () => {
       let shouldFail = true;

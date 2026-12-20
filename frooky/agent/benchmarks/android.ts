@@ -1,7 +1,7 @@
 import Java from "frida-java-bridge";
 import { androidPlatform } from "../src/android/platform";
 import { InputSettings } from "../src/shared/inputParsing/inputSettings";
-import { BenchmarkCase, createBenchmarkExports, PrepareCalls } from "./harness";
+import { BenchmarkCase, createBenchmarkExports, PrepareCalls, runOnNewThread } from "./harness";
 import { nativeCases } from "./nativeCases";
 
 const LIBRARY = "libreceiveString.so";
@@ -21,6 +21,14 @@ function runOnMainThread<T>(fn: () => T): Promise<T> {
       }
     }),
   );
+}
+
+function runOnAttachedThread<T>(fn: () => T): Promise<T> {
+  return runOnNewThread(() => {
+    let result: T;
+    Java.vm.perform(() => (result = fn()));
+    return result!;
+  });
 }
 
 const CLASS = "android.graphics.Point";
@@ -92,7 +100,12 @@ function javaCases(): BenchmarkCase[] {
       { name: "callerFilter drops", calls: "dropped", prepareCalls, ...hook(notMatching) },
       { name: "callerFilter drops, deep stack", calls: "dropped", prepareCalls: callDeep, ...hook(notMatching) },
     ] as BenchmarkCase[]
-  ).map((benchmarkCase) => ({ ...benchmarkCase, name: `java: ${benchmarkCase.name}`, runOnThread: runOnMainThread }));
+  ).map((benchmarkCase) => ({
+    ...benchmarkCase,
+    name: `java: ${benchmarkCase.name}`,
+    runOnThread: runOnMainThread,
+    runOnOwnThread: runOnAttachedThread,
+  }));
 }
 
 rpc.exports = createBenchmarkExports(androidPlatform, () => {

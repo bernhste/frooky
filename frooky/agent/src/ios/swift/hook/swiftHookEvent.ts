@@ -8,7 +8,7 @@ import { HookStackTrace } from "../../../shared/platformStackTrace";
 import { formatSwiftMethodSelector, SwiftHook } from "./swiftHook";
 
 export class SwiftHookEvent extends HookEvent {
-  declare private readonly hook: SwiftHook;
+  declare protected readonly hook: SwiftHook;
   declare readonly swiftType: string;
 
   constructor(
@@ -43,6 +43,10 @@ export class SwiftHookEvent extends HookEvent {
 
   get symbol(): string | undefined {
     return this.hook.mangledSymbol;
+  }
+
+  protected targetVariant(): string {
+    return this.swiftType;
   }
 
   protected targetFields(): Record<string, unknown> {

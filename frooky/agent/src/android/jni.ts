@@ -15,6 +15,9 @@ type JniEnv = {
   findClass(name: string): NativePointer;
   newStringUtf(text: string): NativePointer;
   newGlobalRef(reference: NativePointer): NativePointer;
+  deleteGlobalRef(reference: NativePointer): void;
+  getMethodId(classRef: NativePointer, name: string, signature: string): NativePointer;
+  constructor(argTypes: string[]): NativeFunction<NativePointer, NativePointer[]>;
   getStaticMethodId(classRef: NativePointer, name: string, signature: string): NativePointer;
   staticVaMethod(returnType: string, argTypes: string[]): NativeFunction<number, NativePointer[]>;
   getClassName(classRef: NativePointer): string;
@@ -64,6 +67,45 @@ export function readJavaString(string: NativePointer, limit: number): string {
   // Frida can't read half a surrogate pair.
   if (count < length && (characters.add((count - 1) * 2).readU16() & 0xfc00) === 0xd800) count--;
   return characters.readUtf16String(count)!;
+}
+
+type StackFunctions = { newThrowable: (env: JniEnv) => NativePointer; stackText: (env: JniEnv, throwable: NativePointer) => NativePointer };
+let stackFunctions: StackFunctions | undefined;
+
+function javaStackFunctions(env: JniEnv): StackFunctions {
+  if (stackFunctions) return stackFunctions;
+  const throwableClass = env.newGlobalRef(env.findClass("java/lang/Throwable"));
+  const initId = env.getMethodId(throwableClass, "<init>", "()V");
+  const newObject = env.constructor([]);
+  const logClass = env.newGlobalRef(env.findClass("android/util/Log"));
+  const textId = env.getStaticMethodId(logClass, "getStackTraceString", "(Ljava/lang/Throwable;)Ljava/lang/String;");
+  const callStaticObjectMethod = env.staticVaMethod("pointer", ["pointer"]);
+  return (stackFunctions = {
+    newThrowable: ({ handle }) => newObject(handle, throwableClass, initId),
+    stackText: ({ handle }, throwable) => callStaticObjectMethod(handle, logClass, textId, throwable) as unknown as NativePointer,
+  });
+}
+
+// A global reference to a new Throwable, which holds the Java stack of this thread. The caller deletes it.
+export function captureThrowable(): NativePointer {
+  const env: JniEnv = Java.vm.getEnv();
+  const throwable = javaStackFunctions(env).newThrowable(env);
+  env.throwIfExceptionPending();
+  const reference = env.newGlobalRef(throwable);
+  jniFunctions(env).deleteLocalRef(env.handle, throwable);
+  return reference;
+}
+
+// The stack as `Throwable.printStackTrace()` writes it.
+export function stackTraceText(throwable: NativePointer): string {
+  const env: JniEnv = Java.vm.getEnv();
+  const text = javaStackFunctions(env).stackText(env, throwable);
+  env.throwIfExceptionPending();
+  try {
+    return readJavaString(text, Infinity);
+  } finally {
+    jniFunctions(env).deleteLocalRef(env.handle, text);
+  }
 }
 
 // DexFile.getClassNameList(). The bridge would read each of an app's many thousand names with its own JNI calls.

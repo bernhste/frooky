@@ -6,7 +6,7 @@ import { JavaHookEvent } from "./javaHookEvent";
 
 const typesOf = (values: unknown) => (values as DecodedValue[]).map(({ type }) => type);
 
-describe("JavaHookEvent.toRecord()", () => {
+describe("JavaHookEvent.toJsonText()", () => {
   const hook: JavaHook = {
     method: Java.use("android.content.ClipData$Item").getText.overload(),
     methodName: "getText",
@@ -24,7 +24,7 @@ describe("JavaHookEvent.toRecord()", () => {
   );
 
   it("writes all types and classes as in Java", () => {
-    const { javaClass, declaringClass, argsIn, argsOut, returnValue } = event.toRecord();
+    const { javaClass, declaringClass, argsIn, argsOut, returnValue } = JSON.parse(event.toJsonText());
 
     expect(javaClass).toBe("android.app.Notification.Builder");
     expect(declaringClass).toBe("android.content.ClipData.Item");
@@ -34,7 +34,7 @@ describe("JavaHookEvent.toRecord()", () => {
   });
 
   it("writes all types and classes in the syntax of Frida with `fridaTypes`", () => {
-    const { javaClass, declaringClass, argsIn, argsOut, returnValue } = event.toRecord(false, true);
+    const { javaClass, declaringClass, argsIn, argsOut, returnValue } = JSON.parse(event.toJsonText(false, true));
 
     expect(javaClass).toBe("android.app.Notification$Builder");
     expect(declaringClass).toBe("android.content.ClipData$Item");
@@ -53,9 +53,9 @@ describe("JavaHookEvent.toRecord()", () => {
         big: uint64("0xffffffffffffffff"),
       },
     };
-    const { returnValue } = new JavaHookEvent(hook, undefined, undefined, decoded).toRecord();
+    const { returnValue } = JSON.parse(new JavaHookEvent(hook, undefined, undefined, decoded).toJsonText());
 
-    expect(JSON.parse(JSON.stringify(returnValue))).toEqual({
+    expect(returnValue).toEqual({
       type: "android.os.Bundle",
       value: {
         roles: { type: "java.lang.String[]", value: ["[B", "a$B"] },

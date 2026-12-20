@@ -111,15 +111,15 @@ class TestCreateMessageHandler:
 
         on_message({"type": "send", "payload": "\n".join(lines) + "\n"}, None)
 
-        assert feed.event.call_args_list == [((lines[0],),), ((lines[1],),)]
+        feed.events.assert_called_once_with(lines)
 
     def test_output_has_every_event_when_the_feed_skips_printing_some(self, tmp_path):
         output = OutputWriter(tmp_path / "out.json")
         feed = Feed(Console(file=io.StringIO(), width=120))
         feed.EVENT_BACKLOG = 2
         release = threading.Event()
-        print_event = feed._print_event
-        feed._print_event = lambda event: (release.wait(5), print_event(event))
+        print_batch = feed._print_batch
+        feed._print_batch = lambda events: (release.wait(5), print_batch(events))
         on_message = create_message_handler(output, feed, print_events=lambda: True)
         feed.start()
         try:
@@ -142,7 +142,7 @@ class TestCreateMessageHandler:
 
         on_message({"type": "send", "payload": _ndjson({"module": "libc.so", "symbol": "strcpy"})}, None)
 
-        feed.event.assert_not_called()
+        feed.events.assert_not_called()
 
     def test_progress_report_goes_to_on_progress_and_not_to_the_output(self, tmp_path):
         output = OutputWriter(tmp_path / "out.json")

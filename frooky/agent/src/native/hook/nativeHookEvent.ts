@@ -6,7 +6,7 @@ import { HookStackTrace } from "../../shared/platformStackTrace";
 import { NativeHook } from "./nativeHook";
 
 export class NativeHookEvent extends HookEvent {
-  declare private readonly hook: NativeHook;
+  declare protected readonly hook: NativeHook;
 
   constructor(
     hook: NativeHook,

@@ -111,7 +111,7 @@ def main() -> int:
 
     if args.output:
         args.output.write_text(json.dumps(reports, indent=2) + "\n", encoding="utf-8")
-    print("\n\n".join(markdown_table(reports, title, times) for times, title in TABLES.items()))
+    print("\n\n".join(markdown_table(reports, title, times, "ms") for times, title in TABLES.items()))
     return 0 if len(reports) == len(devices) else 1
 
 

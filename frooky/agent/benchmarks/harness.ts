@@ -19,6 +19,8 @@ export type BenchmarkCase = {
   // Prepares `count` calls of the target from native code. They run on another thread than Frida's JS thread.
   prepareCalls: PrepareCalls;
   runOnThread: RunOnThread;
+  // For several threads at once, runOnNewThread() by default.
+  runOnOwnThread?: RunOnThread;
   unavailable?: string;
 };
 
@@ -106,6 +108,26 @@ const WARM_UP_CALLS = 50;
 
 type Options = { rounds: number; roundMs: number };
 
+type LoadOptions = { threads: number; durationMs: number; callsPerSecond?: number };
+export type LoadResult = { name: string; calls: number; seconds: number; dropped: number; waitNs: number[] };
+
+const CALLS_AT_ONCE = 20;
+const PACE_NS = 10e6;
+const CALM_PAUSE_US = 5000;
+const usleep = new NativeFunction(Module.getGlobalExportByName("usleep"), "int", ["uint"]);
+// Keeps the JavaScript lock, so that measuring a wait for the lock doesn't add another one.
+const clockGettimeWithLock = new NativeFunction(Module.getGlobalExportByName("clock_gettime"), "int", ["int", "pointer"], {
+  scheduling: "exclusive",
+});
+
+function clockReader(): () => number {
+  const time = Memory.alloc(16);
+  return () => {
+    clockGettimeWithLock(CLOCK_MONOTONIC, time);
+    return time.readS64().toNumber() * 1e9 + time.add(8).readS64().toNumber();
+  };
+}
+
 export function createBenchmarkExports(spec: PlatformSpec, createCases: () => BenchmarkCase[]): RpcExports {
   let cases: BenchmarkCase[] | undefined;
   let agent: FrookyAgent | undefined;
@@ -186,6 +208,65 @@ export function createBenchmarkExports(spec: PlatformSpec, createCases: () => Be
       modules: Process.enumerateModules().length,
     }),
     caseNames: () => allCases().map(({ name }) => name),
+    // Calls the target on several threads while one more, like a UI thread, calls it every few milliseconds.
+    async load(index: number, { threads, durationMs, callsPerSecond }: LoadOptions): Promise<LoadResult> {
+      const { name, config, prepareCalls, runOnOwnThread = runOnNewThread, unavailable } = allCases()[index];
+      if (!config || unavailable) throw new Error(unavailable ?? "no hook");
+      sendsEvents = true;
+      const unhook = await hook(allCases()[index]);
+      const { eventSender } = agent as unknown as { eventSender: { droppedCount: number; size: number } };
+      const callsAtOnce = callsPerSecond === undefined ? CALLS_AT_ONCE : Math.ceil((callsPerSecond * PACE_NS) / 1e9 / threads);
+      const busyCalls = Array.from({ length: threads }, () => prepareCalls(callsAtOnce));
+      const calmCall = prepareCalls(1);
+      try {
+        await runOnOwnThread(() => [...busyCalls, calmCall].forEach(({ call }) => call()));
+        await sleepMilliseconds(300);
+        const droppedBefore = eventSender.droppedCount;
+        const start = clockReader()();
+        const deadline = start + durationMs * 1e6;
+
+        const busy = busyCalls.map(({ call }) =>
+          runOnOwnThread(() => {
+            const now = clockReader();
+            let calls = 0;
+            for (let next = start; now() < deadline;) {
+              call();
+              calls += callsAtOnce;
+              if (callsPerSecond === undefined) continue;
+              next += PACE_NS;
+              const pause = Math.floor((next - now()) / 1000);
+              if (pause > 0) usleep(pause);
+            }
+            return { calls, end: now() };
+          }),
+        );
+        const calm = runOnOwnThread(() => {
+          const now = clockReader();
+          const waits: number[] = [];
+          while (now() < deadline) {
+            // From the pause on, as its return already waits for the JavaScript lock like a hooked call does.
+            const paused = now();
+            usleep(CALM_PAUSE_US);
+            calmCall.call();
+            waits.push(Math.max(0, now() - paused - CALM_PAUSE_US * 1000));
+          }
+          return waits;
+        });
+        const results = await Promise.all(busy);
+        const waitNs = await calm;
+        await settled(() => -eventSender.size, 0);
+        return {
+          name,
+          calls: results.reduce((sum, { calls }) => sum + calls, 0) + waitNs.length,
+          seconds: (Math.max(...results.map(({ end }) => end)) - start) / 1e9,
+          dropped: eventSender.droppedCount - droppedBefore,
+          waitNs: waitNs.sort((a, b) => a - b),
+        };
+      } finally {
+        await unhook();
+        for (const calls of [...busyCalls, calmCall]) calls.dispose?.();
+      }
+    },
     async run(index: number, { rounds, roundMs }: Options): Promise<CaseResult> {
       const benchmarkCase = allCases()[index];
       const { name, calls, config, unavailable } = benchmarkCase;

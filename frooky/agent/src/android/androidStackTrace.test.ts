@@ -3,10 +3,11 @@ import { nativeStackFrames } from "../gum/nativeStackTrace";
 import { DEFAULT_BASE_DECODER_SETTINGS, DEFAULT_HOOK_SETTINGS } from "../shared/defaultValues";
 import { CallerFilter, HookSettings } from "../shared/frookySettings";
 import { normalizeJavaHook } from "../shared/inputParsing/inputJavaHookCollection";
+import { enterHookCode, leaveHookCode } from "../shared/hook/hookCodeGuard";
 import { UnsafeContext } from "../shared/platformStackTrace";
 import { FilterMismatchError } from "../shared/utils";
-import { untilHooked } from "../shared/testSupport";
-import { AndroidStackTrace, formatJavaFrames, formatStackTraceElement, readJavaStack } from "./androidStackTrace";
+import { untilHooked, waitUntil } from "../shared/testSupport";
+import { AndroidStackTrace, areStacksRead, currentStackNumber, formatJavaFrames, formatStackTraceElement, readJavaStack } from "./androidStackTrace";
 
 // runs fn on the app's main thread, which always has a java stack (the Looper frames)
 function onMainThread<T>(fn: () => T): Promise<T> {
@@ -179,6 +180,46 @@ describe("AndroidStackTrace.build() with Java frames", () => {
     expect(built.javaStackTrace[0]).toMatch(/^.+\..+ \(.*:-?\d+\)$/);
   });
 
+  it("reads the frames after the call has returned, and then releases the stack", async () => {
+    const built = await buildOnMainThread();
+    const stackNumber = currentStackNumber();
+    expect(areStacksRead(stackNumber)).toBe(false);
+
+    expect(built.javaStackTrace[0]).toMatch(/^.+\..+ \(.*:-?\d+\)$/);
+
+    expect(areStacksRead(stackNumber)).toBe(true);
+    expect(built.javaStackTrace).toBe(built.javaStackTrace);
+  });
+
+  it("releases the stack of an event that is dropped", async () => {
+    await onMainThread(() => {
+      AndroidStackTrace.build({ ...settings, javaStackTrace: true, maxStackFrames: 2 }, { filterCallers: false });
+    });
+    (globalThis as unknown as { gc: () => void }).gc();
+    await waitUntil(() => areStacksRead(currentStackNumber()), "the stack to be released");
+  });
+
+  it("runs no hooks on the methods that read the frames", async () => {
+    const built = await buildOnMainThread();
+    const getStackTraceString = Java.use("android.util.Log").getStackTraceString.overload("java.lang.Throwable");
+    const jsThreadId = Process.getCurrentThreadId();
+    const runsHooks: boolean[] = [];
+    getStackTraceString.implementation = function (throwable: Java.Wrapper) {
+      if (Process.getCurrentThreadId() === jsThreadId) {
+        const tid = enterHookCode();
+        runsHooks.push(tid !== undefined);
+        if (tid !== undefined) leaveHookCode(tid);
+      }
+      return getStackTraceString.call(this, throwable);
+    };
+    try {
+      expect(built.javaStackTrace).toHaveLength(2);
+    } finally {
+      getStackTraceString.implementation = null;
+    }
+    expect(runsHooks).toEqual([false]);
+  });
+
   it("captures the frames that Throwable.getStackTrace() has", async () => {
     const limit = 100;
     const [frames, elements] = await onMainThread(() => {
@@ -206,7 +247,7 @@ describe("AndroidStackTrace.build() with Java frames", () => {
       const elements = declarations.map((declaration) => element.$new(...declaration));
       const throwable = Java.use("java.lang.Throwable").$new();
       throwable.setStackTrace(Java.array("java.lang.StackTraceElement", elements));
-      const stack = readJavaStack(throwable);
+      const stack = readJavaStack(throwable.$h);
       return [formatJavaFrames(stack, 100), stack.frames.map((frame) => frame.slice(0, frame.indexOf("("))), elements.map(formatStackTraceElement)];
     });
     expect(frames).toEqual(expected);

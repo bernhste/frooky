@@ -334,6 +334,18 @@ uv run scripts/benchmark_install.py -d emulator-5554 -k java              # only
 
 Each measurement loads the agent again, as its caches are empty when frooky starts. The script prints three Markdown tables: the time until all hooks are installed, the part of it that installs them instead of searching for them, and the longest time that another thread waited for the JavaScript lock, which is how long the app can hang. `-o <file>` writes every measurement as JSON. It shows how many methods or functions each case hooks while it runs: this differs between OS versions.
 
+### benchmark_load.py
+
+Measures what happens when the app calls hooks faster than frooky can record them, on the same devices: several threads call one hooked method or function as often as they can, while one more calls it every 5 ms, like a UI thread. Run it before and after a change to the event queue, the events' text, or how `output.json` is written.
+
+```bash
+uv run scripts/benchmark_load.py -a                                       # all devices, about 2 minutes
+uv run scripts/benchmark_load.py -d emulator-5554 -k "4 threads"          # only the cases whose name contains the text
+uv run scripts/benchmark_load.py --host-only                              # only the host, without a device
+```
+
+The first table shows how many events per second the host writes with `--minimal`, `--format json` and `--print-events`. The others show, per device, how many events per second frooky records and sends, how many it drops because the queue is full, and how long the calm thread waits in a call (median and 95th percentile). `-o <file>` writes every measurement as JSON. The waits vary between runs, so only a large difference means something.
+
 ### prepare_android_devices.py
 
 Sets up each Android device for frooky (also invoked by CI and by `scripts/devices.py prepare`):
