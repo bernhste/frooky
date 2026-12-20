@@ -36,6 +36,7 @@ How to work with a running frooky, the settings that apply to every hook (stack 
 - [JavaScript Runtime: QuickJS vs. V8](#javascript-runtime-quickjs-vs-v8)
 - [Native Crash Reporter](#native-crash-reporter)
 - [Why the Session Ended](#why-the-session-ended)
+  - [Apps That End Themselves](#apps-that-end-themselves)
 
 <!-- /TOC -->
 
@@ -445,6 +446,8 @@ You don't have to inspect the app first: if a library you hook loads before `tar
 
 `installEarly` only matters when spawning (`-f`): when attaching, the app is already past `targetReady`.
 
+If the app ends itself that early, e.g. because it detected Frida, combine `installEarly: true` with `-v`, see [Apps That End Themselves](#apps-that-end-themselves).
+
 When using `installEarly: true`:
 
 - **Give high-frequency libc functions a `callerFilter`** (e.g. `open`, `read`, `write`, `malloc`). Without one, early hooks intercept the runtime's and the linker's own threads, which can deadlock the app or make it stop responding (ANR). A `not` filter isn't enough, as it also records calls from code outside any module, such as Frida's own. frooky warns about both.
@@ -539,6 +542,7 @@ A script is code that runs inside the app: only load scripts you have read or tr
 - **SSL/TLS Certificate Unpinning:** Injecting standard universal Android SSL pinning bypass scripts before any network connections are initiated.
 - **Root and Integrity Bypass:** Overriding common detection checks (e.g. `File.exists` checks for `/system/bin/su` or root beer detectors) before application logic runs.
 - **Environment Setup:** Setting global variables, configuring instrumentation hooks, or monkey-patching libraries before the frooky agent installs its YAML-declared hooks.
+- **Keeping an App Alive:** Stopping a check or a `kill()` with which the app ends itself, see [Apps That End Themselves](#apps-that-end-themselves).
 
 User scripts can be written in JavaScript (`.js`) or TypeScript (`.ts`), which frooky compiles using Frida's built-in compiler into an IIFE.
 
@@ -745,3 +749,39 @@ With `-v` or `-vv`, the agent watches the C library's `kill`, `tgkill`, `raise`,
 - **Not reported:** an app that ends itself with a direct system call, and an app that the system or another process ends. On an iPhone without a jailbreak, only calls from the app's own binaries are reported, see [frooky on iOS](./ios.md#features-that-work-differently).
 - **The report names the code that ended the app, not what it detected.** Hook what the app may check, e.g. the files it reads, to find that out.
 - **Events of the ending call:** a hook on e.g. `Process.killProcess()` records no event for it, as the call never returns.
+
+### Apps That End Themselves
+
+Some apps end themselves as soon as they detect Frida, a rooted device or a changed app. Three options help, and each answers another question:
+
+- **`-v`:** what ended the app, and what did it do before?
+- **`-l <script>`:** does the app survive if a script stops the call or the check behind it?
+- **`installEarly: true`:** what did native code do before [`targetReady`](#targetready)?
+
+The table shows what you get on Android when frooky spawns the app (`-f`). "With `-l`" means that the script stops this way of ending the app:
+
+| The app ends itself                                                                                                    | No `-l`, no `-v`              | No `-l`, with `-v`            | With `-l`, no `-v`     | With `-l` and `-v`                 |
+| ---------------------------------------------------------------------------------------------------------------------- | ----------------------------- | ----------------------------- | ---------------------- | ---------------------------------- |
+| **Early, in native code**, e.g. `kill()` in a library that the component factory loads, hook with `installEarly: true` | 💀 Dies, ❌ events, ❌ reason | 💀 Dies, ✅ events, ✅ reason | 🟢 Survives, ✅ events | 🟢 Survives, ✅ events, ✅ reason  |
+| **The same, without `installEarly`**                                                                                   | 💀 Dies, ❌ events, ❌ reason | 💀 Dies, ❌ events, ✅ reason | 🟢 Survives, ❌ events | 🟢 Survives, ❌ events, ✅ reason  |
+| **In Java, while it starts**, e.g. `System.exit()` in `Application.onCreate()`                                         | 💀 Dies, ❌ events, ❌ reason | 💀 Dies, ✅ events, ✅ reason | 🟢 Survives, ✅ events | 🟢 Survives, ✅ events, ➖ no call |
+| **Later**, while you use it                                                                                            | 💀 Dies, ❌ events, ❌ reason | 💀 Dies, ✅ events, ✅ reason | 🟢 Survives, ✅ events | 🟢 Survives, ✅ events, ✅ reason  |
+
+- **Events:** whether the output has the hooked calls right before the app ends itself. Without `-v`, frooky loses the last ones if the app dies, as it sends events in batches.
+- **Reason:** whether frooky logs the call that ends the app, e.g. `kill()`, and its stack trace. It also logs a call that a script stops. If the script overrides the check instead, as in the Java row, the app never makes the call, and there is nothing to log (➖).
+
+So start with `-v` and without a script, to see which call ends the app and where it comes from. Then stop that call, or better the check behind it, with a script:
+
+```javascript
+// block_kill.js: the app's kill() returns without ending the app
+const kill = Process.getModuleByName("libc.so").getExportByName("kill");
+Interceptor.replace(kill, new NativeCallback(() => 0, "int", ["int", "int"]));
+```
+
+```bash
+frooky -U -f com.example.app -v -l block_kill.js hooks.yaml
+```
+
+Don't hook a Java method that your script overrides: frooky's hook replaces the script's, and the app ends itself again, see [Java Bridge Scripts](#1-java-bridge-scripts).
+
+On iOS without a jailbreak and in the Simulator, frooky can't record what the app does while it starts, so only the last row applies there, see [Timing](./ios.md#timing).
