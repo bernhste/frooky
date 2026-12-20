@@ -154,7 +154,7 @@ See [Crash Reporter](./under-the-hood/README.md#crash-reporter) in Under the Hoo
 
 With `-v`, frooky logs what it knows when the app ends or the connection is lost. If the app ended itself, it also logs the call and its stack trace:
 
-```txt
+```text
 INFO   The app tries to end itself: kill(19240, SIGKILL)
        Java stack trace:
          android.os.Process.sendSignal (Process.java:-2)

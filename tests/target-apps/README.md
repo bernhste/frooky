@@ -19,7 +19,7 @@ Each app's `README.md` lists what its methods or functions are for.
 
 From the repository root, build with [`scripts/target_apps.py`](../../docs/develop.md#target_appspy) (cached by default; pass `-c` for a clean build) and install or delete with [`scripts/devices.py`](../../docs/develop.md#devicespy):
 
-```sh
+```bash
 uv run scripts/target_apps.py build -p android                        # all Android apps without Gadget (cached)
 uv run scripts/target_apps.py build -p android --gadget               # all Android apps with Frida Gadget
 uv run scripts/target_apps.py build -p android value-passing-native   # one app
@@ -42,7 +42,7 @@ The build clones the base app into `<app>/build/`, copies the app's files into i
 
 `target_apps.py` calls the Makefile in `tests/target-apps/android`, which you can also use directly (`GADGET=1` embeds Frida Gadget, `ANDROID_SERIAL` picks the device for `make install`):
 
-```sh
+```bash
 cd tests/target-apps/android
 make build TARGET_APP=value-passing-java       # writes dist/value-passing-java.apk
 make uninstall TARGET_APP=value-passing-java
@@ -55,7 +55,7 @@ make install TARGET_APP=value-passing-java
 
 `tests/target-apps/ios/` holds [`value-passing`](./ios/value-passing/README.md) (`value_passing.frooky.target.app`), `value-passing-release` (`value_passing_release.frooky.target.app`, stripped Release build), and [`self-terminating`](./ios/self-terminating/README.md) (`self_terminating.frooky.target.app`, ends itself when you press "Start", and with Gadget already at launch), based on [`mas-app-ios`](https://github.com/cpholguera/mas-app-ios). Building and installing runs on macOS with Xcode; Swift hooks need an arm64 process, i.e. a simulator on an Apple silicon Mac or a device:
 
-```sh
+```bash
 # From the repository root on macOS (`python3` works directly if `.venv` isn't on the host):
 
 # iOS Simulator without Gadget (used by CI and `fridaMode: local`):

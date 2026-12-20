@@ -162,7 +162,7 @@ For iOS, `npm run build:dev:ios` builds `dist/agent-ios.js` (bundling `frida-obj
 
 Put the test next to the code it tests, e.g. `src/shared/utils.test.ts` for `src/shared/utils.ts`. `npm run test:android` picks it up without registering it anywhere. `describe`, `it` and `expect` are globals, typed through `frida-test` in `tsconfig.json`:
 
-```ts
+```typescript
 import { wildcardPatternToRegExp } from "./utils";
 
 describe("wildcardPatternToRegExp()", () => {

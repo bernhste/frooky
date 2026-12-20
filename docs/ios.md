@@ -95,7 +95,7 @@ The app's own binaries are its main binary and the frameworks embedded in it, if
 
 If none of the app's own binaries calls a function of iOS, its hook can't record anything, and frooky warns once per hook file:
 
-```txt
+```text
 WARN  8 hooked functions of hooks.yaml can't record anything (libsqlite3.dylib!sqlite3_prepare_v2,
       libsqlite3.dylib!sqlite3_step, ...). No binary of the app that was prepared with gum-graft calls them
       directly, and without a jailbreak frooky can't see other calls. Hook the API that the app uses instead.

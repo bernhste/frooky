@@ -1,6 +1,6 @@
 # Frooky
 
-```txt
+```text
    ___    ____
   / __\  / _  |    _     _    _  _   _   _
  / _\   | (_) |  / _ \ / _ \ | / /  | | | |
@@ -118,19 +118,22 @@ While `frooky` runs, press `s` for statistics of your hooks, `r` to reload the h
 
 ## Supported Platforms
 
-`frooky` hooks 64-bit apps (`arm64`, `x86_64`) on Android and iOS, through `frida-server`, Frida Gadget or the local iOS Simulator:
+`frooky` hooks 64-bit apps (`arm64`, `x86_64`):
 
-| Hooks            |   Platform   | Documentation                                                                                |
-| ---------------- | :----------: | -------------------------------------------------------------------------------------------- |
-| Java / Kotlin    |   Android    | [Hook Declaration](./docs/java-hook-declaration.md), [Decoders](./docs/decoders-java.md)     |
-| Native (C / C++) | Android, iOS | [Hook Declaration](./docs/native-hook-declaration.md), [Decoders](./docs/decoders-native.md) |
-| Objective-C      |     iOS      | [Hook Declaration](./docs/objc-hook-declaration.md), [Decoders](./docs/decoders-objc.md)     |
-| Swift (preview)  |     iOS      | [Hook Declaration](./docs/swift-hook-declaration.md), [Decoders](./docs/decoders-swift.md)   |
+| Platform    | Runs on                                                | Connects through                                                            |
+| ----------- | ------------------------------------------------------ | --------------------------------------------------------------------------- |
+| **Android** | Devices and emulators                                  | `frida-server` or Frida Gadget                                              |
+| **iOS**     | iPhones with or without a jailbreak, and the Simulator | `frida-server`, Frida Gadget or the Mac, see [frooky on iOS](./docs/ios.md) |
 
-An iPhone without a jailbreak has limits, see [frooky on iOS](./docs/ios.md).
+| Hooks                | Android | iOS | How to declare hooks                                 | What is decoded                                 |
+| -------------------- | :-----: | :-: | ---------------------------------------------------- | ----------------------------------------------- |
+| **Java / Kotlin**    |   ✅    |  -  | [Java hooks](./docs/java-hook-declaration.md)        | [Java decoders](./docs/decoders-java.md)        |
+| **Native (C / C++)** |   ✅    | ✅  | [Native hooks](./docs/native-hook-declaration.md)    | [Native decoders](./docs/decoders-native.md)    |
+| **Objective-C**      |    -    | ✅  | [Objective-C hooks](./docs/objc-hook-declaration.md) | [Objective-C decoders](./docs/decoders-objc.md) |
+| **Swift (preview)**  |    -    | ✅  | [Swift hooks](./docs/swift-hook-declaration.md)      | [Swift decoders](./docs/decoders-swift.md)      |
 
-> [!WARNING]
-> **Swift support is a preview**, as it builds on version 4 of [`frida-swift-bridge`](https://github.com/frida/frida-swift-bridge), which is a preview itself. Some Swift hooks may not install or record wrong values, and their format can change. Feedback is welcome.
+- **iPhones without a jailbreak** have [limits](./docs/ios.md#limits-without-a-jailbreak): some calls can't be recorded.
+- **Swift hooks are a preview**, as [`frida-swift-bridge`](https://github.com/frida/frida-swift-bridge) 4 is one. Some may not install or may record wrong values, and their format can change.
 
 ## More Information
 

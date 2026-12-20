@@ -1,6 +1,6 @@
 # Frooky Agent
 
-```txt
+```text
    ___    ____
   / __\  / _  |    _     _    _  _   _   _
  / _\   | (_) |  / _ \ / _ \ | / /  | | | |
@@ -23,14 +23,14 @@ Both builds write `dist/agent-<platform>.js`, e.g. `dist/agent-android.js`, so a
 
 Install the dependencies once, and again after `package-lock.json` changes:
 
-```sh
+```bash
 cd frooky/agent
 npm ci
 ```
 
 ## Host Build
 
-```sh
+```bash
 npm run build:dev:android    # readable code, for working on the agent
 npm run build:prod:android   # minified, without source map, as in a release
 npm run build:dev:ios        # the same for iOS
@@ -61,7 +61,7 @@ script.exports_sync.load_frooky_configs([hook_config], ["hooks.yaml"])
 
 `build:watch:android` builds the standalone agent with one or more hook files (glob patterns work) and rebuilds it whenever the agent code or a hook file changes:
 
-```sh
+```bash
 npm run build:watch:android hooks.yaml
 ```
 
@@ -69,7 +69,7 @@ npm run build:watch:android hooks.yaml
 
 Then start Frida with the agent:
 
-```sh
+```bash
 frida -U -f org.owasp.mytargetapp -l dist/agent-android.js
 ```
 
