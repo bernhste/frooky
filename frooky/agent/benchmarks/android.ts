@@ -131,7 +131,27 @@ function decodedValues(): [string, Java.Wrapper][] {
     ["a byte[] of 1000 binary bytes", bytes(1000, binary)],
     ["a ByteBuffer of 16 bytes", byteBuffer(16)],
     ["a ByteBuffer of 1000 bytes", byteBuffer(1000)],
+    ["an enum constant", Java.use("java.lang.Thread$State").RUNNABLE.value],
+    ["an AES key", Java.use("javax.crypto.spec.SecretKeySpec").$new(Java.array("byte", Array(32).fill(1)), "AES")],
+    ["an IvParameterSpec", Java.use("javax.crypto.spec.IvParameterSpec").$new(Java.array("byte", Array(16).fill(1)))],
+    ["a KeyGenParameterSpec", Java.use("android.security.keystore.KeyGenParameterSpec$Builder").$new("key", 3).build()],
+    ["a WebResourceResponse", Java.use("android.webkit.WebResourceResponse").$new("text/html", "utf-8", null)],
   ];
+}
+
+const INT_CLASS = "java.util.Arrays$ArrayList";
+
+// AbstractList.equals() calls `get(index)` of the list that Arrays.asList() returns for each index.
+function getEachCopy(count: number): ReturnType<PrepareCalls> {
+  const list = listOf(Java.use("java.lang.Object").$new(), count);
+  const copies = Java.retain(Java.use("java.util.Arrays").asList(list.toArray()));
+  return {
+    call: () => copies.equals(list),
+    dispose() {
+      copies.$dispose();
+      list.$dispose();
+    },
+  };
 }
 
 function javaCases(): BenchmarkCase[] {
@@ -166,6 +186,21 @@ function javaCases(): BenchmarkCase[] {
         calls: "recorded",
         prepareCalls: indexOfElement(Java.retain(value)),
         ...hook(),
+      })),
+      ...(
+        [
+          ["an int", {}],
+          ["an int as hex", { decoder: "hex" }],
+          ["a constant of the hook file", { decoder: { constant: Object.fromEntries(Array.from({ length: 30 }, (_, i) => [`CONSTANT_${i}`, i])) } }],
+          ["a constant of a class", { decoder: { constant: { class: "android.view.KeyEvent", fields: "KEYCODE_*" } } }],
+          ["a bitmask of the hook file", { decoder: { bitmask: Object.fromEntries(Array.from({ length: 30 }, (_, i) => [`FLAG_${i}`, 2 ** i])) } }],
+          ["a bitmask of a class", { decoder: { bitmask: { class: "android.content.Intent", fields: "FLAG_*" } } }],
+        ] as const
+      ).map(([name, decoderSettings]) => ({
+        name: `hook with ${name}`,
+        calls: "recorded",
+        prepareCalls: getEachCopy,
+        config: { hookCollections: [{ javaClass: INT_CLASS, hooks: [{ method: "get", params: [["int", "index", decoderSettings]] }] }] },
       })),
       { name: "hook, javaStackTrace", calls: "recorded", prepareCalls, ...hook({ javaStackTrace: true }) },
       { name: "hook, deep stack", calls: "recorded", prepareCalls: callDeep, ...hook() },

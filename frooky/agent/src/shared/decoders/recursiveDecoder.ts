@@ -35,12 +35,14 @@ export function expansionLimit(settings: DecoderSettings): string | null {
 }
 
 export abstract class RecursiveDecoder<TValue> extends Decoder<TValue> {
+  private readonly childSettings = childSettings(this.settings);
+
   public decode(value: TValue, args?: DecoderArgValues): DecodedValue {
     const marker = expansionLimit(this.settings);
     if (marker !== null) {
       return { type: this.type, name: this.name, value: marker };
     }
-    return this.decodeRecursive(value, childSettings(this.settings), args);
+    return this.decodeRecursive(value, this.childSettings, args);
   }
 
   // Pass `this.settings` instead of `childSettings` when delegating the current level to another decoder.

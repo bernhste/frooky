@@ -260,8 +260,15 @@ function isPrintable(byte: number): boolean {
   return byte < 128 && PRINTABLE_ASCII[byte] === 1;
 }
 
+// Built into QuickJS, which takes a hundredth of the time of a loop over the bytes. Not every V8 has them.
+const builtIn = {
+  toHex: (Uint8Array.prototype as { toHex?: (this: Uint8Array) => string }).toHex,
+  fromBase64: (Uint8Array as { fromBase64?: (text: string, options: { alphabet: "base64" | "base64url" }) => Uint8Array }).fromBase64,
+};
+
 export function toHex(bytes: Uint8Array, length: number = Infinity): string {
   const [lengthToDecode, ellipsis] = getDecodeBounds(bytes.length, length);
+  if (builtIn.toHex) return "0x" + builtIn.toHex.call(bytes.subarray(0, lengthToDecode)) + ellipsis;
   let out = "0x";
   let i = 0;
   const end4 = lengthToDecode - 3;
@@ -512,6 +519,13 @@ BASE64_LOOKUP[0x2f] = BASE64_LOOKUP[0x5f] = 63; // `/`, URL-safe `_`
 // Decodes standard (RFC 4648 §4) or URL-safe (§5) base64, rejecting mixed alphabets.
 export function base64ToBytes(base64: string): Uint8Array {
   const clean = base64.replace(/\s+/g, "");
+  if (builtIn.fromBase64) {
+    try {
+      return builtIn.fromBase64.call(Uint8Array, clean, { alphabet: /[-_]/.test(clean) ? "base64url" : "base64" });
+    } catch {
+      // The code below says what is wrong with the text.
+    }
+  }
   const padding = clean.length - clean.replace(/=+$/, "").length;
   if (padding > 2 || (padding > 0 && clean.length % 4 !== 0)) {
     throw new Error("Invalid base64 padding");

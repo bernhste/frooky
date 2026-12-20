@@ -1,7 +1,9 @@
-import Java from "frida-java-bridge";
+import type Java from "frida-java-bridge";
 import { Decoder } from "../../../../shared/decoders/baseDecoder";
 import { DecodedValue } from "../../../../shared/decoders/decodedValue";
-import { useJavaClass } from "../../utils/javaValues";
+import { inLocalFrame, JavaMethod, readJavaString } from "../../../jni";
+
+const nameOf = new JavaMethod("java.lang.Enum", "name", "()Ljava/lang/String;");
 
 export class EnumDecoder extends Decoder<Java.Wrapper> {
   readonly decoderName = "EnumDecoder";
@@ -11,7 +13,7 @@ export class EnumDecoder extends Decoder<Java.Wrapper> {
     return {
       type: this.type,
       name: this.name,
-      value: value == null ? null : Java.cast(value, useJavaClass("java.lang.Enum")).name(),
+      value: value == null ? null : inLocalFrame(() => readJavaString(nameOf.call(value.$h), Infinity)),
     };
   }
 }

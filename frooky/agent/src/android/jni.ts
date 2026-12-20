@@ -10,6 +10,7 @@ type JniFunctions = {
   getObjectClass: NativeFunction<NativePointer, [NativePointer, NativePointer]>;
   getStringLength: NativeFunction<number, [NativePointer, NativePointer]>;
   getStringRegion: NativeFunction<void, [NativePointer, NativePointer, number, number, NativePointer]>;
+  exceptionCheck: NativeFunction<number, [NativePointer]>;
 };
 
 type JniEnv = {
@@ -24,11 +25,14 @@ type JniEnv = {
   staticVaMethod(returnType: string, argTypes: string[]): NativeFunction<number, NativePointer[]>;
   getClassName(classRef: NativePointer): string;
   throwIfExceptionPending(): void;
+  exceptionClear(): void;
   pushLocalFrame(capacity: number): number;
   popLocalFrame(result: NativePointer): NativePointer;
   getArrayLength(array: NativePointer): number;
   getObjectArrayElement(array: NativePointer, index: number): NativePointer;
   newByteArray(length: number): NativePointer;
+  isInstanceOf(object: NativePointer, classRef: NativePointer): boolean;
+  fromReflectedMethod(method: NativePointer): NativePointer;
   vaMethod(returnType: string, argTypes: string[], options: NativeFunctionOptions): NativeFunction<any, any[]>;
 };
 
@@ -46,6 +50,7 @@ function jniFunctions(env: JniEnv): JniFunctions {
     getObjectClass: jniFunction(31, "pointer", ["pointer", "pointer"]),
     getStringLength: jniFunction(164, "int32", ["pointer", "pointer"]),
     getStringRegion: jniFunction(220, "void", ["pointer", "pointer", "int32", "int32", "pointer"]),
+    exceptionCheck: jniFunction(228, "uint8", ["pointer"]),
   } as unknown as JniFunctions);
 }
 
@@ -170,11 +175,37 @@ export class RuntimeClassName {
   }
 }
 
-type JniReturnType = "pointer" | "uint8" | "int8" | "uint16" | "int16" | "int32" | "int64" | "float" | "double";
+export type JniReturnType = "pointer" | "uint8" | "int8" | "uint16" | "int16" | "int32" | "int64" | "float" | "double" | "void";
+
+type ResolvedMethod = { id: NativePointer; invoke: NativeFunction<any, any[]> };
+
+// ART turns the faults of its implicit null checks into exceptions itself.
+const CALL_OPTIONS: NativeFunctionOptions = { exceptions: "propagate" };
+
+// Calls an instance method without parameters, given as a java.lang.reflect.Method. If it throws, the error doesn't say
+// what, as reading that takes longer than the call.
+export function callerOf(method: NativePointer, returnType: JniReturnType): (object: NativePointer) => any {
+  const env: JniEnv = Java.vm.getEnv();
+  const resolved = { id: env.fromReflectedMethod(method), invoke: env.vaMethod(returnType, [], CALL_OPTIONS) };
+  const { exceptionCheck } = jniFunctions(env);
+  return (object) => {
+    const env: JniEnv = Java.vm.getEnv();
+    const result = resolved.invoke(env.handle, object, resolved.id);
+    if (exceptionCheck(env.handle) !== 0) {
+      env.exceptionClear();
+      throw new Error("The method threw an exception");
+    }
+    return result;
+  };
+}
+
+export function isInstanceOf(object: NativePointer, classRef: NativePointer): boolean {
+  return Boolean((Java.vm.getEnv() as JniEnv).isInstanceOf(object, classRef));
+}
 
 // An instance method of a framework class or interface. Objects that it returns are local references.
 export class JavaMethod<T = NativePointer> {
-  private method?: { id: NativePointer; invoke: NativeFunction<any, any[]> };
+  private method?: ResolvedMethod;
 
   constructor(
     private readonly className: string,
@@ -187,7 +218,7 @@ export class JavaMethod<T = NativePointer> {
     const env: JniEnv = Java.vm.getEnv();
     const { id, invoke } = (this.method ??= this.resolve(env, args.length));
     const result = invoke(env.handle, object, id, ...args);
-    env.throwIfExceptionPending();
+    if (jniFunctions(env).exceptionCheck(env.handle) !== 0) env.throwIfExceptionPending();
     return result;
   }
 
@@ -198,8 +229,7 @@ export class JavaMethod<T = NativePointer> {
       const id = env.getMethodId(classRef, this.name, this.signature);
       env.throwIfExceptionPending();
       const argTypes = Array<string>(argCount).fill("pointer");
-      // ART turns the faults of its implicit null checks into exceptions itself.
-      return { id, invoke: env.vaMethod(this.returnType, argTypes, { exceptions: "propagate" }) };
+      return { id, invoke: env.vaMethod(this.returnType, argTypes, CALL_OPTIONS) };
     } finally {
       jniFunctions(env).deleteLocalRef(env.handle, classRef);
     }

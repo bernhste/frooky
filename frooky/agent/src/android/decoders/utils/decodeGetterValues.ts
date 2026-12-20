@@ -1,11 +1,13 @@
 import Java from "frida-java-bridge";
-import { Decodable } from "../../../shared/decoders/decodable";
+import { Decoder } from "../../../shared/decoders/baseDecoder";
 import { DecodedValue } from "../../../shared/decoders/decodedValue";
 import { DecoderSettings } from "../../../shared/frookySettings";
-import { JAVA_PRIMITIVE_TYPES, JavaDecoderResolver } from "../javaDecoderResolver";
+import { callerOf, inLocalFrame, isInstanceOf, JAVA_STRING, JniReturnType, readJavaString } from "../../jni";
+import { JavaDecoderResolver } from "../javaDecoderResolver";
 import { logger } from "../../../shared/logger";
 import { logTypeName } from "../../../shared/logTypeName";
 import { StringDecoder } from "../builtin/StringDecoder";
+import { wrapReference } from "./javaReferences";
 import { javaBytesToHex, useClassOf, useJavaClass } from "./javaValues";
 
 // java.lang.reflect.Modifier bits.
@@ -16,8 +18,20 @@ type JavaMethodDescriptor = {
   methodName: string;
   propertyName: string;
   returnType: string;
-  isPrimitive: boolean;
-  needsUnwrap: boolean;
+  call: (object: NativePointer) => any;
+};
+
+// How JNI returns a primitive value, and what the event shows of it.
+const PRIMITIVE_TYPES: Record<string, { jniType: JniReturnType; read: (raw: any) => unknown }> = {
+  void: { jniType: "void", read: () => null },
+  boolean: { jniType: "uint8", read: (raw: number) => raw !== 0 },
+  byte: { jniType: "int8", read: (raw) => raw },
+  char: { jniType: "uint16", read: (raw: number) => String.fromCharCode(raw) },
+  short: { jniType: "int16", read: (raw) => raw },
+  int: { jniType: "int32", read: (raw) => raw },
+  long: { jniType: "int64", read: (raw: Int64) => raw.toString() },
+  float: { jniType: "float", read: (raw) => raw },
+  double: { jniType: "double", read: (raw) => raw },
 };
 
 export interface GetterOptions {
@@ -28,6 +42,14 @@ export interface GetterOptions {
 }
 
 const DEFAULT_PREFIXES = ["get"];
+
+const classReferences = new Map<string, Java.Wrapper>();
+
+function classReference(className: string, JavaClass: Java.Wrapper): NativePointer {
+  let classObject = classReferences.get(className);
+  if (!classObject) classReferences.set(className, (classObject = JavaClass.class as Java.Wrapper));
+  return classObject.$h;
+}
 
 const methodDescriptorCache = new Map<string, JavaMethodDescriptor[]>();
 // Matches java.beans.Introspector.decapitalize(): keep acronyms like IV or URL uppercase.
@@ -75,10 +97,8 @@ function getPublicNonArgumentMethodNames(JavaClass: Java.Wrapper, className: str
 
       const propertyName = toPropertyName(methodName.slice(prefix.length));
       const returnType: string = method.getReturnType().getName();
-      const isPrimitive = JAVA_PRIMITIVE_TYPES.has(returnType) || returnType === "void" || returnType === "java.lang.String";
-      const needsUnwrap = returnType === "long" || returnType === "java.lang.String";
-
-      descriptors.push({ methodName, propertyName, returnType, isPrimitive, needsUnwrap });
+      const call = callerOf(method.$h, PRIMITIVE_TYPES[returnType]?.jniType ?? "pointer");
+      descriptors.push({ methodName, propertyName, returnType, call });
     }
   }
 
@@ -87,43 +107,51 @@ function getPublicNonArgumentMethodNames(JavaClass: Java.Wrapper, className: str
   return descriptors;
 }
 
+// Getters whose values are decoded with the same settings use the same decoders on every call.
+const decodersBySettings = new WeakMap<DecoderSettings, Map<JavaMethodDescriptor, Decoder<Java.Wrapper>>>();
+
+function decoderOf(descriptor: JavaMethodDescriptor, settings: DecoderSettings): Decoder<Java.Wrapper> {
+  let decoders = decodersBySettings.get(settings);
+  if (!decoders) decodersBySettings.set(settings, (decoders = new Map()));
+  let decoder = decoders.get(descriptor);
+  if (!decoder) {
+    decoder = JavaDecoderResolver.resolveDecoder({ type: descriptor.returnType, name: descriptor.propertyName, settings });
+    decoders.set(descriptor, decoder);
+  }
+  return decoder;
+}
+
+function decodeGetter(object: NativePointer, descriptor: JavaMethodDescriptor, settings: DecoderSettings, compactArrays: boolean): DecodedValue {
+  const { returnType: type, propertyName: name, call } = descriptor;
+  const raw = call(object);
+  const primitive = PRIMITIVE_TYPES[type];
+  if (primitive) return { type, name, value: primitive.read(raw) };
+  if (raw.isNull()) return { type, name, value: null };
+  if (type === JAVA_STRING) return { type, name, value: readJavaString(raw, Infinity) };
+  const value = wrapReference(raw, type);
+  if (compactArrays && type === "[B") return { type, name, value: javaBytesToHex(value, settings.maxLength) };
+  if (compactArrays && type === "[C") return new StringDecoder({ type, name, settings }).decode(value);
+  return decoderOf(descriptor, settings).decode(value);
+}
+
+// Pass the same `settings` object for every call, as it identifies the decoders of the getters.
 export function decodeGetterValues(instance: Java.Wrapper, settings: DecoderSettings, options: GetterOptions = {}): DecodedValue[] {
   const className = options.className ?? instance.$className;
   const JavaClass = useClassOf(instance, className);
   const descriptors = getPublicNonArgumentMethodNames(JavaClass, className, options.prefixes ?? DEFAULT_PREFIXES, options.inherited ?? false);
-  const values: DecodedValue[] = [];
-
-  // Cast because the wrapper may be typed as a supertype that does not declare these getters.
-  const typedInstance = Java.cast(instance, JavaClass);
-
-  for (const { methodName, propertyName, returnType, isPrimitive, needsUnwrap } of descriptors) {
-    try {
-      const fn: Java.MethodDispatcher = typedInstance[methodName];
-      if (typeof fn?.call !== "function") {
-        continue;
-      }
-
-      const raw = fn.call(typedInstance);
-      if (raw === null || raw === undefined) {
-        values.push({ type: returnType, name: propertyName, value: null });
-      } else if (isPrimitive) {
-        values.push({
-          type: returnType,
-          name: propertyName,
-          value: needsUnwrap ? raw.toString() : raw,
-        });
-      } else if (options.compactArrays && returnType === "[B") {
-        values.push({ type: returnType, name: propertyName, value: javaBytesToHex(raw, settings.maxLength) });
-      } else if (options.compactArrays && returnType === "[C") {
-        values.push(new StringDecoder({ type: returnType, name: propertyName, settings }).decode(raw));
-      } else {
-        const decodable: Decodable = { type: returnType, name: propertyName, settings };
-        values.push(JavaDecoderResolver.resolveDecoder(decodable).decode(raw));
-      }
-    } catch {
-      values.push({ type: "null", name: propertyName, value: null });
-    }
+  const object = instance.$h;
+  // A class of the same name from another class loader has other methods.
+  if (!isInstanceOf(object, classReference(className, JavaClass))) {
+    throw new Error(`${logTypeName(instance.$className)} is no ${logTypeName(className)}`);
   }
 
-  return values;
+  return inLocalFrame(() =>
+    descriptors.map((descriptor) => {
+      try {
+        return decodeGetter(object, descriptor, settings, options.compactArrays ?? false);
+      } catch {
+        return { type: "null", name: descriptor.propertyName, value: null };
+      }
+    }),
+  );
 }

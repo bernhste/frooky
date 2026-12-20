@@ -1,9 +1,9 @@
 ---
 name: write-messages
-description: Use when the user asks for a commit message, or for the release notes of a frooky version.
+description: Use when the user asks for a commit message or for the release notes of a frooky version, or when showing benchmark results anywhere (a reply, a commit message, release notes, docs).
 ---
 
-# Commit and release messages
+# Commit and release messages, benchmark tables
 
 ## Commit messages
 
@@ -23,3 +23,33 @@ GitHub release notes, written for frooky users, use a `# vX.Y.Z` heading and the
 - `## Changes`: changed behavior or requirements users should know about (e.g. a new dependency pin or a different default).
 - `## Fixes`: bug fixes only, which change nothing else for users.
 - `## Internal`: CI stability, tests, refactoring, tooling and other changes users don't notice.
+
+## Benchmark tables
+
+Show every benchmark result in this one style, as in the [v0.11.0 release notes](https://github.com/bernhste/frooky/releases/tag/v0.11.0): in replies, commit messages, release notes and docs.
+
+```markdown
+Time per hooked call in µs, before and now:
+
+#### Android 16 emulators
+
+| Hook                         | ARM64, before (µs) | Now (µs) |     Gain | x86_64, before (µs) | Now (µs) |     Gain |
+| ---------------------------- | -----------------: | -------: | -------: | ------------------: | -------: | -------: |
+| Native: int                  |               11.8 |     10.0 |     1.2× |                 7.5 |      7.2 |     same |
+| Native: text of 1000 bytes   |                294 |     48.8 | **6.0×** |                 176 |     35.2 | **5.0×** |
+| Java: `javaStackTrace`       |                747 |      275 | **2.7×** |                 396 |      154 | **2.6×** |
+
+"Same" is a difference of up to about 7%, which is normal between two runs.
+
+Measured with `scripts/benchmark_hooks.py`: the median of 5 rounds of calls in a loop on one thread, with QuickJS and Frida 17.32.1.
+```
+
+- **One table per platform** (`#### iOS 27.3`, `#### Android 16 emulators`), and in it three columns per device: `<device>, before (<unit>)`, `Now (<unit>)`, `Gain`. A commit message has no headings: name the platform in the line above the table.
+- **The unit** is in the header of each time column, never in the cells.
+- **Gain** is before divided by now with a `×`: `1.2×`, `19×`. Bold from `1.5×`. Write `same` up to about 7% difference, and `1.2× slower` for a loss: never leave a loss out. Never write a gain in %, except for sizes (`-57%`).
+- **Numbers** have about three significant digits, and no thousands separator in the cells.
+- **Rows** are named for users, `<kind>: <what>` with code in backticks (``Java: `HashMap` of 100 strings``), not by the name of the benchmark case, and grouped by kind.
+- **Without a comparison** (a new case, or wrong output before), leave out the gain (`-`) and say why below the table.
+- **Below the table:** what "same" and any unclear row name mean, then how it was measured: the script, rounds, JavaScript runtime, Frida version and devices.
+- Before and now come from the same script, options and devices, run one after the other.
+- In release notes, sum up the biggest gains in a few bullets above the tables.
