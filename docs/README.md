@@ -20,7 +20,7 @@ What applies to every platform and language.
 | [frooky for Frida Users](./frida-users.md)                | Frida's calls and their hook-file equivalents          |
 | [Hook Files](./hook-files.md)                             | Structure, parameters, return values, settings         |
 | [Decoders](./decoders.md)                                 | Decoder settings, and the decoders of all languages    |
-| [Set Values](./set-values.md)                             | `set` and `write`: give the app another value          |
+| [Set Values](./set-values.md)                             | `set`: give the app another value                      |
 | [Filters and Stack Traces](./filters-and-stack-traces.md) | `argFilter`, `callerFilter`, stack traces              |
 | [Startup and Stability](./startup-and-stability.md)       | Early hooking, performance, blocked functions, crashes |
 | [Command Line](./cli.md)                                  | Options, keys, watch mode, custom scripts              |
