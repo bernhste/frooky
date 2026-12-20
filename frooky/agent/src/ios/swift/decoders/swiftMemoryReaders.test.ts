@@ -1,0 +1,105 @@
+import ObjC from "frida-objc-bridge";
+import { Metadata, metadataFor } from "frida-swift-bridge/abi";
+import { bytesToString } from "../../../shared/utils";
+import { instanceFromJSNoJit } from "./swiftBridging";
+import { plainReaderOf, SwiftArray, SwiftData } from "./swiftMemoryReaders";
+import { optionalMetadata, swiftMetadata, withAppValue } from "./swiftTestValues";
+
+const arrayMetadata = (element: string | Metadata, type = "Swift.Array") =>
+  metadataFor(type, [typeof element === "string" ? swiftMetadata(element) : element])!;
+
+const read = (metadata: Metadata, address: NativePointer) => plainReaderOf(metadata)!(address);
+
+function dataFromNSData(text: string): NativePointer {
+  const fromNSData = new NativeFunction(
+    Module.getGlobalExportByName("$s10Foundation4DataV36_unconditionallyBridgeFromObjectiveCyACSo6NSDataCSgFZ"),
+    ["pointer", "pointer"],
+    ["pointer"],
+  );
+  const nsData = ObjC.classes.NSString.stringWithString_(text).dataUsingEncoding_(4).retain();
+  const [first, second] = fromNSData(nsData.handle) as [NativePointer, NativePointer];
+  const data = Memory.alloc(16).writePointer(first);
+  data.add(8).writePointer(second);
+  return data;
+}
+
+const text = (data: SwiftData, maxLength = 100) => {
+  const [bytes, truncated] = data.bytes(maxLength);
+  return bytesToString(bytes) + (truncated ? "..." : "");
+};
+
+describe("swiftMemoryReaders", () => {
+  it("reads Data kept in its two words, Data on the heap, a slice of it and empty Data, up to maxLength bytes", () => {
+    const onHeap = dataFromNSData("frooky reads the bytes of Data");
+    const slice = Memory.dup(onHeap, 16).writeS32(7);
+    slice.add(4).writeS32(12);
+    const range = Memory.alloc(32);
+    range.add(0x10).writeS64(13);
+    range.add(0x18).writeS64(22);
+    const large = Memory.dup(onHeap, 16).writePointer(range);
+    large.add(8).writePointer(onHeap.add(8).readPointer().and(ptr("0x3fffffffffffffff")).or(ptr("0x8000000000000000")));
+
+    expect(onHeap.add(15).readU8() >> 6).toBe(1);
+    expect([
+      withAppValue("textData", (value) => text(new SwiftData((value as { $handle: NativePointer }).$handle))),
+      text(new SwiftData(onHeap)),
+      text(new SwiftData(onHeap), 6),
+      text(new SwiftData(slice)),
+      text(new SwiftData(large)),
+      text(new SwiftData(dataFromNSData(""))),
+    ]).toEqual(["frooky", "frooky reads the bytes of Data", "frooky...", "reads", "the bytes", ""]);
+  });
+
+  it("reads only the elements asked for, each at its stride", () => {
+    const pairs = instanceFromJSNoJit(arrayMetadata("MASTestApp.MastgMixed"), [
+      { ratio: 0.5, count: int64(1) },
+      { ratio: 1.5, count: int64(2) },
+    ]);
+    const bytes = instanceFromJSNoJit(arrayMetadata("Swift.UInt8"), [1, 2, 3]);
+    try {
+      const pairArray = read(pairs.metadata, pairs.handle) as SwiftArray;
+      const byteArray = read(bytes.metadata, bytes.handle) as SwiftArray;
+      const contiguous = read(arrayMetadata("Swift.UInt8", "Swift.ContiguousArray"), bytes.handle) as SwiftArray;
+
+      expect([pairArray.elementType, pairArray.count, pairArray.elements(1)]).toEqual([
+        "MASTestApp.MastgMixed",
+        2,
+        [{ ratio: 0.5, count: int64(1) }],
+      ]);
+      expect([pairArray.elements(2)[1], byteArray.elements(2), contiguous.elements(5)]).toEqual([{ ratio: 1.5, count: int64(2) }, [1, 2], [1, 2, 3]]);
+    } finally {
+      pairs.dispose();
+      bytes.dispose();
+    }
+  });
+
+  it("reads an Optional, whether nil takes a byte of its own or a value the payload can't have", () => {
+    const readOptional = (wrapped: string | Metadata, value: any) => {
+      const instance = instanceFromJSNoJit(optionalMetadata(wrapped), value === null ? null : { some: value });
+      try {
+        const result = read(instance.metadata, instance.handle);
+        return result instanceof SwiftArray ? result.elements(5) : result;
+      } finally {
+        instance.dispose();
+      }
+    };
+    const values: [string | Metadata, unknown][] = [
+      ["Swift.Int", int64(-3)],
+      ["Swift.UInt8", 255],
+      ["Swift.Float", 2.5],
+      ["Swift.Bool", true],
+      ["Swift.Bool", false],
+      [arrayMetadata("Swift.Int8"), [-1, 2]],
+    ];
+
+    for (const [wrapped, value] of values) expect([readOptional(wrapped, value), readOptional(wrapped, null)]).toEqual([value, null]);
+    // The text of a String can be the "none" that stands for nil elsewhere.
+    expect([readOptional("Swift.String", "none"), readOptional("Swift.String", null)]).toEqual([{ some: "none" }, null]);
+    expect(readOptional("Foundation.Data", null)).toBeNull();
+  });
+
+  it("leaves other types to the bridge", () => {
+    const others = [swiftMetadata("MASTestApp.MastgBox"), swiftMetadata("MASTestApp.MastgMixed"), optionalMetadata(optionalMetadata("Swift.Int"))];
+    expect(others.map(plainReaderOf)).toEqual([undefined, undefined, undefined]);
+  });
+});

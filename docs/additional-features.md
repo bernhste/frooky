@@ -464,7 +464,7 @@ A hook runs inside the app: while frooky records a call, the app waits. For most
 | A Java hook records it with simple values                                     | 30-75 µs      | 1,300 calls/s              |
 | The hook also records a Java stack trace, or a Java hook has a `callerFilter` | 120-400 µs    | 250 calls/s                |
 
-1 ms is 1000 µs. Read the numbers as orders of magnitude, as phones and emulators differ. [Performance in Under the Hood](./under-the-hood/README.md#performance) has the measurements per device.
+Read the numbers as orders of magnitude, as phones and emulators differ. [Performance in Under the Hood](./under-the-hood/README.md#performance) has the measurements per device.
 
 If the app gets slow or stops responding, press [`s`](#hook-statistics-s--s-key) to see which hook records the most calls, then:
 

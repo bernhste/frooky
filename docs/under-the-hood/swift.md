@@ -130,7 +130,7 @@ If no method matches, frooky warns, and the declaration is `not found`. If the t
 
 ### Install the Hook
 
-`registerHooks()` installs each hook (`install()`): it resolves the decoders of the parameters and the return value once (see [Decoders](#decoders)), creates its `NativeCallerFilter` if it has a `callerFilter`, and builds the hook's `enter` and `leave` callbacks (`createCallbacks()`). Then the hook is added to the `FunctionListeners` multiplexer at the method's address, which attaches once via `attachSwiftHook()` (a listener that reads the registers itself for methods that only take and return plain values, i.e. integers, `Bool`, `Double`, `Float` and `String`, otherwise `Swift.Interceptor.attach` for synchronous methods, `Swift.Interceptor.attachAsync` for `async` methods, or the imported-C fallback for metadata-less `__C.*` types). The listener for plain values exists because the bridge takes about 35 µs per call, most of a hook's time (Issue 6 in [Where the Swift Bridge Falls Short](../swift-abi.md#where-the-swift-bridge-falls-short)). If the bridge cannot lower the method's signature, `registerHooks()` logs a warning and skips that hook.
+`registerHooks()` installs each hook (`install()`): it resolves the decoders of the parameters and the return value once (see [Decoders](#decoders)), creates its `NativeCallerFilter` if it has a `callerFilter`, and builds the hook's `enter` and `leave` callbacks (`createCallbacks()`). Then the hook is added to the `FunctionListeners` multiplexer at the method's address, which attaches once via `attachSwiftHook()` (a listener that reads the registers itself for methods that only take and return plain values, i.e. integers, `Bool`, `Double`, `Float`, `String`, `Data`, arrays, and optionals of these, otherwise `Swift.Interceptor.attach` for synchronous methods, `Swift.Interceptor.attachAsync` for `async` methods, or the imported-C fallback for metadata-less `__C.*` types). The listener for plain values exists because the bridge takes about 35 µs per call, most of a hook's time (Issue 6 in [Where the Swift Bridge Falls Short](../swift-abi.md#where-the-swift-bridge-falls-short)). If the bridge cannot lower the method's signature, `registerHooks()` logs a warning and skips that hook.
 
 A hook is described by its type, method and argument labels in logs and the hook statistics, e.g. `MyApp.Api.login(user:password:)`. Unhooking removes the hook from the listener, and the last hook of a method detaches it.
 
@@ -172,7 +172,7 @@ A `decoder:` overrides the table: `string` (`SwiftDataStringDecoder` for `Data` 
 
 ### Values and Bridging
 
-`Swift.Interceptor` materializes arguments and return values as JS primitives, `Int64`/`UInt64`, plain field/enum/tuple snapshots, or borrowed `SwiftObject` facades (`SwiftClassObject` for class instances, `SwiftValueObject` for non-POD value types and `inout` storage). `decodeSwiftValue()` turns them into bounded NDJSON values:
+`Swift.Interceptor` materializes arguments and return values as JS primitives, `Int64`/`UInt64`, plain field/enum/tuple snapshots, or borrowed `SwiftObject` facades (`SwiftClassObject` for class instances, `SwiftValueObject` for non-POD value types and `inout` storage). For `Data`, arrays and `Optional`s of plain values, [`swiftMemoryReaders.ts`](../../frooky/agent/src/ios/swift/decoders/swiftMemoryReaders.ts) reads the memory of the value itself, also if the value comes from the bridge: it's faster than calling Swift functions for each value, and an array stops at `maxItems`, while `$container()` reads all elements first. `decodeSwiftValue()` turns the values into bounded NDJSON values:
 
 | Value                                            | Output                                                                                                                                                                     |
 | ------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -181,8 +181,9 @@ A `decoder:` overrides the table: `string` (`SwiftDataStringDecoder` for `Data` 
 | `Bool`                                           | `true` or `false`                                                                                                                                                          |
 | `String`, `Character`                            | the string, up to `maxLength` UTF-8 bytes                                                                                                                                  |
 | `Foundation.Date`                                | ISO 8601 from `_time` + `978307200` seconds                                                                                                                                |
-| `Foundation.Data`                                | printable UTF-8 text or hex (`byteFormat`), up to `maxLength` bytes, read from its bridged `NSData`                                                                        |
-| `Array`, `ContiguousArray`, `Set`, `Dictionary`  | elements or `{key: value}` entries from `value.$container()`, up to `maxItems` and `maxDepth`; Cocoa-backed storage decoded via the Objective-C decoders                   |
+| `Foundation.Data`                                | printable UTF-8 text or hex (`byteFormat`), up to `maxLength` bytes, read from its storage (`SwiftData`)                                                                   |
+| `Array`, `ContiguousArray`                       | elements read from the array's storage, up to `maxItems` and `maxDepth` (`SwiftArray`); Cocoa-backed storage decoded via the Objective-C decoders                          |
+| `Set`, `Dictionary`                              | elements or `{key: value}` entries from `value.$container()`, up to `maxItems` and `maxDepth`; Cocoa-backed storage decoded via the Objective-C decoders                   |
 | Bridged Apple structs (`URL`, `URLRequest`, ...) | the Objective-C object returned by `value.$call("_bridgeToObjectiveC")` (checked via `instanceMethods()` so non-bridged structs aren't boxed into `_SwiftValue`), released |
 | Structs, tuples, enums, `Optional`s              | structs as field objects, labeled tuples as objects and unlabeled tuples as arrays, enums as case name or `{case: payload}`, `Optional`s as `null` or the unwrapped value  |
 | Existentials (`any P`) and generic values (`T`)  | projected by `frida-swift-bridge` to the dynamic value or class reference                                                                                                  |
@@ -192,6 +193,7 @@ A `decoder:` overrides the table: `string` (`SwiftDataStringDecoder` for `Data` 
 **Sources:**
 
 - [`swiftDecoders.ts`](../../frooky/agent/src/ios/swift/decoders/swiftDecoders.ts) (`decodeSwiftValue()`)
+- [`swiftMemoryReaders.ts`](../../frooky/agent/src/ios/swift/decoders/swiftMemoryReaders.ts) (`plainReaderOf()`, `SwiftData`, `SwiftArray`)
 - [`swiftBridging.ts`](../../frooky/agent/src/ios/swift/decoders/swiftBridging.ts) (`bridgedObject()`, `bridgedSnapshotFields()`)
 - [`frozenSwiftTypes.ts`](../../frooky/agent/src/ios/swift/frozenSwiftTypes.ts), [`importedCTypes.ts`](../../frooky/agent/src/ios/swift/importedCTypes.ts) (generated, see the `update-swift-abi` skill)
 

@@ -565,45 +565,50 @@ When frooky exits, the host calls `prepareDetach` before it unloads the agent. E
 
 [`benchmark_hooks.py`](../develop.md#benchmark_hookspy) measures what a hooked call costs on the thread that calls the method or function. The times are the median of 5 rounds on one thread that does nothing but call the target, with QuickJS and Frida 17.32.1 in December 2026. The devices are Android 16 emulators with frida-server, and an iPhone without a jailbreak and the iOS Simulator, both with iOS 27.3 and Frida Gadget. Compare the rows of one column, not the columns: emulators and phones differ. [Performance](../additional-features.md#performance) in Additional Features says what this means for your hooks.
 
-| Native hook, µs per call                      | Android arm64 | Android x86_64 | iPhone | iOS Simulator |
-| --------------------------------------------- | ------------: | -------------: | -----: | ------------: |
-| Frida alone, empty `onEnter`                  |          0.76 |           0.38 |   0.16 |          0.31 |
-| No `params`                                   |          4.49 |           3.06 |   3.98 |          4.49 |
-| An `int`                                      |          6.42 |           4.63 |   5.62 |          6.07 |
-| An `int` and a return value                   |          10.7 |           7.45 |   7.63 |          9.13 |
-| An `int`, events sent to the host             |          18.0 |           11.1 |   12.5 |          15.4 |
-| A `char *` of 16 bytes                        |          11.8 |           9.08 |   8.38 |          11.0 |
-| A `char *` of 1000 bytes                      |          47.8 |           34.6 |   29.6 |          40.0 |
-| An `int`, `nativeStackTrace`                  |          22.2 |           30.2 |   11.3 |          14.1 |
-| Dropped by an `argFilter`                     |          6.01 |           3.95 |   3.48 |          4.82 |
-| Kept by a `callerFilter`                      |          8.67 |           5.98 |   5.83 |          7.36 |
-| Dropped by a `callerFilter`                   |          0.27 |           0.20 |   0.78 |          0.19 |
-| Dropped by one that matches all other modules |          0.53 |           0.54 |   1.61 |          0.98 |
-| Dropped by one, hook with `nativeStackTrace`  |          1.75 |           1.09 |   0.77 |          1.19 |
+| Native hook, time per call                    | Android arm64 (µs) | Android x86_64 (µs) | iPhone (µs) | iOS Simulator (µs) |
+| --------------------------------------------- | -----------------: | ------------------: | ----------: | -----------------: |
+| Frida alone, empty `onEnter`                  |               0.76 |                0.38 |        0.16 |               0.31 |
+| No `params`                                   |               4.49 |                3.06 |        3.98 |               4.49 |
+| An `int`                                      |               6.42 |                4.63 |        5.62 |               6.07 |
+| An `int` and a return value                   |               10.7 |                7.45 |        7.63 |               9.13 |
+| An `int`, events sent to the host             |               18.0 |                11.1 |        12.5 |               15.4 |
+| A `char *` of 16 bytes                        |               11.8 |                9.08 |        8.38 |               11.0 |
+| A `char *` of 1000 bytes                      |               47.8 |                34.6 |        29.6 |               40.0 |
+| An `int`, `nativeStackTrace`                  |               22.2 |                30.2 |        11.3 |               14.1 |
+| Dropped by an `argFilter`                     |               6.01 |                3.95 |        3.48 |               4.82 |
+| Kept by a `callerFilter`                      |               8.67 |                5.98 |        5.83 |               7.36 |
+| Dropped by a `callerFilter`                   |               0.27 |                0.20 |        0.78 |               0.19 |
+| Dropped by one that matches all other modules |               0.53 |                0.54 |        1.61 |               0.98 |
+| Dropped by one, hook with `nativeStackTrace`  |               1.75 |                1.09 |        0.77 |               1.19 |
 
-| Java hook, µs per call                               | Android arm64 | Android x86_64 |
-| ---------------------------------------------------- | ------------: | -------------: |
-| Frida alone, calls the method                        |          27.1 |           17.1 |
-| A `String` of 16 characters                          |          51.7 |           32.7 |
-| A `String` of 16 characters, events sent to the host |          74.1 |           53.4 |
-| A `String` of 1000 characters                        |          58.0 |           38.9 |
-| `javaStackTrace`                                     |           275 |            132 |
-| `javaStackTrace`, deep stack                         |           384 |            244 |
-| Dropped by an `argFilter`                            |          42.1 |           26.5 |
-| Kept by a `callerFilter`, matches the direct caller  |           234 |            140 |
-| Dropped by a `callerFilter`                          |           200 |            121 |
-| Dropped by a `callerFilter`, deep stack              |           374 |            241 |
+| Java hook, time per call                             | Android arm64 (µs) | Android x86_64 (µs) |
+| ---------------------------------------------------- | -----------------: | ------------------: |
+| Frida alone, calls the method                        |               27.1 |                17.1 |
+| A `String` of 16 characters                          |               51.7 |                32.7 |
+| A `String` of 16 characters, events sent to the host |               74.1 |                53.4 |
+| A `String` of 1000 characters                        |               58.0 |                38.9 |
+| `javaStackTrace`                                     |                275 |                 132 |
+| `javaStackTrace`, deep stack                         |                384 |                 244 |
+| Dropped by an `argFilter`                            |               42.1 |                26.5 |
+| Kept by a `callerFilter`, matches the direct caller  |                234 |                 140 |
+| Dropped by a `callerFilter`                          |                200 |                 121 |
+| Dropped by a `callerFilter`, deep stack              |                374 |                 241 |
 
-| Objective-C or Swift hook, µs per call                 | iPhone | iOS Simulator |
-| ------------------------------------------------------ | -----: | ------------: |
-| Objective-C, an `int`                                  |   10.8 |          12.5 |
-| Objective-C, an `NSString` of 16 characters            |   13.3 |          18.0 |
-| Objective-C, an `NSArray` of 2 strings                 |   26.2 |          35.9 |
-| Objective-C, an `int`, `nativeStackTrace`              |   20.7 |          20.6 |
-| Objective-C, dropped by a `callerFilter`               |   2.05 |          0.20 |
-| Swift, an `Int` and a return value                     |   11.6 |          14.0 |
-| Swift, an `Int` and a return value, `nativeStackTrace` |   18.7 |          22.0 |
-| Swift, dropped by a `callerFilter`                     |   0.96 |          1.49 |
+| Objective-C or Swift hook, time per call               | iPhone (µs) | iOS Simulator (µs) |
+| ------------------------------------------------------ | ----------: | -----------------: |
+| Objective-C, an `int`                                  |        10.8 |               12.5 |
+| Objective-C, an `NSString` of 16 characters            |        13.3 |               18.0 |
+| Objective-C, an `NSArray` of 2 strings                 |        26.2 |               35.9 |
+| Objective-C, an `int`, `nativeStackTrace`              |        20.7 |               20.6 |
+| Objective-C, dropped by a `callerFilter`               |        2.05 |               0.20 |
+| Swift, an `Int` and a return value                     |        11.6 |               14.0 |
+| Swift, an `Int?` and a return value                    |        13.1 |               15.1 |
+| Swift, a `String` of 16 characters and a return value  |        21.4 |               25.6 |
+| Swift, a `Data` of 16 bytes and a return value         |        20.6 |               23.7 |
+| Swift, a `Data` of 1000 bytes and a return value       |        59.7 |               86.2 |
+| Swift, a `[String]` of 2 and a return value            |        22.8 |               27.7 |
+| Swift, an `Int` and a return value, `nativeStackTrace` |        18.7 |               22.0 |
+| Swift, dropped by a `callerFilter`                     |        0.96 |               1.49 |
 
 Where the time goes:
 
@@ -612,7 +617,7 @@ Where the time goes:
 - **Values:** an integer is read from a register, a C string of 1000 bytes adds 20-35 µs. Decoding a Java object other than a `String` calls its methods, e.g. `toString()` or getters, whose own time comes on top.
 - **Java hooks:** about half of the time of a plain hook is Frida's, which replaces the method and wraps its arguments. Reading the Java stack is the most expensive step, and it grows with the depth of the stack, also if a `callerFilter` drops the call.
 - **Native stack traces:** a frame costs about 35 µs the first time its address shows up and little afterwards, as its symbol is [cached](#caching). The benchmark measures the latter.
-- **Swift hooks:** the times are those of methods that only take and return integers, `Bool`, `Double`, `Float` or `String`. For all others, the Swift bridge adds about 35 µs or more per call, see [Swift Hooks](./swift.md#install-the-hook).
+- **Swift hooks:** the times are those of methods that only take and return integers, `Bool`, `Double`, `Float`, `String`, `Data`, arrays, or optionals of these. All others go through the Swift bridge, which adds about 35 µs per call, and values that frooky decodes with its help take longer too, see [Swift Hooks](./swift.md#install-the-hook).
 - **First call on a thread:** takes longer, e.g. 10-60 µs for a plain native hook and 0.1-0.5 ms for a Java hook.
 - **Sending the events** happens on Frida's JS thread, but it takes turns with the hooks, which is why it shows up in the time of a call.
 

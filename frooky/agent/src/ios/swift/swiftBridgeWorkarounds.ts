@@ -14,7 +14,6 @@ import {
   projectBox,
   projectEnumData,
   readEnumCase,
-  readString,
   readValue,
   resolveType,
   shouldPassIndirectly,
@@ -22,6 +21,7 @@ import {
   ValueInstance,
 } from "frida-swift-bridge/abi";
 import { isSwiftBridgeObject } from "./decoders/swiftBridging";
+import { plainReaderOf, SwiftArray, SwiftData } from "./decoders/swiftMemoryReaders";
 import type { SwiftAttachCallbacks } from "./hook/swiftHook";
 import { IMPORTED_C_TYPES } from "./importedCTypes";
 import { isInout, returnsVoid, SwiftMethodSignature, unwrapOptionalTypeDeclaration, withoutInout } from "./swiftMethodDeclaration";
@@ -85,6 +85,7 @@ function unwrapOptionalAt(metadata: Metadata, address: NativePointer): unknown {
 }
 export function unwrapInterceptorValue(raw: unknown, declaredType: string): unknown {
   if (raw === null || raw === undefined) return null;
+  if (raw instanceof SwiftData || raw instanceof SwiftArray) return raw;
   if (isSwiftBridgeObject(raw) && raw.$kind === "value" && raw.$type.name.startsWith("Swift.Optional<")) {
     const inner = unwrapOptionalTypeDeclaration(declaredType) ?? unwrapOptionalTypeDeclaration(raw.$type.name) ?? "";
     return unwrapInterceptorValue(unwrapOptionalAt(metadataOf((raw as SwiftValueObject).$type), raw.$handle), inner);
@@ -509,60 +510,52 @@ function withoutDroppedCalls(
 //   Symptom: The bridge adds ~35 us to each call of a hooked function, also if it only takes and returns an `Int`.
 //   Root cause: Each call goes through the metadata of every type (`valueWitnesses`, `loweredScalars()`, allocator,
 //     scratch memory) and defines `self` and `typeArguments` as new properties of the invocation context.
-//   Workaround: Functions that only take and return plain values in registers get a listener of frooky's own. The bridge
-//     still reads all others.
+//   Workaround: Functions that only take and return values `plainReaderOf()` knows, in registers, get a listener of
+//     frooky's own. The bridge still reads all others.
 //   Upstream PR: Plan registers and readers of all parameters once in `attach()`, and define `self` and `typeArguments` on
 //     a prototype.
 type Registers = Record<string, NativePointer & number>;
+type RegisterReader = (registers: Registers) => unknown;
 
-const scratch = Memory.alloc(8);
+// No other thread can run a script before the value is read from it.
+const scratch = Memory.alloc(16);
+const scratchSecondWord = scratch.add(8);
 
-// Each reader gets what `readValue()` of the bridge returns for the type. No other thread can run a script in between.
-const fromRegister = (read: (address: NativePointer) => unknown) => (register: NativePointer) => read(scratch.writePointer(register));
+function resolvePlainType(type: string): Metadata | null {
+  if (isInout(type)) return null;
+  try {
+    const parsed = parseTypeExpr(type);
+    return parsed && resolveMetadataExpr(parsed);
+  } catch {
+    // The bridge may still be able to hook the function, and says why if it isn't.
+    return null;
+  }
+}
 
-const PLAIN_INTEGERS: Record<string, (register: NativePointer) => unknown> = {
-  "Swift.Int": fromRegister((p) => p.readS64()),
-  "Swift.Int64": fromRegister((p) => p.readS64()),
-  "Swift.UInt": fromRegister((p) => p.readU64()),
-  "Swift.UInt64": fromRegister((p) => p.readU64()),
-  "Swift.Int32": fromRegister((p) => p.readS32()),
-  "Swift.UInt32": fromRegister((p) => p.readU32()),
-  "Swift.Int16": fromRegister((p) => p.readS16()),
-  "Swift.UInt16": fromRegister((p) => p.readU16()),
-  "Swift.Int8": fromRegister((p) => p.readS8()),
-  "Swift.UInt8": fromRegister((p) => p.readU8()),
-  "Swift.Bool": fromRegister((p) => (p.readU8() & 1) !== 0),
-};
-
-type PlainReader = (registers: Registers) => unknown;
-
-// How to read each value, or undefined if one isn't plain or is passed on the stack.
-function planPlainValues(types: string[]): PlainReader[] | undefined {
-  const readers: PlainReader[] = [];
+// How to read each value, or undefined if one needs the bridge or is passed on the stack.
+function planPlainValues(types: string[]): RegisterReader[] | undefined {
+  const readers: RegisterReader[] = [];
   let gp = 0;
   let fp = 0;
   for (const type of types) {
-    const readInteger = PLAIN_INTEGERS[type];
-    if (readInteger) {
-      const register = ARM64_X[gp++];
-      readers.push((registers) => readInteger(registers[register]));
-    } else if (type === "Swift.Double" || type === "Swift.Float") {
-      const register = (type === "Swift.Double" ? ARM64_D : ARM64_S)[fp++];
-      readers.push((registers) => registers[register]);
-    } else if (type === "Swift.String") {
-      const [first, second] = [ARM64_X[gp++], ARM64_X[gp++]];
-      readers.push((registers) => {
-        // The pointer that `alloc()` returns keeps the memory alive, one calculated from it doesn't.
-        const string = Memory.alloc(16);
-        string.writePointer(registers[first]);
-        string.add(8).writePointer(registers[second]);
-        return readString(string);
-      });
+    const metadata = resolvePlainType(type);
+    const read = metadata && plainReaderOf(metadata);
+    if (!read) return undefined;
+    const [first, second] = loweredScalarsOf(metadata).map(({ cls }) =>
+      cls === "int" ? ARM64_X[gp++] : (cls === "double" ? ARM64_D : ARM64_S)[fp++],
+    );
+    if (gp > ARM64_X.length || fp > ARM64_D.length) return undefined;
+    if (!first.startsWith("x")) {
+      readers.push((registers) => registers[first]);
     } else {
-      return undefined;
+      readers.push((registers) => {
+        scratch.writePointer(registers[first]);
+        if (second) scratchSecondWord.writePointer(registers[second]);
+        return read(scratch);
+      });
     }
   }
-  return gp <= ARM64_X.length && fp <= ARM64_D.length ? readers : undefined;
+  return readers;
 }
 
 // Returns undefined if the function needs the bridge.

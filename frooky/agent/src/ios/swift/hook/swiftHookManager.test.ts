@@ -12,6 +12,7 @@ import { canCompileCModule, HANG_TIMEOUT_MS, untilHooked } from "../../../shared
 import { sleepMilliseconds } from "../../../shared/utils";
 import { IosStackTrace } from "../../iosStackTrace";
 import { unloadedSwiftFramework, within } from "../../testModules";
+import { decodeSwiftValue } from "../decoders/swiftDecoders";
 import { attachToPlainFunction } from "../swiftBridgeWorkarounds";
 import { typeNameSuffixes } from "../swiftRuntimeTypes";
 import { describeSwiftHook, SwiftHook } from "./swiftHook";
@@ -696,30 +697,38 @@ describe("SwiftHookManager", () => {
     );
 
     it(
-      "reads plain values of a function as the bridge does, and leaves the other functions to the bridge",
+      "decodes plain values of a function as through the bridge, and leaves the other functions to the bridge",
       async () => {
         if (Process.arch !== "arm64") return;
         const plain = [
           ...["Int", "Int8", "Int16", "Int32", "Int64", "UInt", "UInt8", "Bool", "Double", "Float", "String"],
-          ...["IntDoubleInt", "DoubleIntInt", "BoolStringDouble"],
+          ...["IntDoubleInt", "DoubleIntInt", "BoolStringDouble", "Data", "Array", "StringArray"],
+          ...["OptionalInt", "OptionalInt32", "OptionalDouble", "OptionalString", "OptionalData"],
         ];
         for (const name of plain) {
           const { address, signature } = (await resolve(swiftHook("enum", CATALOG, `pass${name}`))).hooks![0];
-          const [call, ours, bridged] = [await appCaller("enum", CATALOG, `call${name}`), [] as unknown[], [] as unknown[]];
-          const callbacksFor = (values: unknown[]) => ({
-            onEnter: (args: unknown[]) => void values.push(args),
-            onLeave: (returnValue: unknown) => void values.push(returnValue),
-          });
-          const listeners = [attachToPlainFunction(address, signature, callbacksFor(ours)), Swift.Interceptor.attach(address, callbacksFor(bridged))];
-          try {
-            await untilHooked(call, () => ours.length > 0 && bridged.length > 0);
-          } finally {
-            for (const listener of listeners) listener?.detach();
+          const callers = name.startsWith("Optional") ? [`call${name}`, `call${name}None`] : [`call${name}`];
+          for (const caller of callers) {
+            const [call, ours, bridged] = [await appCaller("enum", CATALOG, caller), [] as unknown[], [] as unknown[]];
+            const decoded = (value: unknown, type: string) => decodeSwiftValue(value, type, DEFAULT_DECODER_SETTINGS);
+            const callbacksFor = (values: unknown[]) => ({
+              onEnter: (args: unknown[]) => void values.push(args.map((arg, i) => decoded(arg, signature.argTypeNames[i]))),
+              onLeave: (returnValue: unknown) => void values.push(decoded(returnValue, signature.retTypeName)),
+            });
+            const listeners = [
+              attachToPlainFunction(address, signature, callbacksFor(ours)),
+              Swift.Interceptor.attach(address, callbacksFor(bridged)),
+            ];
+            try {
+              await untilHooked(call, () => ours.length > 0 && bridged.length > 0);
+            } finally {
+              for (const listener of listeners) listener?.detach();
+            }
+            expect([caller, ...ours.slice(-2)]).toEqual([caller, ...bridged.slice(-2)]);
           }
-          expect([name, ...ours.slice(-2)]).toEqual([name, ...bridged.slice(-2)]);
         }
 
-        for (const name of ["OptionalInt", "Array", "Box", "Inout", "Async", "NineInts", "NineDoubles", "Generic"]) {
+        for (const name of ["OptionalBox", "Box", "Inout", "Async", "NineInts", "NineDoubles", "Generic"]) {
           const { address, signature } = (await resolve(swiftHook("enum", CATALOG, `pass${name}`))).hooks![0];
           expect([name, attachToPlainFunction(address, signature, {})]).toEqual([name, undefined]);
         }

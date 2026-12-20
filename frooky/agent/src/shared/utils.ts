@@ -365,24 +365,22 @@ function latin1BytesToString(bytes: Uint8Array): string {
   return out;
 }
 
-// Single-pass printable UTF-8 decoder; returns null immediately on the first non-printable or invalid byte.
+const NON_PRINTABLE_ASCII = /[^\t\n\r -~]/;
+
+// Null if a character isn't printable or the bytes aren't UTF-8.
 export function tryUtf8Text(bytes: Uint8Array): string | null {
   const n = bytes.length;
   if (n === 0) return "";
   const b0 = bytes[0];
   if (b0 < 0x80 && !PRINTABLE_ASCII[b0]) return null;
 
-  let i = 0;
-  while (i < n) {
-    const b = bytes[i];
-    if (b >= 0x80) break;
-    if (!PRINTABLE_ASCII[b]) return null;
-    i++;
-  }
-  if (i === n) return latin1BytesToString(bytes);
+  // As in `bytesToString()`, most bytes are printable ASCII.
+  const text = latin1BytesToString(bytes);
+  let i = text.search(NON_PRINTABLE_ASCII);
+  if (i === -1) return text;
+  if (bytes[i] < 0x80) return null;
 
-  const units: number[] = [];
-  for (let k = 0; k < i; k++) units.push(bytes[k]);
+  const units: number[] = Array.from(bytes.subarray(0, i));
   while (i < n) {
     const b1 = bytes[i];
     if (b1 < 0x80) {
@@ -458,8 +456,6 @@ export function truncateString(text: string, limit: number): string {
   if (lastCode >= 0xd800 && lastCode <= 0xdbff) end--;
   return text.slice(0, end) + "...";
 }
-
-const NON_PRINTABLE_ASCII = /[^\t\n\r -~]/;
 
 export function bytesToString(bytes: Uint8Array): string {
   // Engine built-ins take a tenth of the time of a loop over the bytes under QuickJS.

@@ -1,5 +1,8 @@
 import ObjC from "frida-objc-bridge";
+import Swift, { SwiftValue } from "frida-swift-bridge";
+import { Metadata, metadataFor, ValueInstance } from "frida-swift-bridge/abi";
 import { iosPlatform } from "../src/ios/platform";
+import { instanceFromJSNoJit } from "../src/ios/swift/decoders/swiftBridging";
 import { InputSettings } from "../src/shared/inputParsing/inputSettings";
 import { BenchmarkCase, createBenchmarkExports, PrepareCalls, runOnNewThread } from "./harness";
 import { callThroughLfind, MANY_MODULES, MATCHING, NEGATED, nativeCases, NOT_MATCHING } from "./nativeCases";
@@ -100,7 +103,71 @@ function swiftCases(target: NativePointer): BenchmarkCase[] {
   ).map((benchmarkCase) => ({ ...benchmarkCase, name: `swift: ${benchmarkCase.name}`, runOnThread: runOnNewThread }));
 }
 
+type Words = [NativePointer, NativePointer];
+
+// Calls the target with the same two words each time.
+function callThroughCFArray(target: NativePointer, words: () => Words): PrepareCalls {
+  const coreFoundation = (name: string, returnType: NativeFunctionReturnType, ...args: NativeFunctionArgumentType[]) =>
+    new NativeFunction(Module.getGlobalExportByName(name), returnType, args as any);
+  const createArray = coreFoundation("CFArrayCreate", "pointer", "pointer", "pointer", "long", "pointer");
+  const applyFunction = coreFoundation("CFArrayApplyFunction", "void", "pointer", ["long", "long"] as any, "pointer", "pointer");
+  return (count) => {
+    const [first, second] = words();
+    const values = Memory.alloc(count * Process.pointerSize);
+    for (let i = 0; i < count; i++) values.add(i * Process.pointerSize).writePointer(first);
+    const array = (createArray as any)(NULL, values, count, NULL) as NativePointer;
+    return { call: () => (applyFunction as any)(array, [0, count], target, second) };
+  };
+}
+
+function dataWords(length: number): Words {
+  const fromNSData = new NativeFunction(
+    Module.getGlobalExportByName("$s10Foundation4DataV36_unconditionallyBridgeFromObjectiveCyACSo6NSDataCSgFZ"),
+    ["pointer", "pointer"],
+    ["pointer"],
+  );
+  const bytes = ObjC.classes.NSData.dataWithBytes_length_(Memory.allocUtf8String("x".repeat(length)), length).retain();
+  return fromNSData(bytes.handle) as Words;
+}
+
+// A value releases what it refers to, e.g. the text of a string, when its wrapper is collected.
+const retainedValues: ValueInstance[] = [];
+
+function swiftWords(metadata: Metadata | null, value: SwiftValue): Words {
+  const instance = instanceFromJSNoJit(metadata!, value);
+  retainedValues.push(instance);
+  const { handle } = instance;
+  return [handle.readPointer(), metadata!.valueWitnesses.size > 8 ? handle.add(8).readPointer() : NULL];
+}
+
+function swiftValueCases(module: Module): BenchmarkCase[] {
+  const [string, int, int8] = ["Swift.String", "Swift.Int", "Swift.Int8"].map((name) => metadataFor(name)!);
+  const array = (element: Metadata) => metadataFor("Swift.Array", [element]);
+  const optional = (wrapped: Metadata) => metadataFor("Swift.Optional", [wrapped]);
+  const values: [label: string, kind: string, type: string, method: string, words: () => Words][] = [
+    ["a String", "swiftEnum", "MastgAbiCatalog", "passString", () => swiftWords(string, "frooky-secret-42")],
+    ["an Int?", "swiftEnum", "MastgAbiCatalog", "passOptionalInt", () => swiftWords(optional(int), { some: 42 })],
+    ["a String?", "swiftEnum", "MastgAbiCatalog", "passOptionalString", () => swiftWords(optional(string), { some: "frooky-secret-42" })],
+    ["a Data of 16 bytes", "swiftEnum", "MastgAbiCatalog", "passData", () => dataWords(16)],
+    ["a Data of 1000 bytes", "swiftEnum", "MastgAbiCatalog", "passData", () => dataWords(1000)],
+    ["a [String] of 2", "swiftEnum", "MastgAbiCatalog", "passStringArray", () => swiftWords(array(string), ["frooky", "secret"])],
+    ["an [Int8] of 16", "swiftStruct", "MastgTest", "passInt8Array", () => swiftWords(array(int8), Array(16).fill(42))],
+  ];
+  const symbols = module.enumerateSymbols().filter(({ name, address }) => name.includes("pass") && !address.isNull());
+  return values.map(([label, kind, type, method, words]) => {
+    const target = symbols.find(({ name }) => Swift.demangle(name)?.startsWith(`static MASTestApp.${type}.${method}(`));
+    if (!target) throw new Error(`no symbol of ${type}.${method}`);
+    return {
+      name: `swift: hook with ${label}`,
+      calls: "recorded",
+      prepareCalls: callThroughCFArray(target.address, words),
+      runOnThread: runOnNewThread,
+      config: { hookCollections: [{ [kind]: `MASTestApp.${type}`, hooks: [{ method }] }] },
+    } as unknown as BenchmarkCase;
+  });
+}
+
 rpc.exports = createBenchmarkExports(iosPlatform, () => {
   const { module, address } = nativeTarget();
-  return [...nativeCases(module, address), ...objcCases(), ...swiftCases(address)];
+  return [...nativeCases(module, address), ...objcCases(), ...swiftCases(address), ...swiftValueCases(module)];
 });
