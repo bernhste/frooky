@@ -17,6 +17,7 @@ const CC_PADDING = { ccNoPadding: 0, ccPKCS7Padding: 1 };
 const CC_HMAC = { kCCHmacAlgSHA1: 0, kCCHmacAlgMD5: 1, kCCHmacAlgSHA256: 2, kCCHmacAlgSHA384: 3, kCCHmacAlgSHA512: 4, kCCHmacAlgSHA224: 5 };
 const CC_KDF = { kCCPBKDF2: 2 };
 const CC_PRF = { kCCPRFHmacAlgSHA1: 1, kCCPRFHmacAlgSHA224: 2, kCCPRFHmacAlgSHA256: 3, kCCPRFHmacAlgSHA384: 4, kCCPRFHmacAlgSHA512: 5 };
+const ACCESS_CONTROL = { kSecAccessControlUserPresence: 1, kSecAccessControlBiometryAny: 2, kSecAccessControlBiometryCurrentSet: 8, kSecAccessControlDevicePasscode: 16, kSecAccessControlCompanion: 32, kSecAccessControlOr: 16384, kSecAccessControlAnd: 32768, kSecAccessControlPrivateKeyUsage: 1073741824, kSecAccessControlApplicationPassword: 2147483648 };
 const OS_STATUS = { errSecSuccess: 0, errSecParam: -50, errSecUserCanceled: -128, errSecNotAvailable: -25291, errSecAuthFailed: -25293, errSecDuplicateItem: -25299, errSecItemNotFound: -25300, errSecInteractionNotAllowed: -25308, errSecDecode: -26275, errSecMissingEntitlement: -34018 };
 const SSL_VERIFY = { SSL_VERIFY_NONE: 0, SSL_VERIFY_PEER: 1, SSL_VERIFY_FAIL_IF_NO_PEER_CERT: 2 };
 const SQLITE_RESULT = { SQLITE_OK: 0, SQLITE_ERROR: 1, SQLITE_PERM: 3, SQLITE_BUSY: 5, SQLITE_LOCKED: 6, SQLITE_NOMEM: 7, SQLITE_READONLY: 8, SQLITE_IOERR: 10, SQLITE_CORRUPT: 11, SQLITE_CANTOPEN: 14, SQLITE_CONSTRAINT: 19, SQLITE_MISUSE: 21, SQLITE_AUTH: 23, SQLITE_RANGE: 25, SQLITE_NOTADB: 26, SQLITE_ROW: 100, SQLITE_DONE: 101 };
@@ -154,7 +155,7 @@ export const KNOWN_FUNCTIONS: KnownLibrary[] = [
       SecTrustEvaluateWithError: { params: [["SecTrustRef", "trust"], ["void *", "error"]], returns: "bool" },
       SecTrustSetAnchorCertificates: { params: [["SecTrustRef", "trust"], ["CFArrayRef", "anchorCertificates"]], returns: ["int", { decoder: { constant: OS_STATUS } }] },
       SecCertificateCreateWithData: { params: [["void *", "allocator"], ["CFDataRef", "data"]], returns: "SecCertificateRef" },
-      SecAccessControlCreateWithFlags: { params: [["void *", "allocator"], ["CFTypeRef", "protection"], ["unsigned long", "flags"], ["void *", "error"]], returns: "SecAccessControlRef" },
+      SecAccessControlCreateWithFlags: { params: [["void *", "allocator"], ["CFTypeRef", "protection"], ["unsigned long", "flags", { decoder: { bitmask: ACCESS_CONTROL } }], ["void *", "error"]], returns: "SecAccessControlRef" },
     },
   },
   {
