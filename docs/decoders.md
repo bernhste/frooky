@@ -547,7 +547,7 @@ The constants follow the name of the decoder, as a map with at least one name: `
 Two kinds of constants need no map:
 
 - **Java hooks** read them from a class, which keeps their names and values in the running app, see [The Constants of a Class](#java-hooks-the-constants-of-a-class).
-- **iOS hooks** (beta) know the C enums of Apple's APIs, e.g. `LAPolicy`, see [Apple's Enums](#ios-hooks-apples-enums).
+- **iOS hooks** (beta) can name a C enum of Apple's APIs, e.g. `LAPolicy`, see [Apple's Enums](#ios-hooks-apples-enums).
 
 Any other C or Objective-C code only has the numbers, as the compiler leaves out the names. Swift's own enums need no decoder: frooky shows the name of the case.
 
@@ -643,13 +643,13 @@ See [`03_custom_decoders.yaml`](examples/android/java/03_decoders/03_custom_deco
 
 #### iOS Hooks: Apple's Enums
 
-A running iOS app only has the numbers of a C enum, too, but frooky brings the names and values of the enums and options in the iOS SDK (beta). `enum` says which one a number belongs to, like `class` in a Java hook:
+A running iOS app only has the numbers of a C enum, too, so frooky brings the names and values of the enums and options in the iOS SDK (beta). It looks them up when it reads the hook file, as if you had written the map yourself. `enum` says which one a number belongs to, like `class` in a Java hook:
 
-| `decoder`                          | Constants                                                                                                  |
-| ---------------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| `{ constant: { enum: LAPolicy } }` | those of this enum                                                                                         |
-| `constant`                         | those of the type of the value, if it is such an enum, e.g. `[LAPolicy, policy, ...]`. Not in native hooks |
-| `{ constant: { NAME: value } }`    | the map                                                                                                    |
+| `decoder`                          | Constants                                                                                                                                                      |
+| ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `{ constant: { enum: LAPolicy } }` | those of this enum                                                                                                                                             |
+| `constant`                         | those of the type of the value, if the hook file declares such an enum, e.g. `[LAPolicy, policy, ...]`. Only for the parameters of Objective-C and Swift hooks |
+| `{ constant: { NAME: value } }`    | the map                                                                                                                                                        |
 
 [`-canEvaluatePolicy:error:`](<https://developer.apple.com/documentation/localauthentication/lacontext/canevaluatepolicy(_:error:)?language=objc>) takes an `LAPolicy`. These two hooks show it as `"LAPolicyDeviceOwnerAuthenticationWithBiometrics"` instead of `1`:
 
@@ -676,8 +676,8 @@ hooks:
 ```
 
 - The enum is written by its name in C (`NSURLRequestCachePolicy`) or in Swift (`URLRequest.CachePolicy`). The constants are always shown by their names in C, e.g. `"NSURLRequestReloadIgnoringLocalCacheData"`.
-- A Swift hook finds the type of a value itself, so `decoder: constant` is enough for a parameter such as `cachePolicy`.
-- frooky knows the enums declared with `NS_ENUM`, `NS_OPTIONS`, `CF_ENUM` and `CF_OPTIONS`, except those of Matter. For any other name it skips the hook with a warning: write the names and values as a map.
+- `returns` of an Objective-C or Swift hook has no type, so it needs `enum` or a map.
+- frooky knows the enums declared with `NS_ENUM`, `NS_OPTIONS`, `CF_ENUM` and `CF_OPTIONS`. It rejects a hook file with any other name: write the names and values as a map. An enum of a newer iOS than the one frooky was made with can be missing too, while the values of an existing one never change.
 
 See [`05_constants_and_bitmasks.yaml`](examples/ios/swift/08_stripped_apps/05_constants_and_bitmasks.yaml).
 

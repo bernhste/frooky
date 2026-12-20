@@ -134,7 +134,8 @@ export interface JavaConstantFields {
 }
 
 /**
- * iOS (beta): a C enum or option set of Apple's, which names the values of an integer.
+ * iOS (beta): a C enum or option set of Apple's, which names the values of an integer. The agent never gets it: the host,
+ * or the build of an agent with its hook files, replaces it by the {@link ConstantValues} of the enum.
  *
  * @public
  */
@@ -147,7 +148,7 @@ export interface SdkEnum {
   enum: string;
 }
 
-export interface DecoderOptions extends JavaConstantFields, Partial<SdkEnum> {
+export interface DecoderOptions extends JavaConstantFields {
   constants?: ConstantValues;
 }
 
@@ -235,8 +236,8 @@ export type SwiftDecoderName = "string" | "base64" | "hex" | "constant" | "bitma
 export type DecoderName = JavaDecoderName | NativeDecoderName | ObjcDecoderName | SwiftDecoderName;
 
 /**
- * The decoders of native hooks without `constant` and `bitmask` by name alone: neither a C function nor its module
- * tells which constants a number stands for.
+ * The decoders without `constant` and `bitmask` by name alone, for values whose type in the hook file can't be an enum of
+ * Apple's: those of native hooks, and the return values of Objective-C and Swift hooks, which name no type.
  */
 export type WithoutBareConstants<TDecoder extends DecoderName> = Exclude<TDecoder, "constant" | "bitmask">;
 

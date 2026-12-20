@@ -1,4 +1,4 @@
-import { FrookySettings, ObjcValueDecoderName } from "../frookySettings";
+import { FrookySettings, ObjcValueDecoderName, WithoutBareConstants } from "../frookySettings";
 import { ObjcHookDeclaration } from "../hook/hookDeclaration";
 import { InputParam, normalizeInputParams, normalizeInputMethodReturn, ObjcValueType } from "./inputDecodableTypes";
 import { EnumConstants, InputMethodReturn, InputSettings, mergeSettings, toHookDetails } from "./inputSettings";
@@ -34,7 +34,7 @@ export interface InputObjcHookDetails {
    * How the return value is decoded. The return type is read from the method's type encoding; no type is
    * declared.
    */
-  returns?: InputMethodReturn<ObjcValueDecoderName, EnumConstants>;
+  returns?: InputMethodReturn<WithoutBareConstants<ObjcValueDecoderName>, EnumConstants>;
 
   /** Settings for this method. Override the collection's settings. */
   settings?: InputSettings;

@@ -5,7 +5,6 @@ import { Decoder } from "../../../shared/decoders/baseDecoder";
 import { Decodable } from "../../../shared/decoders/decodable";
 import { DecoderResolver } from "../../../shared/decoders/decoderResolver";
 import { ObjcDecoderName } from "../../../shared/frookySettings";
-import { withEnumConstants } from "../../cEnums";
 import { objcValueKind } from "../objcTypes";
 import {
   ObjcBase64Decoder,
@@ -32,7 +31,7 @@ export const ObjcDecoderResolver: DecoderResolver<NativePointer> = {
     const decoder = decodable.settings.decoder as ObjcDecoderName | undefined;
 
     if (valueKind.kind === "c") {
-      const native = NativeDecoderResolver.resolveDecoder({ ...withEnumConstants(decodable), type: valueKind.cType });
+      const native = NativeDecoderResolver.resolveDecoder({ ...decodable, type: valueKind.cType });
       return valueKind.cType === decodable.type ? native : new NativeNamedTypeDecoder(decodable, native);
     }
     if (decoder !== undefined) {

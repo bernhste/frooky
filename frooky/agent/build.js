@@ -7,6 +7,7 @@ import { createRequire } from "module";
 import path, { join } from "path";
 import { fileURLToPath } from "url";
 import { parseArgs } from "util";
+import { resolveEnums } from "./sdkEnums.js";
 
 const VALID_PLATFORMS = ["android", "ios"];
 
@@ -169,7 +170,11 @@ function loadHookFile(file, validate) {
     });
     throw new Error(`Invalid hook file ${file}:\n${[...new Set(problems)].join("\n")}`);
   }
-  return frookyConfig;
+  try {
+    return resolveEnums(frookyConfig);
+  } catch (error) {
+    throw new Error(`Invalid hook file ${file}: ${error.message}`);
+  }
 }
 
 // TODO: Patch when fixing https://github.com/cpholguera/frooky/issues/29

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import shutil
 from pathlib import Path
 
@@ -50,14 +51,21 @@ def test_enumerators_reads_the_names_of_the_constants_of_each_enum() -> None:
     }
 
 
-def test_render_enum_leaves_out_what_the_reader_can_tell(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_enum_changes_lists_what_an_existing_hook_file_would_notice(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.syspath_prepend(str(Path(_c_enums.__file__).parent))
-    from scripts.generate_ios_sdk_tables import render_c_enum_constants, render_enum
+    from scripts.generate_ios_sdk_tables import enum_changes, render_enums
 
-    assert render_enum("Mode", {"ModeA": 0, "ModeB": 1, "ModeC": 8, "ModeD": 9}) == "Mode A B C=8 D"
-    assert render_enum("LAPolicy", {"kPolicy": 1, "kPolicyAny": 2, "kPolicyNone": -1}) == "LAPolicy|kPolicy =1 Any None=-1"
-    text = render_c_enum_constants({"Matter": {"MTRMode": {"MTRModeA": 0}}, "B": {"Z": {"ZA": 0}}, "C": {"A": {"AB": 3}}}, "test")
-    assert text.endswith("export const C_ENUM_CONSTANTS = `\nA|AB =3\nZ|ZA \n`;\n")
+    old = {"Access": {"TouchID": 2, "Passcode": 16}, "Mode": {"A": 0, "B": 1}, "Old": {"OldA": 0}, "Same": {"S": 1}}
+    new = {"Access": {"Biometry": 2, "TouchID": 2}, "Mode": {"A": 0, "B": 5, "C": 6}, "Same": {"S": 1, "T": 2}, "New": {"N": 0}}
+
+    assert enum_changes(old, new) == [
+        "Access: 16 is shown as a number instead of Passcode",
+        "Access: 2 is shown as Biometry instead of TouchID",
+        "Mode: B is 5 instead of 1",
+        "Old is gone",
+    ]
+    assert enum_changes(new, new) == []
+    assert json.loads(render_enums({"B": {"Z": {"ZA": -1}}, "C": {"A": {"AB": 3}}}, "test"))["enums"] == {"A": {"AB": 3}, "Z": {"ZA": -1}}
 
 
 def test_enum_constants_compiles_a_framework_once_if_only_constants_of_other_platforms_are_missing(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

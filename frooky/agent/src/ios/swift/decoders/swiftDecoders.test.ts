@@ -308,8 +308,8 @@ describe("swiftDecoders", () => {
     });
 
     it("throws without constants", () => {
-      expect(() => decoderFor("Swift.Int", { decoder: "constant" })).toThrow("'Swift.Int' is no C enum of the iOS SDK");
-      expect(() => decoderFor("Swift.Int", { decoder: "bitmask" })).toThrow("'Swift.Int' is no C enum of the iOS SDK");
+      expect(() => decoderFor("Swift.Int", { decoder: "constant" })).toThrow("needs its constants");
+      expect(() => decoderFor("Swift.Int", { decoder: "bitmask" })).toThrow("needs its constants");
     });
   });
 

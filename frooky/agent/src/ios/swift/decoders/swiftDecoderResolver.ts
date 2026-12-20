@@ -2,7 +2,6 @@ import { Decoder } from "../../../shared/decoders/baseDecoder";
 import { Decodable } from "../../../shared/decoders/decodable";
 import { DecoderResolver } from "../../../shared/decoders/decoderResolver";
 import { SwiftDecoderName } from "../../../shared/frookySettings";
-import { withEnumConstants } from "../../cEnums";
 import {
   qualifySwiftType,
   stripOptionalLayers,
@@ -46,7 +45,7 @@ const CUSTOM_DECODERS: Record<SwiftDecoderName, (decodable: Decodable) => Decode
 
 export const SwiftDecoderResolver: DecoderResolver<SwiftHookValue> = {
   resolveDecoder(decodable: Decodable): Decoder<SwiftHookValue> {
-    const qualified = withEnumConstants({ ...decodable, type: qualifySwiftType(decodable.type) });
+    const qualified = { ...decodable, type: qualifySwiftType(decodable.type) };
     const decoder = qualified.settings.decoder;
     if (decoder !== undefined) {
       const factory = CUSTOM_DECODERS[decoder as SwiftDecoderName];

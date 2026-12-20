@@ -3,7 +3,6 @@ import { Decoder } from "../shared/decoders/baseDecoder";
 import { Decodable } from "../shared/decoders/decodable";
 import { DecodedValue } from "../shared/decoders/decodedValue";
 import { DecoderResolver } from "../shared/decoders/decoderResolver";
-import { withEnumConstants } from "./cEnums";
 import { ObjcDecoderResolver } from "./objc/decoders/objcDecoderResolver";
 
 const CORE_FOUNDATION_TYPE = /^(?:const )?((?:CF|Sec)\w+Ref)(?: ?(\*))?$/;
@@ -48,7 +47,7 @@ class CoreFoundationDecoder extends Decoder<NativePointer> {
 export const IosNativeDecoderResolver: DecoderResolver<NativePointer> = {
   resolveDecoder(decodable: Decodable): Decoder<NativePointer> {
     const match = CORE_FOUNDATION_TYPE.exec(decodable.type.trim());
-    if (!match) return NativeDecoderResolver.resolveDecoder(withEnumConstants(decodable));
+    if (!match) return NativeDecoderResolver.resolveDecoder(decodable);
     const [, name, pointer] = match;
     const objcType = pointer ? "id *" : name === "CFTypeRef" ? "id" : "NSObject *";
     return new CoreFoundationDecoder(decodable, ObjcDecoderResolver.resolveDecoder({ ...decodable, type: objcType }), pointer !== undefined);

@@ -4,6 +4,7 @@ import {
   BaseDecoderSettings,
   ConstantValues,
   DecoderName,
+  DecoderOptions,
   DecoderSettings,
   DecodingLimits,
   FrookySettings,
@@ -135,10 +136,16 @@ function isConstantValues(constants: JavaConstants | EnumConstants): constants i
   return Object.values(constants).every((value) => typeof value === "number");
 }
 
+function decoderOptionsOf(constants: JavaConstants | EnumConstants): DecoderOptions {
+  if (isConstantValues(constants)) return { constants };
+  if ("enum" in constants) throw new Error(`the host didn't replace the enum '${constants.enum}' by its constants`);
+  return constants;
+}
+
 function normalizeDecoder(decoder: InputDecoder): Pick<DecoderSettings, "decoder" | "decoderOptions"> {
   if (typeof decoder === "string") return { decoder };
   const [name, constants] = "constant" in decoder ? (["constant", decoder.constant] as const) : (["bitmask", decoder.bitmask] as const);
-  return { decoder: name, decoderOptions: isConstantValues(constants) ? { constants } : constants };
+  return { decoder: name, decoderOptions: decoderOptionsOf(constants) };
 }
 
 export function normalizeValueSettings(

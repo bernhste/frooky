@@ -60,7 +60,7 @@ _MAP_EXAMPLES = {
 }
 
 
-def _missing_constants(err) -> list[str]:
+def _missing_constants(collection: Any, err) -> list[str]:
     """The schema only lists the other decoders for a `constant` or `bitmask` alone, and only wants numbers in their map."""
     if list(err.absolute_path)[-3:-2] == ["decoder"] and err.validator == "type" and isinstance(err.instance, str):
         if err.absolute_path[-1] == "enum":
@@ -70,7 +70,9 @@ def _missing_constants(err) -> list[str]:
     if err.validator != "enum" or err.absolute_path[-1] != "decoder" or err.instance not in list(_MAP_EXAMPLES):
         return []
     names, enum = _MAP_EXAMPLES[err.instance]
-    return [f"'{err.instance}' of a native hook needs the names and values, e.g. {names}, or on iOS an enum of Apple's, e.g. {enum}"]
+    if "module" in collection:
+        return [f"'{err.instance}' of a native hook needs the names and values, e.g. {names}, or on iOS an enum of Apple's, e.g. {enum}"]
+    return [f"'{err.instance}' needs an enum of Apple's here, as 'returns' has no type, e.g. {enum}, or the names and values, e.g. {names}"]
 
 
 def _yaml(value: Any) -> str:
@@ -149,4 +151,4 @@ def hints_of(schema: dict[str, Any], config: Any, err) -> list[str]:
     path = list(err.absolute_path)
     collection = config["hookCollections"][path[1]] if path[0] == "hookCollections" and len(path) > 1 else {}
     in_collection = isinstance(collection, dict) and bool(collection)
-    return _filter_hints(err) or (in_collection and (_returns_hints(collection, err) or _hook_name_hints(collection, err))) or _missing_constants(err) or _misplaced_settings(schema, config, err)
+    return _filter_hints(err) or (in_collection and (_returns_hints(collection, err) or _hook_name_hints(collection, err))) or _missing_constants(collection, err) or _misplaced_settings(schema, config, err)

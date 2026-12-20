@@ -151,12 +151,12 @@ describe("inputNativeHookCollection", () => {
     });
   });
 
-  it("keeps an enum, also next to a map with a constant of that name", () => {
+  it("takes a map with constants named like the keys of other forms, and no enum, which the host replaces", () => {
     const optionsOf = (constant: { enum: string } | Record<string, number>) =>
       normalizeNativeHook({ symbol: "f", params: [["int", { decoder: { constant } }]] }, "libapp.so", DEFAULT_FROOKY_SETTINGS).params![0].settings
         .decoderOptions;
-    expect(optionsOf({ enum: "LAPolicy" })).toEqual({ enum: "LAPolicy" });
     expect(optionsOf({ enum: 1, class: 2 })).toEqual({ constants: { enum: 1, class: 2 } });
+    expect(() => optionsOf({ enum: "LAPolicy" })).toThrow("the host didn't replace the enum 'LAPolicy'");
   });
 
   describe("normalizeModuleOffset()", () => {

@@ -112,9 +112,6 @@ describe("NativeBitmaskDecoder", () => {
   });
 
   it("decodes the value as a number without constants", () => {
-    expect(() => decode("int", { decoder: "constant", decoderOptions: { enum: "LAPolicy" } }, ptr(1))).toThrow(
-      "'enum: LAPolicy' is only possible on iOS",
-    );
     expect(decode("int", { decoder: "bitmask" }, ptr(5))).toBe(5);
     expect(decode("unsigned long", { decoder: "bitmask" }, ptr(5))).toBe("5");
   });

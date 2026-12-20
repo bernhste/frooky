@@ -2703,7 +2703,7 @@
                                                   "socketType",
                                                   "socketDomain"
                                                 ],
-                                                "description": "The decoders of native hooks without `constant` and `bitmask` by name alone: neither a C function nor its module tells which constants a number stands for."
+                                                "description": "The decoders without `constant` and `bitmask` by name alone, for values whose type in the hook file can't be an enum of Apple's: those of native hooks, and the return values of Objective-C and Swift hooks, which name no type."
                                               },
                                               {
                                                 "type": "object",
@@ -2731,7 +2731,7 @@
                                                           "enum"
                                                         ],
                                                         "additionalProperties": false,
-                                                        "description": "iOS (beta): a C enum or option set of Apple's, which names the values of an integer."
+                                                        "description": "iOS (beta): a C enum or option set of Apple's, which names the values of an integer. The agent never gets it: the host, or the build of an agent with its hook files, replaces it by the  {@link  ConstantValues }  of the enum."
                                                       }
                                                     ],
                                                     "description": "Decodes an integer as the name of its constant, e.g. `{ AF_INET: 2, AF_INET6: 10 }`."
@@ -2769,7 +2769,7 @@
                                                           "enum"
                                                         ],
                                                         "additionalProperties": false,
-                                                        "description": "iOS (beta): a C enum or option set of Apple's, which names the values of an integer."
+                                                        "description": "iOS (beta): a C enum or option set of Apple's, which names the values of an integer. The agent never gets it: the host, or the build of an agent with its hook files, replaces it by the  {@link  ConstantValues }  of the enum."
                                                       }
                                                     ],
                                                     "description": "Decodes an integer as the names of the constants whose bits are set, e.g. `{ O_CREAT: 0x40, O_TRUNC: 0x200 }`."
@@ -3098,7 +3098,7 @@
                                                   "socketType",
                                                   "socketDomain"
                                                 ],
-                                                "description": "The decoders of native hooks without `constant` and `bitmask` by name alone: neither a C function nor its module tells which constants a number stands for."
+                                                "description": "The decoders without `constant` and `bitmask` by name alone, for values whose type in the hook file can't be an enum of Apple's: those of native hooks, and the return values of Objective-C and Swift hooks, which name no type."
                                               },
                                               {
                                                 "type": "object",
@@ -3126,7 +3126,7 @@
                                                           "enum"
                                                         ],
                                                         "additionalProperties": false,
-                                                        "description": "iOS (beta): a C enum or option set of Apple's, which names the values of an integer."
+                                                        "description": "iOS (beta): a C enum or option set of Apple's, which names the values of an integer. The agent never gets it: the host, or the build of an agent with its hook files, replaces it by the  {@link  ConstantValues }  of the enum."
                                                       }
                                                     ],
                                                     "description": "Decodes an integer as the name of its constant, e.g. `{ AF_INET: 2, AF_INET6: 10 }`."
@@ -3164,7 +3164,7 @@
                                                           "enum"
                                                         ],
                                                         "additionalProperties": false,
-                                                        "description": "iOS (beta): a C enum or option set of Apple's, which names the values of an integer."
+                                                        "description": "iOS (beta): a C enum or option set of Apple's, which names the values of an integer. The agent never gets it: the host, or the build of an agent with its hook files, replaces it by the  {@link  ConstantValues }  of the enum."
                                                       }
                                                     ],
                                                     "description": "Decodes an integer as the names of the constants whose bits are set, e.g. `{ O_CREAT: 0x40, O_TRUNC: 0x200 }`."
@@ -3492,7 +3492,7 @@
                                                   "socketType",
                                                   "socketDomain"
                                                 ],
-                                                "description": "The decoders of native hooks without `constant` and `bitmask` by name alone: neither a C function nor its module tells which constants a number stands for."
+                                                "description": "The decoders without `constant` and `bitmask` by name alone, for values whose type in the hook file can't be an enum of Apple's: those of native hooks, and the return values of Objective-C and Swift hooks, which name no type."
                                               },
                                               {
                                                 "type": "object",
@@ -3520,7 +3520,7 @@
                                                           "enum"
                                                         ],
                                                         "additionalProperties": false,
-                                                        "description": "iOS (beta): a C enum or option set of Apple's, which names the values of an integer."
+                                                        "description": "iOS (beta): a C enum or option set of Apple's, which names the values of an integer. The agent never gets it: the host, or the build of an agent with its hook files, replaces it by the  {@link  ConstantValues }  of the enum."
                                                       }
                                                     ],
                                                     "description": "Decodes an integer as the name of its constant, e.g. `{ AF_INET: 2, AF_INET6: 10 }`."
@@ -3558,7 +3558,7 @@
                                                           "enum"
                                                         ],
                                                         "additionalProperties": false,
-                                                        "description": "iOS (beta): a C enum or option set of Apple's, which names the values of an integer."
+                                                        "description": "iOS (beta): a C enum or option set of Apple's, which names the values of an integer. The agent never gets it: the host, or the build of an agent with its hook files, replaces it by the  {@link  ConstantValues }  of the enum."
                                                       }
                                                     ],
                                                     "description": "Decodes an integer as the names of the constants whose bits are set, e.g. `{ O_CREAT: 0x40, O_TRUNC: 0x200 }`."
@@ -3915,7 +3915,7 @@
                                                 "socketType",
                                                 "socketDomain"
                                               ],
-                                              "description": "The decoders of native hooks without `constant` and `bitmask` by name alone: neither a C function nor its module tells which constants a number stands for."
+                                              "description": "The decoders without `constant` and `bitmask` by name alone, for values whose type in the hook file can't be an enum of Apple's: those of native hooks, and the return values of Objective-C and Swift hooks, which name no type."
                                             },
                                             {
                                               "type": "object",
@@ -3943,7 +3943,7 @@
                                                         "enum"
                                                       ],
                                                       "additionalProperties": false,
-                                                      "description": "iOS (beta): a C enum or option set of Apple's, which names the values of an integer."
+                                                      "description": "iOS (beta): a C enum or option set of Apple's, which names the values of an integer. The agent never gets it: the host, or the build of an agent with its hook files, replaces it by the  {@link  ConstantValues }  of the enum."
                                                     }
                                                   ],
                                                   "description": "Decodes an integer as the name of its constant, e.g. `{ AF_INET: 2, AF_INET6: 10 }`."
@@ -3981,7 +3981,7 @@
                                                         "enum"
                                                       ],
                                                       "additionalProperties": false,
-                                                      "description": "iOS (beta): a C enum or option set of Apple's, which names the values of an integer."
+                                                      "description": "iOS (beta): a C enum or option set of Apple's, which names the values of an integer. The agent never gets it: the host, or the build of an agent with its hook files, replaces it by the  {@link  ConstantValues }  of the enum."
                                                     }
                                                   ],
                                                   "description": "Decodes an integer as the names of the constants whose bits are set, e.g. `{ O_CREAT: 0x40, O_TRUNC: 0x200 }`."
@@ -4058,7 +4058,7 @@
                                                 "socketType",
                                                 "socketDomain"
                                               ],
-                                              "description": "The decoders of native hooks without `constant` and `bitmask` by name alone: neither a C function nor its module tells which constants a number stands for."
+                                              "description": "The decoders without `constant` and `bitmask` by name alone, for values whose type in the hook file can't be an enum of Apple's: those of native hooks, and the return values of Objective-C and Swift hooks, which name no type."
                                             },
                                             {
                                               "type": "object",
@@ -4086,7 +4086,7 @@
                                                         "enum"
                                                       ],
                                                       "additionalProperties": false,
-                                                      "description": "iOS (beta): a C enum or option set of Apple's, which names the values of an integer."
+                                                      "description": "iOS (beta): a C enum or option set of Apple's, which names the values of an integer. The agent never gets it: the host, or the build of an agent with its hook files, replaces it by the  {@link  ConstantValues }  of the enum."
                                                     }
                                                   ],
                                                   "description": "Decodes an integer as the name of its constant, e.g. `{ AF_INET: 2, AF_INET6: 10 }`."
@@ -4124,7 +4124,7 @@
                                                         "enum"
                                                       ],
                                                       "additionalProperties": false,
-                                                      "description": "iOS (beta): a C enum or option set of Apple's, which names the values of an integer."
+                                                      "description": "iOS (beta): a C enum or option set of Apple's, which names the values of an integer. The agent never gets it: the host, or the build of an agent with its hook files, replaces it by the  {@link  ConstantValues }  of the enum."
                                                     }
                                                   ],
                                                   "description": "Decodes an integer as the names of the constants whose bits are set, e.g. `{ O_CREAT: 0x40, O_TRUNC: 0x200 }`."
@@ -4200,7 +4200,7 @@
                                                 "socketType",
                                                 "socketDomain"
                                               ],
-                                              "description": "The decoders of native hooks without `constant` and `bitmask` by name alone: neither a C function nor its module tells which constants a number stands for."
+                                              "description": "The decoders without `constant` and `bitmask` by name alone, for values whose type in the hook file can't be an enum of Apple's: those of native hooks, and the return values of Objective-C and Swift hooks, which name no type."
                                             },
                                             {
                                               "type": "object",
@@ -4228,7 +4228,7 @@
                                                         "enum"
                                                       ],
                                                       "additionalProperties": false,
-                                                      "description": "iOS (beta): a C enum or option set of Apple's, which names the values of an integer."
+                                                      "description": "iOS (beta): a C enum or option set of Apple's, which names the values of an integer. The agent never gets it: the host, or the build of an agent with its hook files, replaces it by the  {@link  ConstantValues }  of the enum."
                                                     }
                                                   ],
                                                   "description": "Decodes an integer as the name of its constant, e.g. `{ AF_INET: 2, AF_INET6: 10 }`."
@@ -4266,7 +4266,7 @@
                                                         "enum"
                                                       ],
                                                       "additionalProperties": false,
-                                                      "description": "iOS (beta): a C enum or option set of Apple's, which names the values of an integer."
+                                                      "description": "iOS (beta): a C enum or option set of Apple's, which names the values of an integer. The agent never gets it: the host, or the build of an agent with its hook files, replaces it by the  {@link  ConstantValues }  of the enum."
                                                     }
                                                   ],
                                                   "description": "Decodes an integer as the names of the constants whose bits are set, e.g. `{ O_CREAT: 0x40, O_TRUNC: 0x200 }`."
@@ -4587,7 +4587,7 @@
                                                   "socketType",
                                                   "socketDomain"
                                                 ],
-                                                "description": "The decoders of native hooks without `constant` and `bitmask` by name alone: neither a C function nor its module tells which constants a number stands for."
+                                                "description": "The decoders without `constant` and `bitmask` by name alone, for values whose type in the hook file can't be an enum of Apple's: those of native hooks, and the return values of Objective-C and Swift hooks, which name no type."
                                               },
                                               {
                                                 "type": "object",
@@ -4615,7 +4615,7 @@
                                                           "enum"
                                                         ],
                                                         "additionalProperties": false,
-                                                        "description": "iOS (beta): a C enum or option set of Apple's, which names the values of an integer."
+                                                        "description": "iOS (beta): a C enum or option set of Apple's, which names the values of an integer. The agent never gets it: the host, or the build of an agent with its hook files, replaces it by the  {@link  ConstantValues }  of the enum."
                                                       }
                                                     ],
                                                     "description": "Decodes an integer as the name of its constant, e.g. `{ AF_INET: 2, AF_INET6: 10 }`."
@@ -4653,7 +4653,7 @@
                                                           "enum"
                                                         ],
                                                         "additionalProperties": false,
-                                                        "description": "iOS (beta): a C enum or option set of Apple's, which names the values of an integer."
+                                                        "description": "iOS (beta): a C enum or option set of Apple's, which names the values of an integer. The agent never gets it: the host, or the build of an agent with its hook files, replaces it by the  {@link  ConstantValues }  of the enum."
                                                       }
                                                     ],
                                                     "description": "Decodes an integer as the names of the constants whose bits are set, e.g. `{ O_CREAT: 0x40, O_TRUNC: 0x200 }`."
@@ -4982,7 +4982,7 @@
                                                   "socketType",
                                                   "socketDomain"
                                                 ],
-                                                "description": "The decoders of native hooks without `constant` and `bitmask` by name alone: neither a C function nor its module tells which constants a number stands for."
+                                                "description": "The decoders without `constant` and `bitmask` by name alone, for values whose type in the hook file can't be an enum of Apple's: those of native hooks, and the return values of Objective-C and Swift hooks, which name no type."
                                               },
                                               {
                                                 "type": "object",
@@ -5010,7 +5010,7 @@
                                                           "enum"
                                                         ],
                                                         "additionalProperties": false,
-                                                        "description": "iOS (beta): a C enum or option set of Apple's, which names the values of an integer."
+                                                        "description": "iOS (beta): a C enum or option set of Apple's, which names the values of an integer. The agent never gets it: the host, or the build of an agent with its hook files, replaces it by the  {@link  ConstantValues }  of the enum."
                                                       }
                                                     ],
                                                     "description": "Decodes an integer as the name of its constant, e.g. `{ AF_INET: 2, AF_INET6: 10 }`."
@@ -5048,7 +5048,7 @@
                                                           "enum"
                                                         ],
                                                         "additionalProperties": false,
-                                                        "description": "iOS (beta): a C enum or option set of Apple's, which names the values of an integer."
+                                                        "description": "iOS (beta): a C enum or option set of Apple's, which names the values of an integer. The agent never gets it: the host, or the build of an agent with its hook files, replaces it by the  {@link  ConstantValues }  of the enum."
                                                       }
                                                     ],
                                                     "description": "Decodes an integer as the names of the constants whose bits are set, e.g. `{ O_CREAT: 0x40, O_TRUNC: 0x200 }`."
@@ -5376,7 +5376,7 @@
                                                   "socketType",
                                                   "socketDomain"
                                                 ],
-                                                "description": "The decoders of native hooks without `constant` and `bitmask` by name alone: neither a C function nor its module tells which constants a number stands for."
+                                                "description": "The decoders without `constant` and `bitmask` by name alone, for values whose type in the hook file can't be an enum of Apple's: those of native hooks, and the return values of Objective-C and Swift hooks, which name no type."
                                               },
                                               {
                                                 "type": "object",
@@ -5404,7 +5404,7 @@
                                                           "enum"
                                                         ],
                                                         "additionalProperties": false,
-                                                        "description": "iOS (beta): a C enum or option set of Apple's, which names the values of an integer."
+                                                        "description": "iOS (beta): a C enum or option set of Apple's, which names the values of an integer. The agent never gets it: the host, or the build of an agent with its hook files, replaces it by the  {@link  ConstantValues }  of the enum."
                                                       }
                                                     ],
                                                     "description": "Decodes an integer as the name of its constant, e.g. `{ AF_INET: 2, AF_INET6: 10 }`."
@@ -5442,7 +5442,7 @@
                                                           "enum"
                                                         ],
                                                         "additionalProperties": false,
-                                                        "description": "iOS (beta): a C enum or option set of Apple's, which names the values of an integer."
+                                                        "description": "iOS (beta): a C enum or option set of Apple's, which names the values of an integer. The agent never gets it: the host, or the build of an agent with its hook files, replaces it by the  {@link  ConstantValues }  of the enum."
                                                       }
                                                     ],
                                                     "description": "Decodes an integer as the names of the constants whose bits are set, e.g. `{ O_CREAT: 0x40, O_TRUNC: 0x200 }`."
@@ -5799,7 +5799,7 @@
                                                 "socketType",
                                                 "socketDomain"
                                               ],
-                                              "description": "The decoders of native hooks without `constant` and `bitmask` by name alone: neither a C function nor its module tells which constants a number stands for."
+                                              "description": "The decoders without `constant` and `bitmask` by name alone, for values whose type in the hook file can't be an enum of Apple's: those of native hooks, and the return values of Objective-C and Swift hooks, which name no type."
                                             },
                                             {
                                               "type": "object",
@@ -5827,7 +5827,7 @@
                                                         "enum"
                                                       ],
                                                       "additionalProperties": false,
-                                                      "description": "iOS (beta): a C enum or option set of Apple's, which names the values of an integer."
+                                                      "description": "iOS (beta): a C enum or option set of Apple's, which names the values of an integer. The agent never gets it: the host, or the build of an agent with its hook files, replaces it by the  {@link  ConstantValues }  of the enum."
                                                     }
                                                   ],
                                                   "description": "Decodes an integer as the name of its constant, e.g. `{ AF_INET: 2, AF_INET6: 10 }`."
@@ -5865,7 +5865,7 @@
                                                         "enum"
                                                       ],
                                                       "additionalProperties": false,
-                                                      "description": "iOS (beta): a C enum or option set of Apple's, which names the values of an integer."
+                                                      "description": "iOS (beta): a C enum or option set of Apple's, which names the values of an integer. The agent never gets it: the host, or the build of an agent with its hook files, replaces it by the  {@link  ConstantValues }  of the enum."
                                                     }
                                                   ],
                                                   "description": "Decodes an integer as the names of the constants whose bits are set, e.g. `{ O_CREAT: 0x40, O_TRUNC: 0x200 }`."
@@ -5942,7 +5942,7 @@
                                                 "socketType",
                                                 "socketDomain"
                                               ],
-                                              "description": "The decoders of native hooks without `constant` and `bitmask` by name alone: neither a C function nor its module tells which constants a number stands for."
+                                              "description": "The decoders without `constant` and `bitmask` by name alone, for values whose type in the hook file can't be an enum of Apple's: those of native hooks, and the return values of Objective-C and Swift hooks, which name no type."
                                             },
                                             {
                                               "type": "object",
@@ -5970,7 +5970,7 @@
                                                         "enum"
                                                       ],
                                                       "additionalProperties": false,
-                                                      "description": "iOS (beta): a C enum or option set of Apple's, which names the values of an integer."
+                                                      "description": "iOS (beta): a C enum or option set of Apple's, which names the values of an integer. The agent never gets it: the host, or the build of an agent with its hook files, replaces it by the  {@link  ConstantValues }  of the enum."
                                                     }
                                                   ],
                                                   "description": "Decodes an integer as the name of its constant, e.g. `{ AF_INET: 2, AF_INET6: 10 }`."
@@ -6008,7 +6008,7 @@
                                                         "enum"
                                                       ],
                                                       "additionalProperties": false,
-                                                      "description": "iOS (beta): a C enum or option set of Apple's, which names the values of an integer."
+                                                      "description": "iOS (beta): a C enum or option set of Apple's, which names the values of an integer. The agent never gets it: the host, or the build of an agent with its hook files, replaces it by the  {@link  ConstantValues }  of the enum."
                                                     }
                                                   ],
                                                   "description": "Decodes an integer as the names of the constants whose bits are set, e.g. `{ O_CREAT: 0x40, O_TRUNC: 0x200 }`."
@@ -6084,7 +6084,7 @@
                                                 "socketType",
                                                 "socketDomain"
                                               ],
-                                              "description": "The decoders of native hooks without `constant` and `bitmask` by name alone: neither a C function nor its module tells which constants a number stands for."
+                                              "description": "The decoders without `constant` and `bitmask` by name alone, for values whose type in the hook file can't be an enum of Apple's: those of native hooks, and the return values of Objective-C and Swift hooks, which name no type."
                                             },
                                             {
                                               "type": "object",
@@ -6112,7 +6112,7 @@
                                                         "enum"
                                                       ],
                                                       "additionalProperties": false,
-                                                      "description": "iOS (beta): a C enum or option set of Apple's, which names the values of an integer."
+                                                      "description": "iOS (beta): a C enum or option set of Apple's, which names the values of an integer. The agent never gets it: the host, or the build of an agent with its hook files, replaces it by the  {@link  ConstantValues }  of the enum."
                                                     }
                                                   ],
                                                   "description": "Decodes an integer as the name of its constant, e.g. `{ AF_INET: 2, AF_INET6: 10 }`."
@@ -6150,7 +6150,7 @@
                                                         "enum"
                                                       ],
                                                       "additionalProperties": false,
-                                                      "description": "iOS (beta): a C enum or option set of Apple's, which names the values of an integer."
+                                                      "description": "iOS (beta): a C enum or option set of Apple's, which names the values of an integer. The agent never gets it: the host, or the build of an agent with its hook files, replaces it by the  {@link  ConstantValues }  of the enum."
                                                     }
                                                   ],
                                                   "description": "Decodes an integer as the names of the constants whose bits are set, e.g. `{ O_CREAT: 0x40, O_TRUNC: 0x200 }`."
@@ -6967,7 +6967,7 @@
                                                       "enum"
                                                     ],
                                                     "additionalProperties": false,
-                                                    "description": "iOS (beta): a C enum or option set of Apple's, which names the values of an integer."
+                                                    "description": "iOS (beta): a C enum or option set of Apple's, which names the values of an integer. The agent never gets it: the host, or the build of an agent with its hook files, replaces it by the  {@link  ConstantValues }  of the enum."
                                                   }
                                                 ],
                                                 "description": "Decodes an integer as the name of its constant, e.g. `{ AF_INET: 2, AF_INET6: 10 }`."
@@ -7005,7 +7005,7 @@
                                                       "enum"
                                                     ],
                                                     "additionalProperties": false,
-                                                    "description": "iOS (beta): a C enum or option set of Apple's, which names the values of an integer."
+                                                    "description": "iOS (beta): a C enum or option set of Apple's, which names the values of an integer. The agent never gets it: the host, or the build of an agent with its hook files, replaces it by the  {@link  ConstantValues }  of the enum."
                                                   }
                                                 ],
                                                 "description": "Decodes an integer as the names of the constants whose bits are set, e.g. `{ O_CREAT: 0x40, O_TRUNC: 0x200 }`."
@@ -7364,7 +7364,7 @@
                                                       "enum"
                                                     ],
                                                     "additionalProperties": false,
-                                                    "description": "iOS (beta): a C enum or option set of Apple's, which names the values of an integer."
+                                                    "description": "iOS (beta): a C enum or option set of Apple's, which names the values of an integer. The agent never gets it: the host, or the build of an agent with its hook files, replaces it by the  {@link  ConstantValues }  of the enum."
                                                   }
                                                 ],
                                                 "description": "Decodes an integer as the name of its constant, e.g. `{ AF_INET: 2, AF_INET6: 10 }`."
@@ -7402,7 +7402,7 @@
                                                       "enum"
                                                     ],
                                                     "additionalProperties": false,
-                                                    "description": "iOS (beta): a C enum or option set of Apple's, which names the values of an integer."
+                                                    "description": "iOS (beta): a C enum or option set of Apple's, which names the values of an integer. The agent never gets it: the host, or the build of an agent with its hook files, replaces it by the  {@link  ConstantValues }  of the enum."
                                                   }
                                                 ],
                                                 "description": "Decodes an integer as the names of the constants whose bits are set, e.g. `{ O_CREAT: 0x40, O_TRUNC: 0x200 }`."
@@ -7760,7 +7760,7 @@
                                                       "enum"
                                                     ],
                                                     "additionalProperties": false,
-                                                    "description": "iOS (beta): a C enum or option set of Apple's, which names the values of an integer."
+                                                    "description": "iOS (beta): a C enum or option set of Apple's, which names the values of an integer. The agent never gets it: the host, or the build of an agent with its hook files, replaces it by the  {@link  ConstantValues }  of the enum."
                                                   }
                                                 ],
                                                 "description": "Decodes an integer as the name of its constant, e.g. `{ AF_INET: 2, AF_INET6: 10 }`."
@@ -7798,7 +7798,7 @@
                                                       "enum"
                                                     ],
                                                     "additionalProperties": false,
-                                                    "description": "iOS (beta): a C enum or option set of Apple's, which names the values of an integer."
+                                                    "description": "iOS (beta): a C enum or option set of Apple's, which names the values of an integer. The agent never gets it: the host, or the build of an agent with its hook files, replaces it by the  {@link  ConstantValues }  of the enum."
                                                   }
                                                 ],
                                                 "description": "Decodes an integer as the names of the constants whose bits are set, e.g. `{ O_CREAT: 0x40, O_TRUNC: 0x200 }`."
@@ -8113,8 +8113,6 @@
                                         "string",
                                         "base64",
                                         "hex",
-                                        "constant",
-                                        "bitmask",
                                         "utf16",
                                         "fd",
                                         "sockaddr",
@@ -8126,7 +8124,7 @@
                                         "socketType",
                                         "socketDomain"
                                       ],
-                                      "description": "Decoders accepted in Objective-C hooks: Objective-C object decoders plus native decoders for C-typed values."
+                                      "description": "The decoders without `constant` and `bitmask` by name alone, for values whose type in the hook file can't be an enum of Apple's: those of native hooks, and the return values of Objective-C and Swift hooks, which name no type."
                                     },
                                     {
                                       "type": "object",
@@ -8154,7 +8152,7 @@
                                                 "enum"
                                               ],
                                               "additionalProperties": false,
-                                              "description": "iOS (beta): a C enum or option set of Apple's, which names the values of an integer."
+                                              "description": "iOS (beta): a C enum or option set of Apple's, which names the values of an integer. The agent never gets it: the host, or the build of an agent with its hook files, replaces it by the  {@link  ConstantValues }  of the enum."
                                             }
                                           ],
                                           "description": "Decodes an integer as the name of its constant, e.g. `{ AF_INET: 2, AF_INET6: 10 }`."
@@ -8192,7 +8190,7 @@
                                                 "enum"
                                               ],
                                               "additionalProperties": false,
-                                              "description": "iOS (beta): a C enum or option set of Apple's, which names the values of an integer."
+                                              "description": "iOS (beta): a C enum or option set of Apple's, which names the values of an integer. The agent never gets it: the host, or the build of an agent with its hook files, replaces it by the  {@link  ConstantValues }  of the enum."
                                             }
                                           ],
                                           "description": "Decodes an integer as the names of the constants whose bits are set, e.g. `{ O_CREAT: 0x40, O_TRUNC: 0x200 }`."
@@ -8240,8 +8238,6 @@
                                             "string",
                                             "base64",
                                             "hex",
-                                            "constant",
-                                            "bitmask",
                                             "utf16",
                                             "fd",
                                             "sockaddr",
@@ -8253,7 +8249,7 @@
                                             "socketType",
                                             "socketDomain"
                                           ],
-                                          "description": "Decoders accepted in Objective-C hooks: Objective-C object decoders plus native decoders for C-typed values."
+                                          "description": "The decoders without `constant` and `bitmask` by name alone, for values whose type in the hook file can't be an enum of Apple's: those of native hooks, and the return values of Objective-C and Swift hooks, which name no type."
                                         },
                                         {
                                           "type": "object",
@@ -8281,7 +8277,7 @@
                                                     "enum"
                                                   ],
                                                   "additionalProperties": false,
-                                                  "description": "iOS (beta): a C enum or option set of Apple's, which names the values of an integer."
+                                                  "description": "iOS (beta): a C enum or option set of Apple's, which names the values of an integer. The agent never gets it: the host, or the build of an agent with its hook files, replaces it by the  {@link  ConstantValues }  of the enum."
                                                 }
                                               ],
                                               "description": "Decodes an integer as the name of its constant, e.g. `{ AF_INET: 2, AF_INET6: 10 }`."
@@ -8319,7 +8315,7 @@
                                                     "enum"
                                                   ],
                                                   "additionalProperties": false,
-                                                  "description": "iOS (beta): a C enum or option set of Apple's, which names the values of an integer."
+                                                  "description": "iOS (beta): a C enum or option set of Apple's, which names the values of an integer. The agent never gets it: the host, or the build of an agent with its hook files, replaces it by the  {@link  ConstantValues }  of the enum."
                                                 }
                                               ],
                                               "description": "Decodes an integer as the names of the constants whose bits are set, e.g. `{ O_CREAT: 0x40, O_TRUNC: 0x200 }`."
@@ -9094,7 +9090,7 @@
                                                       "enum"
                                                     ],
                                                     "additionalProperties": false,
-                                                    "description": "iOS (beta): a C enum or option set of Apple's, which names the values of an integer."
+                                                    "description": "iOS (beta): a C enum or option set of Apple's, which names the values of an integer. The agent never gets it: the host, or the build of an agent with its hook files, replaces it by the  {@link  ConstantValues }  of the enum."
                                                   }
                                                 ],
                                                 "description": "Decodes an integer as the name of its constant, e.g. `{ AF_INET: 2, AF_INET6: 10 }`."
@@ -9132,7 +9128,7 @@
                                                       "enum"
                                                     ],
                                                     "additionalProperties": false,
-                                                    "description": "iOS (beta): a C enum or option set of Apple's, which names the values of an integer."
+                                                    "description": "iOS (beta): a C enum or option set of Apple's, which names the values of an integer. The agent never gets it: the host, or the build of an agent with its hook files, replaces it by the  {@link  ConstantValues }  of the enum."
                                                   }
                                                 ],
                                                 "description": "Decodes an integer as the names of the constants whose bits are set, e.g. `{ O_CREAT: 0x40, O_TRUNC: 0x200 }`."
@@ -9481,7 +9477,7 @@
                                                       "enum"
                                                     ],
                                                     "additionalProperties": false,
-                                                    "description": "iOS (beta): a C enum or option set of Apple's, which names the values of an integer."
+                                                    "description": "iOS (beta): a C enum or option set of Apple's, which names the values of an integer. The agent never gets it: the host, or the build of an agent with its hook files, replaces it by the  {@link  ConstantValues }  of the enum."
                                                   }
                                                 ],
                                                 "description": "Decodes an integer as the name of its constant, e.g. `{ AF_INET: 2, AF_INET6: 10 }`."
@@ -9519,7 +9515,7 @@
                                                       "enum"
                                                     ],
                                                     "additionalProperties": false,
-                                                    "description": "iOS (beta): a C enum or option set of Apple's, which names the values of an integer."
+                                                    "description": "iOS (beta): a C enum or option set of Apple's, which names the values of an integer. The agent never gets it: the host, or the build of an agent with its hook files, replaces it by the  {@link  ConstantValues }  of the enum."
                                                   }
                                                 ],
                                                 "description": "Decodes an integer as the names of the constants whose bits are set, e.g. `{ O_CREAT: 0x40, O_TRUNC: 0x200 }`."
@@ -9867,7 +9863,7 @@
                                                       "enum"
                                                     ],
                                                     "additionalProperties": false,
-                                                    "description": "iOS (beta): a C enum or option set of Apple's, which names the values of an integer."
+                                                    "description": "iOS (beta): a C enum or option set of Apple's, which names the values of an integer. The agent never gets it: the host, or the build of an agent with its hook files, replaces it by the  {@link  ConstantValues }  of the enum."
                                                   }
                                                 ],
                                                 "description": "Decodes an integer as the name of its constant, e.g. `{ AF_INET: 2, AF_INET6: 10 }`."
@@ -9905,7 +9901,7 @@
                                                       "enum"
                                                     ],
                                                     "additionalProperties": false,
-                                                    "description": "iOS (beta): a C enum or option set of Apple's, which names the values of an integer."
+                                                    "description": "iOS (beta): a C enum or option set of Apple's, which names the values of an integer. The agent never gets it: the host, or the build of an agent with its hook files, replaces it by the  {@link  ConstantValues }  of the enum."
                                                   }
                                                 ],
                                                 "description": "Decodes an integer as the names of the constants whose bits are set, e.g. `{ O_CREAT: 0x40, O_TRUNC: 0x200 }`."
@@ -10219,11 +10215,9 @@
                                       "enum": [
                                         "string",
                                         "base64",
-                                        "hex",
-                                        "constant",
-                                        "bitmask"
+                                        "hex"
                                       ],
-                                      "description": "Decoders of Swift hooks, selected with `decoder:`: `string` decodes a `Foundation.Data` (or `Optional<Foundation.Data>`) as UTF-8 text and any other value as a `Swift.String`, `hex` and `base64` decode a `Foundation.Data` or `Swift.String` (and `hex` numbers as their bits), and `constant` and `bitmask` decode an integer or imported C enum/option set. See docs/decoders-swift.md."
+                                      "description": "The decoders without `constant` and `bitmask` by name alone, for values whose type in the hook file can't be an enum of Apple's: those of native hooks, and the return values of Objective-C and Swift hooks, which name no type."
                                     },
                                     {
                                       "type": "object",
@@ -10251,7 +10245,7 @@
                                                 "enum"
                                               ],
                                               "additionalProperties": false,
-                                              "description": "iOS (beta): a C enum or option set of Apple's, which names the values of an integer."
+                                              "description": "iOS (beta): a C enum or option set of Apple's, which names the values of an integer. The agent never gets it: the host, or the build of an agent with its hook files, replaces it by the  {@link  ConstantValues }  of the enum."
                                             }
                                           ],
                                           "description": "Decodes an integer as the name of its constant, e.g. `{ AF_INET: 2, AF_INET6: 10 }`."
@@ -10289,7 +10283,7 @@
                                                 "enum"
                                               ],
                                               "additionalProperties": false,
-                                              "description": "iOS (beta): a C enum or option set of Apple's, which names the values of an integer."
+                                              "description": "iOS (beta): a C enum or option set of Apple's, which names the values of an integer. The agent never gets it: the host, or the build of an agent with its hook files, replaces it by the  {@link  ConstantValues }  of the enum."
                                             }
                                           ],
                                           "description": "Decodes an integer as the names of the constants whose bits are set, e.g. `{ O_CREAT: 0x40, O_TRUNC: 0x200 }`."
@@ -10336,11 +10330,9 @@
                                           "enum": [
                                             "string",
                                             "base64",
-                                            "hex",
-                                            "constant",
-                                            "bitmask"
+                                            "hex"
                                           ],
-                                          "description": "Decoders of Swift hooks, selected with `decoder:`: `string` decodes a `Foundation.Data` (or `Optional<Foundation.Data>`) as UTF-8 text and any other value as a `Swift.String`, `hex` and `base64` decode a `Foundation.Data` or `Swift.String` (and `hex` numbers as their bits), and `constant` and `bitmask` decode an integer or imported C enum/option set. See docs/decoders-swift.md."
+                                          "description": "The decoders without `constant` and `bitmask` by name alone, for values whose type in the hook file can't be an enum of Apple's: those of native hooks, and the return values of Objective-C and Swift hooks, which name no type."
                                         },
                                         {
                                           "type": "object",
@@ -10368,7 +10360,7 @@
                                                     "enum"
                                                   ],
                                                   "additionalProperties": false,
-                                                  "description": "iOS (beta): a C enum or option set of Apple's, which names the values of an integer."
+                                                  "description": "iOS (beta): a C enum or option set of Apple's, which names the values of an integer. The agent never gets it: the host, or the build of an agent with its hook files, replaces it by the  {@link  ConstantValues }  of the enum."
                                                 }
                                               ],
                                               "description": "Decodes an integer as the name of its constant, e.g. `{ AF_INET: 2, AF_INET6: 10 }`."
@@ -10406,7 +10398,7 @@
                                                     "enum"
                                                   ],
                                                   "additionalProperties": false,
-                                                  "description": "iOS (beta): a C enum or option set of Apple's, which names the values of an integer."
+                                                  "description": "iOS (beta): a C enum or option set of Apple's, which names the values of an integer. The agent never gets it: the host, or the build of an agent with its hook files, replaces it by the  {@link  ConstantValues }  of the enum."
                                                 }
                                               ],
                                               "description": "Decodes an integer as the names of the constants whose bits are set, e.g. `{ O_CREAT: 0x40, O_TRUNC: 0x200 }`."
@@ -11186,7 +11178,7 @@
                                                       "enum"
                                                     ],
                                                     "additionalProperties": false,
-                                                    "description": "iOS (beta): a C enum or option set of Apple's, which names the values of an integer."
+                                                    "description": "iOS (beta): a C enum or option set of Apple's, which names the values of an integer. The agent never gets it: the host, or the build of an agent with its hook files, replaces it by the  {@link  ConstantValues }  of the enum."
                                                   }
                                                 ],
                                                 "description": "Decodes an integer as the name of its constant, e.g. `{ AF_INET: 2, AF_INET6: 10 }`."
@@ -11224,7 +11216,7 @@
                                                       "enum"
                                                     ],
                                                     "additionalProperties": false,
-                                                    "description": "iOS (beta): a C enum or option set of Apple's, which names the values of an integer."
+                                                    "description": "iOS (beta): a C enum or option set of Apple's, which names the values of an integer. The agent never gets it: the host, or the build of an agent with its hook files, replaces it by the  {@link  ConstantValues }  of the enum."
                                                   }
                                                 ],
                                                 "description": "Decodes an integer as the names of the constants whose bits are set, e.g. `{ O_CREAT: 0x40, O_TRUNC: 0x200 }`."
@@ -11573,7 +11565,7 @@
                                                       "enum"
                                                     ],
                                                     "additionalProperties": false,
-                                                    "description": "iOS (beta): a C enum or option set of Apple's, which names the values of an integer."
+                                                    "description": "iOS (beta): a C enum or option set of Apple's, which names the values of an integer. The agent never gets it: the host, or the build of an agent with its hook files, replaces it by the  {@link  ConstantValues }  of the enum."
                                                   }
                                                 ],
                                                 "description": "Decodes an integer as the name of its constant, e.g. `{ AF_INET: 2, AF_INET6: 10 }`."
@@ -11611,7 +11603,7 @@
                                                       "enum"
                                                     ],
                                                     "additionalProperties": false,
-                                                    "description": "iOS (beta): a C enum or option set of Apple's, which names the values of an integer."
+                                                    "description": "iOS (beta): a C enum or option set of Apple's, which names the values of an integer. The agent never gets it: the host, or the build of an agent with its hook files, replaces it by the  {@link  ConstantValues }  of the enum."
                                                   }
                                                 ],
                                                 "description": "Decodes an integer as the names of the constants whose bits are set, e.g. `{ O_CREAT: 0x40, O_TRUNC: 0x200 }`."
@@ -11959,7 +11951,7 @@
                                                       "enum"
                                                     ],
                                                     "additionalProperties": false,
-                                                    "description": "iOS (beta): a C enum or option set of Apple's, which names the values of an integer."
+                                                    "description": "iOS (beta): a C enum or option set of Apple's, which names the values of an integer. The agent never gets it: the host, or the build of an agent with its hook files, replaces it by the  {@link  ConstantValues }  of the enum."
                                                   }
                                                 ],
                                                 "description": "Decodes an integer as the name of its constant, e.g. `{ AF_INET: 2, AF_INET6: 10 }`."
@@ -11997,7 +11989,7 @@
                                                       "enum"
                                                     ],
                                                     "additionalProperties": false,
-                                                    "description": "iOS (beta): a C enum or option set of Apple's, which names the values of an integer."
+                                                    "description": "iOS (beta): a C enum or option set of Apple's, which names the values of an integer. The agent never gets it: the host, or the build of an agent with its hook files, replaces it by the  {@link  ConstantValues }  of the enum."
                                                   }
                                                 ],
                                                 "description": "Decodes an integer as the names of the constants whose bits are set, e.g. `{ O_CREAT: 0x40, O_TRUNC: 0x200 }`."
@@ -12311,11 +12303,9 @@
                                       "enum": [
                                         "string",
                                         "base64",
-                                        "hex",
-                                        "constant",
-                                        "bitmask"
+                                        "hex"
                                       ],
-                                      "description": "Decoders of Swift hooks, selected with `decoder:`: `string` decodes a `Foundation.Data` (or `Optional<Foundation.Data>`) as UTF-8 text and any other value as a `Swift.String`, `hex` and `base64` decode a `Foundation.Data` or `Swift.String` (and `hex` numbers as their bits), and `constant` and `bitmask` decode an integer or imported C enum/option set. See docs/decoders-swift.md."
+                                      "description": "The decoders without `constant` and `bitmask` by name alone, for values whose type in the hook file can't be an enum of Apple's: those of native hooks, and the return values of Objective-C and Swift hooks, which name no type."
                                     },
                                     {
                                       "type": "object",
@@ -12343,7 +12333,7 @@
                                                 "enum"
                                               ],
                                               "additionalProperties": false,
-                                              "description": "iOS (beta): a C enum or option set of Apple's, which names the values of an integer."
+                                              "description": "iOS (beta): a C enum or option set of Apple's, which names the values of an integer. The agent never gets it: the host, or the build of an agent with its hook files, replaces it by the  {@link  ConstantValues }  of the enum."
                                             }
                                           ],
                                           "description": "Decodes an integer as the name of its constant, e.g. `{ AF_INET: 2, AF_INET6: 10 }`."
@@ -12381,7 +12371,7 @@
                                                 "enum"
                                               ],
                                               "additionalProperties": false,
-                                              "description": "iOS (beta): a C enum or option set of Apple's, which names the values of an integer."
+                                              "description": "iOS (beta): a C enum or option set of Apple's, which names the values of an integer. The agent never gets it: the host, or the build of an agent with its hook files, replaces it by the  {@link  ConstantValues }  of the enum."
                                             }
                                           ],
                                           "description": "Decodes an integer as the names of the constants whose bits are set, e.g. `{ O_CREAT: 0x40, O_TRUNC: 0x200 }`."
@@ -12428,11 +12418,9 @@
                                           "enum": [
                                             "string",
                                             "base64",
-                                            "hex",
-                                            "constant",
-                                            "bitmask"
+                                            "hex"
                                           ],
-                                          "description": "Decoders of Swift hooks, selected with `decoder:`: `string` decodes a `Foundation.Data` (or `Optional<Foundation.Data>`) as UTF-8 text and any other value as a `Swift.String`, `hex` and `base64` decode a `Foundation.Data` or `Swift.String` (and `hex` numbers as their bits), and `constant` and `bitmask` decode an integer or imported C enum/option set. See docs/decoders-swift.md."
+                                          "description": "The decoders without `constant` and `bitmask` by name alone, for values whose type in the hook file can't be an enum of Apple's: those of native hooks, and the return values of Objective-C and Swift hooks, which name no type."
                                         },
                                         {
                                           "type": "object",
@@ -12460,7 +12448,7 @@
                                                     "enum"
                                                   ],
                                                   "additionalProperties": false,
-                                                  "description": "iOS (beta): a C enum or option set of Apple's, which names the values of an integer."
+                                                  "description": "iOS (beta): a C enum or option set of Apple's, which names the values of an integer. The agent never gets it: the host, or the build of an agent with its hook files, replaces it by the  {@link  ConstantValues }  of the enum."
                                                 }
                                               ],
                                               "description": "Decodes an integer as the name of its constant, e.g. `{ AF_INET: 2, AF_INET6: 10 }`."
@@ -12498,7 +12486,7 @@
                                                     "enum"
                                                   ],
                                                   "additionalProperties": false,
-                                                  "description": "iOS (beta): a C enum or option set of Apple's, which names the values of an integer."
+                                                  "description": "iOS (beta): a C enum or option set of Apple's, which names the values of an integer. The agent never gets it: the host, or the build of an agent with its hook files, replaces it by the  {@link  ConstantValues }  of the enum."
                                                 }
                                               ],
                                               "description": "Decodes an integer as the names of the constants whose bits are set, e.g. `{ O_CREAT: 0x40, O_TRUNC: 0x200 }`."
@@ -13278,7 +13266,7 @@
                                                       "enum"
                                                     ],
                                                     "additionalProperties": false,
-                                                    "description": "iOS (beta): a C enum or option set of Apple's, which names the values of an integer."
+                                                    "description": "iOS (beta): a C enum or option set of Apple's, which names the values of an integer. The agent never gets it: the host, or the build of an agent with its hook files, replaces it by the  {@link  ConstantValues }  of the enum."
                                                   }
                                                 ],
                                                 "description": "Decodes an integer as the name of its constant, e.g. `{ AF_INET: 2, AF_INET6: 10 }`."
@@ -13316,7 +13304,7 @@
                                                       "enum"
                                                     ],
                                                     "additionalProperties": false,
-                                                    "description": "iOS (beta): a C enum or option set of Apple's, which names the values of an integer."
+                                                    "description": "iOS (beta): a C enum or option set of Apple's, which names the values of an integer. The agent never gets it: the host, or the build of an agent with its hook files, replaces it by the  {@link  ConstantValues }  of the enum."
                                                   }
                                                 ],
                                                 "description": "Decodes an integer as the names of the constants whose bits are set, e.g. `{ O_CREAT: 0x40, O_TRUNC: 0x200 }`."
@@ -13665,7 +13653,7 @@
                                                       "enum"
                                                     ],
                                                     "additionalProperties": false,
-                                                    "description": "iOS (beta): a C enum or option set of Apple's, which names the values of an integer."
+                                                    "description": "iOS (beta): a C enum or option set of Apple's, which names the values of an integer. The agent never gets it: the host, or the build of an agent with its hook files, replaces it by the  {@link  ConstantValues }  of the enum."
                                                   }
                                                 ],
                                                 "description": "Decodes an integer as the name of its constant, e.g. `{ AF_INET: 2, AF_INET6: 10 }`."
@@ -13703,7 +13691,7 @@
                                                       "enum"
                                                     ],
                                                     "additionalProperties": false,
-                                                    "description": "iOS (beta): a C enum or option set of Apple's, which names the values of an integer."
+                                                    "description": "iOS (beta): a C enum or option set of Apple's, which names the values of an integer. The agent never gets it: the host, or the build of an agent with its hook files, replaces it by the  {@link  ConstantValues }  of the enum."
                                                   }
                                                 ],
                                                 "description": "Decodes an integer as the names of the constants whose bits are set, e.g. `{ O_CREAT: 0x40, O_TRUNC: 0x200 }`."
@@ -14051,7 +14039,7 @@
                                                       "enum"
                                                     ],
                                                     "additionalProperties": false,
-                                                    "description": "iOS (beta): a C enum or option set of Apple's, which names the values of an integer."
+                                                    "description": "iOS (beta): a C enum or option set of Apple's, which names the values of an integer. The agent never gets it: the host, or the build of an agent with its hook files, replaces it by the  {@link  ConstantValues }  of the enum."
                                                   }
                                                 ],
                                                 "description": "Decodes an integer as the name of its constant, e.g. `{ AF_INET: 2, AF_INET6: 10 }`."
@@ -14089,7 +14077,7 @@
                                                       "enum"
                                                     ],
                                                     "additionalProperties": false,
-                                                    "description": "iOS (beta): a C enum or option set of Apple's, which names the values of an integer."
+                                                    "description": "iOS (beta): a C enum or option set of Apple's, which names the values of an integer. The agent never gets it: the host, or the build of an agent with its hook files, replaces it by the  {@link  ConstantValues }  of the enum."
                                                   }
                                                 ],
                                                 "description": "Decodes an integer as the names of the constants whose bits are set, e.g. `{ O_CREAT: 0x40, O_TRUNC: 0x200 }`."
@@ -14403,11 +14391,9 @@
                                       "enum": [
                                         "string",
                                         "base64",
-                                        "hex",
-                                        "constant",
-                                        "bitmask"
+                                        "hex"
                                       ],
-                                      "description": "Decoders of Swift hooks, selected with `decoder:`: `string` decodes a `Foundation.Data` (or `Optional<Foundation.Data>`) as UTF-8 text and any other value as a `Swift.String`, `hex` and `base64` decode a `Foundation.Data` or `Swift.String` (and `hex` numbers as their bits), and `constant` and `bitmask` decode an integer or imported C enum/option set. See docs/decoders-swift.md."
+                                      "description": "The decoders without `constant` and `bitmask` by name alone, for values whose type in the hook file can't be an enum of Apple's: those of native hooks, and the return values of Objective-C and Swift hooks, which name no type."
                                     },
                                     {
                                       "type": "object",
@@ -14435,7 +14421,7 @@
                                                 "enum"
                                               ],
                                               "additionalProperties": false,
-                                              "description": "iOS (beta): a C enum or option set of Apple's, which names the values of an integer."
+                                              "description": "iOS (beta): a C enum or option set of Apple's, which names the values of an integer. The agent never gets it: the host, or the build of an agent with its hook files, replaces it by the  {@link  ConstantValues }  of the enum."
                                             }
                                           ],
                                           "description": "Decodes an integer as the name of its constant, e.g. `{ AF_INET: 2, AF_INET6: 10 }`."
@@ -14473,7 +14459,7 @@
                                                 "enum"
                                               ],
                                               "additionalProperties": false,
-                                              "description": "iOS (beta): a C enum or option set of Apple's, which names the values of an integer."
+                                              "description": "iOS (beta): a C enum or option set of Apple's, which names the values of an integer. The agent never gets it: the host, or the build of an agent with its hook files, replaces it by the  {@link  ConstantValues }  of the enum."
                                             }
                                           ],
                                           "description": "Decodes an integer as the names of the constants whose bits are set, e.g. `{ O_CREAT: 0x40, O_TRUNC: 0x200 }`."
@@ -14520,11 +14506,9 @@
                                           "enum": [
                                             "string",
                                             "base64",
-                                            "hex",
-                                            "constant",
-                                            "bitmask"
+                                            "hex"
                                           ],
-                                          "description": "Decoders of Swift hooks, selected with `decoder:`: `string` decodes a `Foundation.Data` (or `Optional<Foundation.Data>`) as UTF-8 text and any other value as a `Swift.String`, `hex` and `base64` decode a `Foundation.Data` or `Swift.String` (and `hex` numbers as their bits), and `constant` and `bitmask` decode an integer or imported C enum/option set. See docs/decoders-swift.md."
+                                          "description": "The decoders without `constant` and `bitmask` by name alone, for values whose type in the hook file can't be an enum of Apple's: those of native hooks, and the return values of Objective-C and Swift hooks, which name no type."
                                         },
                                         {
                                           "type": "object",
@@ -14552,7 +14536,7 @@
                                                     "enum"
                                                   ],
                                                   "additionalProperties": false,
-                                                  "description": "iOS (beta): a C enum or option set of Apple's, which names the values of an integer."
+                                                  "description": "iOS (beta): a C enum or option set of Apple's, which names the values of an integer. The agent never gets it: the host, or the build of an agent with its hook files, replaces it by the  {@link  ConstantValues }  of the enum."
                                                 }
                                               ],
                                               "description": "Decodes an integer as the name of its constant, e.g. `{ AF_INET: 2, AF_INET6: 10 }`."
@@ -14590,7 +14574,7 @@
                                                     "enum"
                                                   ],
                                                   "additionalProperties": false,
-                                                  "description": "iOS (beta): a C enum or option set of Apple's, which names the values of an integer."
+                                                  "description": "iOS (beta): a C enum or option set of Apple's, which names the values of an integer. The agent never gets it: the host, or the build of an agent with its hook files, replaces it by the  {@link  ConstantValues }  of the enum."
                                                 }
                                               ],
                                               "description": "Decodes an integer as the names of the constants whose bits are set, e.g. `{ O_CREAT: 0x40, O_TRUNC: 0x200 }`."

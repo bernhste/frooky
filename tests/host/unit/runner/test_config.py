@@ -592,9 +592,14 @@ class TestForms:
     @pytest.mark.parametrize("collection", [{"module": "Security"}, {"objcClass": "Foo"}, {"swiftClass": "Foo"}])
     def test_accepts_a_map_and_an_enum_in_native_and_ios_hooks(self, collection, decoder):
         native = "module" in collection
-        for value in ({decoder: {"ONE": 1}}, {decoder: {"enum": "LAPolicy"}}, {decoder: {"enum": "URLRequest.CachePolicy"}}, *([] if native else [decoder])):
+        key = "symbol" if native else "method"
+        for value in ({decoder: {"ONE": 1}}, {decoder: {"enum": "LAPolicy"}}, {decoder: {"enum": "URLRequest.CachePolicy"}}):
             returns = ["int", {"decoder": value}] if native else {"decoder": value}
-            self.validate(collection, {"symbol" if native else "method": "f", "params": [["int", "x", {"decoder": value}]], "returns": returns})
+            self.validate(collection, {key: "f", "params": [["int", "x", {"decoder": value}]], "returns": returns})
+        if not native:
+            self.validate(collection, {key: "f", "params": [["LAPolicy", "x", {"decoder": decoder}]]})
+            with pytest.raises(ValueError, match=rf"'{decoder}' needs an enum of Apple's here, as 'returns' has no type"):
+                self.validate(collection, {key: "f", "returns": {"decoder": decoder}})
 
     def test_says_which_hooks_take_constants_of_a_class_or_an_enum(self):
         with pytest.raises(ValueError, match="'enum' is only for iOS hooks: a Java hook takes the constants of a class"):
