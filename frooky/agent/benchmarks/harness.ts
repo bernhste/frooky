@@ -35,6 +35,12 @@ export type StressCase = {
   ownEvent?: RegExp;
   // Removes the hooks and installs them again while the threads call the target.
   reloads?: boolean;
+  // Every call runs on a thread of its own, which ends after it.
+  shortThreads?: boolean;
+  // Runs again and again on a thread of its own during the calls, and returns whether it did its work.
+  meanwhile?: () => boolean;
+  // Hooks of a library that `meanwhile` loads wait for it.
+  hooksMayWait?: boolean;
 };
 
 export type PrepareCalls = (count: number) => { call: () => void; dispose?: () => void };
@@ -132,11 +138,13 @@ export type StressResult = {
   dropped: number;
   longestWaitNs: number;
   reloads?: number;
+  meanwhile?: number;
   callsAfterwards: number;
   recordedAfterwards: number;
 };
 
-const RELOADED_CASES = [
+// One case per hook kind.
+const CASES_OF_ALL_KINDS = [
   "native: hook with an int, nativeStackTrace",
   "java: hook, javaStackTrace",
   "objc: hook with an int",
@@ -145,6 +153,8 @@ const RELOADED_CASES = [
 const HOOKED_MS = 50;
 const UNHOOKED_MS = 10;
 const CALLS_AFTERWARDS = 100;
+// A slow device may still send events. Waiting ends as soon as all have arrived.
+const STRESS_EVENTS_TIMEOUT_MS = 10_000;
 
 const CALLS_AT_ONCE = 20;
 const PACE_NS = 10e6;
@@ -174,19 +184,20 @@ export function createBenchmarkExports(
   let sendsEvents = false;
   let onEventText: ((ndjson: string) => void) | undefined;
   let stressCases: StressCase[] | undefined;
+  let keepsCalling = false;
+  let callers: Promise<{ calls: number; longestWaitNs: number }>[] = [];
   const allCases = () => (cases ??= createCases());
   const allStressCases = (): StressCase[] =>
     (stressCases ??= [
       ...allCases()
-        .filter(({ name }) => RELOADED_CASES.includes(name))
-        .map(({ name, config, prepareCalls, runOnOwnThread }) => ({
-          name: `${name}, hooks reloaded`,
-          config: config!,
-          prepareCalls,
-          runOnOwnThread,
-          eventsPerCall: 1,
-          reloads: true,
-        })),
+        .filter(({ name }) => CASES_OF_ALL_KINDS.includes(name))
+        .flatMap(({ name, config, prepareCalls, runOnOwnThread }) => {
+          const stressCase = { config: config!, prepareCalls, runOnOwnThread, eventsPerCall: 1 };
+          return [
+            { ...stressCase, name: `${name}, hooks reloaded`, reloads: true },
+            { ...stressCase, name: `${name}, a new thread for every call`, shortThreads: true },
+          ];
+        }),
       ...createStressCases(),
     ]);
 
@@ -206,14 +217,15 @@ export function createBenchmarkExports(
       },
     }));
 
-  async function hook({ attach, config }: Pick<BenchmarkCase, "attach" | "config">): Promise<() => Promise<void>> {
+  async function hook({ attach, config }: Pick<BenchmarkCase, "attach" | "config">, mayWait = false): Promise<() => Promise<void>> {
     if (config) {
       await frookyAgent().targetReady;
       await frookyAgent().loadFrookyConfig(config, CONFIG_ID);
       const states = frookyAgent()
         .hookStatistics()
         .map(({ state }) => state);
-      if (states.length === 0 || states.some((state) => state !== "installed")) throw new Error(`not hooked: ${states.join(", ") || "no hook"}`);
+      if (states.length === 0 || states.some((state) => state !== "installed" && !(mayWait && state === "waiting")))
+        throw new Error(`not hooked: ${states.join(", ") || "no hook"}`);
       return async () => frookyAgent().loadFrookyConfig({ hookCollections: [] }, CONFIG_ID);
     }
     const remove = attach?.();
@@ -224,8 +236,8 @@ export function createBenchmarkExports(
     };
   }
 
-  async function settled(read: () => number, expected: number): Promise<number> {
-    for (let waited = 0; read() < expected && waited < 2000; waited += 20) await sleepMilliseconds(20);
+  async function settled(read: () => number, expected: number, timeoutMs = 2000): Promise<number> {
+    for (let waited = 0; read() < expected && waited < timeoutMs; waited += 20) await sleepMilliseconds(20);
     return read();
   }
 
@@ -328,30 +340,45 @@ export function createBenchmarkExports(
     stressCaseNames: () => allStressCases().map(({ name }) => name),
     // Checks that the app survives and no event is lost, also where frooky or Frida calls the hooked functions itself.
     async stress(index: number, { threads, durationMs }: LoadOptions): Promise<StressResult> {
-      const { name, config, prepareCalls, runOnOwnThread = runOnNewThread, eventsPerCall, ownEvent, reloads } = allStressCases()[index];
+      const stressCase = allStressCases()[index];
+      const { name, config, prepareCalls, runOnOwnThread = runOnNewThread, eventsPerCall, ownEvent, reloads, shortThreads } = stressCase;
+      const { meanwhile, hooksMayWait } = stressCase;
       let recordedOwn = 0;
       sendsEvents = true;
       onEventText = (ndjson) => {
         for (const line of ndjson.split("\n")) if (line && (!ownEvent || ownEvent.test(line))) recordedOwn++;
       };
-      const busyCalls = Array.from({ length: threads }, () => prepareCalls(CALLS_AT_ONCE));
+      const callsAtOnce = shortThreads ? 1 : CALLS_AT_ONCE;
+      const busyCalls = Array.from({ length: threads }, () => prepareCalls(callsAtOnce));
       const calmCall = prepareCalls(1);
       const callsAfterwards = prepareCalls(CALLS_AFTERWARDS);
-      let unhook = await hook({ config });
+      let unhook = await hook({ config }, hooksMayWait);
       try {
         const { eventSender } = agent as unknown as { eventSender: { droppedCount: number; size: number } };
         const droppedBefore = eventSender.droppedCount;
         const dropped = () => eventSender.droppedCount - droppedBefore;
         const deadline = clockReader()() + durationMs * 1e6;
 
-        const busy = busyCalls.map(({ call }) =>
-          runOnOwnThread(() => {
+        const busy = busyCalls.map(async ({ call }) => {
+          if (shortThreads) {
+            let calls = 0;
+            for (const now = clockReader(); now() < deadline; calls++) await runOnOwnThread(call);
+            return calls;
+          }
+          return runOnOwnThread(() => {
             const now = clockReader();
             let calls = 0;
-            for (; now() < deadline; calls += CALLS_AT_ONCE) call();
+            for (; now() < deadline; calls += callsAtOnce) call();
             return calls;
-          }),
-        );
+          });
+        });
+        const meanwhileCount =
+          meanwhile &&
+          runOnOwnThread(() => {
+            let count = 0;
+            for (const now = clockReader(); now() < deadline; usleep(CALM_PAUSE_US)) if (meanwhile()) count++;
+            return count;
+          });
         const calm = runOnOwnThread(() => {
           const now = clockReader();
           let calls = 0;
@@ -378,14 +405,15 @@ export function createBenchmarkExports(
         const { calls: calmCalls, longestWaitNs } = await calm;
         const calls = (await Promise.all(busy)).reduce((sum, count) => sum + count, calmCalls);
         await settled(() => -eventSender.size, 0);
-        if (!reloads) await settled(() => recordedOwn + dropped(), calls * eventsPerCall);
+        if (!reloads) await settled(() => recordedOwn + dropped(), calls * eventsPerCall, STRESS_EVENTS_TIMEOUT_MS);
         const result = { name, calls, eventsPerCall, recorded: recordedOwn, dropped: dropped(), longestWaitNs };
 
         await runOnOwnThread(() => callsAfterwards.call());
-        await settled(() => recordedOwn - result.recorded, CALLS_AFTERWARDS * eventsPerCall);
+        await settled(() => recordedOwn - result.recorded, CALLS_AFTERWARDS * eventsPerCall, STRESS_EVENTS_TIMEOUT_MS);
         return {
           ...result,
           ...(reloads ? { reloads: reloadCount } : {}),
+          ...(meanwhileCount ? { meanwhile: await meanwhileCount } : {}),
           callsAfterwards: CALLS_AFTERWARDS,
           recordedAfterwards: recordedOwn - result.recorded,
         };
@@ -394,6 +422,40 @@ export function createBenchmarkExports(
         onEventText = undefined;
         for (const calls of [...busyCalls, calmCall, callsAfterwards]) calls.dispose?.();
       }
+    },
+    // Hooks the target in a script that is unloaded while the threads of another one call it (startCalls()).
+    async hookForUnload(index: number): Promise<void> {
+      sendsEvents = true;
+      await hook(allStressCases()[index]);
+    },
+    prepareDetach: () => agent?.prepareDetach(),
+    startCalls(index: number, threads: number): void {
+      const { prepareCalls, runOnOwnThread = runOnNewThread } = allStressCases()[index];
+      keepsCalling = true;
+      callers = Array.from({ length: threads }, () => {
+        const { call } = prepareCalls(CALLS_AT_ONCE);
+        return runOnOwnThread(() => {
+          const now = clockReader();
+          let calls = 0;
+          let longestWaitNs = 0;
+          for (; keepsCalling; calls += CALLS_AT_ONCE) {
+            const start = now();
+            call();
+            longestWaitNs = Math.max(longestWaitNs, now() - start);
+            // Lets stopCalls() run.
+            usleep(100);
+          }
+          return { calls, longestWaitNs };
+        });
+      });
+    },
+    async stopCalls(): Promise<{ calls: number; longestWaitNs: number }> {
+      keepsCalling = false;
+      const results = await Promise.all(callers);
+      return {
+        calls: results.reduce((sum, { calls }) => sum + calls, 0),
+        longestWaitNs: Math.max(...results.map(({ longestWaitNs }) => longestWaitNs)),
+      };
     },
     async run(index: number, { rounds, roundMs }: Options): Promise<CaseResult> {
       const benchmarkCase = allCases()[index];

@@ -15,7 +15,6 @@ class TestAndroidExamples:
         paths = [
             EXAMPLES / "java" / "api_examples.yaml",
             *sorted(EXAMPLES.glob("java/0[1-8]_*/*.yaml")),
-            *sorted(EXAMPLES.glob("java/99_torture/*.yaml")),
         ]
         checked = check_example_configs(paths, JAVA_APP, base_dir=EXAMPLES)
 
@@ -29,7 +28,6 @@ class TestAndroidExamples:
         paths = [
             EXAMPLES / "native" / "api_examples.yaml",
             *topic_paths,
-            *sorted(EXAMPLES.glob("native/99_torture/*.yaml")),
         ]
         # Tap Start once before attaching so JNI_OnLoad maps libreceive*.so into the process.
         checked = check_example_configs(paths, NATIVE_APP, base_dir=EXAMPLES, press_start_before=True)

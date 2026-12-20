@@ -54,12 +54,15 @@ class App:
             device.resume(self.pid)
             time.sleep(APP_START_SECONDS)
         self.frida_device = device
-        script = self.session.create_script(Path(job["bundle"]).read_text(encoding="utf-8"), runtime=job["runtime"])
-        script.on("message", lambda message, _: print(message["stack"], file=sys.stderr) if message["type"] == "error" else None)
+        self.exports = self.load_script().exports_sync
+
+    def load_script(self) -> frida.core.Script:
+        script = self.session.create_script(Path(self.job["bundle"]).read_text(encoding="utf-8"), runtime=self.job["runtime"])
+        script.on("message", lambda message, _: print(message.get("stack", message["description"]), file=sys.stderr) if message["type"] == "error" else None)
         script.load()
-        self.exports = script.exports_sync
-        if job["without_cmodule"]:
-            self.exports.disable_c_module()
+        if self.job["without_cmodule"]:
+            script.exports_sync.disable_c_module()
+        return script
 
     def stop(self) -> None:
         try:

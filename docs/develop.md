@@ -344,10 +344,23 @@ uv run scripts/benchmark_load.py -d emulator-5554 -k "4 threads"          # only
 uv run scripts/benchmark_load.py --host-only                              # only the host, without a device
 ```
 
-`--stress` checks stability instead of speed and ends with an error if a case fails. Four threads call hooked functions while frooky removes the hooks and installs them again (Java, native, Objective-C and Swift), and on Android also functions that frooky, Frida and ART use themselves: `HashMap` with Java stack traces, `read` and what the `fd` decoder calls, libc's file functions with native stack traces, and the allocator and locks with a `callerFilter`. A case passes if the app survives, every call is recorded or counted as dropped, the hooks still work afterwards, and no thread waits longer than 2 seconds. Run it after a change to how hooks are installed, removed or called, and for native hooks with `--runtime v8` too:
+`--stress` checks stability instead of speed and ends with an error if a case fails. Several threads call hooked functions for 5 seconds per case while something difficult happens:
+
+| What happens                                                                                              | Hooks                            |
+| --------------------------------------------------------------------------------------------------------- | -------------------------------- |
+| frooky removes the hooks and installs them again                                                          | Java, native, Objective-C, Swift |
+| frooky stops, as with Ctrl+C                                                                              | Java, native, Objective-C, Swift |
+| Every call runs on a new thread, which ends after it                                                      | Java, native, Objective-C, Swift |
+| A library loads and unloads, and a hook waits for it                                                      | Native (Android)                 |
+| The hooked method throws an exception                                                                     | Java                             |
+| The hooked method or function calls itself                                                                | Java, native (Android)           |
+| The call runs on a small stack or in a signal handler                                                     | Native (Android)                 |
+| frooky, Frida and ART use the function themselves: `HashMap`, file functions, `read`, allocator and locks | Java, native (Android)           |
+
+A case passes if the app survives, every call is recorded or counted as dropped, the hooks still work afterwards, and no thread waits longer than 2 seconds for a call. A case without a result after 40 seconds counts as a hang. Run it after a change to how hooks are installed, removed or called, and for native hooks with `--runtime v8` too:
 
 ```bash
-uv run scripts/benchmark_load.py --stress -d emulator-5554 -d ios-simulator
+uv run scripts/benchmark_load.py --stress -a   # all devices: ARM64 and x86_64 differ in stack traces and hook code
 ```
 
 The first table shows how many events per second the host writes with `--minimal`, `--format json` and `--print-events`. The others show, per device, how many events per second frooky records and sends, how many it drops because the queue is full, and how long the calm thread waits in a call (median and 95th percentile). `-o <file>` writes every measurement as JSON. The waits vary between runs, so only a large difference means something.
