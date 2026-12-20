@@ -157,7 +157,7 @@ Often only the call itself tells which part of a value holds data. A buffer that
 A `slice` needs at least one of the two. The value of each is one of:
 
 - **The name of another parameter** of the same function or method. That parameter is decoded first, with its own type and settings: a `size_t` as a number, an `int *` as the `int` it points to. For a parameter with `direction: out`, it's decoded on return as well, so it can be a value the function writes.
-- **`$ret`, the return value.** Only for a parameter with `direction: out`, since the return value only exists once the call returns. A native hook also needs a `returns`.
+- **`$ret`, the return value.** Only for a parameter with `direction: out`, since the return value only exists once the call returns. A native hook also needs a `returns`, unless frooky [knows the function](./native-hook-declaration.md#known-functions).
 - **A number**, e.g. `length: 32` for a key whose length is fixed but not passed. It must be a whole number that isn't negative; a number in quotes (`"32"`) would be the name of a parameter and is rejected.
 
 frooky skips a hook and logs a warning if its `slice` names a parameter the hook doesn't declare, uses `$ret` where there is no return value yet, or is set on a value without parts, such as an `int`, a `java.lang.String` or a `java.util.List`. The tables for [Java](#slice-of-java-decoders) and [native](#slice-of-native-decoders) decoders show what can be sliced. The other hooks of the file are installed.

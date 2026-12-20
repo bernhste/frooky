@@ -81,8 +81,18 @@ This records, for example:
 
 If a call of the C library fails, [`errno`](./decoders-native.md#errno) tells why.
 
-- **Your declaration wins.** A hook with `params` or `returns` is decoded only as you declare it. To record just the calls of a known function, use `params: []`.
-- **Settings apply to the known values too**, e.g. `[SSL_write, { byteFormat: hex }]` shows the plaintext as hex. To change a single value, e.g. with an `argFilter` on `path`, declare the function.
+- **Your declaration wins, and frooky fills in the rest.** If a hook only declares `params`, frooky still decodes the return value and `errno`. If it only declares `returns`, frooky still decodes the arguments. With both, only your declaration counts, e.g. `params: []` and `returns: void` record just the calls.
+- **Settings apply to the known values too**, e.g. `[SSL_write, { byteFormat: hex }]` shows the plaintext as hex. To change a single argument, e.g. with an `argFilter`, declare the `params` up to it:
+
+  ```yaml
+  module: libc.so
+  hooks:
+    - symbol: unlink
+      params:
+        - ["const char *", path, { argFilter: { startsWith: /data/ } }]
+  ```
+
+- **A call that never returns isn't recorded** if frooky decodes a return value, as with `returns` in general, e.g. an `execve` that succeeds. With `returns: void`, such a call is recorded when the function is entered.
 - **Wildcards work too.** With `inet_*`, frooky decodes each function it knows and only records the calls of the others.
 - **The list is a selection** of common functions, not the whole API of a library. Declare any other function.
 - **The functions of OpenSSL and SQLite are known in every module**, as many apps ship their own copy. So the list only has names that clearly belong to them (`SSL_`, `EVP_`, `sqlite3_`). It has no `SHA256` or `RAND_bytes`, for example, as an app's own library can have a function of that name with other parameters.

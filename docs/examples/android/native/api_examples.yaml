@@ -31,7 +31,7 @@ hookCollections:
   # ---- Hook declarations ----
 
   # Short form: frooky knows the parameters and return values of common C functions and decodes them. It is enough for
-  # all of them, unless a hook needs its own settings for a value, e.g. an `argFilter`.
+  # all of them, unless a hook needs its own settings for an argument, e.g. an `argFilter`: then it declares `params`.
   # Docs: https://www.man7.org/linux/man-pages/man2/unlink.2.html
   # Docs: https://www.man7.org/linux/man-pages/man2/rename.2.html
   # Docs: https://www.man7.org/linux/man-pages/man3/fopen.3.html

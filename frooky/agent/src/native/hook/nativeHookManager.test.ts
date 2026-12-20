@@ -1226,6 +1226,29 @@ describe("NativeHookManager", () => {
       expect(events[0].returnValue).toEqual({ type: "int", value: 5, errno: null });
     });
 
+    it("records a call with a void return when the function is entered", async () => {
+      const events: NativeHookEvent[] = [];
+      const agent = { addEventToLog: (event: NativeHookEvent) => events.push(event) } as unknown as FrookyAgent;
+      const manager = new NativeHookManager(stackTrace, agent);
+      const returns = normalizeInputReturn("void", DEFAULT_DECODER_SETTINGS);
+      const [hooks] = await resultsOf(await manager.resolveHooks([nativeHook(LIBC, "bsearch", { returns })]));
+      const bsearch = new NativeFunction(hooks![0].address, "pointer", ["pointer", "pointer", "size_t", "size_t", "pointer"]);
+      let eventsDuringCall = 0;
+      const compare = new NativeCallback(() => ((eventsDuringCall = events.length), 0), "int", ["pointer", "pointer"]);
+      const element = Memory.alloc(4);
+      manager.registerHooks(hooks!);
+      try {
+        await untilHooked(
+          () => bsearch(element, element, 1, 4, compare),
+          () => eventsDuringCall > 0,
+        );
+      } finally {
+        manager.unregisterHooks(hooks!);
+      }
+
+      expect(events[0].returnValue).toEqual({ type: "void", value: null });
+    });
+
     describe("of a known function", () => {
       const knownLibraries: KnownLibrary[] = [{ modules: [LIBC], functions: { atoi: { params: [["const char *", "text"]], returns: "int" } } }];
 
@@ -1254,14 +1277,35 @@ describe("NativeHookManager", () => {
         expect(event.returnValue).toEqual({ type: "int", value: 42 });
       });
 
-      it("only uses the declaration of a hook that has params or returns", async () => {
-        const withReturns = await callAtoi({ returns: normalizeInputReturn("bool", DEFAULT_DECODER_SETTINGS) });
-        expect(withReturns.argsIn ?? []).toEqual([]);
-        expect(withReturns.returnValue?.type).toBe("bool");
+      it("decodes the return value of a hook that only declares params", async () => {
+        const event = await callAtoi({ params: normalizeInputParams([["char *", "digits"]], DEFAULT_DECODER_SETTINGS) });
+        expect(event.argsIn).toEqual([{ type: "char *", name: "digits", value: "42" }]);
+        expect(event.returnValue).toEqual({ type: "int", value: 42 });
 
-        const withoutParams = await callAtoi({ params: [] });
-        expect(withoutParams.argsIn ?? []).toEqual([]);
-        expect(withoutParams.returnValue).toBeUndefined();
+        const withoutArguments = await callAtoi({ params: [] });
+        expect(withoutArguments.argsIn ?? []).toEqual([]);
+        expect(withoutArguments.returnValue).toEqual({ type: "int", value: 42 });
+      });
+
+      it("decodes the arguments of a hook that only declares returns", async () => {
+        const event = await callAtoi({ returns: normalizeInputReturn("bool", DEFAULT_DECODER_SETTINGS) });
+        expect(event.argsIn).toEqual([{ type: "const char *", name: "text", value: "42" }]);
+        expect(event.returnValue?.type).toBe("bool");
+      });
+
+      it("only uses the declaration of a hook that has params and returns", async () => {
+        const event = await callAtoi({
+          params: normalizeInputParams([["char *", "digits"]], DEFAULT_DECODER_SETTINGS),
+          returns: normalizeInputReturn("bool", DEFAULT_DECODER_SETTINGS),
+        });
+        expect(event.argsIn).toEqual([{ type: "char *", name: "digits", value: "42" }]);
+        expect(event.returnValue?.type).toBe("bool");
+      });
+
+      it("records only the calls with empty params and a void return", async () => {
+        const event = await callAtoi({ params: [], returns: normalizeInputReturn("void", DEFAULT_DECODER_SETTINGS) });
+        expect(event.argsIn ?? []).toEqual([]);
+        expect(event.toJSON().returnValue).toBeUndefined();
       });
     });
 

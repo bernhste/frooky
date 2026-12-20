@@ -433,7 +433,7 @@ Objective-C hooks decode their C values with these decoders too: `ObjcDecoderRes
 
 ### Known Functions
 
-A hook without `params` and `returns` whose module and symbol are in the table of [known functions](../native-hook-declaration.md#known-functions) is decoded with the declaration from that table, as if it were in the hook file. Anything else has to be declared: a compiled C function has no types that frooky could read, and guessing them from the registers would be wrong too often.
+If the module and symbol of a hook are in the table of [known functions](../native-hook-declaration.md#known-functions), the `params` or `returns` that the hook leaves out come from that table, as if they were in the hook file. Anything else has to be declared: a compiled C function has no types that frooky could read, and guessing them from the registers would be wrong too often.
 
 The tables are static parts of the agent, [`androidKnownFunctions.ts`](../../frooky/agent/src/android/androidKnownFunctions.ts) and [`iosKnownFunctions.ts`](../../frooky/agent/src/ios/iosKnownFunctions.ts), so frooky needs no SDK and no network for them. `scripts/generate_android_sdk_tables.py` and `scripts/generate_ios_sdk_tables.py` generate them from two sources:
 

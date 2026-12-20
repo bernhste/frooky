@@ -11,7 +11,7 @@
 
 ## Native Return Types
 
-A native hook only records the return value if it declares `returns`, as a C type (or if it is a [known function](./native-hook-declaration.md#known-functions) without any declaration).
+A native hook only records the return value if it declares `returns`, as a C type or if frooky [knows the function](./native-hook-declaration.md#known-functions).
 
 It has the same [forms](./parameter-declaration.md#forms) as a parameter:
 
@@ -39,7 +39,7 @@ This hooks [`EVP_DigestFinal_ex`](https://docs.openssl.org/3.0/man3/EVP_DigestIn
 int EVP_DigestFinal_ex(EVP_MD_CTX *ctx, unsigned char *md, unsigned int *s);
 ```
 
-A parameter can use the return value as its length with `slice: { length: $ret }`, which needs `returns`. The return value itself takes a `decoder`, the limits `maxDepth`, `maxItems` and `maxLength`, and [`errno: true`](./decoders-native.md#errno) to add why a call failed; `direction`, `slice` and `argFilter` are only for parameters. See [Return Values](./decoders-native.md#return-values) for decoding options.
+A parameter can use the return value as its length with `slice: { length: $ret }`, which needs `returns`, unless frooky [knows the function](./native-hook-declaration.md#known-functions). The return value itself takes a `decoder`, the limits `maxDepth`, `maxItems` and `maxLength`, and [`errno: true`](./decoders-native.md#errno) to add why a call failed; `direction`, `slice` and `argFilter` are only for parameters. See [Return Values](./decoders-native.md#return-values) for decoding options.
 
 ## Java Return Types
 

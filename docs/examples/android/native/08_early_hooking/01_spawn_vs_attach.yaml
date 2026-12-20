@@ -25,4 +25,5 @@ hookCollections:
 # Expected events:
 #   spawn:  3 events, filename ".../base.apk!/lib/<abi>/libreceiveFundamentalValue.so",
 #           ".../libreceiveFundamentalReference.so" and ".../libreceiveString.so", each with flags ["RTLD_NOW"]
+#           and the library's handle as returnValue
 #   attach: none

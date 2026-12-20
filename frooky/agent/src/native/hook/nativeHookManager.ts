@@ -350,20 +350,23 @@ export class NativeHookManager extends HookManager<NativeHookDeclaration, Native
     }
   }
 
-  // A hook that declares neither `params` nor `returns` is decoded as the function is known.
+  // `params` and `returns` as the hook declares them, and what it leaves out as the function is known.
   private declarationOf(hook: NativeHook, target: string): KnownDeclaration {
-    if (hook.params !== undefined || hook.returns !== undefined || hook.symbolName === undefined) return hook;
+    if ((hook.params !== undefined && hook.returns !== undefined) || hook.symbolName === undefined) return hook;
     const known = knownDeclaration(this.knownLibraries, hook.moduleName, hook.symbolName, hook.decoderSettings);
     if (!known) return hook;
-    logger.debug(`${target} is decoded as the known function ${describeKnownFunction(hook.symbolName, known)}`);
-    return known;
+    const declaration: KnownDeclaration = { params: hook.params ?? known.params, returns: hook.returns ?? known.returns };
+    logger.debug(`${target} is decoded as the known function ${describeKnownFunction(hook.symbolName, declaration)}`);
+    return declaration;
   }
 
   private createCallbacks(hook: NativeHook, target: string): InstalledNativeHook {
     const hookManager = this;
     const { params, returns } = this.declarationOf(hook, target);
     const argDecoders = this.resolveArgDecoders(params, returns);
-    const retTypeDecoder = returns ? this.resolveRetTypeDecoder(returns) : undefined;
+    const returnsVoid = returns?.type === "void";
+    const retTypeDecoder = returns && !returnsVoid ? this.resolveRetTypeDecoder(returns) : undefined;
+    const voidReturnValue: DecodedReturnValue | undefined = returnsVoid ? { type: "void", value: null } : undefined;
     const readErrno = returns?.errno ? errnoReader(cTypeOf(returns)) : undefined;
     const argSlots = planArgSlots(params);
     const hasFloatArgs = argSlots.some((slot) => slot.kind === "float");
@@ -416,7 +419,11 @@ export class NativeHookManager extends HookManager<NativeHookDeclaration, Native
 
         const call: NativeHookCall = { logTarget, argsIn, savedArgs, stackTrace, decodeMs };
         if (recordsOnLeave) return call;
-        hookManager.frookyAgent.addEventToLog(new NativeHookEvent(hook, hashCode, { in: argsIn, out: [] }, undefined, stackTrace), hook, decodeMs);
+        hookManager.frookyAgent.addEventToLog(
+          new NativeHookEvent(hook, hashCode, { in: argsIn, out: [] }, voidReturnValue, stackTrace),
+          hook,
+          decodeMs,
+        );
       } catch (e) {
         hookManager.reportHookError(hook, e, `Error during 'onEnter' of ${target}`);
       } finally {
@@ -431,7 +438,7 @@ export class NativeHookManager extends HookManager<NativeHookDeclaration, Native
       try {
         const decodeStart = Date.now();
         // Decode return value first because `out` params with `length: $ret` depend on it.
-        let decodedRetValue: DecodedReturnValue | undefined;
+        let decodedRetValue = voidReturnValue;
         if (retTypeDecoder) {
           const floatRetBits =
             floatRetSlot && context.context && usesSeparateFloatRegisterFile() ? readFloatArgBits(context.context, floatRetSlot) : null;
