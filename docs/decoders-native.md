@@ -232,7 +232,7 @@ hooks:
 This lists the failed calls:
 
 ```bash
-jq -c 'select(.returnValue.errno)' output.json
+jq -c 'select(.returnValue.errno)' output.ndjson
 ```
 
 See [`05_errno.yaml`](./examples/android/native/03_decoders/05_errno.yaml).

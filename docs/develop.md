@@ -327,7 +327,7 @@ uv run scripts/devices.py test-integration -d ios-simulator
 - Options win over the values of the entry named with `-d`, e.g. `--adb-host`, `--frida-host`, `--kind` or `--udid`.
 - For an `adb` entry, Appium is expected on port 4723 of the same host, not at `$APPIUM_URL`, which is for the local devices. `--appium` overrides it for all devices of the run.
 - A `gadget` entry needs no Appium server: `devices.py` answers the Appium calls itself with the WebDriverAgent of the device (`scripts/_wda_bridge.py`). `--appium` uses an Appium server instead. `test-agent --no-restart` needs neither if the target app is open.
-- `frooky` itself doesn't read the file. Pass it the address: `ADB_SERVER_SOCKET=tcp:<ip>:5037 uv run frooky -D emulator-5554 ...` or `uv run frooky -H <ip>:27042 -n Gadget ...`.
+- frooky itself doesn't read the file. Pass it the address: `ADB_SERVER_SOCKET=tcp:<ip>:5037 uv run frooky -D emulator-5554 ...` or `uv run frooky -H <ip>:27042 -n Gadget ...`.
 
 What has to run on the remote side:
 

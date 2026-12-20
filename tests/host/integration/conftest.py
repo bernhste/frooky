@@ -66,7 +66,7 @@ IOS_START_TAP_RETRY_TIMEOUT = 10
 MASTG_STARTED = "mastgTest started"
 MASTG_FINISHED = "mastgTest finished"
 
-FROOKY_OUTPUT_NAME = "output.json"
+FROOKY_OUTPUT_NAME = "output.ndjson"
 FROOKY_LOG_NAME = "frooky.log"
 FROOKY_LOG_LINES = 300
 

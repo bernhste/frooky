@@ -232,7 +232,7 @@ def host_events_per_second(text: str, print_events: bool = False, **output_optio
     with (
         tempfile.TemporaryDirectory() as directory,
         open(os.devnull, "w", encoding="utf-8") as terminal,
-        OutputWriter(Path(directory) / "output.json", **output_options) as output,
+        OutputWriter(Path(directory) / "output.ndjson", **output_options) as output,
     ):
         feed = Feed(Console(file=terminal, width=160, force_terminal=True))
         if print_events:

@@ -1,4 +1,4 @@
-# Frooky Agent
+# frooky Agent
 
 ```text
    ___    ____

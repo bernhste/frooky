@@ -24,7 +24,7 @@ class TestSelfTermination:
         (tmp_path / "hooks.yaml").write_text(HOOKS, encoding="utf8")
         (tmp_path / "end_app.js").write_text(END_APP, encoding="utf8")
 
-        command = ["frooky", *frooky_device_args, *frooky_attach_args(pid), "-v", "-l", "end_app.js", "-o", "output.json", "hooks.yaml"]
+        command = ["frooky", *frooky_device_args, *frooky_attach_args(pid), "-v", "-l", "end_app.js", "-o", "output.ndjson", "hooks.yaml"]
         output = subprocess.run(command, cwd=tmp_path, capture_output=True, text=True, timeout=60, check=False).stdout
 
         assert "The app tries to end itself: exit(3)" in output, output

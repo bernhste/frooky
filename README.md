@@ -1,4 +1,4 @@
-# Frooky
+# frooky
 
 ```text
    ___    ____                                Frooky v0.11.1
@@ -9,13 +9,13 @@
                                      |___/
                                               Device:  iPhone 18
   .------.      .-------.      .------.       Target:  org.owasp.mastestapp (spawned)
-  | YAML |----->| FRIDA |----->| JSON |       Output:  output.json
+  | YAML |----->| FRIDA |----->| JSON |       Output:  output.ndjson
   '------'      '-------'      '------'       Runtime: QuickJS
 ```
 
 ![PyPI - Version](https://img.shields.io/pypi/v/frooky?color=fuchsia) [![Verify host](https://github.com/bernhste/frooky/actions/workflows/verify-host.yml/badge.svg)](https://github.com/bernhste/frooky/actions/workflows/verify-host.yml) [![Test Android](https://github.com/bernhste/frooky/actions/workflows/test-android.yml/badge.svg)](https://github.com/bernhste/frooky/actions/workflows/test-android.yml) [![Test host iOS](https://github.com/bernhste/frooky/actions/workflows/test-host-ios.yml/badge.svg)](https://github.com/bernhste/frooky/actions/workflows/test-host-ios.yml) [![Test agent iOS](https://github.com/bernhste/frooky/actions/workflows/test-agent-ios.yml/badge.svg)](https://github.com/bernhste/frooky/actions/workflows/test-agent-ios.yml)
 
-`frooky` is a [Frida](https://www.frida.re/)-based dynamic analysis tool for Android and iOS apps. Hooks are declared in YAML files, and each recorded call is written as a JSON event with its arguments, return value and stack trace.
+frooky is a [Frida](https://www.frida.re/)-based dynamic analysis tool for Android and iOS apps. You declare in a YAML file what to hook, and get every call as a JSON event.
 
 ## What Is frooky?
 
@@ -44,10 +44,12 @@ hookCollections:
     settings:
       javaStackTrace: true
     hooks:
-      - [doFinal, { byteFormat: string }]
+      - method: doFinal
+        params:
+          - ["byte[]", input, { maxLength: 20 }]
 ```
 
-`frooky` writes every call to `output.json`, one JSON event per line. One event, pretty-printed:
+frooky writes every call to `output.ndjson`, one JSON event per line. One event, pretty-printed:
 
 ```json
 {
@@ -61,7 +63,8 @@ hookCollections:
   "argsIn": [
     {
       "type": "byte[]",
-      "value": ".5}....!(.L;(...KY.ly.Pd.`2.uT.....x.C?."
+      "name": "input",
+      "value": "0xc409872cfbbf18ecc4f22edd77f02028fe6749c6..."
     }
   ],
   "returnValue": {
@@ -77,11 +80,11 @@ hookCollections:
 }
 ```
 
-Start from one of the [examples](./docs/examples/README.md), or read how [hook files](./docs/hook-files.md) and [events](./docs/output.md) are structured.
+Kickstart frooky by using [examples](./docs/examples/README.md), or read how [hook files](./docs/hook-files.md) and [events](./docs/output.md) are structured.
 
 ## Installation
 
-`frooky` needs Python 3.12 or later, and a device that [Frida](https://frida.re/docs/installation/) can reach:
+frooky needs Python 3.12 or later, and a device that [Frida](https://frida.re/docs/installation/) can reach:
 
 ```bash
 uv tool install frooky
@@ -89,7 +92,7 @@ uv tool install frooky
 pip install frooky
 ```
 
-To build it yourself, you need [uv](https://docs.astral.sh/uv/) and Node.js:
+To build it yourself, you need [uv](https://docs.astral.sh/uv/) and [Node.js](https://nodejs.org):
 
 ```bash
 git clone https://github.com/bernhste/frooky.git
@@ -103,24 +106,24 @@ uv run frooky -h
 Choose the device and the app as with Frida, and pass one or more hook files:
 
 ```bash
-# Spawn an app on a USB device or emulator, write the events to output.json
-frooky -U -f org.owasp.mastestapp cipher.yaml
+# Start an app on a USB device or emulator, and also print the events (-e)
+frooky -U -f org.owasp.mastestapp crypto.yaml -e
 
-# Attach to a running app, print the events too (-e), and apply changes of the hook files (-w)
-frooky -U -N org.owasp.mastestapp storage.yaml crypto.yaml -e -w
+# Attach to a running app with several hook files, and apply changes to them while it runs (-w)
+frooky -U -N org.owasp.mastestapp storage.yaml crypto.yaml -w
 
-# Only the essential fields (-m) as a readable JSON array, e.g. for a report
-frooky -U -f org.owasp.mastestapp cipher.yaml -m --format json
+# Also load your own Frida script (-l), e.g. to bypass root detection
+frooky -U -f org.owasp.mastestapp -l bypass.js crypto.yaml
 
-# An app in the iOS Simulator on a Mac
-frooky -f org.owasp.mastestapp keychain.yaml -e
+# An iPhone without a jailbreak, through Frida Gadget in the app
+frooky -H 192.0.2.10:27042 -n Gadget keychain.yaml
 ```
 
-While `frooky` runs, press `s` for statistics of your hooks, `r` to reload the hook files and `e` to show or hide the events. [Command Line](./docs/cli.md) describes all options.
+While frooky runs, press `s` for statistics of your hooks, `r` to reload the hook files and `e` to show or hide the events. [Command Line](./docs/cli.md) describes all options, e.g. `-m` and `--format json` for a short, readable output file.
 
 ## Supported Languages
 
-`frooky` hooks 64-bit apps (`arm64`, `x86_64`) on Android and iOS:
+frooky hooks 64-bit apps (`arm64`, `x86_64`) on Android and iOS:
 
 | Language             | Platforms    | Hook collection                          | Documentation                                                                      |
 | -------------------- | ------------ | ---------------------------------------- | ---------------------------------------------------------------------------------- |
@@ -133,7 +136,7 @@ While `frooky` runs, press `s` for statistics of your hooks, `r` to reload the h
 
 ## Tested Platforms
 
-`frooky` is tested on these targets:
+frooky is tested on these targets:
 
 | Target                         | OS                | Architecture      | Frida                          |
 | ------------------------------ | ----------------- | ----------------- | ------------------------------ |

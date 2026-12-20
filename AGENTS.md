@@ -4,7 +4,7 @@ frooky is a Frida-based dynamic analysis tool for Android and iOS apps. Users de
 
 Two components, each with its own build and tests:
 
-- **Host** (`frooky/`, Python): CLI, device attach/spawn, loads and validates hook files, writes `output.json`.
+- **Host** (`frooky/`, Python): CLI, device attach/spawn, loads and validates hook files, writes `output.ndjson`.
 - **Agent** (`frooky/agent/`, TypeScript): runs inside the target process, normalizes hook declarations, installs hooks, decodes values. See [frooky/agent/AGENTS.md](frooky/agent/AGENTS.md).
 
 ## Target Platforms

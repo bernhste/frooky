@@ -53,7 +53,7 @@ hookCollections:
 
 def start_once(device: Device, install_early: bool, directory: Path) -> str | None:
     """Start the app with frooky and stop frooky again. Returns what went wrong."""
-    hook_file, output, log_file = directory / "hooks.yaml", directory / "output.json", directory / "frooky.log"
+    hook_file, output, log_file = directory / "hooks.yaml", directory / "output.ndjson", directory / "frooky.log"
     hook_file.write_text(HOOKS.format(install_early=str(install_early).lower()), encoding="utf-8")
     output.unlink(missing_ok=True)
     frooky = Path(sys.executable).with_name("frooky")

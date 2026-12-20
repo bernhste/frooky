@@ -48,7 +48,7 @@ This page covers what all hook kinds share. Each kind of hook has a page of its 
 
 frooky has two parts:
 
-- The **host** (Python) runs on your machine. It parses the command line, reads and validates your hook files, connects to the device, writes `output.json` and shows the status bar.
+- The **host** (Python) runs on your machine. It parses the command line, reads and validates your hook files, connects to the device, writes `output.ndjson` and shows the status bar.
 - The **agent** (TypeScript) is injected into the app by Frida. It normalizes the hook declarations, finds the classes, methods and functions they declare, installs the hooks and decodes the values. There is one agent per platform, `agent-android.js` and `agent-ios.js`, built from the same shared code plus the platform's own.
 
 The diagram shows the simplified flow for a spawn. The **resolver** stands for everything that finds what a hook declaration names: the class, type or module, the method, symbol or offset in it, and the decoders for its values (steps 6 to 8), see [Life of a Hook](#life-of-a-hook). When attaching, the resume (step 12) is skipped and `targetReady` resolves right away; on iOS it always resolves right away, see [Platforms and `targetReady`](#platforms-and-targetready).
@@ -472,7 +472,7 @@ sequenceDiagram
         J->>S: flush what is queued (timer)
     end
     J->>Host: send(): one NDJSON string per batch
-    Host->>Host: write to output.json,<br/>update the status bar, print (-e)
+    Host->>Host: write to output.ndjson,<br/>update the status bar, print (-e)
 ```
 
 `EventSender` buffers events in a bounded queue (up to 10,000 events). `push()` is O(1) and never serializes or calls `send()` on the caller's thread: as soon as 200 events are queued, it schedules a coalesced flush on Frida's JS thread, and a periodic timer flushes whatever is queued every 100 ms. What costs time and can wait, e.g. the text of the ID and the timestamp the name of the hooked method and the frames of a [Java stack trace](./java.md#stack-traces), is only produced then. Each batch is one NDJSON string, one JSON object per line. A hook event writes its own line (`HookEvent.toJsonText()`): the fields that name the hooked method or function are the same for every event of a hook, so their text is only built once. Empty structural fields are left out unless the host asks to keep them (`keepEmptyFields`). If sending fails, the batch stays at the front of the queue and is retried on the next interval tick. Before unload, `FrookyAgent.prepareDetach()` flushes pending app-thread logs and remaining buffered events synchronously on the JS thread and stops the sender.
@@ -483,14 +483,14 @@ All threads share one JavaScript lock, so sending and recording take turns. Thre
 - **Once the queue is half full, every event pauses the app's thread that recorded it for 1 ms.** The pause releases the lock, so the JS thread gets to send. Without it, several busy threads can keep the lock among themselves until the queue is full. If the queue still gets full, new events are dropped and an error log says how many.
 - **Above 15,000 events per second, all threads that record events pause for 1 ms every 20 ms.** A thread that waits for the lock takes longer to wake up than a busy one to take the lock again, so a thread that rarely calls a hook, e.g. the UI thread, would otherwise wait much longer than its turn.
 
-Progress reports (at most every 250 ms) and crash reports are separate messages. On the host, the message handler writes every batch to `output.json` as it arrives, then updates the status bar and, with `-e`/`--print-events`, queues the events for a thread of their own that prints them, so a slow terminal never holds up Frida's thread. That thread prints up to 50 events with one write, as a thread that writes to the terminal all the time keeps Python's interpreter lock from the one that writes the file (see [Printing Events to the Terminal](../output.md#printing-events-to-the-terminal)). See [Output Format](../output.md) for the events themselves.
+Progress reports (at most every 250 ms) and crash reports are separate messages. On the host, the message handler writes every batch to `output.ndjson` as it arrives, then updates the status bar and, with `-e`/`--print-events`, queues the events for a thread of their own that prints them, so a slow terminal never holds up Frida's thread. That thread prints up to 50 events with one write, as a thread that writes to the terminal all the time keeps Python's interpreter lock from the one that writes the file (see [Printing Events to the Terminal](../output.md#printing-events-to-the-terminal)). See [Output Format](../output.md) for the events themselves.
 
 **Sources:**
 
 - [`eventSender.ts`](../../frooky/agent/src/shared/event/eventSender.ts) (event batches)
 - [`defaultValues.ts`](../../frooky/agent/src/shared/defaultValues.ts) (`SEND_BATCH_SIZE`, `SEND_INTERVAL_MS`, `MAX_EVENT_QUEUE_SIZE`, `FLUSH_BUDGET_MS`, `PAUSE_MS`, `BREAK_INTERVAL_MS`, `BUSY_EVENTS_PER_MS`, `PROGRESS_INTERVAL_MS`)
 - [`entryPoint.ts`](../../frooky/agent/src/shared/entryPoint.ts) (progress and crash messages)
-- [`messages.py`](../../frooky/runner/messages.py) (agent messages, `output.json`)
+- [`messages.py`](../../frooky/runner/messages.py) (agent messages, `output.ndjson`)
 
 ## Crash Reporter
 

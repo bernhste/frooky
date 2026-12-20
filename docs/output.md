@@ -1,6 +1,6 @@
 # Output Format
 
-frooky writes every recorded call as an event to `output.json`, or to the file given with `-o`. The file is overwritten on every run, see [Security](./security.md#the-output-file). It only contains events, the log messages are shown in the terminal.
+frooky writes every recorded call as an event to `output.ndjson` (`output.json` with `--format json`), or to the file given with `-o`. The file is overwritten on every run, see [Security](./security.md#the-output-file). It only contains events, the log messages are shown in the terminal.
 
 <!-- TOC -->
 
@@ -17,7 +17,7 @@ frooky writes every recorded call as an event to `output.json`, or to the file g
 
 <!-- /TOC -->
 
-By default, the file is NDJSON: each line is one JSON object. `jq . output.json` pretty-prints it, and log tools such as Grafana or Kibana can read it directly. Other formats:
+By default, the file is NDJSON: each line is one JSON object. `jq . output.ndjson` pretty-prints it, and log tools such as Grafana or Kibana can read it directly. Other formats:
 
 | Option                                               | Output                                                                 |
 | ---------------------------------------------------- | ---------------------------------------------------------------------- |

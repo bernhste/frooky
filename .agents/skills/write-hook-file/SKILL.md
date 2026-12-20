@@ -88,7 +88,7 @@ From the repo root:
 uv run python -c "import sys; from pathlib import Path; from frooky.runner.config import load_hook_configs; load_hook_configs([Path(p) for p in sys.argv[1:]]); print('valid')" hooks.yaml
 ```
 
-This validates the files against `frooky/frooky-config.schema.json` with the same check `frooky` runs before connecting to a device; an invalid file raises an error that names the file and the problem. Validation catches schema errors, unknown properties, and wrong platform types/decoders, while wrong class or method names that don't exist in the target app show up at runtime as `(N waiting)` (class or module not loaded) or `(N not found)` (method or symbol not found) in the status bar, per-file `not found` counts, agent warnings, and debug logs (`frooky -vv`).
+This validates the files against `frooky/frooky-config.schema.json` with the same check frooky runs before connecting to a device; an invalid file raises an error that names the file and the problem. Validation catches schema errors, unknown properties, and wrong platform types/decoders, while wrong class or method names that don't exist in the target app show up at runtime as `(N waiting)` (class or module not loaded) or `(N not found)` (method or symbol not found) in the status bar, per-file `not found` counts, agent warnings, and debug logs (`frooky -vv`).
 
 ## Review checklist
 

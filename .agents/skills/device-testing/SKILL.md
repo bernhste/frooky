@@ -57,7 +57,7 @@ A failed comparison prints a diff of the expected and received values. `-o <repo
 
 ## 3. Host integration tests (Python)
 
-These need the **target apps** installed and **Appium** reachable. Each test launches an app via Appium, attaches `frooky -p <pid>` with an inline hook file, taps "Start", and asserts on `output.json`. Tests of code that runs while the app starts use `run_frooky_spawn`, which lets frooky spawn the app (`-f`) and taps nothing. frooky gets `-D <serial>` when `ANDROID_SERIAL` is set, else `-U`.
+These need the **target apps** installed and **Appium** reachable. Each test launches an app via Appium, attaches `frooky -p <pid>` with an inline hook file, taps "Start", and asserts on `output.ndjson`. Tests of code that runs while the app starts use `run_frooky_spawn`, which lets frooky spawn the app (`-f`) and taps nothing. frooky gets `-D <serial>` when `ANDROID_SERIAL` is set, else `-U`.
 
 ```bash
 uv run scripts/target_apps.py build -p android   # builds Android apps (cached; --gadget for Gadget, -c for clean build)
@@ -71,7 +71,7 @@ uv run scripts/devices.py test-integration -k <pattern>   # -d <id> | --platform
 - `uv run scripts/target_apps.py build -p android <app>` and `uv run scripts/devices.py install <app> -d <id>` narrow building and installing to one app or device (`-c` on `target_apps.py build` forces a clean rebuild). `uv run scripts/devices.py delete [<app>] -d <id>` uninstalls them.
 - Package ids are `<target-app with - replaced by _>.frooky.target.app`, e.g. `value_passing_java.frooky.target.app`.
 - Test methods in the target app live in `tests/target-apps/android/<app>/MastgTest.kt` (or the C sources for `value-passing-native`). Assertions compare against the literal values in those files, so change both together.
-- Fixtures (`run_frooky`, `run_frooky_spawn`, `find_matched_events`, `count_matched_events`) are in `tests/host/integration/conftest.py`. `output.json` is NDJSON: each line is one event object.
+- Fixtures (`run_frooky`, `run_frooky_spawn`, `find_matched_events`, `count_matched_events`) are in `tests/host/integration/conftest.py`. `output.ndjson` is NDJSON: each line is one event object.
 - The fixtures wait for states, not for times: the app's main activity has the focus in the expected process (`dumpsys window`), `mastgTest()` logged `mastgTest started` and `mastgTest finished` (logcat tag `frooky-target`), and frooky exited on Ctrl+C, which writes every queued event. Their timeouts only detect a hang. Use these gates in new fixtures instead of a `time.sleep()`.
 
 ## 4. Manual end-to-end check

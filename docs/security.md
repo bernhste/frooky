@@ -45,7 +45,7 @@ The host treats everything it receives as untrusted:
 
 ## The Output File
 
-frooky truncates the output file (`-o`, default `output.json` in the working directory) before each run. It refuses a symbolic link, anything but a regular file, and one of the hook files or scripts it reads. A shared folder or repository can't make it overwrite e.g. `~/.bashrc` by containing an `output.json` that links there. To write through a link on purpose, give the file it links to.
+frooky truncates the output file (`-o`, default `output.ndjson` or `output.json` in the working directory) before each run. It refuses a symbolic link, anything but a regular file, and one of the hook files or scripts it reads. A shared folder or repository can't make it overwrite e.g. `~/.bashrc` by containing an `output.json` that links there. To write through a link on purpose, give the file it links to.
 
 ## Remote frida-server
 

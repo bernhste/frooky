@@ -43,14 +43,14 @@ frooky takes the same arguments as Frida to choose the device and the app, and a
 
 **Output**, see [Output Format](./output.md):
 
-| Option                    | Description                                                                        |
-| ------------------------- | ---------------------------------------------------------------------------------- |
-| `-o <path>`               | Output file. Default: `output.json`, overwritten on every run                      |
-| `-e`, `--print-events`    | Also print the events to the terminal                                              |
-| `--format <ndjson\|json>` | One event per line (default), or one readable JSON array                           |
-| `-m`, `--minimal`         | Only the essential fields of each event                                            |
-| `--keep-empty-fields`     | Keep empty fields. Not together with `--minimal`                                   |
-| `--frida-types`           | Write Java types in the [syntax of Frida](./java-hook-declaration.md#frida-syntax) |
+| Option                    | Description                                                                                          |
+| ------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `-o <path>`               | Output file. Default: `output.ndjson` (`output.json` with `--format json`), overwritten on every run |
+| `-e`, `--print-events`    | Also print the events to the terminal                                                                |
+| `--format <ndjson\|json>` | One event per line (default), or one readable JSON array                                             |
+| `-m`, `--minimal`         | Only the essential fields of each event                                                              |
+| `--keep-empty-fields`     | Keep empty fields. Not together with `--minimal`                                                     |
+| `--frida-types`           | Write Java types in the [syntax of Frida](./java-hook-declaration.md#frida-syntax)                   |
 
 **Agent:**
 
@@ -59,8 +59,8 @@ frooky takes the same arguments as Frida to choose the device and the app, and a
 | `-w`, `--watch`       | Apply changes of the hook files while the app runs, see [Watch Mode](#watch-mode)        |
 | `-l <script>`         | Load a Frida script before the hooks, see [Custom Scripts](#custom-scripts)              |
 | `--runtime <qjs\|v8>` | JavaScript runtime, see [QuickJS or V8](#javascript-runtime-quickjs-or-v8)               |
-| `-v`                  | Info logs, and [why the session ended](./startup-and-stability.md#why-the-session-ended) |
-| `-vv`                 | Debug logs as well, e.g. the picked decoders                                             |
+| `-v`, `--verbose`     | Info logs, and [why the session ended](./startup-and-stability.md#why-the-session-ended) |
+| `-vv`, `-v -v`        | Debug logs as well, e.g. the picked decoders                                             |
 
 ## Keys While frooky Runs
 

@@ -162,7 +162,7 @@ class TestOutputFileSafety:
     def test_does_not_follow_a_symbolic_link(self, tmp_path):
         target = tmp_path / "bashrc"
         target.write_text("keep me\n")
-        link = tmp_path / "output.json"
+        link = tmp_path / "output.ndjson"
         link.symlink_to(target)
         writer = OutputWriter(link)
 
@@ -176,7 +176,7 @@ class TestOutputFileSafety:
             OutputWriter(tmp_path).truncate()
 
     def test_truncates_a_regular_file(self, tmp_path):
-        path = tmp_path / "output.json"
+        path = tmp_path / "output.ndjson"
         path.write_text("old\n")
         writer = OutputWriter(path)
 

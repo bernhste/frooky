@@ -62,18 +62,18 @@ Say what to do before why. Leave internals, e.g. class names of the agent, to Un
 
 ## Formatting
 
-| What             | Convention                                                                                                                                                                   |
-| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Name             | `frooky` in lowercase, also at the start of a sentence. Only the title of the README is "Frooky"                                                                             |
-| Preview          | Swift is "(preview)" in titles and tables. Only the README and `swift-hook-declaration.md` explain why                                                                       |
-| Status in tables | ✅ works, ⚠️ works with limits, ❌ doesn't work or isn't allowed, `-` doesn't apply. A page that needs more symbols explains them in a legend                                |
-| Callouts         | `> [!NOTE]`, `> [!IMPORTANT]`, `> [!WARNING]`, rarely. None in a row                                                                                                         |
-| Code blocks      | Always with a language, one of those in `MD040` of `.markdownlint.json`: `bash` for commands, `text` for output and logs, `typescript`, not `ts`. Lint rejects others        |
-| YAML             | `[int, fd]` without spaces inside the brackets, types with `*` or `[]` in quotes                                                                                             |
-| Example files    | The link text is only the file name, e.g. `03_arg_filter.yaml`, and the path starts with `./examples/`. For several platforms, one line "Examples:" with a link per platform |
-| Links            | Relative, starting with `./` or `../`. In YAML comments and skills the path from the repository root, e.g. `docs/decoders.md#hex-...`                                        |
-| Units of a table | In the header row, not in the cells                                                                                                                                          |
-| Dashes           | No em dashes                                                                                                                                                                 |
+| What             | Convention                                                                                                                                                                                                                   |
+| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Name             | frooky in lowercase in text, also at the start of a sentence and in titles. `frooky` in code formatting only for the command, e.g. "run `frooky -h`", and in code. The CLI prints "Frooky" in its header: show it as printed |
+| Preview          | Swift is "(preview)" in titles and tables. Only the README and `swift-hook-declaration.md` explain why                                                                                                                       |
+| Status in tables | ✅ works, ⚠️ works with limits, ❌ doesn't work or isn't allowed, `-` doesn't apply. A page that needs more symbols explains them in a legend                                                                                |
+| Callouts         | `> [!NOTE]`, `> [!IMPORTANT]`, `> [!WARNING]`, rarely. None in a row                                                                                                                                                         |
+| Code blocks      | Always with a language, one of those in `MD040` of `.markdownlint.json`: `bash` for commands, `text` for output and logs, `typescript`, not `ts`. Lint rejects others                                                        |
+| YAML             | `[int, fd]` without spaces inside the brackets, types with `*` or `[]` in quotes                                                                                                                                             |
+| Example files    | The link text is only the file name, e.g. `03_arg_filter.yaml`, and the path starts with `./examples/`. For several platforms, one line "Examples:" with a link per platform                                                 |
+| Links            | Relative, starting with `./` or `../`. In YAML comments and skills the path from the repository root, e.g. `docs/decoders.md#hex-...`                                                                                        |
+| Units of a table | In the header row, not in the cells                                                                                                                                                                                          |
+| Dashes           | No em dashes                                                                                                                                                                                                                 |
 
 ## After a change
 
