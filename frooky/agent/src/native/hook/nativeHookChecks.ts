@@ -146,9 +146,12 @@ export function warnOnHighFrequencyLibcHook(hook: NativeHookDeclaration, platfor
     );
   }
 
-  if (hook.hookSettings.installEarly && platform === "android" && hook.hookSettings.callerFilter === null) {
+  const { callerFilter, installEarly } = hook.hookSettings;
+  // A `not` filter also matches code outside any module, such as Frida's own, which calls e.g. write() while it holds a lock.
+  if (installEarly && platform === "android" && (callerFilter === null || "not" in callerFilter)) {
+    const filtering = callerFilter === null ? "without a callerFilter" : "with a callerFilter that only excludes callers ('not')";
     logger.warn(
-      `Early hooking enabled for high-frequency libc function '${hook.symbol}' in '${hook.module}' without a callerFilter. This can cause deadlocks or ANRs (Application Not Responding) during app bootstrap. Specify a callerFilter to restrict callers.`,
+      `Early hooking enabled for high-frequency libc function '${hook.symbol}' in '${hook.module}' ${filtering}. This can cause deadlocks or ANRs (Application Not Responding) during app bootstrap. Specify a callerFilter for the callers to record, e.g. { equals: libapp.so }.`,
     );
   }
 }

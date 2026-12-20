@@ -10,6 +10,7 @@ How frooky decodes the parameters and return values of [Objective-C hooks](./obj
 - [How frooky Picks a Decoder](#how-frooky-picks-a-decoder)
 - [Objects](#objects)
 - [Decoders for Objects](#decoders-for-objects)
+- [Structs](#structs)
 - [Other Values](#other-values)
 
 <!-- /TOC -->
@@ -23,7 +24,7 @@ A value's type is the one declared in `params`, else the one from the method's t
 3. **`NSError **` and other pointers to objects** as the object they point to, e.g. the error of an `out` parameter. A NULL pointer is `null`.
 4. **Selectors** (`SEL`) as their name, e.g. `setObject:forKey:`, and **classes** (`Class`) as their name.
 5. **Blocks** as their address.
-6. **Structs passed by value**, such as `CGRect`, as `[struct CGRect not decoded]`.
+6. **Structs passed or returned by value**, such as `CGRect`, as their fields, see [Structs](#structs).
 
 ## Objects
 
@@ -55,7 +56,19 @@ The declared type of an object says little (`id`, or `NSArray *` for any array),
 
 `constant` and `bitmask` decode integers only, so they work on C values such as `NSInteger` but not on objects.
 
+## Structs
+
+A struct passed or returned by value is decoded field by field:
+
+```json
+{ "type": "struct CGRect", "value": { "origin": { "x": 1, "y": 2 }, "size": { "width": 3, "height": 4 } } }
+{ "type": "struct _NSRange", "value": { "location": "7", "length": "5" } }
+```
+
+- A method's type encoding has the types of the fields, but not their names. frooky knows the names of `NSRange`, `CGPoint`, `CGSize`, `CGRect`, `CGVector`, `CGAffineTransform`, `CATransform3D`, `UIEdgeInsets`, `NSDirectionalEdgeInsets`, `UIOffset` and `CLLocationCoordinate2D`. Any other struct is a list of its values in their order, e.g. `[1, 2.5]`.
+- 64-bit integers are decimal strings, as for every other C value.
+- Unions, bit fields, vectors and C++ classes by value aren't decoded: they are output as e.g. `[union Value not decoded]`, and so are the arguments after them, as frooky can't tell which registers they took.
+
 ## Other Values
 
-- Arguments after a struct passed by value are output as e.g. `[id not decoded]`, as frooky can't tell which registers the struct took. On an iPhone without a jailbreak they are decoded, as Frida hands frooky each argument there.
 - Return values are decoded when the method returns. A `float` or `double` return value is read from the floating point register.

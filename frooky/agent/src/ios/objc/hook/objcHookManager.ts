@@ -3,11 +3,11 @@ import { FrookyAgent } from "../../../FrookyAgent";
 import { moduleRegistry } from "../../../gum/moduleRegistry";
 import { FunctionHook, FunctionListeners, NativeFiltering } from "../../../gum/functionListeners";
 import { HookedCodeIndex, HookedCodeRange, INTERCEPTOR_PATCH_BYTES } from "../../../gum/hookedCodeIndex";
-import { collectArgs, fridaArgCount, planFloatRetTypeSlot, readFloatArgBits } from "../../../gum/nativeFloatArgs";
+import { collectArgs, NativeArgSlot, planFloatRetTypeSlot, readFloatArgBits } from "../../../gum/nativeFloatArgs";
 import { NativeCallerFilter } from "../../../gum/nativeCallerFilter";
 import { detectUnsafeContext } from "../../../gum/unsafeContext";
 import { Decoder } from "../../../shared/decoders/baseDecoder";
-import { Param } from "../../../shared/decoders/decodable";
+import { Decodable, Param } from "../../../shared/decoders/decodable";
 import { DecodedValue } from "../../../shared/decoders/decodedValue";
 import { countFilteredCall } from "../../../shared/hook/hook";
 import { enterHookCode, leaveHookCode } from "../../../shared/hook/hookCodeGuard";
@@ -24,8 +24,10 @@ import { ObjcUnsupportedDecoder } from "../decoders/objcObjectDecoder";
 import { loadedObjcClassNames, objcClassNamesInModules } from "../objcClasses";
 import { ownMethodsByImplementation } from "../objcMethodImplementations";
 import { loadedSubclasses, subclassesOverriding } from "../objcSubclasses";
-import { parseObjcMethodEncoding } from "../objcTypeEncoding";
-import { argSlotType, objcValueKind, planMethodArgSlots } from "../objcTypes";
+import { ObjcStructDecoder } from "../decoders/objcStructDecoder";
+import { argCountOf, planArgPlaces, readReturnedStruct, readsRegisters, readStructArg, returnsInMemory } from "../objcStructs";
+import { parseObjcMethodEncoding, StructLayout } from "../objcTypeEncoding";
+import { argSlotType } from "../objcTypes";
 import { describeObjcHook, ObjcHook } from "./objcHook";
 import { ObjcHookEvent } from "./objcHookEvent";
 import { ObjcSwizzler, SwizzledObjcHook, swizzleCallTypes } from "./objcSwizzle";
@@ -77,6 +79,8 @@ type ObjcHookCall = {
   args: NativePointer[];
   argsIn: DecodedValue[];
   outArgDecoders: ParamDecoder<NativePointer>[];
+  // The address at which the caller wants a large struct.
+  returnedStruct?: NativePointer;
   stackTrace: HookStackTrace;
   decodeMs: number;
 };
@@ -116,7 +120,12 @@ function implementsOwnSelector(cls: NativePointer, sel: NativePointer): boolean 
   return !method.equals(api.class_getInstanceMethod(superCls, sel));
 }
 
-const UNSWIZZLABLE = "takes or returns a union, bit field, vector or C++ class by value, which a swizzle can't pass on";
+function structDecoder(decodable: Decodable, layout: StructLayout | undefined): Decoder<NativePointer> | undefined {
+  return layout && decodable.settings.decoder === undefined ? new ObjcStructDecoder(decodable, layout) : undefined;
+}
+
+const UNSWIZZLABLE =
+  "takes or returns a union, bit field, vector or C++ class by value, or a small struct on the stack, which a swizzle can't pass on";
 
 export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, NativePointer> {
   private readonly installedHooks = new Map<ObjcHook, InstalledObjcHook>();
@@ -322,6 +331,8 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
       encodedArgTypes: signature.argTypes,
       encodedReturnType: signature.returnType,
       structCallTypes: signature.structCallTypes,
+      // The Interceptor path knows Apple's arm64 registers only.
+      structLayouts: Process.arch === "arm64" ? signature.structLayouts : undefined,
       ...(signature.returnType !== "void" && {
         returns: { type: signature.returnType, declaringClass: objcClassName, settings: declaration.returns ?? decoderSettings },
       }),
@@ -393,13 +404,19 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
 
   private install(hook: ObjcHook, target: string): void {
     const argDecoders = this.resolveArgDecoders(hook.params, hook.returns);
-    const retTypeDecoder = hook.returns ? this.resolveRetTypeDecoder(hook.returns) : undefined;
+    const { args: argLayouts, returns: returnLayout } = hook.structLayouts ?? { args: [] };
+    const withStructs = (decoders: ParamDecoder<NativePointer>[]) =>
+      decoders.map((argDecoder) => {
+        const { argIndex, decoder } = argDecoder;
+        return { ...argDecoder, decoder: structDecoder(hook.params[argIndex], argLayouts[argIndex]) ?? decoder };
+      });
+    const retTypeDecoder = hook.returns && (structDecoder(hook.returns, returnLayout) ?? this.resolveRetTypeDecoder(hook.returns));
     const { callerFilter } = hook.hookSettings;
     const installedHook = this.createCallbacks({
       hook,
       target,
-      inArgDecoders: argDecoders.in,
-      outArgDecoders: argDecoders.out,
+      inArgDecoders: withStructs(argDecoders.in),
+      outArgDecoders: withStructs(argDecoders.out),
       retTypeDecoder,
       callerFilter: callerFilter ? new NativeCallerFilter(callerFilter, target) : undefined,
       swizzled: false,
@@ -471,10 +488,14 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
   ): InstalledObjcHook {
     const hookManager = this;
     const { hook, target } = installedHook;
-    // Registers follow the type encoding; arguments after a by-value struct have unknown register layout and are left undecoded.
-    const firstStruct = hook.encodedArgTypes.findIndex((type) => objcValueKind(type).kind === "unsupported");
-    const decodedParamCount = firstStruct === -1 ? hook.encodedArgTypes.length : firstStruct;
-    const argSlots = planMethodArgSlots(hook.encodedArgTypes.slice(0, decodedParamCount));
+    // Registers follow the type encoding. Those of the arguments after a value of unknown layout, e.g. a union, aren't known.
+    const argPlaces = planArgPlaces(hook.encodedArgTypes, hook.structLayouts?.args);
+    const decodedParamCount = argPlaces.length;
+    // A struct's slot is only a placeholder: readStructArg() replaces its value.
+    const argSlots = argPlaces.map((place): NativeArgSlot => (place.kind === "struct" ? { kind: "int", argIndex: 0 } : place));
+    const structArgs = argPlaces.flatMap((place, index) => (place.kind === "struct" ? [{ place, index }] : []));
+    const returnLayout = hook.structLayouts?.returns;
+    const returnedInMemory = returnLayout !== undefined && returnsInMemory(returnLayout);
     // Only the Interceptor has to know the registers: a swizzle gets each argument from Frida.
     const readable = (argDecoder: ParamDecoder<NativePointer>) =>
       argDecoder.argIndex < decodedParamCount ? argDecoder : { ...argDecoder, decoder: new ObjcUnsupportedDecoder(hook.params[argDecoder.argIndex]) };
@@ -496,6 +517,7 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
         let methodArgs: NativePointer[] = [];
         if (needsArgs) {
           methodArgs = collectArgs(args, context.context, argSlots);
+          for (const { place, index } of structArgs) methodArgs[index] = readStructArg(place, args, context.context);
           // Pad undecoded arguments after a by-value struct so their decoders still receive a slot.
           for (let i = decodedParamCount; i < hook.params.length; i++) methodArgs.push(ptr(0));
         }
@@ -516,6 +538,7 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
           args: methodArgs,
           argsIn,
           outArgDecoders,
+          returnedStruct: returnedInMemory ? (context.context as Arm64CpuContext).x8 : undefined,
           stackTrace,
           decodeMs: Date.now() - decodeStart,
         };
@@ -533,7 +556,9 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
       const tid = enterHookCode();
       if (tid === undefined) return;
       try {
-        hookManager.leave(installedHook, call, floatRetSlot ? (readFloatArgBits(context.context, floatRetSlot) ?? ptr(0)) : returnValue);
+        let value: NativePointer = floatRetSlot ? (readFloatArgBits(context.context, floatRetSlot) ?? ptr(0)) : returnValue;
+        if (returnLayout) value = call.returnedStruct ?? readReturnedStruct(returnLayout, context.context, returnValue);
+        hookManager.leave(installedHook, call, value);
       } finally {
         leaveHookCode(tid);
       }
@@ -541,8 +566,8 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
 
     return {
       ...installedHook,
-      argCount: needsArgs ? Math.max(IMPLICIT_ARG_COUNT, fridaArgCount(argSlots)) : 1,
-      readsFpRegisters: (needsArgs && argSlots.some((slot) => slot.kind === "float")) || (recordsOnLeave && floatRetSlot !== undefined),
+      argCount: needsArgs ? Math.max(IMPLICIT_ARG_COUNT, argCountOf(argPlaces)) : 1,
+      readsFpRegisters: (needsArgs && readsRegisters(argPlaces)) || (recordsOnLeave && (floatRetSlot !== undefined || returnLayout !== undefined)),
       enter,
       ...(recordsOnLeave && { leave }),
       enterSwizzled(self, methodArgs, stackTrace) {

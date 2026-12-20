@@ -458,7 +458,7 @@ You don't have to inspect the app first: if a library you hook loads before `tar
 
 When using `installEarly: true`:
 
-- **Give high-frequency libc functions a `callerFilter`** (e.g. `open`, `read`, `write`, `malloc`). Without one, early hooks intercept the runtime's and the linker's own threads, which can deadlock the app or make it stop responding (ANR). frooky warns about such a hook.
+- **Give high-frequency libc functions a `callerFilter`** (e.g. `open`, `read`, `write`, `malloc`). Without one, early hooks intercept the runtime's and the linker's own threads, which can deadlock the app or make it stop responding (ANR). A `not` filter isn't enough, as it also records calls from code outside any module, such as Frida's own. frooky warns about both.
 - **Expect fewer stack frames before `targetReady`.** A native hook's calls before `targetReady` get native frames only (`skipped: before-ready`), see [Skipped Stack Traces](#skipped-stack-traces).
 - **Hook the loader with care.** Hooking `android_dlopen_ext` in `libdl.so` shows which libraries the app loads, but intercepting the dynamic linker can break loads across Android linker namespaces.
 

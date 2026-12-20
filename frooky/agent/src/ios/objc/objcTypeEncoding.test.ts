@@ -1,4 +1,4 @@
-import { fridaTypeFromEncoding, objcTypeNameFromEncoding, parseObjcMethodEncoding } from "./objcTypeEncoding";
+import { layoutFromEncoding, objcTypeNameFromEncoding, parseObjcMethodEncoding, StructLayout } from "./objcTypeEncoding";
 
 describe("objcTypeEncoding", () => {
   describe("parseObjcMethodEncoding()", () => {
@@ -50,20 +50,31 @@ describe("objcTypeEncoding", () => {
     });
   });
 
-  describe("fridaTypeFromEncoding()", () => {
-    it("describes nested structs, arrays in structs and structs with field names", () => {
-      expect(fridaTypeFromEncoding("{CGRect={CGPoint=dd}{CGSize=dd}}")).toEqual([
-        ["double", "double"],
-        ["double", "double"],
+  describe("layoutFromEncoding()", () => {
+    const fieldsOf = (encoding: string) =>
+      (layoutFromEncoding(encoding) as StructLayout).fields.map(({ name, offset, layout }) => [name, offset, layout.size]);
+
+    it("aligns the fields of structs, also nested ones and arrays, and keeps their names", () => {
+      expect(fieldsOf("{CGRect={CGPoint=dd}{CGSize=dd}}")).toEqual([
+        [undefined, 0, 16],
+        [undefined, 16, 16],
       ]);
-      expect(fridaTypeFromEncoding("{?=[3f]cS}")).toEqual([[["float"], ["float"], ["float"]], "int8", "uint16"]);
-      expect(fridaTypeFromEncoding('{CGPoint="x"d"y"d}')).toEqual(["double", "double"]);
-      expect(fridaTypeFromEncoding('{Pair="key"@"NSString""value"^{Opaque}}')).toEqual(["pointer", "pointer"]);
+      expect(fieldsOf("{?=c[3f]Sq}")).toEqual([
+        [undefined, 0, 1],
+        [undefined, 4, 12],
+        [undefined, 16, 2],
+        [undefined, 24, 8],
+      ]);
+      expect(fieldsOf('{Pair="key"@"NSString""value"^{Opaque}}')).toEqual([
+        ["key", 0, 8],
+        ["value", 8, 8],
+      ]);
+      expect(layoutFromEncoding("{?=qc}")!.size).toBe(16);
     });
 
-    it("describes no union, bit field, vector, opaque struct or C++ class", () => {
+    it("knows no union, bit field, vector, opaque struct or C++ class", () => {
       for (const encoding of ["(u=iq)", "{Flags=b3b5}", "{?=}", "{Opaque}", "{Outer=d(u=iq)}", "{RefPtr<Foo>=^{Foo}}", "{std::string=^v}"]) {
-        expect([encoding, fridaTypeFromEncoding(encoding)]).toEqual([encoding, undefined]);
+        expect([encoding, layoutFromEncoding(encoding)]).toEqual([encoding, undefined]);
       }
     });
   });

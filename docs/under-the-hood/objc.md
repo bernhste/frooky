@@ -15,6 +15,7 @@ How frooky hooks methods of Objective-C classes (`objcClass:` collections) on iO
   - [Caller Filters](#caller-filters)
   - [Argument Filters](#argument-filters)
 - [Decoders](#decoders)
+  - [Structs](#structs)
   - [Objects](#objects)
 - [Capture](#capture)
 - [Stack Traces](#stack-traces)
@@ -174,7 +175,7 @@ The agent tests force swizzling with `new ObjcHookManager(..., { mechanism: "swi
 
 `ObjcSwizzler` keeps one swizzle per `Method`, for all its hooks:
 
-1. It builds a `NativeCallback` with the method's signature: `self` and `_cmd` as pointers, then one slot per argument, `float`, `double` or a pointer-sized integer (`argSlotType()`), and the return type the same way. An integer on the stack has its own size instead (`callbackArgTypes()`), as iOS packs the arguments there and the original implementation must get them in the same place. A method with a struct by value is called with the exact types of its type encoding instead, a struct as the list of its fields (`fridaTypeFromEncoding()`): `{CGSize=dd}` becomes `["double", "double"]`, from which libffi knows the registers. The signature comes from the method's type encoding, never from declared `params`: a declared type in another register than the real one would make the callback and the call of the original implementation pass the arguments in the wrong registers. So every hook on the method shares it, whatever its `params` declare.
+1. It builds a `NativeCallback` with the method's signature: `self` and `_cmd` as pointers, then one slot per argument, `float`, `double` or a pointer-sized integer (`argSlotType()`), and the return type the same way. An integer on the stack has its own size instead (`callbackArgTypes()`), as iOS packs the arguments there and the original implementation must get them in the same place. A method with a struct by value is called with the exact types of its type encoding instead, a struct as the list of its fields (`layoutFromEncoding()`, `fridaTypeOf()`): `{CGSize=dd}` becomes `["double", "double"]`, from which libffi knows the registers. Frida gives the callback such a struct as an array, which `writeStruct()` writes back into memory for the decoder. Frida's libffi puts a struct whose fields are all smaller than 8 bytes (except 1 to 4 `float`) on the stack in another place than Clang does, so frooky doesn't swizzle a method that gets one there (`canPassOnStructs()`). The signature comes from the method's type encoding, never from declared `params`: a declared type in another register than the real one would make the callback and the call of the original implementation pass the arguments in the wrong registers. So every hook on the method shares it, whatever its `params` declare.
 2. It builds a `NativeFunction` for the original implementation with the same signature, and points the method at the callback (`method_setImplementation()`).
 3. On each call, the callback enters the re-entry guard, and while it holds it: if any hook has a `callerFilter` or a stack trace, it checks the call for [unsafe calls](#stack-traces) and, if the walk is safe, takes one stack walk for all of them (`swizzledCaller()`), checks each hook's filter against the first frame that is in a module (the caller, behind Frida's detour frames), and lets each hook that passes decode its `in` arguments, each from the raw bits of its register, by the hook's declared types. Then it calls the original implementation, and lets each hook decode its return value and `out` arguments.
 4. The last hook removed restores the original implementation. Before frooky detaches, `prepareDetach()` restores every swizzled method (`restoreAll()`), and nothing is swizzled afterwards.
@@ -250,19 +251,37 @@ If the CModule can't be compiled, every method gets the JS listener.
 | `selector`      | `SEL`                                                                     | `ObjcSelectorDecoder`                                                            | its name, e.g. `setObject:forKey:`                                        |
 | `class`         | `Class`                                                                   | `ObjcClassDecoder`                                                               | its name                                                                  |
 | `block`         | a block (`@?`)                                                            | `NativeFallbackDecoder`                                                          | its address                                                               |
-| `unsupported`   | a struct, union, array or bit field passed by value, e.g. `CGRect`        | `ObjcUnsupportedDecoder`                                                         | `[struct CGRect not decoded]`                                             |
+| `unsupported`   | a struct passed by value, e.g. `CGRect`                                   | `ObjcStructDecoder`                                                              | its fields, see [Structs](#structs)                                       |
+|                 | a union, bit field, vector or C++ class passed by value                   | `ObjcUnsupportedDecoder`                                                         | `[union Value not decoded]`                                               |
 
 A Foundation or CoreGraphics name of a C type is mapped to it first (`C_TYPE_ALIASES`), e.g. `BOOL` to `bool` (on arm64, `BOOL` is a C `bool`), `CGFloat` and `NSTimeInterval` to `double`, `unichar` to `uint16`. A type name frooky doesn't know, e.g. a typedef such as `SecKeyRef` or an enum such as `NSComparisonResult`, is decoded as its raw value by the native decoders. So `slice` and the native decoders, e.g. `decoder: fd`, work for C values as for native hooks.
 
 A `decoder:` of an object is one of `string` (`ObjcDescriptionDecoder`: an `NSData` as UTF-8 text, any other object as its `-description`), `hex` (`ObjcHexDecoder`: the bytes of an `NSData`, or the UTF-8 of a string or a `-description`) or `base64` (`ObjcBase64Decoder`); any other decoder on an object is an error when the hook is installed.
 
-With the Interceptor, frooky reads the registers itself and doesn't work out which ones a struct passed by value took. So the arguments after it get the `ObjcUnsupportedDecoder` too, e.g. `[id not decoded]`. A swizzle gets each argument from Frida and decodes them.
-
 **Sources:**
 
 - [`objcDecoderResolver.ts`](../../frooky/agent/src/ios/objc/decoders/objcDecoderResolver.ts)
 - [`objcTypes.ts`](../../frooky/agent/src/ios/objc/objcTypes.ts) (`objcValueKind()`, `C_TYPE_ALIASES`, `argSlotType()`)
-- [`objcTypeEncoding.ts`](../../frooky/agent/src/ios/objc/objcTypeEncoding.ts) (type encodings to type names)
+- [`objcTypeEncoding.ts`](../../frooky/agent/src/ios/objc/objcTypeEncoding.ts) (type encodings to type names and struct layouts)
+
+### Structs
+
+`layoutFromEncoding()` works out the size, the alignment and the offset of each field from the type encoding, e.g. `{_NSRange=QQ}`. `ObjcStructDecoder` reads the fields at these offsets and adds the names it knows (`FIELD_NAMES`), as the encoding of a method has none.
+
+With the Interceptor, frooky reads the registers itself, so `planArgPlaces()` follows [Apple's arm64 calling convention](https://developer.apple.com/documentation/xcode/writing-arm64-code-for-apple-platforms):
+
+| Struct                            | Argument                                                                | Return value                                      |
+| --------------------------------- | ----------------------------------------------------------------------- | ------------------------------------------------- |
+| 1 to 4 `float` or 1 to 4 `double` | one floating-point register each, or all on the stack if they don't fit | `s0` to `s3` or `d0` to `d3`                      |
+| any other, up to 16 bytes         | one or two general-purpose registers, or on the stack                   | `x0` and `x1`                                     |
+| any other, larger                 | the address of a copy, passed like a pointer                            | at the address in `x8` when the method is entered |
+
+frooky can't work that out for a union, a bit field, a vector or a C++ class. So the arguments after one get the `ObjcUnsupportedDecoder` too, e.g. `[id not decoded]`.
+
+**Sources:**
+
+- [`objcStructs.ts`](../../frooky/agent/src/ios/objc/objcStructs.ts) (`planArgPlaces()`, `readStructArg()`, `readReturnedStruct()`)
+- [`objcStructDecoder.ts`](../../frooky/agent/src/ios/objc/decoders/objcStructDecoder.ts) (`FIELD_NAMES`)
 
 ### Objects
 

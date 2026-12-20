@@ -8,7 +8,7 @@ import { isWaiting, LaterHooks, Resolution } from "../../../shared/hook/hookMana
 import { InputParam, normalizeInputParams } from "../../../shared/inputParsing/inputDecodableTypes";
 import { logger } from "../../../shared/logger";
 import { PlatformStackTrace } from "../../../shared/platformStackTrace";
-import { canCompileCModule, itWithCModule, untilHooked } from "../../../shared/testSupport";
+import { itWithCModule, untilHooked } from "../../../shared/testSupport";
 import { compileNamePattern, sleepMilliseconds } from "../../../shared/utils";
 import { ObjcHook } from "./objcHook";
 import { ObjcHookEvent } from "./objcHookEvent";
@@ -484,7 +484,10 @@ describe("ObjcHookManager", () => {
         method: "-stringByReplacingCharactersInRange:withString:",
         call: () => nsString("password=hunter2").stringByReplacingCharactersInRange_withString_([9, 7], nsString("*******")).toString(),
         result: "password=*******",
-        args: ["[struct _NSRange not decoded]", { type: "NSString", value: "*******" }],
+        args: [
+          { location: "9", length: "7" },
+          { type: "NSString", value: "*******" },
+        ],
       },
       {
         method: "-rangeOfString:",
@@ -494,7 +497,7 @@ describe("ObjcHookManager", () => {
       },
     ];
     for (const { method, call, result, args } of SWIZZLED_CALLS) {
-      it(`passes the struct of ${method} on and decodes its other arguments`, async () => {
+      it(`passes the struct of ${method} on and decodes its arguments`, async () => {
         const events: ObjcHookEvent[] = [];
         const agent = { addEventToLog: (event: ObjcHookEvent) => events.push(event) } as unknown as FrookyAgent;
         const manager = new ObjcHookManager(stackTrace, agent, SWIZZLE);
@@ -897,8 +900,7 @@ describe("ObjcHookManager", () => {
       expect([int[0].argsIn![0].type, double[0].argsIn![0].type, token[0].methodType]).toEqual(["long long", "double", "class"]);
     });
 
-    // Where code signing is required, the method is swizzled.
-    it("leaves a struct passed by value undecoded, and with the Interceptor also the arguments after it", async () => {
+    it("decodes a struct passed by value and the argument after it", async () => {
       const events = await eventsOf(appHook("-receiveRect:label:"), () =>
         app.receiveRect_label_(
           [
@@ -910,8 +912,8 @@ describe("ObjcHookManager", () => {
       );
 
       expect(events[0].argsIn).toEqual([
-        { type: "struct CGRect", value: "[struct CGRect not decoded]" },
-        { type: "id", value: canCompileCModule ? "[id not decoded]" : { type: "NSString", value: "rect" } },
+        { type: "struct CGRect", value: { origin: { x: 1, y: 2 }, size: { width: 3, height: 4 } } },
+        { type: "id", value: { type: "NSString", value: "rect" } },
       ]);
       expect(events[0].returnValue).toEqual({ type: "id", value: { type: "NSString", value: "rect: 3.0x4.0" } });
     });

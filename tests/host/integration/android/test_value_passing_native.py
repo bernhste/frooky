@@ -52,23 +52,23 @@ class TestValuePassingNative:
         assert len(other["stackTrace"]["nativeStackTrace"]) > 0
         assert "skipped" not in other["stackTrace"]
 
-    @pytest.mark.skip(reason="the app hangs with Frida 17.30.1: the hook's Java stack walk on a binder thread blocks while the main thread waits for the agent")
     def test_early_hook_on_write_with_java_stack_traces(self, run_frooky_spawn, find_matched_events):
-        """An early hook on libc's write() that walks the Java stack lets the app start. Frida calls write() itself
-        on an app thread that sets a timer, and a Java stack walk inside that call hangs, so the agent sets its
-        timers on Frida's own thread."""
+        """Frida wakes its threads with write() while it holds a lock that a hook in JavaScript needs too, so without a
+        `callerFilter` the app hangs. Frida's code belongs to no module, so a filter that matches every module drops its calls."""
         hook_file = textwrap.dedent("""\
             hookCollections:
               - module: libc.so
                 settings:
                   installEarly: true
                   javaStackTrace: true
+                  callerFilter: { matches: "." }
                 hooks:
                   - symbol: write
         """)
         run_frooky_spawn(hook_file, TARGET_APP)
 
-        traces = [event["stackTrace"] for event in find_matched_events({"module": "libc.so", "symbol": "write"})]
+        # Calls on threads without Java frames have no `stackTrace`.
+        traces = [event.get("stackTrace", {}) for event in find_matched_events({"module": "libc.so", "symbol": "write"})]
         # No Java frames before targetReady; Java frames on later calls confirm the app continued normally.
         assert any(trace.get("skipped") == "before-ready" for trace in traces)
         assert any(trace.get("javaStackTrace") for trace in traces)

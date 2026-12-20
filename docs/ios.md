@@ -82,12 +82,12 @@ This section is about Frida Gadget with `gum-graft`. We measured these limits on
 
 ### Missing Events
 
-| What you hook                                                                      | What happens                                                                               | Does frooky tell you?                               |
-| ---------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ | --------------------------------------------------- |
-| A Swift method or C function of iOS, e.g. `CC_SHA256`                              | Only calls from the app's own binaries are recorded, not those from another library of iOS | ⚠️ With a warning if the app doesn't call it at all |
-| An Objective-C method of iOS with a union, a vector or a C++ class by value (rare) | The hook isn't installed. Structs such as `CGRect` and `NSRange` work                      | ✅ Yes, with a warning                              |
-| An `async` Swift method                                                            | Only the arguments are recorded, not the return value or a thrown error                    | ✅ Yes, with a warning                              |
-| An `offset` inside a function                                                      | The hook isn't installed. Use the offset of the function's start                           | ✅ Yes, with a warning                              |
+| What you hook                                                                                                                            | What happens                                                                               | Does frooky tell you?                               |
+| ---------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ | --------------------------------------------------- |
+| A Swift method or C function of iOS, e.g. `CC_SHA256`                                                                                    | Only calls from the app's own binaries are recorded, not those from another library of iOS | ⚠️ With a warning if the app doesn't call it at all |
+| An Objective-C method of iOS with a union, a vector, a C++ class or a [struct on the stack](./under-the-hood/objc.md#the-swizzle) (rare) | The hook isn't installed. Structs such as `CGRect` and `NSRange` work                      | ✅ Yes, with a warning                              |
+| An `async` Swift method                                                                                                                  | Only the arguments are recorded, not the return value or a thrown error                    | ✅ Yes, with a warning                              |
+| An `offset` inside a function                                                                                                            | The hook isn't installed. Use the offset of the function's start                           | ✅ Yes, with a warning                              |
 
 The app's own binaries are its main binary and the frameworks embedded in it, if they were built with `gum-graft`. Calls that the app makes through an address from `dlsym()` aren't recorded either, nor are functions that the compiler copied into the app (`@inlinable` in Swift).
 

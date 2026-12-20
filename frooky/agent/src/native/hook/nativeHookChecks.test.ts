@@ -257,6 +257,16 @@ describe("native hook normalization and checks", () => {
       ).toBe(true);
     });
 
+    it("warns when installEarly is true on a high-frequency libc function with a `not` callerFilter", () => {
+      normalizeNative({
+        hookCollections: [{ module: "libc.so", settings: { installEarly: true, callerFilter: { not: { equals: "libart.so" } } }, hooks: ["write"] }],
+      });
+
+      expect(warnSpy.mock.calls.map((call) => String(call[0]))).toEqual([
+        "Early hooking enabled for high-frequency libc function 'write' in 'libc.so' with a callerFilter that only excludes callers ('not'). This can cause deadlocks or ANRs (Application Not Responding) during app bootstrap. Specify a callerFilter for the callers to record, e.g. { equals: libapp.so }.",
+      ]);
+    });
+
     it("does not warn when installEarly is true on a high-frequency libc function with a callerFilter", () => {
       normalizeNative({
         hookCollections: [{ module: "libc.so", settings: { installEarly: true, callerFilter: { equals: "libapp.so" } }, hooks: ["open"] }],

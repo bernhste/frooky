@@ -8,7 +8,8 @@ import { enterHookCode, leaveHookCode } from "../../../shared/hook/hookCodeGuard
 import { setTimeoutOnJsThread } from "../../../shared/jsThread";
 import { EMPTY_STACK_TRACE, HookStackTrace, UnsafeContext } from "../../../shared/platformStackTrace";
 import { sleepMilliseconds } from "../../../shared/utils";
-import { ObjcCallTypes } from "../objcTypeEncoding";
+import { canPassOnStructs, planArgPlaces, writeStruct } from "../objcStructs";
+import { ObjcCallTypes, ObjcMethodSignature, StructLayout } from "../objcTypeEncoding";
 import { argSlotType, objcValueKind, planMethodArgSlots } from "../objcTypes";
 import { ObjcHook } from "./objcHook";
 
@@ -20,6 +21,8 @@ export type SwizzledObjcHook<C = unknown> = {
   enterSwizzled(self: NativePointer, args: NativePointer[], stackTrace: HookStackTrace): C | undefined;
   leaveSwizzled(returnValue: NativePointer, call: C): void;
 };
+
+export type SwizzleCallTypes = ObjcCallTypes & Pick<ObjcMethodSignature, "structLayouts">;
 
 const RETIRED_SWIZZLE_IDLE_MS = 1000;
 
@@ -71,18 +74,27 @@ export function callbackArgTypes(encodedArgTypes: string[]): NativeCallbackArgum
   });
 }
 
-// A struct arrives as an array of its fields, which its decoder doesn't read.
-function rawToPointer(value: NativePointer | number | unknown[], fridaType: NativeCallbackArgumentType | NativeFunctionReturnType): NativePointer {
-  if (fridaType === "void" || Array.isArray(value)) return ptr(0);
+function rawToPointer(
+  value: NativePointer | number | unknown[],
+  fridaType: NativeCallbackArgumentType | NativeFunctionReturnType,
+  layout?: StructLayout,
+): NativePointer {
+  if (Array.isArray(value)) return layout ? writeStruct(layout, value) : ptr(0);
+  if (fridaType === "void") return ptr(0);
   if (typeof value !== "number") return value;
   return fridaType === "float" || fridaType === "double" ? bitsFromNumber(value, fridaType === "float" ? 4 : 8) : ptr(value);
 }
 
 // The types a swizzle passes a call on with, or undefined if it can't. They come from the type encoding: a declared type in
 // a different register class would corrupt the call.
-export function swizzleCallTypes(hook: Pick<ObjcHook, "encodedArgTypes" | "encodedReturnType" | "structCallTypes">): ObjcCallTypes | undefined {
-  const { encodedArgTypes, encodedReturnType, structCallTypes } = hook;
-  if ([...encodedArgTypes, encodedReturnType].some((type) => objcValueKind(type).kind === "unsupported")) return structCallTypes;
+export function swizzleCallTypes(
+  hook: Pick<ObjcHook, "encodedArgTypes" | "encodedReturnType" | "structCallTypes" | "structLayouts">,
+): SwizzleCallTypes | undefined {
+  const { encodedArgTypes, encodedReturnType, structCallTypes, structLayouts } = hook;
+  if ([...encodedArgTypes, encodedReturnType].some((type) => objcValueKind(type).kind === "unsupported")) {
+    const canPassOn = structCallTypes && canPassOnStructs(planArgPlaces(encodedArgTypes, structLayouts?.args));
+    return canPassOn ? { ...structCallTypes, structLayouts } : undefined;
+  }
   return { argTypes: callbackArgTypes(encodedArgTypes), returnType: toReturnType(encodedReturnType) };
 }
 
@@ -110,7 +122,7 @@ export class ObjcSwizzler<C = unknown> {
     return this.methods.get(methodHandle.toString())?.callback;
   }
 
-  add(methodHandle: NativePointer, origImp: NativePointer, callTypes: ObjcCallTypes, hook: SwizzledObjcHook<C>): void {
+  add(methodHandle: NativePointer, origImp: NativePointer, callTypes: SwizzleCallTypes, hook: SwizzledObjcHook<C>): void {
     const key = methodHandle.toString();
     const existing = this.methods.get(key);
     if (existing) {
@@ -123,6 +135,7 @@ export class ObjcSwizzler<C = unknown> {
     const slotTypes = callTypes.argTypes as NativeCallbackArgumentType[];
     const argFridaTypes: NativeCallbackArgumentType[] = ["pointer", "pointer", ...slotTypes];
     const retFridaType = callTypes.returnType;
+    const { structLayouts } = callTypes;
     const NativeFnCtor = NativeFunction as unknown as new (
       addr: NativePointer,
       ret: NativeFunctionReturnType,
@@ -192,7 +205,7 @@ export class ObjcSwizzler<C = unknown> {
           if (methodArgs === undefined) {
             methodArgs = new Array(rawArgs.length);
             for (let j = 0; j < rawArgs.length; j++) {
-              methodArgs[j] = rawToPointer(rawArgs[j] as NativePointer | number, slotTypes[j]);
+              methodArgs[j] = rawToPointer(rawArgs[j] as NativePointer | number, slotTypes[j], structLayouts?.args[j]);
             }
           }
           let stackTrace: HookStackTrace = EMPTY_STACK_TRACE;
@@ -218,7 +231,7 @@ export class ObjcSwizzler<C = unknown> {
         const leaveTid = enterHookCode();
         if (leaveTid !== undefined) {
           try {
-            const retPtr = rawToPointer(retVal as NativePointer | number, retFridaType);
+            const retPtr = rawToPointer(retVal as NativePointer | number, retFridaType, structLayouts?.returns);
             for (let i = 0; i < calls.length; i++) {
               const [h, call] = calls[i];
               if (entry.hooks.includes(h)) h.leaveSwizzled(retPtr, call);

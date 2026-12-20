@@ -1,6 +1,6 @@
 import { Param } from "../../../shared/decoders/decodable";
 import { Hook } from "../../../shared/hook/hook";
-import { ObjcCallTypes } from "../objcTypeEncoding";
+import { ObjcMethodSignature } from "../objcTypeEncoding";
 
 export type ObjcMethodType = "instance" | "class";
 
@@ -14,7 +14,8 @@ export interface ObjcHook extends Hook {
   // From the method's type encoding; determines register classes and swizzle signature regardless of declared params.
   encodedArgTypes: string[];
   encodedReturnType: string;
-  structCallTypes?: ObjcCallTypes;
+  structCallTypes?: ObjcMethodSignature["structCallTypes"];
+  structLayouts?: ObjcMethodSignature["structLayouts"];
 }
 
 export function describeObjcHook(hook: ObjcHook): string {
