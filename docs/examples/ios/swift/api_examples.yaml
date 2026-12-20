@@ -125,24 +125,26 @@ hookCollections:
 #                              returnValue {type: Foundation.URLQueryItem, value: "<_NSSwiftURLQueryItem ...> {name = api_key, value = s3cr3t}"}
 #   URLRequest init(url:cachePolicy:timeoutInterval:):
 #                              argsIn [{type: Foundation.URL, name: url, value: "https://mas.owasp.org/api?api_key=s3cr3t"},
-#                                      {type: __C.NSURLRequestCachePolicy, name: cachePolicy, value: "1"},
+#                                      {type: __C.NSURLRequestCachePolicy, name: cachePolicy,
+#                                       value: "NSURLRequestReloadIgnoringLocalCacheData"},
 #                                      {type: Swift.Double, name: timeoutInterval, value: 30}],
 #                              returnValue {type: Foundation.URLRequest, value: "<NSMutableURLRequest: ...> { URL: https://mas.owasp.org/api?api_key=s3cr3t }"}
 #   URLRequest setValue(_:forHTTPHeaderField:):
 #                              argsIn [{type: Swift.Optional<Swift.String>, value: "Bearer frooky-token"},
 #                                      {type: Swift.String, name: forHTTPHeaderField, value: "Authorization"}]
 #   Data write(to:options:):   argsIn [{type: Foundation.URL, name: to, value: "file:///.../tmp/frooky-swift.txt"},
-#                                      {type: __C.NSDataWritingOptions, name: options, value: "0"}]
+#                                      {type: __C.NSDataWritingOptions, name: options, value: []}]
 #   Data init(contentsOf:options:): argsIn [{type: Foundation.URL, name: contentsOf, value: "file:///.../tmp/frooky-read.txt"},
-#                                      {type: __C.NSDataReadingOptions, name: options, value: "0"}],
+#                                      {type: __C.NSDataReadingOptions, name: options, value: []}],
 #                              returnValue {type: Foundation.Data, value: "frooky file"};
 #                              and one for <tmp>/frooky-missing.txt, which threw: no returnValue, an `exception`
 #   Data init(base64Encoded:options:): argsIn [{type: Swift.String, name: base64Encoded, value: "ZnJvb2t5"},
-#                                      {type: __C.NSDataBase64DecodingOptions, name: options, value: "0"}],
+#                                      {type: __C.NSDataBase64DecodingOptions, name: options, value: []}],
 #                              returnValue {type: Swift.Optional<Foundation.Data>, value: "frooky"}; and one of the
 #                              overload for a Data, argsIn [{type: Foundation.Data, name: base64Encoded, value: "ZnJvb2t5"}, ...],
 #                              returnValue "frooky"
-#   Data base64EncodedString(options:): argsIn [{type: __C.NSDataBase64EncodingOptions, name: options, value: "33"}],
+#   Data base64EncodedString(options:): argsIn [{type: __C.NSDataBase64EncodingOptions, name: options,
+#                                       value: ["NSDataBase64Encoding64CharacterLineLength", "NSDataBase64EncodingEndLineWithLineFeed"]}],
 #                              returnValue {type: Swift.String, value: "ZnJvb2t5IGtleQ=="}
 #                              ("frooky key"), and the Base64 of other data the app encodes
 #   Date init(timeIntervalSinceNow:): argsIn [{type: Swift.Double, name: timeIntervalSinceNow, value: 60}],

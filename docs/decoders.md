@@ -670,7 +670,7 @@ hooks:
       - [SecAccessControlCreateFlags, flags]
 ```
 
-**Name the enum where the type only says integer**, like a `class` in a Java hook: for an app's own method that passes the number on, for the `returns` of an Objective-C or Swift hook, which has no type, and e.g. on a function hooked by [`offset`](./native-hook-declaration.md#hooking-functions-without-a-symbol):
+**Name the enum where the type only says integer**, like a `class` in a Java hook: for an app's own method that passes the number on, for the `returns` of an Objective-C hook, as the app only has the integer, and e.g. on a function hooked by [`offset`](./native-hook-declaration.md#hooking-functions-without-a-symbol):
 
 ```yaml
 module: MyApp
@@ -681,7 +681,7 @@ hooks:
 
 - The enum is written by its name in C (`NSURLRequestCachePolicy`) or in Swift (`URLRequest.CachePolicy`). The constants are always shown by their names in C, e.g. `"NSURLRequestReloadIgnoringLocalCacheData"`.
 - A type in Swift that could also be one of the app, e.g. `TextAlignment`, isn't taken for Apple's `NSTextAlignment`: write the name in C, or name the enum.
-- A Swift hook without `params` shows the number, as its hook file doesn't name the type.
+- A Swift hook shows the names without `params` too, and for its return value, as the method's symbol has the type. frooky's host adds them to the event, so an agent that runs without it, e.g. with the plain `frida` CLI, shows the number there.
 - frooky knows the enums declared with `NS_ENUM`, `NS_OPTIONS`, `CF_ENUM` and `CF_OPTIONS`. It rejects a hook file that names any other: write the names and values as a map. An enum of a newer iOS than the one frooky was made with can be missing too, while the values of an existing one never change.
 
 See [`05_constants_and_bitmasks.yaml`](examples/ios/swift/08_stripped_apps/05_constants_and_bitmasks.yaml).

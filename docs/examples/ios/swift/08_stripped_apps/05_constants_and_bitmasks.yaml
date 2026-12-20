@@ -1,8 +1,8 @@
 metadata:
   name: "Stripped Apps (iOS, beta): Constants and Bitmasks of Apple's APIs"
   description: |
-    Apple's APIs take enums and options as plain numbers. frooky has the names of Apple's C enums, so declaring the type
-    is enough to show them by name, also in a stripped app.
+    Apple's APIs take enums and options as plain numbers. frooky has the names of Apple's C enums and shows them if the
+    type is known, also in a stripped app. `enum` names one for a plain integer.
   version: 1
   author: frooky dev
   platform: iOS
@@ -21,21 +21,15 @@ hookCollections:
   # Docs: https://developer.apple.com/documentation/foundation/nsurlrequest/cachepolicy-swift.enum
   - swiftStruct: Foundation.URLRequest
     hooks:
-      - method: init(url:cachePolicy:timeoutInterval:)
-        # init(url: URL, cachePolicy: URLRequest.CachePolicy = .useProtocolCachePolicy, timeoutInterval: TimeInterval = 60.0)
-        params:
-          - URL
-          - URLRequest.CachePolicy
-          - TimeInterval
+      # init(url: URL, cachePolicy: URLRequest.CachePolicy = .useProtocolCachePolicy, timeoutInterval: TimeInterval = 60.0)
+      - init(url:cachePolicy:timeoutInterval:)
 
   # Options that can be combined: how is Base64 text split into lines?
   # Docs: https://developer.apple.com/documentation/foundation/nsdata/base64encodingoptions
   - swiftStruct: Foundation.Data
     hooks:
-      - method: base64EncodedString(options:)
-        # func base64EncodedString(options: Data.Base64EncodingOptions = []) -> String
-        params:
-          - Data.Base64EncodingOptions
+      # func base64EncodedString(options: Data.Base64EncodingOptions = []) -> String
+      - base64EncodedString(options:)
 
   # A plain integer, so `enum` says whose names it has: is the passcode enough to unlock, or only biometrics?
   # Docs: https://developer.apple.com/documentation/localauthentication/lapolicy?language=objc
@@ -48,8 +42,8 @@ hookCollections:
 
 # Expected events:
 #   URLRequest init(...):      argsIn [{type: Foundation.URL, ...}, {type: __C.NSURLRequestCachePolicy, name: cachePolicy,
-#                              value: "NSURLRequestReloadIgnoringLocalCacheData"}, {type: Swift.Double, ...}] (without `params`: "1")
+#                              value: "NSURLRequestReloadIgnoringLocalCacheData"}, {type: Swift.Double, ...}]
 #   base64EncodedString:       2 events, options [] and ["NSDataBase64Encoding64CharacterLineLength",
-#                              "NSDataBase64EncodingEndLineWithLineFeed"] (without `params`: "0" and "33")
+#                              "NSDataBase64EncodingEndLineWithLineFeed"]
 #   -canEvaluatePolicy:error:: argsIn [{type: NSInteger, name: policy, value: "LAPolicyDeviceOwnerAuthenticationWithBiometrics"}],
 #                              returnValue false in a simulator, with an LAError in `error`

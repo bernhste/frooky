@@ -29,9 +29,10 @@ hookCollections:
 
 # Expected events:
 #   base64EncodedString:    swiftType Foundation.Data, swiftKind struct, methodType instance,
-#                           argsIn [{type: __C.NSDataBase64EncodingOptions, name: options, value: "0"}],
+#                           argsIn [{type: __C.NSDataBase64EncodingOptions, name: options, value: []}],
 #                           returnValue {type: Swift.String, value: "ZnJvb2t5"};
-#                           and one with options "33", returnValue "ZnJvb2t5IGtleQ=="
+#                           and one with options ["NSDataBase64Encoding64CharacterLineLength", "NSDataBase64EncodingEndLineWithLineFeed"],
+#                           returnValue "ZnJvb2t5IGtleQ=="
 #   appendingPathComponent: argsIn [{type: Swift.String, value: "frooky-secret.key"}] (unlabeled, so no name),
 #                           returnValue {type: Foundation.URL, value: "file:///.../tmp/frooky-secret.key"};
 #                           and one with "keys" and isDirectory true

@@ -35,4 +35,4 @@ hookCollections:
 #                              and one for frooky-missing.txt, which threw: no returnValue
 #   base64EncodedString:       2 events, returnValue {type: Swift.String, value: "ZnJvb..."}
 #   write(to:options:):        argsIn [{type: Foundation.URL, name: to, value: "file:///.../tmp/frooky-swift.txt"},
-#                              {type: __C.NSDataWritingOptions, name: options, value: "0"}], no returnValue
+#                              {type: __C.NSDataWritingOptions, name: options, value: []}], no returnValue

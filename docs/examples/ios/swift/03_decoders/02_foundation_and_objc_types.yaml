@@ -1,7 +1,7 @@
 metadata:
   name: "Decoders (iOS, Swift, beta): Foundation and Objective-C Types"
   description: |
-    Data decodes as printable UTF-8 text or hex, Date as ISO 8601, bridged structs as their Objective-C object, C option sets as integers.
+    Data decodes as printable UTF-8 text or hex, Date as ISO 8601, bridged structs as their Objective-C object, C enums and options by name.
   version: 1
   author: frooky dev
   platform: iOS
@@ -49,7 +49,7 @@ hookCollections:
 # Expected events:
 #   URL init(string:):     returnValue {type: Swift.Optional<Foundation.URL>, value: "https://mas.owasp.org/?token=abc"};
 #                          and one with "https://mas.owasp.org/MASTG/"
-#   Data init(contentsOf:options:): argsIn [..., {type: __C.NSDataReadingOptions, name: options, value: "0"}],
+#   Data init(contentsOf:options:): argsIn [..., {type: __C.NSDataReadingOptions, name: options, value: []}],
 #                          returnValue {type: Foundation.Data, value: "frooky file"};
 #                          and one for frooky-missing.txt, which threw: no returnValue
 #   Date init(timeIntervalSinceNow:): argsIn [{type: Swift.Double, name: timeIntervalSinceNow, value: 60}],

@@ -4,6 +4,7 @@ from typing import Callable, Optional
 
 from .feed import Feed
 from .output import OutputWriter
+from .sdk_enums import name_enums_in_events
 
 
 def describe_message_type(message: dict) -> str:
@@ -65,6 +66,7 @@ def create_message_handler(
             return
 
         if isinstance(payload, str) and payload.lstrip().startswith("{"):
+            payload = name_enums_in_events(payload)
             lines = [line for line in payload.splitlines() if line]
             if not lines:
                 return

@@ -11,7 +11,7 @@ from typing import Any
 import pytest
 
 from frooky.runner.config import load_hook_config, parse_hook_config, validate_hook_config
-from frooky.runner.sdk_enums import enum_of_type, find_enum, resolve_enums
+from frooky.runner.sdk_enums import _constant_name, _flag_names, enum_of_type, find_enum, name_enums_in_events, resolve_enums
 
 REPOSITORY = Path(__file__).parents[4]
 IOS_EXAMPLES = sorted((REPOSITORY / "docs" / "examples" / "ios").rglob("*.yaml"))
@@ -138,3 +138,65 @@ def test_the_build_of_a_standalone_agent_replaces_enums_like_the_host() -> None:
     """
     result = subprocess.run(["node", "--input-type=module", "-e", script], input=json.dumps(configs), capture_output=True, text=True, check=True)
     assert json.loads(result.stdout) == [resolve_enums(copy.deepcopy(config)) for config in configs]
+
+
+def event_line(*values: Any, **fields: Any) -> str:
+    return json.dumps({"method": "f", "argsIn": [{"type": c_type, "name": "x", "value": value} for c_type, value in values], **fields}, separators=(",", ":"))
+
+
+def named(c_type: str, value: Any) -> Any:
+    return json.loads(name_enums_in_events(event_line((c_type, value))))["argsIn"][0]["value"]
+
+
+def test_events_name_the_values_of_apples_enums() -> None:
+    assert named("__C.NSURLRequestCachePolicy", "1") == CACHE_POLICY
+    assert named("Swift.Optional<__C.NSURLRequestCachePolicy>", "1") == CACHE_POLICY
+    assert named("__C.CLAuthorizationStatus", 2) == "kCLAuthorizationStatusDenied"
+    assert named("__C.NSComparisonResult", "-1") == "NSOrderedAscending"
+    assert named("__C.NSDataBase64EncodingOptions", "33") == ["NSDataBase64Encoding64CharacterLineLength", "NSDataBase64EncodingEndLineWithLineFeed"]
+    assert named("__C.NSDataBase64EncodingOptions", "0") == []
+    assert named("__C.NSDataWritingOptions", str(0x30000000 | 0x1 | 1 << 40)) == ["NSDataWritingAtomic", "NSDataWritingFileProtectionCompleteUnlessOpen", "0x10000000000"]
+
+
+@pytest.mark.parametrize(
+    ("c_type", "value"),
+    [
+        ("__C.NSURLRequestCachePolicy", "99"),
+        ("__C.NSURLRequestCachePolicy", "0x1"),
+        ("__C.NSURLRequestCachePolicy", CACHE_POLICY),
+        ("Swift.Optional<__C.NSURLRequestCachePolicy>", None),
+        ("__C.NSData", "1"),
+        ("NSURLRequestCachePolicy", "1"),
+        ("long long", "1"),
+        ("Swift.Int", "1"),
+    ],
+)
+def test_events_keep_every_other_value(c_type: str, value: Any) -> None:
+    line = event_line((c_type, value))
+    assert name_enums_in_events(line + "\n") == line + "\n"
+
+
+def test_events_are_named_in_every_place_and_keep_their_order_and_the_other_lines() -> None:
+    policy = {"type": "__C.LAPolicy", "value": "1"}
+    other = '{"method": "g",  "argsIn": [{"type": "__C.NSData", "value": 1.0}]}'
+    text = "\n".join([other, event_line(("__C.LAPolicy", "1"), ("Swift.String", "\u2028 ü")), event_line(argsOut=[policy], returnValue=policy, time=1.5), "no event __C.", ""])
+
+    lines = name_enums_in_events(text).split("\n")
+
+    assert lines[0] == other
+    assert json.loads(lines[1])["argsIn"] == [{"type": "__C.LAPolicy", "name": "x", "value": BIOMETRICS}, {"type": "Swift.String", "name": "x", "value": "\u2028 ü"}]
+    assert list(json.loads(lines[2])) == ["method", "argsIn", "argsOut", "returnValue", "time"]
+    assert json.loads(lines[2])["argsOut"][0]["value"] == json.loads(lines[2])["returnValue"]["value"] == BIOMETRICS
+    assert lines[3:] == ["no event __C.", ""]
+
+
+def test_flag_names_follow_the_rules_of_the_agent() -> None:
+    assert _flag_names(0x7, {"C": 4, "A": 1, "B": 2}) == ["C", "A", "B"]
+    assert _flag_names(0x15, {"C": 4, "A": 1, "B": 2}) == ["C", "A", "0x10"]
+    assert _flag_names(0x101000, {"O_DSYNC": 0x1000, "O_SYNC": 0x101000}) == ["O_SYNC"]
+    assert _flag_names(0x7, {"A": 0x3, "B": 0x6}) == ["A", "0x4"]
+    assert _flag_names(0x7, {"B": 0x6, "A": 0x3}) == ["B", "0x1"]
+    assert _flag_names(0, {"NONE": 0, "A": 1}) == ["NONE"]
+    assert _flag_names(1, {"NONE": 0, "A": 1, "ALL": -1}) == ["A"]
+    assert _constant_name(2**32 - 1, {"MINUS": -1}, is_text=False) == "MINUS"
+    assert _constant_name(1, {"ONE": 1, "UNO": 1}, is_text=True) == "ONE"
