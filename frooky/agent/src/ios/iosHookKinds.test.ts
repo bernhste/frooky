@@ -1,12 +1,15 @@
 import { FrookyAgent } from "../FrookyAgent";
 import { NativeHookManager } from "../native/hook/nativeHookManager";
+import { resolveNamedTypes } from "../native/nativeTypes";
 import { DEFAULT_BASE_DECODER_SETTINGS, DEFAULT_HOOK_SETTINGS } from "../shared/defaultValues";
 import { InputFrookyConfig } from "../shared/frookyConfig";
 import { FrookySettings } from "../shared/frookySettings";
-import { ObjcHookDeclaration, SwiftHookDeclaration } from "../shared/hook/hookDeclaration";
+import { NativeHookDeclaration, ObjcHookDeclaration, SwiftHookDeclaration } from "../shared/hook/hookDeclaration";
 import { normalizeKindHooks } from "../shared/hook/hookKind";
 import { logger } from "../shared/logger";
 import { iosHookKinds } from "./iosHookKinds";
+import { IosNativeDecoderResolver } from "./iosNativeDecoderResolver";
+import { InputNativeHook } from "../shared/inputParsing/inputNativeHookCollection";
 import { mergeSettings } from "../shared/inputParsing/inputSettings";
 import { ObjcHookManager } from "./objc/hook/objcHookManager";
 import { SwiftHookManager } from "./swift/hook/swiftHookManager";
@@ -99,5 +102,33 @@ describe("iosHookKinds()", () => {
       ["struct", "MastgTest", "passString", 5],
       ["enum", "MastgDirection", "named(_:)", DEFAULT_BASE_DECODER_SETTINGS.maxItems],
     ]);
+  });
+});
+
+describe("native hooks of iOS", () => {
+  const nativeKind = iosHookKinds().find(({ kind }) => kind === "native")!;
+  const normalize = (hook: InputNativeHook): NativeHookDeclaration[] =>
+    normalizeKindHooks(nativeKind, { hookCollections: [{ module: "Security", hooks: [hook] }] }, settings);
+
+  it("read a value declared as an enum of Apple's at its size and show its type", () => {
+    const accessControl = { decoder: { bitmask: { kSecAccessControlBiometryAny: 2, kSecAccessControlPrivateKeyUsage: 0x40000000 } } };
+    const [{ params, returns }] = normalize({
+      symbol: "SecAccessControlCreateWithFlags",
+      params: [["SecAccessControlCreateFlags", "flags", accessControl], "SecTrustResultType"],
+      returns: ["CFComparisonResult", { decoder: { constant: { kCFCompareLessThan: -1 } } }],
+    });
+    const resolver = resolveNamedTypes(IosNativeDecoderResolver);
+
+    expect(params!.map(({ cType }) => cType)).toEqual(["uint64", "uint32"]);
+    expect(resolver.resolveDecoder(params![0]).decode(ptr(0x40000002))).toEqual({
+      type: "SecAccessControlCreateFlags",
+      name: "flags",
+      value: ["kSecAccessControlBiometryAny", "kSecAccessControlPrivateKeyUsage"],
+    });
+    expect(resolver.resolveDecoder(returns!).decode(ptr(-1)).value).toBe("kCFCompareLessThan");
+  });
+
+  it("still don't know the size of any other name", () => {
+    expect(normalize({ symbol: "f", params: ["MyAppMode"] })).toEqual([]);
   });
 });

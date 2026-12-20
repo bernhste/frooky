@@ -4,11 +4,12 @@ import { TargetPlatform } from "../shared/platform";
 import { PlatformStackTrace } from "../shared/platformStackTrace";
 import { finalizeNativeHook, skipBlockedFunction } from "./hook/nativeHookChecks";
 import { NativeHookManager, NativeHookManagerOptions } from "./hook/nativeHookManager";
-import { applyTypeDefinitions, skipHooksWithUnknownTypes } from "./nativeTypes";
+import { applyTypeDefinitions, PlatformCType, skipHooksWithUnknownTypes } from "./nativeTypes";
 
 export type NativeHookKindOptions = NativeHookManagerOptions & {
   // Types passed by value that only this platform has, e.g. `CFStringRef`.
   isPlatformType?: (type: string) => boolean;
+  platformCType?: PlatformCType;
 };
 
 export function nativeHookKind(stackTrace: PlatformStackTrace, platform: TargetPlatform, options?: NativeHookKindOptions): HookKindDefinition {
@@ -29,7 +30,7 @@ export function nativeHookKind(stackTrace: PlatformStackTrace, platform: TargetP
       const declarations = hooks
         .map((hook) => normalizeNativeHook(hook, module, settings))
         .filter((hook) => !skipBlockedFunction(hook, platform))
-        .map((hook) => applyTypeDefinitions(hook, types));
+        .map((hook) => applyTypeDefinitions(hook, types, options?.platformCType));
       return skipHooksWithUnknownTypes(declarations, module, options?.isPlatformType);
     },
     finalizeHook: (hook) => finalizeNativeHook(hook, platform),

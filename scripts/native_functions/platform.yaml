@@ -40,6 +40,8 @@ constants:
   ccHmac: [kCCHmacAlgSHA1, kCCHmacAlgMD5, kCCHmacAlgSHA256, kCCHmacAlgSHA384, kCCHmacAlgSHA512, kCCHmacAlgSHA224]
   ccKdf: [kCCPBKDF2]
   ccPrf: [kCCPRFHmacAlgSHA1, kCCPRFHmacAlgSHA224, kCCPRFHmacAlgSHA256, kCCPRFHmacAlgSHA384, kCCPRFHmacAlgSHA512]
+  accessControl:
+    [kSecAccessControlUserPresence, kSecAccessControlBiometryAny, kSecAccessControlBiometryCurrentSet, kSecAccessControlDevicePasscode, kSecAccessControlCompanion, kSecAccessControlOr, kSecAccessControlAnd, kSecAccessControlPrivateKeyUsage, kSecAccessControlApplicationPassword]
   osStatus:
     [errSecSuccess, errSecParam, errSecUserCanceled, errSecNotAvailable, errSecAuthFailed, errSecDuplicateItem, errSecItemNotFound, errSecInteractionNotAllowed, errSecDecode, errSecMissingEntitlement]
 
@@ -390,4 +392,8 @@ libraries:
       SecTrustEvaluateWithError: { params: [trust, [error, { address: true }]], returns: {} }
       SecTrustSetAnchorCertificates: { params: [trust, anchorCertificates], returns: *osStatus }
       SecCertificateCreateWithData: { params: [[allocator, { address: true }], data], returns: {} }
-      SecAccessControlCreateWithFlags: { params: [[allocator, { address: true }], protection, flags, [error, { address: true }]], returns: {} }
+      SecAccessControlCreateWithFlags:
+        {
+          params: [[allocator, { address: true }], protection, [flags, { decoder: { bitmask: accessControl } }], [error, { address: true }]],
+          returns: {},
+        }

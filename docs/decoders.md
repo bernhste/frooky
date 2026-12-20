@@ -658,7 +658,19 @@ hooks:
 
 Options that can be combined, e.g. `NSDataWritingOptions`, are shown as a list, as with `bitmask`. A `decoder` of your own wins, and with `NSInteger` as the type you get the number.
 
-**Name the enum where the type only says integer**, like a `class` in a Java hook: for an app's own method that passes the number on, for `returns`, which has no type, and in native hooks, e.g. on a function hooked by [`offset`](./native-hook-declaration.md#hooking-functions-without-a-symbol):
+It works the same in native and Swift hooks, also for the `returns` of a native hook. This shows what protects a Keychain item, e.g. `["kSecAccessControlDevicePasscode"]`:
+
+```yaml
+module: Security
+hooks:
+  - symbol: SecAccessControlCreateWithFlags
+    params:
+      - ["void *", allocator]
+      - [CFTypeRef, protection]
+      - [SecAccessControlCreateFlags, flags]
+```
+
+**Name the enum where the type only says integer**, like a `class` in a Java hook: for an app's own method that passes the number on, for the `returns` of an Objective-C or Swift hook, which has no type, and e.g. on a function hooked by [`offset`](./native-hook-declaration.md#hooking-functions-without-a-symbol):
 
 ```yaml
 module: MyApp

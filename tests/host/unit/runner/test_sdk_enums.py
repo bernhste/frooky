@@ -29,6 +29,7 @@ NATIVE = config_of(
     ["close", {"maxLength": 3}],
     {"symbol": "f", "params": ["int", ["int", "x"], ["long", {"decoder": {"constant": {"enum": "LAPolicy"}}}]], "returns": ["int", {"decoder": {"bitmask": {"enum": "NSDataWritingOptions"}}}]},
     {"offset": 16, "params": [{"type": "long", "name": "p", "settings": {"decoder": {"constant": {"enum": "URLRequest.CachePolicy"}}}}, {"type": "int"}], "returns": "int"},
+    {"symbol": "h", "params": [["LAPolicy", "p"], "SecAccessControlCreateFlags"], "returns": ["LAPolicy", {"errno": True}]},
     {"symbol": "g", "params": [["int", {"decoder": "openFlags"}], ["int", {"decoder": {"constant": {"enum": 1}}}]]},
 )
 OBJC = config_of(
@@ -72,8 +73,16 @@ def test_resolve_enums_names_the_values_of_apples_types_by_default() -> None:
     validate_hook_config(config)
 
 
-def test_resolve_enums_leaves_the_types_of_native_hooks() -> None:
-    config = config_of({"module": "libapp.so"}, {"symbol": "f", "params": [["LAPolicy", "policy"]]})
+def test_resolve_enums_names_the_params_and_the_return_value_of_native_hooks() -> None:
+    hook = {"symbol": "f", "params": ["int", ["SecAccessControlCreateFlags", "flags"]], "returns": "CFComparisonResult"}
+    [resolved] = resolve_enums(config_of({"module": "Security"}, copy.deepcopy(hook)))["hookCollections"][0]["hooks"]
+    assert resolved["params"][0] == "int"
+    assert resolved["params"][1][2]["decoder"]["bitmask"]["kSecAccessControlDevicePasscode"] == 16
+    assert resolved["returns"][1]["decoder"]["constant"]["kCFCompareLessThan"] == -1
+
+
+def test_resolve_enums_leaves_a_type_that_the_hook_file_defines_itself() -> None:
+    config = {"types": {"LAPolicy": "int"}, **config_of({"module": "libapp.so"}, {"symbol": "f", "params": [["LAPolicy", "policy"]], "returns": "LAPolicy"})}
     assert resolve_enums(copy.deepcopy(config)) == config
 
 
@@ -82,7 +91,7 @@ def test_resolve_enums_replaces_an_enum_by_its_constants_in_every_form() -> None
     assert native[2]["params"][2][1]["decoder"]["constant"][BIOMETRICS] == 1
     assert native[2]["returns"][1]["decoder"]["bitmask"]["NSDataWritingAtomic"] == 1
     assert native[3]["params"][0]["settings"]["decoder"]["constant"][CACHE_POLICY] == 1
-    assert native[4] == NATIVE["hookCollections"][0]["hooks"][4]
+    assert native[5] == NATIVE["hookCollections"][0]["hooks"][5]
 
     objc = resolve_enums(copy.deepcopy(OBJC))["hookCollections"][0]["hooks"]
     assert objc[0]["params"][0][2]["argFilter"] == {"min": 1}
@@ -120,7 +129,7 @@ def test_a_hook_file_with_an_unknown_enum_is_rejected(tmp_path: Path, param: str
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="needs Node.js")
 def test_the_build_of_a_standalone_agent_replaces_enums_like_the_host() -> None:
-    configs = [NATIVE, OBJC, SWIFT, JAVA, *(parse_hook_config(path) for path in IOS_EXAMPLES)]
+    configs = [NATIVE, {**NATIVE, "types": {"LAPolicy": "int"}}, OBJC, SWIFT, JAVA, *(parse_hook_config(path) for path in IOS_EXAMPLES)]
     script = f"""
         import {{ resolveEnums }} from {json.dumps((REPOSITORY / "frooky" / "agent" / "sdkEnums.js").as_uri())};
         let input = "";
@@ -128,4 +137,4 @@ def test_the_build_of_a_standalone_agent_replaces_enums_like_the_host() -> None:
         console.log(JSON.stringify(JSON.parse(input).map(resolveEnums)));
     """
     result = subprocess.run(["node", "--input-type=module", "-e", script], input=json.dumps(configs), capture_output=True, text=True, check=True)
-    assert json.loads(result.stdout) == [resolve_enums(config) for config in copy.deepcopy(configs)]
+    assert json.loads(result.stdout) == [resolve_enums(copy.deepcopy(config)) for config in configs]

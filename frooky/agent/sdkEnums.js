@@ -38,8 +38,8 @@ function resolveDecoder(settings, type) {
   settings.decoder = { [name]: table.enums[found] };
 }
 
-function withDefaultDecoder(param) {
-  const found = findEnum(typeOf(param), true);
+function withDefaultDecoder(param, ownTypes) {
+  const found = Object.hasOwn(ownTypes, typeOf(param)) ? undefined : findEnum(typeOf(param), true);
   if (!found || "decoder" in settingsOf(param)) return param;
   const decoder = { [table.options.includes(found) ? "bitmask" : "constant"]: table.enums[found] };
   const settings = { ...settingsOf(param), decoder };
@@ -50,10 +50,12 @@ function withDefaultDecoder(param) {
 export function resolveEnums(config) {
   for (const collection of config.hookCollections) {
     if ("javaClass" in collection) continue;
+    const ownTypes = ("module" in collection && config.types) || {};
     for (const hook of collection.hooks) {
       for (const param of hook.params ?? []) resolveDecoder(settingsOf(param), typeOf(param));
       resolveDecoder(settingsOf(hook.returns ?? {}), "");
-      if (hook.params && !("module" in collection)) hook.params = hook.params.map(withDefaultDecoder);
+      if (hook.params) hook.params = hook.params.map((param) => withDefaultDecoder(param, ownTypes));
+      if (hook.returns && "module" in collection) hook.returns = withDefaultDecoder(hook.returns, ownTypes);
     }
   }
   return config;

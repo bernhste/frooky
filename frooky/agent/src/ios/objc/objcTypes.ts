@@ -41,7 +41,8 @@ export function normalizeObjcType(type: string): string {
     .trim();
 }
 
-function enumCType(name: string): string | undefined {
+// The integer type of a C enum or option set of Apple's.
+export function enumCType(name: string): string | undefined {
   const kind = importedCKindOf(`__C.${name}`);
   return kind?.includes("int") ? kind : undefined;
 }

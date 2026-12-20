@@ -59,6 +59,7 @@ The event shows your name, and the value is decoded as the type it stands for:
 
 - It also works in pointers: `GLfloat *` is read like `float *`, and `const GLubyte *` like `const unsigned char *`, i.e. as a string.
 - The type on the right must be one that frooky knows: a basic type or a pointer. The name can have several words, e.g. `enum log_level: int`.
+- On iOS (beta), frooky knows Apple's enums, e.g. `SecAccessControlCreateFlags`, and shows their values by name, see [Apple's Enums](./decoders.md#ios-hooks-apples-enums). A name in `types` wins.
 - `types` applies to every native hook of the file. The [known functions](./native-hook-declaration.md#known-functions) don't need it.
 - Use it as well for names whose size or sign depends on the platform, e.g. `mode_t`, which has 32 bits on Android and 16 on iOS, or `dev_t`, `nlink_t`, `clock_t`, `suseconds_t`, `sa_family_t` and `wchar_t`.
 
@@ -218,7 +219,7 @@ hooks:
 | `socketDomain` | `domain` of `socket` (one constant)       | `"AF_INET6"`                         |
 | `socketType`   | `type` of `socket`                        | `["SOCK_STREAM", "SOCK_CLOEXEC"]`    |
 
-On iOS (beta), `enum` names any of Apple's enums, e.g. `{ constant: { enum: LAPolicy } }`, see [Apple's Enums](./decoders.md#ios-hooks-apples-enums).
+On iOS (beta), a value declared as an enum of Apple's needs no decoder, and for a plain integer, `enum` names one, e.g. `{ constant: { enum: LAPolicy } }`, see [Apple's Enums](./decoders.md#ios-hooks-apples-enums).
 
 The values are those of the platform: of the Linux kernel and Bionic on Android, of Darwin on iOS (beta). On Android, a few `O_*` flags differ between arm64 and x86_64, e.g. `O_DIRECTORY`, and frooky uses the ones of the app's architecture.
 

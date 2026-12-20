@@ -20,15 +20,23 @@ function typeParts(type: string): { name: string; declarator: string } {
   return end === -1 ? { name: unqualified, declarator: "" } : { name: unqualified.slice(0, end).trim(), declarator: unqualified.slice(end) };
 }
 
-function definedCType(type: string, definitions: TypeDefinitions): string | undefined {
+// The C type that a name of the platform's own API stands for, e.g. of an enum.
+export type PlatformCType = (name: string) => string | undefined;
+
+function definedCType(type: string, definitions: TypeDefinitions, platformCType?: PlatformCType): string | undefined {
   const { name, declarator } = typeParts(type);
-  if (!Object.hasOwn(definitions, name) || isUtf16PointerType(type)) return undefined;
-  return `${definitions[name]}${declarator}`;
+  const definition = Object.hasOwn(definitions, name) ? definitions[name] : platformCType?.(name);
+  if (definition === undefined || isUtf16PointerType(type)) return undefined;
+  return `${definition}${declarator}`;
 }
 
-export function applyTypeDefinitions(hook: NativeHookDeclaration, definitions: TypeDefinitions): NativeHookDeclaration {
+export function applyTypeDefinitions(
+  hook: NativeHookDeclaration,
+  definitions: TypeDefinitions,
+  platformCType?: PlatformCType,
+): NativeHookDeclaration {
   const define = <T extends Decodable>(decodable: T): T => {
-    const cType = definedCType(decodable.type, definitions);
+    const cType = definedCType(decodable.type, definitions, platformCType);
     return cType === undefined ? decodable : { ...decodable, cType };
   };
   return { ...hook, ...(hook.params && { params: hook.params.map(define) }), ...(hook.returns && { returns: define(hook.returns) }) };

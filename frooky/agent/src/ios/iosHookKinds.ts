@@ -6,6 +6,7 @@ import { KNOWN_FUNCTIONS } from "./iosKnownFunctions";
 import { IosNativeDecoderResolver, isIosPointerType } from "./iosNativeDecoderResolver";
 import { IosStackTrace } from "./iosStackTrace";
 import { ObjcHookManager } from "./objc/hook/objcHookManager";
+import { enumCType } from "./objc/objcTypes";
 import { SwiftHookManager } from "./swift/hook/swiftHookManager";
 
 const IOS_SUPPORTED_SETTINGS = {
@@ -50,6 +51,7 @@ export function iosHookKinds(): HookKindDefinition[] {
       knownLibraries: KNOWN_FUNCTIONS,
       decoderResolver: IosNativeDecoderResolver,
       isPlatformType: isIosPointerType,
+      platformCType: enumCType,
     }),
   ];
 }

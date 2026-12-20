@@ -100,6 +100,21 @@ describe("types of a hook file", () => {
     ]);
   });
 
+  it("win over the C type that the platform has for a name, e.g. of an enum", () => {
+    const platformCType = (name: string) => (name === "LAPolicy" ? "int64" : undefined);
+    const normalizeWith = (types?: InputFrookyConfig["types"]) => {
+      const kind = nativeHookKind({ build: () => ({ javaStackTrace: [], nativeStackTrace: [] }) }, "ios", { platformCType });
+      const hooks: InputNativeHook[] = [{ symbol: "f", params: ["LAPolicy", "LAPolicy *"], returns: "const LAPolicy" }];
+      return normalizeKindHooks(kind, { types, hookCollections: [{ module: "App", hooks }] }, DEFAULT_FROOKY_SETTINGS, "hooks.yaml").map(
+        ({ params, returns }) => [...params!, returns!].map(({ cType }) => cType),
+      );
+    };
+
+    expect(normalizeWith()).toEqual([["int64", "int64*", "int64"]]);
+    expect(normalizeWith({ LAPolicy: "int" })).toEqual([["int", "int*", "int"]]);
+    expect(warnings()).toEqual([]);
+  });
+
   it("aren't needed for a type of the platform", () => {
     expect(normalize([{ symbol: "f", params: ["CFStringRef"] }], undefined, (type) => type.startsWith("CF"))).toHaveLength(1);
     expect(warnings()).toEqual([]);

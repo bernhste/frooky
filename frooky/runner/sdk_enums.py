@@ -72,10 +72,10 @@ def _resolve_decoder(settings: dict[str, Any], c_type: str, location: str) -> No
             settings["decoder"] = _constants(name, enum)
 
 
-def _with_default_decoder(param: Any) -> Any:
-    """A parameter of an Objective-C or Swift hook, with the names of its type if that is an enum of Apple's."""
+def _with_default_decoder(param: Any, own_types: dict[str, str]) -> Any:
+    """A parameter or a native return value, with the names of its type if that is an enum of Apple's."""
     c_type = param if isinstance(param, str) else param["type"] if isinstance(param, dict) else param[0]
-    enum = enum_of_type(c_type)
+    enum = None if c_type in own_types else enum_of_type(c_type)
     settings = _settings_of(param)
     if enum is None or "decoder" in settings:
         return param
@@ -88,7 +88,9 @@ def _with_default_decoder(param: Any) -> Any:
 
 def resolve_enums(config: dict[str, Any]) -> dict[str, Any]:
     """Changes a valid hook file in place, and raises a ValueError for an enum that frooky doesn't know."""
+    types = config.get("types", {})
     for i, collection in enumerate(config["hookCollections"]):
+        own_types = types if "module" in collection else {}
         if "javaClass" in collection:
             continue
         for j, hook in enumerate(collection["hooks"]):
@@ -98,7 +100,8 @@ def resolve_enums(config: dict[str, Any]) -> dict[str, Any]:
             for k, param in enumerate(hook.get("params", [])):
                 _resolve_decoder(_settings_of(param), param["type"] if isinstance(param, dict) else param[0], f"{location}.params[{k}]")
             _resolve_decoder(_settings_of(hook.get("returns")), "", f"{location}.returns")
-            # A C function's module doesn't tell whether a type of this name is Apple's.
-            if "params" in hook and "module" not in collection:
-                hook["params"] = [_with_default_decoder(param) for param in hook["params"]]
+            if "params" in hook:
+                hook["params"] = [_with_default_decoder(param, own_types) for param in hook["params"]]
+            if "returns" in hook and "module" in collection:
+                hook["returns"] = _with_default_decoder(hook["returns"], own_types)
     return config
