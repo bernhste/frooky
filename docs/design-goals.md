@@ -10,7 +10,7 @@ What frooky is intended to be, and how it should get there. New features are dec
   - [Reusable Hook Files](#reusable-hook-files)
   - [Simple Hooks for People, Detailed Hooks for Tools](#simple-hooks-for-people-detailed-hooks-for-tools)
   - [Use the Standards of the Platform](#use-the-standards-of-the-platform)
-  - [Handle the Pitfalls of Frida and the Platforms](#handle-the-pitfalls-of-frida-and-the-platforms)
+  - [Handle the Details of Hooking at Runtime](#handle-the-details-of-hooking-at-runtime)
   - [Tested on the Supported Platforms](#tested-on-the-supported-platforms)
   - [Extensible](#extensible)
 - [Non-Goals](#non-goals)
@@ -80,9 +80,9 @@ How:
 
 What has no common definition, e.g. the meaning of an app's own numbers, belongs in the hook file.
 
-### Handle the Pitfalls of Frida and the Platforms
+### Handle the Details of Hooking at Runtime
 
-A user shouldn't need to know the internals of Frida, ART or iOS to write a hook. As many of their typical problems as possible should be solved once, in frooky.
+A user shouldn't need to know when classes load, how ART or iOS run an app, or which calls are unsafe to hook, to write a hook. frooky should handle as much of this as possible, in one place.
 
 How:
 

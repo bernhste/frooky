@@ -53,7 +53,8 @@ Say what to do before why. Leave internals, e.g. class names of the agent, to Un
   - Slogans, aphorisms and contrasts for effect: "easy to start, deep when needed", "a wrong value is worse than a missing one", "X is powerful, but ...".
   - Sentences that only introduce the next one. Delete a sentence if no fact is lost.
   - "We", idioms and rhetorical questions. "You" is fine.
-  - Wrong: "Frida is powerful, and it is easy to crash an app with it." Right: "frooky handles these problems of Frida and the platforms:", followed by the table.
+  - Wrong: "Frida is powerful, and it is easy to crash an app with it." Right: "frooky handles these details of hooking at runtime:", followed by the table.
+  - Blaming other tools, e.g. "Frida pitfalls". Describe the situation, e.g. "classes that load later", not whose fault it is.
 - **Correct:** check each statement against the code or a run, and describe only the current behavior. Say it if something isn't tested. Copy output from a real run.
 - **Design goals are intent:** `docs/design-goals.md` and its excerpt in the README say what frooky is intended to be, and how it gets there. Word a goal as a goal ("should"), not as an achievement, and don't compare frooky with other tools.
 - **In line with the design goals:** frooky observes. It isn't presented as a tool to bypass protections or to deobfuscate; that is what a user's own `-l` script or other tools are for. Future plans are named as ideas, not promises.

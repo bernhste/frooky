@@ -19,18 +19,16 @@
 
 ## What Is frooky?
 
-frooky is intended to be:
+- **Structured input and output:** hook files are YAML, checked against a [JSON schema](./docs/schema/frooky-config.schema.json), without code, and use the names of the platform's documentation, e.g. `byte[]` or `-setObject:forKey:`. Events are JSON with a [documented structure](./docs/output.md).
+- **Automatic hook installation:** frooky finds the declared methods and functions, also with [wildcards](./docs/java-hook-declaration.md#class-wildcards) and in classes and libraries that load later, and installs the hooks. Types, decoders and filters are optional.
+- **Decoding:** common classes, e.g. `Intent` or `NSDictionary`, are decoded to their contents. Flags and enums can be shown by their names.
+- **Filters and stack traces:** [record only the calls](./docs/filters-and-stack-traces.md) from certain code or with certain values, and see where a call comes from.
+- **Watch mode:** changes to hook files [apply while the app runs](./docs/cli.md#watch-mode).
+- **Stability:** frooky leaves out stack traces where a stack walk can crash the app, and skips hooks that are known to break it.
+- **Frida scripts:** [your own scripts](./docs/cli.md#custom-scripts) run together with the hook files, e.g. to bypass root detection or certificate pinning. Both are loaded before the app starts. With `-v`, frooky names the call that [ended the app](./docs/startup-and-stability.md#why-the-session-ended).
+- **Tests:** frooky is tested inside running apps on an iPhone, the iOS Simulator and Android emulators, see [Tested Platforms](#tested-platforms).
 
-- **Structured:** a YAML hook file declares what to record, and every event has a documented JSON structure.
-- **Readable and reusable:** a hook file can be understood by reading it, contains no code, and describes an API instead of a single app.
-- **For people and tools:** a simple hook is one line. Filters and decoder settings give automated tools, e.g. vulnerability scanners, control over each value.
-- **Close to the platform:** common classes, data types and constants are decoded to their contents and names.
-- **Usable without knowing the pitfalls:** typical problems of Frida and the platforms are handled by frooky, e.g. classes that load later or unsafe stack traces.
-- **Tested** on the [platforms it supports](./docs/develop.md#tested-environments), and **extensible** with new decoders and kinds of hooks.
-
-It is not intended to deobfuscate an app, or to bypass root detection, certificate pinning or anti-tampering. [Your own Frida scripts](./docs/cli.md#custom-scripts) can be loaded together with the hook files.
-
-See [Design Goals](./docs/design-goals.md) for how frooky pursues these goals.
+For more on what frooky is and isn't, read the [Design Goals](./docs/design-goals.md).
 
 ## Structured Input / Output
 
