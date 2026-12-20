@@ -60,9 +60,11 @@ type JavaHookCall = { installedHook: InstalledJavaHook; logTarget: string; stack
 
 export class JavaHookManager extends HookManager<JavaHookDeclaration, JavaHook, Java.Wrapper> {
   private readonly classResolver: JavaClassResolver;
+  private readonly retiredReplacements: RetiredReplacements;
 
-  constructor(platformStackTrace: PlatformStackTrace, frookyAgent: FrookyAgent) {
+  constructor(platformStackTrace: PlatformStackTrace, frookyAgent: FrookyAgent, retiredReplacementIdleMs?: number) {
     super(JavaDecoderResolver, platformStackTrace, frookyAgent);
+    this.retiredReplacements = new RetiredReplacements(retiredReplacementIdleMs);
     this.classResolver = new JavaClassResolver(
       (method, methodName, observer) => this.observe(method, methodName, observer),
       () => Promise.resolve(this.frookyAgent.targetReady),
@@ -73,7 +75,6 @@ export class JavaHookManager extends HookManager<JavaHookDeclaration, JavaHook, 
   private readonly hookedOverloads = new Map<string, HookedOverload>();
   private readonly failedHooks = new WeakSet<JavaHook>();
   private readonly preparedFactories = new Set<Java.ClassFactory>();
-  private readonly retiredReplacements = new RetiredReplacements();
   private detaching = false;
 
   async resolveHooks(

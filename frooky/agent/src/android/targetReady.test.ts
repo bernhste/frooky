@@ -5,6 +5,7 @@ import { PlatformStackTrace } from "../shared/platformStackTrace";
 import { settledState, signal } from "../shared/testSupport";
 import { JavaHookManager } from "./hook/javaHookManager";
 import { Gate, holdBackUntil, TargetReady } from "./targetReady";
+import { createTestHookManager } from "./hook/testHookManager";
 
 const stackTrace: PlatformStackTrace = { build: () => ({ javaStackTrace: [], nativeStackTrace: [] }) };
 
@@ -56,7 +57,7 @@ describe("Gate", () => {
 // These hook java.lang.Integer.reverse(int), which only the test calls, and revert their hooks.
 describe("JavaHookManager.holdBack() with a Gate", () => {
   it("holds a call of the method back on its thread until the gate opens", async () => {
-    const manager = new JavaHookManager(stackTrace, {} as FrookyAgent);
+    const manager = createTestHookManager(stackTrace, {} as FrookyAgent);
     const gate = new Gate();
     const entered = signal();
     const reverse = Java.use("java.lang.Integer").reverse.overload("int");
@@ -84,7 +85,7 @@ describe("JavaHookManager.holdBack() with a Gate", () => {
 describe("holdBackUntil()", () => {
   // `entered` resolves once a call waits in what holdBackUntil() installed
   function setup() {
-    const manager = new JavaHookManager(stackTrace, {} as FrookyAgent);
+    const manager = createTestHookManager(stackTrace, {} as FrookyAgent);
     const reverse = Java.use("java.lang.Integer").reverse.overload("int");
     const called = () => onMainThread(() => Java.use("java.lang.Integer").reverse(1));
     const entered = signal();
@@ -166,7 +167,7 @@ describe("TargetReady", () => {
     const targetReady = new TargetReady();
     await targetReady.promise;
     expect(targetReady.isReady).toBe(true);
-    const manager = new JavaHookManager(stackTrace, {} as FrookyAgent);
+    const manager = createTestHookManager(stackTrace, {} as FrookyAgent);
     const loadedApk = Java.use("android.app.LoadedApk");
     const methodName = "makeApplicationInner" in loadedApk ? "makeApplicationInner" : "makeApplication";
 

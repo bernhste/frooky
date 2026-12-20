@@ -138,6 +138,8 @@ jobs:
           api-level: ${{ matrix.api-level }}
           target: google_apis
           arch: x86_64
+          # true, the default, deletes the AVD with the booted snapshot that setup-android-emulator restores
+          force-avd-creation: false
           # the emulator logs to the step output; the part after the options is shell syntax that drops its rendering errors
           emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim 2>&1 | grep --line-buffered -v -e ColorBuffer -e color.buffer -e DisplaySurfaceGl -e previous.context
           disable-animations: true
