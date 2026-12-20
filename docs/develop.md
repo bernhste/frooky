@@ -188,7 +188,7 @@ make build TARGET_APP=value-passing   # writes dist/value-passing.app
 make install TARGET_APP=value-passing
 ```
 
-`make build-all` and `make install-all` also build and install `value-passing-release`, the same app as a stripped Release build, which `tests/host/integration/ios/test_stripped_app.py` runs, and `self-terminating`, which ends itself when you press "Start", for `test_self_termination.py`. An app's `app.mk` sets its build configuration and extra build settings. Every app embeds `MastgSDK.framework`, a third-party SDK that the Makefile builds from `tests/target-apps/ios/MastgSDK` with `swiftc` before the app and embeds into it afterwards (`prepare_ios_build.py build-sdk` and `embed-sdk`).
+`make build-all` and `make install-all` also build and install `value-passing-release`, the same app as a stripped Release build, which `tests/host/integration/ios/test_stripped_app.py` runs, and `self-terminating`, which ends itself, for `test_self_termination.py`. An app's `app.mk` sets its build configuration, extra build settings and `GADGET_ON_LOAD`: with `wait`, Frida Gadget holds the app at launch until a client resumes it. Every app embeds `MastgSDK.framework`, a third-party SDK that the Makefile builds from `tests/target-apps/ios/MastgSDK` with `swiftc` before the app and embeds into it afterwards (`prepare_ios_build.py build-sdk` and `embed-sdk`).
 
 Then, on macOS from `frooky/agent` and the repository root:
 
@@ -201,10 +201,26 @@ uv run pytest tests/host/integration/ios                          # the integrat
 
 Inside the Linux devcontainer, `xcodebuild` and `xcrun` aren't available, and `frida` cannot attach directly to macOS Simulator PIDs or USB iOS devices. Instead, build and install the iOS target apps **on the macOS host** with an embedded `FridaGadget.dylib`, and connect to the Gadget TCP listener from inside the devcontainer:
 
-| Target                         | Build & install on macOS                                                                                                                                                              | Requirements on macOS                                                                                                                            | Devcontainer `fridaHost`                                                                                                                    |
-| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| **iOS Simulator**              | `uv run scripts/target_apps.py build -p ios --gadget && uv run scripts/devices.py install --platform ios`                                                                             | Xcode (downloads `frida-gadget-*-ios-simulator-universal.dylib`, listens on `127.0.0.1:27042`; ad-hoc signed, no `teamId` or `gum-graft`)        | `host.docker.internal:27042`                                                                                                                |
-| **Physical jailed iOS device** | `uv run scripts/target_apps.py build -p ios --sdk device --gadget --gum-graft && uv run scripts/devices.py install -d ios-device` (add `--gadget-address 0.0.0.0` on build for Wi-Fi) | Xcode, `gum-graft` on `PATH`, Apple Development `teamId` (downloads `frida-gadget-*-ios-universal.dylib`, runs `gum-graft`, signs with `teamId`) | `host.docker.internal:27043` (auto-relayed over USB `usbmuxd` by `host-services.sh`) or `<device-lan-ip>:27042` (`--frida-host` over Wi-Fi) |
+**iOS Simulator:**
+
+```bash
+uv run scripts/target_apps.py build -p ios --gadget
+uv run scripts/devices.py install --platform ios
+```
+
+- Needs Xcode. The build downloads `frida-gadget-*-ios-simulator-universal.dylib`, which listens on `127.0.0.1:27042`, and signs the app ad hoc: no `teamId` or `gum-graft`.
+- `fridaHost` in the devcontainer: `host.docker.internal:27042`
+
+**Physical jailed iOS device:**
+
+```bash
+uv run scripts/target_apps.py build -p ios --sdk device --gadget --gum-graft   # for Wi-Fi: --gadget-address 0.0.0.0
+uv run scripts/devices.py install -d ios-device
+```
+
+- Needs Xcode, `gum-graft` on `PATH` and an Apple Development `teamId`. The build downloads `frida-gadget-*-ios-universal.dylib`, runs `gum-graft` and signs with the `teamId`.
+- `fridaHost` in the devcontainer over USB: `host.docker.internal:27043`, which `host-services.sh` relays through `usbmuxd`
+- `fridaHost` in the devcontainer over Wi-Fi: `<device-lan-ip>:27042` (`--frida-host`)
 
 - **Gadget bind address (`127.0.0.1` by default):** By default, `FridaGadget.config` binds only to `127.0.0.1:27042` so neither Simulator nor USB device builds expose port `27042` on external networks (`host.docker.internal:27042` reaches the Simulator on macOS, and `.devcontainer/host-services.sh` bridges `host.docker.internal:27043+` over macOS `usbmuxd` to `127.0.0.1:27042` on USB-attached iOS devices). Pass `--gadget-address 0.0.0.0` (or `GADGET_ADDRESS=0.0.0.0` with `make`) and `--frida-host <device-ip>:27042` only when connecting to a physical device over Wi-Fi/LAN.
 

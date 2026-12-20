@@ -38,6 +38,14 @@ OVERRIDE_IS_TAMPERED = SCRIPTS / "override_is_tampered.js"
 IS_TAMPERED_HOOK = 'hookCollections:\n  - objcClass: MastgSelfCheck\n    hooks: ["-isTampered"]\n'
 KILL_REPORT = "Theapptriestoenditself:kill("
 EXIT_REPORT = "Theapptriestoenditself:exit(1)"
+# Exported by SelfCheck.m, which only a build with Gadget links.
+EARLY_HOOKS = f"""\
+{IS_TAMPERED_HOOK}  - module: MASTestApp*
+    hooks:
+      - symbol: is_tampered
+        returns: int
+"""
+EARLY_IS_TAMPERED_EVENT = {"symbol": "is_tampered", "returnValue": {"value": 1}}
 
 
 def _without_whitespace(output):
@@ -49,6 +57,42 @@ def _is_tampered_event(value):
     return {"objcClass": "MastgSelfCheck", "method": "isTampered", "returnValue": {"value": value}}
 
 
+@pytest.mark.skipif(not os.environ.get("IOS_FRIDA_HOST"), reason="needs a Frida Gadget that holds the app at launch")
+@pytest.mark.parametrize("platform", ["ios"], indirect=True)
+class TestUserScriptsInAnAppThatEndsItselfAtLaunch:
+    def test_reports_the_check_that_ends_the_app_before_main(self, run_frooky_on_waiting_gadget, find_matched_events):
+        output, code = run_frooky_on_waiting_gadget(EARLY_HOOKS, SELF_TERMINATING_APP, frooky_args=["-v"])
+
+        assert code == 1, output
+        report = _without_whitespace(output)
+        assert KILL_REPORT in report, output
+        assert "check_on_load" in report, output
+        assert EXIT_REPORT not in report, output
+        assert len(find_matched_events(EARLY_IS_TAMPERED_EVENT)) == 1, output
+
+    def test_native_script_stops_the_check_before_main(self, run_frooky_on_waiting_gadget, find_matched_events):
+        output, code = run_frooky_on_waiting_gadget(EARLY_HOOKS, SELF_TERMINATING_APP, user_scripts=[BLOCK_KILL], frooky_args=["-v"])
+
+        assert code == 1, output
+        report = _without_whitespace(output)
+        assert KILL_REPORT in report, output
+        assert EXIT_REPORT in report, output
+        assert "check_on_launch" in report, output
+        assert len(find_matched_events(EARLY_IS_TAMPERED_EVENT)) == 1, output
+        assert len(find_matched_events(_is_tampered_event(True))) == 1, output
+
+    def test_scripts_stop_the_checks_at_launch_and_on_start(self, run_frooky_on_waiting_gadget, find_matched_events):
+        output, code = run_frooky_on_waiting_gadget(EARLY_HOOKS, SELF_TERMINATING_APP, user_scripts=[BLOCK_KILL, OVERRIDE_IS_TAMPERED], frooky_args=["-v"])
+
+        assert code == 0, output
+        report = _without_whitespace(output)
+        assert report.count(KILL_REPORT) == 2, output
+        assert EXIT_REPORT not in report, output
+        assert len(find_matched_events(EARLY_IS_TAMPERED_EVENT)) == 1, output
+        assert len(find_matched_events(_is_tampered_event(False))) == 2, output
+
+
+@pytest.mark.skipif(bool(os.environ.get("IOS_FRIDA_TARGET")), reason="a build with Gadget ends itself before Start can be pressed")
 @pytest.mark.parametrize("platform", ["ios"], indirect=True)
 class TestUserScriptsInASelfTerminatingApp:
     def test_reports_the_kill_that_ends_the_app(self, run_frooky_until_start_ends_app):

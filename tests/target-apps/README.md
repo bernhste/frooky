@@ -53,7 +53,7 @@ make install TARGET_APP=value-passing-java
 
 ## iOS
 
-`tests/target-apps/ios/` holds [`value-passing`](./ios/value-passing/README.md) (`value_passing.frooky.target.app`), `value-passing-release` (`value_passing_release.frooky.target.app`, stripped Release build), and [`self-terminating`](./ios/self-terminating/README.md) (`self_terminating.frooky.target.app`, ends itself when you press "Start"), based on [`mas-app-ios`](https://github.com/cpholguera/mas-app-ios). Building and installing runs on macOS with Xcode; Swift hooks need an arm64 process, i.e. a simulator on an Apple silicon Mac or a device:
+`tests/target-apps/ios/` holds [`value-passing`](./ios/value-passing/README.md) (`value_passing.frooky.target.app`), `value-passing-release` (`value_passing_release.frooky.target.app`, stripped Release build), and [`self-terminating`](./ios/self-terminating/README.md) (`self_terminating.frooky.target.app`, ends itself when you press "Start", and with Gadget already at launch), based on [`mas-app-ios`](https://github.com/cpholguera/mas-app-ios). Building and installing runs on macOS with Xcode; Swift hooks need an arm64 process, i.e. a simulator on an Apple silicon Mac or a device:
 
 ```sh
 # From the repository root on macOS (`python3` works directly if `.venv` isn't on the host):

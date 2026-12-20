@@ -355,12 +355,12 @@ A high-frequency function, e.g. `malloc`, is called mostly by code you aren't in
 
 `callerFilter` is one condition, or `not` with one, as in an `argFilter`, compiled once per hook (`compileCallerFilter()`). What the condition is compared with depends on the hook:
 
-| Hook kind   | Compared with                                                      | Costs                                                                                   | Details                                       |
-| ----------- | ------------------------------------------------------------------ | --------------------------------------------------------------------------------------- | --------------------------------------------- |
-| Native      | the name of the module of the direct caller, by its return address | an address comparison, in native code (CModule) if possible                             | [Native Hooks](./native.md#caller-filters)    |
-| Java        | each frame of the Java stack as `<class>.<method>`                 | a walk of the Java stack per call                                                       | [Java Hooks](./java.md#caller-filters)        |
-| Objective-C | the name of the module of the direct caller, by its return address | an address comparison, in native code (CModule) if possible, in JS for swizzled methods | [Objective-C Hooks](./objc.md#caller-filters) |
-| Swift       | the name of the module of the direct caller, by its return address | an address comparison in JS (`Swift.Interceptor`)                                       | [Swift Hooks](./swift.md#filters)             |
+| Hook kind                               | Compared with                                                      | Costs                                                                                   |
+| --------------------------------------- | ------------------------------------------------------------------ | --------------------------------------------------------------------------------------- |
+| [Native](./native.md#caller-filters)    | the name of the module of the direct caller, by its return address | an address comparison, in native code (CModule) if possible                             |
+| [Java](./java.md#caller-filters)        | each frame of the Java stack as `<class>.<method>`                 | a walk of the Java stack per call                                                       |
+| [Objective-C](./objc.md#caller-filters) | the name of the module of the direct caller, by its return address | an address comparison, in native code (CModule) if possible, in JS for swizzled methods |
+| [Swift](./swift.md#filters)             | the name of the module of the direct caller, by its return address | an address comparison in JS (`Swift.Interceptor`)                                       |
 
 The native, Objective-C and Swift filters share `NativeCallerFilter`, which turns the matching modules into address ranges and keeps them current while modules load and unload. Native and Objective-C Interceptor hooks also share the CModule listener (`NativeFilteredListener`) that compares the return address in native code, so a call no filter matches never enters JavaScript. With `not`, the ranges are the addresses between the matching modules. A function or method only gets it if all of its hooks have a `callerFilter` and none needs Frida's own `CpuContext`, e.g. for a native stack trace; see [Native Hooks](./native.md#which-listener-a-function-gets), [Objective-C Hooks](./objc.md#which-listener-a-method-gets) and [Swift Hooks](./swift.md#filters). See [Caller Filters](../additional-features.md#caller-filters) for how to write them, examples and pitfalls.
 
@@ -392,12 +392,12 @@ As the filter needs the decoded value, an `argFilter` doesn't save the cost of d
 
 Decoders turn a parameter or return value into JSON. Each hook kind has a **decoder resolver** that picks the decoder of a value from its type and its merged decoder settings:
 
-| Hook kind   | Decoder resolver        | Type the decoder is picked by                                       | Decided per                             | Details                                 |
-| ----------- | ----------------------- | ------------------------------------------------------------------- | --------------------------------------- | --------------------------------------- |
-| Native      | `NativeDecoderResolver` | the declared C type                                                 | hook                                    | [Native Hooks](./native.md#decoders)    |
-| Java        | `JavaDecoderResolver`   | the overload's type, then the object's runtime class                | hook, and per runtime class for objects | [Java Hooks](./java.md#decoders)        |
-| Objective-C | `ObjcDecoderResolver`   | the type encoding or declared type, then the object's runtime class | hook, and per value for objects         | [Objective-C Hooks](./objc.md#decoders) |
-| Swift       | `SwiftDecoderResolver`  | the type in the method's demangled symbol, and its layout           | hook                                    | [Swift Hooks](./swift.md#decoders)      |
+| Hook kind                         | Decoder resolver        | Type the decoder is picked by                                       | Decided per                             |
+| --------------------------------- | ----------------------- | ------------------------------------------------------------------- | --------------------------------------- |
+| [Native](./native.md#decoders)    | `NativeDecoderResolver` | the declared C type                                                 | hook                                    |
+| [Java](./java.md#decoders)        | `JavaDecoderResolver`   | the overload's type, then the object's runtime class                | hook, and per runtime class for objects |
+| [Objective-C](./objc.md#decoders) | `ObjcDecoderResolver`   | the type encoding or declared type, then the object's runtime class | hook, and per value for objects         |
+| [Swift](./swift.md#decoders)      | `SwiftDecoderResolver`  | the type in the method's demangled symbol, and its layout           | hook                                    |
 
 What all of them share, in `HookManager`:
 
@@ -417,12 +417,12 @@ Objective-C hooks hand their C values (e.g. `int`, `BOOL`, `const char *`) to th
 
 Stack traces are off by default: a hook only captures them with `nativeStackTrace: true` or `javaStackTrace: true` (Java frames). Each platform has its own `PlatformStackTrace`:
 
-| Hook kind   | Native frames                                                           | Java frames                    | Unsafe calls checked                                                 | Details                                     |
-| ----------- | ----------------------------------------------------------------------- | ------------------------------ | -------------------------------------------------------------------- | ------------------------------------------- |
-| Native      | from the call's CPU context                                             | Android, from `targetReady` on | `signal-stack`, `linker-busy` (Android), `low-stack`, `before-ready` | [Native Hooks](./native.md#stack-traces)    |
-| Java        | none, a Java hook has no CPU context                                    | yes                            | `signal-stack`, `linker-busy`, `before-ready`                        | [Java Hooks](./java.md#stack-traces)        |
-| Objective-C | from the call's CPU context, or from inside the swizzled implementation | none                           | `signal-stack`, `low-stack`                                          | [Objective-C Hooks](./objc.md#stack-traces) |
-| Swift       | from the call's CPU context                                             | none                           | `signal-stack`, `low-stack`                                          | [Swift Hooks](./swift.md#stack-traces)      |
+| Hook kind                             | Native frames                                                           | Java frames                    | Unsafe calls checked                                                 |
+| ------------------------------------- | ----------------------------------------------------------------------- | ------------------------------ | -------------------------------------------------------------------- |
+| [Native](./native.md#stack-traces)    | from the call's CPU context                                             | Android, from `targetReady` on | `signal-stack`, `linker-busy` (Android), `low-stack`, `before-ready` |
+| [Java](./java.md#stack-traces)        | none, a Java hook has no CPU context                                    | yes                            | `signal-stack`, `linker-busy`, `before-ready`                        |
+| [Objective-C](./objc.md#stack-traces) | from the call's CPU context, or from inside the swizzled implementation | none                           | `signal-stack`, `low-stack`                                          |
+| [Swift](./swift.md#stack-traces)      | from the call's CPU context                                             | none                           | `signal-stack`, `low-stack`                                          |
 
 A stack walk runs on the app's thread and stack, inside the hooked call. In some calls it can crash or hang the app, e.g. on a small signal stack or while another thread holds the linker's lock. Instead of capturing no stack traces at all, frooky checks every call that needs one (`detectUnsafeContext()`) and only leaves out the frames whose walk is unsafe in that call, see [Native Hooks: Stack Traces](./native.md#stack-traces). The event's `stackTrace` then gets a `skipped` field with the reason, see [Skipped Stack Traces](../additional-features.md#skipped-stack-traces).
 

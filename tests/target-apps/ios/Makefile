@@ -18,6 +18,8 @@ ifeq ($(PLATFORM)-$(GUM_GRAFT_ENABLED),simulator-1)
 endif
 GADGET_ADDRESS    ?= 127.0.0.1
 GADGET_PORT       ?= 27042
+# resume | wait: wait holds the app before its own code runs, until a client resumes it. An app's app.mk can set it.
+GADGET_ON_LOAD    ?= resume
 SIM_UDID          ?= booted
 DEVICE_UDID       ?=
 TEAM_ID           ?=
@@ -34,7 +36,7 @@ ifdef TARGET_APP
     $(error TARGET_APP "$(TARGET_APP)" must be a directory inside $(CURDIR))
   endif
 
-  # An app's app.mk can set CONFIGURATION and BUILD_SETTINGS, e.g. for a stripped Release build.
+  # An app's app.mk can set CONFIGURATION and BUILD_SETTINGS, e.g. for a stripped Release build, and GADGET_ON_LOAD.
   CONFIGURATION  := Debug
   BUILD_SETTINGS :=
   -include $(_APP_ABS)/app.mk
@@ -45,6 +47,9 @@ ifdef TARGET_APP
   DERIVED_DATA := $(BUILD_DIR)/derived-data-$(PLATFORM)
   GADGET_STAGE := $(BUILD_DIR)/gadget-$(PLATFORM)
   SDK_DIR      := $(BUILD_DIR)/sdk-$(PLATFORM)
+  # Code that runs before main(), which frooky can only hook while Gadget holds the app.
+  OBJC_SOURCES := $(if $(filter 1,$(GADGET)),$(wildcard $(_APP_ABS)/*.m))
+  OBJECTS_DIR  := $(BUILD_DIR)/objects-$(PLATFORM)
   SDK_SUFFIX   := $(if $(filter device,$(PLATFORM)),iphoneos,iphonesimulator)
   IOS_APP_SRC  := $(DERIVED_DATA)/Build/Products/$(CONFIGURATION)-$(SDK_SUFFIX)
   APP_DST      := $(DIST_DIR)/$(TARGET_APP).app
@@ -90,8 +95,19 @@ build: $(BUILD_DIR) $(DIST_DIR)
 		--out-dir "$(SDK_DIR)" \
 		--project-dir "$(CLONE_DIR)" \
 		--configuration "$(CONFIGURATION)"
-	@printf 'FRAMEWORK_SEARCH_PATHS = $$(inherited) "%s"\nFROOKY_SDK_LDFLAGS = -framework MastgSDK -Wl,-rpath,@executable_path/Frameworks\nOTHER_LDFLAGS = $$(inherited) $$(FROOKY_SDK_LDFLAGS) $$(FROOKY_GADGET_LDFLAGS)\n' "$(SDK_DIR)" >> "$(CLONE_DIR)/Local.xcconfig" && \
+	@printf 'FRAMEWORK_SEARCH_PATHS = $$(inherited) "%s"\nFROOKY_SDK_LDFLAGS = -framework MastgSDK -Wl,-rpath,@executable_path/Frameworks\nOTHER_LDFLAGS = $$(inherited) $$(FROOKY_SDK_LDFLAGS) $$(FROOKY_OBJECT_LDFLAGS) $$(FROOKY_GADGET_LDFLAGS)\n' "$(SDK_DIR)" >> "$(CLONE_DIR)/Local.xcconfig" && \
 		echo "Configured MastgSDK.framework link flags ($(SDK_DIR))"
+
+	@for source in $(OBJC_SOURCES); do \
+		OBJECT=$$(python3 "$(PREPARE_SCRIPT)" build-object \
+			--platform "$(PLATFORM)" \
+			--source "$$source" \
+			--out-dir "$(OBJECTS_DIR)" \
+			--project-dir "$(CLONE_DIR)" \
+			--configuration "$(CONFIGURATION)") && \
+		printf 'FROOKY_OBJECT_LDFLAGS = $$(inherited) "%s"\n' "$$OBJECT" >> "$(CLONE_DIR)/Local.xcconfig" && \
+		echo "Configured $$(basename "$$source") link flags ($$OBJECT)" || exit 1; \
+	done
 
 	@if [ "$(GADGET)" = "1" ]; then \
 		STAGED=$$(python3 "$(PREPARE_SCRIPT)" stage-gadget \
@@ -162,6 +178,7 @@ build: $(BUILD_DIR) $(DIST_DIR)
 			--staged-gadget "$(GADGET_STAGE)/FridaGadget.dylib" \
 			--address "$(GADGET_ADDRESS)" \
 			--port "$(GADGET_PORT)" \
+			--on-load "$(GADGET_ON_LOAD)" \
 			$(if $(TEAM_ID),--team-id "$(TEAM_ID)") \
 			--gum-graft "$(GUM_GRAFT)" \
 			$(if $(filter 1,$(GUM_GRAFT_ENABLED)),--enable-gum-graft,--no-enable-gum-graft); \

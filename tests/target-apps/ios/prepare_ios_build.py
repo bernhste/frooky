@@ -199,14 +199,14 @@ def _resolve_gum_graft(platform: str, gum_graft: bool | None) -> bool:
     return use_graft
 
 
-def gadget_config(platform: str, address: str, port: int, *, gum_graft: bool | None = None) -> dict:
+def gadget_config(platform: str, address: str, port: int, *, gum_graft: bool | None = None, on_load: str = "resume") -> dict:
     use_graft = _resolve_gum_graft(platform, gum_graft)
     return {
         "interaction": {
             "type": "listen",
             "address": address,
             "port": port,
-            "on_load": "resume",
+            "on_load": on_load,
         },
         # Pre-signed gum-graft trampolines require code_signing="required"; ungrafted builds keep "optional".
         "code_signing": "required" if use_graft else "optional",
@@ -380,6 +380,25 @@ def build_sdk(platform: str, source: Path, out_dir: Path, min_os: str) -> Path:
     return framework
 
 
+# An Objective-C source that isn't part of the Xcode project, linked into the app's binary. The name of the object file
+# changes with the source, so that Xcode links the app again.
+def build_object(platform: str, source: Path, out_dir: Path, min_os: str) -> Path:
+    out_dir.mkdir(parents=True, exist_ok=True)
+    digest = hashlib.sha256(source.read_bytes()).hexdigest()[:12]
+    target = out_dir / f"{source.stem}-{digest}.o"
+    if platform == "simulator":
+        sdk, archs, min_os_flag = "iphonesimulator", SIMULATOR_ARCHS, f"-mios-simulator-version-min={min_os}"
+    else:
+        sdk, archs, min_os_flag = "iphoneos", DEVICE_ARCHS, f"-miphoneos-version-min={min_os}"
+    arch_flags = [flag for arch in archs for flag in ("-arch", arch)]
+    subprocess.run(
+        ["xcrun", "--sdk", sdk, "clang", "-c", "-fobjc-arc", "-fmodules", "-g", *arch_flags, min_os_flag, str(source), "-o", str(target)],
+        check=True,
+        stdout=sys.stderr,
+    )
+    return target
+
+
 def embed_sdk(*, platform: str, app_bundle: Path, sdk_dir: Path, team_id: str | None = None) -> None:
     framework = sdk_dir / f"{SDK_NAME}.framework"
     if not (framework / SDK_NAME).is_file():
@@ -510,6 +529,7 @@ def finalize_app(
     team_id: str | None = None,
     gum_graft_bin: str = "gum-graft",
     gum_graft: bool | None = None,
+    on_load: str = "resume",
 ) -> None:
     use_graft = _resolve_gum_graft(platform, gum_graft)
     code_binary = app_code_binary(app_bundle)
@@ -535,7 +555,7 @@ def finalize_app(
     # Keep FridaGadget.config in the .app root rather than Frameworks/: iOS installd rejects non-code files inside Frameworks/,
     # and Frida Gadget automatically falls back from Frameworks/FridaGadget.config to <App>.app/FridaGadget.config on iOS.
     (app_bundle / "FridaGadget.config").write_text(
-        json.dumps(gadget_config(platform, address, port, gum_graft=use_graft), indent=2) + "\n",
+        json.dumps(gadget_config(platform, address, port, gum_graft=use_graft, on_load=on_load), indent=2) + "\n",
         encoding="utf-8",
     )
 
@@ -571,6 +591,13 @@ def build_parser() -> argparse.ArgumentParser:
     p_sdk_build.add_argument("--project-dir", type=Path, required=True, help="The app's Xcode project, for its deployment target")
     p_sdk_build.add_argument("--configuration", default="Debug")
 
+    p_object = sub.add_parser("build-object", help="Compile an Objective-C source of an app and print the object file to link")
+    p_object.add_argument("--platform", choices=("simulator", "device"), required=True)
+    p_object.add_argument("--source", type=Path, required=True)
+    p_object.add_argument("--out-dir", type=Path, required=True)
+    p_object.add_argument("--project-dir", type=Path, required=True, help="The app's Xcode project, for its deployment target")
+    p_object.add_argument("--configuration", default="Debug")
+
     p_sdk_embed = sub.add_parser("embed-sdk", help="Embed the built MastgSDK framework into the app and re-sign it")
     p_sdk_embed.add_argument("--platform", choices=("simulator", "device"), required=True)
     p_sdk_embed.add_argument("--app", type=Path, required=True)
@@ -583,6 +610,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_fin.add_argument("--staged-gadget", type=Path, required=True)
     p_fin.add_argument("--address", default="127.0.0.1")
     p_fin.add_argument("--port", type=int, default=27042)
+    p_fin.add_argument("--on-load", choices=("resume", "wait"), default="resume")
     p_fin.add_argument("--team-id")
     p_fin.add_argument("--gum-graft", default="gum-graft")
     p_fin.add_argument("--enable-gum-graft", dest="enable_gum_graft", action=argparse.BooleanOptionalAction, default=None)
@@ -608,6 +636,9 @@ def main() -> int:
         elif args.command == "build-sdk":
             min_os = deployment_target(args.project_dir, args.configuration, args.platform)
             print(build_sdk(args.platform, args.source, args.out_dir, min_os))
+        elif args.command == "build-object":
+            min_os = deployment_target(args.project_dir, args.configuration, args.platform)
+            print(build_object(args.platform, args.source, args.out_dir, min_os))
         elif args.command == "embed-sdk":
             embed_sdk(platform=args.platform, app_bundle=args.app, sdk_dir=args.sdk_dir, team_id=args.team_id)
         elif args.command == "finalize-app":
@@ -620,6 +651,7 @@ def main() -> int:
                 team_id=args.team_id,
                 gum_graft_bin=args.gum_graft,
                 gum_graft=args.enable_gum_graft,
+                on_load=args.on_load,
             )
     except BuildError as err:
         print(f"ERROR: {err}", file=sys.stderr)

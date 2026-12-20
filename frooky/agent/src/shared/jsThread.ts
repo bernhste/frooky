@@ -1,9 +1,26 @@
 import { CURRENT_PLATFORM } from "./platform";
 
-// Captured at script load, which runs on Frida's JS thread (hooks and observers run on app threads).
-const jsThreadId = Process.getCurrentThreadId();
-
 export const JS_THREAD_POLL_MS = 20;
+
+const pthreadMainNp = CURRENT_PLATFORM === "ios" ? new NativeFunction(Module.getGlobalExportByName("pthread_main_np"), "int", []) : undefined;
+
+function isMainThread(): boolean {
+  return pthreadMainNp ? pthreadMainNp() === 1 : Process.getCurrentThreadId() === Process.id;
+}
+
+// Captured at script load, which runs on Frida's JS thread (hooks and observers run on app threads).
+let jsThreadId: ThreadId | undefined = Process.getCurrentThreadId();
+
+// Frida Gadget with `"on_load": "wait"` runs JS on the app's main thread until the app is resumed, and then on a thread of
+// its own.
+if (isMainThread()) {
+  jsThreadId = undefined;
+  const captureOwnThread = () => {
+    if (isMainThread()) setTimeout(captureOwnThread, JS_THREAD_POLL_MS);
+    else jsThreadId = Process.getCurrentThreadId();
+  };
+  setTimeout(captureOwnThread, JS_THREAD_POLL_MS);
+}
 
 const queuedTimers: { callback: () => void; delayMs: number }[] = [];
 

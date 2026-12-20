@@ -117,15 +117,20 @@ A `HookedOverload` has three lists, each replaced, never changed, so a call in p
 
 Some hooks break the app with a plain frida-java-bridge hook that only calls the original method. `javaBridgeWorkarounds.ts` fixes these, one section each, with a repro:
 
-| Issue                                                                                                                               | Affected                          | Fix                                                                                                                                                                      |
-| ----------------------------------------------------------------------------------------------------------------------------------- | --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| A hook on an intrinsic or a precompiled boot image method overflows the stack, e.g. `String.equals()`                               | Android 16                        | `repairAccessFlags()`: the replacement gets only the low access flags plus `kAccCompileDontBother`; the original's flags are restored on unhook                          |
-| Hooks on a class that isn't initialized yet miss calls                                                                              | Android 12 and 13                 | `initializeClass()`: `Class.forName(name, true, loader)` before the class's first hook, which runs its static initializer on frooky's thread, earlier than the app would |
-| A hook installed while a copying GC runs crashes the app on its first call                                                          | Android 12 (any version possible) | `awaitGcInstrumentation()`: before the first hook, hook and unhook a method nothing calls, which attaches the bridge's GC listeners, then wait until no GC runs          |
-| Two methods with the same AOT code (e.g. a shared JNI trampoline), reverted out of order, corrupt it                                | frida-java-bridge 7.1.0+          | `installJavaHook()` and `revertJavaHook()` count the users of each code address and patch it once                                                                        |
-| Patching an `ArtMethod` or its `LinearAlloc` clone during MarkCompact compaction throws access violation                            | Android 15+ (`userfaultfd` GC)    | `installJavaHook()`, `repairAccessFlags()` and `revertJavaHook()` fault `ArtMethod` ranges in natively (`exceptions: "propagate"`) so ART's `SIGBUS` handler maps them   |
-| `Java.enumerateLoadedClassesSync()` deadlocks with class definition and the MarkCompact GC                                          | Android 15                        | `enumerateLoadedClassNames()` reads each class's descriptor natively inside ART's class visitor, used by `matchPatterns()`                                               |
-| A hooked constructor with a generic parameter and a primitive array, e.g. of `KeyGenParameterSpec`, throws `ClassNotFoundException` | All versions                      | `Env.prototype.getArrayTypeName()` is wrapped to return the names of arrays (`[I` instead of `[Lint;`)                                                                   |
+- **Android 16:** A hook on an intrinsic or a precompiled boot image method overflows the stack, e.g. `String.equals()`
+  - Fix: `repairAccessFlags()`: the replacement gets only the low access flags plus `kAccCompileDontBother`; the original's flags are restored on unhook
+- **Android 12 and 13:** Hooks on a class that isn't initialized yet miss calls
+  - Fix: `initializeClass()`: `Class.forName(name, true, loader)` before the class's first hook, which runs its static initializer on frooky's thread, earlier than the app would
+- **Android 12 (any version possible):** A hook installed while a copying GC runs crashes the app on its first call
+  - Fix: `awaitGcInstrumentation()`: before the first hook, hook and unhook a method nothing calls, which attaches the bridge's GC listeners, then wait until no GC runs
+- **frida-java-bridge 7.1.0+:** Two methods with the same AOT code (e.g. a shared JNI trampoline), reverted out of order, corrupt it
+  - Fix: `installJavaHook()` and `revertJavaHook()` count the users of each code address and patch it once
+- **Android 15+ (`userfaultfd` GC):** Patching an `ArtMethod` or its `LinearAlloc` clone during MarkCompact compaction throws access violation
+  - Fix: `installJavaHook()`, `repairAccessFlags()` and `revertJavaHook()` fault `ArtMethod` ranges in natively (`exceptions: "propagate"`) so ART's `SIGBUS` handler maps them
+- **Android 15:** `Java.enumerateLoadedClassesSync()` deadlocks with class definition and the MarkCompact GC
+  - Fix: `enumerateLoadedClassNames()` reads each class's descriptor natively inside ART's class visitor, used by `matchPatterns()`
+- **All versions:** A hooked constructor with a generic parameter and a primitive array, e.g. of `KeyGenParameterSpec`, throws `ClassNotFoundException`
+  - Fix: `Env.prototype.getArrayTypeName()` is wrapped to return the names of arrays (`[I` instead of `[Lint;`)
 
 **Source:**
 

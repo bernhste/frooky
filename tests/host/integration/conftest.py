@@ -1003,6 +1003,41 @@ def run_frooky_until_start_ends_app(platform, output_file_path, app_session, tmp
     return _run
 
 
+# Gadget with "on_load": "wait" holds the app at launch; spawning Gadget lets frooky install its hooks before the app goes on.
+@pytest.fixture
+def run_frooky_on_waiting_gadget(platform, output_file_path, appium_drivers, active_apps, tmp_path):
+    def _run(hook_file_yaml, target_app, user_scripts=(), frooky_args=()):
+        app_bundle_id = _app_bundle_id(target_app, platform)
+        driver = _driver_with_app_stopped(platform, appium_drivers, active_apps, app_bundle_id)
+        hook_path = tmp_path / "hooks.yaml"
+        hook_path.write_text(hook_file_yaml, encoding="utf8")
+
+        def launch():
+            try:
+                driver.activate_app(app_bundle_id)
+            except (WebDriverException, urllib3.exceptions.HTTPError):
+                # The app can end before the driver has answered.
+                pass
+
+        # The driver may only answer once the app goes on.
+        launcher = threading.Thread(target=launch, daemon=True)
+        launcher.start()
+        _wait_for_frida_host(IOS_FRIDA_HOST)
+        args = [*_frooky_device_args(platform), "-f", "re.frida.Gadget", *frooky_args, *_user_script_args(user_scripts), "-o", str(output_file_path), str(hook_path)]
+        process, chunks, pump = _start_frooky(args, tmp_path)
+        try:
+            _poll_until(lambda: process.poll() is not None or not launcher.is_alive(), APP_START_TIMEOUT)
+            launcher.join(timeout=UI_TIMEOUT)
+            if not _poll_until(lambda: process.poll() is not None, GADGET_CLOSE_TIMEOUT):
+                _run_mastg_test(driver, platform, app_bundle_id, process, chunks)
+        finally:
+            _stop_frooky(process)
+        pump.join(timeout=FROOKY_STOP_TIMEOUT)
+        return "".join(chunks), process.returncode
+
+    return _run
+
+
 @pytest.fixture
 def run_frooky_spawn(request, platform, output_file_path, appium_drivers, active_apps, tmp_path):
     def _run_frooky_spawn(hook_file_yaml, target_app, user_scripts=(), press_start=False, frooky_args=()):

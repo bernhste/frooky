@@ -221,13 +221,13 @@ Capturing stack traces provides visibility into the execution path leading up to
 
 These `settings` control stack traces and which callers a hook records, independent of argument/return value decoding:
 
-| Setting            | Type      | Default | Description                                                                                                                                                                                                                                                                                                                                                      |
-| ------------------ | --------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `maxStackFrames`   | `number`  | `5`     | A whole number, at least `0`. Limits the number of frames captured per event, separately for the native and the Java stack trace. It doesn't limit the caller filters.                                                                                                                                                                                           |
-| `nativeStackTrace` | `boolean` | `false` | Whether to capture native (C/C++) stack frames. Native, Objective-C and Swift (preview) hooks only: Java hooks have no native context, so it has no effect on them.                                                                                                                                                                                              |
-| `javaStackTrace`   | `boolean` | `false` | Whether to capture the Java stack frames that led to the call. Android only (for a native hook, the Java frames that led to the native call, if called from Java); no effect on iOS.                                                                                                                                                                             |
-| `callerFilter`     | `object`  | `null`  | Only records a call if its caller matches a condition, e.g. `{ startsWith: com.myapp. }` or `{ equals: libapp.so }`, or doesn't match it, e.g. `{ not: { equals: libapp.so } }`. Java hooks compare the methods on the Java stack; native, Objective-C and Swift (preview) hooks compare the module of the direct caller. See [Caller Filters](#caller-filters). |
-| `installEarly`     | `boolean` | `false` | Whether Android native hooks are installed before [`targetReady`](#targetready) instead of waiting for it, so they record what runs before it, e.g. the libraries an app's component factory loads. No effect on Java hooks and on iOS.                                                                                                                          |
+| Setting            | Default | Description                                                                                                                                                                                |
+| ------------------ | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `maxStackFrames`   | `5`     | How many frames to capture per event, separately for the native and the Java stack trace. At least `0`. Doesn't limit the caller filters.                                                  |
+| `nativeStackTrace` | `false` | Capture the native (C/C++) stack frames. No effect on Java hooks, which have no native context.                                                                                            |
+| `javaStackTrace`   | `false` | Capture the Java stack frames, for a native hook those that led to the native call. No effect on iOS.                                                                                      |
+| `callerFilter`     | `null`  | Only record a call if its caller matches a condition, e.g. `{ startsWith: com.myapp. }`, see [Caller Filters](#caller-filters).                                                            |
+| `installEarly`     | `false` | Install Android native hooks before [`targetReady`](#targetready), to record what runs before it, e.g. the libraries an app's component factory loads. No effect on Java hooks and on iOS. |
 
 In the output events, captured stack traces appear in the `stackTrace` object with separate arrays for `javaStackTrace` and `nativeStackTrace` (see [Output Format](./output.md)):
 
@@ -499,25 +499,31 @@ Hooks on low-level libc functions that the app calls very often, such as `open`,
 
 A few functions and methods break the app however they are hooked. frooky doesn't install these hooks, or leaves out their stack traces, and logs a warning instead:
 
-| Native function                              | Platforms    | Description                                                                  | Runtime | Blocked      | Reason                                                                                  | Instead                                                                   |
-| -------------------------------------------- | ------------ | ---------------------------------------------------------------------------- | ------- | ------------ | --------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
-| `pthread_getspecific`, `pthread_setspecific` | Android, iOS | Gets and sets thread-local storage (TLS) values by key.                      | all     | hook         | Used by Frida's Interceptor; hooking hangs the app                                      | –                                                                         |
-| `dlopen` (`libdl.so`)                        | Android      | Dynamically loads a shared library into the process address space.           | all     | hook         | Changes caller address, breaking linker namespace selection and library loading         | –                                                                         |
-| `memset`, `clock_gettime`                    | Android, iOS | `memset` fills memory with a byte; `clock_gettime` reads current clock time. | V8      | hook         | Called by V8 during hooks; causes recursive re-entry and crashes (`SIGTRAP`)            | QuickJS, the default runtime                                              |
-| `sigprocmask`                                | Android      | Examines or changes the calling thread's blocked signal mask.                | all     | stack traces | Called from ART's signal chain wrapper; stack walk crashes the app (`SIGSEGV`)          | A `callerFilter` still works (checks return address without a stack walk) |
-| `mmap`, with `installEarly: true`            | Android      | Maps files or anonymous virtual memory into the process address space.       | V8      | stack traces | Stack trace before `targetReady` under V8 stalls startup (`targetReady` never resolves) | QuickJS, or `installEarly: false`                                         |
+| Native function                              | Platforms    | What is blocked                   |
+| -------------------------------------------- | ------------ | --------------------------------- |
+| `pthread_getspecific`, `pthread_setspecific` | Android, iOS | The hook                          |
+| `dlopen` (`libdl.so`)                        | Android      | The hook                          |
+| `memset`, `clock_gettime`                    | Android, iOS | The hook, with the V8 runtime     |
+| `sigprocmask`                                | Android      | Stack traces                      |
+| `mmap`, with `installEarly: true`            | Android      | Stack traces, with the V8 runtime |
+
+- **`pthread_getspecific`, `pthread_setspecific`** (thread-local storage): Frida's Interceptor uses them itself, so hooking them hangs the app.
+- **`dlopen`**: the hook changes the caller's address, which breaks the linker's namespace selection, so libraries fail to load.
+- **`memset`, `clock_gettime`**: V8 calls them while it runs a hook, so the hook calls itself and the app crashes (`SIGTRAP`). Use QuickJS, the default runtime.
+- **`sigprocmask`** (the thread's blocked signals): it is called from ART's signal chain wrapper, where a stack walk crashes the app (`SIGSEGV`). A `callerFilter` still works, as it checks the return address without a stack walk.
+- **`mmap`**: under V8, a stack trace before `targetReady` stalls the app's startup, and `targetReady` never resolves. Use QuickJS, or `installEarly: false`.
 
 A function is matched by its symbol and module. Except for `dlopen`, the module is the C library: `libc.so` on Android; on iOS `libSystem.B.dylib` or the `libsystem_*.dylib` that defines the function, e.g. `libsystem_pthread.dylib`. The functions were measured on Android; on iOS they are blocked as a precaution, as the same cause is likely. A hook by `offset:` on one of these functions isn't detected.
 
-| Java method                                                                                                                      | Overloads            | Reason                                                                                                                                | Instead                                                   |
-| -------------------------------------------------------------------------------------------------------------------------------- | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------- |
-| `java.lang.String.$init`                                                                                                         | all                  | ART routes constructors to `StringFactory`; hook never runs or aborts                                                                 | The `newStringFrom*` methods of `java.lang.StringFactory` |
-| `java.lang.Object.$init`                                                                                                         | all                  | Called on every allocation; floods events and destabilizes ART                                                                        | –                                                         |
-| `java.lang.Object.getClass`                                                                                                      | all                  | frida-java-bridge calls it while it checks the type of an object; the hook calls itself until the stack overflows (Android 12 and 14) | –                                                         |
-| `java.lang.Class.forName`                                                                                                        | `(java.lang.String)` | Caller becomes boot class loader; app classes not found (`ClassNotFoundException`)                                                    | The overload with a `ClassLoader` parameter               |
-| `java.lang.System.loadLibrary`                                                                                                   | all                  | Caller becomes boot class loader; app libraries not found (`UnsatisfiedLinkError`)                                                    | –                                                         |
-| `newUpdater` of `java.util.concurrent.atomic.AtomicIntegerFieldUpdater`, `AtomicLongFieldUpdater`, `AtomicReferenceFieldUpdater` | all                  | Caller becomes updater class; throws `IllegalAccessException` on private fields                                                       | –                                                         |
-| `dalvik.system.VMStack.getStackClass2`, `sun.reflect.Reflection.getCallerClass`                                                  | all                  | Hook adds stack frame, returning wrong caller to caller-sensitive methods                                                             | –                                                         |
+These Java methods are blocked, with all overloads unless one is named:
+
+- **`java.lang.String.$init`**: ART routes constructors to `StringFactory`, so the hook never runs or aborts the app. Hook the `newStringFrom*` methods of `java.lang.StringFactory` instead.
+- **`java.lang.Object.$init`**: it is called on every allocation, which floods the events and destabilizes ART.
+- **`java.lang.Object.getClass`**: frida-java-bridge calls it while it checks the type of an object, so the hook calls itself until the stack overflows (Android 12 and 14).
+- **`java.lang.Class.forName(java.lang.String)`**: its caller becomes the boot class loader, which doesn't find the app's classes (`ClassNotFoundException`). Hook the overload with a `ClassLoader` parameter instead.
+- **`java.lang.System.loadLibrary`**: its caller becomes the boot class loader, which doesn't find the app's libraries (`UnsatisfiedLinkError`).
+- **`newUpdater`** of `AtomicIntegerFieldUpdater`, `AtomicLongFieldUpdater` and `AtomicReferenceFieldUpdater` (`java.util.concurrent.atomic`): its caller becomes the updater class, so it throws `IllegalAccessException` on private fields.
+- **`dalvik.system.VMStack.getStackClass2`, `sun.reflect.Reflection.getCallerClass`**: the hook adds a stack frame, so they return the wrong caller to methods that depend on it.
 
 A hook with the `params` of a blocked overload is skipped; a hook on every overload, e.g. `- forName`, skips them. Whether a hook breaks the app can also depend on whether it's installed before the app's first call, e.g. during start-up. Android 17 isn't among the API levels CI tests (see [CI](./develop.md#ci)); on its emulator, Frida 17.22.1 couldn't hook Java methods in a spawned app at all. To check it with a newer Frida, run the [agent tests](./develop.md#running-agent-tests) and the integration tests on its emulator (`uv run scripts/devices.py test-agent` and `test-integration`).
 
@@ -758,17 +764,25 @@ Some apps end themselves as soon as they detect Frida, a rooted device or a chan
 - **`-l <script>`:** does the app survive if a script stops the call or the check behind it?
 - **`installEarly: true`:** what did native code do before [`targetReady`](#targetready)?
 
-The table shows what you get on Android when frooky spawns the app (`-f`). "With `-l`" means that the script stops this way of ending the app:
+This is what you get on Android when frooky spawns the app (`-f`):
 
-| The app ends itself                                                                                                    | No `-l`, no `-v`              | No `-l`, with `-v`            | With `-l`, no `-v`     | With `-l` and `-v`                 |
-| ---------------------------------------------------------------------------------------------------------------------- | ----------------------------- | ----------------------------- | ---------------------- | ---------------------------------- |
-| **Early, in native code**, e.g. `kill()` in a library that the component factory loads, hook with `installEarly: true` | 💀 Dies, ❌ events, ❌ reason | 💀 Dies, ✅ events, ✅ reason | 🟢 Survives, ✅ events | 🟢 Survives, ✅ events, ✅ reason  |
-| **The same, without `installEarly`**                                                                                   | 💀 Dies, ❌ events, ❌ reason | 💀 Dies, ❌ events, ✅ reason | 🟢 Survives, ❌ events | 🟢 Survives, ❌ events, ✅ reason  |
-| **In Java, while it starts**, e.g. `System.exit()` in `Application.onCreate()`                                         | 💀 Dies, ❌ events, ❌ reason | 💀 Dies, ✅ events, ✅ reason | 🟢 Survives, ✅ events | 🟢 Survives, ✅ events, ➖ no call |
-| **Later**, while you use it                                                                                            | 💀 Dies, ❌ events, ❌ reason | 💀 Dies, ✅ events, ✅ reason | 🟢 Survives, ✅ events | 🟢 Survives, ✅ events, ✅ reason  |
+| The app ends itself           | No option | `-v`     | `-l`  | `-l` and `-v` |
+| ----------------------------- | --------- | -------- | ----- | ------------- |
+| Early, with `installEarly`    | 💀        | 💀 📋 🔍 | 🟢 📋 | 🟢 📋 🔍      |
+| Early, without `installEarly` | 💀        | 💀 🔍    | 🟢    | 🟢 🔍         |
+| While it starts, in Java      | 💀        | 💀 📋 🔍 | 🟢 📋 | 🟢 📋         |
+| Later                         | 💀        | 💀 📋 🔍 | 🟢 📋 | 🟢 📋 🔍      |
 
-- **Events:** whether the output has the hooked calls right before the app ends itself. Without `-v`, frooky loses the last ones if the app dies, as it sends events in batches.
-- **Reason:** whether frooky logs the call that ends the app, e.g. `kill()`, and its stack trace. It also logs a call that a script stops. If the script overrides the check instead, as in the Java row, the app never makes the call, and there is nothing to log (➖).
+| Symbol | Meaning                                                                         |
+| ------ | ------------------------------------------------------------------------------- |
+| 💀     | The app ends itself                                                             |
+| 🟢     | The app survives, as the script stops the call or the check behind it           |
+| 📋     | The output has the hooked calls right before the app ends itself, or would have |
+| 🔍     | frooky logs the call that ends the app, e.g. `kill()`, and its stack trace      |
+
+- **Early:** native code that runs before `targetReady`, e.g. `kill()` in a library that the component factory loads.
+- **While it starts, in Java:** e.g. `System.exit()` in `Application.onCreate()`. The script overrides the check here, so the app never makes the call, and there is nothing to log.
+- **Without `-v`**, frooky loses the last events if the app dies, as it sends them in batches.
 
 So start with `-v` and without a script, to see which call ends the app and where it comes from. Then stop that call, or better the check behind it, with a script:
 

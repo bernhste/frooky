@@ -156,6 +156,7 @@ class TestConfigAndTeamId:
 
         assert sim["code_signing"] == "optional"
         assert sim["interaction"]["on_load"] == "resume"
+        assert ios_build.gadget_config("simulator", "0.0.0.0", 27042, on_load="wait")["interaction"]["on_load"] == "wait"
         assert dev["code_signing"] == "required"
 
 
@@ -209,6 +210,17 @@ class TestFinalizeApp:
         )
         assert res.returncode != 0
         assert "iOS Simulator does not need gum-graft" in res.stderr
+
+    @pytest.mark.skipif(shutil.which("make") is None, reason="make not installed")
+    def test_makefile_links_objc_sources_and_lets_the_app_wait_only_with_gadget(self):
+        def dry_run(app, gadget):
+            return subprocess.run(["make", "-n", "-C", str(SCRIPT_PATH.parent), "build", f"TARGET_APP={app}", f"GADGET={gadget}"], capture_output=True, text=True, check=True).stdout
+
+        waiting = dry_run("self-terminating", 1)
+        assert '--on-load "wait"' in waiting
+        assert "/self-terminating/SelfCheck.m; do" in waiting
+        assert "SelfCheck.m" not in dry_run("self-terminating", 0)
+        assert '--on-load "resume"' in dry_run("value-passing", 1)
 
     def test_xcode16_debug_dylib_checks_and_signs_nested_dylibs(self, tmp_path):
         app, staged = self._make_app_bundle(tmp_path)
@@ -281,6 +293,27 @@ class TestFinalizeApp:
         assert cfg["code_signing"] == "optional"
         assert not any("gum-graft" in str(call.args[0][0]) for call in run_mock.call_args_list)
         assert any("--entitlements" in call.args[0] for call in run_mock.call_args_list if call.args[0][0] == "codesign")
+
+
+class TestBuildObject:
+    @pytest.mark.parametrize(
+        ("platform", "flags"),
+        [
+            ("simulator", ["-arch", "arm64", "-arch", "x86_64", "-mios-simulator-version-min=17.4"]),
+            ("device", ["-arch", "arm64", "-miphoneos-version-min=17.4"]),
+        ],
+    )
+    def test_compiles_for_the_platform_to_a_file_named_after_the_source_text(self, tmp_path, platform, flags):
+        source = tmp_path / "SelfCheck.m"
+        targets = []
+        for text in ("int a;", "int a;", "int b;"):
+            source.write_text(text, encoding="utf-8")
+            with patch("subprocess.run") as run_mock:
+                targets.append(ios_build.build_object(platform, source, tmp_path / "objects", "17.4"))
+            command = run_mock.call_args.args[0]
+            assert command[command.index("-arch") : command.index(str(source))] == flags
+
+        assert targets[0] == targets[1] != targets[2]
 
 
 class TestSdkFramework:
