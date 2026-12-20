@@ -21,6 +21,7 @@ CONSTANT_PREFIX = "frooky_enum_constant_"
 COMMENT = re.compile(r"//[^\n]*|/\*.*?\*/", re.S)
 # An attribute macro can stand between the enum's name and its `{`, a forward declaration ends with `;`.
 ENUM_BODY = re.compile(r"\b(?:NS|CF)_(?:CLOSED_ENUM|ENUM|OPTIONS)\s*\(\s*[A-Za-z_][\w\s]*?\s*,\s*([A-Za-z_]\w*)\s*\)[^{};]*\{([^{}]*)\}")
+OPTION_SET = re.compile(r"\b(?:NS|CF)_OPTIONS\s*\(\s*[A-Za-z_][\w\s]*?\s*,\s*([A-Za-z_]\w*)\s*\)")
 PREPROCESSOR = re.compile(r"^[ \t]*#(?:[^\n\\]|\\.|\\\n)*", re.M)
 COMPILED_VALUE = re.compile(rf"^@{CONSTANT_PREFIX}(\w+) = .*?\bconstant i64 (-?\d+)", re.M)
 ERROR = re.compile(r"^(.*?):(\d+):\d+: (?:fatal )?error:", re.M)
@@ -39,6 +40,11 @@ def enumerators(text: str) -> dict[str, list[str]]:
         if constants:
             found.setdefault(name, constants)
     return found
+
+
+def option_sets(texts: Iterable[str]) -> set[str]:
+    """The names of the enums whose constants are flags that can be combined."""
+    return {name for text in texts for name in OPTION_SET.findall(COMMENT.sub(" ", text))}
 
 
 def include_of(header: Path, sdk: Path) -> tuple[str, str]:

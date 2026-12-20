@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 from scripts import _c_enums
-from scripts._c_enums import enum_constants, enumerators
+from scripts._c_enums import enum_constants, enumerators, option_sets
 from scripts._native_functions import Toolchain
 
 MACROS = """
@@ -65,7 +65,9 @@ def test_enum_changes_lists_what_an_existing_hook_file_would_notice(monkeypatch:
         "Old is gone",
     ]
     assert enum_changes(new, new) == []
-    assert json.loads(render_enums({"B": {"Z": {"ZA": -1}}, "C": {"A": {"AB": 3}}}, "test"))["enums"] == {"A": {"AB": 3}, "Z": {"ZA": -1}}
+    table = json.loads(render_enums({"B": {"Z": {"ZA": -1}}, "C": {"A": {"AB": 3}}}, {"Z", "WithoutValues"}, "test"))
+    assert table["enums"] == {"A": {"AB": 3}, "Z": {"ZA": -1}}
+    assert table["options"] == ["Z"]
 
 
 def test_enum_constants_compiles_a_framework_once_if_only_constants_of_other_platforms_are_missing(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -86,6 +88,10 @@ def test_enum_constants_compiles_a_framework_once_if_only_constants_of_other_pla
     assert len(found["Auth"]) == 20
     assert without_values == {}
     assert len(calls) == 1
+
+
+def test_option_sets_are_the_enums_whose_constants_can_be_combined() -> None:
+    assert option_sets([POLICY, "// NS_OPTIONS(long, Comment)\ntypedef CF_OPTIONS(CFOptionFlags, SecFlags) {"]) == {"AuthOptions", "SecFlags"}
 
 
 @pytest.mark.skipif(find_clang() is None, reason="needs clang")
