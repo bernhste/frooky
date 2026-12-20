@@ -14,7 +14,7 @@ Each fact has **one** home. Everywhere else, link to it.
 | Topic                                                                                     | Page                                                   |
 | ----------------------------------------------------------------------------------------- | ------------------------------------------------------ |
 | What frooky is, one input/output example, installation, usage, platforms                  | `README.md`                                            |
-| Index by task and by topic                                                                | `docs/README.md`                                       |
+| Index: general, platforms, languages                                                      | `docs/README.md`                                       |
 | Goals and non-goals                                                                       | `docs/design-goals.md`                                 |
 | File structure, YAML rules, parameters, return values, precedence, **the settings table** | `docs/hook-files.md`                                   |
 | What one kind of hook can match                                                           | `docs/<java\|native\|objc\|swift>-hook-declaration.md` |
@@ -29,7 +29,7 @@ Each fact has **one** home. Everywhere else, link to it.
 | How and why it works internally, source files, measurements                               | `docs/under-the-hood/`                                 |
 | Building, testing, scripts, CI                                                            | `docs/develop.md`                                      |
 
-Don't add a page for "more" or "additional" things. A new page needs a topic of its own and a row in `docs/README.md`.
+Don't add a page for "more" or "additional" things. A new page needs a topic of its own and a row in `docs/README.md`: under General, a platform or a language.
 
 ## The README
 

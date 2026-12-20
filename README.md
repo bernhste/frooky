@@ -1,12 +1,16 @@
 # Frooky
 
 ```text
-   ___    ____
+   ___    ____                                Frooky v0.11.1
   / __\  / _  |    _     _    _  _   _   _
- / _\   | (_) |  / _ \ / _ \ | / /  | | | |
-/ /     / / | | | (_) | (_) ||  <   | |_| |
-\/     /_/  |_|  \___/ \___/ |_|\_\  \__, |
+ / _\   | (_) |  / _ \ / _ \ | / /  | | | |   Frida host:   v17.32.1
+/ /     / / | | | (_) | (_) ||  <   | |_| |   Frida device: v17.32.1
+\/     /_/  |_|  \___/ \___/ |_|\_\  \__, |   Frida agent:  v17.32.1
                                      |___/
+                                              Device:  iPhone 18
+  .------.      .-------.      .------.       Target:  org.owasp.mastestapp (spawned)
+  | YAML |----->| FRIDA |----->| JSON |       Output:  output.json
+  '------'      '-------'      '------'       Runtime: QuickJS
 ```
 
 ![PyPI - Version](https://img.shields.io/pypi/v/frooky?color=fuchsia) [![Verify host](https://github.com/bernhste/frooky/actions/workflows/verify-host.yml/badge.svg)](https://github.com/bernhste/frooky/actions/workflows/verify-host.yml) [![Test Android](https://github.com/bernhste/frooky/actions/workflows/test-android.yml/badge.svg)](https://github.com/bernhste/frooky/actions/workflows/test-android.yml) [![Test host iOS](https://github.com/bernhste/frooky/actions/workflows/test-host-ios.yml/badge.svg)](https://github.com/bernhste/frooky/actions/workflows/test-host-ios.yml) [![Test agent iOS](https://github.com/bernhste/frooky/actions/workflows/test-agent-ios.yml/badge.svg)](https://github.com/bernhste/frooky/actions/workflows/test-agent-ios.yml)
@@ -145,7 +149,7 @@ Other targets that [Frida supports](https://frida.re/docs/modes/), e.g. a jailbr
 
 ## More Information
 
-The [documentation](./docs/README.md) has an index by task. The main pages:
+The [documentation](./docs/README.md) lists all pages by topic, platform and language. The main pages:
 
 - [Examples](./docs/examples/README.md): one hook file per feature, with the events it produces
 - [Hook Files](./docs/hook-files.md): structure, parameters, return values and all settings
