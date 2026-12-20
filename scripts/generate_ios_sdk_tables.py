@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Generate the tables frooky's iOS hooks (beta) take from an iOS SDK, on a Mac with Xcode.
 
-Usage: uv run scripts/generate_ios_sdk_tables.py [--sdk <path>] [--check]
+Usage: uv run scripts/generate_ios_sdk_tables.py [--sdk <path>] [--check | --enum-constants <file>]
 
 Writes three TypeScript tables from the iOS SDK (default: the iOS Simulator SDK of the selected Xcode via
 `xcode-select -p` or `DEVELOPER_DIR`, unless --sdk names another):
@@ -16,6 +16,7 @@ Writes three TypeScript tables from the iOS SDK (default: the iOS Simulator SDK 
 
 The Android counterpart is generate_android_sdk_tables.py. Run with the newest Xcode: the tables of the newest SDK serve every iOS version (see the update-swift-abi skill).
 With --check, exits with 1 if a table differs from what it would write, without writing it.
+With --enum-constants, only writes the names and values of the SDK's C enums and options into a JSON file, no table.
 """
 
 from __future__ import annotations
@@ -28,6 +29,7 @@ import sys
 from collections import Counter
 from pathlib import Path
 
+from _c_enums import enum_constants
 from _native_functions import REPOSITORY, Toolchain, generate_known_functions, write_or_check
 
 SCRIPT = Path(__file__).name
@@ -277,6 +279,19 @@ def generate_imported_c_types(sdk: Path) -> str:
     return render_imported_c_types(types, sdk_name(sdk))
 
 
+def write_enum_constants(sdk: Path, output: Path) -> None:
+    files = headers(sdk)
+    if not files:
+        sys.exit(f"No C headers in {sdk}")
+    frameworks, without_values = enum_constants(sdk, files, toolchain(sdk))
+    enums = [constants for by_enum in frameworks.values() for constants in by_enum.values()]
+    print(f"{sum(map(len, enums))} constants of {len(enums)} C enums in {len(frameworks)} frameworks and headers of {sdk_name(sdk)}")
+    if without_values:
+        print(f"Without a value: {sum(map(len, without_values.values()))} enums, in " + ", ".join(f"{name} ({len(names)})" for name, names in without_values.items()))
+    output.write_text(json.dumps({"sdk": sdk_name(sdk), "frameworks": frameworks, "withoutValues": without_values}, separators=(",", ":")))
+    print(f"Wrote {output} ({output.stat().st_size // 1024} KB)")
+
+
 def default_sdk() -> Path:
     result = subprocess.run(["xcrun", "--sdk", "iphonesimulator", "--show-sdk-path"], capture_output=True, text=True, check=False)
     if result.returncode != 0:
@@ -314,6 +329,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--sdk", type=Path, help="the SDK, default: the iOS Simulator SDK of the selected Xcode")
     parser.add_argument("--check", action="store_true", help="exit with 1 if a table is out of date, without writing it")
+    parser.add_argument("--enum-constants", type=Path, metavar="FILE", help="only write the names and values of the C enums into this JSON file")
     args = parser.parse_args()
 
     sdk = args.sdk or default_sdk()
@@ -322,6 +338,9 @@ def main() -> None:
     except OSError:
         xcode = ""
     print(f"SDK {sdk}" + (f" ({xcode})" if xcode else ""))
+    if args.enum_constants:
+        write_enum_constants(sdk, args.enum_constants)
+        return
     write_or_check(FROZEN_SWIFT_TYPES_OUTPUT, generate_frozen_swift_types(sdk), args.check, SCRIPT)
     write_or_check(IMPORTED_C_TYPES_OUTPUT, generate_imported_c_types(sdk), args.check, SCRIPT)
     write_or_check(KNOWN_FUNCTIONS_OUTPUT, generate_known_functions("ios", toolchain(sdk), SCRIPT, "../native/knownFunctions"), args.check, SCRIPT)
