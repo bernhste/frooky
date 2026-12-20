@@ -17,7 +17,7 @@ export class NativeCallerFilter {
   private readonly matcher: CallerMatcher;
   private readonly filterText: string;
   private matchingModules: ModuleRange[] = [];
-  // Addresses whose calls are recorded: the matching modules, or with `not` everything between them.
+  // Addresses whose calls are recorded: the matching modules, or with `not` everything between them. Both lists are sorted by address.
   private ranges: ModuleRange[] = [];
   onChange?: () => void;
 
@@ -27,9 +27,9 @@ export class NativeCallerFilter {
   ) {
     this.matcher = compileCallerFilter(filter);
     this.filterText = JSON.stringify(filter);
-    this.updateRanges();
     // Seed from ModuleRegistry because enumerating modules is unsafe inside the linker while a module loads.
-    for (const module of moduleRegistry.modules()) this.addModule(module, false);
+    for (const module of moduleRegistry.modules()) this.insertModule(module);
+    this.updateRanges();
     activeFilters.add(this);
     if (!stopLoad) {
       stopLoad = moduleRegistry.onLoadSync((m) => activeFilters.forEach((f) => f.addModule(m)), "ranges");
@@ -57,12 +57,8 @@ export class NativeCallerFilter {
   }
 
   matches(address: NativePointer): boolean {
-    const ranges = this.ranges;
-    // Indexed loop avoids iterator allocation on every call under QuickJS.
-    for (let i = 0; i < ranges.length; i++) {
-      if (address.compare(ranges[i].base) >= 0 && address.compare(ranges[i].end) < 0) return true;
-    }
-    return false;
+    const index = countStartingUpTo(this.ranges, address);
+    return index > 0 && address.compare(this.ranges[index - 1].end) < 0;
   }
 
   dispose(): void {
@@ -76,12 +72,10 @@ export class NativeCallerFilter {
     this.onChange = undefined;
   }
 
-  addModule(module: Module, log = true): void {
-    if (!this.matcher.matchesName(module.name)) return;
-    if (this.matchingModules.some(({ base }) => base.equals(module.base))) return;
-    this.matchingModules.push({ name: module.name, base: module.base, end: module.base.add(module.size) });
+  addModule(module: Module): void {
+    if (!this.insertModule(module)) return;
     this.updateRanges();
-    if (log) logger.debug(`Caller filter on ${this.target}: matches ${module.name}, which was loaded`);
+    logger.debug(`Caller filter on ${this.target}: matches ${module.name}, which was loaded`);
     if (warnedFilters.delete(this.filterText)) logger.info(`The callerFilter ${this.filterText} now matches ${module.name}`);
     this.onChange?.();
   }
@@ -95,15 +89,36 @@ export class NativeCallerFilter {
     this.onChange?.();
   }
 
+  private insertModule({ name, base, size }: Module): boolean {
+    if (!this.matcher.matchesName(name)) return false;
+    const modules = this.matchingModules;
+    const index = countStartingUpTo(modules, base);
+    if (index > 0 && modules[index - 1].base.equals(base)) return false;
+    modules.splice(index, 0, { name, base, end: base.add(size) });
+    return true;
+  }
+
   private updateRanges(): void {
     this.ranges = this.matcher.negated ? rangesBetween(this.matchingModules) : this.matchingModules;
   }
 }
 
+// The number of ranges that start at or before the address. Modules don't overlap, so only the last of them can contain it.
+function countStartingUpTo(sortedRanges: readonly ModuleRange[], address: NativePointer): number {
+  let low = 0;
+  let high = sortedRanges.length;
+  while (low < high) {
+    const middle = (low + high) >> 1;
+    if (address.compare(sortedRanges[middle].base) >= 0) low = middle + 1;
+    else high = middle;
+  }
+  return low;
+}
+
 function rangesBetween(modules: readonly ModuleRange[]): ModuleRange[] {
   const ranges: ModuleRange[] = [];
   let base = NULL;
-  for (const module of [...modules].sort((a, b) => a.base.compare(b.base))) {
+  for (const module of modules) {
     ranges.push({ name: `before ${module.name}`, base, end: module.base });
     base = module.end;
   }

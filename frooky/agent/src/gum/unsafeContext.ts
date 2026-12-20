@@ -4,6 +4,9 @@ import { UnsafeContext } from "../shared/platformStackTrace";
 // Headroom for stack walking, symbolization, and JS engine frames.
 const LOW_STACK_BYTES = 64 * 1024;
 
+// More than the guard pages below a thread's stack take. Looking them up with Process.findRangeByAddress() takes 1-2 ms.
+const MAX_GUARD_BYTES = 256 * 1024;
+
 let currentReadiness: Readiness = ImmediateReadiness;
 
 export function setReadiness(readiness: Readiness): void {
@@ -113,22 +116,29 @@ export function watchLinker(): void {
 }
 
 type StackBounds = { low: NativePointer; high: NativePointer };
+type CachedStackBounds = StackBounds & { mayIncludeGuard: boolean };
 
 const MAX_CACHED_THREADS = 4096;
-const stackBoundsCache = new Map<number, StackBounds | null>();
+const stackBoundsCache = new Map<number, CachedStackBounds | null>();
 let readThreadStack: (() => StackBounds | null) | null | undefined;
 
 function hasLowStack(tid: number, sp: NativePointer): boolean {
   let bounds = stackBoundsCache.get(tid);
   // Re-read bounds if a reused tid now runs on a different stack.
   if (bounds === undefined || (bounds !== null && (sp.compare(bounds.low) < 0 || sp.compare(bounds.high) >= 0))) {
-    bounds = stackBounds();
+    const stack = threadStack();
+    bounds = stack && { ...stack, mayIncludeGuard: true };
     if (stackBoundsCache.size >= MAX_CACHED_THREADS) stackBoundsCache.clear();
     stackBoundsCache.set(tid, bounds);
   }
   // Ignore unknown bounds or foreign stacks (e.g. coroutines).
   if (bounds === null || sp.compare(bounds.low) < 0 || sp.compare(bounds.high) >= 0) return false;
-  return sp.sub(bounds.low).compare(ptr(LOW_STACK_BYTES)) < 0;
+  if (bounds.mayIncludeGuard) {
+    if (sp.sub(bounds.low).compare(LOW_STACK_BYTES + MAX_GUARD_BYTES) >= 0) return false;
+    bounds.low = skipGuardPages(bounds);
+    bounds.mayIncludeGuard = false;
+  }
+  return sp.sub(bounds.low).compare(LOW_STACK_BYTES) < 0;
 }
 
 // On Android, pthread_getattr_np() includes guard pages below the stack.
@@ -171,24 +181,28 @@ function threadStackReader(): (() => StackBounds | null) | null {
   };
 }
 
-export function stackBounds(): StackBounds | null {
+function threadStack(): StackBounds | null {
   if (readThreadStack === undefined) readThreadStack = threadStackReader();
-  if (!readThreadStack) return null;
   try {
-    const stack = readThreadStack();
-    if (!stack) return null;
-    let { low } = stack;
-    const { high } = stack;
-    // Skip guard pages (e.g. 20 KB on Android 15 x86_64).
-    for (
-      let range = Process.findRangeByAddress(low);
-      range !== null && range.protection === "---" && low.compare(high) < 0;
-      range = Process.findRangeByAddress(low)
-    ) {
-      low = range.base.add(range.size);
-    }
-    return { low, high };
+    return readThreadStack?.() ?? null;
   } catch (_) {
     return null;
   }
+}
+
+// Guard pages take e.g. 20 KB on Android 15 x86_64.
+function skipGuardPages({ low, high }: StackBounds): NativePointer {
+  for (
+    let range = Process.findRangeByAddress(low);
+    range !== null && range.protection === "---" && low.compare(high) < 0;
+    range = Process.findRangeByAddress(low)
+  ) {
+    low = range.base.add(range.size);
+  }
+  return low;
+}
+
+export function stackBounds(): StackBounds | null {
+  const stack = threadStack();
+  return stack && { low: skipGuardPages(stack), high: stack.high };
 }

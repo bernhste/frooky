@@ -55,38 +55,16 @@ export function nativeStackFrames(ctx: CpuContext, limit: number, fuzzyOnly = fa
 // Maximum Frida/libffi detour frames above the real caller inside a NativeCallback.
 const SWIZZLE_DETOUR_FRAMES = 16;
 
-export type SwizzledBacktrace = {
-  returnAddress?: NativePointer;
-  rawFrames: NativePointer[];
-};
-
-// Skips Frida detour frames (addresses outside loaded modules) and defers symbolization until callerFilter passes.
-export function swizzledCaller(limit: number): SwizzledBacktrace {
+// The caller of a swizzled method and the frames above it, without Frida's detour frames (addresses outside loaded modules).
+export function swizzledStackFrames(limit: number): string[] {
   try {
-    const fetchLimit = Math.max(limit, 1) + SWIZZLE_DETOUR_FRAMES;
+    const fetchLimit = limit + SWIZZLE_DETOUR_FRAMES;
     let raw = forceFuzzyBacktracer ? [] : backtrace(undefined, { backtracer: Backtracer.ACCURATE, limit: fetchLimit });
     if (raw.length === 0) raw = backtrace(undefined, { backtracer: Backtracer.FUZZY, limit: fetchLimit });
     const modules = moduleRegistry.moduleMap();
-    let firstCaller = -1;
-    for (let i = 0; i < raw.length; i++) {
-      if (modules.has(raw[i])) {
-        firstCaller = i;
-        break;
-      }
-    }
-    if (firstCaller === -1) return { rawFrames: [] };
-    return {
-      returnAddress: raw[firstCaller],
-      rawFrames: limit > 0 ? raw.slice(firstCaller, firstCaller + limit) : [],
-    };
+    const caller = raw.findIndex((address) => modules.has(address));
+    return caller === -1 ? [] : raw.slice(caller, caller + limit).map(formatNativeFrame);
   } catch (_) {
-    return { rawFrames: [] };
+    return [];
   }
-}
-
-export function symbolizeSwizzledFrames(rawFrames: NativePointer[], limit: number): string[] {
-  const count = Math.min(rawFrames.length, limit);
-  const frames: string[] = new Array(count);
-  for (let i = 0; i < count; i++) frames[i] = formatNativeFrame(rawFrames[i]);
-  return frames;
 }

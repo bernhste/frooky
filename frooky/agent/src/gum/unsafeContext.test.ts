@@ -55,6 +55,16 @@ describe("detectUnsafeContext()", () => {
     expect(detectUnsafeContext({ sp: bounds.low.add(1024) } as CpuContext)).toBe("low-stack");
   });
 
+  it("measures the stack that is left from above the guard pages of an app thread", () => {
+    const detected: (string | undefined)[] = [];
+    runOnNewThread(() => {
+      const { low, high } = stackBounds()!;
+      const addresses = [high.sub(1024), low.add(96 * 1024), low.add(32 * 1024), low.add(96 * 1024)];
+      for (const sp of addresses) detected.push(detectUnsafeContext({ sp } as CpuContext));
+    });
+    expect(detected).toEqual([undefined, undefined, "low-stack", undefined]);
+  });
+
   itOnAndroid("returns undefined inside dlopen() on the loading thread, which holds the linker's lock", () => {
     watchLinker();
     // onAdded runs inside the linker, on the thread that loads the module. A library that fails to load

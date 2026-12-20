@@ -7,7 +7,7 @@ import { DecodedValue } from "../../../shared/decoders/decodedValue";
 import { childSettings, expansionLimit } from "../../../shared/decoders/recursiveDecoder";
 import { ByteFormat, DecoderSettings } from "../../../shared/frookySettings";
 import { addEntry, base64ReadLimit, bytesToString, decodeBase64Value, formatBytes, toHex, trimIncompleteUtf8Tail } from "../../../shared/utils";
-import { decodeObject, nsDataBytes } from "../../objc/decoders/objcObjectDecoder";
+import { decodeObject, decodeObjectAt, nsDataBytes } from "../../objc/decoders/objcObjectDecoder";
 import { importedCKindOf, ImportedCKind, unwrapInterceptorValue, unwrapSwiftCharacter } from "../swiftBridgeWorkarounds";
 import { closingBracket, splitTopLevel, unwrapOptionalTypeDeclaration } from "../swiftMethodDeclaration";
 import { GENERIC_PARAMETER } from "../swiftTypeNames";
@@ -262,7 +262,7 @@ function decodeContainerValue(value: SwiftValueObject, effectiveType: string, se
   if (container === null || container === undefined) return null;
   if (typeof container === "object" && "objcBacked" in (container as Record<string, unknown>)) {
     const ptr = (container as { objcBacked: NativePointer }).objcBacked;
-    return ptr.isNull() ? null : decodeObject(new ObjC.Object(ptr), settings).value;
+    return ptr.isNull() ? null : decodeObjectAt(ptr, settings).value;
   }
   if (!Array.isArray(container)) return value.$handle.toString();
 
@@ -344,7 +344,7 @@ export function decodeSwiftValue(raw: unknown, declaredType: string, settings: D
     const cKind = importedCKindOf(baseType);
     if (cKind === "object" || isObjcClassName(baseType)) {
       if (unwrapped.isNull()) return null;
-      const decoded = decodeObject(new ObjC.Object(unwrapped), settings);
+      const decoded = decodeObjectAt(unwrapped, settings);
       return cKind === "object" ? decoded.value : decoded;
     }
     return unwrapped.toString();

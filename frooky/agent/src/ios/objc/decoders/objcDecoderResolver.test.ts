@@ -46,6 +46,18 @@ describe("ObjcDecoderResolver", () => {
 
     it("cuts an NSString at maxLength", () => {
       expect(decode("NSString *", nsString("frooky"), { maxLength: 3 })).toBe("fro...");
+      expect(decode("NSString *", nsString("a🙂b"), { maxLength: 2 })).toBe("a...");
+    });
+
+    it("decodes NSStrings of every class and encoding", () => {
+      const long = "Grüße 🙂 ".repeat(40);
+      const strings = [nsString(""), nsString("tagged"), nsString(long), ObjC.classes.NSMutableString.stringWithString_(nsString(long))];
+      const texts = ["", "tagged", long, long];
+      // The second time, the classes of the strings are cached.
+      for (let i = 0; i < 2; i++) {
+        expect(strings.map((string) => decode("NSString *", string, { maxLength: 1000 }))).toEqual(texts);
+        expect(decode("NSArray *", nsArray(...strings), { maxLength: 1000 })).toEqual(texts.map((value) => ({ type: "NSString", value })));
+      }
     });
 
     it("decodes an NSData according to byteFormat, also inside an NSDictionary", () => {
@@ -174,7 +186,9 @@ describe("ObjcDecoderResolver", () => {
     });
 
     it("decodes a class passed as id as its name", () => {
-      expect(decode("id", ObjC.classes.NSString)).toEqual({ type: "Class", value: "NSString" });
+      const string = nsString("abc");
+      expect(decode("id", string)).toEqual({ type: "NSString", value: "abc" });
+      for (const cls of [ObjC.classes.NSString, string.$class]) expect(decode("id", cls)).toEqual({ type: "Class", value: cls.$className });
     });
   });
 

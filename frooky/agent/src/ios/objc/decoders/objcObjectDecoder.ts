@@ -27,8 +27,12 @@ const FAMILY_BY_CLASS: Record<string, ObjectFamily> = {
 type ClassInfo = { family: ObjectFamily; publicName: string };
 const classInfoCache = new Map<string, ClassInfo>();
 
+function runtimeClassKey(handle: NativePointer): string {
+  return (ObjC.api.object_getClass(handle) as NativePointer).toString();
+}
+
 function classInfo(object: ObjC.Object): ClassInfo {
-  const key = (ObjC.api.object_getClass(object.handle) as NativePointer).toString();
+  const key = runtimeClassKey(object.handle);
   let info = classInfoCache.get(key);
   if (info === undefined) {
     let family: ObjectFamily = "other";
@@ -49,9 +53,37 @@ function classInfo(object: ObjC.Object): ClassInfo {
   return info;
 }
 
-export function nsStringValue(nsString: ObjC.Object, maxLength: number): string {
-  const length = Number(nsString.length());
-  return truncateString(String(length > maxLength ? nsString.substringToIndex_(maxLength + 1) : nsString), maxLength);
+type NSStringMessages = {
+  length(nsString: NativePointer): number;
+  substringToIndex(nsString: NativePointer, index: number): NativePointer;
+  utf8String(nsString: NativePointer): NativePointer;
+};
+let nsStringMessages: NSStringMessages | undefined;
+
+// Every new ObjC.Object looks its methods up again, which takes ~100 us for a string.
+function resolveNSStringMessages(): NSStringMessages {
+  const msgSend = Module.getGlobalExportByName("objc_msgSend");
+  const getLength = new NativeFunction(msgSend, "ulong", ["pointer", "pointer"]);
+  const getSubstring = new NativeFunction(msgSend, "pointer", ["pointer", "pointer", "ulong"]);
+  const getUtf8String = new NativeFunction(msgSend, "pointer", ["pointer", "pointer"]);
+  const [length, substringToIndex, utf8String] = ["length", "substringToIndex:", "UTF8String"].map((name) => ObjC.selector(name));
+  return {
+    length: (nsString) => Number(getLength(nsString, length)),
+    substringToIndex: (nsString, index) => getSubstring(nsString, substringToIndex, index),
+    utf8String: (nsString) => getUtf8String(nsString, utf8String),
+  };
+}
+
+function nsStringValue(nsString: NativePointer, maxLength: number): string {
+  const messages = (nsStringMessages ??= resolveNSStringMessages());
+  const shown = messages.length(nsString) > maxLength ? messages.substringToIndex(nsString, maxLength + 1) : nsString;
+  return truncateString(String(messages.utf8String(shown).readUtf8String()), maxLength);
+}
+
+// Reads a string without an ObjC.Object. Only objects get into the cache, so a class passed as `id` isn't found.
+function decodeCachedString(handle: NativePointer, settings: DecoderSettings): DecodedValue | undefined {
+  const info = classInfoCache.get(runtimeClassKey(handle));
+  return info?.family === "string" ? { type: info.publicName, value: nsStringValue(handle, settings.maxLength) } : undefined;
 }
 
 export function nsDataBytes(nsData: ObjC.Object, maxLength: number): [bytes: Uint8Array, truncated: boolean] {
@@ -93,14 +125,20 @@ function numberValue(number: ObjC.Object): boolean | number | string {
   return Number.isFinite(value) && (!Number.isInteger(value) || Number.isSafeInteger(value)) ? value : text;
 }
 
+export function decodeObjectAt(handle: NativePointer, settings: DecoderSettings): DecodedValue {
+  return decodeCachedString(handle, settings) ?? decodeObject(new ObjC.Object(handle), settings);
+}
+
 export function decodeObject(object: ObjC.Object, settings: DecoderSettings): DecodedValue {
+  const string = decodeCachedString(object.handle, settings);
+  if (string !== undefined) return string;
   if (object.$kind !== "instance") return { type: "Class", value: object.$className };
   const { family, publicName } = classInfo(object);
   const { maxItems, maxLength } = settings;
 
   switch (family) {
     case "string":
-      return { type: publicName, value: nsStringValue(object, maxLength) };
+      return { type: publicName, value: nsStringValue(object.handle, maxLength) };
     case "data": {
       const [bytes, truncated] = nsDataBytes(object, maxLength);
       return { type: publicName, value: formatBytes(bytes, settings.byteFormat, truncated) };
@@ -177,7 +215,7 @@ export class ObjcObjectDecoder extends Decoder<NativePointer> {
 
   decode(value: NativePointer): DecodedValue {
     if (value.isNull()) return { type: this.type, name: this.name, value: null };
-    const decoded = decodeObject(new ObjC.Object(value), this.settings);
+    const decoded = decodeObjectAt(value, this.settings);
     return { type: this.type, name: this.name, value: this.isUntyped ? decoded : decoded.value };
   }
 }
@@ -242,7 +280,7 @@ export class ObjcObjectPointerDecoder extends Decoder<NativePointer> {
   decode(value: NativePointer): DecodedValue {
     if (value.isNull()) return { type: this.type, name: this.name, value: null };
     const object = value.readPointer();
-    return { type: this.type, name: this.name, value: object.isNull() ? null : decodeObject(new ObjC.Object(object), this.settings) };
+    return { type: this.type, name: this.name, value: object.isNull() ? null : decodeObjectAt(object, this.settings) };
   }
 }
 

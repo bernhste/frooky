@@ -1,7 +1,9 @@
 import ObjC from "frida-objc-bridge";
 import { NativeCallerFilter } from "../../../gum/nativeCallerFilter";
 import { stackBounds } from "../../../gum/unsafeContext";
+import { CallerFilter } from "../../../shared/frookySettings";
 import { HookStackTrace, UnsafeContext } from "../../../shared/platformStackTrace";
+import { LIBC } from "../../../shared/testSupport";
 import { ObjcHook } from "./objcHook";
 import { callbackArgTypes, ObjcSwizzler, SwizzledObjcHook, swizzleCallTypes } from "./objcSwizzle";
 
@@ -146,6 +148,82 @@ describe("ObjcSwizzler", () => {
     });
   });
 
+  describe("callerFilter", () => {
+    // NSInvocation sends the message from CoreFoundation, with arguments and return values of any type.
+    const invoke = (target: ObjC.Object, selector: string, args: NativePointer[]) => {
+      const sel = ObjC.selector(selector);
+      const invocation = ObjC.classes.NSInvocation.invocationWithMethodSignature_(target.methodSignatureForSelector_(sel));
+      invocation.setSelector_(sel);
+      args.forEach((arg, i) => invocation.setArgument_atIndex_(arg, i + 2));
+      invocation.invokeWithTarget_(target);
+    };
+    const callers: CallerFilter[] = [{ equals: "CoreFoundation" }, { equals: LIBC }, { not: { equals: "CoreFoundation" } }];
+    const methods: [selector: string, args: string[], returns: string][] = [
+      ["frookyInt:", ["int"], "int"],
+      ["frookyDoubles::", ["double", "double"], "double"],
+      ["frookyVoid", [], "void"],
+      ["frookyMany:::::::::", Array(9).fill("int64"), "pointer"],
+    ];
+
+    for (const [selector, argTypes, returnType] of methods) {
+      it(`matches the module that sent the message, for a method with ${argTypes.length} arguments that returns ${returnType}`, async () => {
+        const cls =
+          ObjC.classes[`FrookyCaller${argTypes.length}`] ??
+          ObjC.registerClass({
+            name: `FrookyCaller${argTypes.length}`,
+            methods: { [`- ${selector}`]: { retType: returnType, argTypes, implementation: () => (returnType === "pointer" ? NULL : 0) } },
+          });
+        const target = cls.alloc().init();
+        const handle = cls[`- ${selector}`].handle;
+        const toObjcType = (type: string) => ({ int64: "NSInteger", pointer: "id" })[type] ?? type;
+        const callTypes = swizzleCallTypes({ encodedArgTypes: argTypes.map(toObjcType), encodedReturnType: toObjcType(returnType) })!;
+        const filters = callers.map((caller) => new NativeCallerFilter(caller, selector));
+        const entered = callers.map(() => 0);
+        const swizzler = new ObjcSwizzler(IDLE_MS);
+        const value = Memory.alloc(8);
+        try {
+          filters.forEach((callerFilter, i) =>
+            swizzler.add(handle, ObjC.api.method_getImplementation(handle), callTypes, { ...swizzledHook(() => entered[i]++), callerFilter }),
+          );
+          invoke(
+            target,
+            selector,
+            argTypes.map(() => value),
+          );
+        } finally {
+          expect(await swizzler.restoreAll(5000)).toBe(true);
+          filters.forEach((filter) => filter.dispose());
+          target.release();
+        }
+        expect(entered).toEqual([1, 0, 0]);
+      });
+    }
+
+    it("is checked without a stack walk, so also on a signal stack", async () => {
+      let checks = 0;
+      const swizzler = new ObjcSwizzler(IDLE_MS, () => {
+        checks++;
+        return "signal-stack";
+      });
+      let entered = 0;
+      const filtered = (matches: boolean): SwizzledObjcHook => ({
+        ...swizzledHook(() => entered++),
+        hook: {} as ObjcHook,
+        callerFilter: { matches: () => matches } as unknown as NativeCallerFilter,
+      });
+      const [recorded, dropped] = [filtered(true), filtered(false)];
+      swizzler.add(method(), original, TWO_INTS, recorded);
+      swizzler.add(method(), original, TWO_INTS, dropped);
+
+      expect(instance.add_to_(2, 3)).toBe(5);
+
+      expect(await swizzler.restoreAll(5000)).toBe(true);
+      expect(entered).toBe(1);
+      expect(checks).toBe(0);
+      expect([recorded, dropped].map(({ hook }) => hook.filteredCalls ?? 0)).toEqual([0, 1]);
+    });
+  });
+
   describe("on a signal stack or with little stack left", () => {
     for (const unsafeContext of ["signal-stack", "low-stack"] as const) {
       it(`skips the stack trace with ${unsafeContext}`, async () => {
@@ -157,21 +235,6 @@ describe("ObjcSwizzler", () => {
 
         expect(await swizzler.restoreAll(5000)).toBe(true);
         expect(stackTraces).toEqual([{ javaStackTrace: [], nativeStackTrace: [], skipped: unsafeContext }]);
-      });
-
-      it(`drops the calls of a hook with a callerFilter with ${unsafeContext}, counted as filtered`, async () => {
-        const swizzler = new ObjcSwizzler(IDLE_MS, () => unsafeContext);
-        let entered = 0;
-        const hook = swizzledHook(() => entered++);
-        // matches every caller, so only the unsafe context can drop the call
-        hook.callerFilter = { matches: () => true } as unknown as NativeCallerFilter;
-        swizzler.add(method(), original, TWO_INTS, hook);
-
-        expect(instance.add_to_(2, 3)).toBe(5);
-
-        expect(await swizzler.restoreAll(5000)).toBe(true);
-        expect(entered).toBe(0);
-        expect(hook.hook.filteredCalls).toBe(1);
       });
     }
 

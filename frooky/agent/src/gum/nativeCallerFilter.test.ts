@@ -40,6 +40,27 @@ describe("NativeCallerFilter", () => {
     expect(filterOn({ not: { equals: "never.so" } }).matches(libc.base)).toBe(true);
   });
 
+  it("finds an address in any of many modules, and none between them", () => {
+    const region = Memory.alloc(64 * Process.pageSize);
+    const modules = Array.from(
+      { length: 32 },
+      (_, i) => ({ name: `many${i}.so`, base: region.add(i * 2 * Process.pageSize), size: Process.pageSize }) as Module,
+    );
+    const only = filterOn({ startsWith: "many" });
+    const except = filterOn({ not: { startsWith: "many" } });
+    // Loaded in another order than that of their addresses.
+    for (const module of [...modules.filter((_, i) => i % 3 !== 0).reverse(), ...modules.filter((_, i) => i % 3 === 0)]) {
+      only.addModule(module);
+      except.addModule(module);
+    }
+
+    for (const { base, size } of modules) {
+      const addresses = [base, base.add(size - 1), base.add(size), base.add(2 * size - 1)];
+      expect(addresses.map((address) => only.matches(address))).toEqual([true, true, false, false]);
+      expect(addresses.map((address) => except.matches(address))).toEqual([false, false, true, true]);
+    }
+  });
+
   it("describes what it records", () => {
     expect(filterOn({ equals: LIBC }, `${LIBC}!atoi`).describe()).toBe(`Caller filter on ${LIBC}!atoi: records calls from ${LIBC}`);
     expect(filterOn({ equals: "never.so" }).describe()).toContain('no loaded module matches {"equals":"never.so"}');

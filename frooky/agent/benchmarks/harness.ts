@@ -1,0 +1,222 @@
+import { FrookyAgent } from "../src/FrookyAgent";
+import { BaseEvent } from "../src/shared/event/baseEvent";
+import { serializeEvents } from "../src/shared/event/eventSender";
+import { PlatformSpec } from "../src/shared/entryPoint";
+import { InputFrookyConfig } from "../src/shared/frookyConfig";
+import { sleepMilliseconds } from "../src/shared/utils";
+
+export type Calls = "recorded" | "dropped" | "notHooked";
+
+export type BenchmarkCase = {
+  name: string;
+  calls: Calls;
+  // Hooks the target without frooky and returns how to remove the hook.
+  attach?: () => () => void;
+  // Hooks the target with frooky.
+  config?: InputFrookyConfig;
+  // Events are serialized and sent to the host, not only counted.
+  sendsEvents?: boolean;
+  // Prepares `count` calls of the target from native code. They run on another thread than Frida's JS thread.
+  prepareCalls: PrepareCalls;
+  runOnThread: RunOnThread;
+  unavailable?: string;
+};
+
+export type PrepareCalls = (count: number) => { call: () => void; dispose?: () => void };
+export type RunOnThread = <T>(fn: () => T) => Promise<T>;
+
+type Duration = { wallNs: number; cpuNs: number };
+type Round = Duration & { firstCallNs: number };
+
+export type CaseResult = {
+  name: string;
+  calls: Calls;
+  count?: number;
+  wallNs?: number[];
+  cpuNs?: number[];
+  firstCallNs?: number[];
+  recorded?: number;
+  dropped?: number;
+  error?: string;
+};
+
+const IS_DARWIN = Process.platform === "darwin";
+const CLOCK_MONOTONIC = IS_DARWIN ? 6 : 1;
+const CLOCK_THREAD_CPUTIME_ID = IS_DARWIN ? 16 : 3;
+const clockGettime = new NativeFunction(Module.getGlobalExportByName("clock_gettime"), "int", ["int", "pointer"]);
+const pthreadCreate = new NativeFunction(Module.getGlobalExportByName("pthread_create"), "int", ["pointer", "pointer", "pointer", "pointer"]);
+const pthreadDetach = new NativeFunction(Module.getGlobalExportByName("pthread_detach"), "int", ["pointer"]);
+
+const QOS_CLASS_USER_INTERACTIVE = 0x21;
+const setThreadQos = IS_DARWIN
+  ? new NativeFunction(Module.getGlobalExportByName("pthread_set_qos_class_self_np"), "int", ["uint", "int"])
+  : undefined;
+
+function readClock(clock: number): number {
+  const time = Memory.alloc(16);
+  clockGettime(clock, time);
+  return time.readS64().toNumber() * 1e9 + time.add(8).readS64().toNumber();
+}
+
+function measure(callTarget: () => void): Duration {
+  const cpuStart = readClock(CLOCK_THREAD_CPUTIME_ID);
+  const start = readClock(CLOCK_MONOTONIC);
+  callTarget();
+  const end = readClock(CLOCK_MONOTONIC);
+  return { wallNs: end - start, cpuNs: readClock(CLOCK_THREAD_CPUTIME_ID) - cpuStart };
+}
+
+const retained = new Set<NativePointer>();
+
+// Frida's JS thread stays free to send events, as it is while an app calls hooked functions.
+export function runOnNewThread<T>(fn: () => T): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const main = new NativeCallback(
+      () => {
+        try {
+          // The priority of the main thread, so that the calls run on a performance core.
+          setThreadQos?.(QOS_CLASS_USER_INTERACTIVE, 0);
+          const result = fn();
+          setTimeout(() => resolve(result), 0);
+        } catch (e) {
+          setTimeout(() => reject(e), 0);
+        }
+        // The thread still returns through the callback.
+        setTimeout(() => retained.delete(main), 1000);
+        return NULL;
+      },
+      "pointer",
+      ["pointer"],
+    );
+    retained.add(main);
+    const thread = Memory.alloc(Process.pointerSize);
+    const error = pthreadCreate(thread, NULL, main, NULL);
+    if (error !== 0) reject(new Error(`pthread_create failed with ${error}`));
+    else pthreadDetach(thread.readPointer());
+  });
+}
+
+const CONFIG_ID = "benchmark";
+// Below MAX_EVENT_QUEUE_SIZE, so no event is dropped.
+const MAX_RECORDED_CALLS = 8000;
+const MAX_CALLS = 1_000_000;
+const CALIBRATION_NS = 2e6;
+// The first calls on a thread can cost milliseconds, e.g. to walk its stack for the first time.
+const WARM_UP_CALLS = 50;
+
+type Options = { rounds: number; roundMs: number };
+
+export function createBenchmarkExports(spec: PlatformSpec, createCases: () => BenchmarkCase[]): RpcExports {
+  let cases: BenchmarkCase[] | undefined;
+  let agent: FrookyAgent | undefined;
+  let recorded = 0;
+  let sendsEvents = false;
+  const allCases = () => (cases ??= createCases());
+
+  const frookyAgent = (): FrookyAgent =>
+    (agent ??= new FrookyAgent({
+      platform: spec.platform,
+      hookKinds: spec.hookKinds(),
+      stackTrace: spec.stackTrace,
+      readiness: spec.readiness(),
+      logLevel: "warn",
+      sendEvents: (events: BaseEvent[]) => {
+        recorded += events.length;
+        if (sendsEvents) send(serializeEvents(events));
+      },
+    }));
+
+  async function hook({ attach, config }: BenchmarkCase): Promise<() => Promise<void>> {
+    if (config) {
+      await frookyAgent().targetReady;
+      await frookyAgent().loadFrookyConfig(config, CONFIG_ID);
+      const states = frookyAgent()
+        .hookStatistics()
+        .map(({ state }) => state);
+      if (states.length === 0 || states.some((state) => state !== "installed")) throw new Error(`not hooked: ${states.join(", ") || "no hook"}`);
+      return async () => frookyAgent().loadFrookyConfig({ hookCollections: [] }, CONFIG_ID);
+    }
+    const remove = attach?.();
+    Interceptor.flush();
+    return async () => {
+      remove?.();
+      Interceptor.flush();
+    };
+  }
+
+  async function settled(read: () => number, expected: number): Promise<number> {
+    for (let waited = 0; read() < expected && waited < 2000; waited += 20) await sleepMilliseconds(20);
+    return read();
+  }
+
+  async function runRound({ prepareCalls, runOnThread }: BenchmarkCase, count: number): Promise<Round> {
+    const [first, warmUp, measured] = [1, WARM_UP_CALLS, count].map(prepareCalls);
+    try {
+      return await runOnThread(() => {
+        const { wallNs: firstCallNs } = measure(first.call);
+        warmUp.call();
+        return { ...measure(measured.call), firstCallNs };
+      });
+    } finally {
+      for (const calls of [first, warmUp, measured]) calls.dispose?.();
+    }
+  }
+
+  async function callsPerRound(benchmarkCase: BenchmarkCase, roundMs: number): Promise<number> {
+    const limit = benchmarkCase.calls === "recorded" ? MAX_RECORDED_CALLS : MAX_CALLS;
+    let count = 10;
+    for (;;) {
+      const { wallNs } = await runRound(benchmarkCase, count);
+      if (wallNs >= CALIBRATION_NS || count >= limit) return Math.max(10, Math.min(limit, Math.round((roundMs * 1e6 * count) / wallNs)));
+      count = Math.min(limit, count * 4);
+    }
+  }
+
+  return {
+    // As on an iPhone without a jailbreak: frooky checks caller filters in JS and swizzles Objective-C methods.
+    disableCModule() {
+      (Process as { codeSigningPolicy: CodeSigningPolicy }).codeSigningPolicy = "required";
+    },
+    environment: () => ({
+      platform: spec.platform,
+      arch: Process.arch,
+      runtime: Script.runtime,
+      frida: Frida.version,
+      codeSigningPolicy: Process.codeSigningPolicy,
+      modules: Process.enumerateModules().length,
+    }),
+    caseNames: () => allCases().map(({ name }) => name),
+    async run(index: number, { rounds, roundMs }: Options): Promise<CaseResult> {
+      const benchmarkCase = allCases()[index];
+      const { name, calls, config, unavailable } = benchmarkCase;
+      if (unavailable) return { name, calls, error: unavailable };
+      sendsEvents = benchmarkCase.sendsEvents ?? false;
+      const unhook = await hook(benchmarkCase);
+      try {
+        const count = await callsPerRound(benchmarkCase, roundMs);
+        await sleepMilliseconds(150);
+        const filtered = () => (agent?.hookStatistics() ?? []).reduce((sum, statistic) => sum + statistic.filtered, 0);
+        const filteredBefore = config ? filtered() : 0;
+        recorded = 0;
+        const measured: Round[] = [];
+        const callsOfRound = 1 + WARM_UP_CALLS + count;
+        for (let round = 0; round < rounds; round++) {
+          measured.push(await runRound(benchmarkCase, count));
+          if (config && calls === "recorded") await settled(() => recorded, callsOfRound * (round + 1));
+        }
+        const result: CaseResult = {
+          name,
+          calls,
+          count: callsOfRound * rounds,
+          wallNs: measured.map(({ wallNs }) => wallNs / count),
+          cpuNs: measured.map(({ cpuNs }) => cpuNs / count),
+          firstCallNs: measured.map(({ firstCallNs }) => firstCallNs),
+        };
+        if (config) Object.assign(result, { recorded, dropped: filtered() - filteredBefore });
+        return result;
+      } finally {
+        await unhook();
+      }
+    },
+  };
+}

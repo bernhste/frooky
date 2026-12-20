@@ -311,6 +311,18 @@ Give the machines and devices fixed addresses in your router (DHCP reservation),
 - `test-agent [-d <id> ...] [--platform android|ios] [-a] [-g <regex>] [--no-restart]` (alias `test-unit`): runs `frida-test` on selected devices. On Android `server` targets it spawns `value_passing_java.frooky.target.app` (failing with an install hint if missing); on Gadget targets it restarts the app via Appium (`--no-restart` to skip), waits for the Gadget port, and runs `frida-test -H <host:port> -n Gadget`.
 - `test-integration [-d <id> ...] [--platform android|ios] [-a] [<pytest args>...]`: checks Appium reachability (`--appium`, else `$APPIUM_URL`, else `127.0.0.1:4723`; see [Remote Devices](#remote-devices-frooky-devicesyaml) for those) and runs `pytest tests/host/integration/<platform>` with `ANDROID_SERIAL` / `DEVICE_UDID` / `IOS_FRIDA_HOST` / `IOS_FRIDA_TARGET` / `IOS_TEAM_ID` set per device. Failed tests save screenshots and logs to `test-failures/`.
 
+### benchmark_hooks.py
+
+Measures what a hooked call costs on the calling thread, per hook kind and setting (`callerFilter`, stack traces, `argFilter`, strings), on one or several Android and iOS devices with the installed target apps. Run it before and after a change to code that runs on every hooked call.
+
+```bash
+uv run scripts/benchmark_hooks.py -a                                      # all devices, about 1.5 minutes
+uv run scripts/benchmark_hooks.py -d emulator-5554 -k callerFilter        # only the cases whose name contains the text
+uv run scripts/benchmark_hooks.py -d ios-simulator --without-cmodule      # hook as on an iPhone without a jailbreak
+```
+
+It compiles `frooky/agent/benchmarks/` with the current agent sources, restarts the target app and prints two Markdown tables: the median time per call in a loop, and the time of the first call on a new thread. `-o <file>` writes every measurement as JSON. A time is marked with `(!)` if frooky didn't record, or drop, every call as the case expects. Only compare times of the same device, as emulators and phones differ.
+
 ### prepare_android_devices.py
 
 Sets up each Android device for frooky (also invoked by CI and by `scripts/devices.py prepare`):

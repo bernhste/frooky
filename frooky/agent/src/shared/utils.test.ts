@@ -1,5 +1,6 @@
 import {
   addressHashCode,
+  bytesToString,
   base64ToBytes,
   decodeBase64Value,
   FilterMismatchError,
@@ -328,6 +329,20 @@ describe("Utils", () => {
 
       expect(toUtf8(bytes.subarray(0, length))).toBe(text);
       expect(toUtf8(bytes.subarray(0, length), 200_000)).toBe(Array.from(text).slice(0, 200_000).join("") + "...");
+    });
+  });
+
+  describe("bytesToString()", () => {
+    it("decodes printable ASCII, also more bytes than a function call takes arguments", () => {
+      expect(bytesToString(new Uint8Array([]))).toBe("");
+      expect(bytesToString(new Uint8Array([0x7e, 0x20, 0x09, 0x0a, 0x0d]))).toBe("~ \t\n\r");
+      expect(bytesToString(new Uint8Array(100_000).fill(0x61))).toBe("a".repeat(100_000));
+    });
+
+    it("decodes UTF-8, and replaces other bytes that aren't printable ASCII by a dot", () => {
+      expect(bytesToString(new Uint8Array([0x61, 0xc3, 0xbc, 0xf0, 0x9f, 0x99, 0x82]))).toBe("aü🙂");
+      expect(bytesToString(new Uint8Array([0x61, 0x00, 0x1b, 0x7f, 0x62]))).toBe("a...b");
+      expect(bytesToString(new Uint8Array([0x61, 0xe9, 0x62]))).toBe("a.b");
     });
   });
 

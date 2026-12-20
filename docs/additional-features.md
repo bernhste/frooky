@@ -260,7 +260,7 @@ At `linker-busy`, the `skipped` field is only set if the Java frames are missing
 }
 ```
 
-A Java hook or a [swizzled](./under-the-hood/objc.md#swizzling) Objective-C hook (iOS) with a `callerFilter` drops a call whose stack can't be walked, as the filter can't be checked, e.g. at `linker-busy` right after start-up on Android or on `signal-stack`/`low-stack`. Before `targetReady` (`before-ready`), a Java hook's filter is checked as usual. Native, Swift and Interceptor Objective-C hooks check the direct caller's return address without a stack walk, in every call.
+A Java hook with a `callerFilter` drops a call whose stack can't be walked, as the filter can't be checked, e.g. at `linker-busy` right after start-up. Before `targetReady` (`before-ready`), its filter is checked as usual. Native, Objective-C and Swift hooks check the direct caller's return address without a stack walk, in every call.
 
 ### Java vs. Native Stack Traces
 
@@ -300,11 +300,10 @@ All of them are case-sensitive. `not` around a condition records exactly the cal
 
 What the condition is compared with depends on the hook:
 
-| Hook                                                              | Matches                                 | Searches                                               | Cost per call                                                                   |
-| ----------------------------------------------------------------- | --------------------------------------- | ------------------------------------------------------ | ------------------------------------------------------------------------------- |
-| Java                                                              | Java methods as `<class>.<method>`      | Any Java frame on the stack (except the hooked method) | A walk of the Java stack up to the first match                                  |
-| Native, Objective-C (Interceptor, iOS), Swift (iOS, preview)      | Module names, e.g. `libapp.so`, `MyApp` | The direct caller's return address only                | Address comparisons (in native C code for Native and Objective-C when eligible) |
-| Objective-C ([swizzled](./under-the-hood/objc.md#swizzling), iOS) | Module names, e.g. `MyApp`              | The direct caller only                                 | A native stack walk inside the swizzled callback                                |
+| Hook                                            | Matches                                 | Searches                                               | Cost per call                                                                   |
+| ----------------------------------------------- | --------------------------------------- | ------------------------------------------------------ | ------------------------------------------------------------------------------- |
+| Java                                            | Java methods as `<class>.<method>`      | Any Java frame on the stack (except the hooked method) | A walk of the Java stack up to the first match                                  |
+| Native, Objective-C (iOS), Swift (iOS, preview) | Module names, e.g. `libapp.so`, `MyApp` | The direct caller's return address only                | Address comparisons (in native C code for Native and Objective-C when eligible) |
 
 A call that doesn't match is dropped before its values are decoded and before any stack trace is built. `callerFilter` doesn't need `nativeStackTrace` or `javaStackTrace`; those only decide what the recorded event contains.
 
@@ -349,7 +348,7 @@ The same applies to library code the app uses: `EncryptedSharedPreferences` (Goo
 
 For a native hook, and on iOS for an Objective-C or Swift hook, `callerFilter` checks the module of the call's return address, i.e. the module that called the function or method directly:
 
-- It needs no stack walk (except on [swizzled](./under-the-hood/objc.md#swizzling) Objective-C methods, where Apple's `dyld` shared cache cannot be patched by Frida's Interceptor), so it's cheap and is also checked in the calls whose stack traces are [skipped](#skipped-stack-traces).
+- It needs no stack walk, so it's cheap and is also checked in the calls whose stack traces are [skipped](#skipped-stack-traces).
 - Only the modules loaded at the time of the call count. Before a matching module is loaded, no call is recorded, and frooky warns that the filter matches no loaded module, which can also mean a misspelled name.
 - With `not`, all other callers are recorded, also code outside any module, e.g. JIT-compiled code.
 - The condition is compared with module names (e.g. `libreceiveString.so` on Android, or the app binary `MyApp`, `Foundation` or `libsystem_c.dylib` on iOS), not paths.
@@ -397,7 +396,7 @@ The figures below are orders of magnitude on an arm64 device, not measurements:
 
 On a native hook, a call that `callerFilter` drops is never decoded, gets no stack walk and no event. It is cheapest, without entering the JavaScript engine at all, if every hook of the function has a `callerFilter`, none records native stack traces and none decodes `float` or `double` values. This makes hooks on functions that run millions of times, such as `malloc` or `free`, affordable. Otherwise every call still costs a few µs, which is fine for functions such as `open` or `strstr` but takes seconds of CPU time per second on `malloc`.
 
-On iOS, the same holds for Objective-C methods that frooky hooks with Frida's Interceptor, e.g. a hot method like `-[NSString length]`: if every hook of the method has a `callerFilter` and none records stack traces, the dropped calls never enter JavaScript. Swift hooks check the direct caller's return address in JavaScript via `Swift.Interceptor`, and a swizzled Objective-C method walks the stack to find its caller instead, see [Objective-C Hooks](./under-the-hood/objc.md#caller-filters).
+On iOS, the same holds for Objective-C methods that frooky hooks with Frida's Interceptor, e.g. a hot method like `-[NSString length]`: if every hook of the method has a `callerFilter` and none records stack traces, the dropped calls never enter JavaScript. Swift hooks check the direct caller's return address in JavaScript via `Swift.Interceptor`, and a [swizzled](./under-the-hood/objc.md#swizzling) Objective-C method checks it in JavaScript too, see [Objective-C Hooks](./under-the-hood/objc.md#caller-filters).
 
 `frooky -vv` logs which case applies to a function. See [Caller Filters in Under the Hood](./under-the-hood/README.md#caller-filters) for how it works.
 

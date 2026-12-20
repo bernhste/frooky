@@ -329,7 +329,8 @@ export function trimIncompleteUtf8Tail(bytes: Uint8Array): Uint8Array {
   return bytes;
 }
 
-function asciiBytesToString(bytes: Uint8Array): string {
+// Byte by byte, so bytes from 0x80 on become the Latin-1 characters of the same value.
+function latin1BytesToString(bytes: Uint8Array): string {
   const len = bytes.length;
   if (len <= 4096) return String.fromCharCode.apply(null, bytes as unknown as number[]);
   let out = "";
@@ -353,7 +354,7 @@ export function tryUtf8Text(bytes: Uint8Array): string | null {
     if (!PRINTABLE_ASCII[b]) return null;
     i++;
   }
-  if (i === n) return asciiBytesToString(bytes);
+  if (i === n) return latin1BytesToString(bytes);
 
   const units: number[] = [];
   for (let k = 0; k < i; k++) units.push(bytes[k]);
@@ -433,7 +434,12 @@ export function truncateString(text: string, limit: number): string {
   return text.slice(0, end) + "...";
 }
 
+const NON_PRINTABLE_ASCII = /[^\t\n\r -~]/;
+
 export function bytesToString(bytes: Uint8Array): string {
+  // Engine built-ins take a tenth of the time of a loop over the bytes under QuickJS.
+  const text = latin1BytesToString(bytes);
+  if (!NON_PRINTABLE_ASCII.test(text)) return text;
   const hasMultiByteChars = bytes.some((byte) => byte >= 0x80);
   return hasMultiByteChars && isValidUtf8(bytes) ? toUtf8(bytes) : toAscii(bytes);
 }
