@@ -116,24 +116,32 @@ frooky -f org.owasp.mastestapp keychain.yaml -e
 
 While `frooky` runs, press `s` for statistics of your hooks, `r` to reload the hook files and `e` to show or hide the events. [Command Line](./docs/cli.md) describes all options.
 
-## Supported Platforms
+## Supported Languages
 
-`frooky` hooks 64-bit apps (`arm64`, `x86_64`):
+`frooky` hooks 64-bit apps (`arm64`, `x86_64`) on Android and iOS:
 
-| Platform    | Runs on                                                | Connects through                                                            |
-| ----------- | ------------------------------------------------------ | --------------------------------------------------------------------------- |
-| **Android** | Devices and emulators                                  | `frida-server` or Frida Gadget                                              |
-| **iOS**     | iPhones with or without a jailbreak, and the Simulator | `frida-server`, Frida Gadget or the Mac, see [frooky on iOS](./docs/ios.md) |
+| Language             | Platforms    | Hook collection                          | Documentation                                                                      |
+| -------------------- | ------------ | ---------------------------------------- | ---------------------------------------------------------------------------------- |
+| **Java / Kotlin**    | Android      | `javaClass`                              | [Hooks](./docs/java-hook-declaration.md) · [Decoders](./docs/decoders-java.md)     |
+| **Native (C / C++)** | Android, iOS | `module`                                 | [Hooks](./docs/native-hook-declaration.md) · [Decoders](./docs/decoders-native.md) |
+| **Objective-C**      | iOS          | `objcClass`                              | [Hooks](./docs/objc-hook-declaration.md) · [Decoders](./docs/decoders-objc.md)     |
+| **Swift (preview)**  | iOS          | `swiftClass`, `swiftStruct`, `swiftEnum` | [Hooks](./docs/swift-hook-declaration.md) · [Decoders](./docs/decoders-swift.md)   |
 
-| Hooks                | Android | iOS | How to declare hooks                                 | What is decoded                                 |
-| -------------------- | :-----: | :-: | ---------------------------------------------------- | ----------------------------------------------- |
-| **Java / Kotlin**    |   ✅    |  -  | [Java hooks](./docs/java-hook-declaration.md)        | [Java decoders](./docs/decoders-java.md)        |
-| **Native (C / C++)** |   ✅    | ✅  | [Native hooks](./docs/native-hook-declaration.md)    | [Native decoders](./docs/decoders-native.md)    |
-| **Objective-C**      |    -    | ✅  | [Objective-C hooks](./docs/objc-hook-declaration.md) | [Objective-C decoders](./docs/decoders-objc.md) |
-| **Swift (preview)**  |    -    | ✅  | [Swift hooks](./docs/swift-hook-declaration.md)      | [Swift decoders](./docs/decoders-swift.md)      |
+**Swift hooks are a preview**, as [`frida-swift-bridge`](https://github.com/frida/frida-swift-bridge) 4 is one. Some may not install or may record wrong values, and their format can change.
 
-- **iPhones without a jailbreak** have [limits](./docs/ios.md#limits-without-a-jailbreak): some calls can't be recorded.
-- **Swift hooks are a preview**, as [`frida-swift-bridge`](https://github.com/frida/frida-swift-bridge) 4 is one. Some may not install or may record wrong values, and their format can change.
+## Tested Platforms
+
+`frooky` is tested on these targets:
+
+| Target                         | OS                | Architecture      | Frida                          |
+| ------------------------------ | ----------------- | ----------------- | ------------------------------ |
+| **Android Emulator**, rooted   | Android 15 and 16 | `arm64`, `x86_64` | `frida-server`                 |
+| **iOS Simulator**              | iOS 26 and 27     | `arm64`           | Frida Gadget                   |
+| **iPhone** without a jailbreak | iOS 27            | `arm64`           | Frida Gadget, with `gum-graft` |
+
+Other targets that [Frida supports](https://frida.re/docs/modes/), e.g. a jailbroken iPhone with `frida-server`, should work, but aren't tested. [Tested Environments](./docs/develop.md#tested-environments) has the exact versions.
+
+**iPhones without a jailbreak** have [limits](./docs/ios.md#limits-without-a-jailbreak): some calls can't be recorded.
 
 ## More Information
 
