@@ -154,25 +154,35 @@ The examples in [`examples/android/java/06_settings_precedence/`](./examples/and
 
 `settings` has the same names and meaning everywhere, but not every setting makes sense everywhere: an argument has no caller, and a `slice` needs the parameters of one function. frooky rejects a setting in a place where it can't work, and says where it belongs.
 
-| Setting                                                             | What it does                                              | File, collection, hook | Parameter        | Return value     |
-| ------------------------------------------------------------------- | --------------------------------------------------------- | ---------------------- | ---------------- | ---------------- |
-| **What should be captured**                                         |                                                           |                        |                  |                  |
-| [`callerFilter`](#caller-filters)                                   | Only record the calls of this caller                      | ✅                     | –                | –                |
-| [`javaStackTrace`](#general-settings)                               | Record the Java stack of the call                         | ✅                     | –                | –                |
-| [`nativeStackTrace`](#general-settings)                             | Record the native stack of the call                       | ✅                     | –                | –                |
-| [`maxStackFrames`](#general-settings)                               | How many frames of a stack to record                      | ✅                     | –                | –                |
-| [`installEarly`](#installearly-true)                                | Install the hook before the app's own code runs           | ✅                     | –                | –                |
-| **How much to show**                                                |                                                           |                        |                  |                  |
-| [`maxLength`](./decoders.md#decoder-settings)                       | Characters of a text, or bytes of a buffer                | ✅                     | ✅               | ✅               |
-| [`maxItems`](./decoders.md#decoder-settings)                        | Elements of a list                                        | ✅                     | ✅               | ✅               |
-| [`maxDepth`](./decoders.md#decoder-settings)                        | Levels of nested objects                                  | ✅                     | ✅               | ✅               |
-| [`byteFormat`](./decoders.md#decoder-settings)                      | Show buffers as text or hex                               | ✅                     | – (use`decoder`) | – (use`decoder`) |
-| **Other**                                                           |                                                           |                        |                  |                  |
-| [`decoder`](./decoders.md#decoder-override-the-default-decoder)     | How to decode the value                                   | –                      | ✅               | ✅               |
-| [`direction`](./decoders.md#direction-declare-the-time-of-decoding) | Decode it when the function is called, or when it returns | –                      | ✅               | –                |
-| [`slice`](./decoders.md#slice-decode-only-the-part-with-the-data)   | Which part of it holds the data                           | –                      | ✅               | –                |
-| [`argFilter`](./decoders.md#decoder-settings)                       | Only record the calls with this value                     | –                      | ✅               | –                |
-| [`errno`](./decoders-native.md#errno)                               | Add why a call failed                                     | –                      | –                | Native hooks     |
+| Setting                                                                                    | What it does                                                              | File, collection, hook | Parameter | Return value |
+| ------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------- | ---------------------- | --------- | ------------ |
+| **What should be captured**                                                                |                                                                           |                        |           |              |
+| [`callerFilter`](#caller-filters)                                                          | Only record the calls of this caller                                      | ✅                     | –         | –            |
+| [`argFilter`](./decoders.md#argfilter-capture-only-matching-values)                        | Only record the calls whose argument matches a condition                  | –                      | ✅        | –            |
+| [`javaStackTrace`](#general-settings) ¹                                                    | Record the Java stack of the call                                         | ✅                     | –         | –            |
+| [`nativeStackTrace`](#general-settings) ²                                                  | Record the native stack of the call                                       | ✅                     | –         | –            |
+| [`maxStackFrames`](#general-settings)                                                      | How many frames of a stack to record                                      | ✅                     | –         | –            |
+| [`installEarly`](#installearly-true) ³                                                     | Install the hook without waiting for [`targetReady`](#targetready)        | ✅                     | –         | –            |
+| **How much to show**                                                                       |                                                                           |                        |           |              |
+| [`maxLength`](./decoders.md#maxitems-maxlength-and-maxdepth-limit-large-and-nested-values) | Characters of a text, or bytes of a buffer                                | ✅                     | ✅        | ✅           |
+| [`maxItems`](./decoders.md#maxitems-maxlength-and-maxdepth-limit-large-and-nested-values)  | Elements of a list                                                        | ✅                     | ✅        | ✅           |
+| [`maxDepth`](./decoders.md#maxitems-maxlength-and-maxdepth-limit-large-and-nested-values)  | Levels of nested objects                                                  | ✅                     | ✅        | ✅           |
+| **How to decode a value**                                                                  |                                                                           |                        |           |              |
+| [`byteFormat`](./decoders.md#byteformat-choose-how-byte-buffers-are-decoded)               | Show buffers as text or hex                                               | ✅                     | – ⁴       | – ⁴          |
+| [`decoder`](./decoders.md#decoder-override-the-default-decoder)                            | Which decoder to use for the value                                        | –                      | ✅        | ✅           |
+| [`direction`](./decoders.md#direction-declare-the-time-of-decoding)                        | Decode the argument when the function is called, when it returns, or both | –                      | ✅        | –            |
+| [`slice`](./decoders.md#slice-decode-only-the-part-with-the-data)                          | Which part of the argument holds the data                                 | –                      | ✅        | –            |
+| [`errno`](./decoders-native.md#errno) ⁵                                                    | Add the C error code (`errno`) of a failed call                           | –                      | –         | ✅           |
+
+¹ Android only.
+
+² No effect on Java hooks.
+
+³ Android native hooks only.
+
+⁴ Use [`decoder`](./decoders.md#decoder-override-the-default-decoder) to overwrite `byteFormat` for a single value.
+
+⁵ Native hooks only.
 
 ## Multiple Hooks on the Same Method or Function
 
