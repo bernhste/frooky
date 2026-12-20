@@ -36,11 +36,11 @@ hookCollections:
   - module: libssl.so
     hooks:
       - symbol: SSL_write
-        returns: int
         params:
           - ["SSL *", ssl]
           - ["const void *", buf, { slice: { length: num } }]
           - [int, num]
+        returns: int
 ```
 
 ## Rules that are easy to get wrong

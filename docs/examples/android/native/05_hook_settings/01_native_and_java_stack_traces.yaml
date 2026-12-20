@@ -1,5 +1,5 @@
 metadata:
-  name: "Hook Settings (Native): Native and Platform Stack Traces"
+  name: "Hook Settings (Native): Native and Java Stack Traces"
   description: |
     `nativeStackTrace` records the native frames, `javaStackTrace` the Java frames if Java made the call, each
     up to `maxStackFrames`.

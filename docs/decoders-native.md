@@ -47,8 +47,8 @@ hookCollections:
       - symbol: glClearColor
         params: [ [ GLfloat, red ], [ GLfloat, green ], [ GLfloat, blue ], [ GLfloat, alpha ] ]
       - symbol: glGetString
-        returns: "const GLubyte *"
         params: [ [ GLenum, name ] ]
+        returns: "const GLubyte *"
 ```
 
 The event shows your name, and the value is decoded as the type it stands for:
@@ -91,11 +91,11 @@ With `decoder: nullTerminatedArray`, a pointer to pointers is an array that ends
 module: libc.so
 hooks:
   - symbol: execve
-    returns: int
     params:
       - [ "const char *", path ]
       - [ "char *const []", argv, { decoder: nullTerminatedArray } ]
       - [ "char *const []", envp, { decoder: nullTerminatedArray, maxItems: 20 } ]
+    returns: int
 ```
 
 An array of strings has two kinds of terminators. Each string ends with a `\0` byte, and the array of pointers ends with a NULL pointer (8 zero bytes in a 64-bit app). For `char *const argv[] = {"ls", "-l", "/sdcard", NULL}`, the memory looks like this (with made-up addresses):
@@ -144,12 +144,12 @@ This decodes `s` as `"Grüezi"`, from its 6 code units.
 module: libsqlite.so
 hooks:
   - symbol: sqlite3_bind_text16
-    returns: int
     params:
       - [ "sqlite3_stmt *", stmt ]
       - [ int, index ]
       - [ "const void *", value, { decoder: utf16, slice: { length: n } } ]
       - [ int, n ]
+    returns: int
 ```
 
 At most `maxLength` code units are decoded. A cut string ends with `...` and never ends with half of a character that takes two code units, such as an emoji. `wchar_t` isn't UTF-16 on Android, but 4 bytes per character, so `wchar_t *` isn't decoded as UTF-16.
@@ -181,11 +181,11 @@ The decoder only reads the state of the fd. It works on the return value too, e.
 module: libc.so
 hooks:
   - symbol: read
-    returns: ssize_t
     params:
       - [ int, fd, { decoder: fd } ]
       - [ "void *", buf, { direction: out, slice: { length: $ret }, decoder: string } ]
       - [ size_t, count ]
+    returns: ssize_t
 ```
 
 See [`03_file_descriptors.yaml`](examples/android/native/03_decoders/03_file_descriptors.yaml).
@@ -224,12 +224,12 @@ The values are those of the platform: of the Linux kernel and Bionic on Android,
 module: libc.so
 hooks:
   - symbol: openat
-    returns: [ int, { decoder: fd } ]
     params:
       - [ int, dirfd ]
       - [ "const char *", path ]
       - [ int, flags, { decoder: openFlags } ]
       - [ unsigned int, mode ]
+    returns: [ int, { decoder: fd } ]
 ```
 
 See [`04_constants_and_bitmasks.yaml`](examples/android/native/03_decoders/04_constants_and_bitmasks.yaml).
@@ -246,9 +246,9 @@ Many C functions report an error by returning `-1` (or `NULL`) and set `errno` t
 module: libreceiveString.so
 hooks:
   - symbol: delete_cache
-    returns: [ int, { errno: true } ]
     params:
       - [ "const char *", path ]
+    returns: [ int, { errno: true } ]
 ```
 
 `errno` isn't a decoder, so it works together with any of them, e.g. `returns: [ int, { decoder: fd, errno: true } ]` for a function that opens a file.
@@ -277,9 +277,9 @@ Add settings to the type to set how the return value is decoded, in any of its [
 module: libc.so
 hooks:
   - symbol: getenv
-    returns: [ "char *", { maxLength: 5000 } ]
     params:
       - [ "char *", name ]
+    returns: [ "char *", { maxLength: 5000 } ]
 ```
 
 This example hooks [`getenv`](https://www.man7.org/linux/man-pages/man3/getenv.3.html) and decodes up to 5000 characters of the returned value, instead of the default 1000.

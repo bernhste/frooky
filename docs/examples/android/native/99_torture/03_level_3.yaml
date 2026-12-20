@@ -30,17 +30,17 @@ hookCollections:
       - getsockname
       - getpeername
       - symbol: getsockopt
-        returns: int
         params:
           - [int, sockfd, { decoder: fd }]
           - [int, level]
           - [int, optname]
+        returns: int
       - fstat
       - lseek
       - symbol: strerror
-        returns: "char *"
         params:
           - [int, errnum]
+        returns: "char *"
 
   # the same function hooked three times with different decoders
   # Docs: https://www.man7.org/linux/man-pages/man2/read.2.html
@@ -48,11 +48,11 @@ hookCollections:
     hooks:
       - [read, { maxLength: 4096 }]
       - symbol: read
-        returns: ssize_t
         params:
           - [int, fd]
           - ["void *", buf, { direction: out, slice: { length: $ret }, maxLength: 4096 }]
           - [size_t, count]
+        returns: ssize_t
       - symbol: read
         params:
           - [int, fd, { decoder: fd }]

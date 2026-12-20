@@ -49,12 +49,12 @@ hookCollections:
         params:
           - [java.math.BigInteger, number, { decoder: hashCode }]
 
-      # `constants`: the name of the hooked class's static final constant with the value
+      # `constant`: the name of the hooked class's static final constant with the value
       - method: receiveMode
         params:
           - [int, mode, { decoder: constant }]
 
-      # `constants` with your own names, e.g. for an obfuscated app
+      # `constant` with your own names, e.g. for an obfuscated app
       - method: receiveMode
         params:
           - [int, opmode, { decoder: { constant: { ENCRYPT: 1, DECRYPT: 2 } } }]
@@ -68,7 +68,7 @@ hookCollections:
           - [java.lang.String, keystoreAlias]
           - [int, purposes, { decoder: { bitmask: { class: android.security.keystore.KeyProperties, fields: "PURPOSE_*" } } }]
 
-  # `constants` with `fields`: only the *_MODE constants, as PUBLIC_KEY is 1 too
+  # `constant` with `fields`: only the *_MODE constants, as PUBLIC_KEY is 1 too
   # Docs: https://developer.android.com/reference/javax/crypto/Cipher#init(int,%20java.security.Key,%20java.security.spec.AlgorithmParameterSpec)
   - javaClass: javax.crypto.Cipher
     hooks:

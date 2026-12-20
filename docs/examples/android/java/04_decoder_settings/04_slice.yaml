@@ -7,7 +7,7 @@ metadata:
   platform: Android
 
 # Target: tests/target-apps/android/value-passing-java (MastgTest.kt), press "Start".
-# Run:    frooky -U -f value_passing_java.frooky.target.app docs/examples/android/java/04_decoder_settings/04_decoder_args.yaml
+# Run:    frooky -U -f value_passing_java.frooky.target.app docs/examples/android/java/04_decoder_settings/04_slice.yaml
 # See:    docs/decoders.md#slice-decode-only-the-part-with-the-data
 
 hookCollections:

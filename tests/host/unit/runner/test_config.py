@@ -5,7 +5,6 @@ from unittest.mock import MagicMock
 import pytest
 
 from frooky.runner.config import (
-    _VALUE_SETTINGS,
     compile_user_script,
     load_hook_config,
     load_hook_configs,
@@ -14,6 +13,7 @@ from frooky.runner.config import (
     uses_agent_bridge,
     validate_hook_config,
 )
+from frooky.runner.hook_file_hints import _VALUE_SETTINGS
 
 
 class TestLoadHookConfigs:
@@ -496,7 +496,7 @@ class TestForms:
     @pytest.mark.parametrize("returns", [{"decoder": "hex"}, {"settings": {"decoder": "hex"}}])
     def test_accepts_only_settings_for_the_return_value_of_a_method(self, returns):
         self.validate(self.JAVA, {"method": "f", "returns": returns})
-        with pytest.raises(ValueError, match="'type' was unexpected"):
+        with pytest.raises(ValueError, match="returns: frooky finds the return type of a method itself"):
             self.validate(self.JAVA, {"method": "f", "returns": {"type": "int"}})
 
     @pytest.mark.parametrize(
@@ -528,6 +528,58 @@ class TestForms:
         with pytest.raises(ValueError) as error:
             self.validate(self.NATIVE, {"symbol": "f", "params": params})
         assert str(error.value).endswith(f": a parameter with a name or settings needs its own brackets, {hint}")
+
+    @pytest.mark.parametrize(
+        ("value", "message"),
+        [
+            (7, "argFilter: 'argFilter' needs a condition, e.g. argFilter: { equals: 7 }, or 'min' and 'max' instead of 'equals'"),
+            ("a b", "argFilter: 'argFilter' needs a condition, e.g. argFilter: { equals: \"a b\" }, or 'startsWith', 'contains' or 'matches' instead of 'equals'"),
+            (["a.b", 8], r"argFilter: 'argFilter' takes one condition. For one of several values: argFilter: { matches: '^(a\.b|8)$' }"),
+            ({"not": 7}, "argFilter.not: 'not' needs a condition, e.g. not: { equals: 7 }, or 'min' and 'max' instead of 'equals'"),
+            ({"startsWith": "a", "contains": "b"}, "argFilter: 'argFilter' takes one condition, not 'startsWith' and 'contains'. Only 'min' and 'max' of an 'argFilter' can be combined"),
+        ],
+    )
+    def test_shows_the_condition_of_a_filter(self, value, message):
+        with pytest.raises(ValueError) as error:
+            self.validate(self.NATIVE, {"symbol": "f", "params": [["int", "x", {"argFilter": value}]]})
+        assert str(error.value) == f"hookCollections[0].hooks[0].params[0][2].{message}"
+
+    def test_shows_the_condition_of_a_caller_filter_at_every_level(self):
+        for level in ({"hookCollections": []}, {"hookCollections": [{**self.NATIVE, "hooks": ["f"]}]}):
+            target = level["hookCollections"][0] if level["hookCollections"] else level
+            target["settings"] = {"callerFilter": "libapp.so"}
+            with pytest.raises(ValueError, match=r"settings.callerFilter: 'callerFilter' needs a condition, e.g. callerFilter: \{ equals: libapp.so \}"):
+                validate_hook_config(level)
+
+    @pytest.mark.parametrize(
+        ("collection", "returns", "message"),
+        [
+            ("JAVA", "hex", "a decoder is a setting, i.e. returns: { decoder: hex }"),
+            ("JAVA", "String", "frooky finds the return type of a method itself, so 'returns' only has settings, e.g. returns: { decoder: hex }"),
+            ("JAVA", ["int", {"maxLength": 3}], "frooky finds the return type of a method itself, so 'returns' only has settings, e.g. returns: { maxLength: 3 }"),
+            ("JAVA", {"byteFormat": "hex"}, "'byteFormat' is a setting of a hook, a hook collection or the file, not possible here"),
+            ("NATIVE", {"decoder": "fd"}, "a native hook needs the type of the return value, e.g. returns: [int, { decoder: fd }]"),
+            ("NATIVE", {"settings": {"errno": True}}, "a native hook needs the type of the return value, e.g. returns: [int, { errno: true }]"),
+        ],
+    )
+    def test_shows_the_form_of_returns(self, collection, returns, message):
+        target = {"symbol": "f"} if collection == "NATIVE" else {"method": "f"}
+        with pytest.raises(ValueError) as error:
+            self.validate(getattr(self, collection), {**target, "returns": returns})
+        assert str(error.value) == f"hookCollections[0].hooks[0].returns: {message}"
+
+    @pytest.mark.parametrize(
+        ("collection", "hook", "message"),
+        [
+            (NATIVE, {"method": "f"}, "a native hook names its function with 'symbol', not 'method'"),
+            (JAVA, {"symbol": "f"}, "'symbol' is only for native hooks: name the method with 'method'"),
+            ({"objcClass": "Foo"}, {"-setObject:forKey": None}, "YAML reads a selector that ends with ':' as a key, so quote it: \"-setObject:forKey:\""),
+        ],
+    )
+    def test_shows_how_a_hook_names_its_target(self, collection, hook, message):
+        with pytest.raises(ValueError) as error:
+            self.validate(collection, hook)
+        assert str(error.value) == f"hookCollections[0].hooks[0]: {message}"
 
     @pytest.mark.parametrize("decoder", ["constant", "bitmask"])
     @pytest.mark.parametrize("collection", [{"module": "libc.so"}, {"objcClass": "Foo"}, {"swiftClass": "Foo"}])

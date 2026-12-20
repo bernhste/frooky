@@ -36,10 +36,10 @@ hookCollections:
           - [float, minValue, { decoder: hex }]
           - [float, maxValue, { decoder: hex }]
       - symbol: receive_double
-        returns: [double, { decoder: hex }]
         params:
           - [double, minValue, { decoder: hex }]
           - [double, maxValue, { decoder: hex }]
+        returns: [double, { decoder: hex }]
 
       # int open_log(const char *path, int flags)
       # Docs: https://www.man7.org/linux/man-pages/man2/open.2.html

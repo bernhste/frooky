@@ -26,11 +26,11 @@ It has the same [forms](./parameter-declaration.md#forms) as a parameter:
 module: libcrypto.so
 hooks:
   - symbol: EVP_DigestFinal_ex
-    returns: int
     params:
       - ["EVP_MD_CTX *", ctx]
       - ["unsigned char *", md, { direction: out, slice: { length: s } }]
       - ["unsigned int *", s, { direction: out }]
+    returns: int
 ```
 
 This hooks [`EVP_DigestFinal_ex`](https://docs.openssl.org/3.0/man3/EVP_DigestInit/), which returns `1` on success and `0` on failure:

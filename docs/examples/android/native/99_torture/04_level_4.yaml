@@ -42,9 +42,9 @@ hookCollections:
       maxStackFrames: 1000
     hooks:
       - symbol: receive_cstring
-        returns: "char *"
         params:
           - ["char *", s]
+        returns: "char *"
       - symbol: track_event
         params:
           - ["char *", name]

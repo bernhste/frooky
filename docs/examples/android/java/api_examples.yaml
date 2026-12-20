@@ -24,7 +24,7 @@ settings:
 hookCollections:
   # ---- Hook declarations ----
 
-  # Short form: every overload of each method. `$init` is the constructor, `$` separates a nested class.
+  # Short form: every overload of each method. `$init` is the constructor. `Builder` is a nested class.
   # Docs: https://developer.android.com/reference/android/app/AlertDialog.Builder
   - javaClass: android.app.AlertDialog.Builder
     hooks:
@@ -192,7 +192,7 @@ hookCollections:
       - [int, flags, { decoder: { bitmask: { fields: "*" } } }]
       returns: { decoder: string }
 
-  # `constants` with `fields`, and `hashCode` to tell keys apart without decoding them.
+  # `constant` with `fields`, and `hashCode` to tell keys apart without decoding them.
   # Docs: https://developer.android.com/reference/javax/crypto/Cipher#init(int,%20java.security.Key)
   - javaClass: javax.crypto.Cipher
     hooks:

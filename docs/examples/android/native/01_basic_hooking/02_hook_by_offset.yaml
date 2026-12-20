@@ -17,10 +17,10 @@ hookCollections:
     hooks:
       # int receive_int(int minValue, int maxValue)
       - offset: 0x1310
-        returns: int
         params:
           - [int, minValue]
           - [int, maxValue]
+        returns: int
       # short receive_short(short minValue, short maxValue)
       - offset: "0x00000000000012D0"
         params:

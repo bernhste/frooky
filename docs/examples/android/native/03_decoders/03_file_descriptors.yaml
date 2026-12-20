@@ -24,10 +24,10 @@ hookCollections:
 
       # int open_log(const char *path, int flags), like open(2)
       - symbol: open_log
-        returns: [int, { decoder: fd }]
         params:
           - ["const char *", path]
           - [int, flags]
+        returns: [int, { decoder: fd }]
 
 # Expected values:
 #   write_log (file):   argsIn[0].value {fd: <n>, path: "/dev/null"}, argsIn[1].value "started"

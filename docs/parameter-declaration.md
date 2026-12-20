@@ -68,13 +68,13 @@ Native types are written as in C. Parameters without a name can be mixed with na
 module: libsqlite.so
 hooks:
   - symbol: sqlite3_exec
-    returns: int
     params:
       - "sqlite3 *"
       - ["const char *", sql]
       - ["void *", callback]
       - "void *"
       - ["char **", errmsg]
+    returns: int
 ```
 
 This hooks [`sqlite3_exec`](https://sqlite.org/c3ref/exec.html):

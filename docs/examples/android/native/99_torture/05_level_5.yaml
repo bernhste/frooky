@@ -26,19 +26,19 @@ hookCollections:
           nativeStackTrace: true
           javaStackTrace: true
           maxStackFrames: 16
-        returns: "void *"
         params:
           - [size_t, size]
-      - symbol: calloc
         returns: "void *"
+      - symbol: calloc
         params:
           - [size_t, nmemb]
           - [size_t, size]
-      - symbol: realloc
         returns: "void *"
+      - symbol: realloc
         params:
           - ["void *", ptr]
           - [size_t, size]
+        returns: "void *"
       - symbol: free
         params:
           - ["void *", ptr]
@@ -51,41 +51,41 @@ hookCollections:
   - module: libc.so
     hooks:
       - symbol: memcpy
-        returns: "void *"
         params:
           - ["void *", dest]
           - ["const void *", src, { slice: { length: n } }]
           - [size_t, n]
+        returns: "void *"
       - symbol: memmove
-        returns: "void *"
         params:
           - ["void *", dest]
           - ["const void *", src, { slice: { length: n } }]
           - [size_t, n]
-      - symbol: memset
         returns: "void *"
+      - symbol: memset
         params:
           - ["void *", s]
           - [int, c]
           - [size_t, n]
+        returns: "void *"
       - symbol: strlen
-        returns: size_t
         params:
           - ["const char *", s]
+        returns: size_t
       - symbol: strcmp
-        returns: int
         params:
           - ["const char *", s1]
           - ["const char *", s2]
+        returns: int
 
   # Docs: https://www.man7.org/linux/man-pages/man3/pthread_mutex_lock.3p.html
   - module: libc.so
     hooks:
       - symbol: pthread_mutex_lock
-        returns: int
         params:
           - ["pthread_mutex_t *", mutex]
+        returns: int
       - symbol: pthread_mutex_unlock
-        returns: int
         params:
           - ["pthread_mutex_t *", mutex]
+        returns: int

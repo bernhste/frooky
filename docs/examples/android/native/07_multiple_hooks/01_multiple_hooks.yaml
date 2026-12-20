@@ -17,10 +17,10 @@ hookCollections:
         params:
           - [int, minValue]
       - symbol: receive_int
-        returns: int
         params:
           - [int, minValue]
           - [int, maxValue]
+        returns: int
 
   # A filter and a stack trace only apply to their own hook.
   - module: libreceiveFundamentalValue.so

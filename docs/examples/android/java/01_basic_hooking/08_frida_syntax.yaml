@@ -59,7 +59,7 @@ hookCollections:
       - method: setDigests
         params: ["[Ljava.lang.String;"]     # java.lang.String...
 
-  # A class wildcard matches nested classes only with their `$`.
+  # A class wildcard: the `$` only matches nested classes, while a `.` would match them too.
   - javaClass: android.security.keystore.KeyGenParameterSpec$*
     hooks:
       - setKeySize

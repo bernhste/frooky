@@ -14,6 +14,7 @@ import yaml
 from jsonschema import Draft7Validator
 
 from .feed import Feed
+from .hook_file_hints import hints_of
 from .messages import create_log_handler, create_user_script_message_handler
 
 logger = logging.getLogger(__name__)
@@ -135,64 +136,6 @@ def _format_schema_path(path: list[Any]) -> str:
     return "".join(parts)
 
 
-# The settings that only a single value can have, and which values.
-_VALUE_SETTINGS = {
-    "decoder": "a parameter or a return value",
-    "direction": "a parameter",
-    "slice": "a parameter",
-    "argFilter": "a parameter",
-    "errno": "the return value of a native hook",
-}
-
-
-def _params_without_brackets(config: Any, err) -> str | None:
-    """The hint for `params: [int, fd, { decoder: fd }]`, which lists a type, a type and settings without a type."""
-    path = list(err.absolute_path)
-    if path[-2:-1] != ["params"] or {"type", "name"} & err.instance.keys():
-        return None
-    index = path.pop()
-    params = config
-    for key in path:
-        params = params[key]
-    before = params[:index]
-    settings = f"{{ {next(iter(err.instance))}: ... }}"
-    if index in (1, 2) and index == len(params) - 1 and all(isinstance(param, str) for param in before):
-        values = [value if re.fullmatch(r"[\w.]+", value) else f'"{value}"' for value in before]
-        return f"a parameter with a name or settings needs its own brackets, i.e. params: [[{', '.join(values)}, {settings}]]"
-    return f"a parameter with a name or settings needs its own brackets, e.g. [int, fd, {settings}]"
-
-
-def _misplaced_settings(config: Any, err) -> list[str]:
-    """Where the settings belong that the schema only calls unexpected."""
-    if err.validator != "additionalProperties":
-        return []
-    allowed = err.schema["properties"]
-    hook_settings = _hook_config_validator().schema["properties"]["settings"]["properties"]
-    hints = []
-    for key in err.instance:
-        if key in allowed:
-            continue
-        if key in allowed.get("settings", {}).get("properties", {}):
-            if hint := _params_without_brackets(config, err):
-                return [hint]
-            hints.append(f"'{key}' belongs in 'settings', i.e. {{ settings: {{ {key}: ... }} }}")
-        elif key in _VALUE_SETTINGS:
-            hints.append(f"'{key}' is a setting of {_VALUE_SETTINGS[key]}, not possible here")
-        elif key in hook_settings:
-            hints.append(f"'{key}' is a setting of a hook, a hook collection or the file, not possible here")
-    return hints
-
-
-_MAP_EXAMPLES = {"constant": "{ constant: { AF_INET: 2 } }", "bitmask": "{ bitmask: { O_CREAT: 0x40 } }"}
-
-
-def _missing_constants(err) -> list[str]:
-    """The schema only lists the other decoders for a `constant` or `bitmask` without a map outside of Java hooks."""
-    if err.validator != "enum" or err.absolute_path[-1] != "decoder" or err.instance not in list(_MAP_EXAMPLES):
-        return []
-    return [f"'{err.instance}' needs its names and values here, e.g. {_MAP_EXAMPLES[err.instance]}. Only Java hooks can read them from the class"]
-
-
 def validate_hook_config(config: Any) -> dict[str, Any]:
     errors = list(_hook_config_validator().iter_errors(config))
     if not errors:
@@ -203,7 +146,8 @@ def validate_hook_config(config: Any) -> dict[str, Any]:
         (leaf for err in errors for leaf in _leaf_errors(err)),
         key=lambda e: (-len(e.absolute_path), priority.get(e.validator, 5)),
     )
-    hints = {f"{_format_schema_path(list(err.absolute_path))}: {hint}": None for err in ranked for hint in (*_misplaced_settings(config, err), *_missing_constants(err))}
+    schema = _hook_config_validator().schema
+    hints = {f"{_format_schema_path(list(err.absolute_path))}: {hint}": None for err in ranked for hint in hints_of(schema, config, err)}
     if hints:
         raise ValueError("; ".join(list(hints)[:5]))
     max_depth = len(ranked[0].absolute_path)

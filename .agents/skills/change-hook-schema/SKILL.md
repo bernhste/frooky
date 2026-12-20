@@ -36,7 +36,7 @@ npm run build:jsonSchema   # -> docs/schema/frooky-config.schema.json & frooky/f
 
 ## 3. Wire up runtime behavior
 
-- Host validation: `frooky/runner/config.py` validates hook files directly against the generated `frooky/frooky-config.schema.json` before connecting to the device (no separate validator rules in Python; put platform/type constraints in the TS input types or `scripts/generateJsonSchema.ts`).
+- Host validation: `frooky/runner/config.py` validates hook files directly against the generated `frooky/frooky-config.schema.json` before connecting to the device (no separate validator rules in Python; put platform/type constraints in the TS input types or `scripts/generateJsonSchema.ts`). If the schema's error for a common mistake doesn't say what to write instead, add a hint to `frooky/runner/hook_file_hints.py`.
 - Settings & normalization: `frooky/agent/src/FrookyAgent.ts`, `frooky/agent/src/shared/hook/hookKind.ts` and `frooky/agent/src/shared/inputParsing/input*HookCollection.ts`.
 - Java: `frooky/agent/src/android/javaHookKind.ts`, `frooky/agent/src/android/hook/javaBlockedMethods.ts` and `javaHookManager.ts`.
 - Native: `frooky/agent/src/native/nativeHookKind.ts`, `frooky/agent/src/native/hook/nativeHookChecks.ts` and `nativeHookManager.ts`.

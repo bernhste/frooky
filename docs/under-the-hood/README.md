@@ -236,6 +236,7 @@ Validation runs on the Python host before connecting to the device (and before s
 **Sources:**
 
 - [`config.py`](../../frooky/runner/config.py) (`validate_hook_config()`)
+- [`hook_file_hints.py`](../../frooky/runner/hook_file_hints.py) (what the error of a rejected hook file says to write instead)
 - [`inputParsing/`](../../frooky/agent/src/shared/inputParsing/)
 - [`hookDeclaration.ts`](../../frooky/agent/src/shared/hook/hookDeclaration.ts)
 - [`hookKind.ts`](../../frooky/agent/src/shared/hook/hookKind.ts), [`javaBlockedMethods.ts`](../../frooky/agent/src/android/hook/javaBlockedMethods.ts), [`nativeHookChecks.ts`](../../frooky/agent/src/native/hook/nativeHookChecks.ts)

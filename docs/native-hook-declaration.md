@@ -30,9 +30,9 @@ hooks:
   - <symbol>                            # short form
   - [<symbol>, { <settings> }]          # short form with settings
   - symbol: <symbol>                    # long form, or `offset: <offset>`
-    returns: <return type declaration>  # Optional
     params:                             # Optional
       - <parameter declaration>
+    returns: <return type declaration>  # Optional
     settings:                           # Optional. Override the collection's settings for this hook
       <settings>
 ```
@@ -181,10 +181,10 @@ A function the module doesn't export, e.g. one found by reverse engineering a st
 module: libfoo.so
 hooks:
   - offset: 0x1a2b4
-    returns: int
     params:
       - ["const char *", input]
       - [size_t, length]
+    returns: int
 ```
 
 frooky hooks the function at `<base address of libfoo.so> + 0x1a2b4`. Write the offset as a YAML number (`0x1a2b4`), which must be a whole number that isn't negative, or as a string of `0x` and hex digits (`"0x000000000001A2B4"`, leading zeros allowed). Any other string is rejected, e.g. one without `0x`, because `"1234"` could be meant as hex or decimal, or one with `0X` or spaces. Don't write leading zeros in an unquoted number without `0x`: `0001234` is the decimal number 1234.
@@ -215,11 +215,11 @@ For a function that frooky doesn't [know](#known-functions), or to decode a valu
 module: libssl.so
 hooks:
   - symbol: OSSL_CMP_validate_cert_path
-    returns: int
     params:
       - ["const OSSL_CMP_CTX *", ctx]
       - ["X509_STORE *", trusted_store]
       - ["X509 *", cert]
+    returns: int
 ```
 
 This hooks this function of [OpenSSL](https://docs.openssl.org/master/man3/OSSL_CMP_validate_msg/):

@@ -23,31 +23,31 @@ hookCollections:
   - module: libc.so
     hooks:
       - symbol: open
-        returns: [int, { decoder: fd }]
         params:
           - ["const char *", path, { argFilter: { equals: /proc/self/status } }]
           - [int, flags, { decoder: openFlags }]
-      - symbol: openat
         returns: [int, { decoder: fd }]
+      - symbol: openat
         params:
           - [int, dirfd]
           - ["const char *", path, { argFilter: { equals: /proc/self/status } }]
           - [int, flags, { decoder: openFlags }]
           - [mode_t, mode]
+        returns: [int, { decoder: fd }]
       # the filter is on the plain int: `decoder: fd` would read /proc/self/fd on every call
       - symbol: close
-        returns: int
         params:
           - [int, fd, { argFilter: { equals: -100 } }]
+        returns: int
       - symbol: read
-        returns: ssize_t
         params:
           - [int, fd, { argFilter: { equals: -100 } }]
           - ["void *", buf, { direction: out, slice: { length: $ret } }]
           - [size_t, count]
-      - symbol: write
         returns: ssize_t
+      - symbol: write
         params:
           - [int, fd, { argFilter: { equals: -100 } }]
           - ["const void *", buf, { slice: { length: count } }]
           - [size_t, count]
+        returns: ssize_t

@@ -1,8 +1,8 @@
 metadata:
   name: "Return Values (Android): Decode Return Values"
   description: |
-    Return values are always decoded, with the return type from reflection. `returns` on an overload
-    only sets decoder settings for the return value, e.g. a different decoder or limits.
+    Return values are always decoded, with the return type from reflection. `returns` only
+    sets how the return value is decoded, e.g. with another decoder or limit.
   version: 1
   author: frooky dev
   platform: Android

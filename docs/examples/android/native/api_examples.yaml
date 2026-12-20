@@ -46,10 +46,10 @@ hookCollections:
   - module: libc.so
     hooks:
     - symbol: access
-      returns: int
       params:
       - ["const char *", path, { argFilter: { startsWith: /data/ } }]
       - [int, mode, { decoder: { bitmask: { F_OK: 0, X_OK: 1, W_OK: 2, R_OK: 4 } } }]
+      returns: int
 
   # A symbol wildcard: inet_addr, inet_aton, inet_ntop, inet_pton, ... Only the ones frooky knows, here inet_pton, are
   # decoded.
@@ -64,10 +64,10 @@ hookCollections:
   - module: libssl*.so
     hooks:
     - symbol: SSL_set_tlsext_host_name
-      returns: int
       params:
       - ["SSL *", ssl]
       - ["const char *", name]
+      returns: int
 
   # ---- Parameters and return values ----
 
@@ -97,10 +97,10 @@ hookCollections:
   - module: libcrypto.so
     hooks:
     - symbol: RAND_bytes
-      returns: int
       params:
       - ["void *", buf, { direction: out, slice: { length: num } }]
       - [int, num]
+      returns: int
       settings: { byteFormat: hex, maxLength: 64 }
 
   # The plaintext an app receives over TLS.
@@ -145,11 +145,11 @@ hookCollections:
   - module: libcrypto.so
     hooks:
     - symbol: EVP_DecodeBlock
-      returns: int
       params:
       - ["unsigned char *", dst]
       - ["const unsigned char *", src, { decoder: base64, slice: { length: src_len } }]
       - [size_t, src_len]
+      returns: int
 
   # `decoder: fd` with an `argFilter` on its path: what an app reads from and writes to its data directory.
   # Docs: https://www.man7.org/linux/man-pages/man2/read.2.html
@@ -157,17 +157,17 @@ hookCollections:
   - module: libc.so
     hooks:
     - symbol: read
-      returns: ssize_t
       params:
       - [int, fd, { decoder: fd, argFilter: { matches: '^/data/(user|data)/' } }]
       - ["void *", buf, { direction: out, slice: { length: $ret }, decoder: string, maxLength: 100 }]
       - [size_t, count]
-    - symbol: write
       returns: ssize_t
+    - symbol: write
       params:
       - [int, fd, { decoder: fd, argFilter: { matches: '^/data/(user|data)/' } }]
       - ["const void *", buf, { slice: { length: count }, decoder: string, maxLength: 200 }]
       - [size_t, count]
+      returns: ssize_t
 
   # Presets for the flags of system calls, e.g. ["O_WRONLY", "O_CREAT"], filtered to the app's own files.
   # Docs: https://www.man7.org/linux/man-pages/man2/openat.2.html
@@ -175,14 +175,13 @@ hookCollections:
   - module: libc.so
     hooks:
     - symbol: openat
-      returns: [int, { decoder: fd }]
       params:
       - [int, dirfd]
       - ["const char *", path, { argFilter: { startsWith: /data/ } }]
       - [int, flags, { decoder: openFlags }]
       - [mode_t, mode]
+      returns: [int, { decoder: fd }]
     - symbol: mmap
-      returns: "void *"
       params:
       - ["void *", addr]
       - [size_t, length]
@@ -190,6 +189,7 @@ hookCollections:
       - [int, flags, { decoder: mmapFlags }]
       - [int, fd, { decoder: fd, argFilter: { startsWith: /data/ } }]
       - [off_t, offset]
+      returns: "void *"
 
   # The sockets and connections of an app, with the address and why a connection fails, e.g. ECONNREFUSED.
   # Docs: https://www.man7.org/linux/man-pages/man2/socket.2.html
@@ -212,11 +212,11 @@ hookCollections:
   - module: libc.so
     hooks:
     - symbol: sendto
-      returns: ssize_t
       params:
       - [int, sockfd, { decoder: fd }]
       - ["const void *", buf, { slice: { length: len }, maxLength: 64 }]
       - [size_t, len, { argFilter: { min: 1025 } }]
+      returns: ssize_t
 
   # `callerFilter`: only the calls of SQLite, i.e. the databases and journals an app opens.
   # Docs: https://www.man7.org/linux/man-pages/man2/open.2.html
@@ -255,9 +255,9 @@ hookCollections:
   - module: libGLESv2.so
     hooks:
     - symbol: glGetString
-      returns: "const GLubyte *"
       params:
       - [GLenum, name, { decoder: { constant: { GL_VENDOR: 0x1F00, GL_RENDERER: 0x1F01, GL_VERSION: 0x1F02, GL_EXTENSIONS: 0x1F03 } } }]
+      returns: "const GLubyte *"
     - symbol: glClearColor
       params: [[GLfloat, red], [GLfloat, green], [GLfloat, blue], [GLfloat, alpha]]
 

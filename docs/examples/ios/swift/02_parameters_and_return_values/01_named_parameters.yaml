@@ -1,7 +1,7 @@
 metadata:
   name: "Parameters (iOS, Swift, beta): Named Parameters"
   description: |
-    An `overloads` entry, declared as in Swift's documentation, names arguments and sets their decoder settings.
+    `params`, declared as in Swift's documentation, names the arguments and sets how they are decoded.
   version: 1
   author: frooky dev
   platform: iOS
@@ -26,7 +26,7 @@ hookCollections:
   # Docs: https://developer.apple.com/documentation/foundation/timezone/init(identifier:)
   - swiftStruct: Foundation.TimeZone
     hooks:
-      # init?(identifier: String): skipped, as the overload declares 2 params
+      # init?(identifier: String): skipped, as the hook declares 2 params
       - method: init(identifier:)
         params:
           - [String, zone]

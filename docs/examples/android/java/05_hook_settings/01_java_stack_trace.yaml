@@ -1,5 +1,5 @@
 metadata:
-  name: "Hook Settings (Android): Platform Stack Trace"
+  name: "Hook Settings (Android): Java Stack Trace"
   description: |
     `javaStackTrace` records the Java frames of the call, innermost first, up to `maxStackFrames`.
   version: 1

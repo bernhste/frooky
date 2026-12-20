@@ -194,7 +194,7 @@ hookCollections:
       - init
       - method: init
         params:
-          - [int, opmode, { decoder: constant }]
+          - [int, opmode, { decoder: { constant: { fields: "*_MODE" } } }]
           - [java.security.Key, key]
 ```
 
@@ -353,14 +353,14 @@ settings:
   callerFilter: { equals: libreceiveString.so }
 hooks:
   - symbol: fopen
-    returns: "void *"
     params:
       - ["const char *", pathname]
       - ["const char *", mode]
+    returns: "void *"
   - symbol: unlink
-    returns: [int, { errno: true }]
     params:
       - ["const char *", pathname]
+    returns: [int, { errno: true }]
 ```
 
 | Caller                               | Return address in                         | Recorded |

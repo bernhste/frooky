@@ -22,11 +22,11 @@ hookCollections:
       # typedef float temperature_t; typedef unsigned int sensor_id_t;
       # temperature_t limit_temperature(temperature_t celsius, sensor_id_t sensor, const temperature_t *limit)
       - symbol: limit_temperature
-        returns: temperature_t
         params:
           - [temperature_t, celsius]
           - [sensor_id_t, sensor]
           - ["const temperature_t *", limit]
+        returns: temperature_t
 
   - module: libreceiveFundamentalValue.so
     hooks:

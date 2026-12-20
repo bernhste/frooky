@@ -18,7 +18,7 @@ hookCollections:
   - module: libloadTime.so
     hooks:
       # void load_time_constructor(void)
-      - symbol: load_time_constructor
+      - load_time_constructor
 
   # called by the constructor and JNI_OnLoad of libloadTime.so
   - module: libloadStage.so

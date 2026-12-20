@@ -56,10 +56,10 @@ hookCollections:
 
       # int read_message(char *buf, int len), like read(2): `$ret` decodes only the bytes it read
       - symbol: read_message
-        returns: int
         params:
           - ["void *", buf, { direction: out, slice: { length: $ret }, decoder: string }]
           - [int, len]
+        returns: int
       # `hex` shows the bytes of any pointer, even a `char *`
       - symbol: read_message
         params:

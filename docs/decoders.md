@@ -102,11 +102,11 @@ When calling `read(int fd, void *buf, size_t count)`, `buf` is empty on entry an
 module: libc.so
 hooks:
   - symbol: read
-    returns: ssize_t
     params:
       - [ int, fd ]
       - [ "void *", buf, { direction: out, slice: { length: $ret }, decoder: string } ]
       - [ size_t, count ]
+    returns: ssize_t
 ```
 
 **Java output array (`direction: out`):**
@@ -178,7 +178,7 @@ Text that the caller passes to a native function is the exception: many C APIs, 
 
 Use both to show at most 256 bytes of a buffer that holds `len` bytes: `{ slice: { length: len }, maxLength: 256 }`.
 
-See [`04_decoder_args.yaml`](examples/android/java/04_decoder_settings/04_decoder_args.yaml) and [`01_strings_and_buffers.yaml`](examples/android/native/03_decoders/01_strings_and_buffers.yaml).
+See [`04_slice.yaml`](examples/android/java/04_decoder_settings/04_slice.yaml) and [`01_strings_and_buffers.yaml`](examples/android/native/03_decoders/01_strings_and_buffers.yaml).
 
 #### `slice` of Java Decoders
 
@@ -254,12 +254,12 @@ Without `offset`, decoding starts at the pointer. Without `length`, a `char *` e
 module: libc.so
 hooks:
   - symbol: send
-    returns: ssize_t
     params:
       - [int, sockfd]
       - ["const void *", buf, { slice: { length: len }, decoder: string }]
       - [size_t, len]
       - [int, flags]
+    returns: ssize_t
 ```
 
 The [`read` example of `direction`](#direction-declare-the-time-of-decoding) passes the return value of `read`, the number of bytes it wrote, as the length.
@@ -280,13 +280,13 @@ So `out` and `outl` are decoded on return, and `outl`, read as the `int` it poin
 module: libcrypto.so
 hooks:
   - symbol: EVP_EncryptUpdate
-    returns: int
     params:
       - [ "EVP_CIPHER_CTX *", ctx ]
       - [ "unsigned char *", out, { direction: out, slice: { length: outl } } ]
       - [ "int *", outl, { direction: out } ]
       - [ "const unsigned char *", in, { slice: { length: inl } } ]
       - [ int, inl ]
+    returns: int
 ```
 
 ### `decoder`: Override the Default Decoder
