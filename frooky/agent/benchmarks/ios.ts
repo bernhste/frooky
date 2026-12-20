@@ -4,7 +4,7 @@ import { Metadata, metadataFor, ValueInstance } from "frida-swift-bridge/abi";
 import { iosPlatform } from "../src/ios/platform";
 import { instanceFromJSNoJit } from "../src/ios/swift/decoders/swiftBridging";
 import { InputSettings } from "../src/shared/inputParsing/inputSettings";
-import { BenchmarkCase, createBenchmarkExports, PrepareCalls, runOnNewThread } from "./harness";
+import { BenchmarkCase, createBenchmarkExports, PrepareCalls, runOnNewThread, StressCase } from "./harness";
 import { callThroughLfind, MANY_MODULES, MATCHING, NEGATED, nativeCases, NOT_MATCHING } from "./nativeCases";
 
 // Returns its argument, in the iOS target app (tests/target-apps/ios/value-passing).
@@ -167,7 +167,28 @@ function swiftValueCases(module: Module): BenchmarkCase[] {
   });
 }
 
-rpc.exports = createBenchmarkExports(iosPlatform, () => {
-  const { module, address } = nativeTarget();
-  return [...nativeCases(module, address), ...objcCases(), ...swiftCases(address), ...swiftValueCases(module)];
-});
+const stressCases = (): StressCase[] => [
+  {
+    name: "objc and swift: patterns for NSURL, the app's test class and Swift type",
+    prepareCalls: performSelector("receiveInt:", NULL),
+    eventsPerCall: 1,
+    ownEvent: /receiveInt:/,
+    hooksMayWait: true,
+    config: {
+      hookCollections: [
+        { objcClass: "NSURL", hooks: ["-*"] },
+        { objcClass: "MastgObjcTest", hooks: ["-*"] },
+        { swiftEnum: "MASTestApp.MastgAbiCatalog", hooks: ["pass*"] },
+      ],
+    },
+  },
+];
+
+rpc.exports = createBenchmarkExports(
+  iosPlatform,
+  () => {
+    const { module, address } = nativeTarget();
+    return [...nativeCases(module, address), ...objcCases(), ...swiftCases(address), ...swiftValueCases(module)];
+  },
+  stressCases,
+);

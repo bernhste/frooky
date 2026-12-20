@@ -167,7 +167,7 @@ def stress_failure(result: dict[str, Any]) -> str | None:
     if "unloadedEvents" in result:
         return None if result["calls"] and all(result["unloadedEvents"]) else f"{result['calls']} calls, events before each stop: {result['unloadedEvents']}"
     if result.get("meanwhile") == 0:
-        return "the library never loaded and unloaded"
+        return "no library was loaded"
     expected = result["calls"] * result["eventsPerCall"]
     recorded, dropped = result["recorded"], result["dropped"]
     if not result["calls"]:
@@ -189,8 +189,9 @@ def describe_stress(result: dict[str, Any]) -> str:
         return f"FAILED {result['name']}: {failure}"
     if "unloadedEvents" in result:
         return f"passed {result['name']}: {result['calls']} calls, events before each stop: {result['unloadedEvents']}, longest wait {result['longestWaitNs'] / 1e6:.0f} ms"
-    reloads = f", {result['reloads']} reloads" if "reloads" in result else ""
-    return f"passed {result['name']}: {result['calls']} calls, {result['recorded']} recorded, {result['dropped']} dropped{reloads}, longest wait {result['longestWaitNs'] / 1e6:.0f} ms"
+    meanwhile = f", {result['reloads']} reloads" if "reloads" in result else ""
+    meanwhile += f", {result['meanwhile']} libraries loaded" if "meanwhile" in result else ""
+    return f"passed {result['name']}: {result['calls']} calls, {result['recorded']} recorded, {result['dropped']} dropped{meanwhile}, longest wait {result['longestWaitNs'] / 1e6:.0f} ms"
 
 
 def markdown_table(reports: list[dict[str, Any]], title: str) -> str:

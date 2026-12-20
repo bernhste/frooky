@@ -1,4 +1,5 @@
 import { moduleRegistry } from "./moduleRegistry";
+import { isLinkerBusy } from "./unsafeContext";
 
 // Frida 17 accepts { backtracer, limit } (not in @types/frida-gum yet).
 type BacktraceWithOptions = (context: CpuContext | undefined, options: { backtracer: Backtracer; limit: number }) => NativePointer[];
@@ -38,13 +39,14 @@ export function requiresFuzzyBacktracer(
 
 const forceFuzzyBacktracer = requiresFuzzyBacktracer();
 
-// `fuzzyOnly` avoids Backtracer.ACCURATE, which takes the linker lock via dl_iterate_phdr().
+// `fuzzyOnly` avoids Backtracer.ACCURATE, which takes the linker lock via dl_iterate_phdr(). The linker is checked again,
+// as another thread can enter it since detectUnsafeContext(), e.g. while the Java stack is captured.
 export function nativeStackFrames(ctx: CpuContext, limit: number, fuzzyOnly = false): string[] {
   if (limit <= 0) return [];
   try {
     // GumFuzzyBacktracer on arm64 pushes lr before checking `depth == limit`, so limit=1 misses the check and walks
     // the full stack; request at least 2 from FUZZY and slice to `limit`.
-    let frames = fuzzyOnly || forceFuzzyBacktracer ? [] : backtrace(ctx, { backtracer: Backtracer.ACCURATE, limit });
+    let frames = fuzzyOnly || forceFuzzyBacktracer || isLinkerBusy() ? [] : backtrace(ctx, { backtracer: Backtracer.ACCURATE, limit });
     if (frames.length === 0) frames = backtrace(ctx, { backtracer: Backtracer.FUZZY, limit: Math.max(limit, 2) });
     return frames.slice(0, limit).map(formatNativeFrame);
   } catch (_) {

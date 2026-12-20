@@ -15,12 +15,8 @@ export function setReadiness(readiness: Readiness): void {
 
 export function detectUnsafeContext(ctx?: CpuContext): UnsafeContext | undefined {
   if (isOnSignalStack(ctx)) return "signal-stack";
-  const tid = Process.getCurrentThreadId();
-  // A thread inside the linker holds its lock, which is recursive, so its own stack walks don't wait for it. No other
-  // thread enters the linker meanwhile: watchLinker()'s callbacks need the JS lock this call holds, and they run before
-  // the linker takes its own lock.
-  if (linkerDepth.size > 0 && !linkerDepth.has(tid)) return "linker-busy";
-  if (ctx && hasLowStack(tid, ctx.sp)) return "low-stack";
+  if (isLinkerBusy()) return "linker-busy";
+  if (ctx && hasLowStack(Process.getCurrentThreadId(), ctx.sp)) return "low-stack";
   if (!currentReadiness.isReady) return "before-ready";
   return undefined;
 }
@@ -79,6 +75,13 @@ export function isOnSignalStack(ctx?: CpuContext): boolean {
 
 const linkerDepth = new Map<number, number>();
 let watchingLinker = false;
+
+// A thread inside the linker holds its lock, which is recursive, so its own stack walks don't wait for it. The answer
+// holds until this thread releases the JS lock, e.g. in a NativeFunction: watchLinker()'s callbacks need the JS lock, and
+// they run before the linker takes its own lock.
+export function isLinkerBusy(): boolean {
+  return linkerDepth.size > 0 && !linkerDepth.has(Process.getCurrentThreadId());
+}
 
 export function enterLinker(tid: number): void {
   linkerDepth.set(tid, (linkerDepth.get(tid) ?? 0) + 1);

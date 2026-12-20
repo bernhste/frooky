@@ -31,7 +31,7 @@ def test_stress_passes(changes):
         ({"reloads": 0}, "0 reloads"),
         ({"reloads": 5, "recorded": 0}, "5 reloads and 0 events"),
         ({"recordedAfterwards": 19}, "after the load"),
-        ({"meanwhile": 0}, "never loaded"),
+        ({"meanwhile": 0}, "no library"),
         ({"unloadedEvents": [7, 0]}, "[7, 0]"),
         ({"longestWaitNs": 3e9}, "waited 3000 ms"),
     ],

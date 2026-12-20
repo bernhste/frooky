@@ -33,6 +33,35 @@ export function javaStressCases(runOnOwnThread: RunOnThread): StressCase[] {
   };
   return [
     {
+      name: "java and native: patterns for the app, javax.crypto and libcrypto",
+      prepareCalls: (count) => {
+        const mac = Java.retain(Java.use("javax.crypto.Mac").getInstance("HmacSHA256"));
+        mac.init(Java.use("javax.crypto.spec.SecretKeySpec").$new(Array(32).fill(1), "HmacSHA256"));
+        return {
+          call() {
+            for (let i = 0; i < count; i++) {
+              mac.doFinal(Array(16).fill(i));
+              mac.getAlgorithm();
+            }
+          },
+          dispose: () => mac.$dispose(),
+        };
+      },
+      runOnOwnThread,
+      eventsPerCall: 1,
+      // doFinal() calls other hooked methods, how many differs between Android versions.
+      ownEvent: /"method":"getAlgorithm"/,
+      hooksMayWait: true,
+      config: {
+        settings: { javaStackTrace: true },
+        hookCollections: [
+          { javaClass: "javax.crypto.*", hooks: ["*"] },
+          { javaClass: "org.owasp.mastestapp.*", hooks: ["*"] },
+          { module: "libcrypto.so", hooks: ["HMAC_*", "SHA256_*"] },
+        ],
+      },
+    },
+    {
       name: "java: HashMap, javaStackTrace",
       prepareCalls,
       runOnOwnThread,
@@ -88,35 +117,41 @@ export function javaStressCases(runOnOwnThread: RunOnThread): StressCase[] {
   ];
 }
 
-// Libraries of the NDK that the app doesn't use, and a function of each.
-const UNLOADABLE_LIBRARIES: [name: string, symbol: string][] = [
-  ["libneuralnetworks.so", "ANeuralNetworksModel_create"],
-  ["libOpenMAXAL.so", "xaCreateEngine"],
-  ["libcamera2ndk.so", "ACameraManager_create"],
-  ["libmediandk.so", "AMediaCodec_createCodecByName"],
-];
-
-function loadingCase(libc: Module, library: string, symbol: string): StressCase {
-  const dlopen = new NativeFunction(Module.getGlobalExportByName("dlopen"), "pointer", ["pointer", "int"]);
-  const dlclose = new NativeFunction(Module.getGlobalExportByName("dlclose"), "int", ["pointer"]);
-  const libraryName = Memory.allocUtf8String(library);
+// Copies of a small library, each of which the linker loads as a library of its own. None is unloaded, as apps hardly ever
+// do that: while libraries unload, Frida's DebugSymbol.fromAddress() can hang (Android 16, x86_64).
+function loadingCase(libc: Module): StressCase {
+  const LIBRARIES = 100;
+  const PAUSE_US = 40_000;
   const RTLD_NOW = 2;
+  const dlopen = new NativeFunction(Module.getGlobalExportByName("dlopen"), "pointer", ["pointer", "int"]);
+  const unlink = new NativeFunction(libc.getExportByName("unlink"), "int", ["pointer"]);
+  const usleep = new NativeFunction(libc.getExportByName("usleep"), "int", ["uint"]);
+  const packageName = String.fromCharCode(...new Uint8Array(File.readAllBytes("/proc/self/cmdline"))).split("\0")[0];
+  let loaded = 0;
+  let library: ArrayBuffer | undefined;
   return {
-    name: "native: a library loads and unloads, nativeStackTrace",
+    name: "native: libraries load, nativeStackTrace",
     // lfind() stops as soon as the function returns 0.
     prepareCalls: callThroughLfind(libc.getExportByName("atoi"), Memory.allocUtf8String(`1 ${MARKER}`)),
     eventsPerCall: 1,
     ownEvent: new RegExp(MARKER),
     meanwhile() {
-      const handle = dlopen(libraryName, RTLD_NOW);
-      return !handle.isNull() && dlclose(handle) === 0 && Process.findModuleByName(library) === null;
+      if (loaded === LIBRARIES) return false;
+      library ??= File.readAllBytes("/system/lib64/libz.so");
+      const path = `/data/data/${packageName}/cache/libstress${loaded++}.so`;
+      File.writeAllBytes(path, library);
+      const nativePath = Memory.allocUtf8String(path);
+      const handle = dlopen(nativePath, RTLD_NOW);
+      unlink(nativePath);
+      usleep(PAUSE_US);
+      return !handle.isNull();
     },
     hooksMayWait: true,
     config: {
       settings: { nativeStackTrace: true, javaStackTrace: true },
       hookCollections: [
         { module: "libc.so", hooks: [{ symbol: "atoi", params: [["const char *", "text"]] }] },
-        { module: library, hooks: [{ symbol }] },
+        { module: "libstress*.so", hooks: ["inflate*"] },
       ],
     },
   };
@@ -259,11 +294,8 @@ export function libcStressCases(): StressCase[] {
       };
     };
 
-  // Without one, meanwhile() never succeeds and the case fails.
-  const unloadable = UNLOADABLE_LIBRARIES.find(([name]) => Process.findModuleByName(name) === null) ?? UNLOADABLE_LIBRARIES[0];
-
   return [
-    loadingCase(libc, ...unloadable),
+    loadingCase(libc),
     recursionCase(libc),
     ...threadCases(libc),
     {
