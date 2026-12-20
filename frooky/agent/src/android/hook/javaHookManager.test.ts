@@ -11,6 +11,7 @@ import { registerTestClass } from "../decoders/utils/registerTestClass";
 import { waitUntil } from "../../shared/testSupport";
 import { isWaiting, LaterHooks, Resolution, Waiting } from "../../shared/hook/hookManager";
 import { filteredCallCount } from "../../shared/hook/hook";
+import { AndroidStackTrace } from "../androidStackTrace";
 import { JavaHookManager } from "./javaHookManager";
 import { JavaHook } from "./javaHook";
 import { JavaHookEvent } from "./javaHookEvent";
@@ -1136,6 +1137,36 @@ describe("JavaHookManager", () => {
       expect(eventsOf(agent, "add", list).map((event) => event.argsIn!.length)).toContain(1);
       expect(eventsOf(agent, "append", builder).map((event) => event.argsIn![0].type)).toContain("java.lang.String");
       expect(eventsOf(agent, "toString", builder)).toHaveLength(1);
+    });
+
+    it("hooks the methods that a stack trace is read with, with a stack trace and a callerFilter", async () => {
+      const recorded: JavaHookEvent[] = [];
+      const agent = { addEventToLog: (event: JavaHookEvent) => recorded.push(event) } as unknown as FrookyAgent;
+      const manager = new JavaHookManager(AndroidStackTrace, agent);
+      const hookSettings: HookSettings = { ...DEFAULT_HOOK_SETTINGS, javaStackTrace: true, callerFilter: { not: { contains: "matches.nothing" } } };
+      const methods: [javaClass: string, method: string][] = [
+        ["android.util.Log", "getStackTraceString"],
+        ["java.lang.Throwable", "printStackTrace"],
+        ["java.lang.Throwable", "getStackTrace"],
+        ["java.lang.StackTraceElement", "toString"],
+        ["java.io.StringWriter", "write"],
+        ["java.lang.StringBuilder", "toString"],
+      ];
+      const hooks = (await resultsOf(
+        await manager.resolveHooks(methods.map(([javaClass, method]) => ({ ...javaHook(javaClass, method), hookSettings }))),
+      )) as JavaHook[][];
+      const throwable = Java.use("java.lang.Throwable").$new();
+
+      try {
+        hooks.forEach((h) => manager.registerHooks(h));
+        expect(Java.use("android.util.Log").getStackTraceString(throwable)).toContain("java.lang.Throwable");
+      } finally {
+        manager.unregisterHooks(hooks.flat());
+      }
+
+      const events = recorded.filter(({ method }) => method === "getStackTraceString");
+      expect(events).toHaveLength(1);
+      expect(events[0].stackTrace!.javaStackTrace[0]).toMatch(/^android\.util\.Log\.getStackTraceString \(/);
     });
 
     // a new class loader's ClassFactory converts values with types that haven't been used yet

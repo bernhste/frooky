@@ -3,7 +3,7 @@ import Swift, { SwiftError, SwiftInvocationContext } from "frida-swift-bridge";
 import { Param } from "../../../shared/decoders/decodable";
 import { Hook, MethodType } from "../../../shared/hook/hook";
 import { SwiftTypeKind } from "../../../shared/hook/hookDeclaration";
-import { attachToDispatchThunk, attachWithImportedCFallback, isUnresolvedImportedCType } from "../swiftBridgeWorkarounds";
+import { attachToDispatchThunk, attachWithImportedCFallback, attachWithoutDroppedCalls, isUnresolvedImportedCType } from "../swiftBridgeWorkarounds";
 import { SwiftMethodSignature } from "../swiftMethodDeclaration";
 import { seedFrozenSdkTypes } from "../swiftRuntimeTypes";
 
@@ -88,8 +88,18 @@ function attachAsyncSwiftHook(address: NativePointer, callbacks: SwiftAttachCall
   });
 }
 
-export function attachSwiftHook(address: NativePointer, signature: SwiftMethodSignature, callbacks: SwiftAttachCallbacks): InvocationListener {
+// `dropsCall` is asked before the arguments of a call are decoded; the callbacks don't get the calls it drops.
+export function attachSwiftHook(
+  address: NativePointer,
+  signature: SwiftMethodSignature,
+  callbacks: SwiftAttachCallbacks,
+  dropsCall: (context: InvocationContext) => boolean,
+): InvocationListener {
   seedFrozenSdkTypes();
+  return attachWithoutDroppedCalls(dropsCall, () => attachThroughBridge(address, signature, callbacks));
+}
+
+function attachThroughBridge(address: NativePointer, signature: SwiftMethodSignature, callbacks: SwiftAttachCallbacks): InvocationListener {
   if (signature.isAsync) return attachAsyncSwiftHook(address, callbacks);
 
   const syncCallbacks: SwiftAttachCallbacks = {

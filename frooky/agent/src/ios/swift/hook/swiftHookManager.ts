@@ -104,6 +104,8 @@ type SpecializedSwiftCall = {
 };
 
 type InstalledSwiftHook = FunctionHook<unknown[], SwiftLeaveResult, SwiftHookCall> & {
+  // Whether `enter` would drop the call because of its caller, without side effects.
+  dropsCall(context: InvocationContext): boolean;
   hook: SwiftHook;
   target: string;
   inArgDecoders: ParamDecoder<SwiftHookValue>[];
@@ -115,6 +117,12 @@ type InstalledSwiftHook = FunctionHook<unknown[], SwiftLeaveResult, SwiftHookCal
   attachedPrimary?: boolean;
   attachedAllocating?: boolean;
 };
+
+function dropsCallForAll(hooks: readonly InstalledSwiftHook[], context: InvocationContext): boolean {
+  for (let i = 0; i < hooks.length; i++) if (!hooks[i].dropsCall(context)) return false;
+  for (let i = 0; i < hooks.length; i++) countFilteredCall(hooks[i].hook);
+  return true;
+}
 
 function hookAddresses(hook: SwiftHook): NativePointer[] {
   return hook.allocatingAddress ? [hook.address, hook.allocatingAddress] : [hook.address];
@@ -207,15 +215,20 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
   private readonly installedHooks = new Map<SwiftHook, InstalledSwiftHook>();
   private readonly failedHooks = new WeakSet<SwiftHook>();
   private readonly hookIndex = new HookedCodeIndex<SwiftHook>("swift");
-  private readonly listeners = new FunctionListeners<unknown[], SwiftLeaveResult, InstalledSwiftHook>((address, callbacks, installedHook) =>
-    attachSwiftHook(address, installedHook.hook.signature, {
-      onEnter: callbacks.onEnter,
-      onLeave: callbacks.onLeave
-        ? function (retval, error) {
-            callbacks.onLeave!.call(this, { retval, error });
-          }
-        : undefined,
-    }),
+  private readonly listeners = new FunctionListeners<unknown[], SwiftLeaveResult, InstalledSwiftHook>((address, callbacks, installedHook, hooks) =>
+    attachSwiftHook(
+      address,
+      installedHook.hook.signature,
+      {
+        onEnter: callbacks.onEnter,
+        onLeave: callbacks.onLeave
+          ? function (retval, error) {
+              callbacks.onLeave!.call(this, { retval, error });
+            }
+          : undefined,
+      },
+      (context) => dropsCallForAll(hooks(), context),
+    ),
   );
 
   constructor(platformStackTrace: PlatformStackTrace, frookyAgent: FrookyAgent) {
@@ -489,7 +502,7 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
     }
   }
 
-  private createCallbacks(installedHook: Omit<InstalledSwiftHook, "enter" | "leave" | "allocatingHook">): InstalledSwiftHook {
+  private createCallbacks(installedHook: Omit<InstalledSwiftHook, "enter" | "leave" | "dropsCall" | "allocatingHook">): InstalledSwiftHook {
     const hookManager = this;
     const { hook, target } = installedHook;
     const recordsStackTrace = needsStackTrace(hook.hookSettings);
@@ -506,10 +519,15 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
     // either inline `init` or delegate to it; suppress the delegated `init` entry on the same thread.
     const pendingInnerInit = hook.allocatingAddress ? new Set<number>() : undefined;
 
-    const buildHooks = (isAllocatingEntry: boolean): Pick<InstalledSwiftHook, "enter" | "leave"> => {
+    const buildHooks = (isAllocatingEntry: boolean): Pick<InstalledSwiftHook, "enter" | "leave" | "dropsCall"> => {
+      const isFiltered = ({ returnAddress }: InvocationContext) =>
+        installedHook.callerFilter !== undefined && !installedHook.callerFilter.matches(returnAddress);
+      // `enter` has to see an `init` that `__allocating_init` called, whoever its caller is.
+      const dropsCall = (context: InvocationContext) => isFiltered(context) && (isAllocatingEntry || !pendingInnerInit?.has(context.threadId));
+
       const enter = (context: InvocationContext, args: unknown[]): SwiftHookCall | undefined => {
         if (!isAllocatingEntry && pendingInnerInit?.delete(context.threadId)) return undefined;
-        if (installedHook.callerFilter && !installedHook.callerFilter.matches(context.returnAddress)) {
+        if (isFiltered(context)) {
           countFilteredCall(hook);
           return undefined;
         }
@@ -570,7 +588,7 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
         }
       };
 
-      return { enter, ...(recordsOnLeave && { leave }) };
+      return { dropsCall, enter, ...(recordsOnLeave && { leave }) };
     };
 
     const primary = buildHooks(false);
@@ -579,7 +597,7 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
   }
 
   private leave(
-    installedHook: Omit<InstalledSwiftHook, "enter" | "leave">,
+    installedHook: Omit<InstalledSwiftHook, "enter" | "leave" | "dropsCall">,
     call: SwiftHookCall,
     returnValue: SwiftHookValue,
     hasReturnValue: boolean,

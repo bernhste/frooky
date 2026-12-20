@@ -67,6 +67,7 @@ The iOS agent checks `Swift.available` only when a hook file has Swift hooks (`e
 - **`Optional<T>` interceptor values:** unwraps `MetadataKind.Optional` values (`"none"` / `{ some: value }` and non-POD `SwiftValueObject`s of `Swift.Optional<T>`) that `Swift.Interceptor` leaves wrapped.
 - **Metadata-less imported C types (`__C.*`):** falls back to a register reader backed by [`importedCTypes.ts`](../../frooky/agent/src/ios/swift/importedCTypes.ts) when `Swift.Interceptor.attach` cannot resolve a C enum, option set, or typed constant that has no Swift type descriptor.
 - **`Swift.Character` values:** unwraps the `{ _str: string }` field object the bridge returns for a `Character` into its string.
+- **Dropped calls:** wraps the listener that the bridge attaches, as the bridge reads all arguments before a hook can look at the caller (`attachWithoutDroppedCalls()`, see [Filters](#filters)).
 
 frooky's own code adds what the bridge doesn't do by design:
 
@@ -149,7 +150,7 @@ iOS has no `targetReady` point (see [iOS](./README.md#ios)):
 
 ## Filters
 
-A Swift hook's `callerFilter` matches the module of the **direct caller** by the call's return address, with the same `NativeCallerFilter` and address ranges as a native hook (see [Native Hooks: Caller Filters](./native.md#caller-filters)). Because Swift hooks attach through `Swift.Interceptor` rather than raw `Interceptor`, `FunctionListeners` runs in JavaScript mode and each hook checks `callerFilter.matches(context.returnAddress)` at the start of `enter`, before the re-entry guard, stack walk and decoder pass.
+A Swift hook's `callerFilter` matches the module of the **direct caller** by the call's return address, with the same `NativeCallerFilter` and address ranges as a native hook (see [Native Hooks: Caller Filters](./native.md#caller-filters)). Because Swift hooks attach through `Swift.Interceptor` rather than raw `Interceptor`, `FunctionListeners` runs in JavaScript mode. The bridge reads the arguments of a call before it calls the hook, which takes most of a call's time, so frooky wraps the bridge's listener: if the filters of all hooks on the method drop a call (`dropsCall()`), the bridge doesn't see it. If any hook wants the call, each hook checks its own filter again at the start of `enter`, before the re-entry guard, stack walk and decoder pass.
 
 `argFilter` works as for every hook kind, see [Argument Filters](./README.md#argument-filters). There are no blocked Swift methods.
 
@@ -198,7 +199,7 @@ A `decoder:` overrides the table: `string` (`SwiftDataStringDecoder` for `Data` 
 
 A recorded call of a Swift hook goes through the [common steps](./README.md#capture-an-event), in the callbacks of `createCallbacks()`:
 
-1. **On enter:** the `callerFilter` first, then the re-entry guard (`enterHookCode()`). `self` of a class's instance method is read from `x20` for the event's `hashCode` (a hash of its address). Then the stack trace, if the hook needs one. Then the `in` and `inout` arguments passed by `Swift.Interceptor` are decoded and checked against their `argFilter`. An `inout` argument arrives as a borrowed `SwiftValueObject` pointing at the caller's storage, so keeping it on the call state lets `leave` read the mutated value after the callee runs.
+1. **On enter:** the `callerFilter` first (see [Filters](#filters)), then the re-entry guard (`enterHookCode()`). `self` of a class's instance method is read from `x20` for the event's `hashCode` (a hash of its address). Then the stack trace, if the hook needs one. Then the `in` and `inout` arguments passed by `Swift.Interceptor` are decoded and checked against their `argFilter`. An `inout` argument arrives as a borrowed `SwiftValueObject` pointing at the caller's storage, so keeping it on the call state lets `leave` read the mutated value after the callee runs.
 2. **The original runs** and returns (or, for an `async` method, resumes its continuation in `Swift.Interceptor.attachAsync`, correlated by the `AsyncContext` pointer in `x22`).
 3. **On leave:** if the method threw (`error !== undefined`), the thrown error in `x21` is formatted via Objective-C (`NSError` description) or `SwiftError` into the event's `exception` field, with no `returnValue`. Otherwise the return value is decoded first, then any `out` and `inout` arguments from their live storage.
 4. **Event:** `SwiftHookEvent` with `swiftType` (specialized with runtime type arguments on generic types), `swiftKind`, `method` (with its argument labels), `methodType` (`static` or `instance`), and the binary's mangled `symbol`, if known, to declare the hook by.

@@ -285,7 +285,7 @@ frooky can't work that out for a union, a bit field, a vector or a C++ class. So
 
 ### Objects
 
-The declared type of an object says little (`id`, or a class cluster's public class while the object has a private one), so `ObjcObjectDecoder` decodes each object by its runtime class, like a Java `ReferenceTypeDecoder`. `classInfo()` walks the object's class and its superclasses once per runtime class and finds the first Foundation class it knows; the object's type in the output is that public class, e.g. `NSString` for `__NSCFString`, `NSTaggedPointerString` or `NSPathStore2`:
+The declared type of an object says little (`id`, or a class cluster's public class while the object has a private one), so `ObjcObjectDecoder` decodes each object by its runtime class, like a Java `ReferenceTypeDecoder`. It sends the messages for that, e.g. `length` and `UTF8String`, straight through `objc_msgSend()` (`objcMessages.ts`), as every new `ObjC.Object` looks its methods up again. `classInfo()` walks the object's class and its superclasses once per runtime class and finds the first Foundation class it knows; the object's type in the output is that public class, e.g. `NSString` for `__NSCFString`, `NSTaggedPointerString` or `NSPathStore2`:
 
 | Family                             | Output                                                                                       |
 | ---------------------------------- | -------------------------------------------------------------------------------------------- |

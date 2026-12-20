@@ -5,14 +5,22 @@ import { HookStackTrace, PlatformStackTrace, StackTraceRequest } from "../shared
 import { CallerMatcher, compileCallerFilter } from "../shared/hook/callerFilter";
 import { FilterMismatchError } from "../shared/utils";
 
+// The stack as `Throwable.printStackTrace()` writes it, one `<class>.<method>(<file>:<line>)` per frame, innermost first.
+// Reading it as one text takes one call into Java, its elements take several calls for each frame.
+type JavaStack = { throwable: Java.Wrapper; frames: string[] };
+
+const FRAME_SEPARATOR = "\n\tat ";
+const FRAME_WITH_LINE = /^([^(]+)\((?:Unknown Source|(.*)):(\d+)\)$/s;
+
+// Frames whose text leaves out the file or the line, e.g. `(Native Method)`. Both are the same for every call.
+const MAX_CACHED_FRAMES = 10_000;
+const elementFrameCache = new Map<string, string>();
+
 let throwableClass: Java.Wrapper | undefined;
+let logClass: Java.Wrapper | undefined;
 let javaWalkReady = false;
 
-function getThrowableClass(): Java.Wrapper {
-  return (throwableClass ??= Java.use("java.lang.Throwable"));
-}
-
-function formatStackTraceElement(element: Java.Wrapper): string {
+export function formatStackTraceElement(element: Java.Wrapper): string {
   const className: string = element.getClassName();
   const methodName: string = element.getMethodName();
   const fileName: string = element.getFileName() ?? "";
@@ -20,45 +28,69 @@ function formatStackTraceElement(element: Java.Wrapper): string {
   return `${className}.${methodName} (${fileName}:${lineNumber})`;
 }
 
-// Innermost first; caller must be attached to the VM.
-function captureJavaStack(): Java.Wrapper[] {
-  let elements: Java.Wrapper[] = [];
+export function readJavaStack(throwable: Java.Wrapper): JavaStack {
+  logClass ??= Java.use("android.util.Log");
+  const text: string = logClass.getStackTraceString(throwable);
+  return { throwable, frames: text.trimEnd().split(FRAME_SEPARATOR).slice(1) };
+}
+
+// The caller must be attached to the VM.
+function captureJavaStack(): JavaStack | undefined {
+  let stack: JavaStack | undefined;
   try {
     // Use Java.vm.perform(), not Java.perform(), which queues until the app's class loader is set.
     Java.vm.perform(() => {
-      const raw = getThrowableClass().$new().getStackTrace();
-      if (raw) elements = raw;
+      throwableClass ??= Java.use("java.lang.Throwable");
+      stack = readJavaStack(throwableClass.$new());
     });
     javaWalkReady = true;
   } catch (_) {}
-  return elements;
+  return stack;
 }
 
-function passesCallerFilter(elements: Java.Wrapper[], { matchesName, negated }: CallerMatcher): boolean {
+export function formatJavaFrames({ throwable, frames }: JavaStack, limit: number): string[] {
+  let elements: Java.Wrapper[] | undefined;
+  return frames.slice(0, limit).map((frame, i) => {
+    const [, method, fileName = "", line] = FRAME_WITH_LINE.exec(frame) ?? [];
+    if (line !== undefined) return `${method} (${fileName}:${line})`;
+    let formatted = elementFrameCache.get(frame);
+    if (formatted === undefined) {
+      Java.vm.perform(() => {
+        elements ??= throwable.getStackTrace() as Java.Wrapper[];
+        formatted = formatStackTraceElement(elements[i]);
+      });
+      if (elementFrameCache.size >= MAX_CACHED_FRAMES) elementFrameCache.clear();
+      elementFrameCache.set(frame, formatted!);
+    }
+    return formatted!;
+  });
+}
+
+function passesCallerFilter(frames: readonly string[], { matchesName, negated }: CallerMatcher): boolean {
   // The stack could not be captured.
-  if (elements.length === 0) return false;
+  if (frames.length === 0) return false;
   // Skip index 0 (the hooked method itself).
-  for (let i = 1; i < elements.length; i++) {
-    const element = elements[i];
-    if (matchesName(`${element.getClassName()}.${element.getMethodName()}`)) return !negated;
+  for (let i = 1; i < frames.length; i++) {
+    if (matchesName(frames[i].slice(0, frames[i].indexOf("(")))) return !negated;
   }
   return negated;
 }
 
 export const AndroidStackTrace: PlatformStackTrace = {
-  // Pre-resolve Throwable and StackTraceElement wrappers so later walks don't need the linker lock.
+  // Pre-resolve the classes and methods of a walk so later walks don't need the linker lock.
   prepare() {
     if (!Java.available || javaWalkReady) return;
+    const stack = captureJavaStack();
+    if (!stack) return;
     try {
       Java.vm.perform(() => {
-        getThrowableClass().$new().getStackTrace();
+        stack.throwable.getStackTrace();
         const stackTraceElement = Java.use("java.lang.StackTraceElement");
         void stackTraceElement.getClassName;
         void stackTraceElement.getMethodName;
         void stackTraceElement.getFileName;
         void stackTraceElement.getLineNumber;
       });
-      javaWalkReady = true;
     } catch (_) {}
   },
 
@@ -85,17 +117,11 @@ export const AndroidStackTrace: PlatformStackTrace = {
     const canWalkJava = !javaBlocked && Java.available && Java.vm.tryGetEnv() !== null;
     if (filterCallers && !canWalkJava) throw FilterMismatchError.INSTANCE;
 
-    const elements = canWalkJava && (wantsJavaFrames || filterCallers) ? captureJavaStack() : [];
-    if (filterCallers && !passesCallerFilter(elements, compileCallerFilter(callerFilter))) throw FilterMismatchError.INSTANCE;
+    const stack = canWalkJava && (wantsJavaFrames || filterCallers) ? captureJavaStack() : undefined;
+    if (filterCallers && !passesCallerFilter(stack?.frames ?? [], compileCallerFilter(callerFilter))) throw FilterMismatchError.INSTANCE;
 
     const nativeFrames = wantsNativeFrames && ctx ? nativeStackFrames(ctx, limit, linkerBusy) : [];
-    const javaFrames: string[] = [];
-    if (wantsJavaFrames) {
-      const count = Math.min(elements.length, limit);
-      for (let i = 0; i < count; i++) {
-        javaFrames.push(formatStackTraceElement(elements[i]));
-      }
-    }
+    const javaFrames = wantsJavaFrames && stack ? formatJavaFrames(stack, limit) : [];
     const skipped = wantsJavaFrames && javaBlocked ? unsafeContext : undefined;
     return { javaStackTrace: javaFrames, nativeStackTrace: nativeFrames, ...(skipped && { skipped }) };
   },

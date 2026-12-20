@@ -135,7 +135,7 @@ export function stableStringify(value: unknown): string {
 
 const HEX_TABLE: readonly string[] = Object.freeze(Array.from({ length: 256 }, (_, i) => (i < 16 ? "0" : "") + i.toString(16)));
 
-export function uuidv4(): string {
+function randomUuid(): string {
   const r0 = (Math.random() * 0x100000000) >>> 0;
   const r1 = (Math.random() * 0x100000000) >>> 0;
   const r2 = (Math.random() * 0x100000000) >>> 0;
@@ -163,6 +163,26 @@ export function uuidv4(): string {
     HEX_TABLE[(r3 >>> 16) & 0xff] +
     HEX_TABLE[(r3 >>> 24) & 0xff]
   );
+}
+
+// Only the last 12 digits differ between the IDs of an agent: 4 random numbers per event take a tenth of a hook's time.
+const ID_PREFIX = randomUuid().slice(0, 24);
+let nextIdSuffix = Math.floor(Math.random() * 2 ** 47);
+
+export function uuidv4(): string {
+  return ID_PREFIX + (nextIdSuffix++).toString(16).padStart(12, "0");
+}
+
+let cachedSecond = NaN;
+let cachedSecondText = "";
+
+export function isoTimestamp(milliseconds: number = Date.now()): string {
+  const second = Math.floor(milliseconds / 1000);
+  if (second !== cachedSecond) {
+    cachedSecond = second;
+    cachedSecondText = new Date(second * 1000).toISOString().slice(0, -4);
+  }
+  return `${cachedSecondText}${String(milliseconds - second * 1000).padStart(3, "0")}Z`;
 }
 
 function getDecodeBounds(availableLength: number, length: number): [number, string] {

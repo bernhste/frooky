@@ -6,7 +6,7 @@ import { normalizeJavaHook } from "../shared/inputParsing/inputJavaHookCollectio
 import { UnsafeContext } from "../shared/platformStackTrace";
 import { FilterMismatchError } from "../shared/utils";
 import { untilHooked } from "../shared/testSupport";
-import { AndroidStackTrace } from "./androidStackTrace";
+import { AndroidStackTrace, formatJavaFrames, formatStackTraceElement, readJavaStack } from "./androidStackTrace";
 
 // runs fn on the app's main thread, which always has a java stack (the Looper frames)
 function onMainThread<T>(fn: () => T): Promise<T> {
@@ -177,6 +177,40 @@ describe("AndroidStackTrace.build() with Java frames", () => {
     const built = await buildOnMainThread();
     expect(built.javaStackTrace).toHaveLength(2);
     expect(built.javaStackTrace[0]).toMatch(/^.+\..+ \(.*:-?\d+\)$/);
+  });
+
+  it("captures the frames that Throwable.getStackTrace() has", async () => {
+    const limit = 100;
+    const [frames, elements] = await onMainThread(() => {
+      const built = AndroidStackTrace.build({ ...settings, javaStackTrace: true, maxStackFrames: limit }, { filterCallers: false });
+      return [built.javaStackTrace, Java.use("java.lang.Throwable").$new().getStackTrace().map(formatStackTraceElement)];
+    });
+    expect(frames).toEqual(elements);
+    expect(frames.some((frame) => frame.startsWith("java.lang.reflect.Method.invoke (") && frame.endsWith(":-2)"))).toBe(true);
+  });
+
+  it("reads frames with any name, file and line like their StackTraceElement", async () => {
+    const declarations: [className: string, method: string, file: string | null, line: number][] = [
+      ["com.example.Outer$Inner", "<init>", "Outer.kt", 12],
+      ["a.b", "c", null, 5],
+      ["a.b", "native", "B.java", -2],
+      ["a.b", "nativeWithoutFile", null, -2],
+      ["a.b", "withoutLine", "B.java", -1],
+      ["a.b", "withoutAnything", null, -1],
+      ["a.b", "c", "", 1],
+      ["a.b", "c", "r8 (1):2", 3],
+      ["com.example.Ünicode", "größe", "Größe.kt", 1],
+    ];
+    const [frames, names, expected] = await onMainThread(() => {
+      const element = Java.use("java.lang.StackTraceElement");
+      const elements = declarations.map((declaration) => element.$new(...declaration));
+      const throwable = Java.use("java.lang.Throwable").$new();
+      throwable.setStackTrace(Java.array("java.lang.StackTraceElement", elements));
+      const stack = readJavaStack(throwable);
+      return [formatJavaFrames(stack, 100), stack.frames.map((frame) => frame.slice(0, frame.indexOf("("))), elements.map(formatStackTraceElement)];
+    });
+    expect(frames).toEqual(expected);
+    expect(names).toEqual(declarations.map(([className, method]) => `${className}.${method}`));
   });
 
   it("caps Java and native stack traces separately in a native hook on a Java thread", async () => {

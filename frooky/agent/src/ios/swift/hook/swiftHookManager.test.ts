@@ -4,9 +4,12 @@ import { DEFAULT_BASE_DECODER_SETTINGS, DEFAULT_DECODER_SETTINGS, DEFAULT_HOOK_S
 import { SwiftHookDeclaration, SwiftTypeKind } from "../../../shared/hook/hookDeclaration";
 import { isWaiting, Resolution } from "../../../shared/hook/hookManager";
 import { normalizeInputSwiftParams } from "../../../shared/inputParsing/inputSwiftHookCollection";
+import { CallerFilter } from "../../../shared/frookySettings";
+import { filteredCallCount } from "../../../shared/hook/hook";
 import { logger } from "../../../shared/logger";
 import { PlatformStackTrace } from "../../../shared/platformStackTrace";
 import { canCompileCModule, HANG_TIMEOUT_MS, untilHooked } from "../../../shared/testSupport";
+import { sleepMilliseconds } from "../../../shared/utils";
 import { IosStackTrace } from "../../iosStackTrace";
 import { unloadedSwiftFramework, within } from "../../testModules";
 import { typeNameSuffixes } from "../swiftRuntimeTypes";
@@ -1336,6 +1339,67 @@ describe("SwiftHookManager", () => {
 
       expect(debug).toContain(`Caller filter on ${CATALOG}.passFiveInts(_:): checked in JS, via Swift.Interceptor`);
       expect(valuesOf(events)).toEqual([[[value], value]]);
+    });
+
+    async function calledFromItsModule(): Promise<{ equals: string }> {
+      const [caller] = (await resolve(swiftHook("enum", CATALOG, "callFiveInts"))).hooks!;
+      return { equals: Process.getModuleByAddress(caller.address).name };
+    }
+
+    async function recordWithFilters(declaration: SwiftHookDeclaration, callerFilters: (CallerFilter | null)[], call: () => void) {
+      const recordedHooks: SwiftHook[] = [];
+      const agent = { addEventToLog: (_event: SwiftHookEvent, hook: SwiftHook) => recordedHooks.push(hook) } as unknown as FrookyAgent;
+      const manager = new SwiftHookManager(stackTrace, agent);
+      const declarations = callerFilters.map((callerFilter) => ({ ...declaration, hookSettings: { ...DEFAULT_HOOK_SETTINGS, callerFilter } }));
+      const hooks = (await resultsOf(await manager.resolveHooks(declarations))).map((resolved) => resolved![0]);
+      const counts = () => hooks.map((hook) => [recordedHooks.filter((recorded) => recorded === hook).length, filteredCallCount(hook)]);
+      expect(manager.registerHooks(hooks)).toBe(hooks.length);
+      try {
+        await untilHooked(call, () => counts().some(([recorded, filtered]) => recorded + filtered > 0));
+        await sleepMilliseconds(100);
+        const before = counts();
+        call();
+        await sleepMilliseconds(100);
+        return counts().map(([recorded, filtered], i) => ({ recorded: recorded - before[i][0], filtered: filtered - before[i][1] }));
+      } finally {
+        manager.unregisterHooks(hooks);
+      }
+    }
+
+    it("counts a call that all hooks drop, and one that only some of them drop, for each hook", async () => {
+      const call = await appCaller("enum", CATALOG, "callFiveInts");
+      const appModule = await calledFromItsModule();
+      const declaration = swiftHook("enum", CATALOG, "passFiveInts");
+
+      expect(await recordWithFilters(declaration, [{ not: appModule }], call)).toEqual([{ recorded: 0, filtered: 1 }]);
+      expect(await recordWithFilters(declaration, [{ not: appModule }, { equals: "never" }], call)).toEqual([
+        { recorded: 0, filtered: 1 },
+        { recorded: 0, filtered: 1 },
+      ]);
+      expect(await recordWithFilters(declaration, [{ not: appModule }, appModule, null], call)).toEqual([
+        { recorded: 0, filtered: 1 },
+        { recorded: 1, filtered: 0 },
+        { recorded: 1, filtered: 0 },
+      ]);
+    });
+
+    it("drops a call of a throwing and of an async function", async () => {
+      const appModule = await calledFromItsModule();
+      for (const [method, caller] of [
+        ["passAsync", "callAsync"],
+        ["passThrowing", "callThrowingThrows"],
+      ]) {
+        const call = await appCaller("enum", CATALOG, caller);
+        expect(await recordWithFilters(swiftHook("enum", CATALOG, method), [{ not: appModule }], call)).toEqual([{ recorded: 0, filtered: 1 }]);
+      }
+    });
+
+    it("counts an init that __allocating_init delegates to as one call", async () => {
+      const [boxFn] = (await resolve(swiftHook("struct", "MastgTest", "box"))).hooks!;
+      const makeBox = new NativeFunction(boxFn.address, "pointer", []);
+      const declaration = swiftHook("class", "MastgBox", "init(value:)");
+
+      expect(await recordWithFilters(declaration, [await calledFromItsModule()], () => makeBox())).toEqual([{ recorded: 1, filtered: 0 }]);
     });
   });
 });

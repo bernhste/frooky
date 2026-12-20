@@ -6,6 +6,7 @@ import {
   FilterMismatchError,
   formatBytes,
   formatHashCode,
+  isoTimestamp,
   compileNamePattern,
   sleepMilliseconds,
   toAscii,
@@ -232,8 +233,22 @@ describe("Utils", () => {
       expect(seen.size).toBe(200);
     });
 
+    it("generates a different value for each of many calls", () => {
+      const ids = Array.from({ length: 10_000 }, uuidv4);
+      expect(new Set(ids).size).toBe(ids.length);
+    });
+
     it("generates different values on subsequent calls", () => {
       expect(uuidv4()).not.toBe(uuidv4());
+    });
+  });
+
+  describe("isoTimestamp()", () => {
+    it("formats a time like Date.toISOString(), also after another second", () => {
+      for (const milliseconds of [0, 7, 999, 1000, 1798761599999, 1798761600000, 1798761600042, 1000]) {
+        expect(isoTimestamp(milliseconds)).toBe(new Date(milliseconds).toISOString());
+      }
+      expect(Math.abs(Date.parse(isoTimestamp()) - Date.now())).toBeLessThan(1000);
     });
   });
 

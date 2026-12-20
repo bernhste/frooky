@@ -44,7 +44,15 @@ function performSelector(selector: string, argument: NativePointer): PrepareCall
 
 function objcCases(): BenchmarkCase[] {
   const prepareCalls = performSelector("receiveInt:", NULL);
-  const callWithString = performSelector("receiveString:", ObjC.classes.NSString.stringWithString_("frooky-secret-42").retain().handle);
+  const { NSArray, NSNumber, NSString, NSURL } = ObjC.classes;
+  const string = NSString.stringWithString_("frooky-secret-42").retain();
+  const objects: [type: string, method: string, object: ObjC.Object][] = [
+    ["NSString", "receiveString:", string],
+    ["NSData", "receiveData:", string.dataUsingEncoding_(4)],
+    ["NSNumber", "receiveNumber:", NSNumber.numberWithInteger_(42)],
+    ["NSURL", "receiveURL:", NSURL.URLWithString_(NSString.stringWithString_("https://example.com/login"))],
+    ["NSArray", "receiveArray:", NSArray.arrayWithObject_(string).arrayByAddingObject_(string)],
+  ];
   const hook = (settings: InputSettings = {}, method = "-receiveInt:") => ({
     config: { hookCollections: [{ objcClass: "MastgObjcTest", hooks: [{ method, settings }] }] },
   });
@@ -54,8 +62,12 @@ function objcCases(): BenchmarkCase[] {
     [
       { name: "not hooked", calls: "notHooked", prepareCalls },
       { name: "hook with an int", calls: "recorded", prepareCalls, ...hook() },
-      { name: "string method, not hooked", calls: "notHooked", prepareCalls: callWithString },
-      { name: "hook with an NSString", calls: "recorded", prepareCalls: callWithString, ...hook({}, "-receiveString:") },
+      ...objects.map(([type, method, object]) => ({
+        name: `hook with an ${type}`,
+        calls: "recorded",
+        prepareCalls: performSelector(method, object.retain().handle),
+        ...hook({}, `-${method}`),
+      })),
       { name: "hook with an int, nativeStackTrace", calls: "recorded", prepareCalls, ...hook({ nativeStackTrace: true }) },
       { name: "callerFilter matches", calls: "recorded", prepareCalls, ...hook(matching) },
       { name: "callerFilter drops", calls: "dropped", prepareCalls, ...hook(notMatching) },

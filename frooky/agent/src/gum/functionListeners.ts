@@ -56,7 +56,7 @@ export class FunctionListeners<A, R, H extends FunctionHook<A, R>> {
   private readonly functions = new Map<string, HookedFunction<H>>();
 
   constructor(
-    private readonly attach: (address: NativePointer, callbacks: FunctionCallbacks<A, R>, hook: H) => InvocationListener,
+    private readonly attach: (address: NativePointer, callbacks: FunctionCallbacks<A, R>, hook: H, hooks: () => readonly H[]) => InvocationListener,
     private readonly nativeFiltering?: NativeFiltering<H>,
     private readonly beforePatch?: (address: NativePointer) => void,
   ) {}
@@ -150,7 +150,7 @@ export class FunctionListeners<A, R, H extends FunctionHook<A, R>> {
         if (fromNative) this.detachListener(hooked);
         // Attach the replacement before detaching the old JS listener so existing hooks survive attach failure.
         const previous = hooked.listener;
-        hooked.listener = this.attach(hooked.address, this.callbacks(hooked, withLeave), hook);
+        hooked.listener = this.attach(hooked.address, this.callbacks(hooked, withLeave), hook, () => hooked.hooks);
         hooked.withLeave = withLeave;
         if (previous) {
           previous.detach();

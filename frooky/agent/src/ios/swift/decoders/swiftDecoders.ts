@@ -7,7 +7,7 @@ import { DecodedValue } from "../../../shared/decoders/decodedValue";
 import { childSettings, expansionLimit } from "../../../shared/decoders/recursiveDecoder";
 import { ByteFormat, DecoderSettings } from "../../../shared/frookySettings";
 import { addEntry, base64ReadLimit, bytesToString, decodeBase64Value, formatBytes, toHex, trimIncompleteUtf8Tail } from "../../../shared/utils";
-import { decodeObject, decodeObjectAt, nsDataBytes } from "../../objc/decoders/objcObjectDecoder";
+import { decodeObject, nsDataBytes } from "../../objc/decoders/objcObjectDecoder";
 import { importedCKindOf, ImportedCKind, unwrapInterceptorValue, unwrapSwiftCharacter } from "../swiftBridgeWorkarounds";
 import { closingBracket, splitTopLevel, unwrapOptionalTypeDeclaration } from "../swiftMethodDeclaration";
 import { GENERIC_PARAMETER } from "../swiftTypeNames";
@@ -244,7 +244,7 @@ function extractSwiftText(raw: unknown, baseType: string): string | undefined {
 function decodeDataObject(value: SwiftValueObject, maxLength: number, byteFormat: ByteFormat): unknown {
   return (
     bridgedObject(value, (nsData) => {
-      const [bytes, truncated] = nsDataBytes(nsData, maxLength);
+      const [bytes, truncated] = nsDataBytes(nsData.handle, maxLength);
       return formatBytes(bytes, byteFormat, truncated);
     }) ?? value.$handle.toString()
   );
@@ -262,7 +262,7 @@ function decodeContainerValue(value: SwiftValueObject, effectiveType: string, se
   if (container === null || container === undefined) return null;
   if (typeof container === "object" && "objcBacked" in (container as Record<string, unknown>)) {
     const ptr = (container as { objcBacked: NativePointer }).objcBacked;
-    return ptr.isNull() ? null : decodeObjectAt(ptr, settings).value;
+    return ptr.isNull() ? null : decodeObject(ptr, settings).value;
   }
   if (!Array.isArray(container)) return value.$handle.toString();
 
@@ -329,7 +329,7 @@ export function decodeSwiftValue(raw: unknown, declaredType: string, settings: D
     if (ARRAY_BASES.has(containerBase) || containerBase === "Swift.Set" || containerBase === "Swift.Dictionary") {
       return decodeContainerValue(valueObj, effectiveType || baseType, settings);
     }
-    const bridged = bridgedObject(valueObj, (object) => decodeObject(object, settings).value);
+    const bridged = bridgedObject(valueObj, ({ handle }) => decodeObject(handle, settings).value);
     if (bridged !== undefined && bridged !== null) return bridged;
     try {
       const fields = valueObj.$fields;
@@ -344,7 +344,7 @@ export function decodeSwiftValue(raw: unknown, declaredType: string, settings: D
     const cKind = importedCKindOf(baseType);
     if (cKind === "object" || isObjcClassName(baseType)) {
       if (unwrapped.isNull()) return null;
-      const decoded = decodeObjectAt(unwrapped, settings);
+      const decoded = decodeObject(unwrapped, settings);
       return cKind === "object" ? decoded.value : decoded;
     }
     return unwrapped.toString();
@@ -389,7 +389,7 @@ export function decodeSwiftValue(raw: unknown, declaredType: string, settings: D
     if (isFunctionType(baseType) && obj.function instanceof NativePointer) {
       return obj.function.toString();
     }
-    const bridged = bridgedSnapshotFields(effectiveType, obj, (object) => decodeObject(object, settings).value);
+    const bridged = bridgedSnapshotFields(effectiveType, obj, ({ handle }) => decodeObject(handle, settings).value);
     if (bridged !== undefined && bridged !== null) return bridged;
     const marker = expansionLimit(settings);
     if (marker !== null) return marker;
@@ -411,7 +411,7 @@ function readDataOrStringBytes(unwrapped: unknown, baseType: string, limit: numb
     return utf8EncodeLimited(text, limit);
   }
   if (isRuntimeDataObject(unwrapped)) {
-    return bridgedObject(unwrapped, (nsData) => nsDataBytes(nsData, limit));
+    return bridgedObject(unwrapped, (nsData) => nsDataBytes(nsData.handle, limit));
   }
   return undefined;
 }

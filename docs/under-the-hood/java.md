@@ -162,7 +162,7 @@ Before frooky detaches, `prepareDetach()` reverts every overload, also those `Ja
 
 ### Caller Filters
 
-A Java hook has no native listener: frooky replaces the method's implementation with a JavaScript function, so every call enters JavaScript, also the calls a `callerFilter` drops. Its `callerFilter` is matched against each frame of the Java stack as `<class>.<method>`: the dispatcher passes the call to `PlatformStackTrace.build()` with `filterCallers`, which walks the Java stack with `Throwable.$new().getStackTrace()` and matches each frame except the hooked method itself on top. If no frame matches, or with `not` if one does, the call is dropped: it still runs the original method, without decoding or an event.
+A Java hook has no native listener: frooky replaces the method's implementation with a JavaScript function, so every call enters JavaScript, also the calls a `callerFilter` drops. Its `callerFilter` is matched against each frame of the Java stack as `<class>.<method>`: the dispatcher passes the call to `PlatformStackTrace.build()` with `filterCallers`, which reads the Java stack (see [Stack Traces](#stack-traces)) and matches each frame except the hooked method itself on top. If no frame matches, or with `not` if one does, the call is dropped: it still runs the original method, without decoding or an event.
 
 Normalization turns the text of a Java hook's `equals`, `startsWith` and `contains` into a regular expression (`toJavaCallerFilter()`), in which `.` also finds the `$` of a nested class and `$init` finds `<init>`.
 
@@ -256,12 +256,12 @@ Decoding calls Java methods of the app's objects, e.g. `toString()` or a getter,
 
 ## Stack Traces
 
-A Java hook captures Java frames only, with `javaStackTrace: true`: it runs in a JavaScript function that frida-java-bridge calls, without the CPU context of a native call, so `nativeStackTrace` gives no frames. `AndroidStackTrace.build()` walks the stack with `Throwable.$new().getStackTrace()`, which walks ART's managed stack through the public Java API and returns `StackTraceElement[]` frames, e.g. `org.owasp.mastestapp.MastgTest.mastgTest(MastgTest.kt:42)`. The same walk serves the `callerFilter`.
+A Java hook captures Java frames only, with `javaStackTrace: true`: it runs in a JavaScript function that frida-java-bridge calls, without the CPU context of a native call, so `nativeStackTrace` gives no frames. `AndroidStackTrace.build()` creates a `Throwable`, for which ART walks the managed stack, and reads all frames at once as the text of `Log.getStackTraceString()`, e.g. `org.owasp.mastestapp.MastgTest.mastgTest(MastgTest.kt:42)`. Reading them as `StackTraceElement` objects would take several calls from JavaScript into Java for each frame, which is most of the time on a deep stack. Only a shown frame whose text has no file or no line, e.g. `(Native Method)`, is read from its `StackTraceElement`, once per frame text. The same text serves the `callerFilter`.
 
 `detectUnsafeContext()` runs once per call, if a hook needs a stack trace or has a `callerFilter`. Of its [reasons](./native.md#unsafe-calls), these apply to Java hooks:
 
 - `signal-stack`: no stack trace; a `callerFilter` drops the call.
-- `linker-busy`: Java frames once the Java stack walker is initialized at `targetReady` (`PlatformStackTrace.prepare()` resolves the `Throwable` and `StackTraceElement` wrappers then, so later walks don't need to resolve classes while another thread holds the linker's lock). Before that, a `callerFilter` drops the call.
+- `linker-busy`: Java frames once the Java stack walker is initialized at `targetReady` (`PlatformStackTrace.prepare()` resolves the `Throwable`, `Log` and `StackTraceElement` wrappers then, so later walks don't need to resolve classes while another thread holds the linker's lock). Before that, a `callerFilter` drops the call.
 - `before-ready`: Java frames, as the thread of a Java hook runs Java code and is attached to the Java VM.
 - `low-stack` isn't checked, as a Java hook has no CPU context to read the stack pointer from.
 
@@ -289,6 +289,7 @@ Besides the [shared caches](./README.md#caching):
 | Decoders of elements, keys and values                       | runtime class, within one collection | `IterableDecoder`, `MapDecoder`      |
 | Getters a `GetterDecoder` calls                             | class and getter prefixes            | `decodeGetterValues()`               |
 | Class wrappers and boxed primitive types of `Bundle` values | class                                | `BundleDecoder`                      |
-| `Throwable` and `StackTraceElement` wrappers                | agent, from `targetReady` on         | `AndroidStackTrace.prepare()`        |
+| `Throwable`, `Log` and `StackTraceElement` wrappers         | agent, from `targetReady` on         | `AndroidStackTrace.prepare()`        |
+| Frames whose text has no file or no line                    | text of the frame, up to 10,000      | `formatJavaFrames()`                 |
 
 **Source:** the files in the `Where` column

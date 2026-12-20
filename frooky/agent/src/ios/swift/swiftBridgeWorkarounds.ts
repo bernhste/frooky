@@ -32,6 +32,7 @@ import { mangledNameAt } from "./swiftMethodSymbols";
 //   - Issue 2: `resolveObjCType()` fails on metadata-less `__C.*` C enums, option sets, and typed constants
 //   - Issue 3: `PRIMITIVE_READERS` omits `Swift.Character`, surfacing `{ _str: string }` field objects
 //   - Issue 4: `parsedSignatureAt()` can't parse the name of a class method's dispatch thunk
+//   - Issue 5: `attach()` and `attachAsync()` decode the arguments of every call, also of one the hook doesn't record
 
 // Issue 1 (frida-swift-bridge `runtime/interceptor.ts`: `decodeBorrowedValue()`):
 //   Symptom: `Swift.Interceptor` delivers `Optional<T>` arguments and return values as `"none"` / `{ some: value }` for
@@ -451,4 +452,52 @@ function withSymbolAt<T>(address: NativePointer, name: string, run: () => T): T 
   } finally {
     process.findModuleByAddress = findModuleByAddress;
   }
+}
+
+// Issue 5 (frida-swift-bridge `runtime/interceptor.ts`: `attach()` and `attachAsync()`):
+//   Symptom: A call that a hook's `callerFilter` drops takes ~40 us, almost as long as one it records.
+//   Root cause: The bridge's own `onEnter` locates the generics and `self` and decodes all arguments
+//     (`materializeArgs()`) before it calls `callbacks.onEnter`, the first place where a hook can see the return address.
+//   Workaround: While the bridge attaches, the global `Interceptor` is one whose `attach()` wraps the bridge's listener, so
+//     that a dropped call never reaches it. `Interceptor.attach` itself is read-only.
+//   Upstream PR: Add an option `shouldEnter(this: InvocationContext): boolean` to `attach()` and `attachAsync()`, called
+//     before `materializeArgs()`.
+export function attachWithoutDroppedCalls<T>(dropsCall: (context: InvocationContext) => boolean, attach: () => T): T {
+  const globals = globalThis as { Interceptor: typeof Interceptor };
+  const interceptor = globals.Interceptor;
+  const attachingThread = Process.getCurrentThreadId();
+  globals.Interceptor = Object.create(interceptor, {
+    attach: {
+      value: (target: NativePointer, listener: InvocationListenerCallbacks | InstructionProbeCallback) =>
+        interceptor.attach(target, Process.getCurrentThreadId() === attachingThread ? withoutDroppedCalls(listener, dropsCall) : listener),
+    },
+  });
+  try {
+    return attach();
+  } finally {
+    globals.Interceptor = interceptor;
+  }
+}
+
+function withoutDroppedCalls(
+  listener: InvocationListenerCallbacks | InstructionProbeCallback,
+  dropsCall: (context: InvocationContext) => boolean,
+): InvocationListenerCallbacks | InstructionProbeCallback {
+  if (typeof listener === "function") {
+    return function (this: InvocationContext, args) {
+      if (!dropsCall(this)) listener.call(this, args);
+    };
+  }
+  const { onEnter, onLeave } = listener as ScriptInvocationListenerCallbacks;
+  return {
+    onEnter(args) {
+      this.isDropped = dropsCall(this);
+      if (!this.isDropped) onEnter?.call(this, args);
+    },
+    ...(onLeave && {
+      onLeave(this: InvocationContext, returnValue: InvocationReturnValue) {
+        if (!this.isDropped) onLeave.call(this, returnValue);
+      },
+    }),
+  };
 }

@@ -1,7 +1,14 @@
 import { asSwiftObject } from "frida-swift-bridge/abi";
 import { instanceFromJSNoJit } from "./decoders/swiftBridging";
 import { optionalMetadata, swiftMetadata } from "./decoders/swiftTestValues";
-import { decodeImportedCMemory, importedCKindOf, unwrapInterceptorValue, unwrapSwiftCharacter } from "./swiftBridgeWorkarounds";
+import { itWithCModule, untilHooked } from "../../shared/testSupport";
+import {
+  attachWithoutDroppedCalls,
+  decodeImportedCMemory,
+  importedCKindOf,
+  unwrapInterceptorValue,
+  unwrapSwiftCharacter,
+} from "./swiftBridgeWorkarounds";
 import { seedFrozenSdkTypes } from "./swiftRuntimeTypes";
 
 describe("swiftBridgeWorkarounds", () => {
@@ -35,6 +42,50 @@ describe("swiftBridgeWorkarounds", () => {
       const u64 = Memory.alloc(8).writeU64(uint64("18446744073709551615"));
       expect(decodeImportedCMemory("int32", i32)).toBe(-25300);
       expect(decodeImportedCMemory("uint64", u64)).toEqual(uint64("18446744073709551615"));
+    });
+  });
+
+  describe("attachWithoutDroppedCalls()", () => {
+    const atoi = new NativeFunction(Module.getGlobalExportByName("atoi"), "int", ["pointer"]);
+    const text = Memory.allocUtf8String("42");
+
+    itWithCModule("doesn't pass a dropped call on to the listener that is attached inside it", async () => {
+      const calls: string[] = [];
+      let drops = false;
+      const interceptor = Interceptor;
+      const listener = attachWithoutDroppedCalls(
+        () => drops,
+        () =>
+          Interceptor.attach(atoi, {
+            onEnter: () => void calls.push("enter"),
+            onLeave: () => void calls.push("leave"),
+          }),
+      );
+      try {
+        expect(Interceptor).toBe(interceptor);
+        await untilHooked(
+          () => atoi(text),
+          () => calls.length > 0,
+        );
+        calls.length = 0;
+        drops = true;
+        atoi(text);
+        expect(calls).toEqual([]);
+        drops = false;
+        atoi(text);
+        expect(calls).toEqual(["enter", "leave"]);
+      } finally {
+        listener.detach();
+      }
+    });
+
+    it("restores the Interceptor if the attach fails", () => {
+      const interceptor = Interceptor;
+      const fail = () => {
+        throw new Error("no signature");
+      };
+      expect(() => attachWithoutDroppedCalls(() => false, fail)).toThrow("no signature");
+      expect(Interceptor).toBe(interceptor);
     });
   });
 
