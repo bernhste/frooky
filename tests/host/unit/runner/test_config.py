@@ -515,6 +515,20 @@ class TestForms:
             self.validate(self.NATIVE, hook)
         assert ";" not in str(error.value)
 
+    @pytest.mark.parametrize(
+        ("params", "hint"),
+        [
+            (["int", "fd", {"decoder": "fd"}], "i.e. params: [[int, fd, { decoder: ... }]]"),
+            (["int", {"decoder": "fd"}], "i.e. params: [[int, { decoder: ... }]]"),
+            (["char *", "path", {"maxLength": 5}], 'i.e. params: [["char *", path, { maxLength: ... }]]'),
+            ([["int", "fd"], "int", {"decoder": "hex"}], "e.g. [int, fd, { decoder: ... }]"),
+        ],
+    )
+    def test_says_that_a_parameter_needs_its_own_brackets(self, params, hint):
+        with pytest.raises(ValueError) as error:
+            self.validate(self.NATIVE, {"symbol": "f", "params": params})
+        assert str(error.value).endswith(f": a parameter with a name or settings needs its own brackets, {hint}")
+
     def test_knows_every_setting_of_a_value(self):
         schema = json.loads((Path(__file__).parents[4] / "frooky" / "frooky-config.schema.json").read_text())
         native = next(c for c in schema["properties"]["hookCollections"]["items"]["anyOf"] if "module" in c["properties"])

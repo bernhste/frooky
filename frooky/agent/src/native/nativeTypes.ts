@@ -1,6 +1,7 @@
 import { Decodable } from "../shared/decoders/decodable";
 import { DecoderResolver } from "../shared/decoders/decoderResolver";
 import { NativeHookDeclaration } from "../shared/hook/hookDeclaration";
+import { paramNameHint } from "../shared/inputParsing/inputDecodableTypes";
 import { logger } from "../shared/logger";
 import { cTypeOf, parseNativeFridaType } from "./decoders/nativeFridaType";
 import { NativeNamedTypeDecoder } from "./decoders/nativeNamedTypeDecoder";
@@ -46,6 +47,7 @@ export function skipHooksWithUnknownTypes(
 ): NativeHookDeclaration[] {
   const undefinedNames = new Set<string>();
   const badDefinitions = new Set<string>();
+  const nameHints = new Set<string>();
   const skipped: string[] = [];
   const kept = hooks.filter((hook) => {
     const unknown = [...(hook.params ?? []), ...(hook.returns ? [hook.returns] : [])].filter((decodable) => {
@@ -57,6 +59,8 @@ export function skipHooksWithUnknownTypes(
       if (cType === undefined) undefinedNames.add(typeParts(type).name);
       else badDefinitions.add(`${typeParts(type).name}: ${cType}`);
     }
+    const nameHint = hook.params && unknown.includes(hook.params[1]) ? paramNameHint(hook.params) : undefined;
+    if (nameHint) nameHints.add(nameHint);
     skipped.push(hook.symbol ?? hook.offset);
     return false;
   });
@@ -64,7 +68,7 @@ export function skipHooksWithUnknownTypes(
     const names = [...undefinedNames];
     const reasons = [
       names.length > 0 &&
-        `frooky doesn't know the type${names.length > 1 ? "s" : ""} ${names.join(", ")}, so it can't tell where the values are. Say what ${names.length > 1 ? "they stand" : "it stands"} for at the top of the hook file: 'types: { ${names.map((name) => `${name}: ...`).join(", ")} }'`,
+        `frooky doesn't know the type${names.length > 1 ? "s" : ""} ${names.join(", ")}, so it can't tell where the values are. ${[...nameHints, nameHints.size > 0 ? "Otherwise, say" : "Say"].join(" ")} what ${names.length > 1 ? "they stand" : "it stands"} for at the top of the hook file: 'types: { ${names.map((name) => `${name}: ...`).join(", ")} }'`,
       badDefinitions.size > 0 && `frooky doesn't know the type in 'types: { ${[...badDefinitions].join(", ")} }' either`,
     ].filter((reason) => reason !== false);
     logger.warn(

@@ -25,6 +25,8 @@ A parameter is a type, with an optional name and optional settings. The long for
 
 Hooks and [return values](./return-type-declaration.md) are written the same way: `{…}` at the end of a short form is what the long form has in `settings`.
 
+`params` is a list, so each parameter with a name or settings needs its own brackets: `params: [[int, fd]]` is one parameter, while `params: [int, fd]` is two, of the types `int` and `fd`. `returns` has only one value, so there it is `returns: [int, fd]`.
+
 The name is optional, but name your parameters: events show it next to the value, and [`slice`](./decoders.md#slice-decode-only-the-part-with-the-data) refers to other parameters by it. A name is an identifier (letters, digits, `_` and `$`, not starting with a digit), e.g. `buf` or `out_len`; `$ret` is the return value and can't be a name. A name that a `slice` refers to must be unique within the hook.
 
 A type must be written as the hook's platform writes types: frooky rejects a hook file with a C type in a Java hook or a Java type such as `java.lang.String` in a native hook.

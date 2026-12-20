@@ -21,13 +21,17 @@ const PRIMITIVE_DESCRIPTORS: Record<string, string> = {
   double: "D",
 };
 
+export function isPrimitiveTypeName(type: string): boolean {
+  return Object.hasOwn(PRIMITIVE_DESCRIPTORS, type);
+}
+
 // `byte[]` -> `[B`, `java.lang.String...` -> `[Ljava.lang.String;`. Keeps the dots of nested classes, which only the
 // running app can tell from those of packages.
 export function toFridaTypeName(type: string): string {
   const [, element, suffix] = type.match(/^(.*?)((?:\[\])*(?:\.\.\.)?)$/)!;
   if (suffix === "") return type;
   const dimensions = suffix.replace("...", "[]").length / 2;
-  return "[".repeat(dimensions) + (Object.hasOwn(PRIMITIVE_DESCRIPTORS, element) ? PRIMITIVE_DESCRIPTORS[element] : `L${element};`);
+  return "[".repeat(dimensions) + (isPrimitiveTypeName(element) ? PRIMITIVE_DESCRIPTORS[element] : `L${element};`);
 }
 
 const PRIMITIVE_NAMES = Object.fromEntries(Object.entries(PRIMITIVE_DESCRIPTORS).map(([name, descriptor]) => [descriptor, name]));

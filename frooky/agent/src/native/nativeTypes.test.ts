@@ -79,6 +79,20 @@ describe("types of a hook file", () => {
     ]);
   });
 
+  it("can be a name without its type's brackets, which the warning tells", () => {
+    expect(
+      normalize([
+        { symbol: "close", params: ["int", "fd"] },
+        { symbol: "unlink", params: ["const char *", "path"] },
+        { symbol: "draw", params: [["int", "x"], "GLenum"] },
+      ]),
+    ).toEqual([]);
+    expect(warnings()).toHaveLength(1);
+    expect(warnings()[0]).toContain(
+      "frooky doesn't know the types fd, path, GLenum, so it can't tell where the values are. If 'fd' is the name of the parameter, write 'params: [[int, fd]]'. If 'path' is the name of the parameter, write 'params: [[\"const char *\", path]]'. Otherwise, say what they stand for at the top of the hook file: 'types: { fd: ..., path: ..., GLenum: ... }'.",
+    );
+  });
+
   it("must stand for a type frooky knows", () => {
     expect(normalize([{ symbol: "f", params: ["Id", "long double"] }], { Id: "Handle", Handle: "int" })).toEqual([]);
     expect(warnings()).toEqual([

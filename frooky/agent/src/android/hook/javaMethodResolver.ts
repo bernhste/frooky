@@ -3,7 +3,8 @@ import { Param, RetType } from "../../shared/decoders/decodable";
 import { BaseDecoderSettings, DecoderSettings } from "../../shared/frookySettings";
 import { MethodType } from "../../shared/hook/hook";
 import { JavaHookDeclaration } from "../../shared/hook/hookDeclaration";
-import { isSameTypeName, isTypeNameWithoutPackage } from "../../shared/inputParsing/inputJavaNames";
+import { paramNameHint } from "../../shared/inputParsing/inputDecodableTypes";
+import { isPrimitiveTypeName, isSameTypeName, isTypeNameWithoutPackage } from "../../shared/inputParsing/inputJavaNames";
 import { logger } from "../../shared/logger";
 import { logTypeName, logTypeNames } from "../../shared/logTypeName";
 import { compileNamePattern } from "../../shared/utils";
@@ -198,6 +199,13 @@ function resolveOverloads(
   return result;
 }
 
+// Classes start with a capital letter, names of parameters don't.
+function javaParamNameHint(params: Param[]): string | undefined {
+  const lastType = params.at(-1)?.type ?? "";
+  if (!/^[a-z_]/.test(lastType) || isPrimitiveTypeName(lastType)) return undefined;
+  return paramNameHint(params.map(({ type, name }) => ({ type: logTypeName(type), name })));
+}
+
 function resolveDeclaredOverload(
   method: Java.MethodDispatcher,
   declaration: JavaHookDeclaration,
@@ -217,7 +225,8 @@ function resolveDeclaredOverload(
     overloads = findInheritedOverloads(javaClass, methodName, declaredTypes);
   }
   if (overloads.length === 0) {
-    (matched ? logger.debug : logger.warn)(`Skipping overload for method '${signature}'. The overload does not exist.`);
+    const hint = javaParamNameHint(declaredParams);
+    (matched ? logger.debug : logger.warn)(`Skipping overload for method '${signature}'. The overload does not exist.${hint ? ` ${hint}` : ""}`);
     return undefined;
   }
   if (overloads.length > 1) {

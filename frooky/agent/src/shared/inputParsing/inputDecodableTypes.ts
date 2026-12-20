@@ -104,6 +104,14 @@ export function inputValueParts<TSettings extends object>(
   return typeof input[1] === "string" ? { type: input[0], name: input[1], settings: {} } : { type: input[0], settings: input[1] };
 }
 
+// `params: [int, fd]` lists two types, but `fd` can be meant as the name of the `int`.
+export function paramNameHint(params: readonly { type: string; name?: string }[]): string | undefined {
+  if (params.length !== 2 || params.some(({ name }) => name !== undefined)) return undefined;
+  const [type, name] = params.map((param) => param.type);
+  if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name)) return undefined;
+  return `If '${name}' is the name of the parameter, write 'params: [[${/^[\w.]+$/.test(type) ? type : `"${type}"`}, ${name}]]'.`;
+}
+
 function normalizeInputParam(input: InputParam, decoderSettings: BaseDecoderSettings): Param {
   const { type, name, settings } = inputValueParts(input);
   const { direction, ...paramSettings } = settings;

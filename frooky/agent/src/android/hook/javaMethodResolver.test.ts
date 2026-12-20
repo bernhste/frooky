@@ -116,6 +116,27 @@ describe("resolveMethodHooks()", () => {
     });
   });
 
+  it("says how to write a param's name if it is declared as a type", () => {
+    const warnSpy = spyOn(logger, "warn");
+    const warningOf = (...types: string[]) => {
+      warnSpy.mockClear();
+      const params = types.map((type) => ({ type, direction: "in" as const, settings: DEFAULT_DECODER_SETTINGS }));
+      resolveMethodHooks([string()], javaHook("concat", { params }));
+      return String(warnSpy.mock.calls[0][0]);
+    };
+    try {
+      expect(warningOf("String", "text")).toBe(
+        "Skipping overload for method 'concat(String, text)'. The overload does not exist. If 'text' is the name of the parameter, write 'params: [[String, text]]'.",
+      );
+      expect(warningOf("[B", "bytes")).toContain(`write 'params: [["byte[]", bytes]]'`);
+      expect(warningOf("String", "int")).toContain("does not exist.");
+      expect(warningOf("String", "int")).not.toContain("is the name");
+      expect(warningOf("int", "Text")).not.toContain("is the name");
+    } finally {
+      warnSpy.mockRestore();
+    }
+  });
+
   it("writes types in log messages as in Java, or in the syntax of Frida if set", () => {
     const params = [{ type: "[J", direction: "in" as const, settings: DEFAULT_DECODER_SETTINGS }];
     const warnSpy = spyOn(logger, "warn");
