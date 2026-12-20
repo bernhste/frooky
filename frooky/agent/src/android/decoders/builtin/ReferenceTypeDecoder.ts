@@ -31,6 +31,7 @@ import { DecoderConstructor, JavaDecoderResolver } from "../javaDecoderResolver"
 import { GetterDecoder } from "./GetterDecoder";
 import { StringDecoder } from "./StringDecoder";
 import { RuntimeClassName } from "../../jni";
+import { wrapReference } from "../utils/javaReferences";
 import { objectHandle, useJavaClass } from "../utils/javaValues";
 
 export type ClassDecoderRegistry = Record<string, DecoderConstructor>;
@@ -210,7 +211,7 @@ export class ReferenceTypeDecoder extends Decoder<Java.Wrapper> {
       ? this.runtimeClassName.of(handle)
       : (value.$className ?? String(Java.cast(value, useJavaClass("java.lang.Object")).getClass().getName()));
     const decoder = this.decoders.get(runtimeClass) ?? this.createDecoder(value, runtimeClass);
-    const decoded = decoder.decode(value);
+    const decoded = decoder.decode(handle && runtimeClass.startsWith("[") ? wrapReference(handle, runtimeClass) : value);
     return {
       type: this.type,
       name: this.name,

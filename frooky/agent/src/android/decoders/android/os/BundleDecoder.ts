@@ -1,69 +1,59 @@
-import Java from "frida-java-bridge";
-import { addEntry, truncateString } from "../../../../shared/utils";
+import type Java from "frida-java-bridge";
+import { addEntry } from "../../../../shared/utils";
 import { childSettings, expansionLimit, RecursiveDecoder } from "../../../../shared/decoders/recursiveDecoder";
 import { DecodedValue } from "../../../../shared/decoders/decodedValue";
 import { DecoderSettings } from "../../../../shared/frookySettings";
-import { ArrayDecoder, decodePrimitiveArray } from "../../builtin/ArrayDecoder";
+import { decodePrimitiveArray } from "../../builtin/ArrayDecoder";
 import { ReferenceTypeDecoder } from "../../builtin/ReferenceTypeDecoder";
 import { JavaDecoderResolver } from "../../javaDecoderResolver";
-import { logger } from "../../../../shared/logger";
-import { logTypeName } from "../../../../shared/logTypeName";
-import { formatJavaBytes, useClassOf, useJavaClass } from "../../utils/javaValues";
+import { JAVA_STRING, arrayLength, inLocalFrame, JavaMethod, readJavaString, RuntimeClassName, visitArray, visitElements } from "../../../jni";
+import { javaTextOf, wrapReference } from "../../utils/javaReferences";
+import { formatJavaBytes } from "../../utils/javaValues";
 
-const boxedPrimitiveTypeCache = new Map<string, string | null>();
+const keySet = new JavaMethod("android.os.BaseBundle", "keySet", "()Ljava/util/Set;");
+const get = new JavaMethod("android.os.BaseBundle", "get", "(Ljava/lang/String;)Ljava/lang/Object;");
 
-// Boxed primitives expose a static TYPE field whose primitive name is the unboxing prefix (e.g. Integer.TYPE -> intValue()).
-function getBoxedPrimitiveType(entry: Java.Wrapper, className: string): string | null {
-  const cached = boxedPrimitiveTypeCache.get(className);
-  if (cached !== undefined) {
-    if (logger.isEnabled("debug")) logger.debug(`Boxed primitive cache hit: ${logTypeName(className)} -> ${cached ?? "not boxed"}`);
-    return cached;
-  }
+type Boxed = { type: string; unbox: (value: NativePointer) => unknown };
 
-  let primitiveType: string | null = null;
-  try {
-    const typeFieldValue = entry.getClass().getField("TYPE").get(null);
-    const typeClass = Java.cast(typeFieldValue, useJavaClass("java.lang.Class"));
-    if (typeClass.isPrimitive()) {
-      primitiveType = typeClass.getName();
-    }
-  } catch {}
-
-  boxedPrimitiveTypeCache.set(className, primitiveType);
-  logger.debug(`Boxed primitive cache miss: ${logTypeName(className)} -> ${primitiveType ?? "not boxed"}`);
-  return primitiveType;
+function boxed<T>(
+  className: string,
+  type: string,
+  signature: string,
+  jniType: ConstructorParameters<typeof JavaMethod>[3],
+  convert: (value: T) => unknown,
+) {
+  const unboxed = new JavaMethod<T>(className, `${type}Value`, `()${signature}`, jniType);
+  return { type, unbox: (value: NativePointer) => convert(unboxed.call(value)) };
 }
 
-const TYPED_ARRAY_GETTERS: Record<string, string> = {
-  "[Z": "getBooleanArray",
-  "[B": "getByteArray",
-  "[C": "getCharArray",
-  "[S": "getShortArray",
-  "[I": "getIntArray",
-  "[J": "getLongArray",
-  "[F": "getFloatArray",
-  "[D": "getDoubleArray",
-  "[Ljava.lang.String;": "getStringArray",
+const asIs = (value: number) => value;
+const BOXED_TYPES: Record<string, Boxed> = {
+  "java.lang.Boolean": boxed("java.lang.Boolean", "boolean", "Z", "uint8", (value: number) => value !== 0),
+  "java.lang.Byte": boxed("java.lang.Byte", "byte", "B", "int8", asIs),
+  "java.lang.Character": boxed("java.lang.Character", "char", "C", "uint16", (value: number) => String.fromCharCode(value)),
+  "java.lang.Short": boxed("java.lang.Short", "short", "S", "int16", asIs),
+  "java.lang.Integer": boxed("java.lang.Integer", "int", "I", "int32", asIs),
+  "java.lang.Long": boxed("java.lang.Long", "long", "J", "int64", (value: Int64) => value),
+  "java.lang.Float": boxed("java.lang.Float", "float", "F", "float", asIs),
+  "java.lang.Double": boxed("java.lang.Double", "double", "D", "double", asIs),
 };
 
 export class BundleDecoder extends RecursiveDecoder<Java.Wrapper> {
   readonly decoderName = "BundleDecoder";
   readonly description = "Decodes an `android.os.Bundle` or `PersistableBundle` into its key/value pairs, including typed arrays and nested bundles.";
 
-  protected decodeRecursive(value: Java.Wrapper, entrySettings: DecoderSettings): DecodedValue {
-    const bundle = Java.cast(value, useClassOf(value, value.$className));
-    const values: Record<string, unknown> = {};
-    const keys = bundle.keySet().toArray();
-    const maxItems = this.settings.maxItems;
-    const decodeLen = Math.min(keys.length, maxItems);
+  private readonly runtimeClassName = new RuntimeClassName();
 
-    for (let i = 0; i < decodeLen; i++) {
-      const key = keys[i].toString();
-      addEntry(values, key, this.decodeEntry(bundle, key, bundle.get(key), true, entrySettings));
-    }
-    if (keys.length > decodeLen) {
-      addEntry(values, "...", `[truncated at ${maxItems}]`);
-    }
+  protected decodeRecursive(value: Java.Wrapper, entrySettings: DecoderSettings): DecodedValue {
+    const values: Record<string, unknown> = {};
+    const maxItems = this.settings.maxItems;
+
+    const hasMore = inLocalFrame(() =>
+      visitElements(keySet.call(value.$h), maxItems, (key) =>
+        addEntry(values, key.isNull() ? "null" : readJavaString(key, Infinity), this.decodeEntry(get.call(value.$h, key), entrySettings)),
+      ),
+    );
+    if (hasMore) addEntry(values, "...", `[truncated at ${maxItems}]`);
 
     return {
       type: this.type,
@@ -71,92 +61,36 @@ export class BundleDecoder extends RecursiveDecoder<Java.Wrapper> {
     };
   }
 
-  private decodeEntry(
-    bundle: Java.Wrapper,
-    key: string,
-    entry: Java.Wrapper | null,
-    isBundleValue: boolean,
-    settings: DecoderSettings,
-  ): DecodedValue {
-    if (entry == null) {
-      return { type: "null", value: null };
-    }
-
-    const className: string = entry.$className;
-
-    if (className.startsWith("[")) {
-      return this.decodeArray(bundle, key, className, entry, isBundleValue, settings);
-    }
-
-    const castEntry = Java.cast(entry, useClassOf(entry, className));
-
-    const primitiveType = getBoxedPrimitiveType(entry, className);
-    if (primitiveType) {
-      const unboxed = castEntry[`${primitiveType}Value`]();
-      const decodable = { type: primitiveType, settings };
-      const decoded = JavaDecoderResolver.resolveDecoder(decodable).decode(unboxed);
+  private decodeEntry(entry: NativePointer, settings: DecoderSettings): DecodedValue {
+    if (entry.isNull()) return { type: "null", value: null };
+    const className = this.runtimeClassName.of(entry);
+    if (className === JAVA_STRING) return { type: className, value: javaTextOf(entry, className, settings.maxLength) };
+    if (className.startsWith("[")) return { type: className, value: this.decodeArray(entry, className, settings) };
+    const boxedType = BOXED_TYPES[className];
+    if (boxedType) {
+      const decoded = JavaDecoderResolver.resolveDecoder({ type: boxedType.type, settings }).decode(boxedType.unbox(entry) as Java.Wrapper);
       return { type: decoded.type, value: decoded.value };
     }
-
-    const decoded = new ReferenceTypeDecoder({ type: className, settings }).decode(castEntry);
-    return { type: decoded.type, value: decoded.value };
+    const { type, value } = new ReferenceTypeDecoder({ type: className, settings }).decode(wrapReference(entry, className));
+    return { type, value };
   }
 
-  private decodeArray(
-    bundle: Java.Wrapper,
-    key: string,
-    className: string,
-    entry: Java.Wrapper,
-    isBundleValue: boolean,
-    settings: DecoderSettings,
-  ): DecodedValue {
+  private decodeArray(array: NativePointer, className: string, settings: DecoderSettings): unknown {
     const marker = expansionLimit(settings);
-    if (marker !== null) {
-      return { type: className, value: marker };
-    }
+    if (marker !== null) return marker;
+    const { maxItems, maxLength, byteFormat } = settings;
+    if (className === "[B") return formatJavaBytes(wrapReference(array, className), maxLength, byteFormat);
 
-    const maxItems = settings.maxItems;
-    // Only top-level Bundle values can be re-fetched by key via typed getters; nested array elements cannot.
-    const typedGetter = isBundleValue ? TYPED_ARRAY_GETTERS[className] : undefined;
-
-    if (typedGetter) {
-      const getter: Java.MethodDispatcher = bundle[typedGetter];
-      const typedArray = getter.call(bundle, key) as ArrayLike<unknown> | null;
-      if (className === "[B") {
-        return { type: className, value: formatJavaBytes(typedArray as Java.Wrapper | null, settings.maxLength, settings.byteFormat) };
-      }
-      const items = typedArray == null ? [] : this.takeLimited(typedArray, typedArray.length, maxItems, className);
-      return { type: className, value: items.map((item) => (typeof item === "string" ? truncateString(item, settings.maxLength) : item)) };
-    }
-
-    const reflectArray = useJavaClass("java.lang.reflect.Array");
-    const length: number = reflectArray.getLength(entry);
-    const decodeLen = Math.min(length, maxItems);
-    const items: unknown[] = new Array(decodeLen);
-    const elementSettings = childSettings(settings);
-    for (let i = 0; i < decodeLen; i++) {
-      items[i] = this.decodeEntry(bundle, key, reflectArray.get(entry, i), false, elementSettings).value;
-    }
-    if (length > decodeLen) {
-      items.push(`[truncated at ${maxItems}]`);
-    }
-    return { type: className, value: items };
-  }
-
-  private takeLimited(arrayLike: ArrayLike<unknown>, total: number, limit: number, className?: string): unknown[] {
-    const decodeLen = Math.min(total, limit);
-    let items: unknown[];
-    if (className && typeof (arrayLike as any).withElements === "function") {
-      items = decodePrimitiveArray(arrayLike, className, decodeLen);
+    const length = arrayLength(array);
+    const count = Math.min(length, maxItems);
+    let items: unknown[] = [];
+    if (className.length === 2) {
+      items = decodePrimitiveArray(wrapReference(array, className), className, count);
     } else {
-      items = new Array(decodeLen);
-      for (let i = 0; i < decodeLen; i++) {
-        items[i] = arrayLike[i];
-      }
+      const elementSettings = childSettings(settings);
+      visitArray(array, 0, count, (element) => items.push(this.decodeEntry(element, elementSettings).value));
     }
-    if (total > decodeLen) {
-      items.push(`[truncated at ${limit}]`);
-    }
+    if (length > count) items.push(`[truncated at ${maxItems}]`);
     return items;
   }
 }

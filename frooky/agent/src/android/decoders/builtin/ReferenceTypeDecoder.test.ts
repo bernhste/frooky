@@ -205,6 +205,31 @@ describe("ReferenceTypeDecoder", () => {
       });
     });
 
+    it("decodes arrays that are declared as java.lang.Object, also in a list and a map", () => {
+      const JavaObject = Java.use("java.lang.Object");
+      const reflectArray = Java.use("java.lang.reflect.Array");
+      const strings = reflectArray.newInstance.overload("java.lang.Class", "int").call(reflectArray, Java.use("java.lang.String").class, 3);
+      reflectArray.set(strings, 0, Java.use("java.lang.String").$new("a"));
+      reflectArray.set(strings, 1, Java.use("java.lang.String").$new("b"));
+      const asObject = (array: unknown) => Java.cast((array as Java.Wrapper).$h, JavaObject);
+      const decoder = new ReferenceTypeDecoder({ type: "java.lang.Object", settings: { ...DEFAULT_DECODER_SETTINGS, maxItems: 2 } });
+
+      for (const [array, type, value] of [
+        [asObject(Java.array("byte", [0x6f, 0x6b])), "[B", "ok"],
+        [asObject(Java.array("int", [1, -2, 3])), "[I", [1, -2, "[truncated at 2]"]],
+        [strings, "[Ljava.lang.String;", ["a", "b", "[truncated at 2]"]],
+      ] as const) {
+        const list = Java.use("java.util.ArrayList").$new();
+        list.add(array);
+        const map = Java.use("java.util.HashMap").$new();
+        map.put("key", array);
+
+        expect(decoder.decode(array as Java.Wrapper).value).toEqual({ type, value });
+        expect((decoder.decode(list).value as DecodedValue).value).toEqual([{ type, value }]);
+        expect((decoder.decode(map).value as DecodedValue).value).toEqual({ key: { type, value } });
+      }
+    });
+
     it("should decode a null value without throwing", () => {
       // frida-java-bridge passes a null Java reference as a JS null
       const decoder = new ReferenceTypeDecoder({ type: "java.lang.Object", settings: DEFAULT_DECODER_SETTINGS });

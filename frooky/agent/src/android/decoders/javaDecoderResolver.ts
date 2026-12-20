@@ -3,6 +3,7 @@ import { Decoder } from "../../shared/decoders/baseDecoder";
 import { Decodable } from "../../shared/decoders/decodable";
 import { DecoderResolver } from "../../shared/decoders/decoderResolver";
 import { JavaDecoderName } from "../../shared/frookySettings";
+import { JAVA_STRING } from "../jni";
 import { ArrayDecoder } from "./builtin/ArrayDecoder";
 import { Base64Decoder } from "./builtin/Base64Decoder";
 import { ByteArrayDecoder } from "./builtin/ByteArrayDecoder";
@@ -39,7 +40,7 @@ function resolveTypeDecoder(decodable: Decodable): Decoder<Java.Wrapper> {
     return new ByteArrayDecoder(decodable);
   } else if (decodable.type.startsWith("[")) {
     return new ArrayDecoder(decodable);
-  } else if (JAVA_PRIMITIVE_TYPES.has(decodable.type) || decodable.type === "void" || decodable.type === "java.lang.String") {
+  } else if (JAVA_PRIMITIVE_TYPES.has(decodable.type) || decodable.type === "void" || decodable.type === JAVA_STRING) {
     // Frida unwraps java.lang.String to a JS string.
     return new PrimitiveDecoder(decodable);
   } else {

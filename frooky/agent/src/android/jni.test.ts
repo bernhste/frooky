@@ -1,5 +1,5 @@
 import Java from "frida-java-bridge";
-import { dexClassNames, identityHashCode, readJavaString, RuntimeClassName } from "./jni";
+import { dexClassNames, identityHashCode, inLocalFrame, JavaMethod, readJavaString, RuntimeClassName } from "./jni";
 
 const asObject = (value: Java.Wrapper): Java.Wrapper => Java.cast(value, Java.use("java.lang.Object"));
 const arrayOf = (elementClass: Java.Wrapper): Java.Wrapper => Java.use("java.lang.reflect.Array").newInstance(elementClass, 1);
@@ -90,5 +90,16 @@ describe("RuntimeClassName", () => {
 
     expect(first.getClass().equals(second.getClass())).toBe(false);
     expect([first, second, first, second].map((value) => runtimeClassName.of(value.$h))).toEqual([name, name, name, name]);
+  });
+});
+
+describe("JavaMethod", () => {
+  it("throws the exception of the method and works again after it", () => {
+    const iterator = Java.use("java.util.ArrayList").$new().iterator();
+    const next = new JavaMethod("java.util.Iterator", "next", "()Ljava/lang/Object;");
+    const hasNext = new JavaMethod<number>("java.util.Iterator", "hasNext", "()Z", "uint8");
+
+    expect(() => inLocalFrame(() => next.call(iterator.$h))).toThrow("NoSuchElementException");
+    expect(hasNext.call(iterator.$h)).toBe(0);
   });
 });

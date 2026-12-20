@@ -1,11 +1,9 @@
 import Java from "frida-java-bridge";
-import { DecodedValue } from "../../../shared/decoders/decodedValue";
-import { ByteFormat, DecoderSettings } from "../../../shared/frookySettings";
+import { ByteFormat } from "../../../shared/frookySettings";
 import { logger } from "../../../shared/logger";
 import { formatBytes, formatHashCode, readBytesLimited } from "../../../shared/utils";
 import { classFactoryOf } from "../../javaClassFactories";
 import { identityHashCode } from "../../jni";
-import { JavaDecoderResolver } from "../javaDecoderResolver";
 
 const classCache = new Map<string, Java.Wrapper>();
 
@@ -78,10 +76,4 @@ export function javaBytesSha256(bytes: Java.Wrapper | null): string | null {
 export function javaDateToIso(date: Java.Wrapper | null): string | null {
   if (date == null) return null;
   return new Date(Number(date.getTime())).toISOString();
-}
-
-export function decodeNested(value: Java.Wrapper | null, name: string, settings: DecoderSettings): DecodedValue {
-  if (value == null) return { type: "null", name, value: null };
-  const decoder = JavaDecoderResolver.resolveDecoder({ type: value.$className, name, settings });
-  return { ...decoder.decode(value), name };
 }

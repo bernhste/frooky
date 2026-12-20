@@ -5,6 +5,9 @@ import { DecoderSettings } from "../../../shared/frookySettings";
 import { DecodedValue } from "../../../shared/decoders/decodedValue";
 import { DECODER_ARG_ROLES, DecoderArgValues, logDecodeFailure, sliceBounds } from "../../../shared/decoders/decoderArgs";
 import { JAVA_PRIMITIVE_TYPES, JavaDecoderResolver } from "../javaDecoderResolver";
+import { JAVA_STRING, arrayLength, readJavaString, visitArray } from "../../jni";
+import { wrapReference } from "../utils/javaReferences";
+import { objectHandle } from "../utils/javaValues";
 import { describeTypedValue } from "../../../shared/logTypeName";
 
 function elementTypeFromSignature(element: string): string {
@@ -162,12 +165,14 @@ export class ArrayDecoder extends RecursiveDecoder<Java.Wrapper> {
     const signature = this.type;
     const elementSignature = signature.startsWith("[") ? signature.substring(1) : signature;
     const elementType = elementTypeFromSignature(elementSignature);
-    const arrayLike = value as unknown as ArrayLike<unknown>;
+    const isPrimitive = JAVA_PRIMITIVE_TYPES.has(elementType);
+    // The bridge reads an array of objects into a JavaScript array, or wraps it as an object if it doesn't know its type.
+    const reference = isPrimitive ? undefined : objectHandle(value);
     const maxItems = this.settings.maxItems;
     let start: number;
     let end: number;
     try {
-      ({ start, end } = sliceBounds(args, arrayLike.length));
+      ({ start, end } = sliceBounds(args, reference ? arrayLength(reference) : (value as unknown as ArrayLike<unknown>).length));
     } catch (e) {
       logDecodeFailure(`Unable to decode ${describeTypedValue(this.type, this.name)}`, e);
       return { type: this.type, name: this.name, value: null };
@@ -176,7 +181,7 @@ export class ArrayDecoder extends RecursiveDecoder<Java.Wrapper> {
     const decodeLen = Math.min(total, maxItems);
     let arrayValue: unknown[];
 
-    if (JAVA_PRIMITIVE_TYPES.has(elementType)) {
+    if (isPrimitive) {
       arrayValue = decodePrimitiveArray(value, elementType, decodeLen, start);
     } else {
       const elementDecodable: Decodable = {
@@ -184,10 +189,12 @@ export class ArrayDecoder extends RecursiveDecoder<Java.Wrapper> {
         settings: childSettings,
       };
       const elementDecoder = JavaDecoderResolver.resolveDecoder(elementDecodable);
-      arrayValue = new Array(decodeLen);
-      for (let i = 0; i < decodeLen; i++) {
-        const el = value[start + i];
-        arrayValue[i] = el == null ? null : elementDecoder.decode(el).value;
+      const decodeElement = (element: any) => (element == null ? null : elementDecoder.decode(element).value);
+      arrayValue = [];
+      if (reference) {
+        visitArray(reference, start, decodeLen, (element) => arrayValue.push(decodeElement(this.elementOf(element, elementType))));
+      } else {
+        for (let i = 0; i < decodeLen; i++) arrayValue.push(decodeElement(value[start + i]));
       }
     }
 
@@ -200,5 +207,9 @@ export class ArrayDecoder extends RecursiveDecoder<Java.Wrapper> {
       name: this.name,
       value: arrayValue,
     };
+  }
+  private elementOf(reference: NativePointer, elementType: string): unknown {
+    if (reference.isNull()) return null;
+    return elementType === JAVA_STRING ? readJavaString(reference, this.settings.maxLength) : wrapReference(reference, elementType);
   }
 }

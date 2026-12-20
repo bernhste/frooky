@@ -70,6 +70,14 @@ describe("BundleDecoder", () => {
     expect(decodeSingleEntry(bundle)).toEqual({ type: "long", value: "9223372036854775807" });
   });
 
+  it("applies a decoder of the settings to the numbers", () => {
+    const bundle = Bundle.$new();
+    bundle.putInt("flags", 42);
+    const decoder = new BundleDecoder({ type: "android.os.Bundle", settings: { ...DEFAULT_DECODER_SETTINGS, decoder: "hex" } });
+
+    expect(decoder.decode(bundle).value).toEqual({ flags: { type: "int", value: "0x2a" } });
+  });
+
   it("should decode an int array extra element by element", () => {
     const bundle = Bundle.$new();
     bundle.putIntArray("key", Java.array("int", [1, 2, 3]));

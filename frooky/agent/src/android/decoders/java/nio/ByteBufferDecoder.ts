@@ -2,6 +2,8 @@ import Java from "frida-java-bridge";
 import { Decoder } from "../../../../shared/decoders/baseDecoder";
 import { DecodedValue } from "../../../../shared/decoders/decodedValue";
 import { formatBytes, readBytesLimited } from "../../../../shared/utils";
+import { inLocalFrame, newByteArray } from "../../../jni";
+import { wrapReference } from "../../utils/javaReferences";
 import { decodeFields, useJavaClass } from "../../utils/javaValues";
 
 export class ByteBufferDecoder extends Decoder<Java.Wrapper> {
@@ -31,7 +33,7 @@ export class ByteBufferDecoder extends Decoder<Java.Wrapper> {
   private readRemaining(buffer: Java.Wrapper, remaining: number): string {
     const length = Math.min(remaining, this.settings.maxLength);
     if (length === 0) return formatBytes(new Uint8Array(0), this.settings.byteFormat, remaining > 0);
-    const bytes = Java.array("byte", new Array(length).fill(0));
+    const bytes = inLocalFrame(() => wrapReference(newByteArray(length), "[B"));
     // duplicate() returns an implementation subclass (e.g. HeapByteBuffer) whose wrapper lacks get(byte[]).
     const duplicate = Java.cast(buffer.duplicate(), useJavaClass("java.nio.ByteBuffer"));
     duplicate.get.overload("[B").call(duplicate, bytes);

@@ -1,55 +1,33 @@
-import Java from "frida-java-bridge";
-import { Decoder } from "../../../../shared/decoders/baseDecoder";
+import type Java from "frida-java-bridge";
 import { RecursiveDecoder } from "../../../../shared/decoders/recursiveDecoder";
 import { DecoderSettings } from "../../../../shared/frookySettings";
 import { DecodedValue } from "../../../../shared/decoders/decodedValue";
-import { addEntry, truncateString } from "../../../../shared/utils";
-import { JavaDecoderResolver } from "../../javaDecoderResolver";
-import { useJavaClass } from "../../utils/javaValues";
+import { addEntry } from "../../../../shared/utils";
+import { inLocalFrame, JavaMethod, RuntimeClassName, visitElements } from "../../../jni";
+import { ElementDecoder, javaTextOf } from "../../utils/javaReferences";
+
+const entrySet = new JavaMethod("java.util.Map", "entrySet", "()Ljava/util/Set;");
+export const getKey = new JavaMethod("java.util.Map$Entry", "getKey", "()Ljava/lang/Object;");
+export const getValue = new JavaMethod("java.util.Map$Entry", "getValue", "()Ljava/lang/Object;");
 
 export class MapDecoder extends RecursiveDecoder<Java.Wrapper> {
   readonly decoderName = "MapDecoder";
   readonly description = "Decodes any `java.util.Map` into a key/value object, up to `maxItems` entries.";
 
   protected decodeRecursive(value: Java.Wrapper, childSettings: DecoderSettings): DecodedValue {
-    const map = Java.cast(value, useJavaClass("java.util.Map"));
-
-    const maxItems = this.settings.maxItems;
-    const entrySet = map.entrySet();
-    const iterator: Java.Wrapper = entrySet.iterator();
-
+    const { maxItems, maxLength } = this.settings;
     const entries: Record<string, unknown> = {};
-    const valDecoderCache = new Map<string, Decoder<Java.Wrapper>>();
+    const values = new ElementDecoder(childSettings);
+    const keyClassName = new RuntimeClassName();
 
-    let count = 0;
-    while (iterator.hasNext() && count < maxItems) {
-      const entry = Java.cast(iterator.next(), useJavaClass("java.util.Map$Entry"));
-      const k = entry.getKey();
-      const v = entry.getValue();
-
-      const key = k === null ? "null" : truncateString(String(k), this.settings.maxLength);
-
-      if (v === null) {
-        addEntry(entries, key, { type: "null", value: null });
-      } else {
-        const vClassName = v.$className;
-        let vDecoder = valDecoderCache.get(vClassName);
-        if (!vDecoder) {
-          vDecoder = JavaDecoderResolver.resolveDecoder({
-            type: vClassName,
-            settings: childSettings,
-          });
-          valDecoderCache.set(vClassName, vDecoder);
-        }
-        addEntry(entries, key, vDecoder.decode(v));
-      }
-
-      count++;
-    }
-
-    if (iterator.hasNext()) {
-      addEntry(entries, "...", `[truncated at ${maxItems}]`);
-    }
+    const hasMore = inLocalFrame(() =>
+      visitElements(entrySet.call(value.$h), maxItems, (entry) => {
+        const key = getKey.call(entry);
+        const keyText = key.isNull() ? "null" : javaTextOf(key, keyClassName.of(key), maxLength);
+        addEntry(entries, keyText, values.decode(getValue.call(entry)));
+      }),
+    );
+    if (hasMore) addEntry(entries, "...", `[truncated at ${maxItems}]`);
 
     return {
       type: this.type,

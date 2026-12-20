@@ -4,7 +4,7 @@ import { DecodedValue } from "../../../shared/decoders/decodedValue";
 import { decodePrimitiveArray } from "./ArrayDecoder";
 import { DECODER_ARG_ROLES, DecoderArgValues, logDecodeFailure, sliceBounds } from "../../../shared/decoders/decoderArgs";
 import { bytesToString, readBytesLimited, trimIncompleteUtf8Tail, truncateString } from "../../../shared/utils";
-import { readJavaString } from "../../jni";
+import { JAVA_STRING, javaText, readJavaString } from "../../jni";
 import { objectHandle, useJavaClass } from "../utils/javaValues";
 import { describeTypedValue } from "../../../shared/logTypeName";
 
@@ -47,8 +47,9 @@ export class StringDecoder extends Decoder<Java.Wrapper> {
   }
 
   private textOf(value: Java.Wrapper): string {
-    const string = this.type === "java.lang.String" ? objectHandle(value) : undefined;
-    return string ? readJavaString(string, this.settings.maxLength) : javaToString(value);
+    const object = objectHandle(value);
+    if (!object) return javaToString(value);
+    return this.type === JAVA_STRING ? readJavaString(object, this.settings.maxLength) : javaText(object, this.settings.maxLength);
   }
 }
 

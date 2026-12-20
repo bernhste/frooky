@@ -66,6 +66,74 @@ function equalsOfNestedLists(depth: number): PrepareCalls {
   };
 }
 
+// The values that a Java decoder reads with calls into Java, by the name of their case.
+function decodedValues(): [string, Java.Wrapper][] {
+  const string = (text: string) => Java.use("java.lang.String").$new(text);
+  const integer = (value: number) => Java.use("java.lang.Integer").$new(value);
+  const key = (i: number) => `key-${i}`;
+  const text = (i: number) => `frooky-value-${i}`;
+  const filled = <T extends Java.Wrapper>(value: T, size: number, add: (value: T, i: number) => void): T => {
+    for (let i = 0; i < size; i++) add(value, i);
+    return value;
+  };
+  const map = (size: number, valueOf: (i: number) => Java.Wrapper) =>
+    filled(Java.use("java.util.HashMap").$new(), size, (target, i) => target.put(string(key(i)), valueOf(i)));
+  const list = (size: number, valueOf: (i: number) => Java.Wrapper) =>
+    filled(Java.use("java.util.ArrayList").$new(), size, (target, i) => target.add(valueOf(i)));
+  const bundle = (size: number) => filled(Java.use("android.os.Bundle").$new(), size, (target, i) => target.putString(key(i), text(i)));
+  const contentValues = (size: number) =>
+    filled(Java.use("android.content.ContentValues").$new(), size, (target, i) =>
+      target.put.overload("java.lang.String", "java.lang.String").call(target, key(i), text(i)),
+    );
+  const bytes = (size: number, byteAt: (i: number) => number) => {
+    const array = Java.array(
+      "byte",
+      Array.from({ length: size }, (_, i) => byteAt(i)),
+    );
+    return Java.cast((array as unknown as { $h: NativePointer }).$h, Java.use("java.lang.Object"));
+  };
+  const letter = () => 0x78;
+  const binary = (i: number) => ((i * 37) % 256) - 128;
+  const arrays = Java.use("java.lang.reflect.Array");
+  const stringArray = (size: number) =>
+    filled(arrays.newInstance.overload("java.lang.Class", "int").call(arrays, Java.use("java.lang.String").class, size), size, (target, i) =>
+      arrays.set(target, i, string(text(i))),
+    );
+  const byteBuffer = (size: number) => Java.use("java.nio.ByteBuffer").allocate(size);
+  const intent = (extras: number) => {
+    const value = Java.use("android.content.Intent").$new("android.intent.action.VIEW");
+    value.setPackage("org.example.app");
+    value.addFlags(0x10000000);
+    if (extras > 0) value.putExtras.overload("android.os.Bundle").call(value, bundle(extras));
+    return value;
+  };
+  const sizes = [1, 10, 100];
+  const bySize = (name: (size: number) => string, create: (size: number) => Java.Wrapper): [string, Java.Wrapper][] =>
+    sizes.map((size) => [name(size), create(size)]);
+  return [
+    ...bySize(
+      (size) => `a HashMap of ${size} strings`,
+      (size) => map(size, (i) => string(text(i))),
+    ),
+    ["a HashMap of 100 integers", map(100, integer)],
+    ...bySize(
+      (size) => `an ArrayList of ${size} strings`,
+      (size) => list(size, (i) => string(text(i))),
+    ),
+    ["an ArrayList of 100 integers", list(100, integer)],
+    ...bySize((size) => `a String[] of ${size}`, stringArray),
+    ...bySize((size) => `a Bundle of ${size} strings`, bundle),
+    ...bySize((size) => `ContentValues of ${size} strings`, contentValues),
+    ["an Intent without extras", intent(0)],
+    ["an Intent with 10 extras", intent(10)],
+    ["a byte[] of 16 letters", bytes(16, letter)],
+    ["a byte[] of 1000 letters", bytes(1000, letter)],
+    ["a byte[] of 1000 binary bytes", bytes(1000, binary)],
+    ["a ByteBuffer of 16 bytes", byteBuffer(16)],
+    ["a ByteBuffer of 1000 bytes", byteBuffer(1000)],
+  ];
+}
+
 function javaCases(): BenchmarkCase[] {
   const string = (length: number) => Java.retain(Java.use("java.lang.String").$new("x".repeat(length)));
   const prepareCalls = indexOfElement(string(16));
@@ -93,6 +161,12 @@ function javaCases(): BenchmarkCase[] {
       { name: "hook with a string of 16 characters", calls: "recorded", prepareCalls, ...hook() },
       { name: "hook, events sent to the host", calls: "recorded", sendsEvents: true, prepareCalls, ...hook() },
       { name: "hook with a string of 1000 characters", calls: "recorded", prepareCalls: indexOfElement(string(1000)), ...hook() },
+      ...decodedValues().map(([name, value]) => ({
+        name: `hook with ${name}`,
+        calls: "recorded",
+        prepareCalls: indexOfElement(Java.retain(value)),
+        ...hook(),
+      })),
       { name: "hook, javaStackTrace", calls: "recorded", prepareCalls, ...hook({ javaStackTrace: true }) },
       { name: "hook, deep stack", calls: "recorded", prepareCalls: callDeep, ...hook() },
       { name: "hook, javaStackTrace, deep stack", calls: "recorded", prepareCalls: callDeep, ...hook({ javaStackTrace: true }) },

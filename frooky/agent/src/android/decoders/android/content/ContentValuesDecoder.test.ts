@@ -32,6 +32,13 @@ describe("ContentValuesDecoder", () => {
     expect(hexDecoder.decode(values).value).toEqual({ text: "0x6f6b", blob: "0x0001" });
   });
 
+  it("decodes a value that is declared as java.lang.Object", () => {
+    const values = ContentValues.$new();
+    values.put("name", "Alice");
+
+    expect(decoder.decode(Java.cast(values, Java.use("java.lang.Object"))).value).toEqual({ name: "Alice" });
+  });
+
   it("should decode a null value without throwing", () => {
     const values = ContentValues.$new();
     values.putNull("key");

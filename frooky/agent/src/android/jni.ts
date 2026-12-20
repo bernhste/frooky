@@ -1,5 +1,7 @@
 import Java from "frida-java-bridge";
 
+export const JAVA_STRING = "java.lang.String";
+
 // JNI functions called directly, for what every event needs: the Java bridge takes 3 to 10 times as long, as it looks up
 // the method and wraps the result in each call.
 type JniFunctions = {
@@ -22,6 +24,12 @@ type JniEnv = {
   staticVaMethod(returnType: string, argTypes: string[]): NativeFunction<number, NativePointer[]>;
   getClassName(classRef: NativePointer): string;
   throwIfExceptionPending(): void;
+  pushLocalFrame(capacity: number): number;
+  popLocalFrame(result: NativePointer): NativePointer;
+  getArrayLength(array: NativePointer): number;
+  getObjectArrayElement(array: NativePointer, index: number): NativePointer;
+  newByteArray(length: number): NativePointer;
+  vaMethod(returnType: string, argTypes: string[], options: NativeFunctionOptions): NativeFunction<any, any[]>;
 };
 
 let functions: JniFunctions | undefined;
@@ -140,26 +148,114 @@ const classRefs = new Map<string, NativePointer>();
 // The name of an object's class. It keeps the class of the last object, as a value of a hook mostly has the same one,
 // and compares classes in a fraction of the time that Class.getName() takes.
 export class RuntimeClassName {
-  private classRef?: NativePointer;
-  private className = "";
+  // One object, as another thread can replace it during the JNI calls.
+  private last?: { classRef: NativePointer; className: string };
 
   of(object: NativePointer): string {
     const env: JniEnv = Java.vm.getEnv();
     const { deleteLocalRef, isSameObject, getObjectClass } = jniFunctions(env);
     const objectClass = getObjectClass(env.handle, object);
     try {
-      if (this.classRef && isSameObject(env.handle, objectClass, this.classRef)) return this.className;
+      const last = this.last;
+      if (last && isSameObject(env.handle, objectClass, last.classRef)) return last.className;
       const className = env.getClassName(objectClass);
       let classRef = classRefs.get(className);
       if (!classRef) classRefs.set(className, (classRef = env.newGlobalRef(objectClass)));
       // Another class loader can have a class of the same name, whose name is looked up for each object.
-      if (isSameObject(env.handle, objectClass, classRef)) {
-        this.classRef = classRef;
-        this.className = className;
-      }
+      if (isSameObject(env.handle, objectClass, classRef)) this.last = { classRef, className };
       return className;
     } finally {
       deleteLocalRef(env.handle, objectClass);
     }
   }
+}
+
+type JniReturnType = "pointer" | "uint8" | "int8" | "uint16" | "int16" | "int32" | "int64" | "float" | "double";
+
+// An instance method of a framework class or interface. Objects that it returns are local references.
+export class JavaMethod<T = NativePointer> {
+  private method?: { id: NativePointer; invoke: NativeFunction<any, any[]> };
+
+  constructor(
+    private readonly className: string,
+    private readonly name: string,
+    private readonly signature: string,
+    private readonly returnType: JniReturnType = "pointer",
+  ) {}
+
+  call(object: NativePointer, ...args: NativePointer[]): T {
+    const env: JniEnv = Java.vm.getEnv();
+    const { id, invoke } = (this.method ??= this.resolve(env, args.length));
+    const result = invoke(env.handle, object, id, ...args);
+    env.throwIfExceptionPending();
+    return result;
+  }
+
+  private resolve(env: JniEnv, argCount: number) {
+    const classRef = env.findClass(this.className.replace(/\./g, "/"));
+    env.throwIfExceptionPending();
+    try {
+      const id = env.getMethodId(classRef, this.name, this.signature);
+      env.throwIfExceptionPending();
+      const argTypes = Array<string>(argCount).fill("pointer");
+      // ART turns the faults of its implicit null checks into exceptions itself.
+      return { id, invoke: env.vaMethod(this.returnType, argTypes, { exceptions: "propagate" }) };
+    } finally {
+      jniFunctions(env).deleteLocalRef(env.handle, classRef);
+    }
+  }
+}
+
+// Deletes the local references that `fn` creates.
+export function inLocalFrame<T>(fn: () => T): T {
+  const env: JniEnv = Java.vm.getEnv();
+  env.pushLocalFrame(16);
+  try {
+    return fn();
+  } finally {
+    env.popLocalFrame(NULL);
+  }
+}
+
+const iteratorOf = new JavaMethod("java.lang.Iterable", "iterator", "()Ljava/util/Iterator;");
+const hasNext = new JavaMethod<number>("java.util.Iterator", "hasNext", "()Z", "uint8");
+const next = new JavaMethod("java.util.Iterator", "next", "()Ljava/lang/Object;");
+
+// Visits up to `limit` elements, as local references which are only valid during the visit. Returns whether there are more.
+export function visitElements(iterable: NativePointer, limit: number, visit: (element: NativePointer) => void): boolean {
+  return inLocalFrame(() => {
+    const iterator = iteratorOf.call(iterable);
+    for (let count = 0; hasNext.call(iterator) !== 0; count++) {
+      if (count >= limit) return true;
+      inLocalFrame(() => visit(next.call(iterator)));
+    }
+    return false;
+  });
+}
+
+export function arrayLength(array: NativePointer): number {
+  return (Java.vm.getEnv() as JniEnv).getArrayLength(array);
+}
+
+export function visitArray(array: NativePointer, start: number, count: number, visit: (element: NativePointer) => void): void {
+  const env: JniEnv = Java.vm.getEnv();
+  for (let i = 0; i < count; i++) inLocalFrame(() => visit(env.getObjectArrayElement(array, start + i)));
+}
+
+// Returns a local reference.
+export function newByteArray(length: number): NativePointer {
+  const env: JniEnv = Java.vm.getEnv();
+  const array = env.newByteArray(length);
+  env.throwIfExceptionPending();
+  return array;
+}
+
+const toStringOf = new JavaMethod("java.lang.Object", "toString", "()Ljava/lang/String;");
+
+// The toString() of an object, as long as readJavaString() reads it.
+export function javaText(object: NativePointer, limit: number): string {
+  return inLocalFrame(() => {
+    const text = toStringOf.call(object);
+    return text.isNull() ? "null" : readJavaString(text, limit);
+  });
 }
