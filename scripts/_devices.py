@@ -656,7 +656,12 @@ def _probe_configured_device(device: Device, probe_remote: bool) -> Device:
         probe_remote_frida(device)
         # The Gadget only listens while the app runs, so its port alone doesn't tell whether the device is reachable.
         wda_ready = appium_reachable(wda_url(device.frida_host))
-        device.state += f", WebDriverAgent {'ready' if wda_ready else 'offline'}"
+        if device.state.startswith("ready"):
+            device.state = "ready (app open)" if wda_ready else "ready (app open, no WebDriverAgent)"
+        elif device.state == "offline (port closed)":
+            device.state = "ready (app closed)" if wda_ready else "offline (no WebDriverAgent)"
+        elif not wda_ready:
+            device.state += ", no WebDriverAgent"
     return device
 
 

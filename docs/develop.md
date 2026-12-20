@@ -277,6 +277,7 @@ uv run scripts/devices.py test-agent -d iphone
 uv run scripts/devices.py test-integration -d ios-simulator
 ```
 
+- A `gadget` entry shows as `ready (app closed)` while its target app isn't running, which is normal: the tests open the app through WebDriverAgent. `offline (no WebDriverAgent)` means that WebDriverAgent has to be started on the device.
 - Entries count as attached devices: `-a` includes them, and so do `prepare`, `install` and `delete` without `-d`. An entry that isn't reachable counts as failed. iOS apps can't be installed or deleted through a `gadget` entry.
 - A serial such as `emulator-5554` always means the local device, also if an entry has the same serial. Every device uses its own adb server, so one run can cover local and remote devices.
 - Options win over the values of the entry named with `-d`, e.g. `--adb-host`, `--frida-host`, `--kind` or `--udid`.

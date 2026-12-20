@@ -915,9 +915,23 @@ class TestConfiguredDeviceRuns:
         with patch.object(_devices, "tcp_reachable", return_value=True), patch.object(_devices, "adb_devices", return_value=[("emulator-5556", "device")]):
             assert _devices.probe_configured_devices([self.a16])[0].state == "offline (emulator-5554 not attached)"
 
-    def test_probe_shows_webdriveragent_next_to_the_gadget(self):
-        with patch.object(_devices, "_probe_frida_websocket", return_value="closed"), patch.object(_devices, "appium_reachable", return_value=True) as reachable:
-            assert _devices.probe_configured_devices([self.iphone])[0].state == "offline (port closed), WebDriverAgent ready"
+    @pytest.mark.parametrize(
+        ("gadget_state", "wda_ready", "state"),
+        [
+            ("ready (Gadget)", True, "ready (app open)"),
+            ("ready (Gadget)", False, "ready (app open, no WebDriverAgent)"),
+            ("offline (port closed)", True, "ready (app closed)"),
+            ("offline (port closed)", False, "offline (no WebDriverAgent)"),
+            ("unresponsive (timeout)", True, "unresponsive (timeout)"),
+            ("unresponsive (timeout)", False, "unresponsive (timeout), no WebDriverAgent"),
+        ],
+    )
+    def test_state_of_a_gadget_entry_tells_a_closed_app_from_an_unreachable_device(self, gadget_state, wda_ready, state):
+        def probe_gadget(device):
+            device.state = gadget_state
+
+        with patch.object(_devices, "probe_remote_frida", side_effect=probe_gadget), patch.object(_devices, "appium_reachable", return_value=wda_ready) as reachable:
+            assert _devices.probe_configured_devices([self.iphone])[0].state == state
         reachable.assert_called_once_with("http://192.0.2.10:8100")
 
 
