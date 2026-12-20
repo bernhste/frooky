@@ -5,6 +5,7 @@ from pathlib import Path
 
 import pytest
 
+from scripts import _c_enums
 from scripts._c_enums import enum_constants, enumerators
 from scripts._native_functions import Toolchain
 
@@ -47,6 +48,26 @@ def test_enumerators_reads_the_names_of_the_constants_of_each_enum() -> None:
         "LAPolicy": ["LAPolicyBiometrics", "LAPolicyOwner", "LAPolicyWatch", "LAPolicyLast"],
         "AuthOptions": ["AuthOptionNone", "AuthOptionFast", "AuthOptionAll"],
     }
+
+
+def test_enum_constants_compiles_a_framework_once_if_only_constants_of_other_platforms_are_missing(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    folder = tmp_path / "System/Library/Frameworks/Auth.framework/Headers"
+    folder.mkdir(parents=True)
+    (folder / "Auth.h").write_text("")
+    for i in range(20):
+        (folder / f"Part{i}.h").write_text(f"typedef NS_ENUM(NSInteger, Part{i}) {{ Part{i}One, Part{i}MacOnly }};")
+    calls = []
+
+    def compile_constants(_toolchain: object, includes: list[str], names: list[str], _args: list[str]) -> dict[str, int]:
+        calls.append(includes)
+        return {name: 0 for name in names if not name.endswith("MacOnly")}
+
+    monkeypatch.setattr(_c_enums, "compile_constants", compile_constants)
+    found, without_values = enum_constants(tmp_path, sorted(folder.glob("*.h")), Toolchain("", [], ""))
+
+    assert len(found["Auth"]) == 20
+    assert without_values == {}
+    assert len(calls) == 1
 
 
 @pytest.mark.skipif(find_clang() is None, reason="needs clang")

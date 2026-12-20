@@ -7,9 +7,10 @@ from __future__ import annotations
 
 import re
 import subprocess
+import sys
 from collections import defaultdict
 from collections.abc import Iterable
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -23,7 +24,8 @@ ENUM_BODY = re.compile(r"\b(?:NS|CF)_(?:CLOSED_ENUM|ENUM|OPTIONS)\s*\(\s*[A-Za-z
 PREPROCESSOR = re.compile(r"^[ \t]*#(?:[^\n\\]|\\.|\\\n)*", re.M)
 COMPILED_VALUE = re.compile(rf"^@{CONSTANT_PREFIX}(\w+) = .*?\bconstant i64 (-?\d+)", re.M)
 ERROR = re.compile(r"^(.*?):(\d+):\d+: (?:fatal )?error:", re.M)
-MAX_ATTEMPTS = 8
+MAX_ATTEMPTS = 4
+TIMEOUT_SECONDS = 60
 
 
 def enumerators(text: str) -> dict[str, list[str]]:
@@ -58,7 +60,10 @@ def compile_constants(toolchain: Toolchain, includes: list[str], names: Iterable
         if not names:
             break
         lines = [*(f"#import <{include}>" for include in includes), *(f"const long long {CONSTANT_PREFIX}{name} = (long long)({name});" for name in names)]
-        result = subprocess.run(command, input="\n".join(lines) + "\n", capture_output=True, text=True, check=False)
+        try:
+            result = subprocess.run(command, input="\n".join(lines) + "\n", capture_output=True, text=True, check=False, timeout=TIMEOUT_SECONDS)
+        except subprocess.TimeoutExpired:
+            break
         if result.returncode == 0:
             return {name: int(value) for name, value in COMPILED_VALUE.findall(result.stdout)}
         errors = ERROR.findall(result.stderr)
@@ -72,31 +77,44 @@ def compile_constants(toolchain: Toolchain, includes: list[str], names: Iterable
 def enum_constants(sdk: Path, headers: list[Path], toolchain: Toolchain) -> tuple[dict[str, dict[str, dict[str, int]]], dict[str, list[str]]]:
     """By framework, the constants of each enum, and the names of the enums without any value."""
     enums: dict[str, dict[str, list[str]]] = defaultdict(dict)
-    sources: dict[str, set[str]] = defaultdict(set)
+    sources: dict[str, dict[str, str]] = defaultdict(dict)
     for header in headers:
         framework, include = include_of(header, sdk)
         if found := enumerators(header.read_text(errors="replace")):
             for name, constants in found.items():
                 enums[framework].setdefault(name, constants)
-            sources[framework].add(include)
+                sources[framework].setdefault(name, include)
     known_includes = {include_of(header, sdk)[1] for header in headers}
     nested = [f"-F{path}" for path in sorted(sdk.glob("System/Library/Frameworks/*.framework/Frameworks"))]
 
     def values_of(framework: str) -> dict[str, int]:
-        missing = {constant for constants in enums[framework].values() for constant in constants}
+        by_enum = enums[framework]
         umbrella = [include for include in [f"{framework}/{framework}.h"] if include in known_includes]
-        own = sorted(sources[framework] - {*umbrella})
+        own = sorted({*sources[framework].values()} - {*umbrella})
         values: dict[str, int] = {}
-        # Some headers only work through the umbrella header, others aren't in it, and one with errors spoils the rest.
-        for includes in ([*umbrella, *own], umbrella, *([*umbrella, include] for include in own)):
-            if not missing or not includes:
-                continue
-            values |= compile_constants(toolchain, includes, sorted(missing), nested)
-            missing -= values.keys()
+
+        # An enum with some values is complete: its other constants don't exist on iOS.
+        def missing() -> set[str]:
+            return {name for name, constants in by_enum.items() if not values.keys() & set(constants)}
+
+        def add(includes: list[str], names: set[str]) -> None:
+            values.update(compile_constants(toolchain, includes, sorted({constant for name in names for constant in by_enum[name]}), nested))
+
+        add([*umbrella, *own], missing())
+        # One header with errors spoils the rest, and some headers aren't in the umbrella header.
+        if umbrella and own and missing():
+            add(umbrella, missing())
+        for include in own if len(own) > 1 or umbrella else []:
+            if names := {name for name in missing() if sources[framework][name] == include}:
+                add([*umbrella, include], names)
         return values
 
+    values: dict[str, dict[str, int]] = {}
     with ThreadPoolExecutor() as pool:
-        values = dict(zip(enums, pool.map(values_of, enums), strict=True))
+        results = {pool.submit(values_of, framework): framework for framework in enums}
+        for done, result in enumerate(as_completed(results), 1):
+            values[results[result]] = result.result()
+            print(f"\r{done} of {len(results)} frameworks and headers", end="" if done < len(results) else "\n", file=sys.stderr, flush=True)
     found: dict[str, dict[str, dict[str, int]]] = {}
     without_values: dict[str, list[str]] = {}
     for framework in sorted(enums):
