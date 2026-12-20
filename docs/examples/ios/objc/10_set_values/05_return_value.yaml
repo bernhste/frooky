@@ -1,0 +1,28 @@
+metadata:
+  name: "Set Values (iOS, Objective-C): Return Values"
+  description: |
+    `set` on `returns` gives the caller another value. The method itself still runs, so what it
+    writes or sends still happens.
+  version: 1
+  author: frooky dev
+  platform: iOS
+
+# Target: tests/target-apps/ios/value-passing (MastgTest.swift), press "Start".
+# Run:    frooky -U -f value_passing.frooky.target.app docs/examples/ios/objc/10_set_values/05_return_value.yaml   (iOS device)
+#         frooky -f value_passing.frooky.target.app docs/examples/ios/objc/10_set_values/05_return_value.yaml      (iOS Simulator on this Mac)
+# See:    docs/set-values.md
+
+hookCollections:
+  - objcClass: MastgObjcTest
+    hooks:
+      - method: "-receiveInt:"
+        returns: { set: 0 }
+
+      # +makeToken: returns a string of `length` "t" characters.
+      - method: "+makeToken:"
+        returns: { set: "frooky-token" }
+
+# Expected events:
+#   -receiveInt: returnValue {type: long long, originalValue: "2147483647", setValue: "0"}
+#   +makeToken:  returnValue {type: id, originalValue: {type: NSString, value: "tttttttt"},
+#                setValue: {type: NSString, value: "frooky-token"}}

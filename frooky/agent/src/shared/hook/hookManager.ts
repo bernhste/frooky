@@ -220,7 +220,7 @@ export abstract class HookManager<TDeclaration, THook extends Hook, TValue> {
     return filteredArgs;
   }
 
-  private decodeArg(args: TValue[], paramDecoder: ParamDecoder<TValue>, target: string, returnValue?: DecodedValue): DecodedValue {
+  protected decodeArg(args: TValue[], paramDecoder: ParamDecoder<TValue>, target: string, returnValue?: DecodedValue): DecodedValue {
     const { decoder, argIndex, name, decoderArgs } = paramDecoder;
     const param = logger.isEnabled("debug") ? `${target} param #${argIndex}${name ? ` '${name}'` : ""}` : target;
     const decoderArgValues = decoderArgs ? this.decodeDecoderArgs(decoderArgs, args, param, returnValue) : undefined;

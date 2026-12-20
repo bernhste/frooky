@@ -15,6 +15,7 @@ class TestAndroidExamples:
         paths = [
             EXAMPLES / "java" / "api_examples.yaml",
             *sorted(EXAMPLES.glob("java/0[1-8]_*/*.yaml")),
+            *sorted(EXAMPLES.glob("java/10_*/*.yaml")),
         ]
         checked = check_example_configs(paths, JAVA_APP, base_dir=EXAMPLES)
 
@@ -24,7 +25,7 @@ class TestAndroidExamples:
 
     def test_native_examples_resolve(self, check_example_configs, frida_device):
         is_x86_64 = frida_device.query_system_parameters().get("arch") == "x64"
-        topic_paths = [path for path in sorted(EXAMPLES.glob("native/0[1-8]_*/*.yaml")) if is_x86_64 or path.name != "02_hook_by_offset.yaml"]
+        topic_paths = [path for path in sorted([*EXAMPLES.glob("native/0[1-8]_*/*.yaml"), *EXAMPLES.glob("native/10_*/*.yaml")]) if is_x86_64 or path.name != "02_hook_by_offset.yaml"]
         paths = [
             EXAMPLES / "native" / "api_examples.yaml",
             *topic_paths,
@@ -34,5 +35,5 @@ class TestAndroidExamples:
 
         not_found = [(item["config"], item["target"]) for item in checked if item["state"] == "notFound"]
         assert not_found == []
-        topic_unresolved = [(item["config"], item["target"], item["state"]) for item in checked if item["config"].startswith("native/0") and not item["config"].startswith("native/08_") and item["state"] != "resolved"]
+        topic_unresolved = [(item["config"], item["target"], item["state"]) for item in checked if item["config"].startswith(("native/0", "native/1")) and not item["config"].startswith("native/08_") and item["state"] != "resolved"]
         assert topic_unresolved == []

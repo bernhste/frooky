@@ -1,0 +1,26 @@
+metadata:
+  name: "Set Values (Native, Android): Return Values"
+  description: |
+    `set` on `returns` gives the caller another value. The function itself still runs, so what it
+    writes or sends still happens.
+  version: 1
+  author: frooky dev
+  platform: Android
+
+# Target: tests/target-apps/android/value-passing-native (cpp/*.c), press "Start".
+# Run:    frooky -U -f value_passing_native.frooky.target.app docs/examples/android/native/10_set_values/05_return_value.yaml
+# See:    docs/set-values.md
+
+hookCollections:
+  - module: libreceiveFundamentalReference.so
+    hooks:
+      # int get_secret(char *out, int out_len) returns how many bytes it copied into `out`.
+      - symbol: get_secret
+        params:
+          - ["char *", out, { direction: out }]
+          - [int, out_len]
+        returns: [int, { set: -1 }]
+
+# Expected events:
+#   get_secret: argsIn [{name: out_len, value: 16}], argsOut [{name: out, value: "s3cr3t"}],
+#               returnValue {type: int, originalValue: 6, setValue: -1}

@@ -453,6 +453,10 @@
           "$ref": "#/definitions/InputDecoder_JavaDecoderName_JavaConstants",
           "description": "The decoder to use instead of the one chosen from the type, e.g. `hex`, or `{ constant: { AF_INET: 2 } }`. Java, native, Objective-C and Swift hooks each have their own decoders, see docs/decoders.md."
         },
+        "set": {
+          "$ref": "#/definitions/SetValue",
+          "description": "The value the app gets instead of this one, e.g. `false`, `0`, `\"text\"` or `{ hex: \"00ff\" }`. The call still runs, and the event shows `originalValue` and `setValue`. Only applies when the filters of the hook match. A native pointer takes `~` (NULL), text or bytes, which frooky writes into the memory the caller passed with `direction: out` or `inout`. Not supported by Swift hooks and for some types, which log a warning instead, see docs/set-values.md."
+        },
         "direction": {
           "$ref": "#/definitions/Direction",
           "description": "When the parameter is decoded. Default: `\"in\"`."
@@ -566,6 +570,67 @@
       ],
       "additionalProperties": false,
       "description": "The decoder `bitmask` with its constants."
+    },
+    "SetValue": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "string"
+        },
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        },
+        {
+          "$ref": "#/definitions/SetBytes"
+        },
+        {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/SetValue"
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/definitions/SetValue"
+          }
+        }
+      ],
+      "description": "A value that `set` writes: a number, a string, a boolean, `null`, bytes, a list, or the fields of a map."
+    },
+    "SetBytes": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "hex": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "hex"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "base64": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "base64"
+          ],
+          "additionalProperties": false
+        }
+      ],
+      "description": "Bytes that `set` writes, as a hex or Base64 string, e.g. `{ hex: \"00ff\" }` or `{ base64: \"AAEC\" }`."
     },
     "Direction": {
       "type": "string",
@@ -767,6 +832,10 @@
         "decoder": {
           "$ref": "#/definitions/InputDecoder_JavaDecoderName_JavaConstants",
           "description": "The decoder to use instead of the one chosen from the type, e.g. `hex`, or `{ constant: { AF_INET: 2 } }`. Java, native, Objective-C and Swift hooks each have their own decoders, see docs/decoders.md."
+        },
+        "set": {
+          "$ref": "#/definitions/SetValue",
+          "description": "The value the app gets instead of this one, e.g. `false`, `0`, `\"text\"` or `{ hex: \"00ff\" }`. The call still runs, and the event shows `originalValue` and `setValue`. Only applies when the filters of the hook match. A native pointer takes `~` (NULL), text or bytes, which frooky writes into the memory the caller passed with `direction: out` or `inout`. Not supported by Swift hooks and for some types, which log a warning instead, see docs/set-values.md."
         }
       },
       "additionalProperties": false,
@@ -946,6 +1015,10 @@
         "decoder": {
           "$ref": "#/definitions/InputDecoder_WithoutBareConstants_NativeDecoderName_EnumConstants",
           "description": "The decoder to use instead of the one chosen from the type, e.g. `hex`, or `{ constant: { AF_INET: 2 } }`. Java, native, Objective-C and Swift hooks each have their own decoders, see docs/decoders.md."
+        },
+        "set": {
+          "$ref": "#/definitions/SetValue",
+          "description": "The value the app gets instead of this one, e.g. `false`, `0`, `\"text\"` or `{ hex: \"00ff\" }`. The call still runs, and the event shows `originalValue` and `setValue`. Only applies when the filters of the hook match. A native pointer takes `~` (NULL), text or bytes, which frooky writes into the memory the caller passed with `direction: out` or `inout`. Not supported by Swift hooks and for some types, which log a warning instead, see docs/set-values.md."
         },
         "direction": {
           "$ref": "#/definitions/Direction",
@@ -1170,6 +1243,10 @@
         "decoder": {
           "$ref": "#/definitions/InputDecoder_WithoutBareConstants_NativeDecoderName_EnumConstants",
           "description": "The decoder to use instead of the one chosen from the type, e.g. `hex`, or `{ constant: { AF_INET: 2 } }`. Java, native, Objective-C and Swift hooks each have their own decoders, see docs/decoders.md."
+        },
+        "set": {
+          "$ref": "#/definitions/SetValue",
+          "description": "The value the app gets instead of this one, e.g. `false`, `0`, `\"text\"` or `{ hex: \"00ff\" }`. The call still runs, and the event shows `originalValue` and `setValue`. Only applies when the filters of the hook match. A native pointer takes `~` (NULL), text or bytes, which frooky writes into the memory the caller passed with `direction: out` or `inout`. Not supported by Swift hooks and for some types, which log a warning instead, see docs/set-values.md."
         },
         "errno": {
           "type": "boolean",
@@ -1420,6 +1497,10 @@
           "$ref": "#/definitions/InputDecoder_ObjcValueDecoderName_EnumConstants",
           "description": "The decoder to use instead of the one chosen from the type, e.g. `hex`, or `{ constant: { AF_INET: 2 } }`. Java, native, Objective-C and Swift hooks each have their own decoders, see docs/decoders.md."
         },
+        "set": {
+          "$ref": "#/definitions/SetValue",
+          "description": "The value the app gets instead of this one, e.g. `false`, `0`, `\"text\"` or `{ hex: \"00ff\" }`. The call still runs, and the event shows `originalValue` and `setValue`. Only applies when the filters of the hook match. A native pointer takes `~` (NULL), text or bytes, which frooky writes into the memory the caller passed with `direction: out` or `inout`. Not supported by Swift hooks and for some types, which log a warning instead, see docs/set-values.md."
+        },
         "direction": {
           "$ref": "#/definitions/Direction",
           "description": "When the parameter is decoded. Default: `\"in\"`."
@@ -1566,6 +1647,10 @@
         "decoder": {
           "$ref": "#/definitions/InputDecoder_WithoutBareConstants_ObjcValueDecoderName_EnumConstants",
           "description": "The decoder to use instead of the one chosen from the type, e.g. `hex`, or `{ constant: { AF_INET: 2 } }`. Java, native, Objective-C and Swift hooks each have their own decoders, see docs/decoders.md."
+        },
+        "set": {
+          "$ref": "#/definitions/SetValue",
+          "description": "The value the app gets instead of this one, e.g. `false`, `0`, `\"text\"` or `{ hex: \"00ff\" }`. The call still runs, and the event shows `originalValue` and `setValue`. Only applies when the filters of the hook match. A native pointer takes `~` (NULL), text or bytes, which frooky writes into the memory the caller passed with `direction: out` or `inout`. Not supported by Swift hooks and for some types, which log a warning instead, see docs/set-values.md."
         }
       },
       "additionalProperties": false,
@@ -1794,6 +1879,10 @@
           "$ref": "#/definitions/InputDecoder_SwiftDecoderName_EnumConstants",
           "description": "The decoder to use instead of the one chosen from the type, e.g. `hex`, or `{ constant: { AF_INET: 2 } }`. Java, native, Objective-C and Swift hooks each have their own decoders, see docs/decoders.md."
         },
+        "set": {
+          "$ref": "#/definitions/SetValue",
+          "description": "The value the app gets instead of this one, e.g. `false`, `0`, `\"text\"` or `{ hex: \"00ff\" }`. The call still runs, and the event shows `originalValue` and `setValue`. Only applies when the filters of the hook match. A native pointer takes `~` (NULL), text or bytes, which frooky writes into the memory the caller passed with `direction: out` or `inout`. Not supported by Swift hooks and for some types, which log a warning instead, see docs/set-values.md."
+        },
         "direction": {
           "$ref": "#/definitions/Direction",
           "description": "When the parameter is decoded. Default: `\"in\"`."
@@ -1898,6 +1987,10 @@
         "decoder": {
           "$ref": "#/definitions/InputDecoder_WithoutBareConstants_SwiftDecoderName_EnumConstants",
           "description": "The decoder to use instead of the one chosen from the type, e.g. `hex`, or `{ constant: { AF_INET: 2 } }`. Java, native, Objective-C and Swift hooks each have their own decoders, see docs/decoders.md."
+        },
+        "set": {
+          "$ref": "#/definitions/SetValue",
+          "description": "The value the app gets instead of this one, e.g. `false`, `0`, `\"text\"` or `{ hex: \"00ff\" }`. The call still runs, and the event shows `originalValue` and `setValue`. Only applies when the filters of the hook match. A native pointer takes `~` (NULL), text or bytes, which frooky writes into the memory the caller passed with `direction: out` or `inout`. Not supported by Swift hooks and for some types, which log a warning instead, see docs/set-values.md."
         }
       },
       "additionalProperties": false,

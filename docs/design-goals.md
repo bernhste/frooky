@@ -122,4 +122,4 @@ How:
 
 - **Bypassing protections.** frooky can record that an app checks for root or Frida, and [which call ended the app](./startup-and-stability.md#why-the-session-ended). Hiding Frida, disabling certificate pinning or removing anti-tampering is left to [your own script](./cli.md#custom-scripts).
 - **Deobfuscation.** frooky hooks the names and offsets in the hook file. In an obfuscated app, they have to be found with other tools first.
-- **Changing the app's behavior.** Hook files can't replace arguments or return values.
+- **Changing the app's behavior.** A hook file can [set](./set-values.md) an argument or a return value to a simple value, but this is not what frooky is for: it records. Anything beyond a fixed value, e.g. a value computed from the others, a call that isn't made at all, or a patched class, belongs in [your own script](./cli.md#custom-scripts).

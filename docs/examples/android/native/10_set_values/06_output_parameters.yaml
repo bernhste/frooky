@@ -1,0 +1,25 @@
+metadata:
+  name: "Set Values (Native, Android): Output Parameters"
+  description: |
+    `set` on a pointer with `direction: out` writes after the call, so the caller reads these bytes
+    instead of what the function produced.
+  version: 1
+  author: frooky dev
+  platform: Android
+
+# Target: tests/target-apps/android/value-passing-native (cpp/*.c), press "Start".
+# Run:    frooky -U -f value_passing_native.frooky.target.app docs/examples/android/native/10_set_values/06_output_parameters.yaml
+# See:    docs/set-values.md#where-set-applies
+
+hookCollections:
+  - module: libreceiveFundamentalReference.so
+    hooks:
+      # int get_secret(char *out, int out_len) copies "s3cr3t" into `out`, which has 16 bytes.
+      - symbol: get_secret
+        params:
+          - ["char *", out, { direction: out, set: "frooky" }]
+          - [int, out_len]
+        returns: int
+
+# Expected events:
+#   get_secret: argsOut [{name: out, originalValue: "s3cr3t", setValue: "frooky"}], returnValue 6

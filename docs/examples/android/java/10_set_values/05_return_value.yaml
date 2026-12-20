@@ -1,0 +1,26 @@
+metadata:
+  name: "Set Values (Android): Return Values"
+  description: |
+    `set` on `returns` gives the caller another value. The method itself still runs, so what it
+    writes or sends still happens. frooky takes the type from reflection.
+  version: 1
+  author: frooky dev
+  platform: Android
+
+# Target: tests/target-apps/android/value-passing-java (MastgTest.kt), press "Start".
+# Run:    frooky -U -f value_passing_java.frooky.target.app docs/examples/android/java/10_set_values/05_return_value.yaml
+# See:    docs/set-values.md
+# Docs:   https://developer.android.com/reference/java/lang/Boolean
+
+hookCollections:
+  - javaClass: org.owasp.mastestapp.MastgTest
+    hooks:
+      - method: receiveBoolean
+        returns: { set: false }
+
+      - method: receiveString
+        returns: { set: "patched" }
+
+# Expected events:
+#   receiveBoolean: argsIn [{type: boolean, value: true}], returnValue {type: boolean, originalValue: true, setValue: false}
+#   receiveString:  returnValue {type: java.lang.String, originalValue: "Welcome the first OWASP MASCon 📱❤️", setValue: "patched"}

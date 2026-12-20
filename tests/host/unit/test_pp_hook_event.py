@@ -98,6 +98,35 @@ class TestFormatHookEvent:
         assert "frame1" in out
         assert "frame2" in out
 
+    def test_set_value_prints_the_original_value_and_what_the_app_got(self):
+        hook = {
+            "type": "hook-java",
+            "timestamp": "t",
+            "javaClass": "com.example.Foo",
+            "method": "bar",
+            "argsIn": [{"type": "int", "name": "flags", "originalValue": 42, "setValue": 7}],
+            "returnValue": {"type": "boolean", "originalValue": True, "setValue": False},
+        }
+
+        out = "\n".join(_plain(format_hook_event(hook)))
+        assert "42" in out
+        assert "set: 7" in out
+        assert "True" in out
+        assert "set: False" in out
+
+    def test_set_value_of_null_is_printed(self):
+        hook = {
+            "type": "hook-java",
+            "timestamp": "t",
+            "javaClass": "com.example.Foo",
+            "method": "bar",
+            "argsIn": [{"type": "java.lang.String", "name": "text", "originalValue": "secret", "setValue": None}],
+        }
+
+        out = "\n".join(_plain(format_hook_event(hook)))
+        assert "'secret'" in out
+        assert "set: None" in out
+
     def test_native_hook_prints_module_and_symbol(self):
         hook = {
             "type": "hook-native",

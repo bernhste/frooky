@@ -11,6 +11,7 @@ A hook file is a YAML file that declares which methods and functions frooky hook
   - [Native Parameters](#native-parameters)
   - [Optional Arguments](#optional-arguments)
 - [Return Values](#return-values)
+- [`set`: Change a Value](#set-change-a-value)
 - [Settings Precedence](#settings-precedence)
   - [All Settings](#all-settings)
 - [Multiple Hooks on the Same Method or Function](#multiple-hooks-on-the-same-method-or-function)
@@ -193,6 +194,20 @@ hooks:
 
 Without `params`, `returns` applies to every overload.
 
+## `set`: Change a Value
+
+`set` in the settings of a parameter or of `returns` gives the app another value than the caller passed. The call still runs, and the event keeps both values:
+
+```yaml
+javaClass: org.owasp.mastestapp.MastgTest
+hooks:
+  - method: receiveInt
+    params:
+      - [int, arg, { set: 7 }]
+```
+
+The event then has `originalValue` and `setValue` instead of `value`. Which value each type takes, and which hooks can change one, is in [Set Values](./set-values.md).
+
 ## Settings Precedence
 
 `settings` are defaults that can be set at several levels. The closest level wins, and a level only needs the fields it changes:
@@ -253,8 +268,10 @@ frooky rejects a setting in a place where it can't work, and says where it belon
 | [`direction`](./decoders.md#direction-declare-the-time-of-decoding)                        |   `in`   | Decode the argument on entry (`in`), on return (`out`) or both (`inout`) |           ❌           |    ✅     |      ❌      |
 | [`slice`](./decoders.md#slice-decode-only-the-part-with-the-data)                          |    -     | Decode only the part of the argument that holds the data                 |           ❌           |    ✅     |      ❌      |
 | [`errno`](./decoders-native.md#errno) ⁵                                                    | `false`  | Add the C error code of a failed call                                    |           ❌           |    ❌     |      ✅      |
+| **What to change**                                                                         |          |                                                                          |                        |           |              |
+| [`set`](./set-values.md) ⁶                                                                 |    -     | Give the app this value instead                                          |           ❌           |    ✅     |      ✅      |
 
-¹ Android only. ² No effect on Java hooks. ³ Android native hooks only. ⁴ Use `decoder` for a single value. ⁵ Native hooks only.
+¹ Android only. ² No effect on Java hooks. ³ Android native hooks only. ⁴ Use `decoder` for a single value. ⁵ Native hooks only. ⁶ Not on Swift hooks.
 
 ## Multiple Hooks on the Same Method or Function
 

@@ -1,0 +1,31 @@
+metadata:
+  name: "Set Values (Android): Strings and null"
+  description: |
+    A string replaces a `java.lang.String`, and `null` every object type. A primitive can't be null:
+    frooky logs a warning and records the call unchanged. A method that doesn't accept null throws
+    when it gets one.
+  version: 1
+  author: frooky dev
+  platform: Android
+
+# Target: tests/target-apps/android/value-passing-java (MastgTest.kt), press "Start".
+# Run:    frooky -U -f value_passing_java.frooky.target.app docs/examples/android/java/10_set_values/02_strings_and_null.yaml
+# See:    docs/set-values.md
+# Docs:   https://developer.android.com/reference/java/lang/String
+
+hookCollections:
+  - javaClass: org.owasp.mastestapp.MastgTest
+    hooks:
+      - method: receiveString
+        params:
+          - [java.lang.String, arg, { set: "patched" }]
+
+      # `~` is null in YAML. receiveNullable takes and returns null; a method that doesn't accept null
+      # throws when it gets one, so frooky only writes what the hook file asks for.
+      - method: receiveNullable
+        params:
+          - [java.lang.String, arg, { set: ~ }]
+
+# Expected events:
+#   receiveString:   argsIn [{type: java.lang.String, name: arg, originalValue: "Welcome the first OWASP MASCon 📱❤️", setValue: "patched"}]
+#   receiveNullable: argsIn [{type: java.lang.String, name: arg, originalValue: "frooky", setValue: null}], returnValue {type: java.lang.String, value: null}

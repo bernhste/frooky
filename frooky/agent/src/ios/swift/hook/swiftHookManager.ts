@@ -51,6 +51,7 @@ import { findSwiftTypes, TypeEntry } from "../swiftRuntimeTypes";
 import { matchesSwiftType } from "../swiftTypeNames";
 import { attachSwiftHook, describeSwiftHook, SwiftHook } from "./swiftHook";
 import { SwiftHookEvent } from "./swiftHookEvent";
+import { warnSetNotSupported } from "../../../shared/hook/setValue";
 
 const SWIFT_SELF_REGISTER = "x20";
 const YIELD_AFTER_MS = 15;
@@ -447,6 +448,7 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
   }
 
   private install(hook: SwiftHook, target: string): void {
+    warnSetNotSupported(target, "Swift", hook.params, hook.returns);
     const argDecoders = this.resolveArgDecoders(hook.params, hook.returns);
     const retTypeDecoder = hook.returns ? this.resolveRetTypeDecoder(hook.returns) : undefined;
     const genericShape = resolveSwiftGenericShape(hook.swiftType, hook.methodSymbol, hook.signature.argTypeNames, hook.signature.retTypeName);

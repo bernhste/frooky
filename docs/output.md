@@ -52,6 +52,12 @@ A `DecodedValue` has the declared type, the parameter's name if it has one, and 
 { "type": "int", "value": -1, "errno": { "number": 2, "name": "ENOENT", "message": "No such file or directory" } }
 ```
 
+A value that [`set`](./set-values.md) changed has `originalValue` and `setValue` instead of `value`: what the caller passed, and what the app got.
+
+```json
+{ "type": "int", "name": "flags", "originalValue": 42, "setValue": 7 }
+```
+
 Empty fields are left out: `argsIn` and `argsOut` without arguments, the `returnValue` of `void`, an empty `stackTrace`, and the `errno` of a call that succeeded. Decoded values are always kept, also `""`, `[]`, `{}` and `null`.
 
 If a Java method throws, its `out` parameters aren't decoded. The error of a Swift method is described as an `NSError`, or by its address if it can't be bridged. See [`04_exceptions.yaml`](./examples/android/java/02_parameters_and_return_values/04_exceptions.yaml).

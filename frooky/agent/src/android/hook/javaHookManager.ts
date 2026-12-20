@@ -21,6 +21,9 @@ import { countCalls, ReplacementCalls, RetiredReplacements } from "./retiredRepl
 import { resolveMethodHooks } from "./javaMethodResolver";
 import { JavaClassResolver, MethodObserver } from "./javaClassResolver";
 import { JavaHookEvent } from "./javaHookEvent";
+import { javaSetValue } from "./javaSetValue";
+import { SetNotSupported } from "../../shared/hook/setValue";
+import { SetValue } from "../../shared/frookySettings";
 
 // frida-java-bridge resolves Class.isAssignableFrom() and Class.isInstance() lazily via Method.getGenericReturnType(),
 // which uses StringBuilder. Pre-resolve them before a ClassFactory's first hook to avoid infinite recursion when
@@ -35,6 +38,12 @@ function describeException(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
 }
 
+// Replaces `value` by the pair of what the caller passed and what the app got.
+function withSetValue(decoded: DecodedValue, setDecoded: DecodedValue | undefined): DecodedValue {
+  const { value, ...rest } = decoded;
+  return { ...rest, originalValue: value, setValue: setDecoded ? setDecoded.value : undefined };
+}
+
 const DETACH_RELEASE_TIMEOUT_MS = 3000;
 
 type InstalledJavaHook = {
@@ -45,6 +54,11 @@ type InstalledJavaHook = {
   retTypeDecoder?: Decoder<Java.Wrapper>;
   needsStackTrace: boolean;
   filtersArgs: boolean;
+  // Arguments that `set` replaces, by their index in `inArgDecoders`.
+  paramSets: { decoderIndex: number; argIndex: number; set: SetValue }[];
+  returnSet?: { set: SetValue };
+  // A `set` the declared type can't take is reported once, not on every call.
+  reportedSetErrors: Set<string>;
   // Retained JNI global reference for inheritedBy.isInstance(), disposed when the hook is removed.
   receiverClass?: Java.Wrapper;
 };
@@ -265,12 +279,25 @@ export class JavaHookManager extends HookManager<JavaHookDeclaration, JavaHook, 
     const argDecoders = this.resolveArgDecoders(hook.params, hook.returns);
     const retTypeDecoder = hook.returns ? this.resolveRetTypeDecoder(hook.returns) : undefined;
     if (hook.inheritedBy) this.prepareFactory(hook.inheritedBy);
+    const outOnlySets = (hook.params ?? []).filter((param) => param.direction === "out" && param.settings.set !== undefined);
+    for (const param of outOnlySets) {
+      logger.warn(
+        `${target}: 'set' on the parameter '${logTypeName(param.type)}${param.name ? ` ${param.name}` : ""}' has no effect with 'direction: out', because Java passes references by value. Use the default 'direction: in'.`,
+      );
+    }
+    const paramSets = argDecoders.in.flatMap((argDecoder, decoderIndex) => {
+      const set = (hook.params ?? [])[argDecoder.argIndex]?.settings.set;
+      return set === undefined ? [] : [{ decoderIndex, argIndex: argDecoder.argIndex, set }];
+    });
     return {
       hook,
       target,
       inArgDecoders: argDecoders.in,
       outArgDecoders: argDecoders.out,
       retTypeDecoder,
+      paramSets,
+      ...(hook.returns?.settings.set !== undefined && { returnSet: { set: hook.returns.settings.set } }),
+      reportedSetErrors: new Set<string>(),
       needsStackTrace: needsStackTrace(hook.hookSettings) || hook.hookSettings.callerFilter !== null,
       filtersArgs: argDecoders.in.some(({ matchesArgFilter }) => matchesArgFilter !== undefined),
       receiverClass: hook.inheritedBy ? Java.retain(hook.inheritedBy.class) : undefined,
@@ -300,6 +327,8 @@ export class JavaHookManager extends HookManager<JavaHookDeclaration, JavaHook, 
         const call = this.enterHook(installedHook, instance, args, detectUnsafe);
         if (call) calls.push(call);
       }
+      // After the filters, so that a call the hook doesn't record isn't changed either.
+      for (const call of calls) this.applyParamSets(call, overload, args);
     } finally {
       leaveHookCode(enterTid);
     }
@@ -311,7 +340,7 @@ export class JavaHookManager extends HookManager<JavaHookDeclaration, JavaHook, 
       const throwTid = calls.length > 0 ? enterHookCode() : undefined;
       if (throwTid !== undefined) {
         try {
-          for (const call of calls) this.leaveHook(call, instance, args, undefined, describeException(e));
+          for (const call of calls) this.leaveHook(call, instance, args, undefined, overload, describeException(e));
         } finally {
           leaveHookCode(throwTid);
         }
@@ -322,15 +351,17 @@ export class JavaHookManager extends HookManager<JavaHookDeclaration, JavaHook, 
     if (calls.length === 0 && overload.observers.length === 0) return returnValue;
     const leaveTid = enterHookCode();
     if (leaveTid === undefined) return returnValue;
+    let setReturnValue: { value: any } | undefined;
     try {
       this.runObservers(overload, instance, args, returnValue);
       for (const call of calls) {
-        this.leaveHook(call, instance, args, returnValue);
+        // Every hook records the value the method returned; the app gets the one of the last hook that sets it.
+        setReturnValue = this.leaveHook(call, instance, args, returnValue, overload) ?? setReturnValue;
       }
     } finally {
       leaveHookCode(leaveTid);
     }
-    return returnValue;
+    return setReturnValue ? setReturnValue.value : returnValue;
   }
 
   private runObservers(overload: HookedOverload, instance: Java.Wrapper, args: Java.Wrapper[], returnValue: any): void {
@@ -391,14 +422,61 @@ export class JavaHookManager extends HookManager<JavaHookDeclaration, JavaHook, 
     return { installedHook, logTarget, stackTrace, decodedArgs, decodeMs: decodeMs + Date.now() - decodeStart };
   }
 
-  private leaveHook(call: JavaHookCall, instance: Java.Wrapper, args: Java.Wrapper[], returnValue: any, exception?: string): void {
+  // Builds the value of a `set` and reports a type that frooky can't build once per hook.
+  private buildSetValue(installedHook: InstalledJavaHook, javaType: Java.Type, set: SetValue, what: string): { value: any } | undefined {
+    try {
+      return { value: javaSetValue(javaType, set) };
+    } catch (e) {
+      const message = e instanceof SetNotSupported ? e.message : `failed to build the value: ${describeException(e)}`;
+      const key = `${what}: ${message}`;
+      if (!installedHook.reportedSetErrors.has(key)) {
+        installedHook.reportedSetErrors.add(key);
+        logger.warn(`${installedHook.target}: ${what} ${message}. The hook records the call without changing the value.`);
+      }
+      return undefined;
+    }
+  }
+
+  private applyParamSets(call: JavaHookCall, overload: HookedOverload, args: Java.Wrapper[]): void {
+    const { installedHook } = call;
+    for (const { decoderIndex, argIndex, set } of installedHook.paramSets) {
+      const javaType = overload.method.argumentTypes[argIndex];
+      if (javaType === undefined) continue;
+      const built = this.buildSetValue(installedHook, javaType, set, `'set' of the parameter #${argIndex}`);
+      if (!built) continue;
+      args[argIndex] = built.value;
+      const decoded = call.decodedArgs.in?.[decoderIndex];
+      if (decoded === undefined) continue;
+      const paramDecoder = installedHook.inArgDecoders[decoderIndex];
+      const setDecoded = this.tryDecodeSetValue(installedHook, paramDecoder.decoder, built.value, `parameter #${argIndex}`);
+      call.decodedArgs.in![decoderIndex] = withSetValue(decoded, setDecoded);
+    }
+  }
+
+  private tryDecodeSetValue(installedHook: InstalledJavaHook, decoder: Decoder<Java.Wrapper>, value: any, what: string): DecodedValue | undefined {
+    try {
+      return this.decodeValue(decoder, value, `the set value of ${what}`);
+    } catch (e) {
+      logger.debug(`${installedHook.target}: failed to decode the set value of ${what}: ${describeException(e)}`);
+      return undefined;
+    }
+  }
+
+  private leaveHook(
+    call: JavaHookCall,
+    instance: Java.Wrapper,
+    args: Java.Wrapper[],
+    returnValue: any,
+    overload?: HookedOverload,
+    exception?: string,
+  ): { value: any } | undefined {
     const { hook, target, outArgDecoders, retTypeDecoder } = call.installedHook;
     const { decodedArgs, logTarget } = call;
     if (exception !== undefined) {
       const hashCode = hook.methodType === "instance" ? javaIdentityHashCode(instance) : undefined;
       const event = new JavaHookEvent(hook, hashCode, decodedArgs, undefined, call.stackTrace, exception);
       this.frookyAgent.addEventToLog(event, hook, call.decodeMs);
-      return;
+      return undefined;
     }
     const decodeStart = Date.now();
     // Decode return value first so 'out' parameters with length '$ret' can use it.
@@ -408,7 +486,7 @@ export class JavaHookManager extends HookManager<JavaHookDeclaration, JavaHook, 
         decodedRetValue = this.decodeValue(retTypeDecoder, returnValue, this.returnValueTarget(logTarget));
       } catch (e) {
         logger.error(`Decoder error during return value decoding of ${target}: ${e}`);
-        return;
+        return undefined;
       }
     }
 
@@ -417,12 +495,23 @@ export class JavaHookManager extends HookManager<JavaHookDeclaration, JavaHook, 
         decodedArgs.out = this.decodeArgs(args, outArgDecoders, logTarget, decodedRetValue);
       } catch (e) {
         this.reportHookError(hook, e, `Decoder error during 'onLeave' argument decoding of ${target}`);
-        return;
+        return undefined;
+      }
+    }
+
+    let setReturnValue: { value: any } | undefined;
+    const { returnSet } = call.installedHook;
+    if (returnSet && overload) {
+      setReturnValue = this.buildSetValue(call.installedHook, overload.method.returnType, returnSet.set, "'set' of the return value");
+      if (setReturnValue && decodedRetValue && retTypeDecoder) {
+        const setDecoded = this.tryDecodeSetValue(call.installedHook, retTypeDecoder, setReturnValue.value, "the return value");
+        decodedRetValue = withSetValue(decodedRetValue, setDecoded);
       }
     }
     const decodeMs = call.decodeMs + Date.now() - decodeStart;
 
     const hashCode = hook.methodType === "instance" ? javaIdentityHashCode(instance) : undefined;
     this.frookyAgent.addEventToLog(new JavaHookEvent(hook, hashCode, decodedArgs, decodedRetValue, call.stackTrace), hook, decodeMs);
+    return setReturnValue;
   }
 }

@@ -100,7 +100,23 @@ export interface DecoderSettings extends BaseDecoderSettings {
   decoderOptions?: DecoderOptions;
   slice?: Slice;
   argFilter?: ArgFilter;
+  // `null` is a value that `set` can write, so only `undefined` means that the value isn't changed.
+  set?: SetValue;
 }
+
+/**
+ * Bytes that `set` writes, as a hex or Base64 string, e.g. `{ hex: "00ff" }` or `{ base64: "AAEC" }`.
+ *
+ * @public
+ */
+export type SetBytes = { hex: string } | { base64: string };
+
+/**
+ * A value that `set` writes: a number, a string, a boolean, `null`, bytes, a list, or the fields of a map.
+ *
+ * @public
+ */
+export type SetValue = number | string | boolean | null | SetBytes | SetValue[] | { [field: string]: SetValue };
 
 /**
  * The names of the values of an integer, e.g. `{ AF_INET: 2, AF_INET6: 10 }`.

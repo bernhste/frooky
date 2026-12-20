@@ -8,17 +8,19 @@ import {
   areFridaArgs,
   collectArgs,
   fridaArgCount,
+  NativeArgSlot,
   planArgSlots,
   planFloatRetTypeSlot,
   readFloatArgBits,
   usesSeparateFloatRegisterFile,
 } from "../../gum/nativeFloatArgs";
 import { detectUnsafeContext } from "../../gum/unsafeContext";
+import { Direction, Param, RetType } from "../../shared/decoders/decodable";
 import { DecodedReturnValue, DecodedValue } from "../../shared/decoders/decodedValue";
 import { countFilteredCall } from "../../shared/hook/hook";
 import { enterHookCode, leaveHookCode } from "../../shared/hook/hookCodeGuard";
 import { NativeHookDeclaration, NativeSymbolHookDeclaration } from "../../shared/hook/hookDeclaration";
-import { DecodedArgs, HookManager, LaterHooks, Resolution, Waiting } from "../../shared/hook/hookManager";
+import { DecodedArgs, HookManager, LaterHooks, ParamDecoder, Resolution, Waiting } from "../../shared/hook/hookManager";
 import { cancelWhenAllRemoved } from "../../shared/hook/watchLookup";
 import { describeNativeTarget } from "../../shared/inputParsing/inputNativeHookCollection";
 import { logger } from "../../shared/logger";
@@ -34,6 +36,8 @@ import { resolveNamedTypes } from "../nativeTypes";
 import { ModuleExports, moduleExports, resolveNativeHook, resolveNativeHookInMatchingModule } from "./nativeAddressResolver";
 import { NativeHook } from "./nativeHook";
 import { NativeHookEvent } from "./nativeHookEvent";
+import { SetNotSupported } from "../../shared/hook/setValue";
+import { allocateBytes, floatBits, nativeSetValue, writeArgSlot, writeFloatRegister } from "./nativeSetValue";
 
 type ModulePatternHook = {
   index: number;
@@ -75,6 +79,91 @@ export type NativeHookManagerOptions = {
   knownLibraries?: readonly KnownLibrary[];
   decoderResolver?: DecoderResolver<NativePointer>;
 };
+
+type PlannedSet = { paramIndex: number; slot: NativeArgSlot; bits: NativePointer };
+type PlannedWrite = { paramIndex: number; bytes: Uint8Array; direction: Direction };
+type PlannedReturnSet = { bits: NativePointer; isFloat: boolean; byteLength: 4 | 8 };
+
+type ValueChanges = {
+  sets: PlannedSet[];
+  writesIn: PlannedWrite[];
+  writesOut: PlannedWrite[];
+  returnSet?: PlannedReturnSet;
+  changesArgs: boolean;
+};
+
+// Builds what a hook's `set` does, once at install time. A value the C type can't take is reported here, so
+// that a running hook never checks it again.
+function planValueChanges(
+  target: string,
+  params: Param[] | undefined,
+  returns: RetType | undefined,
+  argSlots: readonly NativeArgSlot[],
+  returnsFloat: boolean,
+): ValueChanges {
+  const sets: PlannedSet[] = [];
+  const writesIn: PlannedWrite[] = [];
+  const writesOut: PlannedWrite[] = [];
+  let returnSet: PlannedReturnSet | undefined;
+
+  const report = (what: string, e: unknown) => {
+    const message = e instanceof SetNotSupported ? e.message : `failed to build the value: ${e}`;
+    logger.warn(`${target}: ${what} ${message}. The hook records the call without changing the value.`);
+  };
+
+  (params ?? []).forEach((param, paramIndex) => {
+    const slot = argSlots[paramIndex];
+    if (param.settings.set === undefined) return;
+    try {
+      const built = nativeSetValue(param, param.settings.set);
+      if ("bytes" in built) {
+        // The app keeps its own pointer across the call, so an `out` or `inout` value goes into the memory it points at.
+        if (param.direction === "in") {
+          if (slot !== undefined) sets.push({ paramIndex, slot, bits: allocateBytes(built.bytes) });
+        } else if (param.direction === "out") {
+          writesOut.push({ paramIndex, bytes: built.bytes, direction: param.direction });
+        } else {
+          writesIn.push({ paramIndex, bytes: built.bytes, direction: param.direction });
+        }
+        return;
+      }
+      if (param.direction === "out") {
+        logger.warn(
+          `${target}: 'set' on the parameter #${paramIndex} has no effect with 'direction: out', because the caller passes the argument before the call.`,
+        );
+        return;
+      }
+      if (slot !== undefined) sets.push({ paramIndex, slot, bits: "bits" in built ? built.bits : floatBits(built.float, built.byteLength) });
+    } catch (e) {
+      report(`'set' of the parameter #${paramIndex}`, e);
+    }
+  });
+
+  if (returns?.settings.set !== undefined) {
+    try {
+      const built = nativeSetValue(returns, returns.settings.set);
+      const bits = "bytes" in built ? allocateBytes(built.bytes) : "bits" in built ? built.bits : floatBits(built.float, built.byteLength);
+      const byteLength = "float" in built ? built.byteLength : 8;
+      returnSet = { bits, isFloat: returnsFloat, byteLength: byteLength === 4 ? 4 : 8 };
+    } catch (e) {
+      report("'set' of the return value", e);
+    }
+  }
+
+  return { sets, writesIn, writesOut, returnSet, changesArgs: sets.length > 0 || writesIn.length > 0 };
+}
+
+function applyWrites(target: string, writes: readonly PlannedWrite[], args: readonly NativePointer[]): void {
+  for (const { paramIndex, bytes } of writes) {
+    const pointer = args[paramIndex];
+    if (pointer === undefined || pointer.isNull()) continue;
+    try {
+      pointer.writeByteArray(Array.from(bytes));
+    } catch (e) {
+      logger.warn(`${target}: 'set' of the parameter #${paramIndex} couldn't write into its memory: ${e}. It may be read-only.`);
+    }
+  }
+}
 
 export class NativeHookManager extends HookManager<NativeHookDeclaration, NativeHook, NativePointer> {
   public readonly hookIndex = new HookedCodeIndex<NativeHook>("native");
@@ -360,9 +449,40 @@ export class NativeHookManager extends HookManager<NativeHookDeclaration, Native
     return declaration;
   }
 
+  // Decodes the values that `set` changed again, so that the event shows both.
+  // Decodes a changed argument again, so that the event shows both values. decodeArg() takes all arguments, because
+  // a `slice` reads the length from another one.
+  private withChangedValues(
+    decoded: DecodedValue[],
+    paramDecoders: readonly ParamDecoder<NativePointer>[],
+    args: readonly NativePointer[],
+    logTarget: string,
+    changes: ValueChanges,
+    returnValue?: DecodedValue,
+  ): DecodedValue[] {
+    const changedParams = new Set([
+      ...changes.sets.map(({ paramIndex }) => paramIndex),
+      ...changes.writesIn.map(({ paramIndex }) => paramIndex),
+      ...changes.writesOut.map(({ paramIndex }) => paramIndex),
+    ]);
+    return decoded.map((value, index) => {
+      const paramDecoder = paramDecoders[index];
+      if (!paramDecoder || !changedParams.has(paramDecoder.argIndex)) return value;
+      let setValue;
+      try {
+        setValue = this.decodeArg(args as NativePointer[], paramDecoder, logTarget, returnValue).value;
+      } catch (e) {
+        logger.debug(`Failed to decode the changed value of parameter #${paramDecoder.argIndex}: ${e}`);
+      }
+      const { value: originalValue, ...rest } = value;
+      return { ...rest, originalValue, setValue };
+    });
+  }
+
   private createCallbacks(hook: NativeHook, target: string): InstalledNativeHook {
     const hookManager = this;
     const { params, returns } = this.declarationOf(hook, target);
+
     const argDecoders = this.resolveArgDecoders(params, returns);
     const returnsVoid = returns?.type === "void";
     const retTypeDecoder = returns && !returnsVoid ? this.resolveRetTypeDecoder(returns) : undefined;
@@ -372,6 +492,7 @@ export class NativeHookManager extends HookManager<NativeHookDeclaration, Native
     const hasFloatArgs = argSlots.some((slot) => slot.kind === "float");
     const takesFridaArgs = areFridaArgs(argSlots);
     const floatRetSlot = planFloatRetTypeSlot(returns);
+    const changes = planValueChanges(target, params, returns, argSlots, floatRetSlot !== undefined);
     const needsArgs = argDecoders.in.length > 0 || argDecoders.out.length > 0;
     const recordsOnLeave = retTypeDecoder !== undefined || argDecoders.out.length > 0;
     const recordsStackTrace = needsStackTrace(hook.hookSettings);
@@ -397,6 +518,16 @@ export class NativeHookManager extends HookManager<NativeHookDeclaration, Native
             const decodeStart = Date.now();
             argsIn = hookManager.decodeArgs(effectiveArgs, argDecoders.in, logTarget);
             decodeMs = Date.now() - decodeStart;
+          }
+          if (changes.changesArgs) {
+            applyWrites(target, changes.writesIn, effectiveArgs);
+            for (const { paramIndex, slot, bits } of changes.sets) {
+              writeArgSlot(args, context.context, slot, bits);
+              effectiveArgs[paramIndex] = bits;
+            }
+            if (argDecoders.in.length > 0) {
+              argsIn = hookManager.withChangedValues(argsIn, argDecoders.in, effectiveArgs, logTarget, changes);
+            }
           }
           if (argDecoders.out.length > 0) {
             if (!takesFridaArgs) {
@@ -448,6 +579,30 @@ export class NativeHookManager extends HookManager<NativeHookDeclaration, Native
         const decodedArgs: DecodedArgs = { in: call.argsIn, out: [] };
         if (argDecoders.out.length > 0) {
           decodedArgs.out = hookManager.decodeArgs(call.savedArgs!, argDecoders.out, call.logTarget, decodedRetValue);
+          if (changes.writesOut.length > 0) {
+            applyWrites(target, changes.writesOut, call.savedArgs!);
+            decodedArgs.out = hookManager.withChangedValues(
+              decodedArgs.out,
+              argDecoders.out,
+              call.savedArgs!,
+              call.logTarget,
+              changes,
+              decodedRetValue,
+            );
+          }
+        } else if (changes.writesOut.length > 0 && call.savedArgs) {
+          applyWrites(target, changes.writesOut, call.savedArgs);
+        }
+
+        if (changes.returnSet) {
+          const { bits, isFloat, byteLength } = changes.returnSet;
+          if (isFloat && context.context && usesSeparateFloatRegisterFile()) writeFloatRegister(context.context, 0, byteLength, bits);
+          else returnValue.replace(bits);
+          if (retTypeDecoder && decodedRetValue) {
+            const setDecoded = hookManager.decodeValue(retTypeDecoder, bits, hookManager.returnValueTarget(call.logTarget));
+            const { value, ...rest } = decodedRetValue;
+            decodedRetValue = { ...rest, originalValue: value, setValue: setDecoded.value };
+          }
         }
         const decodeMs = call.decodeMs + Date.now() - decodeStart;
 

@@ -224,6 +224,9 @@ class MastgTest(private val context: Context) {
         fun receiveIntent(arg: Intent): Intent = arg
         fun receiveParcelable(arg: Parcelable): Parcelable = arg
         fun receiveAny(arg: Any): Any = arg
+
+        // Accepts and returns null, so that an example can set a value to null.
+        fun receiveNullable(arg: String?): String? = arg
         fun receiveHeaders(arg: Headers): Headers = arg
         fun receiveByteBuffer(arg: ByteBuffer): ByteBuffer = arg
         fun receiveMapEntry(arg: Map.Entry<String, String>): Map.Entry<String, String> = arg
@@ -454,6 +457,7 @@ class MastgTest(private val context: Context) {
 
                 receiveParcelable(LabeledIntent(Intent(Intent.ACTION_SEND), "org.owasp.mastestapp", "Share", 0))
                 receiveAny(sortedMapOf("b" to "2", "a" to "1"))
+                receiveNullable("frooky")
                 receiveHeaders(Headers().apply { put("Accept", "application/json") })
                 // the same HashMap.put() as above, on a map that is no Headers
                 LinkedHashMap<String, String>().put("Accept", "text/html")

@@ -1,0 +1,30 @@
+metadata:
+  name: "Set Values (Android): Only the Calls a Filter Matches"
+  description: |
+    `set` applies only to the calls the hook records, so an `argFilter` or a `callerFilter` also
+    decides which calls are changed. The filter always compares the value the caller passed.
+  version: 1
+  author: frooky dev
+  platform: Android
+
+# Target: tests/target-apps/android/value-passing-java (MastgTest.kt), press "Start".
+# Run:    frooky -U -f value_passing_java.frooky.target.app docs/examples/android/java/10_set_values/06_only_matching_calls.yaml
+# See:    docs/filters-and-stack-traces.md#argfilter-record-only-matching-calls
+# Docs:   https://developer.android.com/reference/java/lang/Integer
+
+hookCollections:
+  - javaClass: org.owasp.mastestapp.MastgTest
+    hooks:
+      # The app calls receiveInt with Int.MAX_VALUE. Only that call is recorded, and only it gets 7.
+      - method: receiveInt
+        params:
+          - [int, arg, { argFilter: { equals: 2147483647 }, set: 7 }]
+
+      # No call passes 1, so nothing is recorded and nothing is changed.
+      - method: receiveLong
+        params:
+          - [long, arg, { argFilter: { equals: 1 }, set: 2 }]
+
+# Expected event:
+#   receiveInt: argsIn [{type: int, name: arg, originalValue: 2147483647, setValue: 7}], returnValue {type: int, value: 7}
+#   receiveLong: no event, and the app gets the value it passed

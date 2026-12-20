@@ -121,6 +121,8 @@ frooky -H 192.0.2.10:27042 -n Gadget keychain.yaml
 
 [frooky on Android](./docs/android.md) and [frooky on iOS](./docs/ios.md) describe the setups, e.g. how Frida Gadget gets into an app.
 
+frooky records what an app does. A hook file can [set](./docs/set-values.md) an argument or a return value to a simple value, e.g. a number, a string or bytes, but that is not its main purpose: for anything beyond a fixed value, load [your own Frida script](./docs/cli.md#custom-scripts) with `-l`.
+
 While frooky runs, press `s` for statistics of your hooks, `r` to reload the hook files and `e` to show or hide the events, see [While frooky Runs](./docs/cli.md#while-frooky-runs). [Command Line](./docs/cli.md) describes all options, e.g. `-m` and `--format json` for a short, readable output file.
 
 ## Supported Languages
