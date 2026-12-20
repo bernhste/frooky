@@ -2,12 +2,13 @@
 
 frooky uses target apps to test features that must run in a real runtime environment. Some behavior only exists on the actual operating system and can't be reproduced on the host OS alone. Decoders are one example, since they have to be checked against the real Android implementations.
 
-The agent unit tests (`value-passing-java`), integration tests, and the examples in [`docs/examples/`](../../docs/examples/) run against these Android apps:
+The agent unit tests (`value-passing-java`), integration tests, and the examples in [`docs/examples/`](../../docs/examples/) use these Android apps:
 
 | App                                                       | Package id                               | What it does                                                                        |
 | --------------------------------------------------------- | ---------------------------------------- | ----------------------------------------------------------------------------------- |
 | [`value-passing-java`](./android/value-passing-java/)     | `value_passing_java.frooky.target.app`   | Passes values of many Java and Android types to Kotlin methods that return them     |
 | [`value-passing-native`](./android/value-passing-native/) | `value_passing_native.frooky.target.app` | Passes values to native C functions through JNI, and runs code while libraries load |
+| [`self-terminating`](./android/self-terminating/)         | `self_terminating.frooky.target.app`     | Ends itself on every start, unless a script loaded with `-l` stops its two checks   |
 
 Each app's `README.md` lists what its methods or functions are for.
 
@@ -52,7 +53,7 @@ make install TARGET_APP=value-passing-java
 
 ## iOS
 
-`tests/target-apps/ios/` holds [`value-passing`](./ios/value-passing/README.md) (`value_passing.frooky.target.app`) and `value-passing-release` (`value_passing_release.frooky.target.app`, stripped Release build), based on [`mas-app-ios`](https://github.com/cpholguera/mas-app-ios). Building and installing runs on macOS with Xcode; Swift hooks need an arm64 process, i.e. a simulator on an Apple silicon Mac or a device:
+`tests/target-apps/ios/` holds [`value-passing`](./ios/value-passing/README.md) (`value_passing.frooky.target.app`), `value-passing-release` (`value_passing_release.frooky.target.app`, stripped Release build), and [`self-terminating`](./ios/self-terminating/README.md) (`self_terminating.frooky.target.app`, ends itself when you press "Start"), based on [`mas-app-ios`](https://github.com/cpholguera/mas-app-ios). Building and installing runs on macOS with Xcode; Swift hooks need an arm64 process, i.e. a simulator on an Apple silicon Mac or a device:
 
 ```sh
 # From the repository root on macOS (`python3` works directly if `.venv` isn't on the host):

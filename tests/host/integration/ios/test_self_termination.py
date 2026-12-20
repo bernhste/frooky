@@ -1,5 +1,6 @@
 import os
 import subprocess
+from pathlib import Path
 
 import pytest
 
@@ -28,3 +29,53 @@ class TestSelfTermination:
 
         assert "The app tries to end itself: exit(3)" in output, output
         assert "Session detached" in output, output
+
+
+SELF_TERMINATING_APP = "self-terminating"
+SCRIPTS = Path(__file__).parent / "scripts"
+BLOCK_KILL = SCRIPTS / "block_kill.js"
+OVERRIDE_IS_TAMPERED = SCRIPTS / "override_is_tampered.js"
+IS_TAMPERED_HOOK = 'hookCollections:\n  - objcClass: MastgSelfCheck\n    hooks: ["-isTampered"]\n'
+KILL_REPORT = "Theapptriestoenditself:kill("
+EXIT_REPORT = "Theapptriestoenditself:exit(1)"
+
+
+def _without_whitespace(output):
+    # The terminal output wraps long lines, also inside a symbol.
+    return "".join(output.split())
+
+
+def _is_tampered_event(value):
+    return {"objcClass": "MastgSelfCheck", "method": "isTampered", "returnValue": {"value": value}}
+
+
+@pytest.mark.parametrize("platform", ["ios"], indirect=True)
+class TestUserScriptsInASelfTerminatingApp:
+    def test_reports_the_kill_that_ends_the_app(self, run_frooky_until_start_ends_app):
+        output, code = run_frooky_until_start_ends_app(IS_TAMPERED_HOOK, SELF_TERMINATING_APP, frooky_args=["-v"])
+
+        assert code == 1, output
+        report = _without_whitespace(output)
+        assert KILL_REPORT in report, output
+        assert "endWithKill" in report, output
+        assert EXIT_REPORT not in report, output
+
+    def test_native_script_stops_the_kill(self, run_frooky_until_start_ends_app, find_matched_events):
+        output, code = run_frooky_until_start_ends_app(IS_TAMPERED_HOOK, SELF_TERMINATING_APP, user_scripts=[BLOCK_KILL], frooky_args=["-v"])
+
+        assert code == 1, output
+        report = _without_whitespace(output)
+        # frooky reports the attempt, also if the script stops it.
+        assert KILL_REPORT in report, output
+        assert EXIT_REPORT in report, output
+        assert "MastgTest.mastgTest" in report, output
+        assert len(find_matched_events(_is_tampered_event(True))) == 1, output
+
+    def test_scripts_stop_all_checks_and_the_hook_on_the_replaced_method_records_its_call(self, run_frooky, find_matched_events, tmp_path):
+        run_frooky(IS_TAMPERED_HOOK, SELF_TERMINATING_APP, user_scripts=[BLOCK_KILL, OVERRIDE_IS_TAMPERED], frooky_args=["-v"])
+
+        output = (tmp_path / "frooky.log").read_text(encoding="utf8")
+        report = _without_whitespace(output)
+        assert KILL_REPORT in report, output
+        assert EXIT_REPORT not in report, output
+        assert len(find_matched_events(_is_tampered_event(False))) == 1, output

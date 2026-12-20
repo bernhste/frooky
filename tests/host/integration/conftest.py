@@ -840,6 +840,10 @@ def _start_frooky(args, cwd):
     return process, chunks, pump
 
 
+def _user_script_args(user_scripts):
+    return [arg for script in user_scripts for arg in ("-l", str(script))]
+
+
 def _hooks_resolved(chunks):
     matches = FROOKY_READY_PATTERN.findall("".join(chunks))
     if not matches:
@@ -937,7 +941,7 @@ def run_frooky_until_app_ends(platform, output_file_path, tmp_path):
 
 @pytest.fixture
 def run_frooky(platform, output_file_path, app_session, tmp_path):
-    def _run_frooky(hook_file_yaml, target_app, expect_events=True):
+    def _run_frooky(hook_file_yaml, target_app, expect_events=True, user_scripts=(), frooky_args=()):
         app_bundle_id = _app_bundle_id(target_app, platform)
         driver, target_app_pid = app_session(app_bundle_id)
 
@@ -949,7 +953,8 @@ def run_frooky(platform, output_file_path, app_session, tmp_path):
         else:
             hook_args = [str(path) for path in hook_file_yaml]
 
-        process, chunks, pump = _start_frooky([*_frooky_device_args(platform), *_frooky_attach_args(platform, target_app_pid), "-o", str(output_file_path), *hook_args], tmp_path)
+        args = [*_frooky_device_args(platform), *_frooky_attach_args(platform, target_app_pid), *frooky_args, *_user_script_args(user_scripts), "-o", str(output_file_path), *hook_args]
+        process, chunks, pump = _start_frooky(args, tmp_path)
         try:
             _wait_for_frooky(process, chunks)
             _run_mastg_test(driver, platform, app_bundle_id, process, chunks)
@@ -964,9 +969,43 @@ def run_frooky(platform, output_file_path, app_session, tmp_path):
     return _run_frooky
 
 
+def _tap_start_until_app_ends(driver, locator, process, chunks):
+    deadline = time.monotonic() + UI_TIMEOUT
+    while time.monotonic() < deadline:
+        try:
+            driver.find_element(*locator).click()
+        except WebDriverException:
+            # The app can end before the driver has answered.
+            pass
+        if _poll_until(lambda: process.poll() is not None, IOS_START_TAP_RETRY_TIMEOUT):
+            return
+    _fail(f"the app still runs {UI_TIMEOUT} s after the first tap on Start", chunks)
+
+
+@pytest.fixture
+def run_frooky_until_start_ends_app(platform, output_file_path, app_session, tmp_path):
+    def _run(hook_file_yaml, target_app, user_scripts=(), frooky_args=()):
+        app_bundle_id = _app_bundle_id(target_app, platform)
+        driver, target_app_pid = app_session(app_bundle_id)
+        hook_path = tmp_path / "hooks.yaml"
+        hook_path.write_text(hook_file_yaml, encoding="utf8")
+
+        args = [*_frooky_device_args(platform), *_frooky_attach_args(platform, target_app_pid), *frooky_args, *_user_script_args(user_scripts), "-o", str(output_file_path), str(hook_path)]
+        process, chunks, pump = _start_frooky(args, tmp_path)
+        try:
+            _wait_for_frooky(process, chunks)
+            _tap_start_until_app_ends(driver, _start_button(platform, app_bundle_id), process, chunks)
+        finally:
+            _stop_frooky(process)
+        pump.join(timeout=FROOKY_STOP_TIMEOUT)
+        return "".join(chunks), process.returncode
+
+    return _run
+
+
 @pytest.fixture
 def run_frooky_spawn(request, platform, output_file_path, appium_drivers, active_apps, tmp_path):
-    def _run_frooky_spawn(hook_file_yaml, target_app, user_scripts=(), press_start=False):
+    def _run_frooky_spawn(hook_file_yaml, target_app, user_scripts=(), press_start=False, frooky_args=()):
         if platform == "ios" and IOS_FRIDA_TARGET:
             pytest.skip(f"spawn (-f) is not supported with a Frida Gadget target (-n {IOS_FRIDA_TARGET})")
         app_bundle_id = _app_bundle_id(target_app, platform)
@@ -975,8 +1014,7 @@ def run_frooky_spawn(request, platform, output_file_path, appium_drivers, active
         hook_path = tmp_path / "hooks.yaml"
         hook_path.write_text(hook_file_yaml, encoding="utf8")
 
-        user_script_args = [arg for script in user_scripts for arg in ("-l", str(script))]
-        process, chunks, pump = _start_frooky([*_frooky_device_args(platform), "-f", app_bundle_id, *user_script_args, "-o", str(output_file_path), str(hook_path)], tmp_path)
+        process, chunks, pump = _start_frooky([*_frooky_device_args(platform), "-f", app_bundle_id, *frooky_args, *_user_script_args(user_scripts), "-o", str(output_file_path), str(hook_path)], tmp_path)
         try:
             _wait_for_frooky(process, chunks)
             _wait_for_spawned_app(driver, platform, app_bundle_id, process, chunks)
