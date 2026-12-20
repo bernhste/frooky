@@ -1,9 +1,11 @@
 ---
 name: device-testing
-description: Use when running or debugging frooky tests that need an Android emulator or device, meaning the agent tests (`npm run test:android`) and the host integration tests (`pytest tests/host/integration/android`), or when checking a change end to end with the real `frooky` CLI against an app.
+description: Use when running or debugging frooky tests that need an Android emulator or device, meaning the agent tests (`npm run test:android`) and the host integration tests (`pytest tests/host/integration/android`), or when checking a change end to end with the real `frooky` CLI against an app. Also when frooky can't connect to a device, hooks don't fire, or agent changes have no effect.
 ---
 
 # Testing against a device
+
+Device runs are the slowest checks: start them in the background and run the host tests and static checks meanwhile, but never two runs on the same device (see "Run in Parallel, Don't Block" in `AGENTS.md`).
 
 ## 1. Check the environment
 
@@ -88,3 +90,20 @@ uv run frooky -H host.docker.internal:27042 -n Gadget -e -vv hooks.yaml
 - `(N waiting)` in the status bar (`Hooks ready: …` when output is piped): the class or module isn't loaded yet, or its name is wrong. Waiting hooks are installed when it loads, e.g. after pressing "Start". Check the name with `frida -U <app>` → `Java.use("...")`. `(N not found)` means the class or module was found but the method or symbol wasn't.
 - `unable to connect to remote frida-server`, a version-mismatch error, or the app crashing with `Agent connection closed unexpectedly` right after spawn: run `uv run scripts/devices.py prepare` to install a current frida-server.
 - Appium session errors in integration tests: the host relay can drop connections, and the tests retry a few times. Check that Appium is running on the host (`curl $APPIUM_URL/status`) and that the required driver (`uiautomator2` or `xcuitest`) is installed on the host (`appium driver list --installed`).
+- **Agent changes have no effect:** `frooky/agent/dist/agent-<platform>.js` is stale. Rebuild it.
+- **Import errors or the wrong `frooky`:** `which frooky` must point into the venv, not a global install.
+- **Hook file rejected:** the Python host validates hook files against `frooky/frooky-config.schema.json` in `frooky/runner/config.py` (see the `write-hook-file` skill).
+- **Hooks not firing:** run `frooky -vv` for agent debug logs. Hooks whose class or module hasn't loaded show up as `waiting` in the status bar; they are installed when it loads, so a waiting hook usually means a misspelled name or code the app hasn't run yet.
+- **Cannot connect or cannot hook:** check each layer in order:
+
+  ```bash
+  adb devices                                  # 1. device listed as "device" (not "offline"/"unauthorized")
+  adb shell 'ps -A | grep -i frida'            # 2. frida-server runs (binary may be named e.g. frida-server-17.17.0)
+  frida-ps -U | head -3                        # 3. host frida can talk to it (lists processes)
+  frida --version                              # 4. compare with the server version:
+  adb shell 'for f in /data/local/tmp/frida-server*; do $f --version; done'
+  frida-ps -Uai | grep <package>               # 5. target app installed ("-" in the PID column = not running)
+  adb shell pidof <package>                    # 6. app running, only needed for attach (-n/-p), not spawn (-f)
+  ```
+
+  If step 2 or 3 fails, run `uv run scripts/devices.py prepare` (or `prepare_android_devices.py`): it installs and starts the newest frida-server with the host frida's major version. A server of another major version can't talk to the host, and an older server can crash the app on newer Android versions. Android test apps are built with `uv run scripts/target_apps.py build -p android` and installed with `uv run scripts/devices.py install`; their package ids are `<app with - replaced by _>.frooky.target.app`.

@@ -31,7 +31,7 @@ jobs:
         run: |
           upstream="$(git ls-remote https://github.com/cpholguera/mas-app-android HEAD | cut -f1)"
           [ -n "$upstream" ] || { echo "::error::Cannot read the base app's commit"; exit 1; }
-          echo "key=target-apps-android-${{ inputs.target_app || 'all' }}-${upstream}-${{ hashFiles('tests/target-apps/android/**', '.github/workflows/build-target-apps-android.yml') }}" >> "$GITHUB_OUTPUT"
+          echo "key=target-apps-android-${{ inputs.target_app || 'all' }}-${upstream}-${{ hashFiles('tests/target-apps/android/**', '!**/*.md', '.github/workflows/build-target-apps-android.yml') }}" >> "$GITHUB_OUTPUT"
 
       - name: Restore cached APKs
         id: cache

@@ -2,12 +2,16 @@ name: Test agent Android
 
 on:
   push:
+    # no tags: `paths` doesn't apply to them, so they would test a commit again that its branch already tested
+    branches: ["**"]
     # only changes to what the tests run boot the emulators; a pattern with ! excludes files of the ones above it
     paths: &paths
       - frooky/agent/**
       - "!frooky/agent/src/ios/**"
-      # the Swift ABI probe isn't a test: it runs by hand (update-swift-abi skill)
+      # the device tests use none of these
+      - "!frooky/agent/benchmarks/**"
       - "!frooky/agent/probes/**"
+      - "!frooky/agent/scripts/**"
       - pyproject.toml
       - uv.lock
       - scripts/devices.py
@@ -34,7 +38,7 @@ on:
 permissions:
   contents: read
 
-# a newer push to the same branch or tag replaces the run of an older one
+# a newer push to the same branch replaces the run of an older one
 concurrency:
   group: test-agent-android-${{ github.ref }}
   cancel-in-progress: true

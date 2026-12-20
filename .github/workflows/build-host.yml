@@ -1,9 +1,7 @@
 name: Build frooky host
 
-# Packages the frooky-agent artifact of the same run: the caller runs build-agent.yml first, e.g.
-#   build-host:
-#     needs: build-agent
-#     uses: ./.github/workflows/build-host.yml
+# Builds the agents and the package with them, and uploads both as the artifacts frooky-agent and frooky-host. One job,
+# as a second one would take longer to start than the agents take to build.
 on:
   workflow_call:
 
@@ -22,11 +20,25 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
 
-      - name: Download frooky agent artifact
-        uses: actions/download-artifact@v8.0.2
+      - name: Set up Node.js
+        uses: actions/setup-node@v7.2.0
+        with:
+          node-version: "26"
+          cache: "npm"
+          cache-dependency-path: "./frooky/agent/package-lock.json"
+
+      - name: Build frooky agents
+        working-directory: frooky/agent
+        run: |
+          npm ci
+          npm run build:prod:android
+          npm run build:prod:ios
+
+      - name: Upload frooky agent artifact
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: frooky-agent
-          path: frooky/agent/dist
+          path: frooky/agent/dist/*
 
       - name: Set up uv
         uses: astral-sh/setup-uv@v10.4.2

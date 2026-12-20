@@ -2,11 +2,17 @@ name: Test host iOS
 
 on:
   push:
+    # no tags: `paths` doesn't apply to them, so they would test a commit again that its branch already tested
+    branches: ["**"]
     # only changes to what the tests run boot the simulator; a pattern with ! excludes files of the ones above it
     paths: &paths
       - frooky/**
       - "!frooky/agent/src/android/**"
       - "!frooky/agent/**/*.test.ts"
+      # the device tests use none of these
+      - "!frooky/agent/benchmarks/**"
+      - "!frooky/agent/probes/**"
+      - "!frooky/agent/scripts/**"
       - tests/host/integration/*.py
       - tests/host/integration/ios/**
       - conftest.py
@@ -19,7 +25,6 @@ on:
       - scripts/_devices.py
       - scripts/_ios_host_discovery.py
       - .github/workflows/test-host-ios.yml
-      - .github/workflows/build-agent.yml
       - .github/workflows/build-host.yml
       - .github/workflows/build-target-apps-ios.yml
       - .github/actions/setup-host-test-env/**
@@ -34,19 +39,15 @@ on:
 permissions:
   contents: read
 
-# a newer push to the same branch or tag replaces the run of an older one
+# a newer push to the same branch replaces the run of an older one
 concurrency:
   group: test-host-ios-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   # a branch of this repository is tested by its push; a pull request runs the jobs only when it comes from a fork
-  build-agent:
-    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
-    uses: ./.github/workflows/build-agent.yml
-
   build-host:
-    needs: build-agent
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
     uses: ./.github/workflows/build-host.yml
 
   build-target-apps-ios:

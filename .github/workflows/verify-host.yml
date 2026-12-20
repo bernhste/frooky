@@ -18,16 +18,12 @@ concurrency:
 
 jobs:
   # a branch of this repository is tested by its push; a pull request runs the jobs only when it comes from a fork
-  build-agent:
-    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
-    uses: ./.github/workflows/build-agent.yml
-
   build-host:
-    needs: build-agent
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
     uses: ./.github/workflows/build-host.yml
 
   test-host-unit:
-    needs: build-agent
+    needs: build-host
     uses: ./.github/workflows/test-host-unit.yml
 
   # a job of its own: a failed check fails this workflow, but doesn't keep the agent from being built and tested

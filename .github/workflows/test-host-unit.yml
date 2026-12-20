@@ -1,6 +1,6 @@
 name: "Test: Host Unit Tests"
 
-# Tests against the frooky-agent artifact of the same run: the caller runs build-agent.yml first
+# Tests against the frooky-agent artifact of the same run: the caller runs build-host.yml first
 on:
   workflow_call:
 

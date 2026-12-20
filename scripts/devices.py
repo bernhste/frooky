@@ -400,19 +400,33 @@ def _android_installed_hash(device: Device, app: str) -> str | None:
     return output.split()[0] if output else ""
 
 
+def _report(text: str) -> None:
+    # One write, so that lines of devices that run in parallel don't mix.
+    sys.stdout.write(text + "\n")
+    sys.stdout.flush()
+
+
 def _install_android_app(device: Device, app: str, apk_path: Path, apk_hash: str, *, force: bool = False) -> bool:
     current = _android_installed_hash(device, app)
     if not force and current == apk_hash:
-        print(f"  ok    {app} up to date", flush=True)
+        _report(f"  ok    {device.id}: {app} up to date")
         return True
     if current is not None:
         _adb(device, "uninstall", package_id(app), timeout=INSTALL_TIMEOUT)
     result = _adb(device, "install", "-r", str(apk_path), timeout=INSTALL_TIMEOUT)
     if result.returncode != 0 or _android_installed_hash(device, app) != apk_hash:
-        print(f"  FAIL  {app}: install failed\n{(result.stdout + result.stderr).strip()}", flush=True)
+        _report(f"  FAIL  {device.id}: {app}: install failed\n{(result.stdout + result.stderr).strip()}")
         return False
-    print(f"  ok    {app} {'updated' if current is not None else 'installed'}", flush=True)
+    _report(f"  ok    {device.id}: {app} {'updated' if current is not None else 'installed'}")
     return True
+
+
+def _install_android_apps(device: Device, apks: dict[str, tuple[Path, str]], *, force: bool) -> bool:
+    try:
+        return all(_install_android_app(device, app, apk_path, apk_hash, force=force) for app, (apk_path, apk_hash) in apks.items())
+    except subprocess.TimeoutExpired as err:
+        _report(f"  FAIL  {device.id}: adb timed out after {err.timeout:.0f} s")
+        return False
 
 
 def _delete_android_app(device: Device, app: str) -> bool:
@@ -589,9 +603,9 @@ def cmd_install(args: argparse.Namespace) -> int:
             if not apk_path.is_file():
                 sys.exit(f"Built APK not found: {_display_path(apk_path)} (build first with: `uv run scripts/target_apps.py build -p android`)")
             apks[app] = (apk_path, hashlib.sha256(apk_path.read_bytes()).hexdigest())
-        for device in android_devices:
-            print(f"===== {device.id} =====", flush=True)
-            results[device.id] = all(_install_android_app(device, app, apk_path, apk_hash, force=args.force) for app, (apk_path, apk_hash) in apks.items())
+        with ThreadPoolExecutor(max_workers=len(android_devices)) as pool:
+            installed = pool.map(lambda device: _install_android_apps(device, apks, force=args.force), android_devices)
+            results.update(zip((device.id for device in android_devices), installed))
 
     if ios_devices and ios_apps:
         results.update(_install_ios_devices(ios_devices, ios_apps))

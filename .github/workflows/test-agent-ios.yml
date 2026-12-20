@@ -2,12 +2,16 @@ name: Test agent iOS
 
 on:
   push:
+    # no tags: `paths` doesn't apply to them, so they would test a commit again that its branch already tested
+    branches: ["**"]
     # only changes to what the tests run boot the simulator; a pattern with ! excludes files of the ones above it
     paths: &paths
       - frooky/agent/**
       - "!frooky/agent/src/android/**"
-      # the Swift ABI probe isn't a test: it runs by hand (update-swift-abi skill)
+      # the device tests use none of these
+      - "!frooky/agent/benchmarks/**"
       - "!frooky/agent/probes/**"
+      - "!frooky/agent/scripts/**"
       - tests/target-apps/ios/**
       - .github/workflows/test-agent-ios.yml
       - .github/workflows/build-target-apps-ios.yml
@@ -22,7 +26,7 @@ on:
 permissions:
   contents: read
 
-# a newer push to the same branch or tag replaces the run of an older one
+# a newer push to the same branch replaces the run of an older one
 concurrency:
   group: test-agent-ios-${{ github.ref }}
   cancel-in-progress: true

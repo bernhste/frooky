@@ -4,6 +4,7 @@ import argparse
 import importlib.util
 import json
 import socket
+import subprocess
 import sys
 import tempfile
 import threading
@@ -901,6 +902,27 @@ class TestConfiguredDeviceRuns:
             (["-s", "emulator-5554", "-s", "emulator-5556"], "tcp:192.0.2.20:5037"),
             (["-s", "R5CT10"], "tcp:192.0.2.20:5038"),
         ]
+
+    def test_install_runs_on_android_devices_at_the_same_time(self, tmp_path, capsys):
+        (tmp_path / "dist").mkdir()
+        (tmp_path / "dist" / "value-passing-java.apk").write_bytes(b"apk")
+        both_started = threading.Barrier(2, timeout=10)
+
+        def install(device, *_args, **_kwargs):
+            both_started.wait()
+            if device is self.a15:
+                raise subprocess.TimeoutExpired("adb", 300)
+            return True
+
+        with (
+            patch.object(devices_cli, "ANDROID_TARGET_APPS_DIR", tmp_path),
+            patch.object(devices_cli, "_split_app_targets", return_value=([self.a16, self.a15], [], ["value-passing-java"], [], [])),
+            patch.object(devices_cli, "_install_android_app", side_effect=install),
+        ):
+            assert devices_cli.cmd_install(parse_args("install")) == 1
+        output = capsys.readouterr().out
+        assert "ready   a16-arm64" in output
+        assert "FAILED  a15-arm64" in output
 
     def test_install_reports_an_unreachable_entry_as_failed(self, capsys):
         self.a16.state = "offline (emulator-5554 not attached)"

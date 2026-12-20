@@ -63,5 +63,5 @@ Type parsing lives in `nativeFridaType.ts`. Named native decoders (`decoder: fd`
 ## Finish
 
 1. Build: `cd frooky/agent && npm run build:dev:android`.
-2. Test on a device: `npm run test:android` (see the `device-testing` skill). If no device is available, say that the new tests were not run.
+2. Test on a device: `npm run test:android` (see the `device-testing` skill), in the background while you do step 3. If no device is available, say that the new tests were not run.
 3. Update `docs/decoders-java.md` (the "Class and Interface Decoders" table) or `docs/decoders-native.md` if user-visible output changed, the "`slice` of ... Decoders" and "Limits of ... Decoders" tables in `docs/decoders.md` if they changed, and `docs/decoders.md` if a setting or a shared decoder (`string`, `base64`, `hex`, `constant`, `bitmask`) behaves differently. If the new decoder is worth showing, add it to `docs/examples/android/java/03_decoders/` or `docs/examples/android/native/03_decoders/` with its `# Expected` events; the decoder itself is tested by its agent test.

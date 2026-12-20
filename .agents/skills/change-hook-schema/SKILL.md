@@ -51,6 +51,8 @@ npm run build:jsonSchema   # -> docs/schema/frooky-config.schema.json & frooky/f
 
 ## 5. Verify
 
+After step 2 and the build, run the unit tests, the static checks and the agent tests at the same time (see "Run in Parallel, Don't Block" in `AGENTS.md`).
+
 ```bash
 cd frooky/agent && npm run build:dev:android              # still compiles
 uv run pytest tests/host/unit                             # validates all docs/examples/*.yaml and unit tests

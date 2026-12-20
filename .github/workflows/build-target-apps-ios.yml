@@ -39,7 +39,7 @@ jobs:
         run: |
           upstream="$(git ls-remote https://github.com/cpholguera/mas-app-ios HEAD | cut -f1)"
           [ -n "$upstream" ] || { echo "::error::Cannot read the base app's commit"; exit 1; }
-          echo "key=target-apps-ios-${{ inputs.target_app || 'all' }}-${upstream}-${{ hashFiles('tests/target-apps/ios/**', '.github/workflows/build-target-apps-ios.yml') }}" >> "$GITHUB_OUTPUT"
+          echo "key=target-apps-ios-${{ inputs.target_app || 'all' }}-${upstream}-${{ hashFiles('tests/target-apps/ios/**', '!**/*.md', '.github/workflows/build-target-apps-ios.yml') }}" >> "$GITHUB_OUTPUT"
 
       # enableCrossOsArchive: the apps are cached on macOS
       - name: Look up cached apps

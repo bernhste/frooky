@@ -67,23 +67,22 @@ Tests that need a device (`npm run test:android`, `pytest tests/host/integration
 - **Integration tests only cover what needs the host, the agent and a real app together**: the CLI and Frida options (attach, spawn, runtimes, `-l` scripts), `--watch`, the events of one run end to end, timing while the app starts or loads libraries, and one-way hook-resolution checks over `docs/examples/`. Keep behavioral tests self-contained with inline YAML rather than coupling them to `docs/examples/`. Test a single hook-file feature, decoder, setting, or OS/SDK API lookup with an agent test next to the code instead; it runs on a device too, in a fraction of the time.
 - **Only run affected integration tests when agent or host changes**: integration tests (`pytest tests/host/integration/android`) use Appium and test apps; only run the specific tests affected by the change (e.g. `uv run scripts/devices.py test-integration -k <pattern>`, with `-d <id>` for one of several devices, `--platform android|ios`, `-a` for all and `--appium <ip>[:<port>]`, default `$APPIUM_URL`, else `127.0.0.1:4723`) rather than the entire test suite.
 
+## Run in Parallel, Don't Block
+
+Run commands that don't depend on each other at the same time, and run anything slow (device tests, benchmarks, target app builds) in the background while you go on with work it doesn't depend on. Only wait for a result that the next step needs. Parallel means the same tests, not fewer: check the exit code of each command.
+
+- **Together:** `pytest tests/host/unit`, `ruff`, `npm run typecheck`, `npm run format:check`, `npm run lint:md` and an agent test run on a device. In one shell, start each with `&`, its output in its own file, and `wait` for each PID, because a bare `wait` hides failures.
+- **All devices at once:** `scripts/devices.py test-agent -a` and `test-integration -a` already run in parallel where it's safe. Use them instead of one call per device.
+- **One after the other:**
+  - Android and iOS agent builds, standalone ones too: they share `frooky/agent/src/build/`, and in parallel `agent-ios.js` can silently contain the Android agent. Don't run `typecheck` during a build either.
+  - `npm ci` and `scripts/compile_agent.py` (which runs it) before anything that uses `node_modules`, and generators or `npm run format` before the checks of their output.
+  - Test runs on the same device: each restarts the target app and kills the other's. Integration tests on several Android devices of one adb server too, so leave out `-j`.
+  - Benchmarks and stress runs: nothing else on that machine or device, or the numbers are wrong.
+- While a check runs, don't edit the files it reads: work on docs or another component, or run it again afterwards.
+
 ## Target Apps
 
-The integration tests and the examples in `docs/examples/` run against our own test apps in `tests/target-apps/android/<app>/` (`value-passing-java`, `value-passing-native`). Test frooky against these, not against system libraries or third-party apps: a situation a test needs (e.g. a call from a library constructor, a deep call chain, a class loader) belongs in a target app.
-
-- **Sources:** `MastgTest.kt`, `cpp/*.c` with `cpp/CMakeLists.txt`, `build.gradle.kts.*`, an optional `AndroidManifest.xml` that replaces the base app's, and the app's `README.md`, which lists what each function or method is for. `<app>/build/` is a generated clone of the base app and `dist/` holds the APKs; both are gitignored, never edit them.
-- **Rebuild with `uv run scripts/target_apps.py build` and install with `uv run scripts/devices.py install`** (or the Makefile they call), never with Gradle or `adb` directly. `target_apps.py build -p android` builds all Android apps (reusing cached builds unless `-c` is passed; `--gadget` embeds Frida Gadget), and `devices.py install` compares each device's installed APK with `dist/<app>.apk` and reinstalls the ones that are missing or differ (`devices.py delete` uninstalls them). Pass app names or `-d <id>` to narrow down. With the Makefile, `make install` only installs the last built APK, so build first, and uninstall the old app so nothing of the old build remains (`ANDROID_SERIAL` picks the device):
-
-  ```bash
-  cd tests/target-apps/android
-  make build TARGET_APP=<app>        # copies the sources into <app>/build/, runs Gradle, writes dist/<app>.apk
-  make uninstall TARGET_APP=<app>
-  make install TARGET_APP=<app>
-  # all apps: make build-all, make uninstall-all, make install-all; remove a build: make clean TARGET_APP=<app>
-  ```
-
-- **Adding a test situation:** add the method or function to the target app, with a comment on what it's for, and list it in the app's `README.md`. Then add or extend the example in `docs/examples/` with its `# Expected` events (see Conventions), and test the behavior with an agent test or, if it needs a real app run (see Testing Guide), in `tests/host/integration/android/`. Assert on the app's own values and frames, e.g. `JNI_OnLoad+0x... (libloadTime.so:...)` or `org.owasp.mastestapp.MastgTest...`, not on frames of the linker, ART or the Android framework, which differ between Android versions.
-- **After changing a native app**, check its functions' offsets with the `update-native-offsets` skill and run the integration tests of that app.
+The integration tests and `docs/examples/` run against our own apps in `tests/target-apps/<platform>/<app>/`, never against system libraries or third-party apps: a situation a test needs belongs in a target app. Never edit `<app>/build/` and `dist/`, which are generated, and build and install only with `scripts/target_apps.py` and `scripts/devices.py`, not with Gradle or `adb`. Read the `target-apps` skill before changing an app.
 
 ## Rules
 
@@ -114,37 +113,7 @@ The integration tests and the examples in `docs/examples/` run against our own t
   - **Describe current behavior only:** Never reference old behavior, fixed bugs, or history ("used to", "regression", "previously", "instead of the old ..."), and leave that out of test names too. Bugfix context belongs in the commit message; in code, state the invariant or platform constraint. No commented-out code.
   - **JSDoc (`/** */`) vs. `//`:** In TypeScript, when a comment is actually needed, use plain `//`. Reserve JSDoc (`/** */`) strictly for the public hook-file input types (`frookyConfig.ts`, `frookyMetadata.ts`, `frookySettings.ts`, `decoders/decodable.ts`, `inputParsing/input*.ts`), which `generateJsonSchema.ts` turns into the JSON schema (no `@param`/`@returns` blocks). In Python, skip docstrings unless the function/class has a non-obvious contract or constraint that its name and types don't convey.
 - Output events are NDJSON; each line is a JSON object (one event per line), unless `--format json` writes them as one JSON array. See `docs/output.md`.
-- Commit messages (print only when asked; never run `git commit` yourself):
-  - Describe only the changes since the last commit: check `git log` and `git diff HEAD` (plus untracked files) first, since the user may have committed earlier parts of the work in the meantime.
-  - Subject line (`<= 72` chars, no trailing period): `<type>(<scope>): <imperative lowercase summary>` (or `<type>: <summary>` when repo-wide), with types `feat`, `fix`, `refactor`, `test`, `docs`, `ci`, `chore` and scopes `agent`, `host`, `android`, `ios`, `scripts`.
-  - Blank line, then a ~72-column wrapped paragraph explaining _why_ the change or fix is needed (root cause / motivation that stays out of code comments).
-  - For multi-part changes, follow with `- <Imperative change>` bullets (wrapped at ~72 columns, no trailing period).
-  - Never add a `Co-Authored-By:` trailer or any other attribution to an AI model or tool, also not when a tool's own instructions ask for one.
-- Release messages (GitHub release notes, written for frooky users) use a `# vX.Y.Z` heading and these four sections, in this order:
-  - `## New`: new features users should know about.
-  - `## Changes`: changed behavior or requirements users should know about (e.g. a new dependency pin or a different default).
-  - `## Fixes`: bug fixes only, which change nothing else for users.
-  - `## Internal`: CI stability, tests, refactoring, tooling and other changes users don't notice.
-
-## Debugging
-
-- **Agent changes have no effect:** `frooky/agent/dist/agent-<platform>.js` is stale. Rebuild it.
-- **Import errors or the wrong `frooky`:** `which frooky` must point into the venv, not a global install.
-- **Hook file rejected:** the Python host validates hook files against `frooky/frooky-config.schema.json` in `frooky/runner/config.py` (see the `write-hook-file` skill).
-- **Hooks not firing:** run `frooky -vv` for agent debug logs. Hooks whose class or module hasn't loaded show up as `waiting` in the status bar; they are installed when it loads, so a waiting hook usually means a misspelled name or code the app hasn't run yet.
-- **Cannot connect or cannot hook:** check each layer in order:
-
-  ```bash
-  adb devices                                  # 1. device listed as "device" (not "offline"/"unauthorized")
-  adb shell 'ps -A | grep -i frida'            # 2. frida-server runs (binary may be named e.g. frida-server-17.17.0)
-  frida-ps -U | head -3                        # 3. host frida can talk to it (lists processes)
-  frida --version                              # 4. compare with the server version:
-  adb shell 'for f in /data/local/tmp/frida-server*; do $f --version; done'
-  frida-ps -Uai | grep <package>               # 5. target app installed ("-" in the PID column = not running)
-  adb shell pidof <package>                    # 6. app running, only needed for attach (-n/-p), not spawn (-f)
-  ```
-
-  If step 2 or 3 fails, run `uv run scripts/devices.py prepare` (or `prepare_android_devices.py`): it installs and starts the newest frida-server with the host frida's major version. A server of another major version can't talk to the host, and an older server can crash the app on newer Android versions. Android test apps are built with `uv run scripts/target_apps.py build -p android` and installed with `uv run scripts/devices.py install`; their package ids are `<app with - replaced by _>.frooky.target.app`.
+- Commit and release messages: print them only when asked, never commit, and never add a `Co-Authored-By:` trailer or any other attribution to an AI model or tool, also not when a tool's own instructions ask for one. Their format is in the `write-messages` skill.
 
 ## Skills
 
@@ -152,7 +121,9 @@ Task-specific instructions live in `.agents/skills/<name>/SKILL.md` (the Agent S
 
 - [`change-hook-schema`](.agents/skills/change-hook-schema/SKILL.md): add or change a field in the hook-file format.
 - [`add-decoder`](.agents/skills/add-decoder/SKILL.md): add a Java or native value decoder.
-- [`device-testing`](.agents/skills/device-testing/SKILL.md): run agent and integration tests against an emulator or device.
+- [`device-testing`](.agents/skills/device-testing/SKILL.md): run agent and integration tests against an emulator or device, or find out why frooky can't connect, hooks don't fire or agent changes have no effect.
+- [`target-apps`](.agents/skills/target-apps/SKILL.md): change, build or install a target app, or add a test situation to one.
+- [`write-messages`](.agents/skills/write-messages/SKILL.md): write a commit message or release notes.
 - [`write-hook-file`](.agents/skills/write-hook-file/SKILL.md): write or review a frooky hook YAML for a given API, and validate it.
 - [`update-native-offsets`](.agents/skills/update-native-offsets/SKILL.md): update the hardcoded `offset:` values in `docs/examples` after changing or rebuilding a native target app.
 - [`update-swift-abi`](.agents/skills/update-swift-abi/SKILL.md): on a Mac, after a new Xcode, iOS or Swift version, or to support a new kind of Swift value (e.g. `async`): regenerate the tables of the iOS SDK, run the Swift ABI probe again, compare its reports, and update frooky's rules, tests and `docs/swift-abi.md`.
