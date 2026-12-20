@@ -8,6 +8,7 @@ import {
   descriptorToClassName,
   enumerateLoadedClassNames,
   installJavaHook,
+  loadJvmti,
   repairAccessFlags,
   resolveArtMethod,
   revertJavaHook,
@@ -31,6 +32,38 @@ const retiredReplacements = new RetiredReplacements();
 function accessFlagsOf(artMethod: NativePointer): number {
   return artMethod.add(getArtMethodSpec(Java.vm).offset.accessFlags).readU32() >>> 0;
 }
+
+describe("loadJvmti()", () => {
+  it("creates the bridge's functions with options of its own only while the plugin loads", () => {
+    const original = NativeFunction;
+    const optionsOf: unknown[] = [];
+    const recorded = new Proxy(original, {
+      construct: (target, args) => {
+        optionsOf.push(args[3]);
+        return Reflect.construct(target, args);
+      },
+    });
+    const scope = globalThis as unknown as { NativeFunction: NativeFunctionConstructor };
+    const getpid = Module.getGlobalExportByName("getpid");
+    let pid = 0;
+    scope.NativeFunction = recorded;
+    try {
+      loadJvmti({
+        get jvmti() {
+          new NativeFunction(getpid, "int", [], { exceptions: "steal" });
+          pid = new NativeFunction(getpid, "int", [])();
+          return null;
+        },
+      });
+      expect(NativeFunction).toBe(recorded);
+    } finally {
+      scope.NativeFunction = original;
+    }
+
+    expect(pid).toBe(Process.id);
+    expect(optionsOf).toEqual([{ exceptions: "steal" }, { exceptions: "propagate" }]);
+  });
+});
 
 describe("array types of constructors with generic parameters", () => {
   it("have the names of the arrays, so that a hooked constructor with primitive arrays can be called", () => {

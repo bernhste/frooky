@@ -23,6 +23,7 @@ declare module "frida-java-bridge/lib/android.js" {
 //   - Issue 6: Corrupted prologue when multiple methods share one AOT `quickCode` trampoline (frida/frida-java-bridge#426)
 //   - Issue 7: Deadlock in `Java.enumerateLoadedClassesSync()` with `DefineClass()` and MarkCompact GC on Android 15+
 //   - Issue 8: Wrong names of array types in constructors with generic parameters
+//   - Issue 9: Crash after a thread suspension while the JVMTI plugin loads on arm64
 
 const kAccNative = 0x0100;
 // Above these bits, an intrinsic's access flags store its intrinsic ordinal.
@@ -540,3 +541,28 @@ Env.prototype.getArrayTypeName = function (type: NativePointer): string {
   if (component === undefined) return name;
   return component.startsWith("[") ? `[${component}` : toFridaTypeName(`${component}[]`);
 };
+
+// Issue 9 (frida-java-bridge `lib/android.js`: `tryGetEnvJvmti()`):
+//   Symptom: On arm64, the first `Java.use()` throws `Error: access violation accessing 0x0`, and a later one crashes the
+//     app with `SIGSEGV` in `art::FindOatMethodFor()` below `JNI::FindClass()` (seen on Android 16 in an app that starts).
+//   Root cause: On arm64, ART suspends a thread by making compiled Java code read address 0 (`ldr x21, [x21]`), and its
+//     signal handler expects that `SIGSEGV`. `tryGetEnvJvmti()` calls `Runtime::EnsurePluginLoaded()`, which runs Java
+//     code, through a `NativeFunction` without `exceptions: "propagate"`. Frida steals the signal and unwinds the call, so
+//     the thread's `ManagedStack` keeps pointing to frames that are gone. x86_64 polls without a signal.
+//   Workaround: create the functions of that call with `exceptions: "propagate"`. Its result is cached by the bridge.
+//   Upstream PR: Pass `nativeFunctionOptions` to the `ensurePluginLoaded` `NativeFunction` in `tryGetEnvJvmti()`.
+export function loadJvmti(api: { jvmti?: unknown } | null = getApi() as { jvmti?: unknown } | null): void {
+  const scope = globalThis as unknown as { NativeFunction: NativeFunctionConstructor };
+  const original = scope.NativeFunction;
+  scope.NativeFunction = new Proxy(original, {
+    construct: (target, args) => Reflect.construct(target, args.length === 3 ? [...args, { exceptions: "propagate" }] : args),
+  });
+  try {
+    void api?.jvmti;
+  } finally {
+    scope.NativeFunction = original;
+  }
+}
+
+// Before any Java.use(), also one of a user script.
+if (Java.available) loadJvmti();
