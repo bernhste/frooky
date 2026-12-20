@@ -68,18 +68,29 @@ function newSeen(): Seen {
 }
 
 // FunctionListeners that attach with Frida's Interceptor and count their attaches
-function interceptorListeners(): { listeners: FunctionListeners<InvocationArguments, InvocationReturnValue, Hook>; attaches: () => number } {
-  let attaches = 0;
+function interceptorListeners(keepLastListener = false): {
+  listeners: FunctionListeners<InvocationArguments, InvocationReturnValue, Hook>;
+  attaches: () => number;
+  detachAll: () => void;
+} {
+  const attached: InvocationListener[] = [];
   const listeners = new FunctionListeners<InvocationArguments, InvocationReturnValue, Hook>(
     (address, callbacks: FunctionCallbacks<InvocationArguments, InvocationReturnValue>) => {
       const listener = Interceptor.attach(address, callbacks);
       // the NativeFunction calls right after it
       Interceptor.flush();
-      attaches++;
+      attached.push(listener);
       return listener;
     },
+    undefined,
+    undefined,
+    keepLastListener,
   );
-  return { listeners, attaches: () => attaches };
+  const detachAll = () => {
+    for (const listener of attached) listener.detach();
+    Interceptor.flush();
+  };
+  return { listeners, attaches: () => attached.length, detachAll };
 }
 
 function removeAll(listeners: FunctionListeners<InvocationArguments, InvocationReturnValue, Hook>, hooks: Hook[]): void {
@@ -175,6 +186,44 @@ describeWithCModule("FunctionListeners", () => {
     expect(addOne(1)).toBe(2);
     expect(seen).toEqual(newSeen());
     expect(listeners.hooksAt(cm.add_one)).toEqual([]);
+  });
+
+  it("uses the kept listener of a function without hooks for its next hook", () => {
+    const { listeners, attaches, detachAll } = interceptorListeners(true);
+    const [first, second] = [newSeen(), newSeen()];
+    const [firstHook, secondHook] = [recordingHook(first), recordingHook(second)];
+    try {
+      listeners.add(cm.add_one, firstHook);
+      expect(addOne(1)).toBe(2);
+      listeners.remove(cm.add_one, firstHook);
+      expect(addOne(2)).toBe(3);
+      expect(listeners.hooksAt(cm.add_one)).toEqual([]);
+      listeners.add(cm.add_one, secondHook);
+      expect(addOne(3)).toBe(4);
+      listeners.remove(cm.add_one, secondHook);
+
+      expect(attaches()).toBe(1);
+      expect(first).toEqual({ enters: [1], leaves: ["1 -> 2"] });
+      expect(second).toEqual({ enters: [3], leaves: ["3 -> 4"] });
+    } finally {
+      detachAll();
+    }
+  });
+
+  it("keeps the per-call data of a function that several FunctionListeners hooked one after the other", () => {
+    const all = [0, 1, 2, 3].map(() => interceptorListeners(true));
+    try {
+      for (const { listeners } of all) {
+        const seen = newSeen();
+        const hook = recordingHook(seen);
+        listeners.add(cm.add_one, hook);
+        expect(addOne(1)).toBe(2);
+        listeners.remove(cm.add_one, hook);
+        expect(seen).toEqual({ enters: [1], leaves: ["1 -> 2"] });
+      }
+    } finally {
+      for (const { detachAll } of all) detachAll();
+    }
   });
 
   it("calls beforePatch only before the first listener on an address", () => {

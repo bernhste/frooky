@@ -1,5 +1,6 @@
 import { countFilteredCall, Hook, keepNativeFilteredCalls } from "../shared/hook/hook";
 import { logger } from "../shared/logger";
+import { KEEP_LAST_LISTENER } from "./interceptorWorkarounds";
 import { NativeCallerFilter } from "./nativeCallerFilter";
 import { cpuContextAt, cpuContextUnavailableReason, MAX_FILTERED_ARGS, ModuleRange, NativeFilteredListener } from "./nativeFilteredListener";
 
@@ -37,6 +38,10 @@ type HookedFunction<H> = {
   withLeave: boolean;
 };
 
+// The kept listener of each function without hooks (KEEP_LAST_LISTENER), at most one so that it leaves the function's other
+// listeners their per-call data.
+const idleListeners = new Map<string, { owner: unknown; release: () => void }>();
+
 type HookCalls<H> = [H, unknown][];
 
 function callerRanges<H extends { callerFilter?: NativeCallerFilter }>(hooks: readonly H[]): ModuleRange[] {
@@ -59,6 +64,7 @@ export class FunctionListeners<A, R, H extends FunctionHook<A, R>> {
     private readonly attach: (address: NativePointer, callbacks: FunctionCallbacks<A, R>, hook: H, hooks: () => readonly H[]) => InvocationListener,
     private readonly nativeFiltering?: NativeFiltering<H>,
     private readonly beforePatch?: (address: NativePointer) => void,
+    private readonly keepLastListener = KEEP_LAST_LISTENER,
   ) {}
 
   hooksAt(address: NativePointer): readonly H[] {
@@ -78,6 +84,7 @@ export class FunctionListeners<A, R, H extends FunctionHook<A, R>> {
       throw e;
     }
     this.functions.set(key, hooked);
+    if (idleListeners.get(key)?.owner === this) idleListeners.delete(key);
     if (this.nativeFiltering && hook.callerFilter) {
       hook.callerFilter.onChange = () => {
         const current = this.functions.get(key);
@@ -97,8 +104,13 @@ export class FunctionListeners<A, R, H extends FunctionHook<A, R>> {
       if (this.nativeFiltering) this.tryUpdateListener(hooked, hooked.hooks[0]);
       return;
     }
-    this.detachListener(hooked);
-    this.functions.delete(key);
+    const release = () => {
+      this.detachListener(hooked);
+      this.functions.delete(key);
+    };
+    if (!this.keepLastListener) return release();
+    idleListeners.get(key)?.release();
+    idleListeners.set(key, { owner: this, release });
   }
 
   private jsListenerReason(hooks: readonly H[]): string | undefined {

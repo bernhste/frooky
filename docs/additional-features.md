@@ -190,7 +190,7 @@ A Java method or native function can be hooked more than once, e.g. by two hook 
 
 - The hooked method or function still runs once per call. Only the number of events changes.
 - Each hook applies its own filters. If one hook's `argFilter` or `callerFilter` doesn't match, the other hooks still record the call.
-- Removing a hook, e.g. by deleting it from a hook file while frooky runs with `--watch`, stops only that hook's events. The method or function is restored once no hook is left on it.
+- Removing a hook, e.g. by deleting it from a hook file while frooky runs with `--watch`, stops only that hook's events. The method or function is restored once no hook is left on it. [On an iPhone without a jailbreak](./ios.md#features-that-work-differently), Swift methods and native functions are only restored when frooky ends.
 - A declaration that is repeated identically in the same hook file is only hooked once.
 - The events of all hooks on one call carry the same [`hashCode`](./output.md): of the Java instance, or of the native function's address.
 - Two native symbols can be the same function, e.g. `memcpy` and `memmove` in some libcs. Hooking both records each call twice, and frooky warns: `libc.so!memmove is the same function as libc.so!memcpy`.

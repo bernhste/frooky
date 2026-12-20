@@ -105,11 +105,12 @@ That doesn't mean that nobody calls the function. An app that stores its data wi
 
 Where frooky normally uses compiled C code, it needs a replacement here:
 
-| Feature                                                                         | Without a jailbreak                                                                                                                                                   |
-| ------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [`callerFilter`](./additional-features.md#caller-filters)                       | Runs in JavaScript: about 1 to 3 µs per call instead of 0.2 µs. Don't filter functions as frequent as `malloc`                                                        |
-| [`includeSubclasses`](./objc-hook-declaration.md#subclasses-and-class-clusters) | Looks up the subclasses in JavaScript, with the same result                                                                                                           |
-| [Why the session ended](./additional-features.md#why-the-session-ended)         | Runs in JavaScript. frooky reports an `exit()` or `kill()` that the app's own code calls, which is how apps usually react to Frida, but not one from a library of iOS |
+| Feature                                                                         | Without a jailbreak                                                                                                                                                           |
+| ------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [`callerFilter`](./additional-features.md#caller-filters)                       | Runs in JavaScript: about 1 to 3 µs per call instead of 0.2 µs. Don't filter functions as frequent as `malloc`                                                                |
+| [`includeSubclasses`](./objc-hook-declaration.md#subclasses-and-class-clusters) | Looks up the subclasses in JavaScript, with the same result                                                                                                                   |
+| [Why the session ended](./additional-features.md#why-the-session-ended)         | Runs in JavaScript. frooky reports an `exit()` or `kill()` that the app's own code calls, which is how apps usually react to Frida, but not one from a library of iOS         |
+| [Removing a hook](./additional-features.md#watch-mode--w----watch)              | Its events stop, but a Swift method or native function stays hooked until frooky ends, which slows its calls down. Restoring it could crash the app because of a bug in Frida |
 
 ### What Crashes the App
 
