@@ -4,9 +4,11 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
 
-    <!-- The base app's manifest with the Application class of MastgTest.kt. -->
+    <!-- The base app's manifest with the Application class and the component factory of MastgTest.kt (androidx.core
+         declares its own factory, hence tools:replace). -->
     <application
         android:name=".SelfTerminatingApplication"
+        android:appComponentFactory="org.owasp.mastestapp.SelfTerminatingComponentFactory"
         android:allowBackup="true"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:fullBackupContent="@xml/backup_rules"
@@ -15,6 +17,7 @@
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
         android:theme="@style/Theme.MASTestApp"
+        tools:replace="android:appComponentFactory"
         tools:targetApi="31">
         <activity
             android:name=".MainActivity"

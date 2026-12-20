@@ -1,5 +1,6 @@
 package org.owasp.mastestapp
 
+import android.app.AppComponentFactory
 import android.app.Application
 import android.content.Context
 import kotlin.system.exitProcess
@@ -8,14 +9,18 @@ object SelfCheck {
     fun isTampered(): Boolean = true
 }
 
-class SelfTerminatingApplication : Application() {
+// The app's earliest code: Android creates the factory together with the app's class loader, before it loads the
+// Application class.
+class SelfTerminatingComponentFactory : AppComponentFactory() {
     companion object {
         init {
             // Its constructor ends the app with kill().
             System.loadLibrary("selfCheck")
         }
     }
+}
 
+class SelfTerminatingApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         if (SelfCheck.isTampered()) {
