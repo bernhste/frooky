@@ -6,8 +6,6 @@ import { InputObjcHookCollection } from "./inputParsing/inputObjcHookCollection"
 import { InputSwiftHookCollection } from "./inputParsing/inputSwiftHookCollection";
 import { InputSettings } from "./inputParsing/inputSettings";
 
-export const SCHEMA_VERSION = 1;
-
 /**
  * Root of a frooky hook file.
  *

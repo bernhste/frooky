@@ -16,6 +16,12 @@ _VALUE_SETTINGS = {
 }
 
 
+def resolve_ref(schema: dict[str, Any], node: dict[str, Any]) -> dict[str, Any]:
+    while "$ref" in node:
+        node = schema["definitions"][node["$ref"].removeprefix("#/definitions/")]
+    return node
+
+
 def _params_without_brackets(config: Any, err) -> str | None:
     """The hint for `params: [int, fd, { decoder: fd }]`, which lists a type, a type and settings without a type."""
     path = list(err.absolute_path)
@@ -38,12 +44,13 @@ def _misplaced_settings(schema: dict[str, Any], config: Any, err) -> list[str]:
     if err.validator != "additionalProperties":
         return []
     allowed = err.schema["properties"]
-    hook_settings = schema["properties"]["settings"]["properties"]
+    hook_settings = resolve_ref(schema, schema["properties"]["settings"])["properties"]
+    own_settings = resolve_ref(schema, allowed.get("settings", {})).get("properties", {})
     hints = []
     for key in err.instance:
         if key in allowed:
             continue
-        if key in allowed.get("settings", {}).get("properties", {}):
+        if key in own_settings:
             if hint := _params_without_brackets(config, err):
                 return [hint]
             hints.append(f"'{key}' belongs in 'settings', i.e. {{ settings: {{ {key}: ... }} }}")

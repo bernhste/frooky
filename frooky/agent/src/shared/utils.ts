@@ -442,10 +442,6 @@ export function sleepMilliseconds(milliSeconds: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, milliSeconds));
 }
 
-export function sleepSeconds(seconds: number): Promise<void> {
-  return sleepMilliseconds(seconds * 1000);
-}
-
 export function previewValue(value: unknown, maxLength: number = 200): string {
   let text: string;
   try {

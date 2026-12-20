@@ -52,8 +52,6 @@ import { matchesSwiftType } from "../swiftTypeNames";
 import { attachSwiftHook, describeSwiftHook, SwiftHook } from "./swiftHook";
 import { SwiftHookEvent } from "./swiftHookEvent";
 
-export { typeNameSuffixes } from "../swiftRuntimeTypes";
-
 const SWIFT_SELF_REGISTER = "x20";
 const YIELD_AFTER_MS = 15;
 

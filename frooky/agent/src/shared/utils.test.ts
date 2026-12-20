@@ -7,7 +7,6 @@ import {
   formatHashCode,
   compileNamePattern,
   sleepMilliseconds,
-  sleepSeconds,
   toAscii,
   toHex,
   toUtf8,
@@ -401,18 +400,6 @@ describe("Utils", () => {
     it("waits at least the given number of milliseconds before resolving", async () => {
       const start = Date.now();
       await sleepMilliseconds(20);
-      expect(Date.now() - start).toBeGreaterThan(14);
-    });
-  });
-
-  describe("sleepSeconds()", () => {
-    it("resolves", async () => {
-      await expect(sleepSeconds(0.001)).resolves.toBeUndefined();
-    });
-
-    it("waits at least the given number of seconds before resolving", async () => {
-      const start = Date.now();
-      await sleepSeconds(0.02);
       expect(Date.now() - start).toBeGreaterThan(14);
     });
   });

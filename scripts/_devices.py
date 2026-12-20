@@ -89,15 +89,6 @@ class Device:
             env["ADB_SERVER_SOCKET"] = f"tcp:{self.adb_server}"
         return env
 
-    def frida_cli_args(self) -> list[str]:
-        if self.frida_host:
-            return ["-H", self.frida_host]
-        if self.frida_device:
-            return ["-D", self.frida_device]
-        if self.frida_mode == "local":
-            return ["-D", "local"]
-        return []
-
     def frida_address_label(self) -> str:
         if self.frida_host:
             target = f" -n {self.frida_target}" if self.frida_target else ""
@@ -113,10 +104,6 @@ class Device:
             return f"iOS{self.os_version}"
         return ""
 
-    def safe_name(self) -> str:
-        parts = [self.id, self.version_label()]
-        return re.sub(r"[^\w.-]+", "_", "_".join(p for p in parts if p))
-
     def title(self) -> str:
         if self.platform == "android" and self.os_version:
             api = f", API {self.api_level}" if self.api_level else ""
@@ -125,29 +112,6 @@ class Device:
             os_part = f"iOS {self.os_version}" if self.os_version else "iOS"
             return f"{self.id} ({os_part}, {self.kind}/{self.frida_mode})"
         return self.id
-
-    def info_dict(self) -> dict[str, str]:
-        info = {
-            "ID": self.id,
-            "Platform": self.platform,
-            "Kind": self.kind,
-            "Frida mode": self.frida_mode,
-            "Frida target": self.frida_address_label(),
-            "State": self.state,
-        }
-        if self.name:
-            info["Model"] = self.name
-        if self.os_version:
-            info["OS"] = f"Android {self.os_version}" if self.platform == "android" else f"iOS {self.os_version}"
-        if self.api_level:
-            info["API level"] = self.api_level
-        if self.arch:
-            info["Arch"] = self.arch
-        if self.appium_udid:
-            info["Appium UDID"] = self.appium_udid
-        if self.team_id:
-            info["Team ID"] = self.team_id
-        return info
 
 
 def with_port(address: str, default_port: int) -> str:
@@ -285,15 +249,6 @@ def _run_frida_with_timeout(timeout: float, fn: Callable[[], T], *, remote_addre
         raise
     finally:
         timer.cancel()
-
-
-def wait_for_tcp(address: str, timeout: float = GADGET_PORT_TIMEOUT, default_port: int = 27042) -> bool:
-    deadline = time.monotonic() + timeout
-    while time.monotonic() < deadline:
-        if tcp_reachable(address, default_port=default_port, timeout=1.0):
-            return True
-        time.sleep(0.25)
-    return False
 
 
 def wait_for_tcp_closed(address: str, timeout: float = 15.0, default_port: int = 27042) -> bool:
@@ -879,10 +834,6 @@ def discover_ios_targets(*, appium: str | None = None, probe_remote: bool = True
     if probe_remote:
         _probe_discovered_frida_hosts(devices)
     return devices
-
-
-def discover_ios_simulators() -> list[Device]:
-    return [d for d in discover_ios_targets(probe_remote=False) if d.kind == "simulator"]
 
 
 def probe_remote_frida(device: Device) -> Device:

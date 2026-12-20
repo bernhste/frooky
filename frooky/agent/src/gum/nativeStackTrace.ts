@@ -90,8 +90,3 @@ export function symbolizeSwizzledFrames(rawFrames: NativePointer[], limit: numbe
   for (let i = 0; i < count; i++) frames[i] = formatNativeFrame(rawFrames[i]);
   return frames;
 }
-
-export function swizzledCallerAndFrames(limit: number): { returnAddress?: NativePointer; frames: string[] } {
-  const { returnAddress, rawFrames } = swizzledCaller(limit);
-  return { returnAddress, frames: limit > 0 ? symbolizeSwizzledFrames(rawFrames, limit) : [] };
-}

@@ -9,9 +9,10 @@ import { PlatformStackTrace } from "../../../shared/platformStackTrace";
 import { canCompileCModule, HANG_TIMEOUT_MS, untilHooked } from "../../../shared/testSupport";
 import { IosStackTrace } from "../../iosStackTrace";
 import { unloadedSwiftFramework, within } from "../../testModules";
+import { typeNameSuffixes } from "../swiftRuntimeTypes";
 import { describeSwiftHook, SwiftHook } from "./swiftHook";
 import { SwiftHookEvent } from "./swiftHookEvent";
-import { SwiftHookManager, typeNameSuffixes } from "./swiftHookManager";
+import { SwiftHookManager } from "./swiftHookManager";
 
 // Swift types in the iOS target app (tests/target-apps/ios/value-passing).
 const TARGET_APP = "MASTestApp";

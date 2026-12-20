@@ -47,7 +47,6 @@ AGENT_DIR = ROOT / "frooky" / "agent"
 INTEGRATION_TESTS_DIR = ROOT / "tests" / "host" / "integration"
 INSTALL_TIMEOUT = 300
 APPIUM_BASE_SYSTEM_PORT = 8210
-SHARED_AGENT_TEST_PATHS = ["./src/shared", "./src/FrookyAgent.test.ts"]
 NATIVE_AGENT_TEST_PATHS = ["./src/gum", "./src/native"]
 ANDROID_ONLY_TEST_PATHS = ["./src/android", *NATIVE_AGENT_TEST_PATHS]
 IOS_ONLY_TEST_PATHS = ["./src/ios", *NATIVE_AGENT_TEST_PATHS]

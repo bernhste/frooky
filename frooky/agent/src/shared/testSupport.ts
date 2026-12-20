@@ -88,13 +88,6 @@ export function writeSockaddrFamily(address: NativePointer, family: number, leng
   }
 }
 
-export function utf8Bytes(text: string): number[] {
-  const utf8 = Memory.allocUtf8String(text);
-  const bytes: number[] = [];
-  for (let byte = utf8.readU8(); byte !== 0; byte = utf8.add(bytes.length).readU8()) bytes.push(byte);
-  return bytes;
-}
-
 export const canCompileCModule = Process.codeSigningPolicy === "optional";
 
 export function describeWithCModule(name: string, fn: () => void): void {

@@ -105,12 +105,11 @@ export function typeSymbolFilter(typeName: string, leafName: string): (symbolNam
   const allowStdlibSubstitution = typeName.startsWith("Swift.") || typeName.startsWith("_Concurrency.");
   const subwords = typeSubwords(leafName);
   return (symbolName: string) => {
-    if (!isSwiftSymbol(symbolName)) return false;
     if (allowStdlibSubstitution && STDLIB_SUBSTITUTION_SYMBOL.test(symbolName)) return true;
     for (let i = 0; i < subwords.length; i++) {
       if (!symbolName.includes(subwords[i])) return false;
     }
-    return true;
+    return isSwiftSymbol(symbolName);
   };
 }
 
@@ -123,8 +122,7 @@ export function findTypeMethods(module: Module, typeName: string, leafName: stri
   const cached = typeMethodsCache.get(cacheKey);
   if (cached) return cached;
 
-  const allowStdlibSubstitution = typeName.startsWith("Swift.") || typeName.startsWith("_Concurrency.");
-  const subwords = typeSubwords(leafName);
+  const mayNameType = typeSymbolFilter(typeName, leafName);
   // Exclude nested types and property accessors.
   const methodStart = /^[A-Za-z_]\w*(<.*>)?\(/;
 
@@ -138,16 +136,7 @@ export function findTypeMethods(module: Module, typeName: string, leafName: stri
   for (let i = 0; i < symbols.length; i++) {
     const symbol = symbols[i];
     const mangledName = symbol.name;
-    if (!(allowStdlibSubstitution && STDLIB_SUBSTITUTION_SYMBOL.test(mangledName))) {
-      let matchesSubwords = true;
-      for (let j = 0; j < subwords.length; j++) {
-        if (!mangledName.includes(subwords[j])) {
-          matchesSubwords = false;
-          break;
-        }
-      }
-      if (!matchesSubwords) continue;
-    }
+    if (!mayNameType(mangledName)) continue;
     const rawDemangled = Swift.demangle(mangledName);
     if (!rawDemangled) continue;
     const isDispatchThunk = DISPATCH_THUNK_PREFIX.test(rawDemangled);

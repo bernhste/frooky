@@ -13,7 +13,7 @@ from frooky.runner.config import (
     uses_agent_bridge,
     validate_hook_config,
 )
-from frooky.runner.hook_file_hints import _VALUE_SETTINGS
+from frooky.runner.hook_file_hints import _VALUE_SETTINGS, resolve_ref
 
 
 class TestLoadHookConfigs:
@@ -624,11 +624,20 @@ class TestForms:
 
     def test_knows_every_setting_of_a_value(self):
         schema = json.loads((Path(__file__).parents[4] / "frooky" / "frooky-config.schema.json").read_text())
-        native = next(c for c in schema["properties"]["hookCollections"]["items"]["anyOf"] if "module" in c["properties"])
-        detailed = next(hook for form in native["properties"]["hooks"]["items"]["anyOf"] for hook in form.get("anyOf", []))
-        forms = [detailed["properties"]["params"]["items"], detailed["properties"]["returns"]]
-        settings = {key for form in forms for branch in form["anyOf"] if "properties" in branch for key in branch["properties"]["settings"]["properties"]}
-        assert settings - set(schema["properties"]["settings"]["properties"]) == set(_VALUE_SETTINGS)
+
+        def resolved(node):
+            return resolve_ref(schema, node)
+
+        def settings_in(node):
+            return resolved(resolved(node)["properties"]["settings"])["properties"].keys()
+
+        collections = [resolved(c) for c in schema["properties"]["hookCollections"]["items"]["anyOf"]]
+        native = next(c for c in collections if "module" in c["properties"])
+        hook_forms = [resolved(form) for form in resolved(native["properties"]["hooks"]["items"])["anyOf"]]
+        detailed = next(resolved(hook) for form in hook_forms for hook in form.get("anyOf", []))
+        forms = [resolved(detailed["properties"]["params"]["items"]), resolved(detailed["properties"]["returns"])]
+        settings = {key for form in forms for branch in map(resolved, form["anyOf"]) if "properties" in branch for key in settings_in(branch)}
+        assert settings - settings_in(schema) == set(_VALUE_SETTINGS)
 
 
 class TestRepeatedKeys:
