@@ -766,20 +766,20 @@ Some apps end themselves as soon as they detect Frida, a rooted device or a chan
 
 On Android, when frooky spawns the app (`-f`):
 
-|                   The app ends itself                   |             No option             |               `-v`                |                 `-l`                  |             `-l` and `-v`              |
-| :-----------------------------------------------------: | :-------------------------------: | :-------------------------------: | :-----------------------------------: | :------------------------------------: |
-| **Early, in native code**,<br>with `installEarly: true` | 💀 Dies<br>❌ events<br>❌ reason | 💀 Dies<br>✅ events<br>✅ reason | 🟢 Survives<br>✅ events<br>❌ reason | 🟢 Survives<br>✅ events<br>✅ reason  |
-|  **Early, in native code**,<br>without `installEarly`   | 💀 Dies<br>❌ events<br>❌ reason | 💀 Dies<br>❌ events<br>✅ reason | 🟢 Survives<br>❌ events<br>❌ reason | 🟢 Survives<br>❌ events<br>✅ reason  |
-|             **While it starts**,<br>in Java             | 💀 Dies<br>❌ events<br>❌ reason | 💀 Dies<br>✅ events<br>✅ reason | 🟢 Survives<br>✅ events<br>❌ reason | 🟢 Survives<br>✅ events<br>➖ no call |
-|             **Later**,<br>while you use it              | 💀 Dies<br>❌ events<br>❌ reason | 💀 Dies<br>✅ events<br>✅ reason | 🟢 Survives<br>✅ events<br>❌ reason | 🟢 Survives<br>✅ events<br>✅ reason  |
+| The app ends itself                                                                                                 | No option                         | `-v`                              | `-l`                                  | `-l` and `-v`                          |
+| ------------------------------------------------------------------------------------------------------------------- | --------------------------------- | --------------------------------- | ------------------------------------- | -------------------------------------- |
+| **Before [`targetReady`](#targetready)**<br>Native code, e.g. of the component factory<br>With `installEarly: true` | 💀 Dies<br>❌ events<br>❌ reason | 💀 Dies<br>✅ events<br>✅ reason | 🟢 Survives<br>✅ events<br>❌ reason | 🟢 Survives<br>✅ events<br>✅ reason  |
+| **Before [`targetReady`](#targetready)**<br>Native code, e.g. of the component factory<br>Without `installEarly`    | 💀 Dies<br>❌ events<br>❌ reason | 💀 Dies<br>❌ events<br>✅ reason | 🟢 Survives<br>❌ events<br>❌ reason | 🟢 Survives<br>❌ events<br>✅ reason  |
+| **After [`targetReady`](#targetready)**<br>Java code while the app starts,<br>e.g. `Application.onCreate()`         | 💀 Dies<br>❌ events<br>❌ reason | 💀 Dies<br>✅ events<br>✅ reason | 🟢 Survives<br>✅ events<br>❌ reason | 🟢 Survives<br>✅ events<br>➖ no call |
+| **App is running**<br>An `Activity` is shown,<br>e.g. when you press a button                                       | 💀 Dies<br>❌ events<br>❌ reason | 💀 Dies<br>✅ events<br>✅ reason | 🟢 Survives<br>✅ events<br>❌ reason | 🟢 Survives<br>✅ events<br>✅ reason  |
 
 On iOS, an app that [Frida Gadget holds at launch](./ios.md#apps-that-wait-for-frooky) (`-f re.frida.Gadget`):
 
-|               The app ends itself               |             No option             |               `-v`                |                 `-l`                  |             `-l` and `-v`              |
-| :---------------------------------------------: | :-------------------------------: | :-------------------------------: | :-----------------------------------: | :------------------------------------: |
-|          **Early**,<br>before `main()`          | 💀 Dies<br>❌ events<br>❌ reason | 💀 Dies<br>✅ events<br>✅ reason | 🟢 Survives<br>✅ events<br>❌ reason | 🟢 Survives<br>✅ events<br>✅ reason  |
-| **While it starts**,<br>in `didFinishLaunching` | 💀 Dies<br>❌ events<br>❌ reason | 💀 Dies<br>✅ events<br>✅ reason | 🟢 Survives<br>✅ events<br>❌ reason | 🟢 Survives<br>✅ events<br>➖ no call |
-|         **Later**,<br>while you use it          | 💀 Dies<br>❌ events<br>❌ reason | 💀 Dies<br>✅ events<br>✅ reason | 🟢 Survives<br>✅ events<br>❌ reason | 🟢 Survives<br>✅ events<br>✅ reason  |
+| The app ends itself                                                              | No option                         | `-v`                              | `-l`                                  | `-l` and `-v`                          |
+| -------------------------------------------------------------------------------- | --------------------------------- | --------------------------------- | ------------------------------------- | -------------------------------------- |
+| **Before `main()`**<br>The app's binary loads,<br>e.g. a constructor             | 💀 Dies<br>❌ events<br>❌ reason | 💀 Dies<br>✅ events<br>✅ reason | 🟢 Survives<br>✅ events<br>❌ reason | 🟢 Survives<br>✅ events<br>✅ reason  |
+| **After `main()`**<br>While the app starts,<br>e.g. `didFinishLaunching`         | 💀 Dies<br>❌ events<br>❌ reason | 💀 Dies<br>✅ events<br>✅ reason | 🟢 Survives<br>✅ events<br>❌ reason | 🟢 Survives<br>✅ events<br>➖ no call |
+| **App is running**<br>The first screen is shown,<br>e.g. when you press a button | 💀 Dies<br>❌ events<br>❌ reason | 💀 Dies<br>✅ events<br>✅ reason | 🟢 Survives<br>✅ events<br>❌ reason | 🟢 Survives<br>✅ events<br>✅ reason  |
 
 If Gadget doesn't hold the app, frooky only attaches after the start, so only the last row applies. `-f` in the Simulator doesn't hold it either, see [Timing](./ios.md#timing).
 
@@ -787,8 +787,7 @@ What the cells mean:
 
 - **Events:** does the output have the hooked calls right before the app ends itself, or would have?
 - **Reason:** does frooky log the call that ends the app, e.g. `kill()`, and its stack trace?
-- **Early:** on Android, native code that runs before `targetReady`, e.g. `kill()` in a library that the component factory loads. On iOS, a constructor of the app's binary.
-- **While it starts:** e.g. `System.exit()` in `Application.onCreate()`, or `exit()` in `didFinishLaunching` on iOS. The script overrides the check here, so the app never makes the call, and there is nothing to log.
+- **No call:** the script overrides the check here, not the call that ends the app. The check passes, so the app never calls e.g. `exit()`, and frooky has no reason to log.
 - **Without `-v`**, frooky loses the last events if the app dies, as it sends them in batches.
 
 So start with `-v` and without a script, to see which call ends the app and where it comes from. Then stop that call, or better the check behind it, with a script:
