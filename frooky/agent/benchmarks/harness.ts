@@ -41,7 +41,7 @@ export type CaseResult = {
 };
 
 const IS_DARWIN = Process.platform === "darwin";
-const CLOCK_MONOTONIC = IS_DARWIN ? 6 : 1;
+export const CLOCK_MONOTONIC = IS_DARWIN ? 6 : 1;
 const CLOCK_THREAD_CPUTIME_ID = IS_DARWIN ? 16 : 3;
 const clockGettime = new NativeFunction(Module.getGlobalExportByName("clock_gettime"), "int", ["int", "pointer"]);
 const pthreadCreate = new NativeFunction(Module.getGlobalExportByName("pthread_create"), "int", ["pointer", "pointer", "pointer", "pointer"]);
@@ -52,7 +52,7 @@ const setThreadQos = IS_DARWIN
   ? new NativeFunction(Module.getGlobalExportByName("pthread_set_qos_class_self_np"), "int", ["uint", "int"])
   : undefined;
 
-function readClock(clock: number): number {
+export function readClock(clock: number): number {
   const time = Memory.alloc(16);
   clockGettime(clock, time);
   return time.readS64().toNumber() * 1e9 + time.add(8).readS64().toNumber();

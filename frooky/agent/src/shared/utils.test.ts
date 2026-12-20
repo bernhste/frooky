@@ -56,6 +56,16 @@ describe("Utils", () => {
       expect(matchOf(pattern, "other_SSL_read")).toBeNull();
     });
 
+    it("needs each part of the pattern in its order, without overlaps", () => {
+      const pattern = compileNamePattern("*ab*ba*");
+
+      expect(matchOf(pattern, "abba")).toBe("abba");
+      expect(matchOf(pattern, "xabxbax")).toBe("xabxbax");
+      expect(matchOf(pattern, "aba")).toBeNull();
+      expect(matchOf(pattern, "baab")).toBeNull();
+      expect(matchOf(compileNamePattern("ab*ab"), "abxabxab")).toBe("abxabxab");
+    });
+
     it("takes no longer with many wildcards", () => {
       const pattern = compileNamePattern("*a".repeat(12) + "*b");
       const name = "a".repeat(200);

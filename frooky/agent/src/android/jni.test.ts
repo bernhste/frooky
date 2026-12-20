@@ -1,5 +1,5 @@
 import Java from "frida-java-bridge";
-import { identityHashCode, readJavaString, RuntimeClassName } from "./jni";
+import { dexClassNames, identityHashCode, readJavaString, RuntimeClassName } from "./jni";
 
 const asObject = (value: Java.Wrapper): Java.Wrapper => Java.cast(value, Java.use("java.lang.Object"));
 const arrayOf = (elementClass: Java.Wrapper): Java.Wrapper => Java.use("java.lang.reflect.Array").newInstance(elementClass, 1);
@@ -44,6 +44,19 @@ describe("readJavaString()", () => {
       expect(start.length).toBeGreaterThanOrEqual(Math.min(limit + 1, text.length));
       expect(encodeURIComponent(start)).toBeDefined();
     }
+  });
+});
+
+describe("dexClassNames()", () => {
+  it("returns the names that DexFile.getClassNameList() does", () => {
+    const dexFileClass = Java.use("dalvik.system.DexFile");
+    const apk = Java.use("android.app.ActivityThread").currentApplication().getPackageCodePath();
+    const cookie = dexFileClass.$new(apk).mCookie.value;
+
+    const names = dexClassNames(dexFileClass, cookie);
+
+    expect(names.length).toBeGreaterThan(100);
+    expect(names).toEqual(Array.from(dexFileClass.getClassNameList(cookie)));
   });
 });
 

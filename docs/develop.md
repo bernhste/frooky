@@ -323,6 +323,17 @@ uv run scripts/benchmark_hooks.py -d ios-simulator --without-cmodule      # hook
 
 It compiles `frooky/agent/benchmarks/` with the current agent sources, restarts the target app and prints two Markdown tables: the median time per call in a loop, and the time of the first call on a new thread. `-o <file>` writes every measurement as JSON. A time is marked with `(!)` if frooky didn't record, or drop, every call as the case expects. Only compare times of the same device, as emulators and phones differ. Update the tables in [Performance](./under-the-hood/README.md#performance) when a change makes them wrong.
 
+### benchmark_install.py
+
+Measures how long frooky takes to install hooks, from a single method to class patterns, on the same devices. Calls before a hook is installed are missed, so run it before and after a change to how hooks are searched or installed.
+
+```bash
+uv run scripts/benchmark_install.py -a                                    # all devices, about 2 minutes
+uv run scripts/benchmark_install.py -d emulator-5554 -k java              # only the cases whose name contains the text
+```
+
+Each measurement loads the agent again, as its caches are empty when frooky starts. The script prints three Markdown tables: the time until all hooks are installed, the part of it that installs them instead of searching for them, and the longest time that another thread waited for the JavaScript lock, which is how long the app can hang. `-o <file>` writes every measurement as JSON. It shows how many methods or functions each case hooks while it runs: this differs between OS versions.
+
 ### prepare_android_devices.py
 
 Sets up each Android device for frooky (also invoked by CI and by `scripts/devices.py prepare`):

@@ -24,9 +24,30 @@ function isClassSeparator(name: string, index: number): boolean {
   return name[index] === "." || (name[index] === "$" && /[A-Z]/.test(name[index + 1] ?? ""));
 }
 
+// Runs of characters that a matching name contains in this order.
+function literalsOf(tokens: PatternToken[]): string[] {
+  const literals = [""];
+  for (const token of tokens) {
+    if (token.kind === "char") literals[literals.length - 1] += token.char;
+    else if (literals.at(-1) !== "") literals.push("");
+  }
+  return literals.filter((literal) => literal !== "");
+}
+
 function compilePattern(tokens: PatternToken[]): NamePattern {
+  const literals = literalsOf(tokens);
+  const start = tokens[0]?.kind === "char" ? literals[0] : "";
+
   return {
     test(name: string): boolean {
+      // Rules out most names with the engine's built-ins: patterns are tested against all classes of an app.
+      if (!name.startsWith(start)) return false;
+      for (let i = 0, from = 0; i < literals.length; i++) {
+        const index = name.indexOf(literals[i], from);
+        if (index === -1) return false;
+        from = index + literals[i].length;
+      }
+
       const n = name.length;
       let reach = new Uint8Array(n + 1);
       reach[0] = 1;

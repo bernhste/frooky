@@ -10,6 +10,8 @@ export interface ObjcHook extends Hook {
   methodType: ObjcMethodType;
   address: NativePointer;
   methodHandle?: NativePointer;
+  // The class that has the method itself, its metaclass for a class method.
+  classHandle?: NativePointer;
   params: Param[];
   // From the method's type encoding; determines register classes and swizzle signature regardless of declared params.
   encodedArgTypes: string[];

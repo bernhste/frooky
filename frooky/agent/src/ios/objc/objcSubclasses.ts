@@ -213,7 +213,70 @@ function subclassPointers(base: NativePointer): NativePointer[] {
   return subclasses;
 }
 
-export function subclassesOverriding(base: ObjC.Object, kind: "-" | "+", selector: string, implementation: NativePointer): string[] {
+export type ObjcMethodRef = { kind: "-" | "+"; selector: string; implementation: NativePointer };
+
+// Up to here, looking up each method in each subclass is faster than reading all methods of the subclasses.
+const MAX_SINGLE_LOOKUPS = 10;
+
+// For each method, the names of the subclasses that implement it themselves or inherit it from one that does.
+export function subclassesOverriding(base: ObjC.Object, methods: readonly ObjcMethodRef[]): string[][] {
+  if (methods.length <= MAX_SINGLE_LOOKUPS) return methods.map((method) => subclassesOverridingMethod(base, method));
+
+  const overriding: string[][] = methods.map(() => []);
+  for (const kind of ["-", "+"] as const) {
+    const indexBySelector = new Map<string, number>();
+    methods.forEach((method, i) => {
+      if (method.kind === kind) indexBySelector.set(ObjC.api.sel_registerName(Memory.allocUtf8String(method.selector)).toString(), i);
+    });
+    if (indexBySelector.size > 0) collectOverriding(base, kind, methods, indexBySelector, overriding);
+  }
+  return overriding;
+}
+
+function collectOverriding(
+  base: ObjC.Object,
+  kind: "-" | "+",
+  methods: readonly ObjcMethodRef[],
+  indexBySelector: Map<string, number>,
+  overriding: string[][],
+): void {
+  const { class_getName, class_getSuperclass, object_getClass } = ObjC.api;
+  const implementationsByClass = new Map<string, Map<number, NativePointer>>();
+  // A class comes after its superclass in subclassPointers().
+  for (const subclass of subclassPointers(base.handle)) {
+    const inherited = implementationsByClass.get(class_getSuperclass(subclass).toString());
+    const own = ownImplementations(kind === "+" ? object_getClass(subclass) : subclass, indexBySelector);
+    const implementations = inherited && own.size > 0 ? new Map([...inherited, ...own]) : (inherited ?? own);
+    if (implementations.size === 0) continue;
+    implementationsByClass.set(subclass.toString(), implementations);
+    const name: string = class_getName(subclass).readUtf8String();
+    for (const [i, implementation] of implementations) {
+      if (!implementation.equals(methods[i].implementation)) overriding[i].push(name);
+    }
+  }
+}
+
+function ownImplementations(objcClass: NativePointer, indexBySelector: Map<string, number>): Map<number, NativePointer> {
+  const { class_copyMethodList, free, method_getImplementation, method_getName } = ObjC.api;
+  const implementations = new Map<number, NativePointer>();
+  const count = Memory.alloc(4);
+  const list: NativePointer = class_copyMethodList(objcClass, count);
+  if (list.isNull()) return implementations;
+  try {
+    const n = count.readU32();
+    for (let i = 0; i < n; i++) {
+      const method = list.add(i * Process.pointerSize).readPointer();
+      const index = indexBySelector.get(method_getName(method).toString());
+      // The runtime calls the first method of a selector, e.g. that of a category.
+      if (index !== undefined && !implementations.has(index)) implementations.set(index, method_getImplementation(method));
+    }
+  } finally {
+    free(list);
+  }
+  return implementations;
+}
+
+function subclassesOverridingMethod(base: ObjC.Object, { kind, selector, implementation }: ObjcMethodRef): string[] {
   const api = ObjC.api;
   const sel = api.sel_registerName(Memory.allocUtf8String(selector));
   const names: string[] = [];

@@ -8,6 +8,7 @@ import { compileClassPattern, NamePattern, plural } from "../../shared/utils";
 import { useJavaClass } from "../decoders/utils/javaValues";
 import { enumerateLoadedClassNames } from "../javaBridgeWorkarounds";
 import { classFactoryOf, useDeclaredClass } from "../javaClassFactories";
+import { dexClassNames } from "../jni";
 
 export type MethodObserver = (instance: Java.Wrapper, args: any[], returnValue: any) => void;
 export type ObserveMethod = (method: Java.Method, methodName: string, observer: MethodObserver) => void;
@@ -218,12 +219,14 @@ export class JavaClassResolver {
   private matchPatterns(patternLookups: Lookup[], loaders: Java.Wrapper[], includeLoaded: boolean): void {
     if (patternLookups.length === 0) return;
 
+    const patterns = patternLookups.map(({ pattern }) => pattern!);
+    const matching = (names: string[]) => names.filter((name) => patterns.some((pattern) => pattern.test(name)));
     const candidates = new Map<string, Java.Wrapper | null>();
     if (includeLoaded) {
-      for (const name of enumerateLoadedClassNames()) candidates.set(name, null);
+      for (const name of matching(enumerateLoadedClassNames())) candidates.set(name, null);
     }
     for (const loader of loaders) {
-      for (const name of this.classNamesOf(loader)) {
+      for (const name of matching(this.classNamesOf(loader))) {
         if (!candidates.get(name)) candidates.set(name, loader);
       }
     }
@@ -252,7 +255,7 @@ export class JavaClassResolver {
       const names: string[] = [];
       for (const element of Java.cast(loader, baseDexClassLoader).pathList.value.dexElements.value) {
         const dexFile = element.dexFile.value;
-        if (dexFile !== null) names.push(...dexFileClass.getClassNameList(dexFile.mCookie.value));
+        if (dexFile !== null) for (const name of dexClassNames(dexFileClass, dexFile.mCookie.value)) names.push(name);
       }
       return names;
     } catch (e) {

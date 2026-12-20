@@ -214,9 +214,14 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
 
   private warnAboutOverridingSubclasses(classes: ObjC.Object[], hooks: ObjcHook[], source?: string): void {
     for (const objcClass of classes) {
-      for (const hook of hooks.filter((h) => h.objcClass === objcClass.$className)) {
-        const kind = hook.methodType === "class" ? "+" : "-";
-        const overriding = subclassesOverriding(objcClass, kind, hook.selector, hook.address);
+      const className = objcClass.$className;
+      const classHooks = hooks.filter((h) => h.objcClass === className);
+      const overridingByHook = subclassesOverriding(
+        objcClass,
+        classHooks.map(({ methodType, selector, address }) => ({ kind: methodType === "class" ? "+" : "-", selector, implementation: address })),
+      );
+      for (const [i, hook] of classHooks.entries()) {
+        const overriding = overridingByHook[i];
         if (overriding.length === 0) continue;
         const examples = overriding.slice(0, 3).join(", ") + (overriding.length > 3 ? ", ..." : "");
         logger.warn(
@@ -233,7 +238,8 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
     source?: string,
   ): void {
     for (const objcClass of classes) {
-      const classHooks = hooks.filter((h) => h.objcClass === objcClass.$className);
+      const className = objcClass.$className;
+      const classHooks = hooks.filter((h) => h.objcClass === className);
       if (classHooks.length === 0) continue;
       const hookedByImplementation = new Map<string, string[]>();
       for (const hook of classHooks) {
@@ -327,6 +333,7 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
       methodType: methodName[0] === "+" ? "class" : "instance",
       address: method.implementation,
       methodHandle: method.handle,
+      classHandle: methodName[0] === "+" ? ObjC.api.object_getClass(objcClass.handle) : objcClass.handle,
       params,
       encodedArgTypes: signature.argTypes,
       encodedReturnType: signature.returnType,

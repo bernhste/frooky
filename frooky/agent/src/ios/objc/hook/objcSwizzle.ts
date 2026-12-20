@@ -28,6 +28,7 @@ const RETIRED_SWIZZLE_IDLE_MS = 1000;
 
 type SwizzledMethod<C> = {
   methodHandle: NativePointer;
+  classHandle?: NativePointer;
   origImp: NativePointer;
   // Retained until the method is restored and no thread can still be executing inside it.
   callback: NativeCallback<NativeCallbackReturnType, NativeCallbackArgumentType[]>;
@@ -89,7 +90,21 @@ export function swizzleCallTypes(
   return { argTypes: callbackArgTypes(encodedArgTypes), returnType: toReturnType(encodedReturnType) };
 }
 
-// Swizzles via method_setImplementation, deferring callback release until no call is in flight and none finished for idleMs.
+let replaceMethod: NativeFunction<NativePointer, [NativePointer, NativePointer, NativePointer, NativePointer]> | undefined;
+
+// method_setImplementation() doesn't know the class of the method, so it flushes the method caches of all classes, which
+// takes ~2 ms on an iPhone. class_replaceMethod() only flushes those of the class and its subclasses.
+function setImplementation(method: NativePointer, implementation: NativePointer, classHandle?: NativePointer): void {
+  const { method_getName, method_getTypeEncoding, method_setImplementation } = ObjC.api;
+  if (!classHandle) {
+    method_setImplementation(method, implementation);
+    return;
+  }
+  replaceMethod ??= new NativeFunction(Module.getGlobalExportByName("class_replaceMethod"), "pointer", ["pointer", "pointer", "pointer", "pointer"]);
+  replaceMethod(classHandle, method_getName(method), implementation, method_getTypeEncoding(method));
+}
+
+// Swizzles via setImplementation(), deferring callback release until no call is in flight and none finished for idleMs.
 export class ObjcSwizzler<C = unknown> {
   private readonly methods = new Map<string, SwizzledMethod<C>>();
   private retired: RetiredSwizzle[] = [];
@@ -136,6 +151,7 @@ export class ObjcSwizzler<C = unknown> {
 
     const entry: SwizzledMethod<C> = {
       methodHandle,
+      classHandle: hook.hook.classHandle,
       origImp,
       callback: undefined as unknown as NativeCallback<NativeCallbackReturnType, NativeCallbackArgumentType[]>,
       hooks: [hook],
@@ -226,7 +242,7 @@ export class ObjcSwizzler<C = unknown> {
       return retVal;
     }
 
-    ObjC.api.method_setImplementation(methodHandle, entry.callback);
+    setImplementation(methodHandle, entry.callback, hook.hook.classHandle);
     this.methods.set(key, entry);
   }
 
@@ -256,7 +272,7 @@ export class ObjcSwizzler<C = unknown> {
   }
 
   private restore(entry: SwizzledMethod<C>): void {
-    ObjC.api.method_setImplementation(entry.methodHandle, entry.origImp);
+    setImplementation(entry.methodHandle, entry.origImp, entry.classHandle);
     this.retired.push({ entry: entry as SwizzledMethod<unknown>, finished: entry.finished });
     this.scheduleRelease();
   }

@@ -72,6 +72,24 @@ describe("ObjcSwizzler", () => {
     instance.release();
   });
 
+  it("swizzles and restores a method of a known class also for a subclass that has called it", async () => {
+    const swizzler = new ObjcSwizzler(IDLE_MS);
+    const subclass = ObjC.classes[`${CLASS_NAME}Child`] ?? ObjC.registerClass({ name: `${CLASS_NAME}Child`, super: TestClass });
+    const child = subclass.alloc().init();
+    let calls = 0;
+    expect(child.add_to_(2, 3)).toBe(5);
+
+    const hook = swizzledHook(() => calls++);
+    swizzler.add(method(), original, TWO_INTS, { ...hook, hook: { classHandle: TestClass.handle } as ObjcHook });
+    expect(child.add_to_(2, 3)).toBe(5);
+    expect(await swizzler.restoreAll(5000)).toBe(true);
+    expect(child.add_to_(2, 3)).toBe(5);
+
+    expect(implementation()).toEqual(original);
+    expect(calls).toBe(1);
+    child.release();
+  });
+
   describe("restoreAll()", () => {
     it("points every swizzled method at its original implementation again", async () => {
       const swizzler = new ObjcSwizzler(IDLE_MS);

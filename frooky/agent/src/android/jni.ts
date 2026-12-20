@@ -13,6 +13,7 @@ type JniFunctions = {
 type JniEnv = {
   handle: NativePointer;
   findClass(name: string): NativePointer;
+  newStringUtf(text: string): NativePointer;
   newGlobalRef(reference: NativePointer): NativePointer;
   getStaticMethodId(classRef: NativePointer, name: string, signature: string): NativePointer;
   staticVaMethod(returnType: string, argTypes: string[]): NativeFunction<number, NativePointer[]>;
@@ -63,6 +64,33 @@ export function readJavaString(string: NativePointer, limit: number): string {
   // Frida can't read half a surrogate pair.
   if (count < length && (characters.add((count - 1) * 2).readU16() & 0xfc00) === 0xd800) count--;
   return characters.readUtf16String(count)!;
+}
+
+// DexFile.getClassNameList(). The bridge would read each of an app's many thousand names with its own JNI calls.
+export function dexClassNames(dexFileClass: Java.Wrapper, cookie: Java.Wrapper): string[] {
+  const env: JniEnv = Java.vm.getEnv();
+  const { deleteLocalRef } = jniFunctions(env);
+  const callStatic = (argTypes: string[], ...args: NativePointer[]): NativePointer => {
+    const result = env.staticVaMethod("pointer", argTypes)(env.handle, ...args) as unknown as NativePointer;
+    env.throwIfExceptionPending();
+    return result;
+  };
+  const references: NativePointer[] = [];
+  const local = (reference: NativePointer) => {
+    references.push(reference);
+    return reference;
+  };
+  try {
+    const names = local(callStatic(["pointer"], dexFileClass.class.$h, dexFileClass.getClassNameList.overload("java.lang.Object").handle, cookie.$h));
+    if (names.isNull()) return [];
+    const stringClass = local(env.findClass("java/lang/String"));
+    const join = env.getStaticMethodId(stringClass, "join", "(Ljava/lang/CharSequence;[Ljava/lang/CharSequence;)Ljava/lang/String;");
+    const separator = local(env.newStringUtf("\n"));
+    const text = readJavaString(local(callStatic(["pointer", "pointer"], stringClass, join, separator, names)), Infinity);
+    return text === "" ? [] : text.split("\n");
+  } finally {
+    for (const reference of references) if (!reference.isNull()) deleteLocalRef(env.handle, reference);
+  }
 }
 
 const classRefs = new Map<string, NativePointer>();
