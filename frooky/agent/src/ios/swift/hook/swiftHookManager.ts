@@ -324,7 +324,7 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
       const method = findMethodBySymbol(entry.module, entry.qualifiedName, declaration.method);
       return method ? [method] : [];
     }
-    return findTypeMethods(entry.module, entry.qualifiedName, entry.leafName);
+    return findTypeMethods(entry.module, entry.qualifiedName);
   }
 
   private resolveMethods(entry: TypeEntry, declaration: SwiftHookDeclaration): SwiftHook[] {

@@ -13,7 +13,8 @@ export type SwiftMethodDetails = {
 
 type NamedAddress = { name: string; address: NativePointer };
 // `names` has the name of each symbol on a line, which starts at the offset in `starts`.
-type ModuleSymbols = { symbols: NamedAddress[]; names: string; starts: Uint32Array };
+// `byWord` has the symbols that contain a word already searched for.
+type ModuleSymbols = { symbols: NamedAddress[]; names: string; starts: Uint32Array; byWord: Map<string, NamedAddress[]> };
 
 const MAX_CACHED_MODULES = 8;
 const moduleSymbolsCache = new Map<string, ModuleSymbols>();
@@ -54,7 +55,7 @@ function moduleSymbols(module: Module): ModuleSymbols {
       starts[i] = start;
       start += symbols[i].name.length + 1;
     }
-    cached = { symbols, names: symbols.map(({ name }) => name).join("\n"), starts };
+    cached = { symbols, names: symbols.map(({ name }) => name).join("\n"), starts, byWord: new Map() };
     if (moduleSymbolsCache.size >= MAX_CACHED_MODULES) {
       const oldest = moduleSymbolsCache.keys().next().value;
       if (oldest !== undefined) moduleSymbolsCache.delete(oldest);
@@ -76,7 +77,7 @@ function lineAt(starts: Uint32Array, offset: number): number {
 }
 
 // Searches all names as one text, as a loop over the 100,000 symbols and more of a framework takes longer.
-function symbolsContaining({ symbols, names, starts }: ModuleSymbols, text: string): NamedAddress[] {
+function symbolsContaining({ symbols, names, starts, byWord }: ModuleSymbols, text: string): NamedAddress[] {
   const found: NamedAddress[] = [];
   let offset = names.indexOf(text);
   while (offset !== -1) {
@@ -84,6 +85,7 @@ function symbolsContaining({ symbols, names, starts }: ModuleSymbols, text: stri
     found.push(symbols[line]);
     offset = line + 1 < starts.length ? names.indexOf(text, starts[line + 1]) : -1;
   }
+  byWord.set(text, found);
   return found;
 }
 
@@ -120,8 +122,16 @@ function memberTailOf(demangledWithoutStatic: string, typeName: string): string 
 const IDENTIFIER_SUBWORDS = /[A-Z]+(?=[A-Z][a-z])|[A-Z]?[a-z]+|[A-Z]+|[0-9]+/g;
 const STDLIB_SUBSTITUTION_SYMBOL = /^_?(?:\$[sS]|_T0)S/;
 
-function typeSubwords(leafName: string): string[] {
-  return /^[A-Za-z0-9_$]+$/.test(leafName) ? [...new Set(leafName.match(IDENTIFIER_SUBWORDS) ?? [])].sort((a, b) => b.length - a.length) : [];
+function subwords(identifier: string): string[] {
+  const words = /^[A-Za-z0-9_$]+$/.test(identifier) ? (identifier.match(IDENTIFIER_SUBWORDS) ?? []) : [];
+  return [...new Set(words)].sort((a, b) => b.length - a.length);
+}
+
+// The words of each type in `Module.Outer.Inner`, outermost first. Of a name that isn't plain, e.g. of a private type,
+// only the last part is known to be in the symbol as it is written.
+function typeSubwords(typeName: string): string[][] {
+  const parts = typeName.split(".");
+  return (/[<(]/.test(typeName) ? parts.slice(-1) : parts.slice(parts.length > 1 ? 1 : 0)).map(subwords);
 }
 
 function hasStdlibSubstitutions(typeName: string): boolean {
@@ -130,30 +140,45 @@ function hasStdlibSubstitutions(typeName: string): boolean {
 
 // Word substitutions (`0A...`) only refer to words spelled earlier in the same symbol, so every subword of an ASCII
 // type name still appears verbatim unless the type uses a standard-library `S...` substitution.
-export function typeSymbolFilter(typeName: string, leafName: string): (symbolName: string) => boolean {
+export function typeSymbolFilter(typeName: string): (symbolName: string) => boolean {
   const allowStdlibSubstitution = hasStdlibSubstitutions(typeName);
-  const subwords = typeSubwords(leafName);
+  const words = [...new Set(typeSubwords(typeName).flat())].sort((a, b) => b.length - a.length);
   return (symbolName: string) => {
     if (allowStdlibSubstitution && STDLIB_SUBSTITUTION_SYMBOL.test(symbolName)) return true;
-    for (let i = 0; i < subwords.length; i++) {
-      if (!symbolName.includes(subwords[i])) return false;
+    for (let i = 0; i < words.length; i++) {
+      if (!symbolName.includes(words[i])) return false;
     }
     return isSwiftSymbol(symbolName);
   };
 }
 
-function symbolsOfType(module: Module, typeName: string, leafName: string): NamedAddress[] {
-  const all = moduleSymbols(module);
-  const longestSubword = hasStdlibSubstitutions(typeName) ? undefined : typeSubwords(leafName)[0];
-  const candidates = longestSubword === undefined ? all.symbols : symbolsContaining(all, longestSubword);
-  return definedSymbols(candidates, typeSymbolFilter(typeName, leafName));
+const MIN_SEARCH_WORD_LENGTH = 3;
+
+// Searching a framework's names takes longer than checking the symbols found for another type. So the first search is for
+// the outermost type, whose symbols include those of all types nested in it.
+function candidateSymbols(module: ModuleSymbols, typeName: string): NamedAddress[] {
+  if (hasStdlibSubstitutions(typeName)) return module.symbols;
+  const words = typeSubwords(typeName);
+  let fewest: NamedAddress[] | undefined;
+  for (const word of words.flat()) {
+    const known = module.byWord.get(word);
+    if (known && (!fewest || known.length < fewest.length)) fewest = known;
+  }
+  if (fewest) return fewest;
+  const longest = words.map(([word = ""]) => word);
+  const word = longest.find(({ length }) => length >= MIN_SEARCH_WORD_LENGTH) ?? longest.find(({ length }) => length > 0);
+  return word === undefined ? module.symbols : symbolsContaining(module, word);
+}
+
+function symbolsOfType(module: Module, typeName: string): NamedAddress[] {
+  return definedSymbols(candidateSymbols(moduleSymbols(module), typeName), typeSymbolFilter(typeName));
 }
 
 const DISPATCH_THUNK_PREFIX = /^dispatch thunk of /;
 
 // Scans the symbol table too: the bridge's member index (`enumerateMethods()`) only reads exports and initializers,
 // which misses an app's `internal` and `private` methods.
-export function findTypeMethods(module: Module, typeName: string, leafName: string): SwiftMethodDetails[] {
+export function findTypeMethods(module: Module, typeName: string): SwiftMethodDetails[] {
   const cacheKey = `${module.path}:${typeName}`;
   const cached = typeMethodsCache.get(cacheKey);
   if (cached) return cached;
@@ -166,7 +191,7 @@ export function findTypeMethods(module: Module, typeName: string, leafName: stri
   const initsBySignature = new Map<string, SwiftMethodDetails>();
   const allocatingInits: { name: string; address: NativePointer; mangledName: string }[] = [];
   const dispatchThunks: { stripped: string; tail: string; address: NativePointer; mangledName: string; isStatic: boolean }[] = [];
-  const symbols = symbolsOfType(module, typeName, leafName);
+  const symbols = symbolsOfType(module, typeName);
 
   for (let i = 0; i < symbols.length; i++) {
     const symbol = symbols[i];

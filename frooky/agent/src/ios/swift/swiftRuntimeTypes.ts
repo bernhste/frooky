@@ -15,7 +15,6 @@ import { FROZEN_SWIFT_TYPES } from "./frozenSwiftTypes";
 export type TypeEntry = {
   kind: SwiftTypeKind;
   qualifiedName: string;
-  leafName: string;
   names: string[];
   module: Module;
 };
@@ -45,7 +44,7 @@ function toTypeEntry(descriptor: ContextDescriptor, kind: SwiftTypeKind, module:
   const qualifiedName = descriptor.fullTypeName;
   if (!qualifiedName) return undefined;
   const names = typeNameSuffixes(qualifiedName);
-  return { kind, qualifiedName, leafName: names[names.length - 1], names, module };
+  return { kind, qualifiedName, names, module };
 }
 
 function swiftDescriptorsOfKind(kind: SwiftTypeKind, filter: string): Generator<ContextDescriptor> {
@@ -149,7 +148,7 @@ export function findSwiftTypes(kind: SwiftTypeKind, declaredName: string, addedM
       if (!matches(names)) continue;
       const module = moduleRegistry.findByAddress(descriptor.handle.strip());
       if (!module) continue;
-      found.set(qualifiedName, { kind, qualifiedName, leafName: names[names.length - 1], names, module });
+      found.set(qualifiedName, { kind, qualifiedName, names, module });
     }
   }
   return found;

@@ -140,7 +140,8 @@ def markdown_table(reports: list[dict[str, Any]], title: str, times: str, unit: 
     def cell(result: dict[str, Any] | None) -> str:
         if result is None or times not in result:
             return "-"
-        return f"{statistics.median(result[times]) / NANOSECONDS[unit]:.3g}" + (" (!)" if problem_of(result) else "")
+        time = statistics.median(result[times]) / NANOSECONDS[unit]
+        return (f"{time:.3g}" if time < 1000 else f"{time:,.0f}") + (" (!)" if problem_of(result) else "")
 
     lines = [f"| {title} | " + " | ".join(f"{report['device']} ({unit})" for report in reports) + " |", "| --- |" + " ---: |" * len(reports)]
     lines += [f"| {name} | " + " | ".join(cell(results.get(name)) for results in by_name) + " |" for name in names]

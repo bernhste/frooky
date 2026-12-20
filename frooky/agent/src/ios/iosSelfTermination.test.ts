@@ -7,7 +7,7 @@ import { findTypeMethods } from "./swift/swiftMethodSymbols";
 function appFunction(type: string, name: string): NativePointer {
   for (const module of Process.enumerateModules()) {
     if (!module.path.includes(".app/") || !module.name.startsWith("MASTestApp")) continue;
-    const method = findTypeMethods(module, `MASTestApp.${type}`, type).find((candidate) => candidate.name.includes(`.${name}(`));
+    const method = findTypeMethods(module, `MASTestApp.${type}`).find((candidate) => candidate.name.includes(`.${name}(`));
     if (method) return method.address;
   }
   throw new Error(`${type}.${name}() is not in the target app`);

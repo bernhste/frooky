@@ -15,4 +15,5 @@ rpc.exports = createInstallExports(iosPlatform, [
   { name: "swift: 1 method", hookCollections: [{ swiftStruct: "Foundation.URL", hooks: ["init(string:)"] }] },
   { name: "swift: all methods of Data", hookCollections: [{ swiftStruct: "Foundation.Data", hooks: ["*"] }] },
   { name: "swift: 1 method of Foundation.URL*", hookCollections: [{ swiftStruct: "Foundation.URL*", hooks: ["init(string:)"] }] },
+  { name: "swift: 1 method of Foundation.A*", hookCollections: [{ swiftStruct: "Foundation.A*", hooks: ["init(from:)"] }] },
 ]);

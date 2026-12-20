@@ -74,7 +74,7 @@ function withAppValueNoJit<T>(functionName: string, use: (hookValue: unknown) =>
   const spec = APP_VALUE_RETURN_TYPES[functionName];
   if (!spec) throw new Error(`Unknown app value helper: ${functionName}`);
   const appModule = Process.getModuleByName("MASTestApp");
-  const method = findTypeMethods(appModule, DECODER_VALUES, "MastgTest").find((m) => m.name.startsWith(`${DECODER_VALUES}.${functionName}(`));
+  const method = findTypeMethods(appModule, DECODER_VALUES).find((m) => m.name.startsWith(`${DECODER_VALUES}.${functionName}(`));
   if (!method) throw new Error(`Method ${DECODER_VALUES}.${functionName}() not found`);
 
   const metadata = swiftMetadata(spec.typeName);
