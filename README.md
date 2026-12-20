@@ -25,6 +25,7 @@ frooky is a [Frida](https://www.frida.re/)-based dynamic analysis tool for Andro
 - **Filters and stack traces:** [record only the calls](./docs/filters-and-stack-traces.md) from certain code or with certain values, and see where a call comes from.
 - **Watch mode:** changes to hook files [apply while the app runs](./docs/cli.md#watch-mode).
 - **Stability:** frooky leaves out stack traces where a stack walk can crash the app, and skips hooks that are known to break it.
+- **Set values:** a hook file can [set](./docs/set-values.md) an argument or a return value to a fixed value, e.g. a number, a string or bytes, to see how the app reacts. The event shows both values. frooky is meant to record: anything beyond a fixed value belongs in a Frida script.
 - **Frida scripts:** [your own scripts](./docs/cli.md#custom-scripts) run together with the hook files, e.g. to bypass root detection or certificate pinning. Both are loaded before the app starts. With `-v`, frooky names the call that [ended the app](./docs/startup-and-stability.md#why-the-session-ended).
 - **Tests:** frooky is tested inside running apps on an iPhone, the iOS Simulator and Android emulators, see [Tested Platforms](#tested-platforms).
 
@@ -120,8 +121,6 @@ frooky -H 192.0.2.10:27042 -n Gadget keychain.yaml
 ```
 
 [frooky on Android](./docs/android.md) and [frooky on iOS](./docs/ios.md) describe the setups, e.g. how Frida Gadget gets into an app.
-
-frooky records what an app does. A hook file can [set](./docs/set-values.md) an argument or a return value to a simple value, e.g. a number, a string or bytes, but that is not its main purpose: for anything beyond a fixed value, load [your own Frida script](./docs/cli.md#custom-scripts) with `-l`.
 
 While frooky runs, press `s` for statistics of your hooks, `r` to reload the hook files and `e` to show or hide the events, see [While frooky Runs](./docs/cli.md#while-frooky-runs). [Command Line](./docs/cli.md) describes all options, e.g. `-m` and `--format json` for a short, readable output file.
 
