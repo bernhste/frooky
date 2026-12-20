@@ -580,7 +580,8 @@
                                                     "additionalProperties": {
                                                       "type": "number"
                                                     },
-                                                    "description": "The names of the values of an integer, e.g. `{ AF_INET: 2, AF_INET6: 10 }`."
+                                                    "description": "The names of the values of an integer, e.g. `{ AF_INET: 2, AF_INET6: 10 }`.",
+                                                    "minProperties": 1
                                                   },
                                                   {
                                                     "type": "object",
@@ -620,7 +621,8 @@
                                                     "additionalProperties": {
                                                       "type": "number"
                                                     },
-                                                    "description": "The names of the values of an integer, e.g. `{ AF_INET: 2, AF_INET6: 10 }`."
+                                                    "description": "The names of the values of an integer, e.g. `{ AF_INET: 2, AF_INET6: 10 }`.",
+                                                    "minProperties": 1
                                                   },
                                                   {
                                                     "type": "object",
@@ -973,7 +975,8 @@
                                                     "additionalProperties": {
                                                       "type": "number"
                                                     },
-                                                    "description": "The names of the values of an integer, e.g. `{ AF_INET: 2, AF_INET6: 10 }`."
+                                                    "description": "The names of the values of an integer, e.g. `{ AF_INET: 2, AF_INET6: 10 }`.",
+                                                    "minProperties": 1
                                                   },
                                                   {
                                                     "type": "object",
@@ -1013,7 +1016,8 @@
                                                     "additionalProperties": {
                                                       "type": "number"
                                                     },
-                                                    "description": "The names of the values of an integer, e.g. `{ AF_INET: 2, AF_INET6: 10 }`."
+                                                    "description": "The names of the values of an integer, e.g. `{ AF_INET: 2, AF_INET6: 10 }`.",
+                                                    "minProperties": 1
                                                   },
                                                   {
                                                     "type": "object",
@@ -1365,7 +1369,8 @@
                                                     "additionalProperties": {
                                                       "type": "number"
                                                     },
-                                                    "description": "The names of the values of an integer, e.g. `{ AF_INET: 2, AF_INET6: 10 }`."
+                                                    "description": "The names of the values of an integer, e.g. `{ AF_INET: 2, AF_INET6: 10 }`.",
+                                                    "minProperties": 1
                                                   },
                                                   {
                                                     "type": "object",
@@ -1405,7 +1410,8 @@
                                                     "additionalProperties": {
                                                       "type": "number"
                                                     },
-                                                    "description": "The names of the values of an integer, e.g. `{ AF_INET: 2, AF_INET6: 10 }`."
+                                                    "description": "The names of the values of an integer, e.g. `{ AF_INET: 2, AF_INET6: 10 }`.",
+                                                    "minProperties": 1
                                                   },
                                                   {
                                                     "type": "object",
@@ -1755,7 +1761,8 @@
                                               "additionalProperties": {
                                                 "type": "number"
                                               },
-                                              "description": "The names of the values of an integer, e.g. `{ AF_INET: 2, AF_INET6: 10 }`."
+                                              "description": "The names of the values of an integer, e.g. `{ AF_INET: 2, AF_INET6: 10 }`.",
+                                              "minProperties": 1
                                             },
                                             {
                                               "type": "object",
@@ -1795,7 +1802,8 @@
                                               "additionalProperties": {
                                                 "type": "number"
                                               },
-                                              "description": "The names of the values of an integer, e.g. `{ AF_INET: 2, AF_INET6: 10 }`."
+                                              "description": "The names of the values of an integer, e.g. `{ AF_INET: 2, AF_INET6: 10 }`.",
+                                              "minProperties": 1
                                             },
                                             {
                                               "type": "object",
@@ -1878,7 +1886,8 @@
                                                   "additionalProperties": {
                                                     "type": "number"
                                                   },
-                                                  "description": "The names of the values of an integer, e.g. `{ AF_INET: 2, AF_INET6: 10 }`."
+                                                  "description": "The names of the values of an integer, e.g. `{ AF_INET: 2, AF_INET6: 10 }`.",
+                                                  "minProperties": 1
                                                 },
                                                 {
                                                   "type": "object",
@@ -1918,7 +1927,8 @@
                                                   "additionalProperties": {
                                                     "type": "number"
                                                   },
-                                                  "description": "The names of the values of an integer, e.g. `{ AF_INET: 2, AF_INET6: 10 }`."
+                                                  "description": "The names of the values of an integer, e.g. `{ AF_INET: 2, AF_INET6: 10 }`.",
+                                                  "minProperties": 1
                                                 },
                                                 {
                                                   "type": "object",
@@ -2685,8 +2695,6 @@
                                                   "utf16",
                                                   "fd",
                                                   "sockaddr",
-                                                  "constant",
-                                                  "bitmask",
                                                   "nullTerminatedArray",
                                                   "openFlags",
                                                   "mmapProt",
@@ -2695,7 +2703,7 @@
                                                   "socketType",
                                                   "socketDomain"
                                                 ],
-                                                "description": "Decoders of native hooks, selected with `decoder:`: the decoders of every platform (`string`, `base64`, `hex`, `constant`, `bitmask`), `utf16`, `fd`, `sockaddr`, `nullTerminatedArray` and the presets. See docs/decoders.md."
+                                                "description": "The decoders of a hook kind without `constant` and `bitmask` by name alone: only a Java class tells the names and values of its constants at run time, so every other kind needs `{ constant: { ... } }` or `{ bitmask: { ... } }`."
                                               },
                                               {
                                                 "type": "object",
@@ -2705,7 +2713,8 @@
                                                     "additionalProperties": {
                                                       "type": "number"
                                                     },
-                                                    "description": "Decodes an integer as the name of its constant, e.g. `{ AF_INET: 2, AF_INET6: 10 }`."
+                                                    "description": "Decodes an integer as the name of its constant, e.g. `{ AF_INET: 2, AF_INET6: 10 }`.",
+                                                    "minProperties": 1
                                                   }
                                                 },
                                                 "required": [
@@ -2722,7 +2731,8 @@
                                                     "additionalProperties": {
                                                       "type": "number"
                                                     },
-                                                    "description": "Decodes an integer as the names of the constants whose bits are set, e.g. `{ O_CREAT: 0x40, O_TRUNC: 0x200 }`."
+                                                    "description": "Decodes an integer as the names of the constants whose bits are set, e.g. `{ O_CREAT: 0x40, O_TRUNC: 0x200 }`.",
+                                                    "minProperties": 1
                                                   }
                                                 },
                                                 "required": [
@@ -3040,8 +3050,6 @@
                                                   "utf16",
                                                   "fd",
                                                   "sockaddr",
-                                                  "constant",
-                                                  "bitmask",
                                                   "nullTerminatedArray",
                                                   "openFlags",
                                                   "mmapProt",
@@ -3050,7 +3058,7 @@
                                                   "socketType",
                                                   "socketDomain"
                                                 ],
-                                                "description": "Decoders of native hooks, selected with `decoder:`: the decoders of every platform (`string`, `base64`, `hex`, `constant`, `bitmask`), `utf16`, `fd`, `sockaddr`, `nullTerminatedArray` and the presets. See docs/decoders.md."
+                                                "description": "The decoders of a hook kind without `constant` and `bitmask` by name alone: only a Java class tells the names and values of its constants at run time, so every other kind needs `{ constant: { ... } }` or `{ bitmask: { ... } }`."
                                               },
                                               {
                                                 "type": "object",
@@ -3060,7 +3068,8 @@
                                                     "additionalProperties": {
                                                       "type": "number"
                                                     },
-                                                    "description": "Decodes an integer as the name of its constant, e.g. `{ AF_INET: 2, AF_INET6: 10 }`."
+                                                    "description": "Decodes an integer as the name of its constant, e.g. `{ AF_INET: 2, AF_INET6: 10 }`.",
+                                                    "minProperties": 1
                                                   }
                                                 },
                                                 "required": [
@@ -3077,7 +3086,8 @@
                                                     "additionalProperties": {
                                                       "type": "number"
                                                     },
-                                                    "description": "Decodes an integer as the names of the constants whose bits are set, e.g. `{ O_CREAT: 0x40, O_TRUNC: 0x200 }`."
+                                                    "description": "Decodes an integer as the names of the constants whose bits are set, e.g. `{ O_CREAT: 0x40, O_TRUNC: 0x200 }`.",
+                                                    "minProperties": 1
                                                   }
                                                 },
                                                 "required": [
@@ -3394,8 +3404,6 @@
                                                   "utf16",
                                                   "fd",
                                                   "sockaddr",
-                                                  "constant",
-                                                  "bitmask",
                                                   "nullTerminatedArray",
                                                   "openFlags",
                                                   "mmapProt",
@@ -3404,7 +3412,7 @@
                                                   "socketType",
                                                   "socketDomain"
                                                 ],
-                                                "description": "Decoders of native hooks, selected with `decoder:`: the decoders of every platform (`string`, `base64`, `hex`, `constant`, `bitmask`), `utf16`, `fd`, `sockaddr`, `nullTerminatedArray` and the presets. See docs/decoders.md."
+                                                "description": "The decoders of a hook kind without `constant` and `bitmask` by name alone: only a Java class tells the names and values of its constants at run time, so every other kind needs `{ constant: { ... } }` or `{ bitmask: { ... } }`."
                                               },
                                               {
                                                 "type": "object",
@@ -3414,7 +3422,8 @@
                                                     "additionalProperties": {
                                                       "type": "number"
                                                     },
-                                                    "description": "Decodes an integer as the name of its constant, e.g. `{ AF_INET: 2, AF_INET6: 10 }`."
+                                                    "description": "Decodes an integer as the name of its constant, e.g. `{ AF_INET: 2, AF_INET6: 10 }`.",
+                                                    "minProperties": 1
                                                   }
                                                 },
                                                 "required": [
@@ -3431,7 +3440,8 @@
                                                     "additionalProperties": {
                                                       "type": "number"
                                                     },
-                                                    "description": "Decodes an integer as the names of the constants whose bits are set, e.g. `{ O_CREAT: 0x40, O_TRUNC: 0x200 }`."
+                                                    "description": "Decodes an integer as the names of the constants whose bits are set, e.g. `{ O_CREAT: 0x40, O_TRUNC: 0x200 }`.",
+                                                    "minProperties": 1
                                                   }
                                                 },
                                                 "required": [
@@ -3777,8 +3787,6 @@
                                                 "utf16",
                                                 "fd",
                                                 "sockaddr",
-                                                "constant",
-                                                "bitmask",
                                                 "nullTerminatedArray",
                                                 "openFlags",
                                                 "mmapProt",
@@ -3787,7 +3795,7 @@
                                                 "socketType",
                                                 "socketDomain"
                                               ],
-                                              "description": "Decoders of native hooks, selected with `decoder:`: the decoders of every platform (`string`, `base64`, `hex`, `constant`, `bitmask`), `utf16`, `fd`, `sockaddr`, `nullTerminatedArray` and the presets. See docs/decoders.md."
+                                              "description": "The decoders of a hook kind without `constant` and `bitmask` by name alone: only a Java class tells the names and values of its constants at run time, so every other kind needs `{ constant: { ... } }` or `{ bitmask: { ... } }`."
                                             },
                                             {
                                               "type": "object",
@@ -3797,7 +3805,8 @@
                                                   "additionalProperties": {
                                                     "type": "number"
                                                   },
-                                                  "description": "Decodes an integer as the name of its constant, e.g. `{ AF_INET: 2, AF_INET6: 10 }`."
+                                                  "description": "Decodes an integer as the name of its constant, e.g. `{ AF_INET: 2, AF_INET6: 10 }`.",
+                                                  "minProperties": 1
                                                 }
                                               },
                                               "required": [
@@ -3814,7 +3823,8 @@
                                                   "additionalProperties": {
                                                     "type": "number"
                                                   },
-                                                  "description": "Decodes an integer as the names of the constants whose bits are set, e.g. `{ O_CREAT: 0x40, O_TRUNC: 0x200 }`."
+                                                  "description": "Decodes an integer as the names of the constants whose bits are set, e.g. `{ O_CREAT: 0x40, O_TRUNC: 0x200 }`.",
+                                                  "minProperties": 1
                                                 }
                                               },
                                               "required": [
@@ -3880,8 +3890,6 @@
                                                 "utf16",
                                                 "fd",
                                                 "sockaddr",
-                                                "constant",
-                                                "bitmask",
                                                 "nullTerminatedArray",
                                                 "openFlags",
                                                 "mmapProt",
@@ -3890,7 +3898,7 @@
                                                 "socketType",
                                                 "socketDomain"
                                               ],
-                                              "description": "Decoders of native hooks, selected with `decoder:`: the decoders of every platform (`string`, `base64`, `hex`, `constant`, `bitmask`), `utf16`, `fd`, `sockaddr`, `nullTerminatedArray` and the presets. See docs/decoders.md."
+                                              "description": "The decoders of a hook kind without `constant` and `bitmask` by name alone: only a Java class tells the names and values of its constants at run time, so every other kind needs `{ constant: { ... } }` or `{ bitmask: { ... } }`."
                                             },
                                             {
                                               "type": "object",
@@ -3900,7 +3908,8 @@
                                                   "additionalProperties": {
                                                     "type": "number"
                                                   },
-                                                  "description": "Decodes an integer as the name of its constant, e.g. `{ AF_INET: 2, AF_INET6: 10 }`."
+                                                  "description": "Decodes an integer as the name of its constant, e.g. `{ AF_INET: 2, AF_INET6: 10 }`.",
+                                                  "minProperties": 1
                                                 }
                                               },
                                               "required": [
@@ -3917,7 +3926,8 @@
                                                   "additionalProperties": {
                                                     "type": "number"
                                                   },
-                                                  "description": "Decodes an integer as the names of the constants whose bits are set, e.g. `{ O_CREAT: 0x40, O_TRUNC: 0x200 }`."
+                                                  "description": "Decodes an integer as the names of the constants whose bits are set, e.g. `{ O_CREAT: 0x40, O_TRUNC: 0x200 }`.",
+                                                  "minProperties": 1
                                                 }
                                               },
                                               "required": [
@@ -3982,8 +3992,6 @@
                                                 "utf16",
                                                 "fd",
                                                 "sockaddr",
-                                                "constant",
-                                                "bitmask",
                                                 "nullTerminatedArray",
                                                 "openFlags",
                                                 "mmapProt",
@@ -3992,7 +4000,7 @@
                                                 "socketType",
                                                 "socketDomain"
                                               ],
-                                              "description": "Decoders of native hooks, selected with `decoder:`: the decoders of every platform (`string`, `base64`, `hex`, `constant`, `bitmask`), `utf16`, `fd`, `sockaddr`, `nullTerminatedArray` and the presets. See docs/decoders.md."
+                                              "description": "The decoders of a hook kind without `constant` and `bitmask` by name alone: only a Java class tells the names and values of its constants at run time, so every other kind needs `{ constant: { ... } }` or `{ bitmask: { ... } }`."
                                             },
                                             {
                                               "type": "object",
@@ -4002,7 +4010,8 @@
                                                   "additionalProperties": {
                                                     "type": "number"
                                                   },
-                                                  "description": "Decodes an integer as the name of its constant, e.g. `{ AF_INET: 2, AF_INET6: 10 }`."
+                                                  "description": "Decodes an integer as the name of its constant, e.g. `{ AF_INET: 2, AF_INET6: 10 }`.",
+                                                  "minProperties": 1
                                                 }
                                               },
                                               "required": [
@@ -4019,7 +4028,8 @@
                                                   "additionalProperties": {
                                                     "type": "number"
                                                   },
-                                                  "description": "Decodes an integer as the names of the constants whose bits are set, e.g. `{ O_CREAT: 0x40, O_TRUNC: 0x200 }`."
+                                                  "description": "Decodes an integer as the names of the constants whose bits are set, e.g. `{ O_CREAT: 0x40, O_TRUNC: 0x200 }`.",
+                                                  "minProperties": 1
                                                 }
                                               },
                                               "required": [
@@ -4329,8 +4339,6 @@
                                                   "utf16",
                                                   "fd",
                                                   "sockaddr",
-                                                  "constant",
-                                                  "bitmask",
                                                   "nullTerminatedArray",
                                                   "openFlags",
                                                   "mmapProt",
@@ -4339,7 +4347,7 @@
                                                   "socketType",
                                                   "socketDomain"
                                                 ],
-                                                "description": "Decoders of native hooks, selected with `decoder:`: the decoders of every platform (`string`, `base64`, `hex`, `constant`, `bitmask`), `utf16`, `fd`, `sockaddr`, `nullTerminatedArray` and the presets. See docs/decoders.md."
+                                                "description": "The decoders of a hook kind without `constant` and `bitmask` by name alone: only a Java class tells the names and values of its constants at run time, so every other kind needs `{ constant: { ... } }` or `{ bitmask: { ... } }`."
                                               },
                                               {
                                                 "type": "object",
@@ -4349,7 +4357,8 @@
                                                     "additionalProperties": {
                                                       "type": "number"
                                                     },
-                                                    "description": "Decodes an integer as the name of its constant, e.g. `{ AF_INET: 2, AF_INET6: 10 }`."
+                                                    "description": "Decodes an integer as the name of its constant, e.g. `{ AF_INET: 2, AF_INET6: 10 }`.",
+                                                    "minProperties": 1
                                                   }
                                                 },
                                                 "required": [
@@ -4366,7 +4375,8 @@
                                                     "additionalProperties": {
                                                       "type": "number"
                                                     },
-                                                    "description": "Decodes an integer as the names of the constants whose bits are set, e.g. `{ O_CREAT: 0x40, O_TRUNC: 0x200 }`."
+                                                    "description": "Decodes an integer as the names of the constants whose bits are set, e.g. `{ O_CREAT: 0x40, O_TRUNC: 0x200 }`.",
+                                                    "minProperties": 1
                                                   }
                                                 },
                                                 "required": [
@@ -4684,8 +4694,6 @@
                                                   "utf16",
                                                   "fd",
                                                   "sockaddr",
-                                                  "constant",
-                                                  "bitmask",
                                                   "nullTerminatedArray",
                                                   "openFlags",
                                                   "mmapProt",
@@ -4694,7 +4702,7 @@
                                                   "socketType",
                                                   "socketDomain"
                                                 ],
-                                                "description": "Decoders of native hooks, selected with `decoder:`: the decoders of every platform (`string`, `base64`, `hex`, `constant`, `bitmask`), `utf16`, `fd`, `sockaddr`, `nullTerminatedArray` and the presets. See docs/decoders.md."
+                                                "description": "The decoders of a hook kind without `constant` and `bitmask` by name alone: only a Java class tells the names and values of its constants at run time, so every other kind needs `{ constant: { ... } }` or `{ bitmask: { ... } }`."
                                               },
                                               {
                                                 "type": "object",
@@ -4704,7 +4712,8 @@
                                                     "additionalProperties": {
                                                       "type": "number"
                                                     },
-                                                    "description": "Decodes an integer as the name of its constant, e.g. `{ AF_INET: 2, AF_INET6: 10 }`."
+                                                    "description": "Decodes an integer as the name of its constant, e.g. `{ AF_INET: 2, AF_INET6: 10 }`.",
+                                                    "minProperties": 1
                                                   }
                                                 },
                                                 "required": [
@@ -4721,7 +4730,8 @@
                                                     "additionalProperties": {
                                                       "type": "number"
                                                     },
-                                                    "description": "Decodes an integer as the names of the constants whose bits are set, e.g. `{ O_CREAT: 0x40, O_TRUNC: 0x200 }`."
+                                                    "description": "Decodes an integer as the names of the constants whose bits are set, e.g. `{ O_CREAT: 0x40, O_TRUNC: 0x200 }`.",
+                                                    "minProperties": 1
                                                   }
                                                 },
                                                 "required": [
@@ -5038,8 +5048,6 @@
                                                   "utf16",
                                                   "fd",
                                                   "sockaddr",
-                                                  "constant",
-                                                  "bitmask",
                                                   "nullTerminatedArray",
                                                   "openFlags",
                                                   "mmapProt",
@@ -5048,7 +5056,7 @@
                                                   "socketType",
                                                   "socketDomain"
                                                 ],
-                                                "description": "Decoders of native hooks, selected with `decoder:`: the decoders of every platform (`string`, `base64`, `hex`, `constant`, `bitmask`), `utf16`, `fd`, `sockaddr`, `nullTerminatedArray` and the presets. See docs/decoders.md."
+                                                "description": "The decoders of a hook kind without `constant` and `bitmask` by name alone: only a Java class tells the names and values of its constants at run time, so every other kind needs `{ constant: { ... } }` or `{ bitmask: { ... } }`."
                                               },
                                               {
                                                 "type": "object",
@@ -5058,7 +5066,8 @@
                                                     "additionalProperties": {
                                                       "type": "number"
                                                     },
-                                                    "description": "Decodes an integer as the name of its constant, e.g. `{ AF_INET: 2, AF_INET6: 10 }`."
+                                                    "description": "Decodes an integer as the name of its constant, e.g. `{ AF_INET: 2, AF_INET6: 10 }`.",
+                                                    "minProperties": 1
                                                   }
                                                 },
                                                 "required": [
@@ -5075,7 +5084,8 @@
                                                     "additionalProperties": {
                                                       "type": "number"
                                                     },
-                                                    "description": "Decodes an integer as the names of the constants whose bits are set, e.g. `{ O_CREAT: 0x40, O_TRUNC: 0x200 }`."
+                                                    "description": "Decodes an integer as the names of the constants whose bits are set, e.g. `{ O_CREAT: 0x40, O_TRUNC: 0x200 }`.",
+                                                    "minProperties": 1
                                                   }
                                                 },
                                                 "required": [
@@ -5421,8 +5431,6 @@
                                                 "utf16",
                                                 "fd",
                                                 "sockaddr",
-                                                "constant",
-                                                "bitmask",
                                                 "nullTerminatedArray",
                                                 "openFlags",
                                                 "mmapProt",
@@ -5431,7 +5439,7 @@
                                                 "socketType",
                                                 "socketDomain"
                                               ],
-                                              "description": "Decoders of native hooks, selected with `decoder:`: the decoders of every platform (`string`, `base64`, `hex`, `constant`, `bitmask`), `utf16`, `fd`, `sockaddr`, `nullTerminatedArray` and the presets. See docs/decoders.md."
+                                              "description": "The decoders of a hook kind without `constant` and `bitmask` by name alone: only a Java class tells the names and values of its constants at run time, so every other kind needs `{ constant: { ... } }` or `{ bitmask: { ... } }`."
                                             },
                                             {
                                               "type": "object",
@@ -5441,7 +5449,8 @@
                                                   "additionalProperties": {
                                                     "type": "number"
                                                   },
-                                                  "description": "Decodes an integer as the name of its constant, e.g. `{ AF_INET: 2, AF_INET6: 10 }`."
+                                                  "description": "Decodes an integer as the name of its constant, e.g. `{ AF_INET: 2, AF_INET6: 10 }`.",
+                                                  "minProperties": 1
                                                 }
                                               },
                                               "required": [
@@ -5458,7 +5467,8 @@
                                                   "additionalProperties": {
                                                     "type": "number"
                                                   },
-                                                  "description": "Decodes an integer as the names of the constants whose bits are set, e.g. `{ O_CREAT: 0x40, O_TRUNC: 0x200 }`."
+                                                  "description": "Decodes an integer as the names of the constants whose bits are set, e.g. `{ O_CREAT: 0x40, O_TRUNC: 0x200 }`.",
+                                                  "minProperties": 1
                                                 }
                                               },
                                               "required": [
@@ -5524,8 +5534,6 @@
                                                 "utf16",
                                                 "fd",
                                                 "sockaddr",
-                                                "constant",
-                                                "bitmask",
                                                 "nullTerminatedArray",
                                                 "openFlags",
                                                 "mmapProt",
@@ -5534,7 +5542,7 @@
                                                 "socketType",
                                                 "socketDomain"
                                               ],
-                                              "description": "Decoders of native hooks, selected with `decoder:`: the decoders of every platform (`string`, `base64`, `hex`, `constant`, `bitmask`), `utf16`, `fd`, `sockaddr`, `nullTerminatedArray` and the presets. See docs/decoders.md."
+                                              "description": "The decoders of a hook kind without `constant` and `bitmask` by name alone: only a Java class tells the names and values of its constants at run time, so every other kind needs `{ constant: { ... } }` or `{ bitmask: { ... } }`."
                                             },
                                             {
                                               "type": "object",
@@ -5544,7 +5552,8 @@
                                                   "additionalProperties": {
                                                     "type": "number"
                                                   },
-                                                  "description": "Decodes an integer as the name of its constant, e.g. `{ AF_INET: 2, AF_INET6: 10 }`."
+                                                  "description": "Decodes an integer as the name of its constant, e.g. `{ AF_INET: 2, AF_INET6: 10 }`.",
+                                                  "minProperties": 1
                                                 }
                                               },
                                               "required": [
@@ -5561,7 +5570,8 @@
                                                   "additionalProperties": {
                                                     "type": "number"
                                                   },
-                                                  "description": "Decodes an integer as the names of the constants whose bits are set, e.g. `{ O_CREAT: 0x40, O_TRUNC: 0x200 }`."
+                                                  "description": "Decodes an integer as the names of the constants whose bits are set, e.g. `{ O_CREAT: 0x40, O_TRUNC: 0x200 }`.",
+                                                  "minProperties": 1
                                                 }
                                               },
                                               "required": [
@@ -5626,8 +5636,6 @@
                                                 "utf16",
                                                 "fd",
                                                 "sockaddr",
-                                                "constant",
-                                                "bitmask",
                                                 "nullTerminatedArray",
                                                 "openFlags",
                                                 "mmapProt",
@@ -5636,7 +5644,7 @@
                                                 "socketType",
                                                 "socketDomain"
                                               ],
-                                              "description": "Decoders of native hooks, selected with `decoder:`: the decoders of every platform (`string`, `base64`, `hex`, `constant`, `bitmask`), `utf16`, `fd`, `sockaddr`, `nullTerminatedArray` and the presets. See docs/decoders.md."
+                                              "description": "The decoders of a hook kind without `constant` and `bitmask` by name alone: only a Java class tells the names and values of its constants at run time, so every other kind needs `{ constant: { ... } }` or `{ bitmask: { ... } }`."
                                             },
                                             {
                                               "type": "object",
@@ -5646,7 +5654,8 @@
                                                   "additionalProperties": {
                                                     "type": "number"
                                                   },
-                                                  "description": "Decodes an integer as the name of its constant, e.g. `{ AF_INET: 2, AF_INET6: 10 }`."
+                                                  "description": "Decodes an integer as the name of its constant, e.g. `{ AF_INET: 2, AF_INET6: 10 }`.",
+                                                  "minProperties": 1
                                                 }
                                               },
                                               "required": [
@@ -5663,7 +5672,8 @@
                                                   "additionalProperties": {
                                                     "type": "number"
                                                   },
-                                                  "description": "Decodes an integer as the names of the constants whose bits are set, e.g. `{ O_CREAT: 0x40, O_TRUNC: 0x200 }`."
+                                                  "description": "Decodes an integer as the names of the constants whose bits are set, e.g. `{ O_CREAT: 0x40, O_TRUNC: 0x200 }`.",
+                                                  "minProperties": 1
                                                 }
                                               },
                                               "required": [
@@ -6436,8 +6446,6 @@
                                               "string",
                                               "base64",
                                               "hex",
-                                              "constant",
-                                              "bitmask",
                                               "utf16",
                                               "fd",
                                               "sockaddr",
@@ -6449,7 +6457,7 @@
                                               "socketType",
                                               "socketDomain"
                                             ],
-                                            "description": "Decoders accepted in Objective-C hooks: Objective-C object decoders plus native decoders for C-typed values."
+                                            "description": "The decoders of a hook kind without `constant` and `bitmask` by name alone: only a Java class tells the names and values of its constants at run time, so every other kind needs `{ constant: { ... } }` or `{ bitmask: { ... } }`."
                                           },
                                           {
                                             "type": "object",
@@ -6459,7 +6467,8 @@
                                                 "additionalProperties": {
                                                   "type": "number"
                                                 },
-                                                "description": "Decodes an integer as the name of its constant, e.g. `{ AF_INET: 2, AF_INET6: 10 }`."
+                                                "description": "Decodes an integer as the name of its constant, e.g. `{ AF_INET: 2, AF_INET6: 10 }`.",
+                                                "minProperties": 1
                                               }
                                             },
                                             "required": [
@@ -6476,7 +6485,8 @@
                                                 "additionalProperties": {
                                                   "type": "number"
                                                 },
-                                                "description": "Decodes an integer as the names of the constants whose bits are set, e.g. `{ O_CREAT: 0x40, O_TRUNC: 0x200 }`."
+                                                "description": "Decodes an integer as the names of the constants whose bits are set, e.g. `{ O_CREAT: 0x40, O_TRUNC: 0x200 }`.",
+                                                "minProperties": 1
                                               }
                                             },
                                             "required": [
@@ -6791,8 +6801,6 @@
                                               "string",
                                               "base64",
                                               "hex",
-                                              "constant",
-                                              "bitmask",
                                               "utf16",
                                               "fd",
                                               "sockaddr",
@@ -6804,7 +6812,7 @@
                                               "socketType",
                                               "socketDomain"
                                             ],
-                                            "description": "Decoders accepted in Objective-C hooks: Objective-C object decoders plus native decoders for C-typed values."
+                                            "description": "The decoders of a hook kind without `constant` and `bitmask` by name alone: only a Java class tells the names and values of its constants at run time, so every other kind needs `{ constant: { ... } }` or `{ bitmask: { ... } }`."
                                           },
                                           {
                                             "type": "object",
@@ -6814,7 +6822,8 @@
                                                 "additionalProperties": {
                                                   "type": "number"
                                                 },
-                                                "description": "Decodes an integer as the name of its constant, e.g. `{ AF_INET: 2, AF_INET6: 10 }`."
+                                                "description": "Decodes an integer as the name of its constant, e.g. `{ AF_INET: 2, AF_INET6: 10 }`.",
+                                                "minProperties": 1
                                               }
                                             },
                                             "required": [
@@ -6831,7 +6840,8 @@
                                                 "additionalProperties": {
                                                   "type": "number"
                                                 },
-                                                "description": "Decodes an integer as the names of the constants whose bits are set, e.g. `{ O_CREAT: 0x40, O_TRUNC: 0x200 }`."
+                                                "description": "Decodes an integer as the names of the constants whose bits are set, e.g. `{ O_CREAT: 0x40, O_TRUNC: 0x200 }`.",
+                                                "minProperties": 1
                                               }
                                             },
                                             "required": [
@@ -7145,8 +7155,6 @@
                                               "string",
                                               "base64",
                                               "hex",
-                                              "constant",
-                                              "bitmask",
                                               "utf16",
                                               "fd",
                                               "sockaddr",
@@ -7158,7 +7166,7 @@
                                               "socketType",
                                               "socketDomain"
                                             ],
-                                            "description": "Decoders accepted in Objective-C hooks: Objective-C object decoders plus native decoders for C-typed values."
+                                            "description": "The decoders of a hook kind without `constant` and `bitmask` by name alone: only a Java class tells the names and values of its constants at run time, so every other kind needs `{ constant: { ... } }` or `{ bitmask: { ... } }`."
                                           },
                                           {
                                             "type": "object",
@@ -7168,7 +7176,8 @@
                                                 "additionalProperties": {
                                                   "type": "number"
                                                 },
-                                                "description": "Decodes an integer as the name of its constant, e.g. `{ AF_INET: 2, AF_INET6: 10 }`."
+                                                "description": "Decodes an integer as the name of its constant, e.g. `{ AF_INET: 2, AF_INET6: 10 }`.",
+                                                "minProperties": 1
                                               }
                                             },
                                             "required": [
@@ -7185,7 +7194,8 @@
                                                 "additionalProperties": {
                                                   "type": "number"
                                                 },
-                                                "description": "Decodes an integer as the names of the constants whose bits are set, e.g. `{ O_CREAT: 0x40, O_TRUNC: 0x200 }`."
+                                                "description": "Decodes an integer as the names of the constants whose bits are set, e.g. `{ O_CREAT: 0x40, O_TRUNC: 0x200 }`.",
+                                                "minProperties": 1
                                               }
                                             },
                                             "required": [
@@ -7497,8 +7507,6 @@
                                         "string",
                                         "base64",
                                         "hex",
-                                        "constant",
-                                        "bitmask",
                                         "utf16",
                                         "fd",
                                         "sockaddr",
@@ -7510,7 +7518,7 @@
                                         "socketType",
                                         "socketDomain"
                                       ],
-                                      "description": "Decoders accepted in Objective-C hooks: Objective-C object decoders plus native decoders for C-typed values."
+                                      "description": "The decoders of a hook kind without `constant` and `bitmask` by name alone: only a Java class tells the names and values of its constants at run time, so every other kind needs `{ constant: { ... } }` or `{ bitmask: { ... } }`."
                                     },
                                     {
                                       "type": "object",
@@ -7520,7 +7528,8 @@
                                           "additionalProperties": {
                                             "type": "number"
                                           },
-                                          "description": "Decodes an integer as the name of its constant, e.g. `{ AF_INET: 2, AF_INET6: 10 }`."
+                                          "description": "Decodes an integer as the name of its constant, e.g. `{ AF_INET: 2, AF_INET6: 10 }`.",
+                                          "minProperties": 1
                                         }
                                       },
                                       "required": [
@@ -7537,7 +7546,8 @@
                                           "additionalProperties": {
                                             "type": "number"
                                           },
-                                          "description": "Decodes an integer as the names of the constants whose bits are set, e.g. `{ O_CREAT: 0x40, O_TRUNC: 0x200 }`."
+                                          "description": "Decodes an integer as the names of the constants whose bits are set, e.g. `{ O_CREAT: 0x40, O_TRUNC: 0x200 }`.",
+                                          "minProperties": 1
                                         }
                                       },
                                       "required": [
@@ -7582,8 +7592,6 @@
                                             "string",
                                             "base64",
                                             "hex",
-                                            "constant",
-                                            "bitmask",
                                             "utf16",
                                             "fd",
                                             "sockaddr",
@@ -7595,7 +7603,7 @@
                                             "socketType",
                                             "socketDomain"
                                           ],
-                                          "description": "Decoders accepted in Objective-C hooks: Objective-C object decoders plus native decoders for C-typed values."
+                                          "description": "The decoders of a hook kind without `constant` and `bitmask` by name alone: only a Java class tells the names and values of its constants at run time, so every other kind needs `{ constant: { ... } }` or `{ bitmask: { ... } }`."
                                         },
                                         {
                                           "type": "object",
@@ -7605,7 +7613,8 @@
                                               "additionalProperties": {
                                                 "type": "number"
                                               },
-                                              "description": "Decodes an integer as the name of its constant, e.g. `{ AF_INET: 2, AF_INET6: 10 }`."
+                                              "description": "Decodes an integer as the name of its constant, e.g. `{ AF_INET: 2, AF_INET6: 10 }`.",
+                                              "minProperties": 1
                                             }
                                           },
                                           "required": [
@@ -7622,7 +7631,8 @@
                                               "additionalProperties": {
                                                 "type": "number"
                                               },
-                                              "description": "Decodes an integer as the names of the constants whose bits are set, e.g. `{ O_CREAT: 0x40, O_TRUNC: 0x200 }`."
+                                              "description": "Decodes an integer as the names of the constants whose bits are set, e.g. `{ O_CREAT: 0x40, O_TRUNC: 0x200 }`.",
+                                              "minProperties": 1
                                             }
                                           },
                                           "required": [
@@ -8362,11 +8372,9 @@
                                             "enum": [
                                               "string",
                                               "base64",
-                                              "hex",
-                                              "constant",
-                                              "bitmask"
+                                              "hex"
                                             ],
-                                            "description": "Decoders of Swift hooks, selected with `decoder:`: `string` decodes a `Foundation.Data` (or `Optional<Foundation.Data>`) as UTF-8 text and any other value as a `Swift.String`, `hex` and `base64` decode a `Foundation.Data` or `Swift.String` (and `hex` numbers as their bits), and `constant` and `bitmask` decode an integer or imported C enum/option set. See docs/decoders-swift.md."
+                                            "description": "The decoders of a hook kind without `constant` and `bitmask` by name alone: only a Java class tells the names and values of its constants at run time, so every other kind needs `{ constant: { ... } }` or `{ bitmask: { ... } }`."
                                           },
                                           {
                                             "type": "object",
@@ -8376,7 +8384,8 @@
                                                 "additionalProperties": {
                                                   "type": "number"
                                                 },
-                                                "description": "Decodes an integer as the name of its constant, e.g. `{ AF_INET: 2, AF_INET6: 10 }`."
+                                                "description": "Decodes an integer as the name of its constant, e.g. `{ AF_INET: 2, AF_INET6: 10 }`.",
+                                                "minProperties": 1
                                               }
                                             },
                                             "required": [
@@ -8393,7 +8402,8 @@
                                                 "additionalProperties": {
                                                   "type": "number"
                                                 },
-                                                "description": "Decodes an integer as the names of the constants whose bits are set, e.g. `{ O_CREAT: 0x40, O_TRUNC: 0x200 }`."
+                                                "description": "Decodes an integer as the names of the constants whose bits are set, e.g. `{ O_CREAT: 0x40, O_TRUNC: 0x200 }`.",
+                                                "minProperties": 1
                                               }
                                             },
                                             "required": [
@@ -8707,11 +8717,9 @@
                                             "enum": [
                                               "string",
                                               "base64",
-                                              "hex",
-                                              "constant",
-                                              "bitmask"
+                                              "hex"
                                             ],
-                                            "description": "Decoders of Swift hooks, selected with `decoder:`: `string` decodes a `Foundation.Data` (or `Optional<Foundation.Data>`) as UTF-8 text and any other value as a `Swift.String`, `hex` and `base64` decode a `Foundation.Data` or `Swift.String` (and `hex` numbers as their bits), and `constant` and `bitmask` decode an integer or imported C enum/option set. See docs/decoders-swift.md."
+                                            "description": "The decoders of a hook kind without `constant` and `bitmask` by name alone: only a Java class tells the names and values of its constants at run time, so every other kind needs `{ constant: { ... } }` or `{ bitmask: { ... } }`."
                                           },
                                           {
                                             "type": "object",
@@ -8721,7 +8729,8 @@
                                                 "additionalProperties": {
                                                   "type": "number"
                                                 },
-                                                "description": "Decodes an integer as the name of its constant, e.g. `{ AF_INET: 2, AF_INET6: 10 }`."
+                                                "description": "Decodes an integer as the name of its constant, e.g. `{ AF_INET: 2, AF_INET6: 10 }`.",
+                                                "minProperties": 1
                                               }
                                             },
                                             "required": [
@@ -8738,7 +8747,8 @@
                                                 "additionalProperties": {
                                                   "type": "number"
                                                 },
-                                                "description": "Decodes an integer as the names of the constants whose bits are set, e.g. `{ O_CREAT: 0x40, O_TRUNC: 0x200 }`."
+                                                "description": "Decodes an integer as the names of the constants whose bits are set, e.g. `{ O_CREAT: 0x40, O_TRUNC: 0x200 }`.",
+                                                "minProperties": 1
                                               }
                                             },
                                             "required": [
@@ -9051,11 +9061,9 @@
                                             "enum": [
                                               "string",
                                               "base64",
-                                              "hex",
-                                              "constant",
-                                              "bitmask"
+                                              "hex"
                                             ],
-                                            "description": "Decoders of Swift hooks, selected with `decoder:`: `string` decodes a `Foundation.Data` (or `Optional<Foundation.Data>`) as UTF-8 text and any other value as a `Swift.String`, `hex` and `base64` decode a `Foundation.Data` or `Swift.String` (and `hex` numbers as their bits), and `constant` and `bitmask` decode an integer or imported C enum/option set. See docs/decoders-swift.md."
+                                            "description": "The decoders of a hook kind without `constant` and `bitmask` by name alone: only a Java class tells the names and values of its constants at run time, so every other kind needs `{ constant: { ... } }` or `{ bitmask: { ... } }`."
                                           },
                                           {
                                             "type": "object",
@@ -9065,7 +9073,8 @@
                                                 "additionalProperties": {
                                                   "type": "number"
                                                 },
-                                                "description": "Decodes an integer as the name of its constant, e.g. `{ AF_INET: 2, AF_INET6: 10 }`."
+                                                "description": "Decodes an integer as the name of its constant, e.g. `{ AF_INET: 2, AF_INET6: 10 }`.",
+                                                "minProperties": 1
                                               }
                                             },
                                             "required": [
@@ -9082,7 +9091,8 @@
                                                 "additionalProperties": {
                                                   "type": "number"
                                                 },
-                                                "description": "Decodes an integer as the names of the constants whose bits are set, e.g. `{ O_CREAT: 0x40, O_TRUNC: 0x200 }`."
+                                                "description": "Decodes an integer as the names of the constants whose bits are set, e.g. `{ O_CREAT: 0x40, O_TRUNC: 0x200 }`.",
+                                                "minProperties": 1
                                               }
                                             },
                                             "required": [
@@ -9393,11 +9403,9 @@
                                       "enum": [
                                         "string",
                                         "base64",
-                                        "hex",
-                                        "constant",
-                                        "bitmask"
+                                        "hex"
                                       ],
-                                      "description": "Decoders of Swift hooks, selected with `decoder:`: `string` decodes a `Foundation.Data` (or `Optional<Foundation.Data>`) as UTF-8 text and any other value as a `Swift.String`, `hex` and `base64` decode a `Foundation.Data` or `Swift.String` (and `hex` numbers as their bits), and `constant` and `bitmask` decode an integer or imported C enum/option set. See docs/decoders-swift.md."
+                                      "description": "The decoders of a hook kind without `constant` and `bitmask` by name alone: only a Java class tells the names and values of its constants at run time, so every other kind needs `{ constant: { ... } }` or `{ bitmask: { ... } }`."
                                     },
                                     {
                                       "type": "object",
@@ -9407,7 +9415,8 @@
                                           "additionalProperties": {
                                             "type": "number"
                                           },
-                                          "description": "Decodes an integer as the name of its constant, e.g. `{ AF_INET: 2, AF_INET6: 10 }`."
+                                          "description": "Decodes an integer as the name of its constant, e.g. `{ AF_INET: 2, AF_INET6: 10 }`.",
+                                          "minProperties": 1
                                         }
                                       },
                                       "required": [
@@ -9424,7 +9433,8 @@
                                           "additionalProperties": {
                                             "type": "number"
                                           },
-                                          "description": "Decodes an integer as the names of the constants whose bits are set, e.g. `{ O_CREAT: 0x40, O_TRUNC: 0x200 }`."
+                                          "description": "Decodes an integer as the names of the constants whose bits are set, e.g. `{ O_CREAT: 0x40, O_TRUNC: 0x200 }`.",
+                                          "minProperties": 1
                                         }
                                       },
                                       "required": [
@@ -9468,11 +9478,9 @@
                                           "enum": [
                                             "string",
                                             "base64",
-                                            "hex",
-                                            "constant",
-                                            "bitmask"
+                                            "hex"
                                           ],
-                                          "description": "Decoders of Swift hooks, selected with `decoder:`: `string` decodes a `Foundation.Data` (or `Optional<Foundation.Data>`) as UTF-8 text and any other value as a `Swift.String`, `hex` and `base64` decode a `Foundation.Data` or `Swift.String` (and `hex` numbers as their bits), and `constant` and `bitmask` decode an integer or imported C enum/option set. See docs/decoders-swift.md."
+                                          "description": "The decoders of a hook kind without `constant` and `bitmask` by name alone: only a Java class tells the names and values of its constants at run time, so every other kind needs `{ constant: { ... } }` or `{ bitmask: { ... } }`."
                                         },
                                         {
                                           "type": "object",
@@ -9482,7 +9490,8 @@
                                               "additionalProperties": {
                                                 "type": "number"
                                               },
-                                              "description": "Decodes an integer as the name of its constant, e.g. `{ AF_INET: 2, AF_INET6: 10 }`."
+                                              "description": "Decodes an integer as the name of its constant, e.g. `{ AF_INET: 2, AF_INET6: 10 }`.",
+                                              "minProperties": 1
                                             }
                                           },
                                           "required": [
@@ -9499,7 +9508,8 @@
                                               "additionalProperties": {
                                                 "type": "number"
                                               },
-                                              "description": "Decodes an integer as the names of the constants whose bits are set, e.g. `{ O_CREAT: 0x40, O_TRUNC: 0x200 }`."
+                                              "description": "Decodes an integer as the names of the constants whose bits are set, e.g. `{ O_CREAT: 0x40, O_TRUNC: 0x200 }`.",
+                                              "minProperties": 1
                                             }
                                           },
                                           "required": [
@@ -10244,11 +10254,9 @@
                                             "enum": [
                                               "string",
                                               "base64",
-                                              "hex",
-                                              "constant",
-                                              "bitmask"
+                                              "hex"
                                             ],
-                                            "description": "Decoders of Swift hooks, selected with `decoder:`: `string` decodes a `Foundation.Data` (or `Optional<Foundation.Data>`) as UTF-8 text and any other value as a `Swift.String`, `hex` and `base64` decode a `Foundation.Data` or `Swift.String` (and `hex` numbers as their bits), and `constant` and `bitmask` decode an integer or imported C enum/option set. See docs/decoders-swift.md."
+                                            "description": "The decoders of a hook kind without `constant` and `bitmask` by name alone: only a Java class tells the names and values of its constants at run time, so every other kind needs `{ constant: { ... } }` or `{ bitmask: { ... } }`."
                                           },
                                           {
                                             "type": "object",
@@ -10258,7 +10266,8 @@
                                                 "additionalProperties": {
                                                   "type": "number"
                                                 },
-                                                "description": "Decodes an integer as the name of its constant, e.g. `{ AF_INET: 2, AF_INET6: 10 }`."
+                                                "description": "Decodes an integer as the name of its constant, e.g. `{ AF_INET: 2, AF_INET6: 10 }`.",
+                                                "minProperties": 1
                                               }
                                             },
                                             "required": [
@@ -10275,7 +10284,8 @@
                                                 "additionalProperties": {
                                                   "type": "number"
                                                 },
-                                                "description": "Decodes an integer as the names of the constants whose bits are set, e.g. `{ O_CREAT: 0x40, O_TRUNC: 0x200 }`."
+                                                "description": "Decodes an integer as the names of the constants whose bits are set, e.g. `{ O_CREAT: 0x40, O_TRUNC: 0x200 }`.",
+                                                "minProperties": 1
                                               }
                                             },
                                             "required": [
@@ -10589,11 +10599,9 @@
                                             "enum": [
                                               "string",
                                               "base64",
-                                              "hex",
-                                              "constant",
-                                              "bitmask"
+                                              "hex"
                                             ],
-                                            "description": "Decoders of Swift hooks, selected with `decoder:`: `string` decodes a `Foundation.Data` (or `Optional<Foundation.Data>`) as UTF-8 text and any other value as a `Swift.String`, `hex` and `base64` decode a `Foundation.Data` or `Swift.String` (and `hex` numbers as their bits), and `constant` and `bitmask` decode an integer or imported C enum/option set. See docs/decoders-swift.md."
+                                            "description": "The decoders of a hook kind without `constant` and `bitmask` by name alone: only a Java class tells the names and values of its constants at run time, so every other kind needs `{ constant: { ... } }` or `{ bitmask: { ... } }`."
                                           },
                                           {
                                             "type": "object",
@@ -10603,7 +10611,8 @@
                                                 "additionalProperties": {
                                                   "type": "number"
                                                 },
-                                                "description": "Decodes an integer as the name of its constant, e.g. `{ AF_INET: 2, AF_INET6: 10 }`."
+                                                "description": "Decodes an integer as the name of its constant, e.g. `{ AF_INET: 2, AF_INET6: 10 }`.",
+                                                "minProperties": 1
                                               }
                                             },
                                             "required": [
@@ -10620,7 +10629,8 @@
                                                 "additionalProperties": {
                                                   "type": "number"
                                                 },
-                                                "description": "Decodes an integer as the names of the constants whose bits are set, e.g. `{ O_CREAT: 0x40, O_TRUNC: 0x200 }`."
+                                                "description": "Decodes an integer as the names of the constants whose bits are set, e.g. `{ O_CREAT: 0x40, O_TRUNC: 0x200 }`.",
+                                                "minProperties": 1
                                               }
                                             },
                                             "required": [
@@ -10933,11 +10943,9 @@
                                             "enum": [
                                               "string",
                                               "base64",
-                                              "hex",
-                                              "constant",
-                                              "bitmask"
+                                              "hex"
                                             ],
-                                            "description": "Decoders of Swift hooks, selected with `decoder:`: `string` decodes a `Foundation.Data` (or `Optional<Foundation.Data>`) as UTF-8 text and any other value as a `Swift.String`, `hex` and `base64` decode a `Foundation.Data` or `Swift.String` (and `hex` numbers as their bits), and `constant` and `bitmask` decode an integer or imported C enum/option set. See docs/decoders-swift.md."
+                                            "description": "The decoders of a hook kind without `constant` and `bitmask` by name alone: only a Java class tells the names and values of its constants at run time, so every other kind needs `{ constant: { ... } }` or `{ bitmask: { ... } }`."
                                           },
                                           {
                                             "type": "object",
@@ -10947,7 +10955,8 @@
                                                 "additionalProperties": {
                                                   "type": "number"
                                                 },
-                                                "description": "Decodes an integer as the name of its constant, e.g. `{ AF_INET: 2, AF_INET6: 10 }`."
+                                                "description": "Decodes an integer as the name of its constant, e.g. `{ AF_INET: 2, AF_INET6: 10 }`.",
+                                                "minProperties": 1
                                               }
                                             },
                                             "required": [
@@ -10964,7 +10973,8 @@
                                                 "additionalProperties": {
                                                   "type": "number"
                                                 },
-                                                "description": "Decodes an integer as the names of the constants whose bits are set, e.g. `{ O_CREAT: 0x40, O_TRUNC: 0x200 }`."
+                                                "description": "Decodes an integer as the names of the constants whose bits are set, e.g. `{ O_CREAT: 0x40, O_TRUNC: 0x200 }`.",
+                                                "minProperties": 1
                                               }
                                             },
                                             "required": [
@@ -11275,11 +11285,9 @@
                                       "enum": [
                                         "string",
                                         "base64",
-                                        "hex",
-                                        "constant",
-                                        "bitmask"
+                                        "hex"
                                       ],
-                                      "description": "Decoders of Swift hooks, selected with `decoder:`: `string` decodes a `Foundation.Data` (or `Optional<Foundation.Data>`) as UTF-8 text and any other value as a `Swift.String`, `hex` and `base64` decode a `Foundation.Data` or `Swift.String` (and `hex` numbers as their bits), and `constant` and `bitmask` decode an integer or imported C enum/option set. See docs/decoders-swift.md."
+                                      "description": "The decoders of a hook kind without `constant` and `bitmask` by name alone: only a Java class tells the names and values of its constants at run time, so every other kind needs `{ constant: { ... } }` or `{ bitmask: { ... } }`."
                                     },
                                     {
                                       "type": "object",
@@ -11289,7 +11297,8 @@
                                           "additionalProperties": {
                                             "type": "number"
                                           },
-                                          "description": "Decodes an integer as the name of its constant, e.g. `{ AF_INET: 2, AF_INET6: 10 }`."
+                                          "description": "Decodes an integer as the name of its constant, e.g. `{ AF_INET: 2, AF_INET6: 10 }`.",
+                                          "minProperties": 1
                                         }
                                       },
                                       "required": [
@@ -11306,7 +11315,8 @@
                                           "additionalProperties": {
                                             "type": "number"
                                           },
-                                          "description": "Decodes an integer as the names of the constants whose bits are set, e.g. `{ O_CREAT: 0x40, O_TRUNC: 0x200 }`."
+                                          "description": "Decodes an integer as the names of the constants whose bits are set, e.g. `{ O_CREAT: 0x40, O_TRUNC: 0x200 }`.",
+                                          "minProperties": 1
                                         }
                                       },
                                       "required": [
@@ -11350,11 +11360,9 @@
                                           "enum": [
                                             "string",
                                             "base64",
-                                            "hex",
-                                            "constant",
-                                            "bitmask"
+                                            "hex"
                                           ],
-                                          "description": "Decoders of Swift hooks, selected with `decoder:`: `string` decodes a `Foundation.Data` (or `Optional<Foundation.Data>`) as UTF-8 text and any other value as a `Swift.String`, `hex` and `base64` decode a `Foundation.Data` or `Swift.String` (and `hex` numbers as their bits), and `constant` and `bitmask` decode an integer or imported C enum/option set. See docs/decoders-swift.md."
+                                          "description": "The decoders of a hook kind without `constant` and `bitmask` by name alone: only a Java class tells the names and values of its constants at run time, so every other kind needs `{ constant: { ... } }` or `{ bitmask: { ... } }`."
                                         },
                                         {
                                           "type": "object",
@@ -11364,7 +11372,8 @@
                                               "additionalProperties": {
                                                 "type": "number"
                                               },
-                                              "description": "Decodes an integer as the name of its constant, e.g. `{ AF_INET: 2, AF_INET6: 10 }`."
+                                              "description": "Decodes an integer as the name of its constant, e.g. `{ AF_INET: 2, AF_INET6: 10 }`.",
+                                              "minProperties": 1
                                             }
                                           },
                                           "required": [
@@ -11381,7 +11390,8 @@
                                               "additionalProperties": {
                                                 "type": "number"
                                               },
-                                              "description": "Decodes an integer as the names of the constants whose bits are set, e.g. `{ O_CREAT: 0x40, O_TRUNC: 0x200 }`."
+                                              "description": "Decodes an integer as the names of the constants whose bits are set, e.g. `{ O_CREAT: 0x40, O_TRUNC: 0x200 }`.",
+                                              "minProperties": 1
                                             }
                                           },
                                           "required": [
@@ -12126,11 +12136,9 @@
                                             "enum": [
                                               "string",
                                               "base64",
-                                              "hex",
-                                              "constant",
-                                              "bitmask"
+                                              "hex"
                                             ],
-                                            "description": "Decoders of Swift hooks, selected with `decoder:`: `string` decodes a `Foundation.Data` (or `Optional<Foundation.Data>`) as UTF-8 text and any other value as a `Swift.String`, `hex` and `base64` decode a `Foundation.Data` or `Swift.String` (and `hex` numbers as their bits), and `constant` and `bitmask` decode an integer or imported C enum/option set. See docs/decoders-swift.md."
+                                            "description": "The decoders of a hook kind without `constant` and `bitmask` by name alone: only a Java class tells the names and values of its constants at run time, so every other kind needs `{ constant: { ... } }` or `{ bitmask: { ... } }`."
                                           },
                                           {
                                             "type": "object",
@@ -12140,7 +12148,8 @@
                                                 "additionalProperties": {
                                                   "type": "number"
                                                 },
-                                                "description": "Decodes an integer as the name of its constant, e.g. `{ AF_INET: 2, AF_INET6: 10 }`."
+                                                "description": "Decodes an integer as the name of its constant, e.g. `{ AF_INET: 2, AF_INET6: 10 }`.",
+                                                "minProperties": 1
                                               }
                                             },
                                             "required": [
@@ -12157,7 +12166,8 @@
                                                 "additionalProperties": {
                                                   "type": "number"
                                                 },
-                                                "description": "Decodes an integer as the names of the constants whose bits are set, e.g. `{ O_CREAT: 0x40, O_TRUNC: 0x200 }`."
+                                                "description": "Decodes an integer as the names of the constants whose bits are set, e.g. `{ O_CREAT: 0x40, O_TRUNC: 0x200 }`.",
+                                                "minProperties": 1
                                               }
                                             },
                                             "required": [
@@ -12471,11 +12481,9 @@
                                             "enum": [
                                               "string",
                                               "base64",
-                                              "hex",
-                                              "constant",
-                                              "bitmask"
+                                              "hex"
                                             ],
-                                            "description": "Decoders of Swift hooks, selected with `decoder:`: `string` decodes a `Foundation.Data` (or `Optional<Foundation.Data>`) as UTF-8 text and any other value as a `Swift.String`, `hex` and `base64` decode a `Foundation.Data` or `Swift.String` (and `hex` numbers as their bits), and `constant` and `bitmask` decode an integer or imported C enum/option set. See docs/decoders-swift.md."
+                                            "description": "The decoders of a hook kind without `constant` and `bitmask` by name alone: only a Java class tells the names and values of its constants at run time, so every other kind needs `{ constant: { ... } }` or `{ bitmask: { ... } }`."
                                           },
                                           {
                                             "type": "object",
@@ -12485,7 +12493,8 @@
                                                 "additionalProperties": {
                                                   "type": "number"
                                                 },
-                                                "description": "Decodes an integer as the name of its constant, e.g. `{ AF_INET: 2, AF_INET6: 10 }`."
+                                                "description": "Decodes an integer as the name of its constant, e.g. `{ AF_INET: 2, AF_INET6: 10 }`.",
+                                                "minProperties": 1
                                               }
                                             },
                                             "required": [
@@ -12502,7 +12511,8 @@
                                                 "additionalProperties": {
                                                   "type": "number"
                                                 },
-                                                "description": "Decodes an integer as the names of the constants whose bits are set, e.g. `{ O_CREAT: 0x40, O_TRUNC: 0x200 }`."
+                                                "description": "Decodes an integer as the names of the constants whose bits are set, e.g. `{ O_CREAT: 0x40, O_TRUNC: 0x200 }`.",
+                                                "minProperties": 1
                                               }
                                             },
                                             "required": [
@@ -12815,11 +12825,9 @@
                                             "enum": [
                                               "string",
                                               "base64",
-                                              "hex",
-                                              "constant",
-                                              "bitmask"
+                                              "hex"
                                             ],
-                                            "description": "Decoders of Swift hooks, selected with `decoder:`: `string` decodes a `Foundation.Data` (or `Optional<Foundation.Data>`) as UTF-8 text and any other value as a `Swift.String`, `hex` and `base64` decode a `Foundation.Data` or `Swift.String` (and `hex` numbers as their bits), and `constant` and `bitmask` decode an integer or imported C enum/option set. See docs/decoders-swift.md."
+                                            "description": "The decoders of a hook kind without `constant` and `bitmask` by name alone: only a Java class tells the names and values of its constants at run time, so every other kind needs `{ constant: { ... } }` or `{ bitmask: { ... } }`."
                                           },
                                           {
                                             "type": "object",
@@ -12829,7 +12837,8 @@
                                                 "additionalProperties": {
                                                   "type": "number"
                                                 },
-                                                "description": "Decodes an integer as the name of its constant, e.g. `{ AF_INET: 2, AF_INET6: 10 }`."
+                                                "description": "Decodes an integer as the name of its constant, e.g. `{ AF_INET: 2, AF_INET6: 10 }`.",
+                                                "minProperties": 1
                                               }
                                             },
                                             "required": [
@@ -12846,7 +12855,8 @@
                                                 "additionalProperties": {
                                                   "type": "number"
                                                 },
-                                                "description": "Decodes an integer as the names of the constants whose bits are set, e.g. `{ O_CREAT: 0x40, O_TRUNC: 0x200 }`."
+                                                "description": "Decodes an integer as the names of the constants whose bits are set, e.g. `{ O_CREAT: 0x40, O_TRUNC: 0x200 }`.",
+                                                "minProperties": 1
                                               }
                                             },
                                             "required": [
@@ -13157,11 +13167,9 @@
                                       "enum": [
                                         "string",
                                         "base64",
-                                        "hex",
-                                        "constant",
-                                        "bitmask"
+                                        "hex"
                                       ],
-                                      "description": "Decoders of Swift hooks, selected with `decoder:`: `string` decodes a `Foundation.Data` (or `Optional<Foundation.Data>`) as UTF-8 text and any other value as a `Swift.String`, `hex` and `base64` decode a `Foundation.Data` or `Swift.String` (and `hex` numbers as their bits), and `constant` and `bitmask` decode an integer or imported C enum/option set. See docs/decoders-swift.md."
+                                      "description": "The decoders of a hook kind without `constant` and `bitmask` by name alone: only a Java class tells the names and values of its constants at run time, so every other kind needs `{ constant: { ... } }` or `{ bitmask: { ... } }`."
                                     },
                                     {
                                       "type": "object",
@@ -13171,7 +13179,8 @@
                                           "additionalProperties": {
                                             "type": "number"
                                           },
-                                          "description": "Decodes an integer as the name of its constant, e.g. `{ AF_INET: 2, AF_INET6: 10 }`."
+                                          "description": "Decodes an integer as the name of its constant, e.g. `{ AF_INET: 2, AF_INET6: 10 }`.",
+                                          "minProperties": 1
                                         }
                                       },
                                       "required": [
@@ -13188,7 +13197,8 @@
                                           "additionalProperties": {
                                             "type": "number"
                                           },
-                                          "description": "Decodes an integer as the names of the constants whose bits are set, e.g. `{ O_CREAT: 0x40, O_TRUNC: 0x200 }`."
+                                          "description": "Decodes an integer as the names of the constants whose bits are set, e.g. `{ O_CREAT: 0x40, O_TRUNC: 0x200 }`.",
+                                          "minProperties": 1
                                         }
                                       },
                                       "required": [
@@ -13232,11 +13242,9 @@
                                           "enum": [
                                             "string",
                                             "base64",
-                                            "hex",
-                                            "constant",
-                                            "bitmask"
+                                            "hex"
                                           ],
-                                          "description": "Decoders of Swift hooks, selected with `decoder:`: `string` decodes a `Foundation.Data` (or `Optional<Foundation.Data>`) as UTF-8 text and any other value as a `Swift.String`, `hex` and `base64` decode a `Foundation.Data` or `Swift.String` (and `hex` numbers as their bits), and `constant` and `bitmask` decode an integer or imported C enum/option set. See docs/decoders-swift.md."
+                                          "description": "The decoders of a hook kind without `constant` and `bitmask` by name alone: only a Java class tells the names and values of its constants at run time, so every other kind needs `{ constant: { ... } }` or `{ bitmask: { ... } }`."
                                         },
                                         {
                                           "type": "object",
@@ -13246,7 +13254,8 @@
                                               "additionalProperties": {
                                                 "type": "number"
                                               },
-                                              "description": "Decodes an integer as the name of its constant, e.g. `{ AF_INET: 2, AF_INET6: 10 }`."
+                                              "description": "Decodes an integer as the name of its constant, e.g. `{ AF_INET: 2, AF_INET6: 10 }`.",
+                                              "minProperties": 1
                                             }
                                           },
                                           "required": [
@@ -13263,7 +13272,8 @@
                                               "additionalProperties": {
                                                 "type": "number"
                                               },
-                                              "description": "Decodes an integer as the names of the constants whose bits are set, e.g. `{ O_CREAT: 0x40, O_TRUNC: 0x200 }`."
+                                              "description": "Decodes an integer as the names of the constants whose bits are set, e.g. `{ O_CREAT: 0x40, O_TRUNC: 0x200 }`.",
+                                              "minProperties": 1
                                             }
                                           },
                                           "required": [

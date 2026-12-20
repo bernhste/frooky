@@ -256,7 +256,7 @@ hooks:
 - An error is `-1`, read with the size of the return type (32 bits for `int`, 64 bits for `ssize_t` or `long`), or `NULL` or `MAP_FAILED` (`(void *) -1`) for a pointer. For other return values, `errno` is left out, since a function only sets `errno` on an error. With `--keep-empty-fields`, it's `null`.
 - `name` is the name of the constant, `null` for a number frooky has no name for. `message` comes from `strerror` of the C library.
 - frooky reads `errno` right when the function returns, before anything else can change it.
-- Functions that return the error number themselves, such as `pthread_create`, don't use `errno`. Use `decoder: constant` for them.
+- Functions that return the error number themselves, such as `pthread_create`, don't use `errno`. Name the numbers with a map for them, e.g. `returns: [ int, { decoder: { constant: { OK: 0, EAGAIN: 11, EINVAL: 22 } } } ]`.
 - A function that returns a `float` or `double` doesn't report an error with `-1`, so it never has an `errno`.
 
 `errno` can only be set in the `returns` of a native hook. The [known functions](./native-hook-declaration.md#known-functions) of libc that set `errno` have it without a declaration.

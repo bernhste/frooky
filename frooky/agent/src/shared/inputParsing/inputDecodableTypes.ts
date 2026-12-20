@@ -1,6 +1,6 @@
 import { Param, RetType } from "../decoders/decodable";
 import { DEFAULT_DECODE_AT, DEFAULT_BASE_DECODER_SETTINGS } from "../defaultValues";
-import { BaseDecoderSettings, ConstantValues, DecoderName, DecoderSettings, NativeDecoderName } from "../frookySettings";
+import { BaseDecoderSettings, ConstantValues, DecoderName, DecoderSettings, NativeDecoderName, WithoutBareConstants } from "../frookySettings";
 import { JavaValueType } from "./inputJavaNames";
 import { InputMethodReturn, InputParamSettings, InputReturnSettings, JavaConstants, normalizeValueSettings } from "./inputSettings";
 
@@ -132,7 +132,7 @@ export function normalizeInputParams(inputs: InputParam[], decoderSettings: Base
  *
  * @public
  */
-export interface InputNativeReturnSettings extends InputReturnSettings<NativeDecoderName, ConstantValues> {
+export interface InputNativeReturnSettings extends InputReturnSettings<WithoutBareConstants<NativeDecoderName>, ConstantValues> {
   /**
    * Whether to add the `errno` of a call that failed, i.e. returned `-1` or `NULL`, as `returnValue.errno`, e.g.
    * `{ number: 2, name: ENOENT, message: No such file or directory }`. Default: `false`.

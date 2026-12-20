@@ -1,4 +1,4 @@
-import { BaseDecoderSettings, ConstantValues, FrookySettings, SwiftDecoderName } from "../frookySettings";
+import { BaseDecoderSettings, ConstantValues, FrookySettings, SwiftDecoderName, WithoutBareConstants } from "../frookySettings";
 import { SwiftHookDeclaration, SwiftParamDeclaration, SwiftTypeKind } from "../hook/hookDeclaration";
 import { InputParam, inputValueParts, normalizeInputMethodReturn, SwiftValueType } from "./inputDecodableTypes";
 import { InputMethodReturn, InputSettings, mergeSettings, normalizeValueSettings, toHookDetails } from "./inputSettings";
@@ -30,7 +30,7 @@ export type SwiftTypeName = string;
  *
  * @public
  */
-export type InputSwiftParam = InputParam<SwiftValueType, SwiftDecoderName, ConstantValues>;
+export type InputSwiftParam = InputParam<SwiftValueType, WithoutBareConstants<SwiftDecoderName>, ConstantValues>;
 
 /**
  * Detailed declaration of a Swift method hook.
@@ -49,7 +49,7 @@ export interface InputSwiftHookDetails {
   params?: InputSwiftParam[];
 
   /** How the return value is decoded. The return type is read from the method's symbol; no type is declared. */
-  returns?: InputMethodReturn<SwiftDecoderName, ConstantValues>;
+  returns?: InputMethodReturn<WithoutBareConstants<SwiftDecoderName>, ConstantValues>;
 
   /** Settings for this method. Override the collection's settings. */
   settings?: InputSettings;

@@ -529,6 +529,36 @@ class TestForms:
             self.validate(self.NATIVE, {"symbol": "f", "params": params})
         assert str(error.value).endswith(f": a parameter with a name or settings needs its own brackets, {hint}")
 
+    @pytest.mark.parametrize("decoder", ["constant", "bitmask"])
+    @pytest.mark.parametrize("collection", [{"module": "libc.so"}, {"objcClass": "Foo"}, {"swiftClass": "Foo"}])
+    def test_needs_the_constants_of_a_decoder_except_in_java_hooks(self, collection, decoder):
+        def hooks(value):
+            returns = ["int", {"decoder": value}] if "module" in collection else {"decoder": value}
+            target = {"symbol": "f"} if "module" in collection else {"method": "f"}
+            return {**target, "params": [["int", "x", {"decoder": value}]]}, {**target, "returns": returns}
+
+        for hook in hooks(decoder):
+            with pytest.raises(ValueError, match=rf"decoder: '{decoder}' needs its names and values here, e.g. {{ {decoder}: .* Only Java hooks") as error:
+                self.validate(collection, hook)
+            assert ";" not in str(error.value)
+        for hook in hooks({decoder: {"ONE": 1}}):
+            self.validate(collection, hook)
+
+    @pytest.mark.parametrize("decoder", ["constant", "bitmask"])
+    def test_reads_the_constants_of_a_java_hook_from_its_class(self, decoder):
+        for value in (decoder, {decoder: {"fields": "FLAG_*"}}, {decoder: {"ONE": 1}}):
+            self.validate(self.JAVA, {"method": "f", "params": [["int", "x", {"decoder": value}]], "returns": {"decoder": value}})
+
+    @pytest.mark.parametrize("decoder", ["constant", "bitmask"])
+    def test_rejects_an_empty_map_of_constants(self, decoder):
+        value = {"decoder": {decoder: {}}}
+        for collection, hook in ((self.JAVA, {"method": "f", "returns": value}), (self.NATIVE, {"symbol": "f", "returns": ["int", value]})):
+            with pytest.raises(ValueError, match="non-empty"):
+                self.validate(collection, hook)
+
+    def test_accepts_the_presets_of_native_hooks(self):
+        self.validate(self.NATIVE, {"symbol": "f", "params": [["int", "flags", {"decoder": "openFlags"}], ["int", "domain", {"decoder": "socketDomain"}]]})
+
     def test_knows_every_setting_of_a_value(self):
         schema = json.loads((Path(__file__).parents[4] / "frooky" / "frooky-config.schema.json").read_text())
         native = next(c for c in schema["properties"]["hookCollections"]["items"]["anyOf"] if "module" in c["properties"])

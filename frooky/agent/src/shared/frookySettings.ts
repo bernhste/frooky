@@ -105,6 +105,7 @@ export interface DecoderSettings extends BaseDecoderSettings {
 /**
  * The names of the values of an integer, e.g. `{ AF_INET: 2, AF_INET6: 10 }`.
  *
+ * @minProperties 1
  * @public
  */
 export type ConstantValues = Record<string, number>;
@@ -218,6 +219,12 @@ export type SwiftDecoderName = "string" | "base64" | "hex" | "constant" | "bitma
  * @public
  */
 export type DecoderName = JavaDecoderName | NativeDecoderName | ObjcDecoderName | SwiftDecoderName;
+
+/**
+ * The decoders of a hook kind without `constant` and `bitmask` by name alone: only a Java class tells the names and
+ * values of its constants at run time, so every other kind needs `{ constant: { ... } }` or `{ bitmask: { ... } }`.
+ */
+export type WithoutBareConstants<TDecoder extends DecoderName> = Exclude<TDecoder, "constant" | "bitmask">;
 
 /**
  * A number in a hook file. Beyond ±(2^53 - 1), JavaScript numbers aren't exact: write such a value as text, e.g.

@@ -542,7 +542,9 @@ Many APIs take an integer that stands for one or more named constants, e.g. the 
 - `decoder: constant`: the name of the constant with exactly this value, e.g. `"LOG_LEVEL_WARN"`. A value without a constant is decoded as the value itself.
 - `decoder: bitmask`: the names of the constants whose bits are set, as a list, e.g. `["PERMISSION_READ", "PERMISSION_SHARE"]`. Bits that no constant has are added as one hex string, e.g. `"0x100"`. A constant with the value `0` is only shown if no bit is set, and a constant with several bits wins over the constants it includes.
 
-The constants follow the name of the decoder, as a map (`{ decoder: { constant: { AF_INET: 2 } } }`) or, in Java hooks, as the fields of a class.
+The constants follow the name of the decoder, as a map with at least one name: `{ decoder: { constant: { AF_INET: 2 } } }`.
+
+Only Java hooks can leave out the map, because a Java class keeps the names and values of its constants in the running app, see [The Constants of a Class](#java-hooks-the-constants-of-a-class). A compiled C or Objective-C program only has the numbers, and so has an enum that Swift imports from C. So frooky rejects `decoder: constant` and `decoder: bitmask` without a map in native, Objective-C and Swift hooks. Swift's own enums need no decoder: frooky shows the name of the case.
 
 The constants are numbers, so only numeric values can be decoded:
 

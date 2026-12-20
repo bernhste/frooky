@@ -183,6 +183,16 @@ def _misplaced_settings(config: Any, err) -> list[str]:
     return hints
 
 
+_MAP_EXAMPLES = {"constant": "{ constant: { AF_INET: 2 } }", "bitmask": "{ bitmask: { O_CREAT: 0x40 } }"}
+
+
+def _missing_constants(err) -> list[str]:
+    """The schema only lists the other decoders for a `constant` or `bitmask` without a map outside of Java hooks."""
+    if err.validator != "enum" or err.absolute_path[-1] != "decoder" or err.instance not in list(_MAP_EXAMPLES):
+        return []
+    return [f"'{err.instance}' needs its names and values here, e.g. {_MAP_EXAMPLES[err.instance]}. Only Java hooks can read them from the class"]
+
+
 def validate_hook_config(config: Any) -> dict[str, Any]:
     errors = list(_hook_config_validator().iter_errors(config))
     if not errors:
@@ -193,9 +203,9 @@ def validate_hook_config(config: Any) -> dict[str, Any]:
         (leaf for err in errors for leaf in _leaf_errors(err)),
         key=lambda e: (-len(e.absolute_path), priority.get(e.validator, 5)),
     )
-    misplaced = {f"{_format_schema_path(list(err.absolute_path))}: {hint}": None for err in ranked for hint in _misplaced_settings(config, err)}
-    if misplaced:
-        raise ValueError("; ".join(list(misplaced)[:5]))
+    hints = {f"{_format_schema_path(list(err.absolute_path))}: {hint}": None for err in ranked for hint in (*_misplaced_settings(config, err), *_missing_constants(err))}
+    if hints:
+        raise ValueError("; ".join(list(hints)[:5]))
     max_depth = len(ranked[0].absolute_path)
     seen: set[tuple[str, str]] = set()
     lines: list[str] = []
