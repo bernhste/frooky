@@ -20,9 +20,12 @@ export function isSwiftBridgeObject(value: unknown): value is SwiftObject {
   return isSwiftObject(value as CallResult);
 }
 
-const CONTAINER_PREFIXES = ["Swift.Array", "Swift.ContiguousArray", "Swift.Set", "Swift.Dictionary", "Swift.String"];
+// These can become objects too, but C structs then show less (an NSValue) than by their fields.
+const DECODED_AS_SWIFT = /^(__C|CoreFoundation|CoreGraphics|Swift)\./;
 const bridgingByType = new Map<string, boolean>();
 
+// The descriptor of `Swift._ObjectiveCBridgeable`.
+const OBJC_BRIDGEABLE_PROTOCOL = "$ss21_ObjectiveCBridgeableMp";
 const BRIDGE_ANYTHING_SYMBOL = "$ss27_bridgeAnythingToObjectiveCyyXlxlF";
 const STRING_CSTRING_INIT_SYMBOL = "$sSS7cStringSSSPys5UInt8VG_tcfC";
 const ALLOCATE_ARRAY_SYMBOL = "$ss27_allocateUninitializedArrayySayxG_BptBwlF";
@@ -63,12 +66,21 @@ function getAllocateArrayFn(): NativeFunction<[NativePointer, NativePointer], [n
   return allocateArrayFn;
 }
 
+let conformsToProtocol: NativeFunction<NativePointer, [NativePointerValue, NativePointerValue]> | undefined;
+
+// Hooks need this while they are installed: a search of the type's methods takes up to 100 ms per type.
+function conformsToObjcBridgeable(metadata: Metadata): boolean {
+  conformsToProtocol ??= new NativeFunction(Module.getGlobalExportByName("swift_conformsToProtocol"), "pointer", ["pointer", "pointer"]);
+  return !conformsToProtocol(metadata.handle, Module.getGlobalExportByName(OBJC_BRIDGEABLE_PROTOCOL)).isNull();
+}
+
 export function typeBridgesToObjc(typeName: string): boolean {
-  if (!typeName || CONTAINER_PREFIXES.some((prefix) => typeName === prefix || typeName.startsWith(`${prefix}<`))) return false;
+  if (!typeName || DECODED_AS_SWIFT.test(typeName)) return false;
   let result = bridgingByType.get(typeName);
   if (result === undefined) {
     try {
-      result = Swift.type(typeName)?.$type.instanceMethods().includes("_bridgeToObjectiveC()") ?? false;
+      const type = Swift.type(typeName);
+      result = type !== null && conformsToObjcBridgeable(metadataOf(type));
     } catch {
       result = false;
     }

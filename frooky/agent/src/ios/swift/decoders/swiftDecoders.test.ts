@@ -97,6 +97,12 @@ describe("swiftDecoders", () => {
       expect(counts[1]).toBe(counts[0]);
     });
 
+    it("shows a C struct by its fields, not as the NSValue it converts to", () => {
+      const size = { width: 1.5, height: 2 };
+
+      expect(decode("__C.CGSize", { width: { native: 1.5 }, height: { native: 2 } })).toEqual(size);
+    });
+
     it("decodes a Set and a Dictionary", () => {
       expect([decodeAppValue("Swift.Set<Swift.Int>", "intSet"), decodeAppValue("[String: Int]", "dictionary")]).toEqual([["7"], { port: "8080" }]);
     });
