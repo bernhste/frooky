@@ -520,10 +520,16 @@ A thread that is inside `dlopen()` or `dlclose()` itself, e.g. in a library cons
 On iOS, `watchLinker()` does nothing and `linker-busy` is never reported, as no stack walk waits for dyld's lock while holding the agent's. dyld's `dlopen()` and `dlclose()` keep its API lock while they run the add-image callbacks, among them Frida's module observer, and the initializers, e.g. a C++ constructor or an Objective-C `+load`. So a thread inside them can wait for the agent while holding the lock, as on Android. But frooky's stack traces don't wait for that lock while holding the agent's:
 
 - Frida's accurate backtracer on Darwin only follows the frame pointers on the thread's stack and calls nothing of dyld (`gumdarwinbacktracer.c`). The fuzzy one scans the stack against memory ranges it read from the kernel.
-- `DebugSymbol.fromAddress()` uses CoreSymbolication, which Frida loads with `dlopen()` the first time, and which it creates again after each module that loads. While it runs, it releases the agent's lock (`gumquicksymbol.c`), so the thread inside dyld can go on, and the hooked call waits at most until that thread's `dlopen()` returns. One case remains inside Frida, which no linker watch avoids: the very first symbolization in the process loads CoreSymbolication under Frida's symbolicator lock, and if another thread is inside `dlopen()` right then, Frida's callback on that thread waits for the same lock (`gumsymbolutil-darwin.c`).
+- `DebugSymbol.fromAddress()` uses CoreSymbolication, which Frida loads with `dlopen()` the first time. While it runs, it releases the agent's lock (`gumquicksymbol.c`), so the thread inside dyld can go on, and the hooked call waits at most until that thread's `dlopen()` returns. One case remains inside Frida, see [below](#known-deadlock-on-ios).
 - `ModuleMap`, which the caller filters use, reads Frida's module registry, and Frida doesn't hold the registry's lock while it calls the module observer.
 
 The stack bounds come from `pthread_get_stackaddr_np()` and `pthread_get_stacksize_np()`, and libSystem's `sigaltstack()` has its `stack_t` fields in another order, which the check knows.
+
+#### Known Deadlock on iOS
+
+The app can freeze if frooky looks up a symbol, for `nativeStackTrace` or for the report of `-v`, while another thread loads a library. Frida creates its symbolicator while it holds a lock of its own (`gum_try_obtain_symbolicator()` in `gumsymbolutil-darwin.c`), and CoreSymbolication then waits for dyld. The other thread is inside `dlopen()`, where Frida's module callback waits for the same lock of Frida. This can also happen after the first lookup, when Frida creates the symbolicator again.
+
+It is rare: we saw it once, in the iOS Simulator with Frida 17.32.1. frooky has no workaround for it. Restart the app if it happens.
 
 These checks cover the known ways a stack walk crashes or hangs the app, not every one. That's why frooky still warns about stack traces on high-frequency libc functions, and why stack traces of `sigprocmask` are [blocked](#danger-zone-blocked-native-functions).
 
