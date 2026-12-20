@@ -1,0 +1,44 @@
+import { NativeHook } from "../native/hook/nativeHook";
+import { Hook } from "../shared/hook/hook";
+import { isInApp } from "./appBundle";
+import { ObjcHook } from "./objc/hook/objcHook";
+import { SwiftHook } from "./swift/hook/swiftHook";
+
+const GRAFTED_SECTION = /\.__FRIDA_DATA\d*\./;
+
+// The functions that the app's binaries prepared with gum-graft call through their imports.
+class AppImports {
+  private readonly addresses = new Set<string>();
+  private readonly modules = new Set<string>();
+
+  update(): void {
+    for (const module of Process.enumerateModules()) {
+      if (this.modules.has(module.path)) continue;
+      this.modules.add(module.path);
+      if (!isInApp(module.base) || !module.enumerateSections().some(({ id }) => GRAFTED_SECTION.test(id))) continue;
+      for (const { address } of module.enumerateImports()) {
+        if (address) this.addresses.add(address.strip().toString());
+      }
+    }
+  }
+
+  has(address: NativePointer): boolean {
+    return this.addresses.has(address.strip().toString());
+  }
+}
+
+// Read when the agent loads: an import isn't listed any more once its function is hooked, also by a user script.
+const appImports = Process.codeSigningPolicy === "required" ? new AppImports() : undefined;
+appImports?.update();
+
+// The hooks that can't record a call, although attaching them worked: without a jailbreak, Frida only sees the calls of a
+// function of iOS that go through an import of the app.
+export function unrecordableHooks(hooks: Hook[]): Hook[] {
+  if (!appImports) return [];
+  appImports.update();
+  return hooks.filter((hook) => {
+    if ((hook as ObjcHook).objcClass !== undefined) return false;
+    const { address, allocatingAddress } = hook as NativeHook & SwiftHook;
+    return ![address, allocatingAddress].some((entry) => entry && (isInApp(entry) || appImports.has(entry)));
+  });
+}

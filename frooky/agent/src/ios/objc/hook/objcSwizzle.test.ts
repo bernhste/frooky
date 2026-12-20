@@ -3,7 +3,7 @@ import { NativeCallerFilter } from "../../../gum/nativeCallerFilter";
 import { stackBounds } from "../../../gum/unsafeContext";
 import { HookStackTrace, UnsafeContext } from "../../../shared/platformStackTrace";
 import { ObjcHook } from "./objcHook";
-import { callbackArgTypes, ObjcSwizzler, SwizzledObjcHook } from "./objcSwizzle";
+import { callbackArgTypes, ObjcSwizzler, SwizzledObjcHook, swizzleCallTypes } from "./objcSwizzle";
 
 const CLASS_NAME = "FrookyObjcSwizzleTest";
 const IDLE_MS = 50;
@@ -47,6 +47,8 @@ function tracingHook(stackTraces: HookStackTrace[]): SwizzledObjcHook {
   };
 }
 
+const TWO_INTS = swizzleCallTypes({ encodedArgTypes: ["int", "int"], encodedReturnType: "int" })!;
+
 describe("callbackArgTypes()", () => {
   it("keeps whole registers, and the size of the arguments on the stack, so the original method gets the same values", () => {
     const types = callbackArgTypes(["int", "BOOL", "id", "double", "int", "int", "int", "BOOL", "short", "int", "float", "NSInteger"]);
@@ -75,8 +77,7 @@ describe("ObjcSwizzler", () => {
       swizzler.add(
         method(),
         original,
-        ["int", "int"],
-        "int",
+        TWO_INTS,
         swizzledHook(() => calls++),
       );
       expect(implementation()).not.toEqual(original);
@@ -97,8 +98,7 @@ describe("ObjcSwizzler", () => {
       swizzler.add(
         method(),
         original,
-        ["int", "int"],
-        "int",
+        TWO_INTS,
         swizzledHook(() => {
           restoring ??= swizzler.restoreAll(5000);
           retiredDuringCall = swizzler.retiredCount;
@@ -121,8 +121,7 @@ describe("ObjcSwizzler", () => {
         swizzler.add(
           method(),
           original,
-          ["int", "int"],
-          "int",
+          TWO_INTS,
           swizzledHook(() => {}),
         ),
       ).toThrow("frooky is detaching");
@@ -135,8 +134,8 @@ describe("ObjcSwizzler", () => {
       const swizzler = new ObjcSwizzler(IDLE_MS);
       const first = swizzledHook(() => {});
       const second = swizzledHook(() => {});
-      swizzler.add(method(), original, ["int", "int"], "int", first);
-      swizzler.add(method(), original, ["int", "int"], "int", second);
+      swizzler.add(method(), original, TWO_INTS, first);
+      swizzler.add(method(), original, TWO_INTS, second);
 
       swizzler.remove(method(), first);
       expect(implementation()).not.toEqual(original);
@@ -152,7 +151,7 @@ describe("ObjcSwizzler", () => {
       it(`skips the stack trace with ${unsafeContext}`, async () => {
         const swizzler = new ObjcSwizzler(IDLE_MS, () => unsafeContext);
         const stackTraces: HookStackTrace[] = [];
-        swizzler.add(method(), original, ["int", "int"], "int", tracingHook(stackTraces));
+        swizzler.add(method(), original, TWO_INTS, tracingHook(stackTraces));
 
         expect(instance.add_to_(2, 3)).toBe(5);
 
@@ -166,7 +165,7 @@ describe("ObjcSwizzler", () => {
         const hook = swizzledHook(() => entered++);
         // matches every caller, so only the unsafe context can drop the call
         hook.callerFilter = { matches: () => true } as unknown as NativeCallerFilter;
-        swizzler.add(method(), original, ["int", "int"], "int", hook);
+        swizzler.add(method(), original, TWO_INTS, hook);
 
         expect(instance.add_to_(2, 3)).toBe(5);
 
@@ -183,8 +182,8 @@ describe("ObjcSwizzler", () => {
         return "low-stack";
       });
       const stackTraces: HookStackTrace[] = [];
-      swizzler.add(method(), original, ["int", "int"], "int", tracingHook(stackTraces));
-      swizzler.add(method(), original, ["int", "int"], "int", tracingHook(stackTraces));
+      swizzler.add(method(), original, TWO_INTS, tracingHook(stackTraces));
+      swizzler.add(method(), original, TWO_INTS, tracingHook(stackTraces));
 
       expect(instance.add_to_(2, 3)).toBe(5);
 
@@ -206,8 +205,7 @@ describe("ObjcSwizzler", () => {
       swizzler.add(
         method(),
         original,
-        ["int", "int"],
-        "int",
+        TWO_INTS,
         swizzledHook(() => entered++),
       );
 

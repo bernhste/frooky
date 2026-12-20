@@ -259,6 +259,35 @@ describe("FrookyAgent", () => {
       expect(infoSpy).toHaveBeenCalledWith("Loaded Test Config: 2 new; hooked 1 method, 1 not found");
     });
 
+    it("warns once per hook file about installed hooks that can't record a call on this device", async () => {
+      const rawManager = fakeResolvingHookManager();
+      const hookNamed = (name: string) => fakeHook({ returns: { type: name } as Hook["returns"] });
+      // The app calls only the second overload.
+      rawManager.resolveHooks.mockImplementation(async (names: string[]) =>
+        names.map((name) => Promise.resolve(name === "overloaded" ? [hookNamed(name), hookNamed(name)] : [hookNamed(name)])),
+      );
+      rawManager.describeInstalledHook.mockImplementation((hook: Hook) => hook.returns!.type);
+      const agent = new FrookyAgent({
+        platform: "android",
+        hookKinds: [
+          fakeJavaHookKind(
+            fakeNormalizeCollection(["a", "b", "c", "d", "e", "f", "seen", "overloaded"]),
+            rawManager as unknown as HookManager<any, any, any>,
+          ),
+        ],
+        stackTrace: fakeStackTrace,
+        logLevel: "none",
+        unrecordableHooks: (hooks) => hooks.filter((hook, i) => hook.returns!.type !== "seen" && i !== hooks.length - 1),
+      });
+      createdAgents.push(agent);
+
+      await agent.loadFrookyConfig(makeConfig());
+      await waitUntil(() => warnSpy.mock.calls.length > 0, "the warning");
+
+      expect(warnSpy.mock.calls).toHaveLength(1);
+      expect(warnSpy.mock.calls[0][0]).toMatch(/^6 hooked functions of Test Config can't record anything \(a, b, c, d, e, \.\.\.\)\. No binary/);
+    });
+
     it("logs an error and does not throw when the hook manager's resolveHooks() rejects", async () => {
       const rawManager = fakePlatformHookManager();
       rawManager.resolveHooks.mockRejectedValue(new Error("boom"));

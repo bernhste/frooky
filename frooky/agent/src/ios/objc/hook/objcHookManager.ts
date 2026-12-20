@@ -17,8 +17,10 @@ import { parseObjcMethodName } from "../../../shared/inputParsing/inputObjcHookC
 import { logger } from "../../../shared/logger";
 import { EMPTY_STACK_TRACE, HookStackTrace, needsStackTrace, PlatformStackTrace } from "../../../shared/platformStackTrace";
 import { addressHashCode, compileNamePattern, fromSource, NamePattern, plural } from "../../../shared/utils";
+import { isInApp } from "../../appBundle";
 import { lookUpTypes } from "../../typeLookup";
 import { ObjcDecoderResolver } from "../decoders/objcDecoderResolver";
+import { ObjcUnsupportedDecoder } from "../decoders/objcObjectDecoder";
 import { loadedObjcClassNames, objcClassNamesInModules } from "../objcClasses";
 import { ownMethodsByImplementation } from "../objcMethodImplementations";
 import { loadedSubclasses, subclassesOverriding } from "../objcSubclasses";
@@ -26,7 +28,7 @@ import { parseObjcMethodEncoding } from "../objcTypeEncoding";
 import { argSlotType, objcValueKind, planMethodArgSlots } from "../objcTypes";
 import { describeObjcHook, ObjcHook } from "./objcHook";
 import { ObjcHookEvent } from "./objcHookEvent";
-import { canSwizzleObjcMethod, ObjcSwizzler, SwizzledObjcHook } from "./objcSwizzle";
+import { ObjcSwizzler, SwizzledObjcHook, swizzleCallTypes } from "./objcSwizzle";
 
 const DETACH_RELEASE_TIMEOUT_MS = 3000;
 
@@ -74,6 +76,7 @@ type ObjcHookCall = {
   // Saved for `out` params because InvocationArguments is only valid during onEnter.
   args: NativePointer[];
   argsIn: DecodedValue[];
+  outArgDecoders: ParamDecoder<NativePointer>[];
   stackTrace: HookStackTrace;
   decodeMs: number;
 };
@@ -112,6 +115,8 @@ function implementsOwnSelector(cls: NativePointer, sel: NativePointer): boolean 
   if (superCls.isNull()) return true;
   return !method.equals(api.class_getInstanceMethod(superCls, sel));
 }
+
+const UNSWIZZLABLE = "takes or returns a union, bit field, vector or C++ class by value, which a swizzle can't pass on";
 
 export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, NativePointer> {
   private readonly installedHooks = new Map<ObjcHook, InstalledObjcHook>();
@@ -316,6 +321,7 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
       params,
       encodedArgTypes: signature.argTypes,
       encodedReturnType: signature.returnType,
+      structCallTypes: signature.structCallTypes,
       ...(signature.returnType !== "void" && {
         returns: { type: signature.returnType, declaringClass: objcClassName, settings: declaration.returns ?? decoderSettings },
       }),
@@ -418,20 +424,24 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
   private addHook(installedHook: InstalledObjcHook, target: string): boolean {
     const { hook } = installedHook;
     const { methodHandle, address } = hook;
-    if (methodHandle !== undefined && this.swizzler.hooksAt(methodHandle).length > 0) {
-      this.swizzler.add(methodHandle, address, hook.encodedArgTypes, hook.encodedReturnType, installedHook);
+    const callTypes = swizzleCallTypes(hook);
+    if (methodHandle !== undefined && callTypes && this.swizzler.hooksAt(methodHandle).length > 0) {
+      this.swizzler.add(methodHandle, address, callTypes, installedHook);
       return true;
     }
     const first = this.listeners.hooksAt(address).length === 0;
     const swizzle = (reason: string): true => {
-      this.swizzler.add(methodHandle!, address, hook.encodedArgTypes, hook.encodedReturnType, installedHook);
+      this.swizzler.add(methodHandle!, address, callTypes!, installedHook);
       logger.debug(`${target}: swizzled, as ${reason}`);
       return true;
     };
-    const swizzlable = first && methodHandle !== undefined && canSwizzleObjcMethod(hook.encodedArgTypes, hook.encodedReturnType);
+    const swizzlable = first && methodHandle !== undefined && callTypes !== undefined;
     if (swizzlable) {
       const reason = this.swizzleReason(address);
       if (reason !== undefined) return swizzle(reason);
+    } else if (first && this.codeSigningPolicy === "required" && !isInApp(address)) {
+      // Interceptor.attach() wouldn't throw, but never see a call.
+      throw new Error(`without a jailbreak, frooky can't hook a method of iOS that ${UNSWIZZLABLE}`);
     }
     try {
       this.listeners.add(address, installedHook);
@@ -442,7 +452,7 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
       return swizzle(`the Interceptor can't patch its implementation: ${e instanceof Error ? e.message : e}`);
     }
     if (first) {
-      const why = methodHandle === undefined || swizzlable ? "" : ", as a swizzle can't pass on a struct, union or array by value";
+      const why = methodHandle === undefined || swizzlable ? "" : `, as it ${UNSWIZZLABLE}`;
       logger.debug(`${target}: hooked with the Interceptor${why}`);
     }
     return false;
@@ -465,6 +475,11 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
     const firstStruct = hook.encodedArgTypes.findIndex((type) => objcValueKind(type).kind === "unsupported");
     const decodedParamCount = firstStruct === -1 ? hook.encodedArgTypes.length : firstStruct;
     const argSlots = planMethodArgSlots(hook.encodedArgTypes.slice(0, decodedParamCount));
+    // Only the Interceptor has to know the registers: a swizzle gets each argument from Frida.
+    const readable = (argDecoder: ParamDecoder<NativePointer>) =>
+      argDecoder.argIndex < decodedParamCount ? argDecoder : { ...argDecoder, decoder: new ObjcUnsupportedDecoder(hook.params[argDecoder.argIndex]) };
+    const inArgDecoders = installedHook.inArgDecoders.map(readable);
+    const outArgDecoders = installedHook.outArgDecoders.map(readable);
     const floatRetSlot = planFloatRetTypeSlot({ type: argSlotType(hook.encodedReturnType) });
     const recordsStackTrace = needsStackTrace(hook.hookSettings);
     const needsArgs = installedHook.inArgDecoders.length > 0 || installedHook.outArgDecoders.length > 0;
@@ -494,8 +509,16 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
           : EMPTY_STACK_TRACE;
         const logTarget = hookManager.callLogTarget(target);
         const decodeStart = Date.now();
-        const argsIn = installedHook.inArgDecoders.length > 0 ? hookManager.decodeArgs(methodArgs, installedHook.inArgDecoders, logTarget) : [];
-        const call: ObjcHookCall = { logTarget, self: args[0], args: methodArgs, argsIn, stackTrace, decodeMs: Date.now() - decodeStart };
+        const argsIn = inArgDecoders.length > 0 ? hookManager.decodeArgs(methodArgs, inArgDecoders, logTarget) : [];
+        const call: ObjcHookCall = {
+          logTarget,
+          self: args[0],
+          args: methodArgs,
+          argsIn,
+          outArgDecoders,
+          stackTrace,
+          decodeMs: Date.now() - decodeStart,
+        };
         if (recordsOnLeave) return call;
         hookManager.leave(installedHook, call, NULL);
       } catch (e) {
@@ -527,7 +550,8 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
           const logTarget = hookManager.callLogTarget(target);
           const decodeStart = Date.now();
           const argsIn = installedHook.inArgDecoders.length > 0 ? hookManager.decodeArgs(methodArgs, installedHook.inArgDecoders, logTarget) : [];
-          const call: ObjcHookCall = { logTarget, self, args: methodArgs, argsIn, stackTrace, decodeMs: Date.now() - decodeStart };
+          const { outArgDecoders } = installedHook;
+          const call: ObjcHookCall = { logTarget, self, args: methodArgs, argsIn, outArgDecoders, stackTrace, decodeMs: Date.now() - decodeStart };
           if (recordsOnLeave) return call;
           hookManager.leave(installedHook, call, NULL);
         } catch (e) {
@@ -546,7 +570,8 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
     call: ObjcHookCall,
     returnValue: NativePointer,
   ): void {
-    const { hook, target, outArgDecoders, retTypeDecoder } = installedHook;
+    const { hook, target, retTypeDecoder } = installedHook;
+    const { outArgDecoders } = call;
     const decodeStart = Date.now();
     // Decode return value first so `out` parameters with `length: $ret` can read it.
     let decodedRetValue: DecodedValue | undefined;

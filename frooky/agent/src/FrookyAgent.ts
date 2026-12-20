@@ -22,12 +22,17 @@ import { PlatformStackTrace } from "./shared/platformStackTrace";
 import { plural } from "./shared/utils";
 
 type LoadedHookKind = HookKindDefinition & { manager: HookManager<any, any, any> };
+type InstalledHook = { hook: Hook; manager: HookManager<any, any, any> };
+
+const RECORDABLE_CHECK_DELAY_MS = 100;
+const MAX_UNRECORDABLE_EXAMPLES = 5;
 
 export type FrookyAgentOptions = {
   platform: TargetPlatform;
   hookKinds: HookKindDefinition[];
   stackTrace: PlatformStackTrace;
   readiness?: Readiness;
+  unrecordableHooks?: (hooks: Hook[]) => Hook[];
   logLevel?: LogLevel;
   reportProgress?: (progress: HookProgress) => void;
   sendEvents?: (events: BaseEvent[]) => void;
@@ -42,6 +47,9 @@ export class FrookyAgent {
   private readonly kindsByName: Map<HookKind, LoadedHookKind>;
   private readonly registry = new HookRegistry();
   private readonly reportProgress?: (progress: HookProgress) => void;
+  private readonly unrecordableHooks?: (hooks: Hook[]) => Hook[];
+  // By hook file, until checkRecordable() looks at them.
+  private readonly newlyInstalled = new Map<string, InstalledHook[]>();
   // Resolves once the target's own code is loaded and about to run (immediately on iOS and when attaching).
   // Target class lookups, non-early native hooks, and Java frames in native stack traces wait for it.
   public readonly targetReady: Promise<void>;
@@ -60,6 +68,7 @@ export class FrookyAgent {
       hookKinds,
       stackTrace,
       readiness = ImmediateReadiness,
+      unrecordableHooks,
       logLevel = DEFAULT_SETTING_LOG_LEVEL,
       reportProgress,
       sendEvents,
@@ -82,6 +91,7 @@ export class FrookyAgent {
     this.stackTrace = stackTrace;
     this.platform = platform;
     this.reportProgress = reportProgress;
+    this.unrecordableHooks = unrecordableHooks;
     this.targetReady = readiness.promise;
     if (readiness.isReady) {
       this.prepareStackTrace(stackTrace);
@@ -267,6 +277,7 @@ export class FrookyAgent {
         return;
       }
       this.scheduleProgressReport();
+      this.scheduleRecordableCheck(source, manager, hooks);
       countSuccessfulHooks += hookedCount;
       entry.hooks = entry.hooks ? [...entry.hooks, ...hooks] : hooks;
       entry.hookedCount = (entry.hookedCount ?? 0) + hookedCount;
@@ -375,6 +386,35 @@ export class FrookyAgent {
       logger.info(`${lookup} isn't loaded yet. Its hooks are installed when it loads.`);
     }
     this.scheduleProgressReport();
+  }
+
+  // Collects the hooks for a moment, so that a file gets one warning.
+  private scheduleRecordableCheck(source: string, manager: HookManager<any, any, any>, hooks: Hook[]): void {
+    if (!this.unrecordableHooks) return;
+    if (this.newlyInstalled.size === 0) setTimeoutOnJsThread(() => this.checkRecordable(), RECORDABLE_CHECK_DELAY_MS);
+    const installed = hooks.map((hook) => ({ hook, manager }));
+    this.newlyInstalled.set(source, [...(this.newlyInstalled.get(source) ?? []), ...installed]);
+  }
+
+  private checkRecordable(): void {
+    const bySource = [...this.newlyInstalled];
+    this.newlyInstalled.clear();
+    for (const [source, installed] of bySource) {
+      const unrecordable = new Set(this.unrecordableHooks!(installed.map(({ hook }) => hook)));
+      const targets = new Set<string>();
+      const recordableTargets = new Set<string>();
+      for (const { hook, manager } of installed) {
+        const target = manager.describeInstalledHook(hook);
+        if (target !== undefined) (unrecordable.has(hook) ? targets : recordableTargets).add(target);
+      }
+      // Overloads have the same target, and the app may call only one of them.
+      for (const target of recordableTargets) targets.delete(target);
+      if (targets.size === 0) continue;
+      const examples = [...targets].slice(0, MAX_UNRECORDABLE_EXAMPLES).join(", ") + (targets.size > MAX_UNRECORDABLE_EXAMPLES ? ", ..." : "");
+      logger.warn(
+        `${plural(targets.size, "hooked function")} of ${source} can't record anything (${examples}). No binary of the app that was prepared with gum-graft calls ${targets.size === 1 ? "it" : "them"} directly, and without a jailbreak frooky can't see other calls. Hook the API that the app uses instead.`,
+      );
+    }
   }
 
   public hookProgress(): HookProgress {

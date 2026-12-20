@@ -264,7 +264,7 @@ export class ObjcClassDecoder extends Decoder<NativePointer> {
   }
 }
 
-// Value-passed structs, unions, and arrays occupy registers whose layout type encodings do not describe.
+// For structs, unions and arrays passed by value, and for the arguments after them, whose registers frooky doesn't know.
 export class ObjcUnsupportedDecoder extends Decoder<NativePointer> {
   readonly decoderName = "ObjcUnsupportedDecoder";
   readonly description = "Used for values frooky can't decode, e.g. a struct passed by value.";

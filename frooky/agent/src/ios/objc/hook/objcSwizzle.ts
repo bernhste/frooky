@@ -8,6 +8,7 @@ import { enterHookCode, leaveHookCode } from "../../../shared/hook/hookCodeGuard
 import { setTimeoutOnJsThread } from "../../../shared/jsThread";
 import { EMPTY_STACK_TRACE, HookStackTrace, UnsafeContext } from "../../../shared/platformStackTrace";
 import { sleepMilliseconds } from "../../../shared/utils";
+import { ObjcCallTypes } from "../objcTypeEncoding";
 import { argSlotType, objcValueKind, planMethodArgSlots } from "../objcTypes";
 import { ObjcHook } from "./objcHook";
 
@@ -70,15 +71,19 @@ export function callbackArgTypes(encodedArgTypes: string[]): NativeCallbackArgum
   });
 }
 
-function rawToPointer(value: NativePointer | number, fridaType: NativeCallbackArgumentType | NativeFunctionReturnType): NativePointer {
-  if (fridaType === "void") return ptr(0);
+// A struct arrives as an array of its fields, which its decoder doesn't read.
+function rawToPointer(value: NativePointer | number | unknown[], fridaType: NativeCallbackArgumentType | NativeFunctionReturnType): NativePointer {
+  if (fridaType === "void" || Array.isArray(value)) return ptr(0);
   if (typeof value !== "number") return value;
   return fridaType === "float" || fridaType === "double" ? bitsFromNumber(value, fridaType === "float" ? 4 : 8) : ptr(value);
 }
 
-// Uses type-encoded types rather than declared params; by-value structs, unions, and arrays cannot be forwarded.
-export function canSwizzleObjcMethod(encodedArgTypes: string[], encodedReturnType: string): boolean {
-  return !encodedArgTypes.some((t) => objcValueKind(t).kind === "unsupported") && objcValueKind(encodedReturnType).kind !== "unsupported";
+// The types a swizzle passes a call on with, or undefined if it can't. They come from the type encoding: a declared type in
+// a different register class would corrupt the call.
+export function swizzleCallTypes(hook: Pick<ObjcHook, "encodedArgTypes" | "encodedReturnType" | "structCallTypes">): ObjcCallTypes | undefined {
+  const { encodedArgTypes, encodedReturnType, structCallTypes } = hook;
+  if ([...encodedArgTypes, encodedReturnType].some((type) => objcValueKind(type).kind === "unsupported")) return structCallTypes;
+  return { argTypes: callbackArgTypes(encodedArgTypes), returnType: toReturnType(encodedReturnType) };
 }
 
 // Swizzles via method_setImplementation, deferring callback release until no call is in flight and none finished for idleMs.
@@ -105,8 +110,7 @@ export class ObjcSwizzler<C = unknown> {
     return this.methods.get(methodHandle.toString())?.callback;
   }
 
-  // Uses type-encoded arg/return types because a declared type in a different register class would corrupt the call.
-  add(methodHandle: NativePointer, origImp: NativePointer, encodedArgTypes: string[], encodedReturnType: string, hook: SwizzledObjcHook<C>): void {
+  add(methodHandle: NativePointer, origImp: NativePointer, callTypes: ObjcCallTypes, hook: SwizzledObjcHook<C>): void {
     const key = methodHandle.toString();
     const existing = this.methods.get(key);
     if (existing) {
@@ -116,9 +120,9 @@ export class ObjcSwizzler<C = unknown> {
     }
     if (this.restored) throw new Error("frooky is detaching");
 
-    const slotTypes = callbackArgTypes(encodedArgTypes);
+    const slotTypes = callTypes.argTypes as NativeCallbackArgumentType[];
     const argFridaTypes: NativeCallbackArgumentType[] = ["pointer", "pointer", ...slotTypes];
-    const retFridaType = toReturnType(encodedReturnType);
+    const retFridaType = callTypes.returnType;
     const NativeFnCtor = NativeFunction as unknown as new (
       addr: NativePointer,
       ret: NativeFunctionReturnType,

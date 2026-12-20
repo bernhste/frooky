@@ -1,8 +1,8 @@
 metadata:
   name: "Decoders (iOS, Objective-C, beta): Structs Passed by Value"
   description: |
-    A struct passed by value, e.g. CGRect, is not decoded. frooky can't tell from the type encoding
-    which registers it took, so the arguments after it are not decoded either.
+    A struct passed by value, e.g. CGRect, is not decoded. The arguments after it are only decoded on an
+    iPhone without a jailbreak, where frooky swizzles the method.
   version: 1
   author: frooky dev
   platform: iOS
@@ -18,5 +18,6 @@ hookCollections:
       - "-receiveRect:label:"
 
 # Expected events:
-#   argsIn [{type: struct CGRect, value: "[struct CGRect not decoded]"}, {type: id, value: null}],
+#   argsIn [{type: struct CGRect, value: "[struct CGRect not decoded]"}, {type: id, value: "[id not decoded]"}],
+#          without a jailbreak the second is {type: id, value: {type: NSString, value: "rect"}}
 #   returnValue {type: id, value: {type: NSString, value: "rect: 3.0x4.0"}}

@@ -1,4 +1,4 @@
-import { objcTypeNameFromEncoding, parseObjcMethodEncoding } from "./objcTypeEncoding";
+import { fridaTypeFromEncoding, objcTypeNameFromEncoding, parseObjcMethodEncoding } from "./objcTypeEncoding";
 
 describe("objcTypeEncoding", () => {
   describe("parseObjcMethodEncoding()", () => {
@@ -23,6 +23,20 @@ describe("objcTypeEncoding", () => {
       expect(signature.argTypes).toEqual(["struct CGRect", "union u", "array"]);
     });
 
+    it("gives the types to call a method with structs with, and none if one of its types is unknown", () => {
+      // -[NSString stringByReplacingCharactersInRange:withString:]
+      expect(parseObjcMethodEncoding("@40@0:8{_NSRange=QQ}16@32").structCallTypes).toEqual({
+        returnType: "pointer",
+        argTypes: [["pointer", "pointer"], "pointer"],
+      });
+      expect(parseObjcMethodEncoding("{_NSRange=QQ}24@0:8@16").structCallTypes).toEqual({
+        returnType: ["pointer", "pointer"],
+        argTypes: ["pointer"],
+      });
+      expect(parseObjcMethodEncoding("v48@0:8{CGSize=dd}16(u=iq)32").structCallTypes).toBeUndefined();
+      expect(parseObjcMethodEncoding("v32@0:8@16@24").structCallTypes).toBeUndefined();
+    });
+
     it("reads blocks, selectors and classes", () => {
       expect(parseObjcMethodEncoding("v40@0:8@?16:24#32").argTypes).toEqual(["block", "SEL", "Class"]);
     });
@@ -33,6 +47,24 @@ describe("objcTypeEncoding", () => {
 
     it("throws for a malformed encoding", () => {
       expect(() => parseObjcMethodEncoding("v24@0:8{CGRect=dd16")).toThrow();
+    });
+  });
+
+  describe("fridaTypeFromEncoding()", () => {
+    it("describes nested structs, arrays in structs and structs with field names", () => {
+      expect(fridaTypeFromEncoding("{CGRect={CGPoint=dd}{CGSize=dd}}")).toEqual([
+        ["double", "double"],
+        ["double", "double"],
+      ]);
+      expect(fridaTypeFromEncoding("{?=[3f]cS}")).toEqual([[["float"], ["float"], ["float"]], "int8", "uint16"]);
+      expect(fridaTypeFromEncoding('{CGPoint="x"d"y"d}')).toEqual(["double", "double"]);
+      expect(fridaTypeFromEncoding('{Pair="key"@"NSString""value"^{Opaque}}')).toEqual(["pointer", "pointer"]);
+    });
+
+    it("describes no union, bit field, vector, opaque struct or C++ class", () => {
+      for (const encoding of ["(u=iq)", "{Flags=b3b5}", "{?=}", "{Opaque}", "{Outer=d(u=iq)}", "{RefPtr<Foo>=^{Foo}}", "{std::string=^v}"]) {
+        expect([encoding, fridaTypeFromEncoding(encoding)]).toEqual([encoding, undefined]);
+      }
     });
   });
 

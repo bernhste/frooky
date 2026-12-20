@@ -2,6 +2,7 @@ import ObjC from "frida-objc-bridge";
 import { PlatformSpec } from "../shared/entryPoint";
 import { ImmediateReadiness } from "../shared/platform";
 import { UserScriptBridge } from "../shared/userScript";
+import { unrecordableHooks } from "./appImports";
 import { IOS_NOT_AVAILABLE, iosHookKinds } from "./iosHookKinds";
 import { IosStackTrace } from "./iosStackTrace";
 
@@ -13,6 +14,7 @@ export const iosPlatform: PlatformSpec = {
   hookKinds: iosHookKinds,
   stackTrace: IosStackTrace,
   readiness: () => ImmediateReadiness,
+  unrecordableHooks,
   // Share the agent's bridges with -l scripts so both see the same classes and replaced methods.
   async userScriptGlobals(source: string) {
     const globals: UserScriptBridge[] = [{ module: "frida-objc-bridge", global: "ObjC", value: ObjC }];

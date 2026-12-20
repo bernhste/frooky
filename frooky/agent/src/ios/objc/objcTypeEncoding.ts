@@ -27,9 +27,39 @@ const PRIMITIVE_NAMES: Record<string, string> = {
   ":": "SEL",
 };
 
+export type ObjcCallTypes = {
+  returnType: NativeFunctionReturnType;
+  argTypes: NativeFunctionArgumentType[];
+};
+
 export type ObjcMethodSignature = {
   returnType: string;
   argTypes: string[];
+  // Only of a method with a struct by value: the types to call it with, undefined if Frida can't pass on one of them.
+  structCallTypes?: ObjcCallTypes;
+};
+
+// Integers of 64 bits are pointers, so that each value is a number or a NativePointer. `l` has 32 bits also on arm64.
+const FRIDA_TYPES: Record<string, string> = {
+  c: "int8",
+  C: "uint8",
+  B: "uint8",
+  s: "int16",
+  S: "uint16",
+  i: "int32",
+  I: "uint32",
+  l: "int32",
+  L: "uint32",
+  q: "pointer",
+  Q: "pointer",
+  f: "float",
+  d: "double",
+  v: "void",
+  "*": "pointer",
+  "@": "pointer",
+  "#": "pointer",
+  ":": "pointer",
+  "^": "pointer",
 };
 
 function readType(encoding: string, pos: number): [type: string, next: number] {
@@ -89,6 +119,51 @@ const POINTEE_NAMES: Record<string, true> = Object.fromEntries(
     .map((name) => [name, true]),
 );
 
+// undefined for a type whose place in a call the encoding doesn't tell: a union, a bit field, a vector (an empty struct),
+// and a C++ class, which is passed by address if it has a copy constructor or a destructor.
+export function fridaTypeFromEncoding(encoding: string): NativeFunctionArgumentType | undefined {
+  const c = encoding[0];
+  if (c === "{") {
+    const fieldsStart = encoding.indexOf("=") + 1;
+    if (fieldsStart === 0 || /[<:]/.test(encoding.slice(0, fieldsStart))) return undefined;
+    return structOf(encoding, fieldsStart);
+  }
+  if (c === "[") {
+    const count = /^\[(\d+)/.exec(encoding)?.[1] ?? "0";
+    const element = structOf(encoding, 1 + count.length);
+    return element && Number(count) > 0 ? (new Array(Number(count)).fill(element) as unknown as NativeFunctionArgumentType) : undefined;
+  }
+  return FRIDA_TYPES[c] as NativeFunctionArgumentType | undefined;
+}
+
+function structOf(encoding: string, fieldsStart: number): NativeFunctionArgumentType | undefined {
+  const fields: NativeFunctionArgumentType[] = [];
+  for (let pos = fieldsStart; pos < encoding.length - 1;) {
+    if (encoding[pos] === '"') {
+      // The name of a field.
+      pos = encoding.indexOf('"', pos + 1) + 1;
+      continue;
+    }
+    const [type, next] = readType(encoding, pos);
+    const field = fridaTypeFromEncoding(type);
+    if (field === undefined) return undefined;
+    fields.push(field);
+    pos = next;
+  }
+  return fields.length > 0 ? (fields as unknown as NativeFunctionArgumentType) : undefined;
+}
+
+const PASSED_BY_VALUE = /^[{([b]/;
+
+function structCallTypesOf(returnType: string, argTypes: string[]): ObjcCallTypes | undefined {
+  if (![returnType, ...argTypes].some((type) => PASSED_BY_VALUE.test(type))) return undefined;
+  const fridaTypes = [returnType, ...argTypes].map(fridaTypeFromEncoding);
+  // C passes an array as a pointer to it, so one by value is nothing a call can have.
+  if (fridaTypes.includes(undefined) || argTypes.some((type) => type[0] === "[")) return undefined;
+  const [fridaReturnType, ...fridaArgTypes] = fridaTypes as NativeFunctionArgumentType[];
+  return { returnType: fridaReturnType as NativeFunctionReturnType, argTypes: fridaArgTypes };
+}
+
 export function parseObjcMethodEncoding(encoding: string): ObjcMethodSignature {
   const types: string[] = [];
   let pos = 0;
@@ -100,8 +175,11 @@ export function parseObjcMethodEncoding(encoding: string): ObjcMethodSignature {
   if (types.length < 3) {
     throw new Error(`Type encoding '${encoding}' does not describe a method.`);
   }
+  const argTypes = types.slice(3);
+  const structCallTypes = structCallTypesOf(types[0], argTypes);
   return {
     returnType: objcTypeNameFromEncoding(types[0]),
-    argTypes: types.slice(3).map(objcTypeNameFromEncoding),
+    argTypes: argTypes.map(objcTypeNameFromEncoding),
+    ...(structCallTypes && { structCallTypes }),
   };
 }

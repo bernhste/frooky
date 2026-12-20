@@ -57,5 +57,5 @@ The declared type of an object says little (`id`, or `NSArray *` for any array),
 
 ## Other Values
 
-- Arguments after a struct passed by value are not decoded, as frooky can't tell which registers the struct took.
+- Arguments after a struct passed by value are output as e.g. `[id not decoded]`, as frooky can't tell which registers the struct took. On an iPhone without a jailbreak they are decoded, as Frida hands frooky each argument there.
 - Return values are decoded when the method returns. A `float` or `double` return value is read from the floating point register.

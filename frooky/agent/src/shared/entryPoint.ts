@@ -1,6 +1,7 @@
 import { FrookyAgent } from "../FrookyAgent";
 import { DEFAULT_SETTING_LOG_LEVEL } from "./defaultValues";
 import { InputFrookyConfig } from "./frookyConfig";
+import { Hook } from "./hook/hook";
 import { HookKindDefinition } from "./hook/hookKind";
 import { LogLevel } from "./logger";
 import { Readiness, TargetPlatform } from "./platform";
@@ -13,6 +14,8 @@ export type PlatformSpec = {
   hookKinds: () => HookKindDefinition[];
   stackTrace: PlatformStackTrace;
   readiness: () => Readiness;
+  // The installed hooks that can't record a call on this device.
+  unrecordableHooks?: (hooks: Hook[]) => Hook[];
   userScriptGlobals: (source: string) => UserScriptBridge[] | Promise<UserScriptBridge[]>;
 };
 
@@ -42,6 +45,7 @@ export function createRpcExports(spec: PlatformSpec): RpcExports {
         hookKinds: spec.hookKinds(),
         stackTrace: spec.stackTrace,
         readiness: spec.readiness(),
+        unrecordableHooks: spec.unrecordableHooks,
         logLevel: logLevel ?? DEFAULT_SETTING_LOG_LEVEL,
         reportProgress: (progress) => send({ frooky: "progress", ...progress }),
         keepEmptyFields: keepEmptyFields ?? false,
@@ -84,6 +88,7 @@ export function createStandalone(spec: PlatformSpec, frookyConfigs: InputFrookyC
     hookKinds: spec.hookKinds(),
     stackTrace: spec.stackTrace,
     readiness: spec.readiness(),
+    unrecordableHooks: spec.unrecordableHooks,
     logLevel: "debug",
   });
   void frookyAgent.loadFrookyConfigs(frookyConfigs);

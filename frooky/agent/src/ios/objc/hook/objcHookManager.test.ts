@@ -8,7 +8,7 @@ import { isWaiting, LaterHooks, Resolution } from "../../../shared/hook/hookMana
 import { InputParam, normalizeInputParams } from "../../../shared/inputParsing/inputDecodableTypes";
 import { logger } from "../../../shared/logger";
 import { PlatformStackTrace } from "../../../shared/platformStackTrace";
-import { itWithCModule, untilHooked } from "../../../shared/testSupport";
+import { canCompileCModule, itWithCModule, untilHooked } from "../../../shared/testSupport";
 import { compileNamePattern, sleepMilliseconds } from "../../../shared/utils";
 import { ObjcHook } from "./objcHook";
 import { ObjcHookEvent } from "./objcHookEvent";
@@ -477,6 +477,56 @@ describe("ObjcHookManager", () => {
       expect(ownEvent()!.returnValue!.value).toEqual({ type: "NSNumber", value: VALUE });
       expect(implementationOf(hook)).toBe(hook.address.strip().toString());
     });
+
+    // Methods of Foundation with an NSRange, which other threads may call too.
+    const SWIZZLED_CALLS: { method: string; call: () => unknown; result: unknown; args: unknown[] }[] = [
+      {
+        method: "-stringByReplacingCharactersInRange:withString:",
+        call: () => nsString("password=hunter2").stringByReplacingCharactersInRange_withString_([9, 7], nsString("*******")).toString(),
+        result: "password=*******",
+        args: ["[struct _NSRange not decoded]", { type: "NSString", value: "*******" }],
+      },
+      {
+        method: "-rangeOfString:",
+        call: () => nsString("user=admin;token=abc").rangeOfString_(nsString("token=")).map(Number),
+        result: [11, 6],
+        args: [{ type: "NSString", value: "token=" }],
+      },
+    ];
+    for (const { method, call, result, args } of SWIZZLED_CALLS) {
+      it(`passes the struct of ${method} on and decodes its other arguments`, async () => {
+        const events: ObjcHookEvent[] = [];
+        const agent = { addEventToLog: (event: ObjcHookEvent) => events.push(event) } as unknown as FrookyAgent;
+        const manager = new ObjcHookManager(stackTrace, agent, SWIZZLE);
+        const [hooks] = await resolveWithWarnings(manager, [objcHook(method, { objcClass: "NSString" })]);
+        expect(manager.registerHooks(hooks)).toBe(1);
+        const results: unknown[] = [];
+        const argsOf = (event: ObjcHookEvent) => JSON.stringify(event.argsIn!.map((arg) => arg.value));
+        try {
+          expect(implementationOf(hooks[0])).not.toBe(hooks[0].address.strip().toString());
+          await untilHooked(
+            () => results.push(call()),
+            () => events.some((event) => argsOf(event) === JSON.stringify(args)),
+          );
+        } finally {
+          manager.unregisterHooks(hooks);
+        }
+
+        for (const value of results) expect(value).toEqual(result);
+      });
+    }
+
+    it("doesn't claim to hook a method of iOS without a jailbreak if it can't pass its types on", async () => {
+      const manager = new ObjcHookManager(stackTrace, {} as FrookyAgent, { codeSigningPolicy: "required" });
+      const [[hook]] = await resolveWithWarnings(manager, [objcHook("-rangeOfString:", { objcClass: "NSString" })]);
+      const warnSpy = spyOn(logger, "warn");
+      try {
+        expect(manager.registerHooks([{ ...hook, structCallTypes: undefined }])).toBe(0);
+        expect(String(warnSpy.mock.calls[0][0])).toMatch(/^Failed to hook -\[NSString rangeOfString:\]: .*without a jailbreak/);
+      } finally {
+        warnSpy.mockRestore();
+      }
+    });
   });
 
   describe("hook mechanism", () => {
@@ -847,7 +897,8 @@ describe("ObjcHookManager", () => {
       expect([int[0].argsIn![0].type, double[0].argsIn![0].type, token[0].methodType]).toEqual(["long long", "double", "class"]);
     });
 
-    it("leaves a struct passed by value and the arguments after it undecoded", async () => {
+    // Where code signing is required, the method is swizzled.
+    it("leaves a struct passed by value undecoded, and with the Interceptor also the arguments after it", async () => {
       const events = await eventsOf(appHook("-receiveRect:label:"), () =>
         app.receiveRect_label_(
           [
@@ -860,7 +911,7 @@ describe("ObjcHookManager", () => {
 
       expect(events[0].argsIn).toEqual([
         { type: "struct CGRect", value: "[struct CGRect not decoded]" },
-        { type: "id", value: null },
+        { type: "id", value: canCompileCModule ? "[id not decoded]" : { type: "NSString", value: "rect" } },
       ]);
       expect(events[0].returnValue).toEqual({ type: "id", value: { type: "NSString", value: "rect: 3.0x4.0" } });
     });

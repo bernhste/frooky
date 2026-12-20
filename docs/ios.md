@@ -51,7 +51,7 @@ A jailbroken iPhone has the fewest limits. The simulator comes next, as long as 
 
 | Hooks                                | Jailbroken | Simulator | Without a jailbreak, with `gum-graft`            | Without a jailbreak, no `gum-graft` |
 | ------------------------------------ | ---------- | --------- | ------------------------------------------------ | ----------------------------------- |
-| Objective-C methods                  | ✅         | ✅        | 🔄 ⚠️ [Not all with structs](#missing-events)    | 🔄 ⚠️ None with structs             |
+| Objective-C methods                  | ✅         | ✅        | 🔄 ✅                                            | 🔄 ✅                               |
 | Swift methods of the app             | ✅         | ✅        | 🔧 ✅                                            | ❌                                  |
 | Native functions of the app          | ✅         | ✅        | 🔧 ⚠️ At the start of a function                 | ❌                                  |
 | Swift methods and C functions of iOS | ✅         | ✅        | 🔧 ⚠️ [Only calls from the app](#missing-events) | ❌                                  |
@@ -82,16 +82,24 @@ This section is about Frida Gadget with `gum-graft`. We measured these limits on
 
 ### Missing Events
 
-| What you hook                                                                          | What happens                                                                               | Does frooky tell you?                |
-| -------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ | ------------------------------------ |
-| A Swift method or C function of iOS, e.g. `CC_SHA256`                                  | Only calls from the app's own binaries are recorded, not those from another library of iOS | ❌ No, it reports the hook as hooked |
-| An Objective-C method of iOS with a struct by value, e.g. `+[NSValue valueWithRange:]` | Nothing is recorded. The app's own methods with structs, e.g. a `CGRect`, work             | ❌ No, it reports the hook as hooked |
-| An `async` Swift method                                                                | Only the arguments are recorded, not the return value or a thrown error                    | ✅ Yes, with a warning               |
-| An `offset` inside a function                                                          | The hook isn't installed. Use the offset of the function's start                           | ✅ Yes, with a warning               |
+| What you hook                                                                      | What happens                                                                               | Does frooky tell you?                               |
+| ---------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ | --------------------------------------------------- |
+| A Swift method or C function of iOS, e.g. `CC_SHA256`                              | Only calls from the app's own binaries are recorded, not those from another library of iOS | ⚠️ With a warning if the app doesn't call it at all |
+| An Objective-C method of iOS with a union, a vector or a C++ class by value (rare) | The hook isn't installed. Structs such as `CGRect` and `NSRange` work                      | ✅ Yes, with a warning                              |
+| An `async` Swift method                                                            | Only the arguments are recorded, not the return value or a thrown error                    | ✅ Yes, with a warning                              |
+| An `offset` inside a function                                                      | The hook isn't installed. Use the offset of the function's start                           | ✅ Yes, with a warning                              |
 
 The app's own binaries are its main binary and the frameworks embedded in it, if they were built with `gum-graft`. Calls that the app makes through an address from `dlsym()` aren't recorded either, nor are functions that the compiler copied into the app (`@inlinable` in Swift).
 
-So if a hook of an iOS function records nothing, the app may simply not call it directly. Hook the function that the app calls, or try the Simulator, which records the calls of all libraries.
+If none of the app's own binaries calls a function of iOS, its hook can't record anything, and frooky warns once per hook file:
+
+```txt
+WARN  8 hooked functions of hooks.yaml can't record anything (libsqlite3.dylib!sqlite3_prepare_v2,
+      libsqlite3.dylib!sqlite3_step, ...). No binary of the app that was prepared with gum-graft calls them
+      directly, and without a jailbreak frooky can't see other calls. Hook the API that the app uses instead.
+```
+
+That doesn't mean that nobody calls the function. An app that stores its data with Core Data uses SQLite, but it's Core Data that calls it. So hook Core Data, or try the Simulator, which records the calls of all libraries. If the app loads a framework later that calls the function, the hook records these calls in spite of the warning.
 
 ### Features That Work Differently
 
@@ -151,7 +159,7 @@ frooky -H <host:port> -n Gadget hooks.yaml
 
 ### Frida Gadget Only
 
-Without `gum-graft`, only Objective-C hooks work, and none on methods with structs. `"code_signing": "required"` is needed here too.
+Without `gum-graft`, only Objective-C hooks work. `"code_signing": "required"` is needed here too.
 
 ### Frida Gadget With a Debugger
 
