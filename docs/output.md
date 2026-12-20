@@ -21,8 +21,8 @@ The `type` field of an event tells its kind: `hook-java`, `hook-native`, and on 
 
 Every event carries these fields:
 
-| Field       | Type     | Description                                                |
-| ----------- | -------- | ---------------------------------------------------------- |
+| Field       |   Type   | Description                                                |
+| ----------- | :------: | ---------------------------------------------------------- |
 | `id`        | `string` | Unique identifier for the event (UUID).                    |
 | `timestamp` | `string` | When the call returned, in ISO 8601 UTC format, see below. |
 | `type`      | `string` | Type of the event.                                         |
@@ -31,14 +31,14 @@ Every event carries these fields:
 
 Hook events additionally carry:
 
-| Field         | Type             | Description                                                            |
-| ------------- | ---------------- | ---------------------------------------------------------------------- |
-| `hashCode`    | `string`         | Identifies the object or function of the call, as hex, e.g. `c437358`. |
+| Field         |       Type       | Description                                                            |
+| ------------- | :--------------: | ---------------------------------------------------------------------- |
+| `hashCode`    |     `string`     | Identifies the object or function of the call, as hex, e.g. `c437358`. |
 | `argsIn`      | `DecodedValue[]` | Arguments decoded on entry (`direction: in`/`inout`).                  |
 | `argsOut`     | `DecodedValue[]` | Arguments decoded on exit (`direction: out`/`inout`).                  |
-| `returnValue` | `DecodedValue`   | The decoded return value.                                              |
-| `exception`   | `string`         | Java and Swift hooks: what the method threw instead of returning.      |
-| `stackTrace`  | `object`         | The calls that led to the hooked one, if enabled.                      |
+| `returnValue` |  `DecodedValue`  | The decoded return value.                                              |
+| `exception`   |     `string`     | Java and Swift hooks: what the method threw instead of returning.      |
+| `stackTrace`  |     `object`     | The calls that led to the hooked one, if enabled.                      |
 
 - **`hashCode`**: events with the same `hashCode` are about the same object or function; hash codes can collide. [`decoder: hashCode`](./decoders-java.md#hashcode) shows the same hash code for a Java parameter or return value. It is a 32-bit hash code:
   - Java hooks: the instance's `System.identityHashCode()`, none for static methods
@@ -88,8 +88,8 @@ Classes without a name in Java, e.g. the anonymous class `MastgTest$run$1`, keep
 
 In addition to the [common fields](#common-event-fields), `hook-java` events carry:
 
-| Field            | Type     | Description                                                                                                                           |
-| ---------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| Field            |   Type   | Description                                                                                                                           |
+| ---------------- | :------: | ------------------------------------------------------------------------------------------------------------------------------------- |
 | `javaClass`      | `string` | The hooked Java/Kotlin class.                                                                                                         |
 | `declaringClass` | `string` | The superclass that declares the method. Only for a method the hooked class [inherits](./java-hook-declaration.md#inherited-methods). |
 | `method`         | `string` | The hooked method name, `$init` for constructors.                                                                                     |
@@ -126,8 +126,8 @@ In addition to the [common fields](#common-event-fields), `hook-java` events car
 
 In addition to the [common fields](#common-event-fields), `hook-native` events carry:
 
-| Field     | Type     | Description                                                                                                                                                                            |
-| --------- | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Field     |   Type   | Description                                                                                                                                                                            |
+| --------- | :------: | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `module`  | `string` | The hooked native module's name.                                                                                                                                                       |
 | `symbol`  | `string` | The hooked native symbol's name. Only for hooks declared with `symbol`.                                                                                                                |
 | `offset`  | `string` | The hooked function's offset from the module's base address, e.g. `0x1a2b4`. Only for hooks declared with [`offset`](./native-hook-declaration.md#hooking-functions-without-a-symbol). |
@@ -187,8 +187,8 @@ Notes on this example:
 
 In addition to the [common fields](#common-event-fields), `hook-objc` events of [Objective-C hooks](./objc-hook-declaration.md) carry:
 
-| Field        | Type     | Description                                      |
-| ------------ | -------- | ------------------------------------------------ |
+| Field        |   Type   | Description                                      |
+| ------------ | :------: | ------------------------------------------------ |
 | `objcClass`  | `string` | The class that implements the hooked method.     |
 | `method`     | `string` | The selector, e.g. `setObject:forKey:`.          |
 | `methodType` | `string` | `instance` (`-` method) or `class` (`+` method). |
@@ -217,8 +217,8 @@ The stack trace only has native frames.
 
 In addition to the [common fields](#common-event-fields), `hook-swift` events of [Swift hooks](./swift-hook-declaration.md) carry:
 
-| Field        | Type     | Description                                                                                                                                                                             |
-| ------------ | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Field        |   Type   | Description                                                                                                                                                                             |
+| ------------ | :------: | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `swiftType`  | `string` | The module-qualified name of the type, e.g. `MyApp.LoginViewModel`, with enclosing types (`CryptoKit.Insecure.MD5`) and runtime generic arguments (`CryptoKit.HMAC<CryptoKit.SHA256>`). |
 | `swiftKind`  | `string` | `class`, `struct` or `enum`.                                                                                                                                                            |
 | `method`     | `string` | The method with its argument labels, e.g. `authenticate(user:password:)`, `passString(_:)` or `init()`.                                                                                 |

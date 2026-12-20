@@ -158,8 +158,8 @@ A Swift hook's `callerFilter` matches the module of the **direct caller** by the
 
 `SwiftDecoderResolver` picks each decoder when the hook is installed, from the parameter's type, the one in the symbol or the declared one. A type of the standard library can be declared without its module, e.g. `Int64` for `Swift.Int64` (`qualifySwiftType()`).
 
-| Type                              | Decoder              | Output                                                                                        |
-| --------------------------------- | -------------------- | --------------------------------------------------------------------------------------------- |
+| Type                              |       Decoder        | Output                                                                                        |
+| --------------------------------- | :------------------: | --------------------------------------------------------------------------------------------- |
 | `Swift.String`, `Swift.Character` | `SwiftStringDecoder` | the text, truncated cleanly on UTF-8 code-point boundaries at `maxLength` bytes               |
 | Any other Swift or C type         | `SwiftValueDecoder`  | the value formatted by `decodeSwiftValue()` (see [Values and Bridging](#values-and-bridging)) |
 

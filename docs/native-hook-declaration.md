@@ -194,9 +194,9 @@ Events of these hooks contain `offset` instead of `symbol`, see [Output](./outpu
 Take the function's address from your disassembler and subtract the image base the disassembler loaded the module at:
 
 | Disassembler | Default image base for a `.so` | Function shown at | `offset`  |
-| ------------ | ------------------------------ | ----------------- | --------- |
-| IDA          | `0x0`                          | `0x1a2b4`         | `0x1a2b4` |
-| Ghidra       | `0x100000`                     | `0x11a2b4`        | `0x1a2b4` |
+| ------------ | :----------------------------: | :---------------: | :-------: |
+| IDA          |             `0x0`              |     `0x1a2b4`     | `0x1a2b4` |
+| Ghidra       |           `0x100000`           |    `0x11a2b4`     | `0x1a2b4` |
 
 Ghidra shows the image base in _Window → Memory Map_, where you can also set it to `0` to copy addresses unchanged. Check the image base of other tools before copying addresses.
 

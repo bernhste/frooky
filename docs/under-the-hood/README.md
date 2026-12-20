@@ -4,12 +4,12 @@ These pages explain how frooky works internally: what happens to a hook from the
 
 This page covers what all hook kinds share. Each kind of hook has a page of its own, with the same sections: overview, life of a hook, filters, decoders, stack traces and caching.
 
-| Page                                        | Platforms     | Hooks                                                                                  |
-| ------------------------------------------- | ------------- | -------------------------------------------------------------------------------------- |
+| Page                                        |   Platforms   | Hooks                                                                                  |
+| ------------------------------------------- | :-----------: | -------------------------------------------------------------------------------------- |
 | This page                                   | Android, iOS  | What all hooks share: the agent, `targetReady`, reloads, events, scripts               |
 | [Native Hooks](./native.md)                 | Android, iOS  | Functions of native libraries by symbol or offset (`module`)                           |
-| [Java Hooks](./java.md)                     | Android       | Methods of Java and Kotlin classes (`javaClass`)                                       |
-| [Objective-C Hooks](./objc.md)              | iOS           | Methods of Objective-C classes (`objcClass`)                                           |
+| [Java Hooks](./java.md)                     |    Android    | Methods of Java and Kotlin classes (`javaClass`)                                       |
+| [Objective-C Hooks](./objc.md)              |      iOS      | Methods of Objective-C classes (`objcClass`)                                           |
 | [Swift Hooks](./swift.md)                   | iOS (preview) | Methods of Swift classes, structs and enums (`swiftClass`, `swiftStruct`, `swiftEnum`) |
 | [Swift Calling Convention](../swift-abi.md) | iOS (preview) | Developer notes: where Swift passes its values, and how frooky measures it             |
 
@@ -104,10 +104,10 @@ The RPC exports of both agents are the same: `loadUserScript` (see [User Scripts
 
 `FrookyAgent` is the same on both platforms. The platform's entry point passes it all hook kinds of that platform (`HookKindDefinition`), each with its collection predicate, collection normalizer, hook manager factory, target/lookup descriptions and supported settings:
 
-| Platform | Hook kinds                                                    | Hook managers                                              | Stack trace         |
-| -------- | ------------------------------------------------------------- | ---------------------------------------------------------- | ------------------- |
+| Platform | Hook kinds                                                    | Hook managers                                              |     Stack trace     |
+| -------- | ------------------------------------------------------------- | ---------------------------------------------------------- | :-----------------: |
 | Android  | `javaClass`, `module`                                         | `JavaHookManager`, `NativeHookManager`                     | `AndroidStackTrace` |
-| iOS      | `objcClass`, `swiftClass`/`swiftStruct`/`swiftEnum`, `module` | `ObjcHookManager`, `SwiftHookManager`, `NativeHookManager` | `IosStackTrace`     |
+| iOS      | `objcClass`, `swiftClass`/`swiftStruct`/`swiftEnum`, `module` | `ObjcHookManager`, `SwiftHookManager`, `NativeHookManager` |   `IosStackTrace`   |
 
 A hook collection of a kind the platform doesn't have, e.g. an `objcClass` collection on Android, is skipped with a warning (`Skipping the Objective-C hook collections of ...`). A `metadata.platform` that differs from the device is only a warning: the hook file is still loaded.
 
@@ -392,11 +392,11 @@ As the filter needs the decoded value, an `argFilter` doesn't save the cost of d
 
 Decoders turn a parameter or return value into JSON. Each hook kind has a **decoder resolver** that picks the decoder of a value from its type and its merged decoder settings:
 
-| Hook kind                         | Decoder resolver        | Type the decoder is picked by                                       | Decided per                             |
-| --------------------------------- | ----------------------- | ------------------------------------------------------------------- | --------------------------------------- |
+| Hook kind                         |    Decoder resolver     | Type the decoder is picked by                                       | Decided per                             |
+| --------------------------------- | :---------------------: | ------------------------------------------------------------------- | --------------------------------------- |
 | [Native](./native.md#decoders)    | `NativeDecoderResolver` | the declared C type                                                 | hook                                    |
-| [Java](./java.md#decoders)        | `JavaDecoderResolver`   | the overload's type, then the object's runtime class                | hook, and per runtime class for objects |
-| [Objective-C](./objc.md#decoders) | `ObjcDecoderResolver`   | the type encoding or declared type, then the object's runtime class | hook, and per value for objects         |
+| [Java](./java.md#decoders)        |  `JavaDecoderResolver`  | the overload's type, then the object's runtime class                | hook, and per runtime class for objects |
+| [Objective-C](./objc.md#decoders) |  `ObjcDecoderResolver`  | the type encoding or declared type, then the object's runtime class | hook, and per value for objects         |
 | [Swift](./swift.md#decoders)      | `SwiftDecoderResolver`  | the type in the method's demangled symbol, and its layout           | hook                                    |
 
 What all of them share, in `HookManager`:

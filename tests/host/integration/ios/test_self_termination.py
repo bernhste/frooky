@@ -57,7 +57,7 @@ def _is_tampered_event(value):
     return {"objcClass": "MastgSelfCheck", "method": "isTampered", "returnValue": {"value": value}}
 
 
-@pytest.mark.skipif(not os.environ.get("IOS_FRIDA_HOST"), reason="needs a Frida Gadget that holds the app at launch")
+@pytest.mark.skipif(not os.environ.get("IOS_WDA_URL"), reason="needs a Frida Gadget that holds the app at launch")
 @pytest.mark.parametrize("platform", ["ios"], indirect=True)
 class TestUserScriptsInAnAppThatEndsItselfAtLaunch:
     def test_reports_the_check_that_ends_the_app_before_main(self, run_frooky_on_waiting_gadget, find_matched_events):
@@ -86,7 +86,8 @@ class TestUserScriptsInAnAppThatEndsItselfAtLaunch:
 
         assert code == 0, output
         report = _without_whitespace(output)
-        assert report.count(KILL_REPORT) == 2, output
+        # frooky reports each signal once.
+        assert report.count(KILL_REPORT) == 1, output
         assert EXIT_REPORT not in report, output
         assert len(find_matched_events(EARLY_IS_TAMPERED_EVENT)) == 1, output
         assert len(find_matched_events(_is_tampered_event(False))) == 2, output

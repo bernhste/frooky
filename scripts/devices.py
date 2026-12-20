@@ -855,6 +855,7 @@ def _integration_env(device: Device, appium_url: str, *, system_port: int | None
         "IOS_IS_SIMULATOR",
         "IOS_TEAM_ID",
         "IOS_WDA_PLATFORM_VERSION",
+        "IOS_WDA_URL",
     }
     env = {k: v for k, v in device.env().items() if k not in drop}
     env["APPIUM_URL"] = appium_url
@@ -873,6 +874,9 @@ def _integration_env(device: Device, appium_url: str, *, system_port: int | None
         if device.frida_mode == "gadget" and device.frida_host:
             env["IOS_FRIDA_HOST"] = device.frida_host
             env["IOS_FRIDA_TARGET"] = device.frida_target or "Gadget"
+            # A USB relay has a port of its own on the Mac, where WebDriverAgent's default port is the Simulator's.
+            if parse_host_port(device.frida_host)[1] == GADGET_DEFAULT_PORT:
+                env["IOS_WDA_URL"] = wda_url(device.frida_host)
         elif device.frida_mode == "server":
             env["IOS_FRIDA_DEVICE"] = device.frida_device or device.id
         if device.bundle_id and device.bundle_id != DEFAULT_IOS_BUNDLE_ID:

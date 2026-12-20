@@ -156,24 +156,24 @@ The examples in [`examples/android/java/06_settings_precedence/`](./examples/and
 `settings` has the same names and meaning everywhere, but not every setting makes sense everywhere: an argument has no caller, and a `slice` needs the parameters of one function. frooky rejects a setting in a place where it can't work, and says where it belongs.
 
 | Setting                                                                                    | What it does                                                              | File, collection, hook | Parameter | Return value |
-| ------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------- | ---------------------- | --------- | ------------ |
+| ------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------- | :--------------------: | :-------: | :----------: |
 | **What should be captured**                                                                |                                                                           |                        |           |              |
-| [`callerFilter`](#caller-filters)                                                          | Only record the calls of this caller                                      | ✅                     | –         | –            |
-| [`argFilter`](./decoders.md#argfilter-capture-only-matching-values)                        | Only record the calls whose argument matches a condition                  | –                      | ✅        | –            |
-| [`javaStackTrace`](#general-settings) ¹                                                    | Record the Java stack of the call                                         | ✅                     | –         | –            |
-| [`nativeStackTrace`](#general-settings) ²                                                  | Record the native stack of the call                                       | ✅                     | –         | –            |
-| [`maxStackFrames`](#general-settings)                                                      | How many frames of a stack to record                                      | ✅                     | –         | –            |
-| [`installEarly`](#installearly-true) ³                                                     | Install the hook without waiting for [`targetReady`](#targetready)        | ✅                     | –         | –            |
+| [`callerFilter`](#caller-filters)                                                          | Only record the calls of this caller                                      |           ✅           |    ❌     |      ❌      |
+| [`argFilter`](./decoders.md#argfilter-capture-only-matching-values)                        | Only record the calls whose argument matches a condition                  |           ❌           |    ✅     |      ❌      |
+| [`javaStackTrace`](#general-settings) ¹                                                    | Record the Java stack of the call                                         |           ✅           |    ❌     |      ❌      |
+| [`nativeStackTrace`](#general-settings) ²                                                  | Record the native stack of the call                                       |           ✅           |    ❌     |      ❌      |
+| [`maxStackFrames`](#general-settings)                                                      | How many frames of a stack to record                                      |           ✅           |    ❌     |      ❌      |
+| [`installEarly`](#installearly-true) ³                                                     | Install the hook without waiting for [`targetReady`](#targetready)        |           ✅           |    ❌     |      ❌      |
 | **How much to show**                                                                       |                                                                           |                        |           |              |
-| [`maxLength`](./decoders.md#maxitems-maxlength-and-maxdepth-limit-large-and-nested-values) | Characters of a text, or bytes of a buffer                                | ✅                     | ✅        | ✅           |
-| [`maxItems`](./decoders.md#maxitems-maxlength-and-maxdepth-limit-large-and-nested-values)  | Elements of a list                                                        | ✅                     | ✅        | ✅           |
-| [`maxDepth`](./decoders.md#maxitems-maxlength-and-maxdepth-limit-large-and-nested-values)  | Levels of nested objects                                                  | ✅                     | ✅        | ✅           |
+| [`maxLength`](./decoders.md#maxitems-maxlength-and-maxdepth-limit-large-and-nested-values) | Characters of a text, or bytes of a buffer                                |           ✅           |    ✅     |      ✅      |
+| [`maxItems`](./decoders.md#maxitems-maxlength-and-maxdepth-limit-large-and-nested-values)  | Elements of a list                                                        |           ✅           |    ✅     |      ✅      |
+| [`maxDepth`](./decoders.md#maxitems-maxlength-and-maxdepth-limit-large-and-nested-values)  | Levels of nested objects                                                  |           ✅           |    ✅     |      ✅      |
 | **How to decode a value**                                                                  |                                                                           |                        |           |              |
-| [`byteFormat`](./decoders.md#byteformat-choose-how-byte-buffers-are-decoded)               | Show buffers as text or hex                                               | ✅                     | – ⁴       | – ⁴          |
-| [`decoder`](./decoders.md#decoder-override-the-default-decoder)                            | Which decoder to use for the value                                        | –                      | ✅        | ✅           |
-| [`direction`](./decoders.md#direction-declare-the-time-of-decoding)                        | Decode the argument when the function is called, when it returns, or both | –                      | ✅        | –            |
-| [`slice`](./decoders.md#slice-decode-only-the-part-with-the-data)                          | Which part of the argument holds the data                                 | –                      | ✅        | –            |
-| [`errno`](./decoders-native.md#errno) ⁵                                                    | Add the C error code (`errno`) of a failed call                           | –                      | –         | ✅           |
+| [`byteFormat`](./decoders.md#byteformat-choose-how-byte-buffers-are-decoded)               | Show buffers as text or hex                                               |           ✅           |   ❌ ⁴    |     ❌ ⁴     |
+| [`decoder`](./decoders.md#decoder-override-the-default-decoder)                            | Which decoder to use for the value                                        |           ❌           |    ✅     |      ✅      |
+| [`direction`](./decoders.md#direction-declare-the-time-of-decoding)                        | Decode the argument when the function is called, when it returns, or both |           ❌           |    ✅     |      ❌      |
+| [`slice`](./decoders.md#slice-decode-only-the-part-with-the-data)                          | Which part of the argument holds the data                                 |           ❌           |    ✅     |      ❌      |
+| [`errno`](./decoders-native.md#errno) ⁵                                                    | Add the C error code (`errno`) of a failed call                           |           ❌           |    ❌     |      ✅      |
 
 ¹ Android only.
 
@@ -222,8 +222,8 @@ Capturing stack traces provides visibility into the execution path leading up to
 These `settings` control stack traces and which callers a hook records, independent of argument/return value decoding:
 
 | Setting            | Default | Description                                                                                                                                                                                |
-| ------------------ | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `maxStackFrames`   | `5`     | How many frames to capture per event, separately for the native and the Java stack trace. At least `0`. Doesn't limit the caller filters.                                                  |
+| ------------------ | :-----: | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `maxStackFrames`   |   `5`   | How many frames to capture per event, separately for the native and the Java stack trace. At least `0`. Doesn't limit the caller filters.                                                  |
 | `nativeStackTrace` | `false` | Capture the native (C/C++) stack frames. No effect on Java hooks, which have no native context.                                                                                            |
 | `javaStackTrace`   | `false` | Capture the Java stack frames, for a native hook those that led to the native call. No effect on iOS.                                                                                      |
 | `callerFilter`     | `null`  | Only record a call if its caller matches a condition, e.g. `{ startsWith: com.myapp. }`, see [Caller Filters](#caller-filters).                                                            |
@@ -374,10 +374,10 @@ hooks:
 ```
 
 | Caller                               | Return address in                         | Recorded |
-| ------------------------------------ | ----------------------------------------- | -------- |
-| `read_status()` → `fopen`            | `libreceiveString.so`                     | yes      |
-| `delete_cache()` → `unlink`          | `libreceiveString.so`                     | yes      |
-| ART or a framework library → `fopen` | e.g. `libart.so`, `libandroid_runtime.so` | no       |
+| ------------------------------------ | ----------------------------------------- | :------: |
+| `read_status()` → `fopen`            | `libreceiveString.so`                     |    ✅    |
+| `delete_cache()` → `unlink`          | `libreceiveString.so`                     |    ✅    |
+| ART or a framework library → `fopen` | e.g. `libart.so`, `libandroid_runtime.so` |    ❌    |
 
 To record native calls that the app's Java code causes, hook the Java API instead (e.g. `FileInputStream` instead of `open`), or capture `javaStackTrace` and filter the events afterwards.
 
@@ -461,12 +461,12 @@ See [`04_before_target_ready.yaml`](./examples/android/native/08_early_hooking/0
 A hook runs inside the app: while frooky records a call, the app waits. For most hooks you don't notice this, as a login, a key lookup or a network request happens a few times per second at most. What matters is **how often** the hooked method or function is called.
 
 | What happens to a call                                            | Time per call (µs)                               | 10% of a CPU core at about (calls/s) |
-| ----------------------------------------------------------------- | ------------------------------------------------ | ------------------------------------ |
-| A `callerFilter` drops it (native, Objective-C and Swift hooks)   | 0.2-3                                            | 30,000-500,000                       |
-| A native, Objective-C or Swift hook records it with simple values | 5-20                                             | 5,000                                |
-| A Java hook records it with simple values                         | 30-75                                            | 1,300                                |
-| The hook also records a Java stack trace                          | 50-100, and as much again when the event is sent | 500                                  |
-| A Java hook has a `callerFilter`                                  | 80-450                                           | 250                                  |
+| ----------------------------------------------------------------- | ------------------------------------------------ | :----------------------------------: |
+| A `callerFilter` drops it (native, Objective-C and Swift hooks)   | 0.2-3                                            |            30,000-500,000            |
+| A native, Objective-C or Swift hook records it with simple values | 5-20                                             |                5,000                 |
+| A Java hook records it with simple values                         | 30-75                                            |                1,300                 |
+| The hook also records a Java stack trace                          | 50-100, and as much again when the event is sent |                 500                  |
+| A Java hook has a `callerFilter`                                  | 80-450                                           |                 250                  |
 
 Read the numbers as orders of magnitude, as phones and emulators differ. [Performance in Under the Hood](./under-the-hood/README.md#performance) has the measurements per device.
 
@@ -499,13 +499,13 @@ Hooks on low-level libc functions that the app calls very often, such as `open`,
 
 A few functions and methods break the app however they are hooked. frooky doesn't install these hooks, or leaves out their stack traces, and logs a warning instead:
 
-| Native function                              | Platforms    | What is blocked                   |
-| -------------------------------------------- | ------------ | --------------------------------- |
+| Native function                              |  Platforms   | What is blocked                   |
+| -------------------------------------------- | :----------: | --------------------------------- |
 | `pthread_getspecific`, `pthread_setspecific` | Android, iOS | The hook                          |
-| `dlopen` (`libdl.so`)                        | Android      | The hook                          |
+| `dlopen` (`libdl.so`)                        |   Android    | The hook                          |
 | `memset`, `clock_gettime`                    | Android, iOS | The hook, with the V8 runtime     |
-| `sigprocmask`                                | Android      | Stack traces                      |
-| `mmap`, with `installEarly: true`            | Android      | Stack traces, with the V8 runtime |
+| `sigprocmask`                                |   Android    | Stack traces                      |
+| `mmap`, with `installEarly: true`            |   Android    | Stack traces, with the V8 runtime |
 
 - **`pthread_getspecific`, `pthread_setspecific`** (thread-local storage): Frida's Interceptor uses them itself, so hooking them hangs the app.
 - **`dlopen`**: the hook changes the caller's address, which breaks the linker's namespace selection, so libraries fail to load.
@@ -764,31 +764,38 @@ Some apps end themselves as soon as they detect Frida, a rooted device or a chan
 - **`-l <script>`:** does the app survive if a script stops the call or the check behind it?
 - **`installEarly: true`:** what did native code do before [`targetReady`](#targetready)?
 
-This is what you get on Android when frooky spawns the app (`-f`):
+On Android, when frooky spawns the app (`-f`):
 
-| The app ends itself           | No option | `-v`     | `-l`  | `-l` and `-v` |
-| ----------------------------- | --------- | -------- | ----- | ------------- |
-| Early, with `installEarly`    | 💀        | 💀 📋 🔍 | 🟢 📋 | 🟢 📋 🔍      |
-| Early, without `installEarly` | 💀        | 💀 🔍    | 🟢    | 🟢 🔍         |
-| While it starts, in Java      | 💀        | 💀 📋 🔍 | 🟢 📋 | 🟢 📋         |
-| Later                         | 💀        | 💀 📋 🔍 | 🟢 📋 | 🟢 📋 🔍      |
+|                   The app ends itself                   |             No option             |               `-v`                |                 `-l`                  |             `-l` and `-v`              |
+| :-----------------------------------------------------: | :-------------------------------: | :-------------------------------: | :-----------------------------------: | :------------------------------------: |
+| **Early, in native code**,<br>with `installEarly: true` | 💀 Dies<br>❌ events<br>❌ reason | 💀 Dies<br>✅ events<br>✅ reason | 🟢 Survives<br>✅ events<br>❌ reason | 🟢 Survives<br>✅ events<br>✅ reason  |
+|  **Early, in native code**,<br>without `installEarly`   | 💀 Dies<br>❌ events<br>❌ reason | 💀 Dies<br>❌ events<br>✅ reason | 🟢 Survives<br>❌ events<br>❌ reason | 🟢 Survives<br>❌ events<br>✅ reason  |
+|             **While it starts**,<br>in Java             | 💀 Dies<br>❌ events<br>❌ reason | 💀 Dies<br>✅ events<br>✅ reason | 🟢 Survives<br>✅ events<br>❌ reason | 🟢 Survives<br>✅ events<br>➖ no call |
+|             **Later**,<br>while you use it              | 💀 Dies<br>❌ events<br>❌ reason | 💀 Dies<br>✅ events<br>✅ reason | 🟢 Survives<br>✅ events<br>❌ reason | 🟢 Survives<br>✅ events<br>✅ reason  |
 
-| Symbol | Meaning                                                                         |
-| ------ | ------------------------------------------------------------------------------- |
-| 💀     | The app ends itself                                                             |
-| 🟢     | The app survives, as the script stops the call or the check behind it           |
-| 📋     | The output has the hooked calls right before the app ends itself, or would have |
-| 🔍     | frooky logs the call that ends the app, e.g. `kill()`, and its stack trace      |
+On iOS, an app that [Frida Gadget holds at launch](./ios.md#apps-that-wait-for-frooky) (`-f re.frida.Gadget`):
 
-- **Early:** native code that runs before `targetReady`, e.g. `kill()` in a library that the component factory loads.
-- **While it starts, in Java:** e.g. `System.exit()` in `Application.onCreate()`. The script overrides the check here, so the app never makes the call, and there is nothing to log.
+|               The app ends itself               |             No option             |               `-v`                |                 `-l`                  |             `-l` and `-v`              |
+| :---------------------------------------------: | :-------------------------------: | :-------------------------------: | :-----------------------------------: | :------------------------------------: |
+|          **Early**,<br>before `main()`          | 💀 Dies<br>❌ events<br>❌ reason | 💀 Dies<br>✅ events<br>✅ reason | 🟢 Survives<br>✅ events<br>❌ reason | 🟢 Survives<br>✅ events<br>✅ reason  |
+| **While it starts**,<br>in `didFinishLaunching` | 💀 Dies<br>❌ events<br>❌ reason | 💀 Dies<br>✅ events<br>✅ reason | 🟢 Survives<br>✅ events<br>❌ reason | 🟢 Survives<br>✅ events<br>➖ no call |
+|         **Later**,<br>while you use it          | 💀 Dies<br>❌ events<br>❌ reason | 💀 Dies<br>✅ events<br>✅ reason | 🟢 Survives<br>✅ events<br>❌ reason | 🟢 Survives<br>✅ events<br>✅ reason  |
+
+If Gadget doesn't hold the app, frooky only attaches after the start, so only the last row applies. `-f` in the Simulator doesn't hold it either, see [Timing](./ios.md#timing).
+
+What the cells mean:
+
+- **Events:** does the output have the hooked calls right before the app ends itself, or would have?
+- **Reason:** does frooky log the call that ends the app, e.g. `kill()`, and its stack trace?
+- **Early:** on Android, native code that runs before `targetReady`, e.g. `kill()` in a library that the component factory loads. On iOS, a constructor of the app's binary.
+- **While it starts:** e.g. `System.exit()` in `Application.onCreate()`, or `exit()` in `didFinishLaunching` on iOS. The script overrides the check here, so the app never makes the call, and there is nothing to log.
 - **Without `-v`**, frooky loses the last events if the app dies, as it sends them in batches.
 
 So start with `-v` and without a script, to see which call ends the app and where it comes from. Then stop that call, or better the check behind it, with a script:
 
 ```javascript
 // block_kill.js: the app's kill() returns without ending the app
-const kill = Process.getModuleByName("libc.so").getExportByName("kill");
+const kill = Process.getModuleByName("libc.so").getExportByName("kill"); // On iOS: Module.getGlobalExportByName("kill")
 Interceptor.replace(kill, new NativeCallback(() => 0, "int", ["int", "int"]));
 ```
 
@@ -797,5 +804,3 @@ frooky -U -f com.example.app -v -l block_kill.js hooks.yaml
 ```
 
 Don't hook a Java method that your script overrides: frooky's hook replaces the script's, and the app ends itself again, see [Java Bridge Scripts](#1-java-bridge-scripts).
-
-On iOS without a jailbreak and in the Simulator, frooky can't record what the app does while it starts, so only the last row applies there, see [Timing](./ios.md#timing).

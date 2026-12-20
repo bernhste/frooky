@@ -36,6 +36,7 @@ IOS_FRIDA_TARGET = os.environ.get("IOS_FRIDA_TARGET")
 IOS_APP_BUNDLE_ID = os.environ.get("IOS_APP_BUNDLE_ID")
 IOS_TEAM_ID = os.environ.get("IOS_TEAM_ID")
 IOS_WDA_BUNDLE_ID = os.environ.get("IOS_WDA_BUNDLE_ID")
+IOS_WDA_URL = os.environ.get("IOS_WDA_URL")
 IOS_WDA_PLATFORM_VERSION = os.environ.get("IOS_WDA_PLATFORM_VERSION")
 # Prebuilt WebDriverAgent DerivedData (e.g. from .github/scripts/ios/build-webdriveragent.sh) to avoid building per run.
 WDA_DERIVED_DATA_PATH = os.environ.get("WDA_DERIVED_DATA_PATH")
@@ -1011,24 +1012,16 @@ def run_frooky_on_waiting_gadget(platform, output_file_path, appium_drivers, act
         driver = _driver_with_app_stopped(platform, appium_drivers, active_apps, app_bundle_id)
         hook_path = tmp_path / "hooks.yaml"
         hook_path.write_text(hook_file_yaml, encoding="utf8")
-
-        def launch():
-            try:
-                driver.activate_app(app_bundle_id)
-            except (WebDriverException, urllib3.exceptions.HTTPError):
-                # The app can end before the driver has answered.
-                pass
-
-        # The driver may only answer once the app goes on.
-        launcher = threading.Thread(target=launch, daemon=True)
-        launcher.start()
+        # Appium's launch waits for the app to be idle, which blocks WebDriverAgent for minutes if the app waits or ends itself.
+        response = urllib3.request("POST", f"{IOS_WDA_URL}/wda/apps/launchUnattached", json={"bundleId": app_bundle_id}, timeout=GADGET_CLOSE_TIMEOUT)
+        assert response.status == 200, response.data
         _wait_for_frida_host(IOS_FRIDA_HOST)
         args = [*_frooky_device_args(platform), "-f", "re.frida.Gadget", *frooky_args, *_user_script_args(user_scripts), "-o", str(output_file_path), str(hook_path)]
         process, chunks, pump = _start_frooky(args, tmp_path)
         try:
-            _poll_until(lambda: process.poll() is not None or not launcher.is_alive(), APP_START_TIMEOUT)
-            launcher.join(timeout=UI_TIMEOUT)
-            if not _poll_until(lambda: process.poll() is not None, GADGET_CLOSE_TIMEOUT):
+            start = _start_button(platform, app_bundle_id)
+            _poll_until(lambda: process.poll() is not None or _ios_active_app_info(driver).get("bundleId") == app_bundle_id and driver.find_elements(*start), UI_TIMEOUT)
+            if process.poll() is None:
                 _run_mastg_test(driver, platform, app_bundle_id, process, chunks)
         finally:
             _stop_frooky(process)

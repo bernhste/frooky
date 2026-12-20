@@ -223,11 +223,11 @@ flowchart LR
 
 `JavaDecoderResolver` picks each decoder when the hook is installed, from the value's declared type and its merged decoder settings. By default, without `decoder:`, the declared type decides, i.e. the type of the overload's parameter or return value. A **declared decoder** is fixed from then on. A **runtime decoder** is picked for each value while the hook runs, by the class of the object the app actually passes.
 
-| Declared type                             | Decoder                | Output                                                                                            |
-| ----------------------------------------- | ---------------------- | ------------------------------------------------------------------------------------------------- |
-| A primitive, `void` or `java.lang.String` | `PrimitiveDecoder`     | The JSON value; a `long` is a decimal string to keep its 64-bit precision                         |
-| A `byte[]` (`[B`)                         | `ByteArrayDecoder`     | Printable UTF-8 text or hex (`byteFormat`), up to `maxLength` bytes                               |
-| Any other array, e.g. `[I` (`int[]`)      | `ArrayDecoder`         | The elements, up to `maxItems`                                                                    |
+| Declared type                             |        Decoder         | Output                                                                                            |
+| ----------------------------------------- | :--------------------: | ------------------------------------------------------------------------------------------------- |
+| A primitive, `void` or `java.lang.String` |   `PrimitiveDecoder`   | The JSON value; a `long` is a decimal string to keep its 64-bit precision                         |
+| A `byte[]` (`[B`)                         |   `ByteArrayDecoder`   | Printable UTF-8 text or hex (`byteFormat`), up to `maxLength` bytes                               |
+| Any other array, e.g. `[I` (`int[]`)      |     `ArrayDecoder`     | The elements, up to `maxItems`                                                                    |
 | Any other class, e.g. `java.lang.Object`  | `ReferenceTypeDecoder` | Decoded by the runtime decoder of the object's class, see below                                   |
 | An interface, e.g. `java.util.Map`        | `ReferenceTypeDecoder` | Decoded by the runtime decoder of the object's class, e.g. `MapDecoder` for a `java.util.HashMap` |
 

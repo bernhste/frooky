@@ -118,12 +118,12 @@ See `frooky -h` for all CLI options.
 
 `frooky` works with any 64-bit (`arm64` or `x86_64`) [Frida](https://www.frida.re/) target on **Android** and **iOS** (via `frida-server`, `frida-gadget`, debuggable apps, or the local iOS Simulator on macOS):
 
-| Language / Runtime | Platform     | Documentation                                                                                |
-| ------------------ | ------------ | -------------------------------------------------------------------------------------------- |
-| Java / Kotlin      | Android      | [Hook Declaration](./docs/java-hook-declaration.md), [Decoders](./docs/decoders-java.md)     |
+| Language / Runtime |   Platform   | Documentation                                                                                |
+| ------------------ | :----------: | -------------------------------------------------------------------------------------------- |
+| Java / Kotlin      |   Android    | [Hook Declaration](./docs/java-hook-declaration.md), [Decoders](./docs/decoders-java.md)     |
 | Native (C / C++)   | Android, iOS | [Hook Declaration](./docs/native-hook-declaration.md), [Decoders](./docs/decoders-native.md) |
-| Objective-C        | iOS          | [Hook Declaration](./docs/objc-hook-declaration.md), [Decoders](./docs/decoders-objc.md)     |
-| Swift (preview)    | iOS          | [Hook Declaration](./docs/swift-hook-declaration.md), [Decoders](./docs/decoders-swift.md)   |
+| Objective-C        |     iOS      | [Hook Declaration](./docs/objc-hook-declaration.md), [Decoders](./docs/decoders-objc.md)     |
+| Swift (preview)    |     iOS      | [Hook Declaration](./docs/swift-hook-declaration.md), [Decoders](./docs/decoders-swift.md)   |
 
 > [!WARNING]
 > **Swift support is a preview**, because frooky builds it on version 4 of [`frida-swift-bridge`](https://github.com/frida/frida-swift-bridge), which is itself a preview (`4.0.0-preview.1`). Expect Swift hooks that don't install, missing or wrong events, and changes to the Swift hook format. Native and Objective-C hooks on iOS are not affected. Feedback and bug reports are welcome.

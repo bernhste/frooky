@@ -59,12 +59,12 @@ hookCollections:
 
 The settings for decoding:
 
-| Setting      | Type     | Default  | Description                                                                                                                                                                                                                                                  |
-| ------------ | -------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Setting      |   Type   | Default  | Description                                                                                                                                                                                                                                                  |
+| ------------ | :------: | :------: | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `byteFormat` | `string` | `"auto"` | How byte buffers are decoded: `"auto"` (printable UTF-8 text, else `"0x..."` hex), `"hex"` (always `"0x..."` hex), or `"string"` (always text, replacing non-printable bytes with `.`). See [`byteFormat`](#byteformat-choose-how-byte-buffers-are-decoded). |
-| `maxDepth`   | `number` | `10`     | Maximum number of nested levels decoded (arrays, lists, maps, bundles, etc.). A whole number, at least `1`, see [limits](#maxitems-maxlength-and-maxdepth-limit-large-and-nested-values).                                                                    |
-| `maxItems`   | `number` | `100`    | Maximum number of elements decoded per array, list, map, etc. A whole number, at least `1`, see [limits](#maxitems-maxlength-and-maxdepth-limit-large-and-nested-values).                                                                                    |
-| `maxLength`  | `number` | `1000`   | Maximum number of characters decoded per text, or bytes per buffer. A whole number, at least `1`, see [limits](#maxitems-maxlength-and-maxdepth-limit-large-and-nested-values).                                                                              |
+| `maxDepth`   | `number` |   `10`   | Maximum number of nested levels decoded (arrays, lists, maps, bundles, etc.). A whole number, at least `1`, see [limits](#maxitems-maxlength-and-maxdepth-limit-large-and-nested-values).                                                                    |
+| `maxItems`   | `number` |  `100`   | Maximum number of elements decoded per array, list, map, etc. A whole number, at least `1`, see [limits](#maxitems-maxlength-and-maxdepth-limit-large-and-nested-values).                                                                                    |
+| `maxLength`  | `number` |  `1000`  | Maximum number of characters decoded per text, or bytes per buffer. A whole number, at least `1`, see [limits](#maxitems-maxlength-and-maxdepth-limit-large-and-nested-values).                                                                              |
 
 What a single value can have:
 
@@ -210,13 +210,13 @@ hooks:
 Common APIs that pass a slice:
 
 | API                                                                                   | Parameter | Settings                                               |
-| ------------------------------------------------------------------------------------- | --------- | ------------------------------------------------------ |
-| `SecretKeySpec(byte[] key, int offset, int len, String algorithm)`                    | `key`     | `{ slice: { offset: offset, length: len } }`           |
-| `IvParameterSpec(byte[] iv, int offset, int len)`                                     | `iv`      | `{ slice: { offset: offset, length: len } }`           |
-| `Cipher.update(byte[] input, int inputOffset, int inputLen)`, also `doFinal`          | `input`   | `{ slice: { offset: inputOffset, length: inputLen } }` |
-| `Mac.update(byte[] input, int offset, int len)`, also `MessageDigest` and `Signature` | `input`   | `{ slice: { offset: offset, length: len } }`           |
-| `OutputStream.write(byte[] b, int off, int len)`                                      | `b`       | `{ slice: { offset: off, length: len } }`              |
-| `InputStream.read(byte[] b, int off, int len)`, with `direction: out`                 | `b`       | `{ slice: { offset: off, length: $ret } }`             |
+| ------------------------------------------------------------------------------------- | :-------: | ------------------------------------------------------ |
+| `SecretKeySpec(byte[] key, int offset, int len, String algorithm)`                    |   `key`   | `{ slice: { offset: offset, length: len } }`           |
+| `IvParameterSpec(byte[] iv, int offset, int len)`                                     |   `iv`    | `{ slice: { offset: offset, length: len } }`           |
+| `Cipher.update(byte[] input, int inputOffset, int inputLen)`, also `doFinal`          |  `input`  | `{ slice: { offset: inputOffset, length: inputLen } }` |
+| `Mac.update(byte[] input, int offset, int len)`, also `MessageDigest` and `Signature` |  `input`  | `{ slice: { offset: offset, length: len } }`           |
+| `OutputStream.write(byte[] b, int off, int len)`                                      |    `b`    | `{ slice: { offset: off, length: len } }`              |
+| `InputStream.read(byte[] b, int off, int len)`, with `direction: out`                 |    `b`    | `{ slice: { offset: off, length: $ret } }`             |
 
 `read` returns how many bytes it read, so the return value is the length of the slice. Hook the class that implements `read`, e.g. `FileInputStream`, since most streams override it:
 
@@ -321,19 +321,19 @@ What each decoder counts is listed for [Java](#limits-of-java-decoders) and [nat
 What limits each Java decoder, and whether it counts as a `maxDepth` level:
 
 | Decoder                                                                                                                                           | `maxItems` limits                    | `maxLength` limits                  | Counts as a `maxDepth` level |
-| ------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------ | ----------------------------------- | ---------------------------- |
-| Java arrays (`int[]`, `java.lang.String[]`, ...)                                                                                                  | Elements                             | Each text                           | Yes                          |
-| `java.lang.Iterable` (lists, sets, ...)                                                                                                           | Elements                             | Each text                           | Yes                          |
-| `java.util.Map`                                                                                                                                   | Entries                              | Each key and text                   | Yes                          |
-| `android.os.Bundle`                                                                                                                               | Extras, and elements of array extras | Each text and `byte[]`              | Yes, array extras too        |
-| `android.content.ContentValues`                                                                                                                   | Key/value pairs                      | Each text and `byte[]`              | Yes                          |
-| `android.content.ClipData`                                                                                                                        | Items                                | The text and HTML text of each item | Yes, and each item           |
-| `android.content.Intent`                                                                                                                          | -                                    | -                                   | Yes                          |
-| `getters`, [classes decoded through their getters](./decoders-java.md#classes-decoded-through-their-getters), `KeySpec`, `AlgorithmParameterSpec` | -                                    | Each text and `byte[]`              | Yes                          |
-| `byte[]`, `java.nio.ByteBuffer`                                                                                                                   | -                                    | Bytes                               | No                           |
-| `java.security.Key`, `Cipher`, `Mac`                                                                                                              | -                                    | Bytes of the key or IV              | No                           |
-| `X509Certificate`                                                                                                                                 | Subject alternative names            | -                                   | No                           |
-| `java.lang.String`, other values via `toString()`                                                                                                 | -                                    | Characters                          | No                           |
+| ------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------ | ----------------------------------- | :--------------------------: |
+| Java arrays (`int[]`, `java.lang.String[]`, ...)                                                                                                  | Elements                             | Each text                           |              ✅              |
+| `java.lang.Iterable` (lists, sets, ...)                                                                                                           | Elements                             | Each text                           |              ✅              |
+| `java.util.Map`                                                                                                                                   | Entries                              | Each key and text                   |              ✅              |
+| `android.os.Bundle`                                                                                                                               | Extras, and elements of array extras | Each text and `byte[]`              |    ✅<br>Array extras too    |
+| `android.content.ContentValues`                                                                                                                   | Key/value pairs                      | Each text and `byte[]`              |              ✅              |
+| `android.content.ClipData`                                                                                                                        | Items                                | The text and HTML text of each item |     ✅<br>And each item      |
+| `android.content.Intent`                                                                                                                          | -                                    | -                                   |              ✅              |
+| `getters`, [classes decoded through their getters](./decoders-java.md#classes-decoded-through-their-getters), `KeySpec`, `AlgorithmParameterSpec` | -                                    | Each text and `byte[]`              |              ✅              |
+| `byte[]`, `java.nio.ByteBuffer`                                                                                                                   | -                                    | Bytes                               |              ❌              |
+| `java.security.Key`, `Cipher`, `Mac`                                                                                                              | -                                    | Bytes of the key or IV              |              ❌              |
+| `X509Certificate`                                                                                                                                 | Subject alternative names            | -                                   |              ❌              |
+| `java.lang.String`, other values via `toString()`                                                                                                 | -                                    | Characters                          |              ❌              |
 
 For key/value objects (`Map`, `Bundle`, `ContentValues`, `NSDictionary`), the truncation marker is added under the key `"..."` (`"...": "[truncated at N]"`). Java strings and other values decoded with their `toString()` end with `...` when they're cut.
 
@@ -349,12 +349,12 @@ hooks:
 
 What limits each native decoder. Native decoders don't nest, so `maxDepth` doesn't apply.
 
-| Decoder                                                                   | `maxItems` limits     | `maxLength` limits         |
-| ------------------------------------------------------------------------- | --------------------- | -------------------------- |
-| `char *`, `unsigned char *`, `uint8_t *`, `int8_t *`, `jbyte *`, `void *` | -                     | Bytes read from the buffer |
+| Decoder                                                                   |   `maxItems` limits   | `maxLength` limits         |
+| ------------------------------------------------------------------------- | :-------------------: | -------------------------- |
+| `char *`, `unsigned char *`, `uint8_t *`, `int8_t *`, `jbyte *`, `void *` |           -           | Bytes read from the buffer |
 | Other pointers with a `slice`                                             | Elements of the array | Bytes of each string       |
 | `nullTerminatedArray`                                                     | Elements of the array | Bytes of each string       |
-| UTF-16 pointers, `utf16`                                                  | -                     | Code units of the string   |
+| UTF-16 pointers, `utf16`                                                  |           -           | Code units of the string   |
 
 Strings and buffers decoded as hex end with `...` when they're cut, arrays end with a `"[truncated at N]"` marker.
 
@@ -425,20 +425,20 @@ See [`03_arg_filter.yaml` (Java)](examples/android/java/04_decoder_settings/03_a
 
 These decoders can be selected with `decoder`, on a parameter and on a return value (see [Decoders for Return Types](#decoders-for-return-types)).
 
-| Decoder                                                               | Java | Native | ObjC    | Swift (preview) | Description                                                               |
-| --------------------------------------------------------------------- | ---- | ------ | ------- | --------------- | ------------------------------------------------------------------------- |
-| [`string`](#string-decode-bytes-as-text)                              | ✓    | ✓      | ✓       | ✓               | Bytes as text (or `-description` / `Swift.String`)                        |
-| [`base64`](#base64-decode-base64-text)                                | ✓    | ✓      | ✓       | ✓               | Base64 text or bytes as the bytes it encodes                              |
-| [`hex`](#hex-decode-bytes-and-numbers-as-hex)                         | ✓    | ✓      | ✓       | ✓               | Bytes or a number as hex                                                  |
-| [`constant`](#constant-and-bitmask-decode-named-constants)            | ✓    | ✓      | ✓       | ✓               | An integer as the name of its constant                                    |
-| [`bitmask`](#constant-and-bitmask-decode-named-constants)             | ✓    | ✓      | ✓       | ✓               | An integer as the names of the constants whose bits are set               |
-| [`getters`](./decoders-java.md#getters)                               | ✓    |        |         |                 | An object through its public `get*()` and `is*()` methods                 |
-| [`hashCode`](./decoders-java.md#hashcode)                             | ✓    |        |         |                 | An object as `<class>@<identity hash code>`, the `hashCode` of its events |
-| [`utf16`](./decoders-native.md#utf-16-strings)                        |      | ✓      | C types |                 | A pointer as a UTF-16 string                                              |
-| [`nullTerminatedArray`](./decoders-native.md#pointers-and-arrays)     |      | ✓      | C types |                 | A pointer to pointers as an array that ends at a NULL pointer             |
-| [`fd`](./decoders-native.md#file-descriptors)                         |      | ✓      | C types |                 | An `int` file descriptor as the file, socket or pipe it refers to         |
-| [`sockaddr`](./decoders-native.md#socket-addresses)                   |      | ✓      | C types |                 | A `struct sockaddr *` as its IP address and port, or its path             |
-| [`openFlags`, `mmapProt`, ...](./decoders-native.md#constant-presets) |      | ✓      | C types |                 | `constant` and `bitmask` with the constants of system calls built in      |
+| Decoder                                                               | Java | Native |    ObjC    | Swift (preview) | Description                                                               |
+| --------------------------------------------------------------------- | :--: | :----: | :--------: | :-------------: | ------------------------------------------------------------------------- |
+| [`string`](#string-decode-bytes-as-text)                              |  ✅  |   ✅   |     ✅     |       ✅        | Bytes as text (or `-description` / `Swift.String`)                        |
+| [`base64`](#base64-decode-base64-text)                                |  ✅  |   ✅   |     ✅     |       ✅        | Base64 text or bytes as the bytes it encodes                              |
+| [`hex`](#hex-decode-bytes-and-numbers-as-hex)                         |  ✅  |   ✅   |     ✅     |       ✅        | Bytes or a number as hex                                                  |
+| [`constant`](#constant-and-bitmask-decode-named-constants)            |  ✅  |   ✅   |     ✅     |       ✅        | An integer as the name of its constant                                    |
+| [`bitmask`](#constant-and-bitmask-decode-named-constants)             |  ✅  |   ✅   |     ✅     |       ✅        | An integer as the names of the constants whose bits are set               |
+| [`getters`](./decoders-java.md#getters)                               |  ✅  |   ❌   |     ❌     |       ❌        | An object through its public `get*()` and `is*()` methods                 |
+| [`hashCode`](./decoders-java.md#hashcode)                             |  ✅  |   ❌   |     ❌     |       ❌        | An object as `<class>@<identity hash code>`, the `hashCode` of its events |
+| [`utf16`](./decoders-native.md#utf-16-strings)                        |  ❌  |   ✅   | ✅ C types |       ❌        | A pointer as a UTF-16 string                                              |
+| [`nullTerminatedArray`](./decoders-native.md#pointers-and-arrays)     |  ❌  |   ✅   | ✅ C types |       ❌        | A pointer to pointers as an array that ends at a NULL pointer             |
+| [`fd`](./decoders-native.md#file-descriptors)                         |  ❌  |   ✅   | ✅ C types |       ❌        | An `int` file descriptor as the file, socket or pipe it refers to         |
+| [`sockaddr`](./decoders-native.md#socket-addresses)                   |  ❌  |   ✅   | ✅ C types |       ❌        | A `struct sockaddr *` as its IP address and port, or its path             |
+| [`openFlags`, `mmapProt`, ...](./decoders-native.md#constant-presets) |  ❌  |   ✅   | ✅ C types |       ❌        | `constant` and `bitmask` with the constants of system calls built in      |
 
 ## Shared Decoders
 

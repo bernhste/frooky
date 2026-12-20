@@ -49,22 +49,22 @@ A jailbroken iPhone has the fewest limits. The simulator comes next, as long as 
 | 🔄     | Hooked by [swizzling](./under-the-hood/objc.md#swizzling) instead of changing the method's code                                     |
 | 🔧     | Works through a workaround: `gum-graft` prepares the app, or [JavaScript replaces compiled C code](#features-that-work-differently) |
 
-| Hooks                                | Jailbroken | Simulator | Without a jailbreak, with `gum-graft`            | Without a jailbreak, no `gum-graft` |
-| ------------------------------------ | ---------- | --------- | ------------------------------------------------ | ----------------------------------- |
-| Objective-C methods                  | ✅         | ✅        | 🔄 ✅                                            | 🔄 ✅                               |
-| Swift methods of the app             | ✅         | ✅        | 🔧 ✅                                            | ❌                                  |
-| Native functions of the app          | ✅         | ✅        | 🔧 ⚠️ At the start of a function                 | ❌                                  |
-| Swift methods and C functions of iOS | ✅         | ✅        | 🔧 ⚠️ [Only calls from the app](#missing-events) | ❌                                  |
-| Result of an `async` Swift method    | ✅         | ✅        | ❌ Only the arguments                            | ❌                                  |
+| Hooks                                | Jailbroken | Simulator |        Without a jailbreak, with `gum-graft`        | Without a jailbreak, no `gum-graft` |
+| ------------------------------------ | :--------: | :-------: | :-------------------------------------------------: | :---------------------------------: |
+| Objective-C methods                  |     ✅     |    ✅     |                        🔄 ✅                        |                🔄 ✅                |
+| Swift methods of the app             |     ✅     |    ✅     |                        🔧 ✅                        |                 ❌                  |
+| Native functions of the app          |     ✅     |    ✅     |         🔧 ⚠️<br>At the start of a function         |                 ❌                  |
+| Swift methods and C functions of iOS |     ✅     |    ✅     | 🔧 ⚠️<br>[Only calls from the app](#missing-events) |                 ❌                  |
+| Result of an `async` Swift method    |     ✅     |    ✅     |              ❌<br>Only the arguments               |                 ❌                  |
 
-| Features                                                                | Jailbroken | Simulator                   | Without a jailbreak, with `gum-graft` | Without a jailbreak, no `gum-graft` |
-| ----------------------------------------------------------------------- | ---------- | --------------------------- | ------------------------------------- | ----------------------------------- |
-| Start the app with `-f`                                                 | ✅         | ⚠️ [Not suspended](#timing) | ❌                                    | ❌                                  |
-| `callerFilter`                                                          | ✅         | ✅                          | 🔧 ⚠️ Slower                          | 🔧 ⚠️ Slower                        |
-| `includeSubclasses`                                                     | ✅         | ✅                          | 🔧 ✅                                 | 🔧 ✅                               |
-| `nativeStackTrace`                                                      | ✅         | ✅                          | ✅                                    | ✅                                  |
-| [Why the session ended](./additional-features.md#why-the-session-ended) | ✅         | ✅                          | 🔧 ⚠️ Only calls from the app         | ❌                                  |
-| [Crash reporter](./additional-features.md#native-crash-reporter)        | ✅         | ✅                          | ✅                                    | ✅                                  |
+| Features                                                                | Jailbroken |           Simulator            | Without a jailbreak, with `gum-graft` | Without a jailbreak, no `gum-graft` |
+| ----------------------------------------------------------------------- | :--------: | :----------------------------: | :-----------------------------------: | :---------------------------------: |
+| Start the app with `-f`                                                 |     ✅     | ⚠️<br>[Not suspended](#timing) |                  ❌                   |                 ❌                  |
+| `callerFilter`                                                          |     ✅     |               ✅               |            🔧 ⚠️<br>Slower            |           🔧 ⚠️<br>Slower           |
+| `includeSubclasses`                                                     |     ✅     |               ✅               |                 🔧 ✅                 |                🔧 ✅                |
+| `nativeStackTrace`                                                      |     ✅     |               ✅               |                  ✅                   |                 ✅                  |
+| [Why the session ended](./additional-features.md#why-the-session-ended) |     ✅     |               ✅               |   🔧 ⚠️<br>Only calls from the app    |                 ❌                  |
+| [Crash reporter](./additional-features.md#native-crash-reporter)        |     ✅     |               ✅               |                  ✅                   |                 ✅                  |
 
 ## Why an iPhone Without a Jailbreak Is Different
 
@@ -195,6 +195,28 @@ A release build contains no names of the app's own Swift methods, in every setup
 ## Timing
 
 - **`-f` in the Simulator** doesn't suspend the app, so its very first calls can be missed.
-- **Frida Gadget** can't start apps, so frooky attaches after the startup and doesn't record it. We haven't tested Gadget's setting `"on_load": "wait"` with frooky.
+- **Frida Gadget** can't start apps, so frooky attaches after the startup and doesn't record it, unless the [app waits for frooky](#apps-that-wait-for-frooky).
 - **Only one Gadget app per port** can run at a time (default `27042`). Close the other one first.
 - **Frameworks that load later** are hooked about 50 ms after they loaded. Calls before that, e.g. from their initializers, are missed.
+
+### Apps That Wait for frooky
+
+Gadget can hold the app before its own code runs, so that frooky records its whole startup. Set `on_load` to `wait` in the `FridaGadget.config` you embed:
+
+```json
+{
+  "interaction": { "type": "listen", "address": "127.0.0.1", "port": 27042, "on_load": "wait" }
+}
+```
+
+Open the app, which shows a blank screen, and connect with `-f re.frida.Gadget`:
+
+```bash
+frooky -H <host:port> -f re.frida.Gadget hooks.yaml
+```
+
+- **Not with `-n Gadget`:** the app then goes on as soon as frooky attaches, before the hooks are installed.
+- **On an iPhone, keep `"code_signing": "required"`** in the file, see [What Crashes the App](#what-crashes-the-app).
+- **On an iPhone, connect soon:** iOS ends an app that takes too long to start. The Simulator waits.
+
+See [Apps That End Themselves](./additional-features.md#apps-that-end-themselves) for what this shows of an app that ends itself while it starts.

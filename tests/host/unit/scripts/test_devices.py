@@ -103,6 +103,7 @@ class TestSelectionAndShorthands:
         assert env["IOS_TEAM_ID"] == "AB12CD34EF"
         assert env["IOS_FRIDA_HOST"] == "192.168.1.50:27042"
         assert env["IOS_FRIDA_TARGET"] == "Gadget"
+        assert env["IOS_WDA_URL"] == "http://192.168.1.50:8100"
 
     def test_rejects_ambiguous_shorthand_and_removed_config_flag(self):
         emu1 = _devices.Device(id="emulator-5554", platform="android", kind="emulator", frida_mode="server")
@@ -645,6 +646,7 @@ class TestIosHostDiscovery:
         assert usb_env["IOS_TEAM_ID"] == "AB12CD34EF"
         assert usb_env["IOS_FRIDA_HOST"] == "127.0.0.1:27043"
         assert usb_env["IOS_FRIDA_TARGET"] == "Gadget"
+        assert "IOS_WDA_URL" not in usb_env
 
     @pytest.mark.skipif(not hasattr(socket, "AF_UNIX"), reason="AF_UNIX not supported")
     def test_usbmux_relay_forwards_websocket_and_closes_when_gadget_offline(self):
