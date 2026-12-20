@@ -43,6 +43,12 @@ describe("ClipDataDecoder", () => {
     ]);
   });
 
+  it("should decode a clip that a method takes as an Object", () => {
+    const clip = Java.cast(newPlainText("label", "hello world"), Java.use("java.lang.Object"));
+
+    expect(decoder.decode(clip).value.items[0].value.text).toBe("hello world");
+  });
+
   it("should decode every item added to the clip", () => {
     const clip = newPlainText("label", "first");
     clip.addItem(newTextItem("second"));

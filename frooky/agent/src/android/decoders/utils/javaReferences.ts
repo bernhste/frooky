@@ -2,9 +2,9 @@ import Java from "frida-java-bridge";
 import { Decoder } from "../../../shared/decoders/baseDecoder";
 import { DecodedValue } from "../../../shared/decoders/decodedValue";
 import { DecoderSettings } from "../../../shared/frookySettings";
-import { truncateString } from "../../../shared/utils";
+import { toHex, truncateString } from "../../../shared/utils";
 import { JavaDecoderResolver } from "../javaDecoderResolver";
-import { JAVA_STRING, javaText, readJavaString, RuntimeClassName } from "../../jni";
+import { JAVA_STRING, javaText, JavaMethod, readByteArray, readJavaString, RuntimeClassName } from "../../jni";
 import { useJavaClass } from "./javaValues";
 
 type ArrayType = { fromJni(handle: NativePointer, env: Java.Env, owned: boolean): Java.Wrapper };
@@ -21,6 +21,33 @@ export function wrapReference(reference: NativePointer, className: string): Java
 
 export function javaTextOf(reference: NativePointer, className: string, maxLength: number): string {
   return truncateString(className === JAVA_STRING ? readJavaString(reference, maxLength) : javaText(reference, maxLength), maxLength);
+}
+
+export function stringOrNull(string: NativePointer): string | null {
+  return string.isNull() ? null : readJavaString(string, Infinity);
+}
+
+export function bytesAsHex(bytes: NativePointer, maxLength: number): string | null {
+  if (bytes.isNull()) return null;
+  const [data, truncated] = readByteArray(bytes, maxLength);
+  return toHex(data) + (truncated ? "..." : "");
+}
+
+const getKeyAlgorithm = new JavaMethod("java.security.Key", "getAlgorithm", "()Ljava/lang/String;");
+
+export function keyAlgorithm(key: NativePointer): string | null {
+  return stringOrNull(getKeyAlgorithm.call(key));
+}
+
+// Computed via Frida Checksum instead of MessageDigest so MessageDigest hooks do not fire.
+export function bytesAsSha256(bytes: NativePointer): string | null {
+  return bytes.isNull() ? null : Checksum.compute("sha256", readByteArray(bytes, Infinity)[0].buffer as ArrayBuffer);
+}
+
+const getTime = new JavaMethod<Int64>("java.util.Date", "getTime", "()J", "int64");
+
+export function dateAsIso(date: NativePointer): string | null {
+  return date.isNull() ? null : new Date(Number(getTime.call(date))).toISOString();
 }
 
 // Read without a wrapper, which takes most of the time of such a small value.

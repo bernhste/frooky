@@ -167,6 +167,41 @@ function swiftValueCases(module: Module): BenchmarkCase[] {
   });
 }
 
+// Each `call...` function of the app makes a value and passes it to its `pass...` function, so the times include both.
+const PASSED_VALUES: [label: string, method: string, caller?: string][] = [
+  ["a Character", "passCharacter"],
+  ["an [Int] of 2", "passArray"],
+  ["a Set<Int> of 2", "passSet"],
+  ["an [Int: Int] of 1", "passDictionary"],
+  ["a URL", "passURL", "callPassURL"],
+  ["a Date", "passDate", "callPassDate"],
+  ["an enum case", "passColor"],
+  ["an enum case with two Ints", "passPayload", "callPayloadPair"],
+  ["a tuple", "passTuple"],
+  ["a struct of 4 Ints", "passFourInts"],
+  ["a class instance", "passBox"],
+];
+
+function passedValueCases(module: Module): BenchmarkCase[] {
+  const symbols = module.enumerateSymbols().filter(({ name, address }) => name.includes("MastgAbiCatalogO") && !address.isNull());
+  return PASSED_VALUES.map(([label, method, caller = method.replace("pass", "call")]) => {
+    const symbol = symbols.find(({ name }) => Swift.demangle(name) === `static MASTestApp.MastgAbiCatalog.${caller}() -> Swift.Int`);
+    if (!symbol) throw new Error(`no symbol of ${caller}`);
+    const pass = new NativeFunction(symbol.address, "int64", []);
+    return {
+      name: `swift: hook with ${label}`,
+      calls: "recorded",
+      prepareCalls: (count) => ({
+        call() {
+          for (let i = 0; i < count; i++) pass();
+        },
+      }),
+      runOnThread: runOnNewThread,
+      config: { hookCollections: [{ swiftEnum: "MASTestApp.MastgAbiCatalog", hooks: [{ method }] }] },
+    };
+  });
+}
+
 const stressCases = (): StressCase[] => [
   {
     name: "objc and swift: patterns for NSURL, the app's test class and Swift type",
@@ -188,7 +223,7 @@ rpc.exports = createBenchmarkExports(
   iosPlatform,
   () => {
     const { module, address } = nativeTarget();
-    return [...nativeCases(module, address), ...objcCases(), ...swiftCases(address), ...swiftValueCases(module)];
+    return [...nativeCases(module, address), ...objcCases(), ...swiftCases(address), ...swiftValueCases(module), ...passedValueCases(module)];
   },
   stressCases,
 );

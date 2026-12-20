@@ -1,4 +1,5 @@
 import Java from "frida-java-bridge";
+import { testCertificate, testCertificateDer } from "../src/android/decoders/java/security/cert/testCertificate";
 import { androidPlatform } from "../src/android/platform";
 import { InputSettings } from "../src/shared/inputParsing/inputSettings";
 import { BenchmarkCase, createBenchmarkExports, PrepareCalls, runOnNewThread, StressCase } from "./harness";
@@ -107,6 +108,17 @@ function decodedValues(): [string, Java.Wrapper][] {
     if (extras > 0) value.putExtras.overload("android.os.Bundle").call(value, bundle(extras));
     return value;
   };
+  const secretKey = (algorithm: string) => Java.use("javax.crypto.spec.SecretKeySpec").$new(Java.array("byte", Array(32).fill(1)), algorithm);
+  const cipher = Java.use("javax.crypto.Cipher").getInstance("AES/CBC/PKCS5Padding");
+  cipher.init(1, secretKey("AES"));
+  const mac = Java.use("javax.crypto.Mac").getInstance("HmacSHA256");
+  mac.init(secretKey("HmacSHA256"));
+  const keyPair = Java.use("java.security.KeyPairGenerator").getInstance("EC").generateKeyPair();
+  const signature = Java.use("java.security.Signature").getInstance("SHA256withECDSA");
+  signature.initSign(keyPair.getPrivate());
+  const location = Java.use("android.location.Location").$new("gps");
+  location.setLatitude(47.4);
+  location.setLongitude(8.5);
   const sizes = [1, 10, 100];
   const bySize = (name: (size: number) => string, create: (size: number) => Java.Wrapper): [string, Java.Wrapper][] =>
     sizes.map((size) => [name(size), create(size)]);
@@ -132,7 +144,19 @@ function decodedValues(): [string, Java.Wrapper][] {
     ["a ByteBuffer of 16 bytes", byteBuffer(16)],
     ["a ByteBuffer of 1000 bytes", byteBuffer(1000)],
     ["an enum constant", Java.use("java.lang.Thread$State").RUNNABLE.value],
-    ["an AES key", Java.use("javax.crypto.spec.SecretKeySpec").$new(Java.array("byte", Array(32).fill(1)), "AES")],
+    ["an AES key", secretKey("AES")],
+    ["a public key", keyPair.getPublic()],
+    ["a Cipher", cipher],
+    ["a Mac", mac],
+    ["a Signature", signature],
+    ["a MessageDigest", Java.use("java.security.MessageDigest").getInstance("SHA-256")],
+    ["an X509Certificate", testCertificate()],
+    [
+      "a package Signature",
+      Java.use("android.content.pm.Signature").$new.overload("[B").call(Java.use("android.content.pm.Signature"), testCertificateDer()),
+    ],
+    ["a ClipData", Java.use("android.content.ClipData").newPlainText(string("label"), string("frooky-secret-42"))],
+    ["a Location", location],
     ["an IvParameterSpec", Java.use("javax.crypto.spec.IvParameterSpec").$new(Java.array("byte", Array(16).fill(1)))],
     ["a KeyGenParameterSpec", Java.use("android.security.keystore.KeyGenParameterSpec$Builder").$new("key", 3).build()],
     ["a WebResourceResponse", Java.use("android.webkit.WebResourceResponse").$new("text/html", "utf-8", null)],

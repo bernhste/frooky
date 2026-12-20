@@ -700,14 +700,21 @@ describe("SwiftHookManager", () => {
       "decodes plain values of a function as through the bridge, and leaves the other functions to the bridge",
       async () => {
         if (Process.arch !== "arm64") return;
+        const callersOf: Record<string, string[]> = {
+          Payload: ["callPayloadRatio", "callPayloadPair"],
+          Date: ["callPassDate"],
+          URL: ["callPassURL"],
+        };
         const plain = [
           ...["Int", "Int8", "Int16", "Int32", "Int64", "UInt", "UInt8", "Bool", "Double", "Float", "String"],
           ...["IntDoubleInt", "DoubleIntInt", "BoolStringDouble", "Data", "Array", "StringArray"],
-          ...["OptionalInt", "OptionalInt32", "OptionalDouble", "OptionalString", "OptionalData"],
+          ...["OptionalInt", "OptionalInt32", "OptionalDouble", "OptionalString", "OptionalData", "OptionalBox"],
+          ...["Character", "Color", "Tuple", "FourInts", "FiveInts", "Set", "Dictionary", "Box"],
+          ...["Pair32", "Flags", "Labeled", "OptionalMixed", "OptionalColor", "Payload", "Date", "URL"],
         ];
         for (const name of plain) {
           const { address, signature } = (await resolve(swiftHook("enum", CATALOG, `pass${name}`))).hooks![0];
-          const callers = name.startsWith("Optional") ? [`call${name}`, `call${name}None`] : [`call${name}`];
+          const callers = callersOf[name] ?? (name.startsWith("Optional") ? [`call${name}`, `call${name}None`] : [`call${name}`]);
           for (const caller of callers) {
             const [call, ours, bridged] = [await appCaller("enum", CATALOG, caller), [] as unknown[], [] as unknown[]];
             const decoded = (value: unknown, type: string) => decodeSwiftValue(value, type, DEFAULT_DECODER_SETTINGS);
@@ -728,7 +735,7 @@ describe("SwiftHookManager", () => {
           }
         }
 
-        for (const name of ["OptionalBox", "Box", "Inout", "Async", "NineInts", "NineDoubles", "Generic"]) {
+        for (const name of ["Inout", "Async", "NineInts", "NineDoubles", "Generic"]) {
           const { address, signature } = (await resolve(swiftHook("enum", CATALOG, `pass${name}`))).hooks![0];
           expect([name, attachToPlainFunction(address, signature, {})]).toEqual([name, undefined]);
         }

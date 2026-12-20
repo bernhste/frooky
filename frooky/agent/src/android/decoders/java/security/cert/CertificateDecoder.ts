@@ -1,7 +1,14 @@
-import Java from "frida-java-bridge";
+import type Java from "frida-java-bridge";
 import { Decoder } from "../../../../../shared/decoders/baseDecoder";
 import { DecodedValue } from "../../../../../shared/decoders/decodedValue";
-import { decodeFields, javaBytesSha256, useJavaClass } from "../../../utils/javaValues";
+import { inLocalFrame, JavaMethod } from "../../../../jni";
+import { bytesAsSha256, keyAlgorithm, stringOrNull } from "../../../utils/javaReferences";
+import { decodeFields } from "../../../utils/javaValues";
+
+const CERTIFICATE = "java.security.cert.Certificate";
+const getType = new JavaMethod(CERTIFICATE, "getType", "()Ljava/lang/String;");
+const getPublicKey = new JavaMethod(CERTIFICATE, "getPublicKey", "()Ljava/security/PublicKey;");
+const getEncoded = new JavaMethod(CERTIFICATE, "getEncoded", "()[B");
 
 export class CertificateDecoder extends Decoder<Java.Wrapper> {
   readonly decoderName = "CertificateDecoder";
@@ -9,16 +16,17 @@ export class CertificateDecoder extends Decoder<Java.Wrapper> {
 
   decode(value: Java.Wrapper): DecodedValue {
     if (value == null) return { type: this.type, name: this.name, value: null };
-    const certificate = Java.cast(value, useJavaClass("java.security.cert.Certificate"));
+    const certificate: NativePointer = value.$h;
     return {
       type: this.type,
       name: this.name,
-      value: decodeFields(this.type, {
-        type: () => certificate.getType(),
-        // Cast PublicKey to Key because interface wrappers only expose methods declared directly on that interface.
-        publicKeyAlgorithm: () => Java.cast(certificate.getPublicKey(), useJavaClass("java.security.Key")).getAlgorithm(),
-        sha256: () => javaBytesSha256(certificate.getEncoded()),
-      }),
+      value: inLocalFrame(() =>
+        decodeFields(this.type, {
+          type: () => stringOrNull(getType.call(certificate)),
+          publicKeyAlgorithm: () => keyAlgorithm(getPublicKey.call(certificate)),
+          sha256: () => bytesAsSha256(getEncoded.call(certificate)),
+        }),
+      ),
     };
   }
 }

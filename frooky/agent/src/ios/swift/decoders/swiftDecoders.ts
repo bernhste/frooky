@@ -13,7 +13,7 @@ import { importedCKindOf, ImportedCKind, unwrapInterceptorValue, unwrapSwiftChar
 import { closingBracket, splitTopLevel, unwrapOptionalTypeDeclaration } from "../swiftMethodDeclaration";
 import { GENERIC_PARAMETER } from "../swiftTypeNames";
 import { bridgedObject, bridgedSnapshotFields, isSwiftBridgeObject } from "./swiftBridging";
-import { plainReaderOf, SwiftArray, SwiftData } from "./swiftMemoryReaders";
+import { plainReaderOf, SwiftArray, SwiftData, SwiftHashTable } from "./swiftMemoryReaders";
 
 export type SwiftHookValue = unknown;
 
@@ -111,12 +111,6 @@ export function truncateUtf8String(text: string, maxLength: number): string {
   return truncated ? bytesToString(trimIncompleteUtf8Tail(bytes)) + "..." : text;
 }
 
-function genericArguments(typeName: string): [string, string[]] | undefined {
-  const open = typeName.indexOf("<");
-  if (open <= 0 || closingBracket(typeName, open) !== typeName.length - 1) return undefined;
-  return [typeName.slice(0, open), splitTopLevel(typeName.slice(open + 1, -1))];
-}
-
 function normalizeCollectionSugar(typeName: string): string {
   const trimmed = qualifySwiftType(typeName);
   if (trimmed.startsWith("[") && closingBracket(trimmed, 0) === trimmed.length - 1) {
@@ -145,6 +139,18 @@ function splitColonTopLevel(text: string): number {
   }
   return -1;
 }
+
+// A hook decodes values of the same few types again and again.
+function cachedByType<T>(parse: (typeName: string) => T): (typeName: string) => T {
+  const results = new Map<string, T>();
+  return (typeName) => {
+    if (!results.has(typeName)) results.set(typeName, parse(typeName));
+    return results.get(typeName)!;
+  };
+}
+
+const baseTypeOf = cachedByType((typeName) => normalizeCollectionSugar(stripOptionalLayers(typeName)));
+const tupleElementsOf = cachedByType(parseTupleType);
 
 function isFunctionType(typeName: string): boolean {
   for (let i = 0; i < typeName.length; i++) {
@@ -263,49 +269,26 @@ function decodeArray(array: SwiftArray, settings: DecoderSettings): unknown {
   return elements;
 }
 
-function decodeContainerValue(value: SwiftValueObject, effectiveType: string, settings: DecoderSettings): unknown {
+function decodeHashTable(table: SwiftHashTable, settings: DecoderSettings): unknown {
   const marker = expansionLimit(settings);
   if (marker !== null) return marker;
-  let container: unknown;
-  try {
-    container = value.$container();
-  } catch {
-    return value.$handle.toString();
-  }
-  if (container === null || container === undefined) return null;
-  if (typeof container === "object" && "objcBacked" in (container as Record<string, unknown>)) {
-    const ptr = (container as { objcBacked: NativePointer }).objcBacked;
-    return ptr.isNull() ? null : decodeObject(ptr, settings).value;
-  }
-  if (!Array.isArray(container)) return value.$handle.toString();
-
-  const generic = genericArguments(effectiveType);
-  const args = generic?.[1] ?? [];
-  const nextSettings = childSettings(settings);
+  if (table.objcCollection) return decodeObject(table.objcCollection, settings).value;
   const { maxItems } = settings;
-
-  if (effectiveType === "Swift.Dictionary" || effectiveType.startsWith("Swift.Dictionary<")) {
-    const [keyType = "", valType = ""] = args;
-    const entries: Record<string, unknown> = {};
-    const limit = Math.min(container.length, maxItems);
-    for (let i = 0; i < limit; i++) {
-      const pair = container[i] as { key: unknown; value: unknown };
-      const formattedKey = decodeSwiftValue(pair.key, keyType, nextSettings);
-      const formattedVal = decodeSwiftValue(pair.value, valType, nextSettings);
-      addEntry(entries, typeof formattedKey === "string" ? formattedKey : JSON.stringify(formattedKey), formattedVal);
-    }
-    if (container.length > maxItems) addEntry(entries, "...", `[truncated at ${maxItems}]`);
-    return entries;
+  const { keyType, valueType } = table;
+  const elementSettings = childSettings(settings);
+  const entries = table.entries(maxItems).map(([key, value]) => [decodeSwiftValue(key, keyType, elementSettings), value]);
+  const truncated = table.count > maxItems && `[truncated at ${maxItems}]`;
+  if (valueType === undefined) {
+    const elements = entries.map(([key]) => key);
+    if (truncated) elements.push(truncated);
+    return elements;
   }
-
-  const elementType = args[0] ?? "";
-  const limit = Math.min(container.length, maxItems);
-  const elements: unknown[] = [];
-  for (let i = 0; i < limit; i++) {
-    elements.push(decodeSwiftValue(container[i], elementType, nextSettings));
+  const result: Record<string, unknown> = {};
+  for (const [key, value] of entries) {
+    addEntry(result, typeof key === "string" ? key : JSON.stringify(key), decodeSwiftValue(value, valueType, elementSettings));
   }
-  if (container.length > maxItems) elements.push(`[truncated at ${maxItems}]`);
-  return elements;
+  if (truncated) addEntry(result, "...", truncated);
+  return result;
 }
 
 export function decodeSwiftValue(raw: unknown, declaredType: string, settings: DecoderSettings): unknown {
@@ -316,11 +299,12 @@ export function decodeSwiftValue(raw: unknown, declaredType: string, settings: D
   if (typeof raw === "string" && declaredType === "Swift.String") return truncateUtf8String(raw, settings.maxLength);
   if (raw instanceof SwiftData) return decodeData(raw, settings.maxLength, settings.byteFormat);
   if (raw instanceof SwiftArray) return decodeArray(raw, settings);
+  if (raw instanceof SwiftHashTable) return decodeHashTable(raw, settings);
 
   const unwrapped = unwrapInterceptorValue(raw, declaredType);
   if (unwrapped === null || unwrapped === undefined) return null;
 
-  const baseType = normalizeCollectionSugar(stripOptionalLayers(declaredType));
+  const baseType = baseTypeOf(declaredType);
   const effectiveType = isSwiftBridgeObject(unwrapped) ? unwrapped.$type.name : baseType;
 
   if (effectiveType === "Foundation.Date" || baseType === "Foundation.Date") {
@@ -345,11 +329,7 @@ export function decodeSwiftValue(raw: unknown, declaredType: string, settings: D
     const valueObj = unwrapped as SwiftValueObject;
     const plainValue = plainReaderOf(metadataOf(valueObj.$type))?.(valueObj.$handle);
     if (plainValue !== undefined) return decodeSwiftValue(plainValue, effectiveType, settings);
-    const [containerBase] = genericArguments(effectiveType) ?? [effectiveType, []];
-    if (containerBase === "Swift.Set" || containerBase === "Swift.Dictionary") {
-      return decodeContainerValue(valueObj, effectiveType || baseType, settings);
-    }
-    const bridged = bridgedObject(valueObj, ({ handle }) => decodeObject(handle, settings).value);
+    const bridged = bridgedObject(valueObj, (object) => decodeObject(object, settings).value);
     if (bridged !== undefined && bridged !== null) return bridged;
     try {
       const fields = valueObj.$fields;
@@ -386,7 +366,7 @@ export function decodeSwiftValue(raw: unknown, declaredType: string, settings: D
     const marker = expansionLimit(settings);
     if (marker !== null) return marker;
     const nextSettings = childSettings(settings);
-    const tupleElements = parseTupleType(baseType);
+    const tupleElements = tupleElementsOf(baseType);
     if (tupleElements && tupleElements.length === unwrapped.length) {
       if (tupleElements.length > 0 && tupleElements.every((e) => e.label !== undefined)) {
         const named: Record<string, unknown> = {};
@@ -409,7 +389,7 @@ export function decodeSwiftValue(raw: unknown, declaredType: string, settings: D
     if (isFunctionType(baseType) && obj.function instanceof NativePointer) {
       return obj.function.toString();
     }
-    const bridged = bridgedSnapshotFields(effectiveType, obj, ({ handle }) => decodeObject(handle, settings).value);
+    const bridged = bridgedSnapshotFields(effectiveType, obj, (object) => decodeObject(object, settings).value);
     if (bridged !== undefined && bridged !== null) return bridged;
     const marker = expansionLimit(settings);
     if (marker !== null) return marker;

@@ -83,6 +83,20 @@ describe("swiftDecoders", () => {
       ]).toEqual([["1", "2", "[truncated at 2]"], ["a", "frooky"], ["x", "y"], [MAX_DEPTH_MARKER]]);
     });
 
+    it("keeps no reference to a URL it decoded", () => {
+      const retainCount = new NativeFunction(Module.getGlobalExportByName("swift_retainCount"), "size_t", ["pointer"]);
+      const decoder = decoderFor("Foundation.URL");
+
+      const counts = withAppValue("url", (value) => {
+        const storage = (value as { $handle: NativePointer }).$handle.readPointer();
+        const before = Number(retainCount(storage));
+        for (let i = 0; i < 10; i++) decoder.decode(value);
+        return [before, Number(retainCount(storage))];
+      });
+
+      expect(counts[1]).toBe(counts[0]);
+    });
+
     it("decodes a Set and a Dictionary", () => {
       expect([decodeAppValue("Swift.Set<Swift.Int>", "intSet"), decodeAppValue("[String: Int]", "dictionary")]).toEqual([["7"], { port: "8080" }]);
     });

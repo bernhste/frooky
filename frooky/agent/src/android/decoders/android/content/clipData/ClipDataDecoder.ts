@@ -1,21 +1,23 @@
-import Java from "frida-java-bridge";
+import type Java from "frida-java-bridge";
 import { RecursiveDecoder } from "../../../../../shared/decoders/recursiveDecoder";
 import { DecoderSettings } from "../../../../../shared/frookySettings";
 import { DecodedValue } from "../../../../../shared/decoders/decodedValue";
+import { inLocalFrame, javaText, JavaMethod } from "../../../../jni";
+import { stringOrNull, wrapReference } from "../../../utils/javaReferences";
 import { ClipDataItemDecoder } from "./ClipDataItemDecoder";
 
-function decodeDescription(description: Java.Wrapper): { label: string | null; mimeTypes: string[] } {
-  const label = description.getLabel();
-  const mimeTypeCount: number = description.getMimeTypeCount();
-  const mimeTypes: string[] = [];
-  for (let i = 0; i < mimeTypeCount; i++) {
-    mimeTypes.push(description.getMimeType(i).toString());
-  }
+const CLIP_DATA = "android.content.ClipData";
+const getItemCount = new JavaMethod<number>(CLIP_DATA, "getItemCount", "()I", "int32");
+const getItemAt = new JavaMethod(CLIP_DATA, "getItemAt", "(I)Landroid/content/ClipData$Item;", "pointer", ["int32"]);
+const getDescription = new JavaMethod(CLIP_DATA, "getDescription", "()Landroid/content/ClipDescription;");
+const getLabel = new JavaMethod("android.content.ClipDescription", "getLabel", "()Ljava/lang/CharSequence;");
+const getMimeTypeCount = new JavaMethod<number>("android.content.ClipDescription", "getMimeTypeCount", "()I", "int32");
+const getMimeType = new JavaMethod("android.content.ClipDescription", "getMimeType", "(I)Ljava/lang/String;", "pointer", ["int32"]);
 
-  return {
-    label: label != null ? label.toString() : null,
-    mimeTypes,
-  };
+function decodeDescription(description: NativePointer): { label: string | null; mimeTypes: (string | null)[] } {
+  const label = getLabel.call(description);
+  const mimeTypes = Array.from({ length: getMimeTypeCount.call(description) }, (_, i) => stringOrNull(getMimeType.call(description, i)));
+  return { label: label.isNull() ? null : javaText(label, Infinity), mimeTypes };
 }
 
 export class ClipDataDecoder extends RecursiveDecoder<Java.Wrapper> {
@@ -25,7 +27,8 @@ export class ClipDataDecoder extends RecursiveDecoder<Java.Wrapper> {
   protected decodeRecursive(value: Java.Wrapper, childSettings: DecoderSettings): DecodedValue {
     const items: DecodedValue[] = [];
 
-    const itemCount: number = value.getItemCount().valueOf();
+    const clipData: NativePointer = value.$h;
+    const itemCount = getItemCount.call(clipData);
     const maxItems = this.settings.maxItems;
     const decodeLen = Math.min(itemCount, maxItems);
 
@@ -35,7 +38,7 @@ export class ClipDataDecoder extends RecursiveDecoder<Java.Wrapper> {
     });
 
     for (let i = 0; i < decodeLen; i++) {
-      items.push(clipDataItemDecoder.decode(value.getItemAt(i)));
+      items.push(inLocalFrame(() => clipDataItemDecoder.decode(wrapReference(getItemAt.call(clipData, i), "android.content.ClipData$Item"))));
     }
     if (itemCount > decodeLen) {
       items.push({ type: "java.lang.String", value: `[truncated at ${maxItems}]` });
@@ -44,7 +47,7 @@ export class ClipDataDecoder extends RecursiveDecoder<Java.Wrapper> {
     return {
       type: "android.content.ClipData",
       value: {
-        description: decodeDescription(value.getDescription()),
+        description: inLocalFrame(() => decodeDescription(getDescription.call(clipData))),
         itemCount: itemCount,
         items: items,
       },

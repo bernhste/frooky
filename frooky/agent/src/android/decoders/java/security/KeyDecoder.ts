@@ -1,7 +1,12 @@
-import Java from "frida-java-bridge";
+import type Java from "frida-java-bridge";
 import { Decoder } from "../../../../shared/decoders/baseDecoder";
 import { DecodedValue } from "../../../../shared/decoders/decodedValue";
-import { decodeFields, javaBytesToHex, useJavaClass } from "../../utils/javaValues";
+import { inLocalFrame, JavaMethod } from "../../../jni";
+import { bytesAsHex, keyAlgorithm, stringOrNull } from "../../utils/javaReferences";
+import { decodeFields } from "../../utils/javaValues";
+
+const getFormat = new JavaMethod("java.security.Key", "getFormat", "()Ljava/lang/String;");
+const getEncoded = new JavaMethod("java.security.Key", "getEncoded", "()[B");
 
 export class KeyDecoder extends Decoder<Java.Wrapper> {
   readonly decoderName = "KeyDecoder";
@@ -10,15 +15,17 @@ export class KeyDecoder extends Decoder<Java.Wrapper> {
 
   decode(value: Java.Wrapper): DecodedValue {
     if (value == null) return { type: this.type, name: this.name, value: null };
-    const key = Java.cast(value, useJavaClass("java.security.Key"));
+    const key: NativePointer = value.$h;
     return {
       type: this.type,
       name: this.name,
-      value: decodeFields(this.type, {
-        algorithm: () => key.getAlgorithm(),
-        format: () => key.getFormat(),
-        encoded: () => javaBytesToHex(key.getEncoded(), this.settings.maxLength),
-      }),
+      value: inLocalFrame(() =>
+        decodeFields(this.type, {
+          algorithm: () => keyAlgorithm(key),
+          format: () => stringOrNull(getFormat.call(key)),
+          encoded: () => bytesAsHex(getEncoded.call(key), this.settings.maxLength),
+        }),
+      ),
     };
   }
 }

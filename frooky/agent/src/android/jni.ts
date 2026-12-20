@@ -10,6 +10,7 @@ type JniFunctions = {
   getObjectClass: NativeFunction<NativePointer, [NativePointer, NativePointer]>;
   getStringLength: NativeFunction<number, [NativePointer, NativePointer]>;
   getStringRegion: NativeFunction<void, [NativePointer, NativePointer, number, number, NativePointer]>;
+  getByteArrayRegion: NativeFunction<void, [NativePointer, NativePointer, number, number, NativePointer]>;
   exceptionCheck: NativeFunction<number, [NativePointer]>;
 };
 
@@ -34,6 +35,7 @@ type JniEnv = {
   isInstanceOf(object: NativePointer, classRef: NativePointer): boolean;
   fromReflectedMethod(method: NativePointer): NativePointer;
   vaMethod(returnType: string, argTypes: string[], options: NativeFunctionOptions): NativeFunction<any, any[]>;
+  getField(type: string): NativeFunction<any, NativePointer[]>;
 };
 
 let functions: JniFunctions | undefined;
@@ -49,6 +51,7 @@ function jniFunctions(env: JniEnv): JniFunctions {
     isSameObject: jniFunction(24, "uint8", ["pointer", "pointer", "pointer"]),
     getObjectClass: jniFunction(31, "pointer", ["pointer", "pointer"]),
     getStringLength: jniFunction(164, "int32", ["pointer", "pointer"]),
+    getByteArrayRegion: jniFunction(200, "void", ["pointer", "pointer", "int32", "int32", "pointer"]),
     getStringRegion: jniFunction(220, "void", ["pointer", "pointer", "int32", "int32", "pointer"]),
     exceptionCheck: jniFunction(228, "uint8", ["pointer"]),
   } as unknown as JniFunctions);
@@ -212,9 +215,12 @@ export class JavaMethod<T = NativePointer> {
     private readonly name: string,
     private readonly signature: string,
     private readonly returnType: JniReturnType = "pointer",
+    private readonly argTypes?: ("pointer" | "int32")[],
   ) {}
 
-  call(object: NativePointer, ...args: NativePointer[]): T {
+  call(object: NativePointer, ...args: (NativePointer | number)[]): T {
+    // ART ends the app if the object is null.
+    if (object.isNull()) throw new Error(`${this.className}.${this.name}() called on null`);
     const env: JniEnv = Java.vm.getEnv();
     const { id, invoke } = (this.method ??= this.resolve(env, args.length));
     const result = invoke(env.handle, object, id, ...args);
@@ -228,11 +234,29 @@ export class JavaMethod<T = NativePointer> {
     try {
       const id = env.getMethodId(classRef, this.name, this.signature);
       env.throwIfExceptionPending();
-      const argTypes = Array<string>(argCount).fill("pointer");
+      const argTypes = this.argTypes ?? Array<string>(argCount).fill("pointer");
       return { id, invoke: env.vaMethod(this.returnType, argTypes, CALL_OPTIONS) };
     } finally {
       jniFunctions(env).deleteLocalRef(env.handle, classRef);
     }
+  }
+}
+
+// An instance field of a framework class. An object that it returns is a local reference.
+export class JavaField<T = NativePointer> {
+  private field?: { id: NativePointer; get: NativeFunction<any, NativePointer[]> };
+
+  constructor(
+    private readonly className: string,
+    private readonly name: string,
+    private readonly type: JniReturnType = "pointer",
+  ) {}
+
+  read(object: NativePointer): T {
+    const env: JniEnv = Java.vm.getEnv();
+    // GetFieldID doesn't find private fields that Android hides from apps, but the bridge does.
+    const { id, get } = (this.field ??= { id: Java.use(this.className)[this.name]._p[3], get: env.getField(this.type) });
+    return get(env.handle, object, id);
   }
 }
 
@@ -270,6 +294,16 @@ export function arrayLength(array: NativePointer): number {
 export function visitArray(array: NativePointer, start: number, count: number, visit: (element: NativePointer) => void): void {
   const env: JniEnv = Java.vm.getEnv();
   for (let i = 0; i < count; i++) inLocalFrame(() => visit(env.getObjectArrayElement(array, start + i)));
+}
+
+export function readByteArray(array: NativePointer, limit: number): [bytes: Uint8Array, truncated: boolean] {
+  const env: JniEnv = Java.vm.getEnv();
+  const length = env.getArrayLength(array);
+  const count = Math.min(length, limit);
+  if (count === 0) return [new Uint8Array(0), length > 0];
+  const buffer = Memory.alloc(count);
+  jniFunctions(env).getByteArrayRegion(env.handle, array, 0, count, buffer);
+  return [new Uint8Array(buffer.readByteArray(count)!), length > count];
 }
 
 // Returns a local reference.

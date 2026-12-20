@@ -65,15 +65,3 @@ export function formatJavaBytes(bytes: Java.Wrapper | null, maxLength: number, b
 export function javaBytesToHex(bytes: Java.Wrapper | null, maxLength: number): string | null {
   return formatJavaBytes(bytes, maxLength, "hex");
 }
-
-// Computed via Frida Checksum instead of MessageDigest so MessageDigest hooks do not fire.
-export function javaBytesSha256(bytes: Java.Wrapper | null): string | null {
-  if (bytes == null) return null;
-  const [data] = readBytesLimited(bytes as unknown as ArrayLike<number>, Infinity);
-  return Checksum.compute("sha256", data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength) as ArrayBuffer);
-}
-
-export function javaDateToIso(date: Java.Wrapper | null): string | null {
-  if (date == null) return null;
-  return new Date(Number(date.getTime())).toISOString();
-}

@@ -31,6 +31,13 @@ let bridgeAnythingFn: NativeFunction<NativePointer, [NativePointerValue, NativeP
 let stringInitFn: NativeFunction<[UInt64, NativePointer], [NativePointerValue]> | null | undefined;
 let allocateArrayFn: NativeFunction<[NativePointer, NativePointer], [number | UInt64, NativePointerValue]> | null | undefined;
 
+let objcRelease: NativeFunction<void, [NativePointerValue]> | undefined;
+
+function releaseObject(object: NativePointer): void {
+  objcRelease ??= new NativeFunction(Module.getGlobalExportByName("objc_release"), "void", ["pointer"]);
+  objcRelease(object);
+}
+
 function findSwiftExport(symbol: string): NativePointer | null {
   return Module.findGlobalExportByName(symbol) ?? Module.findGlobalExportByName(`_${symbol}`);
 }
@@ -72,21 +79,17 @@ export function typeBridgesToObjc(typeName: string): boolean {
 
 // Uses libswiftCore's C-ABI `_bridgeAnythingToObjectiveC` (+1 return) instead of `$call("_bridgeToObjectiveC")`,
 // which emits an executable JIT trampoline that faults when `Process.codeSigningPolicy === "required"`.
-export function bridgedObject<T>(value: SwiftValueObject, use: (object: ObjC.Object) => T): T | undefined {
+export function bridgedObject<T>(value: SwiftValueObject, use: (object: NativePointer) => T): T | undefined {
   if (!ObjC.available || !typeBridgesToObjc(value.$type.name)) return undefined;
   try {
     const bridgeFn = getBridgeAnythingFn();
     if (!bridgeFn) return undefined;
-    const metadata = metadataOf(value.$type);
-    const copy = Memory.alloc(Math.max(metadata.typeLayout.stride, Process.pointerSize));
-    metadata.valueWitnesses.initializeWithCopy(copy, value.$handle);
-    const handle = bridgeFn(copy, metadata.handle);
-    if (handle.isNull()) return undefined;
-    const object = new ObjC.Object(handle);
+    const object = bridgeFn(value.$handle, metadataOf(value.$type).handle);
+    if (object.isNull()) return undefined;
     try {
       return use(object);
     } finally {
-      object.release();
+      releaseObject(object);
     }
   } catch {
     return undefined;
@@ -173,7 +176,7 @@ export function instanceFromJSNoJit(metadata: Metadata, value: SwiftValue): Valu
   return ValueInstance.adopt(metadata, storage);
 }
 
-export function bridgedSnapshotFields<T>(typeName: string, fields: Record<string, unknown>, use: (object: ObjC.Object) => T): T | undefined {
+export function bridgedSnapshotFields<T>(typeName: string, fields: Record<string, unknown>, use: (object: NativePointer) => T): T | undefined {
   if (!ObjC.available || !typeBridgesToObjc(typeName)) return undefined;
   return withReconstructedSwiftStruct(typeName, fields, (value) => bridgedObject(value, use));
 }

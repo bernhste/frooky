@@ -10,6 +10,7 @@ import {
   Metadata,
   MetadataKind,
   metadataOf,
+  getUnlabelledTupleTypeMetadata,
   parseTypeExpr,
   projectBox,
   projectEnumData,
@@ -18,10 +19,11 @@ import {
   resolveType,
   shouldPassIndirectly,
   TypeExpr,
+  typeName,
   ValueInstance,
 } from "frida-swift-bridge/abi";
-import { isSwiftBridgeObject } from "./decoders/swiftBridging";
-import { plainReaderOf, SwiftArray, SwiftData } from "./decoders/swiftMemoryReaders";
+import { isSwiftBridgeObject, typeBridgesToObjc } from "./decoders/swiftBridging";
+import { plainReaderOf, SwiftArray, SwiftData, SwiftHashTable } from "./decoders/swiftMemoryReaders";
 import type { SwiftAttachCallbacks } from "./hook/swiftHook";
 import { IMPORTED_C_TYPES } from "./importedCTypes";
 import { isInout, returnsVoid, SwiftMethodSignature, unwrapOptionalTypeDeclaration, withoutInout } from "./swiftMethodDeclaration";
@@ -85,7 +87,7 @@ function unwrapOptionalAt(metadata: Metadata, address: NativePointer): unknown {
 }
 export function unwrapInterceptorValue(raw: unknown, declaredType: string): unknown {
   if (raw === null || raw === undefined) return null;
-  if (raw instanceof SwiftData || raw instanceof SwiftArray) return raw;
+  if (raw instanceof SwiftData || raw instanceof SwiftArray || raw instanceof SwiftHashTable) return raw;
   if (isSwiftBridgeObject(raw) && raw.$kind === "value" && raw.$type.name.startsWith("Swift.Optional<")) {
     const inner = unwrapOptionalTypeDeclaration(declaredType) ?? unwrapOptionalTypeDeclaration(raw.$type.name) ?? "";
     return unwrapInterceptorValue(unwrapOptionalAt(metadataOf((raw as SwiftValueObject).$type), raw.$handle), inner);
@@ -258,6 +260,10 @@ function resolveMetadataExpr(expr: TypeExpr): Metadata | null {
     const optionalDesc = findType("Swift.Optional");
     const wrapped = resolveMetadataExpr(expr.wrapped);
     return optionalDesc && wrapped ? buildGenericMetadata(optionalDesc, [wrapped]) : null;
+  }
+  if (expr.kind === "tuple") {
+    const elements = expr.elements.map(({ type }) => resolveMetadataExpr(type));
+    return elements.length > 0 && elements.every((element) => element !== null) ? getUnlabelledTupleTypeMetadata(elements) : null;
   }
   return null;
 }
@@ -515,10 +521,11 @@ function withoutDroppedCalls(
 //   Upstream PR: Plan registers and readers of all parameters once in `attach()`, and define `self` and `typeArguments` on
 //     a prototype.
 type Registers = Record<string, NativePointer & number>;
-type RegisterReader = (registers: Registers) => unknown;
+type RegisterReader = (registers: Registers, indirectReturn?: NativePointer) => unknown;
 
-// No other thread can run a script before the value is read from it.
-const scratch = Memory.alloc(16);
+const MAX_DIRECT_SIZE = 4 * 8;
+// No other thread can run a script before the value is read from it. The last scalar is written as a whole word.
+const scratch = Memory.alloc(MAX_DIRECT_SIZE + 8);
 const scratchSecondWord = scratch.add(8);
 
 function resolvePlainType(type: string): Metadata | null {
@@ -532,28 +539,58 @@ function resolvePlainType(type: string): Metadata | null {
   }
 }
 
+// A value that Objective-C code can decode, e.g. a `URL`, or an `Optional` of one, is handed over as the bridge does.
+function borrowingReaderOf(metadata: Metadata): ((address: NativePointer) => unknown) | undefined {
+  const payload = metadata.kind === MetadataKind.Optional ? new Metadata(metadata.genericArguments.readPointer()) : metadata;
+  if (payload.kind !== MetadataKind.Struct || payload.valueWitnesses.isPOD || !typeBridgesToObjc(typeName(payload))) return undefined;
+  const { size } = metadata.typeLayout;
+  return (address) => asSwiftObject(ValueInstance.borrow(metadata, Memory.dup(address, size)));
+}
+
+const NUMBERS_IN_D_REGISTERS = /^(Swift\.(Double|Float)|Foundation\.Date)$/;
+
 // How to read each value, or undefined if one needs the bridge or is passed on the stack.
-function planPlainValues(types: string[]): RegisterReader[] | undefined {
+function planPlainValues(types: string[], isReturn = false): RegisterReader[] | undefined {
   const readers: RegisterReader[] = [];
   let gp = 0;
   let fp = 0;
   for (const type of types) {
     const metadata = resolvePlainType(type);
-    const read = metadata && plainReaderOf(metadata);
+    const read = metadata && (plainReaderOf(metadata) ?? borrowingReaderOf(metadata));
     if (!read) return undefined;
-    const [first, second] = loweredScalarsOf(metadata).map(({ cls }) =>
-      cls === "int" ? ARM64_X[gp++] : (cls === "double" ? ARM64_D : ARM64_S)[fp++],
-    );
-    if (gp > ARM64_X.length || fp > ARM64_D.length) return undefined;
-    if (!first.startsWith("x")) {
-      readers.push((registers) => registers[first]);
+    if (shouldPassIndirectly(metadata)) {
+      const register = ARM64_X[gp];
+      if (!isReturn) gp++;
+      readers.push((registers, indirectReturn) => read(isReturn ? indirectReturn! : registers[register]));
     } else {
-      readers.push((registers) => {
-        scratch.writePointer(registers[first]);
-        if (second) scratchSecondWord.writePointer(registers[second]);
-        return read(scratch);
+      const scalars = loweredScalarsOf(metadata).map(({ offset, cls }) => {
+        const register = cls === "int" ? ARM64_X[gp++] : (cls === "double" ? ARM64_D : ARM64_S)[fp++];
+        return { cls, register, target: scratch.add(offset) };
       });
+      if (metadata.typeLayout.size > MAX_DIRECT_SIZE) return undefined;
+      const [{ register }] = scalars;
+      if (NUMBERS_IN_D_REGISTERS.test(type)) {
+        readers.push((registers) => registers[register]);
+      } else if (scalars.length <= 2 && scalars.every(({ cls, target }, i) => cls === "int" && target.equals(scratch.add(i * 8)))) {
+        // Most values: without the loop below, which takes longer than reading them.
+        const second = scalars[1]?.register;
+        readers.push((registers) => {
+          scratch.writePointer(registers[register]);
+          if (second) scratchSecondWord.writePointer(registers[second]);
+          return read(scratch);
+        });
+      } else {
+        readers.push((registers) => {
+          for (const { cls, register, target } of scalars) {
+            if (cls === "int") target.writePointer(registers[register]);
+            else if (cls === "double") target.writeDouble(registers[register]);
+            else target.writeFloat(registers[register]);
+          }
+          return read(scratch);
+        });
+      }
     }
+    if (gp > ARM64_X.length || fp > ARM64_D.length) return undefined;
   }
   return readers;
 }
@@ -566,21 +603,25 @@ export function attachToPlainFunction(
 ): InvocationListener | undefined {
   if (Process.arch !== "arm64" || signature.isAsync || signature.throwsTypedError) return undefined;
   const readArgs = planPlainValues(signature.argTypeNames);
-  const readReturnValue = returnsVoid(signature) ? [] : planPlainValues([signature.retTypeName]);
+  const readReturnValue = returnsVoid(signature) ? [] : planPlainValues([signature.retTypeName], true);
   if (!readArgs || !readReturnValue) return undefined;
+  const isReturnIndirect = readReturnValue.length > 0 && shouldPassIndirectly(resolvePlainType(signature.retTypeName)!);
 
   const { onEnter, onLeave } = callbacks;
   return Interceptor.attach(address, {
     onEnter:
-      onEnter &&
-      function () {
-        const args: unknown[] = [];
-        if (readArgs.length > 0) {
-          const registers = this.context as unknown as Registers;
-          for (let i = 0; i < readArgs.length; i++) args.push(readArgs[i](registers));
-        }
-        onEnter.call(this, args);
-      },
+      onEnter || isReturnIndirect
+        ? function () {
+            const args: unknown[] = [];
+            if (readArgs.length > 0 || isReturnIndirect) {
+              const registers = this.context as unknown as Registers;
+              if (isReturnIndirect) this.indirectReturn = registers.x8;
+              if (!onEnter) return;
+              for (let i = 0; i < readArgs.length; i++) args.push(readArgs[i](registers));
+            }
+            onEnter!.call(this, args);
+          }
+        : undefined,
     onLeave:
       onLeave &&
       function () {
@@ -592,7 +633,7 @@ export function attachToPlainFunction(
             return;
           }
         }
-        onLeave.call(this, readReturnValue.length > 0 ? readReturnValue[0](registers) : null);
+        onLeave.call(this, readReturnValue.length > 0 ? readReturnValue[0](registers, this.indirectReturn as NativePointer) : null);
       },
   });
 }

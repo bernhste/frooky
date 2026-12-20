@@ -1,8 +1,15 @@
-import Java from "frida-java-bridge";
+import type Java from "frida-java-bridge";
 import { Decoder } from "../../../../shared/decoders/baseDecoder";
 import { DecodedValue } from "../../../../shared/decoders/decodedValue";
+import { inLocalFrame, JavaField, JavaMethod } from "../../../jni";
 import { chosenProviderName } from "../../utils/cryptoEngines";
-import { decodeFields, useJavaClass } from "../../utils/javaValues";
+import { stringOrNull } from "../../utils/javaReferences";
+import { decodeFields } from "../../utils/javaValues";
+
+const DIGEST = "java.security.MessageDigest";
+const providerField = new JavaField(DIGEST, "provider");
+const getAlgorithm = new JavaMethod(DIGEST, "getAlgorithm", "()Ljava/lang/String;");
+const getDigestLength = new JavaMethod<number>(DIGEST, "getDigestLength", "()I", "int32");
 
 export class MessageDigestDecoder extends Decoder<Java.Wrapper> {
   readonly decoderName = "MessageDigestDecoder";
@@ -10,15 +17,17 @@ export class MessageDigestDecoder extends Decoder<Java.Wrapper> {
 
   decode(value: Java.Wrapper): DecodedValue {
     if (value == null) return { type: this.type, name: this.name, value: null };
-    const digest = Java.cast(value, useJavaClass("java.security.MessageDigest"));
+    const digest: NativePointer = value.$h;
     return {
       type: this.type,
       name: this.name,
-      value: decodeFields(this.type, {
-        algorithm: () => digest.getAlgorithm(),
-        provider: () => chosenProviderName(digest),
-        digestLength: () => digest.getDigestLength(),
-      }),
+      value: inLocalFrame(() =>
+        decodeFields(this.type, {
+          algorithm: () => stringOrNull(getAlgorithm.call(digest)),
+          provider: () => chosenProviderName(digest, providerField),
+          digestLength: () => getDigestLength.call(digest),
+        }),
+      ),
     };
   }
 }

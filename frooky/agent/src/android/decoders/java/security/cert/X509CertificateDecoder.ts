@@ -1,36 +1,48 @@
-import Java from "frida-java-bridge";
+import type Java from "frida-java-bridge";
 import { Decoder } from "../../../../../shared/decoders/baseDecoder";
 import { DecodedValue } from "../../../../../shared/decoders/decodedValue";
 import { DecoderSettings } from "../../../../../shared/frookySettings";
-import { decodeFields, javaBytesSha256, javaDateToIso, useJavaClass } from "../../../utils/javaValues";
+import { inLocalFrame, javaText, JavaMethod, visitElements } from "../../../../jni";
+import { bytesAsSha256, dateAsIso, keyAlgorithm, stringOrNull } from "../../../utils/javaReferences";
+import { decodeFields } from "../../../utils/javaValues";
 
-export function decodeX509Certificate(value: Java.Wrapper, settings: DecoderSettings): Record<string, unknown> {
-  const cert = Java.cast(value, useJavaClass("java.security.cert.X509Certificate"));
-  return decodeFields("X509Certificate", {
-    subject: () => cert.getSubjectX500Principal().getName(),
-    issuer: () => cert.getIssuerX500Principal().getName(),
-    serialNumber: () => "0x" + cert.getSerialNumber().toString(16),
-    notBefore: () => javaDateToIso(cert.getNotBefore()),
-    notAfter: () => javaDateToIso(cert.getNotAfter()),
-    signatureAlgorithm: () => cert.getSigAlgName(),
-    // Cast PublicKey to Key because interface wrappers only expose methods declared directly on that interface.
-    publicKeyAlgorithm: () => Java.cast(cert.getPublicKey(), useJavaClass("java.security.Key")).getAlgorithm(),
-    subjectAlternativeNames: () => decodeSubjectAlternativeNames(cert, settings.maxItems),
-    sha256: () => javaBytesSha256(cert.getEncoded()),
-  });
+const CERTIFICATE = "java.security.cert.X509Certificate";
+const getSubject = new JavaMethod(CERTIFICATE, "getSubjectX500Principal", "()Ljavax/security/auth/x500/X500Principal;");
+const getIssuer = new JavaMethod(CERTIFICATE, "getIssuerX500Principal", "()Ljavax/security/auth/x500/X500Principal;");
+const getPrincipalName = new JavaMethod("javax.security.auth.x500.X500Principal", "getName", "()Ljava/lang/String;");
+const getSerialNumber = new JavaMethod(CERTIFICATE, "getSerialNumber", "()Ljava/math/BigInteger;");
+const bigIntegerText = new JavaMethod("java.math.BigInteger", "toString", "(I)Ljava/lang/String;", "pointer", ["int32"]);
+const getNotBefore = new JavaMethod(CERTIFICATE, "getNotBefore", "()Ljava/util/Date;");
+const getNotAfter = new JavaMethod(CERTIFICATE, "getNotAfter", "()Ljava/util/Date;");
+const getSignatureAlgorithm = new JavaMethod(CERTIFICATE, "getSigAlgName", "()Ljava/lang/String;");
+const getPublicKey = new JavaMethod(CERTIFICATE, "getPublicKey", "()Ljava/security/PublicKey;");
+const getAlternativeNames = new JavaMethod(CERTIFICATE, "getSubjectAlternativeNames", "()Ljava/util/Collection;");
+const getListItem = new JavaMethod("java.util.List", "get", "(I)Ljava/lang/Object;", "pointer", ["int32"]);
+const getEncoded = new JavaMethod(CERTIFICATE, "getEncoded", "()[B");
+
+export function decodeX509Certificate(certificate: NativePointer, settings: DecoderSettings): Record<string, unknown> {
+  return inLocalFrame(() =>
+    decodeFields("X509Certificate", {
+      subject: () => stringOrNull(getPrincipalName.call(getSubject.call(certificate))),
+      issuer: () => stringOrNull(getPrincipalName.call(getIssuer.call(certificate))),
+      serialNumber: () => "0x" + stringOrNull(bigIntegerText.call(getSerialNumber.call(certificate), 16)),
+      notBefore: () => dateAsIso(getNotBefore.call(certificate)),
+      notAfter: () => dateAsIso(getNotAfter.call(certificate)),
+      signatureAlgorithm: () => stringOrNull(getSignatureAlgorithm.call(certificate)),
+      publicKeyAlgorithm: () => keyAlgorithm(getPublicKey.call(certificate)),
+      subjectAlternativeNames: () => decodeSubjectAlternativeNames(certificate, settings.maxItems),
+      sha256: () => bytesAsSha256(getEncoded.call(certificate)),
+    }),
+  );
 }
 
 // Each SAN entry is a [type, value] List; extract only the value at index 1.
-function decodeSubjectAlternativeNames(cert: Java.Wrapper, maxItems: number): string[] | null {
-  const names = cert.getSubjectAlternativeNames();
-  if (names == null) return null;
-  const entries = names.toArray();
+function decodeSubjectAlternativeNames(certificate: NativePointer, maxItems: number): string[] | null {
+  const names = getAlternativeNames.call(certificate);
+  if (names.isNull()) return null;
   const result: string[] = [];
-  for (let i = 0; i < Math.min(entries.length, maxItems); i++) {
-    const entry = Java.cast(entries[i], useJavaClass("java.util.List"));
-    result.push(String(entry.get(1)));
-  }
-  if (entries.length > maxItems) result.push(`[truncated at ${maxItems}]`);
+  const hasMore = visitElements(names, maxItems, (entry) => result.push(javaText(getListItem.call(entry, 1), Infinity)));
+  if (hasMore) result.push(`[truncated at ${maxItems}]`);
   return result;
 }
 
@@ -43,7 +55,7 @@ export class X509CertificateDecoder extends Decoder<Java.Wrapper> {
     return {
       type: this.type,
       name: this.name,
-      value: value == null ? null : decodeX509Certificate(value, this.settings),
+      value: value == null ? null : decodeX509Certificate(value.$h, this.settings),
     };
   }
 }
