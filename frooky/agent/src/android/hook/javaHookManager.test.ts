@@ -495,6 +495,36 @@ describe("JavaHookManager", () => {
       }
     });
 
+    it("builds no stack trace and checks no callerFilter for a call that the argFilter drops", async () => {
+      const built: HookSettings[] = [];
+      const recordingStackTrace: PlatformStackTrace = {
+        build(settings) {
+          built.push(settings);
+          throw new FilterMismatchError();
+        },
+      };
+      const manager = createTestHookManager(recordingStackTrace, { addEventToLog: fn() } as unknown as FrookyAgent);
+      const declaration: JavaHookDeclaration = {
+        ...javaHook("java.lang.Integer", "reverse"),
+        hookSettings: { ...DEFAULT_HOOK_SETTINGS, callerFilter: { startsWith: "com.example." } },
+        params: normalizeInputParams([["int", "value", { argFilter: { equals: 7 } }]]),
+      };
+      const [hooks] = (await resultsOf(await manager.resolveHooks([declaration]))) as JavaHook[][];
+      manager.registerHooks(hooks);
+      try {
+        Java.use("java.lang.Integer").reverse(1);
+        expect(built).toHaveLength(0);
+        expect(filteredCallCount(hooks[0])).toBe(1);
+
+        Java.use("java.lang.Integer").reverse(7);
+        expect(built).toHaveLength(1);
+        expect(filteredCallCount(hooks[0])).toBe(2);
+      } finally {
+        manager.unregisterHooks(hooks);
+        await manager.prepareDetach();
+      }
+    });
+
     it("keeps an overload that fails to unhook registered, so the hooks registered on it later record its calls", async () => {
       const { manager, resolve, reverse, calledLimits } = setup();
       const hooks = await resolve(1);
@@ -1165,6 +1195,9 @@ describe("JavaHookManager", () => {
         manager.unregisterHooks(hooks.flat());
       }
 
+      // Like sending the events, as unhooked methods are only released once the stacks that can have them are read.
+      const stacks = new Map(recorded.map((event) => [event, event.stackTrace?.javaStackTrace]));
+      expect([...stacks.values()]).not.toContain(undefined);
       const events = recorded.filter(({ method }) => method === "getStackTraceString");
       expect(events).toHaveLength(1);
       expect(events[0].stackTrace!.javaStackTrace[0]).toMatch(/^android\.util\.Log\.getStackTraceString \(/);

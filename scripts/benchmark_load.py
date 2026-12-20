@@ -39,11 +39,16 @@ LOADS: list[tuple[str, int, int | None]] = [
     ("java: hook with a string of 16 characters", 4, None),
     ("java: hook, javaStackTrace", 1, None),
     ("java: hook, javaStackTrace", 4, None),
+    ("native: argFilter drops", 4, None),
+    ("native: callerFilter drops", 4, None),
+    ("java: argFilter drops, javaStackTrace", 4, None),
+    ("java: callerFilter drops", 4, None),
     ("objc: hook with an int", 4, None),
     ("swift: hook with an Int", 4, None),
 ]
 TABLES = {
-    "Recorded events": ("1,000/s", lambda result: (result["calls"] - result["dropped"]) / result["seconds"] / 1000),
+    "Hooked calls, also filtered ones": ("1,000/s", lambda result: result["calls"] / result["seconds"] / 1000),
+    "Recorded events": ("1,000/s", lambda result: (result["calls"] - result["filtered"] - result["dropped"]) / result["seconds"] / 1000),
     "Dropped events": ("%", lambda result: 100 * result["dropped"] / result["calls"]),
     "Wait of a calm thread, median": ("ms", lambda result: statistics.median(result["waitNs"]) / 1e6),
     "Wait of a calm thread, 95th percentile": ("ms", lambda result: result["waitNs"][int(len(result["waitNs"]) * 0.95)] / 1e6),

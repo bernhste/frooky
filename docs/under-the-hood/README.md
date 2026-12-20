@@ -351,7 +351,7 @@ Filters drop calls you aren't interested in. A dropped call still runs: frooky o
 
 ### Caller Filters
 
-A high-frequency function, e.g. `malloc`, is called mostly by code you aren't interested in: the runtime, the framework, system libraries and SDKs. A `callerFilter` drops these calls before frooky decodes any value, builds a stack trace or creates an event.
+A high-frequency function, e.g. `malloc`, is called mostly by code you aren't interested in: the runtime, the framework, system libraries and SDKs. A `callerFilter` drops these calls before frooky decodes any value, builds a stack trace or creates an event. Only on a Java hook, the parameters with an `argFilter` are decoded and checked first.
 
 `callerFilter` is one condition, or `not` with one, as in an `argFilter`, compiled once per hook (`compileCallerFilter()`). What the condition is compared with depends on the hook:
 
@@ -376,11 +376,11 @@ The native, Objective-C and Swift filters share `NativeCallerFilter`, which turn
 An `argFilter` drops a call by the decoded value of one of its parameters. It works the same for every hook kind:
 
 - **Compiled once per hook**, when the hook is installed: `compileArgFilter()` turns the filter into a function that takes the decoded value. A filter that doesn't compile, e.g. an invalid regular expression, was already dropped with its hook when the hook file was normalized (`dropInvalidArgFilters()`).
-- **Checked after decoding**: `HookManager.decodeArgs()` decodes the parameter, then checks it against its filter. On a mismatch it throws `FilterMismatchError`, which the hook managers count as filtered, not as an error. So an `in` or `inout` parameter's filter runs on enter, before the decoders of later parameters, and an `out` parameter's filter on leave, after the method ran.
+- **Checked after decoding**: `HookManager.decodeArgs()` decodes the parameter, then checks it against its filter. On a mismatch it throws `FilterMismatchError`, which the hook managers count as filtered, not as an error. The parameters with a filter are decoded before all others, wherever they are in the declaration (`decodeFilteredArgs()`). So an `in` or `inout` parameter's filter runs on enter, and an `out` parameter's filter on leave, after the method ran.
 - **What is compared:** a value decoded by its runtime type, e.g. `{ type: "java.lang.String", value: "..." }` or an Objective-C object declared as `id`, is unwrapped to its inner value first. Of a list its elements are compared, of an object, e.g. `{ fd: 42, path: "/data/..." }` of `decoder: fd`, its fields; one match is enough. `not` inverts the result for the whole value.
 - **64-bit integers** are decoded as decimal text. `equals` compares them as text, so they stay exact; `min` and `max` compare them as numbers, which is exact too as both are within ±2^53.
 
-As the filter needs the decoded value, an `argFilter` doesn't save the cost of decoding its own parameter, only of the parameters after it, the event and, on a native hook, the stack trace, which the other hook kinds capture before they decode the arguments. Add a `callerFilter` too if both can drop the call, except on a Java hook, where it costs more than most decoders, see [Performance](#performance).
+As the filter needs the decoded value, an `argFilter` doesn't save the cost of decoding its own parameter, only of the parameters without a filter, the stack trace and the event. On a Java hook it runs before the `callerFilter`, which reads the whole Java stack and costs more than most decoders, see [Performance](#performance); on the other hook kinds after it. Add a `callerFilter` too if both can drop the call, except on a Java hook, where it makes the recorded calls slower.
 
 **Sources:**
 
@@ -571,50 +571,55 @@ When frooky exits, the host calls `prepareDetach` before it unloads the agent. E
 
 [`benchmark_hooks.py`](../develop.md#benchmark_hookspy) measures what a hooked call costs on the thread that calls the method or function. The times are the median of 5 rounds on one thread that does nothing but call the target, with QuickJS and Frida 17.32.1 in December 2026. The devices are Android 16 emulators with frida-server, and an iPhone without a jailbreak and the iOS Simulator, both with iOS 27.3 and Frida Gadget. Compare the rows of one column, not the columns: emulators and phones differ. [Performance](../additional-features.md#performance) in Additional Features says what this means for your hooks.
 
-| Native hook, time per call                    | Android arm64 (µs) | Android x86_64 (µs) | iPhone (µs) | iOS Simulator (µs) |
-| --------------------------------------------- | -----------------: | ------------------: | ----------: | -----------------: |
-| Frida alone, empty `onEnter`                  |               0.76 |                0.38 |        0.16 |               0.31 |
-| No `params`                                   |               4.49 |                3.06 |        3.98 |               4.49 |
-| An `int`                                      |               6.42 |                4.63 |        5.62 |               6.07 |
-| An `int` and a return value                   |               10.7 |                7.45 |        7.63 |               9.13 |
-| An `int`, events sent to the host             |               15.2 |                7.94 |        9.46 |               12.5 |
-| A `char *` of 16 bytes                        |               11.8 |                9.08 |        8.38 |               11.0 |
-| A `char *` of 1000 bytes                      |               47.8 |                34.6 |        29.6 |               40.0 |
-| An `int`, `nativeStackTrace`                  |               22.2 |                30.2 |        11.3 |               14.1 |
-| Dropped by an `argFilter`                     |               6.01 |                3.95 |        3.48 |               4.82 |
-| Kept by a `callerFilter`                      |               8.67 |                5.98 |        5.83 |               7.36 |
-| Dropped by a `callerFilter`                   |               0.27 |                0.20 |        0.78 |               0.19 |
-| Dropped by one that matches all other modules |               0.53 |                0.54 |        1.61 |               0.98 |
-| Dropped by one, hook with `nativeStackTrace`  |               1.75 |                1.09 |        0.77 |               1.19 |
+| Native hook, time per call                               | Android arm64 (µs) | Android x86_64 (µs) | iPhone (µs) | iOS Simulator (µs) |
+| -------------------------------------------------------- | -----------------: | ------------------: | ----------: | -----------------: |
+| Frida alone, empty `onEnter`                             |               0.76 |                0.38 |        0.16 |               0.31 |
+| No `params`                                              |               4.49 |                3.06 |        3.98 |               4.49 |
+| An `int`                                                 |               6.42 |                4.63 |        5.62 |               6.07 |
+| An `int` and a return value                              |               10.7 |                7.45 |        7.63 |               9.13 |
+| An `int`, events sent to the host                        |               15.2 |                7.94 |        9.46 |               12.5 |
+| A `char *` of 16 bytes                                   |               11.8 |                9.08 |        8.38 |               11.0 |
+| A `char *` of 1000 bytes                                 |               47.8 |                34.6 |        29.6 |               40.0 |
+| An `int`, `nativeStackTrace`                             |               22.2 |                30.2 |        11.3 |               14.1 |
+| Dropped by an `argFilter`                                |               6.01 |                3.95 |        3.48 |               4.82 |
+| Dropped by an `argFilter` after a `char *` of 1000 bytes |               6.05 |                4.10 |        3.64 |               4.76 |
+| Kept by a `callerFilter`                                 |               8.67 |                5.98 |        5.83 |               7.36 |
+| Dropped by a `callerFilter`                              |               0.27 |                0.20 |        0.78 |               0.19 |
+| Dropped by one that matches all other modules            |               0.53 |                0.54 |        1.61 |               0.98 |
+| Dropped by one, hook with `nativeStackTrace`             |               1.75 |                1.09 |        0.77 |               1.19 |
 
-| Java hook, time per call                             | Android arm64 (µs) | Android x86_64 (µs) |
-| ---------------------------------------------------- | -----------------: | ------------------: |
-| Frida alone, calls the method                        |               27.1 |                17.1 |
-| A `String` of 16 characters                          |               51.7 |                32.7 |
-| A `String` of 16 characters, events sent to the host |               69.4 |                50.4 |
-| A `String` of 1000 characters                        |               58.0 |                38.9 |
-| `javaStackTrace`                                     |               75.5 |                47.1 |
-| `javaStackTrace`, deep stack                         |               91.1 |                66.8 |
-| Dropped by an `argFilter`                            |               42.1 |                26.5 |
-| Kept by a `callerFilter`, matches the direct caller  |                121 |                93.4 |
-| Dropped by a `callerFilter`                          |                103 |                81.8 |
-| Dropped by a `callerFilter`, deep stack              |                239 |                 209 |
+| Java hook, time per call                              | Android arm64 (µs) | Android x86_64 (µs) |
+| ----------------------------------------------------- | -----------------: | ------------------: |
+| Frida alone, calls the method                         |               27.1 |                17.1 |
+| A `String` of 16 characters                           |               51.7 |                32.7 |
+| A `String` of 16 characters, events sent to the host  |               69.4 |                50.4 |
+| A `String` of 1000 characters                         |               58.0 |                38.9 |
+| `javaStackTrace`                                      |               75.5 |                47.1 |
+| `javaStackTrace`, deep stack                          |               91.1 |                66.8 |
+| Dropped by an `argFilter`                             |               42.1 |                26.5 |
+| Dropped by an `argFilter`, hook with `javaStackTrace` |               41.0 |                25.4 |
+| Dropped by an `argFilter`, hook with a `callerFilter` |               40.4 |                25.7 |
+| Kept by a `callerFilter`, matches the direct caller   |               86.6 |                61.9 |
+| Dropped by a `callerFilter`                           |               63.8 |                40.0 |
+| Dropped by a `callerFilter`, deep stack               |               81.9 |                55.3 |
 
-| Objective-C or Swift hook, time per call               | iPhone (µs) | iOS Simulator (µs) |
-| ------------------------------------------------------ | ----------: | -----------------: |
-| Objective-C, an `int`                                  |        10.8 |               12.5 |
-| Objective-C, an `NSString` of 16 characters            |        13.3 |               18.0 |
-| Objective-C, an `NSArray` of 2 strings                 |        26.2 |               35.9 |
-| Objective-C, an `int`, `nativeStackTrace`              |        20.7 |               20.6 |
-| Objective-C, dropped by a `callerFilter`               |        2.05 |               0.20 |
-| Swift, an `Int` and a return value                     |        11.6 |               14.0 |
-| Swift, an `Int?` and a return value                    |        13.1 |               15.1 |
-| Swift, a `String` of 16 characters and a return value  |        21.4 |               25.6 |
-| Swift, a `Data` of 16 bytes and a return value         |        20.6 |               23.7 |
-| Swift, a `Data` of 1000 bytes and a return value       |        59.7 |               86.2 |
-| Swift, a `[String]` of 2 and a return value            |        22.8 |               27.7 |
-| Swift, an `Int` and a return value, `nativeStackTrace` |        18.7 |               22.0 |
-| Swift, dropped by a `callerFilter`                     |        0.96 |               1.49 |
+| Objective-C or Swift hook, time per call                             | iPhone (µs) | iOS Simulator (µs) |
+| -------------------------------------------------------------------- | ----------: | -----------------: |
+| Objective-C, an `int`                                                |        10.8 |               12.5 |
+| Objective-C, an `NSString` of 16 characters                          |        13.3 |               18.0 |
+| Objective-C, an `NSArray` of 2 strings                               |        26.2 |               35.9 |
+| Objective-C, an `int`, `nativeStackTrace`                            |        20.7 |               20.6 |
+| Objective-C, dropped by a `callerFilter`                             |        2.05 |               0.20 |
+| Objective-C, dropped by an `argFilter`, hook with `nativeStackTrace` |        6.32 |               6.92 |
+| Swift, dropped by an `argFilter`, hook with `nativeStackTrace`       |        6.45 |               8.33 |
+| Swift, an `Int` and a return value                                   |        11.6 |               14.0 |
+| Swift, an `Int?` and a return value                                  |        13.1 |               15.1 |
+| Swift, a `String` of 16 characters and a return value                |        21.4 |               25.6 |
+| Swift, a `Data` of 16 bytes and a return value                       |        20.6 |               23.7 |
+| Swift, a `Data` of 1000 bytes and a return value                     |        59.7 |               86.2 |
+| Swift, a `[String]` of 2 and a return value                          |        22.8 |               27.7 |
+| Swift, an `Int` and a return value, `nativeStackTrace`               |        18.7 |               22.0 |
+| Swift, dropped by a `callerFilter`                                   |        0.96 |               1.49 |
 
 Where the time goes:
 

@@ -537,6 +537,12 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
           // Class instance methods pass the instance reference in x20 on arm64; class initializers derive hashCode from the returned instance.
           const registers = context.context as unknown as Record<string, NativePointer | undefined>;
           const self = hook.swiftKind === "class" && hook.methodType === "instance" && !classInit ? registers[SWIFT_SELF_REGISTER] : undefined;
+          const logTarget = hookManager.callLogTarget(target);
+          const decodeStart = Date.now();
+          const specialized = installedHook.specialize?.(context);
+          const inArgDecoders = specialized ? specialized.inArgDecoders : installedHook.inArgDecoders;
+          const argsIn = inArgDecoders.length > 0 ? hookManager.decodeArgs(args, inArgDecoders, logTarget) : [];
+          const decodeMs = Date.now() - decodeStart;
           const stackTrace = recordsStackTrace
             ? hookManager.stackTrace.build(hook.hookSettings, {
                 ctx: context.context,
@@ -544,11 +550,6 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
                 filterCallers: false,
               })
             : EMPTY_STACK_TRACE;
-          const logTarget = hookManager.callLogTarget(target);
-          const decodeStart = Date.now();
-          const specialized = installedHook.specialize?.(context);
-          const inArgDecoders = specialized ? specialized.inArgDecoders : installedHook.inArgDecoders;
-          const argsIn = inArgDecoders.length > 0 ? hookManager.decodeArgs(args, inArgDecoders, logTarget) : [];
           const call: SwiftHookCall = {
             logTarget,
             swiftType: specialized?.swiftType ?? hook.swiftType,
@@ -558,7 +559,7 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
             outArgDecoders: specialized ? specialized.outArgDecoders : installedHook.outArgDecoders,
             retTypeDecoder: specialized ? specialized.retTypeDecoder : installedHook.retTypeDecoder,
             stackTrace,
-            decodeMs: Date.now() - decodeStart,
+            decodeMs,
           };
           if (recordsOnLeave) {
             if (isAllocatingEntry) pendingInnerInit!.add(context.threadId);

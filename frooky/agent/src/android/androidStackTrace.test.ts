@@ -163,6 +163,21 @@ describe("AndroidStackTrace.build() with a callerFilter", () => {
     expect(await build({ not: { contains: "matches.nothing" } })).toEqual({ javaStackTrace: [], nativeStackTrace: [] });
   });
 
+  it("records the same Java frames as without a callerFilter, read after the call has returned", async () => {
+    const tracing = { ...settings, javaStackTrace: true, maxStackFrames: 50 };
+    const before = currentStackNumber();
+    const [filtered, unfiltered] = await onMainThread(() =>
+      [{ equals: "android.os.Looper.loop" }, null].map((callerFilter) =>
+        AndroidStackTrace.build({ ...tracing, callerFilter }, { filterCallers: true }),
+      ),
+    );
+    expect(currentStackNumber()).toBe(before + 2);
+    expect(areStacksRead(before + 1)).toBe(false);
+
+    expect(filtered.javaStackTrace.length).toBeGreaterThan(3);
+    expect(filtered.javaStackTrace).toEqual(unfiltered.javaStackTrace);
+  });
+
   it("isn't checked without filterCallers", async () => {
     expect(await build({ contains: "matches.nothing" }, false)).toEqual({ javaStackTrace: [], nativeStackTrace: [] });
   });

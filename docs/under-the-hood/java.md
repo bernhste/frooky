@@ -173,11 +173,15 @@ Normalization turns the text of a Java hook's `equals`, `startsWith` and `contai
 
 So a Java `callerFilter` matches any caller up the stack, not only the direct one, and costs a walk of the Java stack per call. A hook with a `callerFilter` is treated like one that records a stack trace (`needsStackTrace`).
 
+The names of the methods are only in the text of the stack, and writing it takes most of the time. So frooky remembers them: ART keeps the stack of a `Throwable` in its private field `backtrace` as the addresses of the methods (`ArtMethod`), which `stackMethods()` reads at once. `hasMatchingCaller()` looks up for each address whether the filter matches it. Only a stack with a method that frooky doesn't know yet is read as text, which has one frame per address, in the same order. An address can belong to another method later, so frooky keeps the classes of the known methods loaded, and forgets all methods before it frees the copy of a method that frida-java-bridge made for a hook. If ART keeps the stack in another way, every stack is read as text.
+
 The walk needs the Java VM, so the filter can't be checked on a thread that isn't attached to the VM, or in an [unsafe context](#stack-traces), and these calls are dropped.
 
 **Sources:**
 
 - [`androidStackTrace.ts`](../../frooky/agent/src/android/androidStackTrace.ts) (Java `callerFilter`)
+- [`javaCallerFilter.ts`](../../frooky/agent/src/android/javaCallerFilter.ts) (`hasMatchingCaller()`, `forgetMethods()`)
+- [`jni.ts`](../../frooky/agent/src/android/jni.ts) (`stackMethods()`)
 - [`callerFilter.ts`](../../frooky/agent/src/shared/hook/callerFilter.ts) (`compileCallerFilter()`)
 - [`inputJavaNames.ts`](../../frooky/agent/src/shared/inputParsing/inputJavaNames.ts) (`toJavaCallerFilter()`)
 
@@ -251,7 +255,7 @@ Decoding calls Java methods of the app's objects, e.g. `toString()` or a getter,
 
 1. **Barriers** run first, e.g. the wait at `targetReady`.
 2. **Re-entry guard:** a call made by frooky's own code, e.g. while decoding, runs only the original method and the observers.
-3. **On enter, per hook** (`enterHook()`): the [inherited-method check](#inherited-methods), then the stack trace if the hook needs one or has a `callerFilter`, after checking for an [unsafe context](./native.md#unsafe-calls) once per call, then the `in` and `inout` arguments, decoded and checked against their `argFilter`. A Java hook builds the stack trace before it decodes, as its `callerFilter` walks the Java stack.
+3. **On enter, per hook** (`enterHook()`): the [inherited-method check](#inherited-methods), then the `in` and `inout` arguments with an `argFilter`, decoded and checked against it, then the stack trace if the hook needs one or has a `callerFilter`, after checking for an [unsafe context](./native.md#unsafe-calls) once per call, then the other `in` and `inout` arguments. The `argFilter` comes before the `callerFilter`, as that one reads the whole Java stack.
 4. **The original method runs once**, for all hooks (`overload.method.apply()`). If it throws, every hook that passed its filters records an event with the `exception` and no return value, and the exception is thrown on to the app, which handles it itself, e.g. `Class.forName()` for a class that doesn't exist.
 5. **On leave:** the observers, then per hook the return value first, as an `out` argument with `slice: { length: $ret }` needs it, then the `out` and `inout` arguments, the `out` ones checked against their `argFilter`, then the event (`JavaHookEvent`) with the object's identity hash code for an instance method.
 
@@ -261,9 +265,9 @@ Decoding calls Java methods of the app's objects, e.g. `toString()` or a getter,
 
 ## Stack Traces
 
-A Java hook captures Java frames only, with `javaStackTrace: true`: it runs in a JavaScript function that frida-java-bridge calls, without the CPU context of a native call, so `nativeStackTrace` gives no frames. `AndroidStackTrace.build()` creates a `Throwable`, for which ART walks the managed stack, and keeps a global reference to it. The frames are read when the [event is sent](./README.md#sending-event-batches-to-the-host), on Frida's JS thread, as their text takes several times longer than the walk and the app's thread doesn't have to wait for it. Two cases read them during the call: a `callerFilter`, which needs them to decide, and more than 2000 unread stacks, as Android limits the global references of an app. The reference of an event that is dropped before it is sent is deleted when the event is garbage collected.
+A Java hook captures Java frames only, with `javaStackTrace: true`: it runs in a JavaScript function that frida-java-bridge calls, without the CPU context of a native call, so `nativeStackTrace` gives no frames. `AndroidStackTrace.build()` creates a `Throwable`, for which ART walks the managed stack, and keeps a global reference to it. The frames are read when the [event is sent](./README.md#sending-event-batches-to-the-host), on Frida's JS thread, as their text takes several times longer than the walk and the app's thread doesn't have to wait for it. Two cases read them during the call: a [`callerFilter`](#caller-filters) on a stack with a method that frooky doesn't know yet, and more than 2000 unread stacks, as Android limits the global references of an app. The reference of an event that is dropped before it is sent is deleted when the event is garbage collected.
 
-All frames are read at once, as the text of `Log.getStackTraceString()`, e.g. `org.owasp.mastestapp.MastgTest.mastgTest(MastgTest.kt:42)`. Reading them as `StackTraceElement` objects would take several calls from JavaScript into Java for each frame, which is most of the time on a deep stack. Only a shown frame whose text has no file or no line, e.g. `(Native Method)`, is read from its `StackTraceElement`, once per frame text. The same text serves the `callerFilter`.
+All frames are read at once, as the text of `Log.getStackTraceString()`, e.g. `org.owasp.mastestapp.MastgTest.mastgTest(MastgTest.kt:42)`. Reading them as `StackTraceElement` objects would take several calls from JavaScript into Java for each frame, which is most of the time on a deep stack. Only a shown frame whose text has no file or no line, e.g. `(Native Method)`, is read from its `StackTraceElement`, once per frame text. The `callerFilter` learns the names of methods from the same text.
 
 `detectUnsafeContext()` runs once per call, if a hook needs a stack trace or has a `callerFilter`. Of its [reasons](./native.md#unsafe-calls), these apply to Java hooks:
 
@@ -299,5 +303,6 @@ Besides the [shared caches](./README.md#caching):
 | Class wrappers and boxed primitive types of `Bundle` values | class                                | `BundleDecoder`                      |
 | Methods of `Throwable`, `Log` and `StackTraceElement`       | agent, from `targetReady` on         | `AndroidStackTrace.prepare()`        |
 | Frames whose text has no file or no line                    | text of the frame, up to 10,000      | `formatJavaFrames()`                 |
+| Names of methods, and whether a `callerFilter` matches them | `ArtMethod`, about 10,000            | `hasMatchingCaller()`                |
 
 **Source:** the files in the `Where` column

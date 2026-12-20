@@ -529,6 +529,10 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
           for (let i = decodedParamCount; i < hook.params.length; i++) methodArgs.push(ptr(0));
         }
 
+        const logTarget = hookManager.callLogTarget(target);
+        const decodeStart = Date.now();
+        const argsIn = inArgDecoders.length > 0 ? hookManager.decodeArgs(methodArgs, inArgDecoders, logTarget) : [];
+        const decodeMs = Date.now() - decodeStart;
         const stackTrace = recordsStackTrace
           ? hookManager.stackTrace.build(hook.hookSettings, {
               ctx: context.context,
@@ -536,9 +540,6 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
               filterCallers: false,
             })
           : EMPTY_STACK_TRACE;
-        const logTarget = hookManager.callLogTarget(target);
-        const decodeStart = Date.now();
-        const argsIn = inArgDecoders.length > 0 ? hookManager.decodeArgs(methodArgs, inArgDecoders, logTarget) : [];
         const call: ObjcHookCall = {
           logTarget,
           self: args[0],
@@ -547,7 +548,7 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
           outArgDecoders,
           returnedStruct: returnedInMemory ? (context.context as Arm64CpuContext).x8 : undefined,
           stackTrace,
-          decodeMs: Date.now() - decodeStart,
+          decodeMs,
         };
         if (recordsOnLeave) return call;
         hookManager.leave(installedHook, call, NULL);
@@ -577,13 +578,14 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
       readsFpRegisters: (needsArgs && readsRegisters(argPlaces)) || (recordsOnLeave && (floatRetSlot !== undefined || returnLayout !== undefined)),
       enter,
       ...(recordsOnLeave && { leave }),
-      enterSwizzled(self, methodArgs, stackTrace) {
+      enterSwizzled(self, methodArgs, buildStackTrace) {
         try {
           const logTarget = hookManager.callLogTarget(target);
           const decodeStart = Date.now();
           const argsIn = installedHook.inArgDecoders.length > 0 ? hookManager.decodeArgs(methodArgs, installedHook.inArgDecoders, logTarget) : [];
+          const decodeMs = Date.now() - decodeStart;
           const { outArgDecoders } = installedHook;
-          const call: ObjcHookCall = { logTarget, self, args: methodArgs, argsIn, outArgDecoders, stackTrace, decodeMs: Date.now() - decodeStart };
+          const call: ObjcHookCall = { logTarget, self, args: methodArgs, argsIn, outArgDecoders, stackTrace: buildStackTrace(), decodeMs };
           if (recordsOnLeave) return call;
           hookManager.leave(installedHook, call, NULL);
         } catch (e) {

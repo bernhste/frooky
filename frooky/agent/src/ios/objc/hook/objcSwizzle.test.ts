@@ -41,8 +41,8 @@ function tracingHook(stackTraces: HookStackTrace[]): SwizzledObjcHook {
     hook: {} as ObjcHook,
     needsStackTrace: true,
     maxStackFrames: 8,
-    enterSwizzled: (_self, _args, stackTrace) => {
-      stackTraces.push(stackTrace);
+    enterSwizzled: (_self, _args, buildStackTrace) => {
+      stackTraces.push(buildStackTrace());
       return undefined;
     },
     leaveSwizzled: () => {},
@@ -217,6 +217,24 @@ describe("ObjcSwizzler", () => {
       });
     }
 
+    it("records a stack trace that starts with the code that sent the message", async () => {
+      const swizzler = new ObjcSwizzler(IDLE_MS);
+      const stackTraces: HookStackTrace[] = [];
+      const [two, three] = [Memory.alloc(8).writeInt(2), Memory.alloc(8).writeInt(3)];
+      swizzler.add(method(), original, TWO_INTS, tracingHook(stackTraces));
+      try {
+        invoke(instance, "add:to:", [two, three]);
+      } finally {
+        expect(await swizzler.restoreAll(5000)).toBe(true);
+      }
+
+      expect(stackTraces).toHaveLength(1);
+      const modules = stackTraces[0].nativeStackTrace.map((frame) => /\(([^:]+):/.exec(frame)?.[1]);
+      // -[NSInvocation invokeWithTarget:], -[NSInvocation invoke] and __invoking___
+      expect(modules.slice(0, 3)).toEqual(Array(3).fill("CoreFoundation"));
+      expect(modules.length).toBeGreaterThan(3);
+    });
+
     it("is checked without a stack walk, so also on a signal stack", async () => {
       let checks = 0;
       const swizzler = new ObjcSwizzler(IDLE_MS, () => {
@@ -274,6 +292,22 @@ describe("ObjcSwizzler", () => {
       const bounds = stackBounds()!;
       const sp = contexts[0]!.sp;
       expect(sp.compare(bounds.low) >= 0 && sp.compare(bounds.high) < 0).toBe(true);
+    });
+
+    it("doesn't walk the stack for a hook that drops the call by its arguments", async () => {
+      let checks = 0;
+      const swizzler = new ObjcSwizzler(IDLE_MS, () => {
+        checks++;
+        return undefined;
+      });
+      let entered = 0;
+      swizzler.add(method(), original, TWO_INTS, { ...swizzledHook(() => entered++), needsStackTrace: true, maxStackFrames: 8 });
+
+      expect(instance.add_to_(2, 3)).toBe(5);
+
+      expect(await swizzler.restoreAll(5000)).toBe(true);
+      expect(entered).toBe(1);
+      expect(checks).toBe(0);
     });
 
     it("doesn't check calls when no hook walks the stack", async () => {

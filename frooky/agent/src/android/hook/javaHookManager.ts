@@ -44,6 +44,7 @@ type InstalledJavaHook = {
   outArgDecoders: ParamDecoder<Java.Wrapper>[];
   retTypeDecoder?: Decoder<Java.Wrapper>;
   needsStackTrace: boolean;
+  filtersArgs: boolean;
   // Retained JNI global reference for inheritedBy.isInstance(), disposed when the hook is removed.
   receiverClass?: Java.Wrapper;
 };
@@ -271,6 +272,7 @@ export class JavaHookManager extends HookManager<JavaHookDeclaration, JavaHook, 
       outArgDecoders: argDecoders.out,
       retTypeDecoder,
       needsStackTrace: needsStackTrace(hook.hookSettings) || hook.hookSettings.callerFilter !== null,
+      filtersArgs: argDecoders.in.some(({ matchesArgFilter }) => matchesArgFilter !== undefined),
       receiverClass: hook.inheritedBy ? Java.retain(hook.inheritedBy.class) : undefined,
     };
   }
@@ -353,6 +355,20 @@ export class JavaHookManager extends HookManager<JavaHookDeclaration, JavaHook, 
       countFilteredCall(hook);
       return null;
     }
+    const logTarget = this.callLogTarget(target);
+    let filteredArgs: (DecodedValue | undefined)[] | undefined;
+    let decodeMs = 0;
+    // Before the callerFilter, which reads the whole Java stack.
+    if (installedHook.filtersArgs) {
+      const decodeStart = Date.now();
+      try {
+        filteredArgs = this.decodeFilteredArgs(args, inArgDecoders, logTarget);
+      } catch (e) {
+        this.reportHookError(hook, e, `Decoder error during 'onEnter' argument decoding of ${target}`);
+        return null;
+      }
+      decodeMs = Date.now() - decodeStart;
+    }
     let stackTrace: HookStackTrace;
     try {
       const unsafeContext = installedHook.needsStackTrace ? detectUnsafe() : undefined;
@@ -362,18 +378,17 @@ export class JavaHookManager extends HookManager<JavaHookDeclaration, JavaHook, 
       return null;
     }
 
-    const logTarget = this.callLogTarget(target);
     const decodedArgs: DecodedArgs = { in: [], out: [] };
     const decodeStart = Date.now();
     if (inArgDecoders.length > 0) {
       try {
-        decodedArgs.in = this.decodeArgs(args, inArgDecoders, logTarget);
+        decodedArgs.in = this.decodeArgs(args, inArgDecoders, logTarget, undefined, filteredArgs);
       } catch (e) {
         this.reportHookError(hook, e, `Decoder error during 'onEnter' argument decoding of ${target}`);
         return null;
       }
     }
-    return { installedHook, logTarget, stackTrace, decodedArgs, decodeMs: Date.now() - decodeStart };
+    return { installedHook, logTarget, stackTrace, decodedArgs, decodeMs: decodeMs + Date.now() - decodeStart };
   }
 
   private leaveHook(call: JavaHookCall, instance: Java.Wrapper, args: Java.Wrapper[], returnValue: any, exception?: string): void {

@@ -56,9 +56,10 @@ function objcCases(): BenchmarkCase[] {
     ["NSURL", "receiveURL:", NSURL.URLWithString_(NSString.stringWithString_("https://example.com/login"))],
     ["NSArray", "receiveArray:", NSArray.arrayWithObject_(string).arrayByAddingObject_(string)],
   ];
-  const hook = (settings: InputSettings = {}, method = "-receiveInt:") => ({
-    config: { hookCollections: [{ objcClass: "MastgObjcTest", hooks: [{ method, settings }] }] },
+  const hook = (settings: InputSettings = {}, method = "-receiveInt:", declaration: object = {}) => ({
+    config: { hookCollections: [{ objcClass: "MastgObjcTest", hooks: [{ method, settings, ...declaration }] }] },
   });
+  const otherInt = { params: [["NSInteger", "value", { argFilter: { equals: 1 } }]] };
   const matching = { callerFilter: { equals: OBJC_CALLING_MODULE } };
   const notMatching = { callerFilter: { equals: "libobjc.A.dylib" } };
   return (
@@ -72,6 +73,13 @@ function objcCases(): BenchmarkCase[] {
         ...hook({}, `-${method}`),
       })),
       { name: "hook with an int, nativeStackTrace", calls: "recorded", prepareCalls, ...hook({ nativeStackTrace: true }) },
+      { name: "argFilter drops", calls: "dropped", prepareCalls, ...hook({}, "-receiveInt:", otherInt) },
+      {
+        name: "argFilter drops, nativeStackTrace",
+        calls: "dropped",
+        prepareCalls,
+        ...hook({ nativeStackTrace: true }, "-receiveInt:", otherInt),
+      },
       { name: "callerFilter matches", calls: "recorded", prepareCalls, ...hook(matching) },
       { name: "callerFilter drops", calls: "dropped", prepareCalls, ...hook(notMatching) },
       { name: "callerFilter drops, not", calls: "dropped", prepareCalls, ...hook({ callerFilter: { not: matching.callerFilter } }) },
@@ -87,14 +95,17 @@ function objcCases(): BenchmarkCase[] {
 
 function swiftCases(target: NativePointer): BenchmarkCase[] {
   const prepareCalls = callThroughLfind(target);
-  const hook = (settings: InputSettings = {}) => ({
+  const hook = (settings: InputSettings = {}, declaration: object = {}) => ({
     prepareCalls,
-    config: { hookCollections: [{ swiftEnum: "MASTestApp.MastgAbiCatalog", hooks: [{ method: "passInt(_:)", settings }] }] },
+    config: { hookCollections: [{ swiftEnum: "MASTestApp.MastgAbiCatalog", hooks: [{ method: "passInt(_:)", settings, ...declaration }] }] },
   });
+  const otherInt = { params: [["Int", "value", { argFilter: { equals: 1 } }]] };
   return (
     [
       { name: "hook with an Int", calls: "recorded", ...hook() },
       { name: "hook with an Int, nativeStackTrace", calls: "recorded", ...hook({ nativeStackTrace: true }) },
+      { name: "argFilter drops", calls: "dropped", ...hook({}, otherInt) },
+      { name: "argFilter drops, nativeStackTrace", calls: "dropped", ...hook({ nativeStackTrace: true }, otherInt) },
       { name: "callerFilter matches", calls: "recorded", ...hook(MATCHING) },
       { name: "callerFilter drops", calls: "dropped", ...hook(NOT_MATCHING) },
       { name: "callerFilter drops, not", calls: "dropped", ...hook(NEGATED) },
@@ -203,6 +214,23 @@ function passedValueCases(module: Module): BenchmarkCase[] {
 }
 
 const stressCases = (): StressCase[] => [
+  {
+    name: "objc: argFilter keeps the calls of the test, nativeStackTrace",
+    prepareCalls: performSelector("receiveInt:", ptr(4321)),
+    eventsPerCall: 1,
+    config: {
+      settings: { nativeStackTrace: true },
+      hookCollections: [
+        {
+          objcClass: "MastgObjcTest",
+          hooks: [
+            { method: "-receiveInt:", params: [["NSInteger", "value", { argFilter: { equals: 4321 } }]] },
+            { method: "-receiveInt:", params: [["NSInteger", "value", { argFilter: { equals: 1 } }]] },
+          ],
+        },
+      ],
+    },
+  },
   {
     name: "objc and swift: patterns for NSURL, the app's test class and Swift type",
     prepareCalls: performSelector("receiveInt:", NULL),

@@ -5,6 +5,8 @@ import { callThroughLfind } from "./nativeCases";
 const MARKER = "frooky-stress";
 // Unlikely as the length of a read of the app.
 const READ_LENGTH = 4321;
+// O_NONBLOCK | O_APPEND, which the app hardly ever opens a file with.
+const RARE_FLAGS = 0xc00;
 
 // Below the default maxDepth, so that the event of every level has the marker.
 const RECURSION_DEPTH = 6;
@@ -70,6 +72,32 @@ export function javaStressCases(runOnOwnThread: RunOnThread): StressCase[] {
       config: {
         settings: { javaStackTrace: true, maxStackFrames: 64, maxItems: 500, maxLength: 500, maxDepth: 5 },
         hookCollections: [{ javaClass: "java.util.HashMap", hooks: ["put", "putAll", "get", "containsKey", "remove", "entrySet"] }],
+      },
+    },
+    {
+      // The app uses HashMap too, so that the argFilter also drops calls.
+      name: "java: HashMap, argFilter and callerFilter keep the calls of the test, javaStackTrace",
+      prepareCalls,
+      runOnOwnThread,
+      eventsPerCall: 2,
+      ownEvent: new RegExp(MARKER),
+      config: {
+        settings: { javaStackTrace: true, callerFilter: { not: { startsWith: "com.example." } } },
+        hookCollections: [
+          {
+            javaClass: "java.util.HashMap",
+            hooks: [
+              {
+                method: "put",
+                params: [
+                  ["java.lang.Object", "key", { argFilter: { equals: MARKER } }],
+                  ["java.lang.Object", "value"],
+                ],
+              },
+              { method: "get", params: [["java.lang.Object", "key", { argFilter: { equals: MARKER } }]] },
+            ],
+          },
+        ],
       },
     },
     {
@@ -349,6 +377,30 @@ export function libcStressCases(): StressCase[] {
       config: {
         settings: { nativeStackTrace: true, maxStackFrames: 32, maxLength: 256 },
         hookCollections: [{ module: "libc.so", hooks: ["open", "openat", "close", "read", "mmap"] }],
+      },
+    },
+    {
+      name: "native: open, argFilter of the second param keeps the calls of the test, nativeStackTrace",
+      prepareCalls: repeat(() => () => open(missingFile, RARE_FLAGS)),
+      eventsPerCall: 1,
+      ownEvent: new RegExp(`"symbol":"open".*${MARKER}`),
+      config: {
+        settings: { nativeStackTrace: true },
+        hookCollections: [
+          {
+            module: "libc.so",
+            hooks: [
+              {
+                symbol: "open",
+                params: [
+                  ["const char *", "path"],
+                  ["int", "flags", { argFilter: { equals: RARE_FLAGS } }],
+                ],
+                returns: "int",
+              },
+            ],
+          },
+        ],
       },
     },
     {

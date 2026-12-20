@@ -144,6 +144,34 @@ describe("ObjcHookManager", () => {
     instance.release();
   });
 
+  it("builds no stack trace for a call that the argFilter drops", async () => {
+    const build = fn(() => ({ javaStackTrace: [], nativeStackTrace: [] }));
+    const manager = new ObjcHookManager({ build } as unknown as PlatformStackTrace, {} as FrookyAgent);
+    const [hook] = (
+      await resultsOf(
+        await manager.resolveHooks([
+          objcHook("-add:to:", {
+            hookSettings: { ...DEFAULT_HOOK_SETTINGS, nativeStackTrace: true },
+            params: normalizeInputParams([
+              ["int", "a"],
+              ["int", "b", { argFilter: { equals: 7 } }],
+            ]),
+          }),
+        ]),
+      )
+    ).flat() as ObjcHook[];
+    expect(manager.registerHooks([hook])).toBe(1);
+    try {
+      await untilHooked(
+        () => instance.add_to_(2, 3),
+        () => filteredCallCount(hook) > 0,
+      );
+      expect(build).not.toHaveBeenCalled();
+    } finally {
+      manager.unregisterHooks([hook]);
+    }
+  });
+
   describe("resolveHooks()", () => {
     it("resolves a method by its selector, with the types of its type encoding", async () => {
       const manager = new ObjcHookManager(stackTrace, {} as FrookyAgent);

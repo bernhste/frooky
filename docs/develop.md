@@ -373,6 +373,7 @@ uv run scripts/benchmark_load.py --host-only                              # only
 | The hooked method or function calls itself                                                                | Java, native (Android)                     |
 | The call runs on a small stack or in a signal handler                                                     | Native (Android)                           |
 | frooky, Frida and ART use the function themselves: `HashMap`, file functions, `read`, allocator and locks | Java, native (Android)                     |
+| An `argFilter` drops other calls or the calls of another hook on the same method or function              | Java, native (Android), Objective-C        |
 
 A case passes if the app survives, every call is recorded or counted as dropped, the hooks still work afterwards, and no thread waits longer than 2 seconds for a call. A case without a result after 40 seconds counts as a hang. Run it after a change to how hooks are installed, removed or called, and for native hooks with `--runtime v8` too:
 
@@ -380,7 +381,7 @@ A case passes if the app survives, every call is recorded or counted as dropped,
 uv run scripts/benchmark_load.py --stress -a   # all devices: ARM64 and x86_64 differ in stack traces and hook code
 ```
 
-The first table shows how many events per second the host writes with `--minimal`, `--format json` and `--print-events`. The others show, per device, how many events per second frooky records and sends, how many it drops because the queue is full, and how long the calm thread waits in a call (median and 95th percentile). `-o <file>` writes every measurement as JSON. The waits vary between runs, so only a large difference means something.
+The first table shows how many events per second the host writes with `--minimal`, `--format json` and `--print-events`. The others show, per device, how many calls of the hook per second the app makes (for the cases with a filter that drops them all), how many events per second frooky records and sends, how many it drops because the queue is full, and how long the calm thread waits in a call (median and 95th percentile). `-o <file>` writes every measurement as JSON. The waits vary between runs, so only a large difference means something.
 
 ### stress_startup.py
 

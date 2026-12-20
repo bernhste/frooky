@@ -18,11 +18,13 @@ export type SwizzledObjcHook<C = unknown> = {
   callerFilter?: NativeCallerFilter;
   needsStackTrace: boolean;
   maxStackFrames: number;
-  enterSwizzled(self: NativePointer, args: NativePointer[], stackTrace: HookStackTrace): C | undefined;
+  enterSwizzled(self: NativePointer, args: NativePointer[], buildStackTrace: () => HookStackTrace): C | undefined;
   leaveSwizzled(returnValue: NativePointer, call: C): void;
 };
 
 export type SwizzleCallTypes = ObjcCallTypes & Pick<ObjcMethodSignature, "structLayouts">;
+
+const noStackTrace = (): HookStackTrace => EMPTY_STACK_TRACE;
 
 const RETIRED_SWIZZLE_IDLE_MS = 1000;
 
@@ -207,16 +209,18 @@ export class ObjcSwizzler<C = unknown> {
               methodArgs[j] = rawToPointer(rawArgs[j] as NativePointer | number, slotTypes[j], structLayouts?.args[j]);
             }
           }
-          let stackTrace: HookStackTrace = EMPTY_STACK_TRACE;
+          let buildStackTrace = noStackTrace;
           if (h.needsStackTrace && h.maxStackFrames > 0) {
-            if (frames === undefined) {
-              const unsafeContext = detectUnsafe(ctx);
-              if (unsafeContext === "signal-stack" || unsafeContext === "low-stack") skipped = unsafeContext;
-              frames = skipped === undefined ? swizzledStackFrames(entry.maxFrames) : [];
-            }
-            stackTrace = { javaStackTrace: [], nativeStackTrace: frames.slice(0, h.maxStackFrames), ...(skipped && { skipped }) };
+            buildStackTrace = () => {
+              if (frames === undefined) {
+                const unsafeContext = detectUnsafe(ctx);
+                if (unsafeContext === "signal-stack" || unsafeContext === "low-stack") skipped = unsafeContext;
+                frames = skipped === undefined ? swizzledStackFrames(entry.maxFrames) : [];
+              }
+              return { javaStackTrace: [], nativeStackTrace: frames.slice(0, h.maxStackFrames), ...(skipped && { skipped }) };
+            };
           }
-          const call = h.enterSwizzled(self, methodArgs, stackTrace);
+          const call = h.enterSwizzled(self, methodArgs, buildStackTrace);
           if (call !== undefined) calls.push([h, call]);
         }
       } finally {

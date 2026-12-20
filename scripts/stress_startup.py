@@ -33,6 +33,8 @@ hookCollections:
   - javaClass: android.app.Activity
     hooks: [onResume]
   - javaClass: javax.crypto.*
+    settings:
+      callerFilter: {{ not: {{ startsWith: com.example. }} }}
     hooks: ["*"]
   - javaClass: org.owasp.mastestapp.*
     hooks: ["*"]

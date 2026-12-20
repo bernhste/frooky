@@ -1335,6 +1335,29 @@ describe("SwiftHookManager", () => {
     );
 
     it(
+      "builds no stack trace for a call that the argFilter drops",
+      async () => {
+        const build = fn(() => ({ javaStackTrace: [], nativeStackTrace: [] }));
+        const manager = new SwiftHookManager({ build } as unknown as PlatformStackTrace, {} as FrookyAgent);
+        const params = normalizeInputSwiftParams([{ type: "Int8", name: "value", settings: { argFilter: { equals: 1 } } }], DEFAULT_DECODER_SETTINGS);
+        const hookSettings = { ...DEFAULT_HOOK_SETTINGS, nativeStackTrace: true };
+        const declaration = swiftHook("struct", "MastgTest", "passInt8(_:)", { params, hookSettings });
+        const [hook] = (await resultsOf(await manager.resolveHooks([declaration]))).flat() as SwiftHook[];
+        expect(manager.registerHooks([hook])).toBe(1);
+        try {
+          await untilHooked(
+            () => new NativeFunction(hook.address, "int8", ["int8"])(127),
+            () => filteredCallCount(hook) > 0,
+          );
+          expect(build).not.toHaveBeenCalled();
+        } finally {
+          manager.unregisterHooks([hook]);
+        }
+      },
+      RECORD_TEST_TIMEOUT_MS,
+    );
+
+    it(
       "records a call once per hook: by name, by a pattern with native stack traces, and with an argFilter",
       async () => {
         const params = normalizeInputSwiftParams([{ type: "Int64", name: "value", settings: { argFilter: { min: 101 } } }], DEFAULT_DECODER_SETTINGS);

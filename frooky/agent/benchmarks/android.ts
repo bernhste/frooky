@@ -187,6 +187,7 @@ function javaCases(): BenchmarkCase[] {
   });
   const matching = { callerFilter: { startsWith: "java.util.ArrayList." } };
   const notMatching = { callerFilter: { startsWith: "com.example." } };
+  const otherText = { params: [["java.lang.Object", { argFilter: { equals: "y" } }]] };
   return (
     [
       { name: "not hooked", calls: "notHooked", prepareCalls },
@@ -229,7 +230,15 @@ function javaCases(): BenchmarkCase[] {
       { name: "hook, javaStackTrace", calls: "recorded", prepareCalls, ...hook({ javaStackTrace: true }) },
       { name: "hook, deep stack", calls: "recorded", prepareCalls: callDeep, ...hook() },
       { name: "hook, javaStackTrace, deep stack", calls: "recorded", prepareCalls: callDeep, ...hook({ javaStackTrace: true }) },
-      { name: "argFilter drops", calls: "dropped", prepareCalls, ...hook({}, { params: [["java.lang.Object", { argFilter: { equals: "y" } }]] }) },
+      { name: "argFilter drops", calls: "dropped", prepareCalls, ...hook({}, otherText) },
+      { name: "argFilter drops, javaStackTrace", calls: "dropped", prepareCalls, ...hook({ javaStackTrace: true }, otherText) },
+      { name: "argFilter drops, callerFilter matches", calls: "dropped", prepareCalls, ...hook(matching, otherText) },
+      {
+        name: "argFilter drops, callerFilter matches, deep stack",
+        calls: "dropped",
+        prepareCalls: callDeep,
+        ...hook(matching, otherText),
+      },
       { name: "callerFilter matches the direct caller", calls: "recorded", prepareCalls, ...hook(matching) },
       { name: "callerFilter drops", calls: "dropped", prepareCalls, ...hook(notMatching) },
       { name: "callerFilter drops, deep stack", calls: "dropped", prepareCalls: callDeep, ...hook(notMatching) },

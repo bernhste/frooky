@@ -1,11 +1,12 @@
 import Java from "frida-java-bridge";
 import { nativeStackFrames } from "../gum/nativeStackTrace";
-import { HookSettings } from "../shared/frookySettings";
+import { CallerFilter, HookSettings } from "../shared/frookySettings";
 import { HookStackTrace, PlatformStackTrace, StackTraceRequest } from "../shared/platformStackTrace";
-import { CallerMatcher, compileCallerFilter } from "../shared/hook/callerFilter";
+import { compileCallerFilter } from "../shared/hook/callerFilter";
 import { enterHookCode, leaveHookCode } from "../shared/hook/hookCodeGuard";
 import { FilterMismatchError } from "../shared/utils";
-import { captureThrowable, stackTraceText } from "./jni";
+import { hasMatchingCaller } from "./javaCallerFilter";
+import { captureThrowable, stackMethods, stackTraceText } from "./jni";
 
 // The stack as `Throwable.printStackTrace()` writes it, one `<class>.<method>(<file>:<line>)` per frame, innermost first.
 // Reading it as one text takes one call into Java, its elements take several calls for each frame.
@@ -116,14 +117,11 @@ export function formatJavaFrames({ throwable, frames }: JavaStack, limit: number
   });
 }
 
-function passesCallerFilter(frames: readonly string[], { matchesName, negated }: CallerMatcher): boolean {
-  // The stack could not be captured.
-  if (frames.length === 0) return false;
-  // Skip index 0 (the hooked method itself).
-  for (let i = 1; i < frames.length; i++) {
-    if (matchesName(frames[i].slice(0, frames[i].indexOf("(")))) return !negated;
-  }
-  return negated;
+function passesCallerFilter(throwable: NativePointer, callerFilter: CallerFilter): boolean {
+  const matcher = compileCallerFilter(callerFilter);
+  const found = withJavaVm(() => hasMatchingCaller(throwable, matcher, (unread) => readJavaStack(unread).frames));
+  // Undefined if the stack could not be read.
+  return found !== undefined && found !== matcher.negated;
 }
 
 export const AndroidStackTrace: PlatformStackTrace = {
@@ -132,7 +130,10 @@ export const AndroidStackTrace: PlatformStackTrace = {
     if (!Java.available || javaWalkReady) return;
     const throwable = captureJavaStack();
     if (!throwable) return;
-    withJavaVm(() => readJavaStack(throwable));
+    withJavaVm(() => {
+      stackMethods(throwable);
+      readJavaStack(throwable);
+    });
     try {
       Java.vm.perform(() => {
         Java.cast(throwable, Java.use("java.lang.Throwable")).getStackTrace();
@@ -172,16 +173,16 @@ export const AndroidStackTrace: PlatformStackTrace = {
     const throwable = canWalkJava && (wantsJavaFrames || filterCallers) ? captureJavaStack() : undefined;
     const skipped = wantsJavaFrames && javaBlocked ? { skipped: unsafeContext } : undefined;
     const nativeFrames = () => (wantsNativeFrames && ctx ? nativeStackFrames(ctx, limit, linkerBusy) : []);
-    if (throwable && !filterCallers && unreadStacks.size < MAX_UNREAD_STACKS) {
-      return readLater(throwable, limit, { nativeStackTrace: nativeFrames(), ...skipped });
-    }
-
+    let isReadLater = false;
     try {
-      const stack = throwable && withJavaVm(() => readJavaStack(throwable));
-      if (filterCallers && !passesCallerFilter(stack?.frames ?? [], compileCallerFilter(callerFilter))) throw FilterMismatchError.INSTANCE;
-      return { javaStackTrace: wantsJavaFrames && stack ? formatJavaFrames(stack, limit) : [], nativeStackTrace: nativeFrames(), ...skipped };
+      if (filterCallers && !(throwable && passesCallerFilter(throwable, callerFilter))) throw FilterMismatchError.INSTANCE;
+      const rest = { nativeStackTrace: nativeFrames(), ...skipped };
+      if (!throwable || !wantsJavaFrames) return { javaStackTrace: [], ...rest };
+      isReadLater = unreadStacks.size < MAX_UNREAD_STACKS;
+      if (isReadLater) return readLater(throwable, limit, rest);
+      return { javaStackTrace: withJavaVm(() => formatJavaFrames(readJavaStack(throwable), limit)) ?? [], ...rest };
     } finally {
-      if (throwable) release(throwable);
+      if (throwable && !isReadLater) release(throwable);
     }
   },
 };
