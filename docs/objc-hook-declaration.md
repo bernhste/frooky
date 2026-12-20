@@ -5,7 +5,7 @@
 
 An Objective-C hook collection hooks methods of one Objective-C class, or of every class matching a pattern.
 
-How frooky reaches an iOS app (Simulator on macOS, Frida Gadget, or `frida-server`) is covered in [Reaching iOS Apps](./additional-features.md#reaching-ios-apps-beta); how it finds the classes and methods, swizzles or intercepts them and decodes their values is in [Under the Hood: Objective-C Hooks](./under-the-hood/objc.md).
+How frooky reaches an iOS app (Simulator on macOS, Frida Gadget, or `frida-server`) is covered in [frooky on iOS](./ios.md); how it finds the classes and methods, swizzles or intercepts them and decodes their values is in [Under the Hood: Objective-C Hooks](./under-the-hood/objc.md).
 
 <!-- TOC -->
 
@@ -133,4 +133,4 @@ iOS has no point like Android's "app ready" at which frooky looks up classes aga
 - Variadic methods (e.g. `+stringWithFormat:`) only have their fixed arguments decoded.
 - `javaStackTrace` and `installEarly` have no effect; `nativeStackTrace` names Objective-C frames by their symbols, e.g. `-[NSURLSession dataTaskWithRequest:]`.
 - `callerFilter` matches the direct caller's module.
-- On non-jailbroken devices with Frida Gadget (without a debugger), methods taking or returning C structs or unions by value are skipped, and `callerFilter` walks one stack frame in JavaScript; see [Reaching iOS Apps](./additional-features.md#reaching-ios-apps-beta).
+- On an iPhone without a jailbreak, calls of Apple's methods that take or return a struct or union by value aren't recorded, and `callerFilter` is slower; see [Limits Without a Jailbreak](./ios.md#limits-without-a-jailbreak).

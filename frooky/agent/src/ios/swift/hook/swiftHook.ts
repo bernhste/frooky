@@ -3,7 +3,7 @@ import Swift, { SwiftError, SwiftInvocationContext } from "frida-swift-bridge";
 import { Param } from "../../../shared/decoders/decodable";
 import { Hook, MethodType } from "../../../shared/hook/hook";
 import { SwiftTypeKind } from "../../../shared/hook/hookDeclaration";
-import { attachWithImportedCFallback, isUnresolvedImportedCType } from "../swiftBridgeWorkarounds";
+import { attachToDispatchThunk, attachWithImportedCFallback, isUnresolvedImportedCType } from "../swiftBridgeWorkarounds";
 import { SwiftMethodSignature } from "../swiftMethodDeclaration";
 import { seedFrozenSdkTypes } from "../swiftRuntimeTypes";
 
@@ -105,7 +105,7 @@ export function attachSwiftHook(address: NativePointer, signature: SwiftMethodSi
       : undefined,
   };
   try {
-    return Swift.Interceptor.attach(address, syncCallbacks);
+    return attachToDispatchThunk(address, () => Swift.Interceptor.attach(address, syncCallbacks));
   } catch (e) {
     if (isUnresolvedImportedCType(e)) return attachWithImportedCFallback(address, signature, syncCallbacks);
     throw e;

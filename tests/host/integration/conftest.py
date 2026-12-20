@@ -414,6 +414,11 @@ def frooky_device_args(platform):
 
 
 @pytest.fixture
+def frooky_attach_args(platform):
+    return lambda pid: _frooky_attach_args(platform, pid)
+
+
+@pytest.fixture
 def frida_device():
     return frida.get_device(ANDROID_SERIAL, timeout=10) if ANDROID_SERIAL else frida.get_usb_device(timeout=10)
 

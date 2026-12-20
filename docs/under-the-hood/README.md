@@ -517,6 +517,8 @@ With `-v` or `-vv`, the host passes `reportSelfTermination` to `initFrookyAgent(
 
 For a call that ends the app, the agent captures the stack, then sends pending logs, queued events and the report on Frida's JS thread. The app's thread waits for the host's `selfTerminationReceived` message, at most 500 ms, and then goes on. Each signal, and an exit, is reported once. Frida's backtracer needs a CPU context that a CModule listener can't pass on, so the native frames come from the frame pointers. Frames of ART are left out, as they only lead to the Java stack and the first symbol lookup takes ~400 ms.
 
+On an iPhone without a jailbreak, CModule can't compile, so the filter and the wait run in JavaScript (`watchInJs()`). The waiting thread polls with `Thread.sleep()`, which releases the JavaScript lock for the thread that sends the report. Only calls through the imports of the app's own binaries are seen there, see [frooky on iOS](../ios.md#missing-events).
+
 **Sources:**
 
 - [`selfTermination.ts`](../../frooky/agent/src/gum/selfTermination.ts)

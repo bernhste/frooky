@@ -33,7 +33,7 @@ The folders are numbered in reading order: `01_basic_hooking`, `02_parameters_an
 
 [`ios/objc/`](./ios/objc/) holds the Objective-C examples, [`ios/swift/`](./ios/swift/) the Swift ones, and [`ios/native/`](./ios/native/) the native ones, in the same numbered topics as Android. They hook the iOS target app in [`tests/target-apps/ios/value-passing`](../../tests/target-apps/ios/value-passing), whose README lists what each method gets. `api_examples.yaml` in `ios/objc/`, `ios/swift/` and `ios/native/` hooks Foundation, LocalAuthentication, CryptoKit and CommonCrypto APIs. [`tests/host/integration/ios/test_examples.py`](../../tests/host/integration/ios/test_examples.py) checks that the `api_examples.yaml` files and the `01`–`07` topic examples resolve without missing hooks, while the agent tests cover their runtime behavior directly.
 
-To run an example on a Mac, install the app in the booted iOS Simulator and leave out `-U`, as the simulator's apps are processes of the Mac (`-f` launches the app via `simctl` and attaches immediately, so the earliest startup calls are missed; for Frida Gadget targets, launch the app first and attach with `-H <host:port> -n Gadget`, see [Reaching iOS Apps](../additional-features.md#reaching-ios-apps-beta)):
+To run an example on a Mac, install the app in the booted iOS Simulator and leave out `-U`, as the simulator's apps are processes of the Mac (`-f` launches the app via `simctl` and attaches immediately, so the earliest startup calls are missed; for Frida Gadget targets, launch the app first and attach with `-H <host:port> -n Gadget`, see [frooky on iOS](../ios.md)):
 
 ```sh
 cd tests/target-apps/ios && make build install TARGET_APP=value-passing && cd -

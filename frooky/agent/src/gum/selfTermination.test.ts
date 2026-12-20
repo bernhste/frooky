@@ -42,124 +42,128 @@ const TERMINATORS: Terminator[] = canCompileCModule
     ]
   : [];
 
-describeWithCModule("watchSelfTermination()", () => {
-  let reports: SelfTerminationReport[];
-  let watch: { detach(): void } | undefined;
+// Filtering in JS is for processes without CModule, which these stand-ins need: ios/iosSelfTermination.test.ts tests it there.
+for (const inJs of [false, true]) {
+  describeWithCModule(`watchSelfTermination() ${inJs ? "in JS" : "in native code"}`, () => {
+    let reports: SelfTerminationReport[];
+    let watch: { detach(): void } | undefined;
 
-  const startWatch = (overrides: Partial<Parameters<typeof watchSelfTermination>[0]> = {}) => {
-    watch = watchSelfTermination({
-      stackTrace: fakeStackTrace,
-      terminators: TERMINATORS,
-      deliver: (report, received) => {
-        reports.push(report);
-        received();
-      },
-      ...overrides,
-    });
-    Interceptor.flush();
-  };
-
-  beforeEach(() => {
-    reports = [];
-  });
-
-  afterEach(() => {
-    watch?.detach();
-    watch = undefined;
-    Interceptor.flush();
-  });
-
-  it("reports a fatal signal the process sends itself, with the stack", () => {
-    startWatch();
-
-    fakeKill(Process.id, SIGKILL);
-
-    expect(reports).toHaveLength(1);
-    expect(reports[0].call).toBe(`kill(${Process.id}, SIGKILL)`);
-    expect(reports[0].javaStackTrace).toEqual(["com.example.App.check (App.kt:1)"]);
-  });
-
-  it("reports an exit with its status", () => {
-    startWatch();
-
-    fakeExit(3);
-
-    expect(reports.map(({ call }) => call)).toEqual(["exit(3)"]);
-  });
-
-  it("ignores other processes and signals that end nothing", () => {
-    startWatch();
-
-    fakeKill(Process.id + 1, SIGKILL);
-    fakeKill(Process.id, 0);
-    fakeKill(Process.id, 1000);
-    fakeKill(Process.id, 3);
-
-    expect(reports).toEqual([]);
-  });
-
-  it("reports each way to end the process once", () => {
-    startWatch();
-
-    fakeKill(Process.id, SIGKILL);
-    fakeKill(Process.id, SIGKILL);
-    fakeKill(Process.id, 15);
-
-    expect(reports).toHaveLength(2);
-  });
-
-  it("holds an app thread until the report is received", async () => {
-    let receivedAt = 0;
-    let returnedAt = 0;
-    startWatch({
-      receiptTimeoutMs: 10000,
-      deliver: (_report, received) => {
-        setTimeout(() => {
-          receivedAt = Date.now();
+    const startWatch = (overrides: Partial<Parameters<typeof watchSelfTermination>[0]> = {}) => {
+      watch = watchSelfTermination({
+        stackTrace: fakeStackTrace,
+        terminators: TERMINATORS,
+        inJs,
+        deliver: (report, received) => {
+          reports.push(report);
           received();
-        }, 50);
-      },
+        },
+        ...overrides,
+      });
+      Interceptor.flush();
+    };
+
+    beforeEach(() => {
+      reports = [];
     });
 
-    runOnAppThread(() => (returnedAt = Date.now()));
-    await waitUntil(() => returnedAt !== 0, "the app thread to go on");
+    afterEach(() => {
+      watch?.detach();
+      watch = undefined;
+      Interceptor.flush();
+    });
 
-    expect(receivedAt).toBeGreaterThan(0);
-    expect(returnedAt).toBeGreaterThanOrEqual(receivedAt);
+    it("reports a fatal signal the process sends itself, with the stack", () => {
+      startWatch();
+
+      fakeKill(Process.id, SIGKILL);
+
+      expect(reports).toHaveLength(1);
+      expect(reports[0].call).toBe(`kill(${Process.id}, SIGKILL)`);
+      expect(reports[0].javaStackTrace).toEqual(["com.example.App.check (App.kt:1)"]);
+    });
+
+    it("reports an exit with its status", () => {
+      startWatch();
+
+      fakeExit(3);
+
+      expect(reports.map(({ call }) => call)).toEqual(["exit(3)"]);
+    });
+
+    it("ignores other processes and signals that end nothing", () => {
+      startWatch();
+
+      fakeKill(Process.id + 1, SIGKILL);
+      fakeKill(Process.id, 0);
+      fakeKill(Process.id, 1000);
+      fakeKill(Process.id, 3);
+
+      expect(reports).toEqual([]);
+    });
+
+    it("reports each way to end the process once", () => {
+      startWatch();
+
+      fakeKill(Process.id, SIGKILL);
+      fakeKill(Process.id, SIGKILL);
+      fakeKill(Process.id, 15);
+
+      expect(reports).toHaveLength(2);
+    });
+
+    it("holds an app thread until the report is received", async () => {
+      let receivedAt = 0;
+      let returnedAt = 0;
+      startWatch({
+        receiptTimeoutMs: 10000,
+        deliver: (_report, received) => {
+          setTimeout(() => {
+            receivedAt = Date.now();
+            received();
+          }, 50);
+        },
+      });
+
+      runOnAppThread(() => (returnedAt = Date.now()));
+      await waitUntil(() => returnedAt !== 0, "the app thread to go on");
+
+      expect(receivedAt).toBeGreaterThan(0);
+      expect(returnedAt).toBeGreaterThanOrEqual(receivedAt);
+    });
+
+    it("lets the app thread go on without a receipt", async () => {
+      let delivered = false;
+      let returned = false;
+      startWatch({ receiptTimeoutMs: JS_THREAD_POLL_MS * 5, deliver: () => (delivered = true) });
+
+      runOnAppThread(() => (returned = true));
+      await waitUntil(() => returned, "the app thread to go on");
+
+      expect(delivered).toBe(true);
+    });
+
+    (inJs ? it.skip : itOnAndroid)("doesn't hang or report a forked child that exits", async () => {
+      startWatch();
+
+      const child = new NativeFunction(cm.fork_and_exit, "int", [])();
+
+      expect(child).toBeGreaterThan(0);
+      const hasExited = new NativeFunction(cm.has_exited, "int", ["int"]);
+      await waitUntil(() => hasExited(child) === 1, "the forked child to exit");
+      expect(reports).toEqual([]);
+    });
+
+    it("reports nothing after detach()", () => {
+      startWatch();
+      watch!.detach();
+      Interceptor.flush();
+
+      fakeExit(0);
+
+      expect(reports).toEqual([]);
+    });
   });
-
-  it("lets the app thread go on without a receipt", async () => {
-    let delivered = false;
-    let returned = false;
-    startWatch({ receiptTimeoutMs: JS_THREAD_POLL_MS * 5, deliver: () => (delivered = true) });
-
-    runOnAppThread(() => (returned = true));
-    await waitUntil(() => returned, "the app thread to go on");
-
-    expect(delivered).toBe(true);
-  });
-
-  itOnAndroid("doesn't hang or report a forked child that exits", async () => {
-    startWatch();
-
-    const child = new NativeFunction(cm.fork_and_exit, "int", [])();
-
-    expect(child).toBeGreaterThan(0);
-    const hasExited = new NativeFunction(cm.has_exited, "int", ["int"]);
-    await waitUntil(() => hasExited(child) === 1, "the forked child to exit");
-    expect(reports).toEqual([]);
-  });
-
-  it("reports nothing after detach()", () => {
-    startWatch();
-    watch!.detach();
-    Interceptor.flush();
-
-    fakeExit(0);
-
-    expect(reports).toEqual([]);
-  });
-});
+}
 
 const threadModule = canCompileCModule
   ? new CModule(

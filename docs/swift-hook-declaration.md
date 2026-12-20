@@ -5,7 +5,7 @@
 
 A Swift hook collection hooks methods of one Swift class, struct or enum, or of every one matching a pattern. frooky is built against Frida's [Swift bridge](https://github.com/frida/frida-swift-bridge) v4 preview (`frida-swift-bridge` `4.0.0-preview.1`); when the Swift runtime isn't available in the process, Swift hooks are not installed and frooky logs a warning.
 
-How frooky reaches an iOS app (Simulator on macOS, Frida Gadget, or `frida-server`) is covered in [Reaching iOS Apps](./additional-features.md#reaching-ios-apps-beta); how it finds the types and methods, where it reads their values and how it decodes them is in [Under the Hood: Swift Hooks](./under-the-hood/swift.md).
+How frooky reaches an iOS app (Simulator on macOS, Frida Gadget, or `frida-server`) is covered in [frooky on iOS](./ios.md); how it finds the types and methods, where it reads their values and how it decodes them is in [Under the Hood: Swift Hooks](./under-the-hood/swift.md).
 
 <!-- TOC -->
 
@@ -146,4 +146,4 @@ hooks:
   - Objective-C hooks of the app's classes derived from `NSObject` and their `@objc` methods, which the Objective-C runtime names. Without `@objc(Name)`, both `<Module>.<Class>` (`MASTestApp.MastgSession`) and the binary's mangled name (`_TtC10MASTestApp12MastgSession`) resolve to the class, and events report `MASTestApp.MastgSession`. They record the calls through the Objective-C runtime only: Swift code calls the method's Swift implementation directly, unless it is `@objc dynamic`.
   - Native hooks by `offset` of the app's own functions, found by reverse engineering, which read the arguments as C values by the Swift calling convention, without Swift's type metadata.
 - `javaStackTrace` and `installEarly` have no effect. `callerFilter` matches the direct caller's module.
-- On non-jailbroken devices with Frida Gadget (without a debugger), Swift hooks require a `gum-graft`-instrumented binary: hooks on Apple's frameworks only record calls made from grafted binaries, and `async` methods only record arguments on entry (no return value or thrown error); see [Reaching iOS Apps](./additional-features.md#reaching-ios-apps-beta).
+- On an iPhone without a jailbreak, Swift hooks need an app prepared with `gum-graft`. Hooks on Apple's frameworks then only record calls from the app's own binaries, and `async` methods only their arguments; see [Limits Without a Jailbreak](./ios.md#limits-without-a-jailbreak).

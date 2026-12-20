@@ -23,7 +23,6 @@ How to work with a running frooky, the settings that apply to every hook (stack 
   - [Pitfalls](#pitfalls)
 - [Early Hooking](#early-hooking)
   - [Spawn vs. Attach](#spawn-vs-attach)
-  - [Reaching iOS Apps (Beta)](#reaching-ios-apps-beta)
   - [`targetReady`](#targetready)
   - [`installEarly: true`](#installearly-true)
 - [Dangerous Low-Level and High-Frequency Hooks](#dangerous-low-level-and-high-frequency-hooks)
@@ -412,57 +411,7 @@ Many checks that matter for a security analysis run while the app starts, before
 - **Spawn (`-f`):** on Android and on jailbroken iOS devices with `frida-server`, frooky starts the app suspended, installs the hooks, and resumes it. Only a suspended spawn records the app's earliest startup.
 - **Attach (`-p`, `-n`, `-N`, `-F`):** frooky attaches to an app that already runs. Its startup code has already run and isn't recorded.
 
-### Reaching iOS Apps (Beta)
-
-What frooky can hook and which runtime features are available on iOS depend on how the target app runs:
-
-#### Hooking Support per Configuration
-
-| Configuration                                                          | ObjC: App & Apple SDK                    | Swift: App (unstripped)     | Swift: Embedded `.framework`        | Swift: Apple SDK                 | Swift: `async` return / `throws`        | Native C/C++: App & embedded libs     | Native C/C++: System (`libc`, `CommonCrypto`) |
-| ---------------------------------------------------------------------- | ---------------------------------------- | --------------------------- | ----------------------------------- | -------------------------------- | --------------------------------------- | ------------------------------------- | --------------------------------------------- |
-| **Jailbroken iPhone** (`frida-server`, any app)                        | ✅ Interceptor                           | ✅ Interceptor              | ✅ Interceptor                      | ✅ Interceptor (all callers)     | ✅ JIT trampoline                       | ✅ Any symbol or `offset`             | ✅ All callers                                |
-| **iOS Simulator** (local on macOS, or `FridaGadget`)                   | ✅ Interceptor                           | ✅ Interceptor              | ✅ Interceptor                      | ✅ Interceptor (all callers)     | ✅ JIT trampoline                       | ✅ Any symbol or `offset`             | ✅ All callers                                |
-| **Jailed iPhone + Gadget + debugger** (`get-task-allow`, `lldb`/Xcode) | ✅ App / 🔄 Swizzled (SDK, no struct val) | ✅ Interceptor              | ✅ Interceptor                      | ⚠️ Patchable or imported calls   | ✅ JIT trampoline                       | ✅ Any symbol or `offset`             | ⚠️ Patchable or imported calls                |
-| **Jailed iPhone + Gadget + `gum-graft`** (no debugger)                 | 🔄 Swizzled (no struct-by-value)         | ✅ Grafted (function starts) | 🔧 Grafted `.framework` or imported | ⚠️🔧 Calls from grafted binaries | ❌ `attachAsync` uses JIT (`onEnter` ✅) | ⚠️ Symbols and function-start offsets | ⚠️ Calls from grafted binaries                |
-| **Jailed iPhone + Gadget only** (no `gum-graft`, no debugger)          | 🔄 Swizzled (no struct-by-value)         | ❌ No                       | ❌ No                               | ❌ No                            | ❌ No                                   | ❌ No                                 | ❌ No                                         |
-| **Jailed iPhone: direct USB (`-U`)** (`get-task-allow`, no Gadget)     | 🔄 Swizzled (no struct-by-value)         | ❌ No                       | ❌ No                               | ❌ No                            | ❌ No                                   | ❌ No                                 | ❌ No                                         |
-| **Stock iPhone: App Store / TestFlight** (unmodified, no Gadget)       | ❌ No (repackage with Gadget)            | ❌ No                       | ❌ No                               | ❌ No                            | ❌ No                                   | ❌ No                                 | ❌ No                                         |
-
-#### CLI Modes and Runtime Features
-
-| Configuration                                                          | CLI connection                             | Early startup                                    | `callerFilter`                            | `nativeStackTrace`  | ObjC `includeSubclasses`             | Swift decoding (`URL`, `Data`, structs) | Self-termination (`-v`)             | Native Crash Reporter                |
-| ---------------------------------------------------------------------- | ------------------------------------------ | ------------------------------------------------ | ----------------------------------------- | ------------------- | ------------------------------------ | --------------------------------------- | ----------------------------------- | ------------------------------------ |
-| **Jailbroken iPhone** (`frida-server`, any app)                        | ✅ `-U` (`-f`, `-p`, `-N`, `-n`, `-F`)     | ✅ Suspended `-f`                                | ✅ Native `CModule` (~0.2 µs)             | ✅ Full             | ✅ Native `CModule`                  | ✅ Full                                 | ✅ Native `CModule`                 | ✅ Mach exception handler            |
-| **iOS Simulator on macOS** (local, no `-U`)                            | ✅ `-f <bundle-id>`, `-N <bundle-id>`, `-p` | ⚠️ `simctl launch` + attach                      | ✅ Native `CModule` (~0.2 µs)             | ✅ Full             | ✅ Native `CModule`                  | ✅ Full                                 | ✅ Native `CModule`                 | ✅ Mach exception handler            |
-| **iOS Simulator** (`FridaGadget`)                                      | ✅ `-H <host:port> -n Gadget`              | ⚠️ Attach only (`on_load: "wait"` if configured) | ✅ Native `CModule` (~0.2 µs)             | ✅ Full             | ✅ Native `CModule`                  | ✅ Full                                 | ✅ Native `CModule`                 | ✅ Mach exception handler            |
-| **Jailed iPhone + Gadget + debugger** (`get-task-allow`, `lldb`/Xcode) | ✅ `-H <host:port> -n Gadget`              | ⚠️ Attach only (`on_load: "wait"` if configured) | ✅ Native `CModule` (~0.2 µs)             | ✅ Full             | ✅ Native `CModule`                  | ✅ Full                                 | ✅ Native `CModule`                 | ⚠️ Debugger intercepts signals first |
-| **Jailed iPhone + Gadget + `gum-graft`** (no debugger)                 | ✅ `-H <host:port> -n Gadget`              | ⚠️ Attach only (`on_load: "wait"` if configured) | 🔄🔧 JS fallback (`CModule` disabled)     | ✅ Full             | 🔄🔧 JS `objc_getClassList` fallback | 🔧 Native `_bridgeAnythingToObjectiveC` | 🔄🔧 Disabled (`CModule` forbidden) | ✅ Mach exception handler            |
-| **Jailed iPhone + Gadget only** (no `gum-graft`, no debugger)          | ✅ `-H <host:port> -n Gadget`              | ⚠️ Attach only (`on_load: "wait"` if configured) | 🔄🔧 JS fallback (ObjC swizzle backtrace) | ✅ On swizzled ObjC | 🔄🔧 JS `objc_getClassList` fallback | N/A                                     | 🔄🔧 Disabled (`CModule` forbidden) | ✅ Mach exception handler            |
-| **Jailed iPhone: direct USB (`-U`)** (`get-task-allow`, no Gadget)     | ✅ `-U` on macOS (`-f`, `-n`, `-N`, `-p`)  | ✅ Via `debugserver` Gadget injection            | 🔄🔧 JS fallback (ObjC swizzle backtrace) | ✅ On swizzled ObjC | 🔄🔧 JS `objc_getClassList` fallback | N/A                                     | 🔄🔧 Disabled (`CModule` forbidden) | ✅ Mach exception handler            |
-| **Stock iPhone: App Store / TestFlight** (unmodified, no Gadget)       | ❌ Not reachable without repackaging       | N/A                                              | N/A                                       | N/A                 | N/A                                  | N/A                                     | N/A                                 | N/A                                  |
-
-#### Practical Notes per Configuration
-
-- **Debuggable (`get-task-allow`) vs. non-debuggable (App Store / TestFlight / Enterprise) apps on stock phones:**
-  - **Unmodified App Store and TestFlight builds** are signed for distribution without `get-task-allow` and without `FridaGadget.dylib` (App Store Connect rejects `get-task-allow = true` uploads): on a stock (non-jailbroken) iPhone, neither frooky nor a debugger can attach to them as-is. To instrument one on a stock iPhone, you need an unencrypted IPA, embed `FridaGadget.dylib` (plus `gum-graft` for Swift and C/C++ hooks), and re-sign it with an Apple Development profile (note that re-signing changes the signing Team ID, Keychain access groups, and entitlements tied to the original vendor account). On a jailbroken iPhone (`frida-server`), unmodified App Store and TestFlight apps work directly without repackaging.
-  - **`get-task-allow = true` (Apple Development / internal QA builds):** Having the `get-task-allow` entitlement in the binary only _permits_ a debugger (`lldb` / Xcode) to attach: **launching a `get-task-allow` app normally from the home screen without a debugger actively attached still runs under strict code signing**, so without `gum-graft` only Objective-C hooks are available. Conversely, if a QA/TestFlight/Enterprise build embeds `FridaGadget.dylib` without `get-task-allow`, no debugger can attach, so it always runs in the `Gadget + gum-graft` or `Gadget only` row.
-  - **Direct USB injection (`frooky -U` into a `get-task-allow` app without embedded `FridaGadget`):** When an internal QA or Xcode Development build has `get-task-allow = true` and no embedded `FridaGadget.dylib`, running `frooky -U` natively on macOS (not reachable from inside a Linux container) uses Frida's USB `debugserver` injector to load `~/.cache/frida/gadget-ios.dylib` (which must be signed with the same Apple Development Team ID and paired with `~/.cache/frida/gadget-ios.config` setting `"code_signing": "required"`). Because Frida detaches `debugserver` right after loading the Gadget, `CS_DEBUGGED` is cleared and modern `arm64e` iOS forbids runtime JIT/patching; because the app binary was not `gum-graft`ed, **only Objective-C swizzling works** (no Swift or C/C++ hooks). To hook Swift or C/C++ in a debuggable QA build on a stock iPhone, either repackage it with `FridaGadget.dylib` + `gum-graft` or embed `FridaGadget.dylib` and keep `lldb`/Xcode attached.
-- **Jailed devices without a debugger (`FridaGadget`):**
-  - **`"code_signing": "required"` vs. `"optional"` (`FridaGadget.config`):** Frida Gadget defaults to `"code_signing": "optional"`, which works in the Simulator, on jailbroken devices, or while `lldb`/Xcode is actively attached (`CS_DEBUGGED`). On a jailed physical iPhone **without** an attached debugger (both with and without `gum-graft`), `FridaGadget.config` **must** set `"code_signing": "required"` so `Process.codeSigningPolicy` is `"required"`, telling Frida to use pre-signed `gum-graft` trampolines and telling frooky to skip runtime JIT (`CModule` and `Memory.patchCode`) and swizzle Objective-C methods directly. Leaving `"code_signing": "optional"` without a debugger causes the app to crash immediately on hook installation or `CModule` compilation.
-  - **Objective-C:** Both app classes and Apple frameworks (`Foundation`, `UIKit`, `Security`, ...) work with or without `gum-graft`, except methods that pass or return C structs or unions by value, which are skipped (see [Swizzling](./under-the-hood/objc.md#swizzling)).
-  - **Swift and Native C/C++ (`gum-graft`):** Building the app (and any embedded `Frameworks/*.framework` binaries you want to instrument directly) with `gum-graft --ingest-function-starts --ingest-imports` enables Swift and C/C++ hooks without a debugger:
-    - **App and grafted frameworks:** Every function start is hookable by name, symbol, or `offset:`. Mid-function instruction offsets cannot be hooked.
-    - **Apple SDK Swift and system C libraries (`libc`, `CommonCrypto`, BoringSSL):** Hooks record **calls made from grafted binaries** (through their Mach-O imports). Calls made internally between system frameworks, `dlsym`-resolved calls, and inlined `@inlinable` Swift generics are not recorded.
-    - **`async` Swift methods:** Arguments on entry are recorded, while return values and thrown errors on completion are unavailable without a debugger or jailbreak.
-  - **`callerFilter` cost:** Filtering runs in JavaScript rather than native C code (~2–5 µs per call, or one stack-frame walk on Objective-C hooks), so avoid hooking ultra-high-frequency functions such as `malloc` or `free` on jailed devices.
-  - **[Why the Session Ended](#why-the-session-ended):** Self-termination tracking (`exit`, `_exit`, `kill`, `raise`) is unavailable on jailed devices without a debugger.
-- **Stripped Release apps:** In any configuration, Release builds strip the app's local Swift symbols, leaving Objective-C / `@objc` methods, exported framework APIs, and native `offset:` hooks (see [`08_stripped_apps`](./examples/ios/swift/08_stripped_apps)).
-- **Startup and Gadget ports:**
-  - On the **Simulator (local)**, `-f` launches via `xcrun simctl launch` and attaches right away (not suspended), so the earliest startup calls can run before hooks install.
-  - On **Frida Gadget**, start the app before attaching (`-n Gadget`); **only one Gadget app can listen on a port at a time** (default `27042`). Default builds use `on_load: "resume"`; to hold startup until frooky attaches, set `on_load: "wait"` in `FridaGadget.config`.
-  - Dynamically loaded frameworks register Objective-C and Swift types ~50 ms after load settles, so their `+load` or module initializers can be missed.
-
-See [Testing on iOS](./develop.md#testing-on-ios-beta) for building Gadget and `gum-graft` apps and connecting from the devcontainer.
+On iOS (beta), it depends on how the app runs which of them works: see [frooky on iOS](./ios.md).
 
 ### `targetReady`
 
@@ -690,6 +639,8 @@ isJailbroken.implementation = ObjC.implement(isJailbroken, () => 0);
 
 frooky installs its hooks after the scripts have run, so if a hook file hooks a method that a script replaced, frooky hooks the script's replacement and both run.
 
+On an iPhone without a jailbreak, a script that uses `CModule` or `ObjC.choose()` crashes the app, see [What Crashes the App](./ios.md#what-crashes-the-app).
+
 The bridges a script can use depend on the platform: on Android only `frida-java-bridge`, on iOS only `frida-objc-bridge` and `frida-swift-bridge`. A script that imports a bridge of the other platform is loaded as its own script and fails with `Dynamic require of "<bridge>" is not supported`.
 
 #### 4. Hybrid Scripts
@@ -774,11 +725,11 @@ INFO   No crash reported by Frida or the agent
 
 `-vv` also logs the full crash report if there is one, the type and time of the last message from the agent, and the RPC calls that failed because the session was gone.
 
-With `-v` or `-vv`, the agent watches the C library's `kill`, `tgkill`, `raise`, `exit`, `_exit`, `_Exit` and `quick_exit`, on Android and iOS (beta, not yet tested on iOS), from before the app is resumed. `Process.killProcess()`, `System.exit()` and Swift's `exit()` end up there too. What to expect:
+With `-v` or `-vv`, the agent watches the C library's `kill`, `tgkill`, `raise`, `exit`, `_exit`, `_Exit` and `quick_exit`, on Android and iOS (beta), from before the app is resumed. `Process.killProcess()`, `System.exit()` and Swift's `exit()` end up there too. What to expect:
 
 - **The app ends slightly later:** its call waits until the host has the report and the events captured so far, usually ~20 ms for a call from Java code and ~400 ms for one from native code, whose symbols are looked up, and at most ~1 s. Without `-v`, these events can be lost.
 - **The app can detect it:** like any native hook, it changes the first instructions of these functions.
 - **An uncaught Java exception** is reported as well, as Android ends the app with `Process.killProcess()` then. The stack trace contains `RuntimeInit$KillApplicationHandler`.
-- **Not reported:** an app that ends itself with a direct system call, and an app that the system or another process ends.
+- **Not reported:** an app that ends itself with a direct system call, and an app that the system or another process ends. On an iPhone without a jailbreak, only calls from the app's own binaries are reported, see [frooky on iOS](./ios.md#features-that-work-differently).
 - **The report names the code that ended the app, not what it detected.** Hook what the app may check, e.g. the files it reads, to find that out.
 - **Events of the ending call:** a hook on e.g. `Process.killProcess()` records no event for it, as the call never returns.

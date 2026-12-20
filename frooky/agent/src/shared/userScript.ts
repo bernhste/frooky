@@ -11,58 +11,59 @@ function formatLogArgs(args: unknown[]): string {
   return args.map((arg) => (arg instanceof ArrayBuffer ? hexdump(arg) : String(arg))).join(" ");
 }
 
-// Binds methods and exposes both `default` and the global name so destructuring imports work.
+type BridgeFunction = (...args: unknown[]) => unknown;
+
+// Calls a function of the bridge with the bridge as `this`, also after `const { perform } = Java`. Unlike with bind(),
+// classes keep their statics and prototype, e.g. `Java.ClassFactory.get()` and `ObjC.Object`.
+function callOnBridge(fn: BridgeFunction, bridge: object, module: () => object): BridgeFunction {
+  return new Proxy(fn, {
+    apply: (target, self: unknown, args) => Reflect.apply(target, self === undefined || self === module() ? bridge : self, args),
+  });
+}
+
+// Exposes the bridge also as `default` and by its global name, so each import style works.
 function wrapBridgeModule(bridgeValue: unknown, globalName: string): unknown {
   if (!bridgeValue || (typeof bridgeValue !== "object" && typeof bridgeValue !== "function")) {
     return bridgeValue;
   }
-  let proxy: unknown;
-  proxy = new Proxy(bridgeValue as Record<string, unknown>, {
-    get(target, prop) {
-      if (prop === "default" || prop === globalName) return proxy;
-      const val = Reflect.get(target, prop, target);
-      return typeof val === "function" ? val.bind(target) : val;
-    },
-    has(target, prop) {
-      return prop === "default" || prop === globalName || Reflect.has(target, prop);
-    },
-    getOwnPropertyDescriptor(target, prop) {
-      if (prop === "default" || prop === globalName) {
-        return { value: proxy, writable: false, enumerable: true, configurable: true };
-      }
-      const ownDesc = Reflect.getOwnPropertyDescriptor(target, prop);
-      if (ownDesc) {
-        if (typeof ownDesc.value === "function" && ownDesc.configurable) {
-          return { ...ownDesc, value: ownDesc.value.bind(target) };
+  const bridge = bridgeValue as object;
+  const functions = new Map<BridgeFunction, BridgeFunction>();
+  const isSelf = (prop: string | symbol) => prop === "default" || prop === globalName;
+  const valueOf = (prop: string | symbol): unknown => {
+    if (isSelf(prop)) return module;
+    const value: unknown = Reflect.get(bridge, prop, bridge);
+    if (typeof value !== "function") return value;
+    let wrapped = functions.get(value as BridgeFunction);
+    if (!wrapped) {
+      wrapped = callOnBridge(value as BridgeFunction, bridge, () => module);
+      functions.set(value as BridgeFunction, wrapped);
+    }
+    return wrapped;
+  };
+  // A Proxy must return the very value of a read-only property of its target, as ObjC's are: an empty target has none.
+  const module: object = new Proxy(
+    {},
+    {
+      get: (_, prop) => valueOf(prop),
+      set: (_, prop, value) => Reflect.set(bridge, prop, value, bridge),
+      has: (_, prop) => isSelf(prop) || Reflect.has(bridge, prop),
+      getPrototypeOf: () => Reflect.getPrototypeOf(bridge),
+      getOwnPropertyDescriptor: (_, prop) =>
+        isSelf(prop) || prop in bridge ? { value: valueOf(prop), writable: true, enumerable: true, configurable: true } : undefined,
+      ownKeys() {
+        const props = new Set<string | symbol>();
+        for (let current: object | null = bridge; current && current !== Object.prototype; current = Object.getPrototypeOf(current)) {
+          for (const name of Object.getOwnPropertyNames(current)) {
+            if (name !== "constructor") props.add(name);
+          }
         }
-        return ownDesc;
-      }
-      if (prop in target) {
-        const val = target[prop as string];
-        return {
-          value: typeof val === "function" ? val.bind(target) : val,
-          writable: true,
-          enumerable: true,
-          configurable: true,
-        };
-      }
-      return undefined;
+        props.add("default");
+        props.add(globalName);
+        return [...props];
+      },
     },
-    ownKeys(target) {
-      const props = new Set<string | symbol>();
-      let curr: object | null = target;
-      while (curr && curr !== Object.prototype) {
-        for (const name of Object.getOwnPropertyNames(curr)) {
-          if (name !== "constructor") props.add(name);
-        }
-        curr = Object.getPrototypeOf(curr);
-      }
-      props.add("default");
-      props.add(globalName);
-      return Array.from(props);
-    },
-  });
-  return proxy;
+  );
+  return module;
 }
 
 // Evaluates a host-compiled -l script IIFE with the agent's bridges and isolated console/send/rpc.

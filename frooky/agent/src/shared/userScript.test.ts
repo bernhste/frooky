@@ -1,12 +1,21 @@
 import { runUserScript, UserScriptBridge, UserScriptMessage } from "./userScript";
 
+class ClassFactory {
+  static get(loader: string) {
+    return new ClassFactory(loader);
+  }
+  constructor(readonly loader: string) {}
+}
 const bridge = {
   _ready: true,
+  ClassFactory,
   perform(cb: () => void) {
     if (!this._ready) throw new Error("bridge method not bound");
     cb();
   },
 };
+// How frida-objc-bridge defines most of its properties.
+Object.defineProperty(bridge, "Object", { enumerable: true, value: ClassFactory });
 const BRIDGES: UserScriptBridge[] = [{ module: "frida-java-bridge", global: "Java", value: bridge }];
 
 // runs `source` as script.js, returning what it posted
@@ -48,6 +57,29 @@ describe("runUserScript()", () => {
       { frooky: "userLog", script: "script.js", level: "info", text: "true" },
       { frooky: "userLog", script: "script.js", level: "info", text: "bound perform" },
     ]);
+  });
+
+  it("gives the script the classes of a bridge with their statics, also those in read-only properties", () => {
+    const posted = run(`
+      console.log(Java.ClassFactory.get("app").loader, new Java.Object("system").loader);
+      console.log(Java.ClassFactory.get("app") instanceof Java.ClassFactory, Java.Object === Java.Object);
+      console.log(Object.keys({ ...Java }).join());
+    `);
+
+    expect(posted.map((message) => "text" in message && message.text)).toEqual([
+      "app system",
+      "true true",
+      "_ready,ClassFactory,perform,Object,default,Java",
+    ]);
+  });
+
+  it("lets a script replace a property of the bridge", () => {
+    run(`Java._ready = false;`);
+    try {
+      expect(bridge._ready).toBe(false);
+    } finally {
+      bridge._ready = true;
+    }
   });
 
   it("posts console output with its level, and send() payloads, tagged with the script's name", () => {

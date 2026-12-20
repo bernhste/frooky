@@ -24,12 +24,14 @@ import { isSwiftBridgeObject } from "./decoders/swiftBridging";
 import type { SwiftAttachCallbacks } from "./hook/swiftHook";
 import { IMPORTED_C_TYPES } from "./importedCTypes";
 import { isInout, returnsVoid, SwiftMethodSignature, unwrapOptionalTypeDeclaration, withoutInout } from "./swiftMethodDeclaration";
+import { mangledNameAt } from "./swiftMethodSymbols";
 
 // Numbered workarounds for bugs of frida-swift-bridge 4.0.0-preview.1; remove each section once fixed upstream.
 // Keep each `Issue N` block self-contained (upstream file/function, root cause, and fix) for upstream PRs:
 //   - Issue 1: `Swift.Interceptor` `decodeBorrowedValue()` omits `MetadataKind.Optional` unwrapping
 //   - Issue 2: `resolveObjCType()` fails on metadata-less `__C.*` C enums, option sets, and typed constants
 //   - Issue 3: `PRIMITIVE_READERS` omits `Swift.Character`, surfacing `{ _str: string }` field objects
+//   - Issue 4: `parsedSignatureAt()` can't parse the name of a class method's dispatch thunk
 
 // Issue 1 (frida-swift-bridge `runtime/interceptor.ts`: `decodeBorrowedValue()`):
 //   Symptom: `Swift.Interceptor` delivers `Optional<T>` arguments and return values as `"none"` / `{ some: value }` for
@@ -411,4 +413,42 @@ export function unwrapSwiftCharacter(raw: unknown): string | undefined {
     if (typeof str === "string") return str;
   }
   return undefined;
+}
+
+// Issue 4 (frida-swift-bridge `runtime/interceptor.ts`: `parsedSignatureAt()`):
+//   Symptom: `Swift.Interceptor.attach()` throws `Error: could not parse signature: dispatch thunk of <method>` on the
+//     dispatch thunk (`...Tj`) of a class method. Some methods of Apple's frameworks have no other symbol on a device,
+//     e.g. `Foundation.JSONEncoder.encode(_:)`.
+//   Root cause: `symbolicate()` names the thunk with the prefix `dispatch thunk of `, which `parseSwiftSignature()`
+//     rejects, although a thunk takes the arguments of its method in the same registers.
+//   Workaround: name the thunk as its method while the bridge attaches, under a module path of its own, as the bridge
+//     caches the names of a module by its path.
+//   Upstream PR: Strip `dispatch thunk of ` from the demangled name in `parsedSignatureAt()`.
+const DISPATCH_THUNK_SUFFIX = "Tj";
+
+export function attachToDispatchThunk<T>(address: NativePointer, attach: () => T): T {
+  try {
+    return attach();
+  } catch (e) {
+    if (!(e instanceof Error) || !e.message.startsWith("could not parse signature: dispatch thunk of ")) throw e;
+    const thunk = mangledNameAt(address);
+    if (!thunk?.endsWith(DISPATCH_THUNK_SUFFIX)) throw e;
+    return withSymbolAt(address, thunk.slice(0, -DISPATCH_THUNK_SUFFIX.length), attach);
+  }
+}
+
+function withSymbolAt<T>(address: NativePointer, name: string, run: () => T): T {
+  const process = Process as { findModuleByAddress: (address: NativePointerValue) => Module | null };
+  const { findModuleByAddress } = process;
+  const target = address.strip();
+  const module = {
+    path: `${findModuleByAddress(target)?.path}!${name}`,
+    enumerateExports: () => [{ type: "function", name, address: target }],
+  } as unknown as Module;
+  process.findModuleByAddress = (other) => (target.equals(other as NativePointer) ? module : findModuleByAddress(other));
+  try {
+    return run();
+  } finally {
+    process.findModuleByAddress = findModuleByAddress;
+  }
 }

@@ -136,6 +136,7 @@ For details on tested OS versions and environments, see [Tested Environments](./
 - [Understanding Output Format](./docs/output.md)
 - [Parameter Declaration](./docs/parameter-declaration.md), [Return Type Declaration](./docs/return-type-declaration.md), and [Decoders](./docs/decoders.md)
 - [Additional Features](./docs/additional-features.md) (watch mode, stack traces, caller filters, early hooking, custom scripts)
+- [frooky on iOS](./docs/ios.md) (beta: setups, and the limits of an iPhone without a jailbreak)
 - [Security](./docs/security.md)
 - [Development / Local Testing](./docs/develop.md)
 - [Under the Hood: How frooky Works Internally](./docs/under-the-hood/README.md)

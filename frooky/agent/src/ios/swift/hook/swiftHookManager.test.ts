@@ -1008,6 +1008,23 @@ describe("SwiftHookManager", () => {
       RECORD_TEST_TIMEOUT_MS,
     );
 
+    // Apple's frameworks have only the dispatch thunk's symbol (`...Tj`) for this method on a device, and both in the simulator.
+    for (const method of ["encode(_:)", "$s10Foundation11JSONEncoderC6encodeyAA4DataVxKSERzlFTj"]) {
+      it(
+        `decodes the value Foundation.JSONEncoder encodes and the JSON it returns, hooked as ${method}`,
+        async () => {
+          const event = await apiEvent(
+            swiftHook("class", "Foundation.JSONEncoder", method),
+            "callJSONEncoder",
+            (e) => e.returnValue?.value === '{"token":"frooky-token","user":"admin"}',
+          );
+
+          expect(firstArg(event!)).toEqual({ token: "frooky-token", user: "admin" });
+        },
+        RECORD_TEST_TIMEOUT_MS,
+      );
+    }
+
     it(
       "decodes the string Foundation.UUID.init(uuidString:) parses and the UUID it returns",
       async () => {

@@ -24,7 +24,19 @@ export interface SelfTerminationOptions {
   deliver: (report: SelfTerminationReport, received: () => void) => void;
   terminators?: Terminator[];
   receiptTimeoutMs?: number;
+  // Filters and waits in JS, where CModule can't compile.
+  inJs?: boolean;
 }
+
+type ReportCall = (
+  terminator: Terminator,
+  value: number,
+  returnAddress: NativePointer,
+  fp: NativePointer,
+  sp: NativePointer,
+) => SelfTerminationReport | undefined;
+
+type Watch = Required<Pick<SelfTerminationOptions, "deliver" | "terminators" | "receiptTimeoutMs">> & { reportCall: ReportCall };
 
 // Filters in native code: a forked child has no thread that could release the JS lock, so entering JS there can hang it.
 const SOURCE = `
@@ -150,27 +162,100 @@ function captureStack(stackTrace: PlatformStackTrace, returnAddress: NativePoint
 }
 
 export function watchSelfTermination(options: SelfTerminationOptions): { detach(): void } {
-  if (Process.codeSigningPolicy === "required") {
-    logger.debug("Can't watch for the app ending itself: code signing is required");
-    return { detach() {} };
-  }
-  const { stackTrace, deliver, terminators = libcTerminators(), receiptTimeoutMs = SELF_TERMINATION_RECEIPT_TIMEOUT_MS } = options;
-  const timeoutUs = Math.max(0, Math.round(receiptTimeoutMs * 1000));
+  const {
+    stackTrace,
+    deliver,
+    terminators = libcTerminators(),
+    receiptTimeoutMs = SELF_TERMINATION_RECEIPT_TIMEOUT_MS,
+    inJs = Process.codeSigningPolicy === "required",
+  } = options;
   // One call leads to others, e.g. raise() to tgkill() and exit() to _exit(); a handled signal can be sent repeatedly.
   const reported = new Set<string>();
+  const reportCall: ReportCall = ({ name, pidArg, signalArg }, value, returnAddress, fp, sp) => {
+    const key = signalArg === undefined ? "exit" : SIGNAL_NAMES[value];
+    if (reported.has(key)) return undefined;
+    reported.add(key);
+    const args = signalArg === undefined ? [value] : [...(pidArg === undefined ? [] : [Process.id]), key];
+    return { call: `${name}(${args.join(", ")})`, ...captureStack(stackTrace, returnAddress, fp, sp) };
+  };
+  const watch = { deliver, terminators, receiptTimeoutMs, reportCall };
+  return inJs ? watchInJs(watch) : watchInNativeCode(watch);
+}
+
+const RECEIPT_POLL_SECONDS = 0.002;
+
+// Needs no protection for forked children: the sandbox of a jailed iOS device forbids fork().
+function watchInJs({ deliver, terminators, receiptTimeoutMs, reportCall }: Watch): { detach(): void } {
+  const deliveries: (() => void)[] = [];
+  // Frida starts a timer when the JS scope that set it exits. onEnter() waits in its own, so a nested scope sets the timer.
+  const startDeliveries = new NativeCallback(
+    () => {
+      for (const delivery of deliveries.splice(0)) runOnJsThread(delivery);
+    },
+    "void",
+    [],
+  );
+  const enterNestedScope = new NativeFunction(startDeliveries, "void", []);
+
+  const deliverAndWait = (report: SelfTerminationReport) => {
+    let received = false;
+    deliveries.push(() => {
+      try {
+        deliver(report, () => (received = true));
+      } catch (_) {
+        received = true;
+      }
+    });
+    enterNestedScope();
+    const deadline = Date.now() + receiptTimeoutMs;
+    // Thread.sleep() releases the JS lock, which the JS thread needs for the delivery.
+    while (!received && Date.now() < deadline) Thread.sleep(RECEIPT_POLL_SECONDS);
+  };
+
+  const listeners: InvocationListener[] = [];
+  for (const terminator of terminators) {
+    const { name, address, pidArg, signalArg } = terminator;
+    try {
+      listeners.push(
+        Interceptor.attach(address, {
+          onEnter(args) {
+            try {
+              if (pidArg !== undefined && ![Process.id, 0, -1].includes(args[pidArg].toInt32())) return;
+              const value = args[signalArg ?? 0].toInt32();
+              if (signalArg !== undefined && !(value in SIGNAL_NAMES)) return;
+              const { fp, rbp, sp } = this.context as unknown as Record<string, NativePointer>;
+              const report = reportCall(terminator, value, this.returnAddress, fp ?? rbp, sp);
+              if (!report) return;
+              if (isJsThread() || receiptTimeoutMs <= 0) deliver(report, () => {});
+              else deliverAndWait(report);
+            } catch (_) {
+              // Must never keep the app from ending.
+            }
+          },
+        }),
+      );
+    } catch (e) {
+      logger.debug(`Can't watch ${name}() for the app ending itself: ${e}`);
+    }
+  }
+  return {
+    detach() {
+      listeners.splice(0).forEach((listener) => listener.detach());
+      retainedForever.push(startDeliveries);
+    },
+  };
+}
+
+function watchInNativeCode({ deliver, terminators, receiptTimeoutMs, reportCall }: Watch): { detach(): void } {
+  const timeoutUs = Math.max(0, Math.round(receiptTimeoutMs * 1000));
   let markReceived: (ptr: NativePointer) => void = (ptr) => {
     ptr.writeS32(1);
   };
 
   const onTerminate = (id: number, value: number, returnAddress: NativePointer, fp: NativePointer, sp: NativePointer): NativePointer => {
     try {
-      const { name, pidArg, signalArg } = terminators[id];
-      const key = signalArg === undefined ? "exit" : SIGNAL_NAMES[value];
-      if (reported.has(key)) return NULL;
-      reported.add(key);
-      const args = signalArg === undefined ? [value] : [...(pidArg === undefined ? [] : [Process.id]), key];
-      const report = { call: `${name}(${args.join(", ")})`, ...captureStack(stackTrace, returnAddress, fp, sp) };
-
+      const report = reportCall(terminators[id], value, returnAddress, fp, sp);
+      if (!report) return NULL;
       if (isJsThread() || timeoutUs === 0) {
         deliver(report, () => {});
         return NULL;
