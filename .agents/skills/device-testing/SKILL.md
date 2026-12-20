@@ -23,7 +23,7 @@ frida-ps -U | head -3                                   # host frida can talk to
 frida --version; adb shell 'for f in /data/local/tmp/frida-server*; do $f --version; done'   # mismatch is the usual cause of connect errors
 ```
 
-Remote devices come from the gitignored `frooky-devices.yaml` (`docs/develop.md#remote-devices-frooky-devicesyaml`): `devices.py list` shows each entry with its state, and `-d <name>` selects it. A serial such as `emulator-5554` always means the local device. Appium for an `adb` entry is expected on port 4723 of its host, where the user runs `.devcontainer/host-services.sh restart --lan`; a `gadget` entry uses the WebDriverAgent on port 8100 of the device, without Appium. Only the user can start WebDriverAgent again if it stops.
+Remote devices come from the gitignored `frooky-devices.yaml` (`docs/develop.md#remote-devices`): `devices.py list` shows each entry with its state, and `-d <name>` selects it. A serial such as `emulator-5554` always means the local device. Appium for an `adb` entry is expected on port 4723 of its host, where the user runs `.devcontainer/host-services.sh restart --lan`; a `gadget` entry uses the WebDriverAgent on port 8100 of the device, without Appium. Only the user can start WebDriverAgent again if it stops.
 
 If no device is listed, stop and tell the user. The emulator and host services have to be started on the host, and you can't do that from inside the container.
 

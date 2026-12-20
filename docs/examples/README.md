@@ -14,22 +14,22 @@ Each folder shows one topic, and each file one feature, with the events it produ
 
 ## Topics
 
-| Folder                            | Java | Native (Android) | Objective-C | Swift | Shows                                                                                         |
-| --------------------------------- | :--: | :--------------: | :---------: | :---: | --------------------------------------------------------------------------------------------- |
-| `01_basic_hooking`                |  ✅  |        ✅        |     ✅      |  ✅   | Hooks by name, symbol, offset or pattern, overloads, constructors, inherited and nested types |
-| `02_parameters_and_return_values` |  ✅  |        ✅        |     ✅      |  ✅   | Named and output parameters (`direction`), return values, exceptions, `async` methods         |
-| `03_decoders`                     |  ✅  |        ✅        |     ✅      |  ✅   | What frooky decodes on its own, and custom decoders (`decoder`), `errno`, `types`             |
-| `04_decoder_settings`             |  ✅  |        ✅        |     ✅      |  ✅   | `maxItems`, `maxLength`, `maxDepth`, `argFilter`, `slice`, `byteFormat`                       |
-| `05_hook_settings`                |  ✅  |        ✅        |     ✅      |  ✅   | Stack traces, `callerFilter`, low-level functions such as `open`                              |
-| `06_settings_precedence`          |  ✅  |        ✅        |     ✅      |  ✅   | Settings of a file, hook collection, hook, parameter and return value                         |
-| `07_multiple_hooks`               |  ✅  |        ✅        |     ✅      |  ✅   | Several hooks on one method or function                                                       |
-| `08_early_hooking`                |  ✅  |        ✅        |     ❌      |  ❌   | Spawn (`-f`) vs. attach, hooks while a library loads, `installEarly`                          |
-| `08_stripped_apps`                |  ❌  |        ❌        |     ❌      |  ✅   | What still works in a release build: Apple's APIs, `@objc` methods, offsets                   |
-| `09_custom_scripts`               |  ❌  |        ✅        |     ❌      |  ❌   | Your own Frida script with `-l`                                                               |
+| Folder                            | Java | Native (Android) | Objective-C | Native (iOS) | Swift | Shows                                                                                         |
+| --------------------------------- | :--: | :--------------: | :---------: | :----------: | :---: | --------------------------------------------------------------------------------------------- |
+| `01_basic_hooking`                |  ✅  |        ✅        |     ✅      |      ✅      |  ✅   | Hooks by name, symbol, offset or pattern, overloads, constructors, inherited and nested types |
+| `02_parameters_and_return_values` |  ✅  |        ✅        |     ✅      |      ✅      |  ✅   | Named and output parameters (`direction`), return values, exceptions, `async` methods         |
+| `03_decoders`                     |  ✅  |        ✅        |     ✅      |      ❌      |  ✅   | What frooky decodes on its own, and custom decoders (`decoder`), `errno`, `types`             |
+| `04_decoder_settings`             |  ✅  |        ✅        |     ✅      |      ✅      |  ✅   | `maxItems`, `maxLength`, `maxDepth`, `argFilter`, `slice`, `byteFormat`                       |
+| `05_hook_settings`                |  ✅  |        ✅        |     ✅      |      ✅      |  ✅   | Stack traces, `callerFilter`, low-level functions such as `open`                              |
+| `06_settings_precedence`          |  ✅  |        ✅        |     ✅      |      ❌      |  ✅   | Settings of a file, hook collection, hook, parameter and return value                         |
+| `07_multiple_hooks`               |  ✅  |        ✅        |     ✅      |      ❌      |  ✅   | Several hooks on one method or function                                                       |
+| `08_early_hooking`                |  ✅  |        ✅        |     ❌      |      ❌      |  ❌   | Spawn (`-f`) vs. attach, hooks while a library loads, `installEarly`                          |
+| `08_stripped_apps`                |  ❌  |        ❌        |     ❌      |      ❌      |  ✅   | What still works in a release build: Apple's APIs, `@objc` methods, offsets                   |
+| `09_custom_scripts`               |  ❌  |        ✅        |     ✅      |      ❌      |  ❌   | Your own Frida script with `-l`: a crash report, a return value the script changes            |
 
 ## Running an Example
 
-Start frooky, and press "Start" in the target app once frooky reports `Hooks ready`.
+The examples and the target apps are in this repository, so clone it first, see [Installation](../../README.md#installation). Start frooky, and press "Start" in the target app once the status bar shows `# Hooks`, see [While frooky Runs](../cli.md#while-frooky-runs).
 
 **Android**, with a device or emulator that runs `frida-server`:
 
@@ -42,7 +42,8 @@ frooky -U -f value_passing_java.frooky.target.app docs/examples/android/java/01_
 **iOS Simulator**, on a Mac:
 
 ```bash
-cd tests/target-apps/ios && make build install TARGET_APP=value-passing && cd -
+uv run scripts/target_apps.py build -p ios value-passing
+uv run scripts/devices.py install --platform ios value-passing
 frooky -f value_passing.frooky.target.app docs/examples/ios/objc/01_basic_hooking/01_hook_by_name.yaml -e
 ```
 

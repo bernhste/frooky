@@ -1,0 +1,25 @@
+metadata:
+  name: "Parameters (iOS, Native): Return Values"
+  description: |
+    `returns` declares the type of the return value, here a `CGFloat`, which is a `double` on 64-bit iOS.
+  version: 1
+  author: frooky dev
+  platform: iOS
+
+# Target: tests/target-apps/ios/value-passing (MastgTest.swift), press "Start".
+# Run:    frooky -U -f value_passing.frooky.target.app docs/examples/ios/native/02_parameters_and_return_values/03_return_values.yaml   (iOS device)
+#         frooky -f value_passing.frooky.target.app docs/examples/ios/native/02_parameters_and_return_values/03_return_values.yaml      (iOS Simulator on this Mac)
+# See:    docs/hook-files.md#return-values
+
+hookCollections:
+  # CGFloat CGRectGetWidth(CGRect rect)
+  # Docs: https://developer.apple.com/documentation/coregraphics/cgrectgetwidth(_:)
+  - module: CoreGraphics
+    settings:
+      callerFilter: { startsWith: MASTestApp }
+    hooks:
+      - symbol: CGRectGetWidth
+        returns: double
+
+# Expected events:
+#   CGRectGetWidth: returnValue {type: double, value: 3}

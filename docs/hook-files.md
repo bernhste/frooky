@@ -86,7 +86,17 @@ Editors can use the schema for autocompletion, e.g. VS Code with the [YAML exten
 
 ## Parameters
 
-A parameter has a type, and optionally a name and settings. The short form lists them in this order:
+`params` lists the parameters of a method or function, each with its type and optionally a name and settings:
+
+```yaml
+module: libc.so
+hooks:
+  - symbol: write
+    params:
+      - [int, fd, { decoder: fd }]   # type, name, settings
+      - ["const void *", buf]        # type, name
+      - size_t                       # type only
+```
 
 | You declare      | Short form                   | Long form                                            |
 | ---------------- | ---------------------------- | ---------------------------------------------------- |
@@ -95,9 +105,8 @@ A parameter has a type, and optionally a name and settings. The short form lists
 | Settings         | `[int, { decoder: fd }]`     | `{ type: int, settings: { decoder: fd } }`           |
 | A name, settings | `[int, fd, { decoder: fd }]` | `{ type: int, name: fd, settings: { decoder: fd } }` |
 
-Name your parameters: events show the name next to the value, and [`slice`](./decoders.md#slice-decode-only-the-part-with-the-data) refers to other parameters by it. A name consists of letters, digits, `_` and `$`, and doesn't start with a digit. `$ret` is reserved for the return value. A name that a `slice` refers to must be unique within the hook.
-
-The settings of a parameter apply to it alone, e.g. how to decode it (`decoder`), when (`direction`) or which of its values to record (`argFilter`). [All Settings](#all-settings) lists them.
+- **Names** appear in the events next to the value, and [`slice`](./decoders.md#slice-decode-only-the-part-with-the-data) refers to other parameters by them. A name has letters, digits, `_` and `$`, and doesn't start with a digit. `$ret` is reserved for the return value, and a name that a `slice` refers to must be unique within the hook.
+- **Settings** apply to this parameter alone, e.g. `decoder`, `direction` or `argFilter`, see [All Settings](#all-settings).
 
 What `params` does depends on the kind of hook:
 
@@ -110,11 +119,12 @@ What `params` does depends on the kind of hook:
 
 ### Java Parameters
 
-Types are written as in Java, e.g. `byte[]`, `String` or `java.lang.String`, see [Java Types](./java-hook-declaration.md#java-types):
+Types are written as in Java, e.g. `byte[]`, `String` or `java.lang.String`, see [Java Types](./java-hook-declaration.md#java-types). This hooks one [constructor of `WebView`](https://developer.android.com/reference/kotlin/android/webkit/WebView#public-constructors):
 
 ```yaml
 javaClass: android.webkit.WebView
 hooks:
+  # WebView(context: Context, attrs: AttributeSet?, defStyleAttr: Int, privateBrowsing: Boolean)
   - method: $init
     params:
       - [android.content.Context, context]
@@ -123,19 +133,14 @@ hooks:
       - [boolean, privateBrowsing]
 ```
 
-This hooks one [constructor](https://developer.android.com/reference/kotlin/android/webkit/WebView#public-constructors):
-
-```kotlin
-WebView(context: Context, attrs: AttributeSet?, defStyleAttr: Int, privateBrowsing: Boolean)
-```
-
 ### Native Parameters
 
-Types are written as in C. Parameters with and without a name can be mixed:
+Types are written as in C, see [How frooky Picks a Decoder](./decoders-native.md#how-frooky-picks-a-decoder). [`types`](./decoders-native.md#own-type-names) declares type names that frooky doesn't know, e.g. `GLfloat`. This hooks [`sqlite3_exec`](https://sqlite.org/c3ref/exec.html):
 
 ```yaml
 module: libsqlite.so
 hooks:
+  # int sqlite3_exec(sqlite3 *, const char *sql, int (*callback)(void *, int, char **, char **), void *, char **errmsg)
   - symbol: sqlite3_exec
     params:
       - "sqlite3 *"
@@ -146,29 +151,9 @@ hooks:
     returns: int
 ```
 
-This hooks [`sqlite3_exec`](https://sqlite.org/c3ref/exec.html):
-
-```c
-int sqlite3_exec(
-  sqlite3*,                                  /* An open database */
-  const char *sql,                           /* SQL to be evaluated */
-  int (*callback)(void*,int,char**,char**),  /* Callback function */
-  void *,                                    /* 1st argument to callback */
-  char **errmsg                              /* Error msg written here */
-);
-```
-
-[Decoders for Native Hooks](./decoders-native.md#how-frooky-picks-a-decoder) describes how each type is decoded, and [`types`](./decoders-native.md#own-type-names) declares type names that frooky doesn't know, e.g. `GLfloat`.
-
 ### Optional Arguments
 
-Some C functions take optional arguments, written as `...`, e.g. the `mode` of [`open`](https://www.man7.org/linux/man-pages/man2/open.2.html) or the values of `printf`:
-
-```c
-int open(const char *path, int flags, ... /* mode_t mode */);
-```
-
-You can declare them like other parameters, but frooky can't know whether the caller passed them. If not, the value is a leftover without meaning. The other arguments tell: `mode` only counts if `flags` contains `O_CREAT` or `O_TMPFILE`, and the format of `printf` says how many values there are.
+The optional arguments of a C function (`...`), e.g. the `mode` of [`open`](https://www.man7.org/linux/man-pages/man2/open.2.html), can be declared like other parameters. frooky can't know whether the caller passed them: if not, the value has no meaning. The other arguments tell, e.g. `mode` only counts if `flags` contains `O_CREAT` or `O_TMPFILE`.
 
 > [!IMPORTANT]
 > On iOS, leave optional arguments out. They are passed in another place than the other arguments, so frooky shows a wrong value even if the caller passed them.

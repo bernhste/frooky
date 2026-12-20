@@ -1,0 +1,27 @@
+metadata:
+  name: "Hook Settings (iOS, Native): callerFilter"
+  description: |
+    `callerFilter` only records calls whose direct caller's module matches, e.g. the app's own calls.
+  version: 1
+  author: frooky dev
+  platform: iOS
+
+# Target: tests/target-apps/ios/value-passing (MastgTest.swift), press "Start".
+# Run:    frooky -U -f value_passing.frooky.target.app docs/examples/ios/native/05_hook_settings/02_caller_filter.yaml   (iOS device)
+#         frooky -f value_passing.frooky.target.app docs/examples/ios/native/05_hook_settings/02_caller_filter.yaml      (iOS Simulator on this Mac)
+# See:    docs/filters-and-stack-traces.md#caller-filters
+
+hookCollections:
+  # CGFloat CGRectGetHeight(CGRect rect)
+  # Docs: https://developer.apple.com/documentation/coregraphics/cgrectgetheight(_:)
+  # MASTestApp.debug.dylib in a Debug build, MASTestApp in a Release build
+  - module: CoreGraphics
+    settings:
+      callerFilter: { startsWith: MASTestApp }
+    hooks:
+      - symbol: CGRectGetHeight
+        returns: double
+
+# Expected events:
+#   only the app's call: CGRectGetHeight returnValue {type: double, value: 4}
+#   without the callerFilter, also the calls of iOS: more than 1000 in a few seconds

@@ -1,0 +1,24 @@
+metadata:
+  name: "Basic Hooking (iOS, Native): Module Wildcards"
+  description: |
+    A `*` in `module` hooks the function in every module whose file name matches, also in modules that load later.
+  version: 1
+  author: frooky dev
+  platform: iOS
+
+# Target: tests/target-apps/ios/value-passing (MastgTest.swift), press "Start".
+# Run:    frooky -U -f value_passing.frooky.target.app docs/examples/ios/native/01_basic_hooking/04_module_wildcards.yaml   (iOS device)
+#         frooky -f value_passing.frooky.target.app docs/examples/ios/native/01_basic_hooking/04_module_wildcards.yaml      (iOS Simulator on this Mac)
+# See:    docs/native-hook-declaration.md#module-wildcards
+
+hookCollections:
+  # unsigned char *CC_SHA256(const void *data, CC_LONG len, unsigned char *md)
+  # Docs: https://developer.apple.com/library/archive/documentation/System/Conceptual/ManPages_iPhoneOS/man3/CC_SHA256.3cc.html
+  - module: libcommon*.dylib
+    hooks:
+      - CC_SHA256
+
+# Expected events:
+#   CC_SHA256: argsIn [{name: data, value: "frooky"}, {name: len, value: 6}],
+#              argsOut [{name: md, value: "0xe710c5b88dc209bb723ca261d2a1828cc1089fd23f9f81e92a079e0111219afc"}],
+#              returnValue the address of md

@@ -17,6 +17,7 @@ What applies to every platform and language.
 
 | Page                                                      | Content                                                |
 | --------------------------------------------------------- | ------------------------------------------------------ |
+| [frooky for Frida Users](./frida-users.md)                | Frida's calls and their hook-file equivalents          |
 | [Hook Files](./hook-files.md)                             | Structure, parameters, return values, settings         |
 | [Decoders](./decoders.md)                                 | Decoder settings, and the decoders of all languages    |
 | [Filters and Stack Traces](./filters-and-stack-traces.md) | `argFilter`, `callerFilter`, stack traces              |
@@ -27,10 +28,10 @@ What applies to every platform and language.
 
 ## Platforms
 
-| Platform    | Setup and limits                                          | Examples                                   |
-| ----------- | --------------------------------------------------------- | ------------------------------------------ |
-| **Android** | [Early Hooking](./startup-and-stability.md#early-hooking) | [`examples/android/`](./examples/android/) |
-| **iOS**     | [frooky on iOS](./ios.md)                                 | [`examples/ios/`](./examples/ios/)         |
+| Platform    | Setup and limits                  | Examples                                   |
+| ----------- | --------------------------------- | ------------------------------------------ |
+| **Android** | [frooky on Android](./android.md) | [`examples/android/`](./examples/android/) |
+| **iOS**     | [frooky on iOS](./ios.md)         | [`examples/ios/`](./examples/ios/)         |
 
 ## Languages
 

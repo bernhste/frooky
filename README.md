@@ -103,7 +103,7 @@ uv run frooky -h
 
 ## Usage
 
-Choose the device and the app as with Frida, and pass one or more hook files:
+Choose the device and the app as with Frida, and pass one or more hook files. [frooky for Frida Users](./docs/frida-users.md) shows how Frida's calls map to hook files.
 
 ```bash
 # Start an app on a USB device or emulator, and also print the events (-e)
@@ -119,7 +119,9 @@ frooky -U -f org.owasp.mastestapp -l bypass.js crypto.yaml
 frooky -H 192.0.2.10:27042 -n Gadget keychain.yaml
 ```
 
-While frooky runs, press `s` for statistics of your hooks, `r` to reload the hook files and `e` to show or hide the events. [Command Line](./docs/cli.md) describes all options, e.g. `-m` and `--format json` for a short, readable output file.
+[frooky on Android](./docs/android.md) and [frooky on iOS](./docs/ios.md) describe the setups, e.g. how Frida Gadget gets into an app.
+
+While frooky runs, press `s` for statistics of your hooks, `r` to reload the hook files and `e` to show or hide the events, see [While frooky Runs](./docs/cli.md#while-frooky-runs). [Command Line](./docs/cli.md) describes all options, e.g. `-m` and `--format json` for a short, readable output file.
 
 ## Supported Languages
 
@@ -152,8 +154,10 @@ Other targets that [Frida supports](https://frida.re/docs/modes/), e.g. a jailbr
 
 The [documentation](./docs/README.md) lists all pages by topic, platform and language. The main pages:
 
+- [frooky for Frida Users](./docs/frida-users.md): Frida's calls and their hook-file equivalents
 - [Examples](./docs/examples/README.md): one hook file per feature, with the events it produces
 - [Hook Files](./docs/hook-files.md): structure, parameters, return values and all settings
+- [frooky on Android](./docs/android.md) and [frooky on iOS](./docs/ios.md): setups and limits
 - [Filters and Stack Traces](./docs/filters-and-stack-traces.md): record only certain calls, and where they come from
 - [Startup and Stability](./docs/startup-and-stability.md): early hooking, performance, crashes
 - [Output Format](./docs/output.md): the fields of each event

@@ -1,0 +1,28 @@
+metadata:
+  name: "Basic Hooking (iOS, Native): Symbol Wildcards"
+  description: |
+    A `*` in a symbol hooks every exported function whose name matches. `returns` applies to each of them.
+  version: 1
+  author: frooky dev
+  platform: iOS
+
+# Target: tests/target-apps/ios/value-passing (MastgTest.swift), press "Start".
+# Run:    frooky -U -f value_passing.frooky.target.app docs/examples/ios/native/01_basic_hooking/03_symbol_wildcards.yaml   (iOS device)
+#         frooky -f value_passing.frooky.target.app docs/examples/ios/native/01_basic_hooking/03_symbol_wildcards.yaml      (iOS Simulator on this Mac)
+# See:    docs/native-hook-declaration.md#symbol-wildcards
+
+hookCollections:
+  # CGFloat CGRectGetWidth(CGRect rect), CGFloat CGRectGetHeight(CGRect rect), CGRectGetMinX, ...
+  # Docs: https://developer.apple.com/documentation/coregraphics/cgrectgetwidth(_:)
+  - module: CoreGraphics
+    settings:
+      callerFilter: { startsWith: MASTestApp }   # only the app's calls, iOS calls them all the time
+    hooks:
+      - symbol: CGRectGet*
+        returns: double
+
+# Expected events:
+#   8 functions hooked (CGRectGetHeight, CGRectGetMaxX, ..., CGRectGetWidth)
+#   CGRectGetWidth: returnValue {type: double, value: 3}
+#   CGRectGetHeight: returnValue {type: double, value: 4}
+#   On an iPhone without a jailbreak, frooky warns that the 6 others can't record anything: the app doesn't call them.

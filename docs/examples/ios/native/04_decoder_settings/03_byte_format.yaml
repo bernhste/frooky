@@ -1,0 +1,22 @@
+metadata:
+  name: "Decoder Settings (iOS, Native): byteFormat"
+  description: |
+    `byteFormat: hex` shows buffers as hex, also those that hold text.
+  version: 1
+  author: frooky dev
+  platform: iOS
+
+# Target: tests/target-apps/ios/value-passing (MastgTest.swift), press "Start".
+# Run:    frooky -U -f value_passing.frooky.target.app docs/examples/ios/native/04_decoder_settings/03_byte_format.yaml   (iOS device)
+#         frooky -f value_passing.frooky.target.app docs/examples/ios/native/04_decoder_settings/03_byte_format.yaml      (iOS Simulator on this Mac)
+# See:    docs/decoders.md#byteformat-choose-how-byte-buffers-are-decoded
+
+hookCollections:
+  # unsigned char *CC_SHA256(const void *data, CC_LONG len, unsigned char *md)
+  # Docs: https://developer.apple.com/library/archive/documentation/System/Conceptual/ManPages_iPhoneOS/man3/CC_SHA256.3cc.html
+  - module: libcommonCrypto.dylib
+    hooks:
+      - [CC_SHA256, { byteFormat: hex }]
+
+# Expected events:
+#   CC_SHA256: argsIn [{name: data, value: "0x66726f6f6b79"}, {name: len, value: 6}], the bytes of "frooky" as hex

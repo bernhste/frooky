@@ -145,20 +145,50 @@ Frida can't start an app suspended here: frooky starts it with `xcrun simctl lau
 
 ### Frida Gadget With `gum-graft`
 
-The best setup for an iPhone without a jailbreak. The app is built or repackaged with:
+The best setup for an iPhone without a jailbreak. You need a Mac with Xcode, an Apple Development team, and the app as a `.app` folder: built from source, or from a decrypted IPA (`Payload/<App>.app`). Use the Frida version of frooky for Gadget and `gum-graft`: the header of `frooky` shows it as `Frida host`.
 
-1. `FridaGadget.dylib` embedded in the app.
-2. `gum-graft --ingest-function-starts --ingest-imports`, run on the app's binary and on each embedded framework you want to hook.
-3. `"code_signing": "required"` in `FridaGadget.config`.
-4. A signature of your Apple Development team, applied last.
+1. **Get Gadget and `gum-graft`** from [Frida's releases](https://github.com/frida/frida/releases): `frida-gadget-<version>-ios-universal.dylib.xz` and `gum-graft-<version>-macos-<arch>.xz`. Unpack both with `xz -d`, make `gum-graft` executable, and set the Gadget's install name:
 
-Start the app on the iPhone, then attach:
+   ```bash
+   mv frida-gadget-*-ios-universal.dylib FridaGadget.dylib
+   install_name_tool -id @rpath/FridaGadget.dylib FridaGadget.dylib
+   ```
 
-```bash
-frooky -H <host:port> -n Gadget hooks.yaml
-```
+2. **Make the app load Gadget.** Built from source: link it, e.g. with `OTHER_LDFLAGS = -Wl,-needed_library,<path>/FridaGadget.dylib` in Xcode. A finished app needs a load command for `@rpath/FridaGadget.dylib` in its binary, added with a tool such as `insert_dylib`. Copy `FridaGadget.dylib` to `<App>.app/Frameworks/`.
 
-[Testing on iOS](./develop.md#testing-on-ios) shows how frooky's own test apps are built this way, and how to reach the Gadget over USB or Wi-Fi.
+3. **Run `gum-graft`** on the binary with the app's code and on each embedded framework you want to hook:
+
+   ```bash
+   gum-graft --ingest-function-starts --ingest-imports <App>.app/<App>
+   gum-graft --ingest-function-starts --ingest-imports <App>.app/Frameworks/<Name>.framework/<Name>
+   ```
+
+   A debug build of Xcode 16 or later has the app's code in `<App>.app/<App>.debug.dylib`. For a dylib or framework, `gum-graft` doesn't update the segment count of its chained fixups, and iOS refuses to load it with `chained fixups, seg_count does not match number of segments`. frooky's build corrects the count afterwards, see `_fix_chained_fixups_seg_count()` in [`prepare_ios_build.py`](../tests/target-apps/ios/prepare_ios_build.py).
+
+4. **Write `<App>.app/FridaGadget.config`.** Use `"address": "0.0.0.0"` to connect over Wi-Fi:
+
+   ```json
+   {
+     "interaction": { "type": "listen", "address": "127.0.0.1", "port": 27042, "on_load": "resume" },
+     "code_signing": "required"
+   }
+   ```
+
+5. **Sign** every dylib and framework first, then the app with its entitlements. A repackaged app also needs a provisioning profile of your team as `<App>.app/embedded.mobileprovision`:
+
+   ```bash
+   codesign -d --entitlements - --xml <App>.app > app.entitlements
+   codesign --force --sign "Apple Development: <name>" --timestamp=none <App>.app/Frameworks/*
+   codesign --force --sign "Apple Development: <name>" --timestamp=none --entitlements app.entitlements <App>.app
+   ```
+
+6. **Install and start the app**, e.g. with `xcrun devicectl device install app --device <UDID> <App>.app`, then attach:
+
+   ```bash
+   frooky -H <iphone-ip>:27042 -n Gadget hooks.yaml
+   ```
+
+frooky's target apps are built this way from source by `scripts/target_apps.py build -p ios --sdk device --gum-graft`, and tested on an iPhone, see [Testing on iOS](./develop.md#testing-on-ios). Adding the load command to a finished app (step 2) isn't tested.
 
 ### Frida Gadget Only
 

@@ -569,7 +569,7 @@ When frooky exits, the host calls `prepareDetach` before it unloads the agent. E
 
 ## Performance
 
-[`benchmark_hooks.py`](../develop.md#benchmark_hookspy) measures what a hooked call costs on the thread that calls the method or function. The times are the median of 5 rounds on one thread that does nothing but call the target, with QuickJS and Frida 17.32.1 in December 2026. The devices are Android 16 emulators with frida-server, and an iPhone without a jailbreak and the iOS Simulator, both with iOS 27.3 and Frida Gadget. Compare the rows of one column, not the columns: emulators and phones differ. [Performance](../startup-and-stability.md#performance) says what this means for your hooks.
+[`benchmark_hooks.py`](../develop.md#benchmarks) measures what a hooked call costs on the thread that calls the method or function. The times are the median of 5 rounds on one thread that does nothing but call the target, with QuickJS and Frida 17.32.1 in December 2026. The devices are Android 16 emulators with frida-server, and an iPhone without a jailbreak and the iOS Simulator, both with iOS 27.3 and Frida Gadget. Compare the rows of one column, not the columns: emulators and phones differ. [Performance](../startup-and-stability.md#performance) says what this means for your hooks.
 
 | Native hook, time per call                               | Android arm64 (µs) | Android x86_64 (µs) | iPhone (µs) | iOS Simulator (µs) |
 | -------------------------------------------------------- | -----------------: | ------------------: | ----------: | -----------------: |
@@ -632,7 +632,7 @@ Where the time goes:
 - **First call on a thread:** takes longer, e.g. 10-60 µs for a plain native hook and 0.1-0.5 ms for a Java hook.
 - **Sending the events** happens on Frida's JS thread, but it takes turns with the hooks, which is why it shows up in the time of a call.
 
-[`benchmark_load.py`](../develop.md#benchmark_loadpy) measures what happens when the app calls hooks as often as it can, which no app does for long. frooky dropped no events in any of these cases:
+[`benchmark_load.py`](../develop.md#benchmarks) measures what happens when the app calls hooks as often as it can, which no app does for long. frooky dropped no events in any of these cases:
 
 | Several threads call one hook without a pause | Android arm64 (events/s) | Android x86_64 (events/s) | iPhone (events/s) | iOS Simulator (events/s) |
 | --------------------------------------------- | -----------------------: | ------------------------: | ----------------: | -----------------------: |

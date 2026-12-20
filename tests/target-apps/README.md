@@ -17,7 +17,7 @@ Each app's `README.md` lists what its methods or functions are for.
 
 ## Building, Installing, and Deleting
 
-From the repository root, build with [`scripts/target_apps.py`](../../docs/develop.md#target_appspy) (cached by default; pass `-c` for a clean build) and install or delete with [`scripts/devices.py`](../../docs/develop.md#devicespy):
+From the repository root, build with [`scripts/target_apps.py`](../../docs/develop.md#scripts) (cached by default; pass `-c` for a clean build) and install or delete with [`scripts/devices.py`](../../docs/develop.md#scripts):
 
 ```bash
 uv run scripts/target_apps.py build -p android                        # all Android apps without Gadget (cached)
