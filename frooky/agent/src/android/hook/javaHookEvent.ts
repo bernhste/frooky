@@ -9,11 +9,7 @@ import { toJavaTypeName } from "../../shared/inputParsing/inputJavaNames";
 import { logTypeName } from "../../shared/logTypeName";
 
 export class JavaHookEvent extends HookEvent {
-  readonly type = "hook-java";
-  readonly javaClass: string;
-  readonly declaringClass?: string;
-  readonly method: string;
-  readonly methodType: MethodType;
+  declare private readonly hook: JavaHook;
 
   constructor(
     hook: JavaHook,
@@ -23,12 +19,28 @@ export class JavaHookEvent extends HookEvent {
     stackTrace?: HookStackTrace,
     exception?: string,
   ) {
-    super(decodedArgs, returnValue, stackTrace, exception);
-    this.javaClass = hookedClassName(hook);
-    if (hook.inheritedBy) this.declaringClass = String(hook.method.holder.$className);
-    this.method = hook.methodName;
-    this.methodType = hook.methodType;
-    this.hashCode = hashCode;
+    super(decodedArgs, returnValue, stackTrace, exception, hashCode);
+    this.hook = hook;
+  }
+
+  get type() {
+    return "hook-java";
+  }
+
+  get javaClass(): string {
+    return hookedClassName(this.hook);
+  }
+
+  get declaringClass(): string | undefined {
+    return this.hook.inheritedBy && String(this.hook.method.holder.$className);
+  }
+
+  get method(): string {
+    return this.hook.methodName;
+  }
+
+  get methodType(): MethodType {
+    return this.hook.methodType;
   }
 
   protected outputValues(fridaTypes: boolean): Pick<HookEvent, "argsIn" | "argsOut" | "returnValue"> {

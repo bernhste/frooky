@@ -14,6 +14,7 @@ import {
   projectBox,
   projectEnumData,
   readEnumCase,
+  readString,
   readValue,
   resolveType,
   shouldPassIndirectly,
@@ -33,6 +34,7 @@ import { mangledNameAt } from "./swiftMethodSymbols";
 //   - Issue 3: `PRIMITIVE_READERS` omits `Swift.Character`, surfacing `{ _str: string }` field objects
 //   - Issue 4: `parsedSignatureAt()` can't parse the name of a class method's dispatch thunk
 //   - Issue 5: `attach()` and `attachAsync()` decode the arguments of every call, also of one the hook doesn't record
+//   - Issue 6: `attach()` looks up how each value is passed again in every call
 
 // Issue 1 (frida-swift-bridge `runtime/interceptor.ts`: `decodeBorrowedValue()`):
 //   Symptom: `Swift.Interceptor` delivers `Optional<T>` arguments and return values as `"none"` / `{ some: value }` for
@@ -491,13 +493,113 @@ function withoutDroppedCalls(
   const { onEnter, onLeave } = listener as ScriptInvocationListenerCallbacks;
   return {
     onEnter(args) {
-      this.isDropped = dropsCall(this);
-      if (!this.isDropped) onEnter?.call(this, args);
+      if (dropsCall(this)) return;
+      if (onLeave) this.isRecorded = true;
+      onEnter?.call(this, args);
     },
     ...(onLeave && {
       onLeave(this: InvocationContext, returnValue: InvocationReturnValue) {
-        if (!this.isDropped) onLeave.call(this, returnValue);
+        if (this.isRecorded) onLeave.call(this, returnValue);
       },
     }),
   };
+}
+
+// Issue 6 (frida-swift-bridge `runtime/interceptor.ts`: `materializeArgs()`, `materializeReturn()`, `exposeSelf()`):
+//   Symptom: The bridge adds ~35 us to each call of a hooked function, also if it only takes and returns an `Int`.
+//   Root cause: Each call goes through the metadata of every type (`valueWitnesses`, `loweredScalars()`, allocator,
+//     scratch memory) and defines `self` and `typeArguments` as new properties of the invocation context.
+//   Workaround: Functions that only take and return plain values in registers get a listener of frooky's own. The bridge
+//     still reads all others.
+//   Upstream PR: Plan registers and readers of all parameters once in `attach()`, and define `self` and `typeArguments` on
+//     a prototype.
+type Registers = Record<string, NativePointer & number>;
+
+const scratch = Memory.alloc(8);
+
+// Each reader gets what `readValue()` of the bridge returns for the type. No other thread can run a script in between.
+const fromRegister = (read: (address: NativePointer) => unknown) => (register: NativePointer) => read(scratch.writePointer(register));
+
+const PLAIN_INTEGERS: Record<string, (register: NativePointer) => unknown> = {
+  "Swift.Int": fromRegister((p) => p.readS64()),
+  "Swift.Int64": fromRegister((p) => p.readS64()),
+  "Swift.UInt": fromRegister((p) => p.readU64()),
+  "Swift.UInt64": fromRegister((p) => p.readU64()),
+  "Swift.Int32": fromRegister((p) => p.readS32()),
+  "Swift.UInt32": fromRegister((p) => p.readU32()),
+  "Swift.Int16": fromRegister((p) => p.readS16()),
+  "Swift.UInt16": fromRegister((p) => p.readU16()),
+  "Swift.Int8": fromRegister((p) => p.readS8()),
+  "Swift.UInt8": fromRegister((p) => p.readU8()),
+  "Swift.Bool": fromRegister((p) => (p.readU8() & 1) !== 0),
+};
+
+type PlainReader = (registers: Registers) => unknown;
+
+// How to read each value, or undefined if one isn't plain or is passed on the stack.
+function planPlainValues(types: string[]): PlainReader[] | undefined {
+  const readers: PlainReader[] = [];
+  let gp = 0;
+  let fp = 0;
+  for (const type of types) {
+    const readInteger = PLAIN_INTEGERS[type];
+    if (readInteger) {
+      const register = ARM64_X[gp++];
+      readers.push((registers) => readInteger(registers[register]));
+    } else if (type === "Swift.Double" || type === "Swift.Float") {
+      const register = (type === "Swift.Double" ? ARM64_D : ARM64_S)[fp++];
+      readers.push((registers) => registers[register]);
+    } else if (type === "Swift.String") {
+      const [first, second] = [ARM64_X[gp++], ARM64_X[gp++]];
+      readers.push((registers) => {
+        // The pointer that `alloc()` returns keeps the memory alive, one calculated from it doesn't.
+        const string = Memory.alloc(16);
+        string.writePointer(registers[first]);
+        string.add(8).writePointer(registers[second]);
+        return readString(string);
+      });
+    } else {
+      return undefined;
+    }
+  }
+  return gp <= ARM64_X.length && fp <= ARM64_D.length ? readers : undefined;
+}
+
+// Returns undefined if the function needs the bridge.
+export function attachToPlainFunction(
+  address: NativePointer,
+  signature: SwiftMethodSignature,
+  callbacks: SwiftAttachCallbacks,
+): InvocationListener | undefined {
+  if (Process.arch !== "arm64" || signature.isAsync || signature.throwsTypedError) return undefined;
+  const readArgs = planPlainValues(signature.argTypeNames);
+  const readReturnValue = returnsVoid(signature) ? [] : planPlainValues([signature.retTypeName]);
+  if (!readArgs || !readReturnValue) return undefined;
+
+  const { onEnter, onLeave } = callbacks;
+  return Interceptor.attach(address, {
+    onEnter:
+      onEnter &&
+      function () {
+        const args: unknown[] = [];
+        if (readArgs.length > 0) {
+          const registers = this.context as unknown as Registers;
+          for (let i = 0; i < readArgs.length; i++) args.push(readArgs[i](registers));
+        }
+        onEnter.call(this, args);
+      },
+    onLeave:
+      onLeave &&
+      function () {
+        const registers = this.context as unknown as Registers;
+        if (signature.throws) {
+          const error = registers.x21;
+          if (!error.isNull()) {
+            onLeave.call(this, null, error);
+            return;
+          }
+        }
+        onLeave.call(this, readReturnValue.length > 0 ? readReturnValue[0](registers) : null);
+      },
+  });
 }

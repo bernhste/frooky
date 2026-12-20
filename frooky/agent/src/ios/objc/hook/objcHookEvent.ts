@@ -5,10 +5,7 @@ import { HookStackTrace } from "../../../shared/platformStackTrace";
 import { ObjcHook, ObjcMethodType } from "./objcHook";
 
 export class ObjcHookEvent extends HookEvent {
-  readonly type = "hook-objc";
-  readonly objcClass: string;
-  readonly method: string;
-  readonly methodType: ObjcMethodType;
+  declare private readonly hook: ObjcHook;
 
   constructor(
     hook: ObjcHook,
@@ -18,11 +15,24 @@ export class ObjcHookEvent extends HookEvent {
     stackTrace?: HookStackTrace,
     exception?: string,
   ) {
-    super(decodedArgs, returnValue, stackTrace, exception);
-    this.objcClass = hook.objcClass;
-    this.method = hook.selector;
-    this.methodType = hook.methodType;
-    this.hashCode = hashCode;
+    super(decodedArgs, returnValue, stackTrace, exception, hashCode);
+    this.hook = hook;
+  }
+
+  get type() {
+    return "hook-objc";
+  }
+
+  get objcClass(): string {
+    return this.hook.objcClass;
+  }
+
+  get method(): string {
+    return this.hook.selector;
+  }
+
+  get methodType(): ObjcMethodType {
+    return this.hook.methodType;
   }
 
   protected targetFields(): Record<string, unknown> {

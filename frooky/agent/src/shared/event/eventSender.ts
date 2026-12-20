@@ -79,27 +79,15 @@ export class EventSender {
     return this.totalDropped;
   }
 
-  public push(...events: BaseEvent[]): void {
-    if (events.length === 0) return;
-    const available = this.maxQueueSize - this.size;
-    if (available <= 0) {
-      this.totalDropped += events.length;
-      this.unreportedDropped += events.length;
-    } else if (events.length <= available) {
-      for (let i = 0; i < events.length; i++) {
-        this.queue.push(events[i]);
-      }
+  public push(event: BaseEvent): void {
+    const queued = this.queue.length - this.head;
+    if (queued >= this.maxQueueSize) {
+      this.totalDropped++;
+      this.unreportedDropped++;
     } else {
-      for (let i = 0; i < available; i++) {
-        this.queue.push(events[i]);
-      }
-      const dropped = events.length - available;
-      this.totalDropped += dropped;
-      this.unreportedDropped += dropped;
+      this.queue.push(event);
     }
-    if (this.size >= this.batchSize && !this.backoffToInterval) {
-      this.scheduleFlush();
-    }
+    if (queued + 1 >= this.batchSize && !this.backoffToInterval) this.scheduleFlush();
   }
 
   public start(): void {

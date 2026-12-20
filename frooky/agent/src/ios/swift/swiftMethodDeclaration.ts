@@ -7,6 +7,7 @@ export type SwiftMethodSignature = {
   retTypeName: string;
   isAsync?: boolean;
   throws?: boolean;
+  throwsTypedError?: boolean;
 };
 
 // Swift 5 ($s/_$s), Swift 4.2 ($S), and Swift 4 (_T0) mangled symbols.
@@ -128,6 +129,7 @@ export function parseSwiftMethodSignature(demangledSymbol: string): SwiftMethodS
       retTypeName: after[3],
       ...(after[1] && { isAsync: true }),
       ...(after[2] && { throws: true }),
+      ...(after[2]?.endsWith(")") && { throwsTypedError: true }),
     };
   }
   return undefined;

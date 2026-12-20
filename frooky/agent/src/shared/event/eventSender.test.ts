@@ -13,6 +13,10 @@ class TestEvent extends BaseEvent {
   }
 }
 
+function pushAll(sender: EventSender, events: BaseEvent[]): void {
+  for (const event of events) sender.push(event);
+}
+
 const wait = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
 describe("EventSender", () => {
@@ -26,6 +30,18 @@ describe("EventSender", () => {
 
   afterEach(() => {
     for (const sender of senders.splice(0)) sender.stop();
+  });
+
+  it("numbers events in the order of their creation and keeps the time of their creation", async () => {
+    const before = Date.now();
+    const [first, second] = [new TestEvent("a"), new TestEvent("b")];
+    const after = Date.now();
+    await wait(5);
+
+    expect(second.id > first.id).toBe(true);
+    expect(first.id).toBe(first.id);
+    const time = Date.parse(first.timestamp);
+    expect(time >= before && time <= after).toBe(true);
   });
 
   describe("periodic flushing", () => {
@@ -59,7 +75,7 @@ describe("EventSender", () => {
       const sender = createSender({ sendIntervalMs: 30, sendFn: sendSpy });
 
       sender.start();
-      sender.push(eventA, eventB);
+      pushAll(sender, [eventA, eventB]);
       await waitUntil(() => sendSpy.mock.calls.length > 0, "a send");
 
       expect(sendSpy.mock.calls[0]).toEqual([[eventA, eventB]]);
@@ -131,7 +147,7 @@ describe("EventSender", () => {
       sender.start();
 
       runOnNewThread(() => {
-        sender.push(eventA, eventB);
+        pushAll(sender, [eventA, eventB]);
         calledOnAppThread = sendSpy.mock.calls.length > 0;
       });
 
@@ -151,7 +167,7 @@ describe("EventSender", () => {
       const sender = createSender({ sendIntervalMs: 5000, sendFn: sendSpy, batchSize: 2 });
 
       sender.start();
-      sender.push(eventA, eventB, eventC);
+      pushAll(sender, [eventA, eventB, eventC]);
       expect(sendSpy).not.toHaveBeenCalled();
 
       await waitUntil(() => sendSpy.mock.calls.length > 0, "a send");
@@ -164,7 +180,7 @@ describe("EventSender", () => {
       const eventA = new TestEvent("a");
       const eventB = new TestEvent("b");
       const sender = createSender({ sendIntervalMs: 5000, sendFn: sendSpy, batchSize: 2 });
-      sender.push(eventA, eventB);
+      pushAll(sender, [eventA, eventB]);
 
       sender.start();
       expect(sendSpy).not.toHaveBeenCalled();
@@ -238,13 +254,13 @@ describe("EventSender", () => {
       const sender = createSender({ sendIntervalMs: 5000, sendFn: sendSpy, batchSize: 2, maxQueueSize: 4 });
 
       sender.start();
-      sender.push(new TestEvent("1"), new TestEvent("2"));
+      pushAll(sender, [new TestEvent("1"), new TestEvent("2")]);
       await waitUntil(() => sendSpy.mock.calls.length > 0, "a send");
       const callsAfterFirstFailure = sendSpy.mock.calls.length;
       expect(callsAfterFirstFailure).toBe(1);
 
       // while backed off, pushing past maxQueueSize does not schedule more immediate flushes and bounds the queue
-      sender.push(new TestEvent("3"), new TestEvent("4"), new TestEvent("5"), new TestEvent("6"));
+      pushAll(sender, [new TestEvent("3"), new TestEvent("4"), new TestEvent("5"), new TestEvent("6")]);
       await wait(30);
 
       expect(sendSpy).toHaveBeenCalledTimes(callsAfterFirstFailure);
@@ -273,7 +289,7 @@ describe("EventSender", () => {
       const eventC = new TestEvent("c");
       const sender = createSender({ sendIntervalMs: 5000, sendFn: sendSpy, batchSize: 2 });
 
-      sender.push(eventA, eventB, eventC);
+      pushAll(sender, [eventA, eventB, eventC]);
       sender.flushNow();
 
       expect(sendSpy.mock.calls).toEqual([[[eventA, eventB]], [[eventC]]]);
@@ -290,7 +306,7 @@ describe("EventSender", () => {
       const sender = createSender({ sendIntervalMs: 10, sendFn: sendSpy, batchSize: 2 });
 
       sender.start();
-      sender.push(new TestEvent("a"), new TestEvent("b"));
+      pushAll(sender, [new TestEvent("a"), new TestEvent("b")]);
       sender.stop();
       sender.push(new TestEvent("late"));
       await wait(35);

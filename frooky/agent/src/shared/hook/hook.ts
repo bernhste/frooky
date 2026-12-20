@@ -11,6 +11,9 @@ export interface Hook {
   params?: Param[];
   returns?: RetType;
   filteredCalls?: number;
+  recordedCalls?: number;
+  // Summed whole-ms Date.now() deltas: avoids the 10x overhead of NativeFunction clock_gettime().
+  decodeMs?: number;
   // Counts calls dropped in native code before reaching JS (see NativeFilteredListener).
   nativeFilteredCalls?: () => number;
 }
@@ -24,7 +27,12 @@ export function keepNativeFilteredCalls(hook: Hook): void {
   hook.nativeFilteredCalls = undefined;
 }
 
-// Stored directly on the hook because it runs on hot paths.
+// The counters are stored directly on the hook because they run on hot paths.
+export function countRecordedCall(hook: Hook, decodeMs: number): void {
+  hook.recordedCalls = (hook.recordedCalls ?? 0) + 1;
+  hook.decodeMs = (hook.decodeMs ?? 0) + decodeMs;
+}
+
 export function countFilteredCall(hook: Hook): void {
   hook.filteredCalls = (hook.filteredCalls ?? 0) + 1;
 }

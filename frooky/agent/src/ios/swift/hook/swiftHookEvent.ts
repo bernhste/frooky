@@ -8,12 +8,8 @@ import { HookStackTrace } from "../../../shared/platformStackTrace";
 import { formatSwiftMethodSelector, SwiftHook } from "./swiftHook";
 
 export class SwiftHookEvent extends HookEvent {
-  readonly type = "hook-swift";
-  readonly swiftType: string;
-  readonly swiftKind: SwiftTypeKind;
-  readonly method: string;
-  readonly methodType: MethodType;
-  readonly symbol?: string;
+  declare private readonly hook: SwiftHook;
+  declare readonly swiftType: string;
 
   constructor(
     hook: SwiftHook,
@@ -24,13 +20,29 @@ export class SwiftHookEvent extends HookEvent {
     stackTrace?: HookStackTrace,
     exception?: string,
   ) {
-    super(decodedArgs, returnValue, stackTrace, exception);
+    super(decodedArgs, returnValue, stackTrace, exception, hashCode);
+    this.hook = hook;
     this.swiftType = swiftType;
-    this.swiftKind = hook.swiftKind;
-    this.method = formatSwiftMethodSelector(hook.methodName, hook.argLabels);
-    this.methodType = hook.methodType;
-    this.symbol = hook.mangledSymbol;
-    this.hashCode = hashCode;
+  }
+
+  get type() {
+    return "hook-swift";
+  }
+
+  get swiftKind(): SwiftTypeKind {
+    return this.hook.swiftKind;
+  }
+
+  get method(): string {
+    return formatSwiftMethodSelector(this.hook.methodName, this.hook.argLabels);
+  }
+
+  get methodType(): MethodType {
+    return this.hook.methodType;
+  }
+
+  get symbol(): string | undefined {
+    return this.hook.mangledSymbol;
   }
 
   protected targetFields(): Record<string, unknown> {

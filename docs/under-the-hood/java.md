@@ -226,7 +226,7 @@ flowchart LR
 | Any other class, e.g. `java.lang.Object`  | `ReferenceTypeDecoder` | Decoded by the runtime decoder of the object's class, see below                                   |
 | An interface, e.g. `java.util.Map`        | `ReferenceTypeDecoder` | Decoded by the runtime decoder of the object's class, e.g. `MapDecoder` for a `java.util.HashMap` |
 
-`ReferenceTypeDecoder` picks the decoder based on the runtime class when it decodes a value that isn't `null`, e.g. `java.util.HashMap` for a parameter declared as `java.util.Map`. The choice is cached by the class name (`$className`). On a cache miss, it gets the class with `getClass()` and takes the first of:
+`ReferenceTypeDecoder` picks the decoder based on the runtime class when it decodes a value that isn't `null`, e.g. `java.util.HashMap` for a parameter declared as `java.util.Map`. The choice is cached by the class name. `RuntimeClassName` ([`jni.ts`](../../frooky/agent/src/android/jni.ts)) only looks the name up if the object's class isn't that of the hook's last value. Like the text of a `java.lang.String` and the identity hash code of an event, it calls JNI directly, as the Java bridge takes 3 to 10 times as long. On a cache miss, it gets the class with `getClass()` and takes the first of:
 
 1. The class decoder of the runtime class or of its nearest superclass with one, e.g. `IntentDecoder` for `android.content.Intent`, or `X509CertificateDecoder` and not `CertificateDecoder` for an X.509 certificate.
 2. The decoder of the most specific interface the class implements, e.g. `MapDecoder` for `java.util.HashMap`. If it implements several unrelated interfaces with a decoder, the order of the registry decides and frooky logs a warning.
@@ -285,6 +285,7 @@ Besides the [shared caches](./README.md#caching):
 | The hooks of an overload, its observers and barriers        | overload (`ArtMethod` handle)        | `JavaHookManager` (`HookedOverload`) |
 | `ClassFactory` lookups of `Class.isInstance()` and friends  | class loader                         | `JavaHookManager.prepareFactory()`   |
 | Runtime decoder of a Java object                            | runtime class                        | `ReferenceTypeDecoder`               |
+| Name of the class of a decoder's last object                | decoder, with a JNI reference to it  | `RuntimeClassName`                   |
 | `java.lang.Class` of each interface in the decoder registry | interface                            | `ReferenceTypeDecoder`               |
 | Decoders of elements, keys and values                       | runtime class, within one collection | `IterableDecoder`, `MapDecoder`      |
 | Getters a `GetterDecoder` calls                             | class and getter prefixes            | `decodeGetterValues()`               |

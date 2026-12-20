@@ -1,6 +1,6 @@
 import Java from "frida-java-bridge";
 import { DecodedValue } from "../../../../shared/decoders/decodedValue";
-import { MAX_ITEMS_PER_VALUE_MARKER, MAX_DEPTH_MARKER, withItemBudget } from "../../../../shared/decoders/recursiveDecoder";
+import { decodeWithItemBudget, MAX_ITEMS_PER_VALUE_MARKER, MAX_DEPTH_MARKER } from "../../../../shared/decoders/recursiveDecoder";
 import { DEFAULT_DECODER_SETTINGS } from "../../../../shared/defaultValues";
 import { JavaDecoderResolver } from "../../javaDecoderResolver";
 import { IterableDecoder } from "./IterableDecoder";
@@ -181,7 +181,7 @@ describe("IterableDecoder", () => {
       const decoder = new IterableDecoder({ type: "java.util.List", settings: DEFAULT_DECODER_SETTINGS });
 
       const start = Date.now();
-      const json = JSON.stringify(withItemBudget(() => decoder.decode(list)));
+      const json = JSON.stringify(decodeWithItemBudget(decoder, list));
       const milliseconds = Date.now() - start;
       console.log(`decoded a list that holds itself ${DEFAULT_DECODER_SETTINGS.maxItems} times in ${milliseconds} ms`);
 

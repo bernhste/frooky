@@ -30,7 +30,8 @@ import { MacDecoder } from "../javax/crypto/MacDecoder";
 import { DecoderConstructor, JavaDecoderResolver } from "../javaDecoderResolver";
 import { GetterDecoder } from "./GetterDecoder";
 import { StringDecoder } from "./StringDecoder";
-import { useJavaClass } from "../utils/javaValues";
+import { RuntimeClassName } from "../../jni";
+import { objectHandle, useJavaClass } from "../utils/javaValues";
 
 export type ClassDecoderRegistry = Record<string, DecoderConstructor>;
 
@@ -193,6 +194,7 @@ export class ReferenceTypeDecoder extends Decoder<Java.Wrapper> {
     "Picks the decoder for an object by its runtime class: a class decoder of the class or a superclass, the decoder of its most specific interface, otherwise its `toString()`.";
 
   private readonly decoders = new Map<string, Decoder<Java.Wrapper>>();
+  private readonly runtimeClassName = new RuntimeClassName();
 
   decode(value: Java.Wrapper): DecodedValue {
     if (value == null) {
@@ -203,7 +205,10 @@ export class ReferenceTypeDecoder extends Decoder<Java.Wrapper> {
       };
     }
 
-    const runtimeClass: string = value.$className ?? String(Java.cast(value, useJavaClass("java.lang.Object")).getClass().getName());
+    const handle = objectHandle(value);
+    const runtimeClass = handle
+      ? this.runtimeClassName.of(handle)
+      : (value.$className ?? String(Java.cast(value, useJavaClass("java.lang.Object")).getClass().getName()));
     const decoder = this.decoders.get(runtimeClass) ?? this.createDecoder(value, runtimeClass);
     const decoded = decoder.decode(value);
     return {

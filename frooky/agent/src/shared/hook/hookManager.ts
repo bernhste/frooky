@@ -3,7 +3,7 @@ import { Decoder } from "../decoders/baseDecoder";
 import { Direction, Param, RetType } from "../decoders/decodable";
 import { DecodedValue } from "../decoders/decodedValue";
 import { DecoderResolver } from "../decoders/decoderResolver";
-import { withItemBudget } from "../decoders/recursiveDecoder";
+import { decodeWithItemBudget } from "../decoders/recursiveDecoder";
 import { CrashHookLookup } from "../crashReporter";
 import { DecoderArgRole, decoderArgsOf, DecoderArgValues, RETURN_VALUE_DECODER_ARG } from "../decoders/decoderArgs";
 import { logger } from "../logger";
@@ -179,7 +179,7 @@ export abstract class HookManager<TDeclaration, THook extends Hook, TValue> {
   }
 
   protected decodeValue(decoder: Decoder<TValue>, value: TValue, what: string, args?: DecoderArgValues): DecodedValue {
-    const decodedValue = withItemBudget(() => decoder.decode(value, args));
+    const decodedValue = decodeWithItemBudget(decoder, value, args);
     if (logger.isEnabled("debug")) {
       logger.debug(`Decoded ${what} (${logTypeName(decoder.declaredType)}, ${decoder.decoderName}): ${previewValue(decodedValue.value)}`);
     }

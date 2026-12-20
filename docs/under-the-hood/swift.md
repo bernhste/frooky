@@ -52,7 +52,7 @@ flowchart LR
     wait -->|"a module loads<br/>that has it"| found
     found --> m["methods: by mangled symbol,<br/>or module symbols & exports"]
     m --> sig["parse the demangled symbol,<br/>match name and labels"]
-    sig --> att["attachSwiftHook():<br/>Swift.Interceptor.attach / attachAsync"]
+    sig --> att["attachSwiftHook():<br/>Swift.Interceptor.attach / attachAsync,<br/>or registers for plain values"]
     att -->|supported| hooks(["one hook per method"])
     att -->|unsupported| skip(["skipped, warning"])
     m -->|none| nf(["not found"])
@@ -130,7 +130,7 @@ If no method matches, frooky warns, and the declaration is `not found`. If the t
 
 ### Install the Hook
 
-`registerHooks()` installs each hook (`install()`): it resolves the decoders of the parameters and the return value once (see [Decoders](#decoders)), creates its `NativeCallerFilter` if it has a `callerFilter`, and builds the hook's `enter` and `leave` callbacks (`createCallbacks()`). Then the hook is added to the `FunctionListeners` multiplexer at the method's address, which attaches once via `attachSwiftHook()` (`Swift.Interceptor.attach` for synchronous methods, `Swift.Interceptor.attachAsync` for `async` methods, or the imported-C fallback for metadata-less `__C.*` types). If the bridge cannot lower the method's signature, `registerHooks()` logs a warning and skips that hook.
+`registerHooks()` installs each hook (`install()`): it resolves the decoders of the parameters and the return value once (see [Decoders](#decoders)), creates its `NativeCallerFilter` if it has a `callerFilter`, and builds the hook's `enter` and `leave` callbacks (`createCallbacks()`). Then the hook is added to the `FunctionListeners` multiplexer at the method's address, which attaches once via `attachSwiftHook()` (a listener that reads the registers itself for methods that only take and return plain values, i.e. integers, `Bool`, `Double`, `Float` and `String`, otherwise `Swift.Interceptor.attach` for synchronous methods, `Swift.Interceptor.attachAsync` for `async` methods, or the imported-C fallback for metadata-less `__C.*` types). The listener for plain values exists because the bridge takes about 35 µs per call, most of a hook's time (Issue 6 in [Where the Swift Bridge Falls Short](../swift-abi.md#where-the-swift-bridge-falls-short)). If the bridge cannot lower the method's signature, `registerHooks()` logs a warning and skips that hook.
 
 A hook is described by its type, method and argument labels in logs and the hook statistics, e.g. `MyApp.Api.login(user:password:)`. Unhooking removes the hook from the listener, and the last hook of a method detaches it.
 
@@ -150,7 +150,7 @@ iOS has no `targetReady` point (see [iOS](./README.md#ios)):
 
 ## Filters
 
-A Swift hook's `callerFilter` matches the module of the **direct caller** by the call's return address, with the same `NativeCallerFilter` and address ranges as a native hook (see [Native Hooks: Caller Filters](./native.md#caller-filters)). Because Swift hooks attach through `Swift.Interceptor` rather than raw `Interceptor`, `FunctionListeners` runs in JavaScript mode. The bridge reads the arguments of a call before it calls the hook, which takes most of a call's time, so frooky wraps the bridge's listener: if the filters of all hooks on the method drop a call (`dropsCall()`), the bridge doesn't see it. If any hook wants the call, each hook checks its own filter again at the start of `enter`, before the re-entry guard, stack walk and decoder pass.
+A Swift hook's `callerFilter` matches the module of the **direct caller** by the call's return address, with the same `NativeCallerFilter` and address ranges as a native hook (see [Native Hooks: Caller Filters](./native.md#caller-filters)). Because Swift hooks attach through `Swift.Interceptor` rather than raw `Interceptor`, `FunctionListeners` runs in JavaScript mode. The bridge reads the arguments of a call before it calls the hook, which takes most of a call's time, so frooky wraps the listener: if the filters of all hooks on the method drop a call (`dropsCall()`), the bridge doesn't see it. If any hook wants the call, each hook checks its own filter again at the start of `enter`, before the re-entry guard, stack walk and decoder pass.
 
 `argFilter` works as for every hook kind, see [Argument Filters](./README.md#argument-filters). There are no blocked Swift methods.
 

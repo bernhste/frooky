@@ -4,7 +4,8 @@ import { DecodedValue } from "../../../shared/decoders/decodedValue";
 import { decodePrimitiveArray } from "./ArrayDecoder";
 import { DECODER_ARG_ROLES, DecoderArgValues, logDecodeFailure, sliceBounds } from "../../../shared/decoders/decoderArgs";
 import { bytesToString, readBytesLimited, trimIncompleteUtf8Tail, truncateString } from "../../../shared/utils";
-import { useJavaClass } from "../utils/javaValues";
+import { readJavaString } from "../../jni";
+import { objectHandle, useJavaClass } from "../utils/javaValues";
 import { describeTypedValue } from "../../../shared/logTypeName";
 
 // Interface wrappers lack a Java toString() dispatcher and fall back to Object.prototype.toString; cast to Object.
@@ -36,13 +37,18 @@ export class StringDecoder extends Decoder<Java.Wrapper> {
       const decodeLen = Math.min(end - start, this.settings.maxLength);
       decodedValue = decodePrimitiveArray(chars, "[C", decodeLen, start).join("") + (end - start > decodeLen ? "..." : "");
     } else {
-      decodedValue = truncateString(javaToString(value), this.settings.maxLength);
+      decodedValue = truncateString(this.textOf(value), this.settings.maxLength);
     }
     return {
       type: this.type,
       name: this.name,
       value: decodedValue,
     };
+  }
+
+  private textOf(value: Java.Wrapper): string {
+    const string = this.type === "java.lang.String" ? objectHandle(value) : undefined;
+    return string ? readJavaString(string, this.settings.maxLength) : javaToString(value);
   }
 }
 

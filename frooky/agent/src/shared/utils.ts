@@ -169,14 +169,19 @@ function randomUuid(): string {
 const ID_PREFIX = randomUuid().slice(0, 24);
 let nextIdSuffix = Math.floor(Math.random() * 2 ** 47);
 
-export function uuidv4(): string {
-  return ID_PREFIX + (nextIdSuffix++).toString(16).padStart(12, "0");
+export function nextEventNumber(): number {
+  return nextIdSuffix++;
+}
+
+// A valid UUIDv4.
+export function formatEventId(eventNumber: number): string {
+  return ID_PREFIX + eventNumber.toString(16).padStart(12, "0");
 }
 
 let cachedSecond = NaN;
 let cachedSecondText = "";
 
-export function isoTimestamp(milliseconds: number = Date.now()): string {
+export function isoTimestamp(milliseconds: number): string {
   const second = Math.floor(milliseconds / 1000);
   if (second !== cachedSecond) {
     cachedSecond = second;

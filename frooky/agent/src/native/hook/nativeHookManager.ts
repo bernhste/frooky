@@ -417,8 +417,7 @@ export class NativeHookManager extends HookManager<NativeHookDeclaration, Native
             })
           : EMPTY_STACK_TRACE;
 
-        const call: NativeHookCall = { logTarget, argsIn, savedArgs, stackTrace, decodeMs };
-        if (recordsOnLeave) return call;
+        if (recordsOnLeave) return { logTarget, argsIn, savedArgs, stackTrace, decodeMs };
         hookManager.frookyAgent.addEventToLog(
           new NativeHookEvent(hook, hashCode, { in: argsIn, out: [] }, voidReturnValue, stackTrace),
           hook,

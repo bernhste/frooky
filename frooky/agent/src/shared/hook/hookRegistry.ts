@@ -5,9 +5,6 @@ import { AlsoHookedBy, configLabel, HookProgress, HookStatistic } from "./hookDe
 export class HookRegistry {
   private readonly configs = new Map<string, Map<string, LoadedHookEntry>>();
   private anonymousConfigCount = 0;
-  private readonly eventCounts = new WeakMap<Hook, number>();
-  // Summed whole-ms Date.now() deltas: avoids the 10x overhead of NativeFunction clock_gettime().
-  private readonly decodeTimes = new WeakMap<Hook, number>();
 
   has(configId: string): boolean {
     return this.configs.has(configId);
@@ -23,11 +20,6 @@ export class HookRegistry {
 
   idOf(configId?: string): string {
     return configId ?? `#${++this.anonymousConfigCount}`;
-  }
-
-  countEvent(hook: Hook, decodeMs: number): void {
-    this.eventCounts.set(hook, (this.eventCounts.get(hook) ?? 0) + 1);
-    this.decodeTimes.set(hook, (this.decodeTimes.get(hook) ?? 0) + decodeMs);
   }
 
   progress(): HookProgress {
@@ -92,9 +84,9 @@ export class HookRegistry {
           state,
           waitsFor: entry.waitsFor,
           overloads: isMethod ? overloads : null,
-          events: hooks.reduce((count, hook) => count + (this.eventCounts.get(hook) ?? 0), 0),
+          events: hooks.reduce((count, hook) => count + (hook.recordedCalls ?? 0), 0),
           filtered: hooks.reduce((count, hook) => count + filteredCallCount(hook), 0),
-          decodeMs: hooks.reduce((ms, hook) => ms + (this.decodeTimes.get(hook) ?? 0), 0),
+          decodeMs: hooks.reduce((ms, hook) => ms + (hook.decodeMs ?? 0), 0),
           alsoHookedBy: state === "installed" ? alsoHookedBy(hooks) : [],
         });
         const hooksByTarget = new Map<string, Hook[]>();

@@ -102,7 +102,10 @@ export function utf8EncodeLimited(text: string, limit: number): [bytes: Uint8Arr
   return [new Uint8Array(out), truncated];
 }
 
+const NON_ASCII = /[^\x00-\x7f]/;
+
 export function truncateUtf8String(text: string, maxLength: number): string {
+  if (text.length <= maxLength && !NON_ASCII.test(text)) return text;
   const [bytes, truncated] = utf8EncodeLimited(text, maxLength);
   return truncated ? bytesToString(trimIncompleteUtf8Tail(bytes)) + "..." : text;
 }
@@ -296,6 +299,10 @@ function decodeContainerValue(value: SwiftValueObject, effectiveType: string, se
 }
 
 export function decodeSwiftValue(raw: unknown, declaredType: string, settings: DecoderSettings): unknown {
+  // Most values are plain ones, which need no look at their type. `Foundation.Date` arrives as a number.
+  if (typeof raw === "boolean" || (typeof raw === "number" && !declaredType.includes("Foundation.Date"))) return raw;
+  if (raw instanceof Int64 || raw instanceof UInt64) return raw.toString();
+
   const unwrapped = unwrapInterceptorValue(raw, declaredType);
   if (unwrapped === null || unwrapped === undefined) return null;
 

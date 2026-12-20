@@ -9,7 +9,7 @@ import { HookEvent } from "./shared/event/hookEvent";
 import { InputFrookyConfig } from "./shared/frookyConfig";
 import { mergeSettings } from "./shared/inputParsing/inputSettings";
 import { diffConfig, HookToResolve, LoadedHookEntry } from "./shared/hook/configDiff";
-import { Hook, HookKind } from "./shared/hook/hook";
+import { countRecordedCall, Hook, HookKind } from "./shared/hook/hook";
 import { CheckedHook, describeConfig, describeLoad, HookProgress, HookStatistic, LoadSummary } from "./shared/hook/hookDescriptions";
 import { COLLECTION_KINDS, HookKindDefinition, normalizeKindHooks } from "./shared/hook/hookKind";
 import { HookManager, isWaiting, LaterHooks, Resolution } from "./shared/hook/hookManager";
@@ -435,7 +435,7 @@ export class FrookyAgent {
 
   public addEventToLog(event: HookEvent, hook?: Hook, decodeMs: number = 0): void {
     this.eventSender.push(event);
-    if (hook) this.registry.countEvent(hook, decodeMs);
+    if (hook) countRecordedCall(hook, decodeMs);
   }
 
   public async prepareDetach(): Promise<void> {

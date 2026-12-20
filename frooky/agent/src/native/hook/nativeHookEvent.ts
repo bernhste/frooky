@@ -6,11 +6,7 @@ import { HookStackTrace } from "../../shared/platformStackTrace";
 import { NativeHook } from "./nativeHook";
 
 export class NativeHookEvent extends HookEvent {
-  readonly type = "hook-native";
-  module: string;
-  symbol?: string;
-  offset?: string;
-  address: string;
+  declare private readonly hook: NativeHook;
 
   constructor(
     hook: NativeHook,
@@ -20,12 +16,28 @@ export class NativeHookEvent extends HookEvent {
     stackTrace?: HookStackTrace,
     exception?: string,
   ) {
-    super(decodedArgs, returnValue, stackTrace, exception);
-    this.module = hook.module.name;
-    this.symbol = hook.symbolName;
-    this.offset = hook.offset;
-    this.address = hook.address.toString();
-    this.hashCode = hashCode;
+    super(decodedArgs, returnValue, stackTrace, exception, hashCode);
+    this.hook = hook;
+  }
+
+  get type() {
+    return "hook-native";
+  }
+
+  get module(): string {
+    return this.hook.module.name;
+  }
+
+  get symbol(): string | undefined {
+    return this.hook.symbolName;
+  }
+
+  get offset(): string | undefined {
+    return this.hook.offset;
+  }
+
+  get address(): string {
+    return this.hook.address.toString();
   }
 
   protected targetFields(): Record<string, unknown> {

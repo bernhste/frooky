@@ -1,6 +1,6 @@
 import { DEFAULT_BASE_DECODER_SETTINGS, DEFAULT_HOOK_SETTINGS } from "../defaultValues";
 import { LoadedHookEntry } from "./configDiff";
-import { Hook, HookKind } from "./hook";
+import { countRecordedCall, Hook, HookKind } from "./hook";
 import { HookLookup, HookRegistry } from "./hookRegistry";
 
 function fakeHook(): Hook {
@@ -82,9 +82,9 @@ describe("HookRegistry", () => {
         javaEntry("removed", { target: "com.example.Foo.baz" }),
       ),
     );
-    registry.countEvent(hooks[0], 3);
-    registry.countEvent(hooks[0], 1);
-    registry.countEvent(hooks[1], 2);
+    countRecordedCall(hooks[0], 3);
+    countRecordedCall(hooks[0], 1);
+    countRecordedCall(hooks[1], 2);
 
     expect(registry.statistics()).toEqual([
       {
@@ -137,9 +137,9 @@ describe("HookRegistry", () => {
         javaEntry("waiting", { target: "com.example.*.send*" }),
       ),
     );
-    registry.countEvent(receiveString, 1);
-    registry.countEvent(receiveBoolean, 2);
-    registry.countEvent(uintRef, 3);
+    countRecordedCall(receiveString, 1);
+    countRecordedCall(receiveBoolean, 2);
+    countRecordedCall(uintRef, 3);
 
     const kinds: HookKind[] = [];
     const statistics = registry.statistics((kind) => {

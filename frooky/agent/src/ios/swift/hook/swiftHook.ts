@@ -3,7 +3,13 @@ import Swift, { SwiftError, SwiftInvocationContext } from "frida-swift-bridge";
 import { Param } from "../../../shared/decoders/decodable";
 import { Hook, MethodType } from "../../../shared/hook/hook";
 import { SwiftTypeKind } from "../../../shared/hook/hookDeclaration";
-import { attachToDispatchThunk, attachWithImportedCFallback, attachWithoutDroppedCalls, isUnresolvedImportedCType } from "../swiftBridgeWorkarounds";
+import {
+  attachToDispatchThunk,
+  attachToPlainFunction,
+  attachWithImportedCFallback,
+  attachWithoutDroppedCalls,
+  isUnresolvedImportedCType,
+} from "../swiftBridgeWorkarounds";
 import { SwiftMethodSignature } from "../swiftMethodDeclaration";
 import { seedFrozenSdkTypes } from "../swiftRuntimeTypes";
 
@@ -93,13 +99,18 @@ export function attachSwiftHook(
   address: NativePointer,
   signature: SwiftMethodSignature,
   callbacks: SwiftAttachCallbacks,
-  dropsCall: (context: InvocationContext) => boolean,
+  { isGeneric, dropsCall }: { isGeneric: boolean; dropsCall: (context: InvocationContext) => boolean },
 ): InvocationListener {
   seedFrozenSdkTypes();
-  return attachWithoutDroppedCalls(dropsCall, () => attachThroughBridge(address, signature, callbacks));
+  return attachWithoutDroppedCalls(dropsCall, () => attachToFunction(address, signature, callbacks, isGeneric));
 }
 
-function attachThroughBridge(address: NativePointer, signature: SwiftMethodSignature, callbacks: SwiftAttachCallbacks): InvocationListener {
+function attachToFunction(
+  address: NativePointer,
+  signature: SwiftMethodSignature,
+  callbacks: SwiftAttachCallbacks,
+  isGeneric: boolean,
+): InvocationListener {
   if (signature.isAsync) return attachAsyncSwiftHook(address, callbacks);
 
   const syncCallbacks: SwiftAttachCallbacks = {
@@ -114,6 +125,9 @@ function attachThroughBridge(address: NativePointer, signature: SwiftMethodSigna
         }
       : undefined,
   };
+  // Only the bridge reads the type arguments of a generic function.
+  const plainListener = isGeneric ? undefined : attachToPlainFunction(address, signature, syncCallbacks);
+  if (plainListener) return plainListener;
   try {
     return attachToDispatchThunk(address, () => Swift.Interceptor.attach(address, syncCallbacks));
   } catch (e) {

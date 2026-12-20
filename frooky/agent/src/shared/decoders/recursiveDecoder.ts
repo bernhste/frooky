@@ -13,11 +13,11 @@ export const MAX_ITEMS_PER_VALUE = 20_000;
 let itemsLeft = Infinity;
 
 // Saves and restores the outer budget so re-entrant hooks (e.g. inside toString) get their own.
-export function withItemBudget<T>(decode: () => T): T {
+export function decodeWithItemBudget<TValue>(decoder: Decoder<TValue>, value: TValue, args?: DecoderArgValues): DecodedValue {
   const outer = itemsLeft;
   itemsLeft = MAX_ITEMS_PER_VALUE;
   try {
-    return decode();
+    return decoder.decode(value, args);
   } finally {
     itemsLeft = outer;
   }

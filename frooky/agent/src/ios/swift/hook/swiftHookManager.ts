@@ -227,7 +227,7 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
             }
           : undefined,
       },
-      (context) => dropsCallForAll(hooks(), context),
+      { isGeneric: installedHook.specialize !== undefined, dropsCall: (context) => dropsCallForAll(hooks(), context) },
     ),
   );
 

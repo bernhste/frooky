@@ -6,7 +6,9 @@ import {
   FilterMismatchError,
   formatBytes,
   formatHashCode,
+  formatEventId,
   isoTimestamp,
+  nextEventNumber,
   compileNamePattern,
   sleepMilliseconds,
   toAscii,
@@ -15,7 +17,6 @@ import {
   trimIncompleteUtf8Tail,
   truncateString,
   tryUtf8Text,
-  uuidv4,
   addEntry,
   compileClassPattern,
   NamePattern,
@@ -205,7 +206,9 @@ describe("Utils", () => {
     });
   });
 
-  describe("uuidv4()", () => {
+  describe("formatEventId()", () => {
+    const uuidv4 = () => formatEventId(nextEventNumber());
+
     it("should calculate a valid UUIDv4", () => {
       const uuid = uuidv4();
 
@@ -248,7 +251,6 @@ describe("Utils", () => {
       for (const milliseconds of [0, 7, 999, 1000, 1798761599999, 1798761600000, 1798761600042, 1000]) {
         expect(isoTimestamp(milliseconds)).toBe(new Date(milliseconds).toISOString());
       }
-      expect(Math.abs(Date.parse(isoTimestamp()) - Date.now())).toBeLessThan(1000);
     });
   });
 

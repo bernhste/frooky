@@ -1,6 +1,11 @@
 import { DEFAULT_DECODER_SETTINGS } from "../defaultValues";
 import { DecoderSettings } from "../frookySettings";
-import { expansionLimit, MAX_DEPTH_MARKER, MAX_ITEMS_PER_VALUE, MAX_ITEMS_PER_VALUE_MARKER, withItemBudget } from "./recursiveDecoder";
+import { Decoder } from "./baseDecoder";
+import { decodeWithItemBudget, expansionLimit, MAX_DEPTH_MARKER, MAX_ITEMS_PER_VALUE, MAX_ITEMS_PER_VALUE_MARKER } from "./recursiveDecoder";
+
+function withItemBudget(decode: () => unknown): unknown {
+  return decodeWithItemBudget({ decode: () => ({ type: "test", value: decode() }) } as unknown as Decoder<null>, null).value;
+}
 
 // how many containers with these settings expansionLimit() lets expand before it returns a marker, and the marker
 function expandAll(settings: DecoderSettings = DEFAULT_DECODER_SETTINGS): { expanded: number; marker: string | null } {
@@ -46,7 +51,7 @@ describe("expansionLimit()", () => {
     });
   });
 
-  it("has no budget outside withItemBudget()", () => {
+  it("has no budget outside decodeWithItemBudget()", () => {
     expect(expandAll()).toEqual({ expanded: MAX_ITEMS_PER_VALUE + 1, marker: null });
   });
 });

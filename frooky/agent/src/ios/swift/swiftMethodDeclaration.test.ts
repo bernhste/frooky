@@ -112,7 +112,12 @@ describe("swiftMethodDeclaration", () => {
         throws: true,
         retTypeName: "Swift.String",
       });
-      expect(parseSwiftMethodSignature("MyApp.Api.save(Swift.Int) throws(MyApp.SaveError) -> ()")).toMatchObject({ throws: true, retTypeName: "()" });
+      expect(parseSwiftMethodSignature("MyApp.Api.save(Swift.Int) throws(MyApp.SaveError) -> ()")).toMatchObject({
+        throws: true,
+        throwsTypedError: true,
+        retTypeName: "()",
+      });
+      expect(parseSwiftMethodSignature("MyApp.Api.save(Swift.Int) throws -> ()")).not.toHaveProperty("throwsTypedError");
       expect(parseSwiftMethodSignature("MyApp.Api.count() -> Swift.Int")).not.toHaveProperty("throws");
     });
 

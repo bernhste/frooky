@@ -225,9 +225,10 @@ export class FunctionListeners<A, R, H extends FunctionHook<A, R>> {
 
   private callbacks(hooked: HookedFunction<H>, withLeave: boolean): FunctionCallbacks<A, R> {
     const nativeFiltering = this.nativeFiltering;
-    // Store per-call state on `this` (Frida's invocation context) for thread safety and recursion.
+    // Per-call state is stored on `this` (Frida's invocation context) for thread safety and recursion. Frida gives no other
+    // call a context with properties of its own, and creating a new one takes as long as calling the listener, so only a
+    // recorded call sets one.
     const onEnter = function (this: InvocationContext, args: A) {
-      this.hookCalls = undefined;
       const hooks = hooked.hooks;
       if (nativeFiltering && !passesAnyCallerFilter(hooks, this.returnAddress)) {
         for (let i = 0; i < hooks.length; i++) countFilteredCall(nativeFiltering.statsHook(hooks[i]));
@@ -239,7 +240,7 @@ export class FunctionListeners<A, R, H extends FunctionHook<A, R>> {
         const call = hook.enter(this, args);
         if (call !== undefined && hook.leave) (calls ??= []).push([hook, call]);
       }
-      this.hookCalls = calls;
+      if (calls) this.hookCalls = calls;
     };
     if (!withLeave) return { onEnter };
     const onLeave = function (this: InvocationContext, returnValue: R) {

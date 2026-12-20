@@ -4,6 +4,7 @@ import { ByteFormat, DecoderSettings } from "../../../shared/frookySettings";
 import { logger } from "../../../shared/logger";
 import { formatBytes, formatHashCode, readBytesLimited } from "../../../shared/utils";
 import { classFactoryOf } from "../../javaClassFactories";
+import { identityHashCode } from "../../jni";
 import { JavaDecoderResolver } from "../javaDecoderResolver";
 
 const classCache = new Map<string, Java.Wrapper>();
@@ -19,7 +20,14 @@ export function useJavaClass(className: string): Java.Wrapper {
 
 // Use System.identityHashCode() instead of hashCode() to avoid running app code or changing on mutation.
 export function javaIdentityHashCode(instance: Java.Wrapper): string {
-  return formatHashCode(useJavaClass("java.lang.System").identityHashCode(instance));
+  const handle = objectHandle(instance);
+  return formatHashCode(handle ? identityHashCode(handle) : useJavaClass("java.lang.System").identityHashCode(instance));
+}
+
+// The JNI reference of a wrapped object, which arrays don't have.
+export function objectHandle(value: Java.Wrapper): NativePointer | undefined {
+  const handle: unknown = value.$h;
+  return handle instanceof NativePointer ? handle : undefined;
 }
 
 export function useClassOf(instance: Java.Wrapper, className: string): Java.Wrapper {

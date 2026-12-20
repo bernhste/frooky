@@ -4,15 +4,16 @@ import { HookStackTrace } from "../platformStackTrace";
 import { BaseEvent } from "./baseEvent";
 
 export abstract class HookEvent extends BaseEvent {
-  stackTrace?: HookStackTrace;
-  hashCode?: string;
-  argsIn?: DecodedValue[];
-  argsOut?: DecodedValue[];
-  returnValue?: DecodedReturnValue;
-  exception?: string;
+  declare stackTrace?: HookStackTrace;
+  declare hashCode?: string;
+  declare argsIn?: DecodedValue[];
+  declare argsOut?: DecodedValue[];
+  declare returnValue?: DecodedReturnValue;
+  declare exception?: string;
 
-  constructor(decodedArgs?: DecodedArgs, returnValue?: DecodedReturnValue, stackTrace?: HookStackTrace, exception?: string) {
+  constructor(decodedArgs?: DecodedArgs, returnValue?: DecodedReturnValue, stackTrace?: HookStackTrace, exception?: string, hashCode?: string) {
     super();
+    this.hashCode = hashCode;
     if (decodedArgs) {
       this.argsIn = decodedArgs.in;
       this.argsOut = decodedArgs.out;
