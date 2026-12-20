@@ -3,7 +3,7 @@
 A native hook collection hooks functions of one native module, e.g. a shared library such as `libssl.so`. `module` is the file name of the module, not its path, and a symbol is written without whitespace.
 
 > [!NOTE]
-> Native hooks also work on iOS (beta), where modules are e.g. `libsystem_c.dylib`, a framework binary such as `Security`, or the app's main binary. The examples below use Android's libraries. On iOS, `javaStackTrace` and `installEarly` have no effect, and of the checks that skip a stack trace in a call where walking the stack is unsafe (see [Native Hooks: Stack Traces](./under-the-hood/native.md#stack-traces)), only those for the signal stack and the end of the thread's stack are active: dyld's lock isn't watched, so be careful with `nativeStackTrace` on low-level functions.
+> Native hooks also work on iOS, where modules are e.g. `libsystem_c.dylib`, a framework binary such as `Security`, or the app's main binary. The examples below use Android's libraries. On iOS, `javaStackTrace` and `installEarly` have no effect, and of the checks that skip a stack trace in a call where walking the stack is unsafe (see [Native Hooks: Stack Traces](./under-the-hood/native.md#stack-traces)), only those for the signal stack and the end of the thread's stack are active: dyld's lock isn't watched, so be careful with `nativeStackTrace` on low-level functions.
 
 <!-- TOC -->
 
@@ -113,7 +113,7 @@ If a call of the C library fails, [`errno`](./decoders-native.md#errno) tells wh
 
 Some values are shown as addresses: structs, e.g. `buf` of `stat`, and buffers whose size the call doesn't tell, e.g. `key` and `iv` of `EVP_EncryptInit_ex` or `macOut` of `CCHmac`. [Optional arguments](./parameter-declaration.md#optional-arguments), such as `mode` of `open`, aren't recorded.
 
-On iOS (beta), Core Foundation values such as `CFDictionaryRef` are decoded like [Objective-C objects](./decoders-objc.md). The iOS functions are not yet fully tested.
+On iOS, Core Foundation values such as `CFDictionaryRef` are decoded like [Objective-C objects](./decoders-objc.md).
 
 With `-vv`, frooky logs which hooks it decodes as a known function. How the list is made is described in [Under the Hood](./under-the-hood/native.md#known-functions).
 

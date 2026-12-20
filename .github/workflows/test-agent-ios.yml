@@ -1,6 +1,5 @@
 name: Test agent iOS
 
-# iOS support is in beta: these runs on the iOS Simulator show where it stands
 on:
   push:
     # only changes to what the tests run boot the simulator; a pattern with ! excludes files of the ones above it

@@ -29,7 +29,7 @@ The folders are numbered in reading order: `01_basic_hooking`, `02_parameters_an
 
 `api_examples.yaml` in each kind folder (`android/java/`, `android/native/`) hooks real Android and library APIs, such as `javax.crypto.Cipher` or libc's `read`. Use them as a starting point for your own hook files. `test_examples.py` runs them against the target apps, as these APIs differ between Android versions.
 
-## iOS (Beta)
+## iOS
 
 [`ios/objc/`](./ios/objc/) holds the Objective-C examples, [`ios/swift/`](./ios/swift/) the Swift ones, and [`ios/native/`](./ios/native/) the native ones, in the same numbered topics as Android. They hook the iOS target app in [`tests/target-apps/ios/value-passing`](../../tests/target-apps/ios/value-passing), whose README lists what each method gets. `api_examples.yaml` in `ios/objc/`, `ios/swift/` and `ios/native/` hooks Foundation, LocalAuthentication, CryptoKit and CommonCrypto APIs. [`tests/host/integration/ios/test_examples.py`](../../tests/host/integration/ios/test_examples.py) checks that the `api_examples.yaml` files and the `01`–`07` topic examples resolve without missing hooks, while the agent tests cover their runtime behavior directly.
 
@@ -50,4 +50,4 @@ frooky -f value_passing.frooky.target.app docs/examples/ios/objc/01_basic_hookin
 | Settings precedence          | Default, file, hook collection, hook, parameter/return value                     | Same                                                                                                                                                                                                                               |
 | Multiple hooks               | Several hooks on one method                                                      | Several hooks on one method                                                                                                                                                                                                        |
 
-iOS support is in beta and not yet fully tested: iOS examples whose `# Expected` events have not yet been checked against a real run say `(iOS beta, not yet fully tested)`. The host unit tests check that every example is a valid hook file. See [Objective-C Hook Declaration](../objc-hook-declaration.md) and [Swift Hook Declaration](../swift-hook-declaration.md).
+Swift hooks are a preview, as they build on the preview of `frida-swift-bridge` 4. The host unit tests check that every example is a valid hook file. See [Objective-C Hook Declaration](../objc-hook-declaration.md) and [Swift Hook Declaration](../swift-hook-declaration.md).

@@ -1,5 +1,5 @@
 metadata:
-  name: "Parameters (iOS, Swift, beta): Thrown Errors"
+  name: "Parameters (iOS, Swift, preview): Thrown Errors"
   description: |
     When a method throws, its event has no returnValue, and `exception` has the error, bridged to NSError.
   version: 1

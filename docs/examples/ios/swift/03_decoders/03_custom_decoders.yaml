@@ -1,5 +1,5 @@
 metadata:
-  name: "Decoders (iOS, Swift, beta): Custom Decoders"
+  name: "Decoders (iOS, Swift, preview): Custom Decoders"
   description: |
     `decoder` overrides the default decoder, e.g. `string`, `hex`, `base64`, `constant` or `bitmask`.
   version: 1

@@ -1,5 +1,5 @@
 metadata:
-  name: "Basic Hooking (iOS, Swift, beta): Mangled Symbols"
+  name: "Basic Hooking (iOS, Swift, preview): Mangled Symbols"
   description: |
     A mangled symbol, e.g. from an event's `symbol`, hooks exactly that method.
   version: 1

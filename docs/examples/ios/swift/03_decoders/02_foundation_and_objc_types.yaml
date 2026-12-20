@@ -1,5 +1,5 @@
 metadata:
-  name: "Decoders (iOS, Swift, beta): Foundation and Objective-C Types"
+  name: "Decoders (iOS, Swift, preview): Foundation and Objective-C Types"
   description: |
     Data decodes as printable UTF-8 text or hex, Date as ISO 8601, bridged structs as their Objective-C object, C enums and options by name.
   version: 1

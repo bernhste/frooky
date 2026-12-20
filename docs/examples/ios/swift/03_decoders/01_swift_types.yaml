@@ -1,5 +1,5 @@
 metadata:
-  name: "Decoders (iOS, Swift, beta): Swift Types"
+  name: "Decoders (iOS, Swift, preview): Swift Types"
   description: |
     Swift values are decoded by their type: numbers, strings, collections, structs as objects, enums by case name.
   version: 1

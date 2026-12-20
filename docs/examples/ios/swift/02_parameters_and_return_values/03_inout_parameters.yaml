@@ -1,5 +1,5 @@
 metadata:
-  name: "Parameters (iOS, Swift, beta): inout Parameters"
+  name: "Parameters (iOS, Swift, preview): inout Parameters"
   description: |
     An `inout` argument is decoded on entry into `argsIn` and on leave into `argsOut`.
   version: 1

@@ -1,5 +1,5 @@
 metadata:
-  name: "Settings Precedence (iOS, Objective-C, beta)"
+  name: "Settings Precedence (iOS, Objective-C)"
   description: |
     Settings cascade from the file over the collection and the hook to the parameter; the closest one wins.
   version: 1

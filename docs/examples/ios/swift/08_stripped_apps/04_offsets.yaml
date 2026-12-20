@@ -1,5 +1,5 @@
 metadata:
-  name: "Stripped Apps (iOS, beta): The App's Swift Functions by Offset"
+  name: "Stripped Apps (iOS): The App's Swift Functions by Offset"
   description: |
     In a stripped app, hook the app's own Swift functions as native functions by offset, with C types.
   version: 1

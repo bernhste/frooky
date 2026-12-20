@@ -7,15 +7,15 @@ frooky writes captured events to the file given via `-o`/`--output` (default `ou
 - [Common Event Fields](#common-event-fields)
 - [`hook-java` Events](#hook-java-events)
 - [`hook-native` Events](#hook-native-events)
-- [`hook-objc` Events (iOS, Beta)](#hook-objc-events-ios-beta)
-- [`hook-swift` Events (iOS, Beta)](#hook-swift-events-ios-beta)
+- [`hook-objc` Events (iOS)](#hook-objc-events-ios)
+- [`hook-swift` Events (iOS, Preview)](#hook-swift-events-ios-preview)
 - [Minimal Output](#minimal-output)
 - [JSON Output](#json-output)
 - [Printing Events to the Terminal](#printing-events-to-the-terminal)
 
 <!-- /TOC -->
 
-The `type` field of an event tells its kind: `hook-java`, `hook-native`, and on iOS (beta) `hook-objc` and `hook-swift` for the calls of hooked methods and functions. `output.json` only contains these hook events: the agent's log messages are shown in the terminal.
+The `type` field of an event tells its kind: `hook-java`, `hook-native`, and on iOS `hook-objc` and `hook-swift` for the calls of hooked methods and functions. `output.json` only contains these hook events: the agent's log messages are shown in the terminal.
 
 ## Common Event Fields
 
@@ -35,7 +35,7 @@ Hook events additionally carry:
 | `argsIn`      | `DecodedValue[]` | Arguments decoded on entry (`direction: in`/`inout`).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | `argsOut`     | `DecodedValue[]` | Arguments decoded on exit (`direction: out`/`inout`).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | `returnValue` | `DecodedValue`   | The decoded return value.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
-| `exception`   | `string`         | Java and Swift hooks: what the method threw instead of returning, e.g. `java.lang.ClassNotFoundException: com.example.Missing` or for Swift hooks (iOS, beta) the description of the thrown `Error` bridged to `NSError`, or its address if it can't be bridged. The event then has no `returnValue`, and for Java hooks its `out` parameters aren't decoded. See [`04_exceptions.yaml`](./examples/android/java/02_parameters_and_return_values/04_exceptions.yaml).                                                                |
+| `exception`   | `string`         | Java and Swift hooks: what the method threw instead of returning, e.g. `java.lang.ClassNotFoundException: com.example.Missing` or for Swift hooks (iOS, preview) the description of the thrown `Error` bridged to `NSError`, or its address if it can't be bridged. The event then has no `returnValue`, and for Java hooks its `out` parameters aren't decoded. See [`04_exceptions.yaml`](./examples/android/java/02_parameters_and_return_values/04_exceptions.yaml).                                                             |
 | `stackTrace`  | `object`         | Captured stack trace leading to the hooked call (`{ javaStackTrace: string[], nativeStackTrace: string[] }`), enabled via the settings `javaStackTrace`/`nativeStackTrace` and limited by `maxStackFrames`. `skipped` names why requested frames are missing, see [Skipped Stack Traces](./additional-features.md#skipped-stack-traces).                                                                                                                                                                                             |
 
 The fields of an event are written in a fixed order: `id`, `timestamp`, `type`, the fields naming the hooked method or function (see below), then `hashCode`, `argsIn`, `argsOut`, `returnValue`, `exception` and `stackTrace`.
@@ -174,7 +174,7 @@ Notes on this example:
 - Buffer/pointer `unsigned char *` was decoded using the built in `string` decoder.
 - `reverse_byte_array` returns `unsigned char *`, but since the hook declares no `returns`, no `returnValue` field is present. It's only included when the hook declares a decodable return type (see [`returns`](./native-hook-declaration.md)).
 
-## `hook-objc` Events (iOS, Beta)
+## `hook-objc` Events (iOS)
 
 In addition to the [common fields](#common-event-fields), `hook-objc` events of [Objective-C hooks](./objc-hook-declaration.md) carry:
 
@@ -186,7 +186,7 @@ In addition to the [common fields](#common-event-fields), `hook-objc` events of 
 
 The stack trace only has native frames.
 
-**Example** (iOS beta, of the documented format):
+**Example**:
 
 ```json
 {
@@ -204,7 +204,7 @@ The stack trace only has native frames.
 }
 ```
 
-## `hook-swift` Events (iOS, Beta)
+## `hook-swift` Events (iOS, Preview)
 
 In addition to the [common fields](#common-event-fields), `hook-swift` events of [Swift hooks](./swift-hook-declaration.md) carry:
 
@@ -218,7 +218,7 @@ In addition to the [common fields](#common-event-fields), `hook-swift` events of
 
 The arguments are named by their argument labels, and generic type parameters are specialized to the call's concrete runtime types. The stack trace only has native frames.
 
-**Example** (iOS beta, of the documented format):
+**Example**:
 
 ```json
 {

@@ -1,6 +1,6 @@
-# Under the Hood: Swift Hooks (iOS, Beta)
+# Under the Hood: Swift Hooks (iOS, Preview)
 
-How frooky hooks methods of Swift classes, structs and enums (`swiftClass:`, `swiftStruct:` and `swiftEnum:` collections) on iOS. Swift hooks are beta: this page describes what the source does, not all of it is tested on devices yet. What all hook kinds share, e.g. reloading, events and user scripts, is in [Under the Hood](./README.md). How to write Swift hooks is in [Swift Hook Declaration](../swift-hook-declaration.md); the calling convention and how it was measured are in [Swift Calling Convention](../swift-abi.md).
+How frooky hooks methods of Swift classes, structs and enums (`swiftClass:`, `swiftStruct:` and `swiftEnum:` collections) on iOS. Swift hooks are a preview, because version 4 of `frida-swift-bridge`, which they build on, is itself a preview. What all hook kinds share, e.g. reloading, events and user scripts, is in [Under the Hood](./README.md). How to write Swift hooks is in [Swift Hook Declaration](../swift-hook-declaration.md); the calling convention and how it was measured are in [Swift Calling Convention](../swift-abi.md).
 
 <!-- TOC -->
 
@@ -90,7 +90,7 @@ frooky's own code adds what the bridge doesn't do by design:
 - A pattern, e.g. `MyApp.*ViewModel`, is matched against all these names of every type of the kind.
 - A type in an extension or a private one has no descriptor chain that names what encloses it, so it is indexed by its module and own name only, e.g. `MyApp.Bar`.
 
-The lookup goes through `lookUpTypes()`, as for [Objective-C classes](./objc.md#resolve-the-class), which looks the type up right away and, if needed, again whenever a module loads (see [iOS](./README.md#ios-beta)):
+The lookup goes through `lookUpTypes()`, as for [Objective-C classes](./objc.md#resolve-the-class), which looks the type up right away and, if needed, again whenever a module loads (see [iOS](./README.md#ios)):
 
 - **A type name** that matches no indexed type logs a warning, and its declarations are `waiting` until a module load brings a type of that name. The lookup then searches the types of the newly loaded modules only.
 - **A pattern** keeps matching for the rest of the session: on each module load, against the types of the newly loaded modules only. The hooks of later matches are installed and added to the same declaration (`LaterHooks`). A removed declaration stops looking (`wanted()`, `onRemoved()`).
@@ -142,7 +142,7 @@ Swift hooks are never swizzled: Swift methods have no `Method` to swizzle, and a
 
 ### Timing
 
-iOS has no `targetReady` point (see [iOS](./README.md#ios-beta)):
+iOS has no `targetReady` point (see [iOS](./README.md#ios)):
 
 - A type of a module that is loaded when the hook file loads is hooked right away, before `loadFrookyConfigs` returns, i.e. before a spawned app is resumed. That covers the types of the app's main executable and of the frameworks it links.
 - A type of a module that loads later is hooked on the JS thread, 50ms after the last module load settled. Its first calls, e.g. from the module's initializers, can happen before that and are missed.

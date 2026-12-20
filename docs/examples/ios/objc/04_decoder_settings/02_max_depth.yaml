@@ -1,5 +1,5 @@
 metadata:
-  name: "Decoder Settings (iOS, Objective-C, beta): maxDepth"
+  name: "Decoder Settings (iOS, Objective-C): maxDepth"
   description: |
     `maxDepth` limits how deep nested collections are decoded. Deeper ones are replaced by a marker.
   version: 1

@@ -1,5 +1,5 @@
 metadata:
-  name: "API Examples (iOS, Objective-C, beta)"
+  name: "API Examples (iOS, Objective-C)"
   description: |
     Objective-C hooks on Foundation and LocalAuthentication APIs, by their selectors as in Apple's
     documentation.

@@ -1,7 +1,7 @@
-# Swift Hook Declaration (iOS, Beta)
+# Swift Hook Declaration (iOS, Preview)
 
 > [!WARNING]
-> iOS support is in **beta** and not yet fully tested: expect hooks that don't install, missing or wrong events, and changes to the format below.
+> Swift support is a **preview**, because version 4 of `frida-swift-bridge`, which frooky builds it on, is itself a preview: expect hooks that don't install, missing or wrong events, and changes to the format below.
 
 A Swift hook collection hooks methods of one Swift class, struct or enum, or of every one matching a pattern. frooky is built against Frida's [Swift bridge](https://github.com/frida/frida-swift-bridge) v4 preview (`frida-swift-bridge` `4.0.0-preview.1`); when the Swift runtime isn't available in the process, Swift hooks are not installed and frooky logs a warning.
 

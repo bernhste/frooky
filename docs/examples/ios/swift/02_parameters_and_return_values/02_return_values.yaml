@@ -1,5 +1,5 @@
 metadata:
-  name: "Parameters (iOS, Swift, beta): Return Values"
+  name: "Parameters (iOS, Swift, preview): Return Values"
   description: |
     `returns` sets the decoder settings of the return value; a method returning nothing has none.
   version: 1

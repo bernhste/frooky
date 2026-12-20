@@ -1,7 +1,7 @@
-# Decoders for Swift Hooks (iOS, Beta)
+# Decoders for Swift Hooks (iOS, Preview)
 
 > [!WARNING]
-> iOS support is in **beta** and not yet fully tested: expect missing or wrong values.
+> Swift support is a **preview**, because version 4 of `frida-swift-bridge`, which frooky builds it on, is itself a preview: expect missing or wrong values.
 
 How frooky decodes the parameters and return values of [Swift hooks](./swift-hook-declaration.md). The decoder settings are described in [Decoders](./decoders.md).
 

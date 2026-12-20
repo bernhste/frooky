@@ -1,4 +1,4 @@
-# Swift Calling Convention (iOS, Beta)
+# Swift Calling Convention (iOS, Preview)
 
 Developer notes on what frooky needs to hook Swift functions: where a Swift function is, what its types are, in which registers or memory its values are, and how to decode them. frooky hooks Swift methods with the v4 preview of [frida-swift-bridge](https://github.com/frida/frida-swift-bridge) (`4.0.0-preview.1`, `Swift.Interceptor.attach` / `attachAsync`, wrapped by `attachSwiftHook()` in [`swiftHook.ts`](../frooky/agent/src/ios/swift/hook/swiftHook.ts)) and formats the resulting values in [`swiftDecoders.ts`](../frooky/agent/src/ios/swift/decoders/swiftDecoders.ts).
 

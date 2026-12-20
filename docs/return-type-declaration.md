@@ -54,6 +54,6 @@ hooks:
     returns: { decoder: base64 }
 ```
 
-`returns: { settings: { decoder: base64 } }` is the long form. Objective-C and Swift hooks (iOS, beta) declare `returns` the same way, as frooky reads the type there too.
+`returns: { settings: { decoder: base64 } }` is the long form. Objective-C and Swift hooks (iOS) declare `returns` the same way, as frooky reads the type there too.
 
 Without `params`, `returns` applies to every overload. Without `returns`, the return value is decoded by its type, with the settings of the hook. See [Return Values](./decoders-java.md#return-values) for more examples.

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate the tables frooky's iOS hooks (beta) take from an iOS SDK, on a Mac with Xcode.
+"""Generate the tables frooky's iOS hooks take from an iOS SDK, on a Mac with Xcode.
 
 Usage: uv run scripts/generate_ios_sdk_tables.py [--sdk <path>] [--check]
 

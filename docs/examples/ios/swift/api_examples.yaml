@@ -1,5 +1,5 @@
 metadata:
-  name: "API Examples (Swift, beta)"
+  name: "API Examples (iOS, Swift, preview)"
   description: |
     Swift hooks on public APIs of Foundation and CryptoKit, which any app can call: URLs, API requests,
     files, Base64, dates, keys and decryption. They also work in an app whose own symbols are stripped.

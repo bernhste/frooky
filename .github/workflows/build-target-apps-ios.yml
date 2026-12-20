@@ -1,6 +1,6 @@
 name: Build iOS target app
 
-# Builds the iOS target apps (beta) for the iOS Simulator into the cache under the key in the cache-key output; the test
+# Builds the iOS target apps for the iOS Simulator into the cache under the key in the cache-key output; the test
 # jobs restore tests/target-apps/ios/dist from it. A Linux job looks the apps up first, so the macOS build only runs when
 # the app sources, this workflow or the upstream base app's commit changed. Every job that saves or restores the apps
 # runs on an Avrea runner: there actions/cache uses Avrea's cache, which GitHub-hosted runners don't see.

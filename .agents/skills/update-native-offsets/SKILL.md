@@ -52,4 +52,4 @@ Each offset hook names its function in a comment next to it. Keep that so the ne
    Without a dSYM, the linker's output before stripping has the symbols too: `build/derived-data-simulator/Build/Intermediates.noindex/MASTestApp.build/Release-iphonesimulator/MASTestApp.build/Objects-normal/arm64/Binary/MASTestApp`.
 
 3. Write the offset as a YAML number, e.g. `offset: 0x4a2c`, remove the `TODO` comment above it, and keep the function named in the comment.
-4. Run the example against the app in the Simulator: `frooky -f value_passing_release.frooky.target.app docs/examples/ios/swift/08_stripped_apps/04_offsets.yaml`, press "Start", and check the event: `code` `"9701"` and `returnValue` `true`. Then drop the `(iOS beta, not yet fully tested)` note of its `# Expected` comment.
+4. Run the example against the app in the Simulator: `frooky -f value_passing_release.frooky.target.app docs/examples/ios/swift/08_stripped_apps/04_offsets.yaml`, press "Start", and check the event: `code` `"9701"` and `returnValue` `true`.

@@ -1,5 +1,5 @@
 metadata:
-  name: "Multiple Hooks (iOS, Objective-C, beta)"
+  name: "Multiple Hooks (iOS, Objective-C)"
   description: |
     Hooks the same method more than once. Every hook records its own event per call, decoded with its
     own params and filters; the method itself still runs once.

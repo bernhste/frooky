@@ -1,5 +1,5 @@
 metadata:
-  name: "Parameters (iOS, Objective-C, beta): Output Parameters"
+  name: "Parameters (iOS, Objective-C): Output Parameters"
   description: |
     With `direction: out`, an `NSError **` argument is decoded when the method returns, as the error it points
     to.

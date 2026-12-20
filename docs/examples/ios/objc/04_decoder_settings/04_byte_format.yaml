@@ -1,5 +1,5 @@
 metadata:
-  name: "Decoder Settings (iOS, Objective-C, beta): byteFormat"
+  name: "Decoder Settings (iOS, Objective-C): byteFormat"
   description: |
     `byteFormat: hex` decodes NSData (also inside NSArray and NSDictionary) as hex even when its bytes
     are printable UTF-8 text.

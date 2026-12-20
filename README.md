@@ -9,9 +9,9 @@
                                      |___/
 ```
 
-![PyPI - Version](https://img.shields.io/pypi/v/frooky?color=fuchsia) [![Verify host](https://github.com/bernhste/frooky/actions/workflows/verify-host.yml/badge.svg)](https://github.com/bernhste/frooky/actions/workflows/verify-host.yml) [![Test host Android](https://github.com/bernhste/frooky/actions/workflows/test-host-android.yml/badge.svg)](https://github.com/bernhste/frooky/actions/workflows/test-host-android.yml) [![Test agent Android](https://github.com/bernhste/frooky/actions/workflows/test-agent-android.yml/badge.svg)](https://github.com/bernhste/frooky/actions/workflows/test-agent-android.yml) [![Test host iOS (beta)](https://github.com/bernhste/frooky/actions/workflows/test-host-ios.yml/badge.svg)](https://github.com/bernhste/frooky/actions/workflows/test-host-ios.yml) [![Test agent iOS (beta)](https://github.com/bernhste/frooky/actions/workflows/test-agent-ios.yml/badge.svg)](https://github.com/bernhste/frooky/actions/workflows/test-agent-ios.yml)
+![PyPI - Version](https://img.shields.io/pypi/v/frooky?color=fuchsia) [![Verify host](https://github.com/bernhste/frooky/actions/workflows/verify-host.yml/badge.svg)](https://github.com/bernhste/frooky/actions/workflows/verify-host.yml) [![Test host Android](https://github.com/bernhste/frooky/actions/workflows/test-host-android.yml/badge.svg)](https://github.com/bernhste/frooky/actions/workflows/test-host-android.yml) [![Test agent Android](https://github.com/bernhste/frooky/actions/workflows/test-agent-android.yml/badge.svg)](https://github.com/bernhste/frooky/actions/workflows/test-agent-android.yml) [![Test host iOS](https://github.com/bernhste/frooky/actions/workflows/test-host-ios.yml/badge.svg)](https://github.com/bernhste/frooky/actions/workflows/test-host-ios.yml) [![Test agent iOS](https://github.com/bernhste/frooky/actions/workflows/test-agent-ios.yml/badge.svg)](https://github.com/bernhste/frooky/actions/workflows/test-agent-ios.yml)
 
-`frooky` is a [Frida](https://www.frida.re/)-based dynamic analysis tool for Android and iOS (beta) apps that simplifies function hooking and runtime data decoding. Instead of writing custom Frida scripts, you define hooks in structured YAML files and receive structured NDJSON events.
+`frooky` is a [Frida](https://www.frida.re/)-based dynamic analysis tool for Android and iOS apps that simplifies function hooking and runtime data decoding. Instead of writing custom Frida scripts, you define hooks in structured YAML files and receive structured NDJSON events.
 
 - Structured YAML input for hook declarations
 - Structured NDJSON output for easy event processing
@@ -116,17 +116,17 @@ See `frooky -h` for all CLI options.
 
 ## Supported Platforms
 
-`frooky` works with any 64-bit (`arm64` or `x86_64`) [Frida](https://www.frida.re/) target on **Android** and **iOS (beta)** (via `frida-server`, `frida-gadget`, debuggable apps, or the local iOS Simulator on macOS):
+`frooky` works with any 64-bit (`arm64` or `x86_64`) [Frida](https://www.frida.re/) target on **Android** and **iOS** (via `frida-server`, `frida-gadget`, debuggable apps, or the local iOS Simulator on macOS):
 
-| Language / Runtime | Platform            | Documentation                                                                                |
-| ------------------ | ------------------- | -------------------------------------------------------------------------------------------- |
-| Java / Kotlin      | Android             | [Hook Declaration](./docs/java-hook-declaration.md), [Decoders](./docs/decoders-java.md)     |
-| Native (C / C++)   | Android, iOS (beta) | [Hook Declaration](./docs/native-hook-declaration.md), [Decoders](./docs/decoders-native.md) |
-| Objective-C        | iOS (beta)          | [Hook Declaration](./docs/objc-hook-declaration.md), [Decoders](./docs/decoders-objc.md)     |
-| Swift              | iOS (beta)          | [Hook Declaration](./docs/swift-hook-declaration.md), [Decoders](./docs/decoders-swift.md)   |
+| Language / Runtime | Platform     | Documentation                                                                                |
+| ------------------ | ------------ | -------------------------------------------------------------------------------------------- |
+| Java / Kotlin      | Android      | [Hook Declaration](./docs/java-hook-declaration.md), [Decoders](./docs/decoders-java.md)     |
+| Native (C / C++)   | Android, iOS | [Hook Declaration](./docs/native-hook-declaration.md), [Decoders](./docs/decoders-native.md) |
+| Objective-C        | iOS          | [Hook Declaration](./docs/objc-hook-declaration.md), [Decoders](./docs/decoders-objc.md)     |
+| Swift (preview)    | iOS          | [Hook Declaration](./docs/swift-hook-declaration.md), [Decoders](./docs/decoders-swift.md)   |
 
 > [!WARNING]
-> **iOS support is in beta.** It is not fully tested yet and should be considered a feature preview (Swift hooks are built against the [`frida-swift-bridge`](https://github.com/frida/frida-swift-bridge) v4 preview, `4.0.0-preview.1`). Expect hooks that don't install, missing or wrong events, and changes to the Objective-C and Swift hook formats. Feedback and bug reports are welcome.
+> **Swift support is a preview**, because frooky builds it on version 4 of [`frida-swift-bridge`](https://github.com/frida/frida-swift-bridge), which is itself a preview (`4.0.0-preview.1`). Expect Swift hooks that don't install, missing or wrong events, and changes to the Swift hook format. Native and Objective-C hooks on iOS are not affected. Feedback and bug reports are welcome.
 
 For details on tested OS versions and environments, see [Tested Environments](./docs/develop.md#tested-environments).
 
@@ -136,7 +136,7 @@ For details on tested OS versions and environments, see [Tested Environments](./
 - [Understanding Output Format](./docs/output.md)
 - [Parameter Declaration](./docs/parameter-declaration.md), [Return Type Declaration](./docs/return-type-declaration.md), and [Decoders](./docs/decoders.md)
 - [Additional Features](./docs/additional-features.md) (watch mode, stack traces, caller filters, early hooking, custom scripts)
-- [frooky on iOS](./docs/ios.md) (beta: setups, and the limits of an iPhone without a jailbreak)
+- [frooky on iOS](./docs/ios.md) (setups, and the limits of an iPhone without a jailbreak)
 - [Security](./docs/security.md)
 - [Development / Local Testing](./docs/develop.md)
 - [Under the Hood: How frooky Works Internally](./docs/under-the-hood/README.md)

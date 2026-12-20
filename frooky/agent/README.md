@@ -12,7 +12,7 @@
 > [!NOTE]
 > To learn how to write hook files, see the [main documentation](../../README.md).
 
-The frooky agent is the TypeScript Frida script that runs inside the target app: it normalizes the hook declarations, installs the hooks and decodes the values. It is built once per platform: Android, and iOS in beta (`src/ios`, Objective-C and Swift hooks, work in progress).
+The frooky agent is the TypeScript Frida script that runs inside the target app: it normalizes the hook declarations, installs the hooks and decodes the values. It is built once per platform: Android, and iOS (`src/ios`, Objective-C and Swift hooks, the latter a preview).
 
 It comes in two builds, which differ only in how the hook files reach the agent:
 
@@ -33,7 +33,7 @@ npm ci
 ```sh
 npm run build:dev:android    # readable code, for working on the agent
 npm run build:prod:android   # minified
-npm run build:dev:ios        # the same for iOS (beta)
+npm run build:dev:ios        # the same for iOS
 npm run build:prod:ios
 ```
 

@@ -1,5 +1,5 @@
 metadata:
-  name: "Hook Settings (iOS, Swift, beta): callerFilter"
+  name: "Hook Settings (iOS, Swift, preview): callerFilter"
   description: |
     `callerFilter` only records calls whose direct caller is in a matching module, e.g. the app's own calls.
   version: 1

@@ -1,5 +1,5 @@
 metadata:
-  name: "Hook Settings (iOS, Objective-C, beta): Native Stack Traces"
+  name: "Hook Settings (iOS, Objective-C): Native Stack Traces"
   description: |
     On iOS, stack traces only have native frames: Objective-C and Swift methods are native code and
     show up by their symbols. `javaStackTrace` has no effect.

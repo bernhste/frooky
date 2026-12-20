@@ -1,5 +1,5 @@
 metadata:
-  name: "Basic Hooking (iOS, Swift, beta): Type Wildcards"
+  name: "Basic Hooking (iOS, Swift, preview): Type Wildcards"
   description: |
     A `*` in a type name hooks the method in every type whose name matches.
   version: 1

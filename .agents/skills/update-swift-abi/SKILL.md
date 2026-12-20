@@ -1,6 +1,6 @@
 ---
 name: update-swift-abi
-description: Use on a Mac with Xcode after a new Xcode, iOS or Swift version comes out, when frooky is to support a new kind of Swift value or function (e.g. `async`, existentials, typed throws, noncopyable types), when a Swift hook of an Apple API is skipped because frooky doesn't know where a type of the SDK is passed (e.g. a `__C.` enum or option set), or when an agent test of a Swift hook fails and it isn't clear whether frooky reads the wrong register or decodes the right one wrongly. Regenerates frooky's tables of the iOS SDK (the `@frozen` Swift types, the imported C enums and option sets, the known C functions) with scripts/generate_ios_sdk_tables.py, runs the Swift ABI probe in the iOS Simulator and on a device, compares the reports with those in docs/swift-abi/, and updates frooky's calling-convention rules, its tests and docs/swift-abi.md (iOS, beta).
+description: Use on a Mac with Xcode after a new Xcode, iOS or Swift version comes out, when frooky is to support a new kind of Swift value or function (e.g. `async`, existentials, typed throws, noncopyable types), when a Swift hook of an Apple API is skipped because frooky doesn't know where a type of the SDK is passed (e.g. a `__C.` enum or option set), or when an agent test of a Swift hook fails and it isn't clear whether frooky reads the wrong register or decodes the right one wrongly. Regenerates frooky's tables of the iOS SDK (the `@frozen` Swift types, the imported C enums and option sets, the known C functions) with scripts/generate_ios_sdk_tables.py, runs the Swift ABI probe in the iOS Simulator and on a device, compares the reports with those in docs/swift-abi/, and updates frooky's calling-convention rules, its tests and docs/swift-abi.md (iOS, preview).
 ---
 
 # Updating frooky's Swift ABI: the SDK's tables and the probe
@@ -27,7 +27,7 @@ All of this is the developer's job, on a Mac: no CI workflow generates the table
 ## What it needs
 
 - A Mac with the newest Xcode, selected with `xcode-select` or `DEVELOPER_DIR`, and an Apple silicon CPU for the simulator; the devcontainer can't run it. Note the versions of Xcode, the simulator runtime and the device's iOS.
-- The target app `value-passing` built and installed (`docs/develop.md#testing-on-ios-beta`):
+- The target app `value-passing` built and installed (`docs/develop.md#testing-on-ios`):
 
   ```bash
   cd tests/target-apps/ios

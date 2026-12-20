@@ -1,5 +1,5 @@
 metadata:
-  name: "Decoder Settings (iOS, Swift, beta): maxLength"
+  name: "Decoder Settings (iOS, Swift, preview): maxLength"
   description: |
     `maxLength` limits the UTF-8 bytes of a String and the bytes of Data; `maxItems` the elements of a collection, see
     02_max_depth.yaml.

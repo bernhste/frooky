@@ -11,7 +11,6 @@ from .options import RunnerOptions
 
 # Platforms with a compiled agent (`agent-<platform>.js`) in frooky/agent/dist.
 SUPPORTED_PLATFORMS = ("android", "ios")
-BETA_PLATFORMS = ("ios",)
 
 FIRST_LOOKUP_TIMEOUT_MS = 2000
 RETRY_LOOKUP_TIMEOUT_MS = 5000

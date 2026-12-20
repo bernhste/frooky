@@ -1,7 +1,4 @@
-# Decoders for Objective-C Hooks (iOS, Beta)
-
-> [!WARNING]
-> iOS support is in **beta** and not yet fully tested: expect missing or wrong values.
+# Decoders for Objective-C Hooks (iOS)
 
 How frooky decodes the parameters and return values of [Objective-C hooks](./objc-hook-declaration.md). The decoder settings are described in [Decoders](./decoders.md).
 

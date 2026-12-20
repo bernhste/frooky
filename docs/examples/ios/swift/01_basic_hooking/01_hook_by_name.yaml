@@ -1,5 +1,5 @@
 metadata:
-  name: "Basic Hooking (iOS, Swift, beta): Hook Methods by Name"
+  name: "Basic Hooking (iOS, Swift, preview): Hook Methods by Name"
   description: |
     A method name hooks every overload of it. Argument and return types come from the method's symbol.
   version: 1

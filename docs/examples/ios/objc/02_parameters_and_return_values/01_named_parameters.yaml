@@ -1,5 +1,5 @@
 metadata:
-  name: "Parameters (iOS, Objective-C, beta): Named Parameters"
+  name: "Parameters (iOS, Objective-C): Named Parameters"
   description: |
     `params` names the arguments and sets their decoders, one per argument without self and _cmd.
   version: 1

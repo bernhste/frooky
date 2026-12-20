@@ -5,6 +5,7 @@ import threading
 from unittest.mock import MagicMock
 
 import frida
+import pytest
 
 from frooky.runner import FrookyRunner, RunnerOptions
 
@@ -34,24 +35,23 @@ class TestFrookyRunnerInit:
         assert runner.feed._printer_thread is None
 
 
-class TestBetaNotice:
-    def test_warns_on_a_beta_platform(self, tmp_path, capsys):
+class TestSwiftPreviewNotice:
+    @pytest.mark.parametrize(
+        ("platform", "collections", "expected"),
+        [
+            ("ios", ["swiftStruct"], True),
+            ("ios", ["objcClass", "swiftClass"], True),
+            ("ios", ["objcClass", "module"], False),
+            ("android", ["javaClass", "module"], False),
+        ],
+    )
+    def test_only_warns_about_swift_hooks(self, tmp_path, capsys, platform, collections, expected):
         runner = make_runner(tmp_path)
         try:
-            runner.platform = "ios"
-            runner._print_beta_notice()
+            runner.platform = platform
+            runner._print_swift_preview_notice([{"hookCollections": [{kind: "A", "hooks": ["b"]}]} for kind in collections])
 
-            assert "ios support is in beta" in capsys.readouterr().out
-        finally:
-            runner._stop_live_terminal()
-
-    def test_silent_on_android(self, tmp_path, capsys):
-        runner = make_runner(tmp_path)
-        try:
-            runner.platform = "android"
-            runner._print_beta_notice()
-
-            assert capsys.readouterr().out == ""
+            assert ("Swift support is a preview" in capsys.readouterr().out) is expected
         finally:
             runner._stop_live_terminal()
 

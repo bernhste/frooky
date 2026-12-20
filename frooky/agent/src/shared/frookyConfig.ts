@@ -37,7 +37,7 @@ export interface InputFrookyConfig {
   types?: Record<NativeTypeName, NativeValueType>;
 
   /**
-   * Hook collections to install: Java (Android), native (Android and iOS), Objective-C and Swift (iOS, beta).
+   * Hook collections to install: Java (Android), native (Android and iOS), Objective-C and Swift (iOS, preview).
    */
   hookCollections: (InputJavaHookCollection | InputNativeHookCollection | InputObjcHookCollection | InputSwiftHookCollection)[];
 }

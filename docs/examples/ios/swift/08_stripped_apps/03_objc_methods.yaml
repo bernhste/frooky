@@ -1,5 +1,5 @@
 metadata:
-  name: "Stripped Apps (iOS, Swift, beta): Objective-C Methods of Swift Classes"
+  name: "Stripped Apps (iOS): Objective-C Methods of Swift Classes"
   description: |
     The Objective-C runtime keeps the names of `@objc` methods of Swift classes, also in a stripped app. The hook
     only sees calls through the runtime, not direct Swift calls (unless the method is `@objc dynamic`).

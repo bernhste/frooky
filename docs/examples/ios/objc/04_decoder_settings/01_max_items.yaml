@@ -1,5 +1,5 @@
 metadata:
-  name: "Decoder Settings (iOS, Objective-C, beta): maxItems and maxLength"
+  name: "Decoder Settings (iOS, Objective-C): maxItems and maxLength"
   description: |
     `maxItems` limits the elements of an NSArray or NSDictionary, `maxLength` the characters of a string and the
     bytes of NSData.

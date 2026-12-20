@@ -1,5 +1,5 @@
 metadata:
-  name: "Basic Hooking (iOS, Swift, beta): Classes"
+  name: "Basic Hooking (iOS, Swift, preview): Classes"
   description: |
     `swiftClass` hooks the methods of a class. Events of instance methods carry a hashCode of the instance.
   version: 1

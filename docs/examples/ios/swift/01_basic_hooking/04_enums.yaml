@@ -1,5 +1,5 @@
 metadata:
-  name: "Basic Hooking (iOS, Swift, beta): Enums"
+  name: "Basic Hooking (iOS, Swift, preview): Enums"
   description: |
     `swiftEnum` hooks the methods of an enum, e.g. CryptoKit's AES.GCM, an enum without cases used as a namespace.
   version: 1

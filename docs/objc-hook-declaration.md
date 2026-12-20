@@ -1,7 +1,4 @@
-# Objective-C Hook Declaration (iOS, Beta)
-
-> [!WARNING]
-> iOS support is in **beta** and not yet fully tested: expect hooks that don't install, missing or wrong events, and changes to the format below.
+# Objective-C Hook Declaration (iOS)
 
 An Objective-C hook collection hooks methods of one Objective-C class, or of every class matching a pattern.
 

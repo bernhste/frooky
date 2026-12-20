@@ -1,6 +1,5 @@
 name: Test host iOS
 
-# iOS support is in beta: these runs on the iOS Simulator show where it stands
 on:
   push:
     # only changes to what the tests run boot the simulator; a pattern with ! excludes files of the ones above it
@@ -152,7 +151,7 @@ jobs:
           key: ${{ steps.wda-key.outputs.key }}
 
       # python and pytest of the venv with the frooky wheel (setup-host-test-env); `uv run` would replace the wheel
-      # with an editable install of the checkout. --maxfail: while iOS is in beta, a failing test usually waits for a
+      # with an editable install of the checkout. --maxfail: a failing test usually waits for a
       # timeout, and the ones after it mostly fail the same way
       - name: Run tests
         env:

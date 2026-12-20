@@ -1,5 +1,5 @@
 metadata:
-  name: "Parameters (iOS, Swift, beta): async Methods"
+  name: "Parameters (iOS, Swift, preview): async Methods"
   description: |
     An `async` method's event is recorded when the call completes.
   version: 1

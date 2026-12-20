@@ -4,14 +4,14 @@ These pages explain how frooky works internally: what happens to a hook from the
 
 This page covers what all hook kinds share. Each kind of hook has a page of its own, with the same sections: overview, life of a hook, filters, decoders, stack traces and caching.
 
-| Page                                        | Platforms    | Hooks                                                                                  |
-| ------------------------------------------- | ------------ | -------------------------------------------------------------------------------------- |
-| This page                                   | Android, iOS | What all hooks share: the agent, `targetReady`, reloads, events, scripts               |
-| [Native Hooks](./native.md)                 | Android, iOS | Functions of native libraries by symbol or offset (`module`)                           |
-| [Java Hooks](./java.md)                     | Android      | Methods of Java and Kotlin classes (`javaClass`)                                       |
-| [Objective-C Hooks](./objc.md)              | iOS (beta)   | Methods of Objective-C classes (`objcClass`)                                           |
-| [Swift Hooks](./swift.md)                   | iOS (beta)   | Methods of Swift classes, structs and enums (`swiftClass`, `swiftStruct`, `swiftEnum`) |
-| [Swift Calling Convention](../swift-abi.md) | iOS (beta)   | Developer notes: where Swift passes its values, and how frooky measures it             |
+| Page                                        | Platforms     | Hooks                                                                                  |
+| ------------------------------------------- | ------------- | -------------------------------------------------------------------------------------- |
+| This page                                   | Android, iOS  | What all hooks share: the agent, `targetReady`, reloads, events, scripts               |
+| [Native Hooks](./native.md)                 | Android, iOS  | Functions of native libraries by symbol or offset (`module`)                           |
+| [Java Hooks](./java.md)                     | Android       | Methods of Java and Kotlin classes (`javaClass`)                                       |
+| [Objective-C Hooks](./objc.md)              | iOS           | Methods of Objective-C classes (`objcClass`)                                           |
+| [Swift Hooks](./swift.md)                   | iOS (preview) | Methods of Swift classes, structs and enums (`swiftClass`, `swiftStruct`, `swiftEnum`) |
+| [Swift Calling Convention](../swift-abi.md) | iOS (preview) | Developer notes: where Swift passes its values, and how frooky measures it             |
 
 <!-- TOC -->
 
@@ -19,7 +19,7 @@ This page covers what all hook kinds share. Each kind of hook has a page of its 
   - [Hook Kinds per Platform](#hook-kinds-per-platform)
 - [Platforms and `targetReady`](#platforms-and-targetready)
   - [Android](#android)
-  - [iOS (Beta)](#ios-beta)
+  - [iOS](#ios)
 - [Life of a Hook](#life-of-a-hook)
   - [Host Validation and Normalization](#host-validation-and-normalization)
   - [Hook Initialization](#hook-initialization)
@@ -143,7 +143,7 @@ The callback resolves `targetReady`, and frooky holds the app's main thread back
 
 One piece of the app's code runs before `targetReady`: its component factory, if the manifest declares one (`android:appComponentFactory`). frida-java-bridge asks the `LoadedApk` for its class loader before it runs the callback, and `LoadedApk.getClassLoader()` creates the factory together with the class loader. So the factory's static initializer and constructor, and the native libraries they load, run before any hook that waits for `targetReady` is installed. See [Native Hooks: Early Hooking on Android](./native.md#danger-zone-early-hooking-on-android).
 
-### iOS (Beta)
+### iOS
 
 iOS has no `targetReady` point yet: the iOS agent uses `ImmediateReadiness`, so `isTargetReady` is `true` from the start, also when spawning. That means:
 
@@ -290,7 +290,7 @@ Every hook manager implements `resolveHooks()`, which returns one **`Resolution`
 
 **`LaterHooks`** takes the hooks a declaration gets after its resolution settled, e.g. the classes a wildcard matches in a class loader the app creates later, or a module a module pattern matches that loads later. `wanted()` tells a hook manager whether the declaration still exists; `onRemoved()` takes what stops its lookup, see [Keeping Hooks Current](#keeping-hooks-current).
 
-Each hook manager groups the declarations by their class, type or module and looks each one up once, no matter how many declarations target it. frooky doesn't poll for classes, types or modules and doesn't wait a fixed time for them: on Android, a class or module that isn't loaded yet is found while the app loads it; on iOS, when a module load brings it (see [iOS](#ios-beta)). On iOS, the Objective-C and Swift hook managers use `lookUpTypes()`, which implements this for a class or type name or pattern on top of `ModuleRegistry.onLoadSettled()`.
+Each hook manager groups the declarations by their class, type or module and looks each one up once, no matter how many declarations target it. frooky doesn't poll for classes, types or modules and doesn't wait a fixed time for them: on Android, a class or module that isn't loaded yet is found while the app loads it; on iOS, when a module load brings it (see [iOS](#ios)). On iOS, the Objective-C and Swift hook managers use `lookUpTypes()`, which implements this for a class or type name or pattern on top of `ModuleRegistry.onLoadSettled()`.
 
 **Sources:**
 
@@ -529,12 +529,12 @@ On an iPhone without a jailbreak, CModule can't compile, so the filter and the w
 
 Each script passed with `-l` is compiled with Frida's compiler (`frida.Compiler`) into one IIFE, also a `.js` file. The bridges (`frida-java-bridge`, `frida-objc-bridge`, `frida-swift-bridge`) are left as externals, so their imports become `require()` calls. The scripts are loaded in the order of the command line, after the agent's script is loaded and before it is initialized:
 
-1. A script that uses a bridge the agent of the target platform provides (`uses_agent_bridge()` on the host, with the platform `detect_platform()` found on attaching) runs in the agent's script (the `loadUserScript` RPC, `Script.evaluate()`). On Android, that is a script that imports `frida-java-bridge` or uses the global `Java`; on iOS (beta), a script that imports `frida-objc-bridge` or `frida-swift-bridge` or uses the global `ObjC` or `Swift`. It receives the agent's bridges wrapped in a Proxy supporting default (`import Java`), named (`import { Java }`), bound method (`import { perform, use }`), and CommonJS imports, alongside its own `console`, `send` and `rpc`: its output goes to the host tagged with its name, and its `rpc.exports` don't replace the agent's.
+1. A script that uses a bridge the agent of the target platform provides (`uses_agent_bridge()` on the host, with the platform `detect_platform()` found on attaching) runs in the agent's script (the `loadUserScript` RPC, `Script.evaluate()`). On Android, that is a script that imports `frida-java-bridge` or uses the global `Java`; on iOS, a script that imports `frida-objc-bridge` or `frida-swift-bridge` or uses the global `ObjC` or `Swift`. It receives the agent's bridges wrapped in a Proxy supporting default (`import Java`), named (`import { Java }`), bound method (`import { perform, use }`), and CommonJS imports, alongside its own `console`, `send` and `rpc`: its output goes to the host tagged with its name, and its `rpc.exports` don't replace the agent's.
 2. Any other script is loaded as its own Frida script, with its own JS lock. Its imports of a bridge stay `require()` calls, which fail there (`Dynamic require of "frida-objc-bridge" is not supported`), e.g. a script that imports `frida-objc-bridge` on Android.
 
 Scripts that use Java share the agent's bridge because frida-java-bridge doesn't support two copies of itself replacing the same method: each copy only knows its own replacements, so a call of the original from one copy's replacement runs the other copy's, and back, until the stack overflows. `Java.perform()` in a spawned app replaces `ActivityThread.handleBindApplication()`, so with a second bridge, a script calling `Java.perform()` would crash every spawned app. With one bridge, a method has one replacement: the one installed later replaces the other. frooky warns when loading a `-l` script that uses `frida-java-bridge`, and warns when it installs a hook on a method that is already hooked (`method.implementation !== null`).
 
-The iOS agent's `loadUserScript` (beta) does the same for `frida-objc-bridge` (always) and `frida-swift-bridge` (`4.0.0-preview.1` preview, if the script mentions `Swift`, which loads the agent's Swift bridge), so a script and the agent share the classes and replaced methods. A script of its own couldn't import the bridges at all. frooky doesn't warn on iOS: the agent reads the implementation (IMP) of an Objective-C method when it installs the hook, after the `-l` scripts have run, so it hooks a script's replacement (`method.implementation = ...`) and both run. A script that replaces a method later, e.g. in a `setTimeout()`, replaces a hook frooky swizzled (where the Interceptor can't patch the method) and bypasses one it attached to with the Interceptor unless the replacement calls the original.
+The iOS agent's `loadUserScript` does the same for `frida-objc-bridge` (always) and `frida-swift-bridge` (`4.0.0-preview.1` preview, if the script mentions `Swift`, which loads the agent's Swift bridge), so a script and the agent share the classes and replaced methods. A script of its own couldn't import the bridges at all. frooky doesn't warn on iOS: the agent reads the implementation (IMP) of an Objective-C method when it installs the hook, after the `-l` scripts have run, so it hooks a script's replacement (`method.implementation = ...`) and both run. A script that replaces a method later, e.g. in a `setTimeout()`, replaces a hook frooky swizzled (where the Interceptor can't patch the method) and bypasses one it attached to with the Interceptor unless the replacement calls the original.
 
 **Sources:**
 

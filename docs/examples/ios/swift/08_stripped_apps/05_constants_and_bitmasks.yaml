@@ -1,5 +1,5 @@
 metadata:
-  name: "Stripped Apps (iOS, beta): Constants and Bitmasks of Apple's APIs"
+  name: "Stripped Apps (iOS, Swift, preview): Constants and Bitmasks of Apple's APIs"
   description: |
     Apple's APIs take enums and options as plain numbers. frooky has the names of Apple's C enums and shows them if the
     type is known, also in a stripped app. `enum` names one for a plain integer.

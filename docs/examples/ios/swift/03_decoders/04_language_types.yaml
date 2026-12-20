@@ -1,5 +1,5 @@
 metadata:
-  name: "Decoders (iOS, Swift, beta): Optionals, Tuples, Closures, Generics and Existentials"
+  name: "Decoders (iOS, Swift, preview): Optionals, Tuples, Closures, Generics and Existentials"
   description: |
     Optionals decode as their value or null, tuples as objects or arrays, closures as their code address, and
     generics and existentials as the concrete value they hold.

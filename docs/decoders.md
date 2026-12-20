@@ -36,8 +36,8 @@ This page covers what applies to every hook: the decoder settings, including `sl
 
 - [Decoders for Android Java Hooks](./decoders-java.md)
 - [Decoders for Native Hooks](./decoders-native.md)
-- [Decoders for Objective-C Hooks (iOS, Beta)](./decoders-objc.md)
-- [Decoders for Swift Hooks (iOS, Beta)](./decoders-swift.md)
+- [Decoders for Objective-C Hooks (iOS)](./decoders-objc.md)
+- [Decoders for Swift Hooks (iOS, Preview)](./decoders-swift.md)
 
 ## Decoder Settings
 
@@ -425,20 +425,20 @@ See [`03_arg_filter.yaml` (Java)](examples/android/java/04_decoder_settings/03_a
 
 These decoders can be selected with `decoder`, on a parameter and on a return value (see [Decoders for Return Types](#decoders-for-return-types)).
 
-| Decoder                                                               | Java | Native | ObjC (beta) | Swift (beta) | Description                                                               |
-| --------------------------------------------------------------------- | ---- | ------ | ----------- | ------------ | ------------------------------------------------------------------------- |
-| [`string`](#string-decode-bytes-as-text)                              | ✓    | ✓      | ✓           | ✓            | Bytes as text (or `-description` / `Swift.String`)                        |
-| [`base64`](#base64-decode-base64-text)                                | ✓    | ✓      | ✓           | ✓            | Base64 text or bytes as the bytes it encodes                              |
-| [`hex`](#hex-decode-bytes-and-numbers-as-hex)                         | ✓    | ✓      | ✓           | ✓            | Bytes or a number as hex                                                  |
-| [`constant`](#constant-and-bitmask-decode-named-constants)            | ✓    | ✓      | ✓           | ✓            | An integer as the name of its constant                                    |
-| [`bitmask`](#constant-and-bitmask-decode-named-constants)             | ✓    | ✓      | ✓           | ✓            | An integer as the names of the constants whose bits are set               |
-| [`getters`](./decoders-java.md#getters)                               | ✓    |        |             |              | An object through its public `get*()` and `is*()` methods                 |
-| [`hashCode`](./decoders-java.md#hashcode)                             | ✓    |        |             |              | An object as `<class>@<identity hash code>`, the `hashCode` of its events |
-| [`utf16`](./decoders-native.md#utf-16-strings)                        |      | ✓      | C types     |              | A pointer as a UTF-16 string                                              |
-| [`nullTerminatedArray`](./decoders-native.md#pointers-and-arrays)     |      | ✓      | C types     |              | A pointer to pointers as an array that ends at a NULL pointer             |
-| [`fd`](./decoders-native.md#file-descriptors)                         |      | ✓      | C types     |              | An `int` file descriptor as the file, socket or pipe it refers to         |
-| [`sockaddr`](./decoders-native.md#socket-addresses)                   |      | ✓      | C types     |              | A `struct sockaddr *` as its IP address and port, or its path             |
-| [`openFlags`, `mmapProt`, ...](./decoders-native.md#constant-presets) |      | ✓      | C types     |              | `constant` and `bitmask` with the constants of system calls built in      |
+| Decoder                                                               | Java | Native | ObjC    | Swift (preview) | Description                                                               |
+| --------------------------------------------------------------------- | ---- | ------ | ------- | --------------- | ------------------------------------------------------------------------- |
+| [`string`](#string-decode-bytes-as-text)                              | ✓    | ✓      | ✓       | ✓               | Bytes as text (or `-description` / `Swift.String`)                        |
+| [`base64`](#base64-decode-base64-text)                                | ✓    | ✓      | ✓       | ✓               | Base64 text or bytes as the bytes it encodes                              |
+| [`hex`](#hex-decode-bytes-and-numbers-as-hex)                         | ✓    | ✓      | ✓       | ✓               | Bytes or a number as hex                                                  |
+| [`constant`](#constant-and-bitmask-decode-named-constants)            | ✓    | ✓      | ✓       | ✓               | An integer as the name of its constant                                    |
+| [`bitmask`](#constant-and-bitmask-decode-named-constants)             | ✓    | ✓      | ✓       | ✓               | An integer as the names of the constants whose bits are set               |
+| [`getters`](./decoders-java.md#getters)                               | ✓    |        |         |                 | An object through its public `get*()` and `is*()` methods                 |
+| [`hashCode`](./decoders-java.md#hashcode)                             | ✓    |        |         |                 | An object as `<class>@<identity hash code>`, the `hashCode` of its events |
+| [`utf16`](./decoders-native.md#utf-16-strings)                        |      | ✓      | C types |                 | A pointer as a UTF-16 string                                              |
+| [`nullTerminatedArray`](./decoders-native.md#pointers-and-arrays)     |      | ✓      | C types |                 | A pointer to pointers as an array that ends at a NULL pointer             |
+| [`fd`](./decoders-native.md#file-descriptors)                         |      | ✓      | C types |                 | An `int` file descriptor as the file, socket or pipe it refers to         |
+| [`sockaddr`](./decoders-native.md#socket-addresses)                   |      | ✓      | C types |                 | A `struct sockaddr *` as its IP address and port, or its path             |
+| [`openFlags`, `mmapProt`, ...](./decoders-native.md#constant-presets) |      | ✓      | C types |                 | `constant` and `bitmask` with the constants of system calls built in      |
 
 ## Shared Decoders
 
@@ -547,7 +547,7 @@ The constants follow the name of the decoder, as a map with at least one name: `
 Two kinds of constants need no map:
 
 - **Java hooks** read them from a class, which keeps their names and values in the running app, see [The Constants of a Class](#java-hooks-the-constants-of-a-class).
-- **iOS hooks** (beta) can name a C enum of Apple's APIs, e.g. `LAPolicy`, see [Apple's Enums](#ios-hooks-apples-enums).
+- **iOS hooks** can name a C enum of Apple's APIs, e.g. `LAPolicy`, see [Apple's Enums](#ios-hooks-apples-enums).
 
 Any other C or Objective-C code only has the numbers, as the compiler leaves out the names. Swift's own enums need no decoder: frooky shows the name of the case.
 
@@ -643,7 +643,7 @@ See [`03_custom_decoders.yaml`](examples/android/java/03_decoders/03_custom_deco
 
 #### iOS Hooks: Apple's Enums
 
-A running iOS app only has the numbers of a C enum, too, so frooky brings the names and values of the enums and options in the iOS SDK (beta). It looks them up when it reads the hook file, as if you had written the map yourself.
+A running iOS app only has the numbers of a C enum, too, so frooky brings the names and values of the enums and options in the iOS SDK. It looks them up when it reads the hook file, as if you had written the map yourself.
 
 **Declare the type, and frooky shows the names.** [`-canEvaluatePolicy:error:`](<https://developer.apple.com/documentation/localauthentication/lacontext/canevaluatepolicy(_:error:)?language=objc>) takes an `LAPolicy`, so `1` is shown as `"LAPolicyDeviceOwnerAuthenticationWithBiometrics"`:
 

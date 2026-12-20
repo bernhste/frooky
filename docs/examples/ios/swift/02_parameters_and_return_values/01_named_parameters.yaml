@@ -1,5 +1,5 @@
 metadata:
-  name: "Parameters (iOS, Swift, beta): Named Parameters"
+  name: "Parameters (iOS, Swift, preview): Named Parameters"
   description: |
     `params`, declared as in Swift's documentation, names the arguments and sets how they are decoded.
   version: 1

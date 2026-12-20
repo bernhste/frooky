@@ -1,5 +1,5 @@
 metadata:
-  name: "Decoder Settings (iOS, Swift, beta): argFilter"
+  name: "Decoder Settings (iOS, Swift, preview): argFilter"
   description: |
     `argFilter` only records a call if the decoded argument matches: `equals`, `min` and `max`, `startsWith`,
     `contains` or `matches` (a regular expression), or `not` with one of these.

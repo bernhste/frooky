@@ -1,6 +1,6 @@
 # Value Passing, Release (iOS)
 
-The [`value-passing`](../value-passing/README.md) app (beta), built like an app in the App Store: the Release configuration, optimized and with all symbols stripped (`app.mk`). `MastgTest.swift` is a link to the one of `value-passing`, so both apps run the same code.
+The [`value-passing`](../value-passing/README.md) app, built like an app in the App Store: the Release configuration, optimized and with all symbols stripped (`app.mk`). `MastgTest.swift` is a link to the one of `value-passing`, so both apps run the same code.
 
 The app id is `value_passing_release.frooky.target.app`.
 

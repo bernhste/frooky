@@ -1,5 +1,5 @@
 metadata:
-  name: "Basic Hooking (iOS, Objective-C, beta): Subclasses"
+  name: "Basic Hooking (iOS, Objective-C): Subclasses"
   description: |
     `includeSubclasses: true` also hooks the subclasses that implement the method themselves, e.g. the private
     subclasses of NSData.

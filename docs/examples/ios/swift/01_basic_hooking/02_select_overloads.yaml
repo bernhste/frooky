@@ -1,5 +1,5 @@
 metadata:
-  name: "Basic Hooking (iOS, Swift, beta): Select Overloads"
+  name: "Basic Hooking (iOS, Swift, preview): Select Overloads"
   description: |
     Argument labels select overloads. An overload with the same labels as others is selected by `params`, as in Java.
   version: 1

@@ -1,5 +1,5 @@
 metadata:
-  name: "Stripped Apps (iOS, Swift, beta): Apple's APIs"
+  name: "Stripped Apps (iOS, Swift, preview): Apple's APIs"
   description: |
     App Store apps are stripped, but Apple's frameworks export their public APIs: their Swift hooks still work.
   version: 1

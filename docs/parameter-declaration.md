@@ -1,6 +1,6 @@
 # Parameter Declaration
 
-`params` lists the parameters of a method or function, in order. In Java hooks, their types select the [overload](./java-hook-declaration.md#method-overloads). In native hooks, they tell frooky how to read the arguments, since a native function has no type information at runtime; only [common C functions](./native-hook-declaration.md#known-functions) need no `params`. In Swift hooks (iOS, beta), they select the overload as in Java hooks, each with its type as in Swift's documentation, see [Swift Parameters and Return Values](./swift-hook-declaration.md#parameters-and-return-values).
+`params` lists the parameters of a method or function, in order. In Java hooks, their types select the [overload](./java-hook-declaration.md#method-overloads). In native hooks, they tell frooky how to read the arguments, since a native function has no type information at runtime; only [common C functions](./native-hook-declaration.md#known-functions) need no `params`. In Swift hooks (iOS, preview), they select the overload as in Java hooks, each with its type as in Swift's documentation, see [Swift Parameters and Return Values](./swift-hook-declaration.md#parameters-and-return-values).
 
 <!-- TOC -->
 
@@ -104,7 +104,7 @@ int open(const char *path, int flags, ... /* mode_t mode */);
 You can declare them like the other parameters, but a function isn't told how many it got, so frooky can't know either. If the caller didn't pass one, the value shown is a leftover and means nothing. The other arguments tell which ones count: for `open`, `mode` only does if `flags` contains `O_CREAT` or `O_TMPFILE`, and for `printf`, the format says how many values there are.
 
 > [!IMPORTANT]
-> On iOS (beta), leave optional arguments out. iOS passes them in another place than the other arguments, where frooky doesn't look, so it shows a wrong value even if the caller passed them.
+> On iOS, leave optional arguments out. iOS passes them in another place than the other arguments, where frooky doesn't look, so it shows a wrong value even if the caller passed them.
 
 ## What a Parameter Can Have
 

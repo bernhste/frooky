@@ -1,5 +1,5 @@
 metadata:
-  name: "Basic Hooking (iOS, Swift, beta): Nested Types"
+  name: "Basic Hooking (iOS, Swift, preview): Nested Types"
   description: |
     A nested type is named as in Swift, e.g. `Insecure.MD5`, optionally with its module: `CryptoKit.Insecure.MD5`.
   version: 1

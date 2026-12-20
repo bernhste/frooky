@@ -47,13 +47,13 @@ This document describes how to set up a local development environment for the re
 
 ### Tested Environments
 
-| Platform                                                                     | Version                           | Frida mode                                            |
-| ---------------------------------------------------------------------------- | --------------------------------- | ----------------------------------------------------- |
-| Android emulator (`google_apis`, arm64 and x86_64)                           | Android 12 to 16 (API 31 to 36)   | `frida-server` (rooted)                               |
-| Android emulator on GitHub Actions (`google_apis`, x86_64)                   | Android 15 and 16 (API 35 and 36) | `frida-server` (rooted)                               |
-| iOS Simulator on GitHub Actions (Avrea `avrea-macos-26-8-vcpu`, arm64), beta | iOS 26.5, Xcode 26.6              | Local (no Gadget)                                     |
-| iOS Simulator (iPhone 18) on a Mac, beta                                     | iOS 27.2, Xcode 27.2              | Local (no Gadget), and Gadget (from the devcontainer) |
-| iPhone SE (2nd generation), not jailbroken, beta                             | iOS 27.2, Xcode 27.2              | Frida Gadget, grafted with `gum-graft`                |
+| Platform                                                               | Version                           | Frida mode                                            |
+| ---------------------------------------------------------------------- | --------------------------------- | ----------------------------------------------------- |
+| Android emulator (`google_apis`, arm64 and x86_64)                     | Android 12 to 16 (API 31 to 36)   | `frida-server` (rooted)                               |
+| Android emulator on GitHub Actions (`google_apis`, x86_64)             | Android 15 and 16 (API 35 and 36) | `frida-server` (rooted)                               |
+| iOS Simulator on GitHub Actions (Avrea `avrea-macos-26-8-vcpu`, arm64) | iOS 26.5, Xcode 26.6              | Local (no Gadget)                                     |
+| iOS Simulator (iPhone 18) on a Mac                                     | iOS 27.2, Xcode 27.2              | Local (no Gadget), and Gadget (from the devcontainer) |
+| iPhone SE (2nd generation), not jailbroken                             | iOS 27.2, Xcode 27.2              | Frida Gadget, grafted with `gum-graft`                |
 
 Android 17 isn't supported yet: with Frida 17.31.1, a debuggable app crashes once a hooked Java method runs, and when Frida spawns it (see [Blocked Functions](./additional-features.md#blocked-functions)).
 
@@ -127,7 +127,7 @@ frida-test caches the bundle in `.frida-test-cache/` and compiles again when a T
 
 frida-test bundles the test files and the agent code they import on its own, so the agent tests don't need `npm run build:dev:android` first. The host and the integration tests do, because they load `dist/agent-android.js`.
 
-iOS support is in beta: `npm run build:dev:ios` builds `dist/agent-ios.js` (bundling `frida-objc-bridge` and the `frida-swift-bridge` v4 preview, `4.0.0-preview.1`), and `npm run build:watch:ios` a standalone agent for the `frida` CLI. The iOS agent tests run with `npm run test:ios:simulator`, see [Testing on iOS](#testing-on-ios-beta).
+For iOS, `npm run build:dev:ios` builds `dist/agent-ios.js` (bundling `frida-objc-bridge` and the `frida-swift-bridge` v4 preview, `4.0.0-preview.1`), and `npm run build:watch:ios` a standalone agent for the `frida` CLI. The iOS agent tests run with `npm run test:ios:simulator`, see [Testing on iOS](#testing-on-ios).
 
 ### Writing Agent Tests
 
@@ -171,9 +171,9 @@ uv run pytest "frooky/agent/src/shared/utils.test.ts::Utils > toHex() > returns 
 - The tests are found by reading the source, not by running it: a `describe(`, `it(`, `itOnAndroid(` or `itOnIos(` has to start its line and have its title on the same line. A title with `${...}` is one test in the view and passes if every test it creates passes. The results are matched to the tests by the file and line frida-test reports.
 - `uv run pytest` without a path runs everything below `tests/`, so the agent tests too.
 
-## Testing on iOS (Beta)
+## Testing on iOS
 
-iOS support is in beta and not yet fully tested, so expect some of these tests to fail. Building and installing the iOS target apps needs a Mac with Xcode; Swift hooks need an arm64 process, i.e. a simulator on an Apple silicon Mac or a physical iOS device. Once the apps are installed on the Mac host, you can run the tests either natively on macOS (`fridaMode: local` in the Simulator) or from inside the devcontainer via an embedded Frida Gadget (`fridaMode: gadget`).
+Building and installing the iOS target apps needs a Mac with Xcode; Swift hooks need an arm64 process, i.e. a simulator on an Apple silicon Mac or a physical iOS device. Once the apps are installed on the Mac host, you can run the tests either natively on macOS (`fridaMode: local` in the Simulator) or from inside the devcontainer via an embedded Frida Gadget (`fridaMode: gadget`).
 
 ### 1. Native macOS Simulator (`fridaMode: local`, no Gadget)
 
@@ -222,7 +222,6 @@ Inside the Linux devcontainer, `xcodebuild` and `xcrun` aren't available, and `f
 - `npm run test:ios:simulator` (or `uv run scripts/devices.py test-agent -d <ios-id>`) runs the tests of `src/ios`, and those of `src/shared`, `src/gum`, `src/native` and `src/FrookyAgent.ts` that `npm run test:android` runs too: the native and shared code is the same on both platforms. Tests of what only one platform has, e.g. bionic, the Android linker or ELF sections, are registered on that platform only (`itOnAndroid()`, `itOnIos()` in `src/shared/testSupport.ts`). On macOS (`fridaMode: local`) it launches `$FRIDA_TEST_APP` in the booted simulator with `xcrun simctl launch` and runs frida-test on its PID (`-D local -p <pid>`); on a Gadget target (`fridaMode: gadget`) `devices.py test-agent` restarts the app via Appium and runs `npx frida-test -H <host:port> -n Gadget`. `npm run test:ios -- -U` spawns the app on a jailbroken USB device with frida-server. `FRIDA_TEST_APP` defaults to `value_passing.frooky.target.app`, whose Swift types the Swift hook tests hook; in another app they fail.
 - The integration tests use Appium with the `xcuitest` driver (`appium driver install "xcuitest@^13"`). `uv run scripts/devices.py test-integration -d <ios-id>` sets `DEVICE_UDID`, `IOS_FRIDA_HOST`, `IOS_FRIDA_TARGET` and `IOS_TEAM_ID` automatically from host discovery (or `IOS_FRIDA_DEVICE=<id>` for a jailbroken USB device).
 - The first Appium session builds WebDriverAgent, which can outlast the XCUITest driver's start timeout. `WDA_DERIVED_DATA_PATH=<dir>` starts a WebDriverAgent built into that DerivedData folder beforehand instead, as CI does with `.github/scripts/ios/build-webdriveragent.sh <simulator UDID> <dir>`. CI caches the build under the key of `webdriveragent-cache-key.sh` and only builds again when the driver's WebDriverAgent, Xcode, the simulator's iOS version or the build script change.
-- The `# Expected` events of `docs/examples/ios/` that haven't been checked against a real run yet are derived from the target app's source and say `(iOS beta, not yet fully tested)`. Correct them against a real run and drop that note.
 - [Swift Calling Convention](./swift-abi.md) has the rules by which frooky finds where a Swift function gets its values, for any type, the measurements in the simulator and on a device that checked them, and where the Swift bridge falls short. `npm run probe:ios:simulator` measures again with the Frida script in `frooky/agent/probes/ios/`, a diagnostic for new rules and platforms, not a test and not needed to hook anything.
 
 ## Development Scripts
@@ -260,12 +259,12 @@ ios-simulator: { gadget: 192.0.2.20, simulator: true }
 a16-arm64: { adb: 192.0.2.20, serial: emulator-5554 }
 ```
 
-| Key         | Meaning                                                                                                           |
-| ----------- | ----------------------------------------------------------------------------------------------------------------- |
-| `gadget`    | Address of an iOS device whose app embeds Frida Gadget, default port 27042 (iOS beta). WebDriverAgent is on 8100. |
-| `simulator` | `true` if the `gadget` entry is an iOS Simulator.                                                                 |
-| `adb`       | Address of the adb server an Android device with frida-server is attached to, default port 5037.                  |
-| `serial`    | Serial of the device on that adb server, required with `adb`.                                                     |
+| Key         | Meaning                                                                                                |
+| ----------- | ------------------------------------------------------------------------------------------------------ |
+| `gadget`    | Address of an iOS device whose app embeds Frida Gadget, default port 27042. WebDriverAgent is on 8100. |
+| `simulator` | `true` if the `gadget` entry is an iOS Simulator.                                                      |
+| `adb`       | Address of the adb server an Android device with frida-server is attached to, default port 5037.       |
+| `serial`    | Serial of the device on that adb server, required with `adb`.                                          |
 
 Write another port as `<host>:<port>`. The name of an entry is what `-d` takes:
 
@@ -336,7 +335,7 @@ frooky only supports 64-bit app processes (`arm64`, `x86_64`). The agent refuses
 
 ### CI
 
-A push runs the tests on Linux with Python 3.14 for the host unit tests, x86_64 emulators with API 35 and 36 (Android 15 and 16) for the Android agent and integration tests, and an iOS Simulator on a macOS runner for the iOS ones (beta). A pull request from a fork runs the same, with the host unit tests on every OS and Python version; a pull request from a branch of this repository runs nothing extra, its pushes are tested already. A manual run (`workflow_dispatch`) of an Android workflow tests API 29 and 31 to 36, or the levels given.
+A push runs the tests on Linux with Python 3.14 for the host unit tests, x86_64 emulators with API 35 and 36 (Android 15 and 16) for the Android agent and integration tests, and an iOS Simulator on a macOS runner for the iOS ones. A pull request from a fork runs the same, with the host unit tests on every OS and Python version; a pull request from a branch of this repository runs nothing extra, its pushes are tested already. A manual run (`workflow_dispatch`) of an Android workflow tests API 29 and 31 to 36, or the levels given.
 
 **Verify frooky host** runs on every push. The emulator and simulator workflows run only when a file their tests use changes, as listed in the `paths:` of each workflow, e.g. a change to `frooky/agent/src/ios/` runs no Android tests, a change to an Android example runs only **Test host Android**, and a change to Markdown files alone runs none of them. When a test starts to depend on another file, add it there.
 
@@ -367,4 +366,4 @@ To test the other configurations, run the workflows manually under **Actions →
 
 - **Verify frooky host**: host unit tests on Linux, macOS and Windows, each with Python 3.12 and 3.14.
 - **Test agent Android** and **Test host Android**: emulators with API 29 and 31 to 36, or the levels given as a comma-separated list, e.g. `36` or `29, 36`.
-- **Test agent iOS** and **Test host iOS** (beta): the agent and integration tests in an iOS Simulator on a macOS runner, against the target app that **Build iOS target app** builds. They also run on a push.
+- **Test agent iOS** and **Test host iOS**: the agent and integration tests in an iOS Simulator on a macOS runner, against the target app that **Build iOS target app** builds. They also run on a push.

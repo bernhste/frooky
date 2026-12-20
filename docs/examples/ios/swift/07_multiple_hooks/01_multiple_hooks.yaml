@@ -1,5 +1,5 @@
 metadata:
-  name: "Multiple Hooks (iOS, Swift, beta)"
+  name: "Multiple Hooks (iOS, Swift, preview)"
   description: |
     Several hooks on one method each record their own event per call, with their own settings.
   version: 1

@@ -1,8 +1,8 @@
-# frooky on iOS (Beta)
+# frooky on iOS
 
 What frooky can do on iOS depends less on the hook file than on how the app runs. This page explains the possible setups, what works in each, and what to expect on an iPhone without a jailbreak.
 
-> iOS support is in **beta** and not yet fully tested. We test frooky in the iOS Simulator and on an iPhone without a jailbreak, with Frida Gadget and `gum-graft` ([Tested Environments](./develop.md#tested-environments)). What this page says about the other setups follows from how Frida and iOS work, but we haven't tested it.
+> We test frooky in the iOS Simulator and on an iPhone without a jailbreak, with Frida Gadget and `gum-graft` ([Tested Environments](./develop.md#tested-environments)). What this page says about the other setups follows from how Frida and iOS work, but we haven't tested it.
 
 <!-- TOC -->
 
@@ -155,7 +155,7 @@ Start the app on the iPhone, then attach:
 frooky -H <host:port> -n Gadget hooks.yaml
 ```
 
-[Testing on iOS](./develop.md#testing-on-ios-beta) shows how frooky's own test apps are built this way, and how to reach the Gadget over USB or Wi-Fi.
+[Testing on iOS](./develop.md#testing-on-ios) shows how frooky's own test apps are built this way, and how to reach the Gadget over USB or Wi-Fi.
 
 ### Frida Gadget Only
 

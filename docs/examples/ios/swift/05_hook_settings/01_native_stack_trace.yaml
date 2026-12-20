@@ -1,5 +1,5 @@
 metadata:
-  name: "Hook Settings (iOS, Swift, beta): Native Stack Traces"
+  name: "Hook Settings (iOS, Swift, preview): Native Stack Traces"
   description: |
     On iOS, stack traces have native frames only; Swift methods show up by their demangled symbols.
   version: 1

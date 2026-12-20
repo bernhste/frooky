@@ -1,5 +1,5 @@
 metadata:
-  name: "Decoders (iOS, Objective-C, beta): Structs Passed by Value"
+  name: "Decoders (iOS, Objective-C): Structs Passed by Value"
   description: |
     A struct passed by value, e.g. CGRect, is decoded as its fields, and so are the arguments after it.
   version: 1

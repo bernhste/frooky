@@ -1,5 +1,5 @@
 metadata:
-  name: "Parameters (iOS, Objective-C, beta): Return Values"
+  name: "Parameters (iOS, Objective-C): Return Values"
   description: |
     `returns` takes only decoder settings, as the type comes from the type encoding. A void method has no
     returnValue.

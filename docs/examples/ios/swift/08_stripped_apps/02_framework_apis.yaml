@@ -1,5 +1,5 @@
 metadata:
-  name: "Stripped Apps (iOS, Swift, beta): APIs of an Embedded Framework"
+  name: "Stripped Apps (iOS, Swift, preview): APIs of an Embedded Framework"
   description: |
     An embedded framework exports its public API, also in a stripped app; its internal methods have no symbols.
   version: 1

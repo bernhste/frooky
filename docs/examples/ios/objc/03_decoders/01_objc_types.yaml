@@ -1,5 +1,5 @@
 metadata:
-  name: "Decoders (iOS, Objective-C, beta): Objective-C Types"
+  name: "Decoders (iOS, Objective-C): Objective-C Types"
   description: |
     Objects are decoded by their runtime class, e.g. NSData as printable UTF-8 text or hex, NSURL as its
     string; C values like native ones.

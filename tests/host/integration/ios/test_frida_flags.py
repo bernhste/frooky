@@ -37,7 +37,6 @@ def running_app(app_session):
 
 def _ready(output, code):
     assert "Hooks ready: 1 hooked" in output, output
-    assert "ios support is in beta" in output
     assert code in (0, 130, -2), output
 
 

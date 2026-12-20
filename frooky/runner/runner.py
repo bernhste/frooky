@@ -19,7 +19,6 @@ from ..palette import LEVEL_STYLES
 from ..sanitize import escape_controls, escape_strings
 from .config import load_hook_config, load_hook_configs, load_user_scripts
 from .device import (
-    BETA_PLATFORMS,
     attach_or_spawn,
     choose_device,
     describe_target,
@@ -373,12 +372,11 @@ class FrookyRunner:
         lines.append("")
 
         self.feed.print("\n".join(lines))
-        self._print_beta_notice()
         self._update_status_line()
 
-    def _print_beta_notice(self) -> None:
-        if self.platform in BETA_PLATFORMS:
-            message = f"  {self.platform} support is in beta and not yet fully tested: expect missing or wrong events.\n"
+    def _print_swift_preview_notice(self, hook_configs: list[dict]) -> None:
+        if self.platform == "ios" and any(_has_swift_hooks(config) for config in hook_configs):
+            message = "  Swift support is a preview, as is frida-swift-bridge 4 it builds on: expect missing or wrong events.\n"
             self.feed.print(Text(message, style=f"bold {LEVEL_STYLES['warn']}"))
 
     def _update_frooky_config(self, path: Path, *args) -> None:
@@ -471,6 +469,7 @@ class FrookyRunner:
 
                 self._key_listener.start()
                 self._print_header()
+                self._print_swift_preview_notice(hook_configs)
                 self.feed.hook_status(self._hook_status)
                 if self.options.spawn and self.spawned_pid is None:
                     self.feed.log(
@@ -546,6 +545,10 @@ class FrookyRunner:
                 self._print_summary()
 
         return self._exit_code_for_stop_reason()
+
+
+def _has_swift_hooks(hook_config: dict) -> bool:
+    return any(key.startswith("swift") for collection in hook_config["hookCollections"] for key in collection)
 
 
 def _seconds_between(start: float, end: float) -> str:

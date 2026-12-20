@@ -1,5 +1,5 @@
 metadata:
-  name: "API Examples (iOS, native, beta)"
+  name: "API Examples (iOS, native)"
   description: |
     Native hooks work on iOS as on Android, in a dylib, a framework binary such as `Security`, or the app's
     binary.

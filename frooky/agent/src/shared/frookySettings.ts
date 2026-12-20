@@ -134,7 +134,7 @@ export interface JavaConstantFields {
 }
 
 /**
- * iOS (beta): a C enum or option set of Apple's, which names the values of an integer. The agent never gets it: the host,
+ * iOS: a C enum or option set of Apple's, which names the values of an integer. The agent never gets it: the host,
  * or the build of an agent with its hook files, replaces it by the {@link ConstantValues} of the enum.
  *
  * @public

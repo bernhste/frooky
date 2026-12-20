@@ -1,5 +1,5 @@
 metadata:
-  name: "Decoders (iOS, Objective-C, beta): Custom Decoders"
+  name: "Decoders (iOS, Objective-C): Custom Decoders"
   description: |
     `decoder` overrides the default: `string`, `hex` and `base64` for objects, native decoders for C values.
   version: 1
