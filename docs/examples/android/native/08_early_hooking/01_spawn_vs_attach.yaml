@@ -7,10 +7,10 @@ metadata:
   platform: Android
 
 # Target: tests/target-apps/android/value-passing-native, which loads its libraries at startup.
-# See:    docs/additional-features.md#spawn-vs-attach
+# See:    docs/startup-and-stability.md#spawn-vs-attach
 # Spawn:  frooky -U -f value_passing_native.frooky.target.app docs/examples/android/native/08_early_hooking/01_spawn_vs_attach.yaml
 # Attach: frooky -U -N value_passing_native.frooky.target.app docs/examples/android/native/08_early_hooking/01_spawn_vs_attach.yaml
-# Hooking the loader can break loads from other linker namespaces, see docs/additional-features.md#installearly-true.
+# Hooking the loader can break loads from other linker namespaces, see docs/startup-and-stability.md#installearly-true.
 
 hookCollections:
   # void *android_dlopen_ext(const char *filename, int flags, const android_dlextinfo *extinfo)

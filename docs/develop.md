@@ -2,6 +2,35 @@
 
 This document describes how to set up a local development environment for the repository on Linux or macOS. The [devcontainer](../.devcontainer/) comes with the build and test tools installed, except for `adb` and Appium, which run on the host (managed by `.devcontainer/host-services.sh`); the host unit tests also run on Windows.
 
+<!-- TOC -->
+
+- [Prerequisites](#prerequisites)
+- [Running the CLI locally](#running-the-cli-locally)
+- [Testing](#testing)
+  - [Tested Environments](#tested-environments)
+  - [Overview](#overview)
+  - [Building and Installing Target Apps](#building-and-installing-target-apps)
+  - [Running Agent Tests](#running-agent-tests)
+  - [Writing Agent Tests](#writing-agent-tests)
+  - [Running Tests in VS Code](#running-tests-in-vs-code)
+- [Testing on iOS](#testing-on-ios)
+  - [1. Native macOS Simulator (`fridaMode: local`, no Gadget)](#1-native-macos-simulator-fridamode-local-no-gadget)
+  - [2. Devcontainer + iOS Simulator or Physical Device (`fridaMode: gadget`)](#2-devcontainer--ios-simulator-or-physical-device-fridamode-gadget)
+  - [Notes on iOS Tests](#notes-on-ios-tests)
+- [Development Scripts](#development-scripts)
+  - [Remote Devices (`frooky-devices.yaml`)](#remote-devices-frooky-devicesyaml)
+  - [target_apps.py](#target_appspy)
+  - [devices.py](#devicespy)
+  - [benchmark_hooks.py](#benchmark_hookspy)
+  - [benchmark_install.py](#benchmark_installpy)
+  - [benchmark_load.py](#benchmark_loadpy)
+  - [stress_startup.py](#stress_startuppy)
+  - [prepare_android_devices.py](#prepare_android_devicespy)
+  - [CI](#ci)
+  - [Releases](#releases)
+
+<!-- /TOC -->
+
 ## Prerequisites
 
 - Python 3.12 or later and [uv](https://docs.astral.sh/uv/), which manages the virtual environment and the dependencies
@@ -52,10 +81,10 @@ This document describes how to set up a local development environment for the re
 | Android emulator (`google_apis`, arm64 and x86_64)                     | Android 12 to 16 (API 31 to 36)   | `frida-server` (rooted)                               |
 | Android emulator on GitHub Actions (`google_apis`, x86_64)             | Android 15 and 16 (API 35 and 36) | `frida-server` (rooted)                               |
 | iOS Simulator on GitHub Actions (Avrea `avrea-macos-26-8-vcpu`, arm64) | iOS 26.5, Xcode 26.6              | Local (no Gadget)                                     |
-| iOS Simulator (iPhone 18) on a Mac                                     | iOS 27.2, Xcode 27.2              | Local (no Gadget), and Gadget (from the devcontainer) |
-| iPhone SE (2nd generation), not jailbroken                             | iOS 27.2, Xcode 27.2              | Frida Gadget, grafted with `gum-graft`                |
+| iOS Simulator (iPhone 18) on a Mac                                     | iOS 27.2 and 27.3                 | Local (no Gadget), and Gadget (from the devcontainer) |
+| iPhone SE (2nd generation), not jailbroken                             | iOS 27.2 and 27.3                 | Frida Gadget, grafted with `gum-graft`                |
 
-Android 17 isn't supported yet: with Frida 17.31.1, a debuggable app crashes once a hooked Java method runs, and when Frida spawns it (see [Blocked Functions](./additional-features.md#blocked-functions)).
+Android 17 isn't supported yet: with Frida 17.31.1, a debuggable app crashes once a hooked Java method runs, and when Frida spawns it. To check it with a newer Frida, run the [agent tests](#running-agent-tests) and the integration tests on its emulator.
 
 ### Overview
 
@@ -385,7 +414,7 @@ The first table shows how many events per second the host writes with `--minimal
 
 ### stress_startup.py
 
-Starts an Android app with the real `frooky` command 20 times without and 20 times with [`installEarly`](./additional-features.md#installearly-true), with patterns for the app's classes, `javax.crypto` and native libraries. Some problems only show up in a few of many starts. A start fails if the app shows no screen, ends, or frooky doesn't stop cleanly.
+Starts an Android app with the real `frooky` command 20 times without and 20 times with [`installEarly`](./startup-and-stability.md#installearly-true), with patterns for the app's classes, `javax.crypto` and native libraries. Some problems only show up in a few of many starts. A start fails if the app shows no screen, ends, or frooky doesn't stop cleanly.
 
 ```bash
 uv run scripts/stress_startup.py -a --platform android     # all Android devices with frida-server
@@ -430,6 +459,7 @@ The target apps are cached: their build runs only when the app's sources (except
 npm run typecheck      # tsc --noEmit over the whole agent project, including the *.test.ts files and scripts/
 npm run format:check   # Prettier on the TypeScript, JavaScript, JSON and Markdown files of the repository; `npm run format` fixes them
 npm run lint:md        # markdownlint with .markdownlint.json
+python3 ../../.agents/skills/write-docs/check_docs.py   # links and tables of contents of all Markdown files; `--fix` writes the tables
 ```
 
 It also checks that the generated schemas are up to date and builds the standalone agent (`node build.js android -t frida`) with every hook file in `docs/examples/`.

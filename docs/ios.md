@@ -2,7 +2,8 @@
 
 What frooky can do on iOS depends less on the hook file than on how the app runs. This page explains the possible setups, what works in each, and what to expect on an iPhone without a jailbreak.
 
-> We test frooky in the iOS Simulator and on an iPhone without a jailbreak, with Frida Gadget and `gum-graft` ([Tested Environments](./develop.md#tested-environments)). What this page says about the other setups follows from how Frida and iOS work, but we haven't tested it.
+> [!NOTE]
+> frooky is tested in the iOS Simulator and on an iPhone without a jailbreak, with Frida Gadget and `gum-graft` ([Tested Environments](./develop.md#tested-environments)). What this page says about the other setups follows from how Frida and iOS work, and isn't tested.
 
 <!-- TOC -->
 
@@ -23,6 +24,7 @@ What frooky can do on iOS depends less on the hook file than on how the app runs
 - [Apps From the App Store and TestFlight](#apps-from-the-app-store-and-testflight)
 - [Release Builds](#release-builds)
 - [Timing](#timing)
+  - [Apps That Wait for frooky](#apps-that-wait-for-frooky)
 
 <!-- /TOC -->
 
@@ -57,14 +59,14 @@ A jailbroken iPhone has the fewest limits. The simulator comes next, as long as 
 | Swift methods and C functions of iOS |     ✅     |    ✅     | 🔧 ⚠️<br>[Only calls from the app](#missing-events) |                 ❌                  |
 | Result of an `async` Swift method    |     ✅     |    ✅     |              ❌<br>Only the arguments               |                 ❌                  |
 
-| Features                                                                | Jailbroken |           Simulator            | Without a jailbreak, with `gum-graft` | Without a jailbreak, no `gum-graft` |
-| ----------------------------------------------------------------------- | :--------: | :----------------------------: | :-----------------------------------: | :---------------------------------: |
-| Start the app with `-f`                                                 |     ✅     | ⚠️<br>[Not suspended](#timing) |                  ❌                   |                 ❌                  |
-| `callerFilter`                                                          |     ✅     |               ✅               |            🔧 ⚠️<br>Slower            |           🔧 ⚠️<br>Slower           |
-| `includeSubclasses`                                                     |     ✅     |               ✅               |                 🔧 ✅                 |                🔧 ✅                |
-| `nativeStackTrace`                                                      |     ✅     |               ✅               |                  ✅                   |                 ✅                  |
-| [Why the session ended](./additional-features.md#why-the-session-ended) |     ✅     |               ✅               |   🔧 ⚠️<br>Only calls from the app    |                 ❌                  |
-| [Crash reporter](./additional-features.md#native-crash-reporter)        |     ✅     |               ✅               |                  ✅                   |                 ✅                  |
+| Features                                                                  | Jailbroken |           Simulator            | Without a jailbreak, with `gum-graft` | Without a jailbreak, no `gum-graft` |
+| ------------------------------------------------------------------------- | :--------: | :----------------------------: | :-----------------------------------: | :---------------------------------: |
+| Start the app with `-f`                                                   |     ✅     | ⚠️<br>[Not suspended](#timing) |                  ❌                   |                 ❌                  |
+| `callerFilter`                                                            |     ✅     |               ✅               |            🔧 ⚠️<br>Slower            |           🔧 ⚠️<br>Slower           |
+| `includeSubclasses`                                                       |     ✅     |               ✅               |                 🔧 ✅                 |                🔧 ✅                |
+| `nativeStackTrace`                                                        |     ✅     |               ✅               |                  ✅                   |                 ✅                  |
+| [Why the session ended](./startup-and-stability.md#why-the-session-ended) |     ✅     |               ✅               |   🔧 ⚠️<br>Only calls from the app    |                 ❌                  |
+| [Crash reporter](./startup-and-stability.md#native-crash-reporter)        |     ✅     |               ✅               |                  ✅                   |                 ✅                  |
 
 ## Why an iPhone Without a Jailbreak Is Different
 
@@ -78,7 +80,7 @@ Frida normally hooks a function by changing its first instructions, which is exa
 
 ## Limits Without a Jailbreak
 
-This section is about Frida Gadget with `gum-graft`. We measured these limits on an iPhone, and the same hooks record everything in the Simulator.
+This section is about Frida Gadget with `gum-graft`. The limits were measured on an iPhone, and the same hooks record everything in the Simulator.
 
 ### Missing Events
 
@@ -107,10 +109,10 @@ Where frooky normally uses compiled C code, it needs a replacement here:
 
 | Feature                                                                         | Without a jailbreak                                                                                                                                                           |
 | ------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [`callerFilter`](./additional-features.md#caller-filters)                       | Runs in JavaScript: about 1 to 3 µs per call instead of 0.2 µs. Don't filter functions as frequent as `malloc`                                                                |
+| [`callerFilter`](./filters-and-stack-traces.md#caller-filters)                  | Runs in JavaScript: about 1 to 3 µs per call instead of 0.2 µs. Don't filter functions as frequent as `malloc`                                                                |
 | [`includeSubclasses`](./objc-hook-declaration.md#subclasses-and-class-clusters) | Looks up the subclasses in JavaScript, with the same result                                                                                                                   |
-| [Why the session ended](./additional-features.md#why-the-session-ended)         | Runs in JavaScript. frooky reports an `exit()` or `kill()` that the app's own code calls, which is how apps usually react to Frida, but not one from a library of iOS         |
-| [Removing a hook](./additional-features.md#watch-mode--w----watch)              | Its events stop, but a Swift method or native function stays hooked until frooky ends, which slows its calls down. Restoring it could crash the app because of a bug in Frida |
+| [Why the session ended](./startup-and-stability.md#why-the-session-ended)       | Runs in JavaScript. frooky reports an `exit()` or `kill()` that the app's own code calls, which is how apps usually react to Frida, but not one from a library of iOS         |
+| [Removing a hook](./cli.md#watch-mode)                                          | Its events stop, but a Swift method or native function stays hooked until frooky ends, which slows its calls down. Restoring it could crash the app because of a bug in Frida |
 
 ### What Crashes the App
 
@@ -220,4 +222,4 @@ frooky -H <host:port> -f re.frida.Gadget hooks.yaml
 - **On an iPhone, keep `"code_signing": "required"`** in the file, see [What Crashes the App](#what-crashes-the-app).
 - **On an iPhone, connect soon:** iOS ends an app that takes too long to start. The Simulator waits.
 
-See [Apps That End Themselves](./additional-features.md#apps-that-end-themselves) for what this shows of an app that ends itself while it starts.
+See [Apps That End Themselves](./startup-and-stability.md#apps-that-end-themselves) for what this shows of an app that ends itself while it starts.

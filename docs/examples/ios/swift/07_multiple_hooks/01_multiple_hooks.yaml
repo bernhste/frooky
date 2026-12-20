@@ -9,7 +9,7 @@ metadata:
 # Target: tests/target-apps/ios/value-passing (MastgTest.swift), press "Start".
 # Run:    frooky -U -f value_passing.frooky.target.app docs/examples/ios/swift/07_multiple_hooks/01_multiple_hooks.yaml   (iOS device)
 #         frooky -f value_passing.frooky.target.app docs/examples/ios/swift/07_multiple_hooks/01_multiple_hooks.yaml      (iOS Simulator on this Mac)
-# See:    docs/additional-features.md#multiple-hooks-on-the-same-method-or-function
+# See:    docs/hook-files.md#multiple-hooks-on-the-same-method-or-function
 
 # Only the app's own calls: Apple's frameworks call these APIs too.
 settings:

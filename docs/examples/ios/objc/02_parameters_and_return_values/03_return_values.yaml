@@ -10,7 +10,7 @@ metadata:
 # Target: tests/target-apps/ios/value-passing (MastgTest.swift), press "Start".
 # Run:    frooky -U -f value_passing.frooky.target.app docs/examples/ios/objc/02_parameters_and_return_values/03_return_values.yaml   (iOS device)
 #         frooky -f value_passing.frooky.target.app docs/examples/ios/objc/02_parameters_and_return_values/03_return_values.yaml      (iOS Simulator on this Mac)
-# See:    docs/return-type-declaration.md
+# See:    docs/hook-files.md#return-values
 
 hookCollections:
   - objcClass: MastgObjcTest

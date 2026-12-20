@@ -9,7 +9,7 @@ metadata:
 # Target: tests/target-apps/ios/value-passing-release (MastgTest.swift), press "Start".
 # Run:    frooky -U -f value_passing_release.frooky.target.app docs/examples/ios/swift/08_stripped_apps/02_framework_apis.yaml   (iOS device)
 #         frooky -f value_passing_release.frooky.target.app docs/examples/ios/swift/08_stripped_apps/02_framework_apis.yaml      (iOS Simulator on this Mac)
-# See:    docs/swift-hook-declaration.md#limitations
+# See:    docs/swift-hook-declaration.md#stripped-apps
 # SDK:    tests/target-apps/ios/MastgSDK, built and embedded into the app by the Makefile.
 
 hookCollections:

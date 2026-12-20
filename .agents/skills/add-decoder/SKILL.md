@@ -20,7 +20,7 @@ First decide which kind you need:
 
 Primitives, `java.lang.String`, `void` and arrays are handled by `PrimitiveDecoder` and `ArrayDecoder` before the registries are consulted.
 
-The resolution order is documented in `docs/decoders-java.md` ("How frooky Picks a Java Decoder"): `decoder:` from the settings, then a class decoder of the runtime class or a superclass, then the most specific implemented interface, then `toString()`. The interface registry is an ordered list: among unrelated interfaces the earlier entry wins, so place a new interface decoder by how much its output tells about the value. An interface that extends a registered one (e.g. `java.util.Collection` under `java.lang.Iterable`) wins over it regardless of the order. A class decoder is also used for subclasses: if it reflects getters, pass the registered class to `GetterDecoder` or `decodeGetterValues()` (see `IntentDecoder`), otherwise only the subclass's own getters are called.
+The resolution order is documented in `docs/decoders-java.md` ("How frooky Picks a Decoder"): `decoder:` from the settings, then a class decoder of the runtime class or a superclass, then the most specific implemented interface, then `toString()`. The interface registry is an ordered list: among unrelated interfaces the earlier entry wins, so place a new interface decoder by how much its output tells about the value. An interface that extends a registered one (e.g. `java.util.Collection` under `java.lang.Iterable`) wins over it regardless of the order. A class decoder is also used for subclasses: if it reflects getters, pass the registered class to `GetterDecoder` or `decodeGetterValues()` (see `IntentDecoder`), otherwise only the subclass's own getters are called.
 
 ## Java class and interface decoders
 
@@ -50,7 +50,7 @@ Same implementation rules as above. The names are part of the hook-file format:
 1. Add the name to `JavaDecoderName` or `NativeDecoderName` (a native preset: `NativeBitmaskPresetName` / `NativeConstantsPresetName`) in `frooky/agent/src/shared/frookySettings.ts`.
 2. Add the entry to the registry, `getCustomDecoderRegistry()` in `javaDecoderResolver.ts` or `CUSTOM_DECODER_REGISTRY` in `nativeDecoderResolver.ts`. Both are typed `Record<...DecoderName, ...>`, so the build fails until name and entry match.
 3. Regenerate the JSON schema (`npm run build:jsonSchema`); it offers the name for autocompletion and host validation in hooks of that platform.
-4. **Update the list of registered decoders**: the "Built-in Decoders" table in `docs/decoders.md`, and give the decoder a chapter: under "Shared Decoders" in `docs/decoders.md` if both platforms have it, else under "Java-Only Decoders" in `docs/decoders-java.md` or in `docs/decoders-native.md`.
+4. **Update the list of registered decoders**: the "Built-in Decoders" table in `docs/decoders.md`, and give the decoder a chapter: under "Shared Decoders" in `docs/decoders.md` if both platforms have it, else under "Java-Only Decoders" in `docs/decoders-java.md` or in `docs/decoders-native.md` (see the `write-docs` skill).
 
 If the decoder needs other values, it receives the parameter's `slice` in the `args` parameter of `decode` (`{ length, offset }`, read with `countArg()` or `sliceBounds()` from `shared/decoders/decoderArgs.ts`). List those it accepts in its `sliceRoles` (none by default, then frooky skips a hook that sets a `slice`) and in the "`slice` of ... Decoders" tables of `docs/decoders.md`.
 

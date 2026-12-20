@@ -11,18 +11,26 @@
 
 ![PyPI - Version](https://img.shields.io/pypi/v/frooky?color=fuchsia) [![Verify host](https://github.com/bernhste/frooky/actions/workflows/verify-host.yml/badge.svg)](https://github.com/bernhste/frooky/actions/workflows/verify-host.yml) [![Test Android](https://github.com/bernhste/frooky/actions/workflows/test-android.yml/badge.svg)](https://github.com/bernhste/frooky/actions/workflows/test-android.yml) [![Test host iOS](https://github.com/bernhste/frooky/actions/workflows/test-host-ios.yml/badge.svg)](https://github.com/bernhste/frooky/actions/workflows/test-host-ios.yml) [![Test agent iOS](https://github.com/bernhste/frooky/actions/workflows/test-agent-ios.yml/badge.svg)](https://github.com/bernhste/frooky/actions/workflows/test-agent-ios.yml)
 
-`frooky` is a [Frida](https://www.frida.re/)-based dynamic analysis tool for Android and iOS apps that simplifies function hooking and runtime data decoding. Instead of writing custom Frida scripts, you define hooks in structured YAML files and receive structured NDJSON events.
+`frooky` is a [Frida](https://www.frida.re/)-based dynamic analysis tool for Android and iOS apps. Hooks are declared in YAML files, and each recorded call is written as a JSON event with its arguments, return value and stack trace.
 
-- Structured YAML input for hook declarations
-- Structured NDJSON output for easy event processing
-- Argument and return value decoding across platform and native types
-- Support for method overloads, wildcards, and stack trace capture
-- Filtering by argument values (`argFilter`) or callers (`callerFilter`)
-- Live reload (`-w`) to update hooks while the app keeps running
+## What Is frooky?
+
+frooky is intended to be:
+
+- **Structured:** a YAML hook file declares what to record, and every event has a documented JSON structure.
+- **Readable and reusable:** a hook file can be understood by reading it, contains no code, and describes an API instead of a single app.
+- **For people and tools:** a simple hook is one line. Filters and decoder settings give automated tools, e.g. vulnerability scanners, control over each value.
+- **Close to the platform:** common classes, data types and constants are decoded to their contents and names.
+- **Usable without knowing the pitfalls:** typical problems of Frida and the platforms are handled by frooky, e.g. classes that load later or unsafe stack traces.
+- **Tested** on the [platforms it supports](./docs/develop.md#tested-environments), and **extensible** with new decoders and kinds of hooks.
+
+It is not intended to deobfuscate an app, or to bypass root detection, certificate pinning or anti-tampering. [Your own Frida scripts](./docs/cli.md#custom-scripts) can be loaded together with the hook files.
+
+See [Design Goals](./docs/design-goals.md) for how frooky pursues these goals.
 
 ## Structured Input / Output
 
-You declare what to hook in a YAML hook file (see [documented examples](./docs/examples/README.md), [Parameter Declaration](./docs/parameter-declaration.md), [Return Type Declaration](./docs/return-type-declaration.md), and [Decoders](./docs/decoders.md)):
+You declare what to hook in a YAML hook file:
 
 ```yaml
 metadata:
@@ -37,7 +45,7 @@ hookCollections:
       - [doFinal, { byteFormat: string }]
 ```
 
-`frooky` writes captured calls to `output.json` as NDJSON (one JSON event per line, or one readable JSON array with `--format json`; see [Output Format](./docs/output.md)). A single event, pretty-printed:
+`frooky` writes every call to `output.json`, one JSON event per line. One event, pretty-printed:
 
 ```json
 {
@@ -67,13 +75,11 @@ hookCollections:
 }
 ```
 
+Start from one of the [examples](./docs/examples/README.md), or read how [hook files](./docs/hook-files.md) and [events](./docs/output.md) are structured.
+
 ## Installation
 
-Requirements:
-
-- Python 3.12 or later on the host
-
-Install the `frooky` CLI via `uv` or `pip`:
+`frooky` needs Python 3.12 or later, and a device that [Frida](https://frida.re/docs/installation/) can reach:
 
 ```bash
 uv tool install frooky
@@ -81,62 +87,60 @@ uv tool install frooky
 pip install frooky
 ```
 
-Build it yourself (requires [uv](https://docs.astral.sh/uv/) and Node.js):
+To build it yourself, you need [uv](https://docs.astral.sh/uv/) and Node.js:
 
 ```bash
 git clone https://github.com/bernhste/frooky.git
 cd frooky
-uv sync
 uv run scripts/compile_agent.py
 uv run frooky -h
 ```
 
 ## Usage
 
-`frooky` uses the same CLI arguments as Frida. All you have to do is provide the hook file. A few examples:
+Choose the device and the app as with Frida, and pass one or more hook files:
 
 ```bash
-# Spawn an app and write events to output.json
-frooky -U -f org.owasp.mastestapp cipher_dofinal.yaml
+# Spawn an app on a USB device or emulator, write the events to output.json
+frooky -U -f org.owasp.mastestapp cipher.yaml
 
-# Attach by app name, print events to the terminal (-e), and watch hook files for changes (-w)
-frooky -U -n org.owasp.mastestapp resilience.yaml -e -w
+# Attach to a running app, print the events too (-e), and apply changes of the hook files (-w)
+frooky -U -N org.owasp.mastestapp storage.yaml crypto.yaml -e -w
 
-# Attach to the frontmost app, merge multiple hook files, and load an extra Frida script (-l)
-frooky -U -F storage.yaml crypto.yaml -l unpin.js
+# Only the essential fields (-m) as a readable JSON array, e.g. for a report
+frooky -U -f org.owasp.mastestapp cipher.yaml -m --format json
 
-# Write only the essential fields of each event (-m) as a readable JSON array (--format json), e.g. for a demo or a report
-frooky -U -f org.owasp.mastestapp cipher_dofinal.yaml -m --format json
-
-# Hook an app in the booted iOS Simulator on macOS (leave out -U; launches via simctl and attaches)
+# An app in the iOS Simulator on a Mac
 frooky -f org.owasp.mastestapp keychain.yaml -e
 ```
 
-See `frooky -h` for all CLI options.
+While `frooky` runs, press `s` for statistics of your hooks, `r` to reload the hook files and `e` to show or hide the events. [Command Line](./docs/cli.md) describes all options.
 
 ## Supported Platforms
 
-`frooky` works with any 64-bit (`arm64` or `x86_64`) [Frida](https://www.frida.re/) target on **Android** and **iOS** (via `frida-server`, `frida-gadget`, debuggable apps, or the local iOS Simulator on macOS):
+`frooky` hooks 64-bit apps (`arm64`, `x86_64`) on Android and iOS, through `frida-server`, Frida Gadget or the local iOS Simulator:
 
-| Language / Runtime |   Platform   | Documentation                                                                                |
-| ------------------ | :----------: | -------------------------------------------------------------------------------------------- |
-| Java / Kotlin      |   Android    | [Hook Declaration](./docs/java-hook-declaration.md), [Decoders](./docs/decoders-java.md)     |
-| Native (C / C++)   | Android, iOS | [Hook Declaration](./docs/native-hook-declaration.md), [Decoders](./docs/decoders-native.md) |
-| Objective-C        |     iOS      | [Hook Declaration](./docs/objc-hook-declaration.md), [Decoders](./docs/decoders-objc.md)     |
-| Swift (preview)    |     iOS      | [Hook Declaration](./docs/swift-hook-declaration.md), [Decoders](./docs/decoders-swift.md)   |
+| Hooks            |   Platform   | Documentation                                                                                |
+| ---------------- | :----------: | -------------------------------------------------------------------------------------------- |
+| Java / Kotlin    |   Android    | [Hook Declaration](./docs/java-hook-declaration.md), [Decoders](./docs/decoders-java.md)     |
+| Native (C / C++) | Android, iOS | [Hook Declaration](./docs/native-hook-declaration.md), [Decoders](./docs/decoders-native.md) |
+| Objective-C      |     iOS      | [Hook Declaration](./docs/objc-hook-declaration.md), [Decoders](./docs/decoders-objc.md)     |
+| Swift (preview)  |     iOS      | [Hook Declaration](./docs/swift-hook-declaration.md), [Decoders](./docs/decoders-swift.md)   |
+
+An iPhone without a jailbreak has limits, see [frooky on iOS](./docs/ios.md).
 
 > [!WARNING]
-> **Swift support is a preview**, because frooky builds it on version 4 of [`frida-swift-bridge`](https://github.com/frida/frida-swift-bridge), which is itself a preview (`4.0.0-preview.1`). Expect Swift hooks that don't install, missing or wrong events, and changes to the Swift hook format. Native and Objective-C hooks on iOS are not affected. Feedback and bug reports are welcome.
-
-For details on tested OS versions and environments, see [Tested Environments](./docs/develop.md#tested-environments).
+> **Swift support is a preview**, as it builds on version 4 of [`frida-swift-bridge`](https://github.com/frida/frida-swift-bridge), which is a preview itself. Some Swift hooks may not install or record wrong values, and their format can change. Feedback is welcome.
 
 ## More Information
 
-- [Hook File Examples](./docs/examples/README.md)
-- [Understanding Output Format](./docs/output.md)
-- [Parameter Declaration](./docs/parameter-declaration.md), [Return Type Declaration](./docs/return-type-declaration.md), and [Decoders](./docs/decoders.md)
-- [Additional Features](./docs/additional-features.md) (watch mode, stack traces, caller filters, early hooking, custom scripts)
-- [frooky on iOS](./docs/ios.md) (setups, and the limits of an iPhone without a jailbreak)
-- [Security](./docs/security.md)
-- [Development / Local Testing](./docs/develop.md)
-- [Under the Hood: How frooky Works Internally](./docs/under-the-hood/README.md)
+The [documentation](./docs/README.md) has an index by task. The main pages:
+
+- [Examples](./docs/examples/README.md): one hook file per feature, with the events it produces
+- [Hook Files](./docs/hook-files.md): structure, parameters, return values and all settings
+- [Filters and Stack Traces](./docs/filters-and-stack-traces.md): record only certain calls, and where they come from
+- [Startup and Stability](./docs/startup-and-stability.md): early hooking, performance, crashes
+- [Output Format](./docs/output.md): the fields of each event
+- [Security](./docs/security.md): what frooky trusts, and what it doesn't
+- [Design Goals](./docs/design-goals.md) and [Under the Hood](./docs/under-the-hood/README.md): what frooky is intended to be, and how it works internally
+- [Development](./docs/develop.md): build and test frooky

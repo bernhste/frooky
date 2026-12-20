@@ -9,7 +9,7 @@ metadata:
 
 # Target: tests/target-apps/android/value-passing-native (cpp/*.c), press "Start".
 # Run:    frooky -U -f value_passing_native.frooky.target.app docs/examples/android/native/02_parameters_and_return_values/03_return_values.yaml
-# See:    docs/return-type-declaration.md#native-return-types
+# See:    docs/hook-files.md#return-values
 
 hookCollections:
   - module: libreceiveString.so

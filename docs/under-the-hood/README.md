@@ -1,6 +1,6 @@
 # Under the Hood
 
-These pages explain how frooky works internally: what happens to a hook from the hook file to the installed hook, when each kind of hook is installed, how filters decide which calls are recorded, how values are decoded, and how events reach the host. They are optional reading for when you want to know why something behaves the way it does, e.g. why a hook shows up as `waiting`, why a call during startup was missed, or why a filtered hook still slows the app down. To learn how to use frooky, start with the [README](../../README.md) and [Additional Features](../additional-features.md).
+These pages explain how frooky works internally: what happens to a hook from the hook file to the installed hook, when each kind of hook is installed, how filters decide which calls are recorded, how values are decoded, and how events reach the host. They are optional reading for when you want to know why something behaves the way it does, e.g. why a hook shows up as `waiting`, why a call during startup was missed, or why a filtered hook still slows the app down. To learn how to use frooky, start with the [README](../../README.md) and the [documentation index](../README.md).
 
 This page covers what all hook kinds share. Each kind of hook has a page of its own, with the same sections: overview, life of a hook, filters, decoders, stack traces and caching.
 
@@ -266,7 +266,7 @@ flowchart LR
 
 Each normalized hook declaration is initialized on its own: frooky resolves its class, type or module, then the method, symbol or offset in it, then the decoders for its values, and then installs its hooks. How each step works depends on the hook kind, see the language pages.
 
-A hook declaration is in one of these states, shown in the status bar and the [hook statistics](../additional-features.md#hook-statistics-s--s-key):
+A hook declaration is in one of these states, shown in the status bar and the [hook statistics](../cli.md#hook-statistics):
 
 | State       | Meaning                                                                                                                                                                            |
 | ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -300,7 +300,7 @@ Each hook manager groups the declarations by their class, type or module and loo
 
 ### Several Hooks on One Method or Function
 
-Two hook files, or two declarations of one, can hook the same method or function. Each hook records its own event per call, with its own settings and filters (see [Multiple Hooks on the Same Method or Function](../additional-features.md#multiple-hooks-on-the-same-method-or-function)). frooky installs the method or function once and runs all its hooks from there:
+Two hook files, or two declarations of one, can hook the same method or function. Each hook records its own event per call, with its own settings and filters (see [Multiple Hooks on the Same Method or Function](../hook-files.md#multiple-hooks-on-the-same-method-or-function)). frooky installs the method or function once and runs all its hooks from there:
 
 | Hook kind   | One per method or function                                                         | Source                                                                                                                                             |
 | ----------- | ---------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -315,7 +315,7 @@ The list of hooks of a method or function is replaced, never changed (copy on wr
 
 ### Keeping Hooks Current
 
-Every normalized declaration gets a fingerprint, its kind and its JSON with sorted keys (e.g. `objc:{...}`). A declaration that is in a hook file twice is loaded once. On a [reload](../additional-features.md#interacting-with-frooky), unchanged declarations keep their installed hooks, removed ones are unhooked, and only new, changed or retried ones are resolved. On the first load, every declaration is new and starts in the state `resolving`.
+Every normalized declaration gets a fingerprint, its kind and its JSON with sorted keys (e.g. `objc:{...}`). A declaration that is in a hook file twice is loaded once. On a [reload](../cli.md#watch-mode), unchanged declarations keep their installed hooks, removed ones are unhooked, and only new, changed or retried ones are resolved. On the first load, every declaration is new and starts in the state `resolving`.
 
 ```mermaid
 flowchart TD
@@ -362,7 +362,7 @@ A high-frequency function, e.g. `malloc`, is called mostly by code you aren't in
 | [Objective-C](./objc.md#caller-filters) | the name of the module of the direct caller, by its return address | an address comparison, in native code (CModule) if possible, in JS for swizzled methods |
 | [Swift](./swift.md#filters)             | the name of the module of the direct caller, by its return address | an address comparison in JS (`Swift.Interceptor`)                                       |
 
-The native, Objective-C and Swift filters share `NativeCallerFilter`, which turns the matching modules into address ranges and keeps them current while modules load and unload. Native and Objective-C Interceptor hooks also share the CModule listener (`NativeFilteredListener`) that compares the return address in native code, so a call no filter matches never enters JavaScript. With `not`, the ranges are the addresses between the matching modules. A function or method only gets it if all of its hooks have a `callerFilter` and none needs Frida's own `CpuContext`, e.g. for a native stack trace; see [Native Hooks](./native.md#which-listener-a-function-gets), [Objective-C Hooks](./objc.md#which-listener-a-method-gets) and [Swift Hooks](./swift.md#filters). See [Caller Filters](../additional-features.md#caller-filters) for how to write them, examples and pitfalls.
+The native, Objective-C and Swift filters share `NativeCallerFilter`, which turns the matching modules into address ranges and keeps them current while modules load and unload. Native and Objective-C Interceptor hooks also share the CModule listener (`NativeFilteredListener`) that compares the return address in native code, so a call no filter matches never enters JavaScript. With `not`, the ranges are the addresses between the matching modules. A function or method only gets it if all of its hooks have a `callerFilter` and none needs Frida's own `CpuContext`, e.g. for a native stack trace; see [Native Hooks](./native.md#which-listener-a-function-gets), [Objective-C Hooks](./objc.md#which-listener-a-method-gets) and [Swift Hooks](./swift.md#filters). See [Caller Filters](../filters-and-stack-traces.md#caller-filters) for how to write them, examples and pitfalls.
 
 **Sources:**
 
@@ -424,7 +424,7 @@ Stack traces are off by default: a hook only captures them with `nativeStackTrac
 | [Objective-C](./objc.md#stack-traces) | from the call's CPU context, or from inside the swizzled implementation | none                           | `signal-stack`, `low-stack`                                          |
 | [Swift](./swift.md#stack-traces)      | from the call's CPU context                                             | none                           | `signal-stack`, `low-stack`                                          |
 
-A stack walk runs on the app's thread and stack, inside the hooked call. In some calls it can crash or hang the app, e.g. on a small signal stack or while another thread holds the linker's lock. Instead of capturing no stack traces at all, frooky checks every call that needs one (`detectUnsafeContext()`) and only leaves out the frames whose walk is unsafe in that call, see [Native Hooks: Stack Traces](./native.md#stack-traces). The event's `stackTrace` then gets a `skipped` field with the reason, see [Skipped Stack Traces](../additional-features.md#skipped-stack-traces).
+A stack walk runs on the app's thread and stack, inside the hooked call. In some calls it can crash or hang the app, e.g. on a small signal stack or while another thread holds the linker's lock. Instead of capturing no stack traces at all, frooky checks every call that needs one (`detectUnsafeContext()`) and only leaves out the frames whose walk is unsafe in that call, see [Native Hooks: Stack Traces](./native.md#stack-traces). The event's `stackTrace` then gets a `skipped` field with the reason, see [Skipped Stack Traces](../filters-and-stack-traces.md#skipped-stack-traces).
 
 Native frames are symbolized with `DebugSymbol.fromAddress()`, e.g. `-[NSURLSession dataTaskWithRequest:] (CFNetwork:0x1a2b3c)` on iOS, where Objective-C and Swift methods are native code and show up by their symbols.
 
@@ -446,7 +446,7 @@ A recorded call goes through the same steps for every hook kind. Only the hooks 
 2. **On enter:** the `callerFilter`, the `in` and `inout` arguments, decoded and checked against their `argFilter`, and the stack trace if the hook needs one, after checking for an [unsafe context](#stack-traces). The order differs a little by kind, see each page's "Capture" section.
 3. **The original runs:** a native function, an Objective-C method or a Swift method returns to the Interceptor; a Java dispatcher or a swizzled Objective-C implementation calls the original method once for all hooks.
 4. **On leave:** the return value is decoded first, as an `out` argument with `slice: { length: $ret }` needs it, then the `out` and `inout` arguments, the `out` ones checked against their `argFilter`. A hook that has neither a return value nor `out` or `inout` arguments to decode records its event on enter and has no leave step.
-5. **Event:** `addEventToLog()` creates the event (`NativeHookEvent`, `JavaHookEvent`, `ObjcHookEvent` or `SwiftHookEvent`) with the decoded values, the stack trace and the time, pushes it to the event cache, and counts it and its decoding time on the hook for the [hook statistics](../additional-features.md#hook-statistics-s--s-key).
+5. **Event:** `addEventToLog()` creates the event (`NativeHookEvent`, `JavaHookEvent`, `ObjcHookEvent` or `SwiftHookEvent`) with the decoded values, the stack trace and the time, pushes it to the event cache, and counts it and its decoding time on the hook for the [hook statistics](../cli.md#hook-statistics).
 
 A failing decoder drops the call with an error log, but never the app's call: the original function or method still runs and returns its value. An exception the Java method throws, or the error a Swift method throws, is recorded in the event's `exception` field.
 
@@ -569,7 +569,7 @@ When frooky exits, the host calls `prepareDetach` before it unloads the agent. E
 
 ## Performance
 
-[`benchmark_hooks.py`](../develop.md#benchmark_hookspy) measures what a hooked call costs on the thread that calls the method or function. The times are the median of 5 rounds on one thread that does nothing but call the target, with QuickJS and Frida 17.32.1 in December 2026. The devices are Android 16 emulators with frida-server, and an iPhone without a jailbreak and the iOS Simulator, both with iOS 27.3 and Frida Gadget. Compare the rows of one column, not the columns: emulators and phones differ. [Performance](../additional-features.md#performance) in Additional Features says what this means for your hooks.
+[`benchmark_hooks.py`](../develop.md#benchmark_hookspy) measures what a hooked call costs on the thread that calls the method or function. The times are the median of 5 rounds on one thread that does nothing but call the target, with QuickJS and Frida 17.32.1 in December 2026. The devices are Android 16 emulators with frida-server, and an iPhone without a jailbreak and the iOS Simulator, both with iOS 27.3 and Frida Gadget. Compare the rows of one column, not the columns: emulators and phones differ. [Performance](../startup-and-stability.md#performance) says what this means for your hooks.
 
 | Native hook, time per call                               | Android arm64 (µs) | Android x86_64 (µs) | iPhone (µs) | iOS Simulator (µs) |
 | -------------------------------------------------------- | -----------------: | ------------------: | ----------: | -----------------: |
@@ -626,7 +626,7 @@ Where the time goes:
 - **JavaScript:** a hook's code runs in an interpreter on the app's thread, and only one thread at a time, so other threads that call a hooked function wait. That's why a `callerFilter` in C (0.2 µs) is so much cheaper than one in JavaScript, as on an iPhone without a jailbreak (0.8 µs) or with `nativeStackTrace`.
 - **Number of modules in a `callerFilter`:** a filter that matches many modules, e.g. with a regular expression, compares the return address with more ranges. `not` alone makes no difference, see [Caller Filters](#caller-filters).
 - **Values:** an integer is read from a register, a C string of 1000 bytes adds 20-35 µs. Decoding a Java object other than a `String` calls its methods, e.g. `toString()` or getters, whose own time comes on top.
-- **Java hooks:** about half of the time of a plain hook is Frida's, which replaces the method and wraps its arguments. Capturing the Java stack adds 15-30 µs to the call. Reading its frames takes longer and grows with the depth of the stack: with `javaStackTrace` alone that happens when the event is sent and isn't in the times above, but a `callerFilter` needs the frames during the call, also if it drops the call.
+- **Java hooks:** about half of the time of a plain hook is Frida's, which replaces the method and wraps its arguments. Capturing the Java stack adds 15-30 µs to the call. Reading its frames takes longer and grows with the depth of the stack: with `javaStackTrace`, that happens when the event is sent and isn't in the times above. A `callerFilter` looks up the methods by their addresses, and only reads the frames during the call for a method it doesn't know yet.
 - **Native stack traces:** a frame costs about 35 µs the first time its address shows up and little afterwards, as its symbol is [cached](#caching). The benchmark measures the latter.
 - **Swift hooks:** the times are those of methods that only take and return integers, `Bool`, `Double`, `Float`, `String`, `Data`, arrays, or optionals of these. All others go through the Swift bridge, which adds about 35 µs per call, and values that frooky decodes with its help take longer too, see [Swift Hooks](./swift.md#install-the-hook).
 - **First call on a thread:** takes longer, e.g. 10-60 µs for a plain native hook and 0.1-0.5 ms for a Java hook.

@@ -208,7 +208,7 @@ A few Java methods break the app however they are hooked, also with a plain Frid
 | `newUpdater` of the `Atomic*FieldUpdater` classes     | It checks its caller's access to the field, and the caller becomes the updater class: it throws `IllegalAccessException` on private fields, e.g. those of Kotlin coroutines.                                                        |
 | `VMStack.getStackClass2`, `Reflection.getCallerClass` | The hook adds a frame, so they return the wrong caller and e.g. `Class.forName()` doesn't find the app's classes. On Android 15, `getCallerClass` didn't break the app.                                                             |
 
-The method is matched by the exact class name and, for `forName`, by the parameter types. A hook with `params` on a blocked overload is dropped while the hook declarations are normalized; a hook on every overload skips the blocked ones when the class is resolved (`resolveOverloads()`). Measured on Android 12 and 15 (x86_64). See [Blocked Functions](../additional-features.md#blocked-functions) for the list with alternatives.
+The method is matched by the exact class name and, for `forName`, by the parameter types. A hook with `params` on a blocked overload is dropped while the hook declarations are normalized; a hook on every overload skips the blocked ones when the class is resolved (`resolveOverloads()`). Measured on Android 12 and 15 (x86_64). See [Blocked Functions](../startup-and-stability.md#blocked-functions) for the list with alternatives.
 
 **Sources:**
 
@@ -278,7 +278,7 @@ All frames are read at once, as the text of `Log.getStackTraceString()`, e.g. `o
 
 A Java hook gets no stack check against overflow, as frooky can't prevent the crash: near the end of a thread's stack, e.g. deep in a recursion, ART throws a `StackOverflowError` while frida-java-bridge enters or leaves the hook, before or after frooky's code runs. On an Android 15 x86_64 emulator, a hooked method crashed the app with up to 35KB of stack left, also when the hook only called the original method, and the same call without a hook didn't crash with 11KB left.
 
-See [Java vs. Native Stack Traces](../additional-features.md#java-vs-native-stack-traces) for what each kind of hook records.
+See [Java vs. Native Stack Traces](../filters-and-stack-traces.md#stack-traces) for what each kind of hook records.
 
 **Sources:**
 

@@ -13,6 +13,9 @@ How frooky hooks functions of native libraries (`module:` collections), on Andro
   - [Timing](#timing)
   - [Safe Default: Wait for `targetReady`](#safe-default-wait-for-targetready)
   - [Danger Zone: Early Hooking on Android](#danger-zone-early-hooking-on-android)
+    - [What "Early" Means](#what-early-means)
+    - [Where Native Libraries (`lib*.so`) Are Loaded Earliest](#where-native-libraries-libso-are-loaded-earliest)
+    - [Installing While a Module Loads](#installing-while-a-module-loads)
   - [Timing on iOS](#timing-on-ios)
 - [Filters](#filters)
   - [Caller Filters](#caller-filters)
@@ -26,6 +29,7 @@ How frooky hooks functions of native libraries (`module:` collections), on Andro
 - [Capture](#capture)
 - [Stack Traces](#stack-traces)
   - [Unsafe Calls](#unsafe-calls)
+    - [Known Deadlock on iOS](#known-deadlock-on-ios)
   - [How Native Stack Traces Are Captured](#how-native-stack-traces-are-captured)
 - [Caching](#caching)
 
@@ -176,8 +180,8 @@ The diagram below shows the high-level startup flow in **spawn mode** and identi
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Host as Frooky Host<br/>(CLI)
-    participant Agent as Frooky Agent<br/>(Injected in app)
+    participant Host as frooky host<br/>(CLI)
+    participant Agent as frooky agent<br/>(Injected in app)
     participant App as App Process<br/>(Android Runtime)
 
     Note over Host,App: Phase 1: Paused at spawn - inject agent & stage 1 early hooks
@@ -207,7 +211,7 @@ sequenceDiagram
 
 There are two distinct periods of "early" hooking before app code executes:
 
-1. **Stage 1 (Paused at spawn, Phase 1):** The app child process is physically paused immediately after the Zygote fork. Zero app bytecode has run, and not even `ActivityThread.main()` has started. Frooky installs hooks on preloaded Java framework classes (`Java.use()` via ART's boot ClassLoader) and native hooks with `installEarly: true` on already loaded system libraries (`libc.so`, `libcrypto.so`). App classes cannot be resolved yet because the app's `PathClassLoader` does not exist.
+1. **Stage 1 (Paused at spawn, Phase 1):** The app child process is physically paused immediately after the Zygote fork. Zero app bytecode has run, and not even `ActivityThread.main()` has started. frooky installs hooks on preloaded Java framework classes (`Java.use()` via ART's boot ClassLoader) and native hooks with `installEarly: true` on already loaded system libraries (`libc.so`, `libcrypto.so`). App classes cannot be resolved yet because the app's `PathClassLoader` does not exist.
 2. **Stage 2 (Resumed but pre-`targetReady`, Phase 2):** The host resumes the app. The process executes Android runtime initialization and enters `ActivityThread.main()`. Any native library loaded via `dlopen()` during this window triggers `NativeModuleWatcher`: with `installEarly: true`, the hook is installed inside the linker before constructors and `JNI_OnLoad` run.
 
 #### Where Native Libraries (`lib*.so`) Are Loaded Earliest
@@ -224,7 +228,7 @@ The earliest points where an app's native libraries load are:
    If the manifest declares one (`android:appComponentFactory`), Android creates it together with the `PathClassLoader`, before the `Java.perform()` callback fires. A library its static initializer or constructor loads runs its `.init_array` constructors and `JNI_OnLoad` before `targetReady`. This is the only app code that needs `installEarly: true`: without it, the hooks on that library and on e.g. `libc.so` are installed at `targetReady`, after this code ran. See [`04_before_target_ready.yaml`](../examples/android/native/08_early_hooking/04_before_target_ready.yaml).
 1. **⚡ Earliest standard point: `Application.<clinit>` (Phase 4):**
    Immediately after `targetReady`, Android calls `LoadedApk.makeApplication()`, which loads the app's custom `Application` class. If the class has a static initializer (`static { System.loadLibrary("foo"); }`), it executes right then.
-   Because `targetReady` has already resolved, frooky's module watcher intercepts the `dlopen("libfoo.so")` inside the linker. Frooky attaches native hooks **before** the library's `.init_array` constructors and `JNI_OnLoad` execute.
+   Because `targetReady` has already resolved, frooky's module watcher intercepts the `dlopen("libfoo.so")` inside the linker. frooky attaches native hooks **before** the library's `.init_array` constructors and `JNI_OnLoad` execute.
 2. **Next earliest: `Application.attachBaseContext()`:**
    Called immediately after the class static initializer, often used by security SDKs or unpackers to load native code.
 3. **Next earliest: `ContentProvider.<clinit>` / `onCreate()`:**
@@ -262,7 +266,7 @@ sequenceDiagram
     end
 ```
 
-`installEarly: true` skips the wait for `targetReady` (see [Early Hooking](../additional-features.md#early-hooking) for when to use it). When attaching, the app is already past `targetReady`, so `installEarly` changes nothing.
+`installEarly: true` skips the wait for `targetReady` (see [Early Hooking](../startup-and-stability.md#early-hooking) for when to use it). When attaching, the app is already past `targetReady`, so `installEarly` changes nothing.
 
 A hook is installed as soon as its module is found: before the app is resumed (stage 1) if the module is already loaded, otherwise inside the linker while the module loads (stage 2), so its constructors and `JNI_OnLoad` run hooked.
 
@@ -298,7 +302,7 @@ On iOS, `targetReady` resolves right away (see [iOS](./README.md#ios)), so there
 
 A `callerFilter` of a native hook is matched against the names of the loaded modules. frooky turns the matching modules into address ranges sorted by address, and compares the return address of each call with them (a binary search in JavaScript, one after the other in C): the address `bl` stores in the link register on arm64, or `call` pushes onto the stack on x86_64, read when the function is entered, see [Keeping the Module Ranges Current](#keeping-the-module-ranges-current). This needs no stack walk, so the filter is also checked in calls in which stack traces are skipped, e.g. on an alternate signal stack (`signal-stack`) or near the end of a thread's stack (`low-stack`).
 
-The return address is that of the direct caller only: a call from `libapp.so` through a wrapper in `libc++.so` has `libc++.so` as its caller. See [Caller Filters](../additional-features.md#caller-filters) for examples and pitfalls.
+The return address is that of the direct caller only: a call from `libapp.so` through a wrapper in `libc++.so` has `libc++.so` as its caller. See [Caller Filters](../filters-and-stack-traces.md#caller-filters) for examples and pitfalls.
 
 **Sources:**
 
@@ -394,7 +398,7 @@ Most risky hooks only need care, e.g. a `callerFilter` or no stack traces, and n
 
 `findBlockedFunction()` matches the symbol, the platform (`Process.platform`) and the module, ignoring case. An entry for the C library matches `libc.so` on Android (also without `.so`), and on iOS `libSystem.B.dylib` and every `libsystem_*.dylib`, e.g. `libsystem_pthread.dylib` for `pthread_getspecific` or `libsystem_platform.dylib` for `memset`. The name is enough there: a hook on a function in a module that doesn't define it is skipped anyway (see [Resolve the Symbol or Offset](#resolve-the-symbol-or-offset)), so only the module that defines it gets the hook. `dlopen` matches `libdl.so` (also without `.so`). The V8 entries only match under V8 (`Script.runtime`), the `mmap` entry only with `installEarly: true`.
 
-The entries were measured on Android 15 (x86_64). The iOS entries are not measured: they are those whose cause is likely the same on iOS, and frooky skips them there as a precaution, saying so in the warning. Whether V8's Darwin build calls `clock_gettime` while it runs a hook is unknown. See [Blocked Functions](../additional-features.md#blocked-functions) for the list with alternatives.
+The entries were measured on Android 15 (x86_64). The iOS entries are not measured: they are those whose cause is likely the same on iOS, and frooky skips them there as a precaution, saying so in the warning. Whether V8's Darwin build calls `clock_gettime` while it runs a hook is unknown. See [Blocked Functions](../startup-and-stability.md#blocked-functions) for the list with alternatives.
 
 **Source:**
 
@@ -475,7 +479,7 @@ A preset on another platform or architecture logs a warning and decodes the valu
 A recorded call of a native hook goes through the [common steps](./README.md#capture-an-event), in `enterHook()` and `leaveHook()`:
 
 - **On enter:** the `callerFilter` first, then the `in` and `inout` arguments are decoded and checked against their `argFilter`, then the stack trace is built if the hook needs one. Decoding comes before the stack trace, so an `argFilter` saves the stack walk.
-- **Arguments:** `planArgSlots()` plans where each argument is when the hook is installed, by the calling convention: integers and pointers in the first 8 integer registers (6 on x86_64), `float` and `double` in the first 8 FP registers, and the rest on the stack. There, an argument takes 8 bytes, except on iOS, which packs the arguments by their size. That's why frooky must know the type of every parameter. iOS also passes the [optional arguments](../parameter-declaration.md#optional-arguments) of a C function (`...`) on the stack, each in 8 bytes, even if registers are free. The plan doesn't cover them, as a declaration doesn't tell them from the others. Integer registers and the stack are read with Frida's `args`, the FP registers from the call's CPU context. For `out` arguments, the hook copies the argument pointers, as Frida's arguments are only valid in `onEnter`.
+- **Arguments:** `planArgSlots()` plans where each argument is when the hook is installed, by the calling convention: integers and pointers in the first 8 integer registers (6 on x86_64), `float` and `double` in the first 8 FP registers, and the rest on the stack. There, an argument takes 8 bytes, except on iOS, which packs the arguments by their size. That's why frooky must know the type of every parameter. iOS also passes the [optional arguments](../hook-files.md#optional-arguments) of a C function (`...`) on the stack, each in 8 bytes, even if registers are free. The plan doesn't cover them, as a declaration doesn't tell them from the others. Integer registers and the stack are read with Frida's `args`, the FP registers from the call's CPU context. For `out` arguments, the hook copies the argument pointers, as Frida's arguments are only valid in `onEnter`.
 - **On leave:** the return value, then the `out` and `inout` arguments; `errno` is read right after the call, before frooky's code (e.g. the `readlink` of `decoder: fd`) can change it. A hook without `returns` or `out` parameters records its event on enter and has no leave callback.
 
 **Sources:**
@@ -529,7 +533,7 @@ The stack bounds come from `pthread_get_stackaddr_np()` and `pthread_get_stacksi
 
 The app can freeze if frooky looks up a symbol, for `nativeStackTrace` or for the report of `-v`, while another thread loads a library. Frida creates its symbolicator while it holds a lock of its own (`gum_try_obtain_symbolicator()` in `gumsymbolutil-darwin.c`), and CoreSymbolication then waits for dyld. The other thread is inside `dlopen()`, where Frida's module callback waits for the same lock of Frida. This can also happen after the first lookup, when Frida creates the symbolicator again.
 
-It is rare: we saw it once, in the iOS Simulator with Frida 17.32.1. frooky has no workaround for it. Restart the app if it happens.
+It is rare: it was seen once, in the iOS Simulator with Frida 17.32.1. frooky has no workaround for it. Restart the app if it happens.
 
 These checks cover the known ways a stack walk crashes or hangs the app, not every one. That's why frooky still warns about stack traces on high-frequency libc functions, and why stack traces of `sigprocmask` are [blocked](#danger-zone-blocked-native-functions).
 
@@ -540,7 +544,7 @@ These checks cover the known ways a stack walk crashes or hangs the app, not eve
 - **Linker watch (Android):** when the agent starts, before any hook is installed, `watchLinker()` hooks the linker's entry points `__loader_dlopen`, `__loader_android_dlopen_ext` and `__loader_dlclose` and counts the threads inside them. These entry points run before the linker takes its lock, so their callbacks never wait for the agent while holding it.
 - **Stack bounds:** read once per thread and cached by thread ID. On Android, `pthread_getattr_np()` counts the guard pages below a thread's stack as stack, e.g. 20KB on Android 15 x86_64, so frooky moves the lower bound above them. Looking them up takes 1-2 ms, so it does that only once a call on the thread has less than 320KB left above the uncorrected bound, which most threads never reach. A stack pointer outside the cached bounds, e.g. of a new thread with a reused ID, looks the bounds up again.
 
-The event's `stackTrace` gets a `skipped` field with the reason when requested frames are missing, see [Skipped Stack Traces](../additional-features.md#skipped-stack-traces). See [`03_stack_traces_while_loading.yaml`](../examples/android/native/08_early_hooking/03_stack_traces_while_loading.yaml) for the stack traces of a library's constructor and `JNI_OnLoad`.
+The event's `stackTrace` gets a `skipped` field with the reason when requested frames are missing, see [Skipped Stack Traces](../filters-and-stack-traces.md#skipped-stack-traces). See [`03_stack_traces_while_loading.yaml`](../examples/android/native/08_early_hooking/03_stack_traces_while_loading.yaml) for the stack traces of a library's constructor and `JNI_OnLoad`.
 
 **Sources:**
 

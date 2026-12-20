@@ -12,6 +12,7 @@ How frooky reaches an iOS app (Simulator on macOS, Frida Gadget, or `frida-serve
 - [Class and Selector Wildcards](#class-and-selector-wildcards)
 - [Subclasses and Class Clusters](#subclasses-and-class-clusters)
 - [Parameters and Return Values](#parameters-and-return-values)
+- [Swift Classes](#swift-classes)
 - [Classes That Load Later](#classes-that-load-later)
 - [Limitations](#limitations)
 
@@ -48,13 +49,11 @@ hooks:
   - "-objectForKey:"
 ```
 
-- Quote selectors that end with `:` or start with `-` or `+`: YAML reads them as syntax otherwise.
+- Quote selectors, see [YAML Rules](./hook-files.md#yaml-rules).
 - Whitespace in the method is ignored, so `- setObject:forKey:` is the same method.
 - Events and log messages name a method as `-[NSUserDefaults setObject:forKey:]`.
 
-See [`docs/examples/ios/objc/api_examples.yaml`](./examples/ios/objc/api_examples.yaml).
-
-A Swift class derived from `NSObject` is an Objective-C class too, with its `@objc` methods, also in a stripped app. Without `@objc(Name)`, the binary stores its mangled name (`_TtC` with the lengths and names of its module and class, e.g. `_TtC10MASTestApp12MastgSession`), while the Objective-C runtime resolves both `MASTestApp.MastgSession` and `_TtC10MASTestApp12MastgSession` and reports `MASTestApp.MastgSession` in events. The hook records the calls that go through the Objective-C runtime, e.g. from `NotificationCenter`, a selector or Objective-C code; Swift code calls the method's Swift implementation directly, unless it is `@objc dynamic`. See [`docs/examples/ios/swift/08_stripped_apps/03_objc_methods.yaml`](./examples/ios/swift/08_stripped_apps/03_objc_methods.yaml).
+See [`api_examples.yaml`](./examples/ios/objc/api_examples.yaml).
 
 ## Instance and Class Methods
 
@@ -75,7 +74,6 @@ hooks:
 
 - A class pattern matches every loaded class of a module (the app, a framework or a dynamic library) whose name matches, and keeps matching classes that load later (see [Classes That Load Later](#classes-that-load-later)). Classes registered at run time (`objc_allocateClassPair`) belong to no module: only their exact name finds them. Enumerating all classes takes a moment in a large app.
 - A selector pattern only matches the methods each class implements itself, not inherited ones.
-- YAML reads a value that starts with `*` as an alias, so quote it: `"*Session"`.
 
 ## Subclasses and Class Clusters
 
@@ -116,7 +114,16 @@ hooks:
 - Objects are decoded by their runtime class, see [Decoders for Objective-C Hooks](./decoders-objc.md).
 - `returns` only takes how the return value is decoded, e.g. `{ decoder: string }`. A method returning `void` has no `returnValue`.
 
-The parameter declaration is described in [Parameter Declaration](./parameter-declaration.md).
+See [Parameters](./hook-files.md#parameters) for how to write them.
+
+## Swift Classes
+
+A Swift class derived from `NSObject` is an Objective-C class too, with its `@objc` methods, also in a stripped app:
+
+- **Name:** `<Module>.<Class>`, e.g. `MASTestApp.MastgSession`. The mangled name from the binary, e.g. `_TtC10MASTestApp12MastgSession`, works too. With `@objc(Name)`, the class has that name.
+- **Recorded calls:** only those through the Objective-C runtime, e.g. from `NotificationCenter`, a selector or Objective-C code. Swift code calls the Swift implementation directly, unless the method is `@objc dynamic`.
+
+See [`03_objc_methods.yaml`](./examples/ios/swift/08_stripped_apps/03_objc_methods.yaml).
 
 ## Classes That Load Later
 

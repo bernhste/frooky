@@ -9,7 +9,7 @@ metadata:
 
 # Target: tests/target-apps/android/value-passing-java (MastgTest.kt), press "Start".
 # Run:    frooky -U -f value_passing_java.frooky.target.app docs/examples/android/java/03_decoders/05_crypto_types.yaml
-# See:    docs/decoders-java.md#how-frooky-picks-a-java-decoder
+# See:    docs/decoders-java.md#how-frooky-picks-a-decoder
 # To see the objects an app uses, hook the APIs themselves, e.g. Cipher.init() (../api_examples.yaml).
 
 hookCollections:

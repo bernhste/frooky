@@ -10,7 +10,7 @@ metadata:
 
 # Target: tests/target-apps/android/value-passing-native (cpp/*.c), press "Start".
 # Run:    frooky -U -f value_passing_native.frooky.target.app docs/examples/android/native/04_decoder_settings/02_arg_filter.yaml
-# See:    docs/decoders.md#argfilter-capture-only-matching-values
+# See:    docs/filters-and-stack-traces.md#argument-filters
 
 hookCollections:
   # const char *track_event(const char *name)

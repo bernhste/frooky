@@ -2,8 +2,7 @@
 
 A native hook collection hooks functions of one native module, e.g. a shared library such as `libssl.so`. `module` is the file name of the module, not its path, and a symbol is written without whitespace.
 
-> [!NOTE]
-> Native hooks also work on iOS, where modules are e.g. `libsystem_c.dylib`, a framework binary such as `Security`, or the app's main binary. The examples below use Android's libraries. On iOS, `javaStackTrace` and `installEarly` have no effect, and of the checks that skip a stack trace in a call where walking the stack is unsafe (see [Native Hooks: Stack Traces](./under-the-hood/native.md#stack-traces)), only those for the signal stack and the end of the thread's stack are active: dyld's lock isn't watched, so be careful with `nativeStackTrace` on low-level functions.
+Native hooks work on Android and iOS. The examples use Android's libraries. On iOS, a module is e.g. `libsystem_c.dylib`, a framework binary such as `Security`, or the app's main binary.
 
 <!-- TOC -->
 
@@ -43,7 +42,7 @@ hooks:
 | Short with settings | The same, with its own `settings`                                                                                                          |
 | Long                | Decode arguments (`params`) and the return value (`returns`), hook by [`offset`](#hooking-functions-without-a-symbol), or set own settings |
 
-A native function has no type information at runtime, so frooky decodes the common C functions it [knows](#known-functions), and otherwise only what `params` and `returns` declare. See [Parameter Declaration](./parameter-declaration.md) and [Return Type Declaration](./return-type-declaration.md).
+A native function has no type information at runtime, so frooky decodes the common C functions it [knows](#known-functions), and otherwise only what `params` and `returns` declare. See [Parameters](./hook-files.md#parameters) and [Return Values](./hook-files.md#return-values).
 
 ## Basic Usage
 
@@ -98,22 +97,7 @@ If a call of the C library fails, [`errno`](./decoders-native.md#errno) tells wh
 - **The functions of OpenSSL and SQLite are known in every module**, as many apps ship their own copy. So the list only has names that clearly belong to them (`SSL_`, `EVP_`, `sqlite3_`). It has no `SHA256` or `RAND_bytes`, for example, as an app's own library can have a function of that name with other parameters.
 - The function must be called by its exported symbol. A copy of OpenSSL that is stripped and linked into an app's library has none.
 
-- **C library** (`libc.so`, `libsystem_*.dylib`): `open`, `openat`, `creat`, `close`, `read`, `pread`, `write`, `pwrite`, `lseek`, `access`, `faccessat`, `stat`, `lstat`, `fstat`, `readlink`, `readlinkat`, `realpath`, `unlink`, `unlinkat`, `remove`, `rename`, `renameat`, `link`, `symlink`, `mkdir`, `rmdir`, `chdir`, `chmod`, `fchmod`, `chown`, `truncate`, `ftruncate`, `dup`, `dup2`, `opendir`, `fopen`, `fdopen`, `freopen`, `fputs`, `popen`, `mkstemp`, `socket`, `connect`, `bind`, `listen`, `accept`, `shutdown`, `send`, `sendto`, `recv`, `recvfrom`, `getsockname`, `getpeername`, `getaddrinfo`, `gethostbyname`, `inet_pton`, `execve`, `execv`, `execvp`, `system`, `fork`, `kill`, `raise`, `getpid`, `getppid`, `getuid`, `getenv`, `setenv`, `unsetenv`, `mmap`, `munmap`, `mprotect`
-- **C library of Android** (`libc.so`): `ptrace`, `prctl`, `syscall`, `memfd_create`, `__system_property_get`, `__system_property_set`, `__system_property_find`, `__open_2`, `__openat_2`, `__read_chk`, `__write_chk`, `__readlink_chk`, `__sendto_chk`, `__recvfrom_chk`, and the `*64` names, e.g. `open64`
-- **C library of iOS** (`libsystem_*.dylib`): `ptrace`, `sysctl`, `sysctlbyname`, `posix_spawn`
-- **Dynamic linker** (`libdl.so`, `libdyld.dylib`): `dlsym`, `dlopen` (iOS), `android_dlopen_ext` (Android)
-- **Log (Android)** (`liblog.so`): `__android_log_write`, `__android_log_buf_write`
-- **OpenSSL and BoringSSL** (any module): `SSL_read`, `SSL_write`, `SSL_peek`, `SSL_connect`, `SSL_do_handshake`, `SSL_set_fd`, `SSL_set_verify`, `SSL_CTX_set_verify`, `SSL_get_verify_result`, `SSL_CTX_load_verify_locations`, `SSL_CTX_use_certificate_file`, `SSL_CTX_use_certificate_chain_file`, `SSL_CTX_use_PrivateKey_file`, `SSL_CTX_set_cipher_list`, `SSL_set_cipher_list`, `SSL_set1_host`, `SSL_get_servername`, `SSL_get_version`, `EVP_EncryptInit_ex`, `EVP_DecryptInit_ex`, `EVP_CipherInit_ex`, `EVP_EncryptUpdate`, `EVP_DecryptUpdate`, `EVP_CipherUpdate`, `EVP_EncryptFinal_ex`, `EVP_DecryptFinal_ex`, `EVP_DigestInit_ex`, `EVP_DigestUpdate`, `EVP_DigestFinal_ex`, `EVP_Digest`, `EVP_DigestSign`, `EVP_DigestVerify`, `EVP_PKEY_sign`, `EVP_PKEY_verify`, `EVP_PKEY_encrypt`, `EVP_PKEY_decrypt`, `EVP_PKEY_derive`, `EVP_PBE_scrypt`
-- **SQLite** (any module): `sqlite3_open`, `sqlite3_open_v2`, `sqlite3_close`, `sqlite3_close_v2`, `sqlite3_exec`, `sqlite3_prepare_v2`, `sqlite3_prepare_v3`, `sqlite3_prepare16_v2`, `sqlite3_prepare16_v3`, `sqlite3_bind_text`, `sqlite3_bind_text16`, `sqlite3_bind_double`, `sqlite3_bind_int`, `sqlite3_bind_int64`, `sqlite3_bind_blob`, `sqlite3_step`, `sqlite3_column_text`, `sqlite3_column_text16`, `sqlite3_column_int`, `sqlite3_column_int64`, `sqlite3_column_double`
-- **SQLCipher** (any module): `sqlite3_key`, `sqlite3_key_v2`, `sqlite3_rekey`, `sqlite3_rekey_v2`
-- **CommonCrypto (iOS)** (`libcommonCrypto.dylib`): `CCCrypt`, `CCCryptorCreate`, `CCCryptorCreateWithMode`, `CCCryptorUpdate`, `CCCryptorFinal`, `CCHmac`, `CCHmacInit`, `CCHmacUpdate`, `CC_MD5`, `CC_SHA1`, `CC_SHA256`, `CC_SHA384`, `CC_SHA512`, `CC_SHA256_Update`, `CCKeyDerivationPBKDF`, `CCRandomGenerateBytes`
-- **Security framework (iOS)** (`Security`): `SecItemAdd`, `SecItemCopyMatching`, `SecItemUpdate`, `SecItemDelete`, `SecRandomCopyBytes`, `SecKeyCreateRandomKey`, `SecKeyCreateWithData`, `SecKeyCopyExternalRepresentation`, `SecKeyCreateSignature`, `SecKeyVerifySignature`, `SecKeyCreateEncryptedData`, `SecKeyCreateDecryptedData`, `SecTrustEvaluateWithError`, `SecTrustSetAnchorCertificates`, `SecCertificateCreateWithData`, `SecAccessControlCreateWithFlags`
-
-Some values are shown as addresses: structs, e.g. `buf` of `stat`, and buffers whose size the call doesn't tell, e.g. `key` and `iv` of `EVP_EncryptInit_ex` or `macOut` of `CCHmac`. [Optional arguments](./parameter-declaration.md#optional-arguments), such as `mode` of `open`, aren't recorded.
-
-On iOS, Core Foundation values such as `CFDictionaryRef` are decoded like [Objective-C objects](./decoders-objc.md).
-
-With `-vv`, frooky logs which hooks it decodes as a known function. How the list is made is described in [Under the Hood](./under-the-hood/native.md#known-functions).
+[Known Functions](./known-functions.md) lists all of them.
 
 ### Functions From Other Libraries
 
@@ -123,7 +107,7 @@ frooky only hooks a function that the module defines itself. A function the modu
 Skipping hook for 'malloc'. Module 'libfoo.so' doesn't define it but links it from 'libc.so': hook it there with 'module: libc.so', and with 'callerFilter: { equals: libfoo.so }' for its calls from 'libfoo.so' only.
 ```
 
-To record the module's calls of such a function, hook it in the library that defines it, with a [caller filter](./additional-features.md#caller-filters) on the module:
+To record the module's calls of such a function, hook it in the library that defines it, with a [caller filter](./filters-and-stack-traces.md#caller-filters) on the module:
 
 ```yaml
 module: libc.so
@@ -145,10 +129,9 @@ hooks:
 ```
 
 - A pattern only matches exported functions, not exported variables. A symbol that names an exported variable is skipped with a warning.
-- YAML reads a value that starts with `*` as an alias, so quote it: `"*addrinfo"`.
 - `params` and `returns` apply to every matching function, so only use them for functions with the same signature.
 - If several matching names belong to one function (e.g. `memcpy` and `memmove` in some libcs), frooky hooks it once, under the first name.
-- Functions that frooky never hooks (e.g. `pthread_getspecific`, see [Blocked Functions](./additional-features.md#blocked-functions)) are skipped with a warning, also when a pattern matches them. A broad pattern on `libc.so` can still match functions the app calls very often, which slows it down.
+- Functions that frooky never hooks (e.g. `pthread_getspecific`, see [Blocked Functions](./startup-and-stability.md#blocked-functions)) are skipped with a warning, also when a pattern matches them. A broad pattern on `libc.so` can still match functions the app calls very often, which slows it down.
 
 See [`03_symbol_wildcards.yaml`](./examples/android/native/01_basic_hooking/03_symbol_wildcards.yaml).
 
@@ -167,7 +150,7 @@ hooks:
 - A matching module that doesn't export the function is skipped without a warning. The hook waits until a matching module with the function loads.
 - `offset` needs an exact module name: an offset only fits one build of one library.
 - A broad pattern, e.g. `lib*.so`, reads the exports of every module it matches, which takes time at startup and whenever a matching module loads.
-- The [hook statistics](./additional-features.md#hook-statistics-s--s-key) list each hooked function with its module.
+- The [hook statistics](./cli.md#hook-statistics) list each hooked function with its module.
 
 See [`04_module_wildcards.yaml`](./examples/android/native/01_basic_hooking/04_module_wildcards.yaml).
 
@@ -200,7 +183,7 @@ Take the function's address from your disassembler and subtract the image base t
 
 Ghidra shows the image base in _Window → Memory Map_, where you can also set it to `0` to copy addresses unchanged. Check the image base of other tools before copying addresses.
 
-On iOS, an app's main binary is usually loaded at `0x100000000` by disassemblers, as its `__TEXT` segment says (`otool -l`): subtract that. The app's own Swift functions in a stripped app are hooked this way, with their arguments read as C values by the Swift calling convention, see [`docs/examples/ios/swift/08_stripped_apps/04_offsets.yaml`](./examples/ios/swift/08_stripped_apps/04_offsets.yaml).
+On iOS, an app's main binary is usually loaded at `0x100000000` by disassemblers, as its `__TEXT` segment says (`otool -l`): subtract that. The app's own Swift functions in a stripped app are hooked this way, with their arguments read as C values by the Swift calling convention, see [`04_offsets.yaml`](./examples/ios/swift/08_stripped_apps/04_offsets.yaml).
 
 - **Use the virtual address, not the file offset.** A hex editor shows positions in the file, which often differ from the virtual address of the code.
 - **An offset only fits one build and one ABI of the module.** After an app update, or for the `arm64-v8a` and `x86_64` copies of a library, the offsets differ. frooky skips a hook whose offset is outside the module, in its file header (ELF on Android, Mach-O on iOS) or not in code, but can't detect an offset that points to the wrong code.
@@ -232,7 +215,7 @@ How each type is decoded, e.g. `char *` as a string and `int *` as the `int` it 
 
 ## Settings
 
-`settings` can be set on the collection, for all its hooks, or on a hook, overriding the collection. See [Settings Precedence](./additional-features.md#settings-precedence), [Stack Traces](./additional-features.md#stack-traces), [Caller Filters](./additional-features.md#caller-filters), [Early Hooking](./additional-features.md#early-hooking) and [Decoders](./decoders.md).
+`settings` can be set on the collection or on a hook, see [All Settings](./hook-files.md#all-settings):
 
 ```yaml
 module: libssl.so
@@ -245,4 +228,6 @@ hooks:
 ```
 
 > [!WARNING]
-> Don't capture stack traces on high-frequency libc functions such as `open`, `read` or `malloc`. See [Dangerous Low-Level and High-Frequency Hooks](./additional-features.md#dangerous-low-level-and-high-frequency-hooks).
+> Don't capture stack traces on high-frequency libc functions such as `open`, `read` or `malloc`, see [Low-Level Functions](./startup-and-stability.md#low-level-functions).
+>
+> On iOS, frooky doesn't detect calls that run while dyld loads a library, so be careful with `nativeStackTrace` on low-level functions there.

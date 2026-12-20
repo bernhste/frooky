@@ -10,9 +10,12 @@ How frooky hooks methods of Objective-C classes (`objcClass:` collections) on iO
   - [Resolve the Method](#resolve-the-method)
   - [Install the Hook](#install-the-hook)
   - [Swizzling](#swizzling)
+    - [When frooky Swizzles](#when-frooky-swizzles)
+    - [The Swizzle](#the-swizzle)
   - [Timing](#timing)
 - [Filters](#filters)
   - [Caller Filters](#caller-filters)
+    - [Which Listener a Method Gets](#which-listener-a-method-gets)
   - [Argument Filters](#argument-filters)
 - [Decoders](#decoders)
   - [Structs](#structs)
@@ -206,7 +209,7 @@ An Objective-C hook's `callerFilter` matches the module of the **direct caller**
 - **Interceptor:** the filter compares the call's return address with the ranges, before the re-entry guard and before anything is decoded. Where it can, frooky does this in native code, with the CModule listener of native hooks: a call of a hot method like `-[NSString length]` that no filter matches then never enters JavaScript. See [Which Listener a Method Gets](#which-listener-a-method-gets).
 - **Swizzled:** the callback compares its own return address with the ranges, in JavaScript and before anything is decoded or any stack is walked. `objc_msgSend()` jumps to the implementation, so that address is in the code that sent the message. It is known in every call, also in [unsafe calls](#stack-traces).
 
-Messages sent through `objc_msgSend` have their sender's code as the direct caller, e.g. `MyApp` for `[defaults setObject:forKey:]` in the app's code; a call through a framework method has that framework as the caller. See [Caller Filters](../additional-features.md#caller-filters) for examples.
+Messages sent through `objc_msgSend` have their sender's code as the direct caller, e.g. `MyApp` for `[defaults setObject:forKey:]` in the app's code; a call through a framework method has that framework as the caller. See [Caller Filters](../filters-and-stack-traces.md#caller-filters) for examples.
 
 #### Which Listener a Method Gets
 

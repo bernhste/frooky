@@ -7,19 +7,29 @@ Developer notes on what frooky needs to hook Swift functions: where a Swift func
 >
 > The functions and types this page names are examples that check a rule: one per rule, measured by the [Swift ABI probe](#the-swift-abi-probe) or tested by an agent test. They aren't what frooky is limited to. What frooky can't hook or decode yet is in the "skipped" and "open" rows of the [ABI matrix](#abi-matrix) and in [Open Questions](#open-questions).
 
-## Contents
+<!-- TOC -->
 
 - [Four Layers](#four-layers)
+  - [Locate](#locate)
+  - [Signature](#signature)
+  - [ABI](#abi)
+  - [Decode](#decode)
 - [The Rules](#the-rules)
 - [ABI Matrix](#abi-matrix)
 - [Passed Directly or by Address](#passed-directly-or-by-address)
 - [Measured: Type Catalog](#measured-type-catalog)
 - [Measured: Apple's APIs](#measured-apples-apis)
+  - [Return Values](#return-values)
 - [Measured: Type Layouts](#measured-type-layouts)
 - [Demangled Names of Apple's APIs](#demangled-names-of-apples-apis)
 - [Where the Swift Bridge Falls Short](#where-the-swift-bridge-falls-short)
+  - [Bugs Worked Around in frooky](#bugs-worked-around-in-frooky)
+  - [Open Bugs](#open-bugs)
+  - [Possible Upstream Enhancements](#possible-upstream-enhancements)
 - [Open Questions](#open-questions)
 - [The Swift ABI Probe](#the-swift-abi-probe)
+
+<!-- /TOC -->
 
 ## Four Layers
 
