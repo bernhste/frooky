@@ -411,7 +411,7 @@ What is compared with the condition:
 - **Lists and objects:** a list matches if one of its elements matches, e.g. `{ equals: O_CREAT }` with `decoder: openFlags`. An object or map matches if one of its fields does, e.g. the `path` or `fd` of `decoder: fd`. Field names, map keys and deeper levels aren't compared. With `not`, no element or field may match.
 - **Runtime types:** a value decoded with its runtime type, e.g. a `String` passed as a `java.lang.Object`, is compared by its inner value.
 - **`null`:** it matches no condition, so it is only captured with `not`.
-- **Numbers:** `equals` with a number, `min` and `max` compare the number, however the event shows it: a 64-bit integer as decimal text, or a number with `decoder: hex`, e.g. `{ equals: 0xc }` matches `"0xc"`. They don't match any other text. `startsWith`, `contains` and `matches` compare a number as it is shown in the event.
+- **Numbers:** `equals` with a number, `min` and `max` compare the number, however the event shows it: a 64-bit integer as decimal text, or a number with `decoder: hex`, e.g. `{ equals: 0xc }` matches `"0xc"`. They don't match any other text. `startsWith`, `contains` and `matches` compare a number as it is shown in the event. A value shown by the name of a constant from a map, or of an enum of Apple's, also matches its number.
 - **32-bit integers:** `equals` compares their bits, so `{ equals: 0x80000000 }` matches the `int` `-2147483648` and `{ equals: -1 }` the `unsigned int` `4294967295`. `min` and `max` compare the signed or unsigned number in the event.
 - **`float` values:** write the decimal number, e.g. `{ equals: 3.14 }`. A `float` holds the nearest number, which the event shows, e.g. `3.140000104904175`.
 - **Whole numbers beyond 2^53:** write them in quotes, e.g. `{ equals: "9223372036854775807" }`. frooky rejects them without quotes, as JavaScript would round them. `min` and `max` can't be beyond 2^53.
@@ -643,30 +643,22 @@ See [`03_custom_decoders.yaml`](examples/android/java/03_decoders/03_custom_deco
 
 #### iOS Hooks: Apple's Enums
 
-A running iOS app only has the numbers of a C enum, too, so frooky brings the names and values of the enums and options in the iOS SDK (beta). It looks them up when it reads the hook file, as if you had written the map yourself. `enum` says which one a number belongs to, like `class` in a Java hook:
+A running iOS app only has the numbers of a C enum, too, so frooky brings the names and values of the enums and options in the iOS SDK (beta). It looks them up when it reads the hook file, as if you had written the map yourself.
 
-| `decoder`                          | Constants                                                                                                                                                      |
-| ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `{ constant: { enum: LAPolicy } }` | those of this enum                                                                                                                                             |
-| `constant`                         | those of the type of the value, if the hook file declares such an enum, e.g. `[LAPolicy, policy, ...]`. Only for the parameters of Objective-C and Swift hooks |
-| `{ constant: { NAME: value } }`    | the map                                                                                                                                                        |
-
-[`-canEvaluatePolicy:error:`](<https://developer.apple.com/documentation/localauthentication/lacontext/canevaluatepolicy(_:error:)?language=objc>) takes an `LAPolicy`. These two hooks show it as `"LAPolicyDeviceOwnerAuthenticationWithBiometrics"` instead of `1`:
+**Declare the type, and frooky shows the names.** [`-canEvaluatePolicy:error:`](<https://developer.apple.com/documentation/localauthentication/lacontext/canevaluatepolicy(_:error:)?language=objc>) takes an `LAPolicy`, so `1` is shown as `"LAPolicyDeviceOwnerAuthenticationWithBiometrics"`:
 
 ```yaml
 objcClass: LAContext
 hooks:
   - method: "-canEvaluatePolicy:error:"
     params:
-      - [LAPolicy, policy, { decoder: constant }]
-      - [NSError **, error, { direction: out }]
-  - method: "-canEvaluatePolicy:error:"
-    params:
-      - [NSInteger, policy, { decoder: { constant: { enum: LAPolicy } } }]
+      - [LAPolicy, policy]
       - [NSError **, error, { direction: out }]
 ```
 
-`bitmask` works the same way for options, e.g. `{ bitmask: { enum: NSDataWritingOptions } }`. `enum` also helps where the type only says integer: for an app's own method that passes the number on, or a function hooked by [`offset`](./native-hook-declaration.md#hooking-functions-without-a-symbol):
+Options that can be combined, e.g. `NSDataWritingOptions`, are shown as a list, as with `bitmask`. A `decoder` of your own wins, and with `NSInteger` as the type you get the number.
+
+**Name the enum where the type only says integer**, like a `class` in a Java hook: for an app's own method that passes the number on, for `returns`, which has no type, and in native hooks, e.g. on a function hooked by [`offset`](./native-hook-declaration.md#hooking-functions-without-a-symbol):
 
 ```yaml
 module: MyApp
@@ -676,8 +668,9 @@ hooks:
 ```
 
 - The enum is written by its name in C (`NSURLRequestCachePolicy`) or in Swift (`URLRequest.CachePolicy`). The constants are always shown by their names in C, e.g. `"NSURLRequestReloadIgnoringLocalCacheData"`.
-- `returns` of an Objective-C or Swift hook has no type, so it needs `enum` or a map.
-- frooky knows the enums declared with `NS_ENUM`, `NS_OPTIONS`, `CF_ENUM` and `CF_OPTIONS`. It rejects a hook file with any other name: write the names and values as a map. An enum of a newer iOS than the one frooky was made with can be missing too, while the values of an existing one never change.
+- A type in Swift that could also be one of the app, e.g. `TextAlignment`, isn't taken for Apple's `NSTextAlignment`: write the name in C, or name the enum.
+- A Swift hook without `params` shows the number, as its hook file doesn't name the type.
+- frooky knows the enums declared with `NS_ENUM`, `NS_OPTIONS`, `CF_ENUM` and `CF_OPTIONS`. It rejects a hook file that names any other: write the names and values as a map. An enum of a newer iOS than the one frooky was made with can be missing too, while the values of an existing one never change.
 
 See [`05_constants_and_bitmasks.yaml`](examples/ios/swift/08_stripped_apps/05_constants_and_bitmasks.yaml).
 

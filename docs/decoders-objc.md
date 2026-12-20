@@ -54,7 +54,7 @@ The declared type of an object says little (`id`, or `NSArray *` for any array),
 | `hex`    | The bytes of an `NSData`, or the UTF-8 bytes of another object's `-description`, as hex                                         |
 | `base64` | The base64 text of an `NSString` or the bytes of an `NSData`, decoded as in [`base64`](./decoders.md#base64-decode-base64-text) |
 
-`constant` and `bitmask` decode integers only, so they work on C values such as `NSInteger` but not on objects. frooky knows the names of Apple's enums, e.g. `[LAPolicy, policy, { decoder: constant }]`, see [Apple's Enums](./decoders.md#ios-hooks-apples-enums).
+`constant` and `bitmask` decode integers only, so they work on C values such as `NSInteger` but not on objects. A parameter declared as an enum of Apple's, e.g. `[LAPolicy, policy]`, is shown by name without a decoder, see [Apple's Enums](./decoders.md#ios-hooks-apples-enums).
 
 ## Structs
 

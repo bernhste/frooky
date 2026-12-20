@@ -1,4 +1,4 @@
-import { ArgFilter, ArgFilterCondition } from "../frookySettings";
+import { ArgFilter, ArgFilterCondition, ConstantValues } from "../frookySettings";
 
 // Whether a call with this decoded argument is recorded.
 export type ArgMatcher = (decodedValue: unknown) => boolean;
@@ -9,18 +9,20 @@ const DECIMAL_NUMBER = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/;
 // What `decoder: hex` makes of a number, and an address.
 const HEX_NUMBER = /^0x[0-9a-f]+$/i;
 
-export function compileArgFilter(filter: ArgFilter): ArgMatcher {
+// With the constants of the argument's decoder, a number also matches the constant that has it, e.g. `1` the name of it.
+export function compileArgFilter(filter: ArgFilter, constants: ConstantValues = {}): ArgMatcher {
   const negated = "not" in filter;
-  const matchesScalar = compileCondition(negated ? filter.not : filter);
+  const matchesScalar = compileCondition(negated ? filter.not : filter, constants);
   return (decodedValue) => scalarsOf(decodedValue).some(matchesScalar) !== negated;
 }
 
-export function compileCondition(condition: ArgFilterCondition): (value: Scalar) => boolean {
+export function compileCondition(condition: ArgFilterCondition, constants: ConstantValues = {}): (value: Scalar) => boolean {
+  const named = (value: Scalar): Scalar => (typeof value === "string" && Object.hasOwn(constants, value) ? constants[value] : value);
   if ("equals" in condition) {
     const { equals } = condition;
     const expected = String(equals);
     if (typeof equals !== "number") return (value) => String(value) === expected;
-    return (value) => String(value) === expected || isSameNumber(hexOrNumber(value), equals);
+    return (value) => String(value) === expected || isSameNumber(hexOrNumber(named(value)), equals);
   }
   if ("startsWith" in condition) {
     return (value) => String(value).startsWith(condition.startsWith);
@@ -35,7 +37,7 @@ export function compileCondition(condition: ArgFilterCondition): (value: Scalar)
   const { min = -Infinity, max = Infinity } = condition;
   if (min > max) throw new Error(`min ${min} is greater than max ${max}`);
   return (value) => {
-    const number = asNumber(value);
+    const number = asNumber(named(value));
     return (number >= min || isFloatOf(number, min)) && (number <= max || isFloatOf(number, max));
   };
 }

@@ -139,6 +139,26 @@ describe("compileArgFilter()", () => {
     expect(matches({ equals: "token" }, { key: object })).toBe(true);
   });
 
+  it("compares the name of a constant by its number too, if it knows the constants", () => {
+    const matchesNamed = (filter: ArgFilter, value: unknown) => compileArgFilter(filter, { NONE: 0, ONE: 1, TWO: 2 })(value);
+
+    expect([{ equals: 1 }, { equals: "ONE" }, { min: 1 }, { startsWith: "O" }].map((filter) => matchesNamed(filter, "ONE"))).toEqual([
+      true,
+      true,
+      true,
+      true,
+    ]);
+    expect([{ equals: 2 }, { max: 0 }, { contains: "1" }, { not: { equals: 1 } }].map((filter) => matchesNamed(filter, "ONE"))).toEqual([
+      false,
+      false,
+      false,
+      false,
+    ]);
+    expect(matchesNamed({ equals: 2 }, ["ONE", "TWO"])).toBe(true);
+    expect(matchesNamed({ equals: 7 }, 7)).toBe(true);
+    expect(matches({ equals: 1 }, "ONE")).toBe(false);
+  });
+
   it("throws for an invalid regular expression and for a min greater than max", () => {
     expect(() => compileArgFilter({ matches: "(?i)text" })).toThrow();
     expect(() => compileArgFilter({ not: { min: 34, max: 10 } })).toThrow("min 34 is greater than max 10");

@@ -61,7 +61,7 @@ hookCollections:
     hooks:
       - method: "-canEvaluatePolicy:error:"
         params:
-          - [LAPolicy, policy, { decoder: constant }]
+          - [LAPolicy, policy]
           - [NSError **, error, { direction: out }]
 
 # Expected events:

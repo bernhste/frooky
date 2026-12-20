@@ -100,7 +100,7 @@ export abstract class HookManager<TDeclaration, THook extends Hook, TValue> {
         direction: param.direction,
         name: param.name,
         decoderArgs: this.resolveDecoderArgSources(param, decoder, params, returns),
-        matchesArgFilter: param.settings.argFilter && compileArgFilter(param.settings.argFilter),
+        matchesArgFilter: param.settings.argFilter && compileArgFilter(param.settings.argFilter, param.settings.decoderOptions?.constants),
       };
       if (logger.isEnabled("debug")) {
         logger.debug(

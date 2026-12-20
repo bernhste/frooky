@@ -37,6 +37,6 @@ hookCollections:
 #                 none for appendingPathComponent(_:)
 #   init(base64Encoded:options:):
 #                 argsIn [{type: Swift.String, name: text, value: "ZnJvb2t5"}, {type: __C.NSDataBase64DecodingOptions,
-#                 name: options, value: "0"}], returnValue {type: Swift.Optional<Foundation.Data>, value: "frooky"}
-#                 argsIn [{type: Foundation.Data, name: bytes, value: "ZnJv..."}, {..., name: options, value: "0"}],
+#                 name: options, value: []}], returnValue {type: Swift.Optional<Foundation.Data>, value: "frooky"}
+#                 argsIn [{type: Foundation.Data, name: bytes, value: "ZnJv..."}, {..., name: options, value: []}],
 #                 returnValue {type: Swift.Optional<Foundation.Data>, value: "frooky"}
