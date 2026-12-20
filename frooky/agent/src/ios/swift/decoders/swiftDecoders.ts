@@ -545,138 +545,111 @@ export function supportsCustomDecoderType(typeName: string, decoder: "hex" | "ba
   );
 }
 
-export class SwiftStringDecoder extends Decoder<SwiftHookValue> {
+abstract class UnwrappedSwiftDecoder extends Decoder<SwiftHookValue> {
+  protected readonly baseType = stripOptionalLayers(this.type);
+
+  decode(value: SwiftHookValue): DecodedValue {
+    const unwrapped = unwrapInterceptorValue(value, this.type) ?? null;
+    return { type: this.type, name: this.name, value: unwrapped === null ? null : this.decodeUnwrapped(unwrapped) };
+  }
+
+  protected abstract decodeUnwrapped(value: unknown): unknown;
+
+  protected decodeByType(value: unknown): unknown {
+    return decodeSwiftValue(value, runtimeBaseType(value, this.baseType), this.settings);
+  }
+
+  protected requiredConstants(example: string): Record<string, number> {
+    const constants = this.settings.decoderOptions?.constants;
+    if (!constants) throw new Error(`decoder '${this.settings.decoder}' needs its constants, e.g. ${example}`);
+    return constants;
+  }
+}
+
+export class SwiftStringDecoder extends UnwrappedSwiftDecoder {
   readonly decoderName = "SwiftStringDecoder";
   readonly description = "Decodes a `Swift.String`, `Swift.Character` or runtime `Foundation.Data` as text, up to `maxLength` bytes.";
 
-  private readonly baseType = stripOptionalLayers(this.type);
-
-  decode(value: SwiftHookValue): DecodedValue {
-    const unwrapped = unwrapInterceptorValue(value, this.type);
-    if (unwrapped === null || unwrapped === undefined) return { type: this.type, name: this.name, value: null };
-    if (isRuntimeDataObject(unwrapped)) {
-      return { type: this.type, name: this.name, value: decodeDataObject(unwrapped, this.settings.maxLength, "string") };
-    }
-    const text = extractSwiftText(unwrapped, this.baseType);
-    if (text !== undefined) {
-      return { type: this.type, name: this.name, value: truncateUtf8String(text, this.settings.maxLength) };
-    }
-    const decoded = decodeSwiftValue(unwrapped, this.baseType, this.settings);
-    if (decoded === null) return { type: this.type, name: this.name, value: null };
-    const str = typeof decoded === "string" ? decoded : typeof decoded === "object" ? JSON.stringify(decoded) : String(decoded);
-    return { type: this.type, name: this.name, value: truncateUtf8String(str, this.settings.maxLength) };
+  protected decodeUnwrapped(value: unknown): unknown {
+    const { maxLength } = this.settings;
+    if (isRuntimeDataObject(value)) return decodeDataObject(value, maxLength, "string");
+    const text = extractSwiftText(value, this.baseType);
+    if (text !== undefined) return truncateUtf8String(text, maxLength);
+    const decoded = decodeSwiftValue(value, this.baseType, this.settings);
+    if (decoded === null) return null;
+    return truncateUtf8String(typeof decoded === "object" ? JSON.stringify(decoded) : String(decoded), maxLength);
   }
 }
 
-export class SwiftDataStringDecoder extends Decoder<SwiftHookValue> {
+export class SwiftDataStringDecoder extends UnwrappedSwiftDecoder {
   readonly decoderName = "SwiftDataStringDecoder";
   readonly description = "Decodes a `Foundation.Data` (or `Optional<Foundation.Data>`) as UTF-8 text, up to `maxLength` bytes.";
 
-  decode(value: SwiftHookValue): DecodedValue {
-    const unwrapped = unwrapInterceptorValue(value, this.type);
-    if (unwrapped === null || unwrapped === undefined) return { type: this.type, name: this.name, value: null };
-    const decoded = isRuntimeDataObject(unwrapped) ? decodeDataObject(unwrapped, this.settings.maxLength, "string") : String(unwrapped);
-    return { type: this.type, name: this.name, value: decoded };
+  protected decodeUnwrapped(value: unknown): unknown {
+    return isRuntimeDataObject(value) ? decodeDataObject(value, this.settings.maxLength, "string") : String(value);
   }
 }
 
-export class SwiftHexDecoder extends Decoder<SwiftHookValue> {
+export class SwiftHexDecoder extends UnwrappedSwiftDecoder {
   readonly decoderName = "SwiftHexDecoder";
   readonly description = "Decodes a `Foundation.Data`, `Swift.String` or number as hex, up to `maxLength` bytes.";
 
-  private readonly baseType = stripOptionalLayers(this.type);
-
-  decode(value: SwiftHookValue): DecodedValue {
-    const unwrapped = unwrapInterceptorValue(value, this.type);
-    if (unwrapped === null || unwrapped === undefined) return { type: this.type, name: this.name, value: null };
-    const byteResult = readDataOrStringBytes(unwrapped, this.baseType, this.settings.maxLength);
+  protected decodeUnwrapped(value: unknown): unknown {
+    const byteResult = readDataOrStringBytes(value, this.baseType, this.settings.maxLength);
     if (byteResult) {
       const [bytes, truncated] = byteResult;
-      return { type: this.type, name: this.name, value: toHex(bytes) + (truncated ? "..." : "") };
+      return toHex(bytes) + (truncated ? "..." : "");
     }
-    const intInfo = integerInfoForValue(unwrapped, this.baseType);
-    if (intInfo) {
-      const bits = unsignedBitsOfNumber(unwrapped, intInfo.size);
-      if (bits) return { type: this.type, name: this.name, value: "0x" + bits.toString(16) };
-    }
-    const floatSize = floatSizeForValue(unwrapped, this.baseType);
-    if (floatSize) {
-      const bits = unsignedBitsOfNumber(unwrapped, floatSize, true);
-      if (bits) return { type: this.type, name: this.name, value: "0x" + bits.toString(16) };
-    }
-    return { type: this.type, name: this.name, value: decodeSwiftValue(unwrapped, runtimeBaseType(unwrapped, this.baseType), this.settings) };
+    const bits = this.integerBits(value) ?? this.floatBits(value);
+    return bits ? "0x" + bits.toString(16) : this.decodeByType(value);
+  }
+
+  private integerBits(value: unknown): UInt64 | undefined {
+    const info = integerInfoForValue(value, this.baseType);
+    return info && unsignedBitsOfNumber(value, info.size);
+  }
+
+  private floatBits(value: unknown): UInt64 | undefined {
+    const size = floatSizeForValue(value, this.baseType);
+    return size ? unsignedBitsOfNumber(value, size, true) : undefined;
   }
 }
 
-export class SwiftBase64Decoder extends Decoder<SwiftHookValue> {
+export class SwiftBase64Decoder extends UnwrappedSwiftDecoder {
   readonly decoderName = "SwiftBase64Decoder";
   readonly description = "Base64-decodes a `Swift.String` or `Foundation.Data`, as text if printable, otherwise as hex, up to `maxLength` bytes.";
 
-  private readonly baseType = stripOptionalLayers(this.type);
-
-  decode(value: SwiftHookValue): DecodedValue {
-    const unwrapped = unwrapInterceptorValue(value, this.type);
-    if (unwrapped === null || unwrapped === undefined) return { type: this.type, name: this.name, value: null };
+  protected decodeUnwrapped(value: unknown): unknown {
     const { maxLength } = this.settings;
-    const byteResult = readDataOrStringBytes(unwrapped, this.baseType, base64ReadLimit(maxLength));
-    if (!byteResult) {
-      return { type: this.type, name: this.name, value: decodeSwiftValue(unwrapped, runtimeBaseType(unwrapped, this.baseType), this.settings) };
-    }
+    const byteResult = readDataOrStringBytes(value, this.baseType, base64ReadLimit(maxLength));
+    if (!byteResult) return this.decodeByType(value);
     const [bytes, truncated] = byteResult;
-    return { type: this.type, name: this.name, value: decodeBase64Value(bytesToString(bytes), maxLength, truncated) };
+    return decodeBase64Value(bytesToString(bytes), maxLength, truncated);
   }
 }
 
-export class SwiftConstantsDecoder extends Decoder<SwiftHookValue> {
+export class SwiftConstantsDecoder extends UnwrappedSwiftDecoder {
   readonly decoderName = "SwiftConstantsDecoder";
   readonly description = "Decodes a Swift integer, an imported C enum or the `rawValue` of a struct as the name of its constant.";
 
-  private readonly constants: Record<string, number>;
-  private readonly baseType = stripOptionalLayers(this.type);
+  private readonly constants = this.requiredConstants("{ constant: { open: 1 } }");
 
-  constructor(decodable: Decodable) {
-    super(decodable);
-    const constants = decodable.settings.decoderOptions?.constants;
-    if (!constants) throw new Error("decoder 'constant' needs its constants, e.g. { constant: { open: 1 } }");
-    this.constants = constants;
-  }
-
-  decode(value: SwiftHookValue): DecodedValue {
-    const unwrapped = unwrapInterceptorValue(value, this.type);
-    if (unwrapped === null || unwrapped === undefined) return { type: this.type, name: this.name, value: null };
-    const int = readIntegerForConstants(unwrapped, this.baseType);
-    return {
-      type: this.type,
-      name: this.name,
-      value: int ? decodeConstant(int.value, this.constants) : decodeSwiftValue(unwrapped, runtimeBaseType(unwrapped, this.baseType), this.settings),
-    };
+  protected decodeUnwrapped(value: unknown): unknown {
+    const int = readIntegerForConstants(value, this.baseType);
+    return int ? decodeConstant(int.value, this.constants) : this.decodeByType(value);
   }
 }
 
-export class SwiftBitmaskDecoder extends Decoder<SwiftHookValue> {
+export class SwiftBitmaskDecoder extends UnwrappedSwiftDecoder {
   readonly decoderName = "SwiftBitmaskDecoder";
   readonly description =
     "Decodes a Swift integer, an imported C option set or the `rawValue` of an `OptionSet` as the names of the constants whose bits are set.";
 
-  private readonly constantSet: { constants: Record<string, number> };
-  private readonly baseType = stripOptionalLayers(this.type);
+  private readonly constantSet = { constants: this.requiredConstants("{ bitmask: { read: 1 } }") };
 
-  constructor(decodable: Decodable) {
-    super(decodable);
-    const constants = decodable.settings.decoderOptions?.constants;
-    if (!constants) throw new Error("decoder 'bitmask' needs its constants, e.g. { bitmask: { read: 1 } }");
-    this.constantSet = { constants };
-  }
-
-  decode(value: SwiftHookValue): DecodedValue {
-    const unwrapped = unwrapInterceptorValue(value, this.type);
-    if (unwrapped === null || unwrapped === undefined) return { type: this.type, name: this.name, value: null };
-    const int = readIntegerForConstants(unwrapped, this.baseType);
-    return {
-      type: this.type,
-      name: this.name,
-      value: int ? decodeBitmask(int.bits, this.constantSet) : decodeSwiftValue(unwrapped, runtimeBaseType(unwrapped, this.baseType), this.settings),
-    };
+  protected decodeUnwrapped(value: unknown): unknown {
+    const int = readIntegerForConstants(value, this.baseType);
+    return int ? decodeBitmask(int.bits, this.constantSet) : this.decodeByType(value);
   }
 }
 
