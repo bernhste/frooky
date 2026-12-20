@@ -19,12 +19,12 @@ How to work with a running frooky, the settings that apply to every hook (stack 
 - [Caller Filters](#caller-filters)
   - [Java Hooks](#java-hooks)
   - [Native, Objective-C and Swift Hooks](#native-objective-c-and-swift-hooks)
-  - [Performance](#performance)
   - [Pitfalls](#pitfalls)
 - [Early Hooking](#early-hooking)
   - [Spawn vs. Attach](#spawn-vs-attach)
   - [`targetReady`](#targetready)
   - [`installEarly: true`](#installearly-true)
+- [Performance](#performance)
 - [Dangerous Low-Level and High-Frequency Hooks](#dangerous-low-level-and-high-frequency-hooks)
   - [Blocked Functions](#blocked-functions)
 - [Custom User Scripts](#custom-user-scripts)
@@ -380,26 +380,6 @@ hooks:
 
 To record native calls that the app's Java code causes, hook the Java API instead (e.g. `FileInputStream` instead of `open`), or capture `javaStackTrace` and filter the events afterwards.
 
-### Performance
-
-The figures below are orders of magnitude on an arm64 device, not measurements:
-
-| Per call                                           | Cost                                         |
-| -------------------------------------------------- | -------------------------------------------- |
-| An unhooked `memset` on a small buffer             | ~10 ns                                       |
-| Entering a hook's JavaScript code                  | ~2-5 µs, and the threads wait for each other |
-| `callerFilter` of a native hook                    | + well under 1 µs                            |
-| A call that a native `callerFilter` drops in C     | ~0.2 µs in total, no JavaScript              |
-| Decoding the values and sending the event          | + ~10-50 µs                                  |
-| Native stack trace                                 | + ~35 µs per frame to symbolize              |
-| Java stack trace, or `callerFilter` of a Java hook | + 100 µs to several ms                       |
-
-On a native hook, a call that `callerFilter` drops is never decoded, gets no stack walk and no event. It is cheapest, without entering the JavaScript engine at all, if every hook of the function has a `callerFilter`, none records native stack traces and none decodes `float` or `double` values. This makes hooks on functions that run millions of times, such as `malloc` or `free`, affordable. Otherwise every call still costs a few µs, which is fine for functions such as `open` or `strstr` but takes seconds of CPU time per second on `malloc`.
-
-On iOS, the same holds for Objective-C methods that frooky hooks with Frida's Interceptor, e.g. a hot method like `-[NSString length]`: if every hook of the method has a `callerFilter` and none records stack traces, the dropped calls never enter JavaScript. Swift hooks check the direct caller's return address in JavaScript via `Swift.Interceptor`, and a [swizzled](./under-the-hood/objc.md#swizzling) Objective-C method checks it in JavaScript too, see [Objective-C Hooks](./under-the-hood/objc.md#caller-filters).
-
-`frooky -vv` logs which case applies to a function. See [Caller Filters in Under the Hood](./under-the-hood/README.md#caller-filters) for how it works.
-
 ### Pitfalls
 
 - **Prefixes without the last dot:** `{ startsWith: com.myapp }` also matches `com.myapp2`. End a package or class with a dot.
@@ -473,19 +453,41 @@ When using `installEarly: true`:
 
 See [`04_before_target_ready.yaml`](./examples/android/native/08_early_hooking/04_before_target_ready.yaml) for an app whose component factory loads a library, with and without `installEarly: true`. [`01_spawn_vs_attach.yaml`](./examples/android/native/08_early_hooking/01_spawn_vs_attach.yaml), [`02_calls_while_loading.yaml`](./examples/android/native/08_early_hooking/02_calls_while_loading.yaml) and [`03_stack_traces_while_loading.yaml`](./examples/android/native/08_early_hooking/03_stack_traces_while_loading.yaml) record an app's startup without it. [Timing](./under-the-hood/native.md#timing) in Under the Hood shows what can be hooked in each stage of the startup.
 
+## Performance
+
+A hook runs inside the app: while frooky records a call, the app waits. For most hooks you don't notice this, as a login, a key lookup or a network request happens a few times per second at most. What matters is **how often** the hooked method or function is called.
+
+| What happens to a call                                                        | Time per call | 10% of a CPU core at about |
+| ----------------------------------------------------------------------------- | ------------- | -------------------------- |
+| A `callerFilter` drops it (native, Objective-C and Swift hooks)               | 0.2-3 µs      | 30,000-500,000 calls/s     |
+| A native, Objective-C or Swift hook records it with simple values             | 5-20 µs       | 5,000 calls/s              |
+| A Java hook records it with simple values                                     | 30-75 µs      | 1,300 calls/s              |
+| The hook also records a Java stack trace, or a Java hook has a `callerFilter` | 120-400 µs    | 250 calls/s                |
+
+1 ms is 1000 µs. Read the numbers as orders of magnitude, as phones and emulators differ. [Performance in Under the Hood](./under-the-hood/README.md#performance) has the measurements per device.
+
+If the app gets slow or stops responding, press [`s`](#hook-statistics-s--s-key) to see which hook records the most calls, then:
+
+1. **Hook something more specific.** One overload instead of all (`params`), one method instead of a pattern, or the method that calls the frequent one.
+2. **Add a `callerFilter`** to native, Objective-C and Swift hooks, so that only calls of the app's own code are recorded. It's the cheapest way to drop a call: hooks on `malloc` or `free` are only affordable with it. It's fastest if every hook on the function has one and none records stack traces. On Java hooks it's the other way around: the filter reads the Java stack of every call, so use an [`argFilter`](./decoders.md#argfilter-capture-only-matching-values) or a more specific method there if you can.
+3. **Turn off stack traces**, above all `javaStackTrace`. They are off by default.
+4. **Lower `maxLength`** if the hook records long texts or buffers. 1000 characters, the default limit, can take longer to decode than everything else of a native hook.
+
+Some functions shouldn't be hooked without a filter at all, see [Dangerous Low-Level and High-Frequency Hooks](#dangerous-low-level-and-high-frequency-hooks).
+
 ## Dangerous Low-Level and High-Frequency Hooks
 
 Hooks on low-level libc functions that the app calls very often, such as `open`, `openat`, `close`, `read`, `write`, `mmap`, `mprotect`, `malloc`, `free`, `memcpy` or `memset`, can break or slow down the app, especially with stack traces:
 
 - **Crashes:** these functions often run on threads with small stacks (512KB–1MB) or in signal handlers (32–64KB). The hook, a stack walk and, under QuickJS, the JavaScript engine itself use that stack and can overflow it (`SIGSEGV` / `SEGV_ACCERR`). frooky leaves out the stack traces of such calls (see [Skipped Stack Traces](#skipped-stack-traces)), but the hook still runs.
 - **Hangs:** a Java stack trace (`javaStackTrace`) in a native hook enters the Java VM from inside the hooked call. If the caller holds a lock the VM waits for, the app hangs (ANR).
-- **Slowdowns:** symbolizing native frames takes ~35µs per frame. On functions called thousands of times per second, the app stutters or stops responding.
+- **Slowdowns:** on a function called thousands of times per second, the app stutters or stops responding, see [Performance](#performance).
 
 **Recommendations for low-level and high-frequency hooks:**
 
 1. **Keep `installEarly: false` (the default)** unless you need to record code that runs during startup, and then give these functions a `callerFilter`, see [Early Hooking](#early-hooking).
 2. **Keep stack traces disabled** on high-frequency libc functions (`nativeStackTrace: false`, `javaStackTrace: false`).
-3. **Use `callerFilter`** to record only the calls of the app's own native libraries (e.g. `callerFilter: { equals: libapp.so }`). The calls of every other module are dropped before decoding, see [Caller Filters](#performance).
+3. **Use `callerFilter`** to record only the calls of the app's own native libraries (e.g. `callerFilter: { equals: libapp.so }`). The calls of every other module are dropped before decoding, see [Caller Filters](#caller-filters).
 4. **Use `argFilter`** to restrict capture to specific paths, descriptors, or buffers of interest (e.g. `argFilter: { matches: '^/data/' }`). `argFilter` is evaluated before any stack trace is captured, keeping non-matching calls fast and avoiding OS noise.
 5. **Switch to V8 (`--runtime v8`)** if hooking many native functions or dealing with deep native call stacks, as V8's execution model requires significantly less native C-stack memory than QuickJS.
 

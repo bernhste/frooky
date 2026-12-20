@@ -321,7 +321,7 @@ uv run scripts/benchmark_hooks.py -d emulator-5554 -k callerFilter        # only
 uv run scripts/benchmark_hooks.py -d ios-simulator --without-cmodule      # hook as on an iPhone without a jailbreak
 ```
 
-It compiles `frooky/agent/benchmarks/` with the current agent sources, restarts the target app and prints two Markdown tables: the median time per call in a loop, and the time of the first call on a new thread. `-o <file>` writes every measurement as JSON. A time is marked with `(!)` if frooky didn't record, or drop, every call as the case expects. Only compare times of the same device, as emulators and phones differ.
+It compiles `frooky/agent/benchmarks/` with the current agent sources, restarts the target app and prints two Markdown tables: the median time per call in a loop, and the time of the first call on a new thread. `-o <file>` writes every measurement as JSON. A time is marked with `(!)` if frooky didn't record, or drop, every call as the case expects. Only compare times of the same device, as emulators and phones differ. Update the tables in [Performance](./under-the-hood/README.md#performance) when a change makes them wrong.
 
 ### prepare_android_devices.py
 
