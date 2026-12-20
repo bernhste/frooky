@@ -34,8 +34,13 @@ ANDROID_TARGET_APPS_DIR = ROOT / "tests" / "target-apps" / "android"
 IOS_TARGET_APPS_DIR = ROOT / "tests" / "target-apps" / "ios"
 DEFAULT_ANDROID_PACKAGE_ID = "value_passing_java.frooky.target.app"
 DEFAULT_IOS_BUNDLE_ID = "value_passing.frooky.target.app"
+DEVICE_CONFIG_PATH = ROOT / "frooky-devices.yaml"
+DEVICE_CONFIG_KEYS: dict[str, type] = {"gadget": str, "simulator": bool, "adb": str, "serial": str}
 
 ADB_TIMEOUT = 30
+ADB_DEFAULT_PORT = 5037
+GADGET_DEFAULT_PORT = 27042
+WDA_DEFAULT_PORT = 8100
 APPIUM_DEFAULT = "127.0.0.1"
 APPIUM_DEFAULT_PORT = 4723
 APPIUM_DEFAULT_URL = os.environ.get("APPIUM_URL", f"http://{APPIUM_DEFAULT}:{APPIUM_DEFAULT_PORT}").rstrip("/")
@@ -68,6 +73,21 @@ class Device:
     team_id: str | None = None
     sdk_version: str = ""
     bundle_id: str | None = None
+    # `host:port` of the adb server the device is attached to; None for the server of the environment.
+    adb_server: str | None = None
+    # From frooky-devices.yaml: `id` is the entry's name.
+    configured: bool = False
+
+    @property
+    def serial(self) -> str:
+        return self.frida_device or self.id
+
+    def env(self) -> dict[str, str]:
+        env = dict(os.environ)
+        if self.adb_server:
+            # adb and frida both read it, but frida uses one adb server per process: pass this to subprocesses.
+            env["ADB_SERVER_SOCKET"] = f"tcp:{self.adb_server}"
+        return env
 
     def frida_cli_args(self) -> list[str]:
         if self.frida_host:
@@ -83,7 +103,7 @@ class Device:
             target = f" -n {self.frida_target}" if self.frida_target else ""
             return f"{self.frida_host}{target}"
         if self.frida_device:
-            return self.frida_device
+            return f"{self.frida_device} @ {self.adb_server}" if self.adb_server else self.frida_device
         return self.frida_mode
 
     def version_label(self) -> str:
@@ -139,6 +159,71 @@ def parse_host_port(address: str, default_port: int = 27042) -> tuple[str, int]:
         host, port_s = address.rsplit(":", 1)
         return host, int(port_s)
     return address, default_port
+
+
+class DeviceConfigError(Exception):
+    pass
+
+
+def _config_address(where: str, key: str, address: str, default_port: int) -> str:
+    match = re.fullmatch(r"[^\s:/]+(?::(\d{1,5}))?", address)
+    if not match or (match[1] and not 0 < int(match[1]) < 65536):
+        raise DeviceConfigError(f"{where}: '{key}' must be <host> or <host>:<port>, not '{address}'")
+    return with_port(address, default_port)
+
+
+def _configured_device(name: object, entry: object, file_name: str) -> Device:
+    where = f"{file_name}: entry '{name}'"
+    if not isinstance(name, str):
+        raise DeviceConfigError(f"{where}: the name must be text, put it in quotes")
+    if not isinstance(entry, dict):
+        raise DeviceConfigError(f"{where}: expected {{ gadget: <host> }} or {{ adb: <host>, serial: <serial> }}")
+    for key, value in entry.items():
+        if key not in DEVICE_CONFIG_KEYS:
+            raise DeviceConfigError(f"{where}: unknown key '{key}' (allowed: {', '.join(DEVICE_CONFIG_KEYS)})")
+        if not isinstance(value, DEVICE_CONFIG_KEYS[key]):
+            expected = "true or false" if DEVICE_CONFIG_KEYS[key] is bool else "text, put it in quotes"
+            raise DeviceConfigError(f"{where}: '{key}' must be {expected}")
+    if ("gadget" in entry) == ("adb" in entry):
+        raise DeviceConfigError(f"{where}: needs either 'gadget' or 'adb'")
+
+    if "gadget" in entry:
+        if "serial" in entry:
+            raise DeviceConfigError(f"{where}: 'serial' only applies to 'adb'")
+        return Device(
+            id=name,
+            platform="ios",
+            kind="simulator" if entry.get("simulator") else "device",
+            frida_mode="gadget",
+            frida_host=_config_address(where, "gadget", entry["gadget"], GADGET_DEFAULT_PORT),
+            frida_target="Gadget",
+            bundle_id=DEFAULT_IOS_BUNDLE_ID,
+            configured=True,
+        )
+
+    if "simulator" in entry:
+        raise DeviceConfigError(f"{where}: 'simulator' only applies to 'gadget'")
+    serial = entry.get("serial")
+    if not serial:
+        raise DeviceConfigError(f"{where}: 'adb' needs the 'serial' of the device")
+    return _android_device(name, serial, adb_server=_config_address(where, "adb", entry["adb"], ADB_DEFAULT_PORT), configured=True)
+
+
+def load_device_config(path: Path | None = None) -> list[Device]:
+    path = path or DEVICE_CONFIG_PATH
+    if not path.is_file():
+        return []
+    import yaml
+
+    try:
+        raw = yaml.safe_load(path.read_text(encoding="utf-8"))
+    except yaml.YAMLError as err:
+        raise DeviceConfigError(f"{path.name}: not valid YAML: {err}") from err
+    if raw is None:
+        return []
+    if not isinstance(raw, dict):
+        raise DeviceConfigError(f"{path.name}: expected entries such as `<name>: {{ gadget: <host> }}`")
+    return [_configured_device(name, entry, path.name) for name, entry in raw.items()]
 
 
 def tcp_reachable(address: str, default_port: int = 27042, timeout: float = 2.0) -> bool:
@@ -396,7 +481,7 @@ def _format_appium_session_error(device: Device, code: int, raw_msg: object) -> 
         if req:
             return f"Appium is missing the '{req[0]}' driver needed for {device.id}. Run on the host: `{req[1]} && .devcontainer/host-services.sh restart`"
     if device.platform == "ios" and device.kind == "device":
-        if not device.team_id:
+        if not device.team_id and not device.configured:
             return f"Appium could not provision WebDriverAgent for physical iOS device {device.id}: no Apple Development Team ID detected. Sign in under Xcode -> Settings -> Accounts on macOS or pass --team-id <TEAM_ID>."
         if "device is locked" in lower or "locked" in lower:
             return f"Appium could not launch WebDriverAgent on {device.id}: device screen is locked. Unlock the iOS device and retry."
@@ -509,9 +594,9 @@ def appium_restart_app(appium_url: str, device: Device, bundle_id: str, retries:
             pass
 
 
-def adb_devices() -> list[tuple[str, str]]:
+def adb_devices(env: dict[str, str] | None = None) -> list[tuple[str, str]]:
     try:
-        output = subprocess.run(["adb", "devices"], capture_output=True, text=True, timeout=ADB_TIMEOUT).stdout
+        output = subprocess.run(["adb", "devices"], capture_output=True, text=True, timeout=ADB_TIMEOUT, env=env).stdout
     except (OSError, subprocess.SubprocessError):
         return []
     return [(parts[0], parts[1]) for parts in (line.split() for line in output.splitlines()[1:]) if len(parts) == 2]
@@ -521,30 +606,33 @@ def attached_serials() -> list[str]:
     return [serial for serial, state in adb_devices() if state == "device"]
 
 
-def _probe_android_device(serial: str, state: str) -> Device:
-    kind = "emulator" if serial.startswith("emulator-") else "device"
-    if state != "device":
-        return Device(id=serial, platform="android", kind=kind, frida_mode="server", state=state, frida_device=serial, appium_udid=serial)
-    cmd = "; ".join(f"getprop {prop}" for prop in ANDROID_PROPS)
-    try:
-        output = subprocess.run(["adb", "-s", serial, "shell", cmd], capture_output=True, text=True, timeout=ADB_TIMEOUT).stdout
-    except (OSError, subprocess.SubprocessError):
-        return Device(id=serial, platform="android", kind=kind, frida_mode="server", state="timeout", frida_device=serial, appium_udid=serial)
-    values = (output.replace("\r", "").split("\n") + [""] * len(ANDROID_PROPS))[: len(ANDROID_PROPS)]
-    os_version, api_level, arch, model = values
+def _android_device(device_id: str, serial: str, *, adb_server: str | None = None, configured: bool = False) -> Device:
     return Device(
-        id=serial,
+        id=device_id,
         platform="android",
-        kind=kind,
+        kind="emulator" if serial.startswith("emulator-") else "device",
         frida_mode="server",
-        name=model,
-        os_version=os_version,
-        api_level=api_level,
-        arch=arch,
-        state="ready",
         frida_device=serial,
         appium_udid=serial,
+        adb_server=adb_server,
+        configured=configured,
     )
+
+
+def _probe_android_device(device: Device, adb_state: str) -> Device:
+    if adb_state != "device":
+        device.state = adb_state
+        return device
+    cmd = "; ".join(f"getprop {prop}" for prop in ANDROID_PROPS)
+    try:
+        output = subprocess.run(["adb", "-s", device.serial, "shell", cmd], capture_output=True, text=True, timeout=ADB_TIMEOUT, env=device.env()).stdout
+    except (OSError, subprocess.SubprocessError):
+        device.state = "timeout"
+        return device
+    values = (output.replace("\r", "").split("\n") + [""] * len(ANDROID_PROPS))[: len(ANDROID_PROPS)]
+    device.os_version, device.api_level, device.arch, device.name = values
+    device.state = "ready"
+    return device
 
 
 def discover_android_devices() -> list[Device]:
@@ -552,9 +640,35 @@ def discover_android_devices() -> list[Device]:
     if not raw:
         return []
     with ThreadPoolExecutor() as pool:
-        devices = list(pool.map(lambda entry: _probe_android_device(*entry), raw))
+        devices = list(pool.map(lambda entry: _probe_android_device(_android_device(entry[0], entry[0]), entry[1]), raw))
     devices.sort(key=lambda d: (not d.api_level.isdigit(), int(d.api_level) if d.api_level.isdigit() else 0, d.id))
     return devices
+
+
+def _probe_configured_device(device: Device, probe_remote: bool) -> Device:
+    if device.adb_server:
+        if not tcp_reachable(device.adb_server):
+            device.state = f"offline (no adb server at {device.adb_server})"
+            return device
+        adb_state = dict(adb_devices(device.env())).get(device.serial, f"offline ({device.serial} not attached)")
+        return _probe_android_device(device, adb_state)
+    if probe_remote and device.frida_host:
+        probe_remote_frida(device)
+        # The Gadget only listens while the app runs, so its port alone doesn't tell whether the device is reachable.
+        wda_ready = appium_reachable(wda_url(device.frida_host))
+        device.state += f", WebDriverAgent {'ready' if wda_ready else 'offline'}"
+    return device
+
+
+def wda_url(frida_host: str) -> str:
+    return f"http://{parse_host_port(frida_host)[0]}:{WDA_DEFAULT_PORT}"
+
+
+def probe_configured_devices(devices: list[Device], probe_remote: bool = True) -> list[Device]:
+    if not devices:
+        return []
+    with ThreadPoolExecutor() as pool:
+        return list(pool.map(lambda device: _probe_configured_device(device, probe_remote), devices))
 
 
 def ios_discovery_server_url(appium: str | None = None) -> str | None:

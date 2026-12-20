@@ -13,32 +13,39 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
 from _devices import (
+    ADB_DEFAULT_PORT,
     ADB_TIMEOUT,
     ANDROID_TARGET_APPS_DIR,
     APPIUM_DEFAULT,
     APPIUM_DEFAULT_PORT,
     DEFAULT_ANDROID_PACKAGE_ID,
     DEFAULT_IOS_BUNDLE_ID,
+    GADGET_DEFAULT_PORT,
     IOS_TARGET_APPS_DIR,
     ROOT,
     Device,
+    DeviceConfigError,
+    appium_reachable,
     appium_restart_app,
     appium_server_url,
     discover_devices,
     frida_gadget_bundle_id,
     ios_wda_platform_version,
+    load_device_config,
     package_id,
+    parse_host_port,
+    probe_configured_devices,
     probe_remote_frida,
     target_apps,
     verify_appium_ready,
+    wda_url,
     with_port,
 )
+from _wda_bridge import WdaBridge
 
 AGENT_DIR = ROOT / "frooky" / "agent"
 INTEGRATION_TESTS_DIR = ROOT / "tests" / "host" / "integration"
-ADB_DEFAULT_PORT = 5037
 INSTALL_TIMEOUT = 300
-DEVICE_TIMEOUT = 10
 APPIUM_BASE_SYSTEM_PORT = 8210
 SHARED_AGENT_TEST_PATHS = ["./src/shared", "./src/FrookyAgent.test.ts"]
 NATIVE_AGENT_TEST_PATHS = ["./src/gum", "./src/native"]
@@ -95,19 +102,19 @@ SHORTHAND_FILTERS: dict[str, tuple[str, str]] = {
 
 def _add_common_args(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--adb-host", metavar="IP[:PORT]", help=f"Remote adb server (default port {ADB_DEFAULT_PORT}; overrides $ADB_SERVER_SOCKET)")
-    parser.add_argument("--appium", metavar="IP[:PORT]|URL", help=f"Appium server (default: $APPIUM_URL, else {APPIUM_DEFAULT}:{APPIUM_DEFAULT_PORT})")
+    parser.add_argument("--appium", metavar="IP[:PORT]|URL", help=f"Appium server (default: $APPIUM_URL, else {APPIUM_DEFAULT}:{APPIUM_DEFAULT_PORT}; for entries of frooky-devices.yaml: adb: port {APPIUM_DEFAULT_PORT} of its host, gadget: its WebDriverAgent)")
 
 
 def _add_selection_args(parser: argparse.ArgumentParser, allow_all: bool = False) -> None:
-    parser.add_argument("-d", "-s", "--device", dest="devices", action="append", help="Target device ID/serial (repeatable)")
+    parser.add_argument("-d", "-s", "--device", dest="devices", action="append", help="Target device ID/serial, or the name of an entry in frooky-devices.yaml (repeatable)")
     parser.add_argument("--platform", choices=("android", "ios"), help="Limit to one platform")
     if allow_all:
         parser.add_argument("-a", "--all", action="store_true", help="Run on every matching device")
     parser.add_argument("--frida-host", metavar="HOST[:PORT]", help="Ad-hoc remote Frida host (e.g. 192.168.86.209:27042 or host.docker.internal:27042)")
-    parser.add_argument("--frida-target", default="Gadget", help="Process name for --frida-host Gadget targets (default: Gadget)")
+    parser.add_argument("--frida-target", help="Process name for --frida-host Gadget targets (default: Gadget)")
     parser.add_argument("--udid", help="Appium UDID for an ad-hoc --frida-host target")
     parser.add_argument("--team-id", help="Apple Development Team ID for Appium WebDriverAgent on physical iOS devices")
-    parser.add_argument("--kind", choices=("device", "simulator", "emulator"), default="device", help="Device kind for an ad-hoc --frida-host target (default: device)")
+    parser.add_argument("--kind", choices=("device", "simulator", "emulator"), help="Device kind for an ad-hoc --frida-host target (default: device)")
     parser.add_argument("--bundle-id", help=f"Target app package/bundle ID (default: {DEFAULT_ANDROID_PACKAGE_ID} on Android, {DEFAULT_IOS_BUNDLE_ID} on iOS)")
 
 
@@ -116,16 +123,46 @@ def _apply_adb_host(adb_host: str | None) -> None:
         os.environ["ADB_SERVER_SOCKET"] = f"tcp:{with_port(adb_host, ADB_DEFAULT_PORT)}"
 
 
+def _adb_server_of_run() -> str | None:
+    return os.environ.get("ADB_SERVER_SOCKET", "").removeprefix("tcp:") or None
+
+
+def _override_configured(device: Device, args: argparse.Namespace) -> Device:
+    adb_host = getattr(args, "adb_host", None)
+    if adb_host and device.adb_server:
+        device.adb_server = with_port(adb_host, ADB_DEFAULT_PORT)
+    if args.frida_host:
+        if device.frida_mode != "gadget":
+            sys.exit(f"--frida-host only applies to a gadget entry, and {device.id} is an adb entry")
+        device.frida_host = with_port(args.frida_host, GADGET_DEFAULT_PORT)
+    for option, attribute in (("frida_target", "frida_target"), ("udid", "appium_udid"), ("team_id", "team_id"), ("kind", "kind"), ("bundle_id", "bundle_id")):
+        if value := getattr(args, option, None):
+            setattr(device, attribute, value)
+    return device
+
+
+def _merge_configured(discovered: list[Device], configured: list[Device]) -> list[Device]:
+    serials = {(d.adb_server, d.serial) for d in configured if d.adb_server}
+    gadgets = {d.frida_host for d in configured if d.frida_host}
+    server = _adb_server_of_run()
+    return [d for d in discovered if (server, d.serial) not in serials and (d.frida_host is None or d.frida_host not in gadgets)] + configured
+
+
 def _select_devices(args: argparse.Namespace, *, default_all: bool, probe_remote: bool = True) -> list[Device]:
-    if getattr(args, "frida_host", None):
+    configured = load_device_config()
+    requested = list(dict.fromkeys(args.devices or []))
+    named = {d.id: d for d in configured if d.id in requested}
+
+    if getattr(args, "frida_host", None) and not named:
         plat = args.platform or "ios"
-        host = with_port(args.frida_host, 27042)
+        kind = args.kind or "device"
+        host = with_port(args.frida_host, GADGET_DEFAULT_PORT)
         udid = args.udid
         team_id = getattr(args, "team_id", None)
         os_version = ""
         sdk_version = ""
         if plat == "ios":
-            candidates = [d for d in discover_devices(platform="ios", probe_remote=False, appium=getattr(args, "appium", None)) if d.kind == args.kind]
+            candidates = [d for d in discover_devices(platform="ios", probe_remote=False, appium=getattr(args, "appium", None)) if d.kind == kind]
             match_cand = next((c for c in candidates if udid and c.appium_udid == udid), candidates[0] if len(candidates) == 1 else None)
             if match_cand is not None:
                 udid = udid or match_cand.appium_udid
@@ -135,10 +172,10 @@ def _select_devices(args: argparse.Namespace, *, default_all: bool, probe_remote
         dev = Device(
             id=udid or host,
             platform=plat,
-            kind=args.kind,
+            kind=kind,
             frida_mode="gadget",
             frida_host=host,
-            frida_target=args.frida_target,
+            frida_target=args.frida_target or "Gadget",
             os_version=os_version,
             appium_udid=udid,
             team_id=team_id,
@@ -147,19 +184,30 @@ def _select_devices(args: argparse.Namespace, *, default_all: bool, probe_remote
         )
         return [probe_remote_frida(dev) if probe_remote else dev]
 
-    all_devices = discover_devices(
+    if named:
+        if args.frida_host and len(requested) > 1:
+            sys.exit("--frida-host needs a single -d <name>")
+        wrong_platform = [f"{d.id} is {d.platform}" for d in named.values() if args.platform not in (None, d.platform)]
+        if wrong_platform:
+            sys.exit(f"--platform {args.platform} excludes the selected device: {', '.join(wrong_platform)}")
+        probe_configured_devices([_override_configured(d, args) for d in named.values()], probe_remote)
+        if len(named) == len(requested):
+            return [named[name] for name in requested]
+
+    discovered = discover_devices(
         platform=args.platform,
         probe_remote=probe_remote,
         appium=getattr(args, "appium", None),
     )
-    if args.devices:
-        by_id = {d.id: d for d in all_devices}
+    if requested:
+        # A serial or shorthand only means a discovered device: an entry can have the serial of a local one.
+        by_id = {d.id: d for d in discovered} | named
         selected: list[Device] = []
         missing: list[str] = []
-        for req in args.devices:
-            match = by_id.get(req) or next((d for d in all_devices if d.appium_udid == req or d.frida_host == req), None)
+        for req in requested:
+            match = by_id.get(req) or next((d for d in discovered if d.appium_udid == req or d.frida_host == req), None)
             if match is None and (shorthand := SHORTHAND_FILTERS.get(req.lower())):
-                matches = [d for d in all_devices if (d.platform, d.kind) == shorthand]
+                matches = [d for d in discovered if (d.platform, d.kind) == shorthand]
                 if len(matches) > 1:
                     sys.exit(f"Ambiguous device shorthand '{req}'; pass -d <id> ({', '.join(d.id for d in matches)})")
                 if len(matches) == 1:
@@ -170,10 +218,11 @@ def _select_devices(args: argparse.Namespace, *, default_all: bool, probe_remote
             else:
                 missing.append(req)
         if missing:
-            available = ", ".join(d.id for d in all_devices) or "none"
+            available = ", ".join([*(d.id for d in discovered), *(d.id for d in configured)]) or "none"
             sys.exit(f"Unknown device(s): {', '.join(missing)} (available: {available})")
         return selected
 
+    all_devices = _merge_configured(discovered, probe_configured_devices([d for d in configured if args.platform in (None, d.platform)], probe_remote))
     if getattr(args, "all", False) or default_all:
         return all_devices
 
@@ -188,9 +237,64 @@ def _select_devices(args: argparse.Namespace, *, default_all: bool, probe_remote
     return all_devices
 
 
+def _check_reachable(device: Device) -> None:
+    if device.configured and device.adb_server and device.state != "ready":
+        raise RuntimeError(f"not reachable: {device.state}")
+
+
+def _split_unreachable(devices: list[Device]) -> tuple[list[Device], list[Device]]:
+    reachable: list[Device] = []
+    unreachable: list[Device] = []
+    for device in devices:
+        try:
+            _check_reachable(device)
+            reachable.append(device)
+        except RuntimeError as err:
+            print(f"FAIL  {device.id}: {err}", file=sys.stderr, flush=True)
+            unreachable.append(device)
+    return reachable, unreachable
+
+
+def _ready_appium_url(args: argparse.Namespace, device: Device) -> str:
+    if not device.configured:
+        url = appium_server_url(args.appium)
+        verify_appium_ready(url, [device.platform], appium=args.appium)
+        return url
+    # $APPIUM_URL is for the local devices, and a local device can have the serial of a remote one.
+    if args.appium:
+        url = appium_server_url(args.appium)
+    elif device.adb_server:
+        url = f"http://{parse_host_port(device.adb_server)[0]}:{APPIUM_DEFAULT_PORT}"
+    else:
+        agent_url = wda_url(device.frida_host or "")
+        if not appium_reachable(agent_url):
+            raise RuntimeError(f"WebDriverAgent not reachable at {agent_url} (start it on the device; test-agent --no-restart works without it if the app is open)")
+        return WdaBridge(agent_url).url
+    if not appium_reachable(url):
+        raise RuntimeError(f"Appium not reachable at {url} (run `.devcontainer/host-services.sh restart --lan` on that machine, or pass --appium <ip>[:<port>])")
+    return url
+
+
+def _ready_appium_urls(args: argparse.Namespace, devices: list[Device]) -> tuple[dict[str, str], dict[str, str]]:
+    """Returns the Appium URL of each device and the problems of entries whose Appium isn't ready; exits if that of a local device isn't."""
+    urls: dict[str, str] = {}
+    problems: dict[str, str] = {}
+    for device in devices:
+        try:
+            _check_reachable(device)
+            urls[device.id] = _ready_appium_url(args, device)
+        except RuntimeError as err:
+            if not device.configured:
+                sys.exit(str(err))
+            problems[device.id] = str(err)
+    return urls, problems
+
+
 def cmd_list(args: argparse.Namespace) -> int:
     _apply_adb_host(args.adb_host)
-    devices = discover_devices(platform=args.platform, probe_remote=True, appium=args.appium)
+    configured = [d for d in load_device_config() if args.platform in (None, d.platform)]
+    discovered = discover_devices(platform=args.platform, probe_remote=True, appium=args.appium)
+    devices = _merge_configured(discovered, probe_configured_devices(configured))
     if not devices:
         print("No devices found.")
         return 1
@@ -218,32 +322,38 @@ def cmd_list(args: argparse.Namespace) -> int:
 def cmd_prepare(args: argparse.Namespace) -> int:
     _apply_adb_host(args.adb_host)
     selected = _select_devices(args, default_all=True, probe_remote=False)
-    android_ids = [d.id for d in selected if d.platform == "android"]
-    ios_devices = [d for d in selected if d.platform == "ios"]
-    if not android_ids and not ios_devices:
+    if not selected:
         sys.exit("No target device found (check `adb devices` or connected iOS devices)")
+    selected, unreachable = _split_unreachable(selected)
+    android_by_server: dict[str | None, list[Device]] = {}
+    for device in selected:
+        if device.platform == "android":
+            android_by_server.setdefault(device.adb_server, []).append(device)
+    ios_devices = [d for d in selected if d.platform == "ios"]
 
-    ok_all = True
-    if android_ids:
+    ok_all = not unreachable
+    for server, devices in android_by_server.items():
+        if server:
+            print(f"adb server {server}: {', '.join(f'{d.id} ({d.serial})' for d in devices)}", flush=True)
         cmd = [sys.executable, str(ROOT / "scripts" / "prepare_android_devices.py")]
-        for serial in android_ids:
-            cmd += ["-s", serial]
+        for device in devices:
+            cmd += ["-s", device.serial]
         if args.frida_version:
             cmd += ["--frida-version", args.frida_version]
-        if subprocess.run(cmd).returncode != 0:
+        if subprocess.run(cmd, env=devices[0].env()).returncode != 0:
             ok_all = False
 
     if ios_devices:
-        appium_url = appium_server_url(args.appium)
-        try:
-            verify_appium_ready(appium_url, ["ios"], appium=args.appium)
-        except RuntimeError as err:
-            print(f"FAIL  iOS preparation: {err}", file=sys.stderr, flush=True)
-            return 1
         for dev in ios_devices:
+            try:
+                appium_url = _ready_appium_url(args, dev)
+            except RuntimeError as err:
+                print(f"FAIL  {dev.id}: {err}", file=sys.stderr, flush=True)
+                ok_all = False
+                continue
             if args.team_id:
                 dev.team_id = args.team_id
-            if dev.kind == "device" and not dev.team_id:
+            if dev.kind == "device" and not dev.team_id and not dev.configured:
                 print(
                     f"FAIL  {dev.id}: no Apple Development Team ID detected (sign in under Xcode -> Settings -> Accounts on macOS or pass --team-id <TEAM_ID>)",
                     file=sys.stderr,
@@ -274,39 +384,43 @@ def cmd_prepare(args: argparse.Namespace) -> int:
     return 0 if ok_all else 1
 
 
-def _android_installed_apk_path(serial: str, app: str) -> str | None:
-    paths = subprocess.run(["adb", "-s", serial, "shell", "pm", "path", package_id(app)], capture_output=True, text=True, timeout=ADB_TIMEOUT).stdout.split()
+def _adb(device: Device, *args: str, timeout: int = ADB_TIMEOUT) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(["adb", "-s", device.serial, *args], capture_output=True, text=True, timeout=timeout, env=device.env())
+
+
+def _android_installed_apk_path(device: Device, app: str) -> str | None:
+    paths = _adb(device, "shell", "pm", "path", package_id(app)).stdout.split()
     return next((p.removeprefix("package:") for p in paths if p.endswith("/base.apk")), None)
 
 
-def _android_installed_hash(serial: str, app: str) -> str | None:
-    base = _android_installed_apk_path(serial, app)
+def _android_installed_hash(device: Device, app: str) -> str | None:
+    base = _android_installed_apk_path(device, app)
     if base is None:
         return None
-    output = subprocess.run(["adb", "-s", serial, "shell", "sha256sum", base], capture_output=True, text=True, timeout=ADB_TIMEOUT).stdout
+    output = _adb(device, "shell", "sha256sum", base).stdout
     return output.split()[0] if output else ""
 
 
-def _install_android_app(serial: str, app: str, apk_path: Path, apk_hash: str, *, force: bool = False) -> bool:
-    current = _android_installed_hash(serial, app)
+def _install_android_app(device: Device, app: str, apk_path: Path, apk_hash: str, *, force: bool = False) -> bool:
+    current = _android_installed_hash(device, app)
     if not force and current == apk_hash:
         print(f"  ok    {app} up to date", flush=True)
         return True
     if current is not None:
-        subprocess.run(["adb", "-s", serial, "uninstall", package_id(app)], capture_output=True, text=True, timeout=INSTALL_TIMEOUT)
-    result = subprocess.run(["adb", "-s", serial, "install", "-r", str(apk_path)], capture_output=True, text=True, timeout=INSTALL_TIMEOUT)
-    if result.returncode != 0 or _android_installed_hash(serial, app) != apk_hash:
+        _adb(device, "uninstall", package_id(app), timeout=INSTALL_TIMEOUT)
+    result = _adb(device, "install", "-r", str(apk_path), timeout=INSTALL_TIMEOUT)
+    if result.returncode != 0 or _android_installed_hash(device, app) != apk_hash:
         print(f"  FAIL  {app}: install failed\n{(result.stdout + result.stderr).strip()}", flush=True)
         return False
     print(f"  ok    {app} {'updated' if current is not None else 'installed'}", flush=True)
     return True
 
 
-def _delete_android_app(serial: str, app: str) -> bool:
-    if _android_installed_apk_path(serial, app) is None:
+def _delete_android_app(device: Device, app: str) -> bool:
+    if _android_installed_apk_path(device, app) is None:
         print(f"  ok    {app} not installed", flush=True)
         return True
-    result = subprocess.run(["adb", "-s", serial, "uninstall", package_id(app)], capture_output=True, text=True, timeout=INSTALL_TIMEOUT)
+    result = _adb(device, "uninstall", package_id(app), timeout=INSTALL_TIMEOUT)
     if result.returncode != 0:
         print(f"  FAIL  {app}: delete failed\n{(result.stdout + result.stderr).strip()}", flush=True)
         return False
@@ -434,18 +548,22 @@ def _delete_ios_devices(devices: list[Device], apps: list[str]) -> dict[str, boo
     return results
 
 
-def _split_app_targets(args: argparse.Namespace, action_verb: str) -> tuple[list[Device], list[Device], list[str], list[str]]:
-    selected = _select_devices(args, default_all=True, probe_remote=False)
+def _split_app_targets(args: argparse.Namespace, action_verb: str) -> tuple[list[Device], list[Device], list[str], list[str], list[Device]]:
+    selected, unreachable = _split_unreachable(_select_devices(args, default_all=True, probe_remote=False))
     android_devices = [d for d in selected if d.platform == "android" and d.state == "ready"]
     ios_devices: list[Device] = []
     for d in selected:
         if d.platform == "ios":
-            if sys.platform == "darwin":
+            if d.configured and not d.appium_udid:
+                print(f"Skipping {d.id}: the iOS target apps can't be {action_verb} through a gadget entry. Run `uv run scripts/devices.py {args.command} --platform ios` on the Mac the device is attached to.")
+            elif sys.platform == "darwin":
                 ios_devices.append(d)
             else:
                 print(f"Skipping {d.id}: iOS target apps must be {action_verb} on macOS (`uv run scripts/devices.py {args.command} --platform ios`).")
 
     if not android_devices and not ios_devices:
+        if unreachable:
+            sys.exit(1)
         sys.exit("No target device available (check `adb devices` or run on macOS for iOS)")
 
     android_all = target_apps("android") if android_devices else []
@@ -457,14 +575,14 @@ def _split_app_targets(args: argparse.Namespace, action_verb: str) -> tuple[list
 
     android_apps = [a for a in args.apps if a in android_all] if args.apps else android_all
     ios_apps = [a for a in args.apps if a in ios_all] if args.apps else ios_all
-    return android_devices, ios_devices, android_apps, ios_apps
+    return android_devices, ios_devices, android_apps, ios_apps, unreachable
 
 
 def cmd_install(args: argparse.Namespace) -> int:
     _apply_adb_host(args.adb_host)
-    android_devices, ios_devices, android_apps, ios_apps = _split_app_targets(args, "installed")
+    android_devices, ios_devices, android_apps, ios_apps, unreachable = _split_app_targets(args, "installed")
 
-    results: dict[str, bool] = {}
+    results: dict[str, bool] = {device.id: False for device in unreachable}
     if android_devices and android_apps:
         apks: dict[str, tuple[Path, str]] = {}
         for app in android_apps:
@@ -474,7 +592,7 @@ def cmd_install(args: argparse.Namespace) -> int:
             apks[app] = (apk_path, hashlib.sha256(apk_path.read_bytes()).hexdigest())
         for device in android_devices:
             print(f"===== {device.id} =====", flush=True)
-            results[device.id] = all(_install_android_app(device.id, app, apk_path, apk_hash, force=args.force) for app, (apk_path, apk_hash) in apks.items())
+            results[device.id] = all(_install_android_app(device, app, apk_path, apk_hash, force=args.force) for app, (apk_path, apk_hash) in apks.items())
 
     if ios_devices and ios_apps:
         results.update(_install_ios_devices(ios_devices, ios_apps))
@@ -487,13 +605,13 @@ def cmd_install(args: argparse.Namespace) -> int:
 
 def cmd_delete(args: argparse.Namespace) -> int:
     _apply_adb_host(args.adb_host)
-    android_devices, ios_devices, android_apps, ios_apps = _split_app_targets(args, "deleted")
+    android_devices, ios_devices, android_apps, ios_apps, unreachable = _split_app_targets(args, "deleted")
 
-    results: dict[str, bool] = {}
+    results: dict[str, bool] = {device.id: False for device in unreachable}
     if android_devices and android_apps:
         for device in android_devices:
             print(f"===== {device.id} =====", flush=True)
-            results[device.id] = all(_delete_android_app(device.id, app) for app in android_apps)
+            results[device.id] = all(_delete_android_app(device, app) for app in android_apps)
 
     if ios_devices and ios_apps:
         results.update(_delete_ios_devices(ios_devices, ios_apps))
@@ -504,14 +622,12 @@ def cmd_delete(args: argparse.Namespace) -> int:
     return 0 if all(results.values()) else 1
 
 
-def _android_installed_apps(serial: str) -> set[str]:
+def _android_installed_apps(device: Device) -> set[str]:
     try:
-        import frida
-
-        dev = frida.get_device(serial, timeout=DEVICE_TIMEOUT)
-        return {app.identifier for app in dev.enumerate_applications()}
-    except Exception:
+        output = _adb(device, "shell", "pm", "list", "packages").stdout
+    except (OSError, subprocess.SubprocessError):
         return set()
+    return {line.strip().removeprefix("package:") for line in output.splitlines() if line.startswith("package:")}
 
 
 def _has_frida_test_paths(args: list[str] | None) -> bool:
@@ -589,7 +705,7 @@ def _agent_test_command(
     restart_gadget: bool = True,
     include_shared: bool = True,
 ) -> tuple[list[str], dict[str, str], str]:
-    env = dict(os.environ)
+    env = device.env()
     extra = list(extra_args or [])
     if pattern:
         extra += ["-g", pattern]
@@ -603,10 +719,11 @@ def _agent_test_command(
         bundle_id = device.bundle_id or (DEFAULT_IOS_BUNDLE_ID if device.platform == "ios" else DEFAULT_ANDROID_PACKAGE_ID)
         target_name = device.frida_target or "Gadget"
         if restart_gadget:
-            verify_appium_ready(appium_url, [device.platform])
             appium_restart_app(appium_url, device, bundle_id)
         elif device.platform == "ios":
             actual_id = frida_gadget_bundle_id(device.frida_host, target=target_name)
+            if actual_id is None:
+                raise RuntimeError(f"Frida Gadget not reachable at {device.frida_host} (open the app on {device.id})")
             if actual_id != bundle_id:
                 raise RuntimeError(f"On-device Gadget bundle ID mismatch on {device.id}: expected {bundle_id}, got {actual_id}")
         cmd = ["npx", "frida-test", "-H", device.frida_host, "-n", target_name]
@@ -619,12 +736,12 @@ def _agent_test_command(
         return cmd, env, f"app {bundle_id} (gadget {device.frida_host})"
 
     if device.platform == "android":
-        frida_id = device.frida_device or device.id
+        frida_id = device.serial
         if device.bundle_id:
             env.setdefault("FRIDA_TEST_APP", device.bundle_id)
         target_pkg = env.get("FRIDA_TEST_APP") or DEFAULT_ANDROID_PACKAGE_ID
         if "FRIDA_TEST_APP" not in env:
-            apps = _android_installed_apps(frida_id)
+            apps = _android_installed_apps(device)
             if apps and target_pkg not in apps:
                 raise RuntimeError(f"Target app {target_pkg} is not installed on {device.id} (build and install with: `uv run scripts/target_apps.py build -p android value-passing-java && uv run scripts/devices.py install value-passing-java -d {device.id}`)")
         if has_paths or include_shared:
@@ -652,7 +769,6 @@ def _agent_test_command(
 
 def cmd_test_agent(args: argparse.Namespace, extra_args: list[str]) -> int:
     _apply_adb_host(args.adb_host)
-    appium_url = appium_server_url(args.appium)
     selected = _select_devices(args, default_all=False, probe_remote=True)
     if not selected:
         sys.exit("No matching device found (run `uv run scripts/devices.py list`)")
@@ -662,13 +778,15 @@ def cmd_test_agent(args: argparse.Namespace, extra_args: list[str]) -> int:
 
     def run_one(index: int, device: Device, title: str, capture: bool) -> tuple[int, str]:
         include_shared = not dedup_shared or index == 0
+        restart_gadget = not args.no_restart
         try:
+            _check_reachable(device)
             cmd, env, note = _agent_test_command(
                 device,
-                appium_url,
+                _ready_appium_url(args, device) if device.frida_mode == "gadget" and restart_gadget else "",
                 pattern=args.pattern,
                 extra_args=extra_args,
-                restart_gadget=not args.no_restart,
+                restart_gadget=restart_gadget,
                 include_shared=include_shared,
             )
         except RuntimeError as err:
@@ -689,22 +807,21 @@ def cmd_test_agent(args: argparse.Namespace, extra_args: list[str]) -> int:
 
 def cmd_restart(args: argparse.Namespace) -> int:
     _apply_adb_host(args.adb_host)
-    appium_url = appium_server_url(args.appium)
     selected = _select_devices(args, default_all=False, probe_remote=False)
     if not selected:
         sys.exit("No matching device found (run `uv run scripts/devices.py list`)")
-    try:
-        verify_appium_ready(appium_url, (d.platform for d in selected), appium=args.appium)
-    except RuntimeError as err:
-        sys.exit(str(err))
+    appium_urls, problems = _ready_appium_urls(args, selected)
 
-    ok_all = True
+    ok_all = not problems
     for device in selected:
+        if device.id in problems:
+            print(f"FAIL  {device.id}: {problems[device.id]}", file=sys.stderr, flush=True)
+            continue
         if args.team_id:
             device.team_id = args.team_id
         bundle_id = args.bundle_id or device.bundle_id or (DEFAULT_IOS_BUNDLE_ID if device.platform == "ios" else DEFAULT_ANDROID_PACKAGE_ID)
         try:
-            appium_restart_app(appium_url, device, bundle_id)
+            appium_restart_app(appium_urls[device.id], device, bundle_id)
             gadget_note = f" (Gadget ready at {device.frida_host})" if device.frida_mode == "gadget" and device.frida_host else ""
             print(f"ok    {device.id}: restarted {bundle_id}{gadget_note}", flush=True)
         except RuntimeError as err:
@@ -726,11 +843,11 @@ def _integration_env(device: Device, appium_url: str, *, system_port: int | None
         "IOS_TEAM_ID",
         "IOS_WDA_PLATFORM_VERSION",
     }
-    env = {k: v for k, v in os.environ.items() if k not in drop}
+    env = {k: v for k, v in device.env().items() if k not in drop}
     env["APPIUM_URL"] = appium_url
 
     if device.platform == "android":
-        env["ANDROID_SERIAL"] = device.id
+        env["ANDROID_SERIAL"] = device.serial
         if system_port is not None:
             env["APPIUM_SYSTEM_PORT"] = str(system_port)
     else:
@@ -772,30 +889,33 @@ def _run_pytest_for_device(
 
 def cmd_test_integration(args: argparse.Namespace, pytest_args: list[str]) -> int:
     _apply_adb_host(args.adb_host)
-    appium_url = appium_server_url(args.appium)
     selected = _select_devices(args, default_all=False, probe_remote=True)
     if not selected:
         sys.exit("No matching device found (run `uv run scripts/devices.py list`)")
-    try:
-        verify_appium_ready(appium_url, (d.platform for d in selected), appium=args.appium)
-    except RuntimeError as err:
-        sys.exit(str(err))
+    appium_urls, problems = _ready_appium_urls(args, selected)
 
     requested_jobs = getattr(args, "jobs", 0)
     android_devices = [d for d in selected if d.platform == "android"]
-    # Multiple Android devices share one adb server; serialize them unless -j > 1 is explicit.
-    serialize_adb = requested_jobs <= 0 and len(android_devices) > 1
-    if serialize_adb and len(android_devices) == len(selected):
+    adb_servers = {d.adb_server for d in android_devices}
+    # Android devices that share an adb server run one after the other unless -j > 1 is explicit.
+    serialize_adb = requested_jobs <= 0 and len(android_devices) > len(adb_servers)
+    if serialize_adb and len(android_devices) == len(selected) and len(adb_servers) == 1:
         jobs = 1
     else:
         jobs = _effective_jobs(requested_jobs, len(selected), pytest_args)
     android_ports = {device.id: APPIUM_BASE_SYSTEM_PORT + idx for idx, device in enumerate(android_devices)} if len(android_devices) > 1 else {}
-    adb_lock = threading.Lock()
+    adb_locks = {server: threading.Lock() for server in adb_servers}
 
-    def run_one(_index: int, device: Device, _title: str, capture: bool) -> tuple[int, str]:
+    def run_one(_index: int, device: Device, title: str, capture: bool) -> tuple[int, str]:
+        if device.id in problems:
+            msg = f"ERROR ({title}): {problems[device.id]}\n"
+            if not capture:
+                sys.stderr.write(msg)
+            return 1, msg
+        appium_url = appium_urls[device.id]
         port = android_ports.get(device.id)
         if serialize_adb and device.platform == "android":
-            with adb_lock:
+            with adb_locks[device.adb_server]:
                 return _run_pytest_for_device(device, appium_url, pytest_args, system_port=port, capture=capture)
         return _run_pytest_for_device(device, appium_url, pytest_args, system_port=port, capture=capture)
 
@@ -847,7 +967,13 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main() -> int:
-    parser = build_parser()
+    try:
+        return _run_command(build_parser())
+    except DeviceConfigError as err:
+        sys.exit(str(err))
+
+
+def _run_command(parser: argparse.ArgumentParser) -> int:
     # Pass unknown flags through to pytest or frida-test on test-* subcommands.
     if len(sys.argv) >= 2 and sys.argv[1] in ("test-agent", "test-unit", "test-integration"):
         args, extra = parser.parse_known_args()

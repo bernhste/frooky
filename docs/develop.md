@@ -230,9 +230,9 @@ Inside the Linux devcontainer, `xcodebuild` and `xcrun` aren't available, and `f
 Target-app building and device operations are split into two standalone CLIs under `scripts/`:
 
 - `scripts/target_apps.py`: builds Android and iOS target apps (with or without Frida Gadget and `gum-graft`, cached by default or `-c` for a clean build). Uses only the Python standard library, so `python3 scripts/target_apps.py ...` also runs directly on macOS without `.venv`.
-- `scripts/devices.py`: discovers devices, sets up Android `frida-server`, installs or deletes built target apps, and runs agent unit and host integration tests across Android and iOS. Shared discovery and Appium helpers live in `scripts/_devices.py`.
+- `scripts/devices.py`: discovers devices, sets up Android `frida-server`, installs or deletes built target apps, and runs agent unit and host integration tests across Android and iOS. Shared discovery and Appium helpers live in `scripts/_devices.py`, and `scripts/_wda_bridge.py` replaces Appium for remote iOS devices.
 
-Android devices are discovered through `adb` (honoring `ADB_SERVER_SOCKET`, so it works from the devcontainer), and booted iOS Simulators plus connected physical iOS devices through `xcrun simctl`, `xcrun devicectl`, Keychain, and `usbmuxd` (directly on macOS, or via the discovery and USB relay server that `.devcontainer/host-services.sh` starts on `127.0.0.1:4724`, reached via `IOS_DISCOVERY_URL`). Pass `-d ios-simulator` or `-d ios-device` as shorthands when unambiguous, or `--frida-host <host:port>` for an ad-hoc Wi-Fi Gadget target.
+Android devices are discovered through `adb` (honoring `ADB_SERVER_SOCKET`, so it works from the devcontainer), and booted iOS Simulators plus connected physical iOS devices through `xcrun simctl`, `xcrun devicectl`, Keychain, and `usbmuxd` (directly on macOS, or via the discovery and USB relay server that `.devcontainer/host-services.sh` starts on `127.0.0.1:4724`, reached via `IOS_DISCOVERY_URL`). Pass `-d ios-simulator` or `-d ios-device` as shorthands when unambiguous, or `--frida-host <host:port>` for an ad-hoc Wi-Fi Gadget target. Devices you use regularly on another machine get a name in [`frooky-devices.yaml`](#remote-devices-frooky-devicesyaml).
 
 A typical session:
 
@@ -246,6 +246,54 @@ uv run scripts/devices.py test-agent -d ios-device -g "toHex"    # agent unit te
 uv run scripts/devices.py test-integration -d emulator-5554 -k early_hooking
 ```
 
+### Remote Devices (`frooky-devices.yaml`)
+
+Devices on another machine or in the network, which `devices.py` can't discover, go into `frooky-devices.yaml` in the repository root. The file is gitignored because it holds your addresses. Start from the example:
+
+```bash
+cp frooky-devices.yaml.example frooky-devices.yaml
+```
+
+```yaml
+iphone: { gadget: 192.0.2.10 }
+ios-simulator: { gadget: 192.0.2.20, simulator: true }
+a16-arm64: { adb: 192.0.2.20, serial: emulator-5554 }
+```
+
+| Key         | Meaning                                                                                                           |
+| ----------- | ----------------------------------------------------------------------------------------------------------------- |
+| `gadget`    | Address of an iOS device whose app embeds Frida Gadget, default port 27042 (iOS beta). WebDriverAgent is on 8100. |
+| `simulator` | `true` if the `gadget` entry is an iOS Simulator.                                                                 |
+| `adb`       | Address of the adb server an Android device with frida-server is attached to, default port 5037.                  |
+| `serial`    | Serial of the device on that adb server, required with `adb`.                                                     |
+
+Write another port as `<host>:<port>`. The name of an entry is what `-d` takes:
+
+```bash
+uv run scripts/devices.py list                                     # also shows the entries and whether they are reachable
+uv run scripts/devices.py test-agent -d a16-arm64
+uv run scripts/devices.py test-integration -d a16-arm64 -k early_hooking
+uv run scripts/devices.py test-agent -d iphone
+uv run scripts/devices.py test-integration -d ios-simulator
+```
+
+- Entries count as attached devices: `-a` includes them, and so do `prepare`, `install` and `delete` without `-d`. An entry that isn't reachable counts as failed. iOS apps can't be installed or deleted through a `gadget` entry.
+- A serial such as `emulator-5554` always means the local device, also if an entry has the same serial. Every device uses its own adb server, so one run can cover local and remote devices.
+- Options win over the values of the entry named with `-d`, e.g. `--adb-host`, `--frida-host`, `--kind` or `--udid`.
+- For an `adb` entry, Appium is expected on port 4723 of the same host, not at `$APPIUM_URL`, which is for the local devices. `--appium` overrides it for all devices of the run.
+- A `gadget` entry needs no Appium server: `devices.py` answers the Appium calls itself with the WebDriverAgent of the device (`scripts/_wda_bridge.py`). `--appium` uses an Appium server instead. `test-agent --no-restart` needs neither if the target app is open.
+- `frooky` itself doesn't read the file. Pass it the address: `ADB_SERVER_SOCKET=tcp:<ip>:5037 uv run frooky -D emulator-5554 ...` or `uv run frooky -H <ip>:27042 -n Gadget ...`.
+
+What has to run on the remote side:
+
+- **Android:** adb and, for the integration tests, Appium have to listen on the network. Run `.devcontainer/host-services.sh restart --lan` on that machine, also without a devcontainer: it restarts both on all interfaces and prints their address. `.devcontainer/host-services.sh restart` without `--lan` makes them local again. Ports that adb forwards are open to the network too while adb runs with `--lan`.
+- **iOS:** the target app built with `--gadget`, and WebDriverAgent running on the device or in the simulator. On a physical device the Gadget has to listen on the network (`--gadget-address 0.0.0.0` when building). The Gadget of a simulator app listens on `127.0.0.1` of the Mac, so forward port 27042, or build with `--gadget-address 0.0.0.0` too.
+
+Give the machines and devices fixed addresses in your router (DHCP reservation), otherwise the entries stop working when an address changes.
+
+> [!WARNING]
+> adb, Frida Gadget, WebDriverAgent and Appium have no authentication. Anyone who reaches their ports controls the device, and with Appium or adb can also run commands or read files on it. Open them only in a trusted network, never to the internet, and stop them when you are done.
+
 ### target_apps.py
 
 - `build [<app> ...] -p <android|ios> [-c|--clean]`: builds target apps into `tests/target-apps/android/dist/<app>.apk`, `tests/target-apps/ios/dist/<app>.app` (Simulator), or `tests/target-apps/ios/dist/device/<app>.app` (iOS device). Reuses cached outputs when sources and options match, and reuses Gradle/Xcode build directories when rebuilding; pass `-c` / `--clean` to rebuild from scratch.
@@ -255,13 +303,13 @@ uv run scripts/devices.py test-integration -d emulator-5554 -k early_hooking
 
 ### devices.py
 
-- `list [--platform android|ios]`: lists discovered Android devices, booted iOS Simulators, and connected physical iOS devices with their OS, arch, Frida mode/target, and model.
+- `list [--platform android|ios]`: lists discovered Android devices, booted iOS Simulators, connected physical iOS devices, and the entries of [`frooky-devices.yaml`](#remote-devices-frooky-devicesyaml) with their state, OS, arch, Frida mode/target, and model.
 - `prepare [-d <id> ...] [--frida-version <version>]`: prepares Android devices (delegates to [`prepare_android_devices.py`](#prepare_android_devicespy), which also stays standalone for CI) and provisions/verifies Appium `WebDriverAgentRunner` + Frida Gadget on iOS targets.
 - `install [<app> ...] [-d <id> ...] [--platform android|ios] [-f|--force]`: installs already-built target apps from `dist/`. On Android it compares the SHA-256 of the installed `base.apk` with `dist/<app>.apk` and skips matching installs unless `-f` is passed. On iOS (run on macOS) it installs into the target Simulator or physical device.
 - `delete [<app> ...] [-d <id> ...] [--platform android|ios]` (alias `uninstall`): uninstalls target apps from selected Android or iOS devices.
 - `restart [-d <id> ...] [--bundle-id <id>] [-a]`: launches or restarts a target app via Appium and, on Gadget targets, waits for `fridaHost` to accept connections again (useful before manual `frooky` / `frida` runs or after an app crash).
 - `test-agent [-d <id> ...] [--platform android|ios] [-a] [-g <regex>] [--no-restart]` (alias `test-unit`): runs `frida-test` on selected devices. On Android `server` targets it spawns `value_passing_java.frooky.target.app` (failing with an install hint if missing); on Gadget targets it restarts the app via Appium (`--no-restart` to skip), waits for the Gadget port, and runs `frida-test -H <host:port> -n Gadget`.
-- `test-integration [-d <id> ...] [--platform android|ios] [-a] [<pytest args>...]`: checks Appium reachability (`--appium`, else `$APPIUM_URL`, else `127.0.0.1:4723`) and runs `pytest tests/host/integration/<platform>` with `ANDROID_SERIAL` / `DEVICE_UDID` / `IOS_FRIDA_HOST` / `IOS_FRIDA_TARGET` / `IOS_TEAM_ID` set per device. Failed tests save screenshots and logs to `test-failures/`.
+- `test-integration [-d <id> ...] [--platform android|ios] [-a] [<pytest args>...]`: checks Appium reachability (`--appium`, else `$APPIUM_URL`, else `127.0.0.1:4723`; see [Remote Devices](#remote-devices-frooky-devicesyaml) for those) and runs `pytest tests/host/integration/<platform>` with `ANDROID_SERIAL` / `DEVICE_UDID` / `IOS_FRIDA_HOST` / `IOS_FRIDA_TARGET` / `IOS_TEAM_ID` set per device. Failed tests save screenshots and logs to `test-failures/`.
 
 ### prepare_android_devices.py
 

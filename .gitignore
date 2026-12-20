@@ -42,5 +42,8 @@ htmlcov/
 
 .platform-check/
 
+# addresses of remote test devices for scripts/devices.py (see frooky-devices.yaml.example)
+/frooky-devices.yaml
+
 # screenshots and crash logs of failed integration tests
 test-failures/

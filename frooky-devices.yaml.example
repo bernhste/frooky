@@ -1,0 +1,13 @@
+# Remote test devices for scripts/devices.py. Copy this file to frooky-devices.yaml (gitignored) and put in your
+# addresses. The name of an entry is what `-d` takes, e.g. `uv run scripts/devices.py test-agent -d iphone`.
+# Docs: docs/develop.md#remote-devices-frooky-devicesyaml
+#
+#   gadget:    address of an iOS device whose app embeds Frida Gadget (default port 27042), WebDriverAgent on port 8100
+#   simulator: true for an iOS Simulator
+#   adb:       address of the adb server (default port 5037) of an Android device with frida-server
+#   serial:    serial of the device on that adb server
+
+iphone: { gadget: 192.0.2.10 }
+ios-simulator: { gadget: 192.0.2.20, simulator: true }
+a16-arm64: { adb: 192.0.2.20, serial: emulator-5554 }
+a15-arm64: { adb: 192.0.2.20, serial: emulator-5556 }

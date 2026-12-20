@@ -2,10 +2,12 @@ from __future__ import annotations
 
 import argparse
 import importlib.util
+import json
 import socket
 import sys
 import tempfile
 import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
@@ -27,11 +29,28 @@ _devices = importlib.util.module_from_spec(spec_common)
 sys.modules["_devices"] = _devices
 spec_common.loader.exec_module(_devices)
 
+spec_bridge = importlib.util.spec_from_file_location("_wda_bridge", SCRIPTS / "_wda_bridge.py")
+assert spec_bridge and spec_bridge.loader
+_wda_bridge = importlib.util.module_from_spec(spec_bridge)
+sys.modules["_wda_bridge"] = _wda_bridge
+spec_bridge.loader.exec_module(_wda_bridge)
+
 spec_cli = importlib.util.spec_from_file_location("devices_cli", SCRIPTS / "devices.py")
 assert spec_cli and spec_cli.loader
 devices_cli = importlib.util.module_from_spec(spec_cli)
 sys.modules["devices_cli"] = devices_cli
 spec_cli.loader.exec_module(devices_cli)
+
+
+@pytest.fixture(autouse=True)
+def device_config(tmp_path):
+    path = tmp_path / "frooky-devices.yaml"
+    with patch.object(_devices, "DEVICE_CONFIG_PATH", path):
+        yield path
+
+
+def parse_args(*argv: str) -> argparse.Namespace:
+    return devices_cli.build_parser().parse_args(argv)
 
 
 class TestSelectionAndShorthands:
@@ -287,6 +306,7 @@ class TestInstallAndDeleteDevices:
         assert make_calls == [("install", "value-passing", ["PLATFORM=simulator", "SIM_UDID=SIM-UDID-1234"])]
 
     def test_android_install_skips_matching_hash_and_delete_is_idempotent(self, tmp_path):
+        device = _devices._android_device("emulator-5554", "emulator-5554")
         apk = tmp_path / "value-passing-java.apk"
         apk.write_bytes(b"apk-bytes")
 
@@ -294,16 +314,16 @@ class TestInstallAndDeleteDevices:
             patch.object(devices_cli, "_android_installed_hash", return_value="matching-hash"),
             patch("subprocess.run") as run_mock,
         ):
-            assert devices_cli._install_android_app("emulator-5554", "value-passing-java", apk, "matching-hash") is True
+            assert devices_cli._install_android_app(device, "value-passing-java", apk, "matching-hash") is True
             run_mock.assert_not_called()
 
         with (
             patch.object(devices_cli, "_android_installed_apk_path", side_effect=[None, "/data/app/base.apk"]),
             patch("subprocess.run", return_value=MagicMock(returncode=0, stdout="Success", stderr="")) as run_mock,
         ):
-            assert devices_cli._delete_android_app("emulator-5554", "value-passing-java") is True
+            assert devices_cli._delete_android_app(device, "value-passing-java") is True
             run_mock.assert_not_called()
-            assert devices_cli._delete_android_app("emulator-5554", "value-passing-java") is True
+            assert devices_cli._delete_android_app(device, "value-passing-java") is True
             run_mock.assert_called_once()
 
 
@@ -701,3 +721,279 @@ class TestIosHostDiscovery:
             finally:
                 manager.close()
                 mux_srv.close()
+
+
+CONFIG = """
+iphone: { gadget: 192.0.2.10 }
+ios-simulator: { gadget: "192.0.2.20:27050", simulator: true }
+a16-arm64: { adb: 192.0.2.20, serial: emulator-5554 }
+a15-arm64: { adb: "192.0.2.20:5038", serial: R5CT10 }
+"""
+
+
+class TestDeviceConfig:
+    def test_loads_entries_with_default_and_given_ports(self, device_config):
+        device_config.write_text(CONFIG)
+        iphone, simulator, a16, a15 = _devices.load_device_config()
+
+        assert (iphone.id, iphone.platform, iphone.kind, iphone.frida_mode, iphone.frida_host) == ("iphone", "ios", "device", "gadget", "192.0.2.10:27042")
+        assert (simulator.kind, simulator.frida_host) == ("simulator", "192.0.2.20:27050")
+        assert (a16.id, a16.platform, a16.kind, a16.frida_mode, a16.serial, a16.adb_server) == ("a16-arm64", "android", "emulator", "server", "emulator-5554", "192.0.2.20:5037")
+        assert (a15.kind, a15.serial, a15.adb_server) == ("device", "R5CT10", "192.0.2.20:5038")
+
+    def test_example_file_is_valid(self):
+        assert [d.id for d in _devices.load_device_config(SCRIPTS.parent / "frooky-devices.yaml.example")] == ["iphone", "ios-simulator", "a16-arm64", "a15-arm64"]
+
+    @pytest.mark.parametrize("content", [None, "", "# only a comment"])
+    def test_missing_or_empty_file_has_no_entries(self, device_config, content):
+        if content is not None:
+            device_config.write_text(content)
+        assert _devices.load_device_config() == []
+
+    @pytest.mark.parametrize(
+        ("content", "message"),
+        [
+            ("phone: { gadgt: 192.0.2.10 }", "entry 'phone': unknown key 'gadgt' .allowed: gadget, simulator, adb, serial"),
+            ("phone: { gadget: 27042 }", "entry 'phone': 'gadget' must be text"),
+            ("phone: { gadget: 192.0.2.10, simulator: 1 }", "entry 'phone': 'simulator' must be true or false"),
+            ("phone: { adb: 192.0.2.10, serial: 123456 }", "entry 'phone': 'serial' must be text, put it in quotes"),
+            ("phone: { adb: 192.0.2.10 }", "entry 'phone': 'adb' needs the 'serial'"),
+            ("phone: { gadget: 192.0.2.10, serial: X }", "entry 'phone': 'serial' only applies to 'adb'"),
+            ("phone: { adb: 192.0.2.10, serial: X, simulator: true }", "entry 'phone': 'simulator' only applies to 'gadget'"),
+            ("phone: { gadget: 192.0.2.10, adb: 192.0.2.10 }", "entry 'phone': needs either 'gadget' or 'adb'"),
+            ("phone: {}", "entry 'phone': needs either 'gadget' or 'adb'"),
+            ("phone: { gadget: 'http://192.0.2.10' }", "entry 'phone': 'gadget' must be <host> or <host>:<port>"),
+            ("phone: { gadget: '192.0.2.10:99999' }", "entry 'phone': 'gadget' must be <host> or <host>:<port>"),
+            ("phone: 192.0.2.10", "entry 'phone': expected"),
+            ("15: { gadget: 192.0.2.10 }", "entry '15': the name must be text"),
+            ("- phone", "expected entries such as"),
+            ("phone: { gadget: ", "not valid YAML"),
+        ],
+    )
+    def test_errors_name_the_entry(self, device_config, content, message):
+        device_config.write_text(content)
+        with pytest.raises(_devices.DeviceConfigError, match=f"^frooky-devices.yaml: {message}"):
+            _devices.load_device_config()
+
+    def test_cli_reports_a_broken_file_without_a_traceback(self, device_config):
+        device_config.write_text("phone: { gadgt: 192.0.2.10 }")
+        with patch.object(sys, "argv", ["devices.py", "list"]), pytest.raises(SystemExit, match="entry 'phone'"):
+            devices_cli.main()
+
+
+class TestConfiguredDeviceSelection:
+    LOCAL = _devices._android_device("emulator-5554", "emulator-5554")
+
+    @pytest.fixture(autouse=True)
+    def config(self, device_config):
+        device_config.write_text(CONFIG)
+        with (
+            patch.object(devices_cli, "probe_configured_devices", side_effect=lambda devices, *_: devices),
+            patch.object(devices_cli, "discover_devices", return_value=[self.LOCAL]) as self.discover,
+            patch.dict("os.environ", {"ADB_SERVER_SOCKET": "tcp:local:5037"}),
+        ):
+            yield
+
+    def select(self, *argv: str):
+        return devices_cli._select_devices(parse_args("test-agent", *argv), default_all=False)
+
+    def test_name_selects_the_entry_before_shorthands_and_without_discovery(self):
+        [simulator] = self.select("-d", "ios-simulator")
+        assert simulator.frida_host == "192.0.2.20:27050"
+        self.discover.assert_not_called()
+
+    def test_serial_selects_the_local_device(self):
+        assert self.select("-d", "emulator-5554") == [self.LOCAL]
+        assert [d.id for d in self.select("-d", "a16-arm64", "-d", "emulator-5554")] == ["a16-arm64", "emulator-5554"]
+
+    def test_serial_of_an_entry_does_not_stand_in_for_a_missing_local_device(self):
+        self.discover.return_value = []
+        with pytest.raises(SystemExit, match=r"Unknown device.*emulator-5554 .available: iphone, ios-simulator, a16-arm64, a15-arm64"):
+            self.select("-d", "a16-arm64", "-d", "emulator-5554")
+
+    def test_all_covers_local_devices_and_entries_once(self):
+        assert [d.id for d in self.select("-a")] == ["emulator-5554", "iphone", "ios-simulator", "a16-arm64", "a15-arm64"]
+        self.discover.return_value = []
+        assert [d.id for d in self.select("-a", "--platform", "ios")] == ["iphone", "ios-simulator"]
+        self.discover.return_value = [self.LOCAL]
+        with patch.dict("os.environ", {"ADB_SERVER_SOCKET": "tcp:192.0.2.20:5037"}):
+            assert [d.id for d in self.select("-a")] == ["iphone", "ios-simulator", "a16-arm64", "a15-arm64"]
+
+    def test_options_win_over_the_entry(self):
+        [phone] = self.select("-d", "iphone", "--frida-host", "192.0.2.99", "--kind", "simulator", "--udid", "UDID", "--frida-target", "App", "--bundle-id", "a.b")
+        assert (phone.id, phone.frida_host, phone.kind, phone.appium_udid, phone.frida_target, phone.bundle_id) == ("iphone", "192.0.2.99:27042", "simulator", "UDID", "App", "a.b")
+        [a16] = self.select("-d", "a16-arm64", "--adb-host", "192.0.2.99")
+        assert (a16.adb_server, a16.serial) == ("192.0.2.99:5037", "emulator-5554")
+
+    def test_omitted_options_keep_the_values_of_the_entry(self):
+        [simulator] = self.select("-d", "ios-simulator")
+        assert (simulator.kind, simulator.frida_target, simulator.bundle_id) == ("simulator", "Gadget", _devices.DEFAULT_IOS_BUNDLE_ID)
+
+    @pytest.mark.parametrize(
+        ("argv", "message"),
+        [
+            (["-d", "iphone", "--platform", "android"], "--platform android excludes .* iphone is ios"),
+            (["-d", "a16-arm64", "--frida-host", "192.0.2.99"], "a16-arm64 is an adb entry"),
+            (["-d", "iphone", "-d", "ios-simulator", "--frida-host", "192.0.2.99"], "needs a single -d"),
+            ([], "Several devices available"),
+        ],
+    )
+    def test_rejects_conflicting_options(self, argv, message):
+        with pytest.raises(SystemExit, match=message):
+            self.select(*argv)
+
+
+class TestConfiguredDeviceRuns:
+    @pytest.fixture(autouse=True)
+    def entries(self, device_config):
+        device_config.write_text(CONFIG)
+        self.iphone, self.simulator, self.a16, self.a15 = _devices.load_device_config()
+        self.a16.state = self.a15.state = "ready"
+
+    def test_environment_carries_the_adb_server_of_each_device(self):
+        local = _devices._android_device("emulator-5554", "emulator-5554")
+        with patch.dict("os.environ", {"ADB_SERVER_SOCKET": "tcp:local:5037"}):
+            envs = [devices_cli._integration_env(d, "http://192.0.2.20:4723") for d in (local, self.a16)]
+            with patch.object(devices_cli, "_android_installed_apps", return_value=set()):
+                command, agent_env, _ = devices_cli._agent_test_command(self.a16, "")
+        assert [(env["ADB_SERVER_SOCKET"], env["ANDROID_SERIAL"]) for env in envs] == [("tcp:local:5037", "emulator-5554"), ("tcp:192.0.2.20:5037", "emulator-5554")]
+        assert agent_env["ADB_SERVER_SOCKET"] == "tcp:192.0.2.20:5037"
+        assert command == ["npm", "run", "test:android", "--", "-D", "emulator-5554"]
+
+    def test_appium_of_an_adb_entry_is_on_its_host_unless_given(self):
+        with patch.object(devices_cli, "appium_reachable", return_value=True), patch.dict("os.environ", {"APPIUM_URL": "http://local:4723"}):
+            assert devices_cli._ready_appium_url(parse_args("restart"), self.a15) == "http://192.0.2.20:4723"
+            assert devices_cli._ready_appium_url(parse_args("restart", "--appium", "192.0.2.99"), self.a15) == "http://192.0.2.99:4723"
+            assert devices_cli._ready_appium_url(parse_args("restart", "--appium", "192.0.2.99"), self.iphone) == "http://192.0.2.99:4723"
+
+    def test_gadget_entry_uses_its_webdriveragent(self):
+        with patch.object(devices_cli, "appium_reachable", return_value=True) as reachable, patch.object(devices_cli, "WdaBridge") as bridge:
+            assert devices_cli._ready_appium_url(parse_args("restart"), self.iphone) == bridge.return_value.url
+        reachable.assert_called_once_with("http://192.0.2.10:8100")
+        bridge.assert_called_once_with("http://192.0.2.10:8100")
+        with patch.object(devices_cli, "appium_reachable", return_value=False), pytest.raises(RuntimeError, match="WebDriverAgent not reachable at http://192.0.2.10:8100"):
+            devices_cli._ready_appium_url(parse_args("restart"), self.iphone)
+
+    @pytest.mark.parametrize(("command", "run"), [("test-agent", "cmd_test_agent"), ("test-integration", "cmd_test_integration")])
+    def test_unreachable_entry_fails_while_the_others_run(self, command, run, capsys):
+        self.a15.state = "offline (no adb server at 192.0.2.20:5038)"
+        with (
+            patch.object(devices_cli, "_select_devices", return_value=[self.a16, self.a15]),
+            patch.object(devices_cli, "_android_installed_apps", return_value=set()),
+            patch.object(devices_cli, "appium_reachable", return_value=True),
+            patch("subprocess.run", return_value=MagicMock(returncode=0, stdout="passed\n")) as subprocess_run,
+        ):
+            assert getattr(devices_cli, run)(parse_args(command, "-a"), []) == 1
+        subprocess_run.assert_called_once()
+        output = capsys.readouterr().out
+        assert "not reachable: offline (no adb server at 192.0.2.20:5038)" in output
+        assert "passed  a16-arm64" in output and "FAILED  a15-arm64" in output
+
+    def test_prepare_runs_once_per_adb_server(self):
+        second = _devices._android_device("second", "emulator-5556", adb_server="192.0.2.20:5037", configured=True)
+        second.state = "ready"
+        with (
+            patch.object(devices_cli, "_select_devices", return_value=[self.a16, self.a15, second]),
+            patch("subprocess.run", return_value=MagicMock(returncode=0)) as run,
+        ):
+            assert devices_cli.cmd_prepare(parse_args("prepare")) == 0
+        assert [(call.args[0][2:], call.kwargs["env"]["ADB_SERVER_SOCKET"]) for call in run.call_args_list] == [
+            (["-s", "emulator-5554", "-s", "emulator-5556"], "tcp:192.0.2.20:5037"),
+            (["-s", "R5CT10"], "tcp:192.0.2.20:5038"),
+        ]
+
+    def test_install_reports_an_unreachable_entry_as_failed(self, capsys):
+        self.a16.state = "offline (emulator-5554 not attached)"
+        with patch.object(devices_cli, "_select_devices", return_value=[self.a16]), pytest.raises(SystemExit) as exit_info:
+            devices_cli.cmd_install(parse_args("install"))
+        assert exit_info.value.code == 1
+        assert "a16-arm64: not reachable: offline (emulator-5554 not attached)" in capsys.readouterr().err
+
+    def test_probe_tells_a_missing_adb_server_from_a_missing_device(self):
+        with patch.object(_devices, "tcp_reachable", return_value=False):
+            assert _devices.probe_configured_devices([self.a16])[0].state == "offline (no adb server at 192.0.2.20:5037)"
+        with patch.object(_devices, "tcp_reachable", return_value=True), patch.object(_devices, "adb_devices", return_value=[("emulator-5556", "device")]):
+            assert _devices.probe_configured_devices([self.a16])[0].state == "offline (emulator-5554 not attached)"
+
+    def test_probe_shows_webdriveragent_next_to_the_gadget(self):
+        with patch.object(_devices, "_probe_frida_websocket", return_value="closed"), patch.object(_devices, "appium_reachable", return_value=True) as reachable:
+            assert _devices.probe_configured_devices([self.iphone])[0].state == "offline (port closed), WebDriverAgent ready"
+        reachable.assert_called_once_with("http://192.0.2.10:8100")
+
+
+class TestWdaBridge:
+    @pytest.fixture(scope="class")
+    @classmethod
+    def running_bridge(cls):
+        calls: list[tuple[str, str, object]] = []
+
+        class FakeWda(BaseHTTPRequestHandler):
+            def log_message(self, *_args):
+                pass
+
+            def _answer(self):
+                raw = self.rfile.read(int(self.headers.get("Content-Length") or 0))
+                calls.append((self.command, self.path, json.loads(raw) if raw else None))
+                status, value = {
+                    "/session": (200, {"sessionId": "S1", "capabilities": {"device": "iphone"}}),
+                    "/wda/activeAppInfo": (200, {"bundleId": "a.b", "pid": 7}),
+                    "/session/S1/element": (404, {"error": "no such element"}),
+                }.get(self.path, (200, None))
+                self.send_response(status)
+                self.end_headers()
+                self.wfile.write(json.dumps({"value": value}).encode())
+
+            do_GET = do_POST = do_DELETE = _answer
+
+        server = ThreadingHTTPServer(("127.0.0.1", 0), FakeWda)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        bridge = _wda_bridge.WdaBridge(f"http://127.0.0.1:{server.server_address[1]}")
+        yield bridge, calls
+        for running in (bridge, server):
+            running.shutdown()
+            running.server_close()
+
+    @pytest.fixture
+    def calls(self, running_bridge):
+        self.bridge, calls = running_bridge
+        calls.clear()
+        return calls
+
+    def request(self, method: str, path: str, body: object = None):
+        return _devices._appium_request(self.bridge.url, method, path, body, timeout=5)
+
+    def test_session_drops_the_capabilities_of_appium(self, calls):
+        status, result = self.request("POST", "/session", {"capabilities": {"alwaysMatch": {"appium:udid": "X"}}})
+        assert (status, result["value"]["sessionId"]) == (200, "S1")
+        assert calls == [("POST", "/session", {"capabilities": {"alwaysMatch": {"shouldWaitForQuiescence": False}}})]
+
+    @pytest.mark.parametrize(
+        ("path", "body", "action"),
+        [
+            ("/session/S1/appium/device/terminate_app", {"bundleId": "a.b"}, "terminate"),
+            ("/session/S1/appium/device/activate_app", {"appId": "a.b"}, "activate"),
+            ("/session/S1/execute/sync", {"script": "mobile: terminateApp", "args": [{"bundleId": "a.b"}]}, "terminate"),
+            ("/session/S1/execute/sync", {"script": "mobile: activateApp", "args": [{"bundleId": "a.b"}]}, "activate"),
+        ],
+    )
+    def test_starts_and_stops_apps(self, calls, path, body, action):
+        assert self.request("POST", path, body)[0] == 200
+        assert calls == [("POST", f"/session/S1/wda/apps/{action}", {"bundleId": "a.b"})]
+
+    def test_reads_the_active_app_and_rejects_unknown_scripts(self, calls):
+        assert self.request("POST", "/session/S1/execute/sync", {"script": "mobile: activeAppInfo", "args": []})[1]["value"]["pid"] == 7
+        status, result = self.request("POST", "/session/S1/execute/sync", {"script": "mobile: shake", "args": []})
+        assert (status, result["value"]["error"]) == (404, "unknown command")
+        assert calls == [("GET", "/wda/activeAppInfo", None)]
+
+    def test_passes_other_calls_and_errors_through(self, calls):
+        body = {"using": "accessibility id", "value": "Start"}
+        assert self.request("POST", "/session/S1/element", body) == (404, {"value": {"error": "no such element"}})
+        assert self.request("DELETE", "/session/S1")[0] == 200
+        assert calls == [("POST", "/session/S1/element", body), ("DELETE", "/session/S1", None)]
+
+    def test_reports_an_unreachable_webdriveragent(self, calls):
+        with patch.object(self.bridge, "wda_url", "http://127.0.0.1:1"):
+            status, result = self.request("GET", "/status")
+        assert status == 500
+        assert "no valid answer from WebDriverAgent at http://127.0.0.1:1" in result["value"]["message"]

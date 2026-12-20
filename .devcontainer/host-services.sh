@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Manage host-side adb, Appium, and macOS iOS discovery + USB Gadget relays (plus Linux Docker bridge relays) for the devcontainer.
-# Always run on the host: .devcontainer/host-services.sh {status|start|stop|restart|check}
+# Always run on the host: .devcontainer/host-services.sh {status|start|stop|restart|check} [--lan]
+# --lan (start and restart): adb and Appium listen on all interfaces, for other machines in a trusted network.
 set -uo pipefail
 
 if [ -f /.dockerenv ]; then
@@ -39,8 +40,30 @@ elif [ "$HOST_OS" = "Darwin" ]; then
   IS_MACOS=true
 fi
 
+LAN=false
+LAN_IP=""
+if [ "$IS_LINUX" = true ]; then
+  LAN_IP=$(ip -4 route get 1.1.1.1 2>/dev/null | sed -nE 's/.* src ([0-9.]+).*/\1/p')
+elif [ "$IS_MACOS" = true ]; then
+  LAN_IP=$(ipconfig getifaddr "$(route -n get default 2>/dev/null | awk '/interface:/{print $2}')" 2>/dev/null || true)
+fi
+
 listening() {
   (exec 3<>"/dev/tcp/$1/$2") 2>/dev/null
+}
+
+on_lan() {
+  [ -n "$LAN_IP" ] && listening "$LAN_IP" "$1"
+}
+
+report_lan() {
+  local name=$1 port=$2
+  if on_lan "$port"; then
+    echo "$name: open to the network ($LAN_IP:$port), without authentication"
+  elif [ "$LAN" = true ] && listening 127.0.0.1 "$port"; then
+    echo "WARNING: $name only listens on 127.0.0.1:$port. Run: .devcontainer/host-services.sh restart --lan" >&2
+    echo "  If that doesn't help, stop the $name that another program started (e.g. Android Studio)." >&2
+  fi
 }
 
 warn_missing_adb() {
@@ -238,12 +261,14 @@ do_status() {
     echo "adb: stopped (127.0.0.1:$ADB_PORT)"
     command -v adb >/dev/null 2>&1 || warn_missing_adb
   fi
+  report_lan adb "$ADB_PORT"
 
   if listening 127.0.0.1 "$APPIUM_PORT"; then
     echo "appium: running (127.0.0.1:$APPIUM_PORT)"
   else
     echo "appium: stopped (127.0.0.1:$APPIUM_PORT)"
   fi
+  report_lan appium "$APPIUM_PORT"
 
   if ! command -v appium >/dev/null 2>&1; then
     warn_missing_appium
@@ -277,28 +302,36 @@ do_status() {
 }
 
 do_start() {
+  local appium_address=127.0.0.1 adb_command=(adb -P "$ADB_PORT")
+  if [ "$LAN" = true ]; then
+    appium_address=0.0.0.0
+    adb_command=(adb -a -P "$ADB_PORT")
+  fi
+
   if listening 127.0.0.1 "$ADB_PORT"; then
     echo "adb: already running (127.0.0.1:$ADB_PORT)"
   elif ! command -v adb >/dev/null 2>&1; then
     warn_missing_adb
-  elif env -u ADB_SERVER_SOCKET adb -P "$ADB_PORT" start-server </dev/null >/dev/null 2>&1 \
+  elif env -u ADB_SERVER_SOCKET "${adb_command[@]}" start-server </dev/null >/dev/null 2>&1 \
        && listening 127.0.0.1 "$ADB_PORT"; then
     echo "adb: started (127.0.0.1:$ADB_PORT)"
   else
     echo "WARNING: failed to start adb on 127.0.0.1:$ADB_PORT" >&2
   fi
+  report_lan adb "$ADB_PORT"
 
   if ! listening 127.0.0.1 "$APPIUM_PORT" && ! command -v appium >/dev/null 2>&1; then
     warn_missing_appium
   else
     spawn appium 127.0.0.1 "$APPIUM_PORT" \
-      appium --address 127.0.0.1 --port "$APPIUM_PORT" --allow-insecure=uiautomator2:adb_shell
+      appium --address "$appium_address" --port "$APPIUM_PORT" --allow-insecure=uiautomator2:adb_shell
     if ! command -v appium >/dev/null 2>&1; then
       warn_missing_appium
     else
       check_appium_drivers || true
     fi
   fi
+  report_lan appium "$APPIUM_PORT"
 
   if [ "$IS_MACOS" = true ]; then
     if ! command -v gum-graft >/dev/null 2>&1; then
@@ -347,13 +380,24 @@ do_stop() {
 }
 
 usage() {
-  echo "Usage: $0 {status|start|stop|restart|check}" >&2
+  echo "Usage: $0 {status|stop|check}" >&2
+  echo "       $0 {start|restart} [--lan]   # --lan: adb and Appium listen on all interfaces (trusted networks only)" >&2
   exit 1
 }
 
-[ $# -eq 1 ] || usage
+[ $# -ge 1 ] || usage
+ACTION="${1#--}"
+if [ $# -eq 2 ] && [ "$2" = "--lan" ] && [[ "$ACTION" =~ ^(start|restart)$ ]]; then
+  LAN=true
+elif [ $# -ne 1 ]; then
+  usage
+fi
+if [ "$LAN" = true ] && [ -z "$LAN_IP" ]; then
+  echo "ERROR: --lan found no network address: is this machine connected to a network?" >&2
+  exit 1
+fi
 
-case "${1#--}" in
+case "$ACTION" in
   status)  do_status ;;
   start)   do_start ;;
   stop)    do_stop ;;
