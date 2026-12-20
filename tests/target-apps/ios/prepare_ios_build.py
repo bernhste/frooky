@@ -11,6 +11,7 @@ import os
 import plistlib
 import re
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
@@ -395,6 +396,110 @@ def embed_sdk(*, platform: str, app_bundle: Path, sdk_dir: Path, team_id: str | 
     sign_app(platform, app_bundle, [embedded], entitlements_path, team_id)
 
 
+def _fix_chained_fixups_seg_count(binary_path: Path) -> None:
+    # gum-graft inserts __FRIDA_* segments before __LINKEDIT without updating dyld_chained_starts_in_image.seg_count,
+    # which iOS dyld rejects on dylibs with "chained fixups, seg_count does not match number of segments".
+    data = binary_path.read_bytes()
+    if len(data) < 32:
+        return
+    magic, _, _, _, ncmds, _, _, _ = struct.unpack_from("<IIIIIIII", data, 0)
+    if magic != 0xFEEDFACF:
+        return
+
+    segments: list[tuple[int, str]] = []
+    fixups_cmd: tuple[int, int, int] | None = None
+    off = 32
+    for _ in range(ncmds):
+        cmd, cmdsize = struct.unpack_from("<II", data, off)
+        if cmd == 0x19:
+            name = data[off + 8 : off + 24].split(b"\0", 1)[0].decode("ascii", errors="replace")
+            segments.append((off, name))
+        elif cmd == 0x80000034:
+            doff, dsize = struct.unpack_from("<II", data, off + 8)
+            fixups_cmd = (off, doff, dsize)
+        off += cmdsize
+
+    if fixups_cmd is None:
+        return
+    fixups_cmd_off, dataoff, datasize = fixups_cmd
+    n_segs = len(segments)
+    ver, starts_off, imports_off, syms_off, imports_cnt, imports_fmt, syms_fmt = struct.unpack_from("<7I", data, dataoff)
+    old_seg_count = struct.unpack_from("<I", data, dataoff + starts_off)[0]
+    if old_seg_count == n_segs:
+        return
+    if old_seg_count > n_segs:
+        raise BuildError(f"{binary_path}: chained fixups seg_count ({old_seg_count}) exceeds segment count ({n_segs})")
+
+    old_seg_offs = struct.unpack_from(f"<{old_seg_count}I", data, dataoff + starts_off + 4)
+    nonzero = [o for o in old_seg_offs if o]
+    old_starts_data_off = min(nonzero) if nonzero else ((4 + 4 * old_seg_count + 7) & ~7)
+    new_starts_data_off = max(old_starts_data_off, (4 + 4 * n_segs + 7) & ~7)
+    shift = new_starts_data_off - old_starts_data_off
+
+    new_seg_offs: list[int] = []
+    old_i = 0
+    for _, segname in segments:
+        if segname.startswith("__FRIDA_"):
+            new_seg_offs.append(0)
+        else:
+            if old_i >= old_seg_count:
+                raise BuildError(f"{binary_path}: unexpected extra non-Frida segment {segname!r}")
+            so = old_seg_offs[old_i]
+            new_seg_offs.append(so + shift if so else 0)
+            old_i += 1
+    if old_i != old_seg_count:
+        raise BuildError(f"{binary_path}: matched {old_i} non-Frida segments, expected {old_seg_count}")
+
+    new_imports_off = imports_off + shift if imports_off >= starts_off + old_starts_data_off else imports_off
+    new_syms_off = syms_off + shift if syms_off >= starts_off + old_starts_data_off else syms_off
+    new_header = struct.pack("<7I", ver, starts_off, new_imports_off, new_syms_off, imports_cnt, imports_fmt, syms_fmt)
+    table = struct.pack("<I", n_segs) + struct.pack(f"<{n_segs}I", *new_seg_offs)
+    table_padded = table + b"\0" * (new_starts_data_off - len(table))
+    rest = data[dataoff + starts_off + old_starts_data_off : dataoff + datasize]
+    new_blob = new_header + data[dataoff + 28 : dataoff + starts_off] + table_padded + rest
+    pad = (-len(new_blob)) & 0xF
+    new_blob += b"\0" * pad
+
+    old_end = dataoff + datasize
+    delta = len(new_blob) - datasize
+    out = bytearray(data[:dataoff]) + new_blob + data[old_end:]
+
+    struct.pack_into("<I", out, fixups_cmd_off + 12, len(new_blob))
+    linkedit_cmds = {0x80000033, 0x26, 0x29, 0x1D, 0x1E, 0x2B, 0x2E, 0x36}
+    off = 32
+    for _ in range(ncmds):
+        cmd, cmdsize = struct.unpack_from("<II", out, off)
+        if cmd == 0x19:
+            name = out[off + 8 : off + 24].split(b"\0", 1)[0].decode("ascii", errors="replace")
+            if name == "__LINKEDIT":
+                filesize = struct.unpack_from("<Q", out, off + 48)[0] + delta
+                vmsize = (filesize + 0x3FFF) & ~0x3FFF
+                struct.pack_into("<Q", out, off + 32, vmsize)
+                struct.pack_into("<Q", out, off + 48, filesize)
+        elif cmd in linkedit_cmds:
+            doff = struct.unpack_from("<I", out, off + 8)[0]
+            if doff >= old_end:
+                struct.pack_into("<I", out, off + 8, doff + delta)
+        elif cmd == 0x02:
+            for field_off in (8, 16):
+                val = struct.unpack_from("<I", out, off + field_off)[0]
+                if val >= old_end:
+                    struct.pack_into("<I", out, off + field_off, val + delta)
+        elif cmd == 0x0B:
+            for field_off in (32, 40, 48, 56, 64, 72):
+                val = struct.unpack_from("<I", out, off + field_off)[0]
+                if val >= old_end:
+                    struct.pack_into("<I", out, off + field_off, val + delta)
+        elif cmd in (0x22, 0x80000022):
+            for field_off in (8, 16, 24, 32, 40):
+                val = struct.unpack_from("<I", out, off + field_off)[0]
+                if val >= old_end:
+                    struct.pack_into("<I", out, off + field_off, val + delta)
+        off += cmdsize
+
+    binary_path.write_bytes(out)
+
+
 def finalize_app(
     *,
     platform: str,
@@ -420,6 +525,7 @@ def finalize_app(
         for target_bin in [code_binary, *_embedded_framework_binaries(app_bundle)]:
             print(f"Grafting {target_bin.name} with {graft}", flush=True)
             subprocess.run([graft, "--ingest-function-starts", "--ingest-imports", str(target_bin)], check=True)
+            _fix_chained_fixups_seg_count(target_bin)
 
     frameworks_dir = app_bundle / "Frameworks"
     frameworks_dir.mkdir(parents=True, exist_ok=True)
