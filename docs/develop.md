@@ -344,6 +344,12 @@ uv run scripts/benchmark_load.py -d emulator-5554 -k "4 threads"          # only
 uv run scripts/benchmark_load.py --host-only                              # only the host, without a device
 ```
 
+`--stress` checks stability instead of speed and ends with an error if a case fails. Four threads call hooked functions while frooky removes the hooks and installs them again (Java, native, Objective-C and Swift), and on Android also functions that frooky, Frida and ART use themselves: `HashMap` with Java stack traces, `read` and what the `fd` decoder calls, libc's file functions with native stack traces, and the allocator and locks with a `callerFilter`. A case passes if the app survives, every call is recorded or counted as dropped, the hooks still work afterwards, and no thread waits longer than 2 seconds. Run it after a change to how hooks are installed, removed or called, and for native hooks with `--runtime v8` too:
+
+```bash
+uv run scripts/benchmark_load.py --stress -d emulator-5554 -d ios-simulator
+```
+
 The first table shows how many events per second the host writes with `--minimal`, `--format json` and `--print-events`. The others show, per device, how many events per second frooky records and sends, how many it drops because the queue is full, and how long the calm thread waits in a call (median and 95th percentile). `-o <file>` writes every measurement as JSON. The waits vary between runs, so only a large difference means something.
 
 ### prepare_android_devices.py

@@ -185,6 +185,11 @@ def _ensure_android_app(app_bundle_id):
 
 
 @pytest.fixture
+def adb():
+    return _adb
+
+
+@pytest.fixture
 def start_android_app():
     return _start_android_app
 
@@ -905,6 +910,25 @@ def run_frooky_until_ready(tmp_path):
         while time.monotonic() < deadline and process.poll() is None and not _hooks_resolved(chunks):
             time.sleep(POLL_INTERVAL)
         _stop_frooky(process)
+        pump.join(timeout=FROOKY_STOP_TIMEOUT)
+        return "".join(chunks), process.returncode
+
+    return _run
+
+
+@pytest.fixture
+def run_frooky_until_app_ends(platform, output_file_path, tmp_path):
+    def _run(args, end_app):
+        process, chunks, pump = _start_frooky([*_frooky_device_args(platform), "-o", str(output_file_path), *args], tmp_path)
+        try:
+            _wait_for(lambda: _count_events(output_file_path) >= 1000, "1000 events", FROOKY_READY_TIMEOUT, process, chunks)
+            end_app()
+            try:
+                process.wait(timeout=FROOKY_STOP_TIMEOUT)
+            except subprocess.TimeoutExpired:
+                _fail("frooky still runs after the app ended", chunks)
+        finally:
+            _stop_frooky(process)
         pump.join(timeout=FROOKY_STOP_TIMEOUT)
         return "".join(chunks), process.returncode
 

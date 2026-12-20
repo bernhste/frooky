@@ -1,8 +1,9 @@
 import Java from "frida-java-bridge";
 import { androidPlatform } from "../src/android/platform";
 import { InputSettings } from "../src/shared/inputParsing/inputSettings";
-import { BenchmarkCase, createBenchmarkExports, PrepareCalls, runOnNewThread } from "./harness";
+import { BenchmarkCase, createBenchmarkExports, PrepareCalls, runOnNewThread, StressCase } from "./harness";
 import { nativeCases } from "./nativeCases";
+import { javaStressCases, libcStressCases } from "./stressCases";
 
 const LIBRARY = "libreceiveString.so";
 
@@ -108,9 +109,17 @@ function javaCases(): BenchmarkCase[] {
   }));
 }
 
-rpc.exports = createBenchmarkExports(androidPlatform, () => {
-  const { module, address } = nativeTarget();
-  let java: BenchmarkCase[] = [];
-  Java.vm.perform(() => (java = javaCases()));
-  return [...nativeCases(module, address), ...java];
-});
+rpc.exports = createBenchmarkExports(
+  androidPlatform,
+  () => {
+    const { module, address } = nativeTarget();
+    let java: BenchmarkCase[] = [];
+    Java.vm.perform(() => (java = javaCases()));
+    return [...nativeCases(module, address), ...java];
+  },
+  () => {
+    let java: StressCase[] = [];
+    Java.vm.perform(() => (java = javaStressCases(runOnAttachedThread)));
+    return [...java, ...libcStressCases()];
+  },
+);

@@ -13,6 +13,7 @@ import tempfile
 import threading
 import time
 from collections import defaultdict
+from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
@@ -48,6 +49,8 @@ TABLES = {
     "Wait of a calm thread, 95th percentile": ("ms", lambda result: result["waitNs"][int(len(result["waitNs"]) * 0.95)] / 1e6),
 }
 CASE_TIMEOUT = 60
+STRESS_THREADS = 4
+MAX_STRESS_WAIT_MS = 2000
 HOST_BATCHES = 100
 EVENTS_PER_BATCH = 200
 
@@ -57,29 +60,40 @@ def title_of(name: str, threads: int, calls_per_second: int | None) -> str:
     return f"{name}, {threads} thread{'s' if threads > 1 else ''}{rate}"
 
 
+def load_cases(app: App, duration_ms: int) -> Iterator[tuple[str, Callable[[], dict[str, Any]]]]:
+    names = app.exports.case_names()
+    for name, threads, calls_per_second in LOADS:
+        if name in names:
+            options = {"threads": threads, "durationMs": duration_ms} | ({} if calls_per_second is None else {"callsPerSecond": calls_per_second})
+            yield title_of(name, threads, calls_per_second), lambda index=names.index(name), options=options: app.exports.load(index, options)
+
+
+def stress_cases(app: App, duration_ms: int) -> Iterator[tuple[str, Callable[[], dict[str, Any]]]]:
+    for index, name in enumerate(app.exports.stress_case_names()):
+        yield name, lambda index=index: app.exports.stress(index, {"threads": STRESS_THREADS, "durationMs": duration_ms})
+
+
 def run_worker(job: dict[str, Any]) -> dict[str, Any]:
     app = App(job)
     results = []
-    names = app.exports.case_names()
-    for name, threads, calls_per_second in LOADS:
-        title = title_of(name, threads, calls_per_second)
-        if name not in names or (job["pattern"] and job["pattern"].lower() not in title.lower()):
+    for title, run in (stress_cases if job["stress"] else load_cases)(app, job["round_ms"]):
+        if job["pattern"] and job["pattern"].lower() not in title.lower():
             continue
         timer = threading.Timer(CASE_TIMEOUT, app.session.detach)
         timer.start()
+        started = time.monotonic()
         try:
-            options = {"threads": threads, "durationMs": job["round_ms"], "callsPerSecond": calls_per_second}
-            result = app.exports.load(names.index(name), {key: value for key, value in options.items() if value is not None})
-            results.append({**result, "name": title})
+            results.append({**run(), "name": title})
         except frida.core.RPCException as err:
             results.append({"name": title, "error": str(err).splitlines()[0]})
         except APP_GONE as err:
-            results.append({"name": title, "error": f"the app ended: {err}"})
+            hung = time.monotonic() - started >= CASE_TIMEOUT
+            results.append({"name": title, "error": f"no result after {CASE_TIMEOUT} s, the app hangs" if hung else f"the app ended: {err}"})
             app.stop()
             app.start()
         finally:
             timer.cancel()
-        print(f"{job['title']}: {describe(results[-1])}", file=sys.stderr, flush=True)
+        print(f"{job['title']}: {(describe_stress if job['stress'] else describe)(results[-1])}", file=sys.stderr, flush=True)
     app.stop()
     return {"device": job["title"], "results": results}
 
@@ -88,6 +102,34 @@ def describe(result: dict[str, Any]) -> str:
     if error := result.get("error"):
         return f"{result['name']}: {error}"
     return f"{result['name']}: " + ", ".join(f"{value(result):.3g} {unit}" for unit, value in TABLES.values())
+
+
+def stress_failure(result: dict[str, Any]) -> str | None:
+    if error := result.get("error"):
+        return error
+    expected = result["calls"] * result["eventsPerCall"]
+    recorded, dropped = result["recorded"], result["dropped"]
+    if not result["calls"]:
+        return "the hooked function was never called"
+    if recorded > expected:
+        return f"{recorded} events of {expected} expected ones"
+    if "reloads" in result:
+        if not result["reloads"] or not recorded:
+            return f"{result['reloads']} reloads and {recorded} events"
+    elif recorded + dropped < expected:
+        return f"{expected - recorded - dropped} of {expected} events are lost"
+    if result["recordedAfterwards"] != result["callsAfterwards"] * result["eventsPerCall"]:
+        return f"{result['recordedAfterwards']} events of {result['callsAfterwards']} calls after the load"
+    if (wait_ms := result["longestWaitNs"] / 1e6) > MAX_STRESS_WAIT_MS:
+        return f"a thread waited {wait_ms:.0f} ms for one call"
+    return None
+
+
+def describe_stress(result: dict[str, Any]) -> str:
+    if failure := stress_failure(result):
+        return f"FAILED {result['name']}: {failure}"
+    reloads = f", {result['reloads']} reloads" if "reloads" in result else ""
+    return f"passed {result['name']}: {result['calls']} calls, {result['recorded']} recorded, {result['dropped']} dropped{reloads}, longest wait {result['longestWaitNs'] / 1e6:.0f} ms"
 
 
 def markdown_table(reports: list[dict[str, Any]], title: str) -> str:
@@ -163,6 +205,7 @@ def build_parser() -> argparse.ArgumentParser:
     _add_selection_args(parser, allow_all=True)
     parser.add_argument("-k", dest="pattern", help="Only run the cases whose name contains this text, e.g. '4 threads'")
     parser.add_argument("--host-only", action="store_true", help="Only measure how many events the host writes, without a device")
+    parser.add_argument("--stress", action="store_true", help="Check that the app survives and no event is lost while hooks are reloaded and on functions that frooky calls itself")
     parser.add_argument("--runtime", choices=("qjs", "v8"), default="qjs", help="JavaScript runtime (default: qjs, as frooky's)")
     parser.add_argument("--without-cmodule", action="store_true", help="Hook as on an iPhone without a jailbreak: swizzled Objective-C methods")
     parser.add_argument("--duration-ms", dest="round_ms", type=int, default=2000, help="Milliseconds per case (default: 2000)")
@@ -176,7 +219,8 @@ def main() -> int:
         return 0
     args = build_parser().parse_args()
     args.rounds = 1
-    print(host_table())
+    if not args.stress:
+        print(host_table())
     if args.host_only:
         return 0
     _apply_adb_host(args.adb_host)
@@ -188,14 +232,18 @@ def main() -> int:
     for device in devices:
         by_machine[machine_of(device)].append(device)
     with ThreadPoolExecutor(max_workers=max(1, len(by_machine))) as pool:
-        groups = pool.map(lambda group: [run_job(job_of(device, args, bundles[device.platform]), device.env()) for device in group], by_machine.values())
+        groups = pool.map(lambda group: [run_job({**job_of(device, args, bundles[device.platform]), "stress": args.stress}, device.env()) for device in group], by_machine.values())
         reports = [report for group in groups for report in group if report]
 
     if args.output:
         args.output.write_text(json.dumps(reports, indent=2) + "\n", encoding="utf-8")
-    for title in TABLES:
-        print("\n" + markdown_table(reports, title))
-    return 0 if len(reports) == len(devices) else 1
+    if not args.stress:
+        for title in TABLES:
+            print("\n" + markdown_table(reports, title))
+    failures = [f"{report['device']}: {result['name']}: {failure}" for report in reports for result in report["results"] if (failure := stress_failure(result) if args.stress else result.get("error"))]
+    if args.stress or failures:
+        print(f"\n{len(failures)} of {sum(len(report['results']) for report in reports)} cases failed" + "".join(f"\n- {failure}" for failure in failures))
+    return 0 if len(reports) == len(devices) and not failures else 1
 
 
 if __name__ == "__main__":

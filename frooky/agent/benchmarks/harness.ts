@@ -24,6 +24,19 @@ export type BenchmarkCase = {
   unavailable?: string;
 };
 
+export type StressCase = {
+  name: string;
+  config: InputFrookyConfig;
+  prepareCalls: PrepareCalls;
+  runOnOwnThread?: RunOnThread;
+  // Events of one prepared call, 0 if the hooks drop it.
+  eventsPerCall: number;
+  // Tells the events of the prepared calls from those of the app, for functions that the app calls too.
+  ownEvent?: RegExp;
+  // Removes the hooks and installs them again while the threads call the target.
+  reloads?: boolean;
+};
+
 export type PrepareCalls = (count: number) => { call: () => void; dispose?: () => void };
 export type RunOnThread = <T>(fn: () => T) => Promise<T>;
 
@@ -111,6 +124,28 @@ type Options = { rounds: number; roundMs: number };
 type LoadOptions = { threads: number; durationMs: number; callsPerSecond?: number };
 export type LoadResult = { name: string; calls: number; seconds: number; dropped: number; waitNs: number[] };
 
+export type StressResult = {
+  name: string;
+  calls: number;
+  eventsPerCall: number;
+  recorded: number;
+  dropped: number;
+  longestWaitNs: number;
+  reloads?: number;
+  callsAfterwards: number;
+  recordedAfterwards: number;
+};
+
+const RELOADED_CASES = [
+  "native: hook with an int, nativeStackTrace",
+  "java: hook, javaStackTrace",
+  "objc: hook with an int",
+  "swift: hook with an Int",
+];
+const HOOKED_MS = 50;
+const UNHOOKED_MS = 10;
+const CALLS_AFTERWARDS = 100;
+
 const CALLS_AT_ONCE = 20;
 const PACE_NS = 10e6;
 const CALM_PAUSE_US = 5000;
@@ -128,12 +163,32 @@ function clockReader(): () => number {
   };
 }
 
-export function createBenchmarkExports(spec: PlatformSpec, createCases: () => BenchmarkCase[]): RpcExports {
+export function createBenchmarkExports(
+  spec: PlatformSpec,
+  createCases: () => BenchmarkCase[],
+  createStressCases: () => StressCase[] = () => [],
+): RpcExports {
   let cases: BenchmarkCase[] | undefined;
   let agent: FrookyAgent | undefined;
   let recorded = 0;
   let sendsEvents = false;
+  let onEventText: ((ndjson: string) => void) | undefined;
+  let stressCases: StressCase[] | undefined;
   const allCases = () => (cases ??= createCases());
+  const allStressCases = (): StressCase[] =>
+    (stressCases ??= [
+      ...allCases()
+        .filter(({ name }) => RELOADED_CASES.includes(name))
+        .map(({ name, config, prepareCalls, runOnOwnThread }) => ({
+          name: `${name}, hooks reloaded`,
+          config: config!,
+          prepareCalls,
+          runOnOwnThread,
+          eventsPerCall: 1,
+          reloads: true,
+        })),
+      ...createStressCases(),
+    ]);
 
   const frookyAgent = (): FrookyAgent =>
     (agent ??= new FrookyAgent({
@@ -144,11 +199,14 @@ export function createBenchmarkExports(spec: PlatformSpec, createCases: () => Be
       logLevel: "warn",
       sendEvents: (events: BaseEvent[]) => {
         recorded += events.length;
-        if (sendsEvents) send(serializeEvents(events));
+        if (!sendsEvents) return;
+        const ndjson = serializeEvents(events);
+        onEventText?.(ndjson);
+        send(ndjson);
       },
     }));
 
-  async function hook({ attach, config }: BenchmarkCase): Promise<() => Promise<void>> {
+  async function hook({ attach, config }: Pick<BenchmarkCase, "attach" | "config">): Promise<() => Promise<void>> {
     if (config) {
       await frookyAgent().targetReady;
       await frookyAgent().loadFrookyConfig(config, CONFIG_ID);
@@ -265,6 +323,76 @@ export function createBenchmarkExports(spec: PlatformSpec, createCases: () => Be
       } finally {
         await unhook();
         for (const calls of [...busyCalls, calmCall]) calls.dispose?.();
+      }
+    },
+    stressCaseNames: () => allStressCases().map(({ name }) => name),
+    // Checks that the app survives and no event is lost, also where frooky or Frida calls the hooked functions itself.
+    async stress(index: number, { threads, durationMs }: LoadOptions): Promise<StressResult> {
+      const { name, config, prepareCalls, runOnOwnThread = runOnNewThread, eventsPerCall, ownEvent, reloads } = allStressCases()[index];
+      let recordedOwn = 0;
+      sendsEvents = true;
+      onEventText = (ndjson) => {
+        for (const line of ndjson.split("\n")) if (line && (!ownEvent || ownEvent.test(line))) recordedOwn++;
+      };
+      const busyCalls = Array.from({ length: threads }, () => prepareCalls(CALLS_AT_ONCE));
+      const calmCall = prepareCalls(1);
+      const callsAfterwards = prepareCalls(CALLS_AFTERWARDS);
+      let unhook = await hook({ config });
+      try {
+        const { eventSender } = agent as unknown as { eventSender: { droppedCount: number; size: number } };
+        const droppedBefore = eventSender.droppedCount;
+        const dropped = () => eventSender.droppedCount - droppedBefore;
+        const deadline = clockReader()() + durationMs * 1e6;
+
+        const busy = busyCalls.map(({ call }) =>
+          runOnOwnThread(() => {
+            const now = clockReader();
+            let calls = 0;
+            for (; now() < deadline; calls += CALLS_AT_ONCE) call();
+            return calls;
+          }),
+        );
+        const calm = runOnOwnThread(() => {
+          const now = clockReader();
+          let calls = 0;
+          let longestWaitNs = 0;
+          for (; now() < deadline; calls++) {
+            const paused = now();
+            usleep(CALM_PAUSE_US);
+            calmCall.call();
+            longestWaitNs = Math.max(longestWaitNs, now() - paused - CALM_PAUSE_US * 1000);
+          }
+          return { calls, longestWaitNs };
+        });
+
+        let reloadCount = 0;
+        for (const now = clockReader(); reloads && now() < deadline; reloadCount++) {
+          await sleepMilliseconds(HOOKED_MS);
+          await unhook();
+          // Frees what the removed hooks no longer keep alive, while threads may still run through them.
+          gc!();
+          await sleepMilliseconds(UNHOOKED_MS);
+          unhook = await hook({ config });
+        }
+
+        const { calls: calmCalls, longestWaitNs } = await calm;
+        const calls = (await Promise.all(busy)).reduce((sum, count) => sum + count, calmCalls);
+        await settled(() => -eventSender.size, 0);
+        if (!reloads) await settled(() => recordedOwn + dropped(), calls * eventsPerCall);
+        const result = { name, calls, eventsPerCall, recorded: recordedOwn, dropped: dropped(), longestWaitNs };
+
+        await runOnOwnThread(() => callsAfterwards.call());
+        await settled(() => recordedOwn - result.recorded, CALLS_AFTERWARDS * eventsPerCall);
+        return {
+          ...result,
+          ...(reloads ? { reloads: reloadCount } : {}),
+          callsAfterwards: CALLS_AFTERWARDS,
+          recordedAfterwards: recordedOwn - result.recorded,
+        };
+      } finally {
+        await unhook();
+        onEventText = undefined;
+        for (const calls of [...busyCalls, calmCall, callsAfterwards]) calls.dispose?.();
       }
     },
     async run(index: number, { rounds, roundMs }: Options): Promise<CaseResult> {
