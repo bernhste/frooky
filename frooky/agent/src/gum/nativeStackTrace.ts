@@ -9,12 +9,18 @@ const backtrace = Thread.backtrace as unknown as BacktraceWithOptions;
 const MAX_CACHED_SYMBOLS = 10_000;
 const symbolCache = new Map<string, string>();
 
-export function formatNativeFrame(address: NativePointer): string {
-  const key = address.toString();
+// Frida names an address "name+0x12" on Android, and "0x12" in a module without a symbol for it.
+const TRAILING_OFFSET = /(^|\+)0x([0-9a-f]+)$/;
+
+// A call that never returns, e.g. of exit(), can be the last instruction of its function. Its return address is then the
+// start of the next function, so the symbol is looked up at the byte before it, which is part of the call.
+export function formatNativeFrame(returnAddress: NativePointer): string {
+  const key = returnAddress.toString();
   let frame = symbolCache.get(key);
   if (frame === undefined) {
-    const sym = DebugSymbol.fromAddress(address);
-    frame = `${sym.name ?? address} (${sym.moduleName}:${sym.address})`;
+    const { name, moduleName } = DebugSymbol.fromAddress(returnAddress.sub(1));
+    const symbol = name?.replace(TRAILING_OFFSET, (_, prefix: string, offset: string) => `${prefix}0x${(parseInt(offset, 16) + 1).toString(16)}`);
+    frame = `${symbol ?? returnAddress} (${moduleName}:${returnAddress})`;
     if (symbolCache.size >= MAX_CACHED_SYMBOLS) symbolCache.clear();
     symbolCache.set(key, frame);
   }

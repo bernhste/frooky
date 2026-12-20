@@ -1,5 +1,5 @@
-import { canCompileCModule, describeWithCModule, untilHooked } from "../shared/testSupport";
-import { nativeStackFrames, requiresFuzzyBacktracer } from "./nativeStackTrace";
+import { canCompileCModule, describeWithCModule, onAndroid, untilHooked } from "../shared/testSupport";
+import { formatNativeFrame, nativeStackFrames, requiresFuzzyBacktracer } from "./nativeStackTrace";
 
 // kept alive for the whole file: the Interceptor may still touch a function after detach()
 const cm = canCompileCModule ? new CModule("int identity (int n) { return n; }") : null!;
@@ -39,6 +39,24 @@ describeWithCModule("nativeStackFrames()", () => {
     }
     expect(singleFuzzy).toHaveLength(1);
     expect(second).toEqual(first);
+  });
+});
+
+describe("formatNativeFrame()", () => {
+  const atoi = Module.getGlobalExportByName("atoi");
+
+  it("names the function that a return address belongs to, with the address and, on Android, its offset", () => {
+    const address = atoi.add(8);
+    const { name, moduleName } = DebugSymbol.fromAddress(address);
+    expect(name).toBe(onAndroid ? "atoi+0x8" : "atoi");
+    expect(formatNativeFrame(address)).toBe(`${name} (${moduleName}:${address})`);
+  });
+
+  // The compiler puts nothing after a call that never returns, e.g. exit().
+  it("doesn't name the next function if the call was the last instruction of its function", () => {
+    const frame = formatNativeFrame(atoi);
+    expect(frame).not.toMatch(/^atoi\b/);
+    expect(frame.endsWith(`:${atoi})`)).toBe(true);
   });
 });
 

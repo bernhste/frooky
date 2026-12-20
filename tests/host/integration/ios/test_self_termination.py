@@ -68,7 +68,7 @@ class TestUserScriptsInASelfTerminatingApp:
         # frooky reports the attempt, also if the script stops it.
         assert KILL_REPORT in report, output
         assert EXIT_REPORT in report, output
-        assert "MastgTest.mastgTest" in report, output
+        assert "endWithExit" in report, output
         assert len(find_matched_events(_is_tampered_event(True))) == 1, output
 
     def test_scripts_stop_all_checks_and_the_hook_on_the_replaced_method_records_its_call(self, run_frooky, find_matched_events, tmp_path):
