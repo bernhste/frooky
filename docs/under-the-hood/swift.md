@@ -24,7 +24,7 @@ How frooky hooks methods of Swift classes, structs and enums (`swiftClass:`, `sw
 
 `SwiftHookManager` resolves and installs Swift hooks. A Swift hook declaration names a type, by its kind (`swiftClass`, `swiftStruct` or `swiftEnum`) and its name or a pattern, and a method, by its name, its name with argument labels, or its mangled symbol. It installs one hook per method (overload) it resolves to.
 
-Swift has no runtime like Objective-C's that names methods and their types, and no type encodings. frooky finds types and methods from the metadata and symbol tables of the loaded modules, and builds against the v4 preview of [frida-swift-bridge](https://github.com/frida/frida-swift-bridge) (`4.0.0-preview.1`) to lower the Swift calling convention and read runtime values:
+Swift has no runtime like Objective-C's that names methods and their types, and no type encodings. frooky finds types and methods from the metadata and symbol tables of the loaded modules, and builds against the v4 preview of [frida-swift-bridge](https://github.com/frida/frida-swift-bridge) to lower the Swift calling convention and read runtime values:
 
 | Step      | Question                                   | Where frooky gets it from                                                                                               |
 | --------- | ------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------- |
@@ -62,11 +62,12 @@ flowchart LR
 
 The iOS agent checks `Swift.available` only when a hook file has Swift hooks (`ensureSwiftAvailable()`). If the Swift runtime is unavailable in the process, every Swift declaration is `not found` with a warning.
 
-[`swiftBridgeWorkarounds.ts`](../../frooky/agent/src/ios/swift/swiftBridgeWorkarounds.ts) works around bugs of `frida-swift-bridge` (`4.0.0-preview.1`) until upstream fixes them; see [Where the Swift Bridge Falls Short](../swift-abi.md#where-the-swift-bridge-falls-short) for these, the open bugs, and possible upstream enhancements:
+[`swiftBridgeWorkarounds.ts`](../../frooky/agent/src/ios/swift/swiftBridgeWorkarounds.ts) works around bugs of the `frida-swift-bridge` preview until upstream fixes them; see [Where the Swift Bridge Falls Short](../swift-abi.md#where-the-swift-bridge-falls-short) for these, the open bugs, and possible upstream enhancements:
 
 - **`Optional<T>` interceptor values:** unwraps `MetadataKind.Optional` values (`"none"` / `{ some: value }` and non-POD `SwiftValueObject`s of `Swift.Optional<T>`) that `Swift.Interceptor` leaves wrapped.
 - **Metadata-less imported C types (`__C.*`):** falls back to a register reader backed by [`importedCTypes.ts`](../../frooky/agent/src/ios/swift/importedCTypes.ts) when `Swift.Interceptor.attach` cannot resolve a C enum, option set, or typed constant that has no Swift type descriptor.
 - **`Swift.Character` values:** unwraps the `{ _str: string }` field object the bridge returns for a `Character` into its string.
+- **Dispatch thunks:** names the dispatch thunk of a class method as its method while the bridge attaches, as the bridge can't parse the signature of a thunk (`attachToDispatchThunk()`). Some methods of Apple's frameworks have no other symbol on a device.
 - **Dropped calls:** wraps the listener that the bridge attaches, as the bridge reads all arguments before a hook can look at the caller (`attachWithoutDroppedCalls()`, see [Filters](#filters)).
 
 frooky's own code adds what the bridge doesn't do by design:
@@ -135,7 +136,7 @@ If no method matches, frooky warns, and the declaration is `not found`. If the t
 
 A hook is described by its type, method and argument labels in logs and the hook statistics, e.g. `MyApp.Api.login(user:password:)`. Unhooking removes the hook from the listener, and the last hook of a method detaches it.
 
-Swift hooks are never swizzled: Swift methods have no `Method` to swizzle, and a class's vtable isn't changed. With Frida Gadget on a device that isn't jailbroken, Apple's Swift methods in the dyld shared cache therefore can't be hooked (see [Objective-C Hooks: Swizzling](./objc.md#swizzling)).
+Swift hooks are never swizzled: Swift methods have no `Method` to swizzle, and a class's vtable isn't changed. On an iPhone without a jailbreak, where an Objective-C method of iOS is [swizzled](./objc.md#swizzling) instead, a Swift hook therefore needs an app prepared with `gum-graft`, and a hook of one of Apple's Swift methods only records the calls from the app's own binaries, see [Missing Events](../ios.md#missing-events).
 
 **Source:**
 

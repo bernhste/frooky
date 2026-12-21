@@ -8,7 +8,6 @@ How frooky decodes the parameters and return values of [Objective-C hooks](./obj
 - [Objects](#objects)
 - [Decoders for Objects](#decoders-for-objects)
 - [Structs](#structs)
-- [Other Values](#other-values)
 
 <!-- /TOC -->
 
@@ -22,6 +21,8 @@ A value's type is the one declared in `params`, else the one from the method's t
 4. **Selectors** (`SEL`) as their name, e.g. `setObject:forKey:`, and **classes** (`Class`) as their name.
 5. **Blocks** as their address.
 6. **Structs passed or returned by value**, such as `CGRect`, as their fields, see [Structs](#structs).
+
+Return values are decoded when the method returns. A `float` or `double` return value is read from the floating point register.
 
 ## Objects
 
@@ -65,7 +66,3 @@ A struct passed or returned by value is decoded field by field:
 - A method's type encoding has the types of the fields, but not their names. frooky knows the names of `NSRange`, `CGPoint`, `CGSize`, `CGRect`, `CGVector`, `CGAffineTransform`, `CATransform3D`, `UIEdgeInsets`, `NSDirectionalEdgeInsets`, `UIOffset` and `CLLocationCoordinate2D`. Any other struct is a list of its values in their order, e.g. `[1, 2.5]`.
 - 64-bit integers are decimal strings, as for every other C value.
 - Unions, bit fields, vectors and C++ classes by value aren't decoded: they are output as e.g. `[union Value not decoded]`, and so are the arguments after them, as frooky can't tell which registers they took.
-
-## Other Values
-
-- Return values are decoded when the method returns. A `float` or `double` return value is read from the floating point register.

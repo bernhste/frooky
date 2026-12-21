@@ -17,7 +17,7 @@ hookCollections:
     hooks:
       - method: "-trackEvent:"
         params:
-          - [NSString *, name, { argFilter: { startsWith: button_ } }]
+          - ["NSString *", name, { argFilter: { startsWith: button_ } }]
       - method: "-receiveInt:"
         params:
           - [NSInteger, value, { argFilter: { min: 1001 } }]

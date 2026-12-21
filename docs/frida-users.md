@@ -42,16 +42,17 @@ frooky -U -f com.example.app hooks.yaml -l my.js  # both together
 
 ## Values and Stack Traces
 
-| Frida                                                     | frooky                                                                                                                           |
-| --------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| `send({ args: ..., ret: ... })`                           | Every call is an event with its arguments and return value, see [Output Format](./output.md)                                     |
-| `args[0].readUtf8String()` in `onEnter`                   | `params: [["char *", path]]`, or nothing for a [known function](./known-functions.md) such as `open`                             |
-| A buffer read in `onLeave`, e.g. of `read()`              | `direction: out` on the parameter, see [`direction`](./decoders.md#direction-declare-the-time-of-decoding)                       |
-| `hexdump(ptr, { length: n })`                             | [`slice`](./decoders.md#slice-decode-only-the-part-with-the-data) with the length from another parameter, and `decoder: hex`     |
-| `obj.toString()` or reading fields of a Java object       | Decoded on its own, e.g. `Intent`, `Bundle` or `Map`, see [Decoders](./decoders.md)                                              |
-| `Thread.backtrace(this.context, Backtracer.ACCURATE)`     | `nativeStackTrace: true`, see [Stack Traces](./filters-and-stack-traces.md#stack-traces)                                         |
-| `Log.getStackTraceString(Exception.$new())`               | `javaStackTrace: true`                                                                                                           |
-| An `if` on the arguments or on the caller before `send()` | [`argFilter`](./filters-and-stack-traces.md#argument-filters) and [`callerFilter`](./filters-and-stack-traces.md#caller-filters) |
+| Frida                                                       | frooky                                                                                                                           |
+| ----------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `send({ args: ..., ret: ... })`                             | Every call is an event with its arguments and return value, see [Output Format](./output.md)                                     |
+| `args[0].readUtf8String()` in `onEnter`                     | `params: [["char *", path]]`, or nothing for a [known function](./known-functions.md) such as `open`                             |
+| A buffer read in `onLeave`, e.g. of `read()`                | `direction: out` on the parameter, see [`direction`](./decoders.md#direction-declare-the-time-of-decoding)                       |
+| `hexdump(ptr, { length: n })`                               | [`slice`](./decoders.md#slice-decode-only-the-part-with-the-data) with the length from another parameter, and `decoder: hex`     |
+| `obj.toString()` or reading fields of a Java object         | Decoded on its own, e.g. `Intent`, `Bundle` or `Map`, see [Decoders](./decoders.md)                                              |
+| `Thread.backtrace(this.context, Backtracer.ACCURATE)`       | `nativeStackTrace: true`, see [Stack Traces](./filters-and-stack-traces.md#stack-traces)                                         |
+| `Log.getStackTraceString(Exception.$new())`                 | `javaStackTrace: true`                                                                                                           |
+| An `if` on the arguments or on the caller before `send()`   | [`argFilter`](./filters-and-stack-traces.md#argument-filters) and [`callerFilter`](./filters-and-stack-traces.md#caller-filters) |
+| `args[0] = ...` or `retval.replace(...)` with a fixed value | [`set`](./set-values.md) on the parameter or on `returns`                                                                        |
 
 ## What frooky Does for You
 
@@ -65,9 +66,9 @@ What you otherwise write yourself in a Frida script:
 
 ## What Stays in a Frida Script
 
-frooky records calls, it doesn't change them. Load your own script with `-l` for:
+frooky is meant to record calls. A hook file can only [set](./set-values.md) an argument or a return value to a fixed value. Load your own script with `-l` for:
 
-- changing arguments or return values, e.g. to bypass root detection or certificate pinning
+- every other change, e.g. a computed value, or to bypass root detection or certificate pinning
 - calling functions of the app
 - anything else that isn't a hook, e.g. reading memory or enumerating objects
 

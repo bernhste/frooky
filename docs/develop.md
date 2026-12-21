@@ -49,8 +49,6 @@ For the device tests you also need:
 | iOS Simulator (iPhone 18) on a Mac                                     | iOS 27.2 and 27.3                 | Local (no Gadget), and Gadget (from the devcontainer) |
 | iPhone SE (2nd generation), not jailbroken                             | iOS 27.2 and 27.3                 | Frida Gadget, grafted with `gum-graft`                |
 
-Android 17 isn't supported yet: with Frida 17.31.1, a debuggable app crashes once a hooked Java method runs, and when Frida spawns it.
-
 ## Tests
 
 | Tests                       | Where                                | Needs                         | Run                                                               |
@@ -118,14 +116,14 @@ Building the iOS target apps needs a Mac with Xcode. Swift hooks need an arm64 p
 
 ### In the Simulator on the Mac
 
-Simulator apps are processes of the Mac, so frooky reaches them without `-U`, frida-server or Gadget. Frida 17.31.1 or newer is needed, and attaching may need `sudo DevToolsSecurity -enable`.
+Simulator apps are processes of the Mac, so frooky reaches them without `-U`, frida-server or Gadget. Attaching may need `sudo DevToolsSecurity -enable`.
 
 ```bash
-xcrun simctl boot "iPhone 16"                    # if no Simulator runs
-cd tests/target-apps/ios
-make build-all install-all                       # value-passing, value-passing-release (stripped), self-terminating
-cd ../../../frooky/agent && npm run test:ios:simulator
-cd ../.. && uv run pytest tests/host/integration/ios
+xcrun simctl boot "iPhone 18"                    # if no Simulator runs
+uv run scripts/target_apps.py build -p ios       # value-passing, value-passing-release (stripped), self-terminating
+uv run scripts/devices.py install --platform ios
+(cd frooky/agent && npm run test:ios:simulator)
+uv run pytest tests/host/integration/ios
 ```
 
 An app's `app.mk` sets its build configuration and `GADGET_ON_LOAD`. Every app embeds `MastgSDK.framework`, built from `tests/target-apps/ios/MastgSDK`.

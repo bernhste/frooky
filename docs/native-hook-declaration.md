@@ -49,15 +49,15 @@ A native function has no type information at runtime, so frooky decodes the comm
 ```yaml
 module: libssl.so
 hooks:
-  - ENGINE_load_builtin_engines
-  - ENGINE_cleanup
+  - SSL_new
+  - SSL_free
 ```
 
-This hooks these two functions of [OpenSSL](https://docs.openssl.org/master/man3/ENGINE_add):
+This hooks these two functions of [OpenSSL](https://docs.openssl.org/master/man3/SSL_new/):
 
 ```c
-void ENGINE_load_builtin_engines(void);
-void ENGINE_cleanup(void);
+SSL *SSL_new(SSL_CTX *ctx);
+void SSL_free(SSL *ssl);
 ```
 
 ### Known Functions
@@ -196,20 +196,18 @@ For a function that frooky doesn't [know](#known-functions), or to decode a valu
 ```yaml
 module: libssl.so
 hooks:
-  - symbol: OSSL_CMP_validate_cert_path
+  - symbol: SSL_use_certificate_file
     params:
-      - ["const OSSL_CMP_CTX *", ctx]
-      - ["X509_STORE *", trusted_store]
-      - ["X509 *", cert]
+      - ["SSL *", ssl]
+      - ["const char *", file]
+      - [int, type]
     returns: int
 ```
 
-This hooks this function of [OpenSSL](https://docs.openssl.org/master/man3/OSSL_CMP_validate_msg/):
+This hooks this function of [OpenSSL](https://docs.openssl.org/master/man3/SSL_CTX_use_certificate/):
 
 ```c
-int OSSL_CMP_validate_cert_path(const OSSL_CMP_CTX *ctx,
-                                X509_STORE *trusted_store,
-                                X509 *cert);
+int SSL_use_certificate_file(SSL *ssl, const char *file, int type);
 ```
 
 How each type is decoded, e.g. `char *` as a string and `int *` as the `int` it points to, is described in [Decoders for Native Hooks](./decoders-native.md). If a library has its own names for basic types, e.g. `GLfloat`, say what they stand for with [`types`](./decoders-native.md#own-type-names). Buffers and output parameters need a [`slice` or a `direction`](./decoders.md#decoder-settings).

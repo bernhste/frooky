@@ -1,11 +1,11 @@
 # Swift Calling Convention (iOS, Preview)
 
-Developer notes on what frooky needs to hook Swift functions: where a Swift function is, what its types are, in which registers or memory its values are, and how to decode them. frooky hooks Swift methods with the v4 preview of [frida-swift-bridge](https://github.com/frida/frida-swift-bridge) (`4.0.0-preview.1`, `Swift.Interceptor.attach` / `attachAsync`, wrapped by `attachSwiftHook()` in [`swiftHook.ts`](../frooky/agent/src/ios/swift/hook/swiftHook.ts)) and formats the resulting values in [`swiftDecoders.ts`](../frooky/agent/src/ios/swift/decoders/swiftDecoders.ts).
+Developer notes on what frooky needs to hook Swift functions: where a Swift function is, what its types are, in which registers or memory its values are, and how to decode them. frooky hooks Swift methods with the v4 preview of [frida-swift-bridge](https://github.com/frida/frida-swift-bridge) (`Swift.Interceptor.attach` / `attachAsync`, wrapped by `attachSwiftHook()` in [`swiftHook.ts`](../frooky/agent/src/ios/swift/hook/swiftHook.ts)) and formats the resulting values in [`swiftDecoders.ts`](../frooky/agent/src/ios/swift/decoders/swiftDecoders.ts).
 
 > [!IMPORTANT]
 > frooky hooks and decodes Swift by rules, not by a list of known functions or types. For a method it finds, it reads the parameter and return types from the method's demangled symbol, the layout of each type from the Swift runtime's metadata in the running app, and applies the rules of the calling convention to that layout. This works for types frooky has never seen: the app's own, and those of any Apple framework, e.g. `Calendar.range(of:in:for:)`, which no part of frooky names.
 >
-> The functions and types this page names are examples that check a rule: one per rule, measured by the [Swift ABI probe](#the-swift-abi-probe) or tested by an agent test. They aren't what frooky is limited to. What frooky can't hook or decode yet is in the "skipped" and "open" rows of the [ABI matrix](#abi-matrix) and in [Open Questions](#open-questions).
+> The functions and types this page names are examples that check a rule: one per rule, measured by the [Swift ABI probe](#the-swift-abi-probe) or tested by an agent test. They aren't what frooky is limited to. What frooky can't hook or decode yet is in [Open Questions](#open-questions).
 
 <!-- TOC -->
 
@@ -92,7 +92,7 @@ The registers of a value follow from its type's layout and the parameters before
 
 ## ABI Matrix
 
-What frooky's Swift hooks read where, and what is still open: one row per kind of value. A row holds for every type of its kind, of the app or of a framework; the types in parentheses are examples. Measured: in the [type catalog](#measured-type-catalog) or [Apple's APIs](#measured-apples-apis) below. frooky: done, skipped (the hook is skipped with a warning), or open. Tests: agent tests in `swiftHookManager.*.test.ts`, `swiftDecoders.test.ts` and `swiftDecoderResolver.test.ts`, integration tests in `tests/host/integration/ios/`, which check that the examples resolve and record one event of `passString`. Update both tables with each step.
+What frooky's Swift hooks read where: one row per kind of value. A row holds for every type of its kind, of the app or of a framework; the types in parentheses are examples. Measured: in the [type catalog](#measured-type-catalog) or [Apple's APIs](#measured-apples-apis) below. frooky: done, skipped (the hook is skipped with a warning), or open. At present every row is done; what isn't supported is in [Open Questions](#open-questions). Tests: agent tests in `swiftHookManager.*.test.ts`, `swiftDecoders.test.ts` and `swiftDecoderResolver.test.ts`, integration tests in `tests/host/integration/ios/`, which check that the examples resolve and record one event of `passString`. Update both tables with each step.
 
 | Value                                                                               | Where (arm64)                                                                                                                                                                 | frooky                                                                                        |
 | ----------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
@@ -154,7 +154,7 @@ The tests of each kind of value:
 | `self` of a struct or enum                                                          | events of `Data.write(to:options:)`, `Calendar.date(byAdding:...)`                                        |
 | `throws`                                                                            | events of `passThrowing`, `Data.write(to:options:)`                                                       |
 | `async`                                                                             | event of `passAsync`                                                                                      |
-| arm64e (Apple's frameworks on a device)                                             | device probe ([`ios-device-arm64e.json`](swift-abi/ios-device-arm64e.json))                               |
+| arm64e (Apple's frameworks on a device)                                             | device probe ([`ios-device-arm64e.json`](./swift-abi/ios-device-arm64e.json))                             |
 
 ## Passed Directly or by Address
 
@@ -170,7 +170,7 @@ A struct or enum that isn't `@frozen` is passed by address whatever its fields a
 
 The evidence for [the rules](#the-rules), not a list of what frooky supports: each row is the one value the [Swift ABI probe](#the-swift-abi-probe) passes to check one rule, and the rule holds for every type of that kind. `struct of 4 Ints` checks that a struct of up to 4 parts is passed in registers, for any struct; `Int?` checks the tag register of an `Optional` of a type that uses all its bit patterns.
 
-Measured by the type catalog of the probe: one function of the target app's `MastgAbiCatalog` per kind of value, which returns what it gets, called with markers, e.g. the Int `0x0A0A0A0A0A0A0A01` and the Double 1.5 (iOS 27.2 Simulator, app built with the iOS 27.2 SDK, arm64, [`ios-simulator-arm64.json`](swift-abi/ios-simulator-arm64.json); and iPhone12,8, iOS 27.2.1, arm64 app with arm64e frameworks, [`ios-device-arm64e.json`](swift-abi/ios-device-arm64e.json)). The reports also list copies of a marker the caller left in scratch registers such as x8 and in its own stack frame; this table lists only where the function gets and returns the value.
+Measured by the type catalog of the probe: one function of the target app's `MastgAbiCatalog` per kind of value, which returns what it gets, called with markers, e.g. the Int `0x0A0A0A0A0A0A0A01` and the Double 1.5 (iOS 27.2 Simulator, app built with the iOS 27.2 SDK, arm64, [`ios-simulator-arm64.json`](./swift-abi/ios-simulator-arm64.json); and iPhone12,8, iOS 27.2.1, arm64 app with arm64e frameworks, [`ios-device-arm64e.json`](./swift-abi/ios-device-arm64e.json)). The reports also list copies of a marker the caller left in scratch registers such as x8 and in its own stack frame; this table lists only where the function gets and returns the value.
 
 | Value                                                   | Argument                                                                                   | Returned                                               |
 | ------------------------------------------------------- | ------------------------------------------------------------------------------------------ | ------------------------------------------------------ |
@@ -218,7 +218,7 @@ Measured by the type catalog of the probe: one function of the target app's `Mas
 
 The same rules, checked on calls of Apple's frameworks as the app's compiled code makes them, e.g. that a struct of a library that isn't `@frozen` is passed by address even if it is 8 bytes. frooky hooks other APIs of these frameworks the same way: the hooks of `docs/examples/ios/swift/api_examples.yaml` and their agent tests are on APIs the probe never measured.
 
-Measured by the [Swift ABI probe](#the-swift-abi-probe) in the iOS target app's `MastgSwiftApis`, with the registers on entry of each function. Reports: [`ios-simulator-arm64.json`](swift-abi/ios-simulator-arm64.json) (iOS 27.2 Simulator, app built with the iOS 27.2 SDK, arm64, Frida 17.31.1) and [`ios-device-arm64e.json`](swift-abi/ios-device-arm64e.json) (iPhone12,8, iOS 27.2.1, arm64 app with arm64e frameworks, Frida 17.31.0).
+Measured by the [Swift ABI probe](#the-swift-abi-probe) in the iOS target app's `MastgSwiftApis`, with the registers on entry of each function. Reports: [`ios-simulator-arm64.json`](./swift-abi/ios-simulator-arm64.json) (iOS 27.2 Simulator, app built with the iOS 27.2 SDK, arm64, Frida 17.31.1) and [`ios-device-arm64e.json`](./swift-abi/ios-device-arm64e.json) (iPhone12,8, iOS 27.2.1, arm64 app with arm64e frameworks, Frida 17.31.0).
 
 | Call                                                       | Registers on entry                                                                                                                                          | Rule                                                                                                                                                                                           |
 | ---------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -267,7 +267,7 @@ From the value witness tables, measured by the probe for the structs it passes. 
 | `CryptoKit.SymmetricKey`   |       `CryptoKit`        |  8   | ❌  |       ✅        |
 
 - With Xcode's debug dylib setting, a Debug build of the target app has its code in `MASTestApp.debug.dylib`, otherwise in `MASTestApp`.
-- In the simulator, the app and Apple's frameworks are arm64 (CPU subtype 0). On a device, user apps are arm64 while Apple's frameworks in the dyld shared cache are arm64e (CPU subtype `0x80000002`): every layout and register location in [`ios-device-arm64e.json`](swift-abi/ios-device-arm64e.json) matches the simulator's. Only `md5.update(bufferPointer:)` wasn't entered on the device, so its row in [Apple's APIs](#measured-apples-apis) is measured in the simulator alone. frooky strips pointer authentication bits (`strip()`) when reading metadata, value witness tables and indirect descriptors.
+- In the simulator, the app and Apple's frameworks are arm64 (CPU subtype 0). On a device, user apps are arm64 while Apple's frameworks in the dyld shared cache are arm64e (CPU subtype `0x80000002`): every layout and register location in [`ios-device-arm64e.json`](./swift-abi/ios-device-arm64e.json) matches the simulator's. Only `md5.update(bufferPointer:)` wasn't entered on the device, so its row in [Apple's APIs](#measured-apples-apis) is measured in the simulator alone. frooky strips pointer authentication bits (`strip()`) when reading metadata, value witness tables and indirect descriptors.
 
 ## Demangled Names of Apple's APIs
 
@@ -284,75 +284,20 @@ A type's name alone can match types of several modules, also of private framewor
 
 frooky uses `frida-swift-bridge` (`4.0.0-preview.1`). What it lacks falls in three groups: bugs frooky works around, bugs frooky doesn't run into, and enhancements upstream could add that would make frooky's own code simpler. The bugs, and the enhancements without which every call is slow (Issue 5 and Issue 6) or the result of an `async` method is missing (Issue 7), get a workaround in [`swiftBridgeWorkarounds.ts`](../frooky/agent/src/ios/swift/swiftBridgeWorkarounds.ts), each in the `Issue N` section of its number; once an upstream release fixes one, its workaround can be removed.
 
-- **Bug:** Issue 1: `Swift.Interceptor` doesn't unwrap an `Optional` (`runtime/interceptor.ts`, `decodeBorrowedValue`)
-  - Workaround: turns `"none"`, `{ some: value }` and a `SwiftValueObject` of an `Optional` into `null` or the value
-  - In frooky: `unwrapInterceptorValue()` in `swiftBridgeWorkarounds.ts`, called by the decoders
-- **Bug:** Issue 2: `attach()` throws on imported C types (`runtime/symbolication.ts`, `resolveObjCType`)
-  - Workaround: on that error, hooks the method with Gum's `Interceptor` and reads the registers itself, with the C types of `importedCTypes.ts` (arm64, register arguments only)
-  - In frooky: `attachWithImportedCFallback()` in `swiftBridgeWorkarounds.ts`, by `attachSwiftHook()`
-- **Bug:** Issue 3: a `Character` arrives as `{ _str: string }` (`abi/instance.ts`, `PRIMITIVE_READERS`)
-  - Workaround: unwraps it into its string
-  - In frooky: `unwrapSwiftCharacter()` in `swiftBridgeWorkarounds.ts`, called by the decoders
-- **Open bug:** A `Bool` is read from its whole byte (`abi/instance.ts`, `PRIMITIVE_READERS`)
-  - Nothing: the events of `passBool` are right
-- **Open bug:** `Swift.markFrozen()` is ignored on enums (`runtime/calling-convention.ts`, `isResilientNominal`)
-  - Nothing: marks the `@frozen` enums of `frozenSwiftTypes.ts` too, but the bridge decides by whether an enum exports its case tags
-  - In frooky: `seedFrozenSdkTypes()` in `swiftRuntimeTypes.ts`
-- **Open bug:** An unbound indirect type descriptor is `NULL`, not `null` (`image/sections.ts`, `resolveTypeMetadataRecord`)
-  - Nothing: if listing a module's types faults, frooky catches it and skips that module's types
-  - In frooky: `indexModules()` in `swiftRuntimeTypes.ts`
-- **Enhancement:** No list of the `@frozen` types of Apple's SDKs (`runtime/calling-convention.ts`, `isResilientNominal`)
-  - Bypass: marks every type of the generated `frozenSwiftTypes.ts` with `Swift.markFrozen()`
-  - In frooky: `seedFrozenSdkTypes()` in `swiftRuntimeTypes.ts`
-- **Enhancement:** `isSwiftObject()` only accepts a `CallResult` (`runtime/method.ts`)
-  - Bypass: a type guard of `unknown` that casts
-  - In frooky: `isSwiftBridgeObject()` in `decoders/swiftBridging.ts`
-- **Enhancement:** A struct of only `String`s and primitives arrives as a plain field object (`abi/instance.ts`, `embedsManagedReference`)
-  - Bypass: rebuilds the struct from its fields to call `_bridgeToObjectiveC()`
-  - In frooky: `withReconstructedSwiftStruct()` in `decoders/swiftBridging.ts`
-- **Enhancement:** `onComplete` of `attachAsync` gets a new `this` (`runtime/interceptor.ts`, `attachAsync`)
-  - Bypass: keeps a call's state under its async context, `onEnter`'s second argument and `x22` in `onComplete`
-  - In frooky: `attachAsyncSwiftHook()` in `hook/swiftHook.ts`
-- **Enhancement:** The member index misses methods without exports (`runtime/symbol-index.ts`, `enumerateMethods`)
-  - Bypass: finds a type's methods in the module's symbol table and exports itself
-  - In frooky: `findTypeMethods()` in `swiftMethodSymbols.ts`
-- **Enhancement:** `planWrite()` can't write tuple fields (`abi/instance.ts`)
-  - Nothing: a `Foundation.UUID` is decoded as its field array, not as the `NSUUID` it bridges to
-- **Enhancement:** No name for a type in an extension whose extended type isn't resolved (`abi/context-descriptor.ts`)
-  - Nothing needed: `$type.name` falls back to the name in the type's metadata
-  - In frooky: `indexModules()` in `swiftRuntimeTypes.ts`
-- **Enhancement:** Issue 5: `attach()` and `attachAsync()` read all arguments before `onEnter` (`runtime/interceptor.ts`)
-  - Workaround: wraps the listener that the bridge attaches, so that a call the `callerFilter` drops never reaches the bridge
-  - In frooky: `attachWithoutDroppedCalls()` in `swiftBridgeWorkarounds.ts`, by `attachSwiftHook()`
-- **Enhancement:** Issue 6: `attach()` looks up how each value is passed again in every call (`runtime/interceptor.ts`)
-  - Workaround: reads the registers itself if a function only takes and returns plain values in registers (arm64)
-  - In frooky: `attachToPlainFunction()` in `swiftBridgeWorkarounds.ts`, by `attachSwiftHook()`
-- **Enhancement:** Issue 7: `attachAsync()` creates machine code to see a call complete, which iOS forbids without a jailbreak (`runtime/interceptor.ts`, `getCompletionTrampoline`)
-  - Workaround: hooks the function where the caller continues, if `gum-graft` prepared it, and passes the registers to the bridge's own callback
-  - In frooky: `attachAsyncWithoutNewCode()` in `swiftBridgeWorkarounds.ts`, by `attachSwiftHook()`
-- **Enhancement:** `$container()` reads every element of a collection (`abi/container.ts`, `decodeArray`)
-  - Bypass: reads arrays itself, up to `maxItems`; `Set` and `Dictionary` still come from `$container()`
-  - In frooky: `SwiftArray` in `decoders/swiftMemoryReaders.ts`
-- **Enhancement:** `frida-swift-bridge/abi` doesn't export its lowering (`abi.ts`)
-  - Bypass: reimplements it for the fallback of Issue 2 (`loweredScalarsOf()`, `floatClassOf()`)
-  - In frooky: `swiftBridgeWorkarounds.ts`
-- **By design:** A thrown Objective-C error arrives as a bare pointer (`runtime/thrown-error.ts`)
-  - Describes the error in `x21` as the `NSError` it bridges to
-  - In frooky: `describeThrownError()` in `hook/swiftHook.ts`
-
 ### Bugs Worked Around in frooky
 
 - **Issue 1: `Optional<T>` unwrapping in `Swift.Interceptor` (`runtime/interceptor.ts`, `decodeBorrowedValue`):** Unlike `decodeReturn()` in `runtime/method.ts`, `decodeBorrowedValue()` omits `MetadataKind.Optional` unwrapping, surfacing POD optionals via `readEnum()` as `"none"` / `{ some: value }` and non-POD optionals (e.g. `Optional<Foundation.URL>`, `Optional<Foundation.Data>`) as a `SwiftValueObject` of `Swift.Optional<T>`. Worked around by `unwrapInterceptorValue()`.
 - **Issue 2: Metadata-less imported C types (`runtime/symbolication.ts`, `resolveObjCType` / `resolveType`):** Only checks Objective-C classes (`So<len><name>C`), Objective-C protocols (`So<len><name>_p`), and `__swift5_types`, assuming that a C struct or enum under `__C` has a descriptor. Apple SDK frameworks emit no Swift type descriptors for `NS_ENUM`, `NS_OPTIONS`, and `NS_TYPED_ENUM` (e.g. `__C.NSDataWritingOptions`, `__C.NSDataBase64EncodingOptions`, `__C.NSURLRequestCachePolicy`, `__C.NSURLResourceKey`), causing `Swift.Interceptor.attach()` to throw `could not resolve type: __C.<Name>`. Upstream could try `So<len><name>V` / `O` manglings and expose a C-type registration hook; worked around on arm64 (for register-passed arguments) by `attachWithImportedCFallback()`, backed by `importedCTypes.ts`.
 - **Issue 3: `Swift.Character` omitted from `PRIMITIVE_READERS` (`abi/instance.ts`):** `PRIMITIVE_READERS` decodes `Swift.String` as a JS string via `readString()`, but omits `Swift.Character` (`@frozen public struct Character { var _str: String }`), surfacing `{ _str: string }` field snapshots instead. Worked around by `unwrapSwiftCharacter()`.
+- **Issue 4: Dispatch thunks (`runtime/interceptor.ts`, `parsedSignatureAt`):** `symbolicate()` names the dispatch thunk of a class method (`...Tj`) with the prefix "dispatch thunk of", which `parseSwiftSignature()` rejects, so `Swift.Interceptor.attach()` throws `could not parse signature: dispatch thunk of <method>`, although a thunk takes the arguments of its method in the same registers. Some methods of Apple's frameworks have no other symbol on a device, e.g. `Foundation.JSONEncoder.encode(_:)`. Worked around by `attachToDispatchThunk()`, which names the thunk as its method while the bridge attaches.
 
 ### Open Bugs
 
 frooky's hooks don't run into these yet:
 
-- **`PRIMITIVE_READERS["Swift.Bool"]` reads the full byte (`abi/instance.ts`):** Uses `p.readU8() !== 0` instead of `(p.readU8() & 1) !== 0` (`swiftcc` `i1` only defines bit 0).
-- **`Swift.markFrozen()` ignored on enums (`runtime/calling-convention.ts`, `isResilientNominal`):** Returns `exportsOwnEnumCase(...)` for `ContextDescriptorKind.Enum` before checking `frozenTypes.has(fullName)`.
-- **Unbound (`0x0`) indirect type descriptors (`image/sections.ts`, `resolveTypeMetadataRecord`):** For `INDIRECT_TYPE_DESCRIPTOR`, `direct.readPointer().strip()` returns Frida `NULL` (`ptr("0x0")`) instead of JS `null` on weak-linked unbound symbols, so `enumerateTypeRecords()` yields it and a reader of the descriptor faults.
+- **`PRIMITIVE_READERS["Swift.Bool"]` reads the full byte (`abi/instance.ts`):** Uses `p.readU8() !== 0` instead of `(p.readU8() & 1) !== 0` (`swiftcc` `i1` only defines bit 0). The events of `passBool` are right.
+- **`Swift.markFrozen()` ignored on enums (`runtime/calling-convention.ts`, `isResilientNominal`):** Returns `exportsOwnEnumCase(...)` for `ContextDescriptorKind.Enum` before checking `frozenTypes.has(fullName)`. frooky marks the `@frozen` enums of `frozenSwiftTypes.ts` too (`seedFrozenSdkTypes()` in `swiftRuntimeTypes.ts`), but the bridge decides by whether an enum exports its case tags.
+- **Unbound (`0x0`) indirect type descriptors (`image/sections.ts`, `resolveTypeMetadataRecord`):** For `INDIRECT_TYPE_DESCRIPTOR`, `direct.readPointer().strip()` returns Frida `NULL` (`ptr("0x0")`) instead of JS `null` on weak-linked unbound symbols, so `enumerateTypeRecords()` yields it and a reader of the descriptor faults. If listing a module's types faults, frooky catches it and skips that module's types (`indexModules()` in `swiftRuntimeTypes.ts`).
 
 ### Possible Upstream Enhancements
 
@@ -365,7 +310,8 @@ The bridge works as designed here, but frooky needs more and adds it in its own 
 - **Methods without exports (`runtime/method.ts` & `runtime/symbol-index.ts`, `enumerateMethods`):** The member index reads a module's exports and, of its symbol table, only the initializers (`fC`/`fc`), because the whole table of a framework costs megabytes; so it misses the `internal` and `private` methods of an app, which only its symbol table (`LC_SYMTAB`) lists. Reading the symbol table of the main executable, which is small, would replace `findTypeMethods()` in `swiftMethodSymbols.ts`.
 - **Tuple fields in `planWrite()` (`abi/instance.ts`):** Throws `writeValue: unsupported metadata kind` on `MetadataKind.Tuple` (e.g. `Foundation.UUID`'s 16-element `UInt8` tuple field), though `readValue()` reads tuples, so a `Foundation.UUID` can't be rebuilt to bridge to `NSUUID` and is decoded as its field array.
 - **Names of types in an extension (`abi/context-descriptor.ts`, `computeFullTypeName`):** Returns `null` when `extendedTypeName(ctx)` can't resolve the extended type. A type's facade then falls back to the name in its metadata (`$type.name`), which frooky indexes (see [Under the Hood: Swift Hooks](./under-the-hood/swift.md#resolve-the-type)).
-- **Lazy arguments and more of `/abi` (`runtime/interceptor.ts` & `abi.ts`):** `Swift.Interceptor.attach()` reads all arguments (`materializeArgs()`, `values()`) before `onEnter`, with no way to skip a call first (Issue 5 works around it for the caller filter) and no byte limit before `readString()`. It also goes through the metadata of every type again in each call, and defines `self` and `typeArguments` as new properties of the invocation context, which adds ~35 µs to a call; planning the registers and readers once in `attach()` would save most of it. Until then, frooky itself reads the values of a function that only takes and returns integers, `Bool`, `Double`, `Float`, `String`, `Data`, arrays, and optionals of these (Issue 6). Functions with a generic type or parameter, `async`, typed throws or stack arguments stay with the bridge. `frida-swift-bridge/abi` doesn't export `loweredScalars`, `ArgumentAllocator`, `placeResultScalars`, or `floatClass`, which the fallback of Issue 2 reimplements.
+- **Lazy arguments and more of `/abi` (`runtime/interceptor.ts` & `abi.ts`):** `Swift.Interceptor.attach()` reads all arguments (`materializeArgs()`, `values()`) before `onEnter`, with no way to skip a call first (Issue 5 works around it for the caller filter, `attachWithoutDroppedCalls()`) and no byte limit before `readString()`. It also goes through the metadata of every type again in each call, and defines `self` and `typeArguments` as new properties of the invocation context, which adds ~35 µs to a call; planning the registers and readers once in `attach()` would save most of it. Until then, frooky itself reads the values of a function that only takes and returns integers, `Bool`, `Double`, `Float`, `String`, `Data`, arrays, and optionals of these (Issue 6, `attachToPlainFunction()`). Functions with a generic type or parameter, `async`, typed throws or stack arguments stay with the bridge. `frida-swift-bridge/abi` doesn't export `loweredScalars`, `ArgumentAllocator`, `placeResultScalars`, or `floatClass`, which the fallback of Issue 2 reimplements (`loweredScalarsOf()`, `floatClassOf()`).
+- **Completion of `attachAsync()` without new code (`runtime/interceptor.ts`, `getCompletionTrampoline`):** To see a call complete, the bridge replaces the address where the caller continues by a trampoline that it writes at run time, which iOS forbids without a jailbreak: `onComplete` ends the app there. frooky hooks the function where the caller continues instead, if `gum-graft` prepared it, and passes the registers to the bridge's own callback (Issue 7, `attachAsyncWithoutNewCode()`). Upstream could attach to that function itself where code signing is required.
 - **A limit for `$container()` (`abi/container.ts`):** Decodes every element of an array, `Set` or `Dictionary` before it returns, so the thread that calls a function with a buffer of a million bytes (`[UInt8]`) waits for all of them, though a hook records only `maxItems`. frooky reads arrays itself (`SwiftArray` in `decoders/swiftMemoryReaders.ts`).
 
 A thrown error that is an Objective-C object arrives as a bare pointer, as every Objective-C object does from the bridge, to be wrapped in `ObjC.Object`; frooky describes it as the `NSError` it bridges to (`describeThrownError()` in `hook/swiftHook.ts`).
@@ -374,7 +320,7 @@ A thrown error that is an Objective-C object arrives as a bare pointer, as every
 
 - Generic signatures with same-type `where` clauses (e.g. `where A.ParseOutput == Foundation.URL`), parameter packs (`repeat each T`), and noncopyable (`~Copyable`) types.
 - A Release build, whose optimizer can change the parameters of functions it sees every call of. A stripped build (the target app `value-passing-release`) has no symbols of the app's own Swift methods: frooky finds no method of its structs, enums and classes, and warns that the module has no Swift symbols. Hooks of Apple's APIs and of Objective-C methods work as in a Debug build (`tests/host/integration/ios/test_stripped_app.py`).
-- An arm64e process binary (system daemons): user apps on iOS run as arm64 against arm64e frameworks, measured in [`ios-device-arm64e.json`](swift-abi/ios-device-arm64e.json).
+- An arm64e process binary (system daemons): user apps on iOS run as arm64 against arm64e frameworks, measured in [`ios-device-arm64e.json`](./swift-abi/ios-device-arm64e.json).
 
 ## The Swift ABI Probe
 
@@ -388,7 +334,7 @@ It isn't needed to hook anything: frooky never reads its reports, and a function
 
 It is a Frida script ([`swiftAbiProbe.ts`](../frooky/agent/probes/ios/swiftAbiProbe.ts)) that a small Node script ([`runSwiftAbiProbe.ts`](../frooky/agent/probes/ios/runSwiftAbiProbe.ts)) loads into the iOS target app. It has two parts:
 
-- The type catalog ([`swiftAbiCatalog.ts`](../frooky/agent/probes/ios/swiftAbiCatalog.ts)): one function of the app's `MastgAbiCatalog` per kind of value, which returns what it gets: signed and unsigned integers of several sizes, `Bool`, `Double`, `Float`, `String`, `Character`, `Data`, `Date`, `URL`, `Optional`s of `Int`, `Int32`, `Double`, `String`, `Data`, a struct, an enum and a class, enums with and without payloads, a tuple, structs of 4 and 5 words, of two `Int32`, of a `Bool`, an `Int8` and a `Float`, and of a struct and a `String`, an `Array` of `Int` and of `String`, a `Set`, a `Dictionary`, a class instance and `self` of its method, an `inout` parameter, a closure, generic parameters without and with a protocol constraint (`Hashable`, `DataProtocol`), existentials of a protocol and of a class-only protocol, and a throwing function, plus the same kinds in other orders and more parameters than argument registers. A value whose bits it can't predict, e.g. `nil` of a `String?`, it reports as "see the registers". The app calls each with markers, values whose bits the probe looks for: each part of each value, e.g. both words of a `String`, in the registers (x0–x8, x20, x21, d0–d7 and s0–s7) and the stack words on entry and in the registers on leave, directly or at an address one of them holds. The runner prints one line per entry, e.g. `String: x0, x1 -> x0, x1`.
+- The type catalog ([`swiftAbiCatalog.ts`](../frooky/agent/probes/ios/swiftAbiCatalog.ts)): one function of the app's `MastgAbiCatalog` per kind of value, which returns what it gets: signed and unsigned integers of several sizes, `Bool`, `Double`, `Float`, `String`, `Character`, `Data`, `Date`, `URL`, `Optional`s of `Int`, `Int32`, `Double`, `String`, `Data`, a struct, an enum and a class, enums with and without payloads, a tuple, structs of 4 and 5 words, of two `Int32`, of a `Bool`, an `Int8` and a `Float`, and of a struct and a `String`, an `Array` of `Int` and of `String`, a `Set`, a `Dictionary`, a class instance and `self` of its method, an `inout` parameter, a closure, generic parameters without and with a protocol constraint (`Hashable`, `DataProtocol`), existentials of a protocol and of a class-only protocol, and a throwing function, plus the same kinds in other orders and more parameters than argument registers. A value whose bits it can't predict, e.g. `nil` of a `String?`, it reports as "see the registers". The app calls each with markers, values whose bits the probe looks for: each part of each value, e.g. both words of a `String`, in the registers (x0 to x8, x20, x21, d0 to d7 and s0 to s7) and the stack words on entry and in the registers on leave, directly or at an address one of them holds. The runner prints one line per entry, e.g. `String: x0, x1 -> x0, x1`.
 - The special cases: `self` of a struct, a nested type, and Apple's APIs, whose structs a library passes by address unless they are `@frozen`, among them CryptoKit's `HMAC<SHA256>.authenticationCode(for:using:)`, generic over its hash function and its data. They report the registers on entry and leave and the bytes at x8 of the functions they hook.
 
 It writes one JSON report, with the layouts of the structs it passes, and where it was measured:
@@ -410,6 +356,6 @@ The app must be installed: the target app by default, another with `FRIDA_TEST_A
 
 No CI workflow runs the probe: a developer runs it, on a Mac for the simulator and on a device, when a new iOS, Xcode or Swift version comes out or frooky is to support a new kind of value. The [`update-swift-abi`](../.agents/skills/update-swift-abi/SKILL.md) skill describes the steps: regenerate the SDK's tables, run the probe, compare the reports, and update the rules, the tests and this page.
 
-The reports this page is based on are in [`docs/swift-abi/`](swift-abi/), one per kind of device and architecture, e.g. `ios-simulator-arm64.json` or `ios-device-arm64e.json`. Both were measured by attaching to the app's `FridaGadget` from a Linux host (`-H`), so their `host` names no Xcode. Replace one when a probe of the same kind measures something else, and update this page with it.
+The reports this page is based on are in [`docs/swift-abi/`](./swift-abi/), one per kind of device and architecture, e.g. `ios-simulator-arm64.json` or `ios-device-arm64e.json`. Both were measured by attaching to the app's `FridaGadget` from a Linux host (`-H`), so their `host` names no Xcode. Replace one when a probe of the same kind measures something else, and update this page with it.
 
 Facts that frooky's hooks rely on belong in agent tests that check them through frooky's hooks, so that a change fails a test, not only the probe. Add a catalog entry only for a rule the catalog doesn't check yet, not for another type of a kind it has.

@@ -38,7 +38,7 @@ hookCollections:
       - method: "-canEvaluatePolicy:error:"
         params:
           - [NSInteger, policy, { decoder: { constant: { enum: LAPolicy } } }]
-          - [NSError **, error, { direction: out }]
+          - ["NSError **", error, { direction: out }]
 
 # Expected events:
 #   URLRequest init(...):      argsIn [{type: Foundation.URL, ...}, {type: __C.NSURLRequestCachePolicy, name: cachePolicy,

@@ -102,10 +102,10 @@ objcClass: NSString
 hooks:
   - method: "-writeToFile:atomically:encoding:error:"
     params:
-      - [NSString *, path]
+      - ["NSString *", path]
       - [BOOL, useAuxiliaryFile]
       - [NSStringEncoding, enc]
-      - [NSError **, error, { direction: out }]
+      - ["NSError **", error, { direction: out }]
 ```
 
 - The declared type is the one the value is decoded as. Use the method's types.

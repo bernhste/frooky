@@ -16,7 +16,7 @@ hookCollections:
     hooks:
       - method: "-receiveDictionary:"
         params:
-          - [NSDictionary *, info, { maxDepth: 1 }]
+          - ["NSDictionary *", info, { maxDepth: 1 }]
 
 # Expected events:
 #   value {user: {type: NSString, value: "admin"}, roles: {type: NSArray, value: "[max depth reached]"},

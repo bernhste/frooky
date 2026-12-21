@@ -196,17 +196,7 @@ Without `params`, `returns` applies to every overload.
 
 ## `set`: Change a Value
 
-`set` in the settings of a parameter or of `returns` gives the app another value than the caller passed. The call still runs, and the event keeps both values:
-
-```yaml
-javaClass: org.owasp.mastestapp.MastgTest
-hooks:
-  - method: receiveInt
-    params:
-      - [int, arg, { set: 7 }]
-```
-
-The event then has the replaced value as `originalValue`, and `value` is what the app got. Which value each type takes, and which hooks can change one, is in [Set Values](./set-values.md).
+`set` in the settings of a parameter or of `returns` gives the app a fixed value instead of the one the caller passed, e.g. `[int, arg, { set: 7 }]`. The call still runs, and the event has both values. [Set Values](./set-values.md) describes which value each type takes, which hooks can change one, and the risks.
 
 ## Settings Precedence
 

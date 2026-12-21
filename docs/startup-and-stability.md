@@ -90,19 +90,19 @@ Only a jailbroken iPhone starts apps suspended. See [Timing](./ios.md#timing) fo
 
 ## Performance
 
-The app waits while frooky records a call. What matters is **how often** the hooked method or function is called.
+The app waits while frooky records a call. What matters is **how often** the hooked method or function is called: a hook that takes 10 µs per call uses 10% of a CPU core at 10,000 calls per second.
 
-| What happens to a call                                            | Time per call (µs)                               | 10% of a CPU core at about (calls/s) |
-| ----------------------------------------------------------------- | ------------------------------------------------ | :----------------------------------: |
-| A `callerFilter` drops it (native, Objective-C and Swift hooks)   | 0.2-3                                            |            30,000-500,000            |
-| A native, Objective-C or Swift hook records it with simple values | 5-20                                             |                5,000                 |
-| A Java hook records it with simple values                         | 30-75                                            |                1,300                 |
-| A native, Objective-C or Swift hook drops it by an `argFilter`    | 4-8                                              |                15,000                |
-| A Java hook drops it by an `argFilter`                            | 25-40                                            |                3,000                 |
-| A Java hook checks a `callerFilter`                               | 40-90                                            |                1,100                 |
-| A Java hook also records a stack trace                            | 50-100, and as much again when the event is sent |                 500                  |
+What a call costs, from the cheapest to the most expensive:
 
-These are orders of magnitude, as devices differ. [Performance](./performance.md) has the measured time per call and the events per second, and [Additional Performance Measurements](./under-the-hood/performance.md) how long the app's threads wait, the startup, memory, and the devices.
+1. A `callerFilter` of a native, Objective-C or Swift hook drops it.
+2. An `argFilter` of such a hook drops it.
+3. Such a hook records it with simple values.
+4. A Java hook drops it by an `argFilter`.
+5. A Java hook records it with simple values.
+6. A Java hook checks a `callerFilter`.
+7. A Java hook also records a stack trace.
+
+[Performance](./performance.md) has the measured time per call and the events per second, and [Additional Performance Measurements](./under-the-hood/performance.md) how long the app's threads wait, the startup, memory, and the devices.
 
 If the app gets slow, press `s` to see which hook records or filters the most calls, see [Hook Statistics](./cli.md#hook-statistics). [Tips for Optimal Performance](./performance.md#tips-for-optimal-performance) says what makes this hook faster, and how much each tip saves.
 
@@ -237,4 +237,4 @@ Interceptor.replace(kill, new NativeCallback(() => 0, "int", ["int", "int"]));
 frooky -U -f com.example.app -v -l block_kill.js hooks.yaml
 ```
 
-Don't hook a Java method that your script overrides: frooky's hook replaces the script's, and the app ends itself again, see [Scripts With a Bridge](./cli.md#scripts-with-a-bridge).
+Don't hook a Java method that your script overrides: only one of the two replacements runs, and if it is frooky's, the app ends itself again, see [Scripts With a Bridge](./cli.md#scripts-with-a-bridge).

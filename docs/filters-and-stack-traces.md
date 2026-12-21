@@ -166,17 +166,22 @@ settings:
 | iOS hooks    | No frames                                                                                            | The same. Objective-C and Swift methods show up by their symbols |
 | Format       | `<class>.<method> (<file>:<line>)`                                                                   | `<symbol>+<offset> (<module>:<address>)`                         |
 
+A native hook with both settings and `maxStackFrames: 2` (Android x86_64):
+
 ```json
 "stackTrace": {
   "javaStackTrace": [
     "org.owasp.mastestapp.MastgTest.receiveStringsJNI (MastgTest.kt:-2)",
-    "org.owasp.mastestapp.MastgTest.mastgTest (MastgTest.kt:98)"
+    "org.owasp.mastestapp.MastgTest.mastgTest (MastgTest.kt:104)"
   ],
   "nativeStackTrace": [
-    "Java_org_owasp_mastestapp_MastgTest_receiveStringsJNI+0x42 (libreceiveString.so:0x763e4c3a33b4)"
+    "Java_org_owasp_mastestapp_MastgTest_receiveStringsJNI+0x34 (libreceiveString.so:0x7dd364d55d44)",
+    "art_quick_generic_jni_trampoline+0xdc (libart.so:0x7dd36de2b5ec)"
   ]
 }
 ```
+
+On Android arm64, i.e. on phones and on emulators of a Mac with Apple silicon, the native frames after the direct caller are approximate: frooky finds them by scanning the stack for return addresses, and some of them can be addresses that no call returns to. On Android x86_64 and on iOS, frooky follows the real call chain. [How Native Stack Traces Are Captured](./under-the-hood/native.md#how-native-stack-traces-are-captured) explains why.
 
 Examples: [Java](./examples/android/java/05_hook_settings/01_java_stack_trace.yaml), [native](./examples/android/native/05_hook_settings/01_native_and_java_stack_traces.yaml), [Objective-C](./examples/ios/objc/05_hook_settings/01_native_stack_trace.yaml), [Swift](./examples/ios/swift/05_hook_settings/01_native_stack_trace.yaml)
 

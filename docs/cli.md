@@ -145,7 +145,7 @@ not found          -       -         -          -  libc.so!nope                 
 
 ## Custom Scripts
 
-frooky records what an app does and doesn't change it. If you need to change it, e.g. because it refuses to run with Frida, load your own Frida script with `-l`. It runs before frooky installs its hooks:
+frooky is meant to record what an app does. A hook file can [set](./set-values.md) an argument or a return value to a fixed value. For every other change, e.g. because the app refuses to run with Frida, load your own Frida script with `-l`. It runs before frooky installs its hooks:
 
 ```bash
 frooky -U -f com.example.app -l unpin.js -l setup.ts hooks.yaml

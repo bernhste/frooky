@@ -30,7 +30,7 @@ hookCollections:
     hooks:
       - method: "-writeToFile:atomically:"
         params:
-          - [NSString *, path]
+          - ["NSString *", path]
           - [BOOL, useAuxiliaryFile]
 
   # Docs: https://developer.apple.com/documentation/foundation/nsstring/writetofile:atomically:encoding:error:?language=objc
@@ -39,10 +39,10 @@ hookCollections:
     hooks:
       - method: "-writeToFile:atomically:encoding:error:"
         params:
-          - [NSString *, path]
+          - ["NSString *", path]
           - [BOOL, useAuxiliaryFile]
           - [NSStringEncoding, enc]
-          - [NSError **, error, { direction: out }]
+          - ["NSError **", error, { direction: out }]
 
   # Docs: https://developer.apple.com/documentation/foundation/nsurl/initwithstring:?language=objc
   - objcClass: NSURL
@@ -50,7 +50,7 @@ hookCollections:
     hooks:
       - method: "-initWithString:"
         params:
-          - [NSString *, URLString]
+          - ["NSString *", URLString]
 
   # With native stack traces: which code asked
   # Docs: https://developer.apple.com/documentation/localauthentication/lacontext/canevaluatepolicy(_:error:)?language=objc
@@ -62,7 +62,7 @@ hookCollections:
       - method: "-canEvaluatePolicy:error:"
         params:
           - [LAPolicy, policy]
-          - [NSError **, error, { direction: out }]
+          - ["NSError **", error, { direction: out }]
 
 # Expected events:
 #   -[NSUserDefaults setObject:forKey:]: argsIn "secret-token" and "authToken"; -stringForKey: argsIn "authToken",

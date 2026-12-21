@@ -16,16 +16,16 @@ hookCollections:
     hooks:
       - method: "-receiveBase64:"
         params:
-          - [NSString *, encoded, { decoder: base64 }]
+          - ["NSString *", encoded, { decoder: base64 }]
       - method: "-receiveString:"
         params:
-          - [NSString *, text, { decoder: hex }]
+          - ["NSString *", text, { decoder: hex }]
       - method: "-receiveData:"
         params:
-          - [NSData *, data, { decoder: string }]
+          - ["NSData *", data, { decoder: string }]
       - method: "-receiveURL:"
         params:
-          - [NSURL *, url, { decoder: string }]
+          - ["NSURL *", url, { decoder: string }]
       - method: "-receiveFlags:"
         params:
           - [NSInteger, flags, { decoder: { bitmask: { READ: 0x1, WRITE: 0x2, SHARE: 0x4 } } }]

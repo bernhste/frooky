@@ -155,7 +155,7 @@ Java can't pass a pointer into the middle of an array, so many APIs take an arra
 | `decoder: string` on `byte[]` or `char[]`                      | Bytes or characters to skip | Bytes or characters to decode as text  |
 | `decoder: base64` on `byte[]` or `char[]`                      | Bytes or characters to skip | Bytes or characters of the base64 text |
 | `decoder: hex` on an array of numbers (`byte[]`, `int[]`, ...) | Elements to skip            | Elements to decode as hex              |
-| All other types and decoders                                   | –                           | –                                      |
+| All other types and decoders                                   | -                           | -                                      |
 
 Without `offset`, the slice starts at index 0. Without `length`, it ends at the end of the array. A slice that reaches past the end of the array is cut to the array. At most `maxLength` bytes or `maxItems` elements of the slice are decoded.
 
@@ -206,10 +206,10 @@ hooks:
 | `decoder: base64`                                                                                | Bytes of the base64 text                                                                                                                    | Bytes to skip                                |
 | `decoder: hex` on a pointer                                                                      | Bytes to decode as hex. NUL bytes in it don't end it.                                                                                       | Bytes to skip                                |
 | Other pointers (`int *`, `char **`, ...)                                                         | Elements of the array, see [Pointers and Arrays](./decoders-native.md#pointers-and-arrays)                                                  | Elements to skip                             |
-| `decoder: nullTerminatedArray`                                                                   | –                                                                                                                                           | Elements to skip, e.g. `argv[0]`             |
+| `decoder: nullTerminatedArray`                                                                   | -                                                                                                                                           | Elements to skip, e.g. `argv[0]`             |
 | UTF-16 pointers (`const jchar *`, ...), and `decoder: utf16`                                     | Code units of the string (2 bytes each), or bytes if the pointer is one to bytes, e.g. `void *` or `uint8_t *`. 0 units in it don't end it. | Code units or bytes to skip, as for `length` |
-| [`decoder: sockaddr`](./decoders-native.md#socket-addresses)                                     | Bytes of the address. Without it, the size that fits its family.                                                                            | –                                            |
-| Values passed by value, unknown types, and the other decoders (`fd`, `constant`, `bitmask`, ...) | –                                                                                                                                           | –                                            |
+| [`decoder: sockaddr`](./decoders-native.md#socket-addresses)                                     | Bytes of the address. Without it, the size that fits its family.                                                                            | -                                            |
+| Values passed by value, unknown types, and the other decoders (`fd`, `constant`, `bitmask`, ...) | -                                                                                                                                           | -                                            |
 
 Without `offset`, decoding starts at the pointer. Without `length`, a `char *` ends at its `\0`, and other pointers are read as one element. C usually passes a slice as a pointer to its start (`buf + off`), so `offset` is only needed for APIs that pass the start and the offset separately.
 
@@ -515,7 +515,7 @@ hooks:
   - method: "-canEvaluatePolicy:error:"
     params:
       - [LAPolicy, policy]      # "LAPolicyDeviceOwnerAuthenticationWithBiometrics"
-      - [NSError **, error, { direction: out }]
+      - ["NSError **", error, { direction: out }]
 ```
 
 This also works in native and Swift hooks, and for the `returns` of a native hook. Where the type is only an integer, e.g. in an app's own method, name the enum:

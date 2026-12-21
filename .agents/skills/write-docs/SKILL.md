@@ -22,6 +22,7 @@ Each fact has **one** home. Everywhere else, link to it.
 | Decoders of one kind of hook                                                                         | `docs/decoders-<java\|native\|objc\|swift>.md`         |
 | The list of known C functions                                                                        | `docs/known-functions.md`                              |
 | `argFilter`, `callerFilter`, stack traces                                                            | `docs/filters-and-stack-traces.md`                     |
+| `set`: the value each type takes, pointers, where it applies, the risks                              | `docs/set-values.md`                                   |
 | Early hooking, performance, blocked functions, crashes, apps that end themselves                     | `docs/startup-and-stability.md`                        |
 | How long a hooked call takes, events per second, and tips                                            | `docs/performance.md`                                  |
 | All other measurements: installation, single steps, startup, memory, stability, the test environment | `docs/under-the-hood/performance.md`                   |
@@ -29,8 +30,10 @@ Each fact has **one** home. Everywhere else, link to it.
 | Fields of the events, output formats                                                                 | `docs/output.md`                                       |
 | Android setups: `frida-server`, Frida Gadget                                                         | `docs/android.md`                                      |
 | iOS setups and limits                                                                                | `docs/ios.md`                                          |
+| What frooky trusts: hook files, `-l` scripts, the app, the output file, a remote frida-server        | `docs/security.md`                                     |
 | Frida's calls and their hook-file equivalents, for Frida users                                       | `docs/frida-users.md`                                  |
 | How and why it works internally, source files                                                        | `docs/under-the-hood/`                                 |
+| Swift calling convention, the Swift ABI probe, what `frida-swift-bridge` lacks (developer notes)     | `docs/swift-abi.md`                                    |
 | Building, testing, scripts, CI                                                                       | `docs/develop.md`                                      |
 
 Don't add a page for "more" or "additional" things. A new page needs a topic of its own and a row in `docs/README.md`: under General, a platform or a language.

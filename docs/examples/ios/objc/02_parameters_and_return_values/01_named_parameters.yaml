@@ -17,15 +17,15 @@ hookCollections:
       # NSString * instead of `id`: the string without its class
       - method: "-receiveString:"
         params:
-          - [NSString *, greeting]
+          - ["NSString *", greeting]
       - method: "-receiveInt:"
         params:
           - [NSInteger, count]
       # skipped: it takes one argument, not two
       - method: "-receiveURL:"
         params:
-          - [NSURL *, url]
-          - [NSString *, extra]
+          - ["NSURL *", url]
+          - ["NSString *", extra]
 
 # Expected events:
 #   -receiveString: argsIn [{type: NSString *, name: greeting, value: "Welcome OWASP MASCon"}]

@@ -80,7 +80,7 @@ Objective-C sets a `char *` or another non-object pointer to text, bytes or `~` 
 
 If the declared type can't take the value, frooky logs a warning once and records the call unchanged, so a wrong `set` never changes the app silently.
 
-Anything beyond a fixed value, e.g. a value computed from the others, a call that isn't made at all, or a patched class, belongs in [your own script](./cli.md#custom-scripts).
+Anything beyond a fixed value is a [non-goal](./design-goals.md#non-goals) and belongs in [your own script](./cli.md#custom-scripts).
 
 Examples: [`android/java/10_set_values/`](./examples/android/java/10_set_values/), [`android/native/10_set_values/`](./examples/android/native/10_set_values/), [`ios/objc/10_set_values/`](./examples/ios/objc/10_set_values/).
 

@@ -17,7 +17,7 @@ hookCollections:
     hooks:
       - method: "-fillSecret:"
         params:
-          - [NSError **, error, { direction: out }]
+          - ["NSError **", error, { direction: out }]
 
 # Expected events:
 #   -fillSecret: argsOut [{type: NSError **, name: error, value: {type: NSError,

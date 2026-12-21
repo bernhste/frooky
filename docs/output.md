@@ -230,11 +230,11 @@ The example of [`hook-java`](#hook-java-events) becomes:
 }
 ```
 
-The events are in the order in which frooky received them. `--minimal` can't be combined with `--keep-empty-fields`.
+Without `timestamp`, the order of the events is what is left of their timing: it is the order in which frooky received them. `--minimal` can't be combined with `--keep-empty-fields`.
 
 ## JSON Output
 
-`--format json` writes one JSON array instead of one event per line. The events have the same fields, values and order:
+`--format json` writes one JSON array instead of one event per line. The events have the same fields, values and order, here with `--minimal`:
 
 ```json
 [

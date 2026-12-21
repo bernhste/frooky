@@ -17,19 +17,19 @@ hookCollections:
     hooks:
       - method: "-receiveData:"
         params:
-          - [NSData *, data]
+          - ["NSData *", data]
       - method: "-receiveNumber:"
         params:
-          - [NSNumber *, number]
+          - ["NSNumber *", number]
       - method: "-receiveArray:"
         params:
-          - [NSArray *, items]
+          - ["NSArray *", items]
       - method: "-receiveDictionary:"
         params:
-          - [NSDictionary *, info]
+          - ["NSDictionary *", info]
       - method: "-receiveURL:"
         params:
-          - [NSURL *, url]
+          - ["NSURL *", url]
       - method: "-receiveBool:"
         params:
           - [BOOL, flag]

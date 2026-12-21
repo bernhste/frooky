@@ -30,9 +30,7 @@ How:
 
 ### Handle Known Quirks and Pitfalls
 
-With Frida, users can change the process in potentially dangerous ways. Thats why we love Frida after all. However, this introduces uncertainty during penetration testing.
-
-frooky therefore implements various safeguards in order to avoid unnecessary app crashes. A user shouldn't need to know when classes load, how ART or iOS run an app, or which calls are unsafe to hook, to write a hook. frooky should handle as much of this as possible, in one place.
+Frida can change a process in ways that crash or hang it, which makes the result of a test uncertain. frooky should avoid such crashes. A user shouldn't need to know when classes load, how ART or iOS run an app, or which calls are unsafe to hook, to write a hook. frooky should handle as much of this as possible, in one place.
 
 How:
 

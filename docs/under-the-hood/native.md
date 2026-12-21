@@ -176,9 +176,9 @@ Java hooks don't wait: a class of the default class loader is hooked in stage 1,
 
 ### Danger Zone: Early Hooking on Android
 
-"Early" refers to any instrumentation executed **before `targetReady` resolves**. In a spawned process (`-f`), frooky advances through distinct startup phases before any app-controlled code runs.
+"Early" means before `targetReady` resolves: stages 1 and 2 of [Timing on Android](#timing-on-android). Of the native hooks, only those with `installEarly: true` are installed there.
 
-The diagram below shows the high-level startup flow in **spawn mode** and identifies exactly when the app's native libraries (`lib*.so`) are loaded earliest:
+The diagram shows the startup of a spawned app (`-f`), and when the app's native libraries (`lib*.so`) load at the earliest:
 
 ```mermaid
 sequenceDiagram
@@ -187,59 +187,57 @@ sequenceDiagram
     participant Agent as frooky agent<br/>(Injected in app)
     participant App as App Process<br/>(Android Runtime)
 
-    Note over Host,App: Phase 1: Paused at spawn - inject agent & stage 1 early hooks
+    Note over Host,App: Stage 1: Paused at spawn
     Host->>App: Spawn suspended & inject agent
-    Agent->>App: Stage 1 hooks installed & queue Java.perform()
+    Agent->>App: Install the hooks of stage 1 & queue Java.perform()
 
-    Note over Host,App: Phase 2: Resumed - Android runtime startup
+    Note over Host,App: Stage 2: Resumed
     Host->>App: resume()
-
-    Note over Agent,App: Phase 3: targetReady (Java.perform() resolves)
+    App->>App: The Android runtime starts
     App->>App: BIND_APPLICATION creates PathClassLoader and the app's AppComponentFactory<br/>(its code and libraries run before targetReady: only installEarly: true hooks record them)
-    App->>Agent: Java.perform() callback fires (targetReady resolves!)
-    Agent->>App: Stage 3 hooks armed & module watcher ready,<br/>the main thread waits for it before LoadedApk.makeApplication()
 
-    Note over Agent,App: Phase 4: App code & EARLIEST native library load (lib*.so)
-    App->>App: LoadedApk.makeApplication() loads custom Application class
-    Note over App: ⚡ EARLIEST POINT: static initializer (Application.<clinit>)<br/>calls System.loadLibrary("app")
-    App->>Agent: dlopen("libapp.so") triggers linker hook
-    Agent->>App: Attach native hooks inside linker<br/>BEFORE .init_array constructors and JNI_OnLoad run
-    App->>App: Linker runs .init_array constructors (hooked!)
-    App->>App: ART runs JNI_OnLoad (hooked!)
+    Note over Host,App: Stage 3: targetReady
+    App->>Agent: The Java.perform() callback runs, targetReady resolves
+    Agent->>App: Install the waiting hooks, the module watcher is ready<br/>(the main thread waits for it before LoadedApk.makeApplication())
+    App->>App: LoadedApk.makeApplication() loads the app's Application class
+    Note over App: Earliest load in most apps: the static initializer<br/>(Application.<clinit>) calls System.loadLibrary("app")
+    App->>Agent: dlopen("libapp.so") runs the linker hook
+    Agent->>App: Install the native hooks inside the linker,<br/>before the .init_array constructors and JNI_OnLoad run
+    App->>App: The linker runs the .init_array constructors (hooked)
+    App->>App: ART runs JNI_OnLoad (hooked)
     App->>App: attachBaseContext() → ContentProvider.onCreate() → Application.onCreate()
-    App->>App: UI thread enters Looper.loop() → Activity.onCreate()
+    App->>App: The main thread enters Looper.loop() → Activity.onCreate()
 ```
 
 #### What "Early" Means
 
-There are two distinct periods of "early" hooking before app code executes:
+Early hooks are installed in two stages:
 
-1. **Stage 1 (Paused at spawn, Phase 1):** The app child process is physically paused immediately after the Zygote fork. Zero app bytecode has run, and not even `ActivityThread.main()` has started. frooky installs hooks on preloaded Java framework classes (`Java.use()` via ART's boot ClassLoader) and native hooks with `installEarly: true` on already loaded system libraries (`libc.so`, `libcrypto.so`). App classes cannot be resolved yet because the app's `PathClassLoader` does not exist.
-2. **Stage 2 (Resumed but pre-`targetReady`, Phase 2):** The host resumes the app. The process executes Android runtime initialization and enters `ActivityThread.main()`. Any native library loaded via `dlopen()` during this window triggers `NativeModuleWatcher`: with `installEarly: true`, the hook is installed inside the linker before constructors and `JNI_OnLoad` run.
+1. **Stage 1, paused at spawn:** the process is paused right after the fork from Zygote. None of the app's code has run, and `ActivityThread.main()` hasn't started. frooky installs the Java hooks on classes of the default class loader, and the native hooks with `installEarly: true` on libraries that are already loaded (`libc.so`, `libcrypto.so`). App classes can't be resolved yet, as the app's `PathClassLoader` doesn't exist.
+2. **Stage 2, resumed:** the host resumes the app. The Android runtime initializes and enters `ActivityThread.main()`. A library loaded with `dlopen()` in this stage is seen by `NativeModuleWatcher`: with `installEarly: true`, its hooks are installed inside the linker, before its constructors and `JNI_OnLoad` run.
 
 #### Where Native Libraries (`lib*.so`) Are Loaded Earliest
 
-Native libraries packaged inside the APK (`lib/<abi>/lib*.so`) **don't load before `targetReady`** under standard Android app startup, with one exception, the app's component factory (see below), because:
+The native libraries of an APK (`lib/<abi>/lib*.so`) don't load before `targetReady` in a usual startup, with one exception, the app's component factory:
 
-- In **Phase 1** (paused), the process is frozen at the Zygote fork. Only system libraries preloaded in Zygote (`libc.so`, `libart.so`) are in memory.
-- In **Phase 2** (resumed), only Android framework code (`RuntimeInit`, `ActivityThread`) is running. The app's `PathClassLoader` and native library search paths have not been created yet.
-- In **Phase 3**, `targetReady` resolves when the `Java.perform()` callback fires, as soon as `LoadedApk` and `PathClassLoader` are created. The app's main thread is held back until the hooks that waited for it are installed, so this is always **before** the app's `Application` class is loaded.
+- In **stage 1**, only the system libraries that Zygote preloaded (`libc.so`, `libart.so`) are in memory.
+- In **stage 2**, only code of the Android framework (`RuntimeInit`, `ActivityThread`) runs, until Android creates the app's `LoadedApk` and `PathClassLoader`, and with them the component factory.
+- **Stage 3** starts when the `Java.perform()` callback runs, as soon as `LoadedApk` and `PathClassLoader` exist. The app's main thread is held back until the hooks that waited for `targetReady` are installed, so this is always before the app's `Application` class is loaded.
 
-The earliest points where an app's native libraries load are:
+Where an app's native libraries load, from the earliest:
 
-0. **Before `targetReady`: the app's `AppComponentFactory` (Phase 3):**
-   If the manifest declares one (`android:appComponentFactory`), Android creates it together with the `PathClassLoader`, before the `Java.perform()` callback fires. A library its static initializer or constructor loads runs its `.init_array` constructors and `JNI_OnLoad` before `targetReady`. This is the only app code that needs `installEarly: true`: without it, the hooks on that library and on e.g. `libc.so` are installed at `targetReady`, after this code ran. See [`04_before_target_ready.yaml`](../examples/android/native/08_early_hooking/04_before_target_ready.yaml).
-1. **⚡ Earliest standard point: `Application.<clinit>` (Phase 4):**
-   Immediately after `targetReady`, Android calls `LoadedApk.makeApplication()`, which loads the app's custom `Application` class. If the class has a static initializer (`static { System.loadLibrary("foo"); }`), it executes right then.
-   Because `targetReady` has already resolved, frooky's module watcher intercepts the `dlopen("libfoo.so")` inside the linker. frooky attaches native hooks **before** the library's `.init_array` constructors and `JNI_OnLoad` execute.
-2. **Next earliest: `Application.attachBaseContext()`:**
-   Called immediately after the class static initializer, often used by security SDKs or unpackers to load native code.
-3. **Next earliest: `ContentProvider.<clinit>` / `onCreate()`:**
-   Android initializes declared `ContentProvider` components _before_ `Application.onCreate()`. Many third-party analytics and security SDKs use custom providers to initialize native libraries early.
-4. **`Application.onCreate()` and `Activity.onCreate()`:**
-   Standard app-level initialization.
+1. **The app's `AppComponentFactory` (stage 2, before `targetReady`):**
+   If the manifest declares one (`android:appComponentFactory`), Android creates it together with the `PathClassLoader`, before the `Java.perform()` callback runs. A library its static initializer or constructor loads runs its `.init_array` constructors and `JNI_OnLoad` before `targetReady`. This is the only app code that needs `installEarly: true`: without it, the hooks on that library and on e.g. `libc.so` are installed at `targetReady`, after this code ran. See [`04_before_target_ready.yaml`](../examples/android/native/08_early_hooking/04_before_target_ready.yaml).
+2. **`Application.<clinit>` (stage 3), the earliest in most apps:**
+   Right after `targetReady`, Android calls `LoadedApk.makeApplication()`, which loads the app's `Application` class. If the class has a static initializer (`static { System.loadLibrary("foo"); }`), it runs right then. As `targetReady` has resolved, frooky's module watcher sees the `dlopen("libfoo.so")` inside the linker and installs the native hooks before the library's `.init_array` constructors and `JNI_OnLoad` run.
+3. **`Application.attachBaseContext()`:**
+   Called right after the static initializer, often used by security SDKs or unpackers to load native code.
+4. **`ContentProvider.<clinit>` / `onCreate()`:**
+   Android initializes the declared `ContentProvider` components before `Application.onCreate()`. Many third-party analytics and security SDKs use a provider of their own to load native libraries early.
+5. **`Application.onCreate()` and `Activity.onCreate()`:**
+   The usual initialization of an app.
 
-**Why early hooking is a danger zone:** Before `targetReady`, ART is actively spinning up runtime threads, setting up signal chains, and initializing binder. Interceptor hooks on high-frequency libc functions (`read`, `close`, `malloc`) without a `callerFilter` collide with ART startup threads and can cause the process to deadlock or trigger an Application Not Responding (ANR) timeout. Furthermore, stack walks cannot safely capture Java frames (`before-ready`) because threads are still attaching to the Java VM.
+**Why early hooking is dangerous:** before `targetReady`, ART starts its runtime threads, sets up signal chains and initializes binder. Interceptor hooks on high-frequency libc functions (`read`, `close`, `malloc`) without a `callerFilter` run on these threads too, and can deadlock the process or cause an Application Not Responding (ANR) timeout. Stack walks can't safely capture Java frames either (`before-ready`), as threads are still attaching to the Java VM.
 
 #### Installing While a Module Loads
 
@@ -543,7 +541,11 @@ These checks cover the known ways a stack walk crashes or hangs the app, not eve
 
 ### How Native Stack Traces Are Captured
 
-- **Native frames:** frooky calls `Thread.backtrace()` with Frida's accurate backtracer (`Backtracer.ACCURATE`), which follows the unwind information (libunwind) on Android and the frame pointers on iOS, and stops after `maxStackFrames`. Only if that returns no frame at all, e.g. for code without unwind information, does it fall back to the fuzzy backtracer (`Backtracer.FUZZY`), which scans the stack for values that look like return addresses and can include some that aren't. At `linker-busy`, it uses the fuzzy backtracer right away, which doesn't need the linker's lock. It checks this again right before the walk, as another thread can enter the linker while the Java stack is captured. Symbolizing the frames (`DebugSymbol.fromAddress()`) reads the modules' symbol tables and doesn't need it either. frooky looks up the byte before each return address: after a call that never returns, e.g. of `exit()`, the return address can already belong to the next function. On iOS, see [Unsafe Calls](#unsafe-calls). On Android arm64 with Frida 17.24.0 or later, frooky uses the fuzzy backtracer only, as its libunwind crashes the app (`SIGSEGV`) while unwinding frames of ART's `.oat` files without `.eh_frame` (`requiresFuzzyBacktracer()`).
+- **Native frames:** frooky calls `Thread.backtrace()`, which stops after `maxStackFrames`, with one of Frida's two backtracers:
+  - **Accurate** (`Backtracer.ACCURATE`), on Android x86_64 and on iOS: follows the unwind information (libunwind) on Android and the frame pointers on iOS. Only if it returns no frame at all, e.g. for code without unwind information, does frooky fall back to the fuzzy backtracer.
+  - **Fuzzy** (`Backtracer.FUZZY`), always on Android arm64: scans the stack for values that look like return addresses and can include some that aren't. frooky doesn't use the accurate backtracer there, as since Frida 17.24.0 its libunwind crashes the app (`SIGSEGV`) while unwinding frames of ART's `.oat` files without `.eh_frame` (`requiresFuzzyBacktracer()`).
+  - At `linker-busy`, frooky uses the fuzzy backtracer right away on every architecture, as it doesn't need the linker's lock. It checks this again right before the walk, as another thread can enter the linker while the Java stack is captured. Symbolizing the frames (`DebugSymbol.fromAddress()`) reads the modules' symbol tables and doesn't need the lock either.
+  - frooky looks up the byte before each return address: after a call that never returns, e.g. of `exit()`, the return address can already belong to the next function. On iOS, see [Unsafe Calls](#unsafe-calls).
 - **Java frames (Android):** a new `Throwable` holds ART's managed stack, which frooky reads as text with `Log.getStackTraceString()` when the event is sent, see [Java Hooks: Stack Traces](./java.md#stack-traces). frooky resolves the methods of `Throwable`, `Log` and `StackTraceElement` at `targetReady` (`PlatformStackTrace.prepare()`), so later walks at `linker-busy` don't need to resolve classes while another thread holds the linker's lock.
 - **Linker watch (Android):** when the agent starts, before any hook is installed, `watchLinker()` hooks the linker's entry points `__loader_dlopen`, `__loader_android_dlopen_ext` and `__loader_dlclose` and counts the threads inside them. These entry points run before the linker takes its lock, so their callbacks never wait for the agent while holding it.
 - **Stack bounds:** read once per thread and cached by thread ID. On Android, `pthread_getattr_np()` counts the guard pages below a thread's stack as stack, e.g. 20KB on Android 15 x86_64, so frooky moves the lower bound above them. Looking them up takes 1-2 ms, so it does that only once a call on the thread has less than 320KB left above the uncorrected bound, which most threads never reach. A stack pointer outside the cached bounds, e.g. of a new thread with a reused ID, looks the bounds up again.

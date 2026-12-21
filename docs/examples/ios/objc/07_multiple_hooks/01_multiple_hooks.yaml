@@ -17,17 +17,17 @@ hookCollections:
     hooks:
       - method: "-receiveString:"
         params:
-          - [NSString *, first]
+          - ["NSString *", first]
       - method: "-receiveString:"
         params:
-          - [NSString *, second, { maxLength: 5 }]
+          - ["NSString *", second, { maxLength: 5 }]
       # a filter only applies to its own hook
       - method: "-trackEvent:"
         params:
-          - [NSString *, anyEvent]
+          - ["NSString *", anyEvent]
       - method: "-trackEvent:"
         params:
-          - [NSString *, flush, { argFilter: { contains: flush } }]
+          - ["NSString *", flush, { argFilter: { contains: flush } }]
 
 # Expected events:
 #   -receiveString: 2 events per call with the same hashCode, `first` "Welcome OWASP MASCon" and `second` "Welco..."

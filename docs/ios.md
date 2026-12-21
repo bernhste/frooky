@@ -59,14 +59,14 @@ A jailbroken iPhone has the fewest limits. The simulator comes next, as long as 
 | Swift methods and C functions of iOS |     ✅     |    ✅     |   🔧 ⚠️<br>[Only calls from the app](#missing-events)   |                 ❌                  |
 | Result of an `async` Swift method    |     ✅     |    ✅     | 🔧 ⚠️<br>[If the app's code awaits it](#missing-events) |                 ❌                  |
 
-| Features                                                                  | Jailbroken |           Simulator            | Without a jailbreak, with `gum-graft` | Without a jailbreak, no `gum-graft` |
-| ------------------------------------------------------------------------- | :--------: | :----------------------------: | :-----------------------------------: | :---------------------------------: |
-| Start the app with `-f`                                                   |     ✅     | ⚠️<br>[Not suspended](#timing) |                  ❌                   |                 ❌                  |
-| `callerFilter`                                                            |     ✅     |               ✅               |            🔧 ⚠️<br>Slower            |           🔧 ⚠️<br>Slower           |
-| `includeSubclasses`                                                       |     ✅     |               ✅               |                 🔧 ✅                 |                🔧 ✅                |
-| `nativeStackTrace`                                                        |     ✅     |               ✅               |                  ✅                   |                 ✅                  |
-| [Why the session ended](./startup-and-stability.md#why-the-session-ended) |     ✅     |               ✅               |   🔧 ⚠️<br>Only calls from the app    |                 ❌                  |
-| [Crash reporter](./startup-and-stability.md#native-crash-reporter)        |     ✅     |               ✅               |                  ✅                   |                 ✅                  |
+| Features                                                                  | Jailbroken |           Simulator            |        Without a jailbreak, with `gum-graft`         |         Without a jailbreak, no `gum-graft`          |
+| ------------------------------------------------------------------------- | :--------: | :----------------------------: | :--------------------------------------------------: | :--------------------------------------------------: |
+| Start the app with `-f`                                                   |     ✅     | ⚠️<br>[Not suspended](#timing) | ❌<br>[The app can wait](#apps-that-wait-for-frooky) | ❌<br>[The app can wait](#apps-that-wait-for-frooky) |
+| `callerFilter`                                                            |     ✅     |               ✅               |                   🔧 ⚠️<br>Slower                    |                   🔧 ⚠️<br>Slower                    |
+| `includeSubclasses`                                                       |     ✅     |               ✅               |                        🔧 ✅                         |                        🔧 ✅                         |
+| `nativeStackTrace`                                                        |     ✅     |               ✅               |                          ✅                          |                          ✅                          |
+| [Why the session ended](./startup-and-stability.md#why-the-session-ended) |     ✅     |               ✅               |           🔧 ⚠️<br>Only calls from the app           |                          ❌                          |
+| [Crash reporter](./startup-and-stability.md#native-crash-reporter)        |     ✅     |               ✅               |                          ✅                          |                          ✅                          |
 
 ## Why an iPhone Without a Jailbreak Is Different
 
@@ -109,7 +109,7 @@ Where frooky normally uses compiled C code, it needs a replacement here:
 
 | Feature                                                                         | Without a jailbreak                                                                                                                                                           |
 | ------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [`callerFilter`](./filters-and-stack-traces.md#caller-filters)                  | Runs in JavaScript: about 1 to 3 µs per call instead of 0.2 µs. Don't filter functions as frequent as `malloc`                                                                |
+| [`callerFilter`](./filters-and-stack-traces.md#caller-filters)                  | Runs in JavaScript, which takes [longer per call](./under-the-hood/performance.md#caller-filter). Don't filter functions as frequent as `malloc`                              |
 | [`includeSubclasses`](./objc-hook-declaration.md#subclasses-and-class-clusters) | Looks up the subclasses in JavaScript, with the same result                                                                                                                   |
 | [Why the session ended](./startup-and-stability.md#why-the-session-ended)       | Runs in JavaScript. frooky reports an `exit()` or `kill()` that the app's own code calls, which is how apps usually react to Frida, but not one from a library of iOS         |
 | [Removing a hook](./cli.md#watch-mode)                                          | Its events stop, but a Swift method or native function stays hooked until frooky ends, which slows its calls down. Restoring it could crash the app because of a bug in Frida |
@@ -165,7 +165,7 @@ The best setup for an iPhone without a jailbreak. You need a Mac with Xcode, an 
 
    A debug build of Xcode 16 or later has the app's code in `<App>.app/<App>.debug.dylib`. For a dylib or framework, `gum-graft` doesn't update the segment count of its chained fixups, and iOS refuses to load it with `chained fixups, seg_count does not match number of segments`. frooky's build corrects the count afterwards, see `_fix_chained_fixups_seg_count()` in [`prepare_ios_build.py`](../tests/target-apps/ios/prepare_ios_build.py).
 
-4. **Write `<App>.app/FridaGadget.config`.** Use `"address": "0.0.0.0"` to connect over Wi-Fi:
+4. **Write `<App>.app/FridaGadget.config`.** With `"address": "127.0.0.1"`, the Gadget is only reachable over USB. Use `"address": "0.0.0.0"` to connect over Wi-Fi, where everyone in the network can connect to it and control the app:
 
    ```json
    {
@@ -185,8 +185,11 @@ The best setup for an iPhone without a jailbreak. You need a Mac with Xcode, an 
 6. **Install and start the app**, e.g. with `xcrun devicectl device install app --device <UDID> <App>.app`, then attach:
 
    ```bash
-   frooky -H <iphone-ip>:27042 -n Gadget hooks.yaml
+   frooky -H <iphone-ip>:27042 -n Gadget hooks.yaml    # Wi-Fi, with "address": "0.0.0.0"
+   frooky -H 127.0.0.1:27042 -n Gadget hooks.yaml      # USB, with the port relayed to the computer
    ```
+
+   Over USB, relay the Gadget's port through `usbmuxd` to the computer first, e.g. with `iproxy 27042 27042` of libimobiledevice.
 
 frooky's target apps are built this way from source by `scripts/target_apps.py build -p ios --sdk device --gum-graft`, and tested on an iPhone, see [Testing on iOS](./develop.md#testing-on-ios). Adding the load command to a finished app (step 2) isn't tested.
 
