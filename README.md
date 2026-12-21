@@ -17,19 +17,18 @@
 
 frooky is a [Frida](https://www.frida.re/)-based dynamic analysis tool for Android and iOS apps. You declare in a YAML file what to hook, and get every call as a JSON event.
 
-## What Is frooky?
+## Features of frooky
 
-- **Structured input and output:** hook files are YAML, checked against a [JSON schema](./docs/schema/frooky-config.schema.json), without code, and use the names of the platform's documentation, e.g. `byte[]` or `-setObject:forKey:`. Events are JSON with a [documented structure](./docs/output.md).
-- **Automatic hook installation:** frooky finds the declared methods and functions, also with [wildcards](./docs/java-hook-declaration.md#class-wildcards) and in classes and libraries that load later, and installs the hooks. Types, decoders and filters are optional.
-- **Decoding:** common classes, e.g. `Intent` or `NSDictionary`, are decoded to their contents. Flags and enums can be shown by their names.
-- **Filters and stack traces:** [record only the calls](./docs/filters-and-stack-traces.md) from certain code or with certain values, and see where a call comes from.
-- **Watch mode:** changes to hook files [apply while the app runs](./docs/cli.md#watch-mode).
-- **Stability:** frooky leaves out stack traces where a stack walk can crash the app, and skips hooks that are known to break it.
-- **Set values:** a hook file can [set](./docs/set-values.md) an argument or a return value to a fixed value, e.g. a number, a string or bytes, to see how the app reacts. The event shows both values. frooky is meant to record: anything beyond a fixed value belongs in a Frida script.
-- **Frida scripts:** [your own scripts](./docs/cli.md#custom-scripts) run together with the hook files, e.g. to bypass root detection or certificate pinning. Both are loaded before the app starts. With `-v`, frooky names the call that [ended the app](./docs/startup-and-stability.md#why-the-session-ended).
-- **Tests:** frooky is tested inside running apps on an iPhone, the iOS Simulator and Android emulators, see [Tested Platforms](#tested-platforms).
+- **Structured input and output:** hook files are YAML without code, checked against a [JSON schema](./docs/schema/frooky-config.schema.json). Methods and types are written as in the platform's documentation, e.g. `byte[]` or `-setObject:forKey:`, so you can copy them. Events are JSON with a [documented structure](./docs/output.md).
+- **Automatic hook installation:** frooky finds and hooks the declared methods and functions, also with [wildcards](./docs/java-hook-declaration.md#class-wildcards) and in classes and libraries that load later. With [`--watch`](./docs/cli.md#watch-mode), changes to a hook file apply while the app runs.
+- **Simple or detailed hooks:** a method name alone, e.g. `- doFinal`, is a complete hook. For exact data, e.g. in a vulnerability scanner, [declare more](./docs/design-goals.md#simple-by-default-detailed-when-needed): overloads, parameters, decoders and filters.
+- **Decoding:** common types and classes, e.g. `Intent` or `NSDictionary`, are decoded to their contents. frooky looks up what it can by itself, e.g. the parameters and flags of [common C functions](./docs/known-functions.md) or the path of a file descriptor. Other flags and enums can be [shown by their names](./docs/decoders.md#constant-and-bitmask-decode-named-constants).
+- **Filters:** record only the calls you are interested in, [by their caller](./docs/filters-and-stack-traces.md#caller-filters) or [the values of their arguments](./docs/filters-and-stack-traces.md#argument-filters), without the noise of the platform's own calls.
+- **Changing app behavior:** a hook file can [set an argument or a return value](./docs/set-values.md) to a fixed value. For more, e.g. bypassing root detection or certificate pinning, [your own Frida scripts](./docs/cli.md#custom-scripts) run together with the hook files.
+- **Fast:** frooky is [optimized for performance](./docs/startup-and-stability.md#performance), so the app stays responsive. It uses [caches](./docs/under-the-hood/README.md#caching) extensively, works asynchronously where possible and uses native code to drop filtered calls early.
+- **Stable and tested:** frooky [avoids what is known to crash apps](./docs/startup-and-stability.md), and `-v` shows [which call ended the app](./docs/startup-and-stability.md#why-the-session-ended) if it ends itself. The tests run inside apps on [Android and iOS](#tested-platforms).
 
-For more on what frooky is and isn't, read the [Design Goals](./docs/design-goals.md).
+For what frooky is meant for, and what not, read the [Design Goals](./docs/design-goals.md).
 
 ## Structured Input / Output
 
