@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import atexit
+import contextlib
 import http.client
 import json
 import os
@@ -12,13 +13,12 @@ import socket
 import subprocess
 import threading
 import time
-import urllib.error
 import urllib.parse
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Callable, Iterable, TypeVar
+from typing import TYPE_CHECKING, Any, Callable, Iterable, TypeVar
 
 from _ios_host_discovery import (
     IOS_DISCOVERY_DEFAULT_PORT,
@@ -26,6 +26,10 @@ from _ios_host_discovery import (
     collect_local_ios_devices,
     detect_installed_appium_drivers,
 )
+
+if TYPE_CHECKING:
+    from appium.options.common.base import AppiumOptions
+    from appium.webdriver.webdriver import WebDriver
 
 T = TypeVar("T")
 
@@ -44,6 +48,8 @@ WDA_DEFAULT_PORT = 8100
 APPIUM_DEFAULT = "127.0.0.1"
 APPIUM_DEFAULT_PORT = 4723
 APPIUM_DEFAULT_URL = os.environ.get("APPIUM_URL", f"http://{APPIUM_DEFAULT}:{APPIUM_DEFAULT_PORT}").rstrip("/")
+# Seconds; the first session on a device builds and installs WebDriverAgent.
+APPIUM_TIMEOUT = 180
 # Seconds to wait for Gadget TCP port after Appium launches the app.
 GADGET_PORT_TIMEOUT = 30
 FRIDA_PROBE_TIMEOUT = 3.0
@@ -332,24 +338,20 @@ def ios_target_bundle_ids(extra: Iterable[str | None] = ()) -> list[str]:
     return list(dict.fromkeys(bundles))
 
 
-def _ios_active_bundle_id(appium_url: str, session_id: str) -> str | None:
-    code, res = _appium_request(
-        appium_url,
-        "POST",
-        f"/session/{session_id}/execute/sync",
-        {"script": "mobile: activeAppInfo", "args": []},
-        timeout=15.0,
-    )
-    if code != 200 or not isinstance(res, dict):
+def _ios_active_bundle_id(driver: WebDriver) -> str | None:
+    from selenium.common.exceptions import WebDriverException
+
+    try:
+        info = driver.execute_script("mobile: activeAppInfo")
+    except WebDriverException:
         return None
-    value = res.get("value")
-    return value.get("bundleId") if isinstance(value, dict) else None
+    return info.get("bundleId") if isinstance(info, dict) else None
 
 
-def _wait_for_ios_active_bundle(appium_url: str, session_id: str, bundle_id: str, timeout: float = 15.0) -> bool:
+def _wait_for_ios_active_bundle(driver: WebDriver, bundle_id: str, timeout: float = 15.0) -> bool:
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
-        active = _ios_active_bundle_id(appium_url, session_id)
+        active = _ios_active_bundle_id(driver)
         if active is None or active == bundle_id:
             return True
         time.sleep(0.25)
@@ -370,25 +372,6 @@ def appium_reachable(url: str) -> bool:
             return response.status == 200
     except OSError:
         return False
-
-
-def _appium_request(appium_url: str, method: str, path: str, body: dict[str, Any] | None = None, timeout: float = 60.0) -> tuple[int, Any]:
-    data = json.dumps(body).encode("utf-8") if body is not None else None
-    req = urllib.request.Request(
-        f"{appium_url.rstrip('/')}{path}",
-        data=data,
-        method=method,
-        headers={"Content-Type": "application/json"},
-    )
-    try:
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
-            return resp.status, json.loads(resp.read().decode("utf-8"))
-    except urllib.error.HTTPError as err:
-        raw = err.read().decode("utf-8", errors="replace")
-        try:
-            return err.code, json.loads(raw)
-        except json.JSONDecodeError:
-            return err.code, raw
 
 
 APPIUM_REQUIRED_DRIVERS: dict[str, tuple[str, str]] = {
@@ -428,13 +411,18 @@ def verify_appium_ready(appium_url: str, platforms: Iterable[str] = (), *, appiu
             raise RuntimeError(f"Missing Appium '{req[0]}' driver for {plat} (installed: {', '.join(drivers) or 'none'}). Run on the host: `{req[1]} && .devcontainer/host-services.sh restart`")
 
 
-def _format_appium_session_error(device: Device, code: int, raw_msg: object) -> str:
-    msg = str(raw_msg or "")
+def missing_appium_driver_hint(platform: str, message: str) -> str | None:
+    lower = message.lower()
+    if "could not find a driver for automationname" not in lower and "no driver found" not in lower:
+        return None
+    name, install = APPIUM_REQUIRED_DRIVERS[platform]
+    return f"Appium is missing the '{name}' driver. Run on the host: `{install} && .devcontainer/host-services.sh restart`"
+
+
+def _format_appium_session_error(device: Device, msg: str) -> str:
+    if hint := missing_appium_driver_hint(device.platform, msg):
+        return f"{device.id}: {hint}"
     lower = msg.lower()
-    if "could not find a driver for automationname" in lower or "no driver found" in lower:
-        req = APPIUM_REQUIRED_DRIVERS.get(device.platform)
-        if req:
-            return f"Appium is missing the '{req[0]}' driver needed for {device.id}. Run on the host: `{req[1]} && .devcontainer/host-services.sh restart`"
     if device.platform == "ios" and device.kind == "device":
         if not device.team_id and not device.configured:
             return f"Appium could not provision WebDriverAgent for physical iOS device {device.id}: no Apple Development Team ID detected. Sign in under Xcode -> Settings -> Accounts on macOS or pass --team-id <TEAM_ID>."
@@ -445,8 +433,8 @@ def _format_appium_session_error(device: Device, code: int, raw_msg: object) -> 
         if "developer mode" in lower:
             return f"Appium could not launch WebDriverAgent on {device.id}: Developer Mode is not enabled. Enable Settings -> Privacy & Security -> Developer Mode on the device."
         if "xcodebuild failed with code 65" in lower:
-            return f"Appium could not start session for {device.id}: HTTP {code} {msg} (check the host Xcode build output in `${{TMPDIR:-/tmp}}/frooky/appium.log` on macOS)"
-    return f"Appium could not start session for {device.id}: HTTP {code} {msg}"
+            return f"Appium could not start session for {device.id}: {msg} (check the host Xcode build output in `${{TMPDIR:-/tmp}}/frooky/appium.log` on macOS)"
+    return f"Appium could not start session for {device.id}: {msg}"
 
 
 def _version_tuple(version: str) -> tuple[int, ...] | None:
@@ -468,85 +456,121 @@ def ios_wda_bundle_id(team_id: str) -> str:
     return os.environ.get("IOS_WDA_BUNDLE_ID") or f"frooky.{team_id.lower()}.WebDriverAgentRunner"
 
 
+def appium_options(
+    platform: str,
+    *,
+    udid: str | None = None,
+    team_id: str | None = None,
+    wda_bundle_id: str | None = None,
+    wda_platform_version: str | None = None,
+    new_command_timeout: int,
+) -> AppiumOptions:
+    from appium.options.android import UiAutomator2Options
+    from appium.options.ios import XCUITestOptions
+
+    options = XCUITestOptions() if platform == "ios" else UiAutomator2Options()
+    options.no_reset = True
+    options.new_command_timeout = new_command_timeout
+    # The callers start the app themselves.
+    options.set_capability("appium:autoLaunch", False)
+    if udid:
+        options.udid = udid
+    if platform == "ios":
+        if team_id:
+            options.set_capability("appium:xcodeOrgId", team_id)
+            options.set_capability("appium:xcodeSigningId", "Apple Development")
+        if wda_bundle_id:
+            options.set_capability("appium:updatedWDABundleId", wda_bundle_id)
+            options.set_capability("appium:allowProvisioningDeviceRegistration", True)
+        if wda_platform_version:
+            options.set_capability("appium:platformVersion", wda_platform_version)
+    return options
+
+
+def _device_appium_options(device: Device) -> AppiumOptions:
+    signs_wda = device.platform == "ios" and device.kind == "device" and device.team_id
+    options = appium_options(
+        device.platform,
+        udid=device.appium_udid or (device.id if device.platform == "android" else None),
+        team_id=device.team_id,
+        wda_bundle_id=ios_wda_bundle_id(device.team_id) if signs_wda else None,
+        wda_platform_version=ios_wda_platform_version(device),
+        new_command_timeout=120,
+    )
+    if signs_wda:
+        options.set_capability("appium:showXcodeLog", True)
+    return options
+
+
 def appium_restart_app(appium_url: str, device: Device, bundle_id: str, retries: int = 2) -> None:
-    caps: dict[str, Any] = {
-        "platformName": "iOS" if device.platform == "ios" else "Android",
-        "appium:automationName": "XCUITest" if device.platform == "ios" else "UiAutomator2",
-        "appium:noReset": True,
-        "appium:autoLaunch": False,
-        "appium:newCommandTimeout": 120,
-    }
-    if device.appium_udid:
-        caps["appium:udid"] = device.appium_udid
-    elif device.platform == "android":
-        caps["appium:udid"] = device.id
-    if device.platform == "ios" and device.team_id:
-        caps["appium:xcodeOrgId"] = device.team_id
-        caps["appium:xcodeSigningId"] = "Apple Development"
-        if device.kind == "device":
-            caps["appium:updatedWDABundleId"] = ios_wda_bundle_id(device.team_id)
-            caps["appium:allowProvisioningDeviceRegistration"] = True
-            caps["appium:showXcodeLog"] = True
-    if wda_platform_version := ios_wda_platform_version(device):
-        caps["appium:platformVersion"] = wda_platform_version
+    # Imported here because most commands of devices.py don't need Appium.
+    from appium import webdriver
+    from appium.webdriver.client_config import AppiumClientConfig
+    from selenium.common.exceptions import WebDriverException
+    from urllib3.exceptions import HTTPError
 
-    code, res = _appium_request(appium_url, "POST", "/session", {"capabilities": {"alwaysMatch": caps}}, timeout=180.0)
-    if code != 200:
-        msg = res.get("value", {}).get("message") if isinstance(res, dict) else res
-        raise RuntimeError(_format_appium_session_error(device, code, msg))
+    config = AppiumClientConfig(remote_server_addr=appium_url, timeout=APPIUM_TIMEOUT)
+    try:
+        driver = webdriver.Remote(options=_device_appium_options(device), client_config=config)
+    except (WebDriverException, HTTPError) as err:
+        raise RuntimeError(_format_appium_session_error(device, getattr(err, "msg", None) or str(err))) from err
 
-    session_id = res["value"]["sessionId"]
+    try:
+        _restart_app(driver, device, bundle_id, retries)
+    except HTTPError as err:
+        raise RuntimeError(f"Appium at {appium_url} stopped answering while restarting {bundle_id} on {device.id}: {err}") from err
+    finally:
+        with contextlib.suppress(WebDriverException, HTTPError):
+            driver.quit()
+
+
+def _restart_app(driver: WebDriver, device: Device, bundle_id: str, retries: int) -> None:
+    from selenium.common.exceptions import WebDriverException
+
     gadget_target = device.frida_target or "Gadget"
     last_error = ""
-    try:
-        for _attempt in range(1, max(1, retries) + 1):
-            if device.platform == "ios":
-                active = _ios_active_bundle_id(appium_url, session_id)
-                extra_active = active if active and active.endswith(".frooky.target.app") else None
-                bundles_to_stop = ios_target_bundle_ids([device.bundle_id, bundle_id, extra_active])
-                for candidate in bundles_to_stop:
-                    _appium_request(appium_url, "POST", f"/session/{session_id}/appium/device/terminate_app", {"bundleId": candidate}, timeout=30.0)
-            else:
-                bundles_to_stop = [bundle_id]
-                _appium_request(appium_url, "POST", f"/session/{session_id}/appium/device/terminate_app", {"appId": bundle_id}, timeout=30.0)
+    for _attempt in range(1, max(1, retries) + 1):
+        bundles_to_stop = [bundle_id]
+        if device.platform == "ios":
+            active = _ios_active_bundle_id(driver)
+            extra_active = active if active and active.endswith(".frooky.target.app") else None
+            bundles_to_stop = ios_target_bundle_ids([device.bundle_id, bundle_id, extra_active])
+        for candidate in bundles_to_stop:
+            # Not every target app is installed on every device.
+            with contextlib.suppress(WebDriverException):
+                driver.terminate_app(candidate)
 
-            if device.frida_mode == "gadget" and device.frida_host:
-                if not wait_for_tcp_closed(device.frida_host):
-                    last_error = f"Frida Gadget port {device.frida_host} stayed open after terminating {', '.join(bundles_to_stop)}"
-                    continue
-
-            payload = {"bundleId": bundle_id} if device.platform == "ios" else {"appId": bundle_id}
-            act_code, act_res = _appium_request(appium_url, "POST", f"/session/{session_id}/appium/device/activate_app", payload, timeout=30.0)
-            if act_code != 200:
-                msg = act_res.get("value", {}).get("message") if isinstance(act_res, dict) else act_res
-                last_error = f"Appium could not activate {bundle_id} on {device.id}: HTTP {act_code} {msg}"
+        if device.frida_mode == "gadget" and device.frida_host:
+            if not wait_for_tcp_closed(device.frida_host):
+                last_error = f"Frida Gadget port {device.frida_host} stayed open after terminating {', '.join(bundles_to_stop)}"
                 continue
 
-            if device.platform == "ios" and not _wait_for_ios_active_bundle(appium_url, session_id, bundle_id):
-                last_error = f"{bundle_id} did not become the active foreground app on {device.id}"
-                continue
-
-            if device.frida_mode == "gadget" and device.frida_host:
-                if not wait_for_frida_gadget(device.frida_host, target=gadget_target, timeout=GADGET_PORT_TIMEOUT):
-                    last_error = f"Frida Gadget ({gadget_target}) did not respond on {device.frida_host} within {GADGET_PORT_TIMEOUT}s after launching {bundle_id}"
-                    continue
-                if device.platform == "ios":
-                    active_after = _ios_active_bundle_id(appium_url, session_id)
-                    if active_after is not None and active_after != bundle_id:
-                        last_error = f"Expected {bundle_id} in foreground on {device.id}, found {active_after}"
-                        continue
-                    on_device_id = frida_gadget_bundle_id(device.frida_host, target=gadget_target)
-                    if on_device_id != bundle_id:
-                        last_error = f"On-device Gadget bundle ID mismatch on {device.id}: expected {bundle_id}, got {on_device_id}"
-                        continue
-
-            return
-        raise RuntimeError(last_error or f"Failed to restart {bundle_id} on {device.id}")
-    finally:
         try:
-            _appium_request(appium_url, "DELETE", f"/session/{session_id}", timeout=15.0)
-        except OSError:
-            pass
+            driver.activate_app(bundle_id)
+        except WebDriverException as err:
+            last_error = f"Appium could not activate {bundle_id} on {device.id}: {err.msg}"
+            continue
+
+        if device.platform == "ios" and not _wait_for_ios_active_bundle(driver, bundle_id):
+            last_error = f"{bundle_id} did not become the active foreground app on {device.id}"
+            continue
+
+        if device.frida_mode == "gadget" and device.frida_host:
+            if not wait_for_frida_gadget(device.frida_host, target=gadget_target, timeout=GADGET_PORT_TIMEOUT):
+                last_error = f"Frida Gadget ({gadget_target}) did not respond on {device.frida_host} within {GADGET_PORT_TIMEOUT}s after launching {bundle_id}"
+                continue
+            if device.platform == "ios":
+                active_after = _ios_active_bundle_id(driver)
+                if active_after is not None and active_after != bundle_id:
+                    last_error = f"Expected {bundle_id} in foreground on {device.id}, found {active_after}"
+                    continue
+                on_device_id = frida_gadget_bundle_id(device.frida_host, target=gadget_target)
+                if on_device_id != bundle_id:
+                    last_error = f"On-device Gadget bundle ID mismatch on {device.id}: expected {bundle_id}, got {on_device_id}"
+                    continue
+
+        return
+    raise RuntimeError(last_error or f"Failed to restart {bundle_id} on {device.id}")
 
 
 def adb_devices(env: dict[str, str] | None = None) -> list[tuple[str, str]]:

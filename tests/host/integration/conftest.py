@@ -13,9 +13,8 @@ from pathlib import Path
 import frida
 import pytest
 import urllib3
+from _devices import appium_options, ios_wda_bundle_id, missing_appium_driver_hint
 from appium import webdriver
-from appium.options.android import UiAutomator2Options
-from appium.options.ios import XCUITestOptions
 from appium.webdriver.common.appiumby import AppiumBy
 from selenium.common.exceptions import StaleElementReferenceException, TimeoutException, WebDriverException
 from selenium.webdriver.support import expected_conditions as EC
@@ -35,7 +34,6 @@ IOS_FRIDA_HOST = os.environ.get("IOS_FRIDA_HOST")
 IOS_FRIDA_TARGET = os.environ.get("IOS_FRIDA_TARGET")
 IOS_APP_BUNDLE_ID = os.environ.get("IOS_APP_BUNDLE_ID")
 IOS_TEAM_ID = os.environ.get("IOS_TEAM_ID")
-IOS_WDA_BUNDLE_ID = os.environ.get("IOS_WDA_BUNDLE_ID")
 IOS_WDA_URL = os.environ.get("IOS_WDA_URL")
 IOS_WDA_PLATFORM_VERSION = os.environ.get("IOS_WDA_PLATFORM_VERSION")
 # Prebuilt WebDriverAgent DerivedData (e.g. from .github/scripts/ios/build-webdriveragent.sh) to avoid building per run.
@@ -434,37 +432,29 @@ def _simulator_window_open():
 
 
 def _build_options(platform, app_bundle_id):
+    options = appium_options(
+        platform,
+        udid=os.environ.get("DEVICE_UDID") or (ANDROID_SERIAL if platform == "android" else None),
+        team_id=IOS_TEAM_ID,
+        wda_bundle_id=ios_wda_bundle_id(IOS_TEAM_ID) if IOS_TEAM_ID else None,
+        wda_platform_version=IOS_WDA_PLATFORM_VERSION,
+        new_command_timeout=NEW_COMMAND_TIMEOUT,
+    )
     if platform == "android":
-        options = UiAutomator2Options()
         options.app_package = app_bundle_id
         options.app_activity = MAIN_ACTIVITY
         if system_port := os.environ.get("APPIUM_SYSTEM_PORT"):
             options.system_port = int(system_port)
     else:
-        options = XCUITestOptions()
         options.bundle_id = app_bundle_id
         # Avoid Appium restarting a headless simulator (CI), while preserving an open Simulator window locally.
         if not IOS_FRIDA_DEVICE and not IOS_FRIDA_HOST and not _simulator_window_open():
             options.set_capability("appium:isHeadless", True)
-        if IOS_TEAM_ID:
-            options.set_capability("appium:xcodeOrgId", IOS_TEAM_ID)
-            options.set_capability("appium:xcodeSigningId", "Apple Development")
-            options.set_capability("appium:updatedWDABundleId", IOS_WDA_BUNDLE_ID or f"frooky.{IOS_TEAM_ID.lower()}.WebDriverAgentRunner")
-            options.set_capability("appium:allowProvisioningDeviceRegistration", True)
-        if IOS_WDA_PLATFORM_VERSION:
-            options.set_capability("appium:platformVersion", IOS_WDA_PLATFORM_VERSION)
         if WDA_DERIVED_DATA_PATH:
             options.set_capability("appium:usePrebuiltWDA", True)
             options.set_capability("appium:derivedDataPath", WDA_DERIVED_DATA_PATH)
             # Milliseconds; the first launch installs the runner in a freshly booted simulator.
             options.set_capability("appium:wdaLaunchTimeout", 120_000)
-
-    options.no_reset = True
-    # Tests start the app explicitly via Appium (activate_app) or frooky (-f).
-    options.set_capability("appium:autoLaunch", False)
-    options.new_command_timeout = NEW_COMMAND_TIMEOUT
-    if udid := os.environ.get("DEVICE_UDID") or (ANDROID_SERIAL if platform == "android" else None):
-        options.udid = udid
     return options
 
 
@@ -489,10 +479,8 @@ def _new_session(options):
         try:
             return webdriver.Remote(APPIUM_URL, options=options)
         except WebDriverException as err:
-            msg = str(err)
-            if "could not find a driver for automationname" in msg.lower() or "no driver found" in msg.lower():
-                driver_pkg = "xcuitest@^13" if options.capabilities.get("platformName") == "iOS" else "uiautomator2@^10"
-                raise RuntimeError(f'Appium is missing the required driver ({msg.splitlines()[0]}). Run on the host: `appium driver install "{driver_pkg}" && .devcontainer/host-services.sh restart`') from err
+            if hint := missing_appium_driver_hint("ios" if options.platform_name == "iOS" else "android", str(err)):
+                raise RuntimeError(hint) from err
             if attempt == NEW_SESSION_RETRIES:
                 raise
             time.sleep(NEW_SESSION_RETRY_DELAY)

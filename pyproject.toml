@@ -73,6 +73,7 @@ version_file = "frooky/_version.py"
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 python_files = ["test_*.py"]
+pythonpath = ["scripts"]
 python_classes = ["Test*"]
 python_functions = ["test_*"]
 addopts = "-v --strict-markers --import-mode=importlib"
@@ -104,3 +105,4 @@ link-mode = "copy"
 [tool.pyright]
 pythonVersion = "3.12"
 typeCheckingMode = "off"
+extraPaths = ["scripts"]

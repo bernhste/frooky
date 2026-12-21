@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import http.client
 import json
-import re
 import threading
 import urllib.error
 import urllib.request
@@ -47,20 +46,16 @@ class _BridgeHandler(BaseHTTPRequestHandler):
             return status, result
 
         session, _, call = path.removeprefix("/session/").partition("/")
-        if app_call := re.fullmatch(r"appium/device/(terminate|activate)_app", call):
-            return self._app(session, app_call[1], body or {})
         if call == "execute/sync":
             script = (body or {}).get("script")
             args = (body or {}).get("args") or [{}]
             if script == "mobile: activeAppInfo":
                 return self._wda("GET", "/wda/activeAppInfo")
             if script in ("mobile: terminateApp", "mobile: activateApp"):
-                return self._app(session, "terminate" if "terminate" in script else "activate", args[0])
+                action = "terminate" if script == "mobile: terminateApp" else "activate"
+                return self._wda("POST", f"/session/{session}/wda/apps/{action}", {"bundleId": args[0].get("bundleId")})
             return _error(404, "unknown command", f"scripts/_wda_bridge.py doesn't support the script '{script}'")
         return self._wda(self.command, path, body)
-
-    def _app(self, session: str, action: str, args: dict[str, Any]) -> tuple[int, Any]:
-        return self._wda("POST", f"/session/{session}/wda/apps/{action}", {"bundleId": args.get("bundleId") or args.get("appId")})
 
     def _wda(self, method: str, path: str, body: dict[str, Any] | None = None) -> tuple[int, Any]:
         url = self.server.wda_url

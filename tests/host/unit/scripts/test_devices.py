@@ -13,6 +13,9 @@ from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import pytest
+import urllib3
+from selenium.common.exceptions import WebDriverException
+from urllib3.exceptions import HTTPError
 
 SCRIPTS = Path(__file__).resolve().parents[4] / "scripts"
 if str(SCRIPTS) not in sys.path:
@@ -120,6 +123,30 @@ class TestSelectionAndShorthands:
             parser.parse_args(["list", "--config", "foo.yaml"])
 
 
+class FakeDriver:
+    def __init__(self, active: str):
+        self.active = active
+        self.terminated: list[str] = []
+        self.activated: list[str] = []
+        self.closed = False
+
+    def execute_script(self, script: str):
+        assert script == "mobile: activeAppInfo"
+        return {"bundleId": self.active}
+
+    def terminate_app(self, app_id: str):
+        self.terminated.append(app_id)
+        if app_id != self.active:
+            raise WebDriverException("not running")
+
+    def activate_app(self, app_id: str):
+        self.activated.append(app_id)
+        self.active = app_id
+
+    def quit(self):
+        self.closed = True
+
+
 class TestAppiumRestartGadget:
     def test_stops_all_ios_target_apps_passes_xcode_org_id_and_waits_for_gadget(self):
         device = _devices.Device(
@@ -131,22 +158,10 @@ class TestAppiumRestartGadget:
             appium_udid="00008110-0011223344556677",
             team_id="AB12CD34EF",
         )
-        calls: list[tuple[str, str, object]] = []
-        active_bundle = {"bundleId": "value_passing.frooky.target.app"}
-
-        def fake_request(url, method, path, body=None, timeout=60.0):
-            calls.append((method, path, body))
-            if method == "POST" and path == "/session":
-                return 200, {"value": {"sessionId": "sess-1"}}
-            if method == "POST" and path.endswith("/appium/device/activate_app"):
-                active_bundle["bundleId"] = body["bundleId"]
-                return 200, {"value": None}
-            if method == "POST" and path.endswith("/execute/sync"):
-                return 200, {"value": dict(active_bundle)}
-            return 200, {"value": None}
+        driver = FakeDriver("value_passing.frooky.target.app")
 
         with (
-            patch.object(_devices, "_appium_request", side_effect=fake_request),
+            patch("appium.webdriver.Remote", return_value=driver) as remote,
             patch.object(_devices, "wait_for_tcp_closed", return_value=True) as wait_closed,
             patch.object(_devices, "wait_for_frida_gadget", return_value=True) as wait_gadget,
             patch.object(_devices, "frida_gadget_bundle_id", return_value="value_passing_release.frooky.target.app") as gadget_id,
@@ -157,16 +172,14 @@ class TestAppiumRestartGadget:
                 "value_passing_release.frooky.target.app",
             )
 
-        session_caps = calls[0][2]["capabilities"]["alwaysMatch"]
+        session_caps = remote.call_args.kwargs["options"].to_capabilities()
         assert session_caps["appium:xcodeOrgId"] == "AB12CD34EF"
         assert session_caps["appium:xcodeSigningId"] == "Apple Development"
         assert session_caps["appium:updatedWDABundleId"] == "frooky.ab12cd34ef.WebDriverAgentRunner"
         assert session_caps["appium:allowProvisioningDeviceRegistration"] is True
-        terminated = [body["bundleId"] for _, path, body in calls if path.endswith("/appium/device/terminate_app")]
-        assert "value_passing.frooky.target.app" in terminated
-        assert "value_passing_release.frooky.target.app" in terminated
-        activated = [body["bundleId"] for _, path, body in calls if path.endswith("/appium/device/activate_app")]
-        assert activated == ["value_passing_release.frooky.target.app"]
+        assert {"value_passing.frooky.target.app", "value_passing_release.frooky.target.app"} <= set(driver.terminated)
+        assert driver.activated == ["value_passing_release.frooky.target.app"]
+        assert driver.closed
         wait_closed.assert_called_once_with("192.168.1.50:27042")
         wait_gadget.assert_called_once_with("192.168.1.50:27042", target="Gadget", timeout=_devices.GADGET_PORT_TIMEOUT)
         gadget_id.assert_called_once_with("192.168.1.50:27042", target="Gadget")
@@ -179,21 +192,10 @@ class TestAppiumRestartGadget:
             frida_mode="gadget",
             frida_host="host.docker.internal:27042",
         )
-        activate_count = 0
-
-        def fake_request(url, method, path, body=None, timeout=60.0):
-            nonlocal activate_count
-            if method == "POST" and path == "/session":
-                return 200, {"value": {"sessionId": "sess-1"}}
-            if method == "POST" and path.endswith("/appium/device/activate_app"):
-                activate_count += 1
-                return 200, {"value": None}
-            if method == "POST" and path.endswith("/execute/sync"):
-                return 200, {"value": {"bundleId": "value_passing.frooky.target.app"}}
-            return 200, {"value": None}
+        driver = FakeDriver("value_passing.frooky.target.app")
 
         with (
-            patch.object(_devices, "_appium_request", side_effect=fake_request),
+            patch("appium.webdriver.Remote", return_value=driver),
             patch.object(_devices, "wait_for_tcp_closed", return_value=True),
             patch.object(_devices, "wait_for_frida_gadget", return_value=True),
             patch.object(
@@ -204,8 +206,25 @@ class TestAppiumRestartGadget:
         ):
             _devices.appium_restart_app("http://host.docker.internal:4723", device, "value_passing.frooky.target.app")
 
-        assert activate_count == 2
+        assert len(driver.activated) == 2
         assert gadget_id.call_count == 2
+
+    def test_reports_errors_of_the_appium_client_as_runtime_errors(self):
+        device = _devices.Device(id="emulator-5554", platform="android", kind="emulator", frida_mode="server")
+
+        with patch("appium.webdriver.Remote", side_effect=WebDriverException("no space left")), pytest.raises(RuntimeError, match="session for emulator-5554: no space left"):
+            _devices.appium_restart_app("http://127.0.0.1:4723", device, "a.b")
+
+        driver = MagicMock()
+        driver.activate_app.side_effect = WebDriverException("not installed")
+        with patch("appium.webdriver.Remote", return_value=driver), pytest.raises(RuntimeError, match="could not activate a.b on emulator-5554: not installed"):
+            _devices.appium_restart_app("http://127.0.0.1:4723", device, "a.b")
+        assert driver.activate_app.call_count == 2
+
+        driver.activate_app.side_effect = HTTPError("timed out")
+        with patch("appium.webdriver.Remote", return_value=driver), pytest.raises(RuntimeError, match="stopped answering .* timed out"):
+            _devices.appium_restart_app("http://127.0.0.1:4723", device, "a.b")
+        assert driver.quit.call_count == 2
 
     def test_clamps_wda_platform_version_to_host_sdk_and_diagnoses_missing_driver_or_team_id(self):
         newer_phone = _devices.Device(
@@ -242,13 +261,12 @@ class TestAppiumRestartGadget:
 
         err_driver = _devices._format_appium_session_error(
             newer_phone,
-            500,
             "Could not find a driver for automationName 'XCUITest' and platformName 'iOS'",
         )
         assert 'appium driver install "xcuitest@^13"' in err_driver
 
         no_team_phone = _devices.Device(id="ios-phone", platform="ios", kind="device", frida_mode="gadget")
-        assert "Xcode -> Settings -> Accounts" in _devices._format_appium_session_error(no_team_phone, 500, "xcodebuild failed")
+        assert "Xcode -> Settings -> Accounts" in _devices._format_appium_session_error(no_team_phone, "xcodebuild failed")
 
     def test_prepare_provisions_ios_gadget_targets_via_appium(self):
         phone = _devices.Device(
@@ -998,7 +1016,8 @@ class TestWdaBridge:
         return calls
 
     def request(self, method: str, path: str, body: object = None):
-        return _devices._appium_request(self.bridge.url, method, path, body, timeout=5)
+        response = urllib3.request(method, self.bridge.url + path, json=body, timeout=5)
+        return response.status, response.json()
 
     def test_session_drops_the_capabilities_of_appium(self, calls):
         status, result = self.request("POST", "/session", {"capabilities": {"alwaysMatch": {"appium:udid": "X"}}})
@@ -1006,16 +1025,15 @@ class TestWdaBridge:
         assert calls == [("POST", "/session", {"capabilities": {"alwaysMatch": {"shouldWaitForQuiescence": False}}})]
 
     @pytest.mark.parametrize(
-        ("path", "body", "action"),
+        ("script", "action"),
         [
-            ("/session/S1/appium/device/terminate_app", {"bundleId": "a.b"}, "terminate"),
-            ("/session/S1/appium/device/activate_app", {"appId": "a.b"}, "activate"),
-            ("/session/S1/execute/sync", {"script": "mobile: terminateApp", "args": [{"bundleId": "a.b"}]}, "terminate"),
-            ("/session/S1/execute/sync", {"script": "mobile: activateApp", "args": [{"bundleId": "a.b"}]}, "activate"),
+            ("mobile: terminateApp", "terminate"),
+            ("mobile: activateApp", "activate"),
         ],
     )
-    def test_starts_and_stops_apps(self, calls, path, body, action):
-        assert self.request("POST", path, body)[0] == 200
+    def test_starts_and_stops_apps(self, calls, script, action):
+        body = {"script": script, "args": [{"appId": "a.b", "bundleId": "a.b"}]}
+        assert self.request("POST", "/session/S1/execute/sync", body)[0] == 200
         assert calls == [("POST", f"/session/S1/wda/apps/{action}", {"bundleId": "a.b"})]
 
     def test_reads_the_active_app_and_rejects_unknown_scripts(self, calls):
