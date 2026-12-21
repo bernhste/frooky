@@ -30,6 +30,7 @@ This page covers what all hook kinds share. Each kind of hook has a page of its 
   - [Caller Filters](#caller-filters)
   - [Argument Filters](#argument-filters)
 - [Decoders](#decoders)
+  - [Names of Apple's Enums](#names-of-apples-enums)
 - [Stack Traces](#stack-traces)
 - [Collecting Events](#collecting-events)
   - [Capture an Event](#capture-an-event)
@@ -412,6 +413,30 @@ Objective-C hooks hand their C values (e.g. `int`, `BOOL`, `const char *`) to th
 
 - [`hookManager.ts`](../../frooky/agent/src/shared/hook/hookManager.ts) (`resolveParamDecoders()`, `resolveDecoderArgSources()`)
 - [`decoderResolver.ts`](../../frooky/agent/src/shared/decoders/decoderResolver.ts)
+
+### Names of Apple's Enums
+
+A compiled iOS app has the numbers of a C enum, but not the names of its constants. The host therefore has a table of the enums and options in the iOS SDK, `ios-enums.json`, for [Apple's enums](../decoders.md#ios-hooks-apples-enums) in iOS hooks. It is generated from the SDK's C headers, and its `sdk` field names the SDK version. The host uses it at two points:
+
+| When                                          | Values                                                                                           | What the host does                                                                    |
+| --------------------------------------------- | ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------- |
+| A hook file is loaded, after the schema check | Those whose enum the hook file names, as the declared type or with `enum`                        | Writes the names and values into the hook file's `decoder`, as if you had listed them |
+| An event arrives                              | Those whose enum only the event names (type `__C.<enum>`), e.g. of a Swift hook without `params` | Replaces the number by its name, or by a list of names for options                    |
+
+For example, the agent gets `[LAPolicy, policy]` with all constants of `LAPolicy`:
+
+```yaml
+- [LAPolicy, policy, { decoder: { constant: { LAPolicyDeviceOwnerAuthentication: 2, ... } } }]
+```
+
+- **The agent has no table**, only the constants of the enums that the hook file uses. Without the host, the names in events are missing. An agent built with its hook files gets the first step at build time, from `sdkEnums.js`.
+- **`constant` or `bitmask`:** the table marks the enums declared as options, whose values can be combined. They get `bitmask`, the others `constant`. A `decoder` in the hook file overrides this.
+- **An enum or constant that isn't in the table**, e.g. of a newer iOS version, has no name: the event keeps the number, and options show the unknown bits in hex. An unknown name in `enum` rejects the hook file. A native hook that declares an unknown enum as a type is skipped, see [Native Hooks: Decoders](./native.md#decoders).
+
+**Sources:**
+
+- [`sdk_enums.py`](../../frooky/runner/sdk_enums.py) (`resolve_enums()`, `name_enums_in_events()`), [`ios-enums.json`](../../frooky/ios-enums.json)
+- [`sdkEnums.js`](../../frooky/agent/sdkEnums.js) (agents built with their hook files)
 
 ## Stack Traces
 

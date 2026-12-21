@@ -534,7 +534,7 @@ hooks:
 - **Known enums** are those declared with `NS_ENUM`, `NS_OPTIONS`, `CF_ENUM` and `CF_OPTIONS`, in the SDK that frooky was built with. A hook file that names another one with `enum` is rejected: write a map instead.
 - **With the plain `frida` CLI**, i.e. without frooky's host, Swift hooks show the number.
 
-See [`05_constants_and_bitmasks.yaml`](./examples/ios/swift/08_stripped_apps/05_constants_and_bitmasks.yaml).
+See [`05_constants_and_bitmasks.yaml`](./examples/ios/swift/08_stripped_apps/05_constants_and_bitmasks.yaml). [Under the Hood](./under-the-hood/README.md#names-of-apples-enums) explains where the names come from.
 
 ## Decoders for Return Types
 
