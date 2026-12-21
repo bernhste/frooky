@@ -22,5 +22,5 @@ hookCollections:
         returns: { set: "patched" }
 
 # Expected events:
-#   receiveBoolean: argsIn [{type: boolean, value: true}], returnValue {type: boolean, originalValue: true, setValue: false}
-#   receiveString:  returnValue {type: java.lang.String, originalValue: "Welcome the first OWASP MASCon 📱❤️", setValue: "patched"}
+#   receiveBoolean: argsIn [{type: boolean, value: true}], returnValue {type: boolean, originalValue: true, value: false}
+#   receiveString:  returnValue {type: java.lang.String, originalValue: "Welcome the first OWASP MASCon 📱❤️", value: "patched"}

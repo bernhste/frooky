@@ -18,7 +18,7 @@ hookCollections:
       # The same form works for every array of primitives and for `java.lang.String[]`.
       - method: receiveIntArray
         params:
-          - ["int[]", arg, { set: [1, 2, 3] }]
+          - ["int[]", arg, { set: [10, 20, 30] }]
 
       # receiveNestedPrimitivesArray takes int[][][].
       - method: receiveNestedPrimitivesArray
@@ -34,8 +34,8 @@ hookCollections:
           - [android.os.Bundle, arg, { set: { token: abc123, retries: 2 } }]
 
 # Expected events:
-#   receiveIntArray:              argsIn [{type: "int[]", name: arg, originalValue: [1, 2, 3], setValue: [1, 2, 3]}]
+#   receiveIntArray:              argsIn [{type: "int[]", name: arg, originalValue: [1, 2, 3], value: [10, 20, 30]}]
 #                                 (the app calls it twice, the second time with 1..200)
-#   receiveNestedPrimitivesArray: argsIn [{type: "int[][][]", name: arg, originalValue: [[[1, 2, 3], [4, 5, 6]], ...], setValue: [[[1, 2], [3]]]}]
-#   receiveMap:                   argsIn [{type: java.util.Map, name: arg, setValue: {type: java.util.HashMap, value: {Host: "example.org"}}}]
-#   receiveBundle:                argsIn [{type: android.os.Bundle, name: arg, setValue: {token: "abc123", retries: 2}}]
+#   receiveNestedPrimitivesArray: argsIn [{type: "int[][][]", name: arg, originalValue: [[[1, 2, 3], [4, 5, 6]], ...], value: [[[1, 2], [3]]]}]
+#   receiveMap:                   argsIn [{type: java.util.Map, name: arg, value: {type: java.util.HashMap, value: {Host: "example.org"}}}]
+#   receiveBundle:                argsIn [{type: android.os.Bundle, name: arg, value: {token: "abc123", retries: 2}}]

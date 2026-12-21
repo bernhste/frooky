@@ -27,5 +27,5 @@ hookCollections:
           - [java.lang.String, arg, { set: ~ }]
 
 # Expected events:
-#   receiveString:   argsIn [{type: java.lang.String, name: arg, originalValue: "Welcome the first OWASP MASCon 📱❤️", setValue: "patched"}]
-#   receiveNullable: argsIn [{type: java.lang.String, name: arg, originalValue: "frooky", setValue: null}], returnValue {type: java.lang.String, value: null}
+#   receiveString:   argsIn [{type: java.lang.String, name: arg, originalValue: "Welcome the first OWASP MASCon 📱❤️", value: "patched"}]
+#   receiveNullable: argsIn [{type: java.lang.String, name: arg, originalValue: "frooky", value: null}], returnValue {type: java.lang.String, value: null}

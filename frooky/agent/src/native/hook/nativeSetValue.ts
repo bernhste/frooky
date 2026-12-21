@@ -1,60 +1,59 @@
 import { bitsFromNumber, NativeArgSlot } from "../../gum/nativeFloatArgs";
 import { Param, RetType } from "../../shared/decoders/decodable";
 import { SetValue } from "../../shared/frookySettings";
-import { isSetBytes, isSetMap, setBytes, setNotSupported } from "../../shared/hook/setValue";
-import { cTypeOf, FUNDAMENTAL_TYPE_SIZES, FridaFundamentalType, parseNativeFridaType } from "../decoders/nativeFridaType";
+import { integerBits, isSetBytes, setBytes, setInteger, setNotSupported, setNumber } from "../../shared/hook/setValue";
+import { cTypeOf, isJniPointerType, FUNDAMENTAL_TYPE_SIZES, FridaFundamentalType, parseNativeFridaType } from "../decoders/nativeFridaType";
 
-const SIGNED_RANGES: Partial<Record<FridaFundamentalType, [number, number]>> = {
-  char: [-128, 127],
-  int8: [-128, 127],
-  int16: [-32768, 32767],
-  int: [-2147483648, 2147483647],
-  int32: [-2147483648, 2147483647],
-};
+const SIGNED_TYPES = new Set<FridaFundamentalType>(["char", "int8", "int16", "int", "int32", "int64", "long", "ssize_t"]);
 
-const UNSIGNED_MAX: Partial<Record<FridaFundamentalType, number>> = {
-  bool: 1,
-  uchar: 255,
-  uint8: 255,
-  uint16: 65535,
-  uint: 4294967295,
-  uint32: 4294967295,
-};
+// What text can be written to: `char`, bytes and `void`.
+const TEXT_TYPES = new Set<FridaFundamentalType>(["char", "uchar", "int8", "uint8", "void"]);
 
 function isFloatType(fridaType: unknown): fridaType is "float" | "double" {
   return fridaType === "float" || fridaType === "double";
 }
 
+// Gives the bits of a `set` for one call.
+export type BitsSource = () => NativePointer;
+
 // What a `set` writes: the bits a caller would pass, a float value, or the bytes for the memory a pointer points at.
-export type NativeSetValue = { bits: NativePointer } | { float: number; byteLength: 4 | 8 } | { bytes: Uint8Array };
+export type NativeSetValue = { bits: BitsSource } | { float: number; byteLength: 4 | 8 } | { bytes: Uint8Array };
+
+// Gives a reference to a new `java.lang.String` or `byte[]`.
+export type JavaReferenceBuilder = (value: string | Uint8Array) => NativePointer;
 
 // Throws SetNotSupported for a type `set` can't write.
-export function nativeSetValue(decodable: Param | RetType, set: SetValue): NativeSetValue {
+export function nativeSetValue(decodable: Param | RetType, set: SetValue, buildJavaReference?: JavaReferenceBuilder): NativeSetValue {
   const cType = cTypeOf(decodable);
   const fridaType = parseNativeFridaType(cType);
+  if (set === null && (cType.trim().endsWith("*") || typeof fridaType === "object")) return { bits: () => NULL };
+  if (isJniPointerType(cType)) {
+    const jniType = cType.trim().toLowerCase();
+    if (jniType !== "jstring" && jniType !== "jbytearray") throw setNotSupported(cType, set, "frooky can only set it to '~' (NULL)");
+    const value = jniType === "jstring" ? set : isSetBytes(set) ? setBytes(set) : undefined;
+    if (!buildJavaReference || (typeof value !== "string" && !(value instanceof Uint8Array))) {
+      throw setNotSupported(cType, set, jniType === "jstring" ? "needs text or '~' (NULL)" : "needs { hex: ... }, { base64: ... } or '~' (NULL)");
+    }
+    return { bits: () => buildJavaReference(value) };
+  }
   if (fridaType === undefined) throw setNotSupported(cType, set, "frooky doesn't know this C type");
   if (typeof fridaType !== "string") {
-    if (set === null) return { bits: ptr(0) };
     return { bytes: pointedBytes(cType, fridaType, set) };
   }
   if (isFloatType(fridaType)) {
-    if (typeof set !== "number") throw setNotSupported(cType, set, "needs a number");
-    return { float: set, byteLength: fridaType === "float" ? 4 : 8 };
+    return { float: setNumber(cType, set), byteLength: fridaType === "float" ? 4 : 8 };
   }
   if (set === null) throw setNotSupported(cType, set, "only a pointer can be NULL");
   if (fridaType === "void") throw setNotSupported(cType, set, "the function has no return value");
   if (fridaType === "bool") {
     if (typeof set !== "boolean") throw setNotSupported(cType, set, "needs true or false");
-    return { bits: ptr(set ? 1 : 0) };
   }
-  if (typeof set === "boolean") return { bits: ptr(set ? 1 : 0) };
-  if (typeof set !== "number") throw setNotSupported(cType, set, "needs a number");
-  if (!Number.isInteger(set)) throw setNotSupported(cType, set, "needs a whole number");
-  const signed = SIGNED_RANGES[fridaType];
-  if (signed && (set < signed[0] || set > signed[1])) throw setNotSupported(cType, set, `is out of the range ${signed[0]} to ${signed[1]}`);
-  const unsignedMax = UNSIGNED_MAX[fridaType];
-  if (unsignedMax !== undefined && (set < 0 || set > unsignedMax)) throw setNotSupported(cType, set, `is out of the range 0 to ${unsignedMax}`);
-  return { bits: set < 0 ? new NativePointer(int64(set)) : new NativePointer(uint64(set)) };
+  const bits = typeof set === "boolean" ? ptr(set ? 1 : 0) : integerBits(integerOf(cType, fridaType, set));
+  return { bits: () => bits };
+}
+
+function integerOf(cType: string, fridaType: FridaFundamentalType, set: SetValue): bigint {
+  return setInteger(cType, set, FUNDAMENTAL_TYPE_SIZES[fridaType] * 8, SIGNED_TYPES.has(fridaType));
 }
 
 // Frida's QuickJS has no TextEncoder.
@@ -68,19 +67,27 @@ export function utf8WithTerminator(text: string): Uint8Array {
 // The bytes a `set` puts where a pointer points.
 function pointedBytes(cType: string, fridaType: { pointee: FridaFundamentalType; depth: number }, set: SetValue): Uint8Array {
   if (isSetBytes(set)) return setBytes(set);
-  // C strings end with a 0 byte.
-  if (typeof set === "string") return utf8WithTerminator(set);
+  if (typeof set === "string") {
+    if (fridaType.depth !== 1 || !TEXT_TYPES.has(fridaType.pointee)) {
+      throw setNotSupported(cType, set, "only a pointer to characters or bytes takes text, use { hex: ... } for the bytes behind it");
+    }
+    return utf8WithTerminator(set);
+  }
   if (Array.isArray(set)) return bytesOfNumbers(cType, fridaType, set);
-  if (isSetMap(set)) throw setNotSupported(cType, set, "a pointer takes text, bytes, a list of numbers or '~' (NULL)");
   throw setNotSupported(cType, set, "a pointer takes text, bytes, a list of numbers or '~' (NULL)");
 }
 
-// Memory of frooky's own, which lives as long as the returned pointer is referenced. A 0 byte at its end stops a
-// reader that looks for a terminator, e.g. a C string or a decoder without a `slice`.
-export function allocateBytes(bytes: Uint8Array): NativePointer {
-  const buffer = Memory.alloc(bytes.length + 1);
-  buffer.writeByteArray([...Array.from(bytes), 0]);
-  return buffer;
+// Kept for the lifetime of the script, as the app may use the pointer after the call and after the hook is removed.
+const ownBuffers: NativePointer[] = [];
+
+// All calls get the same memory, which the app may have changed, so each call writes the bytes again. A 0 byte at the end
+// stops a reader that looks for a terminator, e.g. a C string or a decoder without a `slice`.
+export function bytesSource(bytes: Uint8Array): BitsSource {
+  const contents = new Uint8Array(bytes.length + 1);
+  contents.set(bytes);
+  const buffer = Memory.alloc(contents.length);
+  ownBuffers.push(buffer);
+  return () => buffer.writeByteArray(contents.buffer);
 }
 
 function bytesOfNumbers(cType: string, fridaType: { pointee: FridaFundamentalType; depth: number } | undefined, values: SetValue[]): Uint8Array {
@@ -91,14 +98,15 @@ function bytesOfNumbers(cType: string, fridaType: { pointee: FridaFundamentalTyp
   }
   const bytes = new Uint8Array(values.length * elementSize);
   const view = new DataView(bytes.buffer);
-  const signed = pointee.startsWith("int") || pointee === "char" || pointee === "long" || pointee === "ssize_t";
   values.forEach((value, index) => {
-    if (typeof value !== "number" || !Number.isInteger(value)) throw setNotSupported(cType, value, "needs a whole number");
+    // A `char` is signed or not, depending on the platform, so its bytes can be written either way.
+    const type = pointee === "char" && Number(value) > 127 ? "uchar" : pointee;
+    const bits = BigInt.asUintN(elementSize * 8, integerOf(`an element of ${cType}`, type, value));
     const offset = index * elementSize;
-    if (elementSize === 1) signed ? view.setInt8(offset, value) : view.setUint8(offset, value);
-    else if (elementSize === 2) signed ? view.setInt16(offset, value, true) : view.setUint16(offset, value, true);
-    else if (elementSize === 4) signed ? view.setInt32(offset, value, true) : view.setUint32(offset, value, true);
-    else view.setBigInt64(offset, BigInt(value), true);
+    if (elementSize === 1) view.setUint8(offset, Number(bits));
+    else if (elementSize === 2) view.setUint16(offset, Number(bits), true);
+    else if (elementSize === 4) view.setUint32(offset, Number(bits), true);
+    else view.setBigUint64(offset, bits, true);
   });
   return bytes;
 }

@@ -11,6 +11,10 @@ import { cpuContextAt, cpuContextUnavailableReason, MAX_FILTERED_ARGS, ModuleRan
 export type FunctionHook<A, R, C = unknown> = {
   enter(context: InvocationContext, args: A): C | undefined;
   leave?(context: InvocationContext, returnValue: R, call: C, errno: number): void;
+  // Both run after the `enter` or `leave` of all hooks, so that every hook sees the values of the caller and the function.
+  // Needs a JS listener: a NativeFilteredListener only passes copies of the values.
+  changeArgs?(context: InvocationContext, args: A, call: C): void;
+  changeResult?(context: InvocationContext, returnValue: R, call: C): void;
   // Checked in native code when allowed, and re-checked in `enter` because the listener forwards calls matching any hook.
   callerFilter?: NativeCallerFilter;
 };
@@ -118,6 +122,7 @@ export class FunctionListeners<A, R, H extends FunctionHook<A, R>> {
     if (!nativeFiltering) return "native filtering is off";
     for (const hook of hooks) {
       if (!hook.callerFilter) return "a hook has no callerFilter";
+      if (hook.changeArgs || hook.changeResult) return "a hook sets values";
       const reason = nativeFiltering.jsListenerReason(hook);
       if (reason !== undefined) return reason;
       if (nativeFiltering.argCount(hook) > MAX_FILTERED_ARGS) return `a hook reads more than ${MAX_FILTERED_ARGS} arguments`;
@@ -247,11 +252,15 @@ export class FunctionListeners<A, R, H extends FunctionHook<A, R>> {
         return;
       }
       let calls: HookCalls<H> | undefined;
+      let changes: HookCalls<H> | undefined;
       for (let i = 0; i < hooks.length; i++) {
         const hook = hooks[i];
         const call = hook.enter(this, args);
-        if (call !== undefined && hook.leave) (calls ??= []).push([hook, call]);
+        if (call === undefined) continue;
+        if (hook.leave) (calls ??= []).push([hook, call]);
+        if (hook.changeArgs) (changes ??= []).push([hook, call]);
       }
+      if (changes) for (const [hook, call] of changes) hook.changeArgs!(this, args, call);
       if (calls) this.hookCalls = calls;
     };
     if (!withLeave) return { onEnter };
@@ -260,11 +269,15 @@ export class FunctionListeners<A, R, H extends FunctionHook<A, R>> {
       if (!calls) return;
       // Capture errno before any agent code can clobber it.
       const errno = (this as UnixInvocationContext).errno ?? 0;
+      let changes: HookCalls<H> | undefined;
       for (let i = 0; i < calls.length; i++) {
         const [hook, call] = calls[i];
         // Skip hooks removed during the call.
-        if (hook.leave && hooked.hooks.includes(hook)) hook.leave(this, returnValue, call, errno);
+        if (!hook.leave || !hooked.hooks.includes(hook)) continue;
+        hook.leave(this, returnValue, call, errno);
+        if (hook.changeResult) (changes ??= []).push(calls[i]);
       }
+      if (changes) for (const [hook, call] of changes) hook.changeResult!(this, returnValue, call);
     };
     return { onEnter, onLeave };
   }

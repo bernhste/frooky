@@ -343,6 +343,7 @@ A call that the `NativeFilteredListener` passes on reaches JavaScript through a 
 | --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
 | have a `callerFilter`                               | a hook without one records every call, which has to enter JavaScript anyway                                               |
 | don't record native stack traces                    | the stack walk starts at the call's registers; from the callback, Frida's own frames are in the way                       |
+| set no values ([`set`](../set-values.md))           | the CModule passes copies of the arguments and the return value, so writing them changes nothing                          |
 | read no `float` or `double` values, or run on arm64 | they are in the FP registers, which the CModule passes on and `cpuContextAt()` reads on arm64; on x86_64 JS reads Frida's |
 | read at most 16 integer/pointer arguments           | the CModule passes up to 16 arguments on                                                                                  |
 

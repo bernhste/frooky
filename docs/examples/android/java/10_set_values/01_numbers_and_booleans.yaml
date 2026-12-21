@@ -2,7 +2,7 @@ metadata:
   name: "Set Values (Android): Numbers and Booleans"
   description: |
     `set` gives the method another value than the caller passed. The event keeps both:
-    `originalValue` is what the caller passed, `setValue` what the app got.
+    `originalValue` is what the caller passed, `value` what the app got.
   version: 1
   author: frooky dev
   platform: Android
@@ -33,7 +33,7 @@ hookCollections:
           - [boolean, arg, { set: false }]
 
 # Expected events:
-#   receiveInt:     argsIn [{type: int, name: arg, originalValue: 2147483647, setValue: 7}], returnValue {type: int, value: 7}
-#   receiveLong:    argsIn [{type: long, name: arg, originalValue: "9223372036854775807", setValue: "1234567890123"}]
-#   receiveDouble:  argsIn [{type: double, name: arg, originalValue: 3.141592653589793, setValue: 0.5}]
-#   receiveBoolean: argsIn [{type: boolean, name: arg, originalValue: true, setValue: false}]
+#   receiveInt:     argsIn [{type: int, name: arg, originalValue: 2147483647, value: 7}], returnValue {type: int, value: 7}
+#   receiveLong:    argsIn [{type: long, name: arg, originalValue: "9223372036854775807", value: "1234567890123"}]
+#   receiveDouble:  argsIn [{type: double, name: arg, originalValue: 3.141592653589793, value: 0.5}]
+#   receiveBoolean: argsIn [{type: boolean, name: arg, originalValue: true, value: false}]

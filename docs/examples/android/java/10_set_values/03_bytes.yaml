@@ -23,5 +23,5 @@ hookCollections:
           - ["byte[]", arg, { set: { base64: "ZnJvb2t5" }, decoder: string }]
 
 # Expected events:
-#   receiveByteArray: argsIn [{type: "byte[]", name: arg, originalValue: "0x010203", setValue: "0x0f23"}], returnValue {type: "byte[]", value: "0x0f23"}
-#   receiveTextBytes: argsIn [{type: "byte[]", name: arg, originalValue: "Hello frooky", setValue: "frooky"}]
+#   receiveByteArray: argsIn [{type: "byte[]", name: arg, originalValue: "0x010203", value: "0x0f23"}], returnValue {type: "byte[]", value: "0x0f23"}
+#   receiveTextBytes: argsIn [{type: "byte[]", name: arg, originalValue: "Hello frooky", value: "frooky"}]

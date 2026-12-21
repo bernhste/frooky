@@ -1,7 +1,7 @@
 import ObjC from "frida-objc-bridge";
 import { FrookyAgent } from "../../../FrookyAgent";
 import { DEFAULT_BASE_DECODER_SETTINGS, DEFAULT_DECODER_SETTINGS, DEFAULT_HOOK_SETTINGS } from "../../../shared/defaultValues";
-import { DecoderSettings } from "../../../shared/frookySettings";
+import { DecoderSettings, SetValue } from "../../../shared/frookySettings";
 import { ObjcHookDeclaration } from "../../../shared/hook/hookDeclaration";
 import { isWaiting, Resolution } from "../../../shared/hook/hookManager";
 import { InputParam, normalizeInputParams } from "../../../shared/inputParsing/inputDecodableTypes";
@@ -10,6 +10,7 @@ import { PlatformStackTrace } from "../../../shared/platformStackTrace";
 import { untilHooked } from "../../../shared/testSupport";
 import { ObjcHook } from "./objcHook";
 import { ObjcHookEvent } from "./objcHookEvent";
+import { objcSetSource, ObjcSetSource } from "./objcSetValue";
 import { ObjcHookManager, ObjcHookOptions } from "./objcHookManager";
 
 const CLASS_NAME = "FrookyObjcSetTest";
@@ -17,6 +18,15 @@ const stackTrace: PlatformStackTrace = { build: () => ({ javaStackTrace: [], nat
 const SWIZZLE: ObjcHookOptions = { mechanism: "swizzle" };
 
 const nsString = (text: string): ObjC.Object => ObjC.classes.NSString.stringWithUTF8String_(Memory.allocUtf8String(text));
+
+let stored = 0;
+
+// Changes the array it gets, and returns how many elements it had.
+function addTo(array: ObjC.Object): number {
+  const count = Number(array.count());
+  array.addObject_(nsString("added"));
+  return count;
+}
 
 // A class of this test only: its methods run nowhere else, so every event belongs to the test.
 const TestClass: ObjC.Object =
@@ -30,6 +40,15 @@ const TestClass: ObjC.Object =
         `- ${name}:`,
         { retType: "int", argTypes: ["int"], implementation: (value: number) => value },
       ]),
+      ...["echoIntHooks", "echoIntHooksSwizzled"].map((name) => [
+        `- ${name}:`,
+        { retType: "int", argTypes: ["int"], implementation: (value: number) => value },
+      ]),
+      ...["store", "storeSwizzled"].map((name) => [
+        `- ${name}:`,
+        { retType: "void", argTypes: ["int"], implementation: (value: number) => void (stored = value) },
+      ]),
+      ["- addTo:", { retType: "int", argTypes: ["object"], implementation: (array: ObjC.Object) => addTo(array) }],
       ["- echoCString:", { retType: "int", argTypes: ["pointer"], implementation: (text: NativePointer) => text.readUtf8String()!.length }],
       ["- echoBool:", { retType: "bool", argTypes: ["bool"], implementation: (value: number) => value }],
       ["- echoDouble:", { retType: "double", argTypes: ["double"], implementation: (value: number) => value }],
@@ -59,14 +78,14 @@ const returns = (settings: Partial<DecoderSettings>) => ({ returns: { ...DEFAULT
 
 // Installs the hooks, calls `call` until one fires, and returns the events and the results of the calls.
 async function withHooks<T>(
-  declaration: ObjcHookDeclaration,
+  declarations: ObjcHookDeclaration | ObjcHookDeclaration[],
   call: () => T,
   options?: ObjcHookOptions,
 ): Promise<{ events: ObjcHookEvent[]; result: T }> {
   const events: ObjcHookEvent[] = [];
   const agent = { addEventToLog: (event: ObjcHookEvent) => events.push(event) } as unknown as FrookyAgent;
   const manager = new ObjcHookManager(stackTrace, agent, options);
-  const hooks = (await resultsOf(await manager.resolveHooks([declaration]))).flat() as ObjcHook[];
+  const hooks = (await resultsOf(await manager.resolveHooks([declarations].flat()))).flat() as ObjcHook[];
   expect(manager.registerHooks(hooks)).toBe(hooks.length);
   let result!: T;
   try {
@@ -96,7 +115,7 @@ describe("ObjcHookManager with 'set'", () => {
   it("sets an int argument, so the method returns it", async () => {
     const { events, result } = await withHooks(objcHook("-echoInt:", params([["int", "value", { set: 7 }]])), () => instance.echoInt_(42));
     expect(result).toBe(7);
-    expect(events[0].argsIn).toEqual([{ type: "int", name: "value", originalValue: 42, setValue: 7 }]);
+    expect(events[0].argsIn).toEqual([{ type: "int", name: "value", originalValue: 42, value: 7 }]);
   });
 
   it("sets a BOOL argument", async () => {
@@ -115,7 +134,7 @@ describe("ObjcHookManager with 'set'", () => {
     );
     expect(result).toBe("patched");
     expect(events[0].argsIn?.[0].originalValue).toEqual({ type: "NSString", value: "original" });
-    expect(events[0].argsIn?.[0].setValue).toEqual({ type: "NSString", value: "patched" });
+    expect(events[0].argsIn?.[0].value).toEqual({ type: "NSString", value: "patched" });
   });
 
   it("sets an NSArray argument", async () => {
@@ -151,7 +170,7 @@ describe("ObjcHookManager with 'set'", () => {
       instance.echoIntReturn_(42),
     );
     expect(result).toBe(99);
-    expect(events[0].returnValue).toEqual({ type: "int", originalValue: 42, setValue: 99 });
+    expect(events[0].returnValue).toEqual({ type: "int", originalValue: 42, value: 99 });
   });
 
   it("sets an argument of a swizzled method", async () => {
@@ -161,7 +180,7 @@ describe("ObjcHookManager with 'set'", () => {
       SWIZZLE,
     );
     expect(result).toBe(7);
-    expect(events[0].argsIn).toEqual([{ type: "int", name: "value", originalValue: 42, setValue: 7 }]);
+    expect(events[0].argsIn).toEqual([{ type: "int", name: "value", originalValue: 42, value: 7 }]);
   });
 
   it("sets an NSString argument of a swizzled method", async () => {
@@ -180,7 +199,7 @@ describe("ObjcHookManager with 'set'", () => {
       SWIZZLE,
     );
     expect(result).toBe(99);
-    expect(events[0].returnValue).toEqual({ type: "int", originalValue: 42, setValue: 99 });
+    expect(events[0].returnValue).toEqual({ type: "int", originalValue: 42, value: 99 });
   });
 
   it("reports a value the type can't take", async () => {
@@ -200,6 +219,107 @@ describe("ObjcHookManager with 'set'", () => {
       instance.echoCString_(Memory.allocUtf8String("original")),
     );
     expect(result).toBe(7);
-    expect(events[0].argsIn?.[0].setValue).toBe("patched");
+    expect(events[0].argsIn?.[0].value).toBe("patched");
+  });
+
+  const mechanisms: [string, string, ObjcHookOptions | undefined][] = [
+    ["the Interceptor", "", undefined],
+    ["a swizzle", "Swizzled", SWIZZLE],
+  ];
+  for (const [name, suffix, options] of mechanisms) {
+    it(`sets an argument of a method that returns nothing, with ${name}`, async () => {
+      const { events } = await withHooks(
+        objcHook(`-store${suffix}:`, params([["int", "value", { set: 7 }]])),
+        () => instance[`store${suffix}_`](42),
+        options,
+      );
+      expect(stored).toBe(7);
+      expect(events[0].argsIn).toEqual([{ type: "int", name: "value", originalValue: 42, value: 7 }]);
+    });
+
+    it(`shows every hook of a method the values of the caller and of the method, with ${name}`, async () => {
+      const method = `-echoIntHooks${suffix}:`;
+      const { events, result } = await withHooks(
+        [
+          objcHook(method, { ...params([["int", "value", { set: 7 }]]), ...returns({ set: 100 }) }),
+          objcHook(method, params([["int", "value", { argFilter: { equals: 42 } }]])),
+        ],
+        () => instance[`echoIntHooks${suffix}_`](42),
+        options,
+      );
+      expect(result).toBe(100);
+      expect(events).toHaveLength(2);
+      const setting = events.find((event) => event.argsIn?.[0].originalValue !== undefined)!;
+      const recording = events.find((event) => event !== setting)!;
+      expect(setting.argsIn).toEqual([{ type: "int", name: "value", originalValue: 42, value: 7 }]);
+      expect(setting.returnValue).toEqual({ type: "int", originalValue: 7, value: 100 });
+      expect(recording.argsIn).toEqual([{ type: "int", name: "value", value: 42 }]);
+      expect(recording.returnValue).toEqual({ type: "int", value: 7 });
+    });
+  }
+
+  it("gives every call an array of its own", async () => {
+    const { result } = await withHooks(objcHook("-addTo:", params([["id", "array", { set: ["a", "b"] }]])), () => {
+      const array = ObjC.classes.NSMutableArray.array();
+      return [instance.addTo_(array), instance.addTo_(array)];
+    });
+    expect(result).toEqual([2, 2]);
+  });
+});
+
+describe("objcSetSource()", () => {
+  const objectOf = (declaredType: string, set: SetValue, encodedType = "id") =>
+    new ObjC.Object((objcSetSource(encodedType, declaredType, set)() as { bits: NativePointer }).bits);
+
+  it("rejects a value that would be an object of another class", () => {
+    expect(() => objectOf("NSString *", 5)).toThrow("the value would be an NSNumber, not an object of NSString");
+    expect(() => objectOf("NSNumber *", "5")).toThrow("the value would be an NSString, not an object of NSNumber");
+    expect(() => objectOf("NSURL *", "https://example.org")).toThrow("not an object of NSURL");
+    expect(() => objectOf("NSMutableString *", { hex: "00" })).toThrow("not an object of NSMutableString");
+    expect(() => objectOf("NSMutableData *", "x")).toThrow("not an object of NSMutableData");
+    expect(() => objectOf("NSMutableSet *", 5)).toThrow("not an object of NSMutableSet");
+    expect(() => objectOf("FrookyUnknownClass *", "x")).toThrow("not an object of FrookyUnknownClass");
+    expect(() => objectOf("id", "x", "NSNumber *")).toThrow("not an object of NSNumber");
+    expect(() => objectOf("Class", "NSString", "Class")).toThrow("frooky can only set it to '~'");
+  });
+
+  it("takes a value that fits the declared class", () => {
+    expect(objectOf("NSString *", "x").toString()).toBe("x");
+    expect(objectOf("NSNotificationName", "x").toString()).toBe("x");
+    expect(Number(objectOf("NSArray<NSString *> *", ["x"]).count())).toBe(1);
+    expect(Number(objectOf("NSMutableArray *", ["x"]).count())).toBe(1);
+    expect(Number(objectOf("NSDictionary *", { a: "x" }).count())).toBe(1);
+    expect(Number(objectOf("NSNumber *", 5).intValue())).toBe(5);
+  });
+
+  it("gives every call a mutable string or data of its own", () => {
+    const text = objcSetSource("id", "NSMutableString *", "a");
+    const data = objcSetSource("id", "NSMutableData *", { hex: "0001" });
+    const next = (source: ObjcSetSource) => new ObjC.Object((source() as { bits: NativePointer }).bits);
+    const changedText = next(text);
+    changedText.appendString_(nsString("b"));
+    expect(changedText.toString()).toBe("ab");
+    expect(next(text).toString()).toBe("a");
+    const changedData = next(data);
+    changedData.setLength_(5);
+    expect(Number(changedData.length())).toBe(5);
+    expect(Number(next(data).length())).toBe(2);
+  });
+
+  it("rejects nil in a list and in a map", () => {
+    expect(() => objectOf("NSArray *", ["a", null])).toThrow("a list or map can't contain nil");
+    expect(() => objectOf("NSDictionary *", { a: null })).toThrow("a list or map can't contain nil");
+  });
+
+  it("sets large integers exactly", () => {
+    const max = { $integer: "18446744073709551615" };
+    expect(objcSetSource("unsigned long long", "NSUInteger", max)()).toEqual({ bits: ptr("0xffffffffffffffff") });
+    expect(objectOf("NSNumber *", max).stringValue().toString()).toBe("18446744073709551615");
+    expect(objectOf("NSNumber *", { $integer: "-9007199254740993" }).stringValue().toString()).toBe("-9007199254740993");
+    expect(() => objcSetSource("long long", "NSInteger", max)).toThrow("is out of the range");
+  });
+
+  it("sets a block to nil", () => {
+    expect(objcSetSource("block", "id", null)()).toEqual({ bits: NULL });
   });
 });

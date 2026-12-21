@@ -2,7 +2,7 @@ metadata:
   name: "Set Values (iOS, Objective-C): Numbers and Booleans"
   description: |
     `set` gives the method another value than the caller passed. The event keeps both:
-    `originalValue` is what the caller passed, `setValue` what the method got.
+    `originalValue` is what the caller passed, `value` what the method got.
   version: 1
   author: frooky dev
   platform: iOS
@@ -29,6 +29,6 @@ hookCollections:
           - [double, value, { set: 0.5 }]
 
 # Expected events:
-#   -receiveInt:    argsIn [{type: NSInteger, name: value, originalValue: "2147483647", setValue: "7"}], returnValue "7"
-#   -receiveBool:   argsIn [{type: BOOL, name: value, originalValue: true, setValue: false}], returnValue false
-#   -receiveDouble: argsIn [{type: double, name: value, originalValue: 3.141592653589793, setValue: 0.5}], returnValue 0.5
+#   -receiveInt:    argsIn [{type: NSInteger, name: value, originalValue: "2147483647", value: "7"}], returnValue "7"
+#   -receiveBool:   argsIn [{type: BOOL, name: value, originalValue: true, value: false}], returnValue false
+#   -receiveDouble: argsIn [{type: double, name: value, originalValue: 3.141592653589793, value: 0.5}], returnValue 0.5

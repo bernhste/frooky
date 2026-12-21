@@ -33,7 +33,7 @@ import { ObjcHookEvent } from "./objcHookEvent";
 import { ObjcSwizzler, SwizzledObjcHook, swizzleCallTypes } from "./objcSwizzle";
 import { SetNotSupported } from "../../../shared/hook/setValue";
 import { writeArgSlot, writeFloatRegister } from "../../../native/hook/nativeSetValue";
-import { objcSetBits, objcSetValue, ObjcSetValue, objcSwizzleValue } from "./objcSetValue";
+import { objcSetBits, objcSetSource, ObjcSetSource, ObjcSetValue, objcSwizzleValue } from "./objcSetValue";
 
 const DETACH_RELEASE_TIMEOUT_MS = 3000;
 
@@ -86,6 +86,9 @@ type ObjcHookCall = {
   returnedStruct?: NativePointer;
   stackTrace: HookStackTrace;
   decodeMs: number;
+  // Only of a hook that sets the return value: what the method returned, and what the caller gets instead.
+  returnValue?: NativePointer;
+  setReturnValue?: ObjcSetValue;
 };
 
 function inFloatRegister(type: string): boolean {
@@ -130,13 +133,13 @@ function structDecoder(decodable: Decodable, layout: StructLayout | undefined): 
 const UNSWIZZLABLE =
   "takes or returns a union, bit field, vector or C++ class by value, or a small struct on the stack, which a swizzle can't pass on";
 
-type ObjcSet = { paramIndex: number; place: NativeArgSlot; value: ObjcSetValue };
-type ObjcChanges = { sets: ObjcSet[]; returnSet?: ObjcSetValue; returnIsFloat: boolean };
+type ObjcSet = { paramIndex: number; place: NativeArgSlot; source: ObjcSetSource };
+type ObjcChanges = { sets: ObjcSet[]; returnSet?: ObjcSetSource; changedParams: ReadonlySet<number> };
 
 // Builds what a hook's `set` writes, once at install time. An encoding that can't take the value is reported here.
 function planObjcChanges(hook: ObjcHook, argPlaces: readonly ArgPlace[]): ObjcChanges {
   const sets: ObjcSet[] = [];
-  let returnSet: ObjcSetValue | undefined;
+  let returnSet: ObjcSetSource | undefined;
   const report = (what: string, e: unknown) => {
     const message = e instanceof SetNotSupported ? e.message : `failed to build the value: ${e}`;
     logger.warn(`${describeObjcHook(hook)}: ${what} ${message}. The hook records the call without changing the value.`);
@@ -155,7 +158,7 @@ function planObjcChanges(hook: ObjcHook, argPlaces: readonly ArgPlace[]): ObjcCh
       return;
     }
     try {
-      sets.push({ paramIndex, place, value: objcSetValue(encoding, param.type, param.settings.set) });
+      sets.push({ paramIndex, place, source: objcSetSource(encoding, param.type, param.settings.set) });
     } catch (e) {
       report(`'set' of the parameter #${paramIndex}`, e);
     }
@@ -164,13 +167,12 @@ function planObjcChanges(hook: ObjcHook, argPlaces: readonly ArgPlace[]): ObjcCh
   const returnsSet = hook.returns?.settings.set;
   if (returnsSet !== undefined) {
     try {
-      returnSet = objcSetValue(hook.encodedReturnType, hook.returns!.type, returnsSet);
+      returnSet = objcSetSource(hook.encodedReturnType, hook.returns!.type, returnsSet);
     } catch (e) {
       report("'set' of the return value", e);
     }
   }
-  const returnIsFloat = hook.encodedReturnType === "float" || hook.encodedReturnType === "double" || hook.encodedReturnType === "CGFloat";
-  return { sets, returnSet, returnIsFloat };
+  return { sets, returnSet, changedParams: new Set(sets.map(({ paramIndex }) => paramIndex)) };
 }
 
 export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, NativePointer> {
@@ -557,8 +559,9 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
     const floatRetSlot = planFloatRetTypeSlot({ type: argSlotType(hook.encodedReturnType) });
     const recordsStackTrace = needsStackTrace(hook.hookSettings);
     const needsArgs = installedHook.inArgDecoders.length > 0 || installedHook.outArgDecoders.length > 0;
-    const recordsOnLeave = installedHook.retTypeDecoder !== undefined || installedHook.outArgDecoders.length > 0;
     const changes = planObjcChanges(hook, argPlaces);
+    // With `set`, also a method without a return value: its arguments are changed after `enter`, and the event shows them.
+    const recordsOnLeave = installedHook.retTypeDecoder !== undefined || installedHook.outArgDecoders.length > 0 || changes.sets.length > 0;
     // A swizzle passes each value on with the callback type of its slot, which is not always the register's width.
     const swizzleTypes = changes.sets.length > 0 || changes.returnSet ? swizzleCallTypes(hook) : undefined;
 
@@ -580,17 +583,8 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
 
         const logTarget = hookManager.callLogTarget(target);
         const decodeStart = Date.now();
-        let argsIn = inArgDecoders.length > 0 ? hookManager.decodeArgs(methodArgs, inArgDecoders, logTarget) : [];
+        const argsIn = inArgDecoders.length > 0 ? hookManager.decodeArgs(methodArgs, inArgDecoders, logTarget) : [];
         const decodeMs = Date.now() - decodeStart;
-        if (changes.sets.length > 0) {
-          for (const { paramIndex, place, value } of changes.sets) {
-            const byteLength = place.kind === "float" ? place.byteLength : 8;
-            const bits = objcSetBits(value, byteLength);
-            writeArgSlot(args, context.context, place, bits);
-            if (paramIndex < methodArgs.length) methodArgs[paramIndex] = bits;
-          }
-          if (inArgDecoders.length > 0) argsIn = hookManager.withObjcChangedValues(argsIn, inArgDecoders, methodArgs, logTarget, changes);
-        }
         const stackTrace = recordsStackTrace
           ? hookManager.stackTrace.build(hook.hookSettings, {
               ctx: context.context,
@@ -618,20 +612,48 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
       return undefined;
     };
 
+    const changeArgs = (context: InvocationContext, args: InvocationArguments, call: ObjcHookCall): void => {
+      const tid = enterHookCode();
+      if (tid === undefined) return;
+      try {
+        for (const { paramIndex, place, source } of changes.sets) {
+          const bits = objcSetBits(source(), place.kind === "float" ? place.byteLength : 8);
+          writeArgSlot(args, context.context, place, bits);
+          call.args[paramIndex] = bits;
+        }
+        call.argsIn = hookManager.withObjcChangedValues(call.argsIn, inArgDecoders, call.args, call.logTarget, changes.changedParams);
+      } catch (e) {
+        hookManager.reportHookError(hook, e, `Error during 'set' of the arguments of ${target}`);
+      } finally {
+        leaveHookCode(tid);
+      }
+    };
+
     const leave = (context: InvocationContext, returnValue: InvocationReturnValue, call: ObjcHookCall) => {
       const tid = enterHookCode();
       if (tid === undefined) return;
       try {
-        // A copy, because returnValue.replace() below changes what returnValue reads.
+        // A copy, because returnValue.replace() in changeResult() changes what returnValue reads.
         let value: NativePointer = floatRetSlot ? (readFloatArgBits(context.context, floatRetSlot) ?? ptr(0)) : returnValue.add(0);
         if (returnLayout) value = call.returnedStruct ?? readReturnedStruct(returnLayout, context.context, returnValue);
-        let setBitsValue: NativePointer | undefined;
-        if (changes.returnSet) {
-          setBitsValue = objcSetBits(changes.returnSet, floatRetSlot?.byteLength ?? 8);
-          if (floatRetSlot && context.context) writeFloatRegister(context.context, 0, floatRetSlot.byteLength, setBitsValue);
-          else returnValue.replace(setBitsValue);
-        }
-        hookManager.leave(installedHook, call, value, setBitsValue);
+        if (changes.returnSet) call.returnValue = value;
+        else hookManager.leave(installedHook, call, value);
+      } finally {
+        leaveHookCode(tid);
+      }
+    };
+
+    const changeResult = (context: InvocationContext, returnValue: InvocationReturnValue, call: ObjcHookCall): void => {
+      if (call.returnValue === undefined) return;
+      const tid = enterHookCode();
+      if (tid === undefined) return;
+      try {
+        const bits = objcSetBits(changes.returnSet!(), floatRetSlot?.byteLength ?? 8);
+        if (floatRetSlot) writeFloatRegister(context.context, 0, floatRetSlot.byteLength, bits);
+        else returnValue.replace(bits);
+        hookManager.leave(installedHook, call, call.returnValue, bits);
+      } catch (e) {
+        hookManager.reportHookError(hook, e, `Error during 'set' of the return value of ${target}`);
       } finally {
         leaveHookCode(tid);
       }
@@ -643,22 +665,25 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
       readsFpRegisters: (needsArgs && readsRegisters(argPlaces)) || (recordsOnLeave && (floatRetSlot !== undefined || returnLayout !== undefined)),
       enter,
       ...(recordsOnLeave && { leave }),
+      ...(changes.sets.length > 0 && { changeArgs }),
+      ...(changes.returnSet && { changeResult }),
       changeSwizzledArgs(rawArgs, call) {
-        for (const { paramIndex, value } of changes.sets) {
+        if (changes.sets.length === 0) return;
+        // The hooks of a call share the array.
+        call.args = [...call.args];
+        for (const { paramIndex, source } of changes.sets) {
           const slotType = swizzleTypes?.argTypes[paramIndex];
           if (paramIndex >= rawArgs.length || typeof slotType !== "string" || slotType === "...") continue;
+          const value = source();
           rawArgs[paramIndex] = objcSwizzleValue(value, slotType);
-          const bits = objcSetBits(value, slotType === "float" ? 4 : 8);
-          if (paramIndex < call.args.length) call.args[paramIndex] = bits;
+          call.args[paramIndex] = objcSetBits(value, slotType === "float" ? 4 : 8);
         }
-        if (changes.sets.length > 0 && installedHook.inArgDecoders.length > 0) {
-          call.argsIn = hookManager.withObjcChangedValues(call.argsIn, installedHook.inArgDecoders, call.args, call.logTarget, changes);
-        }
+        call.argsIn = hookManager.withObjcChangedValues(call.argsIn, installedHook.inArgDecoders, call.args, call.logTarget, changes.changedParams);
       },
-      changeSwizzledReturn() {
+      changeSwizzledReturn(_returnValue, call) {
         const returnType = swizzleTypes?.returnType;
-        if (!changes.returnSet || typeof returnType !== "string" || returnType === "void") return undefined;
-        return objcSwizzleValue(changes.returnSet, returnType);
+        if (!call.setReturnValue || typeof returnType !== "string" || returnType === "void") return undefined;
+        return objcSwizzleValue(call.setReturnValue, returnType);
       },
       enterSwizzled(self, methodArgs, buildStackTrace) {
         try {
@@ -676,11 +701,12 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
         return undefined;
       },
       leaveSwizzled(returnValue, call) {
+        call.setReturnValue = changes.returnSet?.();
         hookManager.leave(
           installedHook,
           call,
           returnValue,
-          changes.returnSet ? objcSetBits(changes.returnSet, floatRetSlot?.byteLength ?? 8) : undefined,
+          call.setReturnValue ? objcSetBits(call.setReturnValue, floatRetSlot?.byteLength ?? 8) : undefined,
         );
       },
     };
@@ -692,12 +718,11 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
     paramDecoders: readonly ParamDecoder<NativePointer>[],
     args: readonly NativePointer[],
     logTarget: string,
-    changes: ObjcChanges,
+    changedParams: ReadonlySet<number>,
   ): DecodedValue[] {
-    const changed = new Set(changes.sets.map(({ paramIndex }) => paramIndex));
     return decoded.map((value, index) => {
       const paramDecoder = paramDecoders[index];
-      if (!paramDecoder || !changed.has(paramDecoder.argIndex)) return value;
+      if (!paramDecoder || !changedParams.has(paramDecoder.argIndex)) return value;
       let setValue;
       try {
         setValue = this.decodeArg(args as NativePointer[], paramDecoder, logTarget).value;
@@ -705,7 +730,7 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
         logger.debug(`Failed to decode the changed value of parameter #${paramDecoder.argIndex}: ${e}`);
       }
       const { value: originalValue, ...rest } = value;
-      return { ...rest, originalValue, setValue };
+      return { ...rest, originalValue, value: setValue };
     });
   }
 
@@ -726,7 +751,7 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
         if (setReturnBits !== undefined) {
           const setDecoded = this.decodeValue(retTypeDecoder, setReturnBits, this.returnValueTarget(call.logTarget));
           const { value, ...rest } = decodedRetValue;
-          decodedRetValue = { ...rest, originalValue: value, setValue: setDecoded.value };
+          decodedRetValue = { ...rest, originalValue: value, value: setDecoded.value };
         }
       } catch (e) {
         logger.error(`Decoder error during return value decoding of ${target}: ${e}`);

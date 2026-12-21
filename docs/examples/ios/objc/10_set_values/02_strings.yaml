@@ -24,6 +24,6 @@ hookCollections:
           - ["NSString *", text, { set: "ZnJvb2t5IHNldA==", decoder: base64 }]
 
 # Expected events:
-#   -receiveString: argsIn [{name: value, originalValue: "Welcome OWASP MASCon", setValue: "patched"}],
+#   -receiveString: argsIn [{name: value, originalValue: "Welcome OWASP MASCon", value: "patched"}],
 #                   returnValue {type: NSString, value: "patched"}
-#   -receiveBase64: argsIn [{name: text, originalValue: "frooky", setValue: "frooky set"}], both decoded from base64
+#   -receiveBase64: argsIn [{name: text, originalValue: "frooky", value: "frooky set"}], both decoded from base64

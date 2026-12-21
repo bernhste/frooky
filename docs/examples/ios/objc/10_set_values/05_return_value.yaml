@@ -23,6 +23,6 @@ hookCollections:
         returns: { set: "frooky-token" }
 
 # Expected events:
-#   -receiveInt: returnValue {type: long long, originalValue: "2147483647", setValue: "0"}
+#   -receiveInt: returnValue {type: long long, originalValue: "2147483647", value: "0"}
 #   +makeToken:  returnValue {type: id, originalValue: {type: NSString, value: "tttttttt"},
-#                setValue: {type: NSString, value: "frooky-token"}}
+#                value: {type: NSString, value: "frooky-token"}}

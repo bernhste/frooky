@@ -107,4 +107,34 @@ describe("javaSetValue()", () => {
   it("reports a value that doesn't fit the declared type", () => {
     expect(() => javaSetValue(byteArrayType, "text")).toThrow(SetNotSupported);
   });
+
+  it("sets a large long exactly", () => {
+    const max = { $integer: "9223372036854775807" };
+    expect(String(javaSetValue(vmType("J"), max))).toBe("9223372036854775807");
+    expect(String(javaSetValue(vmType("Ljava/lang/Long;"), max))).toBe("9223372036854775807");
+    expect(Array.from(javaSetValue(vmType("[J"), [max, 1]) as unknown[], String)).toEqual(["9223372036854775807", "1"]);
+    expect(() => javaSetValue(vmType("J"), { $integer: "9223372036854775808" })).toThrow("out of the range");
+  });
+
+  it("sets a long in an Object and a Bundle if an int is too small", () => {
+    const object = javaSetValue(vmType("Ljava/lang/Object;"), 5000000000) as Java.Wrapper;
+    expect(object.$className).toBe("java.lang.Long");
+    const bundle = javaSetValue(vmType("Landroid/os/Bundle;"), { small: 1, large: 5000000000 }) as Java.Wrapper;
+    expect(bundle.getInt("small")).toBe(1);
+    expect(String(bundle.getLong("large"))).toBe("5000000000");
+  });
+
+  it("sets a StringBuilder from text", () => {
+    const builder = javaSetValue(vmType("Ljava/lang/StringBuilder;"), "Grüezi") as Java.Wrapper;
+    expect(builder.$className).toBe("java.lang.StringBuilder");
+    expect(String(builder.toString())).toBe("Grüezi");
+    expect(() => javaSetValue(vmType("Ljava/lang/StringBuilder;"), 7)).toThrow("needs a string");
+  });
+
+  it("sets a ByteBuffer from bytes", () => {
+    const buffer = javaSetValue(vmType("Ljava/nio/ByteBuffer;"), { hex: "00ff" }) as Java.Wrapper;
+    expect(buffer.remaining()).toBe(2);
+    expect(buffer.get(1)).toBe(-1);
+    expect(() => javaSetValue(vmType("Ljava/nio/ByteBuffer;"), "text")).toThrow("needs { hex: ... } or { base64: ... }");
+  });
 });

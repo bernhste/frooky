@@ -21,4 +21,4 @@ hookCollections:
         returns: int
 
 # Expected events:
-#   send_message: argsIn [{name: buf, originalValue: "Hello frooky", setValue: null}, {name: len, value: 12}], returnValue 12
+#   send_message: argsIn [{name: buf, originalValue: "Hello frooky", value: null}, {name: len, value: 12}], returnValue 12

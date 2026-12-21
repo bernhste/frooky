@@ -1,6 +1,6 @@
 import Java from "frida-java-bridge";
 import { SetValue } from "../../shared/frookySettings";
-import { isSetBytes, isSetMap, setBytes, setNotSupported } from "../../shared/hook/setValue";
+import { isSetBytes, isSetMap, isSetNumber, setBytes, setInteger, setNotSupported, setNumber, wholeNumber } from "../../shared/hook/setValue";
 import { previewValue } from "../../shared/utils";
 
 const PRIMITIVE_ELEMENTS: Record<string, string> = {
@@ -28,11 +28,7 @@ const BOXED_PRIMITIVES: Record<string, string> = {
 // Classes a `set` can build. Other object types can't be constructed from a hook file.
 const MAP_CLASSES = new Set(["Ljava/util/Map;", "Ljava/util/HashMap;", "Ljava/util/AbstractMap;", "Landroid/os/Bundle;"]);
 
-const INTEGER_RANGES: Record<string, [number, number]> = {
-  B: [-128, 127],
-  S: [-32768, 32767],
-  I: [-2147483648, 2147483647],
-};
+const INTEGER_BITS: Record<string, number> = { B: 8, S: 16, I: 32, J: 64 };
 
 // frida-java-bridge types the members of a wrapper as zero-argument functions.
 function boxValue(className: string, value: unknown): unknown {
@@ -57,12 +53,9 @@ function setScalar(vmName: string, set: SetValue): unknown {
     if (typeof set !== "string" || Array.from(set).length !== 1) throw setNotSupported(typeName, set, "needs a string of one character");
     return set;
   }
-  if (typeof set !== "number") throw setNotSupported(typeName, set, "needs a number");
-  if (vmName === "F" || vmName === "D") return set;
-  if (!Number.isInteger(set)) throw setNotSupported(typeName, set, "needs a whole number");
-  const range = INTEGER_RANGES[vmName];
-  if (range && (set < range[0] || set > range[1])) throw setNotSupported(typeName, set, `is out of the range ${range[0]} to ${range[1]}`);
-  return vmName === "J" ? Java.use("java.lang.Long").parseLong(String(set)) : set;
+  if (vmName === "F" || vmName === "D") return setNumber(typeName, set);
+  const value = setInteger(typeName, set, INTEGER_BITS[vmName], true);
+  return vmName === "J" ? Java.use("java.lang.Long").parseLong(value.toString()) : Number(value);
 }
 
 function setByteArray(set: SetValue): unknown {
@@ -108,14 +101,21 @@ function setArray(vmName: string, set: SetValue): unknown {
   throw setNotSupported(javaTypeName(vmName), set, "frooky can only build arrays of primitives, strings and nested arrays");
 }
 
+function fitsInt(value: bigint): boolean {
+  return BigInt.asIntN(32, value) === value;
+}
+
 function setMap(vmName: string, set: SetValue): unknown {
   if (!isSetMap(set)) throw setNotSupported(javaTypeName(vmName), set, "needs the fields of the map");
   if (vmName === "Landroid/os/Bundle;") {
     const bundle = Java.use("android.os.Bundle").$new();
     for (const [key, value] of Object.entries(set)) {
-      if (typeof value === "string") bundle.putString(key, value);
+      const integer = wholeNumber(value);
+      if (integer !== undefined) {
+        if (fitsInt(integer)) bundle.putInt(key, Number(integer));
+        else bundle.putLong(key, setScalar("J", value));
+      } else if (typeof value === "string") bundle.putString(key, value);
       else if (typeof value === "boolean") bundle.putBoolean(key, value);
-      else if (typeof value === "number" && Number.isInteger(value)) bundle.putInt(key, value);
       else if (typeof value === "number") bundle.putDouble(key, value);
       else throw setNotSupported("android.os.Bundle", value, `the field '${key}' isn't a string, a number or a boolean`);
     }
@@ -154,8 +154,20 @@ function buildValue(vmName: string, set: SetValue): unknown {
     if (typeof set === "string") return Java.use("java.lang.String").$new(set);
     if (vmName !== "Ljava/lang/Object;") throw setNotSupported(javaTypeName(vmName), set, "needs a string");
     if (typeof set === "boolean") return boxValue("java.lang.Boolean", set);
-    if (typeof set === "number") return boxValue(Number.isInteger(set) ? "java.lang.Integer" : "java.lang.Double", set);
+    if (isSetNumber(set)) {
+      const integer = wholeNumber(set);
+      if (integer === undefined) return boxValue("java.lang.Double", set);
+      return fitsInt(integer) ? boxValue("java.lang.Integer", Number(integer)) : boxValue("java.lang.Long", setScalar("J", set));
+    }
     throw setNotSupported("java.lang.Object", set, "frooky can only build a string, a number or a boolean for Object");
+  }
+  if (vmName === "Ljava/lang/StringBuilder;") {
+    if (typeof set !== "string") throw setNotSupported(javaTypeName(vmName), set, "needs a string");
+    return Java.use("java.lang.StringBuilder").$new.overload("java.lang.String").call(Java.use("java.lang.StringBuilder"), set);
+  }
+  if (vmName === "Ljava/nio/ByteBuffer;") {
+    if (!isSetBytes(set)) throw setNotSupported(javaTypeName(vmName), set, "needs { hex: ... } or { base64: ... }");
+    return Java.use("java.nio.ByteBuffer").wrap(setByteArray(set));
   }
   if (vmName.startsWith("[")) return setArray(vmName, set);
   if (MAP_CLASSES.has(vmName)) return setMap(vmName, set);

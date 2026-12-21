@@ -206,7 +206,7 @@ hooks:
       - [int, arg, { set: 7 }]
 ```
 
-The event then has `originalValue` and `setValue` instead of `value`. Which value each type takes, and which hooks can change one, is in [Set Values](./set-values.md).
+The event then has the replaced value as `originalValue`, and `value` is what the app got. Which value each type takes, and which hooks can change one, is in [Set Values](./set-values.md).
 
 ## Settings Precedence
 

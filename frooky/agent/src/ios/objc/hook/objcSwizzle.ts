@@ -226,14 +226,15 @@ export class ObjcSwizzler<C = unknown> {
             };
           }
           const call = h.enterSwizzled(self, methodArgs, buildStackTrace);
-          if (call !== undefined) {
-            calls.push([h, call]);
-            try {
-              // After the filters, so that a call the hook doesn't record isn't changed either.
-              h.changeSwizzledArgs?.(rawArgs as (NativePointer | number)[], call);
-            } catch (e) {
-              logger.warn(`${describeObjcHook(h.hook)}: 'set' failed, the call runs unchanged: ${e}`);
-            }
+          if (call !== undefined) calls.push([h, call]);
+        }
+        // After all hooks have read the arguments, so that each one records what the caller passed.
+        for (let i = 0; i < calls.length; i++) {
+          const [h, call] = calls[i];
+          try {
+            h.changeSwizzledArgs?.(rawArgs as (NativePointer | number)[], call);
+          } catch (e) {
+            logger.warn(`${describeObjcHook(h.hook)}: 'set' failed, the call runs unchanged: ${e}`);
           }
         }
       } finally {

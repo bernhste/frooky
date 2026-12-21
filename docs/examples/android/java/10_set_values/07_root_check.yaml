@@ -1,0 +1,26 @@
+metadata:
+  name: "Set Values (Android): Get Past a Root Check"
+  description: |
+    `set` on the return value of a check shows how the app behaves when the check finds nothing.
+  version: 1
+  author: frooky dev
+  platform: Android
+
+# Target: tests/target-apps/android/value-passing-java (MastgTest.kt), press "Start".
+# Run:    frooky -U -f value_passing_java.frooky.target.app docs/examples/android/java/10_set_values/07_root_check.yaml
+# See:    docs/set-values.md#where-set-applies
+# Docs:   https://developer.android.com/reference/java/lang/Boolean
+
+hookCollections:
+  - javaClass: org.owasp.mastestapp.MastgTest
+    hooks:
+      # Always returns true in this app.
+      - method: isRooted
+        returns: { set: false }
+
+      # Calls isRooted, and returns "refused" without the `set` above.
+      - openVault
+
+# Expected events:
+#   isRooted:  returnValue {type: boolean, originalValue: true, value: false}
+#   openVault: returnValue {type: java.lang.String, value: "opened"}

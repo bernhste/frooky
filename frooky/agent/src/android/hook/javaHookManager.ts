@@ -38,10 +38,10 @@ function describeException(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
 }
 
-// Replaces `value` by the pair of what the caller passed and what the app got.
+// `value` is what the app got, and `originalValue` what `set` replaced.
 function withSetValue(decoded: DecodedValue, setDecoded: DecodedValue | undefined): DecodedValue {
   const { value, ...rest } = decoded;
-  return { ...rest, originalValue: value, setValue: setDecoded ? setDecoded.value : undefined };
+  return { ...rest, originalValue: value, value: setDecoded?.value };
 }
 
 const DETACH_RELEASE_TIMEOUT_MS = 3000;

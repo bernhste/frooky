@@ -52,10 +52,10 @@ A `DecodedValue` has the declared type, the parameter's name if it has one, and 
 { "type": "int", "value": -1, "errno": { "number": 2, "name": "ENOENT", "message": "No such file or directory" } }
 ```
 
-A value that [`set`](./set-values.md) changed has `originalValue` and `setValue` instead of `value`: what the caller passed, and what the app got.
+A value that [`set`](./set-values.md) changed also has an `originalValue`: what the caller passed or the method returned. `value` is what the app got, so a tool that only reads `value` sees what the app used, but not that frooky changed it.
 
 ```json
-{ "type": "int", "name": "flags", "originalValue": 42, "setValue": 7 }
+{ "type": "int", "name": "flags", "originalValue": 42, "value": 7 }
 ```
 
 Empty fields are left out: `argsIn` and `argsOut` without arguments, the `returnValue` of `void`, an empty `stackTrace`, and the `errno` of a call that succeeded. Decoded values are always kept, also `""`, `[]`, `{}` and `null`.

@@ -3,7 +3,7 @@ metadata:
   description: |
     `set` on a pointer takes `{ hex: ... }`, `{ base64: ... }` or text, which gets a 0 byte at its end.
     With `direction: inout` or `out`, frooky writes the bytes into the buffer the caller passed, so keep
-    the value short enough for it.
+    the value short enough for it. If another parameter has the length of the value, set that one too.
   version: 1
   author: frooky dev
   platform: Android
@@ -22,13 +22,15 @@ hookCollections:
           - [int, length]
 
       # int send_message(const void *buf, int len) gets "Hello frooky". `direction: in`, so the function reads
-      # frooky's own text and the caller's buffer stays as it is.
+      # frooky's own text and the caller's buffer stays as it is. The new text is longer, so `len` has to be
+      # set too: with the 12 of the caller, the function would only read "Grüezi froo". `len` counts bytes, and the
+      # "ü" has two in UTF-8, so the 14 characters are 15 bytes.
       - symbol: send_message
         params:
-          - ["const char *", buf, { set: "frooky!" }]
-          - [int, len]
+          - ["const char *", buf, { set: "Grüezi frooky!", slice: { length: len } }]
+          - [int, len, { set: 15 }]
 
 # Expected events:
-#   receive_byte_array: argsIn [{name: data, originalValue: "Hello", setValue: "0x0102030405"}, {name: length, value: 5}],
+#   receive_byte_array: argsIn [{name: data, originalValue: "Hello", value: "0x0102030405"}, {name: length, value: 5}],
 #                       argsOut [{name: data, value: "0xfefdfcfbfa"}], the written bytes XORed with 0xFF
-#   send_message:       argsIn [{name: buf, originalValue: "Hello frooky", setValue: "frooky!"}, {name: len, value: 12}]
+#   send_message:       argsIn [{name: buf, originalValue: "Hello frooky", value: "Grüezi frooky!"}, {name: len, originalValue: 12, value: 15}]

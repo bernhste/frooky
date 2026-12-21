@@ -1,7 +1,8 @@
 metadata:
   name: "Set Values (Native, Android): Arrays of Numbers"
   description: |
-    A list of whole numbers becomes an array in the width of the type the pointer points at.
+    A list of whole numbers becomes an array in the width of the type the pointer points at. Keep its
+    length, or set the parameter with the number of elements too.
   version: 1
   author: frooky dev
   platform: Android
@@ -21,5 +22,5 @@ hookCollections:
         returns: int
 
 # Expected events:
-#   sum_ints: argsIn [{name: values, originalValue: [3, 1, 4, 1, 5], setValue: [10, 20, 30, 40, 50]}, {name: count, value: 5}],
+#   sum_ints: argsIn [{name: values, originalValue: [3, 1, 4, 1, 5], value: [10, 20, 30, 40, 50]}, {name: count, value: 5}],
 #             returnValue 150, the sum of the written numbers

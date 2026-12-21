@@ -24,7 +24,7 @@ hookCollections:
           - ["NSDictionary *", value, { set: { user: frooky } }]
 
 # Expected events, each element with its class, e.g. {type: NSString, value: "alpha"}:
-#   -receiveArray:      argsIn [{name: value, originalValue: ["alpha", "beta", "gamma"], setValue: ["alpha", "omega"]}],
+#   -receiveArray:      argsIn [{name: value, originalValue: ["alpha", "beta", "gamma"], value: ["alpha", "omega"]}],
 #                       returnValue {type: NSArray, value: ["alpha", "omega"]}
 #   -receiveDictionary: argsIn [{name: value, originalValue: {user: "admin", roles: ["read", "write"], limits: {max: 3}},
-#                       setValue: {user: "frooky"}}]
+#                       value: {user: "frooky"}}]

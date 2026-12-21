@@ -3,7 +3,7 @@ import { RetType } from "../decoders/decodable";
 import { SetBytes } from "../frookySettings";
 import { normalizeInputParams } from "../inputParsing/inputDecodableTypes";
 import { logger } from "../logger";
-import { isSetBytes, isSetMap, setBytes, warnSetNotSupported } from "./setValue";
+import { integerBits, isSetBytes, isSetMap, setBytes, setInteger, setNumber, warnSetNotSupported } from "./setValue";
 
 const hex = (bytes: SetBytes) => Array.from(setBytes(bytes));
 
@@ -68,5 +68,28 @@ describe("warnSetNotSupported()", () => {
     } finally {
       warnSpy.mockRestore();
     }
+  });
+});
+
+describe("setInteger()", () => {
+  const large = (text: string) => ({ $integer: text });
+
+  it("reads an integer that the host sent as text exactly", () => {
+    expect(setInteger("int64_t", large("9007199254740993"), 64, true).toString()).toBe("9007199254740993");
+    expect(integerBits(setInteger("uint64_t", large("18446744073709551615"), 64, false)).toString()).toBe("0xffffffffffffffff");
+    expect(setNumber("double", large("9007199254740992"))).toBe(9007199254740992);
+    expect(isSetMap(large("9007199254740993"))).toBe(false);
+  });
+
+  it("checks the range of the type", () => {
+    expect(() => setInteger("int64_t", large("9223372036854775808"), 64, true)).toThrow(
+      "can't set int64_t to 9223372036854775808: is out of the range -9223372036854775808 to 9223372036854775807",
+    );
+    expect(() => setInteger("uint64_t", large("18446744073709551616"), 64, false)).toThrow("is out of the range");
+    expect(() => setInteger("uint8_t", -1, 8, false)).toThrow("is out of the range 0 to 255");
+  });
+
+  it("takes -1 for all bits of an unsigned 64-bit type", () => {
+    expect(integerBits(setInteger("size_t", -1, 64, false)).toString()).toBe("0xffffffffffffffff");
   });
 });

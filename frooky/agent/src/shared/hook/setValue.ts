@@ -8,7 +8,47 @@ import { base64ToBytes, previewValue } from "../utils";
 export class SetNotSupported extends Error {}
 
 export function setNotSupported(type: string, set: SetValue, reason: string): SetNotSupported {
-  return new SetNotSupported(`can't set ${type} to ${previewValue(set)}: ${reason}`);
+  const preview = previewValue(set).replace(/\{"\$integer":"(-?\d+)"\}/g, "$1");
+  return new SetNotSupported(`can't set ${type} to ${preview}: ${reason}`);
+}
+
+// An integer that a JavaScript number can't hold exactly. The host (frooky/runner/set_values.py) and the build of a
+// standalone agent (setIntegers.js) send it as text.
+type LargeInteger = { $integer: string };
+
+function isLargeInteger(set: SetValue): set is LargeInteger {
+  return set !== null && typeof set === "object" && !Array.isArray(set) && typeof (set as LargeInteger).$integer === "string";
+}
+
+export function isSetNumber(set: SetValue): set is number | LargeInteger {
+  return typeof set === "number" || isLargeInteger(set);
+}
+
+export function setNumber(type: string, set: SetValue): number {
+  if (!isSetNumber(set)) throw setNotSupported(type, set, "needs a number");
+  return typeof set === "number" ? set : Number(set.$integer);
+}
+
+// The exact whole number of a `set`, or undefined.
+export function wholeNumber(set: SetValue): bigint | undefined {
+  if (isLargeInteger(set)) return BigInt(set.$integer);
+  return Number.isInteger(set) ? BigInt(set as number) : undefined;
+}
+
+export function setInteger(type: string, set: SetValue, bits: number, signed: boolean): bigint {
+  if (!isSetNumber(set)) throw setNotSupported(type, set, "needs a number");
+  const value = wholeNumber(set);
+  if (value === undefined) throw setNotSupported(type, set, "needs a whole number");
+  const limit = 1n << BigInt(bits);
+  // An unsigned 64-bit type also takes a negative number, e.g. -1 for all bits.
+  const min = signed || bits === 64 ? -limit / 2n : 0n;
+  const max = signed ? limit / 2n - 1n : limit - 1n;
+  if (value < min || value > max) throw setNotSupported(type, set, `is out of the range ${min} to ${max}`);
+  return value;
+}
+
+export function integerBits(value: bigint): NativePointer {
+  return new NativePointer(`0x${BigInt.asUintN(64, value).toString(16)}`);
 }
 
 export function isSetBytes(set: SetValue): set is SetBytes {
@@ -30,7 +70,7 @@ export function setBytes(set: SetBytes): Uint8Array {
 }
 
 export function isSetMap(set: SetValue): set is { [field: string]: SetValue } {
-  return set !== null && typeof set === "object" && !Array.isArray(set) && !isSetBytes(set);
+  return set !== null && typeof set === "object" && !Array.isArray(set) && !isSetBytes(set) && !isLargeInteger(set);
 }
 
 // A `set` a hook kind can't do: the hook records the call unchanged, so it never changes values silently.

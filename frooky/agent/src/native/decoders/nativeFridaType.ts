@@ -73,6 +73,10 @@ export function plainCharType(platform: string = Process.platform, arch: string 
   return platform === "linux" && arch === "arm64" ? "uchar" : "char";
 }
 
+export function isJniPointerType(type: string): boolean {
+  return JNI_POINTER_TYPES.has(type.trim().toLowerCase());
+}
+
 // Maps a C type to a Frida NativeFunction type (https://frida.re/docs/javascript-api/#nativefunction).
 export function parseNativeFridaType(type: string): FridaFundamentalType | FridaReferenceType | undefined {
   const normalized = type

@@ -77,7 +77,7 @@ describe("JavaHookManager with 'set'", () => {
       // The method returns what it received, so 5 proves that the app got the set value.
       expect(instance().echoInt(1)).toBe(5);
       expect(events).toHaveLength(1);
-      expect(events[0].argsIn).toEqual([{ type: "int", name: "value", originalValue: 1, setValue: 5 }]);
+      expect(events[0].argsIn).toEqual([{ type: "int", name: "value", originalValue: 1, value: 5 }]);
     } finally {
       manager.unregisterHooks(hooks);
       await manager.prepareDetach();
@@ -92,7 +92,7 @@ describe("JavaHookManager with 'set'", () => {
       calls.push(instance().echoInt(1));
       expect(calls).toEqual([7]);
       expect(events).toHaveLength(1);
-      expect(events[0].returnValue).toEqual({ type: "int", originalValue: 1, setValue: 7 });
+      expect(events[0].returnValue).toEqual({ type: "int", originalValue: 1, value: 7 });
       // The argument is unchanged, so the method itself ran with what the caller passed.
       expect(events[0].argsIn).toEqual([{ type: "int", name: "value", value: 1 }]);
     } finally {
@@ -106,7 +106,7 @@ describe("JavaHookManager with 'set'", () => {
     const hooks = await hook("echoString", [["java.lang.String", "text", { set: "patched" }]]);
     try {
       expect(String(instance().echoString(Java.use("java.lang.String").$new("original")))).toBe("patched");
-      expect(events[0].argsIn).toEqual([{ type: "java.lang.String", name: "text", originalValue: "original", setValue: "patched" }]);
+      expect(events[0].argsIn).toEqual([{ type: "java.lang.String", name: "text", originalValue: "original", value: "patched" }]);
     } finally {
       manager.unregisterHooks(hooks);
       await manager.prepareDetach();

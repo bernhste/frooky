@@ -1,71 +1,110 @@
 import ObjC from "frida-objc-bridge";
+import { bitsFromNumber } from "../../../gum/nativeFloatArgs";
 import { SetValue } from "../../../shared/frookySettings";
-import { isSetBytes, isSetMap, setBytes, setNotSupported } from "../../../shared/hook/setValue";
-import { allocateBytes, utf8WithTerminator } from "../../../native/hook/nativeSetValue";
+import {
+  integerBits,
+  isSetBytes,
+  isSetMap,
+  isSetNumber,
+  setBytes,
+  setInteger,
+  setNotSupported,
+  setNumber,
+  wholeNumber,
+} from "../../../shared/hook/setValue";
+import { bytesSource, utf8WithTerminator } from "../../../native/hook/nativeSetValue";
 
-// What a `set` writes: a pointer for an object, or a number for a value passed in a register.
-export type ObjcSetValue = { pointer: NativePointer; isFloat?: false } | { number: number; isFloat: boolean };
+// What a `set` writes: a pointer or the bits of an integer, or a number for a floating-point value.
+export type ObjcSetValue = { bits: NativePointer } | { float: number };
 
-// The value is built once, when the hook is installed, and the app may get it at any later call: frooky retains it for
-// the lifetime of the process, because the objects of the class methods are autoreleased.
-function retained(object: ObjC.Object): NativePointer {
-  return object.retain().handle;
+// Gives the value for one call.
+export type ObjcSetSource = () => ObjcSetValue;
+
+// The class of a type such as `NSArray<NSString *> *`, or undefined for `id` and for a name without a `*`, which can be a
+// typedef such as `NSNotificationName`.
+function classNameOf(type: string): string | undefined {
+  return /^(?:const\s+)?(\w+)\s*(?:<.*>)?\s*\*$/.exec(type.trim())?.[1];
 }
 
-// Memory of frooky's own, kept for the lifetime of the process, as the app may use the pointer after the call.
-const retainedBuffers: NativePointer[] = [];
-
-function retainedBytes(bytes: Uint8Array): NativePointer {
-  const buffer = allocateBytes(bytes);
-  retainedBuffers.push(buffer);
-  return buffer;
+function objectSource(encodedType: string, declaredType: string, set: SetValue): ObjcSetSource {
+  if (set === null) return () => ({ bits: NULL });
+  if (encodedType === "Class") throw setNotSupported(declaredType, set, "frooky can only set it to '~' (nil)");
+  const className = classNameOf(declaredType) ?? classNameOf(encodedType);
+  const build = () => objectOfClass(className, declaredType, set);
+  const object = build();
+  // The app may change a mutable object, so each call gets a new one that these changes don't carry over from.
+  if (Array.isArray(set) || isSetMap(set) || className?.startsWith("NSMutable")) return () => ({ bits: build().handle });
+  // Built once and used for all calls, so frooky retains it for the lifetime of the process.
+  object.retain();
+  return () => ({ bits: object.handle });
 }
 
-function objectValue(set: SetValue, declaredType: string): NativePointer {
-  if (set === null) return NULL;
-  if (typeof set === "string") return retained(ObjC.classes.NSString.stringWithUTF8String_(Memory.allocUtf8String(set)));
-  if (typeof set === "number") {
-    const number = Number.isInteger(set) ? ObjC.classes.NSNumber.numberWithLongLong_(set) : ObjC.classes.NSNumber.numberWithDouble_(set);
-    return retained(number);
+// Returns an autoreleased object.
+function objectOfClass(className: string | undefined, declaredType: string, set: SetValue): ObjC.Object {
+  let object = objectValue(set, declaredType);
+  if (className === undefined) return object;
+  // Always a copy: the class of an NSString can inherit from NSMutableString and throw when the app changes it.
+  if (className.startsWith("NSMutable") && (typeof set === "string" || isSetBytes(set))) object = object.mutableCopy().autorelease();
+  const objcClass = ObjC.classes[className];
+  if (!objcClass || !object.isKindOfClass_(objcClass)) {
+    throw setNotSupported(declaredType, set, `the value would be an ${kindOf(set)}, not an object of ${className}`);
   }
-  if (typeof set === "boolean") return retained(ObjC.classes.NSNumber.numberWithBool_(set ? 1 : 0));
+  return object;
+}
+
+function kindOf(set: SetValue): string {
+  if (typeof set === "string") return "NSString";
+  if (Array.isArray(set)) return "NSArray";
+  if (isSetBytes(set)) return "NSData";
+  return isSetMap(set) ? "NSDictionary" : "NSNumber";
+}
+
+function pointerSource(bytes: Uint8Array): ObjcSetSource {
+  const bits = bytesSource(bytes);
+  return () => ({ bits: bits() });
+}
+
+function nsString(text: string): ObjC.Object {
+  return ObjC.classes.NSString.stringWithUTF8String_(Memory.allocUtf8String(text));
+}
+
+function nsNumber(declaredType: string, set: SetValue): ObjC.Object {
+  const { NSNumber } = ObjC.classes;
+  const integer = wholeNumber(set);
+  if (integer === undefined) return NSNumber.numberWithDouble_(set);
+  if (integer >= 1n << 63n) return NSNumber.numberWithUnsignedLongLong_(uint64(setInteger(declaredType, set, 64, false).toString()));
+  return NSNumber.numberWithLongLong_(int64(setInteger(declaredType, set, 64, true).toString()));
+}
+
+// Returns an autoreleased object.
+function objectValue(set: SetValue, declaredType: string): ObjC.Object {
+  // A collection that gets nil throws an exception, which ends the app.
+  if (set === null) throw setNotSupported(declaredType, set, "a list or map can't contain nil");
+  if (typeof set === "string") return nsString(set);
+  if (isSetNumber(set)) return nsNumber(declaredType, set);
+  if (typeof set === "boolean") return ObjC.classes.NSNumber.numberWithBool_(set ? 1 : 0);
   if (isSetBytes(set)) {
     const bytes = setBytes(set);
     const buffer = Memory.alloc(Math.max(bytes.length, 1));
     buffer.writeByteArray(Array.from(bytes));
-    return retained(ObjC.classes.NSData.dataWithBytes_length_(buffer, bytes.length));
+    return ObjC.classes.NSData.dataWithBytes_length_(buffer, bytes.length);
   }
   if (Array.isArray(set)) {
     const array = ObjC.classes.NSMutableArray.array();
     for (const element of set) array.addObject_(objectValue(element, declaredType));
-    return retained(array);
+    return array;
   }
-  if (isSetMap(set)) {
-    const dictionary = ObjC.classes.NSMutableDictionary.dictionary();
-    for (const [key, value] of Object.entries(set)) {
-      dictionary.setObject_forKey_(objectValue(value, declaredType), objectValue(key, declaredType));
-    }
-    return retained(dictionary);
-  }
-  throw setNotSupported(declaredType, set, "frooky can't build this value");
+  const dictionary = ObjC.classes.NSMutableDictionary.dictionary();
+  for (const [key, value] of Object.entries(set)) dictionary.setObject_forKey_(objectValue(value, declaredType), nsString(key));
+  return dictionary;
 }
 
-const SIGNED_INTEGERS: Record<string, [number, number]> = {
-  char: [-128, 127],
-  short: [-32768, 32767],
-  int: [-2147483648, 2147483647],
-};
+const SIGNED_INTEGER_BITS: Record<string, number> = { char: 8, short: 16, int: 32, long: 64, "long long": 64, NSInteger: 64 };
 
-const UNSIGNED_INTEGERS: Record<string, number> = {
-  "unsigned char": 255,
-  "unsigned short": 65535,
-  "unsigned int": 4294967295,
+const UNSIGNED_INTEGER_BITS: Record<string, number> = {
+  ...{ "unsigned char": 8, "unsigned short": 16, "unsigned int": 32 },
+  ...{ "unsigned long": 64, "unsigned long long": 64, NSUInteger: 64 },
 };
-
-const INTEGER_NAMES = new Set([
-  ...["char", "short", "int", "long", "long long", "NSInteger"],
-  ...["unsigned char", "unsigned short", "unsigned int", "unsigned long", "unsigned long long", "NSUInteger"],
-]);
 
 const FLOAT_NAMES = new Set(["float", "double", "CGFloat"]);
 
@@ -76,59 +115,44 @@ function isObjectType(type: string): boolean {
 }
 
 // Builds the value for a parameter or return value of an Objective-C method, by the name of its type.
-export function objcSetValue(type: string, declaredType: string, set: SetValue): ObjcSetValue {
+export function objcSetSource(type: string, declaredType: string, set: SetValue): ObjcSetSource {
+  if (isObjectType(type)) return objectSource(type, declaredType, set);
+  if (type.endsWith("*") && typeof set === "string") return pointerSource(utf8WithTerminator(set));
+  if (type.endsWith("*") && isSetBytes(set)) return pointerSource(setBytes(set));
+  const value = plainValue(type, declaredType, set);
+  return () => value;
+}
+
+function plainValue(type: string, declaredType: string, set: SetValue): ObjcSetValue {
   if (type === "void") throw setNotSupported(declaredType, set, "the method has no return value");
-  if (type === "block") throw setNotSupported(declaredType, set, "frooky can't build a block");
-  if (isObjectType(type)) return { pointer: objectValue(set, declaredType) };
-  if (type.endsWith("*")) {
-    if (set === null) return { pointer: NULL };
-    if (typeof set === "string") return { pointer: retainedBytes(utf8WithTerminator(set)) };
-    if (isSetBytes(set)) return { pointer: retainedBytes(setBytes(set)) };
+  if (type === "block" && set !== null) throw setNotSupported(declaredType, set, "frooky can't build a block");
+  if (type === "block" || type.endsWith("*")) {
+    if (set === null) return { bits: NULL };
     throw setNotSupported(declaredType, set, "a pointer takes text, bytes or '~' (NULL)");
   }
-  if (FLOAT_NAMES.has(type)) {
-    if (typeof set !== "number") throw setNotSupported(declaredType, set, "needs a number");
-    return { number: set, isFloat: true };
+  if (FLOAT_NAMES.has(type)) return { float: setNumber(declaredType, set) };
+  if (type === "BOOL" && typeof set !== "boolean") throw setNotSupported(declaredType, set, "needs true or false");
+  const signed = type in SIGNED_INTEGER_BITS;
+  const integerSize = signed ? SIGNED_INTEGER_BITS[type] : UNSIGNED_INTEGER_BITS[type];
+  if (type !== "BOOL" && integerSize === undefined) {
+    throw setNotSupported(declaredType, set, `frooky can't set a value of the type '${type}'`);
   }
-  if (type === "BOOL") {
-    if (typeof set !== "boolean") throw setNotSupported(declaredType, set, "needs true or false");
-    return { number: set ? 1 : 0, isFloat: false };
-  }
-  if (INTEGER_NAMES.has(type)) {
-    if (typeof set === "boolean") return { number: set ? 1 : 0, isFloat: false };
-    if (typeof set !== "number") throw setNotSupported(declaredType, set, "needs a number");
-    if (!Number.isInteger(set)) throw setNotSupported(declaredType, set, "needs a whole number");
-    const signed = SIGNED_INTEGERS[type];
-    if (signed && (set < signed[0] || set > signed[1])) throw setNotSupported(declaredType, set, `is out of the range ${signed[0]} to ${signed[1]}`);
-    const unsignedMax = UNSIGNED_INTEGERS[type];
-    if (unsignedMax !== undefined && (set < 0 || set > unsignedMax)) {
-      throw setNotSupported(declaredType, set, `is out of the range 0 to ${unsignedMax}`);
-    }
-    return { number: set, isFloat: false };
-  }
-  throw setNotSupported(declaredType, set, `frooky can't set a value of the type '${type}'`);
+  if (typeof set === "boolean") return { bits: ptr(set ? 1 : 0) };
+  return { bits: integerBits(setInteger(declaredType, set, integerSize, signed)) };
 }
 
 export function objcSetBits(value: ObjcSetValue, byteLength: 4 | 8): NativePointer {
-  if ("pointer" in value) return value.pointer;
-  if (!value.isFloat) return value.number < 0 ? new NativePointer(int64(value.number)) : new NativePointer(uint64(value.number));
-  const scratch = Memory.alloc(8);
-  if (byteLength === 4) {
-    scratch.writeFloat(value.number);
-    return ptr(scratch.readU32());
-  }
-  scratch.writeDouble(value.number);
-  return new NativePointer(scratch.readU64());
+  return "bits" in value ? value.bits : bitsFromNumber(value.float, byteLength);
 }
 
 // What the swizzler passes to the original implementation: the representation of the callback type of that slot, because
 // Frida rejects a number where the callback declares a pointer.
 export function objcSwizzleValue(value: ObjcSetValue, slotType: NativeCallbackArgumentType | NativeFunctionReturnType): NativePointer | number {
-  if (slotType === "float" || slotType === "double") return "pointer" in value ? value.pointer.toUInt32() : value.number;
-  if (slotType === "pointer") return objcSetBits(value, 8);
-  if ("pointer" in value) return value.pointer.toUInt32();
-  const bits = objcSetBits(value, 4);
-  if (slotType === "uint8") return bits.toUInt32() & 0xff;
-  if (slotType === "uint16") return bits.toUInt32() & 0xffff;
-  return bits.toUInt32() >>> 0;
+  if ("float" in value) return slotType === "pointer" ? objcSetBits(value, 8) : value.float;
+  if (slotType === "pointer") return value.bits;
+  // Not toUInt32(), which needs a value that fits.
+  const bits = Number(BigInt.asUintN(32, BigInt(value.bits.toString())));
+  if (slotType === "uint8") return bits & 0xff;
+  if (slotType === "uint16") return bits & 0xffff;
+  return bits;
 }

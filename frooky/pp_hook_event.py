@@ -230,10 +230,10 @@ def _add_item(out: _Box, style: str, t: str, name: str | None, v, *, is_swift_pa
 
 
 def _item_values(value: dict) -> tuple[object, object]:
-    """The value to show, and what `set` wrote, or _NOT_SET."""
-    if "setValue" not in value and "originalValue" not in value:
+    """The value of the caller or the method, and what `set` wrote, or _NOT_SET."""
+    if "originalValue" not in value:
         return _unwrap(value.get("value")), _NOT_SET
-    return _unwrap(value.get("originalValue")), _unwrap(value.get("setValue"))
+    return _unwrap(value.get("originalValue")), _unwrap(value.get("value"))
 
 
 def _add_arguments(out: _Box, label: str, args: list, styles: list[str], *, is_swift: bool = False) -> None:

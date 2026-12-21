@@ -17,6 +17,7 @@ from .feed import Feed
 from .hook_file_hints import hints_of
 from .messages import create_log_handler, create_user_script_message_handler
 from .sdk_enums import resolve_enums
+from .set_values import mark_large_integers
 
 logger = logging.getLogger(__name__)
 
@@ -199,7 +200,7 @@ def parse_hook_config(hook_path: Path) -> Any:
 
 def load_hook_config(hook_path: Path) -> dict:
     try:
-        return resolve_enums(validate_hook_config(parse_hook_config(hook_path)))
+        return mark_large_integers(resolve_enums(validate_hook_config(parse_hook_config(hook_path))))
     except ValueError as err:
         raise ValueError(f"Invalid hook file {Path(hook_path).name}: {err}") from err
 

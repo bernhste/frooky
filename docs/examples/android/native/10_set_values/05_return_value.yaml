@@ -23,4 +23,4 @@ hookCollections:
 
 # Expected events:
 #   get_secret: argsIn [{name: out_len, value: 16}], argsOut [{name: out, value: "s3cr3t"}],
-#               returnValue {type: int, originalValue: 6, setValue: -1}
+#               returnValue {type: int, originalValue: 6, value: -1}

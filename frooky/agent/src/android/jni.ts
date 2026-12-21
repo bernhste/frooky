@@ -15,7 +15,7 @@ type JniFunctions = {
   exceptionCheck: NativeFunction<number, [NativePointer]>;
 };
 
-type JniEnv = {
+export type JniEnv = {
   handle: NativePointer;
   findClass(name: string): NativePointer;
   newStringUtf(text: string): NativePointer;
@@ -33,6 +33,7 @@ type JniEnv = {
   getArrayLength(array: NativePointer): number;
   getObjectArrayElement(array: NativePointer, index: number): NativePointer;
   newByteArray(length: number): NativePointer;
+  setByteArrayRegion(array: NativePointer, start: number, length: number, bytes: NativePointer): void;
   isInstanceOf(object: NativePointer, classRef: NativePointer): boolean;
   fromReflectedMethod(method: NativePointer): NativePointer;
   vaMethod(returnType: string, argTypes: string[], options: NativeFunctionOptions): NativeFunction<any, any[]>;

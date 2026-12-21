@@ -46,6 +46,8 @@ For the examples in `docs/examples/android/java/`, the app also has:
 - `receiveMode`, whose argument matches the constants `MODE_ENCRYPT`/`MODE_DECRYPT`
 - `receiveBase64`, called with the base64 of a text and of 16 binary bytes, for `decoder: base64`
 - `receiveNullable`, whose argument and return value may be null, for `set: ~`
+- `appendSignature`, which changes the `StringBuilder` it gets, for `set` on an object that the method changes
+- `openVault`, which returns `refused` because `isRooted` returns true, for `set` on a return value that the app depends on
 - `trackEvent`, called both directly and through `ThirdPartySdk`, for stack traces and stack trace filters
 - `CloudBackup.upload` and `LocalBackup.upload`, two classes with the same method, for class wildcards
 - `Headers`, which inherits `put` from `java.util.HashMap`. The app calls `put` on a `Headers` and on a plain `LinkedHashMap`, for hooks on inherited methods

@@ -26,5 +26,5 @@ hookCollections:
           - [long, arg, { argFilter: { equals: 1 }, set: 2 }]
 
 # Expected event:
-#   receiveInt: argsIn [{type: int, name: arg, originalValue: 2147483647, setValue: 7}], returnValue {type: int, value: 7}
+#   receiveInt: argsIn [{type: int, name: arg, originalValue: 2147483647, value: 7}], returnValue {type: int, value: 7}
 #   receiveLong: no event, and the app gets the value it passed

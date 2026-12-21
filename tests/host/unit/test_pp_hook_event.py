@@ -104,8 +104,8 @@ class TestFormatHookEvent:
             "timestamp": "t",
             "javaClass": "com.example.Foo",
             "method": "bar",
-            "argsIn": [{"type": "int", "name": "flags", "originalValue": 42, "setValue": 7}],
-            "returnValue": {"type": "boolean", "originalValue": True, "setValue": False},
+            "argsIn": [{"type": "int", "name": "flags", "originalValue": 42, "value": 7}],
+            "returnValue": {"type": "boolean", "originalValue": True, "value": False},
         }
 
         out = "\n".join(_plain(format_hook_event(hook)))
@@ -120,7 +120,7 @@ class TestFormatHookEvent:
             "timestamp": "t",
             "javaClass": "com.example.Foo",
             "method": "bar",
-            "argsIn": [{"type": "java.lang.String", "name": "text", "originalValue": "secret", "setValue": None}],
+            "argsIn": [{"type": "java.lang.String", "name": "text", "originalValue": "secret", "value": None}],
         }
 
         out = "\n".join(_plain(format_hook_event(hook)))
