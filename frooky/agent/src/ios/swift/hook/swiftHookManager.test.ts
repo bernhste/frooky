@@ -988,7 +988,16 @@ describe("SwiftHookManager", () => {
 
     it("records the result of each of many async calls at once", async () => {
       const call = await appCaller("enum", CATALOG, "callAsyncMany");
-      const events = await eventsOf(swiftHook("enum", CATALOG, "passAsyncIndex"), call, (recorded) => recorded.length >= 100);
+      // Only one batch, so that a lost call isn't hidden by one of the next batch.
+      let started = false;
+      const events = await eventsOf(
+        swiftHook("enum", CATALOG, "passAsyncIndex"),
+        () => {
+          if (!started) call();
+          started = true;
+        },
+        (recorded) => recorded.length >= 100,
+      );
 
       expect(events.filter((event) => event.returnValue?.value !== event.argsIn![0].value)).toEqual([]);
       expect(new Set(events.map((event) => event.argsIn![0].value)).size).toBe(100);

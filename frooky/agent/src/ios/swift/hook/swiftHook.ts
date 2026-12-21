@@ -45,14 +45,15 @@ export type SwiftAttachCallbacks = {
   onLeave?: (this: InvocationContext, retval: unknown, error?: unknown) => void;
 };
 
-// The bridge gives an Objective-C error as a bare pointer; on Darwin every untyped Swift error in x21 bridges to `NSError`.
-function describeThrownError(context: InvocationContext, error: unknown): unknown {
-  const x21 = (context.context as unknown as Record<string, NativePointer | undefined>).x21;
-  if (x21 && !x21.isNull()) {
+// The bridge gives an Objective-C error as a bare pointer; on Darwin every untyped Swift error bridges to `NSError`.
+// It is in x21 when a function returns, and in x20 when an async one completes.
+function describeThrownError(context: InvocationContext, error: unknown, register: "x20" | "x21"): unknown {
+  const thrown = (context.context as unknown as Record<string, NativePointer | undefined>)[register];
+  if (thrown && !thrown.isNull()) {
     try {
-      return ObjC.available ? String(new ObjC.Object(x21)) : x21.toString();
+      return ObjC.available ? String(new ObjC.Object(thrown)) : thrown.toString();
     } catch {
-      return x21.toString();
+      return thrown.toString();
     }
   }
   return error instanceof SwiftError ? String(error.value ?? error.message) : error;
@@ -65,6 +66,7 @@ export const UNOBSERVABLE_RESULT = Symbol("unobservable result");
 // `onEnter` gets as an argument and `onComplete` finds in x22.
 function attachAsyncSwiftHook(
   address: NativePointer,
+  signature: SwiftMethodSignature,
   callbacks: SwiftAttachCallbacks,
   arm?: (asyncContext: NativePointer, isRecorded: boolean, onUnobservable: () => void) => void,
 ): InvocationListener {
@@ -100,7 +102,9 @@ function attachAsyncSwiftHook(
           if (!state) return;
           pendingByAsyncCtx.delete(asyncCtx);
           state.context = this.context;
-          callbacks.onLeave!.call(state as unknown as InvocationContext, retval, error);
+          const context = state as unknown as InvocationContext;
+          const isUntypedError = error !== undefined && !signature.throwsTypedError;
+          callbacks.onLeave!.call(context, retval, isUntypedError ? describeThrownError(context, error, "x20") : error);
         }
       : undefined,
   });
@@ -124,8 +128,8 @@ function attachToFunction(
   isGeneric: boolean,
 ): InvocationListener {
   if (signature.isAsync) {
-    if (Process.codeSigningPolicy === "optional") return attachAsyncSwiftHook(address, callbacks);
-    return attachAsyncWithoutNewCode((arm) => attachAsyncSwiftHook(address, callbacks, arm));
+    if (Process.codeSigningPolicy === "optional") return attachAsyncSwiftHook(address, signature, callbacks);
+    return attachAsyncWithoutNewCode((arm) => attachAsyncSwiftHook(address, signature, callbacks, arm));
   }
 
   const syncCallbacks: SwiftAttachCallbacks = {
@@ -133,7 +137,7 @@ function attachToFunction(
     onLeave: callbacks.onLeave
       ? function (retval, error) {
           if (error !== undefined) {
-            callbacks.onLeave!.call(this, null, describeThrownError(this, error));
+            callbacks.onLeave!.call(this, null, describeThrownError(this, error, "x21"));
             return;
           }
           callbacks.onLeave!.call(this, retval);

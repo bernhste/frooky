@@ -685,6 +685,8 @@ function hookContinuation(continuation: NativePointer): boolean {
         savedRegisters.add(SAVED_X20_OFFSET).writePointer(registers.x20);
         completeAsyncCall!.call({ returnAddress: this.returnAddress }, asyncContext, savedRegisters);
       });
+      // Another thread may complete its call as soon as it finds the continuation in the map.
+      Interceptor.flush();
       isHooked = true;
     }
   } catch {
@@ -694,20 +696,18 @@ function hookContinuation(continuation: NativePointer): boolean {
   return isHooked;
 }
 
-// Takes the callback from the bridge when it creates its trampoline, which stays empty and never runs.
-function captureAsyncCompletion(run: () => void): void {
+// Takes the callback from the bridge when it creates its trampoline, which stays empty and never runs. Returns how to undo it.
+function captureAsyncCompletion(): () => void {
   const globals = globalThis as unknown as { NativeCallback: unknown; Memory: typeof Memory };
   const { NativeCallback: nativeCallback, Memory: memory } = globals;
   globals.NativeCallback = function (callback: AsyncCompletion) {
     completeAsyncCall = callback;
   };
   globals.Memory = Object.create(memory, { patchCode: { value: () => undefined } });
-  try {
-    run();
-  } finally {
+  return () => {
     globals.NativeCallback = nativeCallback;
     globals.Memory = memory;
-  }
+  };
 }
 
 const SKIP_COMPLETION = new Error("the call's completion isn't observed");
@@ -717,9 +717,14 @@ const SKIP_COMPLETION = new Error("the call's completion isn't observed");
 export function attachAsyncWithoutNewCode(
   attach: (arm: (asyncContext: NativePointer, isRecorded: boolean, onUnobservable: () => void) => void) => InvocationListener,
 ): InvocationListener {
+  let stopCapture: (() => void) | undefined;
   const arm = (asyncContext: NativePointer, isRecorded: boolean, onUnobservable: () => void) => {
     if (!isRecorded) throw SKIP_COMPLETION;
-    if (hookContinuation(asyncContext.add(RESUME_PARENT_OFFSET).readPointer().strip())) return;
+    if (hookContinuation(asyncContext.add(RESUME_PARENT_OFFSET).readPointer().strip())) {
+      // Not earlier: decoding the arguments can let other threads run scripts, which must not see the replaced globals.
+      if (!completeAsyncCall) stopCapture = captureAsyncCompletion();
+      return;
+    }
     onUnobservable();
     throw SKIP_COMPLETION;
   };
@@ -730,14 +735,14 @@ export function attachAsyncWithoutNewCode(
         const asyncContext = (this.context as unknown as Registers).x22;
         const resumeParent = asyncContext.add(RESUME_PARENT_OFFSET);
         const continuation = resumeParent.readPointer();
-        const enter = () => bridgeListener.call(this, args);
         try {
-          if (completeAsyncCall) enter();
-          else captureAsyncCompletion(enter);
+          bridgeListener.call(this, args);
           callsToComplete.add(asyncContext.toString());
         } catch (e) {
           if (e !== SKIP_COMPLETION) throw e;
         } finally {
+          stopCapture?.();
+          stopCapture = undefined;
           resumeParent.writePointer(continuation);
         }
       };
