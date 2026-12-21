@@ -9,7 +9,7 @@ metadata:
 # Target: tests/target-apps/ios/value-passing (MastgTest.swift), press "Start".
 # Run:    frooky -U -f value_passing.frooky.target.app docs/examples/ios/swift/05_hook_settings/02_caller_filter.yaml   (iOS device)
 #         frooky -f value_passing.frooky.target.app docs/examples/ios/swift/05_hook_settings/02_caller_filter.yaml      (iOS Simulator on this Mac)
-# See:    docs/additional-features.md#caller-filters
+# See:    docs/filters-and-stack-traces.md#caller-filters
 
 # A Debug build has the app's code in MASTestApp.debug.dylib, a Release build in MASTestApp: this matches both.
 settings:

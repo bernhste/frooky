@@ -65,6 +65,10 @@ jobs:
         working-directory: frooky/agent
         run: npm run lint:md
 
+      - name: Check links and tables of contents of the docs
+        if: ${{ !cancelled() }}
+        run: python3 .agents/skills/write-docs/check_docs.py
+
       # the schemas are generated from the hook-file types, so a difference means they weren't regenerated after a
       # change to the types
       - name: Check generated schemas

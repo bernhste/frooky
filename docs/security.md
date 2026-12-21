@@ -2,6 +2,16 @@
 
 What frooky trusts, what it doesn't, and what you need to look after yourself.
 
+<!-- TOC -->
+
+- [Hook Files Are Data](#hook-files-are-data)
+- [Scripts Loaded With `-l` Are Code](#scripts-loaded-with--l-are-code)
+- [The App Is Not Trusted](#the-app-is-not-trusted)
+- [The Output File](#the-output-file)
+- [Remote frida-server](#remote-frida-server)
+
+<!-- /TOC -->
+
 ## Hook Files Are Data
 
 A hook file only declares what to hook and how to decode values. frooky never runs anything from it as code:
@@ -14,7 +24,7 @@ A hook file from someone else can still hook and slow down any function of the a
 
 ## Scripts Loaded With `-l` Are Code
 
-A [user script](./additional-features.md#custom-user-scripts) runs inside the app with all of Frida's power, and Frida's compiler bundles the files it imports from your computer into it. Only load scripts you have read or trust.
+A [user script](./cli.md#custom-scripts) runs inside the app with all of Frida's power, and Frida's compiler bundles the files it imports from your computer into it. Only load scripts you have read or trust.
 
 ## The App Is Not Trusted
 
@@ -35,7 +45,7 @@ The host treats everything it receives as untrusted:
 
 ## The Output File
 
-frooky truncates the output file (`-o`, default `output.json` in the working directory) before each run. It refuses a symbolic link, anything but a regular file, and one of the hook files or scripts it reads. A shared folder or repository can't make it overwrite e.g. `~/.bashrc` by containing an `output.json` that links there. To write through a link on purpose, give the file it links to.
+frooky truncates the output file (`-o`, default `output.ndjson` or `output.json` in the working directory) before each run. It refuses a symbolic link, anything but a regular file, and one of the hook files or scripts it reads. A shared folder or repository can't make it overwrite e.g. `~/.bashrc` by containing an `output.json` that links there. To write through a link on purpose, give the file it links to.
 
 ## Remote frida-server
 

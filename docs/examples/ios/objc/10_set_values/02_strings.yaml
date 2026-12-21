@@ -1,0 +1,29 @@
+metadata:
+  name: "Set Values (iOS, Objective-C): Strings"
+  description: |
+    A string builds an `NSString`. frooky retains the object it builds, so the app can use it at
+    any later call.
+  version: 1
+  author: frooky dev
+  platform: iOS
+
+# Target: tests/target-apps/ios/value-passing (MastgTest.swift), press "Start".
+# Run:    frooky -U -f value_passing.frooky.target.app docs/examples/ios/objc/10_set_values/02_strings.yaml   (iOS device)
+#         frooky -f value_passing.frooky.target.app docs/examples/ios/objc/10_set_values/02_strings.yaml      (iOS Simulator on this Mac)
+# See:    docs/set-values.md#what-set-writes
+
+hookCollections:
+  - objcClass: MastgObjcTest
+    hooks:
+      - method: "-receiveString:"
+        params:
+          - ["NSString *", value, { set: patched }]
+
+      - method: "-receiveBase64:"
+        params:
+          - ["NSString *", text, { set: "ZnJvb2t5IHNldA==", decoder: base64 }]
+
+# Expected events:
+#   -receiveString: argsIn [{name: value, originalValue: "Welcome OWASP MASCon", value: "patched"}],
+#                   returnValue {type: NSString, value: "patched"}
+#   -receiveBase64: argsIn [{name: text, originalValue: "frooky", value: "frooky set"}], both decoded from base64

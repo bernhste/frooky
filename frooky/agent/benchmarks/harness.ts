@@ -128,7 +128,7 @@ const WARM_UP_CALLS = 50;
 type Options = { rounds: number; roundMs: number };
 
 type LoadOptions = { threads: number; durationMs: number; callsPerSecond?: number };
-export type LoadResult = { name: string; calls: number; seconds: number; dropped: number; waitNs: number[] };
+export type LoadResult = { name: string; calls: number; seconds: number; dropped: number; filtered: number; waitNs: number[] };
 
 export type StressResult = {
   name: string;
@@ -236,6 +236,8 @@ export function createBenchmarkExports(
     };
   }
 
+  const filteredCalls = () => (agent?.hookStatistics() ?? []).reduce((sum, { filtered }) => sum + filtered, 0);
+
   async function settled(read: () => number, expected: number, timeoutMs = 2000): Promise<number> {
     for (let waited = 0; read() < expected && waited < timeoutMs; waited += 20) await sleepMilliseconds(20);
     return read();
@@ -292,6 +294,7 @@ export function createBenchmarkExports(
         await runOnOwnThread(() => [...busyCalls, calmCall].forEach(({ call }) => call()));
         await sleepMilliseconds(300);
         const droppedBefore = eventSender.droppedCount;
+        const filteredBefore = filteredCalls();
         const start = clockReader()();
         const deadline = start + durationMs * 1e6;
 
@@ -330,6 +333,7 @@ export function createBenchmarkExports(
           calls: results.reduce((sum, { calls }) => sum + calls, 0) + waitNs.length,
           seconds: (Math.max(...results.map(({ end }) => end)) - start) / 1e9,
           dropped: eventSender.droppedCount - droppedBefore,
+          filtered: filteredCalls() - filteredBefore,
           waitNs: waitNs.sort((a, b) => a - b),
         };
       } finally {
@@ -466,8 +470,7 @@ export function createBenchmarkExports(
       try {
         const count = await callsPerRound(benchmarkCase, roundMs);
         await sleepMilliseconds(150);
-        const filtered = () => (agent?.hookStatistics() ?? []).reduce((sum, statistic) => sum + statistic.filtered, 0);
-        const filteredBefore = config ? filtered() : 0;
+        const filteredBefore = config ? filteredCalls() : 0;
         recorded = 0;
         const measured: Round[] = [];
         const callsOfRound = 1 + WARM_UP_CALLS + count;
@@ -483,7 +486,7 @@ export function createBenchmarkExports(
           cpuNs: measured.map(({ cpuNs }) => cpuNs / count),
           firstCallNs: measured.map(({ firstCallNs }) => firstCallNs),
         };
-        if (config) Object.assign(result, { recorded, dropped: filtered() - filteredBefore });
+        if (config) Object.assign(result, { recorded, dropped: filteredCalls() - filteredBefore });
         return result;
       } finally {
         await unhook();

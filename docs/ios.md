@@ -2,7 +2,8 @@
 
 What frooky can do on iOS depends less on the hook file than on how the app runs. This page explains the possible setups, what works in each, and what to expect on an iPhone without a jailbreak.
 
-> We test frooky in the iOS Simulator and on an iPhone without a jailbreak, with Frida Gadget and `gum-graft` ([Tested Environments](./develop.md#tested-environments)). What this page says about the other setups follows from how Frida and iOS work, but we haven't tested it.
+> [!NOTE]
+> frooky is tested in the iOS Simulator and on an iPhone without a jailbreak, with Frida Gadget and `gum-graft` ([Tested Environments](./develop.md#tested-environments)). What this page says about the other setups follows from how Frida and iOS work, and isn't tested.
 
 <!-- TOC -->
 
@@ -23,6 +24,7 @@ What frooky can do on iOS depends less on the hook file than on how the app runs
 - [Apps From the App Store and TestFlight](#apps-from-the-app-store-and-testflight)
 - [Release Builds](#release-builds)
 - [Timing](#timing)
+  - [Apps That Wait for frooky](#apps-that-wait-for-frooky)
 
 <!-- /TOC -->
 
@@ -49,22 +51,22 @@ A jailbroken iPhone has the fewest limits. The simulator comes next, as long as 
 | 🔄     | Hooked by [swizzling](./under-the-hood/objc.md#swizzling) instead of changing the method's code                                     |
 | 🔧     | Works through a workaround: `gum-graft` prepares the app, or [JavaScript replaces compiled C code](#features-that-work-differently) |
 
-| Hooks                                | Jailbroken | Simulator | Without a jailbreak, with `gum-graft`            | Without a jailbreak, no `gum-graft` |
-| ------------------------------------ | ---------- | --------- | ------------------------------------------------ | ----------------------------------- |
-| Objective-C methods                  | ✅         | ✅        | 🔄 ✅                                            | 🔄 ✅                               |
-| Swift methods of the app             | ✅         | ✅        | 🔧 ✅                                            | ❌                                  |
-| Native functions of the app          | ✅         | ✅        | 🔧 ⚠️ At the start of a function                 | ❌                                  |
-| Swift methods and C functions of iOS | ✅         | ✅        | 🔧 ⚠️ [Only calls from the app](#missing-events) | ❌                                  |
-| Result of an `async` Swift method    | ✅         | ✅        | ❌ Only the arguments                            | ❌                                  |
+| Hooks                                | Jailbroken | Simulator |        Without a jailbreak, with `gum-graft`        | Without a jailbreak, no `gum-graft` |
+| ------------------------------------ | :--------: | :-------: | :-------------------------------------------------: | :---------------------------------: |
+| Objective-C methods                  |     ✅     |    ✅     |                        🔄 ✅                        |                🔄 ✅                |
+| Swift methods of the app             |     ✅     |    ✅     |                        🔧 ✅                        |                 ❌                  |
+| Native functions of the app          |     ✅     |    ✅     |         🔧 ⚠️<br>At the start of a function         |                 ❌                  |
+| Swift methods and C functions of iOS |     ✅     |    ✅     | 🔧 ⚠️<br>[Only calls from the app](#missing-events) |                 ❌                  |
+| Result of an `async` Swift method    |     ✅     |    ✅     |              ❌<br>Only the arguments               |                 ❌                  |
 
-| Features                                                                | Jailbroken | Simulator                   | Without a jailbreak, with `gum-graft` | Without a jailbreak, no `gum-graft` |
-| ----------------------------------------------------------------------- | ---------- | --------------------------- | ------------------------------------- | ----------------------------------- |
-| Start the app with `-f`                                                 | ✅         | ⚠️ [Not suspended](#timing) | ❌                                    | ❌                                  |
-| `callerFilter`                                                          | ✅         | ✅                          | 🔧 ⚠️ Slower                          | 🔧 ⚠️ Slower                        |
-| `includeSubclasses`                                                     | ✅         | ✅                          | 🔧 ✅                                 | 🔧 ✅                               |
-| `nativeStackTrace`                                                      | ✅         | ✅                          | ✅                                    | ✅                                  |
-| [Why the session ended](./additional-features.md#why-the-session-ended) | ✅         | ✅                          | 🔧 ⚠️ Only calls from the app         | ❌                                  |
-| [Crash reporter](./additional-features.md#native-crash-reporter)        | ✅         | ✅                          | ✅                                    | ✅                                  |
+| Features                                                                  | Jailbroken |           Simulator            | Without a jailbreak, with `gum-graft` | Without a jailbreak, no `gum-graft` |
+| ------------------------------------------------------------------------- | :--------: | :----------------------------: | :-----------------------------------: | :---------------------------------: |
+| Start the app with `-f`                                                   |     ✅     | ⚠️<br>[Not suspended](#timing) |                  ❌                   |                 ❌                  |
+| `callerFilter`                                                            |     ✅     |               ✅               |            🔧 ⚠️<br>Slower            |           🔧 ⚠️<br>Slower           |
+| `includeSubclasses`                                                       |     ✅     |               ✅               |                 🔧 ✅                 |                🔧 ✅                |
+| `nativeStackTrace`                                                        |     ✅     |               ✅               |                  ✅                   |                 ✅                  |
+| [Why the session ended](./startup-and-stability.md#why-the-session-ended) |     ✅     |               ✅               |   🔧 ⚠️<br>Only calls from the app    |                 ❌                  |
+| [Crash reporter](./startup-and-stability.md#native-crash-reporter)        |     ✅     |               ✅               |                  ✅                   |                 ✅                  |
 
 ## Why an iPhone Without a Jailbreak Is Different
 
@@ -78,7 +80,7 @@ Frida normally hooks a function by changing its first instructions, which is exa
 
 ## Limits Without a Jailbreak
 
-This section is about Frida Gadget with `gum-graft`. We measured these limits on an iPhone, and the same hooks record everything in the Simulator.
+This section is about Frida Gadget with `gum-graft`. The limits were measured on an iPhone, and the same hooks record everything in the Simulator.
 
 ### Missing Events
 
@@ -93,7 +95,7 @@ The app's own binaries are its main binary and the frameworks embedded in it, if
 
 If none of the app's own binaries calls a function of iOS, its hook can't record anything, and frooky warns once per hook file:
 
-```txt
+```text
 WARN  8 hooked functions of hooks.yaml can't record anything (libsqlite3.dylib!sqlite3_prepare_v2,
       libsqlite3.dylib!sqlite3_step, ...). No binary of the app that was prepared with gum-graft calls them
       directly, and without a jailbreak frooky can't see other calls. Hook the API that the app uses instead.
@@ -107,10 +109,10 @@ Where frooky normally uses compiled C code, it needs a replacement here:
 
 | Feature                                                                         | Without a jailbreak                                                                                                                                                           |
 | ------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [`callerFilter`](./additional-features.md#caller-filters)                       | Runs in JavaScript: about 1 to 3 µs per call instead of 0.2 µs. Don't filter functions as frequent as `malloc`                                                                |
+| [`callerFilter`](./filters-and-stack-traces.md#caller-filters)                  | Runs in JavaScript: about 1 to 3 µs per call instead of 0.2 µs. Don't filter functions as frequent as `malloc`                                                                |
 | [`includeSubclasses`](./objc-hook-declaration.md#subclasses-and-class-clusters) | Looks up the subclasses in JavaScript, with the same result                                                                                                                   |
-| [Why the session ended](./additional-features.md#why-the-session-ended)         | Runs in JavaScript. frooky reports an `exit()` or `kill()` that the app's own code calls, which is how apps usually react to Frida, but not one from a library of iOS         |
-| [Removing a hook](./additional-features.md#watch-mode--w----watch)              | Its events stop, but a Swift method or native function stays hooked until frooky ends, which slows its calls down. Restoring it could crash the app because of a bug in Frida |
+| [Why the session ended](./startup-and-stability.md#why-the-session-ended)       | Runs in JavaScript. frooky reports an `exit()` or `kill()` that the app's own code calls, which is how apps usually react to Frida, but not one from a library of iOS         |
+| [Removing a hook](./cli.md#watch-mode)                                          | Its events stop, but a Swift method or native function stays hooked until frooky ends, which slows its calls down. Restoring it could crash the app because of a bug in Frida |
 
 ### What Crashes the App
 
@@ -143,20 +145,50 @@ Frida can't start an app suspended here: frooky starts it with `xcrun simctl lau
 
 ### Frida Gadget With `gum-graft`
 
-The best setup for an iPhone without a jailbreak. The app is built or repackaged with:
+The best setup for an iPhone without a jailbreak. You need a Mac with Xcode, an Apple Development team, and the app as a `.app` folder: built from source, or from a decrypted IPA (`Payload/<App>.app`). Use the Frida version of frooky for Gadget and `gum-graft`: the header of `frooky` shows it as `Frida host`.
 
-1. `FridaGadget.dylib` embedded in the app.
-2. `gum-graft --ingest-function-starts --ingest-imports`, run on the app's binary and on each embedded framework you want to hook.
-3. `"code_signing": "required"` in `FridaGadget.config`.
-4. A signature of your Apple Development team, applied last.
+1. **Get Gadget and `gum-graft`** from [Frida's releases](https://github.com/frida/frida/releases): `frida-gadget-<version>-ios-universal.dylib.xz` and `gum-graft-<version>-macos-<arch>.xz`. Unpack both with `xz -d`, make `gum-graft` executable, and set the Gadget's install name:
 
-Start the app on the iPhone, then attach:
+   ```bash
+   mv frida-gadget-*-ios-universal.dylib FridaGadget.dylib
+   install_name_tool -id @rpath/FridaGadget.dylib FridaGadget.dylib
+   ```
 
-```bash
-frooky -H <host:port> -n Gadget hooks.yaml
-```
+2. **Make the app load Gadget.** Built from source: link it, e.g. with `OTHER_LDFLAGS = -Wl,-needed_library,<path>/FridaGadget.dylib` in Xcode. A finished app needs a load command for `@rpath/FridaGadget.dylib` in its binary, added with a tool such as `insert_dylib`. Copy `FridaGadget.dylib` to `<App>.app/Frameworks/`.
 
-[Testing on iOS](./develop.md#testing-on-ios) shows how frooky's own test apps are built this way, and how to reach the Gadget over USB or Wi-Fi.
+3. **Run `gum-graft`** on the binary with the app's code and on each embedded framework you want to hook:
+
+   ```bash
+   gum-graft --ingest-function-starts --ingest-imports <App>.app/<App>
+   gum-graft --ingest-function-starts --ingest-imports <App>.app/Frameworks/<Name>.framework/<Name>
+   ```
+
+   A debug build of Xcode 16 or later has the app's code in `<App>.app/<App>.debug.dylib`. For a dylib or framework, `gum-graft` doesn't update the segment count of its chained fixups, and iOS refuses to load it with `chained fixups, seg_count does not match number of segments`. frooky's build corrects the count afterwards, see `_fix_chained_fixups_seg_count()` in [`prepare_ios_build.py`](../tests/target-apps/ios/prepare_ios_build.py).
+
+4. **Write `<App>.app/FridaGadget.config`.** Use `"address": "0.0.0.0"` to connect over Wi-Fi:
+
+   ```json
+   {
+     "interaction": { "type": "listen", "address": "127.0.0.1", "port": 27042, "on_load": "resume" },
+     "code_signing": "required"
+   }
+   ```
+
+5. **Sign** every dylib and framework first, then the app with its entitlements. A repackaged app also needs a provisioning profile of your team as `<App>.app/embedded.mobileprovision`:
+
+   ```bash
+   codesign -d --entitlements - --xml <App>.app > app.entitlements
+   codesign --force --sign "Apple Development: <name>" --timestamp=none <App>.app/Frameworks/*
+   codesign --force --sign "Apple Development: <name>" --timestamp=none --entitlements app.entitlements <App>.app
+   ```
+
+6. **Install and start the app**, e.g. with `xcrun devicectl device install app --device <UDID> <App>.app`, then attach:
+
+   ```bash
+   frooky -H <iphone-ip>:27042 -n Gadget hooks.yaml
+   ```
+
+frooky's target apps are built this way from source by `scripts/target_apps.py build -p ios --sdk device --gum-graft`, and tested on an iPhone, see [Testing on iOS](./develop.md#testing-on-ios). Adding the load command to a finished app (step 2) isn't tested.
 
 ### Frida Gadget Only
 
@@ -195,6 +227,29 @@ A release build contains no names of the app's own Swift methods, in every setup
 ## Timing
 
 - **`-f` in the Simulator** doesn't suspend the app, so its very first calls can be missed.
-- **Frida Gadget** can't start apps, so frooky attaches after the startup and doesn't record it. We haven't tested Gadget's setting `"on_load": "wait"` with frooky.
+- **Frida Gadget** can't start apps, so frooky attaches after the startup and doesn't record it, unless the [app waits for frooky](#apps-that-wait-for-frooky).
+- **The app can freeze, which is rare,** if frooky looks up the names for a stack trace (`-v`, `nativeStackTrace`) while the app loads a library. This is a [deadlock in Frida](./under-the-hood/native.md#known-deadlock-on-ios): restart the app.
 - **Only one Gadget app per port** can run at a time (default `27042`). Close the other one first.
 - **Frameworks that load later** are hooked about 50 ms after they loaded. Calls before that, e.g. from their initializers, are missed.
+
+### Apps That Wait for frooky
+
+Gadget can hold the app before its own code runs, so that frooky records its whole startup. Set `on_load` to `wait` in the `FridaGadget.config` you embed:
+
+```json
+{
+  "interaction": { "type": "listen", "address": "127.0.0.1", "port": 27042, "on_load": "wait" }
+}
+```
+
+Open the app, which shows a blank screen, and connect with `-f re.frida.Gadget`:
+
+```bash
+frooky -H <host:port> -f re.frida.Gadget hooks.yaml
+```
+
+- **Not with `-n Gadget`:** the app then goes on as soon as frooky attaches, before the hooks are installed.
+- **On an iPhone, keep `"code_signing": "required"`** in the file, see [What Crashes the App](#what-crashes-the-app).
+- **On an iPhone, connect soon:** iOS ends an app that takes too long to start. The Simulator waits.
+
+See [Apps That End Themselves](./startup-and-stability.md#apps-that-end-themselves) for what this shows of an app that ends itself while it starts.

@@ -14,7 +14,7 @@ from .minimal import minimize_ndjson
 
 
 def _open_output(path: Path, truncate: bool = False) -> TextIO:
-    # Refuse symlinks and non-regular files so the default output.json cannot clobber files outside the workspace.
+    # Refuse symlinks and non-regular files so the default output.ndjson cannot clobber files outside the workspace.
     flags = os.O_WRONLY | os.O_CREAT | os.O_APPEND | getattr(os, "O_NOFOLLOW", 0)
     # Checked before os.open too because Windows has no O_NOFOLLOW and for a clearer error than ELOOP.
     if os.path.islink(path):

@@ -10,9 +10,12 @@ How frooky hooks methods of Objective-C classes (`objcClass:` collections) on iO
   - [Resolve the Method](#resolve-the-method)
   - [Install the Hook](#install-the-hook)
   - [Swizzling](#swizzling)
+    - [When frooky Swizzles](#when-frooky-swizzles)
+    - [The Swizzle](#the-swizzle)
   - [Timing](#timing)
 - [Filters](#filters)
   - [Caller Filters](#caller-filters)
+    - [Which Listener a Method Gets](#which-listener-a-method-gets)
   - [Argument Filters](#argument-filters)
 - [Decoders](#decoders)
   - [Structs](#structs)
@@ -206,7 +209,7 @@ An Objective-C hook's `callerFilter` matches the module of the **direct caller**
 - **Interceptor:** the filter compares the call's return address with the ranges, before the re-entry guard and before anything is decoded. Where it can, frooky does this in native code, with the CModule listener of native hooks: a call of a hot method like `-[NSString length]` that no filter matches then never enters JavaScript. See [Which Listener a Method Gets](#which-listener-a-method-gets).
 - **Swizzled:** the callback compares its own return address with the ranges, in JavaScript and before anything is decoded or any stack is walked. `objc_msgSend()` jumps to the implementation, so that address is in the code that sent the message. It is known in every call, also in [unsafe calls](#stack-traces).
 
-Messages sent through `objc_msgSend` have their sender's code as the direct caller, e.g. `MyApp` for `[defaults setObject:forKey:]` in the app's code; a call through a framework method has that framework as the caller. See [Caller Filters](../additional-features.md#caller-filters) for examples.
+Messages sent through `objc_msgSend` have their sender's code as the direct caller, e.g. `MyApp` for `[defaults setObject:forKey:]` in the app's code; a call through a framework method has that framework as the caller. See [Caller Filters](../filters-and-stack-traces.md#caller-filters) for examples.
 
 #### Which Listener a Method Gets
 
@@ -216,6 +219,7 @@ A method hooked with the Interceptor gets one listener for all of its hooks (`Fu
 | --------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | have a `callerFilter`                               | a hook without one records every call, which has to enter JavaScript anyway                                                                                                                        |
 | don't record stack traces                           | the stack walk needs Frida's own `CpuContext` of the call, which only the JS listener has                                                                                                          |
+| set no values ([`set`](../set-values.md))           | the CModule passes copies of the arguments and the return value, so writing them changes nothing                                                                                                   |
 | read no `float` or `double` values, or run on arm64 | they are in the FP registers: the CModule passes the address of the call's registers on, which frooky reads only on arm64 (`cpuContextAt()`), as on every iOS device and Simulator frooky supports |
 | read at most 16 arguments                           | the CModule passes up to 16 arguments on: `self`, `_cmd` and the arguments in general-purpose registers                                                                                            |
 
@@ -310,7 +314,7 @@ Decoding sends messages to the app's objects, e.g. `-length`, `-count` or `-desc
 
 A recorded call of an Objective-C hook goes through the [common steps](./README.md#capture-an-event). With the Interceptor (`enter` and `leave` in `createCallbacks()`):
 
-1. **On enter:** the `callerFilter` first, then the re-entry guard. The arguments are read from the call's registers and stack: the integer and pointer arguments and those on the stack from Frida's `args`, after `self` and `_cmd`, the `float` and `double` arguments in FP registers from the CPU context (`collectArgs()`), the same way as for native hooks. Then the stack trace, if the hook needs one, then the `in` arguments are decoded and checked against their `argFilter`. Unlike a native hook, the stack trace is built before decoding.
+1. **On enter:** the `callerFilter` first, then the re-entry guard. The arguments are read from the call's registers and stack: the integer and pointer arguments and those on the stack from Frida's `args`, after `self` and `_cmd`, the `float` and `double` arguments in FP registers from the CPU context (`collectArgs()`), the same way as for native hooks. Then the `in` arguments are decoded and checked against their `argFilter`, then the stack trace is built if the hook needs one, so an `argFilter` saves the stack walk.
 2. **The original runs** and returns to the Interceptor.
 3. **On leave:** a `float` or `double` return value is read from the FP register, any other from Frida's return value. The return value is decoded first, then the `out` arguments, e.g. an `NSError **`, whose pointer was kept from enter.
 4. **Event:** `ObjcHookEvent` with `objcClass`, `method` (the selector) and `methodType` (`instance` or `class`), and for an instance method a hash of `self`'s address as `hashCode`, which tells calls on the same object apart.

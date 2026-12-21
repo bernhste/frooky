@@ -16,15 +16,16 @@ runs:
         sudo udevadm control --reload-rules
         sudo udevadm trigger --name-match=kvm
 
-    - name: Cache AVD snapshot
-      uses: actions/cache@v6.1.0
+    - name: Restore AVD snapshot
+      uses: actions/cache/restore@v6.1.0
       id: avd-cache
       with:
         path: |
           ~/.android/avd/*
           ~/.android/adb*
-        key: avd-${{ inputs.api-level }}
+        key: avd-${{ inputs.api-level }}-${{ hashFiles('.github/actions/setup-android-emulator/action.yml', '.github/scripts/android/settle-emulator.sh') }}
 
+    # the snapshot is saved when the emulator stops, so after the boot broadcasts the script waits for
     - name: Create AVD and generate snapshot
       if: steps.avd-cache.outputs.cache-hit != 'true'
       uses: reactivecircus/android-emulator-runner@v2.38.0
@@ -32,6 +33,29 @@ runs:
         api-level: ${{ inputs.api-level }}
         target: google_apis
         arch: x86_64
+        force-avd-creation: false
         emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
         disable-animations: false
-        script: echo "Generated AVD snapshot"
+        script: bash .github/scripts/android/settle-emulator.sh
+
+    # the runner doesn't wait for the emulator to exit, which still writes the snapshot and locks the AVD
+    - name: Wait for the snapshot
+      if: steps.avd-cache.outputs.cache-hit != 'true'
+      shell: bash
+      run: |
+        for _ in $(seq 120); do
+          pgrep -f qemu-system > /dev/null || exit 0
+          sleep 1
+        done
+        echo "The emulator still runs after 120 s" >&2
+        exit 1
+
+    # before the tests change the AVD
+    - name: Save AVD snapshot
+      if: steps.avd-cache.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v6.1.0
+      with:
+        path: |
+          ~/.android/avd/*
+          ~/.android/adb*
+        key: ${{ steps.avd-cache.outputs.cache-primary-key }}

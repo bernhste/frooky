@@ -1,9 +1,9 @@
 # Swift Hook Declaration (iOS, Preview)
 
 > [!WARNING]
-> Swift support is a **preview**, because version 4 of `frida-swift-bridge`, which frooky builds it on, is itself a preview: expect hooks that don't install, missing or wrong events, and changes to the format below.
+> Swift support is a **preview**, as it builds on [`frida-swift-bridge`](https://github.com/frida/frida-swift-bridge) `4.0.0-preview.1`, which is a preview itself: expect hooks that don't install, missing or wrong events, and changes to the format below.
 
-A Swift hook collection hooks methods of one Swift class, struct or enum, or of every one matching a pattern. frooky is built against Frida's [Swift bridge](https://github.com/frida/frida-swift-bridge) v4 preview (`frida-swift-bridge` `4.0.0-preview.1`); when the Swift runtime isn't available in the process, Swift hooks are not installed and frooky logs a warning.
+A Swift hook collection hooks methods of one Swift class, struct or enum, or of every one matching a pattern. If the app has no Swift runtime, frooky logs a warning and installs none of them.
 
 How frooky reaches an iOS app (Simulator on macOS, Frida Gadget, or `frida-server`) is covered in [frooky on iOS](./ios.md); how it finds the types and methods, where it reads their values and how it decodes them is in [Under the Hood: Swift Hooks](./under-the-hood/swift.md).
 
@@ -15,6 +15,7 @@ How frooky reaches an iOS app (Simulator on macOS, Frida Gadget, or `frida-serve
 - [Methods and Overloads](#methods-and-overloads)
 - [Mangled Symbols](#mangled-symbols)
 - [Parameters and Return Values](#parameters-and-return-values)
+- [Stripped Apps](#stripped-apps)
 - [Limitations](#limitations)
 
 <!-- /TOC -->
@@ -55,19 +56,22 @@ hooks:
 
 The key tells the kind of the type: `swiftClass` for a class, `swiftStruct` for a struct, `swiftEnum` for an enum. Events name it in `swiftKind`.
 
-See [`docs/examples/ios/swift/api_examples.yaml`](./examples/ios/swift/api_examples.yaml): URLs, API requests, files, Base64, dates and CryptoKit's keys and decryption.
+See [`api_examples.yaml`](./examples/ios/swift/api_examples.yaml): URLs, API requests, files, Base64, dates and CryptoKit's keys and decryption.
 
 ## Type Names
 
-- `MyApp.LoginViewModel` is the type `LoginViewModel` of the module `MyApp`.
-- `LoginViewModel`, without a module, is the type of that name in every module.
-- A type nested in other types has their names in front of its own, e.g. `CryptoKit.Insecure.MD5`, the struct `MD5` in the enum `Insecure` of the module `CryptoKit`. Its name can be shortened from the front: `Insecure.MD5` and `MD5` name it too, the latter with every other type named `MD5`.
-- A `*` matches any characters, also none, e.g. `MyApp.*ViewModel`. frooky hooks every type whose name, or a name shortened from the front, matches.
-- Events name a type by its full name, with its module, the types it is nested in, and any runtime generic type arguments, e.g. `CryptoKit.Insecure.MD5` or `CryptoKit.HMAC<CryptoKit.SHA256>`.
+| You write                | Hooks                                                                      |
+| ------------------------ | -------------------------------------------------------------------------- |
+| `MyApp.LoginViewModel`   | The type `LoginViewModel` of the module `MyApp`                            |
+| `LoginViewModel`         | The types of this name in every module                                     |
+| `CryptoKit.Insecure.MD5` | The type `MD5` nested in `Insecure`. `Insecure.MD5` and `MD5` match it too |
+| `MyApp.*ViewModel`       | Every matching type. `*` matches any characters, also none                 |
 
-See [`docs/examples/ios/swift/01_basic_hooking/08_nested_types.yaml`](./examples/ios/swift/01_basic_hooking/08_nested_types.yaml).
+Events always have the full name, see [`hook-swift` Events](./output.md#hook-swift-events-ios-preview). Nested types in an extension, and `private` and `fileprivate` types, are only found by their module and own name, e.g. `MyApp.Bar` or `Bar`.
 
-A type that isn't loaded yet makes its hooks `waiting`, with a warning, until the app loads a module that has it; frooky then hooks it. A pattern also hooks the matching types of modules the app loads later. A type of a module that loads later is hooked shortly after it loads, so its first calls can be missed (see [Limitations](#limitations)).
+A hook on a type that isn't loaded yet is `waiting`. frooky hooks it about 50 ms after the app has loaded the module, so the first calls are missed, e.g. those of the module's initializers.
+
+See [`08_nested_types.yaml`](./examples/ios/swift/01_basic_hooking/08_nested_types.yaml).
 
 ## Methods and Overloads
 
@@ -81,26 +85,25 @@ A method is written as in Swift's documentation:
 | `logout()`                     | The overload without arguments                               |
 | `pass*`                        | Every overload of every method whose name starts with `pass` |
 
-- Overloads with the same argument labels, e.g. `Data(base64Encoded:options:)` of a `String` and of a `Data`, are told apart by the types of `params`, or by their [mangled symbols](#mangled-symbols):
+Instance, `static`, `class` and `final` methods and initializers can be hooked. frooky finds them by the symbols of their module. Public methods of frameworks always have one, those of an app only if it [isn't stripped](#stripped-apps).
 
-  ```yaml
-  swiftStruct: Foundation.Data
-  hooks:
-    - method: init(base64Encoded:options:)
-      # init?(base64Encoded base64String: String, options: Data.Base64DecodingOptions = [])
-      params: [[String, text], [Data.Base64DecodingOptions, options]]
-      returns: { decoder: string }
-    - method: init(base64Encoded:options:)
-      # init?(base64Encoded base64Data: Data, options: Data.Base64DecodingOptions = [])
-      params: [[Data, bytes, { maxLength: 4 }], [Data.Base64DecodingOptions, options]]
-  ```
+Overloads with the same labels are told apart by the types of `params`, or by their [mangled symbols](#mangled-symbols):
 
-- Class, struct and enum methods are found by the symbols and exports of their module: instance methods, `class` and `static` methods, `final` methods, and initializers. The public methods of a framework, e.g. Apple's `Foundation.Date` or `CryptoKit.Insecure.MD5`, are exported, so they are always found. Those of an app are only found if its symbols are not stripped (see [Limitations](#limitations)).
-- Events set `methodType` to `static` (for `static` and `class` methods) or `instance`; events of class instance methods also carry a `hashCode` of the instance (`self`).
+```yaml
+swiftStruct: Foundation.Data
+hooks:
+  - method: init(base64Encoded:options:)
+    # init?(base64Encoded base64String: String, options: Data.Base64DecodingOptions = [])
+    params: [[String, text], [Data.Base64DecodingOptions, options]]
+    returns: { decoder: string }
+  - method: init(base64Encoded:options:)
+    # init?(base64Encoded base64Data: Data, options: Data.Base64DecodingOptions = [])
+    params: [[Data, bytes, { maxLength: 4 }], [Data.Base64DecodingOptions, options]]
+```
 
 ## Mangled Symbols
 
-A method can also be declared by its mangled symbol, as a symbol table, a disassembler or the `symbol` field of an event shows it. The symbol hooks exactly that method:
+A mangled symbol, e.g. from a disassembler or the `symbol` field of an event, hooks exactly one method:
 
 ```yaml
 swiftStruct: Foundation.URL
@@ -108,14 +111,13 @@ hooks:
   - $s10Foundation3URLV6stringACSgSSh_tcfC   # init?(string: String)
 ```
 
-- Swift 5 symbols start with `$s`, those of Swift 4.2 with `$S`, those of Swift 4 with `_T0`. The `_` that Mach-O symbol tables put in front (`_$s...`) may be left out.
-- frooky looks the symbol up in the module of the declared type, else in every loaded module, e.g. for a method of an extension in another module. It must demangle to a method of the declared type; otherwise frooky warns that no method matches.
-- A symbol hooks that exact overload without matching other methods of the same name.
-- The app's symbols must name the method, so this doesn't work for a stripped app either. `swift demangle <symbol>` on a Mac shows what a symbol stands for.
+- Symbols start with `$s` (Swift 5), `$S` (4.2) or `_T0` (4). The additional `_` in Mach-O symbol tables can be left out.
+- The symbol must belong to a method of the declared type. frooky searches the module of the type first, then all others, e.g. for an extension.
+- `swift demangle <symbol>` on a Mac shows the method.
 
 ## Parameters and Return Values
 
-Without `params`, every argument is decoded by its type from the method's symbol and named by its argument label. Declare `params` to name the arguments, set their decoders or filter calls by their values, and `returns` to set how the return value is decoded. The parameters are declared as in Swift's documentation: one param per argument, without `self`, each with its type.
+Without `params`, frooky takes the types from the method's symbol and names the arguments by their labels. With `params`, every argument has its type, without `self`:
 
 ```yaml
 swiftStruct: Foundation.URLQueryItem
@@ -127,23 +129,34 @@ hooks:
       - ["String?", secret]
 ```
 
-- A parameter has its type in any of the [forms](./parameter-declaration.md#forms), e.g. `String`, `["String?", secret]` or `{ type: Int, settings: { argFilter: { min: 100 } } }`. Quote an Optional type inside `[...]`, as some YAML parsers reject the `?` there. A parameter without a `name` is named by its argument label, and one without a `direction` is decoded on entry, or on entry and on leave if it is `inout`.
-- The declared types select the overload whose arguments have them, e.g. `[Int, value]` hooks `format(_ value: Int)` but not `format(_ value: String)`. They don't change how the values are read or decoded. A type matches the symbol's type by the end of its module-qualified name and with Swift's sugar, so `String` matches `Swift.String`, `Credentials` matches `MyApp.Credentials`, `[Int]` matches `Swift.Array<Swift.Int>`, `Int?` matches `Swift.Optional<Swift.Int>` and `inout Int` matches an `inout` argument of `Swift.Int`. A C type imported from Objective-C matches by the name in Apple's documentation too: the symbol has its C name, e.g. `__C.NSDataWritingOptions`, which `Data.WritingOptions`, `NSData.WritingOptions` and `NSDataWritingOptions` all match. Foundation's `TimeInterval` matches `Swift.Double`; other type aliases aren't resolved, e.g. `NSErrorPointer`. A generic parameter of the method matches every type.
-- A hook with `params` hooks every method of the name whose argument count and types match them. If no method takes them, frooky warns about each method with the types it takes (only in the debug log for a method name with `*`).
-- Events show the type from the method's symbol, specialized with the call's concrete runtime type arguments on generic methods, e.g. `Swift.String` or `Foundation.Data`.
-- `returns` only takes how the return value is decoded, e.g. `{ decoder: string }`, as its type comes from the symbol. Without `params`, it applies to every overload. A method returning nothing (`()`) has no `returnValue`.
-- See [Decoders for Swift Hooks](./decoders-swift.md) for the types frooky decodes.
+The types only select the overloads, and don't change how a value is decoded. If none fits, frooky warns and lists the types that the methods take. Types are compared like this:
+
+| In the hook file                                                       | Matches                                                                   |
+| ---------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| `String`, `Credentials`                                                | `Swift.String`, `MyApp.Credentials`                                       |
+| `[Int]`, `"Int?"`                                                      | `Swift.Array<Swift.Int>`, `Swift.Optional<Swift.Int>`                     |
+| `inout Int`                                                            | An `inout` argument of `Swift.Int`                                        |
+| `Data.WritingOptions`, `NSData.WritingOptions`, `NSDataWritingOptions` | The C type `__C.NSDataWritingOptions`                                     |
+| `TimeInterval`                                                         | `Swift.Double`. Other type aliases aren't resolved, e.g. `NSErrorPointer` |
+| Any type                                                               | A generic parameter of the method                                         |
+
+- Quote an Optional type inside `[...]`, as some YAML parsers reject the `?`.
+- An `inout` argument is decoded on entry and on return, unless it has a `direction`.
+- `returns` only has settings, e.g. `{ decoder: string }`. A method without a return value has no `returnValue`, and one that throws has an [`exception`](./output.md#common-event-fields) instead.
+- `async` methods are recorded when they complete.
+
+[Decoders for Swift Hooks](./decoders-swift.md) lists the types that frooky decodes.
+
+## Stripped Apps
+
+In a stripped app, e.g. a release build, the app's own Swift methods have no symbols. frooky warns that the module has none, and can't find the methods by name or symbol. These hooks still work, see [`08_stripped_apps`](./examples/ios/swift/08_stripped_apps):
+
+- **Swift hooks** of Apple's frameworks, and of the public API of embedded frameworks, e.g. a third-party SDK
+- **Objective-C hooks** of classes derived from `NSObject` and their `@objc` methods, see [Swift Classes](./objc-hook-declaration.md#swift-classes)
+- **Native hooks** by [`offset`](./native-hook-declaration.md#hooking-functions-without-a-symbol), which read the arguments as C values
 
 ## Limitations
 
-- frooky reads the arguments and the return value where the Swift calling convention puts them, via `frida-swift-bridge`, by the layout of their types from the Swift runtime's metadata ([Swift calling convention](./swift-abi.md#the-rules)): numbers, `Bool`, pointers, `String`, class instances, structs, tuples, enums, `Optional`s, `Array`s, `Set`s, `Dictionary`s, generic parameters, existentials (`any P`), closures, arguments passed on the stack, and C types such as `CGPoint` or option sets, in registers or by address. An Apple struct or enum that isn't `@frozen`, e.g. `Foundation.URL`, is passed by address. A method whose signature or type layout the bridge cannot lower (e.g. generic signatures with same-type `where` clauses or unindexed C types) is skipped with a warning when installed.
-- An `inout` argument is decoded on entry into `argsIn` and on leave into `argsOut`. A method that throws has no `returnValue` when it threw; the event's [`exception`](./output.md#common-event-fields) has the error it threw, bridged to `NSError` and described as Objective-C describes it. `async` methods record their event when the call completes (`Swift.Interceptor.attachAsync`).
-- A type nested in an extension (`extension Foo { struct Bar {} }`) and a `private` or `fileprivate` type are found by their module and own name only, e.g. `MyApp.Bar` or `Bar`.
-- A type of a module the app loads later is hooked about 50ms after the module load settled: calls before that, e.g. from the module's initializers, are missed.
-- The event of a synchronous method that returns nothing, cannot throw, and has no `out` or `inout` parameter is recorded when the method is entered.
-- In a stripped app, e.g. one built for release, the app's own Swift methods have no symbols: frooky finds no method of its structs, enums and classes by name or symbol, and warns that the app's module has no Swift symbols. What works in such an app (see [`08_stripped_apps`](./examples/ios/swift/08_stripped_apps)):
-  - Swift hooks of Apple's APIs, which their frameworks export, and of the public API of a framework the app embeds, e.g. a third-party SDK, which exports it too.
-  - Objective-C hooks of the app's classes derived from `NSObject` and their `@objc` methods, which the Objective-C runtime names. Without `@objc(Name)`, both `<Module>.<Class>` (`MASTestApp.MastgSession`) and the binary's mangled name (`_TtC10MASTestApp12MastgSession`) resolve to the class, and events report `MASTestApp.MastgSession`. They record the calls through the Objective-C runtime only: Swift code calls the method's Swift implementation directly, unless it is `@objc dynamic`.
-  - Native hooks by `offset` of the app's own functions, found by reverse engineering, which read the arguments as C values by the Swift calling convention, without Swift's type metadata.
-- `javaStackTrace` and `installEarly` have no effect. `callerFilter` matches the direct caller's module.
-- On an iPhone without a jailbreak, Swift hooks need an app prepared with `gum-graft`. Hooks on Apple's frameworks then only record calls from the app's own binaries, and `async` methods only their arguments; see [Limits Without a Jailbreak](./ios.md#limits-without-a-jailbreak).
+- A method with a signature or type layout that `frida-swift-bridge` doesn't support is skipped with a warning, e.g. one with a same-type `where` clause. [Swift Calling Convention](./swift-abi.md#abi-matrix) lists what is supported.
+- `javaStackTrace` and `installEarly` have no effect. `callerFilter` compares the module of the direct caller.
+- On an iPhone without a jailbreak, the app must be prepared with `gum-graft`, and some calls are missing, see [Limits Without a Jailbreak](./ios.md#limits-without-a-jailbreak).

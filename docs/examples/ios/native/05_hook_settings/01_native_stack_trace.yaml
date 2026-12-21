@@ -1,0 +1,28 @@
+metadata:
+  name: "Hook Settings (iOS, Native): Native Stack Trace"
+  description: |
+    `nativeStackTrace` records where the call comes from, e.g. the app's Swift method.
+  version: 1
+  author: frooky dev
+  platform: iOS
+
+# Target: tests/target-apps/ios/value-passing (MastgTest.swift), press "Start".
+# Run:    frooky -U -f value_passing.frooky.target.app docs/examples/ios/native/05_hook_settings/01_native_stack_trace.yaml   (iOS device)
+#         frooky -f value_passing.frooky.target.app docs/examples/ios/native/05_hook_settings/01_native_stack_trace.yaml      (iOS Simulator on this Mac)
+# See:    docs/filters-and-stack-traces.md#stack-traces
+
+hookCollections:
+  # unsigned char *CC_SHA256(const void *data, CC_LONG len, unsigned char *md)
+  # Docs: https://developer.apple.com/library/archive/documentation/System/Conceptual/ManPages_iPhoneOS/man3/CC_SHA256.3cc.html
+  - module: libcommonCrypto.dylib
+    settings:
+      nativeStackTrace: true
+      maxStackFrames: 3
+    hooks:
+      - CC_SHA256
+
+# Expected events:
+#   CC_SHA256: the same values as 01_basic_hooking/01_hook_by_symbol.yaml, and
+#   stackTrace.nativeStackTrace ["static MastgSystemApis.run() (MASTestApp.debug.dylib:0x...)",
+#                                "static MastgTest.mastgTest(completion:) (MASTestApp.debug.dylib:0x...)", ...]
+#   The module is MASTestApp in a build without the debug dylib, e.g. on an iPhone.

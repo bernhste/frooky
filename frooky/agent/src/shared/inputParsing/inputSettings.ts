@@ -11,6 +11,7 @@ import {
   HookSettings,
   JavaConstantFields,
   SdkEnum,
+  SetValue,
   Slice,
 } from "../frookySettings";
 
@@ -78,6 +79,15 @@ export interface InputReturnSettings<
    * docs/decoders.md.
    */
   decoder?: InputDecoder<TDecoder, TConstants>;
+
+  /**
+   * The value the app gets instead of this one, e.g. `false`, `0`, `"text"` or `{ hex: "00ff" }`. The call still
+   * runs, and the event shows the replaced one as `originalValue`. Only applies when the filters of the hook match. A
+   * native pointer takes `~` (NULL), text or bytes, which frooky writes into the memory the caller passed with
+   * `direction: out` or `inout`. Not supported by Swift hooks and for some types, which log a warning instead, see
+   * docs/set-values.md.
+   */
+  set?: SetValue;
 }
 
 /**

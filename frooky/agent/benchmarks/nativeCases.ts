@@ -110,6 +110,25 @@ export function nativeCases(module: Module, target: NativePointer): BenchmarkCas
     })),
     { name: "hook with an int, nativeStackTrace", calls: "recorded", ...hook({ nativeStackTrace: true }, int) },
     { name: "argFilter drops", calls: "dropped", ...hook({}, { params: [["int", "value", { argFilter: { equals: 1 } }]] }) },
+    {
+      name: "argFilter of the second param drops, after a string of 1000 bytes",
+      calls: "dropped",
+      ...hook(
+        {},
+        {
+          params: [
+            ["const char *", "text"],
+            ["int", "value", { argFilter: { equals: 1 } }],
+          ],
+        },
+      ),
+      prepareCalls: callThroughLfind(target, LONG_TEXT),
+    },
+    {
+      name: "argFilter drops, nativeStackTrace",
+      calls: "dropped",
+      ...hook({ nativeStackTrace: true }, { params: [["int", "value", { argFilter: { equals: 1 } }]] }),
+    },
     { name: "callerFilter matches", calls: "recorded", ...hook(MATCHING, int) },
     { name: "callerFilter drops", calls: "dropped", ...hook(NOT_MATCHING, int) },
     { name: "callerFilter drops, not", calls: "dropped", ...hook(NEGATED, int) },

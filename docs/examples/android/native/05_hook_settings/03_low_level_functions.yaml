@@ -8,7 +8,7 @@ metadata:
 
 # Target: tests/target-apps/android/value-passing-native (cpp/*.c), press "Start".
 # Run:    frooky -U -f value_passing_native.frooky.target.app docs/examples/android/native/05_hook_settings/03_low_level_functions.yaml
-# See:    docs/additional-features.md#dangerous-low-level-and-high-frequency-hooks
+# See:    docs/startup-and-stability.md#low-level-functions
 # A stack walk can call the hooked function again, and a hook on a small stack can crash the app under QuickJS.
 # `argFilter` is checked before any stack trace; `--runtime v8` has more stack headroom.
 

@@ -6,10 +6,12 @@ import { detectUnsafeContext } from "../../../gum/unsafeContext";
 import { countFilteredCall } from "../../../shared/hook/hook";
 import { enterHookCode, leaveHookCode } from "../../../shared/hook/hookCodeGuard";
 import { setTimeoutOnJsThread } from "../../../shared/jsThread";
+import { logger } from "../../../shared/logger";
 import { EMPTY_STACK_TRACE, HookStackTrace, UnsafeContext } from "../../../shared/platformStackTrace";
 import { sleepMilliseconds } from "../../../shared/utils";
 import { canPassOnStructs, planArgPlaces, writeStruct } from "../objcStructs";
 import { ObjcCallTypes, ObjcMethodSignature, StructLayout } from "../objcTypeEncoding";
+import { describeObjcHook } from "./objcHook";
 import { argSlotType, objcValueKind, planMethodArgSlots } from "../objcTypes";
 import { ObjcHook } from "./objcHook";
 
@@ -18,11 +20,16 @@ export type SwizzledObjcHook<C = unknown> = {
   callerFilter?: NativeCallerFilter;
   needsStackTrace: boolean;
   maxStackFrames: number;
-  enterSwizzled(self: NativePointer, args: NativePointer[], stackTrace: HookStackTrace): C | undefined;
+  enterSwizzled(self: NativePointer, args: NativePointer[], buildStackTrace: () => HookStackTrace): C | undefined;
   leaveSwizzled(returnValue: NativePointer, call: C): void;
+  // `set` writes into the arguments the original implementation is called with, and replaces its result.
+  changeSwizzledArgs?(rawArgs: (NativePointer | number)[], call: C): void;
+  changeSwizzledReturn?(returnValue: NativePointer | number, call: C): NativePointer | number | undefined;
 };
 
 export type SwizzleCallTypes = ObjcCallTypes & Pick<ObjcMethodSignature, "structLayouts">;
+
+const noStackTrace = (): HookStackTrace => EMPTY_STACK_TRACE;
 
 const RETIRED_SWIZZLE_IDLE_MS = 1000;
 
@@ -207,17 +214,28 @@ export class ObjcSwizzler<C = unknown> {
               methodArgs[j] = rawToPointer(rawArgs[j] as NativePointer | number, slotTypes[j], structLayouts?.args[j]);
             }
           }
-          let stackTrace: HookStackTrace = EMPTY_STACK_TRACE;
+          let buildStackTrace = noStackTrace;
           if (h.needsStackTrace && h.maxStackFrames > 0) {
-            if (frames === undefined) {
-              const unsafeContext = detectUnsafe(ctx);
-              if (unsafeContext === "signal-stack" || unsafeContext === "low-stack") skipped = unsafeContext;
-              frames = skipped === undefined ? swizzledStackFrames(entry.maxFrames) : [];
-            }
-            stackTrace = { javaStackTrace: [], nativeStackTrace: frames.slice(0, h.maxStackFrames), ...(skipped && { skipped }) };
+            buildStackTrace = () => {
+              if (frames === undefined) {
+                const unsafeContext = detectUnsafe(ctx);
+                if (unsafeContext === "signal-stack" || unsafeContext === "low-stack") skipped = unsafeContext;
+                frames = skipped === undefined ? swizzledStackFrames(entry.maxFrames) : [];
+              }
+              return { javaStackTrace: [], nativeStackTrace: frames.slice(0, h.maxStackFrames), ...(skipped && { skipped }) };
+            };
           }
-          const call = h.enterSwizzled(self, methodArgs, stackTrace);
+          const call = h.enterSwizzled(self, methodArgs, buildStackTrace);
           if (call !== undefined) calls.push([h, call]);
+        }
+        // After all hooks have read the arguments, so that each one records what the caller passed.
+        for (let i = 0; i < calls.length; i++) {
+          const [h, call] = calls[i];
+          try {
+            h.changeSwizzledArgs?.(rawArgs as (NativePointer | number)[], call);
+          } catch (e) {
+            logger.warn(`${describeObjcHook(h.hook)}: 'set' failed, the call runs unchanged: ${e}`);
+          }
         }
       } finally {
         leaveHookCode(tid);
@@ -225,6 +243,7 @@ export class ObjcSwizzler<C = unknown> {
 
       const retVal = origFn(self, _cmd, ...rawArgs);
 
+      let changedReturn: NativePointer | number | undefined;
       if (calls.length > 0) {
         const leaveTid = enterHookCode();
         if (leaveTid !== undefined) {
@@ -232,14 +251,21 @@ export class ObjcSwizzler<C = unknown> {
             const retPtr = rawToPointer(retVal as NativePointer | number, retFridaType, structLayouts?.returns);
             for (let i = 0; i < calls.length; i++) {
               const [h, call] = calls[i];
-              if (entry.hooks.includes(h)) h.leaveSwizzled(retPtr, call);
+              if (!entry.hooks.includes(h)) continue;
+              h.leaveSwizzled(retPtr, call);
+              try {
+                // The caller gets the value of the last hook that sets it.
+                changedReturn = h.changeSwizzledReturn?.(retVal as NativePointer | number, call) ?? changedReturn;
+              } catch (e) {
+                logger.warn(`${describeObjcHook(h.hook)}: 'set' of the return value failed, the caller gets the original: ${e}`);
+              }
             }
           } finally {
             leaveHookCode(leaveTid);
           }
         }
       }
-      return retVal;
+      return changedReturn ?? retVal;
     }
 
     setImplementation(methodHandle, entry.callback, hook.hook.classHandle);

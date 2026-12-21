@@ -9,7 +9,7 @@ metadata:
 
 # Target: tests/target-apps/android/value-passing-native (cpp/*.c), press "Start".
 # Run:    frooky -U -f value_passing_native.frooky.target.app docs/examples/android/native/05_hook_settings/02_caller_filter.yaml
-# See:    docs/additional-features.md#caller-filters
+# See:    docs/filters-and-stack-traces.md#caller-filters
 # Only the direct caller counts: hook the function the app calls, e.g. fopen, not the open that fopen calls.
 
 hookCollections:

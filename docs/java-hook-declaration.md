@@ -43,7 +43,7 @@ hooks:
 | Short with settings | All overloads of the method, with its own `settings`                                                        |
 | Long                | The overload with the types of `params`, or all overloads without it, with its own `returns` and `settings` |
 
-Java hooks declare no return type: frooky gets it by reflection. `returns` only takes how it is decoded, see [Return Type Declaration](./return-type-declaration.md#java-return-types). Parameters are described in [Parameter Declaration](./parameter-declaration.md).
+Java hooks declare no return type: frooky gets it by reflection. `returns` only takes how it is decoded, see [Return Values](./hook-files.md#return-values). Parameters are described in [Parameters](./hook-files.md#parameters).
 
 ## Basic Usage
 
@@ -70,16 +70,6 @@ WebView.loadUrl(url: String, additionalHttpHeaders: MutableMap<String!, String!>
 - A nested class is written with `.`, e.g. `android.security.keystore.KeyGenParameterSpec.Builder`, see [Nested Classes](#nested-classes).
 - A class is written by its fully qualified name with dots. frooky rejects a hook file whose `javaClass` or `classLoader` is no such name, e.g. an empty one, `com/example/Foo` or the JVM descriptor `Lcom/example/Foo;`.
 
-The short form with settings changes the settings of one method:
-
-```yaml
-javaClass: javax.crypto.Cipher
-hooks:
-  - [doFinal, { byteFormat: string }]
-```
-
-This decodes the `byte[]` arguments and return values of every `doFinal` overload as text.
-
 ## Class Wildcards
 
 A `*` in `javaClass` matches one package segment or part of one, e.g. `org.owasp.*.HttpClient` or `org.owasp.net.*Client`. It never matches across a `.`.
@@ -104,9 +94,8 @@ hooks:
 ```
 
 - A pattern only matches the methods the class declares itself, not inherited ones (e.g. `hashCode` of `java.lang.Object`) and not constructors. Hook those by name, see [Inherited Methods](#inherited-methods).
-- YAML reads a value that starts with `*` as an alias, so quote it: `"*Final"`.
 - With `params`, frooky hooks the overload with these types of each matching method that has it.
-- Methods that frooky never hooks (e.g. `System.loadLibrary`, see [Blocked Functions](./additional-features.md#blocked-functions)) are skipped with a warning, also when a pattern matches them.
+- Methods that frooky never hooks (e.g. `System.loadLibrary`, see [Blocked Functions](./startup-and-stability.md#blocked-functions)) are skipped with a warning, also when a pattern matches them.
 - Method and class wildcards can be combined, e.g. `javaClass: org.owasp.*.HttpClient` with `send*`.
 
 See [`05_method_wildcards.yaml`](./examples/android/java/01_basic_hooking/05_method_wildcards.yaml).
@@ -150,8 +139,8 @@ hooks:
 An inherited method exists once, in the class that declares it, so frooky hooks it there and records only the calls on instances of the hooked class and its subclasses. A `put` on any other `HashMap` isn't recorded.
 
 - The event names the hooked class as `javaClass` and the class that declares the method as `declaringClass`, see [Output](./output.md#hook-java-events).
-- frooky logs which class the method is inherited from. The [hook statistics](./additional-features.md#hook-statistics-s--s-key) list the hook under the hooked class, e.g. `org.owasp.mastestapp.Headers.put`, and count the calls on other objects as filtered.
-- The hook still runs for every call of the method in the process, so a hook on a method of a widely used class, e.g. `hashCode` or `toString` of `java.lang.Object`, slows the app down even if few calls are recorded. `getClass` of `java.lang.Object` is [blocked](./additional-features.md#blocked-functions).
+- frooky logs which class the method is inherited from. The [hook statistics](./cli.md#hook-statistics) list the hook under the hooked class, e.g. `org.owasp.mastestapp.Headers.put`, and count the calls on other objects as filtered.
+- The hook still runs for every call of the method in the process, so a hook on a method of a widely used class, e.g. `hashCode` or `toString` of `java.lang.Object`, slows the app down even if few calls are recorded. `getClass` of `java.lang.Object` is [blocked](./startup-and-stability.md#blocked-functions).
 - A method the class overrides is its own: it is hooked in the class, and calls of the superclass's method on other objects never reach the hook.
 - An inherited static method has no instance to tell its calls apart by, so frooky skips the hook with a warning that names the declaring class. Hook the method there.
 - With `params`, write the types as the declaring class declares them, e.g. `put(java.lang.Object, java.lang.Object)`. The overload can come from another superclass than the method's other overloads, e.g. `read(byte[])` of `java.io.BufferedInputStream`, which `java.io.FilterInputStream` declares.
@@ -185,7 +174,7 @@ See [`04_custom_class_loaders.yaml`](./examples/android/java/01_basic_hooking/04
 
 ## Settings
 
-`settings` can be set on the collection, for all its hooks, or on a hook, overriding the collection. `nativeStackTrace` and `installEarly` have no effect on Java hooks. See [Settings Precedence](./additional-features.md#settings-precedence), [Stack Traces](./additional-features.md#stack-traces), [Caller Filters](./additional-features.md#caller-filters) and [Decoders](./decoders.md).
+`settings` can be set on the collection or on a hook, see [All Settings](./hook-files.md#all-settings):
 
 ```yaml
 javaClass: android.database.sqlite.SQLiteDatabase

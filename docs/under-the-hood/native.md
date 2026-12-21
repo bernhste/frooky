@@ -13,6 +13,9 @@ How frooky hooks functions of native libraries (`module:` collections), on Andro
   - [Timing](#timing)
   - [Safe Default: Wait for `targetReady`](#safe-default-wait-for-targetready)
   - [Danger Zone: Early Hooking on Android](#danger-zone-early-hooking-on-android)
+    - [What "Early" Means](#what-early-means)
+    - [Where Native Libraries (`lib*.so`) Are Loaded Earliest](#where-native-libraries-libso-are-loaded-earliest)
+    - [Installing While a Module Loads](#installing-while-a-module-loads)
   - [Timing on iOS](#timing-on-ios)
 - [Filters](#filters)
   - [Caller Filters](#caller-filters)
@@ -26,6 +29,7 @@ How frooky hooks functions of native libraries (`module:` collections), on Andro
 - [Capture](#capture)
 - [Stack Traces](#stack-traces)
   - [Unsafe Calls](#unsafe-calls)
+    - [Known Deadlock on iOS](#known-deadlock-on-ios)
   - [How Native Stack Traces Are Captured](#how-native-stack-traces-are-captured)
 - [Caching](#caching)
 
@@ -52,19 +56,21 @@ A native value is just a number or an address, so its decoder is fixed by the ty
 
 The native code is the same on both platforms. Where the platforms differ, it asks `Process.platform` (`linux` or `darwin`):
 
-| Topic                           | Android (`linux`)                                                                                 | iOS (`darwin`)                                                                                                                                                                                                                                                                                                                   |
-| ------------------------------- | ------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Module format                   | ELF, with sections such as `.text` and `.plt`                                                     | Mach-O, sections named without the segment, e.g. `__text`, `__stubs`, `__auth_stubs`, `__objc_stubs`                                                                                                                                                                                                                             |
-| Loader                          | Android's linker (`linker64`)                                                                     | dyld; system libraries are in the dyld shared cache                                                                                                                                                                                                                                                                              |
-| `targetReady`                   | The app's class loader exists, see [Android](./README.md#android)                                 | Resolves right away, see [iOS](./README.md#ios)                                                                                                                                                                                                                                                                                  |
-| `installEarly: true`            | Installs before `targetReady`, see [Early Hooking](#danger-zone-early-hooking-on-android)         | No effect: every hook is installed as soon as its module is found                                                                                                                                                                                                                                                                |
-| C library                       | `libc.so`                                                                                         | libSystem, spread over `libsystem_*.dylib`; found with `Module.findGlobalExportByName()`                                                                                                                                                                                                                                         |
-| Linker watch (`linker-busy`)    | `__loader_dlopen`, `__loader_android_dlopen_ext`, `__loader_dlclose` hooked                       | Not needed: no stack walk waits for dyld's lock while holding the agent's, see [Unsafe Calls](#unsafe-calls)                                                                                                                                                                                                                     |
-| Stack bounds (`low-stack`)      | `pthread_getattr_np()`, without the guard pages                                                   | `pthread_get_stackaddr_np()` and `pthread_get_stacksize_np()`                                                                                                                                                                                                                                                                    |
-| Java frames                     | From `targetReady` on                                                                             | None                                                                                                                                                                                                                                                                                                                             |
-| `errno`, `fd`, constant presets | Linux values, `readlink("/proc/self/fd/<fd>")`                                                    | XNU values, `fcntl(F_GETPATH)`                                                                                                                                                                                                                                                                                                   |
-| Blocked functions               | See [Blocked Native Functions](#danger-zone-blocked-native-functions): the C library is `libc.so` | The same list without the Android-only entries; the C library is `libSystem.B.dylib` and its `libsystem_*.dylib` libraries. Not measured on iOS                                                                                                                                                                                  |
-| Calls a hook sees               | All                                                                                               | All, but on an iPhone without a jailbreak only those through an import of a binary prepared with `gum-graft`. Attaching succeeds for any function of iOS there, so `unrecordableHooks()` in [`appImports.ts`](../../frooky/agent/src/ios/appImports.ts) compares the hooked functions with these imports and `FrookyAgent` warns |
+| Topic                           | Android (`linux`)                                                                         | iOS (`darwin`)                                                                                               |
+| ------------------------------- | ----------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| Module format                   | ELF, with sections such as `.text` and `.plt`                                             | Mach-O, sections named without the segment, e.g. `__text`, `__stubs`, `__auth_stubs`, `__objc_stubs`         |
+| Loader                          | Android's linker (`linker64`)                                                             | dyld; system libraries are in the dyld shared cache                                                          |
+| `targetReady`                   | The app's class loader exists, see [Android](./README.md#android)                         | Resolves right away, see [iOS](./README.md#ios)                                                              |
+| `installEarly: true`            | Installs before `targetReady`, see [Early Hooking](#danger-zone-early-hooking-on-android) | No effect: every hook is installed as soon as its module is found                                            |
+| C library                       | `libc.so`                                                                                 | libSystem, spread over `libsystem_*.dylib`; found with `Module.findGlobalExportByName()`                     |
+| Linker watch (`linker-busy`)    | `__loader_dlopen`, `__loader_android_dlopen_ext`, `__loader_dlclose` hooked               | Not needed: no stack walk waits for dyld's lock while holding the agent's, see [Unsafe Calls](#unsafe-calls) |
+| Stack bounds (`low-stack`)      | `pthread_getattr_np()`, without the guard pages                                           | `pthread_get_stackaddr_np()` and `pthread_get_stacksize_np()`                                                |
+| Java frames                     | From `targetReady` on                                                                     | None                                                                                                         |
+| `errno`, `fd`, constant presets | Linux values, `readlink("/proc/self/fd/<fd>")`                                            | XNU values, `fcntl(F_GETPATH)`                                                                               |
+| Blocked functions               | The [blocked native functions](#danger-zone-blocked-native-functions) of `libc.so`        | The same without the Android-only ones, in `libSystem.B.dylib` and `libsystem_*.dylib`. Not measured         |
+| Calls a hook sees ¹             | All                                                                                       | All; on an iPhone without a jailbreak only those of the app ¹                                                |
+
+¹ On an iPhone without a jailbreak, a hook only sees the calls through an import of a binary prepared with `gum-graft`. Attaching succeeds for any function of iOS there, so `unrecordableHooks()` in [`appImports.ts`](../../frooky/agent/src/ios/appImports.ts) compares the hooked functions with these imports and `FrookyAgent` warns.
 
 Objective-C and Swift methods are native code too: the Objective-C and Swift hook managers reuse the native pieces, i.e. `NativeCallerFilter`, `FunctionListeners`, the native stack trace and `detectUnsafeContext()`, and the Objective-C hook manager the native decoders for C values.
 
@@ -137,11 +143,11 @@ When a hook is installed decides which calls it can record: a call made before i
 
 When attaching, the app is already in stage 3. What can be hooked in each stage:
 
-| Stage                  | Native hooks                                                                                                 | Java hooks                                                          | Stack traces                                       |
-| ---------------------- | ------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------- | -------------------------------------------------- |
-| **1. Paused at spawn** | ⚠️ Only with `installEarly: true`, on modules that are already loaded (e.g. `libc.so`)                       | ✅ Classes of the default class loader (e.g. `javax.crypto.Cipher`) | ⚠️ No Java frames in native hooks (`before-ready`) |
-| **2. Resumed**         | ⚠️ Only with `installEarly: true`, in the linker while a module loads, before `.init_array` and `JNI_OnLoad` | ⏳ App classes stay `resolving`                                     | ⚠️ No Java frames in native hooks (`before-ready`) |
-| **3. `targetReady`**   | ✅ Every waiting hook on a loaded module is installed                                                        | ✅ App classes are looked up in the app's class loaders             | ✅ Java and native                                 |
+| Stage                  |                                                  Native hooks                                                   |                               Java hooks                               |                     Stack traces                      |
+| ---------------------- | :-------------------------------------------------------------------------------------------------------------: | :--------------------------------------------------------------------: | :---------------------------------------------------: |
+| **1. Paused at spawn** |            ⚠️<br>Only with `installEarly: true`, on modules that are already loaded (e.g. `libc.so`)            | ✅<br>Classes of the default class loader (e.g. `javax.crypto.Cipher`) | ⚠️<br>No Java frames in native hooks (`before-ready`) |
+| **2. Resumed**         | ⚠️<br>Only with `installEarly: true`, in the linker while a module loads, before `.init_array` and `JNI_OnLoad` |                   ⏳<br>App classes stay `resolving`                   | ⚠️<br>No Java frames in native hooks (`before-ready`) |
+| **3. `targetReady`**   |                            ✅<br>Every waiting hook on a loaded module is installed                             |       ✅<br>App classes are looked up in the app's class loaders       |                 ✅<br>Java and native                 |
 
 In every stage, frooky skips the stack trace of a call it detects as unsafe, see [Stack Traces](#stack-traces). On iOS, there are no stages, see [Timing on iOS](#timing-on-ios).
 
@@ -174,8 +180,8 @@ The diagram below shows the high-level startup flow in **spawn mode** and identi
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Host as Frooky Host<br/>(CLI)
-    participant Agent as Frooky Agent<br/>(Injected in app)
+    participant Host as frooky host<br/>(CLI)
+    participant Agent as frooky agent<br/>(Injected in app)
     participant App as App Process<br/>(Android Runtime)
 
     Note over Host,App: Phase 1: Paused at spawn - inject agent & stage 1 early hooks
@@ -205,7 +211,7 @@ sequenceDiagram
 
 There are two distinct periods of "early" hooking before app code executes:
 
-1. **Stage 1 (Paused at spawn, Phase 1):** The app child process is physically paused immediately after the Zygote fork. Zero app bytecode has run, and not even `ActivityThread.main()` has started. Frooky installs hooks on preloaded Java framework classes (`Java.use()` via ART's boot ClassLoader) and native hooks with `installEarly: true` on already loaded system libraries (`libc.so`, `libcrypto.so`). App classes cannot be resolved yet because the app's `PathClassLoader` does not exist.
+1. **Stage 1 (Paused at spawn, Phase 1):** The app child process is physically paused immediately after the Zygote fork. Zero app bytecode has run, and not even `ActivityThread.main()` has started. frooky installs hooks on preloaded Java framework classes (`Java.use()` via ART's boot ClassLoader) and native hooks with `installEarly: true` on already loaded system libraries (`libc.so`, `libcrypto.so`). App classes cannot be resolved yet because the app's `PathClassLoader` does not exist.
 2. **Stage 2 (Resumed but pre-`targetReady`, Phase 2):** The host resumes the app. The process executes Android runtime initialization and enters `ActivityThread.main()`. Any native library loaded via `dlopen()` during this window triggers `NativeModuleWatcher`: with `installEarly: true`, the hook is installed inside the linker before constructors and `JNI_OnLoad` run.
 
 #### Where Native Libraries (`lib*.so`) Are Loaded Earliest
@@ -222,7 +228,7 @@ The earliest points where an app's native libraries load are:
    If the manifest declares one (`android:appComponentFactory`), Android creates it together with the `PathClassLoader`, before the `Java.perform()` callback fires. A library its static initializer or constructor loads runs its `.init_array` constructors and `JNI_OnLoad` before `targetReady`. This is the only app code that needs `installEarly: true`: without it, the hooks on that library and on e.g. `libc.so` are installed at `targetReady`, after this code ran. See [`04_before_target_ready.yaml`](../examples/android/native/08_early_hooking/04_before_target_ready.yaml).
 1. **⚡ Earliest standard point: `Application.<clinit>` (Phase 4):**
    Immediately after `targetReady`, Android calls `LoadedApk.makeApplication()`, which loads the app's custom `Application` class. If the class has a static initializer (`static { System.loadLibrary("foo"); }`), it executes right then.
-   Because `targetReady` has already resolved, frooky's module watcher intercepts the `dlopen("libfoo.so")` inside the linker. Frooky attaches native hooks **before** the library's `.init_array` constructors and `JNI_OnLoad` execute.
+   Because `targetReady` has already resolved, frooky's module watcher intercepts the `dlopen("libfoo.so")` inside the linker. frooky attaches native hooks **before** the library's `.init_array` constructors and `JNI_OnLoad` execute.
 2. **Next earliest: `Application.attachBaseContext()`:**
    Called immediately after the class static initializer, often used by security SDKs or unpackers to load native code.
 3. **Next earliest: `ContentProvider.<clinit>` / `onCreate()`:**
@@ -260,7 +266,7 @@ sequenceDiagram
     end
 ```
 
-`installEarly: true` skips the wait for `targetReady` (see [Early Hooking](../additional-features.md#early-hooking) for when to use it). When attaching, the app is already past `targetReady`, so `installEarly` changes nothing.
+`installEarly: true` skips the wait for `targetReady` (see [Early Hooking](../startup-and-stability.md#early-hooking) for when to use it). When attaching, the app is already past `targetReady`, so `installEarly` changes nothing.
 
 A hook is installed as soon as its module is found: before the app is resumed (stage 1) if the module is already loaded, otherwise inside the linker while the module loads (stage 2), so its constructors and `JNI_OnLoad` run hooked.
 
@@ -296,7 +302,7 @@ On iOS, `targetReady` resolves right away (see [iOS](./README.md#ios)), so there
 
 A `callerFilter` of a native hook is matched against the names of the loaded modules. frooky turns the matching modules into address ranges sorted by address, and compares the return address of each call with them (a binary search in JavaScript, one after the other in C): the address `bl` stores in the link register on arm64, or `call` pushes onto the stack on x86_64, read when the function is entered, see [Keeping the Module Ranges Current](#keeping-the-module-ranges-current). This needs no stack walk, so the filter is also checked in calls in which stack traces are skipped, e.g. on an alternate signal stack (`signal-stack`) or near the end of a thread's stack (`low-stack`).
 
-The return address is that of the direct caller only: a call from `libapp.so` through a wrapper in `libc++.so` has `libc++.so` as its caller. See [Caller Filters](../additional-features.md#caller-filters) for examples and pitfalls.
+The return address is that of the direct caller only: a call from `libapp.so` through a wrapper in `libc++.so` has `libc++.so` as its caller. See [Caller Filters](../filters-and-stack-traces.md#caller-filters) for examples and pitfalls.
 
 **Sources:**
 
@@ -337,6 +343,7 @@ A call that the `NativeFilteredListener` passes on reaches JavaScript through a 
 | --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
 | have a `callerFilter`                               | a hook without one records every call, which has to enter JavaScript anyway                                               |
 | don't record native stack traces                    | the stack walk starts at the call's registers; from the callback, Frida's own frames are in the way                       |
+| set no values ([`set`](../set-values.md))           | the CModule passes copies of the arguments and the return value, so writing them changes nothing                          |
 | read no `float` or `double` values, or run on arm64 | they are in the FP registers, which the CModule passes on and `cpuContextAt()` reads on arm64; on x86_64 JS reads Frida's |
 | read at most 16 integer/pointer arguments           | the CModule passes up to 16 arguments on                                                                                  |
 
@@ -382,17 +389,17 @@ The Objective-C and Swift hooks use the same `NativeCallerFilter` and its ranges
 
 Most risky hooks only need care, e.g. a `callerFilter` or no stack traces, and normalization warns about them. A few functions break the app however they are hooked, because Frida, the JavaScript engine or the stack walker depend on them themselves, or because hooking changes what they do. A warning wouldn't help there, so frooky drops hooks on these functions (or, for `sigprocmask`, their stack traces) while it [normalizes the hook declarations](./README.md#host-validation-and-normalization) and logs a warning instead:
 
-| Function                                                 | Platforms    | Why                                                                                                                                                                                                                         |
-| -------------------------------------------------------- | ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Function                                                 |  Platforms   | Why                                                                                                                                                                                                                         |
+| -------------------------------------------------------- | :----------: | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `pthread_getspecific`, `pthread_setspecific`             | Android, iOS | Frida's Interceptor uses them itself: installing the hook hangs the app.                                                                                                                                                    |
-| `dlopen` (`libdl.so`)                                    | Android      | The linker picks the namespace by the caller's address, which the hook changes, so system libraries (e.g. graphics drivers) fail to load. iOS has no linker namespaces.                                                     |
+| `dlopen` (`libdl.so`)                                    |   Android    | The linker picks the namespace by the caller's address, which the hook changes, so system libraries (e.g. graphics drivers) fail to load. iOS has no linker namespaces.                                                     |
 | `memset`, `clock_gettime` under V8                       | Android, iOS | V8 calls them itself while it runs a hook, which re-enters V8 and crashes the app (`SIGTRAP`).                                                                                                                              |
-| `sigprocmask` (stack traces)                             | Android      | Its calls come from ART's signal chain wrapper in `libsigchain.so`, and Frida's accurate stack walker crashes the app (`SIGSEGV`) when it walks from there, also after `targetReady`. A `callerFilter` needs no stack walk. |
-| `mmap` with `installEarly: true` under V8 (stack traces) | Android      | Before `targetReady`, a stack trace in it stops the app's start-up: `targetReady` never resolves. On iOS, `targetReady` resolves right away.                                                                                |
+| `sigprocmask` (stack traces)                             |   Android    | Its calls come from ART's signal chain wrapper in `libsigchain.so`, and Frida's accurate stack walker crashes the app (`SIGSEGV`) when it walks from there, also after `targetReady`. A `callerFilter` needs no stack walk. |
+| `mmap` with `installEarly: true` under V8 (stack traces) |   Android    | Before `targetReady`, a stack trace in it stops the app's start-up: `targetReady` never resolves. On iOS, `targetReady` resolves right away.                                                                                |
 
 `findBlockedFunction()` matches the symbol, the platform (`Process.platform`) and the module, ignoring case. An entry for the C library matches `libc.so` on Android (also without `.so`), and on iOS `libSystem.B.dylib` and every `libsystem_*.dylib`, e.g. `libsystem_pthread.dylib` for `pthread_getspecific` or `libsystem_platform.dylib` for `memset`. The name is enough there: a hook on a function in a module that doesn't define it is skipped anyway (see [Resolve the Symbol or Offset](#resolve-the-symbol-or-offset)), so only the module that defines it gets the hook. `dlopen` matches `libdl.so` (also without `.so`). The V8 entries only match under V8 (`Script.runtime`), the `mmap` entry only with `installEarly: true`.
 
-The entries were measured on Android 15 (x86_64). The iOS entries are not measured: they are those whose cause is likely the same on iOS, and frooky skips them there as a precaution, saying so in the warning. Whether V8's Darwin build calls `clock_gettime` while it runs a hook is unknown. See [Blocked Functions](../additional-features.md#blocked-functions) for the list with alternatives.
+The entries were measured on Android 15 (x86_64). The iOS entries are not measured: they are those whose cause is likely the same on iOS, and frooky skips them there as a precaution, saying so in the warning. Whether V8's Darwin build calls `clock_gettime` while it runs a hook is unknown. See [Blocked Functions](../startup-and-stability.md#blocked-functions) for the list with alternatives.
 
 **Source:**
 
@@ -412,11 +419,11 @@ flowchart LR
 
 A native value only has its declared decoder, fixed when the hook is installed: a native value is just a number or an address, with no runtime type to look at. Its declared type is the `type` in the hook file, which `parseNativeFridaType()` maps to a Frida type: it drops `const` and `volatile`, reads an array (`char *[]`) as a pointer, and knows the C and JNI names of the fundamental types, e.g. `uint8_t`, `long long` or `jint`. `NativeDecoderResolver` picks the decoder:
 
-| Declared type                                                   | Decoder                  | Output                                                                                          |
-| --------------------------------------------------------------- | ------------------------ | ----------------------------------------------------------------------------------------------- |
-| A fundamental type, e.g. `int`, `size_t` or `jint`              | `NativeValueDecoder`     | The value; a 64-bit value is a decimal string                                                   |
+| Declared type                                                   |         Decoder          | Output                                                                                          |
+| --------------------------------------------------------------- | :----------------------: | ----------------------------------------------------------------------------------------------- |
+| A fundamental type, e.g. `int`, `size_t` or `jint`              |   `NativeValueDecoder`   | The value; a 64-bit value is a decimal string                                                   |
 | A pointer to a fundamental type, e.g. `char *` or `int *`       | `NativeReferenceDecoder` | The value it points to: a string for `char *`, the number for `int *`, the address for `void *` |
-| A pointer to UTF-16 units, e.g. `const jchar *` or `char16_t *` | `NativeUtf16Decoder`     | The string                                                                                      |
+| A pointer to UTF-16 units, e.g. `const jchar *` or `char16_t *` |   `NativeUtf16Decoder`   | The string                                                                                      |
 | Any other pointer, e.g. `FILE *` or `struct stat *`             | `NativeFallbackDecoder`  | The address, e.g. `0x7b2c4a1f00`                                                                |
 
 A name of the file's [`types`](../decoders-native.md#own-type-names), e.g. `GLfloat`, gets the type it stands for as `cType` while the hook declarations are normalized (`applyTypeDefinitions()`), and a hook with any other unknown name is skipped there (`skipHooksWithUnknownTypes()`). Everything that reads the value, i.e. the registers (`planArgSlots()`), `errno` and the decoder, uses `cTypeOf()`, and only the event shows the name.
@@ -473,7 +480,7 @@ A preset on another platform or architecture logs a warning and decodes the valu
 A recorded call of a native hook goes through the [common steps](./README.md#capture-an-event), in `enterHook()` and `leaveHook()`:
 
 - **On enter:** the `callerFilter` first, then the `in` and `inout` arguments are decoded and checked against their `argFilter`, then the stack trace is built if the hook needs one. Decoding comes before the stack trace, so an `argFilter` saves the stack walk.
-- **Arguments:** `planArgSlots()` plans where each argument is when the hook is installed, by the calling convention: integers and pointers in the first 8 integer registers (6 on x86_64), `float` and `double` in the first 8 FP registers, and the rest on the stack. There, an argument takes 8 bytes, except on iOS, which packs the arguments by their size. That's why frooky must know the type of every parameter. iOS also passes the [optional arguments](../parameter-declaration.md#optional-arguments) of a C function (`...`) on the stack, each in 8 bytes, even if registers are free. The plan doesn't cover them, as a declaration doesn't tell them from the others. Integer registers and the stack are read with Frida's `args`, the FP registers from the call's CPU context. For `out` arguments, the hook copies the argument pointers, as Frida's arguments are only valid in `onEnter`.
+- **Arguments:** `planArgSlots()` plans where each argument is when the hook is installed, by the calling convention: integers and pointers in the first 8 integer registers (6 on x86_64), `float` and `double` in the first 8 FP registers, and the rest on the stack. There, an argument takes 8 bytes, except on iOS, which packs the arguments by their size. That's why frooky must know the type of every parameter. iOS also passes the [optional arguments](../hook-files.md#optional-arguments) of a C function (`...`) on the stack, each in 8 bytes, even if registers are free. The plan doesn't cover them, as a declaration doesn't tell them from the others. Integer registers and the stack are read with Frida's `args`, the FP registers from the call's CPU context. For `out` arguments, the hook copies the argument pointers, as Frida's arguments are only valid in `onEnter`.
 - **On leave:** the return value, then the `out` and `inout` arguments; `errno` is read right after the call, before frooky's code (e.g. the `readlink` of `decoder: fd`) can change it. A hook without `returns` or `out` parameters records its event on enter and has no leave callback.
 
 **Sources:**
@@ -499,12 +506,12 @@ flowchart TD
 
 `detectUnsafeContext()` runs once per call, if a hook needs a stack trace, or for a Java hook a `callerFilter`. On a native hook, it only runs once the call has passed the hook's [caller filter](#caller-filters). It returns the first of these reasons, or none:
 
-| Reason         | Native frames         | Java frames                                                     |
-| -------------- | --------------------- | --------------------------------------------------------------- |
-| `signal-stack` | none                  | none                                                            |
+| Reason         |     Native frames     | Java frames                                                     |
+| -------------- | :-------------------: | --------------------------------------------------------------- |
+| `signal-stack` |         none          | none                                                            |
 | `linker-busy`  | fuzzy backtracer only | yes, once the Java stack walker is initialized                  |
-| `low-stack`    | none                  | none                                                            |
-| `before-ready` | yes                   | in Java hooks, whose thread runs Java code; not in native hooks |
+| `low-stack`    |         none          | none                                                            |
+| `before-ready` |          yes          | in Java hooks, whose thread runs Java code; not in native hooks |
 
 How frooky detects each reason, and why it matters:
 
@@ -518,10 +525,16 @@ A thread that is inside `dlopen()` or `dlclose()` itself, e.g. in a library cons
 On iOS, `watchLinker()` does nothing and `linker-busy` is never reported, as no stack walk waits for dyld's lock while holding the agent's. dyld's `dlopen()` and `dlclose()` keep its API lock while they run the add-image callbacks, among them Frida's module observer, and the initializers, e.g. a C++ constructor or an Objective-C `+load`. So a thread inside them can wait for the agent while holding the lock, as on Android. But frooky's stack traces don't wait for that lock while holding the agent's:
 
 - Frida's accurate backtracer on Darwin only follows the frame pointers on the thread's stack and calls nothing of dyld (`gumdarwinbacktracer.c`). The fuzzy one scans the stack against memory ranges it read from the kernel.
-- `DebugSymbol.fromAddress()` uses CoreSymbolication, which Frida loads with `dlopen()` the first time, and which it creates again after each module that loads. While it runs, it releases the agent's lock (`gumquicksymbol.c`), so the thread inside dyld can go on, and the hooked call waits at most until that thread's `dlopen()` returns. One case remains inside Frida, which no linker watch avoids: the very first symbolization in the process loads CoreSymbolication under Frida's symbolicator lock, and if another thread is inside `dlopen()` right then, Frida's callback on that thread waits for the same lock (`gumsymbolutil-darwin.c`).
+- `DebugSymbol.fromAddress()` uses CoreSymbolication, which Frida loads with `dlopen()` the first time. While it runs, it releases the agent's lock (`gumquicksymbol.c`), so the thread inside dyld can go on, and the hooked call waits at most until that thread's `dlopen()` returns. One case remains inside Frida, see [below](#known-deadlock-on-ios).
 - `ModuleMap`, which the caller filters use, reads Frida's module registry, and Frida doesn't hold the registry's lock while it calls the module observer.
 
 The stack bounds come from `pthread_get_stackaddr_np()` and `pthread_get_stacksize_np()`, and libSystem's `sigaltstack()` has its `stack_t` fields in another order, which the check knows.
+
+#### Known Deadlock on iOS
+
+The app can freeze if frooky looks up a symbol, for `nativeStackTrace` or for the report of `-v`, while another thread loads a library. Frida creates its symbolicator while it holds a lock of its own (`gum_try_obtain_symbolicator()` in `gumsymbolutil-darwin.c`), and CoreSymbolication then waits for dyld. The other thread is inside `dlopen()`, where Frida's module callback waits for the same lock of Frida. This can also happen after the first lookup, when Frida creates the symbolicator again.
+
+It is rare: it was seen once, in the iOS Simulator with Frida 17.32.1. frooky has no workaround for it. Restart the app if it happens.
 
 These checks cover the known ways a stack walk crashes or hangs the app, not every one. That's why frooky still warns about stack traces on high-frequency libc functions, and why stack traces of `sigprocmask` are [blocked](#danger-zone-blocked-native-functions).
 
@@ -532,7 +545,7 @@ These checks cover the known ways a stack walk crashes or hangs the app, not eve
 - **Linker watch (Android):** when the agent starts, before any hook is installed, `watchLinker()` hooks the linker's entry points `__loader_dlopen`, `__loader_android_dlopen_ext` and `__loader_dlclose` and counts the threads inside them. These entry points run before the linker takes its lock, so their callbacks never wait for the agent while holding it.
 - **Stack bounds:** read once per thread and cached by thread ID. On Android, `pthread_getattr_np()` counts the guard pages below a thread's stack as stack, e.g. 20KB on Android 15 x86_64, so frooky moves the lower bound above them. Looking them up takes 1-2 ms, so it does that only once a call on the thread has less than 320KB left above the uncorrected bound, which most threads never reach. A stack pointer outside the cached bounds, e.g. of a new thread with a reused ID, looks the bounds up again.
 
-The event's `stackTrace` gets a `skipped` field with the reason when requested frames are missing, see [Skipped Stack Traces](../additional-features.md#skipped-stack-traces). See [`03_stack_traces_while_loading.yaml`](../examples/android/native/08_early_hooking/03_stack_traces_while_loading.yaml) for the stack traces of a library's constructor and `JNI_OnLoad`.
+The event's `stackTrace` gets a `skipped` field with the reason when requested frames are missing, see [Skipped Stack Traces](../filters-and-stack-traces.md#skipped-stack-traces). See [`03_stack_traces_while_loading.yaml`](../examples/android/native/08_early_hooking/03_stack_traces_while_loading.yaml) for the stack traces of a library's constructor and `JNI_OnLoad`.
 
 **Sources:**
 

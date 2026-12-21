@@ -2,12 +2,12 @@ import Ajv from "ajv";
 import { spawn, spawnSync } from "child_process";
 import chokidar from "chokidar";
 import fs from "fs";
-import * as yaml from "js-yaml";
 import { createRequire } from "module";
 import path, { join } from "path";
 import { fileURLToPath } from "url";
 import { parseArgs } from "util";
 import { resolveEnums } from "./sdkEnums.js";
+import { loadYaml } from "./setIntegers.js";
 
 const VALID_PLATFORMS = ["android", "ios"];
 
@@ -159,7 +159,7 @@ function loadHookFile(file, validate) {
   try {
     const content = fs.readFileSync(file, "utf8");
     const ext = path.extname(file).toLowerCase();
-    frookyConfig = ext === ".yaml" || ext === ".yml" ? yaml.load(content, { schema: yaml.CORE_SCHEMA }) : JSON.parse(content);
+    frookyConfig = ext === ".yaml" || ext === ".yml" ? loadYaml(content) : JSON.parse(content);
   } catch (error) {
     throw new Error(`Cannot read hook file ${file}: ${error.message}`);
   }

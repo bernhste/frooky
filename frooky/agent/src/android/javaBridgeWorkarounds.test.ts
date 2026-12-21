@@ -134,7 +134,7 @@ describe("repairAccessFlags()", () => {
 
 export {};
 
-// 0: no GC seen, 1: a GC is held inside its copying phase, 2: it went on
+// 0: no GC seen, 1: a GC is held while it works, 2: it went on
 const gcState = Memory.alloc(4);
 // set by the test to let the held GC go on
 const gcGo = Memory.alloc(4);
@@ -162,38 +162,43 @@ on_enter (GumInvocationContext * ic)
   { gc_state: gcState, gc_go: gcGo },
 );
 
+// Called while the collector works: ConcurrentCopying, or MarkCompact, which Android uses where the kernel supports it.
+const PROCESS_MARK_STACK_FUNCTIONS = [
+  "_ZN3art2gc9collector17ConcurrentCopying16ProcessMarkStackEv",
+  "_ZN3art2gc9collector11MarkCompact16ProcessMarkStackEv",
+].flatMap((symbol) => Process.getModuleByName("libart.so").findSymbolByName(symbol) ?? []);
+
 describe("waitForRunningGc()", () => {
-  it("returns once a GC that is copying objects has finished", async () => {
-    // called by the concurrent copying collector while it copies; other collectors don't have it
-    const processMarkStack = Process.getModuleByName("libart.so").findSymbolByName("_ZN3art2gc9collector17ConcurrentCopying16ProcessMarkStackEv");
-    if (processMarkStack === null) return;
-    gcState.writeInt(0);
-    gcGo.writeInt(0);
-    const listener = Interceptor.attach(processMarkStack, { onEnter: gcHolder.on_enter } as unknown as InvocationListenerCallbacks);
-    try {
-      // SIGUSR1 makes ART's signal catcher thread collect garbage. The listener is only committed once no thread runs
-      // a JS callback, so until a GC runs into it.
-      const kill = new NativeFunction(Process.getModuleByName("libc.so").getExportByName("kill"), "int", ["int", "int"]);
-      const SIGUSR1 = 10;
-      for (let attempt = 0; attempt < 10 && gcState.readInt() === 0; attempt++) {
-        kill(Process.id, SIGUSR1);
-        for (let i = 0; i < 50 && gcState.readInt() === 0; i++) await sleepMilliseconds(10);
+  (PROCESS_MARK_STACK_FUNCTIONS.length > 0 ? it : it.skip)(
+    "returns once a running GC has finished",
+    async () => {
+      gcState.writeInt(0);
+      gcGo.writeInt(0);
+      const callbacks = { onEnter: gcHolder.on_enter } as unknown as InvocationListenerCallbacks;
+      const listeners = PROCESS_MARK_STACK_FUNCTIONS.map((address) => Interceptor.attach(address, callbacks));
+      try {
+        // SIGUSR1 makes ART's signal catcher thread collect garbage. The listeners are only committed once no thread runs
+        // a JS callback, so until a GC runs into one.
+        const kill = new NativeFunction(Process.getModuleByName("libc.so").getExportByName("kill"), "int", ["int", "int"]);
+        const SIGUSR1 = 10;
+        for (let attempt = 0; attempt < 10 && gcState.readInt() === 0; attempt++) {
+          kill(Process.id, SIGUSR1);
+          for (let i = 0; i < 50 && gcState.readInt() === 0; i++) await sleepMilliseconds(10);
+        }
+        // held until gcGo
+        expect(gcState.readInt()).toBe(1);
+
+        gcGo.writeInt(1);
+        expect(waitForRunningGc()).toBe(true);
+
+        expect(gcState.readInt()).toBe(2);
+      } finally {
+        gcGo.writeInt(1);
+        listeners.forEach((listener) => listener.detach());
       }
-      // a device whose GC doesn't copy with this collector never gets here
-      if (gcState.readInt() === 0) return;
-      // held until gcGo
-      expect(gcState.readInt()).toBe(1);
-
-      gcGo.writeInt(1);
-      expect(waitForRunningGc()).toBe(true);
-
-      expect(gcState.readInt()).toBe(2);
-    } finally {
-      gcGo.writeInt(1);
-      listener.detach();
-    }
-    // a GC that never runs into ProcessMarkStack takes all attempts, over 5 s
-  }, 15_000);
+    },
+    15_000,
+  );
 });
 
 function readBytesHex(address: NativePointer, length: number): string {

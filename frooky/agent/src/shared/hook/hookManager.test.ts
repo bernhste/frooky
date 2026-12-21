@@ -378,6 +378,26 @@ describe("HookManager", () => {
       expect(decoderBCalled).toBeFalsy();
     });
 
+    it("decodes the args with an argFilter first, and returns all in the order of the params", () => {
+      const manager = createManager();
+      const decoded: string[] = [];
+      const decoder = new FakeDecoder({ type: "string", settings: DEFAULT_DECODER_SETTINGS }, (value) => {
+        decoded.push(value);
+        return { type: "string", value };
+      });
+      const paramDecoders: ParamDecoder<TestValue>[] = [
+        { decoder, argIndex: 0, direction: "in", name: "a" },
+        { decoder, argIndex: 1, direction: "in", name: "b", matchesArgFilter: (value) => value === "y" },
+      ];
+
+      expect(() => manager.exposedDecodeArgs(["x", "other"], paramDecoders)).toThrow(new FilterMismatchError());
+      expect(decoded).toEqual(["other"]);
+
+      decoded.length = 0;
+      expect(manager.exposedDecodeArgs(["x", "y"], paramDecoders).map(({ value }) => value)).toEqual(["x", "y"]);
+      expect(decoded).toEqual(["y", "x"]);
+    });
+
     it("passes the value of each role to the decoder: a decoded param, a number and the return value", () => {
       const manager = createManager();
       const lengthDecoder = new FakeDecoder({ type: "int", settings: DEFAULT_DECODER_SETTINGS }, (value) => ({

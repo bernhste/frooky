@@ -16,6 +16,7 @@ export const DEFAULT_DECODER_SETTINGS: DecoderSettings = {
   slice: undefined,
   decoderOptions: undefined,
   argFilter: undefined,
+  set: undefined,
 };
 
 export const DEFAULT_HOOK_SETTINGS: HookSettings = {

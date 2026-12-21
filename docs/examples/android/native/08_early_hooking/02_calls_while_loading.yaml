@@ -10,7 +10,7 @@ metadata:
 # Target: tests/target-apps/android/value-passing-native (cpp/loadTime.c, cpp/loadStage.c), which loads
 #         libloadStage.so and then libloadTime.so at startup.
 # Run:    frooky -U -f value_passing_native.frooky.target.app docs/examples/android/native/08_early_hooking/02_calls_while_loading.yaml
-# See:    docs/additional-features.md#installearly-true
+# See:    docs/startup-and-stability.md#installearly-true
 # No `installEarly: true` needed: the libraries load after targetReady (see 04_before_target_ready.yaml).
 
 hookCollections:

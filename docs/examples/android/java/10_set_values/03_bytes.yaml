@@ -1,0 +1,27 @@
+metadata:
+  name: "Set Values (Android): Bytes from Hex or Base64"
+  description: |
+    `{ hex: ... }` and `{ base64: ... }` build a `byte[]`. Hex accepts `0f23`, `0x0f23` and `x0f23`.
+  version: 1
+  author: frooky dev
+  platform: Android
+
+# Target: tests/target-apps/android/value-passing-java (MastgTest.kt), press "Start".
+# Run:    frooky -U -f value_passing_java.frooky.target.app docs/examples/android/java/10_set_values/03_bytes.yaml
+# See:    docs/set-values.md
+# Docs:   https://developer.android.com/reference/java/util/Base64
+
+hookCollections:
+  - javaClass: org.owasp.mastestapp.MastgTest
+    hooks:
+      - method: receiveByteArray
+        params:
+          - ["byte[]", arg, { set: { hex: "0x0f23" } }]
+
+      - method: receiveTextBytes
+        params:
+          - ["byte[]", arg, { set: { base64: "ZnJvb2t5" }, decoder: string }]
+
+# Expected events:
+#   receiveByteArray: argsIn [{type: "byte[]", name: arg, originalValue: "0x010203", value: "0x0f23"}], returnValue {type: "byte[]", value: "0x0f23"}
+#   receiveTextBytes: argsIn [{type: "byte[]", name: arg, originalValue: "Hello frooky", value: "frooky"}]

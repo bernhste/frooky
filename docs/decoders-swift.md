@@ -1,11 +1,11 @@
 # Decoders for Swift Hooks (iOS, Preview)
 
 > [!WARNING]
-> Swift support is a **preview**, because version 4 of `frida-swift-bridge`, which frooky builds it on, is itself a preview: expect missing or wrong values.
+> Swift support is a [**preview**](./swift-hook-declaration.md): expect missing or wrong values.
 
 How frooky decodes the parameters and return values of [Swift hooks](./swift-hook-declaration.md). The decoder settings are described in [Decoders](./decoders.md).
 
-A value's type is the one from the method's demangled symbol, specialized with the call's concrete runtime type arguments on generic methods, e.g. `Swift.String` or `Foundation.Data`; a type declared in `params` only [selects the overloads](./swift-hook-declaration.md#parameters-and-return-values). frooky reads values via the [frida-swift-bridge](https://github.com/frida/frida-swift-bridge) v4 preview (`4.0.0-preview.1`), which lays each value out by its type's metadata in the Swift runtime, and decodes:
+A value's type is the one from the method's demangled symbol, specialized with the call's concrete runtime type arguments on generic methods, e.g. `Swift.String` or `Foundation.Data`; a type declared in `params` only [selects the overloads](./swift-hook-declaration.md#parameters-and-return-values). frooky decodes:
 
 | Type                                                                                                                     | Decoded as                                                                                                                                                                                                                                                                       |
 | ------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

@@ -25,6 +25,9 @@ class TestIosExamples:
             EXAMPLES / "swift" / "api_examples.yaml",
             EXAMPLES / "native" / "api_examples.yaml",
             *sorted(EXAMPLES.glob("objc/0[1-7]_*/*.yaml")),
+            *sorted(EXAMPLES.glob("objc/09_custom_scripts/*.yaml")),
+            *sorted(EXAMPLES.glob("objc/10_set_values/*.yaml")),
+            *sorted(EXAMPLES.glob("native/0[1-7]_*/*.yaml")),
             *sorted(EXAMPLES.glob("swift/0[1-7]_*/*.yaml")),
         ]
         checked = check_example_configs(paths, TARGET_APP, base_dir=EXAMPLES)

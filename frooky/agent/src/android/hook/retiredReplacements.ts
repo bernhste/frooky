@@ -4,6 +4,7 @@ import { logger } from "../../shared/logger";
 import { sleepMilliseconds } from "../../shared/utils";
 import { areStacksRead, currentStackNumber } from "../androidStackTrace";
 import { revertJavaHook } from "../javaBridgeWorkarounds";
+import { forgetMethods } from "../javaCallerFilter";
 
 const RETIRED_REPLACEMENT_IDLE_MS = 1000;
 
@@ -25,6 +26,7 @@ type RetiredReplacement = { calls: ReplacementCalls; replacement?: unknown; rele
 
 function releaseSafely(retired: RetiredReplacement): void {
   try {
+    if (retired.replacement) forgetMethods();
     retired.release?.();
   } catch (e) {
     logger.warn(`Failed to release what an unhooked Java method used: ${e}`);

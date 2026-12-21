@@ -1,0 +1,24 @@
+metadata:
+  name: "Set Values (Native, Android): NULL Pointers"
+  description: |
+    `~` passes NULL for a pointer. Text or bytes make frooky pass memory of its own instead.
+  version: 1
+  author: frooky dev
+  platform: Android
+
+# Target: tests/target-apps/android/value-passing-native (cpp/*.c), press "Start".
+# Run:    frooky -U -f value_passing_native.frooky.target.app docs/examples/android/native/10_set_values/02_pointers_and_null.yaml
+# See:    docs/set-values.md#pointers
+
+hookCollections:
+  - module: libreceiveFundamentalReference.so
+    hooks:
+      # int send_message(const void *buf, int len) doesn't read `buf`, so the call survives a NULL.
+      - symbol: send_message
+        params:
+          - ["const void *", buf, { set: ~, slice: { length: len } }]
+          - [int, len]
+        returns: int
+
+# Expected events:
+#   send_message: argsIn [{name: buf, originalValue: "Hello frooky", value: null}, {name: len, value: 12}], returnValue 12

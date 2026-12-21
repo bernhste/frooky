@@ -9,7 +9,7 @@ metadata:
 # Target: tests/target-apps/ios/value-passing (MastgTest.swift), press "Start".
 # Run:    frooky -U -f value_passing.frooky.target.app docs/examples/ios/objc/06_settings_precedence/01_settings_precedence.yaml   (iOS device)
 #         frooky -f value_passing.frooky.target.app docs/examples/ios/objc/06_settings_precedence/01_settings_precedence.yaml      (iOS Simulator on this Mac)
-# See:    docs/additional-features.md#settings-precedence
+# See:    docs/hook-files.md#settings-precedence
 
 settings:
   maxLength: 10

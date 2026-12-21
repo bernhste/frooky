@@ -1,0 +1,21 @@
+metadata:
+  name: "Custom Scripts (iOS, Objective-C): Record What Your Script Changes"
+  description: |
+    Your own Frida script (`-l`) changes a return value, and frooky records the call with the value the app gets.
+  version: 1
+  author: frooky dev
+  platform: iOS
+
+# Target: tests/target-apps/ios/value-passing (MastgTest.swift), press "Start".
+# Run:    frooky -U -f value_passing.frooky.target.app -l docs/examples/ios/objc/09_custom_scripts/01_change_return_value.js docs/examples/ios/objc/09_custom_scripts/01_change_return_value.yaml   (iOS device)
+#         frooky -f value_passing.frooky.target.app -l docs/examples/ios/objc/09_custom_scripts/01_change_return_value.js docs/examples/ios/objc/09_custom_scripts/01_change_return_value.yaml      (iOS Simulator on this Mac)
+# See:    docs/cli.md#custom-scripts
+# frooky loads the script before its hooks, so its hook wraps the script's implementation and records its result.
+
+hookCollections:
+  - objcClass: MastgObjcTest
+    hooks:
+      - "-receiveBool:"
+
+# Expected events:
+#   -[MastgObjcTest receiveBool:]: argsIn [true], returnValue false (the app passes YES, the script returns NO)

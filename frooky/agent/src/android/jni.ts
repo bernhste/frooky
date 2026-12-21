@@ -11,10 +11,11 @@ type JniFunctions = {
   getStringLength: NativeFunction<number, [NativePointer, NativePointer]>;
   getStringRegion: NativeFunction<void, [NativePointer, NativePointer, number, number, NativePointer]>;
   getByteArrayRegion: NativeFunction<void, [NativePointer, NativePointer, number, number, NativePointer]>;
+  getLongArrayRegion: NativeFunction<void, [NativePointer, NativePointer, number, number, NativePointer]>;
   exceptionCheck: NativeFunction<number, [NativePointer]>;
 };
 
-type JniEnv = {
+export type JniEnv = {
   handle: NativePointer;
   findClass(name: string): NativePointer;
   newStringUtf(text: string): NativePointer;
@@ -32,6 +33,7 @@ type JniEnv = {
   getArrayLength(array: NativePointer): number;
   getObjectArrayElement(array: NativePointer, index: number): NativePointer;
   newByteArray(length: number): NativePointer;
+  setByteArrayRegion(array: NativePointer, start: number, length: number, bytes: NativePointer): void;
   isInstanceOf(object: NativePointer, classRef: NativePointer): boolean;
   fromReflectedMethod(method: NativePointer): NativePointer;
   vaMethod(returnType: string, argTypes: string[], options: NativeFunctionOptions): NativeFunction<any, any[]>;
@@ -52,6 +54,7 @@ function jniFunctions(env: JniEnv): JniFunctions {
     getObjectClass: jniFunction(31, "pointer", ["pointer", "pointer"]),
     getStringLength: jniFunction(164, "int32", ["pointer", "pointer"]),
     getByteArrayRegion: jniFunction(200, "void", ["pointer", "pointer", "int32", "int32", "pointer"]),
+    getLongArrayRegion: jniFunction(204, "void", ["pointer", "pointer", "int32", "int32", "pointer"]),
     getStringRegion: jniFunction(220, "void", ["pointer", "pointer", "int32", "int32", "pointer"]),
     exceptionCheck: jniFunction(228, "uint8", ["pointer"]),
   } as unknown as JniFunctions);
@@ -269,6 +272,79 @@ export function inLocalFrame<T>(fn: () => T): T {
   } finally {
     env.popLocalFrame(NULL);
   }
+}
+
+const backtraceOf = new JavaField("java.lang.Throwable", "backtrace");
+let hasKnownBacktrace: boolean | undefined;
+
+// The addresses of the ArtMethods on the stack of a Throwable, innermost first, or undefined if ART keeps them in another
+// way or the stack was read before, which clears them. `backtrace` is an Object[] of a long[] with the methods and then
+// their dex pcs, and the classes of the methods.
+// https://cs.android.com/android/platform/superproject/main/+/main:art/runtime/thread.cc (BuildInternalStackTraceVisitor)
+export function stackMethods(throwable: NativePointer): number[] | undefined {
+  if (hasKnownBacktrace === false) return undefined;
+  const env: JniEnv = Java.vm.getEnv();
+  const { deleteLocalRef, getLongArrayRegion } = jniFunctions(env);
+  const references: NativePointer[] = [];
+  const local = (reference: NativePointer) => {
+    references.push(reference);
+    return reference;
+  };
+  try {
+    const backtrace = local(backtraceOf.read(throwable));
+    if (backtrace.isNull()) return undefined;
+    hasKnownBacktrace ??= isInstanceOfClass(env, backtrace, "[Ljava/lang/Object;");
+    if (!hasKnownBacktrace || env.getArrayLength(backtrace) === 0) return undefined;
+    const methodsAndPcs = local(env.getObjectArrayElement(backtrace, 0));
+    if (methodsAndPcs.isNull() || !isLongArray(env, methodsAndPcs)) {
+      hasKnownBacktrace = false;
+      return undefined;
+    }
+    const count = env.getArrayLength(methodsAndPcs) >> 1;
+    if (count === 0) return [];
+    const buffer = Memory.alloc(count * 8);
+    getLongArrayRegion(env.handle, methodsAndPcs, 0, count, buffer);
+    const words = new Uint32Array(buffer.readByteArray(count * 8)!);
+    const methods: number[] = new Array(count);
+    // Without the tag that the upper 16 bits of an address can have, so that a number holds it exactly.
+    for (let i = 0; i < count; i++) methods[i] = words[2 * i] + (words[2 * i + 1] & 0xffff) * 0x100000000;
+    return methods;
+  } catch (_) {
+    hasKnownBacktrace = false;
+    return undefined;
+  } finally {
+    for (const reference of references) if (!reference.isNull()) deleteLocalRef(env.handle, reference);
+  }
+}
+
+// A global reference that keeps the classes on the stack of a Throwable loaded, also after the stack is read.
+export function retainStackClasses(throwable: NativePointer): NativePointer {
+  const env: JniEnv = Java.vm.getEnv();
+  const backtrace = backtraceOf.read(throwable);
+  const reference = env.newGlobalRef(backtrace);
+  jniFunctions(env).deleteLocalRef(env.handle, backtrace);
+  return reference;
+}
+
+function isInstanceOfClass(env: JniEnv, object: NativePointer, className: string): boolean {
+  const classRef = env.findClass(className);
+  env.throwIfExceptionPending();
+  try {
+    return Boolean(env.isInstanceOf(object, classRef));
+  } finally {
+    jniFunctions(env).deleteLocalRef(env.handle, classRef);
+  }
+}
+
+let longArrayClass: NativePointer | undefined;
+
+function isLongArray(env: JniEnv, object: NativePointer): boolean {
+  if (!longArrayClass) {
+    const classRef = env.findClass("[J");
+    longArrayClass = env.newGlobalRef(classRef);
+    jniFunctions(env).deleteLocalRef(env.handle, classRef);
+  }
+  return Boolean(env.isInstanceOf(object, longArrayClass));
 }
 
 const iteratorOf = new JavaMethod("java.lang.Iterable", "iterator", "()Ljava/util/Iterator;");

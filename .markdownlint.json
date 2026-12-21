@@ -1,8 +1,21 @@
 {
   "default": true,
-  "MD003": { "style": "atx" },
-  "MD007": { "indent": 2 },
+  "MD003": {
+    "style": "atx"
+  },
+  "MD007": {
+    "indent": 2
+  },
   "MD013": false,
-  "MD024": { "siblings_only": true },
-  "MD041": true
+  "MD024": {
+    "siblings_only": true
+  },
+  "MD033": {
+    "allowed_elements": ["br"]
+  },
+  "MD041": true,
+  "MD040": {
+    "allowed_languages": ["bash", "c", "java", "javascript", "json", "kotlin", "markdown", "mermaid", "python", "text", "typescript", "yaml"],
+    "language_only": true
+  }
 }

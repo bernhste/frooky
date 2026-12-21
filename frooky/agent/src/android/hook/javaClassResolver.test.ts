@@ -7,8 +7,8 @@ import { PlatformStackTrace } from "../../shared/platformStackTrace";
 import { HANG_TIMEOUT_MS } from "../../shared/testSupport";
 import { sleepMilliseconds } from "../../shared/utils";
 import { registerTestClass } from "../decoders/utils/registerTestClass";
-import { JavaHookManager } from "./javaHookManager";
 import { JavaHook } from "./javaHook";
+import { createTestHookManager } from "./testHookManager";
 
 const stackTrace: PlatformStackTrace = { build: () => ({ javaStackTrace: [], nativeStackTrace: [] }) };
 const frookyAgent = {} as FrookyAgent;
@@ -55,7 +55,7 @@ describe("JavaClassResolver", () => {
     const methods = { greet: { returnType: "java.lang.String", argumentTypes: [], implementation: () => "hi" } };
     registerTestClass({ name: `${outer}$Both`, methods });
     registerTestClass({ name: `${outer}.Both`, methods });
-    const manager = new JavaHookManager(stackTrace, frookyAgent);
+    const manager = createTestHookManager(stackTrace, frookyAgent);
 
     const resolvedName = async (javaClass: string, method: string) => {
       const [resolution] = await manager.resolveHooks([javaHook(javaClass, method)]);
@@ -95,7 +95,7 @@ describe("JavaClassResolver", () => {
         ],
       },
     });
-    const manager = new JavaHookManager(stackTrace, frookyAgent);
+    const manager = createTestHookManager(stackTrace, frookyAgent);
     try {
       const [resolution] = await manager.resolveHooks([javaHook(targetName.replace("$", "."), "greet", loaderName.replace("$", "."))]);
       expect(isWaiting(await resolution)).toBe(true);
@@ -157,7 +157,7 @@ describe("JavaClassResolver", () => {
         ],
       },
     });
-    const manager = new JavaHookManager(stackTrace, frookyAgent);
+    const manager = createTestHookManager(stackTrace, frookyAgent);
 
     try {
       const [targetResolution, slowResolution] = await manager.resolveHooks([
@@ -240,7 +240,7 @@ describe("JavaClassResolver", () => {
         ],
       },
     });
-    const manager = new JavaHookManager(stackTrace, frookyAgent);
+    const manager = createTestHookManager(stackTrace, frookyAgent);
 
     try {
       const [targetResolution, slowResolution] = await manager.resolveHooks([javaHook(missingName, "greet"), javaHook(slowName, "greet")]);

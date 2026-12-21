@@ -1,0 +1,44 @@
+metadata:
+  name: "Set Values (Native, Android): Numbers and Booleans"
+  description: |
+    `set` gives the function another value than the caller passed. The event keeps both:
+    `originalValue` is what the caller passed, `value` what the function got.
+  version: 1
+  author: frooky dev
+  platform: Android
+
+# Target: tests/target-apps/android/value-passing-native (cpp/*.c), press "Start".
+# Run:    frooky -U -f value_passing_native.frooky.target.app docs/examples/android/native/10_set_values/01_numbers_and_booleans.yaml
+# See:    docs/set-values.md
+
+hookCollections:
+  - module: libreceiveFundamentalValue.so
+    hooks:
+      # Every receive_* function returns its first argument, so the return value shows what it received.
+      - symbol: receive_int
+        params:
+          - [int, minValue, { set: 7 }]
+          - [int, maxValue]
+        returns: int
+
+      - symbol: receive_uchar
+        params:
+          - ["unsigned char", minValue, { set: 255 }]
+          - ["unsigned char", maxValue]
+
+      - symbol: receive_double
+        params:
+          - [double, minValue, { set: 0.5 }]
+          - [double, maxValue]
+        returns: double
+
+      - symbol: receive_bool
+        params:
+          - [bool, minValue, { set: true }]
+          - [bool, maxValue]
+
+# Expected events:
+#   receive_int:    argsIn [{name: minValue, originalValue: -2147483648, value: 7}, {name: maxValue, value: 2147483647}], returnValue 7
+#   receive_uchar:  argsIn [{name: minValue, originalValue: 0, value: 255}, ...]
+#   receive_double: argsIn [{name: minValue, originalValue: -1.7976931348623157e+308, value: 0.5}, ...], returnValue 0.5
+#   receive_bool:   argsIn [{name: minValue, originalValue: false, value: true}, ...]

@@ -158,8 +158,8 @@ A Swift hook's `callerFilter` matches the module of the **direct caller** by the
 
 `SwiftDecoderResolver` picks each decoder when the hook is installed, from the parameter's type, the one in the symbol or the declared one. A type of the standard library can be declared without its module, e.g. `Int64` for `Swift.Int64` (`qualifySwiftType()`).
 
-| Type                              | Decoder              | Output                                                                                        |
-| --------------------------------- | -------------------- | --------------------------------------------------------------------------------------------- |
+| Type                              |       Decoder        | Output                                                                                        |
+| --------------------------------- | :------------------: | --------------------------------------------------------------------------------------------- |
 | `Swift.String`, `Swift.Character` | `SwiftStringDecoder` | the text, truncated cleanly on UTF-8 code-point boundaries at `maxLength` bytes               |
 | Any other Swift or C type         | `SwiftValueDecoder`  | the value formatted by `decodeSwiftValue()` (see [Values and Bridging](#values-and-bridging)) |
 
@@ -201,7 +201,7 @@ A `decoder:` overrides the table: `string` (`SwiftDataStringDecoder` for `Data` 
 
 A recorded call of a Swift hook goes through the [common steps](./README.md#capture-an-event), in the callbacks of `createCallbacks()`:
 
-1. **On enter:** the `callerFilter` first (see [Filters](#filters)), then the re-entry guard (`enterHookCode()`). `self` of a class's instance method is read from `x20` for the event's `hashCode` (a hash of its address). Then the stack trace, if the hook needs one. Then the `in` and `inout` arguments passed by `Swift.Interceptor` are decoded and checked against their `argFilter`. An `inout` argument arrives as a borrowed `SwiftValueObject` pointing at the caller's storage, so keeping it on the call state lets `leave` read the mutated value after the callee runs.
+1. **On enter:** the `callerFilter` first (see [Filters](#filters)), then the re-entry guard (`enterHookCode()`). `self` of a class's instance method is read from `x20` for the event's `hashCode` (a hash of its address). Then the `in` and `inout` arguments passed by `Swift.Interceptor` are decoded and checked against their `argFilter`, and then the stack trace is built if the hook needs one. An `inout` argument arrives as a borrowed `SwiftValueObject` pointing at the caller's storage, so keeping it on the call state lets `leave` read the mutated value after the callee runs.
 2. **The original runs** and returns (or, for an `async` method, resumes its continuation in `Swift.Interceptor.attachAsync`, correlated by the `AsyncContext` pointer in `x22`).
 3. **On leave:** if the method threw (`error !== undefined`), the thrown error in `x21` is formatted via Objective-C (`NSError` description) or `SwiftError` into the event's `exception` field, with no `returnValue`. Otherwise the return value is decoded first, then any `out` and `inout` arguments from their live storage.
 4. **Event:** `SwiftHookEvent` with `swiftType` (specialized with runtime type arguments on generic types), `swiftKind`, `method` (with its argument labels), `methodType` (`static` or `instance`), and the binary's mangled `symbol`, if known, to declare the hook by.

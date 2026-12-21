@@ -5,6 +5,7 @@ import { KNOWN_FUNCTIONS } from "./androidKnownFunctions";
 import { AndroidStackTrace } from "./androidStackTrace";
 import { filterBlockedMethods } from "./hook/javaBlockedMethods";
 import { JavaHookManager } from "./hook/javaHookManager";
+import { javaReference } from "./javaReference";
 import { logTypeName } from "../shared/logTypeName";
 
 export function javaHookKind(): HookKindDefinition {
@@ -34,5 +35,5 @@ export function javaHookKind(): HookKindDefinition {
 }
 
 export function androidHookKinds(): HookKindDefinition[] {
-  return [javaHookKind(), nativeHookKind(AndroidStackTrace, "android", { knownLibraries: KNOWN_FUNCTIONS })];
+  return [javaHookKind(), nativeHookKind(AndroidStackTrace, "android", { knownLibraries: KNOWN_FUNCTIONS, buildJavaReference: javaReference })];
 }

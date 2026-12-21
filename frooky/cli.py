@@ -27,8 +27,13 @@ def _add_common_args(parser: argparse.ArgumentParser) -> None:
     device_group.add_argument("--token", metavar="TOKEN", help="Authentication token for the frida-server on HOST (with -H), see frida-server's --token")
 
     agent_options = parser.add_argument_group("frooky agent options")
-    agent_options.add_argument("-v", action="store_true", help="also show info logs from the frooky agent: its phases, hook file parsing and hook resolving, and why the session ended if the app terminates (warnings and errors are always shown).")
-    agent_options.add_argument("-vv", action="store_true", help="also show info and debug logs from the frooky agent, e.g. hook file contents and resolved decoders, and the details of a lost session.")
+    agent_options.add_argument(
+        "-v",
+        "--verbose",
+        action="count",
+        default=0,
+        help="-v: also show info logs from the frooky agent: its phases, hook file parsing and hook resolving, and why the session ended if the app terminates. -vv: also debug logs, e.g. hook file contents and resolved decoders, and the details of a lost session (warnings and errors are always shown).",
+    )
     agent_options.add_argument(
         "--runtime",
         choices=["qjs", "v8"],
@@ -54,7 +59,7 @@ def _add_common_args(parser: argparse.ArgumentParser) -> None:
     target_group.add_argument("-f", "--file", dest="spawn", metavar="TARGET", help="spawn TARGET")
 
     parser.add_argument("hooks", nargs="+", help="Path(s) to your input hook YAML file(s)")
-    parser.add_argument("-o", "--output", metavar="PATH", default="output.json", help="File PATH for the frooky event log, see --format (default: output.json)")
+    parser.add_argument("-o", "--output", metavar="PATH", help="File PATH for the frooky event log, see --format (default: output.ndjson, or output.json with --format json)")
     parser.add_argument("-e", "--print-events", action="store_true", default=False, help="Print the captured events to the terminal")
     event_fields = parser.add_mutually_exclusive_group()
     event_fields.add_argument(
@@ -106,6 +111,10 @@ def build_parser() -> argparse.ArgumentParser:
     _add_common_args(parser)
 
     return parser
+
+
+def default_output_path(output_format: str) -> str:
+    return "output.json" if output_format == "json" else "output.ndjson"
 
 
 def _validate_agent_dist() -> None:
@@ -165,8 +174,8 @@ def _build_runner_options(args: argparse.Namespace, hook_paths: list[Path], scri
         attach_pid=args.attach_pid,
         spawn=args.spawn,
         user_scripts=script_paths,
-        agent_option_verbose=args.v,
-        agent_option_very_verbose=args.vv,
+        agent_option_verbose=args.verbose >= 1,
+        agent_option_very_verbose=args.verbose >= 2,
         print_events=args.print_events,
         keep_empty_fields=args.keep_empty_fields,
         frida_types=args.frida_types,
@@ -184,6 +193,8 @@ def main() -> int:
         sys.exit(1)
 
     args = parser.parse_args()
+    if args.output is None:
+        args.output = default_output_path(args.output_format)
 
     _validate_agent_dist()
     _validate_device_selection(parser, args)

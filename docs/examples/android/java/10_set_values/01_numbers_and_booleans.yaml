@@ -1,0 +1,39 @@
+metadata:
+  name: "Set Values (Android): Numbers and Booleans"
+  description: |
+    `set` gives the method another value than the caller passed. The event keeps both:
+    `originalValue` is what the caller passed, `value` what the app got.
+  version: 1
+  author: frooky dev
+  platform: Android
+
+# Target: tests/target-apps/android/value-passing-java (MastgTest.kt), press "Start".
+# Run:    frooky -U -f value_passing_java.frooky.target.app docs/examples/android/java/10_set_values/01_numbers_and_booleans.yaml
+# See:    docs/set-values.md
+# Docs:   https://developer.android.com/reference/java/lang/Integer
+
+hookCollections:
+  - javaClass: org.owasp.mastestapp.MastgTest
+    hooks:
+      # Every receive* method returns its argument, so the return value shows what the method received.
+      - method: receiveInt
+        params:
+          - [int, arg, { set: 7 }]
+
+      - method: receiveLong
+        params:
+          - [long, arg, { set: 1234567890123 }]
+
+      - method: receiveDouble
+        params:
+          - [double, arg, { set: 0.5 }]
+
+      - method: receiveBoolean
+        params:
+          - [boolean, arg, { set: false }]
+
+# Expected events:
+#   receiveInt:     argsIn [{type: int, name: arg, originalValue: 2147483647, value: 7}], returnValue {type: int, value: 7}
+#   receiveLong:    argsIn [{type: long, name: arg, originalValue: "9223372036854775807", value: "1234567890123"}]
+#   receiveDouble:  argsIn [{type: double, name: arg, originalValue: 3.141592653589793, value: 0.5}]
+#   receiveBoolean: argsIn [{type: boolean, name: arg, originalValue: true, value: false}]

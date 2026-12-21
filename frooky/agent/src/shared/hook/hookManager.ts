@@ -186,19 +186,45 @@ export abstract class HookManager<TDeclaration, THook extends Hook, TValue> {
     return decodedValue;
   }
 
-  // Throws FilterMismatchError if an argument fails its argFilter.
-  protected decodeArgs(args: TValue[], paramDecoders: ParamDecoder<TValue>[], target: string = "hook", returnValue?: DecodedValue): DecodedValue[] {
+  // Decodes the arguments with an argFilter first, so that a dropped call doesn't decode the others. Throws
+  // FilterMismatchError if one fails its filter. `filteredArgs` are those that decodeFilteredArgs() has decoded already.
+  protected decodeArgs(
+    args: TValue[],
+    paramDecoders: ParamDecoder<TValue>[],
+    target: string = "hook",
+    returnValue?: DecodedValue,
+    filteredArgs = this.decodeFilteredArgs(args, paramDecoders, target, returnValue),
+  ): DecodedValue[] {
     const decodedArgs: DecodedValue[] = [];
-    const debug = logger.isEnabled("debug");
-    for (const paramDecoder of paramDecoders) {
-      const param = debug ? `${target} param #${paramDecoder.argIndex}${paramDecoder.name ? ` '${paramDecoder.name}'` : ""}` : target;
-      const decoderArgValues = paramDecoder.decoderArgs ? this.decodeDecoderArgs(paramDecoder.decoderArgs, args, param, returnValue) : undefined;
-      const decodedValue = this.decodeValue(paramDecoder.decoder, args[paramDecoder.argIndex], param, decoderArgValues);
-      if (paramDecoder.matchesArgFilter?.(decodedValue.value) === false) throw FilterMismatchError.INSTANCE;
-      decodedArgs.push(decodedValue);
+    for (let i = 0; i < paramDecoders.length; i++) {
+      decodedArgs.push(filteredArgs?.[i] ?? this.decodeArg(args, paramDecoders[i], target, returnValue));
     }
-
     return decodedArgs;
+  }
+
+  // The decoded arguments with an argFilter, by the index of their decoder, or undefined if none has one.
+  protected decodeFilteredArgs(
+    args: TValue[],
+    paramDecoders: ParamDecoder<TValue>[],
+    target: string,
+    returnValue?: DecodedValue,
+  ): (DecodedValue | undefined)[] | undefined {
+    let filteredArgs: (DecodedValue | undefined)[] | undefined;
+    for (let i = 0; i < paramDecoders.length; i++) {
+      const { matchesArgFilter } = paramDecoders[i];
+      if (!matchesArgFilter) continue;
+      const decodedValue = this.decodeArg(args, paramDecoders[i], target, returnValue);
+      if (!matchesArgFilter(decodedValue.value)) throw FilterMismatchError.INSTANCE;
+      (filteredArgs ??= new Array(paramDecoders.length))[i] = decodedValue;
+    }
+    return filteredArgs;
+  }
+
+  protected decodeArg(args: TValue[], paramDecoder: ParamDecoder<TValue>, target: string, returnValue?: DecodedValue): DecodedValue {
+    const { decoder, argIndex, name, decoderArgs } = paramDecoder;
+    const param = logger.isEnabled("debug") ? `${target} param #${argIndex}${name ? ` '${name}'` : ""}` : target;
+    const decoderArgValues = decoderArgs ? this.decodeDecoderArgs(decoderArgs, args, param, returnValue) : undefined;
+    return this.decodeValue(decoder, args[argIndex], param, decoderArgValues);
   }
 
   private decodeDecoderArgs(

@@ -11,7 +11,7 @@ from frooky.runner import FrookyRunner, RunnerOptions
 
 
 def make_runner(tmp_path, **overrides) -> FrookyRunner:
-    defaults = {"hook_paths": [], "output_path": tmp_path / "output.json"}
+    defaults = {"hook_paths": [], "output_path": tmp_path / "output.ndjson"}
     defaults.update(overrides)
     return FrookyRunner(RunnerOptions(**defaults))
 
@@ -20,7 +20,7 @@ class TestFrookyRunnerInit:
     def test_wires_output_writer_to_options_output_path(self, tmp_path):
         runner = make_runner(tmp_path)
         try:
-            assert runner.output.output_path == tmp_path / "output.json"
+            assert runner.output.output_path == tmp_path / "output.ndjson"
             assert runner.output.event_count == 0
         finally:
             runner._stop_live_terminal()

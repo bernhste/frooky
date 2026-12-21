@@ -1,0 +1,34 @@
+metadata:
+  name: "Set Values (iOS, Objective-C): Numbers and Booleans"
+  description: |
+    `set` gives the method another value than the caller passed. The event keeps both:
+    `originalValue` is what the caller passed, `value` what the method got.
+  version: 1
+  author: frooky dev
+  platform: iOS
+
+# Target: tests/target-apps/ios/value-passing (MastgTest.swift), press "Start".
+# Run:    frooky -U -f value_passing.frooky.target.app docs/examples/ios/objc/10_set_values/01_numbers_and_booleans.yaml   (iOS device)
+#         frooky -f value_passing.frooky.target.app docs/examples/ios/objc/10_set_values/01_numbers_and_booleans.yaml      (iOS Simulator on this Mac)
+# See:    docs/set-values.md
+
+hookCollections:
+  - objcClass: MastgObjcTest
+    hooks:
+      # Every -receive... method returns its argument, so the return value shows what it received.
+      - method: "-receiveInt:"
+        params:
+          - [NSInteger, value, { set: 7 }]
+
+      - method: "-receiveBool:"
+        params:
+          - [BOOL, value, { set: false }]
+
+      - method: "-receiveDouble:"
+        params:
+          - [double, value, { set: 0.5 }]
+
+# Expected events:
+#   -receiveInt:    argsIn [{type: NSInteger, name: value, originalValue: "2147483647", value: "7"}], returnValue "7"
+#   -receiveBool:   argsIn [{type: BOOL, name: value, originalValue: true, value: false}], returnValue false
+#   -receiveDouble: argsIn [{type: double, name: value, originalValue: 3.141592653589793, value: 0.5}], returnValue 0.5

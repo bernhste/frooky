@@ -1,7 +1,9 @@
 export interface DecodedValue {
   type: string;
   name?: string;
-  value: any;
+  // What `set` replaced. `value` is then what the app got.
+  originalValue?: any;
+  value?: any;
 }
 
 export type DecodedErrno = { number: number; name: string | null; message: string | null };

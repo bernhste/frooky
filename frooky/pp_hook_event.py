@@ -197,6 +197,14 @@ def _is_integer_string(t: str, v) -> bool:
     return " ".join(words) in _INTEGER_STRING_TYPES and bool(_INTEGER_STRING.fullmatch(v))
 
 
+# The value of `set` can be null, so a sentinel tells it from a value that isn't changed.
+class _NotSet:
+    pass
+
+
+_NOT_SET = _NotSet()
+
+
 def _value_lines(v, width: int) -> list[str]:
     # Avoid pprint's parenthesized string concatenation so add_wrapped can hard-wrap strings cleanly.
     if isinstance(v, str):
@@ -204,32 +212,44 @@ def _value_lines(v, width: int) -> list[str]:
     return _pprint.pformat(v, width=max(width, 20), compact=True).splitlines()
 
 
-def _add_item(out: _Box, style: str, t: str, name: str | None, v, *, is_swift_param: bool = False) -> None:
+def _add_item(out: _Box, style: str, t: str, name: str | None, v, *, is_swift_param: bool = False, set_value: object = _NOT_SET) -> None:
     if is_swift_param:
         head = f"{name or '_'}: {_swift_display_type(t)}"
     else:
         head = f"{t} {name}" if name else t
     out.add_wrapped([(head, style)], _ITEM_PREFIX + _WRAP_INDENT, _ITEM_PREFIX)
-    if v is None:
+    if v is not None:
+        values = [v] if _is_integer_string(t, v) else _value_lines(v, out.text_max - len(_VALUE_INDENT))
+        for line in values:
+            out.add_wrapped(line, _VALUE_INDENT + _WRAP_INDENT, _VALUE_INDENT)
+    if set_value is _NOT_SET:
         return
-    values = [v] if _is_integer_string(t, v) else _value_lines(v, out.text_max - len(_VALUE_INDENT))
-    for line in values:
-        out.add_wrapped(line, _VALUE_INDENT + _WRAP_INDENT, _VALUE_INDENT)
+    lines = [set_value] if _is_integer_string(t, set_value) else _value_lines(set_value, out.text_max - len(_VALUE_INDENT))
+    for index, line in enumerate(lines):
+        out.add_wrapped(f"set: {line}" if index == 0 else line, _VALUE_INDENT + _WRAP_INDENT, _VALUE_INDENT)
+
+
+def _item_values(value: dict) -> tuple[object, object]:
+    """The value of the caller or the method, and what `set` wrote, or _NOT_SET."""
+    if "originalValue" not in value:
+        return _unwrap(value.get("value")), _NOT_SET
+    return _unwrap(value.get("originalValue")), _unwrap(value.get("value"))
 
 
 def _add_arguments(out: _Box, label: str, args: list, styles: list[str], *, is_swift: bool = False) -> None:
     out.add()
     out.add([(label, EVENT_KEY_STYLE)])
     for a, style in zip(args, styles):
-        _add_item(out, style, a.get("type", "?"), a.get("name"), _unwrap(a.get("value")), is_swift_param=is_swift)
+        shown, set_value = _item_values(a)
+        _add_item(out, style, a.get("type", "?"), a.get("name"), shown, is_swift_param=is_swift, set_value=set_value)
 
 
 def _add_return(out: _Box, return_val: dict, *, is_swift: bool = False) -> None:
     t = return_val.get("type", "?")
-    v = _unwrap(return_val.get("value")) if t != "void" else None
+    v, set_value = _item_values(return_val) if t != "void" else (None, _NOT_SET)
     out.add()
     out.add([(_LABEL_RET, EVENT_KEY_STYLE)])
-    _add_item(out, EVENT_KEY_STYLE, _swift_display_type(t) if is_swift else t, None, v)
+    _add_item(out, EVENT_KEY_STYLE, _swift_display_type(t) if is_swift else t, None, v, set_value=set_value)
     if errno := return_val.get("errno"):
         out.add_wrapped(f"errno: {errno.get('name') or errno.get('number')} ({errno.get('message')})", _VALUE_INDENT + _WRAP_INDENT, _VALUE_INDENT)
 
@@ -263,7 +283,7 @@ def _add_stack(out: _Box, stack_trace: list | dict) -> None:
             _add_stack_section(out, _LABEL_STACK, java_stack)
         elif native_stack:
             _add_stack_section(out, "native stack", native_stack)
-        # E.g. `signal-stack`, see "Skipped Stack Traces" in docs/additional-features.md.
+        # E.g. `signal-stack`, see "Skipped Stack Traces" in docs/filters-and-stack-traces.md.
         skipped = stack_trace.get("skipped")
         if skipped:
             out.add()

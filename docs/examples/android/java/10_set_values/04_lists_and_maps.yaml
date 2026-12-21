@@ -1,0 +1,41 @@
+metadata:
+  name: "Set Values (Android): Arrays and Maps"
+  description: |
+    A YAML list builds an array of the declared type, also a nested one. The fields of a map build a
+    `java.util.Map` or an `android.os.Bundle`; other classes can't be built from a hook file.
+  version: 1
+  author: frooky dev
+  platform: Android
+
+# Target: tests/target-apps/android/value-passing-java (MastgTest.kt), press "Start".
+# Run:    frooky -U -f value_passing_java.frooky.target.app docs/examples/android/java/10_set_values/04_lists_and_maps.yaml
+# See:    docs/set-values.md
+# Docs:   https://developer.android.com/reference/java/util/Map
+
+hookCollections:
+  - javaClass: org.owasp.mastestapp.MastgTest
+    hooks:
+      # The same form works for every array of primitives and for `java.lang.String[]`.
+      - method: receiveIntArray
+        params:
+          - ["int[]", arg, { set: [10, 20, 30] }]
+
+      # receiveNestedPrimitivesArray takes int[][][].
+      - method: receiveNestedPrimitivesArray
+        params:
+          - ["int[][][]", arg, { set: [[[1, 2], [3]]] }]
+
+      - method: receiveMap
+        params:
+          - [java.util.Map, arg, { set: { Host: example.org } }]
+
+      - method: receiveBundle
+        params:
+          - [android.os.Bundle, arg, { set: { token: abc123, retries: 2 } }]
+
+# Expected events:
+#   receiveIntArray:              argsIn [{type: "int[]", name: arg, originalValue: [1, 2, 3], value: [10, 20, 30]}]
+#                                 (the app calls it twice, the second time with 1..200)
+#   receiveNestedPrimitivesArray: argsIn [{type: "int[][][]", name: arg, originalValue: [[[1, 2, 3], [4, 5, 6]], ...], value: [[[1, 2], [3]]]}]
+#   receiveMap:                   argsIn [{type: java.util.Map, name: arg, value: {type: java.util.HashMap, value: {Host: "example.org"}}}]
+#   receiveBundle:                argsIn [{type: android.os.Bundle, name: arg, value: {token: "abc123", retries: 2}}]

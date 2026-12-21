@@ -13,7 +13,7 @@ metadata:
 #           libstartupApplication.so  from the static initializer of its Application class, right after targetReady
 #           libstartupProvider.so     from a content provider's onCreate()
 # Run:    frooky -U -f value_passing_native.frooky.target.app docs/examples/android/native/08_early_hooking/04_before_target_ready.yaml
-# See:    docs/additional-features.md#installearly-true
+# See:    docs/startup-and-stability.md#installearly-true
 
 hookCollections:
   - module: "libstartup*.so"

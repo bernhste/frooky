@@ -224,8 +224,13 @@ class MastgTest(private val context: Context) {
         fun receiveIntent(arg: Intent): Intent = arg
         fun receiveParcelable(arg: Parcelable): Parcelable = arg
         fun receiveAny(arg: Any): Any = arg
+
+        // Accepts and returns null, so that an example can set a value to null.
+        fun receiveNullable(arg: String?): String? = arg
         fun receiveHeaders(arg: Headers): Headers = arg
         fun receiveByteBuffer(arg: ByteBuffer): ByteBuffer = arg
+        // Changes its argument, which only a StringBuilder allows and not a String.
+        fun appendSignature(text: StringBuilder): String = text.append(" (signed)").toString()
         fun receiveMapEntry(arg: Map.Entry<String, String>): Map.Entry<String, String> = arg
         fun receiveCharSequence(arg: CharSequence): CharSequence = arg
         fun receiveLevel(arg: Level): Level = arg
@@ -248,6 +253,9 @@ class MastgTest(private val context: Context) {
         fun trackEvent(name: String): String = name
         // Throws a NumberFormatException for text that is no number, for hooks on methods that throw.
         fun parsePort(text: String): Int = text.toInt()
+        // A check that always finds root, and the code that depends on it, for `set` on a return value.
+        fun isRooted(): Boolean = true
+        fun openVault(): String = if (isRooted()) "refused" else "opened"
 
         // Passes the objects of a typical encryption, signing and signature check to the receive* methods.
         fun useCryptoTypes(): String {
@@ -454,6 +462,7 @@ class MastgTest(private val context: Context) {
 
                 receiveParcelable(LabeledIntent(Intent(Intent.ACTION_SEND), "org.owasp.mastestapp", "Share", 0))
                 receiveAny(sortedMapOf("b" to "2", "a" to "1"))
+                receiveNullable("frooky")
                 receiveHeaders(Headers().apply { put("Accept", "application/json") })
                 // the same HashMap.put() as above, on a map that is no Headers
                 LinkedHashMap<String, String>().put("Accept", "text/html")
@@ -462,6 +471,7 @@ class MastgTest(private val context: Context) {
                 receiveByteBuffer(ByteBuffer.wrap("frooky".toByteArray()).position(2) as ByteBuffer)
                 receiveMapEntry(mapOf("token" to "abc123").entries.first())
                 receiveCharSequence(StringBuilder("built ").append("text"))
+                appendSignature(StringBuilder("Hello app"))
                 receiveLevel(Level.HIGH)
                 receivePassword("s3cr3t".toCharArray())
                 receiveProfile(UserProfile("alice", 42, true))
@@ -485,6 +495,8 @@ class MastgTest(private val context: Context) {
                 } catch (e: NumberFormatException) {
                         r.add(Status.PASS, "invalid port rejected")
                 }
+
+                r.add(Status.PASS, "vault ${openVault()}")
 
                 trackEvent("button_click")
                 ThirdPartySdk().flush(this)

@@ -12,6 +12,7 @@ _VALUE_SETTINGS = {
     "direction": "a parameter",
     "slice": "a parameter",
     "argFilter": "a parameter",
+    "set": "a parameter or a return value",
     "errno": "the return value of a native hook",
 }
 

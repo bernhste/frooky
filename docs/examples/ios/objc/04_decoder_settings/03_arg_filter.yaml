@@ -10,7 +10,7 @@ metadata:
 # Target: tests/target-apps/ios/value-passing (MastgTest.swift), press "Start".
 # Run:    frooky -U -f value_passing.frooky.target.app docs/examples/ios/objc/04_decoder_settings/03_arg_filter.yaml   (iOS device)
 #         frooky -f value_passing.frooky.target.app docs/examples/ios/objc/04_decoder_settings/03_arg_filter.yaml      (iOS Simulator on this Mac)
-# See:    docs/decoders.md#argfilter-capture-only-matching-values
+# See:    docs/filters-and-stack-traces.md#argument-filters
 
 hookCollections:
   - objcClass: MastgObjcTest

@@ -6,7 +6,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from frooky.cli import build_parser, main
+from frooky.cli import build_parser, default_output_path, main
 
 
 class TestArgumentParsing:
@@ -40,14 +40,13 @@ class TestArgumentParsing:
 
         assert args.attach_frontmost is True
         assert args.hooks == ["hooks.yaml"]
-        assert args.output == "output.json"
+        assert args.output is None
         assert args.print_events is False
         assert args.keep_empty_fields is False
         assert args.minimal is False
         assert args.output_format == "ndjson"
         assert args.user_scripts == []
-        assert args.v is False
-        assert args.vv is False
+        assert args.verbose == 0
         assert args.device is None
         assert args.usb is False
         assert args.remote is False
@@ -106,12 +105,11 @@ class TestArgumentParsing:
 
         assert args.spawn == "/path/to/app"
 
-    def test_verbose_flags(self):
-        parser = build_parser()
-        args = parser.parse_args(["-F", "-v", "-vv", "hooks.yaml"])
+    @pytest.mark.parametrize(("flags", "expected"), [(["-v"], 1), (["--verbose"], 1), (["-vv"], 2), (["-v", "-v"], 2), (["-v", "--verbose"], 2)])
+    def test_verbose_flags(self, flags, expected):
+        args = build_parser().parse_args(["-F", *flags, "hooks.yaml"])
 
-        assert args.v is True
-        assert args.vv is True
+        assert args.verbose == expected
 
     def test_print_events_flag(self):
         parser = build_parser()
@@ -161,6 +159,10 @@ class TestArgumentParsing:
 
         assert parser.parse_args(["-F", "-w", "hooks.yaml"]).watch is True
         assert parser.parse_args(["-F", "hooks.yaml"]).watch is False
+
+    @pytest.mark.parametrize(("output_format", "expected"), [("ndjson", "output.ndjson"), ("json", "output.json")])
+    def test_default_output_path_matches_format(self, output_format, expected):
+        assert default_output_path(output_format) == expected
 
     def test_output_override(self):
         parser = build_parser()
@@ -399,7 +401,7 @@ class TestOutputPathValidation:
     def test_rejects_a_symbolic_link(self, monkeypatch, tmp_path, hooks_file, capsys, stub_runner):
         target = tmp_path / "bashrc"
         target.write_text("keep me\n")
-        (tmp_path / "output.json").symlink_to(target)
+        (tmp_path / "output.ndjson").symlink_to(target)
         monkeypatch.chdir(tmp_path)
 
         assert self.run_main(monkeypatch, str(hooks_file)) == 2
