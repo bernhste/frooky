@@ -25,7 +25,10 @@ on:
       - MANIFEST.in
       - scripts/devices.py
       - scripts/prepare_android_devices.py
-      - scripts/_devices.py
+      - scripts/_appium.py
+      - scripts/_device*.py
+      - scripts/_frida_gadget.py
+      - scripts/_ios_host_discovery.py
       - .github/workflows/test-android.yml
       - .github/workflows/build-host.yml
       - .github/workflows/build-target-apps-android.yml

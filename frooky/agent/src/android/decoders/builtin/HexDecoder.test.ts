@@ -1,6 +1,6 @@
 import Java from "frida-java-bridge";
 import { DEFAULT_DECODER_SETTINGS } from "../../../shared/defaultValues";
-import { toHex } from "../../../shared/utils";
+import { toHex } from "../../../shared/bytes";
 import { HexDecoder } from "./HexDecoder";
 
 describe("HexDecoder", () => {

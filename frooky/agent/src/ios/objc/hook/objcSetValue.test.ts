@@ -1,5 +1,8 @@
 import ObjC from "frida-objc-bridge";
-import { FrookyAgent } from "../../../FrookyAgent";
+import { AgentContext } from "../../../shared/hook/agentContext";
+import { Decoder } from "../../../shared/decoders/baseDecoder";
+import { DecodedValue } from "../../../shared/decoders/decodedValue";
+import { DecoderArgValues } from "../../../shared/decoders/decoderArgs";
 import { DEFAULT_BASE_DECODER_SETTINGS, DEFAULT_DECODER_SETTINGS, DEFAULT_HOOK_SETTINGS } from "../../../shared/defaultValues";
 import { DecoderSettings, SetValue } from "../../../shared/frookySettings";
 import { ObjcHookDeclaration } from "../../../shared/hook/hookDeclaration";
@@ -36,7 +39,7 @@ const TestClass: ObjC.Object =
     // One method per test: the Interceptor commits a detach only once no thread runs a callback, so hooks of two
     // tests on the same selector would overlap.
     methods: Object.fromEntries([
-      ...["echoInt", "echoIntReturn", "echoIntSwizzled", "echoIntReturnSwizzled", "echoIntBad"].map((name) => [
+      ...["echoInt", "echoIntReturn", "echoIntUndecodable", "echoIntSwizzled", "echoIntReturnSwizzled", "echoIntBad"].map((name) => [
         `- ${name}:`,
         { retType: "int", argTypes: ["int"], implementation: (value: number) => value },
       ]),
@@ -76,15 +79,24 @@ function objcHook(method: string, overrides: Partial<ObjcHookDeclaration> = {}):
 const params = (inputs: InputParam[]) => ({ params: normalizeInputParams(inputs) });
 const returns = (settings: Partial<DecoderSettings>) => ({ returns: { ...DEFAULT_DECODER_SETTINGS, ...settings } });
 
+// Can't decode the value that a test sets.
+class FailingObjcHookManager extends ObjcHookManager {
+  protected decodeValue(decoder: Decoder<NativePointer>, value: NativePointer, what: string, args?: DecoderArgValues): DecodedValue {
+    if (value.equals(ptr(99))) throw new Error("can't decode 99");
+    return super.decodeValue(decoder, value, what, args);
+  }
+}
+
 // Installs the hooks, calls `call` until one fires, and returns the events and the results of the calls.
 async function withHooks<T>(
   declarations: ObjcHookDeclaration | ObjcHookDeclaration[],
   call: () => T,
   options?: ObjcHookOptions,
+  Manager = ObjcHookManager,
 ): Promise<{ events: ObjcHookEvent[]; result: T }> {
   const events: ObjcHookEvent[] = [];
-  const agent = { addEventToLog: (event: ObjcHookEvent) => events.push(event) } as unknown as FrookyAgent;
-  const manager = new ObjcHookManager(stackTrace, agent, options);
+  const agent = { addEventToLog: (event: ObjcHookEvent) => events.push(event) } as unknown as AgentContext;
+  const manager = new Manager(stackTrace, agent, options);
   const hooks = (await resultsOf(await manager.resolveHooks([declarations].flat()))).flat() as ObjcHook[];
   expect(manager.registerHooks(hooks)).toBe(hooks.length);
   let result!: T;
@@ -171,6 +183,17 @@ describe("ObjcHookManager with 'set'", () => {
     );
     expect(result).toBe(99);
     expect(events[0].returnValue).toEqual({ type: "int", originalValue: 42, value: 99 });
+  });
+
+  it("records the call if it can't decode the new return value", async () => {
+    const { events, result } = await withHooks(
+      objcHook("- echoIntUndecodable:", returns({ set: 99 })),
+      () => instance.echoIntUndecodable_(42) as number,
+      undefined,
+      FailingObjcHookManager,
+    );
+    expect(result).toBe(99);
+    expect(events[0].returnValue).toEqual({ type: "int", originalValue: 42, value: undefined });
   });
 
   it("sets an argument of a swizzled method", async () => {

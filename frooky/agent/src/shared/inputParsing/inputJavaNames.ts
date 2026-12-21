@@ -34,7 +34,7 @@ export function toFridaTypeName(type: string): string {
   return "[".repeat(dimensions) + (isPrimitiveTypeName(element) ? PRIMITIVE_DESCRIPTORS[element] : `L${element};`);
 }
 
-const PRIMITIVE_NAMES = Object.fromEntries(Object.entries(PRIMITIVE_DESCRIPTORS).map(([name, descriptor]) => [descriptor, name]));
+export const PRIMITIVE_NAMES = Object.fromEntries(Object.entries(PRIMITIVE_DESCRIPTORS).map(([name, descriptor]) => [descriptor, name]));
 // Leaves out classes without a name in Java, e.g. `Outer$1`, `Outer$run$1` or `$Proxy2`.
 const NESTED_CLASS = /^[\w.]*\w(?:\$[A-Z]\w*)+$/;
 

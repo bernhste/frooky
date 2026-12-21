@@ -1,11 +1,27 @@
 import { Param, RetType } from "../decoders/decodable";
+import { DecodedValue } from "../decoders/decodedValue";
 import { SetBytes, SetValue } from "../frookySettings";
 import { logger } from "../logger";
 import { logTypeName } from "../logTypeName";
-import { base64ToBytes, previewValue } from "../utils";
+import { base64ToBytes } from "../bytes";
+import { errorMessage, previewValue } from "../utils";
 
 // A `set` that the hook kind or the declared type can't write. The hook is installed and records, without changing.
 export class SetNotSupported extends Error {}
+
+export function describeSetError(e: unknown): string {
+  return e instanceof SetNotSupported ? e.message : `failed to build the value: ${errorMessage(e)}`;
+}
+
+export function warnValueNotSet(target: string, what: string, reason: string): void {
+  logger.warn(`${target}: ${what} ${reason}. The hook records the call without changing the value.`);
+}
+
+// `value` is what the app got, and `originalValue` what `set` replaced.
+export function withSetValue<T extends DecodedValue>(decoded: T, setDecoded: DecodedValue | undefined): T {
+  const { value, ...rest } = decoded;
+  return { ...rest, originalValue: value, value: setDecoded?.value } as T;
+}
 
 export function setNotSupported(type: string, set: SetValue, reason: string): SetNotSupported {
   const preview = previewValue(set).replace(/\{"\$integer":"(-?\d+)"\}/g, "$1");

@@ -1,4 +1,4 @@
-import type { FrookyAgent } from "../FrookyAgent";
+import type { HoldBackContext } from "./hook/agentContext";
 import { Platform } from "./frookyMetadata";
 
 export type TargetPlatform = "android" | "ios";
@@ -17,7 +17,7 @@ export function platformDisplayName(platform: TargetPlatform): Platform {
 export interface Readiness {
   readonly promise: Promise<void>;
   readonly isReady: boolean;
-  holdBack?(agent: FrookyAgent): void;
+  holdBack?(agent: HoldBackContext): void;
 }
 
 export const ImmediateReadiness: Readiness = {

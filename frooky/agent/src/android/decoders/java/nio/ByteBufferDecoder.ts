@@ -1,7 +1,7 @@
 import Java from "frida-java-bridge";
 import { Decoder } from "../../../../shared/decoders/baseDecoder";
 import { DecodedValue } from "../../../../shared/decoders/decodedValue";
-import { formatBytes, readBytesLimited } from "../../../../shared/utils";
+import { formatBytes, readBytesLimited } from "../../../../shared/bytes";
 import { inLocalFrame, newByteArray } from "../../../jni";
 import { wrapReference } from "../../utils/javaReferences";
 import { decodeFields, useJavaClass } from "../../utils/javaValues";

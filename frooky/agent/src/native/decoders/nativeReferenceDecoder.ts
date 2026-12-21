@@ -2,7 +2,7 @@ import { Decoder } from "../../shared/decoders/baseDecoder";
 import { Decodable } from "../../shared/decoders/decodable";
 import { DecodedValue } from "../../shared/decoders/decodedValue";
 import { DecoderSettings } from "../../shared/frookySettings";
-import { formatBytes } from "../../shared/utils";
+import { formatBytes } from "../../shared/bytes";
 import { countArg, DECODER_ARG_ROLES, DecoderArgRole, DecoderArgValues, logDecodeFailure } from "../../shared/decoders/decoderArgs";
 import { FridaFundamentalType, FridaReferenceType, FUNDAMENTAL_TYPE_SIZES } from "./nativeFridaType";
 import { decodeNativeString } from "./nativeStringDecoder";
@@ -63,10 +63,9 @@ export class NativeReferenceDecoder extends Decoder<NativePointer> {
   public decode(value: NativePointer, args?: DecoderArgValues): DecodedValue {
     let decoded: unknown;
     try {
-      const { depth } = this.fridaReference;
       const offset = countArg(args, "offset") ?? 0;
-      const start = value.isNull() ? value : value.add(offset * this.elementSize(depth));
-      decoded = this.decodePointer(start, depth, countArg(args, "length"));
+      const start = value.isNull() ? value : value.add(offset * this.elementSize(this.fridaReference.depth));
+      decoded = this.decodeStart(start, countArg(args, "length"));
     } catch (e) {
       logDecodeFailure(`Unable to decode ${this.type}${this.name ? ` '${this.name}'` : ""} at ${value}`, e);
       decoded = null;
@@ -76,6 +75,10 @@ export class NativeReferenceDecoder extends Decoder<NativePointer> {
       name: this.name,
       value: decoded,
     };
+  }
+
+  protected decodeStart(start: NativePointer, length?: number): unknown {
+    return this.decodePointer(start, this.fridaReference.depth, length);
   }
 
   protected elementSize(depth: number): number {
@@ -117,18 +120,9 @@ export class NativeNullTerminatedArrayDecoder extends NativeReferenceDecoder {
   readonly sliceRoles: readonly DecoderArgRole[] = ["offset"];
   readonly description = "Decodes a pointer to pointers, e.g. `char **`, as an array that ends at a NULL pointer, like the `argv` of execve.";
 
-  public decode(value: NativePointer, args?: DecoderArgValues): DecodedValue {
-    let decoded: unknown;
-    try {
-      const { depth } = this.fridaReference;
-      const offset = countArg(args, "offset") ?? 0;
-      const start = value.isNull() ? value : value.add(offset * this.elementSize(depth));
-      decoded = depth < 2 ? this.decodePointer(start, depth) : this.decodeElements(start);
-    } catch (e) {
-      logDecodeFailure(`Unable to decode ${this.type}${this.name ? ` '${this.name}'` : ""} at ${value}`, e);
-      decoded = null;
-    }
-    return { type: this.type, name: this.name, value: decoded };
+  protected decodeStart(start: NativePointer): unknown {
+    const { depth } = this.fridaReference;
+    return depth < 2 ? this.decodePointer(start, depth) : this.decodeElements(start);
   }
 
   private decodeElements(pointer: NativePointer): unknown[] | null {

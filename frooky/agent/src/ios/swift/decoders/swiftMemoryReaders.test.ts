@@ -1,6 +1,6 @@
 import ObjC from "frida-objc-bridge";
 import { Metadata, metadataFor } from "frida-swift-bridge/abi";
-import { bytesToString } from "../../../shared/utils";
+import { bytesToString } from "../../../shared/bytes";
 import { instanceFromJSNoJit } from "./swiftBridging";
 import { plainReaderOf, SwiftArray, SwiftData, SwiftHashTable } from "./swiftMemoryReaders";
 import { optionalMetadata, swiftMetadata, tupleMetadata, withAppValue } from "./swiftTestValues";

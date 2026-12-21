@@ -1,6 +1,6 @@
 import Java from "frida-java-bridge";
 import { DEFAULT_DECODER_SETTINGS } from "../../../shared/defaultValues";
-import { toAscii, toUtf8 } from "../../../shared/utils";
+import { toAscii } from "../../../shared/bytes";
 import { StringDecoder } from "./StringDecoder";
 
 describe("StringDecoder", () => {
@@ -53,9 +53,7 @@ describe("StringDecoder", () => {
 
       const result = decoder.decode(bytes as unknown as Java.Wrapper);
 
-      const expectedUtf8 = toUtf8(new Uint8Array(utf8Bytes), DEFAULT_DECODER_SETTINGS.maxLength);
-      expect(result).toEqual({ type: "[B", value: expectedUtf8 });
-      expect(result.value).toBe("héllo");
+      expect(result).toEqual({ type: "[B", value: "héllo" });
     });
 
     it("should fall back to ascii for a '[B' byte array with non-ascii bytes that are not valid UTF-8", () => {

@@ -1,7 +1,6 @@
-import { DecodedValue } from "../../shared/decoders/decodedValue";
+import { DecodedArgs, DecodedValue } from "../../shared/decoders/decodedValue";
 import { HookEvent } from "../../shared/event/hookEvent";
 import { MethodType } from "../../shared/hook/hook";
-import { DecodedArgs } from "../../shared/hook/hookManager";
 import { HookStackTrace } from "../../shared/platformStackTrace";
 import { hookedClassName, JavaHook } from "./javaHook";
 import { toJavaOutput } from "./javaOutputTypes";

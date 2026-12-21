@@ -1,4 +1,4 @@
-import { FrookyAgent } from "../FrookyAgent";
+import { AgentContext } from "../shared/hook/agentContext";
 import { NativeDecoderResolver } from "../native/decoders/nativeDecoderResolver";
 import { NativeHookEvent } from "../native/hook/nativeHookEvent";
 import { NativeHookManager } from "../native/hook/nativeHookManager";
@@ -15,7 +15,7 @@ const libcFunction = <R extends NativeFunctionReturnType, A extends NativeFuncti
 // The events of the calls of `symbol` with `isOurs` arguments, hooked without `params` and `returns`.
 async function eventOf(symbol: string, call: () => void, isOurs: (event: NativeHookEvent) => boolean, module = "libc.so"): Promise<NativeHookEvent> {
   const events: NativeHookEvent[] = [];
-  const agent = { addEventToLog: (event: NativeHookEvent) => isOurs(event) && events.push(event) } as unknown as FrookyAgent;
+  const agent = { addEventToLog: (event: NativeHookEvent) => isOurs(event) && events.push(event) } as unknown as AgentContext;
   const manager = new NativeHookManager({ build: () => ({ javaStackTrace: [], nativeStackTrace: [] }) }, agent, {
     knownLibraries: KNOWN_FUNCTIONS,
   });

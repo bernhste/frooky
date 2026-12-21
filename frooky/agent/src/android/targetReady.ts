@@ -1,5 +1,5 @@
 import Java from "frida-java-bridge";
-import type { FrookyAgent } from "../FrookyAgent";
+import { HoldBackContext } from "../shared/hook/agentContext";
 import { setTimeoutOnJsThread } from "../shared/jsThread";
 import { logger } from "../shared/logger";
 import { Readiness } from "../shared/platform";
@@ -99,8 +99,8 @@ export class TargetReady implements Readiness {
     return this.ready;
   }
 
-  holdBack(agent: FrookyAgent): void {
-    const hookManager = agent.hookManager<JavaHookManager>("java");
+  holdBack(agent: HoldBackContext): void {
+    const hookManager = agent.hookManager("java") as JavaHookManager | undefined;
     if (hookManager) this.holdBackApp(hookManager, agent.whenTargetReadyHandled());
   }
 

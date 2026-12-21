@@ -109,7 +109,7 @@ class TestOnSessionDetached:
         try:
             runner._on_session_detached("process-terminated", None)
 
-            assert runner._stop_reason == "process-terminated"
+            assert runner._end.stop_reason == "process-terminated"
             assert runner._stop_event.is_set()
         finally:
             runner._stop_live_terminal()
@@ -120,7 +120,7 @@ class TestOnSessionDetached:
             runner._on_session_detached("device-lost", None)
             runner._on_session_detached("application-requested", None)
 
-            assert runner._stop_reason == "device-lost"
+            assert runner._end.stop_reason == "device-lost"
         finally:
             runner._stop_live_terminal()
 
@@ -129,61 +129,61 @@ class TestDescribeStopReason:
     def test_no_reason_yet(self, tmp_path):
         runner = make_runner(tmp_path)
         try:
-            assert runner._describe_stop_reason() == "stopped"
+            assert runner._end.describe() == "stopped"
         finally:
             runner._stop_live_terminal()
 
     def test_user_interrupt(self, tmp_path):
         runner = make_runner(tmp_path)
         try:
-            runner._stop_reason = "user interrupt"
-            assert runner._describe_stop_reason() == "stopped by user (Ctrl+C)"
+            runner._end.stop_reason = "user interrupt"
+            assert runner._end.describe() == "stopped by user (Ctrl+C)"
         finally:
             runner._stop_live_terminal()
 
     def test_frida_reason_is_humanized(self, tmp_path):
         runner = make_runner(tmp_path)
         try:
-            runner._stop_reason = "process-terminated"
-            assert runner._describe_stop_reason() == "Process terminated"
+            runner._end.stop_reason = "process-terminated"
+            assert runner._end.describe() == "Process terminated"
         finally:
             runner._stop_live_terminal()
 
     def test_error_message_is_kept_as_is(self, tmp_path):
         runner = make_runner(tmp_path)
         try:
-            runner._stop_reason = "error: unable to find device with id emulator-5554"
-            assert runner._describe_stop_reason() == "Error: unable to find device with id emulator-5554"
+            runner._end.stop_reason = "error: unable to find device with id emulator-5554"
+            assert runner._end.describe() == "Error: unable to find device with id emulator-5554"
         finally:
             runner._stop_live_terminal()
 
     def test_crash_takes_priority_and_includes_summary(self, tmp_path):
         runner = make_runner(tmp_path)
         try:
-            runner._stop_reason = "process-terminated"
-            runner._crash = MagicMock(summary="native crash in libfoo.so")
+            runner._end.stop_reason = "process-terminated"
+            runner._end.crash = MagicMock(summary="native crash in libfoo.so")
 
-            assert runner._describe_stop_reason() == "process crashed (native crash in libfoo.so)"
+            assert runner._end.describe() == "process crashed (native crash in libfoo.so)"
         finally:
             runner._stop_live_terminal()
 
     def test_agent_crash_report_explains_process_termination(self, tmp_path):
         runner = make_runner(tmp_path)
         try:
-            runner._on_agent_crash({"type": "abort", "address": "libc.so!abort+0xc0"})
-            runner._stop_reason = "process-terminated"
+            runner._end.record_agent_crash({"type": "abort", "address": "libc.so!abort+0xc0"})
+            runner._end.stop_reason = "process-terminated"
 
-            assert runner._describe_stop_reason() == "process crashed (abort at libc.so!abort+0xc0)"
+            assert runner._end.describe() == "process crashed (abort at libc.so!abort+0xc0)"
         finally:
             runner._stop_live_terminal()
 
     def test_agent_crash_report_is_ignored_when_the_process_survived(self, tmp_path):
         runner = make_runner(tmp_path)
         try:
-            runner._on_agent_crash({"type": "abort", "address": "libc.so!abort+0xc0"})
-            runner._stop_reason = "user interrupt"
+            runner._end.record_agent_crash({"type": "abort", "address": "libc.so!abort+0xc0"})
+            runner._end.stop_reason = "user interrupt"
 
-            assert runner._describe_stop_reason() == "stopped by user (Ctrl+C)"
+            assert runner._end.describe() == "stopped by user (Ctrl+C)"
         finally:
             runner._stop_live_terminal()
 
@@ -192,23 +192,23 @@ class TestExitCodeForStopReason:
     def test_none_is_success(self, tmp_path):
         runner = make_runner(tmp_path)
         try:
-            assert runner._exit_code_for_stop_reason() == 0
+            assert runner._end.exit_code == 0
         finally:
             runner._stop_live_terminal()
 
     def test_user_interrupt_is_success(self, tmp_path):
         runner = make_runner(tmp_path)
         try:
-            runner._stop_reason = "user interrupt"
-            assert runner._exit_code_for_stop_reason() == 0
+            runner._end.stop_reason = "user interrupt"
+            assert runner._end.exit_code == 0
         finally:
             runner._stop_live_terminal()
 
     def test_lost_connection_is_failure(self, tmp_path):
         runner = make_runner(tmp_path)
         try:
-            runner._stop_reason = "device-lost"
-            assert runner._exit_code_for_stop_reason() == 1
+            runner._end.stop_reason = "device-lost"
+            assert runner._end.exit_code == 1
         finally:
             runner._stop_live_terminal()
 
@@ -219,7 +219,7 @@ class TestPrintSummary:
         try:
             runner._output_opened = True
             runner.output.event_count = 5
-            runner._stop_reason = "process-terminated"
+            runner._end.stop_reason = "process-terminated"
 
             runner._print_summary()
 
@@ -247,7 +247,7 @@ class TestPrintSummary:
         runner = make_runner(tmp_path)
         try:
             runner.platform = "android"
-            runner._on_agent_crash(
+            runner._end.record_agent_crash(
                 {
                     "frooky": "crash",
                     "type": "abort",
@@ -256,7 +256,7 @@ class TestPrintSummary:
                     "hooks": ["libfoo.so+0x7a0"],
                 }
             )
-            runner._stop_reason = "process-terminated"
+            runner._end.stop_reason = "process-terminated"
 
             runner._print_summary()
 
@@ -272,7 +272,7 @@ class TestPrintSummary:
     def test_reports_the_hooked_function_the_app_crashed_in(self, tmp_path, capsys):
         runner = make_runner(tmp_path)
         try:
-            runner._on_agent_crash(
+            runner._end.record_agent_crash(
                 {
                     "frooky": "crash",
                     "type": "access-violation",
@@ -281,7 +281,7 @@ class TestPrintSummary:
                     "hooks": ["libfoo.so+0x7a0", "libfoo.so+0x7b3"],
                 }
             )
-            runner._stop_reason = "process-terminated"
+            runner._end.stop_reason = "process-terminated"
 
             runner._print_summary()
 
@@ -296,7 +296,7 @@ class TestPrintSummary:
         runner = make_runner(tmp_path)
         try:
             runner.platform = "android"
-            runner._stop_reason = "process-terminated"
+            runner._end.stop_reason = "process-terminated"
 
             runner._print_summary()
 
@@ -631,7 +631,7 @@ class TestRunWatch:
 
 class TestRunSessionLostDuringAgentCall:
     def _crash_of_hooked_function(self, runner):
-        runner._on_agent_crash(
+        runner._end.record_agent_crash(
             {
                 "frooky": "crash",
                 "type": "access-violation",
@@ -667,7 +667,7 @@ class TestRunSessionLostDuringAgentCall:
         exit_code = TestRunWatch()._run_editing(monkeypatch, runner, [lambda: _rewrite(hook_file, "hookCollections:\n  - module: libc.so\n    hooks: [open]\n")])
 
         assert exit_code == 1
-        assert runner._stop_reason == "process-terminated"
+        assert runner._end.stop_reason == "process-terminated"
         out = capsys.readouterr().out
         assert "Failed to update the hooks of hooks.yaml: script has been destroyed" in out
         assert "Stopped: process crashed (access-violation at 0x7ea6c52477b4 libfoo.so!receive_utf8+0x4)" in out
@@ -684,7 +684,7 @@ class TestRunSessionLostDuringAgentCall:
         exit_code = TestRunWatch()._run_editing(monkeypatch, runner, [lambda: runner._on_key("r"), report_crash])
 
         assert exit_code == 1
-        assert runner._stop_reason == "process-terminated"
+        assert runner._end.stop_reason == "process-terminated"
         assert "Crashed in hooked function: libfoo.so+0x7b3" in capsys.readouterr().out
 
     def test_keeps_the_stop_reason_when_the_session_is_lost_during_setup(self, monkeypatch, tmp_path, capsys):
@@ -785,8 +785,8 @@ class TestCrashFromTheApp:
         try:
             runner.platform = "android"
             evil = "\x1b]52;c;ZXZpbA==\x07"
-            runner._on_agent_crash({"type": f"abort{evil}", "address": "0x1", "backtrace": [{"frame": f"0x1 lib{evil}.so!f+0x1", "hook": f"h{evil}"}], "hooks": [evil]})
-            runner._stop_reason = "process-terminated"
+            runner._end.record_agent_crash({"type": f"abort{evil}", "address": "0x1", "backtrace": [{"frame": f"0x1 lib{evil}.so!f+0x1", "hook": f"h{evil}"}], "hooks": [evil]})
+            runner._end.stop_reason = "process-terminated"
 
             runner._print_summary()
 
@@ -800,8 +800,8 @@ class TestCrashFromTheApp:
         runner = make_runner(tmp_path)
         try:
             runner.platform = "android"
-            runner._on_agent_crash({"type": "abort", "backtrace": ["no frame", 3], "hooks": "no list"})
-            runner._stop_reason = "process-terminated"
+            runner._end.record_agent_crash({"type": "abort", "backtrace": ["no frame", 3], "hooks": "no list"})
+            runner._end.stop_reason = "process-terminated"
 
             runner._print_summary()
 
@@ -863,7 +863,7 @@ class TestReportDetachment:
     def test_debug_lines_show_the_crash_and_the_last_agent_activity(self, monkeypatch, tmp_path, capsys):
         crash = MagicMock(summary="SIGSEGV\x1b]52", report="line 1\nline 2\x07", parameters={}, pid=1234, process_name="app")
 
-        self._run(monkeypatch, tmp_path, crash=crash, lose_session=lambda runner: runner._on_agent_message("events"), agent_option_very_verbose=True)
+        self._run(monkeypatch, tmp_path, crash=crash, lose_session=lambda runner: runner._end.record_agent_message("events"), agent_option_very_verbose=True)
 
         out = capsys.readouterr().out
         assert "before the hooks were ready" in out
@@ -876,7 +876,7 @@ class TestReportDetachment:
         self._run(
             monkeypatch,
             tmp_path,
-            lose_session=lambda runner: runner._on_agent_crash({"type": "abort", "address": "libc.so!abort+0xc0", "hooks": ["libfoo.so+0x7a0"]}),
+            lose_session=lambda runner: runner._end.record_agent_crash({"type": "abort", "address": "libc.so!abort+0xc0", "hooks": ["libfoo.so+0x7a0"]}),
             agent_option_very_verbose=True,
         )
 
@@ -887,12 +887,12 @@ class TestReportDetachment:
 
     def test_silent_when_the_user_stopped(self, tmp_path, capsys):
         runner = make_runner(tmp_path, agent_option_very_verbose=True)
-        runner._stop_reason = "user interrupt"
+        runner._end.stop_reason = "user interrupt"
         runner._on_session_detached("application-requested", None)
 
         runner._report_detachment()
 
-        assert runner._detachment is None
+        assert runner._end.detachment is None
         assert capsys.readouterr().out == ""
 
     def test_error_thrown_by_the_agent_is_no_lost_session(self, tmp_path):
@@ -902,7 +902,7 @@ class TestReportDetachment:
 
         runner._print_hook_statistics()
 
-        assert runner._failed_rpc_calls == []
+        assert runner._end.failed_rpc_calls == []
 
 
 class TestSelfTermination:

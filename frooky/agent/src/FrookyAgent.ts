@@ -19,7 +19,7 @@ import { logger, LogLevel } from "./shared/logger";
 import { setFridaTypesInLogs } from "./shared/logTypeName";
 import { ImmediateReadiness, platformDisplayName, Readiness, TargetPlatform } from "./shared/platform";
 import { PlatformStackTrace } from "./shared/platformStackTrace";
-import { plural } from "./shared/utils";
+import { errorMessage, plural } from "./shared/utils";
 
 type LoadedHookKind = HookKindDefinition & { manager: HookManager<any, any, any> };
 type InstalledHook = { hook: Hook; manager: HookManager<any, any, any> };
@@ -299,7 +299,7 @@ export class FrookyAgent {
     const reject = ({ entry }: HookToResolve, reason: unknown) => {
       if (entry.state !== "resolving" && entry.state !== "waiting") return;
       entry.state = "notFound";
-      logger.warn(`Failed to hook ${entry.target} (${source}): ${reason instanceof Error ? reason.message : String(reason)}`);
+      logger.warn(`Failed to hook ${entry.target} (${source}): ${errorMessage(reason)}`);
       this.scheduleProgressReport();
     };
 

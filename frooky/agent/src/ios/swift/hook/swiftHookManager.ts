@@ -1,15 +1,15 @@
-import { FrookyAgent } from "../../../FrookyAgent";
+import { AgentContext } from "../../../shared/hook/agentContext";
 import { FunctionHook, FunctionListeners } from "../../../gum/functionListeners";
 import { HookedCodeIndex, INTERCEPTOR_PATCH_BYTES } from "../../../gum/hookedCodeIndex";
 import { NativeCallerFilter } from "../../../gum/nativeCallerFilter";
 import { detectUnsafeContext } from "../../../gum/unsafeContext";
 import { Decoder } from "../../../shared/decoders/baseDecoder";
 import { Decodable, Param } from "../../../shared/decoders/decodable";
-import { DecodedValue } from "../../../shared/decoders/decodedValue";
+import { DecodedArgs, DecodedValue } from "../../../shared/decoders/decodedValue";
 import { countFilteredCall } from "../../../shared/hook/hook";
 import { enterHookCode, leaveHookCode } from "../../../shared/hook/hookCodeGuard";
 import { SwiftHookDeclaration, SwiftParamDeclaration, SwiftTypeKind } from "../../../shared/hook/hookDeclaration";
-import { DecodedArgs, HookManager, LaterHooks, ParamDecoder, Resolution } from "../../../shared/hook/hookManager";
+import { HookManager, LaterHooks, ParamDecoder, Resolution } from "../../../shared/hook/hookManager";
 import { setTimeoutOnJsThread } from "../../../shared/jsThread";
 import { logger } from "../../../shared/logger";
 import { EMPTY_STACK_TRACE, HookStackTrace, needsStackTrace, PlatformStackTrace } from "../../../shared/platformStackTrace";
@@ -232,7 +232,7 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
     ),
   );
 
-  constructor(platformStackTrace: PlatformStackTrace, frookyAgent: FrookyAgent) {
+  constructor(platformStackTrace: PlatformStackTrace, frookyAgent: AgentContext) {
     super(SwiftDecoderResolver, platformStackTrace, frookyAgent);
   }
 

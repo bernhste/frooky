@@ -1,5 +1,5 @@
 import Swift from "frida-swift-bridge";
-import { FrookyAgent } from "../../../FrookyAgent";
+import { AgentContext } from "../../../shared/hook/agentContext";
 import { DEFAULT_BASE_DECODER_SETTINGS, DEFAULT_DECODER_SETTINGS, DEFAULT_HOOK_SETTINGS } from "../../../shared/defaultValues";
 import { SwiftHookDeclaration, SwiftTypeKind } from "../../../shared/hook/hookDeclaration";
 import { isWaiting, Resolution } from "../../../shared/hook/hookManager";
@@ -48,7 +48,7 @@ async function resultsOf<T>(resolutions: Resolution<T>[]): Promise<T[]> {
 }
 
 async function resolve(declaration: SwiftHookDeclaration): Promise<{ hooks: SwiftHook[] | null; warnings: string[] }> {
-  const manager = new SwiftHookManager(stackTrace, {} as FrookyAgent);
+  const manager = new SwiftHookManager(stackTrace, {} as AgentContext);
   const warnSpy = spyOn(logger, "warn");
   try {
     const [hooks] = await resultsOf(await manager.resolveHooks([declaration]));
@@ -77,7 +77,7 @@ async function eventsOf(
   recorded: (events: SwiftHookEvent[]) => boolean = (events) => events.length > 0,
 ): Promise<SwiftHookEvent[]> {
   const events: SwiftHookEvent[] = [];
-  const agent = { addEventToLog: (event: SwiftHookEvent) => events.push(event) } as unknown as FrookyAgent;
+  const agent = { addEventToLog: (event: SwiftHookEvent) => events.push(event) } as unknown as AgentContext;
   const manager = new SwiftHookManager(stackTrace, agent);
   const warnSpy = spyOn(logger, "warn");
   let hooks: SwiftHook[] | null;
@@ -164,7 +164,7 @@ async function recordCalls(
   call: (address: NativePointer) => void,
 ): Promise<{ hooks: number; events: string[]; logged: string[] }> {
   const events: SwiftHookEvent[] = [];
-  const agent = { addEventToLog: (event: SwiftHookEvent) => events.push(event) } as unknown as FrookyAgent;
+  const agent = { addEventToLog: (event: SwiftHookEvent) => events.push(event) } as unknown as AgentContext;
   const manager = new SwiftHookManager(IosStackTrace, agent);
   const hooks = (await resultsOf(await manager.resolveHooks(declarations)))
     .flat()
@@ -217,7 +217,7 @@ describe("SwiftHookManager", () => {
     });
 
     it("finds a type by its module-qualified name, and a class method as static", async () => {
-      const manager = new SwiftHookManager(stackTrace, {} as FrookyAgent);
+      const manager = new SwiftHookManager(stackTrace, {} as AgentContext);
 
       const [version, authenticate] = await resultsOf(
         await manager.resolveHooks([swiftHook("class", SERVICE, "version"), swiftHook("class", SERVICE, "authenticate(user:password:)")]),
@@ -244,7 +244,7 @@ describe("SwiftHookManager", () => {
     });
 
     it("finds the static and instance methods of an enum", async () => {
-      const manager = new SwiftHookManager(stackTrace, {} as FrookyAgent);
+      const manager = new SwiftHookManager(stackTrace, {} as AgentContext);
 
       const [named, turnedRight] = await resultsOf(
         await manager.resolveHooks([swiftHook("enum", "MastgDirection", "named(_:)"), swiftHook("enum", "MastgDirection", "turnedRight()")]),
@@ -384,7 +384,7 @@ describe("SwiftHookManager", () => {
     });
 
     it("waits for a type that isn't loaded, and warns that it does", async () => {
-      const manager = new SwiftHookManager(stackTrace, {} as FrookyAgent);
+      const manager = new SwiftHookManager(stackTrace, {} as AgentContext);
       const warnSpy = spyOn(logger, "warn");
 
       const [resolution] = await manager.resolveHooks([swiftHook("class", "FrookyTypeThatIsNeverLoaded", "anything")]);
@@ -401,7 +401,7 @@ describe("SwiftHookManager", () => {
 
     it("resolves a type once the module that has it loads", async () => {
       const framework = unloadedSwiftFramework();
-      const manager = new SwiftHookManager(stackTrace, {} as FrookyAgent);
+      const manager = new SwiftHookManager(stackTrace, {} as AgentContext);
       const warnSpy = spyOn(logger, "warn");
       let messages: string[];
       try {
@@ -441,7 +441,7 @@ describe("SwiftHookManager", () => {
     });
 
     it("installs mangled-symbol and concrete type hooks before wildcard type groups when laterHooks is given", async () => {
-      const manager = new SwiftHookManager(stackTrace, {} as FrookyAgent);
+      const manager = new SwiftHookManager(stackTrace, {} as AgentContext);
       const infoSpy = spyOn(logger, "info");
       let resolved: (SwiftHook[] | null)[] = [];
       try {
@@ -912,7 +912,7 @@ describe("SwiftHookManager", () => {
       const { hooks } = await resolve(swiftHook("enum", CATALOG, "passAsync"));
       const call = await appCaller("enum", CATALOG, "callAsync");
       const events: SwiftHookEvent[] = [];
-      const manager = new SwiftHookManager(stackTrace, { addEventToLog: (event: SwiftHookEvent) => events.push(event) } as unknown as FrookyAgent);
+      const manager = new SwiftHookManager(stackTrace, { addEventToLog: (event: SwiftHookEvent) => events.push(event) } as unknown as AgentContext);
       const resumeParentOf = (context: CpuContext) => (context as Arm64CpuContext).x22.add(8);
       const continuations = new Map<number, NativePointer>();
       const malloc = Module.getGlobalExportByName("malloc");
@@ -1377,7 +1377,7 @@ describe("SwiftHookManager", () => {
 
     it("lists the other hooks on the same method, and records nothing once they are unregistered", async () => {
       const events: SwiftHookEvent[] = [];
-      const agent = { addEventToLog: (event: SwiftHookEvent) => events.push(event) } as unknown as FrookyAgent;
+      const agent = { addEventToLog: (event: SwiftHookEvent) => events.push(event) } as unknown as AgentContext;
       const manager = new SwiftHookManager(stackTrace, agent);
       const [[first], [second]] = (await resultsOf(
         await manager.resolveHooks([swiftHook("struct", "MastgTest", "passInt16"), swiftHook("struct", STRUCT, "passInt16(_:)")]),
@@ -1435,7 +1435,7 @@ describe("SwiftHookManager", () => {
       "builds no stack trace for a call that the argFilter drops",
       async () => {
         const build = fn(() => ({ javaStackTrace: [], nativeStackTrace: [] }));
-        const manager = new SwiftHookManager({ build } as unknown as PlatformStackTrace, {} as FrookyAgent);
+        const manager = new SwiftHookManager({ build } as unknown as PlatformStackTrace, {} as AgentContext);
         const params = normalizeInputSwiftParams([{ type: "Int8", name: "value", settings: { argFilter: { equals: 1 } } }], DEFAULT_DECODER_SETTINGS);
         const hookSettings = { ...DEFAULT_HOOK_SETTINGS, nativeStackTrace: true };
         const declaration = swiftHook("struct", "MastgTest", "passInt8(_:)", { params, hookSettings });
@@ -1517,7 +1517,7 @@ describe("SwiftHookManager", () => {
 
     async function recordWithFilters(declaration: SwiftHookDeclaration, callerFilters: (CallerFilter | null)[], call: () => void) {
       const recordedHooks: SwiftHook[] = [];
-      const agent = { addEventToLog: (_event: SwiftHookEvent, hook: SwiftHook) => recordedHooks.push(hook) } as unknown as FrookyAgent;
+      const agent = { addEventToLog: (_event: SwiftHookEvent, hook: SwiftHook) => recordedHooks.push(hook) } as unknown as AgentContext;
       const manager = new SwiftHookManager(stackTrace, agent);
       const declarations = callerFilters.map((callerFilter) => ({ ...declaration, hookSettings: { ...DEFAULT_HOOK_SETTINGS, callerFilter } }));
       const hooks = (await resultsOf(await manager.resolveHooks(declarations))).map((resolved) => resolved![0]);

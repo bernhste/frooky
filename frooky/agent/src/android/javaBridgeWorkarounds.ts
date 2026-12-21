@@ -2,7 +2,7 @@ import Java from "frida-java-bridge";
 import { getApi, getArtMethodSpec, getArtThreadFromEnv, makeArtClassVisitor, withRunnableArtThread } from "frida-java-bridge/lib/android.js";
 // @ts-expect-error The module has no type declarations.
 import Env from "frida-java-bridge/lib/env.js";
-import { toFridaTypeName } from "../shared/inputParsing/inputJavaNames";
+import { PRIMITIVE_NAMES, toFridaTypeName } from "../shared/inputParsing/inputJavaNames";
 import { logger } from "../shared/logger";
 import { logTypeName } from "../shared/logTypeName";
 
@@ -434,18 +434,6 @@ export function revertJavaHook(method: Java.Method): void {
 const STD_STRING_SIZE = 3 * Process.pointerSize;
 const STD_STRING_DESTRUCTOR_SYMBOL = "_ZNSt3__112basic_stringIcNS_11char_traitsIcEENS_9allocatorIcEEED1Ev";
 
-const PRIMITIVE_DESCRIPTORS: Record<string, string> = {
-  Z: "boolean",
-  B: "byte",
-  C: "char",
-  S: "short",
-  I: "int",
-  J: "long",
-  F: "float",
-  D: "double",
-  V: "void",
-};
-
 export function descriptorToClassName(descriptor: string): string {
   if (descriptor.startsWith("L") && descriptor.endsWith(";")) {
     return descriptor.slice(1, -1).replace(/\//g, ".");
@@ -453,7 +441,7 @@ export function descriptorToClassName(descriptor: string): string {
   if (descriptor.startsWith("[")) {
     return descriptor.replace(/\//g, ".");
   }
-  return PRIMITIVE_DESCRIPTORS[descriptor] ?? descriptor;
+  return descriptor === "V" ? "void" : (PRIMITIVE_NAMES[descriptor] ?? descriptor);
 }
 
 let cachedGetDescriptor: NativeFunction<NativePointer, [NativePointer, NativePointer]> | null | undefined;

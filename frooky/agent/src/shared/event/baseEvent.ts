@@ -1,4 +1,4 @@
-import { formatEventId, isoTimestamp, nextEventNumber } from "../utils";
+import { formatEventId, isoTimestamp, nextEventNumber } from "./eventId";
 
 export abstract class BaseEvent {
   // `declare` keeps the compiler from also defining each field before the constructor sets it, half of an event's cost.

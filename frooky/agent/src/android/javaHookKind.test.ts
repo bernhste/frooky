@@ -1,4 +1,4 @@
-import { FrookyAgent } from "../FrookyAgent";
+import { AgentContext } from "../shared/hook/agentContext";
 import { DEFAULT_BASE_DECODER_SETTINGS, DEFAULT_DECODER_SETTINGS, DEFAULT_HOOK_SETTINGS } from "../shared/defaultValues";
 import { InputFrookyConfig } from "../shared/frookyConfig";
 import { FrookySettings } from "../shared/frookySettings";
@@ -31,7 +31,7 @@ describe("javaHookKind()", () => {
       ["java", "Java", true],
       ["native", "native", false],
     ]);
-    expect(kinds[0].createManager({} as FrookyAgent)).toBeInstanceOf(JavaHookManager);
+    expect(kinds[0].createManager({} as AgentContext)).toBeInstanceOf(JavaHookManager);
   });
 
   it("describes targets and lookups with and without a custom classLoader", () => {

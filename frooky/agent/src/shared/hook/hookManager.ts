@@ -1,4 +1,4 @@
-import { FrookyAgent } from "../../FrookyAgent";
+import { AgentContext } from "./agentContext";
 import { Decoder } from "../decoders/baseDecoder";
 import { Direction, Param, RetType } from "../decoders/decodable";
 import { DecodedValue } from "../decoders/decodedValue";
@@ -9,9 +9,10 @@ import { DecoderArgRole, decoderArgsOf, DecoderArgValues, RETURN_VALUE_DECODER_A
 import { logger } from "../logger";
 import { describeTypedValue, logTypeName } from "../logTypeName";
 import { PlatformStackTrace } from "../platformStackTrace";
-import { FilterMismatchError, previewValue } from "../utils";
+import { errorMessage, FilterMismatchError, previewValue } from "../utils";
 import { ArgMatcher, compileArgFilter } from "./argFilter";
 import { countFilteredCall, Hook } from "./hook";
+import { withSetValue } from "./setValue";
 
 export type ParamDecoder<TValue> = {
   decoder: Decoder<TValue>;
@@ -26,11 +27,6 @@ export type DecoderArgSource<TValue> =
   | { kind: "param"; name: string; index: number; decoder: Decoder<TValue>; negativeMeansTerminated?: boolean }
   | { kind: "returnValue" }
   | { kind: "number"; value: number };
-
-export type DecodedArgs = {
-  in?: DecodedValue[];
-  out?: DecodedValue[];
-};
 
 export type Waiting<T> = { waiting: Promise<T> };
 
@@ -67,7 +63,7 @@ export abstract class HookManager<TDeclaration, THook extends Hook, TValue> {
   constructor(
     private readonly decoderResolver: DecoderResolver<TValue>,
     protected readonly stackTrace: PlatformStackTrace,
-    protected readonly frookyAgent: FrookyAgent,
+    protected readonly frookyAgent: AgentContext,
   ) {}
 
   // Returns one Resolution per declaration (index-aligned). Immediate results are uninstalled and registered by the
@@ -225,6 +221,37 @@ export abstract class HookManager<TDeclaration, THook extends Hook, TValue> {
     const param = logger.isEnabled("debug") ? `${target} param #${argIndex}${name ? ` '${name}'` : ""}` : target;
     const decoderArgValues = decoderArgs ? this.decodeDecoderArgs(decoderArgs, args, param, returnValue) : undefined;
     return this.decodeValue(decoder, args[argIndex], param, decoderArgValues);
+  }
+
+  // The app already has the new value, so the event keeps the original one if the new one can't be decoded.
+  protected withDecodedSetValue<T extends DecodedValue>(decoded: T, decode: () => DecodedValue, what: string): T {
+    let setDecoded: DecodedValue | undefined;
+    try {
+      setDecoded = decode();
+    } catch (e) {
+      logger.debug(`Failed to decode the set value of ${what}: ${errorMessage(e)}`);
+    }
+    return withSetValue(decoded, setDecoded);
+  }
+
+  // Decodes the arguments that `set` changed again. Takes all arguments, because a `slice` reads the length from another one.
+  protected withChangedArgs(
+    decoded: DecodedValue[],
+    paramDecoders: readonly ParamDecoder<TValue>[],
+    args: TValue[],
+    logTarget: string,
+    changedParams: ReadonlySet<number>,
+    returnValue?: DecodedValue,
+  ): DecodedValue[] {
+    return decoded.map((value, index) => {
+      const paramDecoder = paramDecoders[index];
+      if (!paramDecoder || !changedParams.has(paramDecoder.argIndex)) return value;
+      return this.withDecodedSetValue(
+        value,
+        () => this.decodeArg(args, paramDecoder, logTarget, returnValue),
+        `${logTarget} param #${paramDecoder.argIndex}`,
+      );
+    });
   }
 
   private decodeDecoderArgs(

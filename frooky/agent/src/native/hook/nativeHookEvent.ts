@@ -1,6 +1,5 @@
-import { DecodedReturnValue } from "../../shared/decoders/decodedValue";
+import { DecodedArgs, DecodedReturnValue } from "../../shared/decoders/decodedValue";
 import { HookEvent } from "../../shared/event/hookEvent";
-import { DecodedArgs } from "../../shared/hook/hookManager";
 import { describeNativeTarget } from "../../shared/inputParsing/inputNativeHookCollection";
 import { HookStackTrace } from "../../shared/platformStackTrace";
 import { NativeHook } from "./nativeHook";

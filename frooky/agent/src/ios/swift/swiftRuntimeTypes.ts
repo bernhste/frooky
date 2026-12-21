@@ -9,7 +9,7 @@ import {
 } from "frida-swift-bridge/abi";
 import { moduleRegistry } from "../../gum/moduleRegistry";
 import { SwiftTypeKind } from "../../shared/hook/hookDeclaration";
-import { compileNamePattern } from "../../shared/utils";
+import { compileNamePattern } from "../../shared/namePattern";
 import { FROZEN_SWIFT_TYPES } from "./frozenSwiftTypes";
 
 export type TypeEntry = {

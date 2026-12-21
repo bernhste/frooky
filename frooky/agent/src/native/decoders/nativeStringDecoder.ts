@@ -1,7 +1,7 @@
 import { Decoder } from "../../shared/decoders/baseDecoder";
 import { DecodedValue } from "../../shared/decoders/decodedValue";
 import { DecoderSettings } from "../../shared/frookySettings";
-import { bytesToString, trimIncompleteUtf8Tail } from "../../shared/utils";
+import { bytesToString, trimIncompleteUtf8Tail } from "../../shared/bytes";
 import { countArg, DECODER_ARG_ROLES, DecoderArgValues, logDecodeFailure } from "../../shared/decoders/decoderArgs";
 
 // Reads page-bounded chunks so it never crosses into unmapped memory, up to limit + 1 bytes to detect truncation.

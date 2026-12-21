@@ -2,7 +2,7 @@ import { Decoder } from "../../shared/decoders/baseDecoder";
 import { DecodedValue } from "../../shared/decoders/decodedValue";
 import { countArg, DECODER_ARG_ROLES, DecoderArgValues, logDecodeFailure } from "../../shared/decoders/decoderArgs";
 import { logger } from "../../shared/logger";
-import { base64ReadLimit, bytesToString, decodeBase64Value } from "../../shared/utils";
+import { base64ReadLimit, bytesToString, decodeBase64Value } from "../../shared/bytes";
 import { decodeNativeString, readBoundedString, readCString } from "./nativeStringDecoder";
 
 export class NativeBase64Decoder extends Decoder<NativePointer> {

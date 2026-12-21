@@ -1,6 +1,6 @@
 import ObjC from "frida-objc-bridge";
 import { SwiftTypeKind } from "../shared/hook/hookDeclaration";
-import { compileNamePattern } from "../shared/utils";
+import { compileNamePattern } from "../shared/namePattern";
 import { loadedObjcClassNames } from "./objc/objcClasses";
 
 // Frameworks rarely loaded by default; each loads once per process, so each call picks the next unloaded one.

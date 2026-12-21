@@ -85,14 +85,14 @@ uv run scripts/devices.py test-agent -a                    # all devices, from t
 
 ### Writing Agent Tests
 
-Put a test next to its code, e.g. `src/shared/utils.test.ts`. `describe`, `it` and `expect` are globals:
+Put a test next to its code, e.g. `src/shared/namePattern.test.ts`. `describe`, `it` and `expect` are globals:
 
 ```typescript
-import { wildcardPatternToRegExp } from "./utils";
+import { compileClassPattern } from "./namePattern";
 
-describe("wildcardPatternToRegExp()", () => {
+describe("compileClassPattern()", () => {
   it("matches '*' against exactly one dot-separated segment", () => {
-    expect("org.owasp.network.HttpClient").toMatch(wildcardPatternToRegExp("org.owasp.*.HttpClient"));
+    expect(compileClassPattern("org.owasp.*.HttpClient").test("org.owasp.network.HttpClient")).toBe(true);
   });
 });
 ```

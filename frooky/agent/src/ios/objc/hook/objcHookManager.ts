@@ -1,22 +1,23 @@
 import ObjC from "frida-objc-bridge";
-import { FrookyAgent } from "../../../FrookyAgent";
+import { AgentContext } from "../../../shared/hook/agentContext";
 import { moduleRegistry } from "../../../gum/moduleRegistry";
 import { FunctionHook, FunctionListeners, NativeFiltering } from "../../../gum/functionListeners";
 import { HookedCodeIndex, HookedCodeRange, INTERCEPTOR_PATCH_BYTES } from "../../../gum/hookedCodeIndex";
-import { collectArgs, NativeArgSlot, planFloatRetTypeSlot, readFloatArgBits } from "../../../gum/nativeFloatArgs";
+import { collectArgs, NativeArgSlot, planFloatRetTypeSlot, readFloatArgBits, writeArgSlot, writeFloatRegister } from "../../../gum/nativeFloatArgs";
 import { NativeCallerFilter } from "../../../gum/nativeCallerFilter";
 import { detectUnsafeContext } from "../../../gum/unsafeContext";
 import { Decoder } from "../../../shared/decoders/baseDecoder";
 import { Decodable, Param } from "../../../shared/decoders/decodable";
-import { DecodedValue } from "../../../shared/decoders/decodedValue";
+import { DecodedArgs, DecodedValue } from "../../../shared/decoders/decodedValue";
 import { countFilteredCall } from "../../../shared/hook/hook";
 import { enterHookCode, leaveHookCode } from "../../../shared/hook/hookCodeGuard";
 import { ObjcHookDeclaration } from "../../../shared/hook/hookDeclaration";
-import { DecodedArgs, HookManager, LaterHooks, ParamDecoder, Resolution } from "../../../shared/hook/hookManager";
+import { HookManager, LaterHooks, ParamDecoder, Resolution } from "../../../shared/hook/hookManager";
 import { parseObjcMethodName } from "../../../shared/inputParsing/inputObjcHookCollection";
 import { logger } from "../../../shared/logger";
 import { EMPTY_STACK_TRACE, HookStackTrace, needsStackTrace, PlatformStackTrace } from "../../../shared/platformStackTrace";
-import { addressHashCode, compileNamePattern, fromSource, NamePattern, plural } from "../../../shared/utils";
+import { addressHashCode, errorMessage, fromSource, plural } from "../../../shared/utils";
+import { compileNamePattern, NamePattern } from "../../../shared/namePattern";
 import { isInApp } from "../../appBundle";
 import { lookUpTypes } from "../../typeLookup";
 import { ObjcDecoderResolver } from "../decoders/objcDecoderResolver";
@@ -31,11 +32,9 @@ import { argSlotType } from "../objcTypes";
 import { describeObjcHook, ObjcHook } from "./objcHook";
 import { ObjcHookEvent } from "./objcHookEvent";
 import { ObjcSwizzler, SwizzledObjcHook, swizzleCallTypes } from "./objcSwizzle";
-import { SetNotSupported } from "../../../shared/hook/setValue";
-import { writeArgSlot, writeFloatRegister } from "../../../native/hook/nativeSetValue";
+import { DETACH_RELEASE_TIMEOUT_MS } from "../../../shared/hook/retiredCalls";
+import { describeSetError, SetNotSupported, warnValueNotSet } from "../../../shared/hook/setValue";
 import { objcSetBits, objcSetSource, ObjcSetSource, ObjcSetValue, objcSwizzleValue } from "./objcSetValue";
-
-const DETACH_RELEASE_TIMEOUT_MS = 3000;
 
 // `auto` uses Interceptor where patching works and falls back to swizzling; `swizzle` forces swizzling where supported.
 export type ObjcHookMechanism = "auto" | "swizzle";
@@ -141,8 +140,7 @@ function planObjcChanges(hook: ObjcHook, argPlaces: readonly ArgPlace[]): ObjcCh
   const sets: ObjcSet[] = [];
   let returnSet: ObjcSetSource | undefined;
   const report = (what: string, e: unknown) => {
-    const message = e instanceof SetNotSupported ? e.message : `failed to build the value: ${e}`;
-    logger.warn(`${describeObjcHook(hook)}: ${what} ${message}. The hook records the call without changing the value.`);
+    warnValueNotSet(describeObjcHook(hook), what, describeSetError(e));
   };
 
   hook.params.forEach((param, paramIndex) => {
@@ -186,7 +184,7 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
   // Modules where Interceptor patching failed (e.g. dyld shared cache under Gadget); subsequent methods swizzle directly.
   private readonly unpatchableModules = new Set<string>();
 
-  constructor(platformStackTrace: PlatformStackTrace, frookyAgent: FrookyAgent, options: ObjcHookOptions = {}) {
+  constructor(platformStackTrace: PlatformStackTrace, frookyAgent: AgentContext, options: ObjcHookOptions = {}) {
     super(ObjcDecoderResolver, platformStackTrace, frookyAgent);
     this.mechanism = options.mechanism ?? "auto";
     this.codeSigningPolicy = options.codeSigningPolicy ?? Process.codeSigningPolicy;
@@ -342,7 +340,7 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
       try {
         hooks.push(this.resolveMethod(objcClass, methodName, declaration));
       } catch (e) {
-        logger.warn(`Skipping hook for '${methodName}' of class '${objcClass.$className}': ${e instanceof Error ? e.message : e}`);
+        logger.warn(`Skipping hook for '${methodName}' of class '${objcClass.$className}': ${errorMessage(e)}`);
       }
     }
     return hooks;
@@ -521,7 +519,7 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
       if (!swizzlable) throw e;
       const module = moduleRegistry.findByAddress(address.strip());
       if (module) this.unpatchableModules.add(module.path);
-      return swizzle(`the Interceptor can't patch its implementation: ${e instanceof Error ? e.message : e}`);
+      return swizzle(`the Interceptor can't patch its implementation: ${errorMessage(e)}`);
     }
     if (first) {
       const why = methodHandle === undefined || swizzlable ? "" : `, as it ${UNSWIZZLABLE}`;
@@ -621,7 +619,7 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
           writeArgSlot(args, context.context, place, bits);
           call.args[paramIndex] = bits;
         }
-        call.argsIn = hookManager.withObjcChangedValues(call.argsIn, inArgDecoders, call.args, call.logTarget, changes.changedParams);
+        call.argsIn = hookManager.withChangedArgs(call.argsIn, inArgDecoders, call.args, call.logTarget, changes.changedParams);
       } catch (e) {
         hookManager.reportHookError(hook, e, `Error during 'set' of the arguments of ${target}`);
       } finally {
@@ -678,7 +676,7 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
           rawArgs[paramIndex] = objcSwizzleValue(value, slotType);
           call.args[paramIndex] = objcSetBits(value, slotType === "float" ? 4 : 8);
         }
-        call.argsIn = hookManager.withObjcChangedValues(call.argsIn, installedHook.inArgDecoders, call.args, call.logTarget, changes.changedParams);
+        call.argsIn = hookManager.withChangedArgs(call.argsIn, installedHook.inArgDecoders, call.args, call.logTarget, changes.changedParams);
       },
       changeSwizzledReturn(_returnValue, call) {
         const returnType = swizzleTypes?.returnType;
@@ -712,28 +710,6 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
     };
   }
 
-  // Decodes the values that `set` changed again, so that the event shows both.
-  private withObjcChangedValues(
-    decoded: DecodedValue[],
-    paramDecoders: readonly ParamDecoder<NativePointer>[],
-    args: readonly NativePointer[],
-    logTarget: string,
-    changedParams: ReadonlySet<number>,
-  ): DecodedValue[] {
-    return decoded.map((value, index) => {
-      const paramDecoder = paramDecoders[index];
-      if (!paramDecoder || !changedParams.has(paramDecoder.argIndex)) return value;
-      let setValue;
-      try {
-        setValue = this.decodeArg(args as NativePointer[], paramDecoder, logTarget).value;
-      } catch (e) {
-        logger.debug(`Failed to decode the changed value of parameter #${paramDecoder.argIndex}: ${e}`);
-      }
-      const { value: originalValue, ...rest } = value;
-      return { ...rest, originalValue, value: setValue };
-    });
-  }
-
   private leave(
     installedHook: Omit<InstalledObjcHook, "enter" | "leave" | "enterSwizzled" | "leaveSwizzled" | "argCount" | "readsFpRegisters">,
     call: ObjcHookCall,
@@ -747,11 +723,10 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
     let decodedRetValue: DecodedValue | undefined;
     if (retTypeDecoder) {
       try {
-        decodedRetValue = this.decodeValue(retTypeDecoder, returnValue, this.returnValueTarget(call.logTarget));
+        const what = this.returnValueTarget(call.logTarget);
+        decodedRetValue = this.decodeValue(retTypeDecoder, returnValue, what);
         if (setReturnBits !== undefined) {
-          const setDecoded = this.decodeValue(retTypeDecoder, setReturnBits, this.returnValueTarget(call.logTarget));
-          const { value, ...rest } = decodedRetValue;
-          decodedRetValue = { ...rest, originalValue: value, value: setDecoded.value };
+          decodedRetValue = this.withDecodedSetValue(decodedRetValue, () => this.decodeValue(retTypeDecoder, setReturnBits, what), what);
         }
       } catch (e) {
         logger.error(`Decoder error during return value decoding of ${target}: ${e}`);

@@ -12,3 +12,8 @@ export interface DecodedReturnValue extends DecodedValue {
   // Only of native hooks with `errno: true`: `null` if the call didn't fail.
   errno?: DecodedErrno | null;
 }
+
+export type DecodedArgs = {
+  in?: DecodedValue[];
+  out?: DecodedValue[];
+};

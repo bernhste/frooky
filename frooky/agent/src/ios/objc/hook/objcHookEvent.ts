@@ -1,6 +1,5 @@
-import { DecodedValue } from "../../../shared/decoders/decodedValue";
+import { DecodedArgs, DecodedValue } from "../../../shared/decoders/decodedValue";
 import { HookEvent } from "../../../shared/event/hookEvent";
-import { DecodedArgs } from "../../../shared/hook/hookManager";
 import { HookStackTrace } from "../../../shared/platformStackTrace";
 import { ObjcHook, ObjcMethodType } from "./objcHook";
 

@@ -1,8 +1,7 @@
-import { DecodedValue } from "../../../shared/decoders/decodedValue";
+import { DecodedArgs, DecodedValue } from "../../../shared/decoders/decodedValue";
 import { HookEvent } from "../../../shared/event/hookEvent";
 import { MethodType } from "../../../shared/hook/hook";
 import { SwiftTypeKind } from "../../../shared/hook/hookDeclaration";
-import { DecodedArgs } from "../../../shared/hook/hookManager";
 import { describeSwiftTarget } from "../../../shared/inputParsing/inputSwiftHookCollection";
 import { HookStackTrace } from "../../../shared/platformStackTrace";
 import { formatSwiftMethodSelector, SwiftHook } from "./swiftHook";

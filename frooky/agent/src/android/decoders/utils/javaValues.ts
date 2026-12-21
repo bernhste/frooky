@@ -1,7 +1,8 @@
 import Java from "frida-java-bridge";
 import { ByteFormat } from "../../../shared/frookySettings";
 import { logger } from "../../../shared/logger";
-import { formatBytes, formatHashCode, readBytesLimited } from "../../../shared/utils";
+import { formatBytes, readBytesLimited } from "../../../shared/bytes";
+import { formatHashCode } from "../../../shared/utils";
 import { classFactoryOf } from "../../javaClassFactories";
 import { identityHashCode } from "../../jni";
 

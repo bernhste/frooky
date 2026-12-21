@@ -2,7 +2,7 @@ import Java from "frida-java-bridge";
 import { Decoder } from "../../../shared/decoders/baseDecoder";
 import { DecodedValue } from "../../../shared/decoders/decodedValue";
 import { DECODER_ARG_ROLES, DecoderArgValues } from "../../../shared/decoders/decoderArgs";
-import { base64ReadLimit, bytesToString, decodeBase64Value, readBytesLimited } from "../../../shared/utils";
+import { base64ReadLimit, bytesToString, decodeBase64Value, readBytesLimited } from "../../../shared/bytes";
 import { decodePrimitiveArray } from "./ArrayDecoder";
 import { arraySliceBounds, javaToString } from "./StringDecoder";
 

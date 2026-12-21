@@ -2,7 +2,8 @@ import { NativeHookDeclaration, NativeSymbolHookDeclaration } from "../../shared
 import { describeNativeTarget } from "../../shared/inputParsing/inputNativeHookCollection";
 import { logger } from "../../shared/logger";
 import { CURRENT_PLATFORM } from "../../shared/platform";
-import { compileNamePattern, plural } from "../../shared/utils";
+import { compileNamePattern } from "../../shared/namePattern";
+import { errorMessage, plural } from "../../shared/utils";
 import { NativeHook } from "./nativeHook";
 import { applyBlockedFunctions, warnOnHighFrequencyLibcHook } from "./nativeHookChecks";
 
@@ -68,7 +69,7 @@ export function resolveNativeHook(declaration: NativeHookDeclaration, module: Mo
     logger.debug(`Address of function ${target} found: ${address}.`);
     return [toNativeHook(declaration, module, address)];
   } catch (e) {
-    logger.warn(e instanceof Error ? e.message : String(e));
+    logger.warn(errorMessage(e));
     return null;
   }
 }
@@ -82,7 +83,7 @@ export function resolveNativeHookInMatchingModule(declaration: NativeSymbolHookD
     warnOnHighFrequencyLibcHook(hook);
     return [toNativeHook(hook, module, address)];
   } catch (e) {
-    logger.debug(e instanceof Error ? e.message : String(e));
+    logger.debug(errorMessage(e));
     return [];
   }
 }

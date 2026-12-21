@@ -1,4 +1,4 @@
-import { FrookyAgent } from "../../FrookyAgent";
+import { AgentContext } from "../../shared/hook/agentContext";
 import { DEFAULT_BASE_DECODER_SETTINGS, DEFAULT_DECODER_SETTINGS, DEFAULT_HOOK_SETTINGS } from "../../shared/defaultValues";
 import { HookSettings } from "../../shared/frookySettings";
 import { normalizeInputParams, normalizeInputReturn } from "../../shared/inputParsing/inputDecodableTypes";
@@ -29,7 +29,7 @@ import {
 
 // resolveHooks() installs nothing, so it can run against always-loaded exports of the C library like atoi
 const stackTrace: PlatformStackTrace = { build: () => ({ javaStackTrace: [], nativeStackTrace: [] }) };
-const frookyAgent = {} as FrookyAgent;
+const frookyAgent = {} as AgentContext;
 // kept alive for the whole file: the Interceptor may still touch a function after detach()
 const cm = canCompileCModule
   ? new CModule(`
@@ -407,7 +407,7 @@ describe("NativeHookManager", () => {
       expect(Process.findModuleByName(waitingModule)).toBeNull();
       expect(Process.findModuleByName(earlyModule)).toBeNull();
       let markReady: () => void = () => {};
-      const agent = { isTargetReady: false, targetReady: new Promise<void>((resolve) => (markReady = resolve)) } as FrookyAgent;
+      const agent = { isTargetReady: false, targetReady: new Promise<void>((resolve) => (markReady = resolve)) } as AgentContext;
       const manager = new NativeHookManager(stackTrace, agent);
       const early = { ...DEFAULT_HOOK_SETTINGS, installEarly: true };
       const warnSpy = spyOn(logger, "warn");
@@ -688,7 +688,7 @@ describe("NativeHookManager", () => {
     });
 
     it("detaches the Interceptor listener", async () => {
-      const agent = { addEventToLog: fn() } as unknown as FrookyAgent;
+      const agent = { addEventToLog: fn() } as unknown as AgentContext;
       const manager = new NativeHookManager(stackTrace, agent);
       const [hooks] = await resultsOf(await manager.resolveHooks([nativeHook(LIBC, "atoi")]));
       const atoi = new NativeFunction(hooks![0].address, "int", ["pointer"]);
@@ -712,7 +712,7 @@ describe("NativeHookManager", () => {
 
     it("drops a call from a module the callerFilter doesn't match, before decoding or building a stack trace", async () => {
       const events: NativeHookEvent[] = [];
-      const agent = { addEventToLog: (event: NativeHookEvent) => events.push(event) } as unknown as FrookyAgent;
+      const agent = { addEventToLog: (event: NativeHookEvent) => events.push(event) } as unknown as AgentContext;
       let builds = 0;
       const countingStackTrace: PlatformStackTrace = {
         build: () => {
@@ -746,7 +746,7 @@ describe("NativeHookManager", () => {
 
     it("drops a call whose argument doesn't match the argFilter before building a stack trace", async () => {
       const events: NativeHookEvent[] = [];
-      const agent = { addEventToLog: (event: NativeHookEvent) => events.push(event) } as unknown as FrookyAgent;
+      const agent = { addEventToLog: (event: NativeHookEvent) => events.push(event) } as unknown as AgentContext;
       let builds = 0;
       const countingStackTrace: PlatformStackTrace = {
         build: () => {
@@ -783,7 +783,7 @@ describe("NativeHookManager", () => {
 
     it("checks the callerFilter in native code and decodes the calls from matching modules", async () => {
       const events: NativeHookEvent[] = [];
-      const agent = { addEventToLog: (event: NativeHookEvent) => events.push(event) } as unknown as FrookyAgent;
+      const agent = { addEventToLog: (event: NativeHookEvent) => events.push(event) } as unknown as AgentContext;
       const manager = new NativeHookManager(stackTrace, agent);
       const params = normalizeInputParams(
         [
@@ -828,7 +828,7 @@ describe("NativeHookManager", () => {
 
     it("decodes float arguments and return values when callerFilter is active", async () => {
       const events: NativeHookEvent[] = [];
-      const agent = { addEventToLog: (event: NativeHookEvent) => events.push(event) } as unknown as FrookyAgent;
+      const agent = { addEventToLog: (event: NativeHookEvent) => events.push(event) } as unknown as AgentContext;
       const manager = new NativeHookManager(stackTrace, agent);
       const libm = moduleDefining("exp");
       // cexp(1 + 1i) must call exp(1) and then multiply by cos(1) + i*sin(1), so exp(1) is never inlined or tail-called.
@@ -867,7 +867,7 @@ describe("NativeHookManager", () => {
 
     it("switches to the JS listener while a hook on the same function needs native stack traces, and back", async () => {
       const events: NativeHookEvent[] = [];
-      const agent = { addEventToLog: (event: NativeHookEvent) => events.push(event) } as unknown as FrookyAgent;
+      const agent = { addEventToLog: (event: NativeHookEvent) => events.push(event) } as unknown as AgentContext;
       const manager = new NativeHookManager(stackTrace, agent);
       const hookSettings = { ...DEFAULT_HOOK_SETTINGS, callerFilter: { equals: LIBC } };
       const [hooks] = await resultsOf(await manager.resolveHooks([nativeHook(LIBC, "atoi", { hookSettings })]));
@@ -907,7 +907,7 @@ describe("NativeHookManager", () => {
     it("keeps the arguments and stack trace of each call apart when calls overlap", async () => {
       // countdown(3) recurses down to countdown(0), so every onEnter runs before the first onLeave
       const events: NativeHookEvent[] = [];
-      const agent = { addEventToLog: (event: NativeHookEvent) => events.push(event) } as unknown as FrookyAgent;
+      const agent = { addEventToLog: (event: NativeHookEvent) => events.push(event) } as unknown as AgentContext;
       let enterCount = 0;
       const countingStackTrace: PlatformStackTrace = { build: () => ({ javaStackTrace: [`enter ${enterCount++}`], nativeStackTrace: [] }) };
       const manager = new NativeHookManager(countingStackTrace, agent);
@@ -942,7 +942,7 @@ describe("NativeHookManager", () => {
 
     it("decodes out parameters in onLeave without accessing invalidated InvocationArgs", async () => {
       const events: NativeHookEvent[] = [];
-      const agent = { addEventToLog: (event: NativeHookEvent) => events.push(event) } as unknown as FrookyAgent;
+      const agent = { addEventToLog: (event: NativeHookEvent) => events.push(event) } as unknown as AgentContext;
       const manager = new NativeHookManager(stackTrace, agent);
       const params = normalizeInputParams(
         [
@@ -977,7 +977,7 @@ describe("NativeHookManager", () => {
 
     it("adds the errno of a call that returns -1 with errno: true", async () => {
       const events: NativeHookEvent[] = [];
-      const agent = { addEventToLog: (event: NativeHookEvent) => events.push(event) } as unknown as FrookyAgent;
+      const agent = { addEventToLog: (event: NativeHookEvent) => events.push(event) } as unknown as AgentContext;
       const manager = new NativeHookManager(stackTrace, agent);
       const params = normalizeInputParams([["int", "fail"]], DEFAULT_DECODER_SETTINGS);
       const returns = normalizeInputReturn(["int", { errno: true }], DEFAULT_DECODER_SETTINGS);
@@ -1006,7 +1006,7 @@ describe("NativeHookManager", () => {
 
     it("adds the errno next to the value of any decoder", async () => {
       const events: NativeHookEvent[] = [];
-      const agent = { addEventToLog: (event: NativeHookEvent) => events.push(event) } as unknown as FrookyAgent;
+      const agent = { addEventToLog: (event: NativeHookEvent) => events.push(event) } as unknown as AgentContext;
       const manager = new NativeHookManager(stackTrace, agent);
       const params = normalizeInputParams([["int", "fail"]], DEFAULT_DECODER_SETTINGS);
       const returns = normalizeInputReturn(["int", { decoder: "fd", errno: true }], DEFAULT_DECODER_SETTINGS);
@@ -1051,7 +1051,7 @@ describe("NativeHookManager", () => {
       const decodeWith = async (count: number, hookSettings: HookSettings) => {
         const called = values.slice(0, count);
         const events: NativeHookEvent[] = [];
-        const agent = { addEventToLog: (event: NativeHookEvent) => events.push(event) } as unknown as FrookyAgent;
+        const agent = { addEventToLog: (event: NativeHookEvent) => events.push(event) } as unknown as AgentContext;
         const manager = new NativeHookManager(stackTrace, agent);
         const params = normalizeInputParams(
           called.map(([type]) => type),
@@ -1088,7 +1088,7 @@ describe("NativeHookManager", () => {
       const utf16 = Memory.allocUtf16String("text\0rest");
       const decodeWith = async (type: string, settings: InputParamSettings, text: NativePointer, n: number) => {
         const events: NativeHookEvent[] = [];
-        const agent = { addEventToLog: (event: NativeHookEvent) => events.push(event) } as unknown as FrookyAgent;
+        const agent = { addEventToLog: (event: NativeHookEvent) => events.push(event) } as unknown as AgentContext;
         const manager = new NativeHookManager(stackTrace, agent);
         const params = normalizeInputParams(
           [
@@ -1125,7 +1125,7 @@ describe("NativeHookManager", () => {
 
     itOnIos("decodes CommonCrypto CC_SHA256 input and out digest buffer", async () => {
       const events: NativeHookEvent[] = [];
-      const agent = { addEventToLog: (event: NativeHookEvent) => events.push(event) } as unknown as FrookyAgent;
+      const agent = { addEventToLog: (event: NativeHookEvent) => events.push(event) } as unknown as AgentContext;
       const manager = new NativeHookManager(stackTrace, agent);
       const params = normalizeInputParams(
         [
@@ -1163,7 +1163,7 @@ describe("NativeHookManager", () => {
 
     it("passes the decoded return value to an out param with slice.length: $ret", async () => {
       const events: NativeHookEvent[] = [];
-      const agent = { addEventToLog: (event: NativeHookEvent) => events.push(event) } as unknown as FrookyAgent;
+      const agent = { addEventToLog: (event: NativeHookEvent) => events.push(event) } as unknown as AgentContext;
       const manager = new NativeHookManager(stackTrace, agent);
       const params = normalizeInputParams(
         [
@@ -1203,7 +1203,7 @@ describe("NativeHookManager", () => {
 
     it("takes slice.length: $ret from a return value with errno: true", async () => {
       const events: NativeHookEvent[] = [];
-      const agent = { addEventToLog: (event: NativeHookEvent) => events.push(event) } as unknown as FrookyAgent;
+      const agent = { addEventToLog: (event: NativeHookEvent) => events.push(event) } as unknown as AgentContext;
       const manager = new NativeHookManager(stackTrace, agent);
       const params = normalizeInputParams([["void *", "buf", { direction: "out", slice: { length: "$ret" } }]], DEFAULT_DECODER_SETTINGS);
       const returns = normalizeInputReturn(["int", { errno: true }], DEFAULT_DECODER_SETTINGS);
@@ -1228,7 +1228,7 @@ describe("NativeHookManager", () => {
 
     it("records a call with a void return when the function is entered", async () => {
       const events: NativeHookEvent[] = [];
-      const agent = { addEventToLog: (event: NativeHookEvent) => events.push(event) } as unknown as FrookyAgent;
+      const agent = { addEventToLog: (event: NativeHookEvent) => events.push(event) } as unknown as AgentContext;
       const manager = new NativeHookManager(stackTrace, agent);
       const returns = normalizeInputReturn("void", DEFAULT_DECODER_SETTINGS);
       const [hooks] = await resultsOf(await manager.resolveHooks([nativeHook(LIBC, "bsearch", { returns })]));
@@ -1254,7 +1254,7 @@ describe("NativeHookManager", () => {
 
       async function callAtoi(overrides: Partial<NativeSymbolHookDeclaration>): Promise<NativeHookEvent> {
         const events: NativeHookEvent[] = [];
-        const agent = { addEventToLog: (event: NativeHookEvent) => events.push(event) } as unknown as FrookyAgent;
+        const agent = { addEventToLog: (event: NativeHookEvent) => events.push(event) } as unknown as AgentContext;
         const manager = new NativeHookManager(stackTrace, agent, { knownLibraries });
         const [hooks] = await resultsOf(await manager.resolveHooks([nativeHook(LIBC, "atoi", overrides)]));
         const atoi = new NativeFunction(hooks![0].address, "int", ["pointer"]);
@@ -1311,7 +1311,7 @@ describe("NativeHookManager", () => {
 
     it("doesn't record the calls that hook code makes, also the code of a Java hook", async () => {
       const events: NativeHookEvent[] = [];
-      const agent = { addEventToLog: (event: NativeHookEvent) => events.push(event) } as unknown as FrookyAgent;
+      const agent = { addEventToLog: (event: NativeHookEvent) => events.push(event) } as unknown as AgentContext;
       const addOne = new NativeFunction(cm.add_one, "int", ["int"]);
       // stands in for a decoder or a stack trace that calls the hooked function
       const reentrantStackTrace: PlatformStackTrace = {
@@ -1349,7 +1349,7 @@ describe("NativeHookManager", () => {
       // each hook names its param differently, so an event tells which hook recorded it
       async function setup(...paramNames: (string | [string, InputParamSettings])[]) {
         const events: NativeHookEvent[] = [];
-        const agent = { addEventToLog: (event: NativeHookEvent) => events.push(event) } as unknown as FrookyAgent;
+        const agent = { addEventToLog: (event: NativeHookEvent) => events.push(event) } as unknown as AgentContext;
         const manager = new NativeHookManager(stackTrace, agent);
         const returns = normalizeInputReturn("int", DEFAULT_DECODER_SETTINGS);
         const resolved = await resultsOf(
@@ -1508,7 +1508,7 @@ describe("NativeHookManager", () => {
 
       it("records the same address and hashCode, the function's, from every hook", async () => {
         const events: NativeHookEvent[] = [];
-        const agent = { addEventToLog: (event: NativeHookEvent) => events.push(event) } as unknown as FrookyAgent;
+        const agent = { addEventToLog: (event: NativeHookEvent) => events.push(event) } as unknown as AgentContext;
         const manager = new NativeHookManager(stackTrace, agent);
         const resolved = await resultsOf(await manager.resolveHooks([nativeHook(LIBC, "atoi"), nativeHook(LIBC, "atoi")]));
         const [first, second]: NativeHook[] = resolved.map((hooks) => ({

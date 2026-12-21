@@ -1,4 +1,4 @@
-import type { FrookyAgent } from "../../FrookyAgent";
+import { AgentContext } from "./agentContext";
 import { Param } from "../decoders/decodable";
 import { DEFAULT_HOOK_SETTINGS } from "../defaultValues";
 import { InputFrookyConfig } from "../frookyConfig";
@@ -10,6 +10,7 @@ import { InputSettings, mergeSettings } from "../inputParsing/inputSettings";
 import { isSwiftHookCollection } from "../inputParsing/inputSwiftHookCollection";
 import { logger } from "../logger";
 import { stringifyForLog } from "../logTypeName";
+import { errorMessage } from "../utils";
 import { compileArgFilter } from "./argFilter";
 import { compileCallerFilter } from "./callerFilter";
 import { Hook, HookKind } from "./hook";
@@ -41,7 +42,7 @@ export type HookKindDefinition<
   supportedSettings: SupportedHookSettings;
   normalizeCollection: (collection: TCollection, settings: FrookySettings, types: Readonly<Record<string, string>>) => TDeclaration[];
   finalizeHook?: (declaration: TDeclaration) => TDeclaration;
-  createManager: (agent: FrookyAgent) => TManager;
+  createManager: (agent: AgentContext) => TManager;
 };
 
 export function defineHookKind<
@@ -81,12 +82,12 @@ export function resetUnsupportedSettings<T>(hooks: T[], supportedSettings: Suppo
   });
 }
 
-function errorMessage(compile: () => unknown): string | undefined {
+function compileError(compile: () => unknown): string | undefined {
   try {
     compile();
     return undefined;
   } catch (e) {
-    return e instanceof Error ? e.message : String(e);
+    return errorMessage(e);
   }
 }
 
@@ -94,7 +95,7 @@ export function dropInvalidCallerFilters<T>(hooks: T[], kindName: string, config
   const warned = new Set<string>();
   return hooks.filter((hook) => {
     const callerFilter = (hook as { hookSettings?: HookSettings }).hookSettings?.callerFilter;
-    const reason = callerFilter && errorMessage(() => compileCallerFilter(callerFilter));
+    const reason = callerFilter && compileError(() => compileCallerFilter(callerFilter));
     if (!reason) return true;
     const filter = JSON.stringify(callerFilter);
     if (!warned.has(filter)) logger.warn(`Skipping the ${kindName} hooks of ${configLabel} with the invalid callerFilter ${filter}: ${reason}`);
@@ -107,7 +108,7 @@ export function dropInvalidArgFilters<T>(hooks: T[], kindName: string, configLab
   return hooks.filter((hook) => {
     for (const { settings } of (hook as { params?: Param[] }).params ?? []) {
       const { argFilter } = settings;
-      const reason = argFilter && errorMessage(() => compileArgFilter(argFilter));
+      const reason = argFilter && compileError(() => compileArgFilter(argFilter));
       if (reason === undefined) continue;
       logger.warn(`Skipping a ${kindName} hook of ${configLabel} with the invalid argFilter ${JSON.stringify(argFilter)}: ${reason}`);
       return false;

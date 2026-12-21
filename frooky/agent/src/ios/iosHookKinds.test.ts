@@ -1,4 +1,4 @@
-import { FrookyAgent } from "../FrookyAgent";
+import { AgentContext } from "../shared/hook/agentContext";
 import { NativeHookManager } from "../native/hook/nativeHookManager";
 import { resolveNamedTypes } from "../native/nativeTypes";
 import { DEFAULT_BASE_DECODER_SETTINGS, DEFAULT_HOOK_SETTINGS } from "../shared/defaultValues";
@@ -40,7 +40,7 @@ describe("iosHookKinds()", () => {
 
   it("has Objective-C, Swift and native hooks, each with its manager and descriptions", () => {
     const kinds = iosHookKinds();
-    const agent = {} as FrookyAgent;
+    const agent = {} as AgentContext;
 
     expect(kinds.map(({ kind, name, hooksMethods }) => [kind, name, hooksMethods])).toEqual([
       ["objc", "Objective-C", true],

@@ -7,7 +7,8 @@ import { paramNameHint } from "../../shared/inputParsing/inputDecodableTypes";
 import { isPrimitiveTypeName, isSameTypeName, isTypeNameWithoutPackage } from "../../shared/inputParsing/inputJavaNames";
 import { logger } from "../../shared/logger";
 import { logTypeName, logTypeNames } from "../../shared/logTypeName";
-import { compileNamePattern } from "../../shared/utils";
+import { compileNamePattern } from "../../shared/namePattern";
+import { errorMessage } from "../../shared/utils";
 import { classFactoryOf } from "../javaClassFactories";
 import { findBlockedMethod, warnBlockedMethod } from "./javaBlockedMethods";
 import { JavaHook } from "./javaHook";
@@ -34,7 +35,7 @@ export function resolveMethodHooks(javaClasses: Java.Wrapper[], declaration: Jav
       if (declaration.javaClass.includes("*") && e instanceof Error && e.message.includes("declares no constructors")) {
         logger.debug(e.message);
       } else {
-        logger.warn(e instanceof Error ? e.message : String(e));
+        logger.warn(errorMessage(e));
       }
     }
   }

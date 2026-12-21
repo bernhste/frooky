@@ -9,13 +9,12 @@ import subprocess
 import sys
 import tempfile
 import time
-from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from _devices import Device
-from benchmark_hooks import ANDROID_APP, machine_of
-from devices import _add_common_args, _add_selection_args, _apply_adb_host, _select_devices
+from _benchmark import ANDROID_APP, by_machine
+from _device import Device
+from _device_selection import add_common_args, add_selection_args, apply_adb_host, select_devices
 
 START_TIMEOUT = 40
 STOP_TIMEOUT = 30
@@ -106,25 +105,23 @@ def stress(device: Device, starts: int) -> int:
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
-    _add_common_args(parser)
-    _add_selection_args(parser, allow_all=True)
+    add_common_args(parser)
+    add_selection_args(parser, allow_all=True)
     parser.add_argument("-n", "--starts", type=int, default=20, help="Starts with and without installEarly each (default: 20)")
     return parser
 
 
 def main() -> int:
     args = build_parser().parse_args()
-    _apply_adb_host(args.adb_host)
+    apply_adb_host(args.adb_host)
     # Frida can't spawn an app with Gadget, e.g. on iOS.
-    devices = [device for device in _select_devices(args, default_all=False) if device.platform == "android" and device.frida_mode != "gadget"]
+    devices = [device for device in select_devices(args, default_all=False) if device.platform == "android" and device.frida_mode != "gadget"]
     if not devices:
         print("No Android device with frida-server selected", file=sys.stderr)
         return 1
-    by_machine: dict[str, list[Device]] = defaultdict(list)
-    for device in devices:
-        by_machine[machine_of(device)].append(device)
-    with ThreadPoolExecutor(max_workers=len(by_machine)) as pool:
-        failures = sum(pool.map(lambda group: sum(stress(device, args.starts) for device in group), by_machine.values()))
+    groups = by_machine(devices)
+    with ThreadPoolExecutor(max_workers=len(groups)) as pool:
+        failures = sum(pool.map(lambda group: sum(stress(device, args.starts) for device in group), groups))
     return 1 if failures else 0
 
 

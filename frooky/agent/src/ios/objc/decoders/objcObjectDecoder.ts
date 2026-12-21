@@ -3,7 +3,8 @@ import { Decoder } from "../../../shared/decoders/baseDecoder";
 import { DecodedValue } from "../../../shared/decoders/decodedValue";
 import { childSettings, expansionLimit } from "../../../shared/decoders/recursiveDecoder";
 import { DecoderSettings } from "../../../shared/frookySettings";
-import { addEntry, base64ReadLimit, decodeBase64Value, formatBytes, toHex, toUtf8, truncateString } from "../../../shared/utils";
+import { addEntry, truncateString } from "../../../shared/utils";
+import { bytesToString, base64ReadLimit, decodeBase64Value, formatBytes, toHex } from "../../../shared/bytes";
 import { objcMessages } from "../objcMessages";
 
 const NS_UTF8_STRING_ENCODING = 4;
@@ -234,7 +235,7 @@ export class ObjcBase64Decoder extends Decoder<NativePointer> {
     if (value.isNull()) return { type: this.type, name: this.name, value: null };
     const { maxLength } = this.settings;
     const [bytes, truncated] = objectBytes(value, base64ReadLimit(maxLength));
-    return { type: this.type, name: this.name, value: decodeBase64Value(toUtf8(bytes), maxLength, truncated) };
+    return { type: this.type, name: this.name, value: decodeBase64Value(bytesToString(bytes), maxLength, truncated) };
   }
 }
 

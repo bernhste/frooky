@@ -1,5 +1,5 @@
 import ObjC from "frida-objc-bridge";
-import { FrookyAgent } from "../../../FrookyAgent";
+import { AgentContext } from "../../../shared/hook/agentContext";
 import { moduleRegistry } from "../../../gum/moduleRegistry";
 import { DEFAULT_BASE_DECODER_SETTINGS, DEFAULT_DECODER_SETTINGS, DEFAULT_HOOK_SETTINGS } from "../../../shared/defaultValues";
 import { filteredCallCount } from "../../../shared/hook/hook";
@@ -9,7 +9,8 @@ import { InputParam, normalizeInputParams } from "../../../shared/inputParsing/i
 import { logger } from "../../../shared/logger";
 import { PlatformStackTrace } from "../../../shared/platformStackTrace";
 import { itWithCModule, untilHooked } from "../../../shared/testSupport";
-import { compileNamePattern, sleepMilliseconds } from "../../../shared/utils";
+import { compileNamePattern } from "../../../shared/namePattern";
+import { sleepMilliseconds } from "../../../shared/utils";
 import { ObjcHook } from "./objcHook";
 import { ObjcHookEvent } from "./objcHookEvent";
 import { loadedClassesMatching, ObjcHookManager, ObjcHookOptions } from "./objcHookManager";
@@ -113,7 +114,7 @@ async function resultsOf<T>(resolutions: Resolution<T>[]): Promise<T[]> {
 // Resolves and installs the hooks of `declarations`, calls `call` until one fires, and returns the events
 async function eventsOf(declarations: ObjcHookDeclaration | ObjcHookDeclaration[], call: () => void): Promise<ObjcHookEvent[]> {
   const events: ObjcHookEvent[] = [];
-  const agent = { addEventToLog: (event: ObjcHookEvent) => events.push(event) } as unknown as FrookyAgent;
+  const agent = { addEventToLog: (event: ObjcHookEvent) => events.push(event) } as unknown as AgentContext;
   const manager = new ObjcHookManager(stackTrace, agent);
   const resolved = await resultsOf(await manager.resolveHooks([declarations].flat()));
   expect(resolved).not.toContain(null);
@@ -146,7 +147,7 @@ describe("ObjcHookManager", () => {
 
   it("builds no stack trace for a call that the argFilter drops", async () => {
     const build = fn(() => ({ javaStackTrace: [], nativeStackTrace: [] }));
-    const manager = new ObjcHookManager({ build } as unknown as PlatformStackTrace, {} as FrookyAgent);
+    const manager = new ObjcHookManager({ build } as unknown as PlatformStackTrace, {} as AgentContext);
     const [hook] = (
       await resultsOf(
         await manager.resolveHooks([
@@ -174,7 +175,7 @@ describe("ObjcHookManager", () => {
 
   describe("resolveHooks()", () => {
     it("resolves a method by its selector, with the types of its type encoding", async () => {
-      const manager = new ObjcHookManager(stackTrace, {} as FrookyAgent);
+      const manager = new ObjcHookManager(stackTrace, {} as AgentContext);
 
       const [hooks] = await resultsOf(await manager.resolveHooks([objcHook("-add:to:")]));
 
@@ -188,7 +189,7 @@ describe("ObjcHookManager", () => {
     });
 
     it("tells instance and class methods apart by - and +", async () => {
-      const manager = new ObjcHookManager(stackTrace, {} as FrookyAgent);
+      const manager = new ObjcHookManager(stackTrace, {} as AgentContext);
 
       const [instanceHooks, classHooks, bothHooks] = await resultsOf(
         await manager.resolveHooks([objcHook("-version"), objcHook("+version"), objcHook("version")]),
@@ -200,7 +201,7 @@ describe("ObjcHookManager", () => {
     });
 
     it("matches a selector pattern against the methods the class implements", async () => {
-      const manager = new ObjcHookManager(stackTrace, {} as FrookyAgent);
+      const manager = new ObjcHookManager(stackTrace, {} as AgentContext);
 
       const [hooks] = await resultsOf(await manager.resolveHooks([objcHook("-*:")]));
 
@@ -210,7 +211,7 @@ describe("ObjcHookManager", () => {
     });
 
     it("matches a class name pattern against the classes that implement the method", async () => {
-      const manager = new ObjcHookManager(stackTrace, {} as FrookyAgent);
+      const manager = new ObjcHookManager(stackTrace, {} as AgentContext);
 
       const [hooks] = await resultsOf(await manager.resolveHooks([objcHook("+stringWithUTF8String:", { objcClass: "NSStrin*" })]));
 
@@ -218,7 +219,7 @@ describe("ObjcHookManager", () => {
     });
 
     it("skips a method with another number of params than it takes", async () => {
-      const manager = new ObjcHookManager(stackTrace, {} as FrookyAgent);
+      const manager = new ObjcHookManager(stackTrace, {} as AgentContext);
       const warnSpy = spyOn(logger, "warn");
       const params = normalizeInputParams([["int", "a"]], DEFAULT_DECODER_SETTINGS);
 
@@ -233,7 +234,7 @@ describe("ObjcHookManager", () => {
     });
 
     it("keeps the type encoding's types beside declared params and warns about one of another register class", async () => {
-      const manager = new ObjcHookManager(stackTrace, {} as FrookyAgent);
+      const manager = new ObjcHookManager(stackTrace, {} as AgentContext);
       const params = normalizeInputParams([["int", "value"]], DEFAULT_DECODER_SETTINGS);
 
       const [hooks, messages] = await resolveWithWarnings(manager, [objcHook("-scale:", { params })]);
@@ -249,7 +250,7 @@ describe("ObjcHookManager", () => {
     });
 
     it("doesn't warn about a declared type of the same register class", async () => {
-      const manager = new ObjcHookManager(stackTrace, {} as FrookyAgent);
+      const manager = new ObjcHookManager(stackTrace, {} as AgentContext);
       const params = normalizeInputParams(
         [
           ["long", "a"],
@@ -266,7 +267,7 @@ describe("ObjcHookManager", () => {
     });
 
     it("tells which subclasses implement a hooked method themselves", async () => {
-      const manager = new ObjcHookManager(stackTrace, {} as FrookyAgent);
+      const manager = new ObjcHookManager(stackTrace, {} as AgentContext);
       const warnSpy = spyOn(logger, "warn");
 
       const [hooks] = await resultsOf(await manager.resolveHooks([objcHook("-add:to:")]));
@@ -280,7 +281,7 @@ describe("ObjcHookManager", () => {
     });
 
     it("with includeSubclasses, also hooks the subclasses that implement the method themselves", async () => {
-      const manager = new ObjcHookManager(stackTrace, {} as FrookyAgent);
+      const manager = new ObjcHookManager(stackTrace, {} as AgentContext);
       const warnSpy = spyOn(logger, "warn");
 
       const [hooks] = await resultsOf(await manager.resolveHooks([objcHook("-add:to:", { includeSubclasses: true })]));
@@ -295,7 +296,7 @@ describe("ObjcHookManager", () => {
     });
 
     it("tells once which methods of the class share a hooked method's implementation, whose calls the hook records too", async () => {
-      const manager = new ObjcHookManager(stackTrace, {} as FrookyAgent);
+      const manager = new ObjcHookManager(stackTrace, {} as AgentContext);
       const warnSpy = spyOn(logger, "warn");
 
       const [one, pattern] = await resultsOf(
@@ -321,7 +322,7 @@ describe("ObjcHookManager", () => {
     });
 
     it("waits for a class that isn't loaded", async () => {
-      const manager = new ObjcHookManager(stackTrace, {} as FrookyAgent);
+      const manager = new ObjcHookManager(stackTrace, {} as AgentContext);
 
       const [resolution] = await manager.resolveHooks([objcHook("-anything", { objcClass: "FrookyClassThatIsNeverLoaded" })]);
 
@@ -330,7 +331,7 @@ describe("ObjcHookManager", () => {
 
     it("resolves the methods of a class once the framework that has it loads", async () => {
       const framework = unloadedFramework();
-      const manager = new ObjcHookManager(stackTrace, {} as FrookyAgent);
+      const manager = new ObjcHookManager(stackTrace, {} as AgentContext);
 
       const [resolution] = await manager.resolveHooks([objcHook("-*", { objcClass: framework.objcClass })]);
       const result = await resolution;
@@ -344,7 +345,7 @@ describe("ObjcHookManager", () => {
 
     it("stops waiting for an unloaded class once its declaration is removed", async () => {
       const framework = unloadedFramework();
-      const manager = new ObjcHookManager(stackTrace, {} as FrookyAgent);
+      const manager = new ObjcHookManager(stackTrace, {} as AgentContext);
       const registerSpy = spyOn(manager, "registerHooks");
       const cancellations: (() => void)[] = [];
       let removed = false;
@@ -372,7 +373,7 @@ describe("ObjcHookManager", () => {
 
     it("matches a class pattern once a framework with a matching class loads", async () => {
       const framework = unloadedFramework((objcClass) => `${objcClass.slice(0, -1)}*`);
-      const manager = new ObjcHookManager(stackTrace, {} as FrookyAgent);
+      const manager = new ObjcHookManager(stackTrace, {} as AgentContext);
 
       const [resolution] = await manager.resolveHooks([objcHook("-*", { objcClass: framework.pattern })]);
       const result = await resolution;
@@ -401,7 +402,7 @@ describe("ObjcHookManager", () => {
       const events: ObjcHookEvent[] = [];
       const manager = new ObjcHookManager(
         stackTrace,
-        { addEventToLog: (event: ObjcHookEvent) => events.push(event) } as unknown as FrookyAgent,
+        { addEventToLog: (event: ObjcHookEvent) => events.push(event) } as unknown as AgentContext,
         SWIZZLE,
       );
       const [hooks] = await resultsOf(await manager.resolveHooks([systemHook]));
@@ -424,7 +425,7 @@ describe("ObjcHookManager", () => {
     });
 
     it("swizzles no method afterwards", async () => {
-      const manager = new ObjcHookManager(stackTrace, {} as FrookyAgent, SWIZZLE);
+      const manager = new ObjcHookManager(stackTrace, {} as AgentContext, SWIZZLE);
       const [hooks] = await resultsOf(await manager.resolveHooks([systemHook]));
       await manager.prepareDetach();
       const warnSpy = spyOn(logger, "warn");
@@ -439,7 +440,7 @@ describe("ObjcHookManager", () => {
     });
 
     it("skips a hook whose slice names no parameter, warns once and installs the others", async () => {
-      const manager = new ObjcHookManager(stackTrace, {} as FrookyAgent);
+      const manager = new ObjcHookManager(stackTrace, {} as AgentContext);
       const [[invalid], [valid]] = (await resultsOf(
         await manager.resolveHooks([
           objcHook("+stringWithUTF8String:", {
@@ -474,7 +475,7 @@ describe("ObjcHookManager", () => {
       const events: ObjcHookEvent[] = [];
       const manager = new ObjcHookManager(
         stackTrace,
-        { addEventToLog: (event: ObjcHookEvent) => events.push(event) } as unknown as FrookyAgent,
+        { addEventToLog: (event: ObjcHookEvent) => events.push(event) } as unknown as AgentContext,
         SWIZZLE,
       );
       const params = normalizeInputParams([["int", "value"]], DEFAULT_DECODER_SETTINGS);
@@ -527,7 +528,7 @@ describe("ObjcHookManager", () => {
     for (const { method, call, result, args } of SWIZZLED_CALLS) {
       it(`passes the struct of ${method} on and decodes its arguments`, async () => {
         const events: ObjcHookEvent[] = [];
-        const agent = { addEventToLog: (event: ObjcHookEvent) => events.push(event) } as unknown as FrookyAgent;
+        const agent = { addEventToLog: (event: ObjcHookEvent) => events.push(event) } as unknown as AgentContext;
         const manager = new ObjcHookManager(stackTrace, agent, SWIZZLE);
         const [hooks] = await resolveWithWarnings(manager, [objcHook(method, { objcClass: "NSString" })]);
         expect(manager.registerHooks(hooks)).toBe(1);
@@ -548,7 +549,7 @@ describe("ObjcHookManager", () => {
     }
 
     it("doesn't claim to hook a method of iOS without a jailbreak if it can't pass its types on", async () => {
-      const manager = new ObjcHookManager(stackTrace, {} as FrookyAgent, { codeSigningPolicy: "required" });
+      const manager = new ObjcHookManager(stackTrace, {} as AgentContext, { codeSigningPolicy: "required" });
       const [[hook]] = await resolveWithWarnings(manager, [objcHook("-rangeOfString:", { objcClass: "NSString" })]);
       const warnSpy = spyOn(logger, "warn");
       try {
@@ -574,7 +575,7 @@ describe("ObjcHookManager", () => {
       const events: ObjcHookEvent[] = [];
       const manager = new ObjcHookManager(
         stackTrace,
-        { addEventToLog: (event: ObjcHookEvent) => events.push(event) } as unknown as FrookyAgent,
+        { addEventToLog: (event: ObjcHookEvent) => events.push(event) } as unknown as AgentContext,
         options,
       );
       const hooks = (await resultsOf(await manager.resolveHooks(declarations))).flat() as ObjcHook[];
@@ -739,7 +740,7 @@ describe("ObjcHookManager", () => {
     const currentImplementation = (hook: ObjcHook): NativePointer => ObjC.api.method_getImplementation(hook.methodHandle!).strip();
 
     async function installed(options: ObjcHookOptions, declaration: ObjcHookDeclaration): Promise<{ manager: ObjcHookManager; hooks: ObjcHook[] }> {
-      const manager = new ObjcHookManager(stackTrace, {} as FrookyAgent, options);
+      const manager = new ObjcHookManager(stackTrace, {} as AgentContext, options);
       const [hooks] = await resultsOf(await manager.resolveHooks([declaration]));
       expect(manager.registerHooks(hooks!)).toBe(hooks!.length);
       return { manager, hooks: hooks! };
@@ -801,7 +802,7 @@ describe("ObjcHookManager", () => {
     // record and the debug messages logged since
     async function installFiltered(declarations: ObjcHookDeclaration[]) {
       const events: ObjcHookEvent[] = [];
-      const manager = new ObjcHookManager(stackTrace, { addEventToLog: (event: ObjcHookEvent) => events.push(event) } as unknown as FrookyAgent);
+      const manager = new ObjcHookManager(stackTrace, { addEventToLog: (event: ObjcHookEvent) => events.push(event) } as unknown as AgentContext);
       const hooks = (await resultsOf(await manager.resolveHooks(declarations))).flat() as ObjcHook[];
       const debugSpy = spyOn(logger, "debug");
       const debug = () => debugSpy.mock.calls.map(([message]) => String(message));

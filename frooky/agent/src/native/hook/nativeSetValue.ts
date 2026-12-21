@@ -1,4 +1,3 @@
-import { bitsFromNumber, NativeArgSlot } from "../../gum/nativeFloatArgs";
 import { Param, RetType } from "../../shared/decoders/decodable";
 import { SetValue } from "../../shared/frookySettings";
 import { integerBits, isSetBytes, setBytes, setInteger, setNotSupported, setNumber } from "../../shared/hook/setValue";
@@ -109,51 +108,4 @@ function bytesOfNumbers(cType: string, fridaType: { pointee: FridaFundamentalTyp
     else view.setBigUint64(offset, bits, true);
   });
   return bytes;
-}
-
-// Writes the bits of a `set` into the register or stack slot the caller used.
-export function writeArgSlot(args: InvocationArguments, context: CpuContext, slot: NativeArgSlot, bits: NativePointer): void {
-  if (slot.kind === "int") {
-    args[slot.argIndex] = bits;
-    return;
-  }
-  if (slot.kind === "stack") {
-    if (slot.byteLength >= 8) {
-      args[slot.argIndex] = bits;
-      return;
-    }
-    // Several arguments share one 8-byte word on Apple's arm64, so keep the bits of the others.
-    const mask = uint64(2)
-      .shl(slot.byteLength * 8 - 1)
-      .sub(1);
-    const kept = args[slot.argIndex].and(mask.shl(slot.bitOffset).not());
-    args[slot.argIndex] = kept.or(bits.and(mask).shl(slot.bitOffset));
-    return;
-  }
-  writeFloatRegister(context, slot.fpIndex, slot.byteLength, bits);
-}
-
-const XMM_REGISTERS = ["xmm0", "xmm1", "xmm2", "xmm3", "xmm4", "xmm5", "xmm6", "xmm7"];
-const S_REGISTERS = ["s0", "s1", "s2", "s3", "s4", "s5", "s6", "s7"];
-const D_REGISTERS = ["d0", "d1", "d2", "d3", "d4", "d5", "d6", "d7"];
-
-// Frida exposes d<n>/s<n> on arm64 as numbers and xmm<n> on x86-64 as an ArrayBuffer.
-export function writeFloatRegister(context: CpuContext, fpIndex: number, byteLength: 4 | 8, bits: NativePointer): void {
-  const registers = context as unknown as Record<string, unknown>;
-  const armName = byteLength === 4 ? S_REGISTERS[fpIndex] : D_REGISTERS[fpIndex];
-  if (armName in registers) {
-    const scratch = Memory.alloc(8);
-    scratch.writePointer(bits);
-    registers[armName] = byteLength === 4 ? scratch.readFloat() : scratch.readDouble();
-    return;
-  }
-  const buffer = new ArrayBuffer(16);
-  const view = new DataView(buffer);
-  if (byteLength === 4) view.setUint32(0, bits.toUInt32(), true);
-  else view.setBigUint64(0, BigInt(bits.toString()) & 0xffffffffffffffffn, true);
-  registers[XMM_REGISTERS[fpIndex]] = buffer;
-}
-
-export function floatBits(value: number, byteLength: 4 | 8): NativePointer {
-  return bitsFromNumber(value, byteLength);
 }

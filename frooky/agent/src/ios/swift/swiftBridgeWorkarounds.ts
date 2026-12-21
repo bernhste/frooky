@@ -22,6 +22,7 @@ import {
   typeName,
   ValueInstance,
 } from "frida-swift-bridge/abi";
+import { D_REGISTERS, S_REGISTERS } from "../../gum/nativeFloatArgs";
 import { isSwiftBridgeObject, typeBridgesToObjc } from "./decoders/swiftBridging";
 import { plainReaderOf, SwiftArray, SwiftData, SwiftHashTable } from "./decoders/swiftMemoryReaders";
 import { isPreparedByGumGraft } from "../appImports";
@@ -290,8 +291,6 @@ function planFallbackType(rawType: string): FallbackPlan {
 }
 
 const ARM64_X = ["x0", "x1", "x2", "x3", "x4", "x5", "x6", "x7"];
-const ARM64_D = ["d0", "d1", "d2", "d3", "d4", "d5", "d6", "d7"];
-const ARM64_S = ["s0", "s1", "s2", "s3", "s4", "s5", "s6", "s7"];
 
 function readImportedCFromRegs(
   ctx: Record<string, NativePointer | number>,
@@ -310,7 +309,7 @@ function readImportedCFromRegs(
       return cKind === "float" ? buf.readFloat() : buf.readDouble();
     }
     if (next.fp >= 8) throw new Error("stack FP arguments are unsupported in __C fallback");
-    return ctx[(cKind === "float" ? ARM64_S : ARM64_D)[next.fp++]] as number;
+    return ctx[(cKind === "float" ? S_REGISTERS : D_REGISTERS)[next.fp++]] as number;
   }
   if (next.gp >= 8) throw new Error("stack GP arguments are unsupported in __C fallback");
   const first = ctx[ARM64_X[next.gp++]] as NativePointer;
@@ -338,10 +337,10 @@ function readScalarsFromRegs(
     const at = scratch.add(scalar.offset);
     if (scalar.cls === "double") {
       if (next.fp >= 8) throw new Error("stack FP arguments are unsupported in __C fallback");
-      at.writeDouble(ctx[ARM64_D[next.fp++]] as number);
+      at.writeDouble(ctx[D_REGISTERS[next.fp++]] as number);
     } else if (scalar.cls === "float") {
       if (next.fp >= 8) throw new Error("stack FP arguments are unsupported in __C fallback");
-      at.writeFloat(ctx[ARM64_S[next.fp++]] as number);
+      at.writeFloat(ctx[S_REGISTERS[next.fp++]] as number);
     } else {
       if (next.gp >= 8) throw new Error("stack GP arguments are unsupported in __C fallback");
       const word = Memory.alloc(8).writePointer(ctx[ARM64_X[next.gp++]] as NativePointer);
@@ -569,7 +568,7 @@ function planPlainValues(types: string[], isReturn = false): RegisterReader[] | 
       readers.push((registers, indirectReturn) => read(isReturn ? indirectReturn! : registers[register]));
     } else {
       const scalars = loweredScalarsOf(metadata).map(({ offset, cls }) => {
-        const register = cls === "int" ? ARM64_X[gp++] : (cls === "double" ? ARM64_D : ARM64_S)[fp++];
+        const register = cls === "int" ? ARM64_X[gp++] : (cls === "double" ? D_REGISTERS : S_REGISTERS)[fp++];
         return { cls, register, target: scratch.add(offset) };
       });
       if (metadata.typeLayout.size > MAX_DIRECT_SIZE) return undefined;
@@ -595,7 +594,7 @@ function planPlainValues(types: string[], isReturn = false): RegisterReader[] | 
         });
       }
     }
-    if (gp > ARM64_X.length || fp > ARM64_D.length) return undefined;
+    if (gp > ARM64_X.length || fp > D_REGISTERS.length) return undefined;
   }
   return readers;
 }
@@ -680,7 +679,7 @@ function hookContinuation(continuation: NativePointer): boolean {
         savedRegisters ??= Memory.alloc(SAVED_REGISTERS_SIZE);
         for (let i = 0; i < 8; i++) {
           savedRegisters.add(i * 8).writePointer(registers[ARM64_X[i]]);
-          savedRegisters.add(SAVED_D_OFFSET + i * 8).writeDouble(registers[ARM64_D[i]]);
+          savedRegisters.add(SAVED_D_OFFSET + i * 8).writeDouble(registers[D_REGISTERS[i]]);
         }
         savedRegisters.add(SAVED_X20_OFFSET).writePointer(registers.x20);
         completeAsyncCall!.call({ returnAddress: this.returnAddress }, asyncContext, savedRegisters);

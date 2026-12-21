@@ -1,4 +1,4 @@
-import { compileNamePattern } from "../../shared/utils";
+import { compileNamePattern } from "../../shared/namePattern";
 
 export type SwiftMethodSignature = {
   methodName: string;

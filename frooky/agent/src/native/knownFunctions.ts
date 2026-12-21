@@ -2,7 +2,7 @@ import { BaseDecoderSettings } from "../shared/frookySettings";
 import { NativeHookDeclaration } from "../shared/hook/hookDeclaration";
 import { normalizeInputParams, normalizeInputReturn } from "../shared/inputParsing/inputDecodableTypes";
 import { InputNativeHookBase } from "../shared/inputParsing/inputNativeHookCollection";
-import { compileNamePattern } from "../shared/utils";
+import { compileNamePattern } from "../shared/namePattern";
 
 type KnownFunction = Required<Pick<InputNativeHookBase, "params">> & Pick<InputNativeHookBase, "returns">;
 

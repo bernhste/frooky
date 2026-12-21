@@ -171,7 +171,7 @@ describe("FrookyAgent", () => {
   describe("loadFrookyConfig()", () => {
     it("calls readiness.holdBack() once hook managers are created", () => {
       const manager = fakePlatformHookManager() as unknown as HookManager<any, any, any>;
-      const calls: [FrookyAgent, HookManager<any, any, any> | undefined][] = [];
+      const calls: unknown[][] = [];
       const agent = new FrookyAgent({
         platform: "android",
         hookKinds: [fakeJavaHookKind(fakeNormalizeCollection(), manager)],

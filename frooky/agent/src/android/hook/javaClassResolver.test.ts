@@ -1,5 +1,5 @@
 import Java from "frida-java-bridge";
-import { FrookyAgent } from "../../FrookyAgent";
+import { AgentContext } from "../../shared/hook/agentContext";
 import { DEFAULT_BASE_DECODER_SETTINGS, DEFAULT_HOOK_SETTINGS } from "../../shared/defaultValues";
 import { JavaHookDeclaration } from "../../shared/hook/hookDeclaration";
 import { isWaiting, Resolution } from "../../shared/hook/hookManager";
@@ -11,7 +11,7 @@ import { JavaHook } from "./javaHook";
 import { createTestHookManager } from "./testHookManager";
 
 const stackTrace: PlatformStackTrace = { build: () => ({ javaStackTrace: [], nativeStackTrace: [] }) };
-const frookyAgent = {} as FrookyAgent;
+const frookyAgent = {} as AgentContext;
 
 function javaHook(javaClass: string, method: string, classLoader?: string): JavaHookDeclaration {
   return { javaClass, method, classLoader, hookSettings: DEFAULT_HOOK_SETTINGS, decoderSettings: DEFAULT_BASE_DECODER_SETTINGS };

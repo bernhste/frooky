@@ -3,7 +3,8 @@ import { Decodable } from "../../../shared/decoders/decodable";
 import { DecodedValue } from "../../../shared/decoders/decodedValue";
 import { logger } from "../../../shared/logger";
 import { logTypeName } from "../../../shared/logTypeName";
-import { compileNamePattern } from "../../../shared/utils";
+import { compileNamePattern } from "../../../shared/namePattern";
+import { errorMessage } from "../../../shared/utils";
 import { classFactoryOf, useDeclaredClass } from "../../javaClassFactories";
 
 const constantCache = new Map<string, DecodedValue[]>();
@@ -84,7 +85,7 @@ export function classConstants(className: string, pattern: string, type: string,
     }
     return constants;
   } catch (e) {
-    logger.warn(`${e instanceof Error ? e.message : e}, the value is decoded as it is.`);
+    logger.warn(`${errorMessage(e)}, the value is decoded as it is.`);
     return [];
   }
 }

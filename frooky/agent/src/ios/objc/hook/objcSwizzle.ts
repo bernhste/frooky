@@ -5,10 +5,9 @@ import { swizzledStackFrames } from "../../../gum/nativeStackTrace";
 import { detectUnsafeContext } from "../../../gum/unsafeContext";
 import { countFilteredCall } from "../../../shared/hook/hook";
 import { enterHookCode, leaveHookCode } from "../../../shared/hook/hookCodeGuard";
-import { setTimeoutOnJsThread } from "../../../shared/jsThread";
+import { CallCounts, RetiredCalls } from "../../../shared/hook/retiredCalls";
 import { logger } from "../../../shared/logger";
 import { EMPTY_STACK_TRACE, HookStackTrace, UnsafeContext } from "../../../shared/platformStackTrace";
-import { sleepMilliseconds } from "../../../shared/utils";
 import { canPassOnStructs, planArgPlaces, writeStruct } from "../objcStructs";
 import { ObjcCallTypes, ObjcMethodSignature, StructLayout } from "../objcTypeEncoding";
 import { describeObjcHook } from "./objcHook";
@@ -31,9 +30,7 @@ export type SwizzleCallTypes = ObjcCallTypes & Pick<ObjcMethodSignature, "struct
 
 const noStackTrace = (): HookStackTrace => EMPTY_STACK_TRACE;
 
-const RETIRED_SWIZZLE_IDLE_MS = 1000;
-
-type SwizzledMethod<C> = {
+type SwizzledMethod<C> = CallCounts & {
   methodHandle: NativePointer;
   classHandle?: NativePointer;
   origImp: NativePointer;
@@ -41,11 +38,7 @@ type SwizzledMethod<C> = {
   callback: NativeCallback<NativeCallbackReturnType, NativeCallbackArgumentType[]>;
   hooks: readonly SwizzledObjcHook<C>[];
   maxFrames: number;
-  inFlight: number;
-  finished: number;
 };
-
-type RetiredSwizzle = { entry: SwizzledMethod<unknown>; finished: number };
 
 function mostStackFrames(hooks: readonly SwizzledObjcHook[]): number {
   return Math.max(0, ...hooks.map((h) => (h.needsStackTrace ? h.maxStackFrames : 0)));
@@ -114,17 +107,18 @@ function setImplementation(method: NativePointer, implementation: NativePointer,
 // Swizzles via setImplementation(), deferring callback release until no call is in flight and none finished for idleMs.
 export class ObjcSwizzler<C = unknown> {
   private readonly methods = new Map<string, SwizzledMethod<C>>();
-  private retired: RetiredSwizzle[] = [];
-  private releaseScheduled = false;
+  private readonly retired: RetiredCalls<SwizzledMethod<C>>;
   private restored = false;
 
   constructor(
-    private readonly idleMs = RETIRED_SWIZZLE_IDLE_MS,
+    idleMs?: number,
     private readonly detectUnsafe: (ctx?: CpuContext) => UnsafeContext | undefined = detectUnsafeContext,
-  ) {}
+  ) {
+    this.retired = new RetiredCalls(idleMs);
+  }
 
   get retiredCount(): number {
-    return this.retired.length;
+    return this.retired.size;
   }
 
   hooksAt(methodHandle: NativePointer): readonly SwizzledObjcHook<C>[] {
@@ -289,32 +283,11 @@ export class ObjcSwizzler<C = unknown> {
     this.restored = true;
     for (const entry of this.methods.values()) this.restore(entry);
     this.methods.clear();
-    const deadline = Date.now() + timeoutMs;
-    while (this.retired.length > 0) {
-      if (Date.now() >= deadline) return false;
-      await sleepMilliseconds(Math.min(50, this.idleMs));
-    }
-    return true;
+    return this.retired.whenReleased(timeoutMs);
   }
 
   private restore(entry: SwizzledMethod<C>): void {
     setImplementation(entry.methodHandle, entry.origImp, entry.classHandle);
-    this.retired.push({ entry: entry as SwizzledMethod<unknown>, finished: entry.finished });
-    this.scheduleRelease();
-  }
-
-  private scheduleRelease(): void {
-    if (this.releaseScheduled) return;
-    this.releaseScheduled = true;
-    setTimeoutOnJsThread(() => {
-      this.releaseScheduled = false;
-      this.retired = this.retired.filter((retired) => {
-        const { inFlight, finished } = retired.entry;
-        const idle = inFlight === 0 && finished === retired.finished;
-        retired.finished = finished;
-        return !idle;
-      });
-      if (this.retired.length > 0) this.scheduleRelease();
-    }, this.idleMs);
+    this.retired.add(entry, entry);
   }
 }

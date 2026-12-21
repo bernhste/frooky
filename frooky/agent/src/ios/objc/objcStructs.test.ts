@@ -1,5 +1,5 @@
 import ObjC from "frida-objc-bridge";
-import { FrookyAgent } from "../../FrookyAgent";
+import { AgentContext } from "../../shared/hook/agentContext";
 import { DEFAULT_BASE_DECODER_SETTINGS, DEFAULT_HOOK_SETTINGS } from "../../shared/defaultValues";
 import { isWaiting } from "../../shared/hook/hookManager";
 import { PlatformStackTrace } from "../../shared/platformStackTrace";
@@ -140,7 +140,7 @@ async function call(test: Case, index: number, mechanism: ObjcHookMechanism): Pr
   implementations.push(implementation);
   ObjC.api.class_addMethod(TestClass.handle, ObjC.selector(selector), implementation, Memory.allocUtf8String(test.encoding));
   const events: ObjcHookEvent[] = [];
-  const agent = { addEventToLog: (event: ObjcHookEvent) => events.push(event) } as unknown as FrookyAgent;
+  const agent = { addEventToLog: (event: ObjcHookEvent) => events.push(event) } as unknown as AgentContext;
   const manager = new ObjcHookManager(stackTrace, agent, { mechanism });
   const declaration = {
     objcClass: CLASS_NAME,

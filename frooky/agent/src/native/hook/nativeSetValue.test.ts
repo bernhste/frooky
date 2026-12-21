@@ -1,4 +1,7 @@
-import { FrookyAgent } from "../../FrookyAgent";
+import { AgentContext } from "../../shared/hook/agentContext";
+import { Decoder } from "../../shared/decoders/baseDecoder";
+import { DecodedValue } from "../../shared/decoders/decodedValue";
+import { DecoderArgValues } from "../../shared/decoders/decoderArgs";
 import { DEFAULT_BASE_DECODER_SETTINGS, DEFAULT_DECODER_SETTINGS, DEFAULT_HOOK_SETTINGS } from "../../shared/defaultValues";
 import { DecoderSettings, HookSettings, SetValue } from "../../shared/frookySettings";
 import { InputParam, normalizeInputParams, normalizeInputReturn } from "../../shared/inputParsing/inputDecodableTypes";
@@ -38,10 +41,18 @@ const cm = canCompileCModule
 `)
   : null!;
 
-async function setup() {
+// Can't decode the value that a test sets.
+class FailingNativeHookManager extends NativeHookManager {
+  protected decodeValue(decoder: Decoder<NativePointer>, value: NativePointer, what: string, args?: DecoderArgValues): DecodedValue {
+    if (value.equals(ptr(99))) throw new Error("can't decode 99");
+    return super.decodeValue(decoder, value, what, args);
+  }
+}
+
+async function setup(Manager = NativeHookManager) {
   const events: NativeHookEvent[] = [];
-  const agent = { addEventToLog: (event: NativeHookEvent) => events.push(event) } as unknown as FrookyAgent;
-  const manager = new NativeHookManager(stackTrace, agent);
+  const agent = { addEventToLog: (event: NativeHookEvent) => events.push(event) } as unknown as AgentContext;
+  const manager = new Manager(stackTrace, agent);
   const installed: NativeHook[] = [];
   // A resolved hook of a real export, whose address is then pointed at the CModule's function.
   const [base] = (await manager.resolveHooks([
@@ -150,6 +161,18 @@ describeWithCModule("NativeHookManager with 'set'", () => {
       const echo = new NativeFunction(cm.echo_int, "int", ["int"]);
       expect(echo(42)).toBe(99);
       expect(events[0].returnValue).toEqual({ type: "int", originalValue: 42, value: 99 });
+    } finally {
+      cleanup();
+    }
+  });
+
+  it("records the call if it can't decode the new return value", async () => {
+    const { events, hookAt, cleanup } = await setup(FailingNativeHookManager);
+    hookAt("echo_int", [["int", "v"]], ["int", { set: 99 }] as unknown as InputReturn);
+    try {
+      const echo = new NativeFunction(cm.echo_int, "int", ["int"]);
+      expect(echo(42)).toBe(99);
+      expect(events.map((event) => event.returnValue)).toEqual([{ type: "int", originalValue: 42, value: undefined }]);
     } finally {
       cleanup();
     }

@@ -1,7 +1,7 @@
 import { Decoder } from "../../shared/decoders/baseDecoder";
 import { DecodedValue } from "../../shared/decoders/decodedValue";
 import { logger } from "../../shared/logger";
-import { bytesToString } from "../../shared/utils";
+import { bytesToString } from "../../shared/bytes";
 import { decodeConstant } from "../../shared/decoders/constantNames";
 import { presetConstants } from "./nativeConstantPresets";
 

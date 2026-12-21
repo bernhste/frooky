@@ -1,5 +1,4 @@
-import { DecodedReturnValue, DecodedValue } from "../decoders/decodedValue";
-import { DecodedArgs } from "../hook/hookManager";
+import { DecodedArgs, DecodedReturnValue, DecodedValue } from "../decoders/decodedValue";
 import { HookStackTrace } from "../platformStackTrace";
 import { BaseEvent } from "./baseEvent";
 

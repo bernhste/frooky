@@ -1,28 +1,29 @@
 import Java from "frida-java-bridge";
-import { FrookyAgent } from "../../FrookyAgent";
+import { AgentContext } from "../../shared/hook/agentContext";
 import { Decoder } from "../../shared/decoders/baseDecoder";
-import { DecodedValue } from "../../shared/decoders/decodedValue";
+import { DecodedArgs, DecodedValue } from "../../shared/decoders/decodedValue";
 import { countFilteredCall } from "../../shared/hook/hook";
 import { enterHookCode, leaveHookCode } from "../../shared/hook/hookCodeGuard";
-import { DecodedArgs, HookManager, LaterHooks, ParamDecoder, Resolution } from "../../shared/hook/hookManager";
+import { HookManager, LaterHooks, ParamDecoder, Resolution } from "../../shared/hook/hookManager";
 import { JavaHookDeclaration } from "../../shared/hook/hookDeclaration";
 import { watchLookup } from "../../shared/hook/watchLookup";
 import { logger } from "../../shared/logger";
 import { logTypeName, logTypeNames } from "../../shared/logTypeName";
 import { HookStackTrace, needsStackTrace, PlatformStackTrace, UnsafeContext } from "../../shared/platformStackTrace";
-import { fromSource, plural } from "../../shared/utils";
+import { errorMessage, fromSource, plural } from "../../shared/utils";
 import { detectUnsafeContext } from "../../gum/unsafeContext";
 import { JavaDecoderResolver } from "../decoders/javaDecoderResolver";
 import { javaIdentityHashCode } from "../decoders/utils/javaValues";
 import { awaitGcInstrumentation, initializeClass, installJavaHook, repairAccessFlags } from "../javaBridgeWorkarounds";
 import { classFactoryOf } from "../javaClassFactories";
 import { hookedClassName, JavaHook } from "./javaHook";
-import { countCalls, ReplacementCalls, RetiredReplacements } from "./retiredReplacements";
+import { countCalls, RetiredReplacements } from "./retiredReplacements";
 import { resolveMethodHooks } from "./javaMethodResolver";
 import { JavaClassResolver, MethodObserver } from "./javaClassResolver";
 import { JavaHookEvent } from "./javaHookEvent";
 import { javaSetValue } from "./javaSetValue";
-import { SetNotSupported } from "../../shared/hook/setValue";
+import { describeSetError, warnValueNotSet } from "../../shared/hook/setValue";
+import { CallCounts, DETACH_RELEASE_TIMEOUT_MS } from "../../shared/hook/retiredCalls";
 import { SetValue } from "../../shared/frookySettings";
 
 // frida-java-bridge resolves Class.isAssignableFrom() and Class.isInstance() lazily via Method.getGenericReturnType(),
@@ -33,18 +34,6 @@ function resolveClassMembers(factory: Java.ClassFactory): void {
   stringClass.isAssignableFrom(stringClass);
   stringClass.isInstance(null);
 }
-
-function describeException(e: unknown): string {
-  return e instanceof Error ? e.message : String(e);
-}
-
-// `value` is what the app got, and `originalValue` what `set` replaced.
-function withSetValue(decoded: DecodedValue, setDecoded: DecodedValue | undefined): DecodedValue {
-  const { value, ...rest } = decoded;
-  return { ...rest, originalValue: value, value: setDecoded?.value };
-}
-
-const DETACH_RELEASE_TIMEOUT_MS = 3000;
 
 type InstalledJavaHook = {
   hook: JavaHook;
@@ -63,7 +52,7 @@ type InstalledJavaHook = {
   receiverClass?: Java.Wrapper;
 };
 
-type HookedOverload = ReplacementCalls & {
+type HookedOverload = CallCounts & {
   method: Java.Method;
   target: string;
   hooks: InstalledJavaHook[];
@@ -77,7 +66,7 @@ export class JavaHookManager extends HookManager<JavaHookDeclaration, JavaHook, 
   private readonly classResolver: JavaClassResolver;
   private readonly retiredReplacements: RetiredReplacements;
 
-  constructor(platformStackTrace: PlatformStackTrace, frookyAgent: FrookyAgent, retiredReplacementIdleMs?: number) {
+  constructor(platformStackTrace: PlatformStackTrace, frookyAgent: AgentContext, retiredReplacementIdleMs?: number) {
     super(JavaDecoderResolver, platformStackTrace, frookyAgent);
     this.retiredReplacements = new RetiredReplacements(retiredReplacementIdleMs);
     this.classResolver = new JavaClassResolver(
@@ -340,7 +329,7 @@ export class JavaHookManager extends HookManager<JavaHookDeclaration, JavaHook, 
       const throwTid = calls.length > 0 ? enterHookCode() : undefined;
       if (throwTid !== undefined) {
         try {
-          for (const call of calls) this.leaveHook(call, instance, args, undefined, overload, describeException(e));
+          for (const call of calls) this.leaveHook(call, instance, args, undefined, overload, errorMessage(e));
         } finally {
           leaveHookCode(throwTid);
         }
@@ -427,11 +416,11 @@ export class JavaHookManager extends HookManager<JavaHookDeclaration, JavaHook, 
     try {
       return { value: javaSetValue(javaType, set) };
     } catch (e) {
-      const message = e instanceof SetNotSupported ? e.message : `failed to build the value: ${describeException(e)}`;
+      const message = describeSetError(e);
       const key = `${what}: ${message}`;
       if (!installedHook.reportedSetErrors.has(key)) {
         installedHook.reportedSetErrors.add(key);
-        logger.warn(`${installedHook.target}: ${what} ${message}. The hook records the call without changing the value.`);
+        warnValueNotSet(installedHook.target, what, message);
       }
       return undefined;
     }
@@ -447,18 +436,9 @@ export class JavaHookManager extends HookManager<JavaHookDeclaration, JavaHook, 
       args[argIndex] = built.value;
       const decoded = call.decodedArgs.in?.[decoderIndex];
       if (decoded === undefined) continue;
-      const paramDecoder = installedHook.inArgDecoders[decoderIndex];
-      const setDecoded = this.tryDecodeSetValue(installedHook, paramDecoder.decoder, built.value, `parameter #${argIndex}`);
-      call.decodedArgs.in![decoderIndex] = withSetValue(decoded, setDecoded);
-    }
-  }
-
-  private tryDecodeSetValue(installedHook: InstalledJavaHook, decoder: Decoder<Java.Wrapper>, value: any, what: string): DecodedValue | undefined {
-    try {
-      return this.decodeValue(decoder, value, `the set value of ${what}`);
-    } catch (e) {
-      logger.debug(`${installedHook.target}: failed to decode the set value of ${what}: ${describeException(e)}`);
-      return undefined;
+      const { decoder } = installedHook.inArgDecoders[decoderIndex];
+      const what = `${call.logTarget} param #${argIndex}`;
+      call.decodedArgs.in![decoderIndex] = this.withDecodedSetValue(decoded, () => this.decodeValue(decoder, built.value, what), what);
     }
   }
 
@@ -504,8 +484,9 @@ export class JavaHookManager extends HookManager<JavaHookDeclaration, JavaHook, 
     if (returnSet && overload) {
       setReturnValue = this.buildSetValue(call.installedHook, overload.method.returnType, returnSet.set, "'set' of the return value");
       if (setReturnValue && decodedRetValue && retTypeDecoder) {
-        const setDecoded = this.tryDecodeSetValue(call.installedHook, retTypeDecoder, setReturnValue.value, "the return value");
-        decodedRetValue = withSetValue(decodedRetValue, setDecoded);
+        const { value } = setReturnValue;
+        const what = this.returnValueTarget(logTarget);
+        decodedRetValue = this.withDecodedSetValue(decodedRetValue, () => this.decodeValue(retTypeDecoder, value, what), what);
       }
     }
     const decodeMs = call.decodeMs + Date.now() - decodeStart;

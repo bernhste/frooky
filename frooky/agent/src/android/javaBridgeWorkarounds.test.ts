@@ -1,7 +1,8 @@
 import Java from "frida-java-bridge";
+import { CallCounts } from "../shared/hook/retiredCalls";
 import { getApi, getArtMethodSpec } from "frida-java-bridge/lib/android.js";
 import { registerTestClass } from "./decoders/utils/registerTestClass";
-import { countCalls, ReplacementCalls, RetiredReplacements } from "./hook/retiredReplacements";
+import { countCalls, RetiredReplacements } from "./hook/retiredReplacements";
 import { sleepMilliseconds } from "../shared/utils";
 import {
   compileFaultInRange,
@@ -74,7 +75,7 @@ describe("array types of constructors with generic parameters", () => {
     expect(names).toContain("[Ljava.lang.String;");
     expect(names.filter((name) => /^\[L(\[|[a-z]+;)/.test(name))).toEqual([]);
     const Builder = Java.use("android.security.keystore.KeyGenParameterSpec$Builder");
-    const replacementCalls: ReplacementCalls = { inFlight: 0, finished: 0 };
+    const replacementCalls: CallCounts = { inFlight: 0, finished: 0 };
     let calls = 0;
     installJavaHook(
       constructor,
@@ -101,7 +102,7 @@ describe("repairAccessFlags()", () => {
     if (!bitCountArtMethod) return;
     const flagsBefore = accessFlagsOf(bitCountArtMethod);
     expect((flagsBefore & kAccIntrinsic) >>> 0).toBe(kAccIntrinsic);
-    const replacementCalls: ReplacementCalls = { inFlight: 0, finished: 0 };
+    const replacementCalls: CallCounts = { inFlight: 0, finished: 0 };
     let calls = 0;
     installJavaHook(
       bitCount,
@@ -241,8 +242,8 @@ describe("installJavaHook() / revertJavaHook()", () => {
     const quickCode = first.quickCode;
     const usesQuickCodeInterceptor = !isInLibart(quickCode);
     const originalBytes = readBytesHex(quickCode, 24);
-    const firstCalls: ReplacementCalls = { inFlight: 0, finished: 0 };
-    const secondCalls: ReplacementCalls = { inFlight: 0, finished: 0 };
+    const firstCalls: CallCounts = { inFlight: 0, finished: 0 };
+    const secondCalls: CallCounts = { inFlight: 0, finished: 0 };
     let firstCount = 0;
     let secondCount = 0;
 

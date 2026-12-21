@@ -1,5 +1,5 @@
 import Java from "frida-java-bridge";
-import { FrookyAgent } from "../../FrookyAgent";
+import { AgentContext } from "../../shared/hook/agentContext";
 import { DEFAULT_BASE_DECODER_SETTINGS, DEFAULT_DECODER_SETTINGS, DEFAULT_HOOK_SETTINGS } from "../../shared/defaultValues";
 import { DecoderSettings } from "../../shared/frookySettings";
 import { JavaHookDeclaration } from "../../shared/hook/hookDeclaration";
@@ -48,7 +48,7 @@ async function resultOf<T>(resolution: Resolution<T>): Promise<T> {
 
 function setup() {
   const events: JavaHookEvent[] = [];
-  const agent = { addEventToLog: (event: JavaHookEvent) => events.push(event) } as unknown as FrookyAgent;
+  const agent = { addEventToLog: (event: JavaHookEvent) => events.push(event) } as unknown as AgentContext;
   const manager = createTestHookManager(stackTrace, agent);
 
   async function hook(method: string, params?: InputParam[], returns?: DecoderSettings): Promise<JavaHook[]> {

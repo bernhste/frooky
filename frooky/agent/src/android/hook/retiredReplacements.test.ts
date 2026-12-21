@@ -1,7 +1,8 @@
 import Java from "frida-java-bridge";
+import { CallCounts } from "../../shared/hook/retiredCalls";
 import { waitUntil } from "../../shared/testSupport";
 import { installJavaHook } from "../javaBridgeWorkarounds";
-import { countCalls, ReplacementCalls, RetiredReplacements } from "./retiredReplacements";
+import { countCalls, RetiredReplacements } from "./retiredReplacements";
 
 const IDLE_MS = 50;
 
@@ -10,9 +11,9 @@ function toBinaryString(): Java.Method {
   return Java.use("java.lang.Integer").toBinaryString.overload("int");
 }
 
-// hooks `method` with a replacement that counts its calls in the returned ReplacementCalls
-function hook(method: Java.Method): ReplacementCalls {
-  const calls: ReplacementCalls = { inFlight: 0, finished: 0 };
+// hooks `method` with a replacement that counts its calls in the returned CallCounts
+function hook(method: Java.Method): CallCounts {
+  const calls: CallCounts = { inFlight: 0, finished: 0 };
   installJavaHook(
     method,
     countCalls(calls, function (value: number): string {
@@ -24,7 +25,7 @@ function hook(method: Java.Method): ReplacementCalls {
 
 describe("countCalls()", () => {
   it("counts a call as in flight while it runs and as finished once it returns or throws", () => {
-    const calls: ReplacementCalls = { inFlight: 0, finished: 0 };
+    const calls: CallCounts = { inFlight: 0, finished: 0 };
     let inFlightDuringCall = -1;
     const implementation = countCalls(calls, function (fail: boolean) {
       inFlightDuringCall = calls.inFlight;
@@ -40,9 +41,9 @@ describe("countCalls()", () => {
   });
 });
 
-// ReplacementCalls whose `checks` counts the idle checks of RetiredReplacements, which read `inFlight` once each.
+// CallCounts whose `checks` counts the idle checks of RetiredReplacements, which read `inFlight` once each.
 // With `finishing`, every check sees one more finished call, as while threads keep leaving the replacement.
-function observedCalls(inFlight = 0): ReplacementCalls & { checks: number; finishing: boolean } {
+function observedCalls(inFlight = 0): CallCounts & { checks: number; finishing: boolean } {
   let finished = 0;
   const calls = {
     checks: 0,

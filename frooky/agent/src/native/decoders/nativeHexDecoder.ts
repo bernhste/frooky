@@ -1,7 +1,7 @@
 import { Decoder } from "../../shared/decoders/baseDecoder";
 import { DecodedValue } from "../../shared/decoders/decodedValue";
 import { countArg, DECODER_ARG_ROLES, DecoderArgValues, logDecodeFailure } from "../../shared/decoders/decoderArgs";
-import { toHex } from "../../shared/utils";
+import { toHex } from "../../shared/bytes";
 import { nativeIntType, readUnsignedBits } from "./nativeConstantsDecoder";
 import { parseNativeFridaType } from "./nativeFridaType";
 import { readBoundedString, readCString } from "./nativeStringDecoder";
