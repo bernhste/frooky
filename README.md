@@ -15,7 +15,7 @@
 
 ![PyPI - Version](https://img.shields.io/pypi/v/frooky?color=fuchsia) [![Verify host](https://github.com/bernhste/frooky/actions/workflows/verify-host.yml/badge.svg)](https://github.com/bernhste/frooky/actions/workflows/verify-host.yml) [![Test Android](https://github.com/bernhste/frooky/actions/workflows/test-android.yml/badge.svg)](https://github.com/bernhste/frooky/actions/workflows/test-android.yml) [![Test host iOS](https://github.com/bernhste/frooky/actions/workflows/test-host-ios.yml/badge.svg)](https://github.com/bernhste/frooky/actions/workflows/test-host-ios.yml) [![Test agent iOS](https://github.com/bernhste/frooky/actions/workflows/test-agent-ios.yml/badge.svg)](https://github.com/bernhste/frooky/actions/workflows/test-agent-ios.yml)
 
-frooky is a [Frida](https://www.frida.re/)-based dynamic analysis tool for Android and iOS apps. You declare in a YAML file what to hook, and get every call as a JSON event.
+frooky is a [Frida](https://www.frida.re/)-based dynamic analysis tool for Android and iOS apps. You bring a Frida target and declare in a YAML file what to hook. frooky takes care of the rest and records every call as JSON.
 
 ## Features of frooky
 
