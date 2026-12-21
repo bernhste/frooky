@@ -49,7 +49,7 @@ import {
 } from "../swiftMethodSymbols";
 import { findSwiftTypes, TypeEntry } from "../swiftRuntimeTypes";
 import { matchesSwiftType } from "../swiftTypeNames";
-import { attachSwiftHook, describeSwiftHook, SwiftHook } from "./swiftHook";
+import { attachSwiftHook, describeSwiftHook, SwiftHook, UNOBSERVABLE_RESULT } from "./swiftHook";
 import { SwiftHookEvent } from "./swiftHookEvent";
 import { warnSetNotSupported } from "../../../shared/hook/setValue";
 
@@ -509,14 +509,9 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
     const { hook, target } = installedHook;
     const recordsStackTrace = needsStackTrace(hook.hookSettings);
     const classInit = isClassInit(hook);
-    const asyncCompletionSupported = Process.codeSigningPolicy === "optional";
-    if (hook.isAsync === true && !asyncCompletionSupported) {
-      logger.warn(`Async completion of ${target} requires JIT or a debugger (code signing is required): recording entry arguments only`);
-    }
+    let warnedAboutResult = false;
     const recordsOnLeave =
-      hook.isAsync === true
-        ? asyncCompletionSupported
-        : hook.returns !== undefined || hook.throws === true || installedHook.outArgDecoders.length > 0 || classInit;
+      hook.isAsync === true || hook.returns !== undefined || hook.throws === true || installedHook.outArgDecoders.length > 0 || classInit;
     // Release callers invoke `init` directly while unoptimized/vtable callers invoke `__allocating_init`, which may
     // either inline `init` or delegate to it; suppress the delegated `init` entry on the same thread.
     const pendingInnerInit = hook.allocatingAddress ? new Set<number>() : undefined;
@@ -581,6 +576,16 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
         const tid = enterHookCode();
         if (tid === undefined) return;
         try {
+          if (retval === UNOBSERVABLE_RESULT) {
+            if (!warnedAboutResult) {
+              warnedAboutResult = true;
+              logger.warn(
+                `Calls of ${target} are recorded without their result if code awaits them that wasn't prepared with gum-graft, e.g. a library of iOS`,
+              );
+            }
+            hookManager.leave(installedHook, { ...call, outArgDecoders: [] }, undefined, false);
+            return;
+          }
           if (error !== undefined) {
             hookManager.leave(installedHook, call, undefined, false, formatSwiftException(error));
             return;

@@ -51,13 +51,13 @@ A jailbroken iPhone has the fewest limits. The simulator comes next, as long as 
 | 🔄     | Hooked by [swizzling](./under-the-hood/objc.md#swizzling) instead of changing the method's code                                     |
 | 🔧     | Works through a workaround: `gum-graft` prepares the app, or [JavaScript replaces compiled C code](#features-that-work-differently) |
 
-| Hooks                                | Jailbroken | Simulator |        Without a jailbreak, with `gum-graft`        | Without a jailbreak, no `gum-graft` |
-| ------------------------------------ | :--------: | :-------: | :-------------------------------------------------: | :---------------------------------: |
-| Objective-C methods                  |     ✅     |    ✅     |                        🔄 ✅                        |                🔄 ✅                |
-| Swift methods of the app             |     ✅     |    ✅     |                        🔧 ✅                        |                 ❌                  |
-| Native functions of the app          |     ✅     |    ✅     |         🔧 ⚠️<br>At the start of a function         |                 ❌                  |
-| Swift methods and C functions of iOS |     ✅     |    ✅     | 🔧 ⚠️<br>[Only calls from the app](#missing-events) |                 ❌                  |
-| Result of an `async` Swift method    |     ✅     |    ✅     |              ❌<br>Only the arguments               |                 ❌                  |
+| Hooks                                | Jailbroken | Simulator |          Without a jailbreak, with `gum-graft`          | Without a jailbreak, no `gum-graft` |
+| ------------------------------------ | :--------: | :-------: | :-----------------------------------------------------: | :---------------------------------: |
+| Objective-C methods                  |     ✅     |    ✅     |                          🔄 ✅                          |                🔄 ✅                |
+| Swift methods of the app             |     ✅     |    ✅     |                          🔧 ✅                          |                 ❌                  |
+| Native functions of the app          |     ✅     |    ✅     |           🔧 ⚠️<br>At the start of a function           |                 ❌                  |
+| Swift methods and C functions of iOS |     ✅     |    ✅     |   🔧 ⚠️<br>[Only calls from the app](#missing-events)   |                 ❌                  |
+| Result of an `async` Swift method    |     ✅     |    ✅     | 🔧 ⚠️<br>[If the app's code awaits it](#missing-events) |                 ❌                  |
 
 | Features                                                                  | Jailbroken |           Simulator            | Without a jailbreak, with `gum-graft` | Without a jailbreak, no `gum-graft` |
 | ------------------------------------------------------------------------- | :--------: | :----------------------------: | :-----------------------------------: | :---------------------------------: |
@@ -88,7 +88,7 @@ This section is about Frida Gadget with `gum-graft`. The limits were measured on
 | ---------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ | --------------------------------------------------- |
 | A Swift method or C function of iOS, e.g. `CC_SHA256`                                                                                    | Only calls from the app's own binaries are recorded, not those from another library of iOS | ⚠️ With a warning if the app doesn't call it at all |
 | An Objective-C method of iOS with a union, a vector, a C++ class or a [struct on the stack](./under-the-hood/objc.md#the-swizzle) (rare) | The hook isn't installed. Structs such as `CGRect` and `NSRange` work                      | ✅ Yes, with a warning                              |
-| An `async` Swift method                                                                                                                  | Only the arguments are recorded, not the return value or a thrown error                    | ✅ Yes, with a warning                              |
+| An `async` Swift method that is awaited by a library of iOS, or by a framework that wasn't prepared with `gum-graft`                     | Only the arguments are recorded, not the return value or a thrown error                    | ✅ Yes, with a warning at the first such call       |
 | An `offset` inside a function                                                                                                            | The hook isn't installed. Use the offset of the function's start                           | ✅ Yes, with a warning                              |
 
 The app's own binaries are its main binary and the frameworks embedded in it, if they were built with `gum-graft`. Calls that the app makes through an address from `dlsym()` aren't recorded either, nor are functions that the compiler copied into the app (`@inlinable` in Swift).

@@ -143,6 +143,10 @@ One `pass...` function per kind of value, which returns what it gets, for frooky
 | `passExistential`, `passClassExistential`                      | a `MastgSquare` with `int(1)` as `any MastgShape`; a `MastgBox` with `int(2)` as `any MastgNamed`, a class-only protocol                              |
 | `passThrowing(_:fail:)`                                        | `int(1)`, returned with `fail: false`, thrown as `MastgAbiError` with `fail: true`                                                                    |
 | `passAsync`                                                    | `int(1)`, returned after a 1 ms sleep; `callAsync` starts it in a `Task` and returns at once                                                          |
+| `passAsyncThrowing(_:fail:)`                                   | like `passThrowing`, after a 1 ms sleep                                                                                                               |
+| `passAsyncFiveInts`, `passAsyncGeneric`, `passAsyncDouble`     | `async` results in memory (a `MastgFiveInts` of `int(1)` to `int(5)`), of a generic type (`int(1)`) and in d0 (`double(1)`)                           |
+| `passAsyncImmediate`, `passAsyncNested`                        | `int(1)`; `passAsyncImmediate` never suspends, and `passAsyncNested` awaits it                                                                        |
+| `passAsyncIndex`                                               | `0` to `99`, each returned after a 1 ms sleep; `callAsyncMany` starts all 100 calls at once                                                           |
 | `passIntDoubleInt`, `passDoubleIntInt`, `passBoolStringDouble` | the same kinds of values in other orders                                                                                                              |
 | `passNineInts`, `passNineDoubles`, `passSevenIntsAndPair`      | more values than argument registers: `int(1)` to `int(9)`, `double(1)` to `double(9)`, and a `MastgTwoInts` of `int(8)` and `int(9)` after seven Ints |
 

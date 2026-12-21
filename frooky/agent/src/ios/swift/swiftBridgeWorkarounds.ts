@@ -24,6 +24,7 @@ import {
 } from "frida-swift-bridge/abi";
 import { isSwiftBridgeObject, typeBridgesToObjc } from "./decoders/swiftBridging";
 import { plainReaderOf, SwiftArray, SwiftData, SwiftHashTable } from "./decoders/swiftMemoryReaders";
+import { isPreparedByGumGraft } from "../appImports";
 import type { SwiftAttachCallbacks } from "./hook/swiftHook";
 import { IMPORTED_C_TYPES } from "./importedCTypes";
 import { isInout, returnsVoid, SwiftMethodSignature, unwrapOptionalTypeDeclaration, withoutInout } from "./swiftMethodDeclaration";
@@ -37,6 +38,7 @@ import { mangledNameAt } from "./swiftMethodSymbols";
 //   - Issue 4: `parsedSignatureAt()` can't parse the name of a class method's dispatch thunk
 //   - Issue 5: `attach()` and `attachAsync()` decode the arguments of every call, also of one the hook doesn't record
 //   - Issue 6: `attach()` looks up how each value is passed again in every call
+//   - Issue 7: `attachAsync()` creates machine code to see a call complete, which iOS forbids without a jailbreak
 
 // Issue 1 (frida-swift-bridge `runtime/interceptor.ts`: `decodeBorrowedValue()`):
 //   Symptom: `Swift.Interceptor` delivers `Optional<T>` arguments and return values as `"none"` / `{ some: value }` for
@@ -472,13 +474,19 @@ function withSymbolAt<T>(address: NativePointer, name: string, run: () => T): T 
 //   Upstream PR: Add an option `shouldEnter(this: InvocationContext): boolean` to `attach()` and `attachAsync()`, called
 //     before `materializeArgs()`.
 export function attachWithoutDroppedCalls<T>(dropsCall: (context: InvocationContext) => boolean, attach: () => T): T {
+  return attachWithWrappedListener((listener) => withoutDroppedCalls(listener, dropsCall), attach);
+}
+
+type InterceptorListener = InvocationListenerCallbacks | InstructionProbeCallback;
+
+function attachWithWrappedListener<T>(wrap: (listener: InterceptorListener) => InterceptorListener, attach: () => T): T {
   const globals = globalThis as { Interceptor: typeof Interceptor };
   const interceptor = globals.Interceptor;
   const attachingThread = Process.getCurrentThreadId();
   globals.Interceptor = Object.create(interceptor, {
     attach: {
-      value: (target: NativePointer, listener: InvocationListenerCallbacks | InstructionProbeCallback) =>
-        interceptor.attach(target, Process.getCurrentThreadId() === attachingThread ? withoutDroppedCalls(listener, dropsCall) : listener),
+      value: (target: NativePointer, listener: InterceptorListener) =>
+        interceptor.attach(target, Process.getCurrentThreadId() === attachingThread ? wrap(listener) : listener),
     },
   });
   try {
@@ -488,10 +496,7 @@ export function attachWithoutDroppedCalls<T>(dropsCall: (context: InvocationCont
   }
 }
 
-function withoutDroppedCalls(
-  listener: InvocationListenerCallbacks | InstructionProbeCallback,
-  dropsCall: (context: InvocationContext) => boolean,
-): InvocationListenerCallbacks | InstructionProbeCallback {
+function withoutDroppedCalls(listener: InterceptorListener, dropsCall: (context: InvocationContext) => boolean): InterceptorListener {
   if (typeof listener === "function") {
     return function (this: InvocationContext, args) {
       if (!dropsCall(this)) listener.call(this, args);
@@ -636,4 +641,107 @@ export function attachToPlainFunction(
         onLeave.call(this, readReturnValue.length > 0 ? readReturnValue[0](registers, this.indirectReturn as NativePointer) : null);
       },
   });
+}
+
+// Issue 7 (frida-swift-bridge `runtime/interceptor.ts`: `attachAsync()`, `getCompletionTrampoline()`):
+//   Symptom: `onComplete` ends the app on an iPhone without a jailbreak (`Process.codeSigningPolicy === "required"`).
+//   Root cause: The bridge replaces the address where the caller continues (`ResumeParent` of the call's async context) by a
+//     trampoline that it writes at runtime with `Memory.patchCode()`.
+//   Workaround: Put the address of the caller's continuation back before the function runs, and attach to the continuation,
+//     which gum-graft prepared like every function of the app. Its listener passes the registers to the callback that the
+//     bridge's trampoline would call, so the bridge still decodes the result.
+//   Upstream PR: Attach to `ResumeParent` in `armCompletion()` if code signing is required.
+type AsyncCompletion = (this: { returnAddress: NativePointer }, asyncContext: NativePointer, registers: NativePointer) => unknown;
+
+const RESUME_PARENT_OFFSET = 8;
+// The registers as the bridge's trampoline saves them: x0 to x7, d0 to d7, x20.
+const SAVED_D_OFFSET = 0x40;
+const SAVED_X20_OFFSET = 0x80;
+const SAVED_REGISTERS_SIZE = 0x90;
+
+let completeAsyncCall: AsyncCompletion | undefined;
+let savedRegisters: NativePointer | undefined;
+const callsToComplete = new Set<string>();
+const hookedContinuations = new Map<string, boolean>();
+
+// Continuations stay hooked, as calls of several functions can complete in the same one.
+function hookContinuation(continuation: NativePointer): boolean {
+  const key = continuation.toString();
+  const known = hookedContinuations.get(key);
+  if (known !== undefined) return known;
+  let isHooked = false;
+  try {
+    // Attaching to a function of iOS succeeds too, but its listener is never called.
+    if (isPreparedByGumGraft(continuation)) {
+      Interceptor.attach(continuation, function () {
+        const registers = this.context as unknown as Registers;
+        const asyncContext = registers.x22;
+        if (!callsToComplete.delete(asyncContext.toString())) return;
+        savedRegisters ??= Memory.alloc(SAVED_REGISTERS_SIZE);
+        for (let i = 0; i < 8; i++) {
+          savedRegisters.add(i * 8).writePointer(registers[ARM64_X[i]]);
+          savedRegisters.add(SAVED_D_OFFSET + i * 8).writeDouble(registers[ARM64_D[i]]);
+        }
+        savedRegisters.add(SAVED_X20_OFFSET).writePointer(registers.x20);
+        completeAsyncCall!.call({ returnAddress: this.returnAddress }, asyncContext, savedRegisters);
+      });
+      isHooked = true;
+    }
+  } catch {
+    // The caller records the call without its result.
+  }
+  hookedContinuations.set(key, isHooked);
+  return isHooked;
+}
+
+// Takes the callback from the bridge when it creates its trampoline, which stays empty and never runs.
+function captureAsyncCompletion(run: () => void): void {
+  const globals = globalThis as unknown as { NativeCallback: unknown; Memory: typeof Memory };
+  const { NativeCallback: nativeCallback, Memory: memory } = globals;
+  globals.NativeCallback = function (callback: AsyncCompletion) {
+    completeAsyncCall = callback;
+  };
+  globals.Memory = Object.create(memory, { patchCode: { value: () => undefined } });
+  try {
+    run();
+  } finally {
+    globals.NativeCallback = nativeCallback;
+    globals.Memory = memory;
+  }
+}
+
+const SKIP_COMPLETION = new Error("the call's completion isn't observed");
+
+// `attach` has to call `Swift.Interceptor.attachAsync()` with an `onEnter` that ends with a call of `arm`. If the call can't
+// be seen completing, `arm` throws, which keeps the bridge from observing it, after it called `onUnobservable`.
+export function attachAsyncWithoutNewCode(
+  attach: (arm: (asyncContext: NativePointer, isRecorded: boolean, onUnobservable: () => void) => void) => InvocationListener,
+): InvocationListener {
+  const arm = (asyncContext: NativePointer, isRecorded: boolean, onUnobservable: () => void) => {
+    if (!isRecorded) throw SKIP_COMPLETION;
+    if (hookContinuation(asyncContext.add(RESUME_PARENT_OFFSET).readPointer().strip())) return;
+    onUnobservable();
+    throw SKIP_COMPLETION;
+  };
+  return attachWithWrappedListener(
+    (listener) => {
+      const bridgeListener = listener as InstructionProbeCallback;
+      return function (this: InvocationContext, args) {
+        const asyncContext = (this.context as unknown as Registers).x22;
+        const resumeParent = asyncContext.add(RESUME_PARENT_OFFSET);
+        const continuation = resumeParent.readPointer();
+        const enter = () => bridgeListener.call(this, args);
+        try {
+          if (completeAsyncCall) enter();
+          else captureAsyncCompletion(enter);
+          callsToComplete.add(asyncContext.toString());
+        } catch (e) {
+          if (e !== SKIP_COMPLETION) throw e;
+        } finally {
+          resumeParent.writePointer(continuation);
+        }
+      };
+    },
+    () => attach(arm),
+  );
 }

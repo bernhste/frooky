@@ -407,6 +407,21 @@ enum MastgAbiCatalog {
         try? await Task.sleep(nanoseconds: 1_000_000)
         return a
     }
+    static func passAsyncThrowing(_ a: Int, fail: Bool) async throws -> Int {
+        try await Task.sleep(nanoseconds: 1_000_000)
+        if fail { throw MastgAbiError() }
+        return a
+    }
+    // results in memory, of a generic type, and in d0
+    static func passAsyncFiveInts(_ a: MastgFiveInts) async -> MastgFiveInts { await Task.yield(); return a }
+    static func passAsyncGeneric<T>(_ a: T) async -> T { await Task.yield(); return a }
+    static func passAsyncDouble(_ a: Double) async -> Double { await Task.yield(); return a }
+    static func passAsyncImmediate(_ a: Int) async -> Int { a }
+    static func passAsyncNested(_ a: Int) async -> Int { await passAsyncImmediate(a) }
+    static func passAsyncIndex(_ a: Int) async -> Int {
+        try? await Task.sleep(nanoseconds: 1_000_000)
+        return a
+    }
     // the same kinds of parameters in other orders
     static func passIntDoubleInt(_ a: Int, _ b: Double, _ c: Int) -> Int { c }
     static func passDoubleIntInt(_ a: Double, _ b: Int, _ c: Int) -> Int { c }
@@ -514,6 +529,39 @@ enum MastgAbiCatalog {
     // starts passAsync and returns at once: its event comes when it completes
     static func callAsync() -> Int {
         Task { _ = await passAsync(int(1)) }
+        return 1
+    }
+    static func callAsyncThrowingReturns() -> Int {
+        Task { _ = try? await passAsyncThrowing(int(1), fail: false) }
+        return 1
+    }
+    static func callAsyncThrowingThrows() -> Int {
+        Task { _ = try? await passAsyncThrowing(int(1), fail: true) }
+        return 1
+    }
+    static func callAsyncFiveInts() -> Int {
+        Task { _ = await passAsyncFiveInts(MastgFiveInts(a: int(1), b: int(2), c: int(3), d: int(4), e: int(5))) }
+        return 1
+    }
+    static func callAsyncGeneric() -> Int {
+        Task { _ = await passAsyncGeneric(int(1)) }
+        return 1
+    }
+    static func callAsyncDouble() -> Int {
+        Task { _ = await passAsyncDouble(double(1)) }
+        return 1
+    }
+    static func callAsyncImmediate() -> Int {
+        Task { _ = await passAsyncImmediate(int(1)) }
+        return 1
+    }
+    static func callAsyncNested() -> Int {
+        Task { _ = await passAsyncNested(int(1)) }
+        return 1
+    }
+    // 100 calls at once, with 0 to 99
+    static func callAsyncMany() -> Int {
+        for index in 0..<100 { Task { _ = await passAsyncIndex(index) } }
         return 1
     }
     static func callIntDoubleInt() -> Int { passIntDoubleInt(int(1), double(1), int(2)) == int(2) ? 1 : 0 }

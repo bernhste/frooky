@@ -4,6 +4,7 @@ import { Param } from "../../../shared/decoders/decodable";
 import { Hook, MethodType } from "../../../shared/hook/hook";
 import { SwiftTypeKind } from "../../../shared/hook/hookDeclaration";
 import {
+  attachAsyncWithoutNewCode,
   attachToDispatchThunk,
   attachToPlainFunction,
   attachWithImportedCFallback,
@@ -57,9 +58,16 @@ function describeThrownError(context: InvocationContext, error: unknown): unknow
   return error instanceof SwiftError ? String(error.value ?? error.message) : error;
 }
 
+// `onLeave` gets it instead of the return value if frooky can't see the call complete.
+export const UNOBSERVABLE_RESULT = Symbol("unobservable result");
+
 // `attachAsync()` calls `onComplete` with a new `this`, so a call's state is kept under its async context, which
 // `onEnter` gets as an argument and `onComplete` finds in x22.
-function attachAsyncSwiftHook(address: NativePointer, callbacks: SwiftAttachCallbacks): InvocationListener {
+function attachAsyncSwiftHook(
+  address: NativePointer,
+  callbacks: SwiftAttachCallbacks,
+  arm?: (asyncContext: NativePointer, isRecorded: boolean, onUnobservable: () => void) => void,
+): InvocationListener {
   const pendingByAsyncCtx = new Map<string, Record<string, unknown>>();
   return Swift.Interceptor.attachAsync(address, {
     onEnter: callbacks.onEnter
@@ -79,6 +87,10 @@ function attachAsyncSwiftHook(address: NativePointer, callbacks: SwiftAttachCall
           if (callbacks.onLeave && state.hookCalls !== undefined) {
             pendingByAsyncCtx.set(asyncCtx.toString(), state);
           }
+          arm?.(asyncCtx, state.hookCalls !== undefined, () => {
+            pendingByAsyncCtx.delete(asyncCtx.toString());
+            callbacks.onLeave?.call(state as unknown as InvocationContext, UNOBSERVABLE_RESULT);
+          });
         }
       : undefined,
     onComplete: callbacks.onLeave
@@ -111,7 +123,10 @@ function attachToFunction(
   callbacks: SwiftAttachCallbacks,
   isGeneric: boolean,
 ): InvocationListener {
-  if (signature.isAsync) return attachAsyncSwiftHook(address, callbacks);
+  if (signature.isAsync) {
+    if (Process.codeSigningPolicy === "optional") return attachAsyncSwiftHook(address, callbacks);
+    return attachAsyncWithoutNewCode((arm) => attachAsyncSwiftHook(address, callbacks, arm));
+  }
 
   const syncCallbacks: SwiftAttachCallbacks = {
     onEnter: callbacks.onEnter,

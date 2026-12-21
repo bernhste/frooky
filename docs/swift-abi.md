@@ -282,7 +282,7 @@ A type's name alone can match types of several modules, also of private framewor
 
 ## Where the Swift Bridge Falls Short
 
-frooky uses `frida-swift-bridge` (`4.0.0-preview.1`). What it lacks falls in three groups: bugs frooky works around, bugs frooky doesn't run into, and enhancements upstream could add that would make frooky's own code simpler. The bugs, and the two enhancements without which every call is slow (Issue 5 and Issue 6), get a workaround in [`swiftBridgeWorkarounds.ts`](../frooky/agent/src/ios/swift/swiftBridgeWorkarounds.ts), each in the `Issue N` section of its number; once an upstream release fixes one, its workaround can be removed.
+frooky uses `frida-swift-bridge` (`4.0.0-preview.1`). What it lacks falls in three groups: bugs frooky works around, bugs frooky doesn't run into, and enhancements upstream could add that would make frooky's own code simpler. The bugs, and the enhancements without which every call is slow (Issue 5 and Issue 6) or the result of an `async` method is missing (Issue 7), get a workaround in [`swiftBridgeWorkarounds.ts`](../frooky/agent/src/ios/swift/swiftBridgeWorkarounds.ts), each in the `Issue N` section of its number; once an upstream release fixes one, its workaround can be removed.
 
 - **Bug:** Issue 1: `Swift.Interceptor` doesn't unwrap an `Optional` (`runtime/interceptor.ts`, `decodeBorrowedValue`)
   - Workaround: turns `"none"`, `{ some: value }` and a `SwiftValueObject` of an `Optional` into `null` or the value
@@ -327,6 +327,9 @@ frooky uses `frida-swift-bridge` (`4.0.0-preview.1`). What it lacks falls in thr
 - **Enhancement:** Issue 6: `attach()` looks up how each value is passed again in every call (`runtime/interceptor.ts`)
   - Workaround: reads the registers itself if a function only takes and returns plain values in registers (arm64)
   - In frooky: `attachToPlainFunction()` in `swiftBridgeWorkarounds.ts`, by `attachSwiftHook()`
+- **Enhancement:** Issue 7: `attachAsync()` creates machine code to see a call complete, which iOS forbids without a jailbreak (`runtime/interceptor.ts`, `getCompletionTrampoline`)
+  - Workaround: hooks the function where the caller continues, if `gum-graft` prepared it, and passes the registers to the bridge's own callback
+  - In frooky: `attachAsyncWithoutNewCode()` in `swiftBridgeWorkarounds.ts`, by `attachSwiftHook()`
 - **Enhancement:** `$container()` reads every element of a collection (`abi/container.ts`, `decodeArray`)
   - Bypass: reads arrays itself, up to `maxItems`; `Set` and `Dictionary` still come from `$container()`
   - In frooky: `SwiftArray` in `decoders/swiftMemoryReaders.ts`

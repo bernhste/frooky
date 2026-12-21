@@ -5,6 +5,7 @@ import { ObjcHook } from "./objc/hook/objcHook";
 import { SwiftHook } from "./swift/hook/swiftHook";
 
 const GRAFTED_SECTION = /\.__FRIDA_DATA\d*\./;
+const GRAFTED_CODE_SECTION = /\.__FRIDA_TEXT\d*\./;
 
 // The functions that the app's binaries prepared with gum-graft call through their imports.
 class AppImports {
@@ -25,6 +26,17 @@ class AppImports {
   has(address: NativePointer): boolean {
     return this.addresses.has(address.strip().toString());
   }
+}
+
+// gum-graft replaces the first instruction of each function it prepares by a branch to one of its trampolines.
+export function isPreparedByGumGraft(address: NativePointer): boolean {
+  const instruction = address.readU32();
+  if (instruction >>> 26 !== 0b000101) return false;
+  const target = address.add(((instruction << 6) >> 6) * 4);
+  const sections = Process.findModuleByAddress(address)?.enumerateSections() ?? [];
+  return sections.some(
+    ({ id, address: start, size }) => GRAFTED_CODE_SECTION.test(id) && target.compare(start) >= 0 && target.compare(start.add(size)) < 0,
+  );
 }
 
 // Read when the agent loads: an import isn't listed any more once its function is hooked, also by a user script.
