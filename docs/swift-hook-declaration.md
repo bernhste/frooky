@@ -143,7 +143,7 @@ The types only select the overloads, and don't change how a value is decoded. If
 - Quote an Optional type inside `[...]`, as some YAML parsers reject the `?`.
 - An `inout` argument is decoded on entry and on return, unless it has a `direction`.
 - `returns` only has settings, e.g. `{ decoder: string }`. A method without a return value has no `returnValue`, and one that throws has an [`exception`](./output.md#common-event-fields) instead.
-- `async` methods are recorded when they complete.
+- `async` methods are recorded when they complete. On an iPhone without a jailbreak, some calls are [recorded without their result](./ios.md#missing-events).
 
 [Decoders for Swift Hooks](./decoders-swift.md) lists the types that frooky decodes.
 
