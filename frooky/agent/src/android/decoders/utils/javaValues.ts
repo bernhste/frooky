@@ -17,6 +17,14 @@ export function useJavaClass(className: string): Java.Wrapper {
   return javaClass;
 }
 
+type CastWithOwnership = { cast(object: Java.Wrapper | NativePointer, javaClass: Java.Wrapper, owned: boolean): Java.Wrapper };
+
+// Only valid as long as the reference of `object`. Java.cast() creates a global reference that Frida deletes later on its
+// JS thread, and the app's threads wait for that: ~50 us per call on ARM64 emulators.
+export function borrowAs(object: Java.Wrapper | NativePointer, className: string): Java.Wrapper {
+  return (Java.classFactory as unknown as CastWithOwnership).cast(object, useJavaClass(className), false);
+}
+
 // Use System.identityHashCode() instead of hashCode() to avoid running app code or changing on mutation.
 export function javaIdentityHashCode(instance: Java.Wrapper): string {
   const handle = objectHandle(instance);

@@ -149,7 +149,8 @@ hooks:
 - The pattern matches the module's file name, not its path.
 - A matching module that doesn't export the function is skipped without a warning. The hook waits until a matching module with the function loads.
 - `offset` needs an exact module name: an offset only fits one build of one library.
-- A broad pattern, e.g. `lib*.so`, reads the exports of every module it matches, which takes time at startup and whenever a matching module loads.
+- A function that several loaded modules export is hooked once, e.g. `CC_SHA256` on iOS, which `libSystem.B.dylib` re-exports from `libcommonCrypto.dylib`.
+- A broad pattern, e.g. `lib*.so`, searches the exports of every module it matches, which takes time at startup and whenever a matching module loads.
 - The [hook statistics](./cli.md#hook-statistics) list each hooked function with its module.
 
 See [`04_module_wildcards.yaml`](./examples/android/native/01_basic_hooking/04_module_wildcards.yaml).

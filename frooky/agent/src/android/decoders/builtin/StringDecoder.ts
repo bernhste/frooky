@@ -6,12 +6,12 @@ import { DECODER_ARG_ROLES, DecoderArgValues, logDecodeFailure, sliceBounds } fr
 import { bytesToString, readBytesLimited, trimIncompleteUtf8Tail } from "../../../shared/bytes";
 import { truncateString } from "../../../shared/utils";
 import { JAVA_STRING, javaText, readJavaString } from "../../jni";
-import { objectHandle, useJavaClass } from "../utils/javaValues";
+import { borrowAs, objectHandle } from "../utils/javaValues";
 import { describeTypedValue } from "../../../shared/logTypeName";
 
 // Interface wrappers lack a Java toString() dispatcher and fall back to Object.prototype.toString; cast to Object.
 export function javaToString(value: Java.Wrapper): string {
-  const target = value.toString === Object.prototype.toString ? Java.cast(value, useJavaClass("java.lang.Object")) : value;
+  const target = value.toString === Object.prototype.toString ? borrowAs(value, "java.lang.Object") : value;
   return target.toString();
 }
 

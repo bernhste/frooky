@@ -35,7 +35,7 @@ import { cTypeOf } from "../decoders/nativeFridaType";
 import { describeKnownFunction, KnownDeclaration, knownDeclaration, KnownLibrary } from "../knownFunctions";
 import { NativeModuleWatcher } from "../nativeModuleWatcher";
 import { resolveNamedTypes } from "../nativeTypes";
-import { ModuleExports, moduleExports, resolveNativeHook, resolveNativeHookInMatchingModule } from "./nativeAddressResolver";
+import { loadedModuleFunctions, ModuleExports, moduleExports, resolveNativeHook, resolveNativeHookInMatchingModule } from "./nativeAddressResolver";
 import { NativeHook } from "./nativeHook";
 import { NativeHookEvent } from "./nativeHookEvent";
 import { JavaReferenceBuilder } from "./nativeSetValue";
@@ -213,14 +213,24 @@ export class NativeHookManager extends HookManager<NativeHookDeclaration, Native
     const matching = (module: Module) => patternHooks.filter((patternHook) => !patternHook.stopped && patternHook.pattern.test(module.name));
 
     const loadedHooks = new Map<ModulePatternHook, NativeHook[]>();
-    for (const module of moduleRegistry.modules()) {
-      const matches = matching(module);
+    const addLoadedHooks = (patternHook: ModulePatternHook, hooks: NativeHook[]) => {
+      if (hooks.length > 0) loadedHooks.set(patternHook, [...(loadedHooks.get(patternHook) ?? []), ...hooks]);
+    };
+    const searchedPerModule: ModulePatternHook[] = [];
+    for (const patternHook of patternHooks) {
+      const { module, symbol } = patternHook.declaration;
+      const found = loadedModuleFunctions(module, symbol);
+      if (!found) searchedPerModule.push(patternHook);
+      for (const [loadedModule, functions] of found ?? []) {
+        const exports = { ...moduleExports(loadedModule, true), functions: () => functions };
+        addLoadedHooks(patternHook, resolveNativeHookInMatchingModule(patternHook.declaration, loadedModule, exports));
+      }
+    }
+    for (const module of searchedPerModule.length > 0 ? moduleRegistry.modules() : []) {
+      const matches = searchedPerModule.filter((patternHook) => patternHook.pattern.test(module.name));
       if (matches.length === 0) continue;
       const exports = moduleExports(module, true);
-      for (const patternHook of matches) {
-        const hooks = resolveNativeHookInMatchingModule(patternHook.declaration, module, exports);
-        if (hooks.length > 0) loadedHooks.set(patternHook, [...(loadedHooks.get(patternHook) ?? []), ...hooks]);
-      }
+      for (const patternHook of matches) addLoadedHooks(patternHook, resolveNativeHookInMatchingModule(patternHook.declaration, module, exports));
     }
     for (const patternHook of patternHooks) {
       const hooks = loadedHooks.get(patternHook);

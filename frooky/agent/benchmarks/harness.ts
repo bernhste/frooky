@@ -6,6 +6,7 @@ import { InputFrookyConfig } from "../src/shared/frookyConfig";
 import { HookManager } from "../src/shared/hook/hookManager";
 import { InputSettings } from "../src/shared/inputParsing/inputSettings";
 import { sleepMilliseconds } from "../src/shared/utils";
+import { CLOCK_MONOTONIC, clockReader } from "./clock";
 
 export type Calls = "recorded" | "dropped" | "notHooked";
 
@@ -29,7 +30,12 @@ export type BenchmarkCase = {
   // The calls come from JavaScript, so the time of a whole call says nothing about the hook.
   onlyParts?: boolean;
   onlyWholeCalls?: boolean;
+  // All by default.
+  decodes?: DecodedValues;
 };
+
+// The parameters by their index.
+export type DecodedValues = { params: number[]; returns: boolean };
 
 export type StressCase = {
   name: string;
@@ -76,8 +82,6 @@ export type CaseResult = Parts & {
 };
 
 const IS_DARWIN = Process.platform === "darwin";
-// CLOCK_MONOTONIC_RAW on iOS, where CLOCK_MONOTONIC only counts microseconds.
-export const CLOCK_MONOTONIC = IS_DARWIN ? 4 : 1;
 const CLOCK_THREAD_CPUTIME_ID = IS_DARWIN ? 16 : 3;
 const clockGettime = new NativeFunction(Module.getGlobalExportByName("clock_gettime"), "int", ["int", "pointer"]);
 const pthreadCreate = new NativeFunction(Module.getGlobalExportByName("pthread_create"), "int", ["pointer", "pointer", "pointer", "pointer"]);
@@ -163,7 +167,7 @@ export function runOnNewThread<T>(fn: () => T): Promise<T> {
 }
 
 // Each step adds a feature to the hook of the step before it. All cases call the same target with the same values.
-export type EndToEndStep = { name: string; settings?: InputSettings; declaration?: object };
+export type EndToEndStep = { name: string; settings?: InputSettings; declaration?: object; decodes?: DecodedValues };
 
 export function endToEndCases(
   kind: string,
@@ -174,14 +178,37 @@ export function endToEndCases(
   const { attach, ...calls } = target;
   let settings: InputSettings = {};
   let declaration: object = {};
+  let decodes: DecodedValues | undefined;
   const hooked = steps.map((step) => {
+    decodes = step.decodes ?? decodes;
     settings = { ...settings, ...step.settings } as InputSettings;
     declaration = { ...declaration, ...step.declaration };
-    return { name: step.name, calls: "recorded" as const, config: configOf(settings, declaration) };
+    return { name: step.name, calls: "recorded" as const, config: configOf(settings, declaration), decodes };
   });
   return [{ name: "not hooked", calls: "notHooked" as const }, { name: "Frida alone", calls: "notHooked" as const, attach }, ...hooked].map(
     (benchmarkCase) => ({ ...calls, ...benchmarkCase, name: `${kind} end to end: ${benchmarkCase.name}`, onlyWholeCalls: true }),
   );
+}
+
+// Only native hooks decode just what they declare. The others decode all values, so the time of one only shows without the others.
+async function withDecodersOf<T>({ params, returns }: DecodedValues, installHooks: () => Promise<T>): Promise<T> {
+  type ParamDecoders = { argIndex: number }[];
+  const manager = HookManager.prototype as unknown as {
+    resolveArgDecoders: (...args: unknown[]) => { in: ParamDecoders; out: ParamDecoders };
+    resolveRetTypeDecoder: (...args: unknown[]) => unknown;
+  };
+  const { resolveArgDecoders, resolveRetTypeDecoder } = manager;
+  const decoded = (decoders: ParamDecoders) => decoders.filter(({ argIndex }) => params.includes(argIndex));
+  manager.resolveArgDecoders = function (...args) {
+    const decoders = resolveArgDecoders.apply(this, args);
+    return { in: decoded(decoders.in), out: decoded(decoders.out) };
+  };
+  if (!returns) manager.resolveRetTypeDecoder = () => undefined;
+  try {
+    return await installHooks();
+  } finally {
+    Object.assign(manager, { resolveArgDecoders, resolveRetTypeDecoder });
+  }
 }
 
 // Below the call, so that the stack has more frames than a stack trace reads.
@@ -249,19 +276,6 @@ const STRESS_EVENTS_TIMEOUT_MS = 10_000;
 const CALLS_AT_ONCE = 20;
 const CALM_PAUSE_US = 5000;
 const usleep = new NativeFunction(Module.getGlobalExportByName("usleep"), "int", ["uint"]);
-// Keeps the JavaScript lock, so that measuring a wait for the lock doesn't add another one.
-const clockGettimeWithLock = new NativeFunction(Module.getGlobalExportByName("clock_gettime"), "int", ["int", "pointer"], {
-  scheduling: "exclusive",
-});
-
-export function clockReader(): () => number {
-  const time = Memory.alloc(16);
-  return () => {
-    clockGettimeWithLock(CLOCK_MONOTONIC, time);
-    return time.readS64().toNumber() * 1e9 + time.add(8).readS64().toNumber();
-  };
-}
-
 export function createBenchmarkExports(
   spec: PlatformSpec,
   createCases: () => BenchmarkCase[],
@@ -310,10 +324,14 @@ export function createBenchmarkExports(
       },
     }));
 
-  async function hook({ attach, config }: Pick<BenchmarkCase, "attach" | "config">, mayWait = false): Promise<() => Promise<void>> {
+  async function hook(
+    { attach, config, decodes }: Pick<BenchmarkCase, "attach" | "config" | "decodes">,
+    mayWait = false,
+  ): Promise<() => Promise<void>> {
     if (config) {
       await frookyAgent().targetReady;
-      await frookyAgent().loadFrookyConfig(config, CONFIG_ID);
+      const load = () => frookyAgent().loadFrookyConfig(config, CONFIG_ID);
+      await (decodes ? withDecodersOf(decodes, load) : load());
       const states = frookyAgent()
         .hookStatistics()
         .map(({ state }) => state);
@@ -334,6 +352,13 @@ export function createBenchmarkExports(
     const { stackTrace } = JSON.parse(serializeEvents([lastEvent])) as { stackTrace?: Record<string, unknown[]> };
     const frames = (stackTrace?.nativeStackTrace ?? stackTrace?.javaStackTrace)?.length;
     return frames ? { frames } : {};
+  }
+
+  function checkDecodedValues({ params, returns }: DecodedValues): void {
+    if (!lastEvent) throw new Error("no event");
+    const { argsIn = [], returnValue } = JSON.parse(serializeEvents([lastEvent])) as { argsIn?: unknown[]; returnValue?: unknown };
+    if (argsIn.length !== params.length || (returnValue !== undefined) !== returns)
+      throw new Error(`the event has ${argsIn.length} arguments and ${returnValue === undefined ? "no" : "a"} return value`);
   }
 
   const filteredCalls = () => (agent?.hookStatistics() ?? []).reduce((sum, { filtered }) => sum + filtered, 0);
@@ -681,6 +706,7 @@ export function createBenchmarkExports(
         if (config && calls === "recorded" && !benchmarkCase.onlyWholeCalls)
           Object.assign(result, await measureParts(benchmarkCase, { rounds, roundMs }));
         Object.assign(result, framesOfLastEvent());
+        if (benchmarkCase.decodes) checkDecodedValues(benchmarkCase.decodes);
         if (benchmarkCase.measuresSeries) result.seriesNs = await measureSeries(benchmarkCase, rounds);
         return result;
       } finally {

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Fill the numbers of docs/performance.md from the -o files of the benchmark scripts, or run them all first (docs/develop.md)."""
+"""Fill the numbers of the performance pages in docs/ from the -o files of the benchmark scripts, or run them all first (docs/develop.md)."""
 
 from __future__ import annotations
 
@@ -19,12 +19,15 @@ from pathlib import Path
 from typing import Any
 
 from _device import AGENT_DIR, ROOT
-from _performance_rows import ANDROID_START, ATTACH, BANDWIDTH, DECODING, END_TO_END, FILTERS, INSTALL, IOS_MEMORY, RESOLVE, STABILITY, STACK_TRACES, WAIT, Rows
+from _performance_charts import CHARTS, Chart, draw_chart, read_totals
+from _performance_rows import ANDROID_START, ATTACH, BANDWIDTH, DECODING, END_TO_END, FILTERS, INSTALL, INSTALLATION, IOS_MEMORY, RESOLVE, STABILITY, STACK_TRACES, WAIT, Rows
 from _performance_sentences import HOOKED, Data, Sentence, ms_per_further_hook, sentences
 from benchmark_hooks import problem_of
 from benchmark_load import rate, stress_failure
 
-PAGE = ROOT / "docs" / "performance.md"
+PAGES = (ROOT / "docs" / "performance.md", ROOT / "docs" / "under-the-hood" / "performance.md")
+# The pages are filled as one text, as each table, chart and sentence is on only one of them.
+PAGE_BREAK = "\n\f\n"
 ARCHITECTURES = {"x64": "x86_64", "arm64": "ARM64"}
 # The files of --measure and the commands that write them, in the order in which they run.
 BENCHMARKS = {
@@ -65,7 +68,7 @@ def kind_of(report: dict[str, Any]) -> str:
     if "environment" in report:
         return "hooks"
     keys = {key for result in report["results"] for key in result}
-    for key, kind in (("installNs", "install"), ("runs", "load"), ("callsAfterwards", "stress"), ("attachReadyMs", "startup"), ("starts", "stress-startup"), ("eventsPerSecond", "host")):
+    for key, kind in (("installNs", "install"), ("stepsNs", "install"), ("runs", "load"), ("callsAfterwards", "stress"), ("attachReadyMs", "startup"), ("starts", "stress-startup"), ("eventsPerSecond", "host")):
         if key in keys:
             return kind
     raise PageError(f"unknown results of {report['device']}")
@@ -86,7 +89,24 @@ def read_results(files: Iterable[Path]) -> tuple[dict[str, Data], dict[str, Devi
                 if kind == "stress":
                     result["passed"] = stress_failure(result) is None
                 data[kind][device_id][result["name"]].update(result)
+    for cases in data["hooks"].values():
+        stack_rows(cases)
     return data, {device_id: device_of(title, environments[device_id]) for device_id, title in titles.items()}
+
+
+def stack_rows(cases: dict[str, dict[str, Any]]) -> None:
+    """The time up to each row of a chart: the sum of what the rows add, each compared with the row above it in the same round."""
+    for rows in END_TO_END.values():
+        total = 0.0
+        before: list[float] | None = None
+        for case in map(str, rows.values()):
+            result = cases.get(case, {})
+            if not result or problem_of(result):
+                continue
+            times = result["wallNs"]
+            total += max(0, statistics.median(times if before is None else [time - other for time, other in zip(times, before, strict=True)]))
+            result["stackedNs"] = [total]
+            before = times
 
 
 def device_of(title: str, environment: dict[str, Any]) -> Device:
@@ -94,7 +114,7 @@ def device_of(title: str, environment: dict[str, Any]) -> Device:
         if "arch" not in environment:
             raise PageError(f"the architecture of {title} is only in the results of benchmark_hooks.py: add them")
         return Device(f"A{version[1]} {ARCHITECTURES[environment['arch']]}", True, environment)
-    return Device("Simulator" if "simulator/" in title else "iPhone", False, environment)
+    return Device("iOS Simulator" if "simulator/" in title else "iPhone", False, environment)
 
 
 def installs_per_hook(install: Data) -> Data:
@@ -175,7 +195,6 @@ def page_tables(data: dict[str, Data]) -> list[Table]:
     hooks, install, startup = data["hooks"], data["install"], data["startup"]
     per_hook = installs_per_hook(install)
     return [
-        *(median_table(title, rows, hooks, "wallNs", 1e3, 2) for title, rows in END_TO_END.items()),
         *(Table(title, rows, install, resolve_ms, 1, lambda result: len(result["totalNs"])) for title, rows in RESOLVE.items()),
         Table("Install the hook", INSTALL, per_hook, lambda result: [result["ms"]], 2, lambda result: result["runs"]),
         Table("Longest wait", WAIT, per_hook, lambda result: [result["ms"]], 0, lambda result: result["runs"]),
@@ -223,6 +242,11 @@ def align_parts(lines: list[str], start: int, end: int) -> None:
     lines[start:end] = [f"| {' | '.join(row)} |" for row in rows]
 
 
+def with_runs(line: str, counts: Iterable[int]) -> str:
+    fewest, *more = sorted(counts)
+    return RUNS.sub(lambda match: f"{match[1]} {' to '.join(map(str, [fewest, *more[-1:]]))}", line)
+
+
 def fill_table(text: str, table: Table, devices: dict[str, Device]) -> str:
     """Writes the numbers of the measured devices into the table of the page. It keeps the other cells, and those of cases that a platform doesn't have."""
     lines = text.split("\n")
@@ -253,7 +277,45 @@ def fill_table(text: str, table: Table, devices: dict[str, Device]) -> str:
     if unused:
         raise PageError(f"the table '{table.title}' has no row '{next(iter(unused))}'")
     if table.runs and (counts := sorted({table.runs(result) for result in shown if result and not problem_of(result)})):
-        lines[end + 1] = RUNS.sub(lambda match: f"{match[1]} {' to '.join(map(str, counts[:1] + counts[1:][-1:]))}", lines[end + 1])
+        lines[end + 1] = with_runs(lines[end + 1], counts)
+    return "\n".join(lines)
+
+
+def time_of_row(result: dict[str, Any], step: str) -> tuple[float, int]:
+    """The time up to a row in the unit of its chart, and in how many runs it was measured."""
+    if not step:
+        return result["stackedNs"][0] / 1e3, len(result["wallNs"])
+    steps = list(result["stepsNs"])
+    return sum(statistics.median(result["stepsNs"][name]) for name in steps[: steps.index(step) + 1]) / 1e6, len(result["stepsNs"][step])
+
+
+def fill_chart(text: str, chart: Chart, data: Data, devices: dict[str, Device]) -> str:
+    """Draws a chart again with the times of the measured devices. The others keep those that the chart shows."""
+    lines = text.split("\n")
+    start = next((index for index, line in enumerate(lines) if line.startswith(f"{chart.title}, ")), None)
+    if start is None:
+        raise PageError(f"no chart '{chart.title}'")
+    end = lines.index("```", start)
+    totals = read_totals(lines[start:end])
+    runs: set[int] = set()
+    for group in chart.devices:
+        for device_id, cases in data.items():
+            if (column := devices[device_id].column) not in group:
+                continue
+            totals[column] = {}
+            for label in chart.labels_of(group):
+                source = chart.rows[label]
+                case, step = (source, "") if isinstance(source, str) else source
+                result = cases.get(case, {})
+                if problem := problem_of(result) if result else "not measured":
+                    print(f"No number for '{case}' on {device_id}: {problem}", file=sys.stderr)
+                    totals[column][label] = None
+                    continue
+                totals[column][label], count = time_of_row(result, step)
+                runs.add(count)
+    if runs:
+        lines[end + 2] = with_runs(lines[end + 2], runs)
+    lines[start:end] = draw_chart(chart, totals)
     return "\n".join(lines)
 
 
@@ -264,7 +326,7 @@ def expected_columns(kind: str, columns: set[str]) -> set[str]:
 def page_sentences(data: dict[str, Data], devices: dict[str, Device], columns: set[str]) -> list[Sentence]:
     """The sentences whose benchmarks have results of all devices of the page."""
     android = {device_id for device_id, device in devices.items() if device.android}
-    simulators = {device_id for device_id, device in devices.items() if device.column == "Simulator"}
+    simulators = {device_id for device_id, device in devices.items() if device.column == "iOS Simulator"}
     measured = next((device.environment for device in devices.values() if "date" in device.environment), {})
     versions = [
         Sentence("measured on Android and iOS in {}.", ("hooks",), lambda: [f"{date.fromisoformat(measured['date']):%B %Y}"]),
@@ -320,22 +382,30 @@ def fill_page(text: str, data: dict[str, Data], devices: dict[str, Device]) -> s
     for table in page_tables(data):
         if table.data:
             text = fill_table(text, table, devices)
+    for chart in CHARTS:
+        if times := data["install" if chart.title in INSTALLATION else "hooks"]:
+            text = fill_chart(text, chart, times, devices)
     for sentence in page_sentences(data, devices, columns):
         text = replace_numbers(text, sentence)
     return replace_environment(text, devices)
 
 
-def update_page(files: Iterable[Path]) -> None:
+def read_pages() -> str:
+    return PAGE_BREAK.join(page.read_text(encoding="utf-8") for page in PAGES)
+
+
+def update_pages(files: Iterable[Path]) -> None:
     data, devices = read_results(files)
-    page = fill_page(PAGE.read_text(encoding="utf-8"), data, devices)
-    PAGE.write_text(page, encoding="utf-8")
+    text = fill_page(read_pages(), data, devices)
+    for page, content in zip(PAGES, text.split(PAGE_BREAK), strict=True):
+        page.write_text(content, encoding="utf-8")
     prettier = AGENT_DIR / "node_modules" / "prettier" / "bin" / "prettier.cjs"
-    subprocess.run(["node", str(prettier), "--write", "--log-level", "warn", str(PAGE)], cwd=AGENT_DIR, check=True)
+    subprocess.run(["node", str(prettier), "--write", "--log-level", "warn", *map(str, PAGES)], cwd=AGENT_DIR, check=True)
     if any(run["dropped"] for cases in data["load"].values() for result in cases.values() for run in result.get("runs", [])):
         print("Events were dropped, but the page says that none were: change the text", file=sys.stderr)
     for kind in (kind for kind in BENCHMARKS if data[kind]):
-        missing = expected_columns(kind, page_columns(page)) - {devices[device_id].column for device_id in data[kind]}
-        print(f"{PAGE.name}: {kind} of all devices" + (f" except {', '.join(sorted(missing))}" if missing else ""), flush=True)
+        missing = expected_columns(kind, page_columns(text)) - {devices[device_id].column for device_id in data[kind]}
+        print(f"{kind} of all devices" + (f" except {', '.join(sorted(missing))}" if missing else ""), flush=True)
 
 
 def change_of(file: Path) -> int | None:
@@ -375,9 +445,9 @@ def measure(directory: Path, only: list[str] | None, update: Callable[[list[Path
 def update_or_report(files: list[Path]) -> None:
     """The measurement goes on, as its files can update the page later."""
     try:
-        update_page(files)
+        update_pages(files)
     except PageError as error:
-        print(f"{PAGE.name} is unchanged: {error}", file=sys.stderr, flush=True)
+        print(f"The performance pages are unchanged: {error}", file=sys.stderr, flush=True)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -405,9 +475,9 @@ def main() -> int:
         measure(args.measure, args.only, update_or_report)
         files = [file for name in BENCHMARKS if (file := args.measure / f"{name}.json").exists()]
     try:
-        update_page(files)
+        update_pages(files)
     except PageError as error:
-        raise SystemExit(f"{PAGE.name} is unchanged: {error}") from None
+        raise SystemExit(f"The performance pages are unchanged: {error}") from None
     print("Check by hand: the text that compares or explains the numbers, and the devices and machines in Test Environment.")
     return 0
 

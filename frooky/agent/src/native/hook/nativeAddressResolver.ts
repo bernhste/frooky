@@ -1,3 +1,4 @@
+import { moduleRegistry } from "../../gum/moduleRegistry";
 import { NativeHookDeclaration, NativeSymbolHookDeclaration } from "../../shared/hook/hookDeclaration";
 import { describeNativeTarget } from "../../shared/inputParsing/inputNativeHookCollection";
 import { logger } from "../../shared/logger";
@@ -58,6 +59,37 @@ export function moduleExports(module: Module, findByName: boolean): ModuleExport
       ? (symbol) => cachedPerModule(importCache, module, () => module.enumerateImports()).find((i) => i.name === symbol)?.address
       : () => undefined,
   };
+}
+
+// Frida's ApiResolver searches the exports of all loaded modules in C, much faster than enumerateExports() of each one. Its
+// patterns also match the path and treat `?` as a wildcard, so the names are checked again; null for a pattern it can't express.
+export function loadedModuleFunctions(modulePattern: string, symbol: string): Map<Module, ModuleExportDetails[]> | null {
+  if (/[?!/\r\n]/.test(modulePattern + symbol)) return null;
+  const isModule = compileNamePattern(modulePattern);
+  const modules = [...moduleRegistry.modules()].filter((module) => isModule.test(module.name));
+  // ApiResolver lists all modules first, which takes longer than comparing their names.
+  if (modules.length === 0) return new Map();
+  const isSymbol = compileNamePattern(symbol);
+  const byBase = new Map<string, Module>();
+  const byPath = new Map<string, Module>();
+  for (const module of modules) {
+    byBase.set(module.base.toString(), module);
+    if (!byPath.has(module.path)) byPath.set(module.path, module);
+  }
+  const found = new Map<Module, ModuleExportDetails[]>();
+  for (const { name, address } of new ApiResolver("module").enumerateMatches(`exports:${modulePattern}!${symbol}`)) {
+    const separator = name.lastIndexOf("!");
+    const listedIn = byPath.get(name.slice(0, separator));
+    // On iOS, it lists a function that several matching modules export once, not always in the one that defines it.
+    const owner = listedIn && isInModule(address, listedIn) ? listedIn : byBase.get(moduleRegistry.findByAddress(address)?.base.toString() ?? "");
+    const module = owner ?? listedIn;
+    const functionName = name.slice(separator + 1);
+    if (!module || !isSymbol.test(functionName)) continue;
+    const functions = found.get(module) ?? [];
+    if (functions.length === 0) found.set(module, functions);
+    functions.push({ type: "function", name: functionName, address });
+  }
+  return new Map(modules.filter((module) => found.has(module)).map((module) => [module, found.get(module)!]));
 }
 
 export function resolveNativeHook(declaration: NativeHookDeclaration, module: Module, exports: ModuleExports): NativeHook[] | null {

@@ -2,7 +2,7 @@
 
 These pages explain how frooky works internally: what happens to a hook from the hook file to the installed hook, when each kind of hook is installed, how filters decide which calls are recorded, how values are decoded, and how events reach the host. They are optional reading for when you want to know why something behaves the way it does, e.g. why a hook shows up as `waiting`, why a call during startup was missed, or why a filtered hook still slows the app down. To learn how to use frooky, start with the [README](../../README.md) and the [documentation index](../README.md).
 
-This page covers what all hook kinds share. Each kind of hook has a page of its own, with the same sections: overview, life of a hook, filters, decoders, stack traces and caching.
+This page covers what all hook kinds share. Each kind of hook has a page of its own, with the same sections: overview, life of a hook, filters, decoders, stack traces and caching. [Additional Performance Measurements](./performance.md) has the measured times of each step.
 
 | Page                                        |   Platforms   | Hooks                                                                                  |
 | ------------------------------------------- | :-----------: | -------------------------------------------------------------------------------------- |
@@ -601,15 +601,15 @@ When frooky exits, the host calls `prepareDetach` before it unloads the agent. E
 
 ## Performance
 
-[Performance](../performance.md) has the measured times. Where the time goes:
+[Performance](../performance.md) has the measured times, and [Additional Performance Measurements](./performance.md) those of each step. Where the time goes:
 
-- **JavaScript:** a hook's code runs in an interpreter on the app's thread, and only one thread at a time, so other threads that call a hooked function wait. That's why a `callerFilter` in C is so much cheaper than one in JavaScript, as on an iPhone without a jailbreak or with `nativeStackTrace`, see [Filter](../performance.md#filter).
+- **JavaScript:** a hook's code runs in an interpreter on the app's thread, and only one thread at a time, so other threads that call a hooked function wait. That's why a `callerFilter` in C is so much cheaper than one in JavaScript, as on an iPhone without a jailbreak or with `nativeStackTrace`, see [Filter](./performance.md#filter).
 - **Number of modules in a `callerFilter`:** a filter that matches many modules, e.g. with a regular expression, compares the return address with more ranges. `not` alone makes no difference, see [Caller Filters](#caller-filters).
-- **Values:** an integer is read from a register, while the time of a text grows with its length, see [Decode](../performance.md#decode). Decoding a Java object other than a `String` calls its methods, e.g. `toString()` or getters, whose own time comes on top.
-- **Java hooks:** much of the time of a plain hook is Frida's, which replaces the method and wraps its arguments, see [Time per Call](../performance.md#time-per-call). The call only captures the Java stack. Reading its frames takes longer and grows with the depth of the stack: with `javaStackTrace`, that happens when the event is sent, see [Stack Trace](../performance.md#stack-trace). A `callerFilter` looks up the methods by their addresses, and only reads the frames during the call for a method it doesn't know yet.
+- **Values:** an integer is read from a register, while the time of a text grows with its length, see [Decode](./performance.md#decode). Decoding a Java object other than a `String` calls its methods, e.g. `toString()` or getters, whose own time comes on top.
+- **Java hooks:** much of the time of a plain hook is Frida's, which replaces the method and wraps its arguments. The call only captures the Java stack. Reading its frames takes longer and grows with the depth of the stack: with `javaStackTrace`, that happens when the event is sent, see [Stack Trace](./performance.md#stack-trace). A `callerFilter` looks up the methods by their addresses, and only reads the frames during the call for a method it doesn't know yet.
 - **Native stack traces:** a frame takes much longer the first time its address shows up than afterwards, as its symbol is [cached](#caching). The benchmark measures the latter.
 - **Swift hooks:** methods that only take and return integers, `Bool`, `Double`, `Float`, `String`, `Data`, arrays, or optionals of these are the fastest. All others go through the Swift bridge, which adds time to every call, and values that frooky decodes with its help take longer too, see [Swift Hooks](./swift.md#install-the-hook).
-- **First call on a thread:** takes longer, see [Filter](../performance.md#filter).
+- **First call on a thread:** takes longer, see [Filter](./performance.md#filter).
 - **Sending the events** happens on Frida's JS thread, but it takes turns with the hooks, so it slows down an app that calls hooks non-stop. The measured times per call don't include it.
 
 More threads don't record more events, as they share the JavaScript lock. How frooky keeps them from blocking each other is in [Sending Event Batches to the Host](#sending-event-batches-to-the-host).

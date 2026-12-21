@@ -7,32 +7,80 @@ import argparse
 import re
 import statistics
 import subprocess
+import sys
+from collections.abc import Iterable
 from datetime import date
 from typing import Any
 
-from _benchmark import App, benchmark_parser, device_table, measure, run_as_worker, run_cases
+from _benchmark import App, Case, benchmark_parser, device_table, measure, run_as_worker, run_cases
 from _device import ROOT
 
 CASE_TIMEOUT = 90
 FRAMES = re.compile(r"(\d+) frames$")
+CHART_ROW = re.compile(r"(\w+) end to end: (.+)")
+NOT_HOOKED, FRIDA_ALONE = "not hooked", "Frida alone"
+# A processor that was idle before a turn is slow at first, on an iPhone half as fast, so only the last run of a turn counts.
+RUNS_PER_TURN = 4
 # On an iPhone without a jailbreak, Frida's own frames take most of the 16 that a stack trace of an Objective-C hook can have.
 MIN_SWIZZLED_FRAMES = 3
 
 
-def run_case(app: App, index: int) -> dict[str, Any]:
+def run_case(app: App, index: int, rounds: int) -> dict[str, Any]:
     with app.detached_after(CASE_TIMEOUT):
-        return app.exports.run(index, {"rounds": app.job["rounds"], "roundMs": app.job["round_ms"]})
+        return app.exports.run(index, {"rounds": rounds, "roundMs": app.job["round_ms"]})
+
+
+def merge_rounds(results: list[dict[str, Any]]) -> dict[str, Any]:
+    """One result of a case that was run once per round."""
+    if "error" in results[-1]:
+        return results[-1]
+    lists = {key: [result[key][-1] for result in results] for key in ("wallNs", "cpuNs", "firstCallNs")}
+    sums = {key: sum(result[key] for result in results) for key in ("count", "recorded", "dropped") if key in results[-1]}
+    return {**results[-1], **lists, **sums}
+
+
+def run_in_turns(app: App, cases: list[Case], rounds: int) -> list[dict[str, Any]]:
+    """Runs all cases once per round, so that a slow moment of the device doesn't change how two of them compare."""
+    by_name: dict[str, list[dict[str, Any]]] = {}
+    for _ in range(rounds):
+        for result in run_cases(app, cases, None):
+            by_name.setdefault(result["name"], []).append(result)
+        cases = [case for case in cases if case[0] in by_name and "error" not in by_name[case[0]][-1]]
+    merged = [merge_rounds(results) for results in by_name.values()]
+    for result in merged:
+        print(f"{app.job['title']}: {describe(result)}", file=sys.stderr, flush=True)
+    return merged
 
 
 def frooky_commit() -> str:
     return subprocess.run(["git", "rev-parse", "--short=7", "HEAD"], cwd=ROOT, capture_output=True, text=True, check=True).stdout.strip()
 
 
+def cases_in_turns(names: list[str], device: dict[str, Any]) -> dict[str, list[str]]:
+    """The cases of each chart, whose rows are compared within a round. Those that a hook of frooky would slow down come before all hooks."""
+    # On an iPhone, frooky keeps the listener of a hook that was removed (interceptorWorkarounds.ts).
+    first = {NOT_HOOKED, FRIDA_ALONE} if device["platform"] == "ios" and device["kind"] != "simulator" else {NOT_HOOKED}
+    kinds: dict[str, list[str]] = {}
+    for name in names:
+        if (row := CHART_ROW.match(name)) and row[2] not in first:
+            kinds.setdefault(row[1], []).append(name)
+    return kinds
+
+
 def run_worker(job: dict[str, Any]) -> dict[str, Any]:
     app = App(job)
     environment = {**app.exports.environment(), "frooky": frooky_commit(), "date": date.today().isoformat()}
-    cases = [(name, lambda index=index: run_case(app, index)) for index, name in enumerate(app.exports.case_names())]
-    results = run_cases(app, cases, describe)
+    rounds = job["rounds"]
+    names = app.exports.case_names()
+    in_turns = cases_in_turns(names, job["device"])
+
+    def cases_of(selected: Iterable[str], rounds: int) -> list[Case]:
+        return [(name, lambda index=index: run_case(app, index, rounds)) for index, name in enumerate(names) if name in selected]
+
+    others = [name for name in names if not any(name in cases for cases in in_turns.values())]
+    results = run_cases(app, cases_of(others, rounds), describe)
+    for cases in in_turns.values():
+        results += run_in_turns(app, cases_of(cases, RUNS_PER_TURN), rounds)
     app.stop()
     return {"device": job["title"], "environment": environment, "results": results}
 

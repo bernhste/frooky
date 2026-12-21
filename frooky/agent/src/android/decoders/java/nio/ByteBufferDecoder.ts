@@ -1,10 +1,10 @@
 import Java from "frida-java-bridge";
 import { Decoder } from "../../../../shared/decoders/baseDecoder";
 import { DecodedValue } from "../../../../shared/decoders/decodedValue";
-import { formatBytes, readBytesLimited } from "../../../../shared/bytes";
-import { inLocalFrame, newByteArray } from "../../../jni";
+import { formatBytes } from "../../../../shared/bytes";
+import { inLocalFrame, newByteArray, readByteArray } from "../../../jni";
 import { wrapReference } from "../../utils/javaReferences";
-import { decodeFields, useJavaClass } from "../../utils/javaValues";
+import { borrowAs, decodeFields, useJavaClass } from "../../utils/javaValues";
 
 export class ByteBufferDecoder extends Decoder<Java.Wrapper> {
   readonly decoderName = "ByteBufferDecoder";
@@ -13,9 +13,9 @@ export class ByteBufferDecoder extends Decoder<Java.Wrapper> {
 
   decode(value: Java.Wrapper): DecodedValue {
     if (value == null) return { type: this.type, name: this.name, value: null };
-    const buffer = Java.cast(value, useJavaClass("java.nio.ByteBuffer"));
+    const buffer = borrowAs(value, "java.nio.ByteBuffer");
     // Zero-arg position()/limit()/capacity() are declared on Buffer, not ByteBuffer.
-    const base = Java.cast(value, useJavaClass("java.nio.Buffer"));
+    const base = borrowAs(value, "java.nio.Buffer");
     return {
       type: this.type,
       name: this.name,
@@ -33,11 +33,12 @@ export class ByteBufferDecoder extends Decoder<Java.Wrapper> {
   private readRemaining(buffer: Java.Wrapper, remaining: number): string {
     const length = Math.min(remaining, this.settings.maxLength);
     if (length === 0) return formatBytes(new Uint8Array(0), this.settings.byteFormat, remaining > 0);
-    const bytes = inLocalFrame(() => wrapReference(newByteArray(length), "[B"));
     // duplicate() returns an implementation subclass (e.g. HeapByteBuffer) whose wrapper lacks get(byte[]).
     const duplicate = Java.cast(buffer.duplicate(), useJavaClass("java.nio.ByteBuffer"));
-    duplicate.get.overload("[B").call(duplicate, bytes);
-    const [raw] = readBytesLimited(bytes as unknown as ArrayLike<number>, length);
-    return formatBytes(raw, this.settings.byteFormat, remaining > length);
+    return inLocalFrame(() => {
+      const bytes = newByteArray(length);
+      duplicate.get.overload("[B").call(duplicate, wrapReference(bytes, "[B"));
+      return formatBytes(readByteArray(bytes, length)[0], this.settings.byteFormat, remaining > length);
+    });
   }
 }

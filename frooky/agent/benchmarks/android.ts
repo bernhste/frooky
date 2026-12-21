@@ -238,8 +238,11 @@ function javaEndToEndCases(runOnThread: RunOnThread): BenchmarkCase[] {
     },
     (settings, declaration) => ({ hookCollections: [{ javaClass: BENCHMARK_CLASS, hooks: [{ method: "receive", settings, ...declaration }] }] }),
     [
-      { name: "simple hook" },
-      { name: "inout", declaration: { params: [number(), ...others] } },
+      { name: "simple hook", decodes: { params: [], returns: false } },
+      { name: "simple decoder", decodes: { params: [0], returns: false } },
+      { name: "complex decoder", decodes: { params: [0, 1], returns: false } },
+      { name: "return value", decodes: { params: [0, 1], returns: true } },
+      { name: "inout", declaration: { params: [number(), ...others] }, decodes: { params: [0, 1, 2], returns: true } },
       { name: "javaStackTrace", settings: { javaStackTrace: true } },
       { name: "argFilter", declaration: { params: [number({ argFilter }), ...others] } },
       { name: "callerFilter", settings: { callerFilter: { equals: `${BENCHMARK_CLASS}.callReceive` } } },

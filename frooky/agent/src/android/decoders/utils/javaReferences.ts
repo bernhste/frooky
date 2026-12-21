@@ -6,7 +6,7 @@ import { toHex } from "../../../shared/bytes";
 import { truncateString } from "../../../shared/utils";
 import { JavaDecoderResolver } from "../javaDecoderResolver";
 import { JAVA_STRING, javaText, JavaMethod, readByteArray, readJavaString, RuntimeClassName } from "../../jni";
-import { useJavaClass } from "./javaValues";
+import { borrowAs } from "./javaValues";
 
 type ArrayType = { fromJni(handle: NativePointer, env: Java.Env, owned: boolean): Java.Wrapper };
 
@@ -14,10 +14,11 @@ const PRIMITIVE_ARRAY = /^\[[ZBCSIJFD]$/;
 
 // The value that a decoder gets for a reference. The bridge wraps an array only as an array if it knows the type.
 // It keeps arrays of objects as objects, as the bridge would read all of their elements, and ArrayDecoder only `maxItems`.
+// Only valid as long as `reference`, see borrowAs().
 export function wrapReference(reference: NativePointer, className: string): Java.Wrapper {
-  if (!PRIMITIVE_ARRAY.test(className)) return Java.cast(reference, useJavaClass("java.lang.Object"));
+  if (!PRIMITIVE_ARRAY.test(className)) return borrowAs(reference, "java.lang.Object");
   const classFactory = Java.classFactory as unknown as { _getType(typeName: string): ArrayType };
-  return classFactory._getType(className).fromJni(reference, Java.vm.getEnv(), true);
+  return classFactory._getType(className).fromJni(reference, Java.vm.getEnv(), false);
 }
 
 export function javaTextOf(reference: NativePointer, className: string, maxLength: number): string {

@@ -23,7 +23,7 @@ What applies to every platform and language.
 | [Set Values](./set-values.md)                             | `set`: give the app another value                      |
 | [Filters and Stack Traces](./filters-and-stack-traces.md) | `argFilter`, `callerFilter`, stack traces              |
 | [Startup and Stability](./startup-and-stability.md)       | Early hooking, performance, blocked functions, crashes |
-| [Performance](./performance.md)                           | Measured times of hooks, startup, load and memory      |
+| [Performance](./performance.md)                           | How long hooks take, and tips for optimal performance  |
 | [Command Line](./cli.md)                                  | Options, keys, watch mode, custom scripts              |
 | [Output Format](./output.md)                              | The fields of the events, and the output formats       |
 | [Security](./security.md)                                 | What frooky trusts, and what it doesn't                |

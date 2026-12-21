@@ -4,7 +4,7 @@ import { DecodedValue } from "../../../../shared/decoders/decodedValue";
 import { DEFAULT_DECODER_SETTINGS } from "../../../../shared/defaultValues";
 import { GetterDecoder } from "../../builtin/GetterDecoder";
 import { BitmaskDecoder } from "../../builtin/BitmaskDecoder";
-import { useJavaClass } from "../../utils/javaValues";
+import { borrowAs } from "../../utils/javaValues";
 
 let flagsDecoder: BitmaskDecoder | undefined;
 function getFlagsDecoder(): BitmaskDecoder {
@@ -24,7 +24,7 @@ export class IntentDecoder extends RecursiveDecoder<Java.Wrapper> {
   );
 
   protected decodeRecursive(value: Java.Wrapper): DecodedValue {
-    const intent = Java.cast(value, useJavaClass("android.content.Intent"));
+    const intent = borrowAs(value, "android.content.Intent");
 
     const properties = this.getterDecoder.decode(intent).value as DecodedValue[];
 

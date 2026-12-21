@@ -1,12 +1,13 @@
 import ObjC from "frida-objc-bridge";
-import { loadedClassesMatching } from "../src/ios/objc/hook/objcHookManager";
+import { loadedClassesMatching, ObjcHookManager } from "../src/ios/objc/hook/objcHookManager";
+import { SwiftHookManager } from "../src/ios/swift/hook/swiftHookManager";
 import { loadedObjcClassNames } from "../src/ios/objc/objcClasses";
 import { loadedSubclasses } from "../src/ios/objc/objcSubclasses";
 import { iosPlatform } from "../src/ios/platform";
 import { findTypeMethods } from "../src/ios/swift/swiftMethodSymbols";
 import { findSwiftTypes } from "../src/ios/swift/swiftRuntimeTypes";
 import { compileNamePattern } from "../src/shared/namePattern";
-import { createInstallExports, FindTypes, functionCases, InstallCase } from "./installHarness";
+import { callBefore, createInstallExports, FindTypes, functionCases, InstallCase } from "./installHarness";
 import { IOS_FUNCTIONS, OBJC_CLASSES, SWIFT_TYPES } from "./installTargets";
 
 const descriptionOf = (count: number) => OBJC_CLASSES.slice(0, count).map((objcClass) => ({ objcClass, hooks: ["-description"] }));
@@ -55,4 +56,25 @@ const cases: InstallCase[] = [
   },
 ];
 
-rpc.exports = createInstallExports(iosPlatform, cases, findTypes);
+const setup = { module: "libz.1.dylib", hooks: ["crc32"] };
+
+rpc.exports = createInstallExports(iosPlatform, cases, findTypes, {
+  native: {
+    setup,
+    hooks: { module: "lib*.dylib", hooks: ["CC*"] },
+    watchLookup(onLookup) {
+      callBefore(ApiResolver.prototype, "enumerateMatches", onLookup);
+      callBefore(Module.prototype, "enumerateExports", onLookup);
+    },
+  },
+  objc: {
+    setup,
+    hooks: { objcClass: "NSURL*", hooks: ["-init*"] },
+    watchLookup: (onLookup) => callBefore(ObjcHookManager.prototype, "resolveMethods", onLookup),
+  },
+  swift: {
+    setup,
+    hooks: { swiftStruct: "Foundation.IntegerFormatStyle*", hooks: ["*"] },
+    watchLookup: (onLookup) => callBefore(SwiftHookManager.prototype, "resolveMethods", onLookup),
+  },
+});

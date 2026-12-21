@@ -96,7 +96,7 @@ class App:
 Case = tuple[str, Callable[[], dict[str, Any]]]
 
 
-def run_cases(app: App, cases: Iterable[Case], describe: Callable[[dict[str, Any]], str], restart: Callable[[], None] | None = None) -> list[dict[str, Any]]:
+def run_cases(app: App, cases: Iterable[Case], describe: Callable[[dict[str, Any]], str] | None, restart: Callable[[], None] | None = None) -> list[dict[str, Any]]:
     """The result of each case the user asked for, in order. A case that ended the app gets an error, and the others go on in a new app."""
     pattern = (app.job["pattern"] or "").lower()
     results = []
@@ -113,7 +113,8 @@ def run_cases(app: App, cases: Iterable[Case], describe: Callable[[dict[str, Any
         except AppHangs as err:
             results.append({"name": name, "error": str(err)})
             (restart or app.restart)()
-        print(f"{app.job['title']}: {describe(results[-1])}", file=sys.stderr, flush=True)
+        if describe:
+            print(f"{app.job['title']}: {describe(results[-1])}", file=sys.stderr, flush=True)
     return results
 
 

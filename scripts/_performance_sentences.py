@@ -1,4 +1,4 @@
-"""The numbers in the text of docs/performance.md: sentences of the page with `{}` for each number, and where the numbers come from."""
+"""The numbers in the text of the performance pages in docs/: their sentences with `{}` for each number, and where the numbers come from."""
 
 from __future__ import annotations
 
@@ -70,13 +70,13 @@ def sentences(data: dict[str, Data], android: set[str], ios: set[str], simulator
 
     def times_as_long() -> str:
         """A call of the function with a simple native hook, compared with one without a hook."""
-        with_hook, without = (medians(hooks, [f"native end to end: {step}"], "wallNs") for step in ("simple hook", "not hooked"))
+        with_hook, without = (medians(hooks, [f"native end to end: {step}"], "stackedNs") for step in ("simple hook", "not hooked"))
         return span(hooked / unhooked for hooked, unhooked in zip(with_hook, without, strict=True))
 
     def added(*steps: str) -> str:
         """What a feature adds to a call, from pairs like `native: inout - return value`."""
         pairs = [(f"{kind} end to end: {step}", f"{kind} end to end: {base}") for kind, pair in (text.split(": ") for text in steps) for step, base in [pair.split(" - ")]]
-        return span(differences(hooks, pairs, "wallNs", 1e3))
+        return span(differences(hooks, pairs, "stackedNs", 1e3))
 
     def dropped(name: str, *kinds: str) -> str:
         return span(medians(hooks, [f"{kind}: {name} drops" for kind in kinds], "wallNs", 1e3))
@@ -90,9 +90,9 @@ def sentences(data: dict[str, Data], android: set[str], ios: set[str], simulator
 
     return [
         Sentence(
-            "| {} µs with a simple native hook on a function of 1 µs, {} µs with a simple Java hook, {} µs and {} µs with all features",
+            "| {} µs with a native hook that only records the call. With two arguments and the return value, {} µs in a native hook and {} µs in a Java hook. With all features, {} µs and {} µs",
             ("hooks",),
-            lambda: [span(medians(hooks, [f"{kind} end to end: {step}"], "wallNs", 1e3)) for step in ("simple hook", "set") for kind in ("native", "java")],
+            lambda: [span(medians(hooks, [f"{kind} end to end: {step}"], "stackedNs", 1e3)) for kind, step in (("native", "simple hook"), ("native", "return value"), ("java", "return value"), ("native", "set"), ("java", "set"))],
         ),
         Sentence(
             "| {} ms for one native function, {} s for the first Java, Objective-C or Swift method. Each further one takes {} ms, in Swift {} ms",
@@ -149,9 +149,9 @@ def sentences(data: dict[str, Data], android: set[str], ios: set[str], simulator
         ),
         Sentence("| A function of 1 µs takes {} times as long with a simple native hook", ("hooks",), lambda: [times_as_long()]),
         Sentence(
-            "| {} µs for a simple native hook, {} µs for a simple Java hook",
+            "| {} µs for a native hook that decodes two arguments and the return value, {} µs for such a Java hook",
             ("hooks",),
-            lambda: [span(medians(hooks, [f"{kind} end to end: simple hook"], "wallNs", 1e3)) for kind in ("native", "java")],
+            lambda: [span(medians(hooks, [f"{kind} end to end: return value"], "stackedNs", 1e3)) for kind in ("native", "java")],
         ),
         Sentence(
             "| {} µs for a call that a `callerFilter` drops, {} µs for an `argFilter`",
@@ -168,12 +168,12 @@ def sentences(data: dict[str, Data], android: set[str], ios: set[str], simulator
             ("hooks",),
             lambda: [added("native: simple decoder - simple hook", "native: complex decoder - simple decoder", "native: return value - complex decoder")],
         ),
-        Sentence("| {} µs more for 16 bytes", ("hooks",), lambda: [added("native: inout - return value", "objc: inout - simple hook")]),
+        Sentence("| {} µs for a buffer of 16 bytes", ("hooks",), lambda: [added("native: inout - return value", "objc: inout - return value")]),
         Sentence(
             "| {} µs more with `nativeStackTrace`, {} µs more with `javaStackTrace` in Java hooks",
             ("hooks",),
             lambda: [
-                added("native: nativeStackTrace - inout", "objc: nativeStackTrace - inout", "swift: nativeStackTrace - simple hook"),
+                added("native: nativeStackTrace - inout", "objc: nativeStackTrace - inout", "swift: nativeStackTrace - return value"),
                 added("java: javaStackTrace - inout"),
             ],
         ),

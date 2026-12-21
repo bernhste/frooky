@@ -14,6 +14,7 @@ import { NativeHook } from "./nativeHook";
 import { NativeHookEvent } from "./nativeHookEvent";
 import { isWaiting, LaterHooks, Resolution, Waiting } from "../../shared/hook/hookManager";
 import { NativeHookManager } from "./nativeHookManager";
+import { compileNamePattern } from "../../shared/namePattern";
 import {
   canCompileCModule,
   describeWithCModule,
@@ -546,6 +547,33 @@ describe("NativeHookManager", () => {
         expect(warnSpy).not.toHaveBeenCalled();
       } finally {
         warnSpy.mockRestore();
+      }
+    });
+
+    it("hooks each exported function of the matching modules once", async () => {
+      const manager = new NativeHookManager(stackTrace, frookyAgent);
+      const [hooks] = await resultsOf(await manager.resolveHooks([nativeHook(LIBRARIES, "str*")]));
+      const isLibrary = compileNamePattern(LIBRARIES);
+      const exported = Process.enumerateModules()
+        .filter((module) => isLibrary.test(module.name))
+        .flatMap((module) => module.enumerateExports().filter(({ type, name }) => type === "function" && name.startsWith("str")));
+      const addresses = hooks!.map((hook) => hook.address.toString());
+
+      expect(new Set(addresses).size).toBe(addresses.length);
+      expect(new Set(addresses)).toEqual(new Set(exported.map(({ address }) => address.toString())));
+      for (const hook of hooks!) expect(hook.module.findExportByName(hook.symbolName!)?.toString()).toBe(hook.address.toString());
+    });
+
+    it("matches the name of a module, not its path, and takes '?' as a character", async () => {
+      const names = Process.enumerateModules().map((module) => module.name);
+      const directory = Process.getModuleByName(LIBC)
+        .path.split("/")
+        .find((part) => part.length > 0 && !names.some((name) => name.includes(part)))!;
+      const manager = new NativeHookManager(stackTrace, frookyAgent);
+
+      for (const pattern of [`*${directory}*`, LIBC.replace(".", "?")]) {
+        const [result] = await manager.resolveHooks([nativeHook(pattern, "atoi")]);
+        expect(await isPending((await waitingOf(result)).waiting)).toBe(true);
       }
     });
 

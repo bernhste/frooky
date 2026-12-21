@@ -11,26 +11,27 @@ Readers are technical: pentesters who want a hook quickly, and developers of too
 
 Each fact has **one** home. Everywhere else, link to it.
 
-| Topic                                                                                     | Page                                                   |
-| ----------------------------------------------------------------------------------------- | ------------------------------------------------------ |
-| What frooky is, one input/output example, installation, usage, platforms                  | `README.md`                                            |
-| Index: general, platforms, languages                                                      | `docs/README.md`                                       |
-| Goals and non-goals                                                                       | `docs/design-goals.md`                                 |
-| File structure, YAML rules, parameters, return values, precedence, **the settings table** | `docs/hook-files.md`                                   |
-| What one kind of hook can match                                                           | `docs/<java\|native\|objc\|swift>-hook-declaration.md` |
-| Decoder settings and decoders of all hooks                                                | `docs/decoders.md`                                     |
-| Decoders of one kind of hook                                                              | `docs/decoders-<java\|native\|objc\|swift>.md`         |
-| The list of known C functions                                                             | `docs/known-functions.md`                              |
-| `argFilter`, `callerFilter`, stack traces                                                 | `docs/filters-and-stack-traces.md`                     |
-| Early hooking, performance, blocked functions, crashes, apps that end themselves          | `docs/startup-and-stability.md`                        |
-| Measured times, events per second, startup time and memory, and the devices               | `docs/performance.md`                                  |
-| Options, keys, watch mode, `-l` scripts, runtimes                                         | `docs/cli.md`                                          |
-| Fields of the events, output formats                                                      | `docs/output.md`                                       |
-| Android setups: `frida-server`, Frida Gadget                                              | `docs/android.md`                                      |
-| iOS setups and limits                                                                     | `docs/ios.md`                                          |
-| Frida's calls and their hook-file equivalents, for Frida users                            | `docs/frida-users.md`                                  |
-| How and why it works internally, source files                                             | `docs/under-the-hood/`                                 |
-| Building, testing, scripts, CI                                                            | `docs/develop.md`                                      |
+| Topic                                                                                                | Page                                                   |
+| ---------------------------------------------------------------------------------------------------- | ------------------------------------------------------ |
+| What frooky is, one input/output example, installation, usage, platforms                             | `README.md`                                            |
+| Index: general, platforms, languages                                                                 | `docs/README.md`                                       |
+| Goals and non-goals                                                                                  | `docs/design-goals.md`                                 |
+| File structure, YAML rules, parameters, return values, precedence, **the settings table**            | `docs/hook-files.md`                                   |
+| What one kind of hook can match                                                                      | `docs/<java\|native\|objc\|swift>-hook-declaration.md` |
+| Decoder settings and decoders of all hooks                                                           | `docs/decoders.md`                                     |
+| Decoders of one kind of hook                                                                         | `docs/decoders-<java\|native\|objc\|swift>.md`         |
+| The list of known C functions                                                                        | `docs/known-functions.md`                              |
+| `argFilter`, `callerFilter`, stack traces                                                            | `docs/filters-and-stack-traces.md`                     |
+| Early hooking, performance, blocked functions, crashes, apps that end themselves                     | `docs/startup-and-stability.md`                        |
+| How long a hooked call takes, events per second, and tips                                            | `docs/performance.md`                                  |
+| All other measurements: installation, single steps, startup, memory, stability, the test environment | `docs/under-the-hood/performance.md`                   |
+| Options, keys, watch mode, `-l` scripts, runtimes                                                    | `docs/cli.md`                                          |
+| Fields of the events, output formats                                                                 | `docs/output.md`                                       |
+| Android setups: `frida-server`, Frida Gadget                                                         | `docs/android.md`                                      |
+| iOS setups and limits                                                                                | `docs/ios.md`                                          |
+| Frida's calls and their hook-file equivalents, for Frida users                                       | `docs/frida-users.md`                                  |
+| How and why it works internally, source files                                                        | `docs/under-the-hood/`                                 |
+| Building, testing, scripts, CI                                                                       | `docs/develop.md`                                      |
 
 Don't add a page for "more" or "additional" things. A new page needs a topic of its own and a row in `docs/README.md`: under General, a platform or a language.
 

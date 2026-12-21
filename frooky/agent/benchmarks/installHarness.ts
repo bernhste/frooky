@@ -3,10 +3,13 @@ import { moduleRegistry } from "../src/gum/moduleRegistry";
 import { moduleExports } from "../src/native/hook/nativeAddressResolver";
 import { PlatformSpec } from "../src/shared/entryPoint";
 import { InputFrookyConfig } from "../src/shared/frookyConfig";
-import { Hook } from "../src/shared/hook/hook";
+import { Hook, HookKind } from "../src/shared/hook/hook";
+import { HookManager } from "../src/shared/hook/hookManager";
 import { compileNamePattern } from "../src/shared/namePattern";
 import { sleepMilliseconds } from "../src/shared/utils";
-import { clockReader, runOnNewThread } from "./harness";
+import { clockReader } from "./clock";
+import { runOnNewThread } from "./harness";
+import { StepResult, Stopwatch } from "./installSteps";
 
 export type InstallCase = {
   name: string;
@@ -14,6 +17,24 @@ export type InstallCase = {
   // No class matches, so the time is that of the search.
   matchesNothing?: boolean;
 };
+
+export type StepCase = {
+  // The first hook on another function, as it also does what all later hooks need only once.
+  setup: object;
+  hooks: object;
+  // Calls `onLookup` whenever frooky starts to look for the functions or methods of a library, class or type that it found.
+  watchLookup: (onLookup: () => void, watch: Stopwatch) => void;
+};
+
+// Runs `before` whenever `owner[name]()` is called.
+export function callBefore(owner: object, name: string, before: () => void): void {
+  const methods = owner as Record<string, (...args: unknown[]) => unknown>;
+  const method = methods[name];
+  methods[name] = function (...args) {
+    before();
+    return method.apply(this, args);
+  };
+}
 
 export type InstallResult = { name: string; hooks: number; totalNs: number; installNs: number; longestWaitNs: number };
 
@@ -89,8 +110,22 @@ function lookupSizeOf({ hookCollections, matchesNothing = false }: InstallCase, 
 }
 
 // Serves one measurement per script, so that all caches of the agent and its bridges are empty, as when frooky starts.
-export function createInstallExports(spec: PlatformSpec, cases: InstallCase[], findTypes: FindTypes): RpcExports {
+export function createInstallExports(
+  spec: PlatformSpec,
+  cases: InstallCase[],
+  findTypes: FindTypes,
+  stepCases: Partial<Record<HookKind, StepCase>>,
+): RpcExports {
   let agent: FrookyAgent | undefined;
+  const createAgent = () =>
+    (agent = new FrookyAgent({
+      platform: spec.platform,
+      hookKinds: spec.hookKinds(),
+      stackTrace: spec.stackTrace,
+      readiness: spec.readiness(),
+      logLevel: "error",
+      sendEvents() {},
+    }));
 
   return {
     // As on an iPhone without a jailbreak: frooky swizzles Objective-C methods.
@@ -101,14 +136,7 @@ export function createInstallExports(spec: PlatformSpec, cases: InstallCase[], f
     lookupSize: (index: number): LookupSize => lookupSizeOf(cases[index], findTypes),
     async install(index: number): Promise<InstallResult> {
       const { name, hookCollections, matchesNothing = false } = cases[index];
-      agent = new FrookyAgent({
-        platform: spec.platform,
-        hookKinds: spec.hookKinds(),
-        stackTrace: spec.stackTrace,
-        readiness: spec.readiness(),
-        logLevel: "error",
-        sendEvents() {},
-      });
+      const agent = createAgent();
       // Releasing the JavaScript lock, also for a moment, writes the pending hooks into memory, and frooky writes many at once.
       const now = clockReader();
       let installNs = 0;
@@ -160,6 +188,54 @@ export function createInstallExports(spec: PlatformSpec, cases: InstallCase[], f
         installNs,
         longestWaitNs,
       };
+    },
+    async installInSteps(kind: HookKind): Promise<StepResult> {
+      const { setup, hooks, watchLookup } = stepCases[kind]!;
+      const agent = createAgent();
+      await agent.targetReady;
+      let installing = false;
+      const watch = new Stopwatch("setup");
+      await agent.loadFrookyConfig({ hookCollections: [setup] } as InputFrookyConfig, "setup");
+      Interceptor.flush();
+
+      watchLookup(() => {
+        if (!installing) watch.switchTo("members");
+      }, watch);
+      const manager = agent.hookManager(kind)!;
+      // All that a manager works out per hook to read and decode the values of a call. The Swift manager has no method of its
+      // own for it: the bridge finds the registers of a method while it attaches to it.
+      const planners: [object, string[]][] = [
+        [HookManager.prototype, ["resolveArgDecoders", "resolveRetTypeDecoder"]],
+        [Object.getPrototypeOf(manager), ["planCalls", "prepareHook"]],
+      ];
+      for (const [owner, names] of planners) {
+        const methods = owner as Record<string, ((...args: unknown[]) => unknown) | undefined>;
+        for (const name of names) {
+          const plan = methods[name];
+          if (!plan) continue;
+          methods[name] = function (...args) {
+            return watch.during("decoders", () => plan.apply(this, args));
+          };
+        }
+      }
+      const registerHooks = manager.registerHooks.bind(manager);
+      manager.registerHooks = (found: Hook[], source?: string) => {
+        watch.switchTo("install");
+        installing = true;
+        const count = registerHooks(found, source);
+        installing = false;
+        return count;
+      };
+
+      watch.switchTo("types");
+      await agent.loadFrookyConfig({ hookCollections: [hooks] } as InputFrookyConfig, "steps");
+      watch.switchTo("install");
+      Interceptor.flush();
+      const stepsNs = watch.stop();
+      const statistics = agent.hookStatistics();
+      const states = new Set(statistics.map(({ state }) => state));
+      if (states.size !== 1 || !states.has("installed")) throw new Error([...states].join());
+      return { stepsNs, hooks: statistics.reduce((sum, { overloads }) => sum + (overloads ?? 1), 0) };
     },
     async detach() {
       await agent?.prepareDetach();

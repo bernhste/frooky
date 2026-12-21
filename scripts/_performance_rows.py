@@ -1,53 +1,74 @@
-"""The rows of the tables in docs/performance.md, and the benchmark cases that they show."""
+"""The rows of the tables and charts of the performance pages in docs/, and the benchmark cases that they show."""
 
 from __future__ import annotations
 
 # By the label in the page. A row with several cases shows their values one after the other, e.g. `1 / 10 / 100`.
 Rows = dict[str, str | tuple[str, ...]]
 
+# The charts of Hook Execution. Each row names the value that it adds, as other values take other times.
 END_TO_END: dict[str, Rows] = {
     "Native hook": {
         "Not hooked": "native end to end: not hooked",
-        "Frida alone": "native end to end: Frida alone",
-        "frooky: simple hook, only records the call": "native end to end: simple hook",
-        "+ simple decoder: the `int`": "native end to end: simple decoder",
-        "+ complex decoder: the `struct sockaddr *`": "native end to end: complex decoder",
-        "+ return value": "native end to end: return value",
-        "+ `inout` argument: the buffer": "native end to end: inout",
-        "+ `nativeStackTrace`": "native end to end: nativeStackTrace",
-        "+ `javaStackTrace`": "native end to end: javaStackTrace",
-        "+ `argFilter`": "native end to end: argFilter",
-        "+ `callerFilter`": "native end to end: callerFilter",
-        "+ `set` on the `int`": "native end to end: set",
+        "frooky: simple hook": "native end to end: simple hook",
+        "+ int argument": "native end to end: simple decoder",
+        "+ struct sockaddr * argument": "native end to end: complex decoder",
+        "+ int return value": "native end to end: return value",
+        "+ inout buffer of 16 bytes": "native end to end: inout",
+        "+ nativeStackTrace": "native end to end: nativeStackTrace",
+        "+ javaStackTrace": "native end to end: javaStackTrace",
+        "+ argFilter on the int": "native end to end: argFilter",
+        "+ callerFilter": "native end to end: callerFilter",
+        "+ set on the int": "native end to end: set",
     },
     "Java hook": {
         "Not hooked": "java end to end: not hooked",
-        "Frida alone": "java end to end: Frida alone",
         "frooky: simple hook": "java end to end: simple hook",
-        "+ `inout` argument: the `byte[]`": "java end to end: inout",
-        "+ `javaStackTrace`": "java end to end: javaStackTrace",
-        "+ `argFilter`": "java end to end: argFilter",
-        "+ `callerFilter`": "java end to end: callerFilter",
-        "+ `set` on the `int`": "java end to end: set",
+        "+ int argument": "java end to end: simple decoder",
+        "+ Intent argument": "java end to end: complex decoder",
+        "+ int return value": "java end to end: return value",
+        "+ inout byte[] of 16 bytes": "java end to end: inout",
+        "+ javaStackTrace": "java end to end: javaStackTrace",
+        "+ argFilter on the int": "java end to end: argFilter",
+        "+ callerFilter": "java end to end: callerFilter",
+        "+ set on the int": "java end to end: set",
     },
     "Objective-C hook": {
         "Not hooked": "objc end to end: not hooked",
-        "Frida alone": "objc end to end: Frida alone",
         "frooky: simple hook": "objc end to end: simple hook",
-        "+ `inout` argument: the buffer": "objc end to end: inout",
-        "+ `nativeStackTrace`": "objc end to end: nativeStackTrace",
-        "+ `argFilter`": "objc end to end: argFilter",
-        "+ `callerFilter`": "objc end to end: callerFilter",
-        "+ `set` on the `int`": "objc end to end: set",
+        "+ int argument": "objc end to end: simple decoder",
+        "+ NSURLRequest argument": "objc end to end: complex decoder",
+        "+ int return value": "objc end to end: return value",
+        "+ inout buffer of 16 bytes": "objc end to end: inout",
+        "+ nativeStackTrace": "objc end to end: nativeStackTrace",
+        "+ argFilter on the int": "objc end to end: argFilter",
+        "+ callerFilter": "objc end to end: callerFilter",
+        "+ set on the int": "objc end to end: set",
     },
     "Swift hook (preview)": {
         "Not hooked": "swift end to end: not hooked",
-        "Frida alone": "swift end to end: Frida alone",
         "frooky: simple hook": "swift end to end: simple hook",
-        "+ `nativeStackTrace`": "swift end to end: nativeStackTrace",
-        "+ `argFilter`": "swift end to end: argFilter",
-        "+ `callerFilter`": "swift end to end: callerFilter",
+        "+ Bool and Double arguments": "swift end to end: simple decoder",
+        "+ String argument": "swift end to end: text decoder",
+        "+ Double return value": "swift end to end: return value",
+        "+ nativeStackTrace": "swift end to end: nativeStackTrace",
+        "+ argFilter on the Bool": "swift end to end: argFilter",
+        "+ callerFilter": "swift end to end: callerFilter",
     },
+}
+
+
+def install_steps(kind: str, places: str, names: str) -> Rows:
+    """Each row names its case, which installs many hooks with wildcards, and the step of it."""
+    steps = {"set up once": "setup", f"+ find the {places}": "types", f"+ find the {names}": "members", "+ plan the decoding": "decoders", "+ install the hooks": "install"}
+    return {label: (f"{kind} in steps", step) for label, step in steps.items()}
+
+
+# The charts of Hook Installation.
+INSTALLATION: dict[str, Rows] = {
+    "Install native hooks": install_steps("native", "libraries", "functions"),
+    "Install Java hooks": install_steps("java", "classes", "methods"),
+    "Install Objective-C hooks": install_steps("objc", "classes", "methods"),
+    "Install Swift hooks (preview)": install_steps("swift", "types", "methods"),
 }
 
 # `{types}` and `{members}` are what frooky searches for a wildcard.
@@ -230,4 +251,4 @@ def cases_of(*tables: Rows) -> list[str]:
 
 
 # The cases of benchmark_hooks.py and benchmark_install.py that the page shows.
-DOCUMENTED = {*cases_of(*END_TO_END.values(), *RESOLVE.values(), *FILTERS.values(), *DECODING.values(), STACK_TRACES), *UNHOOKED}
+DOCUMENTED = {*cases_of(*END_TO_END.values(), *RESOLVE.values(), *FILTERS.values(), *DECODING.values(), STACK_TRACES), *UNHOOKED, *(str(case) for rows in INSTALLATION.values() for case, _ in rows.values())}
