@@ -230,7 +230,8 @@ A release build contains no names of the app's own Swift methods, in every setup
 - **Frida Gadget** can't start apps, so frooky attaches after the startup and doesn't record it, unless the [app waits for frooky](#apps-that-wait-for-frooky).
 - **The app can freeze, which is rare,** if frooky looks up the names for a stack trace (`-v`, `nativeStackTrace`) while the app loads a library. This is a [deadlock in Frida](./under-the-hood/native.md#known-deadlock-on-ios): restart the app.
 - **Only one Gadget app per port** can run at a time (default `27042`). Close the other one first.
-- **Frameworks that load later** are hooked about 50 ms after they loaded. Calls before that, e.g. from their initializers, are missed.
+- **Objective-C and Swift hooks on frameworks that load later** are installed about 50 ms after the framework loaded. Calls before that, e.g. from its initializers, are missed. Native hooks are installed while it loads.
+- **iOS has no `targetReady`**, and `installEarly` has no effect, see [Early Hooking on iOS](./startup-and-stability.md#early-hooking-on-ios).
 
 ### Apps That Wait for frooky
 

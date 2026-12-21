@@ -107,7 +107,7 @@ A `HookedOverload` has three lists, each replaced, never changed, so a call in p
 
 - **hooks:** the installed hooks of the overload, from every hook file.
 - **observers:** run after the original method, e.g. `JavaClassResolver`'s look at each new class loader.
-- **barriers:** run before the hooks and the original method, e.g. the wait that holds the app's main thread back at `targetReady` (`holdBack()`, see [Android](./README.md#android)).
+- **barriers:** run before the hooks and the original method, e.g. the wait that holds the app's main thread back at `targetReady` (`holdBack()`, see [Android](./README.md#android-targetready)).
 
 **Sources:**
 
@@ -146,9 +146,9 @@ Java hooks don't wait for `targetReady`, only lookups of classes that the defaul
 | An app class, e.g. `org.owasp.mastestapp.MainActivity`         | At `targetReady`, before the app's main thread loads the `Application` class |
 | A class of a class loader the app creates later, e.g. a plugin | While that class loader is created, before the app uses its classes          |
 
-Between the resume and `targetReady` (stage 2), app classes stay `resolving`. See [Native Hooks: Timing](./native.md#timing) for the stages and what native hooks do in each.
+Between the resume and `targetReady` (stage 2), app classes stay `resolving`. See [Native Hooks: Timing on Android](./native.md#timing-on-android) for the stages and what native hooks do in each.
 
-`targetReady` itself comes from a `Java.perform()` callback, and the hooks that wait for it are installed while frooky holds the app's main thread back, see [Android](./README.md#android).
+`targetReady` itself comes from a `Java.perform()` callback, and the hooks that wait for it are installed while frooky holds the app's main thread back, see [Android](./README.md#android-targetready).
 
 ### Unhooking
 

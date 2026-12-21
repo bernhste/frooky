@@ -63,7 +63,7 @@ flowchart LR
 
 ### Resolve the Class
 
-`ObjcHookManager.resolveHooks()` groups the declarations by their class, and by `includeSubclasses`, and looks each group up once, no matter how many hooks target it. The lookup goes through `lookUpTypes()`, which looks the class up right away and, if needed, again whenever a module loads (see [iOS](./README.md#ios)):
+`ObjcHookManager.resolveHooks()` groups the declarations by their class, and by `includeSubclasses`, and looks each group up once, no matter how many hooks target it. The lookup goes through `lookUpTypes()`, which looks the class up right away and, if needed, again whenever a module loads (see [iOS](./README.md#ios-no-targetready)):
 
 - **A class name**, e.g. `NSUserDefaults`, is looked up in the runtime with `ObjC.classes[name]`. If it isn't registered, the declaration is `waiting` until a module load brings it. A class registered at run time without a module load, e.g. with `objc_allocateClassPair()`, isn't found until the next module load.
 - **A class pattern**, e.g. `MyApp*Controller`, is matched against the names of every registered class (`objc_getClassList()` via `loadedObjcClassNames()`), listed once per resolution pass and shared by all patterns of the hook file; `ObjC.enumerateLoadedClassesSync()` isn't used because `ModuleMap.findPath(class_getName(cls))` misses dyld shared cache classes whose name strings live in `__OBJC_RO`. After that, it keeps matching for the rest of the session: on each module load, against the classes of the newly loaded images (`objc_copyImageNames()` and `objc_copyClassNamesForImage()` in `objcClassNamesInModules()`), or against `loadedObjcClassNames()` when more than two Objective-C images load at once (each `objc_copyClassNamesForImage()` call scans the full runtime class table). The hooks of later matches are added to the same declaration.
@@ -195,7 +195,7 @@ A swizzle hooks the method of one class: a subclass that inherits the method run
 
 ### Timing
 
-iOS has no `targetReady` point (see [iOS](./README.md#ios)):
+iOS has no `targetReady` point (see [iOS](./README.md#ios-no-targetready)):
 
 - A class that is registered when the hook file loads is hooked right away, before `loadFrookyConfigs` returns, i.e. before a spawned app is resumed. That covers the classes of the app's main executable and of the frameworks it links.
 - A class of a module that loads later is hooked on the JS thread, 50ms after the last module load settled. Its first calls, e.g. from the module's `+load` methods or initializers, can happen before that and are missed.

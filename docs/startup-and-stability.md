@@ -6,8 +6,10 @@ How to record an app from its first instruction, keep it fast while it is hooked
 
 - [Early Hooking](#early-hooking)
   - [Spawn vs. Attach](#spawn-vs-attach)
-  - [`targetReady`](#targetready)
-  - [`installEarly: true`](#installearly-true)
+  - [Early Hooking on Android](#early-hooking-on-android)
+    - [`targetReady`](#targetready)
+    - [`installEarly: true`](#installearly-true)
+  - [Early Hooking on iOS](#early-hooking-on-ios)
 - [Performance](#performance)
 - [Low-Level Functions](#low-level-functions)
   - [Blocked Functions](#blocked-functions)
@@ -26,9 +28,18 @@ Many checks run while the app starts: anti-tampering, root and Frida detection, 
 - **Spawn (`-f`)** starts the app suspended, installs the hooks and resumes it. Use it to record the startup.
 - **Attach (`-N`, `-n`, `-p`, `-F`)** hooks an app that already runs. Its startup isn't recorded.
 
-On iOS, only a jailbroken iPhone starts apps suspended. See [Timing](./ios.md#timing) for the Simulator and Frida Gadget.
+When attaching, frooky installs the hooks right away. When spawning, it depends on the platform:
 
-### `targetReady`
+| Platform                             | Hooks on what is already loaded                              | `targetReady` | `installEarly` |
+| ------------------------------------ | ------------------------------------------------------------ | :-----------: | :------------: |
+| [Android](#early-hooking-on-android) | Java framework classes right away, the rest at `targetReady` |      ✅       |       ✅       |
+| [iOS](#early-hooking-on-ios)         | Right away                                                   |       -       |   No effect    |
+
+### Early Hooking on Android
+
+Android starts the Java runtime and the framework before the app's own code. frooky waits for the end of this phase, `targetReady`, unless a native hook sets `installEarly: true`.
+
+#### `targetReady`
 
 `targetReady` is the point in the startup of a spawned Android app at which its own code is loaded and about to run: the class loader exists, and the `Application` class comes next. By default, frooky waits for it with everything that isn't possible or safe before:
 
@@ -42,9 +53,9 @@ Java hooks on framework classes, e.g. `javax.crypto.Cipher`, are installed befor
 
 **For most apps, you lose nothing by waiting.** An app usually loads its native libraries after `targetReady`, and frooky hooks them while they load, before their constructors and `JNI_OnLoad` run. See [`02_calls_while_loading.yaml`](./examples/android/native/08_early_hooking/02_calls_while_loading.yaml).
 
-### `installEarly: true`
+#### `installEarly: true`
 
-With this setting, native hooks on Android don't wait for `targetReady`:
+With this setting, native hooks don't wait for `targetReady`:
 
 ```yaml
 hookCollections:
@@ -60,13 +71,22 @@ You need it for what runs before `targetReady`:
 - **The app's component factory** (`android:appComponentFactory` in the manifest), the earliest code of an app, and the libraries it loads. frooky warns if a library you hook was loaded that early, so you don't have to check first.
 - **The startup of the runtime and the framework**, e.g. the files they open for the app.
 
-It only matters when spawning, and has no effect on Java and iOS hooks. When you use it:
+It only matters when spawning, and has no effect on Java hooks. When you use it:
 
 - **Give frequent libc functions a `callerFilter`**, e.g. `open`, `read` or `malloc`. Otherwise the hooks also run on the threads of the runtime and the linker, which can deadlock the app. A `not` filter isn't enough, as it lets code outside any module through. frooky warns about both.
 - **Expect no Java frames** before `targetReady`, see [Skipped Stack Traces](./filters-and-stack-traces.md#skipped-stack-traces).
 - **Hook the loader with care.** A hook on `android_dlopen_ext` shows which libraries the app loads, but can break loads across linker namespaces.
 
-See [`04_before_target_ready.yaml`](./examples/android/native/08_early_hooking/04_before_target_ready.yaml) for an app with a component factory, and [Native Hooks: Timing](./under-the-hood/native.md#timing) in Under the Hood for what can be hooked when.
+See [`04_before_target_ready.yaml`](./examples/android/native/08_early_hooking/04_before_target_ready.yaml) for an app with a component factory, and [Native Hooks: Timing on Android](./under-the-hood/native.md#timing-on-android) in Under the Hood for what can be hooked when.
+
+### Early Hooking on iOS
+
+iOS has no `targetReady`, and `installEarly` has no effect. frooky installs every hook as soon as its class, type or module is loaded:
+
+- **Already loaded**, e.g. the app's main executable and the frameworks it links: right away, before a suspended app is resumed.
+- **Loaded later:** native hooks while the module loads, before its initializers run. Objective-C and Swift hooks follow shortly after, so they can miss the first calls.
+
+Only a jailbroken iPhone starts apps suspended. See [Timing](./ios.md#timing) for the Simulator and Frida Gadget, and for the delay of Objective-C and Swift hooks.
 
 ## Performance
 
@@ -101,7 +121,7 @@ So for these functions:
 
 1. **Set a `callerFilter`** to the app's own libraries, e.g. `{ equals: libapp.so }`.
 2. **Leave stack traces off.**
-3. **Leave `installEarly` off**, unless you need it.
+3. **Leave `installEarly` off** (Android), unless you need it.
 4. **Add an `argFilter`**, e.g. `{ startsWith: /data/ }` on a path. It is checked before a stack trace is captured.
 5. **Try [V8](./cli.md#javascript-runtime-quickjs-or-v8)** (`--runtime v8`), which uses less of the stack.
 

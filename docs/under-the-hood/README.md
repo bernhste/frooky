@@ -6,7 +6,7 @@ This page covers what all hook kinds share. Each kind of hook has a page of its 
 
 | Page                                        |   Platforms   | Hooks                                                                                  |
 | ------------------------------------------- | :-----------: | -------------------------------------------------------------------------------------- |
-| This page                                   | Android, iOS  | What all hooks share: the agent, `targetReady`, reloads, events, scripts               |
+| This page                                   | Android, iOS  | What all hooks share: the agent, the app's startup, reloads, events, scripts           |
 | [Native Hooks](./native.md)                 | Android, iOS  | Functions of native libraries by symbol or offset (`module`)                           |
 | [Java Hooks](./java.md)                     |    Android    | Methods of Java and Kotlin classes (`javaClass`)                                       |
 | [Objective-C Hooks](./objc.md)              |      iOS      | Methods of Objective-C classes (`objcClass`)                                           |
@@ -17,13 +17,13 @@ This page covers what all hook kinds share. Each kind of hook has a page of its 
 
 - [Overview](#overview)
   - [Hook Kinds per Platform](#hook-kinds-per-platform)
-- [Platforms and `targetReady`](#platforms-and-targetready)
-  - [Android](#android)
-  - [iOS](#ios)
+- [App Startup per Platform](#app-startup-per-platform)
+  - [Android: `targetReady`](#android-targetready)
+  - [iOS: No `targetReady`](#ios-no-targetready)
 - [Life of a Hook](#life-of-a-hook)
   - [Host Validation and Normalization](#host-validation-and-normalization)
   - [Hook Initialization](#hook-initialization)
-  - [Resolutions: Right Away, at `targetReady` or Later](#resolutions-right-away-at-targetready-or-later)
+  - [Resolutions: Right Away or Later](#resolutions-right-away-or-later)
   - [Several Hooks on One Method or Function](#several-hooks-on-one-method-or-function)
   - [Keeping Hooks Current](#keeping-hooks-current)
 - [Filters](#filters)
@@ -52,7 +52,7 @@ frooky has two parts:
 - The **host** (Python) runs on your machine. It parses the command line, reads and validates your hook files, connects to the device, writes `output.ndjson` and shows the status bar.
 - The **agent** (TypeScript) is injected into the app by Frida. It normalizes the hook declarations, finds the classes, methods and functions they declare, installs the hooks and decodes the values. There is one agent per platform, `agent-android.js` and `agent-ios.js`, built from the same shared code plus the platform's own.
 
-The diagram shows the simplified flow for a spawn. The **resolver** stands for everything that finds what a hook declaration names: the class, type or module, the method, symbol or offset in it, and the decoders for its values (steps 6 to 8), see [Life of a Hook](#life-of-a-hook). When attaching, the resume (step 12) is skipped and `targetReady` resolves right away; on iOS it always resolves right away, see [Platforms and `targetReady`](#platforms-and-targetready).
+The diagram shows the simplified flow for a spawn. The **resolver** stands for everything that finds what a hook declaration names: the class, type or module, the method, symbol or offset in it, and the decoders for its values (steps 6 to 8), see [Life of a Hook](#life-of-a-hook). When attaching, the resume (step 12) is skipped and `targetReady` resolves right away; iOS has no `targetReady`, so steps 13 to 17 don't apply, see [App Startup per Platform](#app-startup-per-platform).
 
 ```mermaid
 sequenceDiagram
@@ -77,7 +77,7 @@ sequenceDiagram
     HM->>App: hook the methods and functions
     FA-->>Host: loadFrookyConfigs() returns
     Host->>App: resume (spawn only)
-    App-->>FA: targetReady (Android: Java.perform)
+    App-->>FA: targetReady (Android only, from Java.perform)
     FA->>R: look up what is still resolving
     R-->>FA: resolved hooks
     FA->>HM: install the hooks found now and the<br/>native hooks that waited for targetReady
@@ -127,27 +127,34 @@ Every hook manager extends `HookManager`, which resolves the decoders, the `slic
 - [`javaHookKind.ts`](../../frooky/agent/src/android/javaHookKind.ts), [`iosHookKinds.ts`](../../frooky/agent/src/ios/iosHookKinds.ts), [`nativeHookKind.ts`](../../frooky/agent/src/native/nativeHookKind.ts)
 - [`hookManager.ts`](../../frooky/agent/src/shared/hook/hookManager.ts)
 
-## Platforms and `targetReady`
+## App Startup per Platform
 
-**`targetReady`** is the point in the app's startup at which the app's own code is loaded and about to run. Three things wait for it:
+Android and iOS differ in when a hook can be installed while the app starts:
 
-- **Lookups of the app's own classes**, which on Android are only found through the app's class loader, see [Java Hooks: Resolve the Class](./java.md#resolve-the-class).
-- **Native hooks without `installEarly: true`**, as a hook can deadlock the runtime while it starts, see [Native Hooks: Timing](./native.md#timing).
+| Platform                        | `targetReady`                                                  | Hooks that wait for it                                 | `Readiness` strategy |
+| ------------------------------- | -------------------------------------------------------------- | ------------------------------------------------------ | -------------------- |
+| [Android](#android-targetready) | The app's class loader exists, its `Application` class is next | App classes, native hooks without `installEarly: true` | `TargetReady`        |
+| [iOS](#ios-no-targetready)      | None                                                           | None                                                   | `ImmediateReadiness` |
+
+The platform's entry point passes its `Readiness` strategy to `FrookyAgent`, so the shared and native code can wait for `targetReady` without knowing the platform: on iOS, it is resolved from the start. When a pending readiness resolves (Android), `FrookyAgent` prepares the platform's stack traces (`PlatformStackTrace.prepare()`), clears the `before-ready` check of native hooks (`setReadiness()`) and logs `targetReady: the app's code is loaded and about to run`. Each hook manager then looks up what waited for it (see [Resolutions](#resolutions-right-away-or-later)).
+
+### Android: `targetReady`
+
+**`targetReady`** is the point in the startup of an Android app at which the app's own code is loaded and about to run. Three things wait for it:
+
+- **Lookups of the app's own classes**, which are only found through the app's class loader, see [Java Hooks: Resolve the Class](./java.md#resolve-the-class).
+- **Native hooks without `installEarly: true`**, as a hook can deadlock the runtime while it starts, see [Native Hooks: Timing on Android](./native.md#timing-on-android).
 - **The Java frames of a native hook's stack trace**, as walking the Java stack of a thread that is still attaching to the Java VM crashes the app, see [Native Hooks: Stack Traces](./native.md#stack-traces).
 
-In the code, the platform's entry point passes a `Readiness` strategy (`TargetReady` on Android, `ImmediateReadiness` on iOS) to `FrookyAgent`, so the shared and native code wait for `targetReady` without knowing how the platform detects it. When a pending readiness resolves, `FrookyAgent` prepares the platform's stack traces (`PlatformStackTrace.prepare()`), clears the `before-ready` check of native hooks (`setReadiness()`) and logs `targetReady: the app's code is loaded and about to run`. Each hook manager then looks up what waited for it (see [Resolutions](#resolutions-right-away-at-targetready-or-later)).
-
-### Android
-
-On Android, `targetReady` resolves once Android has created the app's class loader and is about to load the app's `Application` class. A `Java.perform()` callback resolves it, as `Java.perform()` only runs its callback once it knows the app's class loader. When spawning, frida-java-bridge runs the callback inside the first `ActivityThread.getPackageInfo()` call, as soon as the class loader exists. That call comes from the app's main thread in `handleBindApplication()` or from a binder thread that prepares the first activity, whichever is first.
+`targetReady` resolves once Android has created the app's class loader and is about to load the app's `Application` class. A `Java.perform()` callback resolves it, as `Java.perform()` only runs its callback once it knows the app's class loader. When spawning, frida-java-bridge runs the callback inside the first `ActivityThread.getPackageInfo()` call, as soon as the class loader exists. That call comes from the app's main thread in `handleBindApplication()` or from a binder thread that prepares the first activity, whichever is first.
 
 The callback resolves `targetReady`, and frooky holds the app's main thread back in front of `LoadedApk.makeApplication()` (`makeApplicationInner()` since Android 13), which loads the `Application` class, until every hook that waited for `targetReady` is installed or waits for its class or module (`FrookyAgent.whenTargetReadyHandled()`). Without that, the main thread would load the `Application` class while a binder thread still installs these hooks. The main thread waits on a semaphore (`sem_wait()`), which gives up the agent's JS lock, so other threads run the agent's code meanwhile; it waits at most 10s, so an error in the agent can't stop the app's startup for good. The method is unhooked before the threads are let go. When attaching, the application already exists and `targetReady` resolves right away.
 
 One piece of the app's code runs before `targetReady`: its component factory, if the manifest declares one (`android:appComponentFactory`). frida-java-bridge asks the `LoadedApk` for its class loader before it runs the callback, and `LoadedApk.getClassLoader()` creates the factory together with the class loader. So the factory's static initializer and constructor, and the native libraries they load, run before any hook that waits for `targetReady` is installed. See [Native Hooks: Early Hooking on Android](./native.md#danger-zone-early-hooking-on-android).
 
-### iOS
+### iOS: No `targetReady`
 
-iOS has no `targetReady` point yet: the iOS agent uses `ImmediateReadiness`, so `isTargetReady` is `true` from the start, also when spawning. That means:
+iOS has no `targetReady` point: the iOS agent uses `ImmediateReadiness`, so `isTargetReady` is `true` from the start, also when spawning. That means:
 
 - Every hook is installed as soon as its class, type or module is found, before the app is resumed if it is already loaded.
 - Native hooks don't wait: `installEarly: true` has no effect, and frooky doesn't hold back any thread of the app.
@@ -164,7 +171,7 @@ Without a point at which to look again, a class or type that isn't loaded yet is
 
 ## Life of a Hook
 
-The host validates all hook files before connecting to the device, then passes them at once to `loadFrookyConfigs` (step 4 of the [overview](#overview)). The RPC call returns once the hook files are normalized and every hook that needs no event, i.e. neither `targetReady` nor a class, type or module that loads later, is resolved and installed. In spawn mode, the host resumes the app right after (step 12), so these hooks are in place before any of the app's code runs. The other hooks keep resolving after the call has returned.
+The host validates all hook files before connecting to the device, then passes them at once to `loadFrookyConfigs` (step 4 of the [overview](#overview)). The RPC call returns once the hook files are normalized and every hook that needs no event, i.e. neither `targetReady` (Android) nor a class, type or module that loads later, is resolved and installed. In spawn mode, the host resumes the app right after (step 12), so these hooks are in place before any of the app's code runs. The other hooks keep resolving after the call has returned.
 
 A **hook file** is one YAML file, which the host sends to the agent as a config, identified by its path. After normalization, each method (Java, Objective-C, Swift) or symbol or offset (native) in it is one **hook declaration**: diffs and [states](#hook-initialization) count declarations, and the hook statistics list each hooked method or function of a declaration. A declaration installs one **hook** per Java overload, Objective-C method implementation, Swift method or native function, so a declaration with a wildcard or several overloads can have many hooks.
 
@@ -283,16 +290,16 @@ A Swift declaration whose type isn't found is `waiting` until a module that has 
 - [`FrookyAgent.ts`](../../frooky/agent/src/FrookyAgent.ts) (`resolveAndRegisterHooks()`, `reportWaiting()`)
 - [`hookRegistry.ts`](../../frooky/agent/src/shared/hook/hookRegistry.ts) (states, statistics)
 
-### Resolutions: Right Away, at `targetReady` or Later
+### Resolutions: Right Away or Later
 
 Every hook manager implements `resolveHooks()`, which returns one **`Resolution`** per declaration:
 
 - **The hooks, or `null`**, if the first lookup decides it: the class, type or module is loaded, and the method, symbol or offset exists (hooks) or doesn't (`null`, `not found`). `FrookyAgent` installs these hooks before `loadFrookyConfigs` returns.
-- **A promise**, if it doesn't. It settles once the lookups at `targetReady` have run, with the hooks or `null` if they found the class or module, else with **`Waiting`**: a second promise that settles whenever the class, type or module loads. The declaration is `waiting` until then.
+- **A promise**, if it doesn't. It settles once the lookups at `targetReady` have run (Android) or right after the first lookup (iOS), with the hooks or `null` if they found the class or module, else with **`Waiting`**: a second promise that settles whenever the class, type or module loads. The declaration is `waiting` until then.
 
 **`LaterHooks`** takes the hooks a declaration gets after its resolution settled, e.g. the classes a wildcard matches in a class loader the app creates later, or a module a module pattern matches that loads later. `wanted()` tells a hook manager whether the declaration still exists; `onRemoved()` takes what stops its lookup, see [Keeping Hooks Current](#keeping-hooks-current).
 
-Each hook manager groups the declarations by their class, type or module and looks each one up once, no matter how many declarations target it. frooky doesn't poll for classes, types or modules and doesn't wait a fixed time for them: on Android, a class or module that isn't loaded yet is found while the app loads it; on iOS, when a module load brings it (see [iOS](#ios)). On iOS, the Objective-C and Swift hook managers use `lookUpTypes()`, which implements this for a class or type name or pattern on top of `ModuleRegistry.onLoadSettled()`.
+Each hook manager groups the declarations by their class, type or module and looks each one up once, no matter how many declarations target it. frooky doesn't poll for classes, types or modules and doesn't wait a fixed time for them: on Android, a class or module that isn't loaded yet is found while the app loads it; on iOS, when a module load brings it (see [iOS](#ios-no-targetready)). On iOS, the Objective-C and Swift hook managers use `lookUpTypes()`, which implements this for a class or type name or pattern on top of `ModuleRegistry.onLoadSettled()`.
 
 **Sources:**
 

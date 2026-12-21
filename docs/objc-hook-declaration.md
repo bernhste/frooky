@@ -127,7 +127,7 @@ See [`03_objc_methods.yaml`](./examples/ios/swift/08_stripped_apps/03_objc_metho
 
 ## Classes That Load Later
 
-iOS has no point like Android's "app ready" at which frooky looks up classes again. A class that isn't loaded when the hook file is loaded makes its hooks `waiting`; frooky looks it up again whenever the app loads a module (a framework or dynamic library) and hooks it then. A class registered at run time without a module load is not found until the next one. See [Timing](./under-the-hood/objc.md#timing) in Under the Hood.
+iOS has no point like [`targetReady`](./startup-and-stability.md#targetready) on Android at which frooky looks up classes again. A class that isn't loaded when the hook file is loaded makes its hooks `waiting`; frooky looks it up again whenever the app loads a module (a framework or dynamic library) and hooks it then. A class registered at run time without a module load is not found until the next one. See [Timing](./under-the-hood/objc.md#timing) in Under the Hood.
 
 ## Limitations
 
