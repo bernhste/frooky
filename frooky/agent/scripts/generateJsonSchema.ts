@@ -1,4 +1,4 @@
-import { writeFileSync } from "fs";
+import { existsSync, readFileSync, writeFileSync } from "fs";
 import path, { dirname } from "path";
 import { createGenerator } from "ts-json-schema-generator";
 import { fileURLToPath } from "url";
@@ -118,7 +118,14 @@ for (const visit of [inlineConstrainedRefs, flattenStringEnums, rejectUnknownPro
 delete definitions.FrookyMetadata.additionalProperties;
 
 const formatted = JSON.stringify(jsonSchema, null, 2) + "\n";
-for (const outPath of [docsOutPath, packageOutPath]) {
+const outPaths = [docsOutPath, packageOutPath];
+if (process.argv.includes("--check")) {
+  const outdated = outPaths.filter((outPath) => !existsSync(outPath) || readFileSync(outPath, "utf8") !== formatted);
+  outdated.forEach((outPath) => console.error(`Out of date: ${outPath}`));
+  if (outdated.length > 0) console.error("Run `npm run build:jsonSchema` in frooky/agent and commit the result.");
+  process.exit(outdated.length > 0 ? 1 : 0);
+}
+for (const outPath of outPaths) {
   writeFileSync(outPath, formatted);
   console.log(`Wrote JSON schema to ${outPath}`);
 }

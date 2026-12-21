@@ -48,41 +48,36 @@ jobs:
         working-directory: frooky/agent
         run: npm ci
 
+      # each step is one check of scripts/check.py, which runs all of them at once on a developer's machine
+
       # the whole agent project: both entry points, the *.test.ts files and scripts/, which the agent build doesn't
       # compile
       - name: Type check agent
-        working-directory: frooky/agent
-        run: npm run typecheck
+        run: python3 scripts/check.py typecheck
 
       # the remaining checks run after a failed one, so a single run reports all of them
       - name: Check formatting (Prettier)
         if: ${{ !cancelled() }}
-        working-directory: frooky/agent
-        run: npm run format:check
+        run: python3 scripts/check.py prettier
 
       - name: Lint Markdown (markdownlint)
         if: ${{ !cancelled() }}
-        working-directory: frooky/agent
-        run: npm run lint:md
+        run: python3 scripts/check.py markdownlint
 
       - name: Check links and tables of contents of the docs
         if: ${{ !cancelled() }}
-        run: python3 .agents/skills/write-docs/check_docs.py
+        run: python3 scripts/check.py docs
 
       # the schemas are generated from the hook-file types, so a difference means they weren't regenerated after a
       # change to the types
       - name: Check generated schemas
         if: ${{ !cancelled() }}
-        working-directory: frooky/agent
-        run: |
-          npm run build:jsonSchema
-          changes=$(git status --porcelain -- ../frooky-config.schema.json ../../docs/schema)
-          if [ -n "$changes" ]; then
-            echo "::error::The generated schemas are out of date. Run 'npm run build:jsonSchema' in frooky/agent and commit the result."
-            echo "$changes"
-            git --no-pager diff -- ../frooky-config.schema.json ../../docs/schema
-            exit 1
-          fi
+        run: python3 scripts/check.py schema
+
+      # rules of AGENTS.md that no other tool checks
+      - name: Check em dashes and JSDoc comments
+        if: ${{ !cancelled() }}
+        run: python3 scripts/check.py em-dashes jsdoc
 
       # the standalone agents of `npm run build:watch:android` and `build:watch:ios`, without watching, with the example
       # hook files embedded

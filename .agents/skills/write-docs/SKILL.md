@@ -87,7 +87,7 @@ Say what to do before why. Leave internals, e.g. class names of the agent, to Un
 4. **Check.** CI runs the same checks (`verify-host.yml`):
 
    ```bash
-   uv run python .agents/skills/write-docs/check_docs.py --fix   # links, anchors, tables of contents, em dashes
-   cd frooky/agent && npx prettier --write <changed files>       # only the changed files, not a folder
-   npm run format:check && npm run lint:md
+   uv run python .agents/skills/write-docs/check_docs.py --fix   # writes the tables of contents
+   cd frooky/agent && npx prettier --write <changed files>
+   uv run scripts/check.py prettier markdownlint docs em-dashes  # formatting, lint, links, anchors, tables of contents, em dashes
    ```

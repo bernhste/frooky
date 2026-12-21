@@ -21,10 +21,10 @@ Target platforms to support (keep cross-platform compatibility in mind so fixes 
 ```bash
 uv run scripts/compile_agent.py --dev   # build agents -> frooky/agent/dist/agent-android.js and agent-ios.js (runs npm ci)
 uv sync                                 # sync dependencies and install host in editable mode (.venv)
-uv run pytest tests/host/unit           # host unit tests, no device needed
+uv run scripts/check.py                 # all static checks and the host unit tests at the same time, one line per check (-l lists them; `check.py ruff unit` runs only these)
+uv run pytest tests/host/unit -k <pattern>   # some host unit tests, no device needed
 uv run pytest tests/agent/unit          # agent tests through pytest, same tests as `npm run test:android` (docs/develop.md)
-uv run ruff check . && uv run ruff format --check .   # Python lint/format (config in pyproject.toml)
-uv run pyright                          # Python type check of frooky/ and scripts/ (config in pyproject.toml)
+uv run ruff check --fix . && uv run ruff format .   # fix Python lint and formatting (config in pyproject.toml)
 uv run scripts/target_apps.py build -p android   # build Android target apps (cached; --gadget for Gadget, -c clean)
 uv run scripts/target_apps.py build -p ios       # Mac: build iOS apps (--sdk simulator|device, --gadget, --gum-graft)
 uv run scripts/devices.py list          # Android devices/emulators and iOS Simulators/devices
@@ -34,14 +34,6 @@ uv run scripts/devices.py delete        # uninstall target apps from selected de
 uv run scripts/devices.py restart       # start/restart target app via Appium and wait for Gadget port (-d <id>)
 uv run scripts/devices.py test-agent    # run agent unit tests (frida-test, alias: test-unit) on Android or iOS
 uv run scripts/devices.py test-integration  # run integration tests (pytest) on Android or iOS (-d <id>, --platform, -a)
-uv run scripts/benchmark_hooks.py -a    # time per hooked call for each hook kind and setting, before and after a change on that path (-d <id>, -k <text>)
-uv run scripts/benchmark_install.py -a  # time to search and install hooks, for each hook kind and pattern, before and after a change on that path (-d <id>, -k <text>)
-uv run scripts/benchmark_load.py -a     # events and MB per second in the output file and dropped events under load, before and after a change to the event queue or the host's output (-d <id>, -k <text>, --host-only; --stress: only check that the app survives and no event is lost)
-uv run scripts/benchmark_startup.py -a  # time until the hooks are ready and until an Android app shows its first screen, and the app's memory, before and after a change to how the agent loads (-d <id>, -n <starts>)
-uv run scripts/generate_benchmark_tables.py --measure results   # run all benchmarks on all devices, and write the numbers of docs/performance.md and docs/under-the-hood/performance.md whenever a device is done; with results/*.json only write them
-uv run scripts/stress_startup.py -a --platform android   # start an app 20 times with many hooks, with and without installEarly, after a change to spawning or early hooking (-d <id>, -n <starts>)
-uv run scripts/generate_android_sdk_tables.py   # after a new NDK or a change of scripts/native_functions/: androidKnownFunctions.ts from the Android NDK (--check: only compare)
-uv run scripts/generate_ios_sdk_tables.py   # Mac with the newest Xcode: frozenSwiftTypes.ts, importedCTypes.ts, iosKnownFunctions.ts and frooky/ios-enums.json from the iOS SDK (--check: only compare; update-swift-abi skill)
 
 cd frooky/agent
 npm run build:dev:android               # rebuild the Android agent only
@@ -50,39 +42,39 @@ npm run build:jsonSchema                # regenerate docs/schema/frooky-config.s
 npm run test:android -- -U              # agent tests on the USB device or emulator; -- -D <serial> for one of several
 npm run frida-test:android -- -U -g "toHex" ./src/shared   # only the tests of these files whose describe/it titles match the regex
 npm run test:ios:simulator              # iOS agent tests, src/ios plus the shared and native ones, in the booted iOS Simulator on a Mac; test:ios -- -U on a USB device
-npm run probe:ios:simulator             # Swift ABI probe, a Frida script in probes/ios, not a test: writes where Swift values are to swift-abi-probe.json (docs/swift-abi.md); probe:ios -- -U on a USB device
-npm run build:watch:android             # standalone agent with hook files embedded, for use with the plain `frida` CLI
-npm run typecheck                       # tsc --noEmit over the whole agent project, tests and scripts/ included
-npm run format:check                    # Prettier on all TS/JS/JSON/Markdown files of the repo (`npm run format` fixes them)
-npm run lint:md                         # markdownlint on all Markdown files of the repo
-python3 ../../.agents/skills/write-docs/check_docs.py   # links and tables of contents of all Markdown files (--fix writes the tables)
+npm run format                          # fix the formatting of all TS/JS/JSON/Markdown files of the repo; `npx prettier --write <files>` for some
+python3 ../../.agents/skills/write-docs/check_docs.py --fix   # write the tables of contents of the Markdown files
 ```
+
+`scripts/check.py` runs `ruff check`, `ruff format --check`, `pyright`, the host unit tests, `npm run typecheck`, `format:check` and `lint:md`, and checks the links and tables of contents of the docs, that the generated schemas are up to date, that no file has an em dash, and that JSDoc comments are only in the hook-file input types. A failed check prints its output and its command.
+
+Commands of rare tasks are in their skill: benchmarks and stress runs in `benchmarks`, the Swift ABI probe in `update-swift-abi`. The generators of the SDK tables are under [Rules](#rules), and the standalone agent for the plain `frida` CLI (`npm run build:watch:android`) is in [frooky/agent/README.md](frooky/agent/README.md).
 
 Adding dependencies: Python: `uv add <pkg>` or `uv add --dev <pkg>` (managed in `pyproject.toml` and `uv.lock`). Node: `cd frooky/agent && npm install --save-dev <pkg>`; use no `--save-dev` for runtime dependencies that get bundled into the agent.
 
-CI (`.github/workflows/`) runs on every push and on pull requests from forks: `verify-host.yml` (wheel build, unit tests, checks the agent is in the wheel, plus static checks: `typecheck`, `format:check`, `lint:md`, links and tables of contents of the docs, generated schemas up to date, standalone agent build with all `docs/examples/`), and `test-android.yml` (agent tests, then integration tests with Appium, on the same emulator). `test-agent-ios.yml` and `test-host-ios.yml` do the same in an iOS Simulator on a macOS runner, with the target apps built by `build-target-apps-ios.yml`. The emulator and simulator workflows run only when a file their tests use changes (the `paths:` of each workflow: add a file there when a test starts to depend on it), and a push tests Android API 35 and 36. The target apps are cached and only rebuilt when their sources, their build workflow or the upstream base app change.
+CI (`.github/workflows/`, overview in docs/develop.md, "CI") runs on every push and on pull requests from forks. `verify-host.yml` builds the wheel, runs the host unit tests and the checks of `scripts/check.py`, and builds the standalone agent with all `docs/examples/`. The emulator and simulator workflows (`test-android.yml`, `test-agent-ios.yml`, `test-host-ios.yml`) run the agent and integration tests, but only when a file their tests use changes: add a file to the `paths:` of a workflow when a test starts to depend on it.
 
-Tests that need a device (`npm run test:android`, `pytest tests/host/integration/android`) are covered by the `device-testing` skill. In the devcontainer, adb and Appium run on the host and are reached via `ADB_SERVER_SOCKET` and `APPIUM_URL`. Remote devices can have a name for `-d` in the gitignored `frooky-devices.yaml` (docs/develop.md, "Remote Devices"): `scripts/devices.py list` shows them, and their addresses never go into a committed file. Check `adb devices` before assuming a device is available. If none is, say so instead of skipping tests silently.
+Tests that need a device (`npm run test:android`, `pytest tests/host/integration/android`) are covered by the `device-testing` skill: the environment, how a device is selected, and what to do when frooky can't connect. Remote devices have a name for `-d` in the gitignored `frooky-devices.yaml`, and their addresses never go into a committed file. Check `uv run scripts/devices.py list` before assuming a device is available. If none is, say so instead of skipping tests silently.
 
 ## Testing Guide
 
 - **Run the affected agent tests while you change the agent** (`frooky/agent/`), on one device: `npm run frida-test:android -- -U <paths>` with the test files or folders next to the changed code, `-g <regex>` for single tests. They take seconds, so don't run the whole suite after every edit.
-- **Run the full agent suite once when the change is finished**: `npm run test:android -- -U`, or `uv run scripts/devices.py test-agent -a` on all devices when the change depends on the platform, the Android version or the architecture (hooking, stack traces, native code). Run it earlier for a change to code that most tests use (`HookManager`, `FrookyAgent`, `src/shared/utils.ts`). Changes to docs or host code only don't need it. It runs TypeScript agent unit tests inside `value_passing_java.frooky.target.app` on the device (install once with `uv run scripts/target_apps.py build -p android value-passing-java && uv run scripts/devices.py install value-passing-java`, or override with `FRIDA_TEST_APP=<package>`). Keep Android, shared, gum, and native unit tests independent of the target app's own `MastgTest` methods so they stay self-contained. frida-test takes the device like frida does: `-U`, `-D <serial>` for one of several, or `$FRIDA_DEVICE`; without them it uses `$FRIDA_HOST`, else the local device. `uv run pytest tests/agent/unit` and `scripts/devices.py test-agent` (`test-unit`) pick the device and check that the target app is installed. Recompile first (`npm run build:dev:android` or `uv run scripts/compile_agent.py --dev`) before testing through `frooky`.
-- **Always run Python unit tests when changing Python host code** (`frooky/`, `tests/host/unit/`): run `uv run pytest tests/host/unit` (no device required) and check formatting, linting and types via `uv run ruff check . && uv run ruff format --check . && uv run pyright`.
+- **Run the full agent suite once when the change is finished, on all devices**: `uv run scripts/devices.py test-agent -a` (`npm run test:android -- -U` for one device). Phones are ARM64, and hooking, stack traces and native code differ between platforms, Android versions and architectures, so the local x86_64 emulator alone isn't enough. Name each device that wasn't reachable. Run the suite earlier for a change to code that most tests use (`HookManager`, `FrookyAgent`, `src/shared/utils.ts`). Changes to docs or host code only don't need it.
+- **Run `uv run scripts/check.py` after a change to Python code** (`frooky/`, `scripts/`, `tests/host/unit/`), and before you call any change finished. It needs no device.
 - **Integration tests only cover what needs the host, the agent and a real app together**: the CLI and Frida options (attach, spawn, runtimes, `-l` scripts), `--watch`, the events of one run end to end, timing while the app starts or loads libraries, and one-way hook-resolution checks over `docs/examples/`. Keep behavioral tests self-contained with inline YAML rather than coupling them to `docs/examples/`. Test a single hook-file feature, decoder, setting, or OS/SDK API lookup with an agent test next to the code instead; it runs on a device too, in a fraction of the time.
-- **Only run affected integration tests when agent or host changes**: integration tests (`pytest tests/host/integration/android`) use Appium and test apps; only run the specific tests affected by the change (e.g. `uv run scripts/devices.py test-integration -k <pattern>`, with `-d <id>` for one of several devices, `--platform android|ios`, `-a` for all and `--appium <ip>[:<port>]`, default `$APPIUM_URL`, else `127.0.0.1:4723`) rather than the entire test suite.
+- **Only run affected integration tests when agent or host changes**: they use Appium and the target apps, so run the tests the change affects (`uv run scripts/devices.py test-integration -k <pattern>`), not the entire suite. The `device-testing` skill has the options for devices and Appium.
 
 ## Run in Parallel, Don't Block
 
 Run commands that don't depend on each other at the same time, and run anything slow (device tests, benchmarks, target app builds) in the background while you go on with work it doesn't depend on. Only wait for a result that the next step needs. Parallel means the same tests, not fewer: check the exit code of each command.
 
-- **Together:** `pytest tests/host/unit`, `ruff`, `pyright`, `npm run typecheck`, `npm run format:check`, `npm run lint:md` and an agent test run on a device. In one shell, start each with `&`, its output in its own file, and `wait` for each PID, because a bare `wait` hides failures.
+- **Together:** `scripts/check.py` already runs its checks at the same time and reports each one. Start it next to an agent test run on a device.
 - **All devices at once:** `scripts/devices.py test-agent -a` and `test-integration -a` already run in parallel where it's safe. Use them instead of one call per device.
 - **One after the other:**
-  - Android and iOS agent builds, standalone ones too: they share `frooky/agent/src/build/`, and in parallel `agent-ios.js` can silently contain the Android agent. Don't run `typecheck` during a build either.
+  - Android and iOS agent builds, standalone ones too: they share `frooky/agent/src/build/`, and in parallel `agent-ios.js` can silently contain the Android agent. Don't run `scripts/check.py` or `npm run typecheck` during a build either.
   - `npm ci` and `scripts/compile_agent.py` (which runs it) before anything that uses `node_modules`, and generators or `npm run format` before the checks of their output.
   - Test runs on the same device: each restarts the target app and kills the other's. Integration tests on several Android devices of one adb server too, so leave out `-j`.
-  - Benchmarks and stress runs: nothing else on that machine or device, or the numbers are wrong.
+  - Benchmarks and stress runs: nothing else on that machine or device, or the numbers are wrong (`benchmarks` skill).
 - While a check runs, don't edit the files it reads: work on docs or another component, or run it again afterwards.
 
 ## Target Apps
@@ -130,7 +122,10 @@ Task-specific instructions live in `.agents/skills/<name>/SKILL.md` (the Agent S
 - [`device-testing`](.agents/skills/device-testing/SKILL.md): run agent and integration tests against an emulator or device, or find out why frooky can't connect, hooks don't fire or agent changes have no effect.
 - [`target-apps`](.agents/skills/target-apps/SKILL.md): change, build or install a target app, or add a test situation to one.
 - [`write-messages`](.agents/skills/write-messages/SKILL.md): write a commit message or release notes, or show benchmark results.
+- [`benchmarks`](.agents/skills/benchmarks/SKILL.md): run a benchmark or stress run, or change the benchmark scripts or the numbers and tables of the performance pages.
 - [`write-docs`](.agents/skills/write-docs/SKILL.md): add or change documentation: the README, `docs/` and the READMEs of subfolders.
 - [`write-hook-file`](.agents/skills/write-hook-file/SKILL.md): write or review a frooky hook YAML for a given API, and validate it.
 - [`update-native-offsets`](.agents/skills/update-native-offsets/SKILL.md): update the hardcoded `offset:` values in `docs/examples` after changing or rebuilding a native target app.
 - [`update-swift-abi`](.agents/skills/update-swift-abi/SKILL.md): on a Mac, after a new Xcode, iOS or Swift version, or to support a new kind of Swift value (e.g. `async`): regenerate the tables of the iOS SDK, run the Swift ABI probe again, compare its reports, and update frooky's rules, tests and `docs/swift-abi.md`.
+
+**A rule the user states about the project** (an architecture decision, a convention, a rule for the hook-file format or the docs) **goes into this file, the `AGENTS.md` of a component or the matching skill**, where every tool and contributor finds it: not only into the private memory of one tool.

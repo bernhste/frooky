@@ -7,6 +7,17 @@ description: Use when adding, renaming, or removing a field or shorthand in the 
 
 The hook-file format is frooky's public API. A change is only complete when every item below is updated. Missing one leaves VS Code autocompletion, the docs, or host validation out of sync.
 
+## Design rules of the format
+
+A hook file should be clear by reading it, without the docs: clarity and simplicity come before covering every edge case. Check a proposal against these rules before changing a type:
+
+- **A hook is a name plus an optional signature,** in the same way for all four kinds of hooks.
+- **Short and long form have the same values in the same order.** The long form names them (`method`, `symbol`, `type`, `name`, `params`, `returns`, `settings`); the short form leaves the keys out, and a last `{…}` is always the settings: `[SSL_write, {…}]`, `[int, fd, {…}]`.
+- **Settings are defaults,** file → collection → hook → parameter, and the closest wins. They have the same names everywhere. A setting in a place where it can't work is rejected with a message that says where it belongs.
+- **A value describes itself:** nothing is inherited into its `decoder`.
+- **frooky checks whether a file is well-formed, not whether it makes sense.** A common mistake gets a hint with the right form (`frooky/runner/hook_file_hints.py`), not new syntax.
+- **`set` stays slim, and what a hook file names is looked up on the host:** see "Decisions" in `frooky/agent/AGENTS.md`.
+
 ## 1. Edit the source types (the only hand-written schema)
 
 | What you change                                                                 | File                                                                             |
@@ -51,11 +62,11 @@ npm run build:jsonSchema   # -> docs/schema/frooky-config.schema.json & frooky/f
 
 ## 5. Verify
 
-After step 2 and the build, run the unit tests, the static checks and the agent tests at the same time (see "Run in Parallel, Don't Block" in `AGENTS.md`).
+After step 2 and the build, run `scripts/check.py` and the agent tests at the same time (see "Run in Parallel, Don't Block" in `AGENTS.md`).
 
 ```bash
 cd frooky/agent && npm run build:dev:android              # still compiles
-uv run pytest tests/host/unit                             # validates all docs/examples/*.yaml and unit tests
+uv run scripts/check.py                                   # after the build: schemas up to date, types, formatting, and the unit tests, which validate all docs/examples/*.yaml
 ```
 
 If a device is available, run the agent tests (see the `device-testing` skill). Test the new field with agent tests next to the input parser, hook kind or decoder that reads it. Add an integration test in `tests/host/integration/android/` only if the field needs the host, the agent and a real app together, e.g. timing while the app starts (see the Testing Guide in `AGENTS.md`).
