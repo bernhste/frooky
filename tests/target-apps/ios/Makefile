@@ -95,19 +95,24 @@ build: $(BUILD_DIR) $(DIST_DIR)
 		--out-dir "$(SDK_DIR)" \
 		--project-dir "$(CLONE_DIR)" \
 		--configuration "$(CONFIGURATION)"
-	@printf 'FRAMEWORK_SEARCH_PATHS = $$(inherited) "%s"\nFROOKY_SDK_LDFLAGS = -framework MastgSDK -Wl,-rpath,@executable_path/Frameworks\nOTHER_LDFLAGS = $$(inherited) $$(FROOKY_SDK_LDFLAGS) $$(FROOKY_OBJECT_LDFLAGS) $$(FROOKY_GADGET_LDFLAGS)\n' "$(SDK_DIR)" >> "$(CLONE_DIR)/Local.xcconfig" && \
+# Local.xcconfig is applied at both project and target level, so avoid $(inherited) on linker flags.
+	@printf 'FRAMEWORK_SEARCH_PATHS = $$(inherited) "%s"\nFROOKY_SDK_LDFLAGS = -framework MastgSDK -Wl,-rpath,@executable_path/Frameworks\nOTHER_LDFLAGS = $$(FROOKY_SDK_LDFLAGS) $$(FROOKY_OBJECT_LDFLAGS) $$(FROOKY_GADGET_LDFLAGS)\n' "$(SDK_DIR)" >> "$(CLONE_DIR)/Local.xcconfig" && \
 		echo "Configured MastgSDK.framework link flags ($(SDK_DIR))"
 
-	@for source in $(OBJC_SOURCES); do \
+	@OBJECTS=""; \
+	for source in $(OBJC_SOURCES); do \
 		OBJECT=$$(python3 "$(PREPARE_SCRIPT)" build-object \
 			--platform "$(PLATFORM)" \
 			--source "$$source" \
 			--out-dir "$(OBJECTS_DIR)" \
 			--project-dir "$(CLONE_DIR)" \
-			--configuration "$(CONFIGURATION)") && \
-		printf 'FROOKY_OBJECT_LDFLAGS = $$(inherited) "%s"\n' "$$OBJECT" >> "$(CLONE_DIR)/Local.xcconfig" && \
-		echo "Configured $$(basename "$$source") link flags ($$OBJECT)" || exit 1; \
-	done
+			--configuration "$(CONFIGURATION)") || exit 1; \
+		OBJECTS="$$OBJECTS \"$$OBJECT\""; \
+		echo "Configured $$(basename "$$source") link flags ($$OBJECT)"; \
+	done; \
+	if [ -n "$$OBJECTS" ]; then \
+		printf 'FROOKY_OBJECT_LDFLAGS =%s\n' "$$OBJECTS" >> "$(CLONE_DIR)/Local.xcconfig"; \
+	fi
 
 	@if [ "$(GADGET)" = "1" ]; then \
 		STAGED=$$(python3 "$(PREPARE_SCRIPT)" stage-gadget \
