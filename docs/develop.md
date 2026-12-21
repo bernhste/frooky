@@ -99,6 +99,7 @@ describe("compileClassPattern()", () => {
 
 - **Assert on the values,** so a failure shows them: `expect(name).toMatch(/^ACTION_/)`, not `expect(...).toBe(true)`. `toEqual()` compares `NativePointer`, `Int64` and `ArrayBuffer` by value; Java and Objective-C wrappers only when they are the same object.
 - **Stay independent of the target app:** use Android and Java classes, `libc` or an inline `CModule`, not the app's `MastgTest` methods. A test that needs a method of a target app is an integration test.
+- **Large modules have one test file per topic,** e.g. `nativeHookManager.resolve.test.ts` and `nativeHookManager.filters.test.ts`, with their shared helpers in `nativeHookTestSupport.ts`. Add a test to the file of its topic.
 - **One platform only:** `itOnAndroid()` and `itOnIos()` in `src/shared/testSupport.ts` register a test on one platform, e.g. for bionic or ELF sections.
 
 ### Tests in VS Code

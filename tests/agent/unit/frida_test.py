@@ -41,13 +41,13 @@ class AgentTestFailure(Exception):
 
 
 def _android_test_files():
-    """The `*.test.ts` files `npm run test:android` runs: its script in package.json names their files and folders."""
+    """The `*.test.ts` files `npm run test:android` runs: its script in package.json names their files, folders and patterns."""
     script = json.loads((AGENT_DIR / "package.json").read_text(encoding="utf8"))["scripts"]["test:android"]
     files = set()
     for arg in script.split():
         if arg.startswith("./src"):
-            path = (AGENT_DIR / arg).resolve()
-            files.update(path.rglob("*.test.ts") if path.is_dir() else [path])
+            for path in AGENT_DIR.glob(arg.removeprefix("./")):
+                files.update(path.resolve().rglob("*.test.ts") if path.is_dir() else [path.resolve()])
     return sorted(files)
 
 

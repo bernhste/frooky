@@ -21,7 +21,7 @@ const FRAMEWORKS = [
 ];
 
 // Large pool because loading one framework also loads its dependencies; frameworks absent on the current iOS version are
-// skipped. No system library of /usr/lib: the native hook tests (nativeHookManager.test.ts) need ones that nothing loaded.
+// skipped. No system library of /usr/lib: the native hook tests (nativeHookManager.resolve.test.ts) need ones that nothing loaded.
 const MORE_FRAMEWORKS = [
   "AdServices",
   "DeviceCheck",

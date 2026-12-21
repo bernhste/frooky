@@ -19,8 +19,10 @@ APPIUM_BASE_SYSTEM_PORT = 8210
 NATIVE_AGENT_TEST_PATHS = ["./src/gum", "./src/native"]
 ANDROID_ONLY_TEST_PATHS = ["./src/android", *NATIVE_AGENT_TEST_PATHS]
 IOS_ONLY_TEST_PATHS = ["./src/ios", *NATIVE_AGENT_TEST_PATHS]
-ANDROID_AGENT_TEST_PATHS = ["./src/android", "./src/shared", *NATIVE_AGENT_TEST_PATHS, "./src/FrookyAgent.test.ts"]
-IOS_AGENT_TEST_PATHS = ["./src/ios", "./src/shared", *NATIVE_AGENT_TEST_PATHS, "./src/FrookyAgent.test.ts"]
+# The files that `./src/FrookyAgent.*.test.ts` in the test scripts of package.json stands for: frida-test takes no patterns.
+FROOKY_AGENT_TEST_PATHS = sorted(f"./src/{path.name}" for path in (AGENT_DIR / "src").glob("FrookyAgent.*.test.ts"))
+ANDROID_AGENT_TEST_PATHS = ["./src/android", "./src/shared", *NATIVE_AGENT_TEST_PATHS, *FROOKY_AGENT_TEST_PATHS]
+IOS_AGENT_TEST_PATHS = ["./src/ios", "./src/shared", *NATIVE_AGENT_TEST_PATHS, *FROOKY_AGENT_TEST_PATHS]
 FRIDA_TEST_VALUE_FLAGS = {
     "-D",
     "--device",

@@ -388,7 +388,9 @@ class TestAgentTestCommand:
             "./src/shared",
             "./src/gum",
             "./src/native",
-            "./src/FrookyAgent.test.ts",
+            "./src/FrookyAgent.detach.test.ts",
+            "./src/FrookyAgent.hookProgress.test.ts",
+            "./src/FrookyAgent.load.test.ts",
         ]
 
     def test_deduplicates_shared_suites_across_multiple_devices_and_runs_in_parallel(self):

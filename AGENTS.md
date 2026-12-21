@@ -7,6 +7,8 @@ Two components, each with its own build and tests:
 - **Host** (`frooky/`, Python): CLI, device attach/spawn, loads and validates hook files, writes `output.ndjson`.
 - **Agent** (`frooky/agent/`, TypeScript): runs inside the target process, normalizes hook declarations, installs hooks, decodes values. See [frooky/agent/AGENTS.md](frooky/agent/AGENTS.md).
 
+Read the notes of a folder before you change it: [scripts/AGENTS.md](scripts/AGENTS.md) says which script and module does what, and [tests/host/integration/AGENTS.md](tests/host/integration/AGENTS.md) lists the fixtures of the integration tests.
+
 ## Target Platforms
 
 Target platforms to support (keep cross-platform compatibility in mind so fixes on Linux x86_64 do not break macOS Apple Silicon / M1 environments and vice versa):

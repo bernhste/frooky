@@ -92,7 +92,7 @@ The registers of a value follow from its type's layout and the parameters before
 
 ## ABI Matrix
 
-What frooky's Swift hooks read where, and what is still open: one row per kind of value. A row holds for every type of its kind, of the app or of a framework; the types in parentheses are examples. Measured: in the [type catalog](#measured-type-catalog) or [Apple's APIs](#measured-apples-apis) below. frooky: done, skipped (the hook is skipped with a warning), or open. Tests: agent tests in `swiftHookManager.test.ts`, `swiftDecoders.test.ts` and `swiftDecoderResolver.test.ts`, integration tests in `tests/host/integration/ios/`, which check that the examples resolve and record one event of `passString`. Update both tables with each step.
+What frooky's Swift hooks read where, and what is still open: one row per kind of value. A row holds for every type of its kind, of the app or of a framework; the types in parentheses are examples. Measured: in the [type catalog](#measured-type-catalog) or [Apple's APIs](#measured-apples-apis) below. frooky: done, skipped (the hook is skipped with a warning), or open. Tests: agent tests in `swiftHookManager.*.test.ts`, `swiftDecoders.test.ts` and `swiftDecoderResolver.test.ts`, integration tests in `tests/host/integration/ios/`, which check that the examples resolve and record one event of `passString`. Update both tables with each step.
 
 | Value                                                                               | Where (arm64)                                                                                                                                                                 | frooky                                                                                        |
 | ----------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
@@ -384,7 +384,7 @@ The probe finds out where a function's values really are, without frooky's rules
 - measuring a new platform or toolchain, e.g. a device's arm64e frameworks or a new iOS version
 - finding the cause when an agent test of a Swift hook fails and it isn't clear whether the bridge reads the wrong register or frooky decodes the right one wrongly
 
-It isn't needed to hook anything: frooky never reads its reports, and a function or type that isn't in them is hooked by the same rules. Neither is it a test: frooky's agent tests check its hooks (`swiftHookManager.test.ts`, `swiftDecoders.test.ts`), also on a device (`npm run test:ios -- -U`).
+It isn't needed to hook anything: frooky never reads its reports, and a function or type that isn't in them is hooked by the same rules. Neither is it a test: frooky's agent tests check its hooks (`swiftHookManager.*.test.ts`, `swiftDecoders.test.ts`), also on a device (`npm run test:ios -- -U`).
 
 It is a Frida script ([`swiftAbiProbe.ts`](../frooky/agent/probes/ios/swiftAbiProbe.ts)) that a small Node script ([`runSwiftAbiProbe.ts`](../frooky/agent/probes/ios/runSwiftAbiProbe.ts)) loads into the iOS target app. It has two parts:
 
