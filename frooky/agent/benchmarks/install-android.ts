@@ -1,29 +1,49 @@
+import Java from "frida-java-bridge";
+import { JavaClassResolver } from "../src/android/hook/javaClassResolver";
+import { enumerateLoadedClassNames } from "../src/android/javaBridgeWorkarounds";
 import { androidPlatform } from "../src/android/platform";
-import { createInstallExports } from "./installHarness";
+import { compileClassPattern } from "../src/shared/namePattern";
+import { createInstallExports, FindTypes, functionCases, InstallCase } from "./installHarness";
+import { ANDROID_FUNCTIONS, JAVA_CLASSES } from "./installTargets";
 
-const TEN_METHODS = [
-  ["android.content.Intent", "getStringExtra"],
-  ["android.database.sqlite.SQLiteDatabase", "rawQuery"],
-  ["android.os.Bundle", "getBundle"],
-  ["android.webkit.CookieManager", "setCookie"],
-  ["java.io.File", "delete"],
-  ["java.net.URL", "openConnection"],
-  ["java.security.KeyStore", "getKey"],
-  ["java.security.MessageDigest", "digest"],
-  ["java.security.SecureRandom", "nextBytes"],
-  ["javax.crypto.Cipher", "doFinal"],
+const toStringOf = (count: number) => JAVA_CLASSES.slice(0, count).map((javaClass) => ({ javaClass, hooks: ["toString"] }));
+
+function findClasses({ javaClass }: Record<string, unknown>, matchesNothing: boolean): ReturnType<FindTypes> {
+  const { classNamesOf } = JavaClassResolver.prototype as unknown as { classNamesOf: (loader: Java.Wrapper) => string[] };
+  const names = new Set([...enumerateLoadedClassNames(), ...Java.enumerateClassLoadersSync().flatMap((loader) => classNamesOf(loader))]);
+  if (matchesNothing) return names.size;
+  const pattern = compileClassPattern(javaClass as string);
+  return [...names].filter((name) => pattern.test(name)).map((name) => ({ countMembers: () => Java.use(name).class.getDeclaredMethods().length }));
+}
+
+function inJava(count: () => number): number {
+  let result = 0;
+  Java.vm.perform(() => (result = count()));
+  return result;
+}
+
+const cases: InstallCase[] = [
+  ...functionCases(ANDROID_FUNCTIONS),
+  { name: "java: 1 method", hookCollections: toStringOf(1) },
+  { name: "java: 10 methods of 10 classes", hookCollections: toStringOf(10) },
+  { name: "java: 100 methods of 100 classes", hookCollections: toStringOf(100) },
+
+  { name: "native: EVP_* of libcrypto.so", hookCollections: [{ module: "libcrypto.so", hooks: ["EVP_*"] }] },
+  { name: "java: * of Intent", hookCollections: [{ javaClass: "android.content.Intent", hooks: ["*"] }] },
+
+  { name: "native: 1 function in lib*.so", hookCollections: [{ module: "lib*.so", hooks: ["JNI_OnLoad"] }] },
+  { name: "native: SSL_* in lib*.so", hookCollections: [{ module: "lib*.so", hooks: ["SSL_*"] }] },
+  { name: "native: library pattern without a match", hookCollections: [{ module: "libfrookymissing*.so", hooks: ["*"] }], matchesNothing: true },
+  { name: "java: 1 method in java.security.*", hookCollections: [{ javaClass: "java.security.*", hooks: ["toString"] }] },
+  { name: "java: * in android.security.keystore.*", hookCollections: [{ javaClass: "android.security.keystore.*", hooks: ["*"] }] },
+  { name: "java: class pattern without a match", hookCollections: [{ javaClass: "com.example.**", hooks: ["*"] }], matchesNothing: true },
 ];
 
-rpc.exports = createInstallExports(androidPlatform, [
-  { name: "native: 1 function", hookCollections: [{ module: "libc.so", hooks: ["getppid"] }] },
-  { name: "native: EVP_* of libcrypto.so", hookCollections: [{ module: "libcrypto.so", hooks: ["EVP_*"] }] },
-  { name: "native: 1 function in lib*.so", hookCollections: [{ module: "lib*.so", hooks: ["JNI_OnLoad"] }] },
-  { name: "java: 1 method", hookCollections: [{ javaClass: "javax.crypto.Cipher", hooks: ["getInstance"] }] },
-  { name: "java: 10 methods of 10 classes", hookCollections: TEN_METHODS.map(([javaClass, method]) => ({ javaClass, hooks: [method] })) },
-  { name: "java: all methods of Cipher", hookCollections: [{ javaClass: "javax.crypto.Cipher", hooks: ["*"] }] },
-  {
-    name: "java: all methods of android.security.keystore.*",
-    hookCollections: [{ javaClass: "android.security.keystore.*", hooks: ["*"] }],
-  },
-  { name: "java: class pattern without a match", hookCollections: [{ javaClass: "com.example.**", hooks: ["*"] }], matchesNothing: true },
-]);
+rpc.exports = createInstallExports(androidPlatform, cases, (collection, matchesNothing) => {
+  let classes: ReturnType<FindTypes> = [];
+  Java.vm.perform(() => {
+    const found = findClasses(collection, matchesNothing);
+    classes = typeof found === "number" ? found : found.map(({ countMembers }) => ({ countMembers: () => inJava(countMembers) }));
+  });
+  return classes;
+});

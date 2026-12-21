@@ -11,6 +11,7 @@ from frooky.runner.device import (
     detect_platform,
     get_device,
     get_usb_device,
+    runs_in_simulator,
     session_pid,
 )
 from frooky.runner.options import RunnerOptions
@@ -405,3 +406,15 @@ class TestGetRemoteDevice:
         with patch("frida.get_device_manager") as manager:
             get_device(make_options(host="10.0.0.2", certificate="server.pem", token="secret"))
         manager.return_value.add_remote_device.assert_called_once_with("10.0.0.2", certificate="server.pem", token="secret")
+
+
+@pytest.mark.parametrize(("payload", "expected"), [("simulator", True), ("device", False), (None, False)])
+def test_runs_in_simulator(payload, expected):
+    script = MagicMock()
+    message = {"type": "error"} if payload is None else {"type": "send", "payload": payload}
+    script.load.side_effect = lambda: script.on.call_args.args[1](message, None)
+    session = MagicMock()
+    session.create_script.return_value = script
+
+    assert runs_in_simulator(session) == expected
+    script.unload.assert_called_once()

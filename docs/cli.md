@@ -203,6 +203,7 @@ Frida runs the agent in QuickJS (`--runtime qjs`, the default) or V8 (`--runtime
 | Start and memory                                                   | Fast, small | Slower, more memory                                        |
 | Use of the hooked thread's stack                                   | More        | Less, so low-level hooks overflow it less often            |
 | Hooks on `memset` and `clock_gettime`                              | ✅          | ❌ [Blocked](./startup-and-stability.md#blocked-functions) |
+| iOS Simulator                                                      | ✅          | ❌ frooky stops with an error, as V8 would end the app     |
 | [Crash reporter](./startup-and-stability.md#native-crash-reporter) | ✅          | ❌                                                         |
 
 Switch to V8 if hooks on low-level functions or deep native call stacks crash the app with `SIGSEGV` / `SEGV_ACCERR`, or for demanding scripts and large values. See [JavaScript Runtimes](./under-the-hood/README.md#javascript-runtimes) in Under the Hood.

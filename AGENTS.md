@@ -36,7 +36,9 @@ uv run scripts/devices.py test-agent    # run agent unit tests (frida-test, alia
 uv run scripts/devices.py test-integration  # run integration tests (pytest) on Android or iOS (-d <id>, --platform, -a)
 uv run scripts/benchmark_hooks.py -a    # time per hooked call for each hook kind and setting, before and after a change on that path (-d <id>, -k <text>)
 uv run scripts/benchmark_install.py -a  # time to search and install hooks, for each hook kind and pattern, before and after a change on that path (-d <id>, -k <text>)
-uv run scripts/benchmark_load.py -a     # events per second, dropped events and waiting threads under load, before and after a change to the event queue or the host's output (-d <id>, -k <text>, --host-only; --stress: only check that the app survives and no event is lost)
+uv run scripts/benchmark_load.py -a     # events and MB per second in the output file and dropped events under load, before and after a change to the event queue or the host's output (-d <id>, -k <text>, --host-only; --stress: only check that the app survives and no event is lost)
+uv run scripts/benchmark_startup.py -a  # time until the hooks are ready and until an Android app shows its first screen, and the app's memory, before and after a change to how the agent loads (-d <id>, -n <starts>)
+uv run scripts/generate_benchmark_tables.py --measure results   # run all benchmarks on all devices, and write the numbers of docs/performance.md whenever a device is done; with results/*.json only write them
 uv run scripts/stress_startup.py -a --platform android   # start an app 20 times with many hooks, with and without installEarly, after a change to spawning or early hooking (-d <id>, -n <starts>)
 uv run scripts/generate_android_sdk_tables.py   # after a new NDK or a change of scripts/native_functions/: androidKnownFunctions.ts from the Android NDK (--check: only compare)
 uv run scripts/generate_ios_sdk_tables.py   # Mac with the newest Xcode: frozenSwiftTypes.ts, importedCTypes.ts, iosKnownFunctions.ts and frooky/ios-enums.json from the iOS SDK (--check: only compare; update-swift-abi skill)

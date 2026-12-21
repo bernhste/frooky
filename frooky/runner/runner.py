@@ -22,6 +22,7 @@ from .device import (
     detect_platform,
     get_device,
     get_device_frida_version,
+    runs_in_simulator,
     session_pid,
 )
 from .feed import Feed, HookStatus
@@ -262,6 +263,9 @@ class FrookyRunner:
         # Detect after attaching so iOS Simulator processes can be distinguished from macOS apps.
         platform = self.platform = detect_platform(device, self._end.pid)
         session.on("detached", self._on_session_detached)
+        # The machine code that Frida's V8 generates ends an app in the Simulator, e.g. that of a regular expression.
+        if platform == "ios" and self.options.runtime == "v8" and runs_in_simulator(session):
+            raise RuntimeError("V8 doesn't work in the iOS Simulator, it would end the app. Run frooky without --runtime v8 to use QuickJS")
         self.device_frida_version = get_device_frida_version(session)
         return device, session, platform
 

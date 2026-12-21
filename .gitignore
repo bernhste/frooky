@@ -2,6 +2,9 @@
 output.json
 *.jsonl
 
+# Files of scripts/generate_benchmark_tables.py --measure results
+/results/
+
 # Python bytecode
 __pycache__/
 *.py[cod]

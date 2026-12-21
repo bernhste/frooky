@@ -33,9 +33,19 @@ def install_once(app: App, index: int) -> dict[str, Any]:
             script.unload()
 
 
+def lookup_size(app: App, index: int) -> dict[str, int]:
+    script = app.load_script()
+    with app.detached_after(ROUND_TIMEOUT):
+        try:
+            return script.exports_sync.lookup_size(index)
+        finally:
+            script.unload()
+
+
 def run_case(app: App, index: int) -> dict[str, Any]:
     rounds = [install_once(app, index) for _ in range(app.job["rounds"])]
-    return {"hooks": rounds[0]["hooks"], **{times: [result[times] for result in rounds] for times in TABLES}}
+    # Last, as it fills the caches of the system.
+    return {"hooks": rounds[0]["hooks"], **{times: [result[times] for result in rounds] for times in TABLES}, "lookup": lookup_size(app, index)}
 
 
 def run_worker(job: dict[str, Any]) -> dict[str, Any]:
@@ -55,6 +65,7 @@ def describe(result: dict[str, Any]) -> str:
 
 def build_parser() -> argparse.ArgumentParser:
     parser = benchmark_parser(__doc__, case_example="java")
+    parser.add_argument("--documented", action="store_true", help="Only run the cases of docs/performance.md")
     parser.add_argument("--rounds", type=int, default=3, help="Measurements per case, of which the median is shown (default: 3)")
     return parser
 

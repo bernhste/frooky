@@ -153,17 +153,17 @@ def session_pid(session: frida.Session) -> Optional[int]:
     return pid if isinstance(pid, int) else None
 
 
-def get_device_frida_version(session: frida.Session, timeout: float = 5.0) -> str:
-    """Probe Frida.version before loading the agent or user scripts so it is isolated and ready for the header."""
-    result: dict[str, str] = {}
+def _probe(session: frida.Session, source: str, timeout: float) -> str | None:
+    """What a small script of its own sends, None if it sends nothing in time."""
+    payloads: list[str] = []
     received = threading.Event()
 
     def on_message(message, data):
         if message.get("type") == "send":
-            result["version"] = str(message.get("payload"))
+            payloads.append(str(message.get("payload")))
         received.set()
 
-    probe_script = session.create_script("send(Frida.version);")
+    probe_script = session.create_script(source)
     probe_script.on("message", on_message)
     try:
         probe_script.load()
@@ -171,7 +171,23 @@ def get_device_frida_version(session: frida.Session, timeout: float = 5.0) -> st
     finally:
         probe_script.unload()
 
-    return result.get("version", "unknown")
+    return payloads[0] if payloads else None
+
+
+def get_device_frida_version(session: frida.Session, timeout: float = 5.0) -> str:
+    """Probe Frida.version before loading the agent or user scripts so it is isolated and ready for the header."""
+    return _probe(session, "send(Frida.version);", timeout) or "unknown"
+
+
+# Asks the app, as an app with Frida Gadget has the system parameters of an iOS device in the Simulator too.
+SIMULATOR_PROBE = """\
+const getenv = new NativeFunction(Module.getGlobalExportByName("getenv"), "pointer", ["pointer"]);
+send(getenv(Memory.allocUtf8String("SIMULATOR_DEVICE_NAME")).isNull() ? "device" : "simulator");
+"""
+
+
+def runs_in_simulator(session: frida.Session, timeout: float = 5.0) -> bool:
+    return _probe(session, SIMULATOR_PROBE, timeout) == "simulator"
 
 
 def describe_target(device: frida.Device, options: RunnerOptions, spawned: bool = True) -> str:

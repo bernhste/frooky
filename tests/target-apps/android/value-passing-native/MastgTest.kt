@@ -5,6 +5,7 @@ import android.app.Application
 import android.content.ContentProvider
 import android.content.ContentValues
 import android.content.Context
+import android.content.Intent
 import android.database.Cursor
 import android.net.Uri
 import android.util.Log
@@ -52,6 +53,30 @@ class StartupProvider : ContentProvider() {
     override fun delete(uri: Uri, selection: String?, selectionArgs: Array<String>?): Int = 0
 
     override fun update(uri: Uri, values: ContentValues?, selection: String?, selectionArgs: Array<String>?): Int = 0
+}
+
+// The benchmarks (frooky/agent/benchmarks/) hook receive() with more and more features. cpp/benchmark.c has the same for
+// native hooks. Nothing in the app uses this class.
+object Benchmark {
+    init {
+        System.loadLibrary("benchmark")
+    }
+
+    // Works for 1 us, as receive_request() in benchmark.c.
+    @JvmStatic
+    fun receive(number: Int, intent: Intent, buffer: ByteArray): Int {
+        val end = System.nanoTime() + 1000
+        while (System.nanoTime() < end) {
+        }
+        return number
+    }
+
+    @JvmStatic
+    fun callReceive(number: Int, intent: Intent, buffer: ByteArray, count: Int): Int {
+        var sum = 0
+        repeat(count) { sum += receive(number, intent, buffer) }
+        return sum
+    }
 }
 
 class MastgTest(private val context: Context) {

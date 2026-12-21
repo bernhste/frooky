@@ -3,6 +3,8 @@ import { BaseEvent } from "../src/shared/event/baseEvent";
 import { serializeEvents } from "../src/shared/event/eventSender";
 import { PlatformSpec } from "../src/shared/entryPoint";
 import { InputFrookyConfig } from "../src/shared/frookyConfig";
+import { HookManager } from "../src/shared/hook/hookManager";
+import { InputSettings } from "../src/shared/inputParsing/inputSettings";
 import { sleepMilliseconds } from "../src/shared/utils";
 
 export type Calls = "recorded" | "dropped" | "notHooked";
@@ -14,14 +16,19 @@ export type BenchmarkCase = {
   attach?: () => () => void;
   // Hooks the target with frooky.
   config?: InputFrookyConfig;
-  // Events are serialized and sent to the host, not only counted.
-  sendsEvents?: boolean;
   // Prepares `count` calls of the target from native code. They run on another thread than Frida's JS thread.
   prepareCalls: PrepareCalls;
   runOnThread: RunOnThread;
   // For several threads at once, runOnNewThread() by default.
   runOnOwnThread?: RunOnThread;
   unavailable?: string;
+  // Also measures 1, 10 and 100 calls on a new thread.
+  measuresSeries?: boolean;
+  // Decodes a value without a hook, for a type that no function of the target app takes: passes `measure` what decodes it.
+  decodeAlone?: (measure: (decode: () => unknown) => number[]) => number[];
+  // The calls come from JavaScript, so the time of a whole call says nothing about the hook.
+  onlyParts?: boolean;
+  onlyWholeCalls?: boolean;
 };
 
 export type StressCase = {
@@ -49,20 +56,28 @@ export type RunOnThread = <T>(fn: () => T) => Promise<T>;
 type Duration = { wallNs: number; cpuNs: number };
 type Round = Duration & { firstCallNs: number };
 
-export type CaseResult = {
+// Parts of the work for one call.
+type Parts = { decodingNs?: number[]; stackTraceNs?: number[] };
+
+export type CaseResult = Parts & {
   name: string;
   calls: Calls;
   count?: number;
   wallNs?: number[];
   cpuNs?: number[];
   firstCallNs?: number[];
+  // By the number of calls.
+  seriesNs?: Record<string, number[]>;
+  // Of the stack trace of the last event.
+  frames?: number;
   recorded?: number;
   dropped?: number;
   error?: string;
 };
 
 const IS_DARWIN = Process.platform === "darwin";
-export const CLOCK_MONOTONIC = IS_DARWIN ? 6 : 1;
+// CLOCK_MONOTONIC_RAW on iOS, where CLOCK_MONOTONIC only counts microseconds.
+export const CLOCK_MONOTONIC = IS_DARWIN ? 4 : 1;
 const CLOCK_THREAD_CPUTIME_ID = IS_DARWIN ? 16 : 3;
 const clockGettime = new NativeFunction(Module.getGlobalExportByName("clock_gettime"), "int", ["int", "pointer"]);
 const pthreadCreate = new NativeFunction(Module.getGlobalExportByName("pthread_create"), "int", ["pointer", "pointer", "pointer", "pointer"]);
@@ -72,6 +87,36 @@ const QOS_CLASS_USER_INTERACTIVE = 0x21;
 const setThreadQos = IS_DARWIN
   ? new NativeFunction(Module.getGlobalExportByName("pthread_set_qos_class_self_np"), "int", ["uint", "int"])
   : undefined;
+
+function kernelRelease(): string {
+  const fieldSize = IS_DARWIN ? 256 : 65;
+  const names = Memory.alloc(6 * fieldSize);
+  new NativeFunction(Module.getGlobalExportByName("uname"), "int", ["pointer"])(names);
+  return names.add(2 * fieldSize).readUtf8String()!;
+}
+
+function systemVersion(): { version: string; build: string } {
+  const text = Memory.alloc(256);
+  if (!IS_DARWIN) {
+    const getProperty = new NativeFunction(Module.getGlobalExportByName("__system_property_get"), "int", ["pointer", "pointer"]);
+    const property = (name: string) => (getProperty(Memory.allocUtf8String(name), text), text.readUtf8String()!);
+    return { version: property("ro.build.version.release"), build: property("ro.build.id") };
+  }
+  // sysctl returns the version of macOS in the Simulator.
+  const getenv = new NativeFunction(Module.getGlobalExportByName("getenv"), "pointer", ["pointer"]);
+  const simulator = (name: string) => getenv(Memory.allocUtf8String(`SIMULATOR_RUNTIME_${name}`)).readUtf8String()!;
+  if (!getenv(Memory.allocUtf8String("SIMULATOR_RUNTIME_VERSION")).isNull())
+    return { version: simulator("VERSION"), build: simulator("BUILD_VERSION") };
+  const sysctlbyname = new NativeFunction(Module.getGlobalExportByName("sysctlbyname"), "int", [
+    "pointer",
+    "pointer",
+    "pointer",
+    "pointer",
+    "size_t",
+  ]);
+  const sysctl = (name: string) => (sysctlbyname(Memory.allocUtf8String(name), text, Memory.alloc(8).writeU64(256), NULL, 0), text.readUtf8String()!);
+  return { version: sysctl("kern.osproductversion"), build: sysctl("kern.osversion") };
+}
 
 export function readClock(clock: number): number {
   const time = Memory.alloc(16);
@@ -117,6 +162,44 @@ export function runOnNewThread<T>(fn: () => T): Promise<T> {
   });
 }
 
+// Each step adds a feature to the hook of the step before it. All cases call the same target with the same values.
+export type EndToEndStep = { name: string; settings?: InputSettings; declaration?: object };
+
+export function endToEndCases(
+  kind: string,
+  target: Pick<BenchmarkCase, "prepareCalls" | "runOnThread" | "attach">,
+  configOf: (settings: InputSettings, declaration: object) => InputFrookyConfig,
+  steps: EndToEndStep[],
+): BenchmarkCase[] {
+  const { attach, ...calls } = target;
+  let settings: InputSettings = {};
+  let declaration: object = {};
+  const hooked = steps.map((step) => {
+    settings = { ...settings, ...step.settings } as InputSettings;
+    declaration = { ...declaration, ...step.declaration };
+    return { name: step.name, calls: "recorded" as const, config: configOf(settings, declaration) };
+  });
+  return [{ name: "not hooked", calls: "notHooked" as const }, { name: "Frida alone", calls: "notHooked" as const, attach }, ...hooked].map(
+    (benchmarkCase) => ({ ...calls, ...benchmarkCase, name: `${kind} end to end: ${benchmarkCase.name}`, onlyWholeCalls: true }),
+  );
+}
+
+// Below the call, so that the stack has more frames than a stack trace reads.
+const JS_CALLS_OF_DEEP_STACK = 20;
+
+export function callFromDeepStack(callTarget: () => unknown): PrepareCalls {
+  // A call through forEach() has native frames too, while one between two JavaScript functions may have none.
+  const nested = (level: number): void => {
+    if (level > 0) [level - 1].forEach(nested);
+    else callTarget();
+  };
+  return (count) => ({
+    call() {
+      for (let i = 0; i < count; i++) nested(JS_CALLS_OF_DEEP_STACK);
+    },
+  });
+}
+
 const CONFIG_ID = "benchmark";
 // Below MAX_EVENT_QUEUE_SIZE, so no event is dropped.
 const MAX_RECORDED_CALLS = 8000;
@@ -124,11 +207,18 @@ const MAX_CALLS = 1_000_000;
 const CALIBRATION_NS = 2e6;
 // The first calls on a thread can cost milliseconds, e.g. to walk its stack for the first time.
 const WARM_UP_CALLS = 50;
+// Long enough that reading the clock doesn't count.
+const REPETITION_NS_PER_CALL = 5e5;
+const MIN_REPETITIONS = 5;
+const MAX_REPETITIONS = 500;
+const CALL_SERIES = [1, 10, 100];
+// A series is short, so a single one says little.
+const SERIES_PER_ROUND = 10;
 
 type Options = { rounds: number; roundMs: number };
 
-type LoadOptions = { threads: number; durationMs: number; callsPerSecond?: number };
-export type LoadResult = { name: string; calls: number; seconds: number; dropped: number; filtered: number; waitNs: number[] };
+type LoadOptions = { threads: number; durationMs: number };
+export type LoadResult = { name: string; calls: number; dropped: number };
 
 export type StressResult = {
   name: string;
@@ -157,7 +247,6 @@ const CALLS_AFTERWARDS = 100;
 const STRESS_EVENTS_TIMEOUT_MS = 10_000;
 
 const CALLS_AT_ONCE = 20;
-const PACE_NS = 10e6;
 const CALM_PAUSE_US = 5000;
 const usleep = new NativeFunction(Module.getGlobalExportByName("usleep"), "int", ["uint"]);
 // Keeps the JavaScript lock, so that measuring a wait for the lock doesn't add another one.
@@ -165,7 +254,7 @@ const clockGettimeWithLock = new NativeFunction(Module.getGlobalExportByName("cl
   scheduling: "exclusive",
 });
 
-function clockReader(): () => number {
+export function clockReader(): () => number {
   const time = Memory.alloc(16);
   return () => {
     clockGettimeWithLock(CLOCK_MONOTONIC, time);
@@ -181,12 +270,15 @@ export function createBenchmarkExports(
   let cases: BenchmarkCase[] | undefined;
   let agent: FrookyAgent | undefined;
   let recorded = 0;
+  let lastEvent: BaseEvent | undefined;
   let sendsEvents = false;
   let onEventText: ((ndjson: string) => void) | undefined;
   let stressCases: StressCase[] | undefined;
   let keepsCalling = false;
   let callers: Promise<{ calls: number; longestWaitNs: number }>[] = [];
-  const allCases = () => (cases ??= createCases());
+  // On an iPhone, a function that was hooked once stays slower without the hook.
+  const isHooked = ({ attach, config }: BenchmarkCase) => Number(attach !== undefined || config !== undefined);
+  const allCases = () => (cases ??= createCases().sort((a, b) => isHooked(a) - isHooked(b)));
   const allStressCases = (): StressCase[] =>
     (stressCases ??= [
       ...allCases()
@@ -210,6 +302,7 @@ export function createBenchmarkExports(
       logLevel: "warn",
       sendEvents: (events: BaseEvent[]) => {
         recorded += events.length;
+        lastEvent = events.at(-1);
         if (!sendsEvents) return;
         const ndjson = serializeEvents(events);
         onEventText?.(ndjson);
@@ -234,6 +327,13 @@ export function createBenchmarkExports(
       remove?.();
       Interceptor.flush();
     };
+  }
+
+  function framesOfLastEvent(): { frames?: number } {
+    if (!lastEvent) return {};
+    const { stackTrace } = JSON.parse(serializeEvents([lastEvent])) as { stackTrace?: Record<string, unknown[]> };
+    const frames = (stackTrace?.nativeStackTrace ?? stackTrace?.javaStackTrace)?.length;
+    return frames ? { frames } : {};
   }
 
   const filteredCalls = () => (agent?.hookStatistics() ?? []).reduce((sum, { filtered }) => sum + filtered, 0);
@@ -266,6 +366,118 @@ export function createBenchmarkExports(
     }
   }
 
+  // Repeats a part of frooky's work while a hooked call runs, because only there it has the thread, the registers and the cached JNI
+  // environment that it has in a hook.
+  async function measureParts({ prepareCalls, runOnThread }: BenchmarkCase, { rounds, roundMs }: Options): Promise<Parts> {
+    type Method = (this: unknown, ...args: any[]) => unknown;
+    const manager = HookManager.prototype as unknown as { decodeArgs: Method; decodeValue: Method };
+    const stackTrace = spec.stackTrace as unknown as { build: Method };
+    const { decodeArgs, decodeValue } = manager;
+    const { build } = stackTrace;
+    const now = clockReader();
+    let repetitions = MIN_REPETITIONS;
+    const ns = { decodingNs: 0, stackTraceNs: 0 };
+    let inArguments = false;
+    const timed = (part: keyof typeof ns, run: () => unknown): unknown => {
+      const result = run();
+      const start = now();
+      for (let i = 0; i < repetitions; i++) run();
+      ns[part] += (now() - start) / repetitions;
+      return result;
+    };
+    const partsOfCalls = async (count: number): Promise<typeof ns> => {
+      const calls = prepareCalls(count);
+      ns.decodingNs = ns.stackTraceNs = 0;
+      try {
+        await runOnThread(() => calls.call());
+      } finally {
+        calls.dispose?.();
+      }
+      return { decodingNs: ns.decodingNs / count, stackTraceNs: ns.stackTraceNs / count };
+    };
+    manager.decodeArgs = function (...args) {
+      inArguments = true;
+      try {
+        return decodeArgs.apply(this, args);
+      } finally {
+        inArguments = false;
+      }
+    };
+    manager.decodeValue = function (decoder, value, what, args) {
+      const decode = () => decodeValue.call(this, decoder, value, what, args);
+      return inArguments ? timed("decodingNs", decode) : decode();
+    };
+    stackTrace.build = function (settings, request) {
+      const buildOnce = () => build.call(this, settings, request);
+      return settings.nativeStackTrace || settings.javaStackTrace ? timed("stackTraceNs", buildOnce) : buildOnce();
+    };
+    // Without a jailbreak, an iPhone runs Objective-C hooks through this method, which gets the stack trace as a function.
+    const objc = agent?.hookManager("objc") as unknown as { enterSwizzled: Method } | undefined;
+    const enterSwizzled = objc?.enterSwizzled;
+    if (objc && enterSwizzled) {
+      objc.enterSwizzled = function (plan, self, args, buildStackTrace) {
+        // It keeps its result for the other hooks of the method, so only the first run counts.
+        const buildTimed = () => {
+          const start = now();
+          const result = buildStackTrace();
+          const end = now();
+          ns.stackTraceNs += Math.max(0, end - start - (now() - end));
+          return result;
+        };
+        return enterSwizzled.call(this, plan, self, args, plan.recordsStackTrace ? buildTimed : buildStackTrace);
+      };
+    }
+    try {
+      const estimate = await partsOfCalls(MIN_REPETITIONS);
+      const estimateNs = estimate.decodingNs + estimate.stackTraceNs;
+      if (estimateNs === 0) return {};
+      repetitions = Math.max(MIN_REPETITIONS, Math.min(MAX_REPETITIONS, Math.ceil(REPETITION_NS_PER_CALL / estimateNs)));
+      const count = Math.max(2, Math.round((roundMs * 1e6) / (estimateNs * repetitions)));
+      const measured: (typeof ns)[] = [];
+      for (let round = 0; round < rounds; round++) measured.push(await partsOfCalls(count));
+      return {
+        ...(estimate.decodingNs > 0 && { decodingNs: measured.map(({ decodingNs }) => decodingNs) }),
+        ...(estimate.stackTraceNs > 0 && { stackTraceNs: measured.map(({ stackTraceNs }) => stackTraceNs) }),
+      };
+    } finally {
+      Object.assign(manager, { decodeArgs, decodeValue });
+      stackTrace.build = build;
+      // The method of the class counts again.
+      delete (objc as Partial<typeof objc> | undefined)?.enterSwizzled;
+    }
+  }
+
+  // Without the time that the call from JavaScript into the loop takes.
+  async function measureSeries({ prepareCalls, runOnThread, runOnOwnThread = runOnThread }: BenchmarkCase, rounds: number) {
+    const seriesNs: Record<string, number[]> = {};
+    for (const count of CALL_SERIES) {
+      const measured: number[] = (seriesNs[count] = []);
+      for (let round = 0; round < rounds * SERIES_PER_ROUND; round++) {
+        const [none, calls] = [0, count].map(prepareCalls);
+        const ns = await runOnOwnThread(() => {
+          none.call();
+          const { wallNs: callOfLoopNs } = measure(none.call);
+          return measure(calls.call).wallNs - callOfLoopNs;
+        });
+        measured.push(Math.max(0, ns));
+        for (const { dispose } of [none, calls]) dispose?.();
+      }
+    }
+    return seriesNs;
+  }
+
+  function measureRepeatedly(run: () => unknown, { rounds, roundMs }: Options): number[] {
+    const now = clockReader();
+    const nsPerRun = (repetitions: number): number => {
+      const start = now();
+      for (let i = 0; i < repetitions; i++) run();
+      return (now() - start) / repetitions;
+    };
+    nsPerRun(MIN_REPETITIONS);
+    const repetitions = Math.max(MIN_REPETITIONS, Math.round((roundMs * 1e6) / nsPerRun(MIN_REPETITIONS)));
+    return Array.from({ length: rounds }, () => nsPerRun(repetitions));
+  }
+
   return {
     // As on an iPhone without a jailbreak: frooky checks caller filters in JS and swizzles Objective-C methods.
     disableCModule() {
@@ -276,69 +488,38 @@ export function createBenchmarkExports(
       arch: Process.arch,
       runtime: Script.runtime,
       frida: Frida.version,
+      ...systemVersion(),
+      kernel: kernelRelease(),
       codeSigningPolicy: Process.codeSigningPolicy,
       modules: Process.enumerateModules().length,
     }),
     caseNames: () => allCases().map(({ name }) => name),
-    // Calls the target on several threads while one more, like a UI thread, calls it every few milliseconds.
-    async load(index: number, { threads, durationMs, callsPerSecond }: LoadOptions): Promise<LoadResult> {
+    // Calls the target on all threads as often as it can. The host counts the events that arrive.
+    async load(index: number, { threads, durationMs }: LoadOptions): Promise<LoadResult> {
       const { name, config, prepareCalls, runOnOwnThread = runOnNewThread, unavailable } = allCases()[index];
       if (!config || unavailable) throw new Error(unavailable ?? "no hook");
       sendsEvents = true;
       const unhook = await hook(allCases()[index]);
       const { eventSender } = agent as unknown as { eventSender: { droppedCount: number; size: number } };
-      const callsAtOnce = callsPerSecond === undefined ? CALLS_AT_ONCE : Math.ceil((callsPerSecond * PACE_NS) / 1e9 / threads);
-      const busyCalls = Array.from({ length: threads }, () => prepareCalls(callsAtOnce));
-      const calmCall = prepareCalls(1);
+      const busyCalls = Array.from({ length: threads }, () => prepareCalls(CALLS_AT_ONCE));
       try {
-        await runOnOwnThread(() => [...busyCalls, calmCall].forEach(({ call }) => call()));
-        await sleepMilliseconds(300);
         const droppedBefore = eventSender.droppedCount;
-        const filteredBefore = filteredCalls();
-        const start = clockReader()();
-        const deadline = start + durationMs * 1e6;
-
-        const busy = busyCalls.map(({ call }) =>
-          runOnOwnThread(() => {
-            const now = clockReader();
-            let calls = 0;
-            for (let next = start; now() < deadline;) {
-              call();
-              calls += callsAtOnce;
-              if (callsPerSecond === undefined) continue;
-              next += PACE_NS;
-              const pause = Math.floor((next - now()) / 1000);
-              if (pause > 0) usleep(pause);
-            }
-            return { calls, end: now() };
-          }),
+        const deadline = clockReader()() + durationMs * 1e6;
+        const calls = await Promise.all(
+          busyCalls.map(({ call }) =>
+            runOnOwnThread(() => {
+              const now = clockReader();
+              let calls = 0;
+              for (; now() < deadline; calls += CALLS_AT_ONCE) call();
+              return calls;
+            }),
+          ),
         );
-        const calm = runOnOwnThread(() => {
-          const now = clockReader();
-          const waits: number[] = [];
-          while (now() < deadline) {
-            // From the pause on, as its return already waits for the JavaScript lock like a hooked call does.
-            const paused = now();
-            usleep(CALM_PAUSE_US);
-            calmCall.call();
-            waits.push(Math.max(0, now() - paused - CALM_PAUSE_US * 1000));
-          }
-          return waits;
-        });
-        const results = await Promise.all(busy);
-        const waitNs = await calm;
-        await settled(() => -eventSender.size, 0);
-        return {
-          name,
-          calls: results.reduce((sum, { calls }) => sum + calls, 0) + waitNs.length,
-          seconds: (Math.max(...results.map(({ end }) => end)) - start) / 1e9,
-          dropped: eventSender.droppedCount - droppedBefore,
-          filtered: filteredCalls() - filteredBefore,
-          waitNs: waitNs.sort((a, b) => a - b),
-        };
+        await settled(() => -eventSender.size, 0, STRESS_EVENTS_TIMEOUT_MS);
+        return { name, calls: calls.reduce((sum, count) => sum + count, 0), dropped: eventSender.droppedCount - droppedBefore };
       } finally {
         await unhook();
-        for (const calls of [...busyCalls, calmCall]) calls.dispose?.();
+        for (const calls of busyCalls) calls.dispose?.();
       }
     },
     stressCaseNames: () => allStressCases().map(({ name }) => name),
@@ -463,11 +644,21 @@ export function createBenchmarkExports(
     },
     async run(index: number, { rounds, roundMs }: Options): Promise<CaseResult> {
       const benchmarkCase = allCases()[index];
-      const { name, calls, config, unavailable } = benchmarkCase;
+      const { name, calls, config, decodeAlone, unavailable } = benchmarkCase;
       if (unavailable) return { name, calls, error: unavailable };
-      sendsEvents = benchmarkCase.sendsEvents ?? false;
+      if (decodeAlone) {
+        const decodingNs = await benchmarkCase.runOnThread(() => decodeAlone((decode) => measureRepeatedly(decode, { rounds, roundMs })));
+        return { name, calls, decodingNs };
+      }
+      sendsEvents = false;
+      lastEvent = undefined;
       const unhook = await hook(benchmarkCase);
       try {
+        if (benchmarkCase.onlyParts) {
+          const parts = await measureParts(benchmarkCase, { rounds, roundMs });
+          await settled(() => (lastEvent ? 1 : 0), 1);
+          return { name, calls, ...parts, ...framesOfLastEvent() };
+        }
         const count = await callsPerRound(benchmarkCase, roundMs);
         await sleepMilliseconds(150);
         const filteredBefore = config ? filteredCalls() : 0;
@@ -487,6 +678,10 @@ export function createBenchmarkExports(
           firstCallNs: measured.map(({ firstCallNs }) => firstCallNs),
         };
         if (config) Object.assign(result, { recorded, dropped: filteredCalls() - filteredBefore });
+        if (config && calls === "recorded" && !benchmarkCase.onlyWholeCalls)
+          Object.assign(result, await measureParts(benchmarkCase, { rounds, roundMs }));
+        Object.assign(result, framesOfLastEvent());
+        if (benchmarkCase.measuresSeries) result.seriesNs = await measureSeries(benchmarkCase, rounds);
         return result;
       } finally {
         await unhook();

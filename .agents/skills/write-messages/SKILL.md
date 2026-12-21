@@ -47,7 +47,7 @@ Measured with `scripts/benchmark_hooks.py`: the median of 5 rounds of calls in a
 - **One table per platform** (`#### iOS 27.3`, `#### Android 16 emulators`), and in it three columns per device: `<device>, before (<unit>)`, `Now (<unit>)`, `Gain`. A commit message has no headings: name the platform in the line above the table.
 - **The unit** is in the header of each time column, never in the cells.
 - **Gain** is before divided by now with a `×`: `1.2×`, `19×`. Bold from `1.5×`. Write `same` up to about 7% difference, and `1.2× slower` for a loss: never leave a loss out. Never write a gain in %, except for sizes (`-57%`).
-- **Numbers** have about three significant digits, and no thousands separator in the cells.
+- **Numbers** of one table all have the same number of decimals, so that the decimal points are below each other: 2 for values around 1, none for values in the hundreds. Smaller values are `<0.01`. No thousands separator in the cells.
 - **Rows** are named for users, `<kind>: <what>` with code in backticks (``Java: `HashMap` of 100 strings``), not by the name of the benchmark case, and grouped by kind.
 - **Without a comparison** (a new case, or wrong output before), leave out the gain (`-`) and say why below the table.
 - **Below the table:** what "same" and any unclear row name mean, then how it was measured: the script, rounds, JavaScript runtime, Frida version and devices.

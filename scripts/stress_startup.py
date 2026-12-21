@@ -9,10 +9,10 @@ import subprocess
 import sys
 import tempfile
 import time
-from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from typing import Any
 
-from _benchmark import ANDROID_APP, by_machine
+from _benchmark import ANDROID_APP, measure_devices
 from _device import Device
 from _device_selection import add_common_args, add_selection_args, apply_adb_host, select_devices
 
@@ -88,8 +88,8 @@ def failure(reason: str, log_file: Path) -> str:
     return "\n    ".join([reason, *lines[-12:]])
 
 
-def stress(device: Device, starts: int) -> int:
-    failures = 0
+def stress(device: Device, starts: int) -> dict[str, Any]:
+    results = []
     for install_early in (False, True):
         title = f"{device.title()}: {'with' if install_early else 'without'} installEarly"
         failed = 0
@@ -99,8 +99,8 @@ def stress(device: Device, starts: int) -> int:
                     failed += 1
                     print(f"FAILED {title}, start {start}: {problem}", flush=True)
         print(f"{title}: {starts - failed} of {starts} starts passed", flush=True)
-        failures += failed
-    return failures
+        results.append({"name": f"{'with' if install_early else 'without'} installEarly", "starts": starts, "passed": starts - failed})
+    return {"device": device.title(), "results": results}
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -108,6 +108,7 @@ def build_parser() -> argparse.ArgumentParser:
     add_common_args(parser)
     add_selection_args(parser, allow_all=True)
     parser.add_argument("-n", "--starts", type=int, default=20, help="Starts with and without installEarly each (default: 20)")
+    parser.add_argument("-o", "--output", type=Path, help="Write how many starts passed to this JSON file")
     return parser
 
 
@@ -119,10 +120,8 @@ def main() -> int:
     if not devices:
         print("No Android device with frida-server selected", file=sys.stderr)
         return 1
-    groups = by_machine(devices)
-    with ThreadPoolExecutor(max_workers=len(groups)) as pool:
-        failures = sum(pool.map(lambda group: sum(stress(device, args.starts) for device in group), groups))
-    return 1 if failures else 0
+    reports = measure_devices(devices, lambda device: stress(device, args.starts), args.output)
+    return 1 if any(result["passed"] < result["starts"] for report in reports for result in report["results"]) else 0
 
 
 if __name__ == "__main__":

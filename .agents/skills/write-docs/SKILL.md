@@ -23,12 +23,13 @@ Each fact has **one** home. Everywhere else, link to it.
 | The list of known C functions                                                             | `docs/known-functions.md`                              |
 | `argFilter`, `callerFilter`, stack traces                                                 | `docs/filters-and-stack-traces.md`                     |
 | Early hooking, performance, blocked functions, crashes, apps that end themselves          | `docs/startup-and-stability.md`                        |
+| Measured times, events per second, startup time and memory, and the devices               | `docs/performance.md`                                  |
 | Options, keys, watch mode, `-l` scripts, runtimes                                         | `docs/cli.md`                                          |
 | Fields of the events, output formats                                                      | `docs/output.md`                                       |
 | Android setups: `frida-server`, Frida Gadget                                              | `docs/android.md`                                      |
 | iOS setups and limits                                                                     | `docs/ios.md`                                          |
 | Frida's calls and their hook-file equivalents, for Frida users                            | `docs/frida-users.md`                                  |
-| How and why it works internally, source files, measurements                               | `docs/under-the-hood/`                                 |
+| How and why it works internally, source files                                             | `docs/under-the-hood/`                                 |
 | Building, testing, scripts, CI                                                            | `docs/develop.md`                                      |
 
 Don't add a page for "more" or "additional" things. A new page needs a topic of its own and a row in `docs/README.md`: under General, a platform or a language.

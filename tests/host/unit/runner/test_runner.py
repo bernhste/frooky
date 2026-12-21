@@ -456,6 +456,17 @@ class TestRunRuntime:
         out = capsys.readouterr().out
         assert "Runtime:" in out and "V8" in out
 
+    @pytest.mark.parametrize(("runtime", "simulator", "loads_the_agent"), [("v8", True, False), ("v8", False, True), (None, True, True)])
+    def test_refuses_v8_only_in_the_ios_simulator(self, monkeypatch, tmp_path, capsys, runtime, simulator, loads_the_agent):
+        runner, session = TestRunSessionLoss()._make_wired_runner(monkeypatch, tmp_path, runtime=runtime)
+        monkeypatch.setattr("frooky.runner.runner.detect_platform", lambda d, pid=None: "ios")
+        monkeypatch.setattr("frooky.runner.runner.runs_in_simulator", lambda s: simulator)
+        monkeypatch.setattr("frooky.runner.runner.time.sleep", MagicMock(side_effect=KeyboardInterrupt))
+
+        assert runner.run() == (0 if loads_the_agent else 1)
+        assert session.create_script.called == loads_the_agent
+        assert ("V8 doesn't work in the iOS Simulator" in " ".join(capsys.readouterr().out.split())) != loads_the_agent
+
 
 class TestRunWatch:
     def _make_wired_runner(self, monkeypatch, tmp_path, watch, keep_empty_fields=False):

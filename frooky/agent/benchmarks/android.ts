@@ -1,9 +1,9 @@
 import Java from "frida-java-bridge";
-import { testCertificate, testCertificateDer } from "../src/android/decoders/java/security/cert/testCertificate";
+import { testCertificate } from "../src/android/decoders/java/security/cert/testCertificate";
 import { androidPlatform } from "../src/android/platform";
 import { InputSettings } from "../src/shared/inputParsing/inputSettings";
-import { BenchmarkCase, createBenchmarkExports, PrepareCalls, runOnNewThread, StressCase } from "./harness";
-import { nativeCases } from "./nativeCases";
+import { BenchmarkCase, createBenchmarkExports, endToEndCases, PrepareCalls, runOnNewThread, RunOnThread, StressCase } from "./harness";
+import { nativeCases, nativeRequestCases } from "./nativeCases";
 import { javaStressCases, libcStressCases } from "./stressCases";
 
 const LIBRARY = "libreceiveString.so";
@@ -25,6 +25,39 @@ function runOnMainThread<T>(fn: () => T): Promise<T> {
   );
 }
 
+// Java.scheduleOnMainThread() runs in a function that Frida hooks, where no native hook of it is called.
+function runInMessage(looper: Java.Wrapper, className: string): RunOnThread {
+  let pending: (() => void) | undefined;
+  const Runner = Java.registerClass({
+    name: className,
+    implements: [Java.use("java.lang.Runnable")],
+    methods: {
+      run() {
+        pending!();
+      },
+    },
+  });
+  const runner = Java.retain(Runner.$new());
+  const handler = Java.retain(Java.use("android.os.Handler").$new(looper));
+  return (fn) =>
+    new Promise((resolve, reject) => {
+      pending = () => {
+        try {
+          resolve(fn());
+        } catch (e) {
+          reject(e);
+        }
+      };
+      Java.vm.perform(() => handler.post(runner));
+    });
+}
+
+function runOnWorkerThread(): RunOnThread {
+  const thread = Java.retain(Java.use("android.os.HandlerThread").$new("benchmark"));
+  thread.start();
+  return runInMessage(thread.getLooper(), "frooky.benchmark.WorkerThreadRunner");
+}
+
 function runOnAttachedThread<T>(fn: () => T): Promise<T> {
   return runOnNewThread(() => {
     let result: T;
@@ -36,7 +69,7 @@ function runOnAttachedThread<T>(fn: () => T): Promise<T> {
 const CLASS = "android.graphics.Point";
 
 // ArrayList.indexOf() calls `point.equals(element)` for each element, here until the end, as no element is a Point.
-function indexOfElement(element: Java.Wrapper): PrepareCalls {
+function indexOfElement(element: Java.Wrapper | null): PrepareCalls {
   const point = Java.retain(Java.use(CLASS).$new(1, 2));
   return (count) => {
     const list = listOf(element, count);
@@ -44,7 +77,7 @@ function indexOfElement(element: Java.Wrapper): PrepareCalls {
   };
 }
 
-function listOf(element: Java.Wrapper, count: number): Java.Wrapper {
+function listOf(element: Java.Wrapper | null, count: number): Java.Wrapper {
   return Java.retain(Java.use("java.util.ArrayList").$new(Java.use("java.util.Collections").nCopies(count, element)));
 }
 
@@ -81,6 +114,8 @@ function decodedValues(): [string, Java.Wrapper][] {
     filled(Java.use("java.util.HashMap").$new(), size, (target, i) => target.put(string(key(i)), valueOf(i)));
   const list = (size: number, valueOf: (i: number) => Java.Wrapper) =>
     filled(Java.use("java.util.ArrayList").$new(), size, (target, i) => target.add(valueOf(i)));
+  const nestedList = (size: number, levels: number): Java.Wrapper =>
+    list(size, (i) => (levels === 1 ? string(text(i)) : nestedList(size, levels - 1)));
   const bundle = (size: number) => filled(Java.use("android.os.Bundle").$new(), size, (target, i) => target.putString(key(i), text(i)));
   const contentValues = (size: number) =>
     filled(Java.use("android.content.ContentValues").$new(), size, (target, i) =>
@@ -133,6 +168,8 @@ function decodedValues(): [string, Java.Wrapper][] {
       (size) => list(size, (i) => string(text(i))),
     ),
     ["an ArrayList of 100 integers", list(100, integer)],
+    ...[2, 3].map((levels): [string, Java.Wrapper] => [`ArrayLists of 10 elements, ${levels} levels`, nestedList(10, levels)]),
+    ...[5, 10].map((levels): [string, Java.Wrapper] => [`ArrayLists of 1 element, ${levels} levels`, nestedList(1, levels)]),
     ...bySize((size) => `a String[] of ${size}`, stringArray),
     ...bySize((size) => `a Bundle of ${size} strings`, bundle),
     ...bySize((size) => `ContentValues of ${size} strings`, contentValues),
@@ -151,10 +188,6 @@ function decodedValues(): [string, Java.Wrapper][] {
     ["a Signature", signature],
     ["a MessageDigest", Java.use("java.security.MessageDigest").getInstance("SHA-256")],
     ["an X509Certificate", testCertificate()],
-    [
-      "a package Signature",
-      Java.use("android.content.pm.Signature").$new.overload("[B").call(Java.use("android.content.pm.Signature"), testCertificateDer()),
-    ],
     ["a ClipData", Java.use("android.content.ClipData").newPlainText(string("label"), string("frooky-secret-42"))],
     ["a Location", location],
     ["an IvParameterSpec", Java.use("javax.crypto.spec.IvParameterSpec").$new(Java.array("byte", Array(16).fill(1)))],
@@ -178,6 +211,62 @@ function getEachCopy(count: number): ReturnType<PrepareCalls> {
   };
 }
 
+const BENCHMARK_CLASS = "org.owasp.mastestapp.Benchmark";
+
+function javaEndToEndCases(runOnThread: RunOnThread): BenchmarkCase[] {
+  const benchmark = Java.use(BENCHMARK_CLASS);
+  const intent = Java.retain(Java.use("android.content.Intent").$new("android.intent.action.VIEW"));
+  const buffer = Java.array("byte", Array(16).fill(1));
+  // Initializes the class, which loads its library.
+  benchmark.callReceive(42, intent, buffer, 0);
+  const number = (settings: object = {}) => ["int", "number", settings];
+  const others = [
+    ["android.content.Intent", "intent"],
+    ["byte[]", "buffer", { direction: "inout" }],
+  ];
+  // Every call matches.
+  const argFilter = { min: 0 };
+  return endToEndCases(
+    "java",
+    {
+      prepareCalls: (count) => ({ call: () => benchmark.callReceive(42, intent, buffer, count) }),
+      runOnThread,
+      attach() {
+        benchmark.receive.implementation = (...args: unknown[]) => benchmark.receive(...args);
+        return () => (benchmark.receive.implementation = null);
+      },
+    },
+    (settings, declaration) => ({ hookCollections: [{ javaClass: BENCHMARK_CLASS, hooks: [{ method: "receive", settings, ...declaration }] }] }),
+    [
+      { name: "simple hook" },
+      { name: "inout", declaration: { params: [number(), ...others] } },
+      { name: "javaStackTrace", settings: { javaStackTrace: true } },
+      { name: "argFilter", declaration: { params: [number({ argFilter }), ...others] } },
+      { name: "callerFilter", settings: { callerFilter: { equals: `${BENCHMARK_CLASS}.callReceive` } } },
+      { name: "set", declaration: { params: [number({ argFilter, set: 43 }), ...others] } },
+    ],
+  );
+}
+
+// More than a stack trace reads.
+const DEPTH = 24;
+
+function nativeRequestCasesOfApp(runOnThread: RunOnThread): BenchmarkCase[] {
+  const module = Process.getModuleByName("libbenchmark.so");
+  // Android's runtime uses signals itself, e.g. to pause a thread for the garbage collector, and Frida would take them for crashes.
+  const callRequest = new NativeFunction(module.getExportByName("call_receive_request"), "int", ["int", "int", "pointer", "pointer", "int"], {
+    exceptions: "propagate",
+  });
+  return nativeRequestCases({
+    address: module.getExportByName("receive_request"),
+    caller: module.name,
+    prepareCalls: (number, address, buffer) => (count) => ({ call: () => callRequest(DEPTH, number, address, buffer, count) }),
+    runOnThread,
+    runOnMainThread: runInMessage(Java.use("android.os.Looper").getMainLooper(), "frooky.benchmark.MainThreadRunner"),
+    hasJavaStack: true,
+  });
+}
+
 function javaCases(): BenchmarkCase[] {
   const string = (length: number) => Java.retain(Java.use("java.lang.String").$new("x".repeat(length)));
   const prepareCalls = indexOfElement(string(16));
@@ -187,10 +276,11 @@ function javaCases(): BenchmarkCase[] {
   });
   const matching = { callerFilter: { startsWith: "java.util.ArrayList." } };
   const notMatching = { callerFilter: { startsWith: "com.example." } };
-  const otherText = { params: [["java.lang.Object", { argFilter: { equals: "y" } }]] };
+  const argFilter = (equals: string) => ({ params: [["java.lang.Object", { argFilter: { equals } }]] });
+  const otherText = argFilter("y");
   return (
     [
-      { name: "not hooked", calls: "notHooked", prepareCalls },
+      { name: "not hooked", calls: "notHooked", measuresSeries: true, prepareCalls },
       {
         name: "Frida only: calls the method",
         calls: "notHooked",
@@ -203,9 +293,13 @@ function javaCases(): BenchmarkCase[] {
           return () => (equals.implementation = null);
         },
       },
-      { name: "hook with a string of 16 characters", calls: "recorded", prepareCalls, ...hook() },
-      { name: "hook, events sent to the host", calls: "recorded", sendsEvents: true, prepareCalls, ...hook() },
-      { name: "hook with a string of 1000 characters", calls: "recorded", prepareCalls: indexOfElement(string(1000)), ...hook() },
+      { name: "hook with a string of 16 characters", calls: "recorded", measuresSeries: true, prepareCalls, ...hook() },
+      ...[10, 100, 1000].map((length) => ({
+        name: `hook with a string of ${length} characters`,
+        calls: "recorded",
+        prepareCalls: indexOfElement(string(length)),
+        ...hook(),
+      })),
       ...decodedValues().map(([name, value]) => ({
         name: `hook with ${name}`,
         calls: "recorded",
@@ -224,13 +318,25 @@ function javaCases(): BenchmarkCase[] {
       ).map(([name, decoderSettings]) => ({
         name: `hook with ${name}`,
         calls: "recorded",
-        prepareCalls: getEachCopy,
+        prepareCalls: (count: number) => getEachCopy(count),
         config: { hookCollections: [{ javaClass: INT_CLASS, hooks: [{ method: "get", params: [["int", "index", decoderSettings]] }] }] },
       })),
+      {
+        name: "hook with the getters of a Currency",
+        calls: "recorded",
+        prepareCalls: indexOfElement(Java.retain(Java.use("java.util.Currency").getInstance("CHF"))),
+        ...hook({}, { params: [["java.lang.Object", "value", { decoder: "getters" }]] }),
+      },
       { name: "hook, javaStackTrace", calls: "recorded", prepareCalls, ...hook({ javaStackTrace: true }) },
       { name: "hook, deep stack", calls: "recorded", prepareCalls: callDeep, ...hook() },
-      { name: "hook, javaStackTrace, deep stack", calls: "recorded", prepareCalls: callDeep, ...hook({ javaStackTrace: true }) },
-      { name: "argFilter drops", calls: "dropped", prepareCalls, ...hook({}, otherText) },
+      ...[5, 16].map((maxStackFrames) => ({
+        name: `hook, javaStackTrace, deep stack, ${maxStackFrames} frames`,
+        calls: "recorded",
+        prepareCalls: callDeep,
+        ...hook({ javaStackTrace: true, maxStackFrames }),
+      })),
+      { name: "argFilter matches", calls: "recorded", measuresSeries: true, prepareCalls, ...hook({}, argFilter("x".repeat(16))) },
+      { name: "argFilter drops", calls: "dropped", measuresSeries: true, prepareCalls, ...hook({}, otherText) },
       { name: "argFilter drops, javaStackTrace", calls: "dropped", prepareCalls, ...hook({ javaStackTrace: true }, otherText) },
       { name: "argFilter drops, callerFilter matches", calls: "dropped", prepareCalls, ...hook(matching, otherText) },
       {
@@ -239,8 +345,8 @@ function javaCases(): BenchmarkCase[] {
         prepareCalls: callDeep,
         ...hook(matching, otherText),
       },
-      { name: "callerFilter matches the direct caller", calls: "recorded", prepareCalls, ...hook(matching) },
-      { name: "callerFilter drops", calls: "dropped", prepareCalls, ...hook(notMatching) },
+      { name: "callerFilter matches", calls: "recorded", measuresSeries: true, prepareCalls, ...hook(matching) },
+      { name: "callerFilter drops", calls: "dropped", measuresSeries: true, prepareCalls, ...hook(notMatching) },
       { name: "callerFilter drops, deep stack", calls: "dropped", prepareCalls: callDeep, ...hook(notMatching) },
     ] as BenchmarkCase[]
   ).map((benchmarkCase) => ({
@@ -256,7 +362,11 @@ rpc.exports = createBenchmarkExports(
   () => {
     const { module, address } = nativeTarget();
     let java: BenchmarkCase[] = [];
-    Java.vm.perform(() => (java = javaCases()));
+    // Only Java.perform() finds the classes of the app.
+    Java.perform(() => {
+      const runOnThread = runOnWorkerThread();
+      java = [...javaEndToEndCases(runOnThread), ...nativeRequestCasesOfApp(runOnThread), ...javaCases()];
+    });
     return [...nativeCases(module, address), ...java];
   },
   () => {

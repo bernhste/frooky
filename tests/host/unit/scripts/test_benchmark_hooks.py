@@ -24,6 +24,11 @@ def test_problem_of_reports_calls_the_hook_missed(calls, recorded, dropped, reli
     assert (problem_of(result) is None) == reliable
 
 
+@pytest.mark.parametrize(("name", "frames", "reliable"), [("native: 16 frames", 16, True), ("native: 16 frames", 13, False), ("objc: 16 frames", 3, True), ("objc: 5 frames", 0, False)])
+def test_problem_of_reports_a_short_stack(name, frames, reliable):
+    assert (problem_of({"name": name, "frames": frames, "stackTraceNs": [1]}) is None) == reliable
+
+
 def test_markdown_table_states_the_unit_in_the_header_only():
     report = {"device": "emulator (API 36)", "results": [{"name": "java", "installNs": [1_500_000, 2_500_000, 1_500_000]}, {"name": "swift", "error": "no hook"}]}
 

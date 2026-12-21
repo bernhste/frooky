@@ -6,6 +6,7 @@ add_library(receiveFundamentalReference SHARED receiveFundamentalReference.c)
 add_library(receiveString SHARED receiveString.c)
 add_library(loadStage SHARED loadStage.c)
 add_library(loadTime SHARED loadTime.c)
+add_library(benchmark SHARED benchmark.c)
 
 find_library(log-lib log)
 target_link_libraries(receiveFundamentalValue ${log-lib})

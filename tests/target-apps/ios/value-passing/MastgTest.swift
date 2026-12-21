@@ -751,3 +751,27 @@ struct MastgTest {
         }
     }
 }
+
+// The benchmarks (frooky/agent/benchmarks/) hook these functions with more and more features. Each works for 1 us, so that
+// the time of a hook can be compared with that of a function. The system wakes up a sleeping thread much later than that.
+// mastgTest() doesn't call them.
+enum MastgBenchmark {
+    static func work() {
+        let end = clock_gettime_nsec_np(CLOCK_UPTIME_RAW) + 1000
+        while clock_gettime_nsec_np(CLOCK_UPTIME_RAW) < end {}
+    }
+
+    @inline(never) static func receive(_ flag: Bool, _ text: String, _ ratio: Double) -> Double {
+        work()
+        return ratio
+    }
+
+    // Returns 1 like the `call...` functions of MastgAbiCatalog: lfind(), which calls it in a loop, stops at 0.
+    static func callReceive() -> Int { receive(true, "frooky", 1.5) == 1.5 ? 1 : 0 }
+}
+
+// A C function for native hooks, and the implementation of the Objective-C method that the benchmarks add.
+@_cdecl("receive_request") func receiveRequest(_ number: Int32, _ address: UnsafeRawPointer?, _ buffer: UnsafeMutableRawPointer?) -> Int32 {
+    MastgBenchmark.work()
+    return number
+}

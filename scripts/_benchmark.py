@@ -19,6 +19,7 @@ import frida
 from _appium import appium_restart_app
 from _device import AGENT_DIR, DEFAULT_IOS_BUNDLE_ID, Device
 from _device_selection import add_common_args, add_selection_args, apply_adb_host, ready_appium_url, select_devices
+from _performance_rows import DOCUMENTED
 
 ANDROID_APP = "value_passing_native.frooky.target.app"
 APP_START_SECONDS = 3
@@ -58,7 +59,8 @@ class App:
             device.resume(self.pid)
             time.sleep(APP_START_SECONDS)
         self.frida_device = device
-        self.exports = self.load_script().exports_sync
+        self.script = self.load_script()
+        self.exports = self.script.exports_sync
 
     def load_script(self) -> frida.Script:
         script = self.session.create_script(Path(self.job["bundle"]).read_text(encoding="utf-8"), runtime=self.job["runtime"])
@@ -99,7 +101,7 @@ def run_cases(app: App, cases: Iterable[Case], describe: Callable[[dict[str, Any
     pattern = (app.job["pattern"] or "").lower()
     results = []
     for name, run in cases:
-        if pattern not in name.lower():
+        if pattern not in name.lower() or (app.job["documented"] and name not in DOCUMENTED):
             continue
         try:
             results.append({**run(), "name": name})
@@ -129,6 +131,7 @@ def job_of(device: Device, args: argparse.Namespace, bundle: Path) -> dict[str, 
         "runtime": args.runtime,
         "without_cmodule": args.without_cmodule,
         "pattern": args.pattern,
+        "documented": getattr(args, "documented", False),
     }
 
 
@@ -158,20 +161,44 @@ def by_machine(devices: Iterable[Device]) -> list[list[Device]]:
     return list(groups.values())
 
 
-def measure(script: str, args: argparse.Namespace, bundle_name: str = "{platform}", **job_options: Any) -> tuple[list[dict[str, Any]], bool]:
+def write_reports(output: Path | None, reports: list[dict[str, Any]]) -> None:
+    if output:
+        # generate_benchmark_tables.py reads the file while the benchmark goes on.
+        unfinished = output.with_suffix(".tmp")
+        unfinished.write_text(json.dumps(reports, indent=2) + "\n", encoding="utf-8")
+        unfinished.replace(output)
+
+
+def measure_devices(devices: list[Device], run: Callable[[Device], dict[str, Any] | None], output: Path | None, first_reports: Iterable[dict[str, Any]] = ()) -> list[dict[str, Any]]:
+    """The reports of the devices, in their order. The output file gets each of them as soon as its device is done."""
+    by_device: dict[str, dict[str, Any]] = {}
+    lock = threading.Lock()
+
+    def finished_reports() -> list[dict[str, Any]]:
+        return [by_device[device.id] for device in devices if device.id in by_device]
+
+    def run_group(group: list[Device]) -> None:
+        for device in group:
+            if report := run(device):
+                with lock:
+                    by_device[device.id] = report
+                    write_reports(output, [*first_reports, *finished_reports()])
+
+    groups = by_machine(devices)
+    with ThreadPoolExecutor(max_workers=max(1, len(groups))) as pool:
+        list(pool.map(run_group, groups))
+    return finished_reports()
+
+
+def measure(script: str, args: argparse.Namespace, bundle_name: str = "{platform}", first_reports: Iterable[dict[str, Any]] = (), **job_options: Any) -> tuple[list[dict[str, Any]], bool]:
     """The reports of the selected devices, and whether every device has one."""
     apply_adb_host(args.adb_host)
     devices = select_devices(args, default_all=False)
+    if args.runtime == "v8" and any(device.kind == "simulator" for device in devices):
+        print("Without the iOS Simulator, where V8 doesn't work", file=sys.stderr)
+        devices = [device for device in devices if device.kind != "simulator"]
     bundles = {platform: compile_benchmark(bundle_name.format(platform=platform)) for platform in sorted({device.platform for device in devices})}
-    groups = by_machine(devices)
-
-    def run_group(group: list[Device]) -> list[dict[str, Any] | None]:
-        return [_run_in_worker(script, device, job_of(device, args, bundles[device.platform]) | job_options) for device in group]
-
-    with ThreadPoolExecutor(max_workers=max(1, len(groups))) as pool:
-        reports = [report for group in pool.map(run_group, groups) for report in group if report]
-    if args.output:
-        args.output.write_text(json.dumps(reports, indent=2) + "\n", encoding="utf-8")
+    reports = measure_devices(devices, lambda device: _run_in_worker(script, device, job_of(device, args, bundles[device.platform]) | job_options), args.output, first_reports)
     return reports, len(reports) == len(devices)
 
 

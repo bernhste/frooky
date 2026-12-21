@@ -15,4 +15,6 @@ For the examples in `docs/examples/android/native/`, the libraries also have:
 - `set_log_level`, `set_permissions` and `map_page`, which take an enum, a bitmask and `mmap` flags
 - `startup_step` in `libstartupFactory.so`, `libstartupApplication.so` and `libstartupProvider.so`, built from `cpp/startupStage.c`. Each library calls it and libc's `getenv` from its constructor and from its `JNI_OnLoad`. The app loads them at three stages of its startup (`MastgTest.kt`, `AndroidManifest.xml`): from its component factory `StartupComponentFactory`, which Android creates before `targetReady`, from the static initializer of its `Application` class `StartupApplication`, and from `StartupProvider.onCreate()`. Only a hook with `installEarly: true` records the calls of the factory's library
 
+For the benchmarks in `frooky/agent/benchmarks/`, `receive_request` in `libbenchmark.so` and `Benchmark.receive()` take a number, an object and a buffer, and work for 1 µs. `call_receive_request` and `Benchmark.callReceive()` call them in a loop. Nothing in the app calls them.
+
 For the integration tests, `mastgTest()` logs `mastgTest started` when it starts and `mastgTest finished` once it has made all its calls, with the logcat tag `frooky-target`. The tests wait for these lines to know that the tap on "Start" arrived and that every hooked call has happened.

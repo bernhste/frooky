@@ -97,17 +97,14 @@ The app waits while frooky records a call. What matters is **how often** the hoo
 | A `callerFilter` drops it (native, Objective-C and Swift hooks)   | 0.2-3                                            |            30,000-500,000            |
 | A native, Objective-C or Swift hook records it with simple values | 5-20                                             |                5,000                 |
 | A Java hook records it with simple values                         | 30-75                                            |                1,300                 |
+| A native, Objective-C or Swift hook drops it by an `argFilter`    | 4-8                                              |                15,000                |
+| A Java hook drops it by an `argFilter`                            | 25-40                                            |                3,000                 |
 | A Java hook checks a `callerFilter`                               | 40-90                                            |                1,100                 |
 | A Java hook also records a stack trace                            | 50-100, and as much again when the event is sent |                 500                  |
 
-These are orders of magnitude, as devices differ. [Performance](./under-the-hood/README.md#performance) in Under the Hood has the measurements.
+These are orders of magnitude, as devices differ. [Performance](./performance.md) has the measurements: the time per call, events per second, how long the app's threads wait, the startup, memory, and the devices they were measured on.
 
-If the app gets slow, press `s` to see which hook records or filters the most calls, see [Hook Statistics](./cli.md#hook-statistics). Then:
-
-1. **Hook something more specific:** one overload instead of all, one method instead of a pattern, or the method that calls the frequent one.
-2. **Filter:** a `callerFilter` on native, Objective-C and Swift hooks, an `argFilter` on Java hooks. A `callerFilter` is fastest if every hook on the function has one and none records stack traces.
-3. **Turn off stack traces**, above all `javaStackTrace`.
-4. **Lower `maxLength`** if the hook records long texts or buffers.
+If the app gets slow, press `s` to see which hook records or filters the most calls, see [Hook Statistics](./cli.md#hook-statistics). [Tips](./performance.md#tips) says what makes this hook faster, and how much each tip saves.
 
 ## Low-Level Functions
 
