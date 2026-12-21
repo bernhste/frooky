@@ -101,6 +101,8 @@ uv run scripts/compile_agent.py
 uv run frooky -h
 ```
 
+[Development](./docs/develop.md) describes the development setup, the tests and the scripts.
+
 ## Usage
 
 Choose the device and the app as with Frida, and pass one or more hook files. [frooky for Frida Users](./docs/frida-users.md) shows how Frida's calls map to hook files.
