@@ -72,7 +72,7 @@ def _js_name_pattern(titles):
 
 
 def _matches(patterns, titles):
-    return len(patterns) == len(titles) and all(pattern.fullmatch(title) for pattern, title in zip(patterns, titles))
+    return len(patterns) == len(titles) and all(pattern.fullmatch(title) for pattern, title in zip(patterns, titles, strict=True))
 
 
 def _diff(error):

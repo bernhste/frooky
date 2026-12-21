@@ -98,7 +98,8 @@ def decoded_type(c_type: str, typedefs: dict[str, str]) -> str:
     if "(" in c_type:
         return "void *"
     c_type = " ".join(QUALIFIERS.sub(" ", c_type).split())
-    base, declarator = re.fullmatch(r"([^*\[]*)(.*)", c_type).groups()
+    base = re.split(r"[*\[]", c_type, maxsplit=1)[0]
+    declarator = c_type[len(base) :]
     const = bool(re.search(r"\bconst\b", base))
     name = " ".join(re.sub(r"\bconst\b", " ", base).split())
     if name in DECODED_TYPES or OBJECT_TYPE.match(name) or name.startswith("struct "):

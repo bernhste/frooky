@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import contextlib
 import select
 import socket
 import threading
@@ -81,10 +82,8 @@ def _run_frida_with_timeout(timeout: float, fn: Callable[[], T], *, remote_addre
     except Exception as err:
         if timed_out:
             if remote_address:
-                try:
+                with contextlib.suppress(Exception):
                     frida.get_device_manager().remove_remote_device(remote_address)
-                except Exception:
-                    pass
             raise TimeoutError(f"Frida operation timed out after {timeout:.1f}s") from err
         raise
     finally:
@@ -135,10 +134,8 @@ def frida_gadget_bundle_id(address: str, target: str = "Gadget", default_port: i
         return None
     finally:
         if session is not None:
-            try:
+            with contextlib.suppress(Exception):
                 session.detach()
-            except Exception:
-                pass
 
 
 def wait_for_frida_gadget(address: str, target: str = "Gadget", timeout: float = GADGET_PORT_TIMEOUT, default_port: int = GADGET_DEFAULT_PORT) -> bool:

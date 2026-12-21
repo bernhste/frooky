@@ -44,6 +44,7 @@ dev = [
   "selenium>=4.55.0",
   "ruff>=0.17.8",
   "pytest-timeout>=2.4.0",
+  "pyright>=1.1.414",
 ]
 
 [project.urls]
@@ -88,10 +89,10 @@ line-length = 320
 indent-width = 4
 
 [tool.ruff.lint]
-# Enable error (E), pyflakes (F), warning (W), and isort (I) rule sets
-select = ["E", "F", "W", "I"]
-# Disable E501 (line too long)
-ignore = ["E501"]
+# Enable error (E), pyflakes (F), warning (W), isort (I), bugbear (B), and simplify (SIM) rule sets
+select = ["E", "F", "W", "I", "B", "SIM"]
+# Disable E501 (line too long) and SIM108 (conditional expressions, which get unreadable at this line length)
+ignore = ["E501", "SIM108"]
 
 [tool.ruff.format]
 quote-style = "double"
@@ -100,9 +101,12 @@ indent-style = "space"
 [tool.uv]
 link-mode = "copy"
 
-# Pylance in VS Code reads this. CI runs no type checker, so only the checks of mode "off" (e.g. invalid type
-# expressions, unresolved imports) apply, for the minimum Python version like ruff's target-version.
+# Pylance in VS Code reads this too. Fixed to the minimum Python version, like ruff's target-version, and to one platform,
+# so that every machine reports the same.
 [tool.pyright]
+include = ["frooky", "scripts"]
+exclude = ["**/node_modules", "frooky/agent"]
 pythonVersion = "3.12"
-typeCheckingMode = "off"
+pythonPlatform = "Linux"
+typeCheckingMode = "basic"
 extraPaths = ["scripts"]

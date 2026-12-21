@@ -1,3 +1,4 @@
+import contextlib
 import json
 import os
 import plistlib
@@ -211,10 +212,8 @@ def _record_failure(item, report):
 
     driver = item.funcargs.get("appium_drivers", {}).get("android")
     if driver is not None:
-        try:
+        with contextlib.suppress(WebDriverException, urllib3.exceptions.HTTPError):
             driver.get_screenshot_as_file(str(directory / f"{name}.png"))
-        except (WebDriverException, urllib3.exceptions.HTTPError):
-            pass
 
     focus = "\n".join(line.strip() for line in _adb("shell", "dumpsys", "window").splitlines() if "mCurrentFocus" in line)
     if focus:
@@ -307,7 +306,7 @@ def _matches_subset_pattern_recursive(event, pattern):
     if isinstance(pattern, list):
         if not isinstance(event, list) or len(pattern) != len(event):
             return False
-        return all(_matches_subset_pattern_recursive(item, expected) for item, expected in zip(event, pattern))
+        return all(_matches_subset_pattern_recursive(item, expected) for item, expected in zip(event, pattern, strict=True))
     return event == pattern
 
 
@@ -501,14 +500,10 @@ def appium_drivers(active_apps):
     drivers = {}
     yield drivers
     for plat, driver in drivers.items():
-        try:
+        with contextlib.suppress(Exception):
             _stop_apps(driver, plat, active_apps.get(plat), None)
-        except Exception:
-            pass
-        try:
+        with contextlib.suppress(Exception):
             driver.quit()
-        except Exception:
-            pass
 
 
 def _stop_apps(driver, platform, previous_app, app_bundle_id):
@@ -525,11 +520,10 @@ def _stop_apps(driver, platform, previous_app, app_bundle_id):
         if platform == "android":
             _wait_for(lambda app=app: _android_pid(app) is None, f"{app} to stop", APP_START_TIMEOUT)
 
-    if platform == "ios" and IOS_FRIDA_HOST and apps:
-        if not _poll_until(lambda: not _frida_host_reachable(IOS_FRIDA_HOST), GADGET_CLOSE_TIMEOUT):
-            for app in apps:
-                driver.terminate_app(app)
-            _wait_for(lambda: not _frida_host_reachable(IOS_FRIDA_HOST), f"Frida Gadget at {IOS_FRIDA_HOST} to close", GADGET_CLOSE_TIMEOUT)
+    if platform == "ios" and IOS_FRIDA_HOST and apps and not _poll_until(lambda: not _frida_host_reachable(IOS_FRIDA_HOST), GADGET_CLOSE_TIMEOUT):
+        for app in apps:
+            driver.terminate_app(app)
+        _wait_for(lambda: not _frida_host_reachable(IOS_FRIDA_HOST), f"Frida Gadget at {IOS_FRIDA_HOST} to close", GADGET_CLOSE_TIMEOUT)
 
 
 def _driver_with_app_stopped(platform, appium_drivers, active_apps, app_bundle_id):
@@ -545,10 +539,8 @@ def _driver_with_app_stopped(platform, appium_drivers, active_apps, app_bundle_i
                 driver.execute_script("mobile: deviceInfo")
         except (WebDriverException, urllib3.exceptions.HTTPError):
             # Session is gone (e.g. after a UiAutomator2/WDA crash); recreate it below.
-            try:
+            with contextlib.suppress(Exception):
                 driver.quit()
-            except Exception:
-                pass
             appium_drivers.pop(platform, None)
             driver = None
     if driver is None:
@@ -628,10 +620,8 @@ def _on_device_app_id(platform, pid):
         return None
     finally:
         if session is not None:
-            try:
+            with contextlib.suppress(Exception):
                 session.detach()
-            except Exception:
-                pass
 
 
 def _confirm_and_report_device_app(request, platform, expected_bundle_id, pid):
@@ -674,10 +664,8 @@ def app_session(request, platform, appium_drivers, active_apps):
                 try:
                     _stop_apps(driver, platform, app_bundle_id, app_bundle_id)
                 except Exception:
-                    try:
+                    with contextlib.suppress(Exception):
                         driver.quit()
-                    except Exception:
-                        pass
                     appium_drivers.pop(platform, None)
         pytest.fail(f"Failed to start responsive {app_bundle_id} after {APP_LAUNCH_RETRIES} attempts: {last_error}")
 
@@ -961,11 +949,9 @@ def run_frooky(platform, output_file_path, app_session, tmp_path):
 def _tap_start_until_app_ends(driver, locator, process, chunks):
     deadline = time.monotonic() + UI_TIMEOUT
     while time.monotonic() < deadline:
-        try:
+        # The app can end before the driver has answered.
+        with contextlib.suppress(WebDriverException):
             driver.find_element(*locator).click()
-        except WebDriverException:
-            # The app can end before the driver has answered.
-            pass
         if _poll_until(lambda: process.poll() is not None, IOS_START_TAP_RETRY_TIMEOUT):
             return
     _fail(f"the app still runs {UI_TIMEOUT} s after the first tap on Start", chunks)
@@ -1152,17 +1138,11 @@ def check_example_configs(platform, app_session):
             return script.exports_sync.check_frooky_configs(load_hook_configs(paths), config_ids)
         finally:
             if script is not None:
-                try:
+                with contextlib.suppress(Exception):
                     script.exports_sync.prepare_detach()
-                except Exception:
-                    pass
-                try:
+                with contextlib.suppress(Exception):
                     script.unload()
-                except Exception:
-                    pass
-            try:
+            with contextlib.suppress(Exception):
                 session.detach()
-            except Exception:
-                pass
 
     return _check

@@ -4,7 +4,7 @@ import { argSlotType, objcValueKind, planMethodArgSlots } from "./objcTypes";
 
 // Where Apple's arm64 calling convention puts a struct passed by value:
 // https://developer.apple.com/documentation/xcode/writing-arm64-code-for-apple-platforms
-type StructPlace = { kind: "struct"; layout: StructLayout } & (
+export type StructPlace = { kind: "struct"; layout: StructLayout } & (
   | { in: "registers"; argIndex: number }
   | { in: "fpRegisters"; fpIndex: number; floats: Floats }
   | { in: "stack"; byteOffset: number }

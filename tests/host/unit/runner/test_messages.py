@@ -71,16 +71,6 @@ class TestCreateMessageHandler:
         assert output.event_count == 1
         assert output.last_event == "com.example.Foo.bar"
 
-    def test_calls_on_event_once_per_event(self, tmp_path):
-        output = OutputWriter(tmp_path / "out.json")
-        on_event = MagicMock()
-        on_message = create_message_handler(output, MagicMock(), print_events=lambda: False, on_event=on_event)
-        payload = _ndjson({"symbol": "a"}, {"symbol": "b"})
-
-        on_message({"type": "send", "payload": payload}, None)
-
-        assert on_event.call_count == 2
-
     def test_calls_on_batch_once_per_batch(self, tmp_path):
         output = OutputWriter(tmp_path / "out.json")
         on_batch = MagicMock()
@@ -90,18 +80,6 @@ class TestCreateMessageHandler:
         on_message({"type": "send", "payload": payload}, None)
 
         assert on_batch.call_count == 1
-
-    def test_calls_both_on_batch_and_on_event(self, tmp_path):
-        output = OutputWriter(tmp_path / "out.json")
-        on_event = MagicMock()
-        on_batch = MagicMock()
-        on_message = create_message_handler(output, MagicMock(), print_events=lambda: False, on_event=on_event, on_batch=on_batch)
-        payload = _ndjson({"symbol": "a"}, {"symbol": "b"})
-
-        on_message({"type": "send", "payload": payload}, None)
-
-        assert on_batch.call_count == 1
-        assert on_event.call_count == 2
 
     def test_print_events_hands_ndjson_lines_to_the_feed_unparsed(self, tmp_path):
         output = OutputWriter(tmp_path / "out.json")

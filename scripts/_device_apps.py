@@ -243,7 +243,7 @@ def cmd_install(args: argparse.Namespace) -> int:
             apks[app] = (apk_path, hashlib.sha256(apk_path.read_bytes()).hexdigest())
         with ThreadPoolExecutor(max_workers=len(android_devices)) as pool:
             installed = pool.map(lambda device: _install_android_apps(device, apks, force=args.force), android_devices)
-            results.update(zip((device.id for device in android_devices), installed))
+            results.update(zip((device.id for device in android_devices), installed, strict=True))
 
     if ios_devices and ios_apps:
         results.update(_install_ios_devices(ios_devices, ios_apps))

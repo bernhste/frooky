@@ -42,7 +42,7 @@ def cmd_list(args: argparse.Namespace) -> int:
     ]
     widths = [max(len(row[i]) for row in [header, *rows]) for i in range(len(header))]
     for row in [header, *rows]:
-        print("  ".join(val.ljust(width) for val, width in zip(row, widths)).rstrip())
+        print("  ".join(val.ljust(width) for val, width in zip(row, widths, strict=True)).rstrip())
     return 0
 
 

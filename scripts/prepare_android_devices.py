@@ -220,7 +220,7 @@ def prepare(serial: str, version: str) -> bool:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("-s", "--serial", action="append", help="Device to prepare (repeatable); default: all attached")
     parser.add_argument("--frida-version", help=f"frida-server version to install (default: the newest {frida.__version__.split('.')[0]}.x release, the host's frida being {frida.__version__})")
     args = parser.parse_args()

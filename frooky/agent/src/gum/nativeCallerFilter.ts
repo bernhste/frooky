@@ -1,6 +1,7 @@
 import { logger } from "../shared/logger";
 import { CallerMatcher, compileCallerFilter } from "../shared/hook/callerFilter";
 import { CallerFilter } from "../shared/frookySettings";
+import { countFilteredCall, Hook } from "../shared/hook/hook";
 import { moduleRegistry } from "./moduleRegistry";
 
 type ModuleRange = { name: string; base: NativePointer; end: NativePointer };
@@ -124,4 +125,16 @@ function rangesBetween(modules: readonly ModuleRange[]): ModuleRange[] {
   }
   ranges.push({ name: "rest", base, end: ADDRESS_SPACE_END });
   return ranges;
+}
+
+export function onlyMatchingCallers<A, C>(
+  hook: Hook,
+  callerFilter: NativeCallerFilter,
+  enter: (context: InvocationContext, args: A) => C | undefined,
+): (context: InvocationContext, args: A) => C | undefined {
+  return (context, args) => {
+    if (callerFilter.matches(context.returnAddress)) return enter(context, args);
+    countFilteredCall(hook);
+    return undefined;
+  };
 }

@@ -200,7 +200,7 @@ class TestArgumentParsing:
 def stub_runner(monkeypatch):
     mock_cls = MagicMock()
     mock_cls.return_value.run.return_value = 0
-    monkeypatch.setattr("frooky.cli.FrookyRunner", mock_cls)
+    monkeypatch.setattr("frooky.runner.FrookyRunner", mock_cls)
     return mock_cls
 
 

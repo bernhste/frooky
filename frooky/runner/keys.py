@@ -65,7 +65,7 @@ class KeyListener:
         import msvcrt
 
         while not self._stop.is_set():
-            if msvcrt.kbhit():
-                self._on_key(msvcrt.getwch())
+            if msvcrt.kbhit():  # pyright: ignore[reportAttributeAccessIssue]
+                self._on_key(msvcrt.getwch())  # pyright: ignore[reportAttributeAccessIssue]
             else:
                 self._stop.wait(0.1)

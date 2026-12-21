@@ -3,6 +3,7 @@ from __future__ import annotations
 import pprint as _pprint
 import re as _re
 from datetime import datetime as _datetime
+from itertools import pairwise as _pairwise
 
 from rich.cells import cell_len as _cell_len
 from rich.cells import split_graphemes as _split_graphemes
@@ -105,7 +106,7 @@ class _Box:
         rest = max(self.text_max - _cell_len(continuation_indent), 1)
         bounds = [0, *_wrap_offsets(plain, first, rest), len(plain)]
         self.add([(head, head_style), *_slice_spans(spans, bounds[0], bounds[1])])
-        for start, end in zip(bounds[1:], bounds[2:]):
+        for start, end in _pairwise(bounds[1:]):
             self.add([(continuation_indent, ""), *_slice_spans(spans, start, end)])
 
     def close(self) -> Text:
@@ -167,7 +168,7 @@ def _format_param(a: dict, *, is_swift: bool = False) -> str:
 
 def _signature_spans(name: str, args: list, styles: list[str], *, is_swift: bool = False) -> list[_Span]:
     spans: list[_Span] = [(f"{name}(", _VALUE_STYLE)]
-    for i, (a, style) in enumerate(zip(args, styles)):
+    for i, (a, style) in enumerate(zip(args, styles, strict=True)):
         if i:
             spans.append((", ", _VALUE_STYLE))
         spans.append((_format_param(a, is_swift=is_swift), style))
@@ -178,7 +179,7 @@ def _signature_spans(name: str, args: list, styles: list[str], *, is_swift: bool
 def _param_styles(args_in: list, args_out: list) -> tuple[list[str], list[str]]:
     # Reuse the in-row style for matching named inout parameters.
     styles_in = [EVENT_PARAM_STYLES[i % len(EVENT_PARAM_STYLES)] for i in range(len(args_in))]
-    by_name = {a["name"]: s for a, s in zip(args_in, styles_in) if a.get("name")}
+    by_name = {a["name"]: s for a, s in zip(args_in, styles_in, strict=True) if a.get("name")}
     styles_out = []
     next_style = len(args_in)
     for a in args_out:
@@ -224,7 +225,7 @@ def _add_item(out: _Box, style: str, t: str, name: str | None, v, *, is_swift_pa
             out.add_wrapped(line, _VALUE_INDENT + _WRAP_INDENT, _VALUE_INDENT)
     if set_value is _NOT_SET:
         return
-    lines = [set_value] if _is_integer_string(t, set_value) else _value_lines(set_value, out.text_max - len(_VALUE_INDENT))
+    lines = [str(set_value)] if _is_integer_string(t, set_value) else _value_lines(set_value, out.text_max - len(_VALUE_INDENT))
     for index, line in enumerate(lines):
         out.add_wrapped(f"set: {line}" if index == 0 else line, _VALUE_INDENT + _WRAP_INDENT, _VALUE_INDENT)
 
@@ -239,7 +240,7 @@ def _item_values(value: dict) -> tuple[object, object]:
 def _add_arguments(out: _Box, label: str, args: list, styles: list[str], *, is_swift: bool = False) -> None:
     out.add()
     out.add([(label, EVENT_KEY_STYLE)])
-    for a, style in zip(args, styles):
+    for a, style in zip(args, styles, strict=True):
         shown, set_value = _item_values(a)
         _add_item(out, style, a.get("type", "?"), a.get("name"), shown, is_swift_param=is_swift, set_value=set_value)
 

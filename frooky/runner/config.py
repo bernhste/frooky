@@ -32,7 +32,7 @@ BRIDGE_MODULES = [module for bridges in AGENT_BRIDGES.values() for module in bri
 
 def compile_user_script(script_path: Path) -> str:
     compiler = frida.Compiler()
-    diagnostics: list[dict] = []
+    diagnostics: list[Any] = []
     compiler.on("diagnostics", lambda d: diagnostics.extend(d))
     try:
         return compiler.build(
@@ -73,9 +73,9 @@ def _construct_int(loader: yaml.Loader, node: yaml.ScalarNode) -> int:
     return int(value, 10)
 
 
-def _hook_file_loader() -> type:
+def _hook_file_loader() -> type[yaml.SafeLoader]:
     """Safe YAML 1.2 loader; PyYAML defaults to YAML 1.1 where `on`/`off`/`yes`/`no`, `012`, and dates collide with hook names and offsets."""
-    base = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
+    base: Any = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
     replaced = {_YAML_TAG + name for name in (*_YAML_SCALARS, "timestamp")}
 
     class HookFileLoader(base):
@@ -113,9 +113,13 @@ MAX_HOOK_FILE_CHARS = 4 * 1024 * 1024
 
 
 @cache
+def _hook_config_schema() -> dict[str, Any]:
+    return json.loads((files("frooky") / "frooky-config.schema.json").read_text(encoding="utf-8"))
+
+
+@cache
 def _hook_config_validator() -> Draft7Validator:
-    schema_path = files("frooky") / "frooky-config.schema.json"
-    return Draft7Validator(json.loads(schema_path.read_text(encoding="utf-8")))
+    return Draft7Validator(_hook_config_schema())
 
 
 def _leaf_errors(error) -> list:
@@ -148,7 +152,7 @@ def validate_hook_config(config: Any) -> dict[str, Any]:
         (leaf for err in errors for leaf in _leaf_errors(err)),
         key=lambda e: (-len(e.absolute_path), priority.get(e.validator, 5)),
     )
-    schema = _hook_config_validator().schema
+    schema = _hook_config_schema()
     hints = {f"{_format_schema_path(list(err.absolute_path))}: {hint}": None for err in ranked for hint in hints_of(schema, config, err)}
     if hints:
         raise ValueError("; ".join(list(hints)[:5]))

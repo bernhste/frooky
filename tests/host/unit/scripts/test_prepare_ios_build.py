@@ -82,12 +82,8 @@ class TestFridaGadgetDownload:
 
     def test_rejects_mismatched_sha256(self, tmp_path):
         asset = "frida-gadget-17.31.1-ios-universal.dylib.xz"
-        with (
-            patch("urllib.request.urlopen", return_value=io.BytesIO(COMPRESSED_DYLIB)),
-            patch.object(ios_build, "github_api", return_value=release_payload(asset, "sha256:" + "0" * 64)),
-        ):
-            with pytest.raises(ios_build.BuildError, match="SHA-256"):
-                ios_build.download_gadget("17.31.1", "device", cache_dir=tmp_path)
+        with patch("urllib.request.urlopen", return_value=io.BytesIO(COMPRESSED_DYLIB)), patch.object(ios_build, "github_api", return_value=release_payload(asset, "sha256:" + "0" * 64)), pytest.raises(ios_build.BuildError, match="SHA-256"):
+            ios_build.download_gadget("17.31.1", "device", cache_dir=tmp_path)
 
 
 class TestConfigAndTeamId:

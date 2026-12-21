@@ -46,9 +46,8 @@ class TestDownload:
         assert path.read_bytes() == BINARY
 
     def test_rejects_a_download_with_another_sha256(self, cache_dir, served):
-        with patch.object(prepare, "github_api", return_value=release("sha256:" + "0" * 64)):
-            with pytest.raises(prepare.PrepareError, match="but GitHub publishes"):
-                prepare.download("17.31.0", "x86_64")
+        with patch.object(prepare, "github_api", return_value=release("sha256:" + "0" * 64)), pytest.raises(prepare.PrepareError, match="but GitHub publishes"):
+            prepare.download("17.31.0", "x86_64")
 
         assert list(cache_dir.iterdir()) == []
 
@@ -59,9 +58,8 @@ class TestDownload:
         assert "not verified" in capsys.readouterr().out
 
     def test_fails_if_the_sha256_cannot_be_read(self, cache_dir, served):
-        with patch.object(prepare, "github_api", side_effect=OSError("HTTP Error 403: rate limit exceeded")):
-            with pytest.raises(prepare.PrepareError, match="GITHUB_TOKEN"):
-                prepare.download("17.31.0", "x86_64")
+        with patch.object(prepare, "github_api", side_effect=OSError("HTTP Error 403: rate limit exceeded")), pytest.raises(prepare.PrepareError, match="GITHUB_TOKEN"):
+            prepare.download("17.31.0", "x86_64")
 
 
 class TestGithubApi:

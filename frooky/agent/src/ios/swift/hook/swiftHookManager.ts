@@ -8,7 +8,7 @@ import { Decodable, Param } from "../../../shared/decoders/decodable";
 import { DecodedArgs, DecodedValue } from "../../../shared/decoders/decodedValue";
 import { countFilteredCall } from "../../../shared/hook/hook";
 import { enterHookCode, leaveHookCode } from "../../../shared/hook/hookCodeGuard";
-import { SwiftHookDeclaration, SwiftParamDeclaration, SwiftTypeKind } from "../../../shared/hook/hookDeclaration";
+import { SwiftHookDeclaration, SwiftParamDeclaration } from "../../../shared/hook/hookDeclaration";
 import { HookManager, LaterHooks, ParamDecoder, Resolution } from "../../../shared/hook/hookManager";
 import { setTimeoutOnJsThread } from "../../../shared/jsThread";
 import { logger } from "../../../shared/logger";

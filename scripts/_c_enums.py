@@ -121,12 +121,12 @@ def enum_constants(sdk: Path, headers: list[Path], toolchain: Toolchain) -> tupl
         for done, result in enumerate(as_completed(results), 1):
             values[results[result]] = result.result()
             print(f"\r{done} of {len(results)} frameworks and headers", end="" if done < len(results) else "\n", file=sys.stderr, flush=True)
-    found: dict[str, dict[str, dict[str, int]]] = {}
+    valued: dict[str, dict[str, dict[str, int]]] = {}
     without_values: dict[str, list[str]] = {}
     for framework in sorted(enums):
         known = {name: {constant: values[framework][constant] for constant in constants if constant in values[framework]} for name, constants in enums[framework].items()}
         if with_values := {name: known[name] for name in sorted(known) if known[name]}:
-            found[framework] = with_values
+            valued[framework] = with_values
         if missing_enums := sorted(name for name in known if not known[name]):
             without_values[framework] = missing_enums
-    return found, without_values
+    return valued, without_values

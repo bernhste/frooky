@@ -24,6 +24,7 @@ uv sync                                 # sync dependencies and install host in 
 uv run pytest tests/host/unit           # host unit tests, no device needed
 uv run pytest tests/agent/unit          # agent tests through pytest, same tests as `npm run test:android` (docs/develop.md)
 uv run ruff check . && uv run ruff format --check .   # Python lint/format (config in pyproject.toml)
+uv run pyright                          # Python type check of frooky/ and scripts/ (config in pyproject.toml)
 uv run scripts/target_apps.py build -p android   # build Android target apps (cached; --gadget for Gadget, -c clean)
 uv run scripts/target_apps.py build -p ios       # Mac: build iOS apps (--sdk simulator|device, --gadget, --gum-graft)
 uv run scripts/devices.py list          # Android devices/emulators and iOS Simulators/devices
@@ -65,7 +66,7 @@ Tests that need a device (`npm run test:android`, `pytest tests/host/integration
 
 - **Run the affected agent tests while you change the agent** (`frooky/agent/`), on one device: `npm run frida-test:android -- -U <paths>` with the test files or folders next to the changed code, `-g <regex>` for single tests. They take seconds, so don't run the whole suite after every edit.
 - **Run the full agent suite once when the change is finished**: `npm run test:android -- -U`, or `uv run scripts/devices.py test-agent -a` on all devices when the change depends on the platform, the Android version or the architecture (hooking, stack traces, native code). Run it earlier for a change to code that most tests use (`HookManager`, `FrookyAgent`, `src/shared/utils.ts`). Changes to docs or host code only don't need it. It runs TypeScript agent unit tests inside `value_passing_java.frooky.target.app` on the device (install once with `uv run scripts/target_apps.py build -p android value-passing-java && uv run scripts/devices.py install value-passing-java`, or override with `FRIDA_TEST_APP=<package>`). Keep Android, shared, gum, and native unit tests independent of the target app's own `MastgTest` methods so they stay self-contained. frida-test takes the device like frida does: `-U`, `-D <serial>` for one of several, or `$FRIDA_DEVICE`; without them it uses `$FRIDA_HOST`, else the local device. `uv run pytest tests/agent/unit` and `scripts/devices.py test-agent` (`test-unit`) pick the device and check that the target app is installed. Recompile first (`npm run build:dev:android` or `uv run scripts/compile_agent.py --dev`) before testing through `frooky`.
-- **Always run Python unit tests when changing Python host code** (`frooky/`, `tests/host/unit/`): run `uv run pytest tests/host/unit` (no device required) and check formatting/linting via `uv run ruff check . && uv run ruff format --check .`.
+- **Always run Python unit tests when changing Python host code** (`frooky/`, `tests/host/unit/`): run `uv run pytest tests/host/unit` (no device required) and check formatting, linting and types via `uv run ruff check . && uv run ruff format --check . && uv run pyright`.
 - **Integration tests only cover what needs the host, the agent and a real app together**: the CLI and Frida options (attach, spawn, runtimes, `-l` scripts), `--watch`, the events of one run end to end, timing while the app starts or loads libraries, and one-way hook-resolution checks over `docs/examples/`. Keep behavioral tests self-contained with inline YAML rather than coupling them to `docs/examples/`. Test a single hook-file feature, decoder, setting, or OS/SDK API lookup with an agent test next to the code instead; it runs on a device too, in a fraction of the time.
 - **Only run affected integration tests when agent or host changes**: integration tests (`pytest tests/host/integration/android`) use Appium and test apps; only run the specific tests affected by the change (e.g. `uv run scripts/devices.py test-integration -k <pattern>`, with `-d <id>` for one of several devices, `--platform android|ios`, `-a` for all and `--appium <ip>[:<port>]`, default `$APPIUM_URL`, else `127.0.0.1:4723`) rather than the entire test suite.
 
@@ -73,7 +74,7 @@ Tests that need a device (`npm run test:android`, `pytest tests/host/integration
 
 Run commands that don't depend on each other at the same time, and run anything slow (device tests, benchmarks, target app builds) in the background while you go on with work it doesn't depend on. Only wait for a result that the next step needs. Parallel means the same tests, not fewer: check the exit code of each command.
 
-- **Together:** `pytest tests/host/unit`, `ruff`, `npm run typecheck`, `npm run format:check`, `npm run lint:md` and an agent test run on a device. In one shell, start each with `&`, its output in its own file, and `wait` for each PID, because a bare `wait` hides failures.
+- **Together:** `pytest tests/host/unit`, `ruff`, `pyright`, `npm run typecheck`, `npm run format:check`, `npm run lint:md` and an agent test run on a device. In one shell, start each with `&`, its output in its own file, and `wait` for each PID, because a bare `wait` hides failures.
 - **All devices at once:** `scripts/devices.py test-agent -a` and `test-integration -a` already run in parallel where it's safe. Use them instead of one call per device.
 - **One after the other:**
   - Android and iOS agent builds, standalone ones too: they share `frooky/agent/src/build/`, and in parallel `agent-ios.js` can silently contain the Android agent. Don't run `typecheck` during a build either.
@@ -102,7 +103,7 @@ The integration tests and `docs/examples/` run against our own apps in `tests/ta
 
 ## Conventions
 
-- Python: ruff, double quotes, `from __future__ import annotations`. Host unit tests live in `tests/host/unit/` and mirror the module layout.
+- Python: ruff, pyright, double quotes, `from __future__ import annotations`. Host unit tests live in `tests/host/unit/` and mirror the module layout.
 - TypeScript, JavaScript, JSON and Markdown: Prettier with the root `.prettierrc` (`npm run format` in `frooky/agent`); YAML is not checked. TypeScript tests sit next to the code as `*.test.ts`.
 - Docs: Markdown in `docs/`, for technical readers: the common case first, short, neutral, and each fact in one place with links from everywhere else. Read the `write-docs` skill before changing or adding a page, also for a small addition. It says which page a topic belongs to, and has a script that checks links and tables of contents. Every hook-file feature has an example in `docs/examples/` with a `# Docs:` link to the upstream API.
 - **No em dashes (`U+2014`):** Never use em dashes anywhere in docs, comments, strings, or commit messages. Use colons, commas, parentheses, semicolons, or plain hyphens (`-`) instead.

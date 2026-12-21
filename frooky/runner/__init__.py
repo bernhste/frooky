@@ -1,4 +1,11 @@
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
 from .options import RunnerOptions
+
+if TYPE_CHECKING:
+    from .runner import FrookyRunner
 
 __all__ = ["FrookyRunner", "RunnerOptions"]
 

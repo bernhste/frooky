@@ -92,9 +92,8 @@ class TestDetectSimulatorPlatform:
     def test_mac_app_is_not_supported(self):
         device = MagicMock()
         device.query_system_parameters.return_value = {"os": {"id": "macos"}}
-        with patch("frooky.runner.simulator.is_simulator_process", return_value=False):
-            with pytest.raises(RuntimeError, match="Platform 'macos' is not supported yet"):
-                detect_platform(device, 4242)
+        with patch("frooky.runner.simulator.is_simulator_process", return_value=False), pytest.raises(RuntimeError, match="Platform 'macos' is not supported yet"):
+            detect_platform(device, 4242)
 
 
 class TestSessionPid:
@@ -218,7 +217,18 @@ class TestAttachOrSpawn:
 
         device.attach.assert_called_once_with("com.example.app")
 
-    def test_attach_identifier_falls_back_on_error(self):
+    def test_attach_identifier_reports_a_failed_attach(self):
+        options = make_options(attach_identifier="com.example.app")
+        device = MagicMock()
+        device.enumerate_applications.return_value = [MagicMock(identifier="com.example.app", pid=99)]
+        device.attach.side_effect = frida.PermissionDeniedError("unable to access process with pid 99")
+
+        with pytest.raises(frida.PermissionDeniedError, match="pid 99"):
+            attach_or_spawn(device, options)
+
+        device.attach.assert_called_once_with(99)
+
+    def test_attach_identifier_falls_back_when_apps_cannot_be_listed(self):
         options = make_options(attach_identifier="com.example.app")
         device = MagicMock()
         device.enumerate_applications.side_effect = RuntimeError("enumerate error")

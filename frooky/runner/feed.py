@@ -7,7 +7,7 @@ import time
 from collections import deque
 from contextlib import contextmanager
 from datetime import datetime
-from typing import Generator, Optional, Sequence
+from typing import Generator, Optional, Sequence, cast
 
 from rich.console import Console, ConsoleOptions, Group, RenderResult
 from rich.live import Live
@@ -151,7 +151,7 @@ def format_hook_statistics(statistics: list[dict]) -> Table:
         installed = row["state"] == "installed"
         waiting = row["state"] in ("waiting", "resolving")
         cells = [
-            Text(_STATISTIC_STATES.get(row["state"], row["state"]), style="" if installed else "bold gold1"),
+            Text(str(_STATISTIC_STATES.get(row["state"], row["state"])), style="" if installed else "bold gold1"),
             f"{row['overloads']:,}" if installed and row.get("overloads") is not None else "-",
             f"{row['events']:,}" if installed else "-",
             f"{row.get('filtered', 0):,}" if installed else "-",
@@ -266,7 +266,7 @@ class _StatusBar:
         left: list[Text] = []
         if hook_status is not None:
             if hook_status.busy:
-                left.append(Text.assemble(self._spinner.render(now), " ", (hook_status.describe(), "bold gold1 on grey23")))
+                left.append(Text.assemble(cast("Text", self._spinner.render(now)), " ", (hook_status.describe(), "bold gold1 on grey23")))
             else:
                 hooks = self._field("# Hooks", f"{hook_status.hooked:,}".rjust(self.HOOKS_WIDTH))
                 unhooked = hook_status.describe_unhooked()
@@ -442,9 +442,7 @@ class Feed:
 
     def _format_event(self, event: dict | str) -> Optional[Text]:
         try:
-            if isinstance(event, str):
-                event = json.loads(event)
-            return format_hook_event(event, self.console.width)
+            return format_hook_event(json.loads(event) if isinstance(event, str) else event, self.console.width)
         except Exception as e:
             self._report_failed_event(e)
             return None

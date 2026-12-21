@@ -44,7 +44,8 @@ def main() -> int:
         text = path.read_text(encoding="utf-8")
         name = path.relative_to(REPOSITORY)
         if TOC.search(text):
-            updated = TOC.sub(lambda _, toc=table_of_contents(text): toc, text, count=1)
+            toc = table_of_contents(text)
+            updated = TOC.sub(lambda _, toc=toc: toc, text, count=1)
             if updated != text and fix:
                 path.write_text(updated, encoding="utf-8")
             elif updated != text:

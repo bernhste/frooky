@@ -166,16 +166,16 @@ def appium_options(
 
 
 def _device_appium_options(device: Device) -> AppiumOptions:
-    signs_wda = device.platform == "ios" and device.kind == "device" and device.team_id
+    wda_team_id = device.team_id if device.platform == "ios" and device.kind == "device" else None
     options = appium_options(
         device.platform,
         udid=device.appium_udid or (device.id if device.platform == "android" else None),
         team_id=device.team_id,
-        wda_bundle_id=ios_wda_bundle_id(device.team_id) if signs_wda else None,
+        wda_bundle_id=ios_wda_bundle_id(wda_team_id) if wda_team_id else None,
         wda_platform_version=ios_wda_platform_version(device),
         new_command_timeout=120,
     )
-    if signs_wda:
+    if wda_team_id:
         options.set_capability("appium:showXcodeLog", True)
     return options
 
@@ -244,10 +244,9 @@ def _restart_app(driver: WebDriver, device: Device, bundle_id: str, retries: int
             with contextlib.suppress(WebDriverException):
                 driver.terminate_app(candidate)
 
-        if device.frida_mode == "gadget" and device.frida_host:
-            if not wait_for_tcp_closed(device.frida_host):
-                last_error = f"Frida Gadget port {device.frida_host} stayed open after terminating {', '.join(bundles_to_stop)}"
-                continue
+        if device.frida_mode == "gadget" and device.frida_host and not wait_for_tcp_closed(device.frida_host):
+            last_error = f"Frida Gadget port {device.frida_host} stayed open after terminating {', '.join(bundles_to_stop)}"
+            continue
 
         try:
             driver.activate_app(bundle_id)

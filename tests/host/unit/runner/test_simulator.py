@@ -51,9 +51,8 @@ class TestSimctl:
         assert run.call_args.args[0] == ["/usr/bin/xcrun", "simctl", "launch", "--terminate-running-process", "booted", "value_passing.frooky.target.app"]
 
     def test_launch_that_fails_raises(self, _which):
-        with patch("subprocess.run", return_value=completed(returncode=1)):
-            with pytest.raises(RuntimeError, match="Could not launch"):
-                simulator.launch("missing.app")
+        with patch("subprocess.run", return_value=completed(returncode=1)), pytest.raises(RuntimeError, match="Could not launch"):
+            simulator.launch("missing.app")
 
     def test_is_installed(self, _which):
         with patch("subprocess.run", return_value=completed("/path/to/MASTestApp.app\n")):
@@ -81,9 +80,8 @@ class TestBundleIdIsNoOption:
         run.assert_not_called()
 
     def test_launch_raises(self):
-        with patch("subprocess.run") as run:
-            with pytest.raises(RuntimeError, match="Not a bundle ID"):
-                simulator.launch("-x")
+        with patch("subprocess.run") as run, pytest.raises(RuntimeError, match="Not a bundle ID"):
+            simulator.launch("-x")
         run.assert_not_called()
 
 

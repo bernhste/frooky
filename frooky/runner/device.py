@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import contextlib
 import sys
 import threading
 from typing import Callable, Optional
@@ -96,6 +97,15 @@ def detect_platform(device: frida.Device, pid: Optional[int] = None) -> str:
     return os_id
 
 
+def _running_app_pid(device: frida.Device, identifier: str) -> Optional[int]:
+    try:
+        apps = device.enumerate_applications()
+    except Exception:
+        # Frida looks the identifier up itself when it attaches.
+        return None
+    return next((app.pid for app in apps if app.identifier == identifier and app.pid != 0), None)
+
+
 def attach_or_spawn(device: frida.Device, options: RunnerOptions, log: Optional[Callable[[str], None]] = None) -> tuple[frida.Session, Optional[int]]:
     if options.attach_frontmost:
         app = device.get_frontmost_application()
@@ -107,12 +117,9 @@ def attach_or_spawn(device: frida.Device, options: RunnerOptions, log: Optional[
         return device.attach(options.attach_name), None
 
     elif options.attach_identifier:
-        try:
-            for app in device.enumerate_applications():
-                if app.identifier == options.attach_identifier and app.pid != 0:
-                    return device.attach(app.pid), None
-        except Exception:
-            pass
+        pid = _running_app_pid(device, options.attach_identifier)
+        if pid is not None:
+            return device.attach(pid), None
         # The Mac's local device does not list iOS Simulator apps.
         if simulator.is_mac(device):
             pid = simulator.find_running_app(options.attach_identifier)
@@ -132,10 +139,8 @@ def attach_or_spawn(device: frida.Device, options: RunnerOptions, log: Optional[
             session = device.attach(pid)
         except BaseException:
             # Kill the suspended spawned process since resume() will never be called.
-            try:
+            with contextlib.suppress(Exception):
                 device.kill(pid)
-            except Exception:
-                pass
             raise
         return session, pid
 

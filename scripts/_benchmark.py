@@ -60,7 +60,7 @@ class App:
         self.frida_device = device
         self.exports = self.load_script().exports_sync
 
-    def load_script(self) -> frida.core.Script:
+    def load_script(self) -> frida.Script:
         script = self.session.create_script(Path(self.job["bundle"]).read_text(encoding="utf-8"), runtime=self.job["runtime"])
         script.on("message", lambda message, _: print(message.get("stack", message["description"]), file=sys.stderr) if message["type"] == "error" else None)
         script.load()

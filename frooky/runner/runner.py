@@ -3,7 +3,7 @@ from __future__ import annotations
 import signal
 import threading
 import time
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from importlib.resources import files
 from pathlib import Path
 from typing import Optional
@@ -91,6 +91,8 @@ class FrookyRunner:
 
     def _call_agent(self, name: str, *args):
         try:
+            if self.script is None:
+                raise RuntimeError("the agent isn't loaded")
             return getattr(self.script.exports_sync, name)(*args)
         except Exception as e:
             # An RPCException comes from the agent itself, so the session still exists.
@@ -134,7 +136,8 @@ class FrookyRunner:
 
     def _on_self_termination(self, termination: dict) -> None:
         # The app's call waits for this receipt.
-        self.script.post({"type": "selfTerminationReceived"})
+        if self.script:
+            self.script.post({"type": "selfTerminationReceived"})
         termination = escape_strings(termination)
         lines = [f"The app tries to end itself: {termination.get('call')}"]
         for label, key in (("Java", "javaStackTrace"), ("Native", "nativeStackTrace")):
@@ -176,10 +179,10 @@ class FrookyRunner:
         # Leave untruncated; the status bar crops to terminal width on each redraw.
         self.feed.status(self.output.event_count, self.output.last_event)
 
-    def _print_header(self) -> None:
+    def _print_header(self, device: frida.Device) -> None:
         session_info = {
-            "Device": escape_controls(self.device.name + (f" ({self.device.id})" if self.device.id else "")),
-            "Target": escape_controls(describe_target(self.device, self.options, spawned=self.spawned_pid is not None)),
+            "Device": escape_controls(device.name + (f" ({device.id})" if device.id else "")),
+            "Target": escape_controls(describe_target(device, self.options, spawned=self.spawned_pid is not None)),
             "Output": escape_controls(str(self.options.output_path)),
             "Runtime": {"qjs": "QuickJS", "v8": "V8"}[self.options.runtime or "qjs"],
         }
@@ -222,30 +225,22 @@ class FrookyRunner:
     def _detach(self) -> bool:
         def detach() -> None:
             if self.script:
-                try:
-                    # Unhook what script.unload() cannot remove safely; see FrookyAgent.prepareDetach().
+                # Unhook what script.unload() cannot remove safely; see FrookyAgent.prepareDetach().
+                with suppress(Exception):
                     self._call_agent("prepare_detach")
-                except Exception:
-                    pass
             for script in [self.script, *self.user_scripts]:
                 if script:
-                    try:
+                    with suppress(Exception):
                         script.unload()
-                    except Exception:
-                        pass
             if self.session:
-                try:
+                with suppress(Exception):
                     self.session.detach()
-                except Exception:
-                    pass
 
         # Daemon thread so a deadlocked agent cannot block exit.
         thread = threading.Thread(target=detach, name="frooky-detach", daemon=True)
         thread.start()
-        try:
+        with suppress(KeyboardInterrupt):
             thread.join(DETACH_TIMEOUT_SECONDS)
-        except KeyboardInterrupt:
-            pass
         return not thread.is_alive()
 
     def _kill_unresumed_spawn(self) -> None:
@@ -257,21 +252,23 @@ class FrookyRunner:
         except Exception as e:
             self.feed.log("warn", f"Failed to kill the suspended process {self.spawned_pid}: {e}")
 
-    def _connect(self) -> None:
-        self.device = get_device(self.options, choose=self._choose_device)
-        self.session, self.spawned_pid = attach_or_spawn(self.device, self.options, lambda message: self.feed.log("info", message))
+    def _connect(self) -> tuple[frida.Device, frida.Session, str]:
+        device = self.device = get_device(self.options, choose=self._choose_device)
+        session, self.spawned_pid = attach_or_spawn(device, self.options, lambda message: self.feed.log("info", message))
+        self.session = session
         self._end.attached_at = time.monotonic()
         self._end.spawned = self.spawned_pid is not None
-        self._end.pid = self.spawned_pid or session_pid(self.session) or self.options.attach_pid
+        self._end.pid = self.spawned_pid or session_pid(session) or self.options.attach_pid
         # Detect after attaching so iOS Simulator processes can be distinguished from macOS apps.
-        self.platform = detect_platform(self.device, self._end.pid)
-        self.session.on("detached", self._on_session_detached)
-        self.device_frida_version = get_device_frida_version(self.session)
+        platform = self.platform = detect_platform(device, self._end.pid)
+        session.on("detached", self._on_session_detached)
+        self.device_frida_version = get_device_frida_version(session)
+        return device, session, platform
 
-    def _load_agent(self) -> None:
-        script_path = files("frooky") / "agent" / "dist" / f"agent-{self.platform}.js"
-        self.script = self.session.create_script(script_path.read_text(encoding="utf-8"), runtime=self.options.runtime)
-        self.script.on(
+    def _load_agent(self, session: frida.Session, platform: str) -> None:
+        script_path = files("frooky") / "agent" / "dist" / f"agent-{platform}.js"
+        script = self.script = session.create_script(script_path.read_text(encoding="utf-8"), runtime=self.options.runtime)
+        script.on(
             "message",
             create_message_handler(
                 self.output,
@@ -284,18 +281,18 @@ class FrookyRunner:
                 on_self_termination=self._on_self_termination,
             ),
         )
-        self.script.set_log_handler(create_log_handler(self.feed, on_received=self._end.record_agent_message))
-        self.script.load()
+        script.set_log_handler(create_log_handler(self.feed, on_received=self._end.record_agent_message))
+        script.load()
 
-        self.user_scripts = load_user_scripts(self.session, self.script, self.options.user_scripts, self.feed, self.platform, self.options.runtime)
+        self.user_scripts = load_user_scripts(session, script, self.options.user_scripts, self.feed, platform, self.options.runtime)
 
         log_level = self.options.agent_log_level
         self._call_agent("init_frooky_agent", log_level, self.options.keep_empty_fields, log_level != "warn", self.options.frida_types)
 
     def _start_session(self, hook_configs: list[dict]) -> None:
-        self._connect()
+        device, session, platform = self._connect()
         self._key_listener.start()
-        self._print_header()
+        self._print_header(device)
         self._print_swift_preview_notice(hook_configs)
         self.feed.hook_status(self._hook_status)
         if self.options.spawn and self.spawned_pid is None:
@@ -303,7 +300,7 @@ class FrookyRunner:
                 "info",
                 f"Launched {self.options.spawn} in the iOS Simulator via simctl and attached (not suspended; first startup calls may be missed)",
             )
-        self._load_agent()
+        self._load_agent(session, platform)
 
         # Use file paths as config IDs so the agent can replace them on reload.
         config_ids = [str(path) for path in self.options.hook_paths]
@@ -311,7 +308,7 @@ class FrookyRunner:
 
         # Apps launched in the iOS Simulator are already running (spawned_pid is None).
         if self.spawned_pid is not None:
-            self.device.resume(self.spawned_pid)
+            device.resume(self.spawned_pid)
             self._spawned_resumed = True
 
     def _handle_requests(self, watcher: Optional[HookFileWatcher]) -> None:

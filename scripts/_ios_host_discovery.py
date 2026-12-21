@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 import platform
 import plistlib
@@ -251,10 +252,8 @@ def _pump_socket(src: socket.socket, dst: socket.socket) -> None:
     except OSError:
         pass
     finally:
-        try:
+        with contextlib.suppress(OSError):
             dst.shutdown(socket.SHUT_WR)
-        except OSError:
-            pass
 
 
 class _UsbmuxTcpRelay:
@@ -323,15 +322,11 @@ class _UsbmuxTcpRelay:
             self._closed = True
             active = list(self._active_sockets)
             self._active_sockets.clear()
-        try:
+        with contextlib.suppress(OSError):
             self._server_sock.close()
-        except OSError:
-            pass
         for sock in active:
-            try:
+            with contextlib.suppress(OSError):
                 sock.close()
-            except OSError:
-                pass
 
 
 class UsbmuxRelayManager:
@@ -453,7 +448,7 @@ def parse_devicectl_devices(data: dict[str, Any]) -> list[dict[str, Any]]:
             continue
 
         cpu = hw.get("cpuType")
-        raw_arch = cpu.get("name") if isinstance(cpu, dict) else str(cpu or "")
+        raw_arch = cpu.get("name") or "" if isinstance(cpu, dict) else str(cpu or "")
         arch = _normalize_arch(raw_arch) or "arm64"
         name = hw.get("marketingName") or dp.get("name") or hw.get("productType") or "iOS Device"
         os_version = str(dp.get("osVersionNumber") or "")

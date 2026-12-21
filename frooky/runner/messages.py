@@ -20,13 +20,26 @@ def create_message_handler(
     output: OutputWriter,
     feed: Feed,
     print_events: Callable[[], bool],
-    on_event: Optional[Callable[[], None]] = None,
     on_progress: Optional[Callable[[dict], None]] = None,
     on_crash: Optional[Callable[[dict], None]] = None,
     on_batch: Optional[Callable[[], None]] = None,
     on_received: Optional[Callable[[str], None]] = None,
     on_self_termination: Optional[Callable[[dict], None]] = None,
 ):
+    def log_script_line(payload: dict) -> None:
+        feed.log(payload.get("level", "info"), str(payload.get("text", "")), payload.get("script"))
+
+    def log_script_message(payload: dict) -> None:
+        feed.log("info", str(payload.get("payload")), payload.get("script"))
+
+    handlers: dict[str, Optional[Callable[[dict], None]]] = {
+        "progress": on_progress,
+        "crash": on_crash,
+        "selfTermination": on_self_termination,
+        "userLog": log_script_line,
+        "userSend": log_script_message,
+    }
+
     def on_message(message, data):
         msg_type = message.get("type")
         if on_received:
@@ -42,27 +55,10 @@ def create_message_handler(
 
         payload = message.get("payload")
 
-        if isinstance(payload, dict) and payload.get("frooky") == "progress":
-            if on_progress:
-                on_progress(payload)
-            return
-
-        if isinstance(payload, dict) and payload.get("frooky") == "crash":
-            if on_crash:
-                on_crash(payload)
-            return
-
-        if isinstance(payload, dict) and payload.get("frooky") == "selfTermination":
-            if on_self_termination:
-                on_self_termination(payload)
-            return
-
-        if isinstance(payload, dict) and payload.get("frooky") == "userLog":
-            feed.log(payload.get("level", "info"), str(payload.get("text", "")), payload.get("script"))
-            return
-
-        if isinstance(payload, dict) and payload.get("frooky") == "userSend":
-            feed.log("info", str(payload.get("payload")), payload.get("script"))
+        if isinstance(payload, dict) and payload.get("frooky") in handlers:
+            handler = handlers[payload["frooky"]]
+            if handler:
+                handler(payload)
             return
 
         if isinstance(payload, str) and payload.lstrip().startswith("{"):
@@ -76,9 +72,6 @@ def create_message_handler(
                 return
             output.record_events(lines)
 
-            if on_event:
-                for _ in lines:
-                    on_event()
             if on_batch:
                 on_batch()
 

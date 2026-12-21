@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 import os
 import statistics
@@ -89,10 +90,8 @@ def with_timeout(run: Callable[[], Any], seconds: float) -> Any:
 
 
 def restart(app: App) -> None:
-    try:
+    with contextlib.suppress(AppHangs):
         with_timeout(app.stop, STOP_TIMEOUT)
-    except AppHangs:
-        pass
     app.start()
 
 
@@ -101,7 +100,8 @@ def load_cases(app: App, duration_ms: int) -> Iterator[tuple[str, Callable[[], d
     for name, threads, calls_per_second in LOADS:
         if name in names:
             options = {"threads": threads, "durationMs": duration_ms} | ({} if calls_per_second is None else {"callsPerSecond": calls_per_second})
-            yield title_of(name, threads, calls_per_second), lambda index=names.index(name), options=options: app.exports.load(index, options)
+            index = names.index(name)
+            yield title_of(name, threads, calls_per_second), lambda index=index, options=options: app.exports.load(index, options)
 
 
 def stress_cases(app: App, duration_ms: int) -> Iterator[tuple[str, Callable[[], dict[str, Any]]]]:
@@ -118,7 +118,7 @@ def unload_under_load(app: App, index: int) -> dict[str, Any]:
     for _ in range(UNLOADS):
         script = app.load_script()
         events: list[int] = []
-        script.on("message", lambda message, _, events=events: events.append(message["payload"].count("\n")) if message["type"] == "send" and isinstance(message["payload"], str) else None)
+        script.on("message", lambda message, _, events=events: events.append(payload.count("\n")) if isinstance(payload := message.get("payload"), str) else None)
         script.exports_sync.hook_for_unload(index)
         time.sleep(UNLOAD_AFTER_SECONDS)
         script.exports_sync.prepare_detach()

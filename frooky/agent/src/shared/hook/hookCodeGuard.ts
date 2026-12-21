@@ -12,3 +12,24 @@ export function enterHookCode(): number | undefined {
 export function leaveHookCode(tid: number): void {
   threadsInHookCode.delete(tid);
 }
+
+// `run`, skipped on a thread that is in hook code already. Wrapped once per hook and with plain parameters, as `run` takes
+// at most four, so that a call allocates nothing.
+export function guardHookCode<F extends (...args: any[]) => unknown>(
+  run: F,
+  onError: (e: unknown) => void,
+): (...args: Parameters<F>) => ReturnType<F> | undefined {
+  const guarded = (a?: unknown, b?: unknown, c?: unknown, d?: unknown): unknown => {
+    const tid = enterHookCode();
+    if (tid === undefined) return undefined;
+    try {
+      return run(a, b, c, d);
+    } catch (e) {
+      onError(e);
+      return undefined;
+    } finally {
+      leaveHookCode(tid);
+    }
+  };
+  return guarded as (...args: unknown[]) => ReturnType<F> | undefined;
+}

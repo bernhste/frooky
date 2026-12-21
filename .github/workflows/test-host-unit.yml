@@ -40,6 +40,9 @@ jobs:
       - name: Lint
         run: uv run ruff check . && uv run ruff format --check .
 
+      - name: Type check
+        run: uv run pyright
+
       # the CLI and runner tests need the agents and version.json in frooky/agent/dist
       - name: Download frooky agent artifact
         uses: actions/download-artifact@v8.0.2

@@ -9,14 +9,6 @@ from . import __version__
 from .runner.options import RunnerOptions
 
 
-def __getattr__(name: str):
-    if name == "FrookyRunner":
-        from .runner import FrookyRunner
-
-        return FrookyRunner
-    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
-
-
 def _add_common_args(parser: argparse.ArgumentParser) -> None:
     device_group = parser.add_argument_group("device selection")
     device_group.add_argument("-D", "-s", "--device", metavar="ID", help="Connect to device with the given ID, e.g. the adb serial `emulator-5554`")
@@ -100,7 +92,8 @@ def _add_common_args(parser: argparse.ArgumentParser) -> None:
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="frooky", description="Run Frooky hooks using Frida's Python bindings.")
 
-    parser.suggest_on_error = True
+    # Only Python 3.14 and later has it.
+    parser.suggest_on_error = True  # pyright: ignore[reportAttributeAccessIssue]
 
     parser.add_argument(
         "--version",
@@ -121,7 +114,7 @@ def _validate_agent_dist() -> None:
     agent_dist_path = files("frooky") / "agent" / "dist"
     required_files = [agent_dist_path / "version.json", agent_dist_path / "agent-android.js", agent_dist_path / "agent-ios.js"]
 
-    if not all(file.exists() for file in required_files):
+    if not all(file.is_file() for file in required_files):
         print(
             f"Frooky agent not found in: {agent_dist_path}\nIf you don't use the distributed version, make sure to manually compile the agents first.\n",
             file=sys.stderr,
@@ -205,9 +198,9 @@ def main() -> int:
 
     options = _build_runner_options(args, hook_paths, script_paths)
 
-    runner_cls = getattr(sys.modules[__name__], "FrookyRunner")
-    runner = runner_cls(options)
-    return runner.run()
+    from .runner import FrookyRunner
+
+    return FrookyRunner(options).run()
 
 
 if __name__ == "__main__":

@@ -92,7 +92,7 @@ def _run_across_devices(
     titles = [device.title() for device in devices]
     if jobs <= 1 or len(devices) == 1:
         results: dict[str, int] = {}
-        for index, (device, title) in enumerate(zip(devices, titles)):
+        for index, (device, title) in enumerate(zip(devices, titles, strict=True)):
             if len(devices) > 1:
                 print(f"===== {title} =====", flush=True)
             code, _ = run_one(index, device, title, False)
@@ -102,7 +102,7 @@ def _run_across_devices(
         print_lock = threading.Lock()
         results_by_index: dict[int, int] = {}
         with ThreadPoolExecutor(max_workers=jobs) as pool:
-            futures = {pool.submit(run_one, index, device, title, True): (index, title) for index, (device, title) in enumerate(zip(devices, titles))}
+            futures = {pool.submit(run_one, index, device, title, True): (index, title) for index, (device, title) in enumerate(zip(devices, titles, strict=True))}
             for future in as_completed(futures):
                 index, title = futures[future]
                 code, output = future.result()
